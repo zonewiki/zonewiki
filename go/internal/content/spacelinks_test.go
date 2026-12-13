@@ -140,7 +140,7 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	typed := "start\n[[idea]]\n"

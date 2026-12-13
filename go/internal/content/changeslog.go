@@ -30,7 +30,7 @@ import (
 // git's log without -m listed none. A log the history couldn't give is an
 // error, a missing .git too; a wiki with no commit yet has none.
 func (cn *Content) changesLog(since string, paths []string, limit int, see func(sha, path string) bool, keep func(history.LogEntry) bool) ([]history.LogEntry, error) {
-	if !cn.Cfg.GitEnabled || limit < 1 {
+	if !cn.Cfg.Caps.History || limit < 1 {
 		return nil, nil
 	}
 	h := cn.HistoryStore()

@@ -26,7 +26,7 @@ func TestASecondStartOnAFolderIsRefusedBeforeItMendsAPack(t *testing.T) {
 	if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

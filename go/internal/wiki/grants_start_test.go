@@ -67,7 +67,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

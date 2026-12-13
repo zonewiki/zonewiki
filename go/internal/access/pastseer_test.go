@@ -27,7 +27,7 @@ func movedGitAccess(t *testing.T) *Access {
 	if err := os.WriteFile(filepath.Join(ac.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	ac.GitSetup()
 	return ac
 }
@@ -100,7 +100,7 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`{"lists":[{"name":"secretboard"}]}`), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	if err := ac.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestThePastInTheOldFoldersIsNoUsersNorSpaces(t *testing.T) {
 func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	ac.GitSetup()
 	withGroups(t, ac, nil, "alice:kit", "bob")
 	rels := []string{"ſpaces/kit/x.md", "spaces/Kit/y.md", "ſpaces/~bob/z.md"}

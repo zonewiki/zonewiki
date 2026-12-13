@@ -669,8 +669,8 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	pending := wiki.PendingNote(slug, kept)
 	out := "Deleted page " + slug + "."
-	if tl.wk.Cfg.GitEnabled {
-		out += " It can be restored from Deleted Pages (git history)."
+	if tl.wk.Cfg.Caps.History {
+		out += " It can be restored from Deleted Pages (the wiki's history)."
 	}
 	if len(linking) > 0 {
 		var slugs []string
@@ -683,8 +683,8 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 }
 
 func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.Cfg.GitEnabled {
-		return "", noGit()
+	if !tl.wk.Cfg.Caps.History {
+		return "", noHistory()
 	}
 	raw, err := strArg(args, "slug", true)
 	if err != nil {
@@ -738,8 +738,8 @@ const undoPageLines = 20
 // undoChangesTool: undo_changes, the browser's Undo on Changes
 // (UndoChangesOp): the changes named by their versions undone together.
 func (tl *Tools) undoChangesTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.Cfg.GitEnabled {
-		return "", noGit()
+	if !tl.wk.Cfg.Caps.History {
+		return "", noHistory()
 	}
 	versions, err := listArg(args, "versions", "versions must be a list of versions, as history gives them",
 		func(s string) []string { return strings.Fields(strings.ReplaceAll(s, ",", " ")) })

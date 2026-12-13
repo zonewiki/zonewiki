@@ -277,7 +277,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 	chip := macro("backlinks_chip", pageLinks(backlinks))
 
 	// Viewing a page from the uncommitted-changes list: Commit instead of Edit.
-	fromUncommitted := u.Query().Get("from") == "uncommitted" && sv.wk.Cfg.GitEnabled && rq.User.Name != wiki.Visitor
+	fromUncommitted := u.Query().Get("from") == "uncommitted" && sv.wk.Cfg.Caps.History && rq.User.Name != wiki.Visitor
 	var bc, metaRow, article template.HTML
 	var menu *pageMenuView
 	var start *gettingStartedView

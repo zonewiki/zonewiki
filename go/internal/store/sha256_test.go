@@ -15,7 +15,7 @@ func sha256Repo(t *testing.T) (*Store, storeGitWrites) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if r := st.RunGit("init", "-q", "--object-format=sha256"); r.Code != 0 {
 		t.Skip("no SHA-256 repositories here: ", r.Stderr)
 	}

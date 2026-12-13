@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 )
 
 // AppName: Zonewiki's name where it is said to people: a mail's subject
@@ -66,14 +67,18 @@ type Config struct {
 	// IdleExit: Zonewiki exits after this long without a request, when it
 	// listens on a socket it was handed (--addr fd:3), which whoever
 	// handed it starts Zonewiki on again; 0: never (ZONE_IDLE_EXIT).
-	IdleExit   time.Duration
-	Data       string     // the wiki (ZONE_DATA)
-	Uploads    string     // Data/_assets
-	GitEnabled bool       // git is on the PATH: the wiki keeps its history; without it no commit, history or undo
-	Init       bool       // ZONE_INIT, --init: the folder becomes a wiki though it holds files already (NewWikiError)
-	Signup     bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
-	Public     string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
-	Mail       MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
+	IdleExit time.Duration
+	Data     string // the wiki (ZONE_DATA)
+	Uploads  string // Data/_assets
+	// Caps: what the wiki's store can do beyond keeping pages
+	// (storage.Caps), set here once (gitCaps): the git store's history,
+	// remote and transfer where git is on the PATH; without them no
+	// commit, history or undo.
+	Caps   storage.Caps
+	Init   bool       // ZONE_INIT, --init: the folder becomes a wiki though it holds files already (NewWikiError)
+	Signup bool       // ZONE_SIGNUP: people may make an account themselves (signup.go)
+	Public string     // ZONE_PUBLIC: who isn't signed in reads the wiki (PublicView) or edits its pages too (PublicEdit); "": signs in first
+	Mail   MailConfig // ZONE_SMTP_HOST …, ZONE_MAIL_FROM, or ZONE_MAIL_SPOOL: how Zonewiki sends mail (mail.go); neither: it sends none
 	// Sync: a write is on disk before Zonewiki says it is done (ZONE_SYNC,
 	// on unless off): each file's bytes synced where it is written
 	// (atomicfile.WriteSynced), its folders by Land (SyncDirs), git's
@@ -192,7 +197,7 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	}
 	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (WikiFolderError)
 	_, err := exec.LookPath("git")
-	c.GitEnabled = err == nil
+	c.Caps = gitCaps(err == nil)
 	if c.Mail, err = LoadMail(getenv); err != nil {
 		return nil, err
 	}
@@ -229,6 +234,13 @@ func idleExitOf(getenv func(string) string) (time.Duration, error) {
 	}
 	return 0, fmt.Errorf("ZONE_IDLE_EXIT is %q: it is how long Zonewiki waits without a request before it exits, "+
 		"as 15m or 1h (a second at least), or off", v)
+}
+
+// gitCaps: the git store's capabilities (Config.Caps): with git on the
+// PATH it keeps the history, takes git-remote and transfers repositories;
+// its upkeep (setup, packing, the start's sweeps) runs either way.
+func gitCaps(git bool) storage.Caps {
+	return storage.Caps{History: git, Remote: git, Transfer: git, Upkeep: true}
 }
 
 // syncOf: ZONE_SYNC, on unless it says off; anything else is refused, as

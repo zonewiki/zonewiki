@@ -18,7 +18,7 @@ import (
 func historyHasAccess(t *testing.T) *Access {
 	t.Helper()
 	ac := testAccess(t, nil)
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	if err := ac.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func historyHasAuthor(ac *Access, user string) bool {
 func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	historyHasGit(t, ac, "init", "-q")
 	ac.SetCommitter()
 	if ac.FolderHasHistory("Dev") || historyHasAuthor(ac, "") {
@@ -110,7 +110,7 @@ func TestHistoryHasAnEmptyCommitAndAFileAtAFoldersName(t *testing.T) {
 func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	if ac.FolderHasHistory("spaces/dev") || historyHasAuthor(ac, "alice") {
 		t.Error("no repository, none set up: a past")
 	}
@@ -136,7 +136,7 @@ func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 			mustDo(t, os.Remove(dotGit))
 		}
 	}
-	ac.Cfg.GitEnabled = false
+	ac.Cfg.Caps.History = false
 	if ac.FolderHasHistory("spaces/dev") {
 		t.Error("without git: a past")
 	}
@@ -162,7 +162,7 @@ func TestHistoryHasAPastWhereTheLogFails(t *testing.T) {
 func TestHistoryHasAPastWhereTheStoreCouldntBeOpened(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, nil)
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	ac.Cfg.Data = filepath.Join(t.TempDir(), "wiki")
 	mustDo(t, os.Mkdir(ac.Cfg.Data, 0o777))
 	mustDo(t, ac.GitSetup())

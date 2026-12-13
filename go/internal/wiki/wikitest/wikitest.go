@@ -167,7 +167,7 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	wk.GitSetup()
 	return wk
 }
@@ -193,7 +193,7 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 	}
 	wk, _ := ConfigWiki(t, user("alice", "groups = dev, artemis\n")+user("bob", "")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	wk.GitSetup()
 	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
 	commit := func(msg string, rels ...string) {

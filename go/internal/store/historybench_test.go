@@ -17,7 +17,7 @@ func BenchmarkStoreHistoryToday(b *testing.B) {
 	}
 	st := testStore(b, nil)
 	cfg := *st.Cfg
-	cfg.Data, cfg.GitEnabled = dir, true
+	cfg.Data, cfg.Caps.History = dir, true
 	st.Cfg = &cfg
 	b.Run("ChangesFirstPage", func(b *testing.B) {
 		for b.Loop() {

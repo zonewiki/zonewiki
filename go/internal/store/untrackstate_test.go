@@ -21,7 +21,7 @@ func trackedStateStore(t *testing.T) *Store {
 		t.Skip("no git")
 	}
 	st := testStore(t, map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"})
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 		t.Skip("no git")
 	}
 	plain := testStore(t, map[string]string{"index": "# Home\n"})
-	plain.Cfg.GitEnabled = true
+	plain.Cfg.Caps.History = true
 	if err := plain.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -128,14 +128,14 @@ func TestUntrackStateLeavesOtherWikis(t *testing.T) {
 	}
 
 	nogit := testStore(t, map[string]string{"index": "# Home\n"})
-	nogit.Cfg.GitEnabled = true
+	nogit.Cfg.Caps.History = true
 	nogit.UntrackState()
 	if pagefiles.Exists(filepath.Join(nogit.Cfg.Data, ".git")) {
 		t.Errorf("a repository made")
 	}
 
 	unborn := testStore(t, map[string]string{"index": "# Home\n"})
-	unborn.Cfg.GitEnabled = true
+	unborn.Cfg.Caps.History = true
 	gitIn(t, unborn, "init", "-q")
 	gitIn(t, unborn, "add", "-f", ".zone/config")
 	unborn.UntrackState()

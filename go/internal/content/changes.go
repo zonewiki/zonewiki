@@ -693,7 +693,7 @@ func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
 
 // pageLog: GitLog, each version with its files and moves (pageVersion).
 func (cn *Content) pageLog(path string, max int) ([]pageVersion, error) {
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return nil, nil
 	}
 	rel, ok := cn.WikiRel(path)

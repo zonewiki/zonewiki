@@ -307,7 +307,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := []M{}
-	if sv.wk.Cfg.GitEnabled {
+	if sv.wk.Cfg.Caps.History {
 		out = append(out,
 			M{"slug": "/changes", "title": "Changes", "href": "/changes", "links": 0, "mtime": 0, "builtin": true, "special": true},
 			M{"slug": "_deleted", "title": "Deleted Pages", "links": 0, "mtime": 0, "builtin": true, "special": true})

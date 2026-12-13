@@ -79,7 +79,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

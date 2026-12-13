@@ -217,7 +217,7 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cn := taskMoveWiki(t)
-			cn.Cfg.GitEnabled = true
+			cn.Cfg.Caps.History = true
 			cn.GitSetup()
 			task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
 			if c.closed {

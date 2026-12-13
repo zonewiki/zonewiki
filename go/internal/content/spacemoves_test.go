@@ -313,7 +313,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := taskMoveWiki(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	subject := func() string { return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout) }
 	moved := func(task *access.Task) int {

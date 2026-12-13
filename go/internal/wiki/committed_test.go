@@ -27,7 +27,7 @@ func committedWiki(t *testing.T) *Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}
 	wk, _ := configWiki(t, user("alice")+user("bob")+user("carol"))
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if r := wk.RunGit("init"); r.Code != 0 {
 		t.Fatalf("git init: %s", r.Stderr)
 	}

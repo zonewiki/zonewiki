@@ -19,7 +19,7 @@ import (
 func TestADeletedPageTheHistoryGivesNoOneShowsNoTitle(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "carol:dev")
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

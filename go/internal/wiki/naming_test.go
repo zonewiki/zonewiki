@@ -34,7 +34,7 @@ func namingWiki(t *testing.T, format int, users bool) *Wiki {
 		t.Fatal("the spaces' files are still there")
 	}
 	wk.TakeSpacesNow()
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

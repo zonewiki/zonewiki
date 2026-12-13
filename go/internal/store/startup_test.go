@@ -20,7 +20,7 @@ func TestAGitThatIsNoRepositoryStopsTheStart(t *testing.T) {
 	for _, name := range []string{"empty", "only HEAD"} {
 		for _, settings := range []bool{true, false} {
 			st := testStore(t, nil)
-			st.Cfg.GitEnabled = true
+			st.Cfg.Caps.History = true
 			outer := st.Cfg.Data
 			if r := st.RunGit("init", "-q"); r.Code != 0 {
 				t.Fatal(r.Stderr)
@@ -76,7 +76,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 		}
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -129,7 +129,7 @@ func TestAGitThatIsARepositoryPassesTheFolderCheck(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(st.Cfg.Data, ".git"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	st.Cfg.GitEnabled = false
+	st.Cfg.Caps.History = false
 	check("no git installed", st)
 }
 
@@ -142,7 +142,7 @@ func TestABareRepositoryAsGitStopsTheStart(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	src := st.Cfg.Data
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)

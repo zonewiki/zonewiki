@@ -163,8 +163,8 @@ func TestUsageCountsALandingWithoutGit(t *testing.T) {
 	}
 	st.FlushUsage()
 	got := *readCounts(t, st).Days[st.Now().Format(UsageDateFormat)]
-	if want := (UsageDay{PageEdits: 1, TaskEdits: 1}); st.Cfg.GitEnabled || got != want {
-		t.Fatalf("git %v; got %+v, want %+v", st.Cfg.GitEnabled, got, want)
+	if want := (UsageDay{PageEdits: 1, TaskEdits: 1}); st.Cfg.Caps.History || got != want {
+		t.Fatalf("git %v; got %+v, want %+v", st.Cfg.Caps.History, got, want)
 	}
 }
 

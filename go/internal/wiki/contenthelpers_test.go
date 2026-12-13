@@ -25,7 +25,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Wiki {
 	t.Helper()
 	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	if git {
-		wk.Cfg.GitEnabled = true
+		wk.Cfg.Caps.History = true
 		if err := wk.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func lastCommitsWiki(t *testing.T, users bool) *Wiki {
 		text = "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n[user bob]\npassword = " + people.HashPassword("bob-pw") + "\n"
 	}
 	wk, _ := configWiki(t, text)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	wk.GitSetup()
 	return wk
 }

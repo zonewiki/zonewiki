@@ -88,7 +88,7 @@ func TestTeamShowsOnThePage(t *testing.T) {
 // The Changes' By filter is a team's: hidden for a user alone.
 func TestTeamChangesByFilter(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

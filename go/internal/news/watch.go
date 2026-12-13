@@ -207,7 +207,7 @@ func (nw *News) WatchNewsFor(user access.Asker, rq *content.Req) map[string]hist
 		return nil
 	}
 	w := nw.WatchesOf(user.Name)
-	if len(w.Watch) == 0 || !nw.Cfg.GitEnabled || !nw.LastCommitsNow(rq) {
+	if len(w.Watch) == 0 || !nw.Cfg.Caps.History || !nw.LastCommitsNow(rq) {
 		return nil
 	}
 	return newsIn(w, nw, user)
@@ -268,7 +268,7 @@ func (nw *News) WatchCount(rq *content.Req) int {
 // (on false). A page is seen as it is when its watch begins.
 func (nw *News) SetWatch(user access.Asker, key string, on bool) {
 	var last history.LastCommit
-	if on && nw.Cfg.GitEnabled && !strings.HasSuffix(key, "/") && nw.LastCommitsNow(nil) {
+	if on && nw.Cfg.Caps.History && !strings.HasSuffix(key, "/") && nw.LastCommitsNow(nil) {
 		nw.LastCommits.RLock()
 		last = nw.LastCommits.Pages[key+".md"]
 		nw.LastCommits.RUnlock()

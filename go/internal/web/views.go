@@ -704,11 +704,11 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	}
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
-		sh.Changes = sv.wk.Cfg.GitEnabled
+		sh.Changes = sv.wk.Cfg.Caps.History
 		if sh.Updates = rq.HasUpdates(sv.wk.Content); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
 		}
-		sh.Watches = sv.wk.MayWatch(rq.User) && sv.wk.Cfg.GitEnabled
+		sh.Watches = sv.wk.MayWatch(rq.User) && sv.wk.Cfg.Caps.History
 	}
 	// The build's commit, shown in the corner: "abc1234 2026-09-26 12:00 +dirty".
 	if fields := strings.Fields(sv.wk.Cfg.Build); sv.wk.Cfg.Build != "unknown" && len(fields) > 0 {
@@ -1073,7 +1073,7 @@ func (sv *Server) buildDeleteDialog(slug, title string) template.HTML {
 	return macro("delete_dialog", struct {
 		Slug, Title string
 		Git         bool
-	}{slug, title, sv.wk.Cfg.GitEnabled})
+	}{slug, title, sv.wk.Cfg.Caps.History})
 }
 
 // pageMenu: what the page view's ⋯ menu and its dialogs need.
@@ -1146,7 +1146,7 @@ func (sv *Server) shareOffer(rq *wiki.Req, slug string, at wiki.Place) (shared *
 func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.Who().Name == wiki.Visitor
-	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.GitEnabled, Quicknote: sv.wk.IsQuicknote(slug) && !visits,
+	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.Caps.History, Quicknote: sv.wk.IsQuicknote(slug) && !visits,
 		Renamable: !sv.wk.IsProtected(slug) && sv.wk.CanWrite(rq.Who(), slug) && !visits}
 	if m.Renamable {
 		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
@@ -1175,7 +1175,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 // menuWatches: Watch or Unwatch of the page menu m, where its reader can
 // watch pages.
 func (sv *Server) menuWatches(rq *wiki.Req, slug string, m *pageMenuView) {
-	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.GitEnabled && !sv.wk.IsQuicknote(slug); m.Watches {
+	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History && !sv.wk.IsQuicknote(slug); m.Watches {
 		w := sv.wk.WatchesOf(rq.Who().Name)
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.FolderOf(slug)
@@ -1309,7 +1309,7 @@ type commitView struct{ Filepath, Title string }
 // page seen before starts no git. A page the store can't look at (Stat)
 // shows neither, and nothing is kept for it.
 func (sv *Server) lastChanged(slug, path, title string) (*changedView, *commitView) {
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		return nil, nil
 	}
 	pi, err := sv.wk.PageStore().Stat(context.Background(), slug) // a stat: nothing to cancel

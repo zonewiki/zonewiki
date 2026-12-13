@@ -80,7 +80,7 @@ func (cn *Content) ListDeletedPages() []DeletedPage {
 // deletedHistory: the wiki's history, as Deleted Pages reads it; false
 // without git.
 func (cn *Content) deletedHistory() (storage.History, bool) {
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return nil, false
 	}
 	return cn.HistoryStore(), true

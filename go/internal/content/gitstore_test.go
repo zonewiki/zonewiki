@@ -25,7 +25,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	odd := []string{"notes/Kündigung an Chef.md", "notes/Brief, Kopie (1).md", "_assets/Arztbrief März.pdf"}
 	for _, name := range odd {
@@ -70,7 +70,7 @@ func TestCommitDrafts(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md") })
 	for _, rel := range []string{"p.md", "q.md"} {
@@ -97,7 +97,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	path := filepath.Join(cn.Cfg.Data, "uploads", "x.png")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -132,7 +132,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	g := pastContentGitWrites{t}
 	text := "# Page\n\none\ntwo\nthree\nfour\nfive\nsix\n"
@@ -217,7 +217,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	g := pastContentGitWrites{t}
 	write := func(slug, title string) { g.write(cn, slug+".md", "# "+title+"\n") }
@@ -277,7 +277,7 @@ func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	g := pastContentGitWrites{t}
 	list := func() []string {

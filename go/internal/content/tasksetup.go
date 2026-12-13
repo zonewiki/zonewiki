@@ -181,7 +181,7 @@ func (cn *Content) taskDirs() []string {
 // month's end leaves to file is seen without that (TaskFiles.Unfiled).
 func (cn *Content) TasksChecked() bool {
 	mark, err := os.ReadFile(cn.TasksCheckedPath())
-	if err != nil || !cn.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
+	if err != nil || !cn.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
 		return false
 	}
 	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(cn.tasksCheckedMark("")))
@@ -276,7 +276,7 @@ func (cn *Content) markTasksChecked(ok bool) {
 	cn.tasksSetUp.wiki = cn.Cfg.Data
 	cn.tasksSetUp.Unlock()
 	var head storage.Version
-	if cn.Cfg.GitEnabled {
+	if cn.Cfg.Caps.History {
 		head, _ = cn.HistoryStore().Head(context.Background()) // none, or not known: a mark no start takes
 	}
 	cn.writeTasksMark(string(head))

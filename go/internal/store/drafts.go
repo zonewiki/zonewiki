@@ -8,7 +8,7 @@ package store
 // NoteDraft: user's write left path uncommitted (a Land notes its own;
 // this is for a write that doesn't land yet).
 func (st *Store) NoteDraft(path, user string) {
-	if !st.Cfg.GitEnabled {
+	if !st.Cfg.Caps.History {
 		return
 	}
 	if rel, ok := st.WikiRel(path); ok {

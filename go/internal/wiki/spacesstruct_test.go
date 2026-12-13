@@ -36,7 +36,7 @@ func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
 		}
 		news := own.FieldByName("news")
 		wrongs := map[string]bool{
-			"made without git":      wk.Cfg != nil && wk.Cfg.GitEnabled,
+			"made without git":      wk.Cfg != nil && wk.Cfg.Caps.History,
 			"on the wiki's Content": wk.Spaces.Content != wk.Content,
 			"on the wiki's Store":   wk.Spaces.Store != wk.Content.Store,
 			"on the wiki's News":    news.IsNil() || news.Pointer() != reflect.ValueOf(wk.News).Pointer(),

@@ -22,7 +22,7 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		{"spaces/~/alice/a.md spaces/~/alice/notes/b.md", "Save 2 files in spaces/~/alice"},
 	} {
 		wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-		wk.Cfg.GitEnabled = true
+		wk.Cfg.Caps.History = true
 		wk.GitSetup()
 		for _, rel := range strings.Fields(c.files) {
 			wikitest.WritePage(t, wk, rel)

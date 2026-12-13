@@ -16,7 +16,7 @@ import (
 func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	for rel, user := range map[string]string{"b.md": "bob", "a.md": "bob", "own.md": "alice", "out.md": "carol"} {
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, rel), user)
 	}
@@ -46,7 +46,7 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	if cn.Settings().Users != nil {
 		t.Fatal("the settings list users")
 	}
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

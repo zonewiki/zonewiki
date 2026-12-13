@@ -116,7 +116,7 @@ func importOpWiki(t *testing.T) *Wiki {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	wk.GitSetup()
 	return wk
 }

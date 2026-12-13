@@ -18,7 +18,7 @@ import (
 func carryTaskWiki(t *testing.T) (cn *Content, id string, folder func(owner taskmodel.Owner) string) {
 	t.Helper()
 	cn = taskMoveWiki(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	id = newTestTask(t, cn, "alice", "Sow", false, "list", "board").ID
 	folder = func(owner taskmodel.Owner) string {

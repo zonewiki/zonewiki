@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 )
 
 // GitResult: how a git call ended (gitrepo.Result; Code 124: timed out).
@@ -115,7 +116,7 @@ func (st *Store) WikiRel(path string) (string, bool) {
 // another repository that doesn't ignore it (outerRepo), or its .git is
 // there but can't be read (history.HasGitDir), so Zonewiki doesn't start.
 func (st *Store) GitSetup() error {
-	if !st.Cfg.GitEnabled {
+	if !st.Cfg.Caps.History {
 		oplog.Logf("git isn't installed (not on PATH): the wiki keeps no history, so no versions or undo")
 		return nil
 	}
@@ -159,7 +160,7 @@ func (st *Store) GitSetup() error {
 			st.SetCommitter()
 		}
 	}
-	st.setGitRemote()
+	st.pointRemote()
 	return nil
 }
 
@@ -214,7 +215,7 @@ func (st *Store) removeStaleIndexLock() {
 // first, before anything is written there, so a folder refused is left as
 // it was; GitSetup asks it again before it makes the repository.
 func (st *Store) WikiFolderError() error {
-	if !st.Cfg.GitEnabled {
+	if !st.Cfg.Caps.History {
 		return nil
 	}
 	if err := st.OwnerError(); err != nil {
@@ -326,19 +327,34 @@ func (st *Store) outerRepo() error {
 		st.Cfg.Data, top, filepath.ToSlash(rel))
 }
 
-// setGitRemote points origin at git-remote (the settings file): at start, and when the setting changes.
-func (st *Store) setGitRemote() {
+// pointRemote points the history at git-remote (the settings file), with
+// git, through the git side's storage.Remote: at start, and when the
+// setting changes. A failure is logged; the wiki goes on.
+func (st *Store) pointRemote() {
 	remote := st.Current.Load().GitRemote
-	if remote == "" || !st.Cfg.GitEnabled {
+	if remote == "" || !st.Cfg.Caps.History {
 		return
 	}
-	args := []string{"remote", "add", "origin", remote}
-	if st.RunGit("remote", "get-url", "origin").Code == 0 {
+	r, ok := storage.RemoteOf(st.GitSide())
+	if !ok {
+		return
+	}
+	if err := r.Point(context.Background(), remote); err != nil {
+		oplog.Logf("could not point origin at git-remote: %v", err)
+	}
+}
+
+// Point: storage.Remote's, the git side's: origin points at url (added,
+// or its url set); git's words where it couldn't.
+func (g gitSide) Point(_ context.Context, url string) error {
+	args := []string{"remote", "add", "origin", url}
+	if g.st.RunGit("remote", "get-url", "origin").Code == 0 {
 		args[1] = "set-url"
 	}
-	if r := st.RunGit(args...); r.Code != 0 {
-		oplog.Logf("could not point origin at git-remote: %s", strings.TrimSpace(r.Stderr))
+	if r := g.st.RunGit(args...); r.Code != 0 {
+		return errors.New(strings.TrimSpace(r.Stderr))
 	}
+	return nil
 }
 
 // SetCommitter: Zonewiki commits as "Zonewiki <zonewiki@localhost>".
@@ -392,7 +408,7 @@ func (st *Store) packSoon() {
 // PackAtStart packs what an earlier run left loose, in the background, when
 // it is much: a few loose objects are no reason to pack at every start.
 func (st *Store) PackAtStart() {
-	if !st.Cfg.GitEnabled {
+	if !st.Cfg.Caps.History {
 		return
 	}
 	st.Packing.Lock()
@@ -543,7 +559,7 @@ func (st *Store) JoinPacks(repo gitrepo.Repo) gitrepo.Result {
 // was, said in the log, and the next start tries again. An ordinary start
 // asks git one ls-files.
 func (st *Store) UntrackState() {
-	if !st.Cfg.GitEnabled || !pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
+	if !st.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
 		return
 	}
 	dir := people.StateDirName + "/"
@@ -621,7 +637,7 @@ func (st *Store) usersInHistory() (string, error) {
 	} else if !there {
 		return "", nil
 	}
-	if !st.Cfg.GitEnabled {
+	if !st.Cfg.Caps.History {
 		return "", errors.New("this wiki has a git history (.git), and git isn't installed (not on PATH) to read it, " +
 			"to see whether it had users: install git")
 	}
@@ -650,7 +666,7 @@ func (st *Store) usersInHistory() (string, error) {
 // anything else writes there; nil without git or a .git (the start's
 // other checks say why one can't be read).
 func (st *Store) mendPackIndex() error {
-	if there, err := history.HasGitDir(st.Cfg.Data); !st.Cfg.GitEnabled || !there || err != nil {
+	if there, err := history.HasGitDir(st.Cfg.Data); !st.Cfg.Caps.History || !there || err != nil {
 		return nil
 	}
 	git, err := st.historyGit()
@@ -797,7 +813,7 @@ func (st *Store) LogError(r GitResult, what string) error {
 // and keep take few commits). A log git couldn't give is an error
 // (LogError).
 func (st *Store) GitLogAll(since string, paths []string, limit int, see func(sha, path string) bool, keep func(LogEntry) bool) ([]LogEntry, error) {
-	if !st.Cfg.GitEnabled {
+	if !st.Cfg.Caps.History {
 		return nil, nil
 	}
 	batch := limit
@@ -893,7 +909,7 @@ func (st *Store) RelativeTime(t time.Time) string {
 // status says it (a repository inside one too, which the Uncommitted list
 // leaves out); ok false where git couldn't say.
 func (st *Store) AllCommitted(under ...string) (all, ok bool) {
-	if !st.Cfg.GitEnabled {
+	if !st.Cfg.Caps.History {
 		return false, false
 	}
 	r := st.uncommittedSaid(under)

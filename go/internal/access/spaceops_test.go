@@ -20,7 +20,7 @@ func movedGitOpsAccess(t *testing.T) *Access {
 		t.Skip("no git")
 	}
 	ac := opsAccess(t)
-	ac.Cfg.GitEnabled = true
+	ac.Cfg.Caps.History = true
 	if err := ac.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

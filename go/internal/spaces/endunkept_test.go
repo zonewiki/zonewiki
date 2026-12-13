@@ -26,7 +26,7 @@ func endUnkeptWiki(t *testing.T, git, kept bool, rel string) *spacesTestWiki {
 		spacesPutFile(t, wk, "spaces/solo/"+rel, []byte("kept\n"))
 	}
 	if git {
-		wk.Cfg.GitEnabled = true
+		wk.Cfg.Caps.History = true
 		if err := wk.GitSetup(); err != nil { // commits what is there
 			t.Fatal(err)
 		}

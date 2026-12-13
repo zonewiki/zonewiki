@@ -101,7 +101,7 @@ func TestPackSoon(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
@@ -290,7 +290,7 @@ func TestPackSoon(t *testing.T) {
 		t.Errorf("after the commit: %d loose objects, %d packs", l, p)
 	}
 	// A wiki without git packs nothing, at the start or later.
-	st.Cfg.GitEnabled = false
+	st.Cfg.Caps.History = false
 	set(history.PackEvery-1, false)
 	st.PackAtStart()
 	if err := st.GitCommit("", "No git", filepath.Join(st.Cfg.Data, "p1.md")); err != nil {
@@ -322,7 +322,7 @@ func TestGitLogAllFillsTheLimit(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	var want []string
 	for i := range 160 {
@@ -356,7 +356,7 @@ func TestGitLogAllOfPathsKnowsTheOtherFiles(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	all := []string{"notes.md", "notes/a.md", "notes/sub/b.md", "notesx/c.md", "spaces/~/alice/how to quit.md"}
 	var files []string
@@ -400,7 +400,7 @@ func TestGitLogAllTakesAFolderOnlyWithItsSlash(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	commit := func(msg string, names ...string) {
 		t.Helper()
@@ -500,7 +500,7 @@ func TestStartKindLostUsers(t *testing.T) {
 	}
 	st := testStore(t, nil)
 	_ = os.Remove(st.ConfigPath()) // testStore's
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -537,7 +537,7 @@ func TestStartKindLostUsersCommittedAsLeaf(t *testing.T) {
 	}{{"carol <carol@leaf>", false}, {"carol <carol@leaf>", true}, {"dave <dave@example.org>", false}} {
 		st := testStore(t, nil)
 		_ = os.Remove(st.ConfigPath()) // testStore's
-		st.Cfg.GitEnabled = true
+		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
@@ -601,7 +601,7 @@ func TestStartKindLostUsersAsksTheSettingsNotTheFile(t *testing.T) {
 		return startKindError(st)
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	writePage(t, st, "p.md")
 	st.GitCommit("", "By Zonewiki", filepath.Join(st.Cfg.Data, "p.md"))
@@ -638,7 +638,7 @@ func TestStartKindLostUsersWhenGitCantSay(t *testing.T) {
 	}
 	st := testStore(t, nil)
 	_ = os.Remove(st.ConfigPath()) // testStore's
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	writePage(t, st, "q.md")
 	st.GitCommit("maria", "By maria", filepath.Join(st.Cfg.Data, "q.md"))
@@ -666,11 +666,11 @@ func TestStartKindLostUsersWithoutAGitFolder(t *testing.T) {
 	}
 	st := testStore(t, nil)
 	_ = os.Remove(st.ConfigPath()) // testStore's
-	st.Cfg.GitEnabled = false
+	st.Cfg.Caps.History = false
 	if err := startKindError(st); err != nil {
 		t.Errorf("no .git, no git: %v", err)
 	}
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if err := startKindError(st); err != nil {
 		t.Errorf("no .git: %v", err)
 	}
@@ -689,12 +689,12 @@ func TestStartKindLostUsersWithoutAGitFolder(t *testing.T) {
 	if err := startKindError(st); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 		t.Errorf("a .git file: %v", err)
 	}
-	st.Cfg.GitEnabled = false // git not on the PATH
+	st.Cfg.Caps.History = false // git not on the PATH
 	err := startKindError(st)
 	if err == nil || !strings.Contains(err.Error(), "install git") || strings.Contains(err.Error(), "no-login") {
 		t.Errorf("a history and no git: %v", err)
 	}
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	loop := filepath.Join(t.TempDir(), "loop")
 	if err := os.Symlink(loop, loop); err != nil {
 		t.Fatal(err)
@@ -716,7 +716,7 @@ func TestStartKindLostUsersWithABrokenGit(t *testing.T) {
 	}
 	st := testStore(t, nil)
 	_ = os.Remove(st.ConfigPath()) // testStore's
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	gone := filepath.Join(t.TempDir(), "wiki.git")
 	if err := os.Symlink(gone, filepath.Join(st.Cfg.Data, ".git")); err != nil {
 		t.Fatal(err)
@@ -766,7 +766,7 @@ func TestStartKindLostUsersWithItsBranchesLost(t *testing.T) {
 	}
 	st := testStore(t, nil)
 	_ = os.Remove(st.ConfigPath()) // testStore's
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -830,7 +830,7 @@ func TestStartKindLostUsersWithCommitsNoBranchReaches(t *testing.T) {
 	setup := func(t *testing.T, user bool) (*Store, string) {
 		st := testStore(t, nil)
 		_ = os.Remove(st.ConfigPath()) // testStore's
-		st.Cfg.GitEnabled = true
+		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
@@ -895,7 +895,7 @@ func TestStartKindLostUsersWithAPackIndexLost(t *testing.T) {
 	}
 	st := testStore(t, nil)
 	_ = os.Remove(st.ConfigPath()) // testStore's
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -967,7 +967,7 @@ func TestStartKindLostUsersWithABadPackIndex(t *testing.T) {
 	for name, idx := range map[string][]byte{"empty": nil, "corrupt": bytes.Repeat([]byte{0xff, 0, 0x7f, 1}, 300)} {
 		st := testStore(t, nil)
 		_ = os.Remove(st.ConfigPath()) // testStore's
-		st.Cfg.GitEnabled = true
+		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
@@ -994,13 +994,13 @@ func TestStartKindLostUsersWithABadPackIndex(t *testing.T) {
 		}
 	}
 	src := testStore(t, nil)
-	src.Cfg.GitEnabled = true
+	src.Cfg.Caps.History = true
 	if err := src.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	st := testStore(t, nil)
 	_ = os.Remove(st.ConfigPath()) // testStore's
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	_ = os.RemoveAll(st.Cfg.Data)
 	if r := pinnedFindGit(src.Cfg.Data, "-c", "uploadpack.allowFilter=true", "clone", "-q", "--filter=blob:none", "file://"+src.Cfg.Data, st.Cfg.Data); r.Code != 0 {
 		t.Fatal(r.Stderr)
@@ -1047,7 +1047,7 @@ func TestStartKindLostUsersWhatTheRepositorySaysCantHide(t *testing.T) {
 	for name, hide := range cases {
 		st := testStore(t, nil)
 		_ = os.Remove(st.ConfigPath()) // testStore's
-		st.Cfg.GitEnabled = true
+		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
@@ -1086,7 +1086,7 @@ func TestStartKindLostUsersWhatACommitsEncodingCantHide(t *testing.T) {
 	for _, enc := range []string{"UTF-16", "IBM037"} {
 		st := testStore(t, nil)
 		_ = os.Remove(st.ConfigPath()) // testStore's
-		st.Cfg.GitEnabled = true
+		st.Cfg.Caps.History = true
 		if err := st.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
@@ -1124,7 +1124,7 @@ func TestStartKindLostUsersInAFolderOfAnotherOwner(t *testing.T) {
 	for _, users := range []bool{false, true} {
 		st := testStore(t, nil)
 		_ = os.Remove(st.ConfigPath()) // testStore's
-		st.Cfg.GitEnabled = true
+		st.Cfg.Caps.History = true
 		if users {
 			st.GitSetup()
 			writePage(t, st, "q.md")
@@ -1154,7 +1154,7 @@ func TestStartKindLostUsersInAFolderOfAnotherOwner(t *testing.T) {
 func TestNoDeltaForUploads(t *testing.T) {
 	t.Parallel()
 	st := testStore(t, map[string]string{"p": "# P\n"})
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	if !pagefiles.IsDir(filepath.Join(st.Cfg.Data, ".git")) {
 		t.Fatal("no repository")
@@ -1233,7 +1233,7 @@ func TestTheCommitGraphIsWritten(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	if !packed(st, 10*time.Second) {
 		t.Fatal("a pack runs before the test")
@@ -1279,7 +1279,7 @@ func TestAWikiInsideAnotherRepository(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		st.Cfg.Data, st.Cfg.GitEnabled = real, true
+		st.Cfg.Data, st.Cfg.Caps.History = real, true
 		return st.GitSetup()
 	}
 	outer, _ := filepath.EvalSymlinks(t.TempDir())
@@ -1365,7 +1365,7 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 		left bool
 	}{{2 * time.Minute, false}, {0, true}, {-2 * time.Minute, true}} {
 		st := testStore(t, nil)
-		st.Cfg.GitEnabled = true
+		st.Cfg.Caps.History = true
 		st.GitSetup()
 		lock := filepath.Join(st.Cfg.Data, ".git", "index.lock")
 		if err := os.WriteFile(lock, nil, 0o666); err != nil {

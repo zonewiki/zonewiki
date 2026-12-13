@@ -13,7 +13,7 @@ import (
 // answer 500, with nothing of what git said.
 func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

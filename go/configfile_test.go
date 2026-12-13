@@ -225,7 +225,7 @@ func TestNoLoginIsIgnored(t *testing.T) {
 	// End to end: maria's commit in the history, her section then cut out
 	// by hand: the start is refused, not open.
 	if _, err := exec.LookPath("git"); err == nil {
-		wk.Cfg.GitEnabled = true
+		wk.Cfg.Caps.History = true
 		wk.GitSetup()
 		wikitest.WritePage(t, wk, "vacation.md")
 		wikitest.LandFiles(wk, "maria", "By maria", filepath.Join(dir, "vacation.md"))

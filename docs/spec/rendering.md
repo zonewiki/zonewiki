@@ -498,7 +498,10 @@ Every save of a page is a git commit, so each page has a history of versions, an
 
 - Git is installed in the container image.
   On startup, `GitSetup()` initializes a git repository in `ZONE_DATA` (if there is no `.git` yet; an ordinary one with a working tree, the wiki's files), writes an empty `.gitignore` when there is none, and commits all existing files.
-- `cfg.GitEnabled` (git on the `PATH`) — all git paths are no-ops when git is absent (graceful degradation).
+- `Config.Caps.History` (the store's `storage.Caps`, set once when the config is read; the git store's: git on the `PATH`) — all git paths are no-ops when git is absent (graceful degradation).
+  What a store can do beyond its pages is its `storage.Caps` (`History`; `Remote`, it takes `git-remote`; `Transfer`, the repository commands; `Upkeep`, work at a start and in the background);
+  its optional pieces, its own merge (`storage.Merger`), grep (`storage.Grepper`), remote (`storage.Remote`) and upkeep (`storage.Upkeep`), are asked of it by `storage.MergerOf`, `GrepperOf`, `RemoteOf` and `UpkeepOf`, never by a type assertion above the store (`TestOptionalStorePiecesAreAskedInStorage`);
+  the git store's merge and remote are its git side's (`Store.GitSide`).
 - Every write operation (Done/save, create, rename, delete, restore, upload) calls `Land()` (a rename or move through `movePage()`, with the pages and task files whose links changed) to stage and commit the change: only those paths (`git commit -- paths`),
   so what else is staged (a `git add` by hand) stays out of Zonewiki's commit.
 - **Auto-save (`/api/save`) is the exception** — it writes the file to disk but does not create a git commit.

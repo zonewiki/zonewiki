@@ -15,7 +15,7 @@ import (
 // without git's: not "No history", "not a version" or "No changes".
 func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -41,5 +41,39 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 		if !errors.As(err, &te) || !strings.Contains(err.Error(), "can't be read right now") || strings.Contains(err.Error(), "purpose") {
 			t.Errorf("%s: %q, %v", name, got, err)
 		}
+	}
+}
+
+// A wiki that keeps no history says so to the assistant in no store's
+// words: the history tools refuse with "keeps no history", never naming
+// git (a store without git keeps one too), and a delete names no git.
+func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
+	wk.Cfg.Caps.History = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wk.Cfg.Caps.History = false
+	tl := toolsFor(wk)
+	arg := func(kv ...string) jsonobj.Obj {
+		o := jsonobj.Obj{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			o[kv[i]], _ = json.Marshal(kv[i+1])
+		}
+		return o
+	}
+	for name, call := range map[string]func() (string, error){
+		"history":      func() (string, error) { return tl.history(arg("slug", "p"), "", wiki.AsUser("")) },
+		"restore_page": func() (string, error) { return tl.restorePage(arg("slug", "p", "version", "abc1234"), "", wiki.AsUser("")) },
+	} {
+		got, err := call()
+		var te *toolError
+		if !errors.As(err, &te) || !strings.Contains(err.Error(), "keeps no history") || strings.Contains(strings.ToLower(err.Error()), "git") {
+			t.Errorf("%s: %q, %v", name, got, err)
+		}
+	}
+	wk.Cfg.Caps.History = true
+	if got, err := tl.deletePageTool(arg("slug", "p"), "", wiki.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
+		t.Errorf("delete_page: %q, %v", got, err)
 	}
 }

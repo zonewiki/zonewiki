@@ -315,7 +315,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if len(hits) > limit {
 		head += fmt.Sprintf(", the first %d shown (raise limit, or narrow the pattern or folder)", limit)
 	}
-	if !tl.wk.Cfg.GitEnabled {
+	if !tl.wk.Cfg.Caps.History {
 		head += "; git isn't installed, so the pattern was matched as a Go regexp (RE2)"
 	}
 	return head + ":\n" + strings.Join(out, "\n"), nil
@@ -330,7 +330,11 @@ func fileLabel(fp string) string {
 	return strings.TrimSuffix(fp, ".md")
 }
 
-func noGit() error { return ToolErr("There is no history: git isn't installed where Zonewiki runs.") }
+// noHistory: the tools' answer where the wiki keeps no history
+// (Config.Caps.History), in no store's words.
+func noHistory() error {
+	return ToolErr("This wiki keeps no history, so there are no versions to show or restore.")
+}
 
 // historyErr: a history git couldn't give (err, for Zonewiki's log), as the
 // tools say it, without git's words.
@@ -340,8 +344,8 @@ func historyErr(err error) error {
 }
 
 func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.Cfg.GitEnabled {
-		return "", noGit()
+	if !tl.wk.Cfg.Caps.History {
+		return "", noHistory()
 	}
 	limit, err := mcpInt(args, "limit", 20, 200)
 	if err != nil {

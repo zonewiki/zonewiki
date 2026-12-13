@@ -36,7 +36,7 @@ func listNamesWiki(t *testing.T, pages map[string]string) *spacesTestWiki {
 	}
 	wk := testSpaces(t, pages)
 	spacesWithUsers(t, wk, "alice", "bob")
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

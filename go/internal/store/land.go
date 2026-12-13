@@ -225,7 +225,7 @@ func (st *Store) gitOptions(l *Landing) gitstore.Options {
 			Landed: func(sl storage.Landing, d storage.Landed) { st.landed(asStore(l, sl), d) },
 			Step:   func(step storage.Step, sl storage.Landing) error { return st.landStep(step, asStore(l, sl)) },
 		}}
-	if st.Cfg.GitEnabled {
+	if st.Cfg.Caps.History {
 		o.Git = st
 	} else {
 		o.NoHistory = true
@@ -260,7 +260,8 @@ func commitAuthor(user string) string {
 // commit stands).
 func (st *Store) landed(l Landing, d storage.Landed) {
 	st.usageCommit(l.Message, d.Changed)
-	if !st.Cfg.GitEnabled {
+	// b1: hooks must run on any Lander (check M2); packSoon alone stays git's.
+	if !st.Cfg.Caps.History {
 		return
 	}
 	st.packSoon()

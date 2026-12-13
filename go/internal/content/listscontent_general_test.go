@@ -32,7 +32,7 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	space := taskmodel.SpaceOwner("shared")
 	if _, err := cn.CreateListOp(access.AsUser("alice"), "plans", false, false, "shared", ""); err == nil {

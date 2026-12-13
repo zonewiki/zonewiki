@@ -218,7 +218,7 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 	if err != nil {
 		return nil, err
 	}
-	c.GitEnabled, c.Sync = false, false
+	c.Caps, c.Sync = gitCaps(false), false
 	st.Cfg = c
 	st.Current.Store(s)
 	return st, nil

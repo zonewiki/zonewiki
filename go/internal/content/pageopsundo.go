@@ -77,7 +77,7 @@ func (cn *Content) UndoChangesOp(user access.Asker, versions []string, suffix st
 // undoPlanOf: what undoing the changes versions name takes, as user asks
 // it (undoAsked, planUndo), or why it can't be done.
 func (cn *Content) undoPlanOf(user access.Asker, versions []string) (*undoPlan, error) {
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
 	}
 	if len(versions) == 0 || len(versions) > UndoMost {

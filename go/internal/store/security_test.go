@@ -1,12 +1,14 @@
 package store
 
 import (
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"testing"
 	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 )
 
 // Guesses sprayed over many names count together: past the client's total
@@ -75,6 +77,11 @@ func TestLoadConfig(t *testing.T) {
 	}
 	if pagefiles.IsDir(filepath.Join(dir, "_assets")) {
 		t.Fatal("loading the settings made _assets/: the start makes it, once the folder is checked")
+	}
+	_, gitErr := exec.LookPath("git")
+	git := gitErr == nil
+	if want := (storage.Caps{History: git, Remote: git, Transfer: git, Upkeep: true}); c.Caps != want {
+		t.Errorf("caps %+v with git on the PATH %v, want %+v", c.Caps, git, want)
 	}
 	file("")
 	if _, s, _ := st.LoadConfig(env()); !s.NoshareTags["noshare"] {

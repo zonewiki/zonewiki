@@ -42,7 +42,7 @@ func changesLimit(n string) int {
 // since, assistant=1, via, outside=1, watched=1; n how many to show.
 func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		http.NotFound(w, r)
 		return
 	}

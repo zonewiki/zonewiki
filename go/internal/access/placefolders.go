@@ -42,7 +42,7 @@ func (ac *Access) FolderHasHistory(folders ...string) bool {
 // at all (a repository just made), and where there is no repository and
 // none was set up (store.NoRepository: a folder before its first start).
 func (ac *Access) HistoryHas(ask storage.LogAsk) bool {
-	if !ac.Cfg.GitEnabled {
+	if !ac.Cfg.Caps.History {
 		return false
 	}
 	if none, err := ac.NoRepository(); none || err != nil {

@@ -471,7 +471,7 @@ func (cn *Content) untracked(paths []string) []string {
 	if err == nil && !has {
 		return paths
 	}
-	if err == nil && !cn.Cfg.GitEnabled {
+	if err == nil && !cn.Cfg.Caps.History {
 		err = errors.New("git isn't on PATH")
 	}
 	if err != nil {

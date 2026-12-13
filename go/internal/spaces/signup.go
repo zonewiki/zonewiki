@@ -194,7 +194,7 @@ func (sps *Spaces) userNameHasHistory(name string) bool {
 	if sps.FolderLies(place.UserFolder(name)) {
 		return true
 	}
-	if !sps.Cfg.GitEnabled {
+	if !sps.Cfg.Caps.History {
 		return false
 	}
 	return sps.FolderHasHistory(place.UserFolder(name)) || sps.authoredBy(name)

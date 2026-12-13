@@ -130,7 +130,7 @@ func TestSharePrivateRefusesWhatCantMoveBeforeAsking(t *testing.T) {
 // and the links to them stay as they were.
 func TestSharePrivateWhoseMoveFailsLeavesNoMadeSpace(t *testing.T) {
 	wk := sharedJournal(t)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

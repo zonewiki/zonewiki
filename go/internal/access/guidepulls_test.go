@@ -22,7 +22,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Access {
 	t.Helper()
 	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	if git {
-		ac.Cfg.GitEnabled = true
+		ac.Cfg.Caps.History = true
 		if err := ac.GitSetup(); err != nil {
 			t.Fatal(err)
 		}

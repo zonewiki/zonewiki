@@ -31,7 +31,7 @@ func TestAFolderAnotherUserOwnsStopsTheStart(t *testing.T) {
 	for _, owned := range []string{"folder", "folder without .git", ".git", "repository a .git file names"} {
 		t.Run(owned, func(t *testing.T) {
 			st := testStore(t, nil)
-			st.Cfg.GitEnabled = true
+			st.Cfg.Caps.History = true
 			st.Cfg.Data = filepath.Join(t.TempDir(), "wiki")
 			git := filepath.Join(st.Cfg.Data, ".git")
 			if err := os.MkdirAll(st.Cfg.Data, 0o777); err != nil {

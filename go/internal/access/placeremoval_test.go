@@ -151,7 +151,7 @@ func placeRemovalUnderFault(t *testing.T, dir string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

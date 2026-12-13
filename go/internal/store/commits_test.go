@@ -175,7 +175,7 @@ func TestNoRepositoryOnlyWhereNoneWasSetUp(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if none, err := st.NoRepository(); !none || err != nil {
 		t.Errorf("no .git, none set up: %v %v", none, err)
 	}

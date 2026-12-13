@@ -883,7 +883,7 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 		}
 	}
 	wk, _ = wikitest.ConfigWiki(t, "")
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	sv = web(wk)
 	git := filepath.Join(wk.Cfg.Data, ".git")
 	if err := os.RemoveAll(git); err != nil {

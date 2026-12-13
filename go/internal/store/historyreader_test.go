@@ -146,7 +146,7 @@ func TestAllCommittedAndUncommittedInShares(t *testing.T) {
 	if all, ok := st.AllCommitted(append(long, "d/a.md")...); all || !ok {
 		t.Errorf("a long list: %v %v", all, ok)
 	}
-	st.Cfg.GitEnabled = false
+	st.Cfg.Caps.History = false
 	if _, ok := st.AllCommitted("d"); ok {
 		t.Error("answered without git")
 	}

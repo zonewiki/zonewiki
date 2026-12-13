@@ -16,7 +16,7 @@ import (
 
 func TestGrepTimeout(t *testing.T) {
 	cn := testContent(t, map[string]string{"a": "# A\n"})
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	set(t, &storage.GrepTimeout, time.Nanosecond)
 	if _, err := cn.GrepPages(access.Asker{}, "(a+)+$", false); err == nil || !strings.Contains(err.Error(), "took longer than") {
 		t.Errorf("err %v", err)
@@ -29,7 +29,7 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"top": "needle", "a[1]*?/x": "needle", "a1/x": "hay", "notes/_drafts/y": "needle",
 		"notes/.old/z": "needle", "notes/n": "needle"})
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	hits, err := cn.GrepPages(access.Asker{}, "needle", false)
 	var slugs []string
 	for _, h := range hits {
@@ -47,7 +47,7 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"top": "needle", "notes/n": "needle"})
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	r, err := os.OpenRoot(cn.Cfg.Data)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +80,7 @@ func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
 func TestGrepWithoutGitIsAGoRegexp(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"b": "a.b", "a": "# A\naxb\n", "c": "ab"})
-	cn.Cfg.GitEnabled = false
+	cn.Cfg.Caps.History = false
 	hits, err := cn.GrepPages(access.Asker{}, "a.b", false)
 	if fmt.Sprint(hits) != "[{a 2 axb} {b 1 a.b}]" || err != nil {
 		t.Errorf("%v %v", hits, err)

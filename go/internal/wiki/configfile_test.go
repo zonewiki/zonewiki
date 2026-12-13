@@ -115,7 +115,7 @@ func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 // requests don't wait for it: ReloadMu is free while it runs.
 func TestReloadDoesNotCommit(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	wk.CommitMu.Lock() // a reload needs no git: the file isn't in it
 	defer wk.CommitMu.Unlock()
 	wikitest.Rewrite(t, path, "locale = fr\n")

@@ -27,7 +27,7 @@ func pageLogWiki(t *testing.T) *Content {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

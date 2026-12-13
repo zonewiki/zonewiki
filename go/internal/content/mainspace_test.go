@@ -71,7 +71,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 func TestGrepOfWhoSeesNoFolderReadsNoPage(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	p := filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "diary.md")
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
@@ -81,7 +81,7 @@ func TestGrepOfWhoSeesNoFolderReadsNoPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, git := range []bool{true, false} {
-		cn.Cfg.GitEnabled = git
+		cn.Cfg.Caps.History = git
 		for _, pattern := range []string{"zzsecret(a|aa)*c", "(", "a(?=b)"} {
 			if hits, err := cn.GrepPages(access.AsUser("frank"), pattern, false); err != nil || len(hits) != 0 {
 				t.Errorf("git %v, %q: %v %v", git, pattern, hits, err)

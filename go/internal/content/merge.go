@@ -277,16 +277,18 @@ func (cn *Content) BaseText(hash string) (string, bool) {
 }
 
 // MergeText merges two texts that both changed base, line by line: mine
-// (the save) and theirs (the file as it is now), with git merge-file
-// where git is there, else with textmerge's Merge3, which merges as git
-// does (its tests hold it to git). clean: no line changed on both sides;
-// otherwise merged has git's conflict markers, mine labelled yours,
-// theirs theirName. An error where git failed or a text is binary.
+// (the save) and theirs (the file as it is now), with the store's own
+// merge (storage.Merger: git merge-file) where git is there, else with
+// textmerge's Merge3, which merges as git does (its tests hold it to
+// git). clean: no line changed on both sides; otherwise merged has git's
+// conflict markers, mine labelled yours, theirs theirName. An error where
+// git failed or a text is binary.
 func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
-	if !cn.Cfg.GitEnabled {
+	m, ok := storage.MergerOf(cn.GitSide())
+	if !ok || !cn.Cfg.Caps.History {
 		return textmerge.Merge3(mine, base, theirs, theirName)
 	}
-	return cn.GitMerge(mine, base, theirs, theirName)
+	return m.Merge(context.Background(), mine, base, theirs, theirName)
 }
 
 // EditorSave is what the editor posts: the text, the file's hash as the

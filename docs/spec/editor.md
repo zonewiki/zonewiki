@@ -585,7 +585,7 @@ so a busy page's auto-saves don't push out the text an idle editor started from:
 the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`KeepBase`),
 each the 200 most recent,
 at most 20 MB,
-and merges with `git merge-file` (`MergeText`, the store's `GitMerge`, `MergeSave`);
+and merges with `git merge-file` (`MergeText`, the store's own merge, `storage.Merger`: the git side's `GitMerge`, `MergeSave`);
 a wiki without git merges with its own `textmerge.Merge3` (`go/internal/textmerge`), which merges as `git merge-file` does at the level it uses:
 the same merged text, conflicts and markers, held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
 Its texts' lines end in `"\n"`, as every page's do (the stores and the doors normalize them, `pagefiles.Newlines`); a `"\r"` is text in a line, and its markers end in `"\n"`

@@ -167,7 +167,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
-		Git: sv.wk.Cfg.GitEnabled, LeftDraft: left,
+		Git: sv.wk.Cfg.Caps.History, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists:      sv.wk.ListRefsOn(slug, rq.TaskLists(sv.wk.Content)),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
@@ -539,7 +539,7 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.Edito
 		// nothing: the text is added at the end there.
 		mine, _ = render.SpliceIntoPage(theirs, section, r.PostFormValue("section_heading"), s.Text)
 	}
-	if !sv.wk.Cfg.GitEnabled || mine == theirs {
+	if !sv.wk.Cfg.Caps.History || mine == theirs {
 		writeJSON(w, http.StatusOK, M{"set_aside": false})
 		return
 	}

@@ -17,7 +17,7 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	withUsers(t, cn, "alice")
 	mustList(t, cn, "alice", "shop", false)

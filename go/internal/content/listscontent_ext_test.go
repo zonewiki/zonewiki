@@ -473,7 +473,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	TaskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
@@ -583,7 +583,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		}
 	}
 	// Without git nothing says that the files didn't change.
-	cn.Cfg.GitEnabled = false
+	cn.Cfg.Caps.History = false
 	if cn.TasksChecked() {
 		t.Error("checked without git")
 	}

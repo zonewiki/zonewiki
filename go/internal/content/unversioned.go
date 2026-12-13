@@ -22,7 +22,7 @@ import (
 // wiki, "sub/") is left out, as the list never had it. An error where the
 // history couldn't say: never "none".
 func (cn *Content) unversionedFiles(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return nil, nil
 	}
 	h := cn.HistoryStore()

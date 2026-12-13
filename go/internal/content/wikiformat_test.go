@@ -20,7 +20,7 @@ func TestWikiFormatNoted(t *testing.T) {
 	}
 	page := "# Shop\n\n[[tasks: list=shop view=focus pin=1]]\n"
 	cn := testContent(t, map[string]string{"shop": page})
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	reg := `{"version": 1, "lists": [{"name": "work", "view": "plan"}]}`
 	writeRegistry(t, cn, "", reg)

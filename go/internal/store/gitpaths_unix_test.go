@@ -62,7 +62,7 @@ func tracked(st *Store, rel string) int {
 func TestACommitTakesMoreFilesThanACommandLine(t *testing.T) {
 	t.Parallel()
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Skip("no git")
 	}
@@ -102,7 +102,7 @@ func TestGitPathsCallOddNamesCommitBothWays(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			st := testStore(t, nil)
-			st.Cfg.GitEnabled = true
+			st.Cfg.Caps.History = true
 			if err := st.GitSetup(); err != nil {
 				t.Skip("no git")
 			}

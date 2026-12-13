@@ -229,7 +229,7 @@ func (st *Store) tookSettings(old, s *Settings) {
 	st.WarnRequireEmailIdle(old, s)
 	st.WarnNoLoginIgnored(old, s)
 	if s.GitRemote != old.GitRemote {
-		st.setGitRemote()
+		st.pointRemote()
 	}
 	// Not nil-guarded: NewWiki sets it, and a wiki without it panics here
 	// rather than keep a gone user's connections or a former admin's links.

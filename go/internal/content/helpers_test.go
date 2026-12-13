@@ -165,7 +165,7 @@ func importOpContent(t *testing.T) *Content {
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	return cn
 }
@@ -388,7 +388,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 		t.Skip("no git")
 	}
 	cn := moveWiki(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -549,7 +549,7 @@ func oldLayout(t *testing.T) *Content {
 	}
 	cn, _ := configContent(t, entriesUser("alice", "groups = dev, artemis\n")+entriesUser("bob", "")+entriesUser("carol", "role = admin\n")+
 		entriesUser("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	commit := func(msg string, rels ...string) {
@@ -638,7 +638,7 @@ func newGeneralContent(t *testing.T) *Content {
 		t.Skip("no git")
 	}
 	cn := listsContentOpsWiki(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -751,7 +751,7 @@ func trackedStateContent(t *testing.T) *Content {
 		t.Skip("no git")
 	}
 	cn := testContent(t, map[string]string{"index": "# Home\n", ".zone-notes": "# Notes\n"})
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

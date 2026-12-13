@@ -62,7 +62,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 		t.Error("a test's wiki has ZONE_SYNC on")
 	}
 	withUsers(t, cn, "alice")
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	teamList(t, cn, "alice")
 	newTestTask(t, cn, "alice", "First", false)

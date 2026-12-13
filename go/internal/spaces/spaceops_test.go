@@ -151,7 +151,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 	for what, setUp := range cases {
 		t.Run(what, func(t *testing.T) {
 			wk := spacesOpsWiki(t)
-			wk.Cfg.GitEnabled = true
+			wk.Cfg.Caps.History = true
 			if err := wk.GitSetup(); err != nil {
 				t.Fatal(err)
 			}
@@ -180,7 +180,7 @@ func TestASpacesNameIsTakenForGood(t *testing.T) {
 	for what, setUp := range free {
 		t.Run(what, func(t *testing.T) {
 			wk := spacesOpsWiki(t)
-			wk.Cfg.GitEnabled = true
+			wk.Cfg.Caps.History = true
 			if err := wk.GitSetup(); err != nil {
 				t.Fatal(err)
 			}
@@ -225,7 +225,7 @@ func TestASpacesNameIsFreeInAHistoryWithNoCommitYet(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := spacesOpsWiki(t)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if r := wk.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
@@ -266,7 +266,7 @@ func TestANewSpaceOnAnOldNameReadsNoStrangersPast(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := spacesOpsWiki(t)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -807,7 +807,7 @@ func spacesGitOpsWiki(t *testing.T) *spacesTestWiki {
 		t.Skip("no git")
 	}
 	wk := spacesOpsWiki(t)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

@@ -11,7 +11,7 @@ import (
 // git yet is refused: its commit would take their text as its author's.
 func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 // not in git yet as its author's.
 func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 // go into its commit as its author's.
 func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 // same name.
 func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

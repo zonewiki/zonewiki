@@ -716,6 +716,63 @@ func TestStoragesImportOnlyLeaves(t *testing.T) {
 	}
 }
 
+// storageOptionalPieces: the optional pieces of a store (storage's
+// caps.go and grep.go), each reached by its XOf in package storage.
+var storageOptionalPieces = map[string]bool{"Merger": true, "Grepper": true, "Remote": true, "Upkeep": true}
+
+// TestOptionalStorePiecesAreAskedInStorage: no file under go/ outside
+// go/internal/storage asks a store for an optional piece by a type
+// assertion or a type switch (x.(storage.Grepper), case storage.Remote):
+// it asks storage's MergerOf, GrepperOf, RemoteOf or UpkeepOf, so a store
+// that gains or loses one is asked about it in one place. A store's own
+// tests may assert one (they test that store).
+func TestOptionalStorePiecesAreAskedInStorage(t *testing.T) {
+	fset := token.NewFileSet()
+	asked := func(e ast.Expr) bool {
+		sel, ok := e.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		return ok && pkg.Name == "storage" && storageOptionalPieces[sel.Sel.Name]
+	}
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (path == filepath.Join("internal", "storage") || strings.HasPrefix(d.Name(), ".")) && path != "." {
+			return fs.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			var found []ast.Expr
+			switch n := n.(type) {
+			case *ast.TypeAssertExpr:
+				found = append(found, n.Type)
+			case *ast.CaseClause:
+				found = append(found, n.List...)
+			}
+			for _, e := range found {
+				if asked(e) {
+					t.Errorf("%s: a store asked for %s by its type: ask storage's %sOf (go/internal/storage/caps.go), "+
+						"which alone asks a store by type", fset.Position(e.Pos()), e.(*ast.SelectorExpr).Sel.Name, e.(*ast.SelectorExpr).Sel.Name)
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // storeTestImports: what of Zonewiki the store's tests (its _test.go
 // files) may import besides storeImports, each with why: only packages
 // below the wiki (ones the wiki imports itself), never the wiki or a layer

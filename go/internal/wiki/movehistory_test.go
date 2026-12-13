@@ -25,7 +25,7 @@ func historyWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops")
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func gitOpsWiki(t *testing.T) *Wiki {
 		t.Skip("no git")
 	}
 	wk := opsWiki(t)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

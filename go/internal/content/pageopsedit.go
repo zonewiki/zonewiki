@@ -81,7 +81,7 @@ func doorOf(suffix string) writeDoor {
 // version before its deletion), what it held uncommitted committed
 // first. old: its text before, nil when it was deleted.
 func (cn *Content) RestorePageOp(user access.Asker, slug, sha, suffix string) (old *string, kept bool, err error) {
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
 	}
 	path := ""
@@ -114,7 +114,7 @@ func (cn *Content) RestorePageOp(user access.Asker, slug, sha, suffix string) (o
 // took no page of that name away, and while a page is at the name (its
 // History restores a version of it).
 func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string) (kept bool, err error) {
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
 	}
 	path := ""

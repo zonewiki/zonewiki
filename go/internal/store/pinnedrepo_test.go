@@ -43,7 +43,7 @@ func pinnedStoreOuter(t *testing.T, damage func(git string) error) (*Store, stri
 		}
 	}
 	st := testStore(t, nil)
-	st.Cfg.Data, st.Cfg.GitEnabled = wiki, true
+	st.Cfg.Data, st.Cfg.Caps.History = wiki, true
 	if r := st.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

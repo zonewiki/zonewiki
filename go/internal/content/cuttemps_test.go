@@ -124,7 +124,7 @@ func cutTempsOutside(t *testing.T, rel string) (dir, file string) {
 func TestAStartSweepsNoLinkedUploadsFolder(t *testing.T) {
 	for _, git := range []bool{true, false} {
 		cn := importOpContent(t)
-		cn.Cfg.GitEnabled = git
+		cn.Cfg.Caps.History = git
 		assets, inAssets := cutTempsOutside(t, ".theirs.png.tmp-7")
 		space, inSpace := cutTempsOutside(t, "_assets/.theirs.png.tmp-8")
 		_ = os.RemoveAll(filepath.Join(cn.Cfg.Data, "_assets"))
@@ -161,7 +161,7 @@ func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
 			}
 			putFile(t, cn, ".git", []byte("gitdir: "+moved+"\n"))
 		} else {
-			cn.Cfg.GitEnabled = false // git not on PATH
+			cn.Cfg.Caps.History = false // git not on PATH
 		}
 		cn.SweepAtStart(time.Now())
 		if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, rel)) {

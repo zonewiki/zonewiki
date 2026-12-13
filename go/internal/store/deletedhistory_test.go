@@ -17,7 +17,7 @@ func deletedHistoryRepo(t *testing.T) (*Store, storeGitWrites) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	st.GitSetup()
 	return st, storeGitWrites{t}
 }

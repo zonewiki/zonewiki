@@ -96,7 +96,7 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 			wk.Current.Store(s)
 		}
 	}
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if r := wk.RunGit("init", "-q", "-b", "main"); r.Code != 0 {
 		b.Fatal(r.Stderr)
 	}

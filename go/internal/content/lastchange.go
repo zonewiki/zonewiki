@@ -26,7 +26,7 @@ import (
 // this wiki), without waiting for it: a search starts it before it ranks,
 // so that the two overlap.
 func (cn *Content) LastCommitsSoon(rq *Req) {
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return
 	}
 	lc := &cn.LastCommits
@@ -55,7 +55,7 @@ func (cn *Content) LastCommitsSoon(rq *Req) {
 // repository first; nil when they aren't known (no git, or the scan is not
 // done in time).
 func (cn *Content) WhoChanged(rq *Req) func(slug string, mtime time.Time) string {
-	if !cn.Cfg.GitEnabled || !cn.LastCommitsNow(rq) {
+	if !cn.Cfg.Caps.History || !cn.LastCommitsNow(rq) {
 		return nil
 	}
 	who := rq.Who()

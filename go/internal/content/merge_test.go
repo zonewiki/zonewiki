@@ -18,7 +18,7 @@ import (
 func pastContentMergePage(t *testing.T, now string) (*Content, string) {
 	t.Helper()
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Skip("no git")
 	}
@@ -118,7 +118,7 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 		}
 	}
 	for _, git := range []bool{true, false} {
-		cn.Cfg.GitEnabled = git
+		cn.Cfg.Caps.History = git
 		if m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
 			t.Errorf("git %v: merged a binary text: %q", git, m.Content)
 		}
@@ -299,7 +299,7 @@ func mergeWiki(t *testing.T) *Content {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	return cn
 }
 
@@ -327,7 +327,7 @@ func TestMergeText(t *testing.T) {
 	}
 	// With git (git merge-file) and without (textmerge's Merge3), the same.
 	for _, git := range []bool{true, false} {
-		cn.Cfg.GitEnabled = git
+		cn.Cfg.Caps.History = git
 		for _, c := range cases {
 			got, clean, err := cn.MergeText(c.base, c.theirs, c.mine, "bob")
 			if err != nil || got != c.want || clean != c.clean {

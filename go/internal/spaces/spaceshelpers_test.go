@@ -187,7 +187,7 @@ func spacesImportOpWiki(t *testing.T) *spacesTestWiki {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	wk.GitSetup()
 	return wk
 }
@@ -348,7 +348,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 			t.Skip("no git")
 		}
 		wk, _ := spacesConfig(t, user("alice", "")+user("bob", ""))
-		wk.Cfg.GitEnabled = true
+		wk.Cfg.Caps.History = true
 		if err := wk.GitSetup(); err != nil {
 			t.Fatal(err)
 		}

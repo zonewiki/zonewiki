@@ -136,11 +136,11 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 		c := &v.Connections[i]
 		c.Reach, _, _ = sv.chooseReach(s, userOf(r), c.had, nil)
 		c.Reach.Change = true
-		if sv.wk.Cfg.GitEnabled {
+		if sv.wk.Cfg.Caps.History {
 			c.Changes = changesURL(wiki.ChangesOf{By: name, Via: history.ClientName(c.Client)}, 0)
 		}
 	}
-	if sv.wk.Cfg.GitEnabled {
+	if sv.wk.Cfg.Caps.History {
 		v.Changes = changesURL(wiki.ChangesOf{By: name, Assistant: true}, 0)
 	}
 	return v

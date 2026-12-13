@@ -49,7 +49,7 @@ func TestListsLandedRefusedBeforeWritingSaysNotSaved(t *testing.T) {
 func TestListsLandedNotCommittedKeepsTheCreatorsPin(t *testing.T) {
 	t.Parallel()
 	cn := listsContentOpsWiki(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	refuseCommits(t, cn)
 	ref, err := cn.CreateListOp(access.AsUser("alice"), "board", false, true, "garden", "")

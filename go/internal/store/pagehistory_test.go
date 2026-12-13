@@ -20,7 +20,7 @@ func pageHistoryRepo(t *testing.T) *Store {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +258,7 @@ func TestOwnDiffWithoutARepositorySetsNoAttrSource(t *testing.T) {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "env")
 	script := "#!/bin/sh\necho \"${GIT_ATTR_SOURCE-none}\" >> '" + log + "'\nexec " + real + " \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {

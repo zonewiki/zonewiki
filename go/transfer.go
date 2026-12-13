@@ -203,7 +203,7 @@ func (r *exportRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 		return err
 	}
 	wk.Cfg = c
-	if !wk.Cfg.GitEnabled {
+	if !wk.Cfg.Caps.Transfer {
 		return errors.New("git isn't installed (not on PATH), and an export is a copy of the wiki's git repository.")
 	}
 	if err := wk.OwnerError(); err != nil { // before any git, as the start (WikiFolderError)
@@ -583,7 +583,7 @@ func (r *importRun) openWiki(wk *wiki.Wiki, getenv func(string) string) error {
 		return err
 	}
 	wk.Cfg = c
-	if !wk.Cfg.GitEnabled {
+	if !wk.Cfg.Caps.Transfer {
 		return errors.New("git isn't installed (not on PATH), and an import reads the wiki's history with it.")
 	}
 	// Before any git, as the start (WikiFolderError): a wiki imported into

@@ -101,10 +101,10 @@ func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool)
 // opened).
 func (cn *Content) grepStore(ask storage.GrepAsk) ([]storage.GrepHit, error) {
 	ps, ctx := cn.PageStore(), context.Background()
-	if !cn.Cfg.GitEnabled {
+	if !cn.Cfg.Caps.History {
 		return storage.GrepTexts(ctx, ps, ask)
 	}
-	g, ok := ps.(storage.Grepper)
+	g, ok := storage.GrepperOf(ps)
 	if !ok {
 		return nil, errors.New("the page store has no grep of its own")
 	}

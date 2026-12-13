@@ -47,7 +47,7 @@ func slugAndSha(rest string) (string, string, bool) {
 
 func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		http.NotFound(w, r)
 		return
 	}
@@ -143,7 +143,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	if sv.refusePast(w, r, rq, slug) {
 		return
 	}
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		http.NotFound(w, r)
 		return
 	}
@@ -210,7 +210,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	}
 	switch {
 	case sv.refusePast(w, r, rq, slug):
-	case !sv.wk.Cfg.GitEnabled:
+	case !sv.wk.Cfg.Caps.History:
 		http.NotFound(w, r)
 	default:
 		if path = sv.wk.SafePath(slug); !history.ShaRE.MatchString(sha) || path == "" {
@@ -353,7 +353,7 @@ func (sv *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 // (404, 400) when there are none.
 func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha string, ok bool) {
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
-	if !ok || !sv.wk.Cfg.GitEnabled {
+	if !ok || !sv.wk.Cfg.Caps.History {
 		http.NotFound(w, r)
 		return "", "", false
 	}
@@ -378,7 +378,7 @@ func (sv *Server) restoreTo(w http.ResponseWriter, r *http.Request, slug, sha st
 
 func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		http.NotFound(w, r)
 		return
 	}
@@ -398,7 +398,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	if sv.refuseFound(w, r, rq, slug) {
 		return
 	}
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		http.NotFound(w, r)
 		return
 	}
@@ -479,7 +479,7 @@ func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
 // may write (mayCommit), one commit each. Where git can't say which are
 // uncommitted: 500 and its error, nothing committed (never "committed 0").
 func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
 	}
@@ -505,7 +505,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 // apiCommitFile commits one file of the uncommitted list (the message is
 // the server's; the client sends only the path).
 func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
-	if !sv.wk.Cfg.GitEnabled {
+	if !sv.wk.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
 	}

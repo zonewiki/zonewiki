@@ -66,7 +66,7 @@ func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
 	for _, rel := range []string{"_notes/x.md", ".hidden/x.md", "notes.txt"} {
 		for _, committed := range []bool{false, true} {
 			wk := spacesOpsWiki(t)
-			wk.Cfg.GitEnabled = true
+			wk.Cfg.Caps.History = true
 			if err := wk.GitSetup(); err != nil {
 				t.Fatal(err)
 			}

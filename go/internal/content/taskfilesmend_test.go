@@ -52,7 +52,7 @@ func pastContentTaskPastWiki(t *testing.T) *Content {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	cn, _ := configContent(t, user("alice", "groups = dev\n")+user("bob", ""))
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func pastContentGitOut(cn *Content, args ...string) string {
 func TestAMendTakesAPrivateSpacesTaskFilesToIt(t *testing.T) {
 	t.Parallel()
 	cn := spacesWiki(t)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	listsContentJournalList(t, cn, "todo")

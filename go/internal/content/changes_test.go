@@ -28,7 +28,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		t.Skip("no git")
 	}
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	commit := func(rel, message string) {
 		t.Helper()
@@ -143,7 +143,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}
 	cn, _ := configContent(t, user("alice")+user("bob"))
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Skip("no git")
 	}
@@ -453,7 +453,7 @@ func pastContentPastWiki(t *testing.T) *Content {
 	cn, _ := configContent(t, user("alice", "groups = dev, ops\n")+user("bob", "groups = ops\n")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+user("dan", ""))
 	cn.Cfg.Public = store.PublicView
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Skip("no git")
 	}
@@ -711,7 +711,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice")
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Skip("no git")
 	}

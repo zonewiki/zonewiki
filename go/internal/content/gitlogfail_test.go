@@ -10,7 +10,7 @@ import (
 // and so does the wiki's log; a wiki with no commit yet has an empty one.
 func TestAHistoryGitCantGiveFails(t *testing.T) {
 	cn := testContent(t, nil)
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if r := cn.RunGit("init", "-q"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

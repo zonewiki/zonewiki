@@ -160,7 +160,7 @@ func moveHistoryContent(t *testing.T) *Content {
 	t.Helper()
 	cn := testContent(t, nil)
 	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
-	cn.Cfg.GitEnabled = true
+	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

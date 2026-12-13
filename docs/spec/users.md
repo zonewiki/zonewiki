@@ -77,7 +77,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `mcp-read-token` | The same, of the token that only reads | any: not read | none |
 | `hosts` | Names Zonewiki may be reached by besides localhost (The Host check in `docs/spec/security.md`) | host names, comma-separated | localhost only |
 | `base-url` | Zonewiki's address as the browser knows it, for links handed to AI clients (`docs/spec/mcp.md`) and links in mail | a URL (`https://wiki.example.org`) | the address the request came in on |
-| `git-remote` | A remote for the wiki's repository; `origin` is set to it (`setGitRemote`) | a git remote's URL | none |
+| `git-remote` | A remote for the wiki's repository; `origin` is set to it (`pointRemote`, the git side's `storage.Remote`) | a git remote's URL | none |
 | `noshare` | Pages hidden in sharing mode (`docs/spec/navigation.md`) | `#tags` and `folders/`; empty: none | `#noshare` |
 | `locale` | How dates read and the day weeks start on (`docs/spec/tasks.md`) | a BCP 47 tag like `de-AT` | US English dates, weeks from Monday |
 | `date-format` | Dates as `YYYY-MM-DD` | `iso` | the locale's |
@@ -403,7 +403,7 @@ a new role applies from the user's next request, a lowered one to their writes a
 a changed MCP token takes effect at once, the old one refused.
 A changed password ends the sessions signed in with the old one (`passwordStamp`, Sessions and passwords below), the user's own included.
 The naming signs out a session of an old wiki `password`, as `SignedIn` checks.
-A new `git-remote` re-points `origin` (`setGitRemote`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
+A new `git-remote` re-points `origin` (`pointRemote`); a new `noshare` clears its cache; the change is logged (How the file is written, below).
 Throttles, caches and the search index stay.
 
 #### A file with an error

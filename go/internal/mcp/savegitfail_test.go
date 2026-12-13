@@ -17,7 +17,7 @@ import (
 // writer's name first, not as Zonewiki's or the other's.
 func TestAWriteGitFailsStaysItsWriters(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Cfg.GitEnabled = true
+	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
 	}

@@ -1,14 +1,31 @@
 // What git does with text for the wiki: a three-way merge of a page's
-// texts (GitMerge), and which files it tracks (TrackedFiles). The grep
-// over its pages is the git store's (gitstore.Grep).
+// texts (GitMerge, the git side's storage.Merger), and which files it
+// tracks (TrackedFiles). The grep over its pages is the git store's
+// (gitstore.Grep).
 
 package store
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
 )
+
+// gitSide: the store's git side, with the optional pieces storage asks
+// of a store by type (Merge, Point): reached through GitSide.
+type gitSide struct{ st *Store }
+
+// GitSide: the store's git side, to ask storage.MergerOf and
+// storage.RemoteOf of: what the git store can do beyond Store, asked of
+// it as of any store, never by a type assertion.
+func (st *Store) GitSide() any { return gitSide{st} }
+
+// Merge: storage.Merger's, the git side's: GitMerge, where git is there
+// (Config.Caps.History; a caller without it merges with textmerge).
+func (g gitSide) Merge(_ context.Context, mine, base, theirs, theirName string) (string, bool, error) {
+	return g.st.GitMerge(mine, base, theirs, theirName)
+}
 
 // GitMerge: the three-way merge of mine and theirs from base (git
 // merge-file, labelled yours/base/theirName, the texts in temp files in

@@ -23,7 +23,7 @@ func startKindStore(t *testing.T, format int, text string) *Store {
 		t.Skip("no git")
 	}
 	st := testStore(t, nil)
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	if err := st.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestStartKindOfFormat2(t *testing.T) {
 	users := startKindUsers(t)
 	st := startKindStore(t, 2, users)
 	t.Setenv("PATH", t.TempDir()) // git asked would fail
-	st.Cfg.GitEnabled = false
+	st.Cfg.Caps.History = false
 	if kind, err := st.StartKind(); err != nil || kind != Named {
 		t.Errorf("format 2 with users: %v %v", kind, err)
 	}
@@ -136,7 +136,7 @@ func TestStartKindOfFormat1WithUsers(t *testing.T) {
 		}
 		writePage(t, st, dir+"/p.md")
 		startKindRefusedToOld(t, st, dir)
-		st.Cfg.GitEnabled = false
+		st.Cfg.Caps.History = false
 		_ = os.RemoveAll(filepath.Join(st.Cfg.Data, ".git"))
 		startKindRefusedToOld(t, st, dir+", no .git")
 	}
@@ -213,11 +213,11 @@ func TestStartKindWhenItCantSay(t *testing.T) {
 	}
 	st = startKindStore(t, 1, users)
 	startKindCommit(t, st, "", "p.md")
-	st.Cfg.GitEnabled = false // a .git, no git on the PATH
+	st.Cfg.Caps.History = false // a .git, no git on the PATH
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("users, a history and no git: %v", kind)
 	}
-	st.Cfg.GitEnabled = true
+	st.Cfg.Caps.History = true
 	t.Setenv("PATH", t.TempDir())
 	if kind, err := st.StartKind(); err == nil {
 		t.Errorf("users, a git that can't start: %v", kind)
