@@ -197,3 +197,28 @@ func TestAPlannedWriteOfBothLandsWithTheCallersFiles(t *testing.T) {
 		t.Errorf("a viewer's plan: %v, %d writes", err, len(tl.Writes))
 	}
 }
+
+// StopEach's stop is asked before a planned write's task file: a stop
+// there refuses the plan, nothing planned and the file as it was; a nil
+// stop plans it again.
+func TestAPlannedTaskWriteStoppedPlansNothing(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	before := f.text(t, "_tasks/tasks.json")
+	stop := errors.New("stopped")
+	var asked []string
+	f.StopEach(func(path string) error { asked = append(asked, path); return stop })
+	f.Lock()
+	tl, err := f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner}, planLockedRename("Renamed"))
+	f.Unlock()
+	if !errors.Is(err, stop) || len(tl.Writes) != 0 || len(asked) != 1 || !strings.HasSuffix(asked[0], "_tasks/tasks.json") || f.text(t, "_tasks/tasks.json") != before {
+		t.Fatalf("a stopped plan: %v, %d writes, asked %q", err, len(tl.Writes), asked)
+	}
+	f.StopEach(nil)
+	if _, perr, lerr := planLockedLand(t, f, "alice", "Renamed", nil); perr != nil || lerr != nil {
+		t.Fatal(perr, lerr)
+	}
+	if got := f.Open(asker.User("alice")); len(got) != 1 || got[0].Title != "Renamed" {
+		t.Errorf("after the stop is gone: %+v", got)
+	}
+}
