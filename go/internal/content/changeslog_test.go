@@ -347,10 +347,11 @@ func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 	}
 }
 
-// A watched path that is no clean rel (a hand-edited watch file's "/x/"
-// or "x/../") matches nothing, as git's literal pathspec matched nothing:
-// the other paths are listed as without it, never an error for the whole
-// list (review b6-4b1b1 F3).
+// A watched path that is no rel once cleaned (a hand-edited watch file's
+// "/x/" or "x/../") is left out: the other paths are listed as without
+// it, never an error for the whole list (review b6-4b1b1 F3). One that
+// cleans to a rel ("./top.md", "x/../top.md") is that rel, as git's
+// literal pathspec read it.
 func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
 	cn := changesLogWiki(t)
 	want, err := cn.changesLog("", []string{"top.md"}, 50, nil, nil)
@@ -363,6 +364,9 @@ func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
 	}
 	if got, err := cn.changesLog("", []string{"/x/", "x/../"}, 50, nil, nil); err != nil || len(got) != 0 {
 		t.Errorf("only paths that are no clean rel: %v, %d rows", err, len(got))
+	}
+	if got, err := cn.changesLog("", []string{"./top.md", "x/../top.md"}, 50, nil, nil); err != nil || changesLogRows(got) != changesLogRows(want) {
+		t.Errorf("paths that clean to top.md: %v\n%s\nwant\n%s", err, changesLogRows(got), changesLogRows(want))
 	}
 }
 

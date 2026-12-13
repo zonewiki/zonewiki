@@ -107,16 +107,26 @@ func (cn *Content) changesEntry(c storage.Change, now time.Time) history.LogEntr
 		CommitMark: history.CommitMarkOfMessage(c.Message), TaskMark: history.TaskMarkOfMessage(c.Message)}
 }
 
-// changesPaths: the paths that may match a file: a folder's ("x/", "/"
-// the whole wiki) or a file's rel clean; one that isn't (a hand-edited
-// watch file's "/x/" or "x/../") matches nothing, as git's literal
-// pathspec matched nothing, and is left out.
+// changesPaths: the paths that may match a file, cleaned as git cleaned
+// a literal pathspec ("./a.md" and "x/../a.md" are a.md, "x/" stays a
+// folder's, "/" the whole wiki); one that is no rel once cleaned (a
+// hand-edited watch file's "/x" or "x/..", which git refused or matched
+// nothing with) is left out.
 func changesPaths(paths []string) []string {
 	var out []string
 	for _, p := range paths {
-		if rel := strings.TrimSuffix(p, "/"); p == "/" || storage.CleanRel(rel) {
+		if p == "/" {
 			out = append(out, p)
+			continue
 		}
+		rel := path.Clean(strings.TrimSuffix(p, "/"))
+		if !storage.CleanRel(rel) {
+			continue
+		}
+		if strings.HasSuffix(p, "/") {
+			rel += "/"
+		}
+		out = append(out, rel)
 	}
 	return out
 }
