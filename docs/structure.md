@@ -85,12 +85,13 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     folders.go, uploads.go, moveuploads.go, cuttemps.go,
     quicknotes.go, manual.go (zone_help's docs);
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
-    taskrecords.go, movequestions.go, listrename.go, listfollow.go,
+    taskrecords.go, movequestions.go, listrename.go, tagrename.go,
+    listfollow.go,
     watchfile.go, tasksyntax.go, taskaddress.go,
     taskalias.go (taskmodel's types), tasksetup.go (syntax and logic:
     internal/tasksyntax, internal/tasklogic);
-  - history: changes.go, lastchange.go, deletedpages.go, unversioned.go
-    (what isn't committed), versions.go (commit
+  - history: changes.go, undo.go, lastchange.go, deletedpages.go, unversioned.go,
+    versions.go (commit
     subjects' words: internal/commitwords);
 - **internal/search**: Search (searchstruct.go, sr), in Wiki:
   retrieval.go (what a search calls), searchdocs.go, searchindex.go,
