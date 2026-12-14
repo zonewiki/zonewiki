@@ -1,7 +1,6 @@
 package content
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -35,13 +34,7 @@ func TestAPageLeavingAPrivateSpaceTakesNoOtherUsersUploads(t *testing.T) {
 	writeSpace(t, cn, "~bob/journal", "title = His\n")
 	writeSpace(t, cn, "dev", "members = alice:owns, bob:writes\n")
 	for _, f := range []string{"spaces/~/bob/_assets/s.png", "spaces/~/bob/journal/_assets/s.png", "spaces/~/alice/journal/_assets/j.png", "spaces/~/alice/journal/p.md"} {
-		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(f))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte("# P\n![](/spaces/~bob/_assets/s.png) ![](/spaces/~bob/journal/_assets/s.png) ![](/spaces/~alice/journal/_assets/j.png)\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		foldersByHand(t, cn, f, "# P\n![](/spaces/~bob/_assets/s.png) ![](/spaces/~bob/journal/_assets/s.png) ![](/spaces/~alice/journal/_assets/j.png)\n")
 	}
 	plan, err := cn.PlanUploads(map[string]string{"spaces/~/alice/journal/p": "spaces/dev/p"})
 	if err != nil || len(plan.Copies) != 1 || !strings.HasSuffix(plan.Copies[0].Src, filepath.FromSlash("alice/journal/_assets/j.png")) {

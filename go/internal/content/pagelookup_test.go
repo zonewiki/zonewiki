@@ -24,12 +24,7 @@ func TestFreeUploadNameNeverTakesAFilesName(t *testing.T) {
 	main, dev := cn.PlaceOf("x"), cn.PlaceOf("spaces/dev/x")
 	put := func(dir, name string) {
 		t.Helper()
-		if err := os.MkdirAll(dir, 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		foldersByHand(t, cn, movesRel(cn, filepath.Join(dir, name)), "x")
 	}
 	if got, _ := cn.freeUploadName(main, "deck.pdf"); got != "deck.pdf" {
 		t.Errorf("nothing there: %q", got)

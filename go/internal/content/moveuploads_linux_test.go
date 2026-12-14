@@ -92,6 +92,7 @@ func sparseFile(t *testing.T, cn *Content, rel string, size int64) {
 // nothing is committed, and the mover is told which copy failed, as that
 // space names it.
 func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
+	movesOnDiskOnly(t, "a copy stopped by the process's limit on a file's size on disk")
 	t.Parallel()
 	if !aloneInAChild(t) {
 		return
@@ -129,6 +130,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 // stay, the pages' texts are as they were, and nothing is committed or
 // left outside git.
 func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
+	movesOnDiskOnly(t, "a copy stopped by the process's limit on a file's size on disk")
 	t.Parallel()
 	if !aloneInAChild(t) {
 		return
@@ -174,6 +176,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 // copies, takes the move back: the page where it was, as it was, no copy
 // committed or left, and the mover told which page.
 func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
+	movesOnDiskOnly(t, "a copy stopped by the process's limit on a file's size on disk")
 	t.Parallel()
 	if !aloneInAChild(t) {
 		return
@@ -209,6 +212,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 // page back byte for byte, its line ends as written ("\r\n") too: nothing
 // is left changed outside git.
 func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
+	movesOnDiskOnly(t, "a copy stopped by the process's limit on a file's size on disk")
 	t.Parallel()
 	if !aloneInAChild(t) {
 		return
@@ -242,6 +246,7 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 // A move into a folder that isn't there, taken back, leaves none of the
 // folders it made on the way, the outer ones too.
 func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
+	movesOnDiskOnly(t, "a copy stopped by the process's limit on a file's size on disk")
 	t.Parallel()
 	if !aloneInAChild(t) {
 		return

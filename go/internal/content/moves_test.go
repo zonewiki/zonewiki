@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 
@@ -1539,5 +1540,26 @@ func movesNotYetOnSQLite(t testing.TB, why string) {
 	t.Helper()
 	if store.OpenStore != nil {
 		t.Skip("not yet on this store: " + why)
+	}
+}
+
+// movesGoneByHand: rel taken away as a hand does it: its file removed, or
+// its row in the SQLite store's database through a handle of its own.
+func movesGoneByHand(t *testing.T, cn *Content, rel string) {
+	t.Helper()
+	if store.OpenStore == nil {
+		if err := os.Remove(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	all := func(string) bool { return true }
+	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.(io.Closer).Close()
+	if _, err := s.Land(context.Background(), storage.Landing{Message: "By hand", Writes: []storage.Write{{Rel: rel}}}); err != nil {
+		t.Fatal(err)
 	}
 }

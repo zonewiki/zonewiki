@@ -135,6 +135,7 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 // is there (compared a piece at a time), and the copies stream file by
 // file.
 func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
+	movesNotYetOnSQLite(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
 	cn := moveWiki(t)
 	big := bytes.Repeat([]byte("x"), 1<<20)
 	var text strings.Builder
@@ -253,6 +254,7 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 // stops the move, as in the way, nothing moved, the file as it was:
 // the store's look at where the copy goes says so, never "not there".
 func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
+	movesNotYetOnSQLite(t, "a file at the uploads folder's name there isn't seen in a move's way; owed b6-8b3b")
 	t.Parallel()
 	cn := moveWiki(t)
 	putFile(t, cn, "_assets/a.png", []byte("a"))

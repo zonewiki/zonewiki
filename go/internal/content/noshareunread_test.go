@@ -63,6 +63,7 @@ func TestSharingModeJudgesAPageWithNoFileByItsFolder(t *testing.T) {
 // file (EISDIR), and a file where the page's folder should be (ENOTDIR).
 // Sharing mode hides both, and again on a second ask (nothing kept).
 func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
+	movesOnDiskOnly(t, "a folder named as a page's file, a file where its folder goes")
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/index": "# Notes\n"})
 	withUsers(t, cn, "alice")
