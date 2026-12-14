@@ -100,8 +100,7 @@ func storeBenchRSS(b *testing.B) float64 {
 // (ZONE_STOREBENCH_PAGES other numbers), each with the process's resident
 // memory after it (rss-MB), and before the first (baseline) after a GC
 // that gives memory back. The SQLite store's database is the tree loaded
-// (sqliteLoadTree); its open is Open and Close of it. The git store has
-// no Size yet (onlyYet: B6.2b), nor a Grep (B6.5b2). Run each store and
+// (sqliteLoadTree); its open is Open and Close of it. Run each store and
 // size in a process of its own, alternating, the trees and databases made
 // in another before (TestStoreBenchPrepare), so that no process's memory
 // holds what another did: scripts/storebench.sh.
@@ -339,12 +338,6 @@ func storeBenchOps(b *testing.B, kind string, n int) {
 	}
 	for _, op := range ops {
 		b.Run(op.name, func(b *testing.B) {
-			if kind == "git" && op.name == "size" {
-				b.Skip("the git store has no Size yet (onlyYet: B6.2b)")
-			}
-			if kind == "git" && op.name == "grep" {
-				b.Skip("the git store greps with B6.5b2")
-			}
 			for b.Loop() {
 				op.run()
 			}
