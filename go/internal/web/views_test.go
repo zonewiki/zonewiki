@@ -214,6 +214,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 	}{
 		{true, "zone-sharing=0; __Host-zone-sharing=1", true},
 		{true, "zone-sharing=1; __Host-zone-sharing=0", false},
+		{true, "__Host-zone-sharing=0; zone-sharing=1", false},
 		{true, "zone-sharing=1", true},
 		{true, "zone-sharing=0; zone-sharing=1", true},
 		{true, "zone-sharing=0", false},
@@ -290,22 +291,26 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		}
 		// Sharing mode on from a plain cookie alone is carried over to the
 		// __Host- one over https, for the script to turn off; nothing to
-		// carry where the request has it, nor over http.
-		for _, cookies := range []string{"zone-sharing=1", prefix + "zone-sharing=1"} {
+		// carry where the request has it, nor over http (under neither
+		// name), nor where sharing is off: no cookie, a plain one at 0, or
+		// __Host-zone-sharing=0 (a plain =1 beside it must not turn it back
+		// on).
+		for _, cookies := range []string{"zone-sharing=1", prefix + "zone-sharing=1", "__Host-zone-sharing=0; zone-sharing=1", "zone-sharing=0", ""} {
 			r := ask(https, cookies)
 			r.URL.Path, r.Host = "/page/spaces/garden/notes", "localhost:5000"
 			r.AddCookie(session)
 			w = httptest.NewRecorder()
 			sv.NewHandler().ServeHTTP(w, r)
-			var carried *http.Cookie
+			var carried []*http.Cookie
 			for _, c := range w.Result().Cookies() {
-				if c.Name == "__Host-"+sharingCookie {
-					carried = c
+				if c.Name == sharingCookie || c.Name == "__Host-"+sharingCookie {
+					carried = append(carried, c)
 				}
 			}
 			want := https && cookies == "zone-sharing=1"
-			if (carried != nil) != want || carried != nil && (carried.Value != "1" || !carried.Secure || carried.HttpOnly ||
-				carried.Path != "/" || carried.Domain != "" || carried.MaxAge < 300*24*3600) {
+			if len(carried) != map[bool]int{false: 0, true: 1}[want] || want && (carried[0].Name != "__Host-"+sharingCookie ||
+				carried[0].Value != "1" || !carried[0].Secure || carried[0].HttpOnly || carried[0].Path != "/" ||
+				carried[0].Domain != "" || carried[0].MaxAge < 300*24*3600) {
 				t.Errorf("https %v, %q: carried over as %+v, want one: %v", https, cookies, carried, want)
 			}
 		}
