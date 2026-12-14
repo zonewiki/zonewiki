@@ -189,6 +189,28 @@ func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
 	}
 }
 
+// LandTexts: texts (rel to text; nil removes) landed as user's version
+// with message through the wiki's store, whichever keeps it (the git
+// store writes the files and commits them, the SQLite store its rows):
+// a test's setup of pages as Zonewiki writes them, in place of files
+// written on disk and committed by path, which only git can land.
+func LandTexts(t testing.TB, wk *wiki.Wiki, user, message string, texts map[string]*string) {
+	t.Helper()
+	rels := make([]string, 0, len(texts))
+	for rel := range texts {
+		rels = append(rels, rel)
+	}
+	slices.Sort(rels)
+	writes := make([]storage.Write, 0, len(rels))
+	for _, rel := range rels {
+		writes = append(writes, storage.Write{Rel: rel, Text: texts[rel]})
+	}
+	wk.PageStore() // opens the pages, which a Landing of Writes lands in
+	if _, err := wk.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // OnDiskOnly: the test skipped where the wiki is kept in a store other
 // than git's (store.OpenStore: the SQLite store, under the tag
 // sqlitestore), since what it looks at only a disk or git has (why).

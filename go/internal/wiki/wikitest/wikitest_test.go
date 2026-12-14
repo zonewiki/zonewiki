@@ -30,3 +30,20 @@ func TestByHandPutsAPageInTheWikisStore(t *testing.T) {
 		t.Errorf("OnDiskOnly skipped %v with another store %v", skipped, store.OpenStore != nil)
 	}
 }
+
+// LandTexts lands pages and removes one through the wiki's store,
+// whichever keeps it: the store then reads the texts, and no page where
+// one was removed.
+func TestLandTextsLandsThroughTheWikisStore(t *testing.T) {
+	wk := New(t, map[string]string{"gone": "# Gone\n"})
+	a, b := "# A\n", "# B\n"
+	LandTexts(t, wk, "alice", "Save", map[string]*string{"notes/a.md": &a, "notes/b.md": &b, "gone.md": nil})
+	for slug, want := range map[string]string{"notes/a": a, "notes/b": b} {
+		if got, _, err := wk.PageStore().Read(context.Background(), slug); err != nil || got != want {
+			t.Errorf("%s: read %q, %v: want %q", slug, got, err, want)
+		}
+	}
+	if _, _, err := wk.PageStore().Read(context.Background(), "gone"); err == nil {
+		t.Error("a page LandTexts removed still reads")
+	}
+}
