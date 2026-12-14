@@ -84,7 +84,8 @@ How it is built is in [Release binaries](../spec/deployment.md#release-binaries)
 ## With Docker
 
 Zonewiki's image is prebuilt for amd64 and arm64, `ghcr.io/zonewiki/zonewiki`, so a computer, a server or a NAS with Docker (or Podman) and Compose runs it without the repository or a build.
-It is built by Zonewiki's CI from the same `Containerfile` the repository builds from, so it is the same Zonewiki (searching by keywords only for now).
+It is built by Zonewiki's CI from the same `Containerfile` the repository builds from, so it is the same Zonewiki;
+`ZONE_SEMANTIC_SEARCH=on` in `.env` turns on search by meaning, its model already in the image.
 
 1. Create the wiki folder, empty or with Markdown files in it.
 2. In another folder, put three files from the repository: `run.sh`, `compose.yaml` and `compose.podman.yaml` (only Podman needs the last).
@@ -176,7 +177,7 @@ ZONE_DATA=/path/to/wiki ZONE_ALLOW_REMOTE=1 go/zonewiki    # and open to the net
 
 The commands are `zonewiki user …`, `zonewiki group …`, `zonewiki space …` and `zonewiki config …`, on the same wiki (with the same `ZONE_DATA`).
 `zonewiki --help` lists them all.
-Run by hand, Zonewiki listens only on the machine it runs on; `ZONE_ALLOW_REMOTE=1` opens it to the network, and it then asks for a login first.
+Run by hand, Zonewiki listens only on the machine it runs on; `ZONE_ALLOW_REMOTE=1` opens it to the network; as everywhere, it asks for a login first.
 See [From source](../spec/deployment.md#from-source), and for a Unix socket or systemd, [A Unix socket](../spec/deployment.md#a-unix-socket).
 
 ## Where settings live
@@ -247,7 +248,7 @@ A running Zonewiki then keeps the settings it had and says so in its log; a Zone
 | `notice` | `.zone/config` | A line across the top of every page, for everyone: `Down for maintenance tonight at 22:00` ([The notice](../spec/users.md#the-notice)) |
 | `oauth-log` | `.zone/config` | `yes`: a line in Zonewiki's log for each step of an assistant's connect, to see why one doesn't connect; turn it off after ([When an assistant doesn't connect](assistants.md#when-an-assistant-doesnt-connect)) |
 
-Every environment setting is in `.env.example` with a comment (`ZONE_PORT` is the compose file's alone).
+Every environment setting is in `.env.example` with a comment (`ZONE_PORT` there too, though only compose reads it).
 Every `.zone/config` key is in [The wiki's keys](../spec/users.md#the-wikis-keys).
 
 ## Setting a login
@@ -363,7 +364,7 @@ See [Self-hosting behind HTTPS](../spec/security.md#self-hosting-behind-https).
 
 ## Mail
 
-Zonewiki sends mail for three things: sign-up, the link that confirms a user's mail address, and telling users what is new for them (a task given to them, a mention, a comment, or one summary every morning), for those who turned it on in their Settings, on the **Notifications** tab.
+Zonewiki sends mail for four things: sign-up, the link that confirms a user's mail address, a forgotten password's link (**Forgot your password?** on the sign-in page), and telling users what is new for them (a task given to them, a mention, a comment, or one summary every morning), for those who turned it on in their Settings, on the **Notifications** tab.
 It needs an SMTP server, set in `.env` (with the binary, the same names as environment variables: [Where settings live](#where-settings-live)):
 
 ```bash
@@ -409,8 +410,8 @@ A wiki that strangers read usually has to say who runs it.
 Write your imprint and privacy policy (a page of the wiki will do) and name them, and **Imprint** and **Privacy** show under every page for whoever isn't signed in:
 
 ```bash
-./zonewiki config set imprint /page/imprint
-./zonewiki config set privacy https://example.org/privacy
+./run.sh config set imprint /page/imprint
+./run.sh config set privacy https://example.org/privacy
 ```
 
 ## Updating Zonewiki
@@ -448,6 +449,8 @@ A wiki not named yet that holds such folders is refused its first user (at the f
 | `./run.sh config set KEY VALUE` | Set a key in `.zone/config`; `config unset KEY` for its default |
 | `./run.sh user add NAME` | A new user; `--role viewer` or `--role admin` for another role |
 | `./run.sh user passwd NAME` | A new password for a user |
+| `./run.sh user invite NAME` | A link for a new user to choose a password, for 7 days; `--role` as with `add` |
+| `./run.sh user reset NAME` | A link for a user to set a new password, for 24 hours |
 | `./run.sh user token NAME` | A new token for a user's assistant; the old one stops working |
 | `./run.sh user role NAME ROLE` | `admin`, `editor` or `viewer` |
 | `./run.sh user email NAME ADDRESS` | A user's mail address |
