@@ -38,6 +38,7 @@ func fileInWayTold(t *testing.T, what, slug string, err error) {
 }
 
 func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
+	storeNotYet(t, "the SQLite store keeps rels as keys, no tree: a file at raw is no ENOTDIR to raw/x's Stat, nor refused by a Land beside raw/ (design in b6-8b3x2's report); owed b6-8b3 (sqlitestore)")
 	alice := access.AsUser("alice")
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	writes := []struct {

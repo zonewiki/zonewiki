@@ -39,7 +39,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	main := moveLinkPage(t, cn, "notes", "plan")
 	writeTestPage(t, cn, "spaces/~/alice/there.md")
 	moveLinkPage(t, cn, "spaces/~/alice/other", "there")
-	before := map[string]string{own: fileText(t, own), dev: fileText(t, dev), main: fileText(t, main)}
+	before := map[string]string{own: storeFile(t, cn, own), dev: storeFile(t, cn, dev), main: storeFile(t, cn, main)}
 
 	for _, c := range []struct {
 		who       access.Asker
@@ -59,8 +59,8 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
 			t.Errorf("%s: %q, %v; want refused (%s)", c.who.Name, target, err, c.whyRefuse)
 		}
-		if c.file != "" && fileText(t, c.file) != before[c.file] {
-			t.Errorf("%s (%s): the page changed: %q", c.who.Name, c.whyRefuse, fileText(t, c.file))
+		if c.file != "" && storeFile(t, cn, c.file) != before[c.file] {
+			t.Errorf("%s (%s): the page changed: %q", c.who.Name, c.whyRefuse, storeFile(t, cn, c.file))
 		}
 	}
 
@@ -76,10 +76,10 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		if err != nil || target != c.want {
 			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.on, target, err, c.want)
 		}
-		if got := fileText(t, c.file); !strings.Contains(got, "[["+c.want+"|plan]]") {
+		if got := storeFile(t, cn, c.file); !strings.Contains(got, "[["+c.want+"|plan]]") {
 			t.Errorf("%s: the link isn't repointed: %q", c.on, got)
 		}
-		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))); err == nil {
+		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))); err == nil || storeHas(cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))) {
 			t.Errorf("%s: the new page is made before its editor saves", c.want)
 		}
 	}
@@ -90,20 +90,20 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	// Nor is a page of no space of its own, every user's guide that dana
 	// writes as an admin: her private page would be one its readers miss.
 	guide := moveLinkPage(t, cn, "wiki-guide", "plan")
-	if target, err := cn.LinkNewOp(access.AsUser("dana"), "wiki-guide", "plan"); err == nil || fileText(t, guide) != "# Notes\n\nSee [[plan]].\n" {
-		t.Errorf("dana on the guide: %q, %v, %q; want refused, unchanged", target, err, fileText(t, guide))
+	if target, err := cn.LinkNewOp(access.AsUser("dana"), "wiki-guide", "plan"); err == nil || storeFile(t, cn, guide) != "# Notes\n\nSee [[plan]].\n" {
+		t.Errorf("dana on the guide: %q, %v, %q; want refused, unchanged", target, err, storeFile(t, cn, guide))
 	}
 	// Nor is one whose only link is from the top, with code in its words:
 	// the page as it was, not a word of it masked (mdtext.MaskTopLinks).
 	top := moveLinkPage(t, cn, "spaces/dev/top", "/plan|`p`")
-	if _, err := cn.LinkNewOp(alice, "spaces/dev/top", "plan"); err == nil || fileText(t, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
-		t.Errorf("a page linking [[/plan]] alone: %v, %q; want refused, unchanged", err, fileText(t, top))
+	if _, err := cn.LinkNewOp(alice, "spaces/dev/top", "plan"); err == nil || storeFile(t, cn, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
+		t.Errorf("a page linking [[/plan]] alone: %v, %q; want refused, unchanged", err, storeFile(t, cn, top))
 	}
 	// Nor one whose "[[plan|" is words before a link from the top, no link
 	// itself (mdtext.WikilinkRE takes the inner one): left as it was.
 	nest := moveLinkPage(t, cn, "spaces/dev/nest", "plan|[[/x]]")
-	if _, err := cn.LinkNewOp(alice, "spaces/dev/nest", "plan"); err == nil || fileText(t, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
-		t.Errorf("a page whose [[plan| is words: %v, %q; want refused, unchanged", err, fileText(t, nest))
+	if _, err := cn.LinkNewOp(alice, "spaces/dev/nest", "plan"); err == nil || storeFile(t, cn, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
+		t.Errorf("a page whose [[plan| is words: %v, %q; want refused, unchanged", err, storeFile(t, cn, nest))
 	}
 }
 
@@ -116,7 +116,7 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	cn := moveWiki(t)
 	writePages(t, cn, "spaces/dev/plan", "spaces/far/plan")
 	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
-	was := fileText(t, own)
+	was := storeFile(t, cn, own)
 	alice := &Req{User: access.AsUser("alice")}
 
 	for _, c := range []struct {
@@ -135,8 +135,8 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
 			t.Errorf("%s → %s: %v; want refused (%s)", c.slug, c.to, err, c.why)
 		}
-		if fileText(t, own) != was {
-			t.Fatalf("%s → %s (%s): the page changed: %q", c.slug, c.to, c.why, fileText(t, own))
+		if storeFile(t, cn, own) != was {
+			t.Fatalf("%s → %s (%s): the page changed: %q", c.slug, c.to, c.why, storeFile(t, cn, own))
 		}
 	}
 	// A page in a space alice isn't in is refused as a page that isn't
@@ -152,14 +152,14 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	// Who reads the page's space alone doesn't point its links: refused
 	// as read-only at the write, not before it, and the page unwritten.
 	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
-	devWas := fileText(t, dev)
-	if err := cn.RelinkOp(&Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || fileText(t, dev) != devWas {
-		t.Errorf("vera, who reads dev alone: %v, %q", err, fileText(t, dev))
+	devWas := storeFile(t, cn, dev)
+	if err := cn.RelinkOp(&Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
+		t.Errorf("vera, who reads dev alone: %v, %q", err, storeFile(t, cn, dev))
 	}
 	if err := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/plan"); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, own); !strings.Contains(got, "[[spaces/dev/plan|plan]]") {
+	if got := storeFile(t, cn, own); !strings.Contains(got, "[[spaces/dev/plan|plan]]") {
 		t.Errorf("the link isn't repointed: %q", got)
 	}
 }
@@ -255,12 +255,8 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 	}
 	// What the check found on pages is told only where the user sees it.
 	writePages(t, cn, "spaces/~/bob/list")
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "spaces/~/bob/list.md"), []byte("# L\n\n[[tasks: tag=shared]]\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "board.md"), []byte("# B\n\n[[tasks: tag=shared]]\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	storeByHand(t, cn, "spaces/~/bob/list.md", storeText("# L\n\n[[tasks: tag=shared]]\n"))
+	storeByHand(t, cn, "board.md", storeText("# B\n\n[[tasks: tag=shared]]\n"))
 	plan, err := cn.CheckTagRename(alice, "shared", "common", false)
 	if err != nil {
 		t.Fatal(err)

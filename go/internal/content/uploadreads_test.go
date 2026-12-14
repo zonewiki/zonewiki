@@ -53,16 +53,19 @@ func TestAnUploadThatCantBeLookedAtIsNoMissingOne(t *testing.T) {
 	if _, err := cn.StatUpload(main, "dir.png"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("StatUpload of a folder at an upload's name: %v; want not there", err)
 	}
-	modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "_assets"))
-	if f, err := cn.OpenUpload(main, "a.png"); err == nil || errors.Is(err, fs.ErrNotExist) {
-		if f != nil {
-			f.Close()
+	t.Run("unreadable", func(t *testing.T) {
+		storeOnDiskOnly(t, "a folder its mode makes unreadable")
+		modetest.Unreadable(t, filepath.Join(cn.Cfg.Data, "_assets"))
+		if f, err := cn.OpenUpload(main, "a.png"); err == nil || errors.Is(err, fs.ErrNotExist) {
+			if f != nil {
+				f.Close()
+			}
+			t.Errorf("OpenUpload in a folder that can't be looked into: %v; want an error", err)
 		}
-		t.Errorf("OpenUpload in a folder that can't be looked into: %v; want an error", err)
-	}
-	if _, err := cn.StatUpload(main, "a.png"); err == nil || errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("StatUpload in a folder that can't be looked into: %v; want an error", err)
-	}
+		if _, err := cn.StatUpload(main, "a.png"); err == nil || errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("StatUpload in a folder that can't be looked into: %v; want an error", err)
+		}
+	})
 }
 
 // bob's uploads' folder a link to alice's: an upload (the browser's and
@@ -70,6 +73,7 @@ func TestAnUploadThatCantBeLookedAtIsNoMissingOne(t *testing.T) {
 // it are refused, and alice's folder holds what it held: each a Write,
 // whose rel the store refuses through a link.
 func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
+	storeOnDiskOnly(t, "an uploads' folder made a symlink on disk")
 	t.Parallel()
 	cn := importOpContent(t)
 	putFile(t, cn, "spaces/~/alice/_assets/keep.png", []byte("hers"))
@@ -101,6 +105,7 @@ func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 // where its copy goes, is refused: never planned as "not an upload", which
 // would move the page with a link to a file its new readers can't open.
 func TestAMoveRefusesAFileItCantLookAt(t *testing.T) {
+	storeOnDiskOnly(t, "an upload and a folder their modes make unreadable")
 	t.Parallel()
 	cn := moveWiki(t)
 	putFile(t, cn, "_assets/a.png", []byte("a"))

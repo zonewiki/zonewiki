@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -24,6 +25,13 @@ func pastContentMergePage(t *testing.T, now string) (*Content, string) {
 	}
 	withUsers(t, cn, "alice", "bob")
 	path := filepath.Join(cn.Cfg.Data, "p.md")
+	if store.OpenStore != nil { // bob's draft, landed as one: no version made
+		cn.PageStore()
+		if _, err := cn.Land(store.Landing{User: "bob", Message: "Update p", Draft: true, Writes: []storage.Write{{Rel: "p.md", Text: &now}}}); err != nil {
+			t.Fatal(err)
+		}
+		return cn, path
+	}
 	if err := os.WriteFile(path, []byte(now), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +135,7 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	if want := "# P\n\n<<<<<<< yours\nmine\n=======\nbob's\n>>>>>>> bob\n"; !ok || m.Clean || m.Content != want {
 		t.Errorf("without git: %v %v %q, want the conflict %q", ok, m.Clean, m.Content, want)
 	}
-	if got := fileText(t, path); got != theirs {
+	if got := storeFile(t, cn, path); got != theirs {
 		t.Errorf("the page after the refused merges: %q", got)
 	}
 }
