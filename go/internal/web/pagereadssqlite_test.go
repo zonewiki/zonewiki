@@ -142,17 +142,21 @@ func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
 	}
 }
 
-// On a SQLite wiki a page's uncommitted change is asked of the store by
-// the page's name (PageNamed's gate, PagePathKey's key), not refused for
-// having no file: a page there has none to show ("(no changes)", every
-// write landed whole), one that isn't there is a 404.
-func TestOnSQLiteAPagesUncommittedDiffIsAskedOfTheStore(t *testing.T) {
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
-	sv := web(wk)
-	if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/notes", "notes"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "(no changes)") {
-		t.Errorf("notes: %d %.300s", w.Code, w.Body.String())
-	}
-	if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/gone", "gone"); w.Code != http.StatusNotFound {
-		t.Errorf("a page that isn't there: %d %.300s", w.Code, w.Body.String())
-	}
+// A page's uncommitted change is asked of the store by the page's name
+// (PageNamed's gate, PagePathKey's key), not refused on SQLite for having
+// no file: a page there that the store keeps whole has none ("(no
+// changes)"); another user's private page answers as one that isn't
+// there, a 404 alike, on either store.
+func TestOnBothStoresAPagesUncommittedDiffIsAskedOfTheStore(t *testing.T) {
+	webRowsOnBoth(t, map[string]string{"notes": "# Notes\n\nKept words.\n", "spaces/~/bob/diary": "# Diary\n\nBob's secret.\n"}, func(t *testing.T, wk *wiki.Wiki) {
+		sv := web(wk)
+		if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/notes", "notes"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "(no changes)") {
+			t.Errorf("notes: %d %.300s", w.Code, w.Body.String())
+		}
+		gone := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/gone", "gone")
+		bobs := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/spaces/~/bob/diary", "spaces/~/bob/diary")
+		if gone.Code != http.StatusNotFound || bobs.Code != gone.Code || bobs.Body.String() != gone.Body.String() {
+			t.Errorf("bob's diary to alice: %d %.300q; a page that isn't there: %d %.300q", bobs.Code, bobs.Body.String(), gone.Code, gone.Body.String())
+		}
+	})
 }

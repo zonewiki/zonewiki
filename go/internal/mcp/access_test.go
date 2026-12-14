@@ -3,7 +3,9 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"regexp"
 	"slices"
 	"strconv"
@@ -118,6 +120,9 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	}
 	there := func(rel string) bool {
 		_, err := wk.PageStore().Stat(context.Background(), strings.TrimSuffix(rel, ".md"))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			t.Fatalf("%s: %v", rel, err) // a failed look is no answer
+		}
 		return err == nil
 	}
 	// Asked first, then told yes with the value the question gave.

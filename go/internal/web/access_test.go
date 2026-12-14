@@ -211,8 +211,8 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 			t.Errorf("GET %s: %d", path, code)
 		}
 	}
-	if _, err := wk.PageStore().Stat(context.Background(), "spaces/~/alice/index"); err == nil {
-		t.Error("a group's home written into alice's folder")
+	if _, err := wk.PageStore().Stat(context.Background(), "spaces/~/alice/index"); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a group's home written into alice's folder: %v", err)
 	}
 	wikitest.NotYetOnSQLite(t, "a group's home is made past a SafePath gate (spaces.MakeGroupHomeOp); owed b6-8b3f")
 	if code := get("/groups/dev"); code != http.StatusFound {

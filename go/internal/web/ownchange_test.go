@@ -11,7 +11,7 @@ import (
 // reader's as Zonewiki wrote it, alice <alice@zone>: not a commit made by
 // hand as "alice <other@x>".
 func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
-	wikitest.NotYetOnSQLite(t, "the SQLite store keeps no author's address (land.go writes email ''), so no version is a user's own (history.WrittenFor); owed b6-8b3")
+	wikitest.NotYetOnSQLite(t, "the SQLite store keeps no author's address (land.go writes email ''), so no version is a user's own (history.WrittenFor); owed b6-8b3h")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
