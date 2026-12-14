@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -138,7 +139,7 @@ func pastContentChangesSay(cn *Content, user string) string {
 // files apart, never the other's (What a commit says to whom in
 // docs/spec/rendering.md).
 func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
-	storeOnDiskOnly(t, "a move made by renaming files on disk, found by git's rename detection")
+	storeNotYet(t, "Changes read a version's moves only of a git sha (store/versionreads.go changesOf, history.ShaRE): a SQLite move is told as a deletion and a creation; owed b6-8b3 (store)")
 	t.Parallel()
 	user := func(name string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
@@ -158,8 +159,22 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		}
 		made = append(made, at(rel))
 	}
-	if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
+	if store.OpenStore != nil { // the upload with the pages, in one version
+		var writes []storage.Write
+		for _, rel := range pages {
+			writes = append(writes, storage.Write{Rel: rel, Text: storeText("# " + rel + "\n")})
+		}
+		x3HandLand(t, cn, "alice", "Create pages", writes...)
+	} else if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
 		t.Fatal(err)
+	}
+	if store.OpenStore != nil { // each a move, as git's rename detection finds one; the upload too
+		var writes []storage.Write
+		for _, rel := range pages {
+			writes = append(writes, storage.Write{Rel: path.Join(path.Dir(rel), "moved", path.Base(rel)), From: rel})
+		}
+		x3HandLand(t, cn, "alice", "Move pages", writes...)
+		pages = nil
 	}
 	for _, rel := range pages {
 		to := filepath.Join(filepath.Dir(at(rel)), "moved", filepath.Base(rel))
@@ -169,7 +184,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		}
 		moved = append(moved, at(rel), to)
 	}
-	if err := storeCommit(t, cn, "alice", "Move pages", moved...); err != nil {
+	if err := storeCommit(t, cn, "alice", "Move pages", moved...); len(moved) > 0 && err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"alice": "Move 2 pages and 1 file", "bob": "Move 3 pages"} {

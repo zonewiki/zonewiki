@@ -12,6 +12,8 @@ import (
 	"testing"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // A name git would quote without -z (a letter outside ASCII, a space, a
@@ -277,7 +279,6 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 // who the users are as the list is asked (without users every page is in
 // one place).
 func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
-	storeOnDiskOnly(t, "a move made by renaming files on disk, found by git's rename detection")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -349,6 +350,10 @@ func (g pastContentGitWrites) move(cn *Content, from, to string) {
 	g.t.Helper()
 	if err := os.MkdirAll(filepath.Dir(g.at(cn, to)), 0o777); err != nil {
 		g.t.Fatal(err)
+	}
+	if store.OpenStore != nil { // a move, as git's rename detection finds one
+		x3HandLand(g.t, cn, "", "Rename "+from, storage.Write{Rel: to, From: from})
+		return
 	}
 	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {
 		g.t.Fatal(err)

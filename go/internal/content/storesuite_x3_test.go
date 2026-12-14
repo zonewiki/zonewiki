@@ -122,16 +122,26 @@ func x3ByHand(t *testing.T, cn *Content, rel, author string) {
 		byHand(t, cn, rel, author)
 		return
 	}
+	text := "# P\n\nby hand, " + author + "\n"
+	x3HandLand(t, cn, author, "by hand", storage.Write{Rel: rel, Text: &text})
+}
+
+// x3HandLand: writes landed on the SQLite store as user's version with
+// msg through a handle of its own, as a hand does (any name, an upload
+// too, a move by From); its id.
+func x3HandLand(t *testing.T, cn *Content, user, msg string, writes ...storage.Write) string {
+	t.Helper()
 	all := func(string) bool { return true }
 	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.(io.Closer).Close()
-	text := "# P\n\nby hand, " + author + "\n"
-	if _, err := s.Land(context.Background(), storage.Landing{User: author, Message: "by hand", Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
+	l, err := s.Land(context.Background(), storage.Landing{User: user, Message: msg, Writes: writes})
+	if err != nil {
 		t.Fatal(err)
 	}
+	return string(l.Version)
 }
 
 // x3RefuseCommits: on the SQLite store, which runs no git hook, every
