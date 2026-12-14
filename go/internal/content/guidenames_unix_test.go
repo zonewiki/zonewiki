@@ -19,6 +19,7 @@ import (
 // CLAUDE.md in any case, Wiki-Guide.md at the top), and a folder the store
 // couldn't go into, could hide a guide: the guides couldn't be read.
 func TestGuidesInPastASkippedEntry(t *testing.T) {
+	storeOnDiskOnlyA(t, "pipes in the folder: the SQLite store keeps no entry it can't read")
 	cn := testContent(t, map[string]string{"CLAUDE": "# Top\n", "a/CLAUDE": "# A\n", "b/AGENTS": "# B\n"})
 	fifo := func(rel string) {
 		t.Helper()

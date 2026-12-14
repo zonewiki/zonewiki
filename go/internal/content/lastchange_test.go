@@ -38,11 +38,12 @@ func writePageSaying(t *testing.T, cn *Content, rel, what string) string {
 	return path
 }
 
-// commitPage changes a page and commits it, by Zonewiki's GitCommit.
+// commitPage changes a page and commits it, by Zonewiki's GitCommit
+// (storeCommitA: landed through the store where it isn't git).
 func commitPage(t *testing.T, cn *Content, rel, user, msg string) string {
 	t.Helper()
 	path := writePageSaying(t, cn, rel, msg)
-	if err := cn.GitCommit(user, msg, path); err != nil {
+	if err := storeCommitA(t, cn, user, msg, path); err != nil {
 		t.Fatal(err)
 	}
 	return path

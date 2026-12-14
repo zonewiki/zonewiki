@@ -18,6 +18,9 @@ import (
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
 // there).
 func moveLandingFile(cn *Content, rel string) string {
+	if store.OpenStore != nil {
+		return storePageA(cn, rel)
+	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	if err != nil {
 		return ""
@@ -68,6 +71,7 @@ func TestAFileThatComesWhereACopyGoesAfterThePlanStopsTheMove(t *testing.T) {
 // An upload a moved page takes along that can't be opened when it is
 // copied is no "nothing to copy": the move is refused, nothing moved.
 func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
+	storeOnDiskOnlyA(t, "an upload its mode makes unreadable")
 	t.Parallel()
 	cn := moveWiki(t)
 	putFile(t, cn, "_assets/a.png", []byte("a"))
@@ -92,6 +96,7 @@ func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 	cn := moveWiki(t)
 	putFile(t, cn, "a/b/x.md", []byte("# X\n"))
 	putFile(t, cn, "a/b/b/x.md", []byte("# BX\n"))
+	storeMirrorA(t, cn, "a/b/x.md", "a/b/b/x.md")
 	_, _, err := cn.MoveFolder(access.AsUser("alice"), "a/b", "a", "Move", nil)
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 		t.Errorf("a chain: %v", err)
@@ -107,7 +112,7 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	putFile(t, cn, "_assets/big.bin", make([]byte, 4096))
 	putFile(t, cn, "x.md", []byte("# X\n\n[b](/_assets/big.bin)\n"))
-	if err := cn.GitCommit("alice", "Big", cn.Cfg.Data); err != nil {
+	if err := storeCommitA(t, cn, "alice", "Big", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	freshUsage(t, cn)
@@ -124,6 +129,7 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 // are in the mover's own commit with the page, nothing left uncommitted;
 // those of a place the mover doesn't write in a commit of Zonewiki's.
 func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
+	storeOnDiskOnlyA(t, "the commit read with git show")
 	cn, _ := gitMoveWiki(t)
 	newTestTask(t, cn, "alice", "See [[x]]", false)
 	newTestTask(t, cn, "alice", "Mine, see [[x]]", true)
@@ -194,7 +200,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := cn.GitCommit("carol", "Hand edit", cn.Cfg.Data); err != nil {
+	if err := storeCommitA(t, cn, "carol", "Hand edit", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	before := pastContentChangesSay(cn, "bob")
@@ -235,7 +241,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if err := os.WriteFile(team, []byte("{not json\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("carol", "Break", cn.Cfg.Data); err != nil {
+	if err := storeCommitA(t, cn, "carol", "Break", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	// The bad file's own links can't be looked at: said (linkErrors), the
@@ -256,7 +262,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if err := os.WriteFile(devs[0], []byte("{not json\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("carol", "Break dev", cn.Cfg.Data); err != nil {
+	if err := storeCommitA(t, cn, "carol", "Break dev", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	if err := moveLandingPage(cn, "spaces/dev/x9", "spaces/dev/x8", func() {}); err == nil || moveLandingFile(cn, "spaces/dev/x8.md") == "" {
@@ -277,6 +283,7 @@ func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
 		putFile(t, cn, "a/x.md", []byte(text))
 		putFile(t, cn, "a/y.md", []byte("# Y\n"))
 		putFile(t, cn, "b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
+		storeMirrorA(t, cn, "a/x.md", "a/y.md", "b/x.md")
 		_, _, err := cn.MoveFolder(access.AsUser("alice"), "a", "b", "Move", nil)
 		if err == nil || moveLandingFile(cn, "b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "a/x.md") != text {
 			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "b/x.md"), moveLandingFile(cn, "a/x.md"))
@@ -324,6 +331,7 @@ func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 				t.Error(err)
 			}
+			storeMirrorA(t, cn, storeRelA(cn, path))
 		}
 	}
 }
@@ -347,7 +355,7 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				if err := os.WriteFile(bad, []byte("{not json [[x]]\n"), 0o644); err != nil {
 					t.Fatal(err)
 				}
-				if err := cn.GitCommit("alice", "Break", cn.Cfg.Data); err != nil {
+				if err := storeCommitA(t, cn, "alice", "Break", cn.Cfg.Data); err != nil {
 					t.Fatal(err)
 				}
 			} else {

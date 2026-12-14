@@ -176,7 +176,7 @@ func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) stri
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit(user, msg, p); err != nil {
+	if err := storeCommitA(t, cn, user, msg, p); err != nil {
 		t.Fatal(err)
 	}
 	return headSHA(t, cn)

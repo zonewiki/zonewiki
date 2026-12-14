@@ -353,6 +353,7 @@ func TestMergeText(t *testing.T) {
 
 // A git that doesn't start is an error, not a conflict with no text.
 func TestMergeTextWithoutAGitThatRuns(t *testing.T) {
+	storeOnDiskOnlyA(t, "the merge is git's where git keeps the wiki")
 	cn := mergeWiki(t)
 	t.Setenv("PATH", t.TempDir())
 	if _, _, err := cn.MergeText("a\n", "b\n", "c\n", "bob"); err == nil {

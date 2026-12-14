@@ -18,13 +18,13 @@ func deletedB6Gone(t *testing.T, cn *Content, rel, text string) string {
 	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("alice", "Save "+rel, path); err != nil {
+	if err := storeCommitA(t, cn, "alice", "Save "+rel, path); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("alice", "Delete "+rel, path); err != nil {
+	if err := storeCommitA(t, cn, "alice", "Delete "+rel, path); err != nil {
 		t.Fatal(err)
 	}
 	return headSHA(t, cn)
@@ -43,6 +43,7 @@ func deletedB6Slugs(cn *Content) []string {
 // the next look reads what was new since the last good one, a deletion
 // made while git failed too.
 func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
+	storeOnDiskOnlyA(t, "git failing")
 	cn := lastCommitsWiki(t)
 	deletedB6Gone(t, cn, "one.md", "# One\n")
 	if got := deletedB6Slugs(cn); !reflect.DeepEqual(got, []string{"one"}) {
@@ -66,6 +67,7 @@ func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
 // whether the deleting commit took it away (a failed ls-tree is no
 // "absent"), what that commit is, or which version was the page's last.
 func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
+	storeOnDiskOnlyA(t, "git log failing")
 	cn := lastCommitsWiki(t)
 	alice := access.AsUser("alice")
 	gone := deletedB6Gone(t, cn, "p.md", "# P\n\nlast\n")
@@ -98,6 +100,7 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 // none differs from what is committed and no commit since the mark's
 // changed one: a failed status or log says neither.
 func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
+	storeOnDiskOnlyA(t, "git failing")
 	cn := lastCommitsWiki(t)
 	TaskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })

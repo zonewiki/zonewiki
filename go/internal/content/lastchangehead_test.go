@@ -15,6 +15,7 @@ import (
 // pages nobody changed (LC1); and the scan starts again when it is next
 // asked for, not only after a restart.
 func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
+	storeOnDiskOnlyA(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
@@ -32,6 +33,7 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 // A head git couldn't read when the repository moved leaves who changed
 // the pages not known that time, and asked again the next.
 func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
+	storeOnDiskOnlyA(t, "git rev-parse failing")
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	alice := access.AsUser("alice")
@@ -106,6 +108,7 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 // failed starts no scan, which would know no page's last commit (review
 // B4.3a1 r2 L2); the next request's does.
 func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
+	storeOnDiskOnlyA(t, "a history rewritten by git reset")
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	alice := access.AsUser("alice")

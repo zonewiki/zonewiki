@@ -19,7 +19,7 @@ func pastContentCommitPage(t *testing.T, cn *Content, rel, text, msg string) str
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.GitCommit("alice", msg, p); err != nil {
+	if err := storeCommitA(t, cn, "alice", msg, p); err != nil {
 		t.Fatal(err)
 	}
 	return headSHA(t, cn)

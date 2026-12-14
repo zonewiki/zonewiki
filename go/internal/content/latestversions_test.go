@@ -29,11 +29,8 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 	cn := importOpContent(t)
 	var shas []string
 	for _, rel := range []string{"a.md", "b.md", "c.md"} {
-		writeTestPage(t, cn, rel)
-		if err := cn.GitCommit("alice", "Save "+rel, filepath.Join(cn.Cfg.Data, rel)); err != nil {
-			t.Fatal(err)
-		}
-		shas = append([]string{headSHA(t, cn)}, shas...)
+		id := storeLandA(t, cn, "alice", "Save "+rel, map[string]*string{rel: storeTextA("# P\n")})
+		shas = append([]string{id}, shas...)
 	}
 	if got := latestVersionsOf(t, cn, 2); !slices.Equal(got, shas[:2]) {
 		t.Errorf("2: %v, want %v", got, shas[:2])
@@ -54,6 +51,7 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 // wiki, or every git failing), latestVersions is an error, never "no
 // versions".
 func TestLatestVersionsFailIsAnError(t *testing.T) {
+	storeOnDiskOnlyA(t, "git log failing, .git taken away")
 	cn := importOpContent(t)
 	t.Run("git fails", func(t *testing.T) {
 		failingGit(t, "log")
