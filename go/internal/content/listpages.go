@@ -17,11 +17,11 @@ func (cn *Content) ListPages(rq *Req, ref string) []pagefiles.PageRef {
 	lists := cn.TaskListsFor(rq)
 	list, ok := tasksyntax.ResolveList(ref, lists)
 	var out []pagefiles.PageRef
-	for _, p := range cn.metaPages(rq) {
+	for _, p := range cn.MetaPages(rq) {
 		if !ok || cn.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		e := cn.metaAt(rq.context(), p.Slug, p.At)
+		e := cn.MetaAt(rq.Context(), p.Slug, p.At)
 		for _, r := range e.Refs {
 			name := tasksyntax.CleanList(r.Name)
 			if r.Kind != "tasks" || name == "" {

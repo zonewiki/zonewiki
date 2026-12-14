@@ -340,11 +340,11 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := range plan.Steps {
-		if plan.Steps[i].body != nil {
-			plan.Steps[i].size--
+		if plan.Steps[i].Body != nil {
+			plan.Steps[i].Size--
 		}
 	}
-	unread := msgUndoFileUnreadable.With("spaces/~/alice/_assets/x.bin").String()
+	unread := MsgUndoFileUnreadable.With("spaces/~/alice/_assets/x.bin").String()
 	if _, err := cn.landUndo(alice, plan, nil, plan.Message()); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("a write failure answered %v", err)
 	}

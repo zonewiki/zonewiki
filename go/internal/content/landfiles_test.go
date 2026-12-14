@@ -79,8 +79,8 @@ func TestAWriteOfPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand meanwhile.\n")
 	_, err = cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Change index", What: "index",
 		Pages: []PageWrite{{Slug: "index", Text: "# Home\n\nWelcome, again.\n", At: at}}})
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgPageChangedMeanwhile.With("index").String() {
-		t.Errorf("%v: want %q", err, msgPageChangedMeanwhile.With("index"))
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != MsgPageChangedMeanwhile.With("index").String() {
+		t.Errorf("%v: want %q", err, MsgPageChangedMeanwhile.With("index"))
 	}
 	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nTyped by hand meanwhile.\n" {
 		t.Errorf("index.md holds %q", got)

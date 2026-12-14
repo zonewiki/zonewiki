@@ -299,7 +299,7 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 		if err != nil {
 			return err
 		}
-		if err := tk.taskMoveAsked(user, t, data, tasksyntax.ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
+		if err := tk.TaskMoveAsked(user, t, data, tasksyntax.ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
 			return err
 		}
 	}
@@ -932,13 +932,13 @@ func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.Ord
 
 // ---- undoing changes of tasks (Changes' Undo, undo_changes) ----
 
-// tasksOfCommit: the tasks the commit sha changed in its task files
+// TasksOfCommit: the tasks the commit sha changed in its task files
 // (files: the commit's changes of them), each as it was before it and as
 // it left it, read from the history (TextAt of the commit and of its
 // first parent): only at undo time, never to list Changes. A task that
 // only went into another file unchanged (its month's archive) is none of
 // them. Refused where a text can't be read, never read as no tasks.
-func (tk *Tasks) tasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
+func (tk *Tasks) TasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
 	r := &taskUndoTexts{cn: tk, h: tk.HistoryStore(), sha: storage.Version(sha)}
 	before, after := map[string]*access.Task{}, map[string]*access.Task{}
 	for _, f := range files {
@@ -1006,13 +1006,13 @@ func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Ta
 	return true
 }
 
-// taskUndoPlan: what undoing the commits shas (files: each one's task
+// TaskUndoPlan: what undoing the commits shas (files: each one's task
 // files) does to tasks: each task they changed as it was before the first
 // of them that changed it, and as the last of them left it. Refused where
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.
-func (tk *Tasks) taskUndoPlan(shas []string, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
+func (tk *Tasks) TaskUndoPlan(shas []string, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
 	type step struct {
 		sha string
 		u   *tasklogic.TaskUndo
@@ -1020,7 +1020,7 @@ func (tk *Tasks) taskUndoPlan(shas []string, files map[string][]history.FileChan
 	byTask := map[string][]step{}
 	var ids []string
 	for _, sha := range shas {
-		changed, err := tk.tasksOfCommit(sha, files[sha])
+		changed, err := tk.TasksOfCommit(sha, files[sha])
 		if err != nil {
 			return nil, err
 		}
@@ -1065,7 +1065,7 @@ func (tk *Tasks) taskUndoPlan(shas []string, files map[string][]history.FileChan
 // their parents); an error where the history couldn't give them, never an
 // order of none.
 func (tk *Tasks) undoOrder() (map[string]int, error) {
-	latest, err := tk.latestVersions(context.Background(), history.UndoWindow)
+	latest, err := tk.LatestVersions(context.Background(), history.UndoWindow)
 	if err != nil {
 		return nil, err
 	}
@@ -1088,7 +1088,7 @@ func (tk *Tasks) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[string]
 	return nil, nil
 }
 
-// taskUndoLocked: the tasks of plan put back (under TaskFiles.Lock), as
+// TaskUndoLocked: the tasks of plan put back (under TaskFiles.Lock), as
 // the write that does it: each that is as the changes left it (Same, and
 // kept by the same owner: not changed again since, by anyone), back as it
 // was before them, whole, its history too (an undo from Changes is a
@@ -1096,7 +1096,7 @@ func (tk *Tasks) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[string]
 // before the change); one that already is as it was, left. Refused, before
 // anything is written, where a task was changed again since, or isn't the
 // user's to put back (mayUndoTask).
-func (tk *Tasks) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (*tasklogic.TaskUndoWrite, error) {
+func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (*tasklogic.TaskUndoWrite, error) {
 	if err := tk.MayWriteTasks(user); err != nil {
 		return nil, err
 	}
@@ -1132,7 +1132,7 @@ func (tk *Tasks) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 		case !tasklogic.SameTask(cur, u.Left):
 			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedSince, u.Title())
 		}
-		if err := tk.mayUndoTask(user, u, cur, lists); err != nil {
+		if err := tk.MayUndoTask(user, u, cur, lists); err != nil {
 			return nil, err
 		}
 		put[u.ID] = true
@@ -1158,7 +1158,7 @@ func (tk *Tasks) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 	return tw, nil
 }
 
-// mayUndoTask: user may put the task u back where it was, as it was
+// MayUndoTask: user may put the task u back where it was, as it was
 // (cur: as it is now, as the changes left it): the rules of any write of
 // tasks, asked of the place it goes back to and the one it leaves. A task
 // the changes made goes as deleting it goes (mayDeleteTask); one goes back
@@ -1168,7 +1168,7 @@ func (tk *Tasks) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (
 // is asked first (applyList), which an undo can't, so it is made as a
 // move. Between one user's own lists (personal and private spaces') it
 // goes back: they see it alone either way.
-func (tk *Tasks) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *access.Task, lists map[string]tasksyntax.ListInfo) error {
+func (tk *Tasks) MayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *access.Task, lists map[string]tasksyntax.ListInfo) error {
 	if u.To == nil {
 		if !tk.MayDeleteTask(user, cur) {
 			return refusal.Refuse(msgUndoTaskWouldDelete, u.Title())
@@ -1177,7 +1177,7 @@ func (tk *Tasks) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *acce
 	}
 	to := u.To
 	if to.Owner.Personal() && tk.LacksPrivate(user) {
-		return refusal.Refuse(msgNoPrivate)
+		return refusal.Refuse(MsgNoPrivate)
 	}
 	if to.List != "" {
 		l, ok := lists[tasksyntax.TaskListRef(to, lists)]
@@ -1245,5 +1245,5 @@ func listsLanded(err error) error {
 	if _, refused := refusal.RefusalOf(err); refused || errors.As(err, &said) || errors.Is(err, storage.ErrTakeBack) {
 		return err // its own words, and whether it was written, kept
 	}
-	return pagefiles.WriteFailed(msgListsNotSaved.With().String(), err)
+	return pagefiles.WriteFailed(MsgListsNotSaved.With().String(), err)
 }

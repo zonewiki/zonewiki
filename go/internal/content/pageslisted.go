@@ -21,13 +21,13 @@ func IsNoPage(err error) bool { return errors.Is(err, storage.ErrNotExist) }
 // store (readPage): IsNoPage where it isn't there, any other error where
 // it couldn't be read.
 func (pg *Pages) PageText(rq *Req, slug string) (string, error) {
-	return pg.readPage(rq.context(), slug)
+	return pg.ReadPage(rq.Context(), slug)
 }
 
 // pageFacts: the page slug's facts (Pages.Stat: its times and size) for rq
 // (nil: now), IsNoPage where it isn't there.
 func (pg *Pages) pageFacts(rq *Req, slug string) (storage.PageInfo, error) {
-	return pg.PageStore().Stat(rq.context(), path.Clean(slug))
+	return pg.PageStore().Stat(rq.Context(), path.Clean(slug))
 }
 
 // PageThere: whether the page slug is there for rq (nil: now); an error
@@ -57,16 +57,16 @@ type PageListed struct {
 func (pg *Pages) ListedFacts(rq *Req) ([]PageListed, error) {
 	pg.PageWalks.Add(1)
 	out := []PageListed{}
-	if err := pg.listed(pg.PageStore().List(rq.context(), storage.Whole(), func(pi storage.PageInfo) bool {
-		out = append(out, PageListed{pg.pageFile(pi.Slug), pi})
+	if err := pg.Listed(pg.PageStore().List(rq.Context(), storage.Whole(), func(pi storage.PageInfo) bool {
+		out = append(out, PageListed{pg.PageFile(pi.Slug), pi})
 		return true
 	})); err != nil {
 		return nil, err
 	}
-	if rq != nil && rq.files == nil {
-		rq.files = make([]pagefiles.PageFile, 0, len(out))
+	if rq != nil && rq.Files == nil {
+		rq.Files = make([]pagefiles.PageFile, 0, len(out))
 		for _, p := range out {
-			rq.files = append(rq.files, p.PageFile)
+			rq.Files = append(rq.Files, p.PageFile)
 		}
 	}
 	return out, nil

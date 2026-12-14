@@ -13,7 +13,7 @@ const (
 
 // Putting a page back to a version (RestorePageOp).
 const (
-	msgPageNoHistory        message = "There is no history: this wiki keeps no versions of its pages."
+	MsgPageNoHistory        message = "There is no history: this wiki keeps no versions of its pages."
 	msgPageVersionHasNoText message = "Version %s of %s has no text (the page was deleted then); pick the version before it."
 	msgPageAlreadyVersion   message = "%s already reads as version %s."
 )
@@ -23,13 +23,13 @@ const (
 	msgPageExists     message = "A page named %q already exists"
 	msgPageNamedTwice message = "“%s” is named twice"
 	msgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
-	// msgPageChangedMeanwhile: a page changed between its read and the
+	// MsgPageChangedMeanwhile: a page changed between its read and the
 	// write (storage.ErrChanged).
-	msgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
-	// msgTasksChangedMeanwhile: a tag's rename or an undo whose task
+	MsgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
+	// MsgTasksChangedMeanwhile: a tag's rename or an undo whose task
 	// file changed between its read and its write (taskfiles.ErrChanged,
 	// storage.ErrChanged), the file not named.
-	msgTasksChangedMeanwhile message = "Nothing was written: the tasks were changed meanwhile. Try again."
+	MsgTasksChangedMeanwhile message = "Nothing was written: the tasks were changed meanwhile. Try again."
 	// msgPageChangedCallAgain: the same, said to an assistant
 	// (replace_in_pages).
 	msgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
@@ -108,12 +108,12 @@ const (
 
 // Renaming a tag (CheckTagRename).
 const (
-	msgTagRenameWhich     message = "Which tag? The name is empty"
-	msgTagRenameNewEmpty  message = "The new name is empty"
-	msgTagRenameBadName   message = "A tag's name can't contain [ ] , | = or a line break"
-	msgTagRenameNoTag     message = "There is no such tag: no task or page you see has it"
-	msgTagRenameMerges    message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
-	msgTagRenameUnchanged message = "The tag is already called #%s"
+	MsgTagRenameWhich     message = "Which tag? The name is empty"
+	MsgTagRenameNewEmpty  message = "The new name is empty"
+	MsgTagRenameBadName   message = "A tag's name can't contain [ ] , | = or a line break"
+	MsgTagRenameNoTag     message = "There is no such tag: no task or page you see has it"
+	MsgTagRenameMerges    message = "#%s is already in use. Renaming #%s to it merges the two: their tasks then carry one tag."
+	MsgTagRenameUnchanged message = "The tag is already called #%s"
 )
 
 // The folder an import goes into (checkImportFolder).
@@ -138,7 +138,7 @@ const (
 
 // Undoing changes (UndoChangesOp).
 const (
-	msgUndoHowMany message = "Name one change to undo, or up to %d"
+	MsgUndoHowMany message = "Name one change to undo, or up to %d"
 )
 
 // A change to undo (undoRefusal).
@@ -155,14 +155,14 @@ const (
 
 // What undoing would do (planUndo).
 const (
-	msgUndoAlreadyPagesAndTasks message = "The pages and tasks already are as they were before."
-	msgUndoAlreadyPages         message = "The pages already are as they were before."
+	MsgUndoAlreadyPagesAndTasks message = "The pages and tasks already are as they were before."
+	MsgUndoAlreadyPages         message = "The pages already are as they were before."
 )
 
 // Putting a file back (undoPlan.file).
 const (
 	msgUndoNotAnUpload     message = "%s can't be put back: it is no file of its folder's uploads now."
-	msgUndoChangedSince    message = "%s was changed again since: undoing would take that along. Its history has every version."
+	MsgUndoChangedSince    message = "%s was changed again since: undoing would take that along. Its history has every version."
 	msgUndoHistoryLost     message = "%s: its history doesn't hold these changes anymore."
 	msgUndoFileUncommitted message = "%s was changed on disk and that isn't committed yet: undoing would take that along."
 	msgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
@@ -170,7 +170,7 @@ const (
 
 // Putting an upload back (undoPlan.upload).
 const (
-	msgUndoFileUnreadable message = "%s: the file before the change can't be read."
+	MsgUndoFileUnreadable message = "%s: the file before the change can't be read."
 	msgUndoFileUnwritable message = "%s can't be put back now (see Zonewiki's log)."
 )
 

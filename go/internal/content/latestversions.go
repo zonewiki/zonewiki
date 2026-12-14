@@ -12,12 +12,12 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// latestVersions: the wiki's n newest versions, newest first (a version
+// LatestVersions: the wiki's n newest versions, newest first (a version
 // never before its children), each with its files (none for a version
 // that changed no file, as git lists one); none for n < 1. An
 // error where the history couldn't give them, or the wiki's store keeps
 // none: never an empty list for a failure.
-func (sh *Shared) latestVersions(ctx context.Context, n int) ([]storage.Change, error) {
+func (sh *Shared) LatestVersions(ctx context.Context, n int) ([]storage.Change, error) {
 	if n < 1 {
 		return nil, nil
 	}
@@ -32,15 +32,15 @@ func (sh *Shared) latestVersions(ctx context.Context, n int) ([]storage.Change, 
 	return out, nil
 }
 
-// recentCommits: the wiki's latest history.UndoWindow commits as Changes
+// RecentCommits: the wiki's latest history.UndoWindow commits as Changes
 // asks whether something was changed again (UndoOffers): of each that
 // changed files, which, and the tasks it names. A merge's files are none
 // of them, as git's log without -m listed none; a commit that changed no
 // file isn't among them, so no undo of it is offered. None where the
 // history couldn't give them: nothing is offered then.
-func (sh *Shared) recentCommits() history.RecentCommits {
+func (sh *Shared) RecentCommits() history.RecentCommits {
 	out := history.RecentCommits{Files: map[string][]string{}, Tasks: map[string]history.TaskMark{}}
-	latest, err := sh.latestVersions(context.Background(), history.UndoWindow)
+	latest, err := sh.LatestVersions(context.Background(), history.UndoWindow)
 	if err != nil {
 		return out
 	}

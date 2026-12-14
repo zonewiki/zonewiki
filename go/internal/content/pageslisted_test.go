@@ -58,18 +58,18 @@ func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
 	if !slices.Contains(slugs, "a") || !slices.Contains(slugs, "n/b") {
 		t.Errorf("listed %v", slugs)
 	}
-	if len(rq.files) != len(got) {
-		t.Errorf("the request's listing: %d files of %d", len(rq.files), len(got))
+	if len(rq.Files) != len(got) {
+		t.Errorf("the request's listing: %d files of %d", len(rq.Files), len(got))
 	}
 	kept := &Req{}
-	kept.files = rq.files[:1]
-	if _, err := cn.ListedFacts(kept); err != nil || len(kept.files) != 1 {
-		t.Errorf("a listing the request had: %d files, %v", len(kept.files), err)
+	kept.Files = rq.Files[:1]
+	if _, err := cn.ListedFacts(kept); err != nil || len(kept.Files) != 1 {
+		t.Errorf("a listing the request had: %d files, %v", len(kept.Files), err)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	failed := &Req{Ctx: ended}
-	if got, err := cn.ListedFacts(failed); err == nil || got != nil || failed.files != nil {
-		t.Errorf("a listing that failed: %v, %v, %d files", got, err, len(failed.files))
+	if got, err := cn.ListedFacts(failed); err == nil || got != nil || failed.Files != nil {
+		t.Errorf("a listing that failed: %v, %v, %d files", got, err, len(failed.Files))
 	}
 }

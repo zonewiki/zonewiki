@@ -93,9 +93,9 @@ type Tasks struct {
 	}
 }
 
-// newTasks: the tasks on sh, which keep nothing yet, telling the layers
+// NewTasks: the tasks on sh, which keep nothing yet, telling the layers
 // above through hooks.
-func newTasks(sh *Shared, hooks Hooks) *Tasks {
+func NewTasks(sh *Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
 	tk.Brought.By = map[string]string{}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}

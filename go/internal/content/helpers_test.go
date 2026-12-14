@@ -745,8 +745,8 @@ func watchFileContent(t *testing.T) (*Content, *time.Time) {
 // brokenWatchFile writes user's watch file with text that doesn't read.
 func brokenWatchFile(t *testing.T, cn *Content, user string) string {
 	t.Helper()
-	path := filepath.Join(cn.watchDir(), user+".json")
-	if err := os.MkdirAll(cn.watchDir(), 0o700); err != nil {
+	path := filepath.Join(cn.WatchDir(), user+".json")
+	if err := os.MkdirAll(cn.WatchDir(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {

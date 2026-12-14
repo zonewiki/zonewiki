@@ -34,7 +34,7 @@ func TestWatchesUnderTakesEverySpellingPlaceOfReadsAsTheFolder(t *testing.T) {
 		`{"watch":{"spaces/ſheds/plan":1}}`:   false,
 		`{"watch":{"spaces/shİd/plan":1}}`:    false,
 	} {
-		nameHistoryWriteText(t, filepath.Join(cn.watchDir(), "bob.json"), text)
+		nameHistoryWriteText(t, filepath.Join(cn.WatchDir(), "bob.json"), text)
 		if got := cn.WatchesUnder("spaces/shed", "shed#"); got != under {
 			t.Errorf("%s: %v, want %v", text, got, under)
 		}

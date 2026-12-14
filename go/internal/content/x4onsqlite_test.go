@@ -399,7 +399,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		*fault = nil
 		cn, sha, _ := undoHistoryMany(t)
 		*fault = x4Failing("Log", "Changes")
-		if since, set, err := cn.undoLookups([]string{sha}, undoBatch+1); err == nil {
+		if since, set, err := cn.UndoLookups([]string{sha}, undoBatch+1); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
 	})
@@ -650,7 +650,7 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	if len(log) > 1 && log[1].Msg != commitwords.TasksUncommittedSaved.Say() {
 		t.Errorf("her draft's version: %q; want the task store's catch-up (%q)", log[1].Msg, commitwords.TasksUncommittedSaved.Say())
 	}
-	left, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: files["carol"]})
+	left, err := cn.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: files["carol"]})
 	if err != nil || len(left) != 1 {
 		t.Errorf("carol's task draft: %v %v; want left unversioned", left, err)
 	}

@@ -132,7 +132,7 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 // draftWriterOf: Writer of the file at path ("" outside the wiki), its
 // error said in the answer, which no test's name matches.
 func draftWriterOf(cn *Content, path string) string {
-	w, err := cn.pathWriter(path)
+	w, err := cn.PathWriter(path)
 	if err != nil {
 		return "error: " + err.Error()
 	}

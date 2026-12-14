@@ -40,7 +40,7 @@ func (pg *Pages) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (pa
 				continue
 			}
 		}
-		if page, ok := pg.folderPage(rq.context(), p); ok {
+		if page, ok := pg.folderPage(rq.Context(), p); ok {
 			out.Pages = append(out.Pages, page)
 		}
 	}
@@ -84,7 +84,7 @@ func (pg *Pages) folderPage(ctx context.Context, p pagefiles.PageFile) (pagefile
 	if err != nil {
 		return pagefiles.FolderPage{}, false
 	}
-	e := pg.metaAt(ctx, p.Slug, pi.At)
+	e := pg.MetaAt(ctx, p.Slug, pi.At)
 	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: pg.folderSummary(ctx, p.Slug, e), Edited: pi.Modified}, true
 }
 

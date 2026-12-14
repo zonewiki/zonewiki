@@ -320,7 +320,7 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")
 	changesLogGit(t, cn, "commit", "-q", "--allow-empty", "-m", "Nothing")
 	empty := headSHA(t, cn)
-	if latest := cn.recentCommits(); latest.Has(empty) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
+	if latest := cn.RecentCommits(); latest.Has(empty) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
 		t.Errorf("the latest: %+v", latest)
 	}
 	if _, err := cn.UndoChangesOp(alice, []string{empty}, "", nil); err == nil {

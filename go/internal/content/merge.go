@@ -51,15 +51,15 @@ func (pg *Pages) CommitOthersDraft(user access.Asker, slug, path string) error {
 	}
 	author, err := pg.Writer(rel)
 	if err != nil {
-		return pendingUnknown(err)
+		return PendingUnknown(err)
 	}
 	if author == "" || author == user.Name {
 		return nil
 	}
-	if files, err := pg.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
-		return pendingUnknown(err)
+	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
+		return PendingUnknown(err)
 	}
-	if err := pg.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := pg.CommitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !pg.CanSeePath(user, rel) {
 			return pg.unseenNotCommitted(err)
 		}
@@ -109,7 +109,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 	}
 	others, err := pg.othersDrafts(user, in)
 	if err != nil {
-		return pendingUnknown(err)
+		return PendingUnknown(err)
 	}
 	for _, rel := range others {
 		if err := pg.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil {
@@ -123,9 +123,9 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	files, err := pg.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
+	files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
 	if err != nil {
-		return pendingUnknown(err)
+		return PendingUnknown(err)
 	}
 	for _, f := range files {
 		if !in(f.Rel) {
@@ -149,7 +149,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 		for i, fp := range files {
 			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := pg.commitThere("", msg, paths...); err != nil {
+		if err := pg.CommitThere("", msg, paths...); err != nil {
 			return pg.unseenNotCommitted(err)
 		}
 	}
@@ -163,7 +163,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 		for i, fp := range files {
 			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := pg.commitThere(owner, msg, paths...); err != nil {
+		if err := pg.CommitThere(owner, msg, paths...); err != nil {
 			if !pg.CanSeePath(user, files[0]) {
 				return pg.unseenNotCommitted(err)
 			}
@@ -187,11 +187,11 @@ func (pg *Pages) CommitFile(user access.Asker, rel string) error {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
 	}
 	path := filepath.Join(pg.Cfg.Data, rel)
-	author, err := pg.commitAuthorOf(path, user.Name)
+	author, err := pg.CommitAuthorOf(path, user.Name)
 	if err != nil {
-		return pendingUnknown(err)
+		return PendingUnknown(err)
 	}
-	return pg.commitThere(author, history.CommitMessage(rel), path)
+	return pg.CommitThere(author, history.CommitMessage(rel), path)
 }
 
 // mayCommit: user may commit the uncommitted file at rel: a page they may
@@ -345,7 +345,7 @@ func (pg *Pages) OwnNewPage(s *EditorSave, user string) bool {
 	if user == "" || user == store.Visitor {
 		return false
 	}
-	writer, err := pg.pathWriter(s.path)
+	writer, err := pg.PathWriter(s.path)
 	return err == nil && writer == user
 }
 
@@ -427,7 +427,7 @@ func (pg *Pages) OtherAuthor(path, user string) string {
 	if user == store.Visitor {
 		return ""
 	}
-	a, err := pg.pathWriter(path)
+	a, err := pg.PathWriter(path)
 	if err != nil {
 		oplog.Logf("who wrote %s's text not in a version yet: %v", path, err) // not known: no name
 		return ""

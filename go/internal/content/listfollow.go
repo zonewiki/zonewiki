@@ -26,9 +26,9 @@ func (tk *Tasks) ListSince(t *access.Task, user string) string {
 	}
 	tk.WatchStore.Lock()
 	defer tk.WatchStore.Unlock()
-	ix := tk.listFollowsLocked()
-	since := ix.byList[ListFollowKey(t.Owner, t.List)][user]
-	if since == "" || slices.Contains(ix.unfollowed[t.ID], user) {
+	ix := tk.ListFollowsLocked()
+	since := ix.ByList[ListFollowKey(t.Owner, t.List)][user]
+	if since == "" || slices.Contains(ix.Unfollowed[t.ID], user) {
 		return ""
 	}
 	return since
@@ -51,10 +51,10 @@ func (tk *Tasks) ListFollowers(t *access.Task) []string {
 	}
 	tk.WatchStore.Lock()
 	defer tk.WatchStore.Unlock()
-	ix := tk.listFollowsLocked()
+	ix := tk.ListFollowsLocked()
 	var out []string
-	for user := range ix.byList[ListFollowKey(t.Owner, t.List)] {
-		if !slices.Contains(ix.unfollowed[t.ID], user) {
+	for user := range ix.ByList[ListFollowKey(t.Owner, t.List)] {
+		if !slices.Contains(ix.Unfollowed[t.ID], user) {
 			out = append(out, user)
 		}
 	}
@@ -165,7 +165,7 @@ func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
 func (tk *Tasks) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
 	from, to := ListFollowKey(owner, name), ListFollowKey(newOwner, newName)
 	seers := tk.PlaceSeers(tk.OwnerPlace(newOwner))
-	for _, user := range tk.watchers() {
+	for _, user := range tk.Watchers() {
 		tk.ChangeWatches(user, func(w *Watched) bool {
 			since, ok := w.Lists[from]
 			if !ok || from == to {

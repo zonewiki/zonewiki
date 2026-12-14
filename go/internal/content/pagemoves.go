@@ -115,7 +115,7 @@ func (pg *Pages) MoveFolder(user access.Asker, folder, newFolder, message string
 func (pg *Pages) folderPages(ctx context.Context, folder string) ([]pagefiles.PageFile, error) {
 	var out []pagefiles.PageFile
 	err := pg.PageStore().Names(ctx, storage.Under(folder), func(slug string) bool {
-		out = append(out, pg.pageFile(slug))
+		out = append(out, pg.PageFile(slug))
 		return true
 	})
 	if err != nil && !storage.OnlySkipped(err) {

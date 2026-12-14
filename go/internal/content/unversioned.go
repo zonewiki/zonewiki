@@ -19,12 +19,12 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// unversionedFiles: the files ask picks that aren't as committed, in
+// UnversionedFiles: the files ask picks that aren't as committed, in
 // the order the history gives them; none without git (as there is
 // nothing to commit). A folder of its own (a repository inside the
 // wiki, "sub/") is left out, as the list never had it. An error where the
 // history couldn't say: never "none".
-func (sh *Shared) unversionedFiles(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+func (sh *Shared) UnversionedFiles(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if !sh.Cfg.Caps.History {
 		return nil, nil
 	}
@@ -51,7 +51,7 @@ func (sh *Shared) IsUncommitted(path string) (bool, error) {
 	if !ok {
 		return false, nil
 	}
-	us, err := sh.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel})
+	us, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel})
 	return len(us) > 0, err
 }
 
@@ -63,7 +63,7 @@ func (sh *Shared) IsUncommitted(path string) (bool, error) {
 // error where the history couldn't say which they are, never an empty
 // list in its place.
 func (sh *Shared) UncommittedFiles() ([]history.UncommittedFile, error) {
-	us, err := sh.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	us, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		return nil, err
 	}
@@ -121,11 +121,11 @@ func (sh *Shared) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
 	return h.Stamp(ctx)
 }
 
-// pendingUnknown: the refusal of a write (a page's, a task write's
+// PendingUnknown: the refusal of a write (a page's, a task write's
 // catch-up) where git couldn't say which
 // pages hold text not in git yet (err; nil: none), its words in the log
 // alone: git status reads the whole wiki, so they may name any file of it.
-func pendingUnknown(err error) error {
+func PendingUnknown(err error) error {
 	if err == nil {
 		return nil
 	}

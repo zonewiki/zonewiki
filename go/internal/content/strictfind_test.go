@@ -83,7 +83,7 @@ func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
 		strictFindHidden(t, cn)
 		back := &access.Task{ID: strictFindID, Title: "Back", Owner: cn.InboxOwner(alice), CreatedAt: "2026-01-01T00:00:00Z"}
 		cn.TaskFiles.Lock()
-		_, err := cn.taskUndoLocked(alice, []*tasklogic.TaskUndo{{ID: strictFindID, To: back}})
+		_, err := cn.TaskUndoLocked(alice, []*tasklogic.TaskUndo{{ID: strictFindID, To: back}})
 		cn.TaskFiles.Unlock()
 		if !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("brought back under an id a file that can't be read may hold: %v", err)

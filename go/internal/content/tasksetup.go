@@ -70,7 +70,7 @@ func (tk *Tasks) FileInGeneral() error {
 	defer tk.TaskFiles.Unlock()
 	all, err := tk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
 	if err != nil {
-		return unlistedTaskFiles(err)
+		return UnlistedTaskFiles(err)
 	}
 	strays := 0
 	for _, f := range all {

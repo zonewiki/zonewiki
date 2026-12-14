@@ -133,7 +133,7 @@ func (tk *Tasks) inboxRefused(user access.Asker) error {
 	case tk.PrivateFolder(user) == "":
 		return refusal.Refuse(MsgTaskNoInbox)
 	case tk.LacksPrivate(user):
-		return refusal.Refuse(msgNoPrivate)
+		return refusal.Refuse(MsgNoPrivate)
 	}
 	return nil
 }
@@ -562,8 +562,8 @@ func (tk *Tasks) listForManage(user access.Asker, ref string, lists map[string]t
 // place (repointedApart), for Zonewiki's landings after it (landApart):
 // the pins in users' own registries (the actor's, those a rename takes
 // along or a delete drops), the pages of other places a rename rewrites.
-func (tk *Tasks) listFilesApart(user access.Asker, owner access.Owner, paths []string) (mine []string, theirs []placeFiles) {
-	return tk.repointedApart(user, []place.Place{tk.OwnerPlace(owner)}, nil, tasksyntax.NonEmpty(paths))
+func (tk *Tasks) listFilesApart(user access.Asker, owner access.Owner, paths []string) (mine []string, theirs []PlaceFiles) {
+	return tk.RepointedApart(user, []place.Place{tk.OwnerPlace(owner)}, nil, tasksyntax.NonEmpty(paths))
 }
 
 // CommitLists lands what a list operation wrote, by user, under the task
@@ -687,7 +687,7 @@ func (tk *Tasks) newListOwner(user access.Asker, private bool, group string) (ac
 	case tk.PrivateFolder(user) == "":
 		return taskmodel.SharedOwner, refusal.Refuse(msgListPrivateNameless)
 	case tk.LacksPrivate(user):
-		return taskmodel.SharedOwner, refusal.Refuse(msgNoPrivate)
+		return taskmodel.SharedOwner, refusal.Refuse(MsgNoPrivate)
 	case space == "":
 		return taskmodel.UserOwner(user.Name), nil
 	}
@@ -820,7 +820,7 @@ func (tk *Tasks) CreateListOp(user access.Asker, name string, private, pin bool,
 		return ref, err // refused, nothing saved: the pin goes with the list
 	}
 	// The list is made (its commit may have failed): so is its pin.
-	return ref, errors.Join(err, tk.landApart(user, commitwords.NewListPinned.Say(), pinsApart(theirs), nil))
+	return ref, errors.Join(err, tk.LandApart(user, commitwords.NewListPinned.Say(), PinsApart(theirs), nil))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -1044,7 +1044,7 @@ func (tk *Tasks) listRefOwners(user access.Asker, l tasksyntax.ListInfo) []acces
 	owners := []access.Owner{l.Owner}
 	if _, inSpace := l.Owner.Space(); inSpace {
 		name, _ := l.Owner.User()
-		if own := taskmodel.UserOwner(name); tk.followsInto(user, []place.Place{tk.OwnerPlace(l.Owner)})(tk.OwnerPlace(own)) {
+		if own := taskmodel.UserOwner(name); tk.FollowsInto(user, []place.Place{tk.OwnerPlace(l.Owner)})(tk.OwnerPlace(own)) {
 			owners = append(owners, own)
 		}
 		return owners
@@ -1079,7 +1079,7 @@ func (tk *Tasks) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.List
 		general = &g
 	}
 	if has && target != nil {
-		if err := tk.leavesAsked(tk.listTasksQuestion(l, *target, tasks), yes); err != nil {
+		if err := tk.LeavesAsked(tk.ListTasksQuestion(l, *target, tasks), yes); err != nil {
 			return nil, err
 		}
 	}
@@ -1108,7 +1108,7 @@ func (tk *Tasks) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDeleteP
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
-	err = errors.Join(err, tk.landApart(user, commitwords.DeletedListUnpinned.Say(), pinsApart(theirs), nil))
+	err = errors.Join(err, tk.LandApart(user, commitwords.DeletedListUnpinned.Say(), PinsApart(theirs), nil))
 	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
 	return n, err
 }
@@ -1149,7 +1149,7 @@ func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l ta
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}
-	err = tk.leavesAsked(tk.listMoveQuestion(l, slices.Concat(active, closed), to), yes)
+	err = tk.LeavesAsked(tk.ListMoveQuestion(l, slices.Concat(active, closed), to), yes)
 	return
 }
 
@@ -1242,7 +1242,7 @@ func (tk *Tasks) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to access.
 		return err
 	}
 	tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return errors.Join(err, tk.landApart(user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
+	return errors.Join(err, tk.LandApart(user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
 }
 
 // entryMoved: the moving list's entry taken from its place's registry
@@ -1457,7 +1457,7 @@ func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l ta
 	if active, closed, err = tk.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return
 	}
-	err = tk.leavesAsked(tk.listMoveQuestion(l, slices.Concat(active, closed), to), yes)
+	err = tk.LeavesAsked(tk.ListMoveQuestion(l, slices.Concat(active, closed), to), yes)
 	return
 }
 

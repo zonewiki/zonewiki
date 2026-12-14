@@ -176,7 +176,7 @@ func BenchmarkPageMetaByStamp(b *testing.B) {
 		b.Run(fmt.Sprintf("listed/%d", n), func(b *testing.B) {
 			for b.Loop() {
 				for _, p := range stats {
-					cn.metaAt(ctx, p.Slug, p.At)
+					cn.MetaAt(ctx, p.Slug, p.At)
 				}
 			}
 		})
@@ -289,7 +289,7 @@ func TestPageMetaKeepsTheStampOfTheTextRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e := cn.metaAt(ctx, "a", listed.At); e.Title != "Again" || e.At != now.At || cn.MetaCache["a"].At != now.At {
+	if e := cn.MetaAt(ctx, "a", listed.At); e.Title != "Again" || e.At != now.At || cn.MetaCache["a"].At != now.At {
 		t.Errorf("entry %q at %v, kept at %v; the text read is at %v", e.Title, e.At, cn.MetaCache["a"].At, now.At)
 	}
 }

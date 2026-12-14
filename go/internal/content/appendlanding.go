@@ -44,25 +44,25 @@ func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffi
 	anchor = mdtext.SectionAnchor(a.heading)
 	into, to := pg.linksInto(user, map[string]string{slug: target}), pg.placesOf(target)
 	refs, at, errs := pg.referenceWrites(user, into, slug, target, a.heading, map[string]*string{a.path: &a.text, oldPath: nil})
-	files := []fileLand{{path: a.path, text: &a.text, at: a.at}, {path: oldPath, at: a.noteAt}}
+	files := []FileLand{{Path: a.path, Text: &a.text, At: a.at}, {Path: oldPath, At: a.noteAt}}
 	var repointed, theirs []pagefiles.FileWrite
 	for _, f := range refs {
 		if f.Path == a.path {
-			files[0].text = f.Text
+			files[0].Text = f.Text
 		} else {
 			repointed = append(repointed, f)
 		}
 	}
-	mine, _ := pg.repointedApart(user, to, nil, pathsOf(repointed))
+	mine, _ := pg.RepointedApart(user, to, nil, pathsOf(repointed))
 	for _, f := range repointed {
 		if slices.Contains(mine, f.Path) {
-			files = append(files, fileLand{path: f.Path, text: f.Text, at: at[f.Path], mayFail: true})
+			files = append(files, FileLand{Path: f.Path, Text: f.Text, At: at[f.Path], MayFail: true})
 		} else {
 			theirs = append(theirs, f)
 		}
 	}
 	// Asked at once of all it writes, here and in the other places.
-	over := map[string]*string{a.path: files[0].text, oldPath: nil}
+	over := map[string]*string{a.path: files[0].Text, oldPath: nil}
 	for _, f := range repointed {
 		over[f.Path] = f.Text
 	}
@@ -80,14 +80,14 @@ func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffi
 			kept, err = pg.KeepPending(oldPath, slug)
 		}
 		return err
-	}, pg.writtenBy(append(slices.Collect(maps.Keys(over)), pg.taskFilesRewritten(rewrite)...)))
+	}, pg.writtenBy(append(slices.Collect(maps.Keys(over)), pg.TaskFilesRewritten(rewrite)...)))
 	failed, err := pg.landAppend(user, files, to, rewrite, commitwords.NoteAppended.Say(slug, target)+suffix, keep)
 	switch {
 	case pagefiles.WrittenAnyway(err):
 		return anchor, kept, keptPage, err
 	case pg.ChangedMeanwhile(err):
 		oplog.Logf("an append by %s: %v", user.Name, err)
-		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, target)
+		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, target)
 	case err != nil:
 		return "", kept, keptPage, err
 	}
@@ -101,15 +101,15 @@ func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffi
 // the task files' lock), with message, first done before it. failed:
 // the MayFail pages that failed and the task files that couldn't be
 // planned (their links left).
-func (pg *Pages) landAppend(user access.Asker, files []fileLand, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (failed, err error) {
+func (pg *Pages) landAppend(user access.Asker, files []FileLand, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (failed, err error) {
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	_, landed, err := pg.landFiles(user, files, fileWrites{first: first, asked: true, tasks: tasks}, store.Landing{User: user.Name, Message: message})
+	_, landed, err := pg.LandFiles(user, files, FileWrites{First: first, Asked: true, Tasks: tasks}, store.Landing{User: user.Name, Message: message})
 	if tasks.Settle != nil {
-		tasks.Settle(landed.d, err)
+		tasks.Settle(landed.D, err)
 	}
-	return errors.Join(taskErr, landed.failed), err
+	return errors.Join(taskErr, landed.Failed), err
 }
 
 // pathsOf: the paths of files, in their order.

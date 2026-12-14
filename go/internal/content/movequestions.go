@@ -73,7 +73,7 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 	return ask
 }
 
-// taskMoveAsked: the task t going to the list to (of its write data), as
+// TaskMoveAsked: the task t going to the list to (of its write data), as
 // far as that takes it to another space: nil within one; else refused
 // where the same write changes its comments (a move is a write of its
 // own, so the space's history holds the task as it was there, unchanged
@@ -83,7 +83,7 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // they only read there (spaceMoveQuestion). Refused first, before any
 // question, where user doesn't write where the task is (MayWriteTasksAt:
 // its space archived, read alone), which the write would be after the yes.
-func (sh *Shared) taskMoveAsked(user access.Asker, t *access.Task, data jsonobj.Obj, to tasksyntax.ListInfo, given string) error {
+func (sh *Shared) TaskMoveAsked(user access.Asker, t *access.Task, data jsonobj.Obj, to tasksyntax.ListInfo, given string) error {
 	if err := sh.MayWriteTasksAt(user, sh.OwnerPlace(t.Owner)); err != nil {
 		return err
 	}
@@ -105,9 +105,9 @@ func (sh *Shared) taskMoveAsked(user access.Asker, t *access.Task, data jsonobj.
 	return confirmedMove(ask, confirm, to.Ref)
 }
 
-// leavesAsked: a move out of a space that asks ask first (nil: none,
+// LeavesAsked: a move out of a space that asks ask first (nil: none,
 // within one space): ask until yes is its digest. nil: the move may go on.
-func (sh *Shared) leavesAsked(ask *AskError, yes string) error {
+func (sh *Shared) LeavesAsked(ask *AskError, yes string) error {
 	if ask == nil {
 		return nil
 	}
@@ -117,18 +117,18 @@ func (sh *Shared) leavesAsked(ask *AskError, yes string) error {
 	return nil
 }
 
-// listMoveQuestion: what moving the list l (of those tasks, its own) to the
+// ListMoveQuestion: what moving the list l (of those tasks, its own) to the
 // place of to asks first (spaceMoveQuestion; nil within one place): of the
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
-func (sh *Shared) listMoveQuestion(l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner) *AskError {
+func (sh *Shared) ListMoveQuestion(l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner) *AskError {
 	return sh.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
 }
 
-// listTasksQuestion: what moving the tasks of the list l (of those tasks)
+// ListTasksQuestion: what moving the tasks of the list l (of those tasks)
 // into the list target of another place asks first, as Delete… moves
 // them (spaceMoveQuestion; nil within one place).
-func (sh *Shared) listTasksQuestion(l, target tasksyntax.ListInfo, tasks []*access.Task) *AskError {
+func (sh *Shared) ListTasksQuestion(l, target tasksyntax.ListInfo, tasks []*access.Task) *AskError {
 	return sh.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
 }
 
@@ -165,7 +165,7 @@ func tasksIn(tasks []*access.Task, l tasksyntax.ListInfo) []*access.Task {
 	return in
 }
 
-// checkReaders: the moves (old → new slug) as far as they take pages to
+// CheckReaders: the moves (old → new slug) as far as they take pages to
 // another space (docs/spec/users.md, Who may move a page to another space):
 // a move inside one space asks nothing; one between two is made only once
 // the door has put the question (MoveQuestion) and been told yes to it:
@@ -179,7 +179,7 @@ func tasksIn(tasks []*access.Task, l tasksyntax.ListInfo) []*access.Task {
 // people, an admin's too. So the question names nothing the asker doesn't
 // see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
-func (sh *Shared) checkReaders(moves map[string]string, yes string) error {
+func (sh *Shared) CheckReaders(moves map[string]string, yes string) error {
 	if ask := sh.MoveQuestion(moves); ask != nil && yes != ask.Digest() {
 		return ask
 	}

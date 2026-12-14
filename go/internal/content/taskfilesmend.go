@@ -256,7 +256,7 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 		if err != nil {
 			return false
 		}
-		same, err := sameUploadBytes(m.files, e.Rel, at)
+		same, err := SameUploadBytes(m.files, e.Rel, at)
 		if err != nil {
 			return false
 		}

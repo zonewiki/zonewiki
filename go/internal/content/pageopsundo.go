@@ -31,26 +31,26 @@ import (
 const UndoMost = 50
 
 // undoCommit: a change an undo was asked to undo.
-type undoCommit struct{ sha, subject string }
+type undoCommit struct{ Sha, subject string }
 
-// undoAsk: what an undo was asked for, read and checked (undoAsked): the
+// UndoAsk: what an undo was asked for, read and checked (undoAsked): the
 // changes, the pages and uploads they changed with how each change changed
 // each, and the task files each change changed. All of it is the user's to
 // undo; whether it can be undone without losing anything is the plan's to
 // say (planUndo).
-type undoAsk struct {
+type UndoAsk struct {
 	Commits []undoCommit
 	Files   []string                        // the pages and uploads the changes changed, as first found
 	How     map[string]map[string]byte      // file → commit → A, M or D
-	uploads map[string]place.Place          // of files, the uploads, with their places
+	Uploads map[string]place.Place          // of files, the uploads, with their places
 	Tasks   map[string][]history.FileChange // commit → the task files it changed
 }
 
-// shas: the changes, by their commits.
-func (a *undoAsk) shas() []string {
+// Shas: the changes, by their commits.
+func (a *UndoAsk) Shas() []string {
 	shas := make([]string, len(a.Commits))
 	for i, c := range a.Commits {
-		shas[i] = c.sha
+		shas[i] = c.Sha
 	}
 	return shas
 }
@@ -58,9 +58,9 @@ func (a *undoAsk) shas() []string {
 // undoAsked: the changes versions name, as what user asks to undo: each a
 // change there is that user may undo (undoRefusal). A change named twice
 // counts once.
-func (pg *Pages) UndoAsked(user access.Asker, versions []string) (*undoAsk, error) {
-	a := &undoAsk{How: map[string]map[string]byte{}, uploads: map[string]place.Place{}, Tasks: map[string][]history.FileChange{}}
-	recent := pg.recentCommits()
+func (pg *Pages) UndoAsked(user access.Asker, versions []string) (*UndoAsk, error) {
+	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[string][]history.FileChange{}}
+	recent := pg.RecentCommits()
 	for _, v := range versions {
 		if err := a.take(pg, user, v, recent); err != nil {
 			return nil, err
@@ -73,16 +73,16 @@ func (pg *Pages) UndoAsked(user access.Asker, versions []string) (*undoAsk, erro
 // user can't undo it (undoRefusal; recent: the wiki's latest history.UndoWindow
 // commits, recentCommits: none where the history couldn't say, then
 // every change is refused as too old).
-func (a *undoAsk) take(pg *Pages, user access.Asker, v string, recent history.RecentCommits) error {
+func (a *UndoAsk) take(pg *Pages, user access.Asker, v string, recent history.RecentCommits) error {
 	sha, subject, ok := pg.CommitOf(strings.ToLower(strings.TrimSpace(v)))
 	if !ok {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	}
-	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.sha == sha }) {
+	if slices.ContainsFunc(a.Commits, func(c undoCommit) bool { return c.Sha == sha }) {
 		return nil
 	}
 	changes := pg.undoFilesOf(sha)
-	if err := pg.undoRefusal(user, v, sha, subject, changes, recent.Has(sha)); err != nil {
+	if err := pg.UndoRefusal(user, v, sha, subject, changes, recent.Has(sha)); err != nil {
 		return err
 	}
 	for _, c := range changes {
@@ -94,7 +94,7 @@ func (a *undoAsk) take(pg *Pages, user access.Asker, v string, recent history.Re
 			continue // the task's undo takes it back where the task goes
 		}
 		if p, _, isUpload := pg.UploadOf(c.Path); isUpload {
-			a.uploads[c.Path] = p
+			a.Uploads[c.Path] = p
 		}
 		if a.How[c.Path] == nil {
 			a.How[c.Path] = map[string]byte{}
@@ -130,7 +130,7 @@ var SpacesLinksMessage = commitwords.FoldersRepointed.Say()
 // that can't be undone either, which loses nothing.
 func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMessage }
 
-// undoRefusal: why user may not undo the commit sha (v: the version it was
+// UndoRefusal: why user may not undo the commit sha (v: the version it was
 // asked by; subject: its first line; changes: every file it changed;
 // recent: it is among the wiki's latest history.UndoWindow commits), nil when they
 // may. The one answer Changes' Undo (undoable) and an undo asked directly
@@ -155,7 +155,7 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // not committed, a task not as the change left it, one user may not put
 // back where it was) is no part of it: the operation asks that exactly
 // (planUndo, taskUndoLocked), the list from what it knows (undoneTogether).
-func (pg *Pages) undoRefusal(user access.Asker, v, sha, subject string, changes []history.FileChange, recent bool) error {
+func (pg *Pages) UndoRefusal(user access.Asker, v, sha, subject string, changes []history.FileChange, recent bool) error {
 	none := refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	if len(changes) == 0 {
 		return none
@@ -220,7 +220,7 @@ func (pg *Pages) UndoFileRefusal(user access.Asker, v, short string, c history.F
 		if !pg.Writes(p, user) {
 			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, pg.WriteRefused(user, p))
 		}
-		if !pg.mayUndoUpload(user, c.Path) {
+		if !pg.MayUndoUpload(user, c.Path) {
 			return false, none
 		}
 		return false, nil // its A and D are no page moved
@@ -241,33 +241,33 @@ func (pg *Pages) UndoFileRefusal(user access.Asker, v, short string, c history.F
 type undoStep struct {
 	Slug, Path string
 	Text       *string                 // nil: the page is taken away (an upload: with body nil)
-	body       func(w io.Writer) error // an upload's bytes from before, streamed from the history (CopyAt)
-	size       int64                   // body's bytes
+	Body       func(w io.Writer) error // an upload's bytes from before, streamed from the history (CopyAt)
+	Size       int64                   // body's bytes
 	upload     string                  // an upload: its path in the wiki, and its
 	newest     string                  // latest commit, one of these changes
-	at         storage.Stamp           // the stamp of the plan's read of it, which its write rests on
+	At         storage.Stamp           // the stamp of the plan's read of it, which its write rests on
 }
 
-// undoPlan: what an undo will do, worked out and not yet done (planUndo):
+// UndoPlan: what an undo will do, worked out and not yet done (planUndo):
 // the pages and uploads to write, what the uploads written back add to the
 // wiki, the tasks to put back (taskUndoPlan: whether each still is as the
 // changes left it is asked when it is written, under the task files' lock)
 // and what the undo will say it did. Making it writes nothing, so it can
 // be looked at; applyUndo does it.
-type undoPlan struct {
-	commits []undoCommit
+type UndoPlan struct {
+	Commits []undoCommit
 	Steps   []undoStep
 	Grows   int64
 	Tasks   []*tasklogic.TaskUndo
 	Done    *history.Undone
 	parents map[string]storage.Version // of a change, its first parent: what was before it (parentOf)
-	unread  string                     // an upload whose bytes from before the history couldn't give as they were written (its body)
+	Unread  string                     // an upload whose bytes from before the history couldn't give as they were written (its body)
 }
 
 // parentOf: the version before the change sha (its first parent), asked
 // of the history once per change; an error where it has none (the
 // first) or the history couldn't say.
-func (p *undoPlan) parentOf(ctx context.Context, h storage.History, sha string) (storage.Version, error) {
+func (p *UndoPlan) parentOf(ctx context.Context, h storage.History, sha string) (storage.Version, error) {
 	if v, ok := p.parents[sha]; ok {
 		return v, nil
 	}
@@ -288,7 +288,7 @@ func (p *undoPlan) parentOf(ctx context.Context, h storage.History, sha string) 
 // before: the page rel as it was before the change sha (its line ends
 // "\n", TextAt); an error where it can't be read (never an empty text in
 // its place).
-func (p *undoPlan) before(pg *Pages, sha, rel string) (string, error) {
+func (p *UndoPlan) before(pg *Pages, sha, rel string) (string, error) {
 	h, parent, err := p.parentIn(pg, sha)
 	if err != nil {
 		return "", err
@@ -297,39 +297,39 @@ func (p *undoPlan) before(pg *Pages, sha, rel string) (string, error) {
 }
 
 // parentIn: the history, and what was before the change sha in it.
-func (p *undoPlan) parentIn(pg *Pages, sha string) (storage.History, storage.Version, error) {
+func (p *UndoPlan) parentIn(pg *Pages, sha string) (storage.History, storage.Version, error) {
 	h := pg.HistoryStore()
 	parent, err := p.parentOf(context.Background(), h, sha)
 	return h, parent, err
 }
 
 // shas: the changes, by their commits.
-func (p *undoPlan) shas() []string {
-	shas := make([]string, len(p.commits))
-	for i, c := range p.commits {
-		shas[i] = c.sha
+func (p *UndoPlan) shas() []string {
+	shas := make([]string, len(p.Commits))
+	for i, c := range p.Commits {
+		shas[i] = c.Sha
 	}
 	return shas
 }
 
 // message: the undo's commit message, without what the door adds to it.
-func (p *undoPlan) Message() string {
-	if len(p.commits) == 1 {
-		return commitwords.ChangeUndone.Say(mdtext.RunePrefix(p.commits[0].sha, 7), p.commits[0].subject)
+func (p *UndoPlan) Message() string {
+	if len(p.Commits) == 1 {
+		return commitwords.ChangeUndone.Say(mdtext.RunePrefix(p.Commits[0].Sha, 7), p.Commits[0].subject)
 	}
 	shas := p.shas()
 	for i, sha := range shas {
 		shas[i] = mdtext.RunePrefix(sha, 7)
 	}
-	return commitwords.ChangesUndone.Say(strconv.Itoa(len(p.commits)), strings.Join(shas, " "))
+	return commitwords.ChangesUndone.Say(strconv.Itoa(len(p.Commits)), strings.Join(shas, " "))
 }
 
-// file: the page or upload rel in the plan: nothing but the changes asked
+// File: the page or upload rel in the plan: nothing but the changes asked
 // for changed it since the oldest of them, nothing in it is uncommitted,
 // and then what it was before that one (page, upload).
-func (p *undoPlan) file(pg *Pages, a *undoAsk, rel string, history history.FileHistory, dirty uncommitted) error {
+func (p *UndoPlan) File(pg *Pages, a *UndoAsk, rel string, history history.FileHistory, dirty uncommitted) error {
 	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, rel)
-	at, isUpload := a.uploads[rel]
+	at, isUpload := a.Uploads[rel]
 	var now *storage.FileInfo // an upload as it is now (Files.Stat), nil: not there
 	if isUpload {
 		slug = rel // what the refusals name
@@ -346,7 +346,7 @@ func (p *undoPlan) file(pg *Pages, a *undoAsk, rel string, history history.FileH
 	}
 	for _, sha := range last {
 		if _, is := ours[sha]; !is {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, slug)
+			return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoChangedSince, slug)
 		}
 	}
 	if len(last) != len(ours) {
@@ -392,11 +392,11 @@ func (pg *Pages) undoUploadNow(at place.Place, rel string) (*storage.FileInfo, e
 // git compares, nothing is held). Its bytes are streamed from the history
 // when they are written (CopyAt), never read whole here; its write rests
 // on now's stamp.
-func (p *undoPlan) upload(pg *Pages, rel, path, newest, oldest string, added bool, now *storage.FileInfo) error {
+func (p *UndoPlan) upload(pg *Pages, rel, path, newest, oldest string, added bool, now *storage.FileInfo) error {
 	s := undoStep{Slug: rel, Path: path, upload: rel, newest: newest}
 	var size int64
 	if now != nil {
-		s.at, size = now.At, now.Size
+		s.At, size = now.At, now.Size
 	}
 	if added {
 		if now == nil {
@@ -408,34 +408,34 @@ func (p *undoPlan) upload(pg *Pages, rel, path, newest, oldest string, added boo
 	}
 	h, parent, err := p.parentIn(pg, oldest)
 	if err == nil {
-		s.size, err = h.SizeAt(context.Background(), parent, rel)
+		s.Size, err = h.SizeAt(context.Background(), parent, rel)
 	}
 	if err != nil {
 		oplog.Logf("an undo can't read %s before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
-		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, rel)
+		return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoFileUnreadable, rel)
 	}
 	if now != nil {
 		same, err := h.SameAt(context.Background(), parent, rel)
 		if err != nil {
 			oplog.Logf("an undo can't compare %s with it before %s: %v", rel, mdtext.RunePrefix(oldest, 7), err)
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, rel)
+			return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoFileUnreadable, rel)
 		}
 		if same {
 			return nil
 		}
 	}
-	s.body = func(w io.Writer) error {
+	s.Body = func(w io.Writer) error {
 		to := &undoBodyWriter{to: w}
 		if err := h.CopyAt(context.Background(), parent, rel, to); err != nil {
 			if to.err == nil { // the history's side: a write failure is no unread file
-				p.unread = cmp.Or(p.unread, rel)
+				p.Unread = cmp.Or(p.Unread, rel)
 			}
 			return err
 		}
 		return nil
 	}
 	p.Steps = append(p.Steps, s)
-	p.Grows += s.size - size
+	p.Grows += s.Size - size
 	p.Done.FilesBack = append(p.Done.FilesBack, rel)
 	return nil
 }
@@ -459,9 +459,9 @@ func (u *undoBodyWriter) Write(b []byte) (int, error) {
 // page: the page rel (at path) as it was before the change oldest: gone
 // again where the changes made it, else its text from before (line ends
 // "\n", as the history's TextAt gives a page), unless it already is so.
-func (p *undoPlan) page(pg *Pages, rel, path, oldest string, made bool) error {
+func (p *UndoPlan) page(pg *Pages, rel, path, oldest string, made bool) error {
 	slug := strings.TrimSuffix(rel, ".md")
-	current, at, err := pg.currentPageAt(context.Background(), slug)
+	current, at, err := pg.CurrentPageAt(context.Background(), slug)
 	if err != nil {
 		return err
 	}
@@ -472,7 +472,7 @@ func (p *undoPlan) page(pg *Pages, rel, path, oldest string, made bool) error {
 		if pg.IsProtected(slug) {
 			return refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotDeleted, slug)
 		}
-		p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, at: at})
+		p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, At: at})
 		p.Done.Gone = append(p.Done.Gone, slug)
 		return nil
 	}
@@ -484,26 +484,26 @@ func (p *undoPlan) page(pg *Pages, rel, path, oldest string, made bool) error {
 	if current != nil && *current == before {
 		return nil
 	}
-	p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, Text: &before, at: at})
+	p.Steps = append(p.Steps, undoStep{Slug: slug, Path: path, Text: &before, At: at})
 	p.Done.Back = append(p.Done.Back, slug)
 	return nil
 }
 
-// undoStampNow: the stamp step s's file has now (a page's, an upload's
+// UndoStampNow: the stamp step s's file has now (a page's, an upload's
 // by the store's Files.Stat); the zero one where it isn't there.
-func (pg *Pages) undoStampNow(s undoStep) (storage.Stamp, error) {
+func (pg *Pages) UndoStampNow(s undoStep) (storage.Stamp, error) {
 	if s.upload == "" {
-		return pg.pageStamp(s.Slug)
+		return pg.PageStamp(s.Slug)
 	}
 	info, err := pg.FileStore().Stat(context.Background(), s.upload)
 	return info.At, err
 }
 
-// uploadsAsLeft: ApplyUndo's check that each upload of
+// UploadsAsLeft: ApplyUndo's check that each upload of
 // plan is still as these changes left it (refused where one changed
 // since, or holds what isn't committed, or git can't say).
-func (pg *Pages) uploadsAsLeft(plan *undoPlan, uploads int) error {
-	history, dirty, err := pg.undoLookups(plan.shas(), uploads)
+func (pg *Pages) UploadsAsLeft(plan *UndoPlan, uploads int) error {
+	history, dirty, err := pg.UndoLookups(plan.shas(), uploads)
 	if err != nil {
 		return err
 	}
@@ -520,7 +520,7 @@ func (pg *Pages) uploadsAsLeft(plan *undoPlan, uploads int) error {
 			return err
 		}
 		if len(last) != 1 || last[0] != s.newest || held {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.upload)
+			return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoChangedSince, s.upload)
 		}
 	}
 	return nil
@@ -532,13 +532,13 @@ func (pg *Pages) uploadsAsLeft(plan *undoPlan, uploads int) error {
 // a few files would have its log read from it to HEAD for nothing.
 const undoBatch = 20
 
-// undoLookups: how UndoChangesOp asks, for files of the changes shas,
+// UndoLookups: how UndoChangesOp asks, for files of the changes shas,
 // what changed each since and whether it holds what isn't committed: at
 // once for more than undoBatch files, else file by file (nil history,
 // nil set). Where the history can't say what changed since or what isn't
 // committed, an error: the undo is refused, nothing written (it would
 // write over that text).
-func (pg *Pages) undoLookups(shas []string, files int) (history.FileHistory, uncommitted, error) {
+func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, uncommitted, error) {
 	if files <= undoBatch {
 		return nil, nil, nil
 	}
@@ -550,7 +550,7 @@ func (pg *Pages) undoLookups(shas []string, files int) (history.FileHistory, unc
 	}
 	held, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
-		return nil, nil, pendingUnknown(err)
+		return nil, nil, PendingUnknown(err)
 	}
 	set := uncommitted{}
 	for _, u := range held {

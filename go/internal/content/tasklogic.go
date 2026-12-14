@@ -28,7 +28,7 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// catchUpTasks: the task store's CatchUp. Of the task files paths, each
+// CatchUpTasks: the task store's CatchUp. Of the task files paths, each
 // that a task write left uncommitted, its commit failed (its writer,
 // Writers), is committed on its own in its writer's name, Zonewiki's
 // for its own (landTaskDrafts). Best effort: where the commit fails
@@ -39,11 +39,11 @@ import (
 // fix it. Where the writers can't be read, though, the write is refused
 // (pendingUnknown): it would land another's leftover in its own
 // writer's name.
-func (tk *Tasks) catchUpTasks(paths []string) error {
+func (tk *Tasks) CatchUpTasks(paths []string) error {
 	byAuthor := map[string][]string{}
 	drafts, err := tk.Writers()
 	if err != nil {
-		return pendingUnknown(err)
+		return PendingUnknown(err)
 	}
 	for _, path := range paths {
 		rel, ok := tk.WikiRel(path)
@@ -51,11 +51,11 @@ func (tk *Tasks) catchUpTasks(paths []string) error {
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}
-	tk.landTaskDrafts(byAuthor) // its errors logged: the write goes on (above)
+	tk.LandTaskDrafts(byAuthor) // its errors logged: the write goes on (above)
 	return nil
 }
 
-// landTaskDrafts: the task files of byAuthor (a writer, "" for Zonewiki
+// LandTaskDrafts: the task files of byAuthor (a writer, "" for Zonewiki
 // itself -> their paths), each writer's committed on their own in their
 // name, naming the tasks they hold otherwise than HEAD does, as a task
 // write's commit would have. A file whose tasks can't be read is
@@ -65,7 +65,7 @@ func (tk *Tasks) catchUpTasks(paths []string) error {
 // store's Land (a Landing of Also, under the commit lock, the trailers
 // its own). One writer's error stops no other's: each is
 // logged and all are returned joined.
-func (tk *Tasks) landTaskDrafts(byAuthor map[string][]string) error {
+func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string) error {
 	var errs []error
 	for _, author := range tasksyntax.SortedKeys(byAuthor) {
 		var ids []string
@@ -679,11 +679,11 @@ func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []strin
 	return out
 }
 
-// tasksOfIDs: of the tasks ids, those user sees, by id, as their records
+// TasksOfIDs: of the tasks ids, those user sees, by id, as their records
 // keep them (TaskRecords: to read only, without a task file read
 // for them), and the ids no task has any more (deleted for good). A task
 // someone else sees is in neither: it is not to be named, nor counted.
-func (tk *Tasks) tasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {
+func (tk *Tasks) TasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {
 	seen, gone = map[string]*access.Task{}, map[string]bool{}
 	if len(ids) == 0 {
 		return seen, gone

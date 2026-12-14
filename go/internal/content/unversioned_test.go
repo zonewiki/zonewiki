@@ -90,7 +90,7 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 	}
 	now := func(ask storage.UnversionedAsk) []string {
 		t.Helper()
-		us, err := cn.unversionedFiles(t.Context(), ask)
+		us, err := cn.UnversionedFiles(t.Context(), ask)
 		if err != nil {
 			t.Fatal(err)
 		}

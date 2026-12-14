@@ -31,19 +31,19 @@ type Req struct {
 	Ctx        context.Context
 	Sharing    bool   // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
 	Stamp      string // TaskFiles.Stamp of the user (tasksStampFor)
-	pinnedDone bool
+	PinnedDone bool
 	Pinned     []tasksyntax.ListInfo // the pinned lists (PinnedListsFor), once
 	Counts     *tasklogic.TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
 	WatchNews  *int                  // WatchCount, once
-	files      []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
+	Files      []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
 	stats      []pagefiles.PageStat  // the same with their mtimes, once
 	TasksTimes string                // TasksMtimes, once (tasksKeyFor)
 	slugs      map[string]bool
 	Lists      map[string]tasksyntax.ListInfo
 	Open       []*access.Task // OpenTasksFor, once
-	openRead   bool
+	OpenRead   bool
 	Recent     []*access.Task // RecentClosedFor, once
-	recentRead bool
+	RecentRead bool
 	TasksPlace string // the view /tasks shows (tasksPage): where its Tasks links go
 	// Asked: what the views ask of the request (RequestFacts); nil for a
 	// Req made without one (a tool's, a test's).
@@ -67,27 +67,27 @@ func (rq *Req) PageFiles(sh *Shared) []pagefiles.PageFile {
 // entry the store couldn't read is skipped (storage.Skipped) and logged.
 // Only a whole listing is kept for the request.
 func (rq *Req) listedPages(sh *Shared) ([]pagefiles.PageFile, error) {
-	if rq != nil && rq.files != nil {
-		return rq.files, nil
+	if rq != nil && rq.Files != nil {
+		return rq.Files, nil
 	}
 	sh.PageWalks.Add(1)
 	out := []pagefiles.PageFile{}
-	if err := sh.listed(sh.PageStore().Names(rq.context(), storage.Whole(), func(slug string) bool {
-		out = append(out, sh.pageFile(slug))
+	if err := sh.Listed(sh.PageStore().Names(rq.Context(), storage.Whole(), func(slug string) bool {
+		out = append(out, sh.PageFile(slug))
 		return true
 	})); err != nil {
 		return nil, err
 	}
 	if rq != nil {
-		rq.files = out
+		rq.Files = out
 	}
 	return out, nil
 }
 
-// listed: a listing's error as its caller takes it: nil where the store
+// Listed: a listing's error as its caller takes it: nil where the store
 // only skipped entries it couldn't read (each logged once, logSkipped, as a list shown leaves
 // them out), the error otherwise (logged, but for the request's end).
-func (sh *Shared) listed(err error) error {
+func (sh *Shared) Listed(err error) error {
 	switch {
 	case err == nil:
 		return nil
@@ -102,15 +102,15 @@ func (sh *Shared) listed(err error) error {
 	return err
 }
 
-// pageFile: the page slug, a name the store listed, with its file in the
+// PageFile: the page slug, a name the store listed, with its file in the
 // wiki's folder.
-func (sh *Shared) pageFile(slug string) pagefiles.PageFile {
+func (sh *Shared) PageFile(slug string) pagefiles.PageFile {
 	return pagefiles.PageFile{Path: filepath.Join(sh.Cfg.Data, filepath.FromSlash(slug)+".md"), Slug: slug}
 }
 
-// context: the request's context (Ctx), which every read of the store
+// Context: the request's Context (Ctx), which every read of the store
 // takes; the background's where there is no request or it has none.
-func (rq *Req) context() context.Context {
+func (rq *Req) Context() context.Context {
 	if rq == nil || rq.Ctx == nil {
 		return context.Background()
 	}
@@ -129,9 +129,9 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 	if rq != nil && rq.stats != nil {
 		return rq.stats, nil
 	}
-	ctx, out := rq.context(), []pagefiles.PageStat{}
-	if rq != nil && rq.files != nil {
-		for _, p := range rq.files {
+	ctx, out := rq.Context(), []pagefiles.PageStat{}
+	if rq != nil && rq.Files != nil {
+		for _, p := range rq.Files {
 			pi, err := sh.PageStore().Stat(ctx, p.Slug)
 			switch {
 			case errors.Is(err, storage.ErrNotExist):
@@ -146,8 +146,8 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 		}
 	} else {
 		sh.PageWalks.Add(1)
-		if err := sh.listed(sh.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
-			out = append(out, pagefiles.PageStat{PageFile: sh.pageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
+		if err := sh.Listed(sh.PageStore().List(ctx, storage.Whole(), func(pi storage.PageInfo) bool {
+			out = append(out, pagefiles.PageStat{PageFile: sh.PageFile(pi.Slug), Mtime: pi.Modified, At: pi.At})
 			return true
 		})); err != nil {
 			return nil, err
@@ -155,10 +155,10 @@ func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 	}
 	if rq != nil {
 		rq.stats = out
-		if rq.files == nil {
-			rq.files = make([]pagefiles.PageFile, 0, len(out))
+		if rq.Files == nil {
+			rq.Files = make([]pagefiles.PageFile, 0, len(out))
 			for _, p := range out {
-				rq.files = append(rq.files, p.PageFile)
+				rq.Files = append(rq.Files, p.PageFile)
 			}
 		}
 	}

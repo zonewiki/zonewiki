@@ -65,7 +65,7 @@ func (pg *Pages) MoveWithLinks(user access.Asker, pairs [][2]string, moves, path
 		return nil, nil, err
 	}
 	rewrite := pg.taskRewrite(user, moves, into)
-	written := append(m.written(), pg.taskFilesRewritten(rewrite)...)
+	written := append(m.written(), pg.TaskFilesRewritten(rewrite)...)
 	over := m.over()
 	if err := pg.GuidePullsRefused(user, over); err != nil {
 		return nil, nil, err
@@ -213,7 +213,7 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 	for _, f := range repointed {
 		files = append(files, f.Path)
 	}
-	mine, _ := pg.repointedApart(user, to, nil, files)
+	mine, _ := pg.RepointedApart(user, to, nil, files)
 	for _, f := range repointed {
 		if slices.Contains(mine, f.Path) {
 			m.texts = append(m.texts, f)
@@ -232,16 +232,16 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // links it changed; failed: the MayFail texts that failed and the task
 // files that couldn't be planned (their links left).
 func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (mine []string, failed, err error) {
-	var files []fileLand
+	var files []FileLand
 	for _, k := range m.kept {
-		files = append(files, fileLand{path: k[1], from: k[0], fromAt: m.at[k[0]]})
+		files = append(files, FileLand{Path: k[1], From: k[0], FromAt: m.at[k[0]]})
 	}
 	for _, f := range m.texts {
 		at := m.at[f.Path]
 		if m.dests[f.Path] {
 			at = storage.Stamp{} // a moved page's new file: expected absent
 		}
-		files = append(files, fileLand{path: f.Path, text: f.Text, at: at, mayFail: f.MayFail})
+		files = append(files, FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
 	}
 	l := store.Landing{User: user.Name, Message: message}
 	for _, c := range plan.Copies {
@@ -249,14 +249,14 @@ func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []
 			l.Expect = append(l.Expect, storage.Expect{Rel: c.Rel, At: c.at})
 			continue
 		}
-		files = append(files, fileLand{path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), body: c.body(plan.files), size: c.size})
+		files = append(files, FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: c.body(plan.files), Size: c.size})
 	}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	written, landed, err := pg.landFiles(user, files, fileWrites{first: first, asked: true, tasks: tasks}, l)
+	written, landed, err := pg.LandFiles(user, files, FileWrites{First: first, Asked: true, Tasks: tasks}, l)
 	if tasks.Settle != nil {
-		tasks.Settle(landed.d, err)
+		tasks.Settle(landed.D, err)
 	}
 	for _, f := range m.texts {
 		if f.Text != nil && slices.Contains(written, f.Path) {
@@ -268,7 +268,7 @@ func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []
 			mine = append(mine, p)
 		}
 	}
-	return mine, errors.Join(taskErr, landed.failed), err
+	return mine, errors.Join(taskErr, landed.Failed), err
 }
 
 // moverWritesTasks: owner's task files are the mover's to re-point in
@@ -360,29 +360,29 @@ func (pg *Pages) landTheirs(user access.Asker, t theirLinks, message string) (wr
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	var order []place.Place
-	places := map[place.Place]*theirPlace{}
-	in := func(p place.Place) *theirPlace {
+	places := map[place.Place]*TheirPlace{}
+	in := func(p place.Place) *TheirPlace {
 		if places[p] == nil {
-			order, places[p] = append(order, p), &theirPlace{}
+			order, places[p] = append(order, p), &TheirPlace{}
 		}
 		return places[p]
 	}
 	for _, f := range t.pages {
 		rel, _ := pg.WikiRel(f.Path)
-		p, _ := pg.placeOfFile(filepath.ToSlash(rel))
-		in(p).pages = append(in(p).pages, f)
+		p, _ := pg.PlaceOfFile(filepath.ToSlash(rel))
+		in(p).Pages = append(in(p).Pages, f)
 	}
-	files, listErr := pg.everyTaskFile()
+	files, listErr := pg.EveryTaskFile()
 	for _, f := range files {
 		if !t.mine(f.Owner) {
 			p := in(pg.OwnerPlace(f.Owner))
-			p.tasks = append(p.tasks, f)
+			p.Tasks = append(p.Tasks, f)
 		}
 	}
 	left := &LinksLeft{left: listErr != nil}
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
-		w, unread, err := pg.landPlace(places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
+		w, unread, err := pg.LandPlace(places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)
 		for _, e := range []error{unread, err} {
 			if e == nil {

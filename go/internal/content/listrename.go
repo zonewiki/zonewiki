@@ -187,7 +187,7 @@ func (tk *Tasks) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name s
 // go where it goes); and the registries of its place, of to, and of who sees it
 // there and is such a place (PinOwners).
 func (tk *Tasks) newListPlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner, name string) (*listRenamePlan, error) {
-	into := tk.followsInto(user, []place.Place{tk.OwnerPlace(to)})
+	into := tk.FollowsInto(user, []place.Place{tk.OwnerPlace(to)})
 	var owners []access.Owner
 	for _, o := range tk.TaskFiles.EveryOwner() {
 		if o == l.Owner || into(tk.OwnerPlace(o)) {
@@ -254,7 +254,7 @@ func pinsRenamed(rename func(ref string, home access.Owner) string) func(string)
 func (p *listRenamePlan) scanTasks(tk *Tasks) error {
 	files, err := tk.TaskFiles.Files(p.owners)
 	if err != nil {
-		return unlistedTaskFiles(err)
+		return UnlistedTaskFiles(err)
 	}
 	for _, f := range files {
 		tasks, err := tk.TaskFiles.ReadStrict(f.Path)
@@ -329,7 +329,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 	pages, err := tk.IterPagesStrict()
 	if err != nil {
 		oplog.Logf("rename of list #%s: %v", p.l.Name, err)
-		return refusal.Refuse(msgRenamePagesUnlisted)
+		return refusal.Refuse(MsgRenamePagesUnlisted)
 	}
 	for _, page := range pages {
 		o := tk.ListsHome(page.Slug)
@@ -339,7 +339,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 		text, at, err := tk.PageStore().Read(context.Background(), page.Slug)
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
-			return refusal.Refuse(msgRenamePageUnreadable)
+			return refusal.Refuse(MsgRenamePageUnreadable)
 		}
 		if n := tasksyntax.RenameListInText(text, o, p.renameFor(o)); n != text {
 			p.Pages = append(p.Pages, listRenamePage{page, n, at})
@@ -380,7 +380,7 @@ func (tk *Tasks) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix
 		return nil, err
 	}
 	tk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
-	return plan.Done, errors.Join(err, tk.landApart(user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(tk)))
+	return plan.Done, errors.Join(err, tk.LandApart(user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(tk)))
 }
 
 // listPlanAsked: what a list's rename or move asks and pends before
@@ -470,9 +470,9 @@ func (p *listRenamePlan) pinsFollow(tk *Tasks) []access.Owner {
 // users' pins, other places' pages and task files, a move's re-pointed
 // task files of the place it leaves, and the pages of plan.to's place
 // user doesn't write).
-func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own placeLanding, theirs []placeLanding, err error) {
+func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own PlaceLanding, theirs []PlaceLanding, err error) {
 	ownRegs := []string{tk.TaskFiles.ListsPath(plan.l.Owner), tk.TaskFiles.ListsPath(plan.to)}
-	own = placeLanding{place: tk.OwnerPlace(plan.to), at: map[string]storage.Stamp{}}
+	own = PlaceLanding{Place: tk.OwnerPlace(plan.to), At: map[string]storage.Stamp{}}
 	pages, tasks := map[string]listRenamePage{}, map[string]taskfiles.File{}
 	var paths []string
 	for _, p := range plan.Pages {
@@ -485,39 +485,39 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 	}
 	for _, r := range regs {
 		if slices.Contains(ownRegs, r) {
-			own.regs = append(own.regs, r)
+			own.Regs = append(own.Regs, r)
 		} else {
 			paths = append(paths, r)
 		}
 	}
 	mine, apart := tk.listFilesApart(user, plan.to, paths)
-	in := func(l *placeLanding, f string) {
+	in := func(l *PlaceLanding, f string) {
 		p, isPage := pages[f]
 		t, isTasks := tasks[f]
 		switch {
 		case isPage:
-			l.pages, l.at[f] = append(l.pages, pagefiles.FileWrite{Path: f, Text: &p.Text}), p.at
+			l.Pages, l.At[f] = append(l.Pages, pagefiles.FileWrite{Path: f, Text: &p.Text}), p.at
 		case isTasks:
-			l.tasks = append(l.tasks, t)
+			l.Tasks = append(l.Tasks, t)
 		default:
-			l.regs = append(l.regs, f)
+			l.Regs = append(l.Regs, f)
 		}
 	}
 	for _, f := range mine {
 		in(&own, f)
 	}
-	if slices.ContainsFunc(own.tasks, func(f taskfiles.File) bool { return f.Owner != plan.to || plan.to == plan.l.Owner }) {
+	if slices.ContainsFunc(own.Tasks, func(f taskfiles.File) bool { return f.Owner != plan.to || plan.to == plan.l.Owner }) {
 		// Another owner's task files in the list's landing's place, which
 		// it doesn't plan (a rename plans only the list's owner's, a move
 		// only the owner's where it goes), so they would be dropped
 		// unlanded. No two owners share a place today: refused, never
 		// left out.
-		oplog.Logf("list #%s: task files of another owner in its place: %v", plan.l.Name, own.tasks)
+		oplog.Logf("list #%s: task files of another owner in its place: %v", plan.l.Name, own.Tasks)
 		return own, nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	for _, a := range apart {
-		l := placeLanding{place: a.place, at: map[string]storage.Stamp{}}
-		for _, f := range a.files {
+		l := PlaceLanding{Place: a.Place, At: map[string]storage.Stamp{}}
+		for _, f := range a.Files {
 			in(&l, f)
 		}
 		theirs = append(theirs, l)
@@ -533,19 +533,19 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 // its registries (WithPendingLocked), its pages, each expecting its
 // read's stamp; what every page of the plan held uncommitted kept first
 // (KeepPendingPages). It asks no room, as no edit does.
-func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own placeLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
-	tl, err := tasks(own.tasks)
+func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own PlaceLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+	tl, err := tasks(own.Tasks)
 	if err == nil {
-		if tl, err = tk.TaskFiles.WithPendingLocked(tl, own.regs...); err != nil && tl.Settle != nil {
+		if tl, err = tk.TaskFiles.WithPendingLocked(tl, own.Regs...); err != nil && tl.Settle != nil {
 			tl.Settle(storage.Landed{}, err)
 		}
 	}
 	if err != nil {
 		return err
 	}
-	var files []fileLand
-	for _, f := range own.pages {
-		files = append(files, fileLand{path: f.Path, text: f.Text, at: own.at[f.Path]})
+	var files []FileLand
+	for _, f := range own.Pages {
+		files = append(files, FileLand{Path: f.Path, Text: f.Text, At: own.At[f.Path]})
 	}
 	paths := make([]string, len(plan.Pages))
 	for i, p := range plan.Pages {
@@ -559,9 +559,9 @@ func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own plac
 		_, err := tk.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
-	_, landed, err := tk.landFiles(user, files, fileWrites{first: keep, asked: true, tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	_, landed, err := tk.LandFiles(user, files, FileWrites{First: keep, Asked: true, Tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tl.Settle != nil {
-		tl.Settle(landed.d, err)
+		tl.Settle(landed.D, err)
 	}
 	return err
 }

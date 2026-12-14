@@ -23,7 +23,7 @@ type said = saidpkg.Said
 // Who changes nothing and is told so when they try (WriteRefused), and
 // who wasn't given a private place, making something in it (LacksPrivate).
 const (
-	msgNoPrivate = access.MsgNoPrivate
+	MsgNoPrivate = access.MsgNoPrivate
 )
 
 // A list named that isn't there: a task put in it (applyList,
@@ -37,7 +37,7 @@ const (
 // what else it saved: another place's pins (landApart), a rename's
 // pages and task files (ApplyListRename).
 const (
-	msgListsNotSaved message = "the change of the lists is not saved"
+	MsgListsNotSaved message = "the change of the lists is not saved"
 	// msgListsMadeInPart: a list's op made, what follows it in another
 	// space (a pin, a page's or a task's address) not saved there.
 	msgListsMadeInPart message = "the change is made, but what follows it in another space is not saved there"
@@ -53,8 +53,8 @@ const (
 // when a page can't be read, or a list (scanPages) when the pages can't be
 // listed.
 const (
-	msgRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
-	msgRenamePagesUnlisted  message = "Nothing was renamed: the pages can't be listed (Zonewiki's log says why)"
+	MsgRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
+	MsgRenamePagesUnlisted  message = "Nothing was renamed: the pages can't be listed (Zonewiki's log says why)"
 )
 
 // Moving pages to another space, asked first (MoveQuestion): what moves

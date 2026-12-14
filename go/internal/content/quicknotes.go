@@ -58,7 +58,7 @@ func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *strin
 	}
 	folder := pg.PrivateFolder(user)
 	if folder == "" {
-		return "", refusal.Refuse(msgNoPrivate)
+		return "", refusal.Refuse(MsgNoPrivate)
 	}
 	folder += "/"
 	text := "# " + title + "\n\n"
@@ -74,7 +74,7 @@ func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *strin
 		if err := pg.CheckRoom(int64(len(text))); err != nil {
 			return "", err
 		}
-		written, _, err := pg.landFiles(user, []fileLand{{path: path, text: &text}}, fileWrites{},
+		written, _, err := pg.LandFiles(user, []FileLand{{Path: path, Text: &text}}, FileWrites{},
 			store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix})
 		if len(written) > 0 {
 			pg.Added(int64(len(text)))
@@ -115,7 +115,7 @@ func (pg *Pages) freeNoteName(user access.Asker, folder, name, title string, at 
 		// there: not a viewer, nor an asker that wasn't given the folder.
 		if !pg.CanWrite(user, slug) {
 			if pg.LacksPrivate(user) {
-				return "", "", refusal.Refuse(msgNoPrivate)
+				return "", "", refusal.Refuse(MsgNoPrivate)
 			}
 			return "", "", pg.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}
@@ -171,7 +171,7 @@ func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, kee
 	// Filed into a space: its links pointed there, as a save of the page
 	// points them (a commit of its own; a page there changed meanwhile
 	// keeps them as they are, the move made).
-	if text, _ := pg.readPage(context.Background(), newSlug); text != "" {
+	if text, _ := pg.ReadPage(context.Background(), newSlug); text != "" {
 		if _, to := pg.pointIntoSpace(newSlug, text); to != nil {
 			if _, _, _, _, perr := pg.ChangePagePointsOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
 				oplog.Logf("note %s moved to %s, its links not pointed: %v", slug, newSlug, perr)

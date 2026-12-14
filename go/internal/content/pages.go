@@ -225,14 +225,14 @@ func (pg *Pages) PageMetaEntryOf(slug string) pagefiles.PageMetaEntry {
 		pg.metaMu.Unlock()
 		return noPageMeta(slug)
 	}
-	return pg.metaAt(context.Background(), slug, pi.At)
+	return pg.MetaAt(context.Background(), slug, pi.At)
 }
 
-// metaAt: the meta entry of the page slug, which the store stamped at
+// MetaAt: the meta entry of the page slug, which the store stamped at
 // (just now: its listing or Stat), from MetaCache while the entry is of
 // that stamp, else read and kept with the stamp of the text read. A page
 // that can't be read has its display name alone, kept nowhere.
-func (pg *Pages) metaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
+func (pg *Pages) MetaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
 	pg.metaMu.Lock()
 	cached, ok := pg.MetaCache[slug]
 	pg.metaMu.Unlock()
@@ -284,7 +284,7 @@ func (pg *Pages) fillPageMeta(ctx context.Context) {
 		return
 	}
 	got := map[string]pagefiles.PageMetaEntry{}
-	if pg.listed(pg.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
+	if pg.Listed(pg.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
 		got[pi.Slug] = pg.pageMetaOf(pi.Slug, pi.At, text)
 		return true
 	})) != nil {
@@ -331,17 +331,17 @@ func (pg *Pages) PageMeta(p, slug string) (string, map[string]bool) {
 	return e.Title, e.Targets
 }
 
-// metaPages: every page the request lists, each with its stamp
+// MetaPages: every page the request lists, each with its stamp
 // (ListedStats: none where that failed as a whole, as PageFiles), for a
 // caller about to ask their meta entries by those stamps (metaAt), so no
 // page is asked again for its own; the cache filled first where it is
 // empty (fillPageMeta).
-func (pg *Pages) metaPages(rq *Req) []pagefiles.PageStat {
+func (pg *Pages) MetaPages(rq *Req) []pagefiles.PageStat {
 	stats, err := rq.ListedStats(pg.Shared)
 	if err != nil {
 		return nil
 	}
-	pg.fillPageMeta(rq.context())
+	pg.fillPageMeta(rq.Context())
 	return stats
 }
 
@@ -349,11 +349,11 @@ func (pg *Pages) metaPages(rq *Req) []pagefiles.PageStat {
 // request may see (rq nil: all).
 func (pg *Pages) AllBacklinkCounts(rq *Req) map[string]int {
 	counts := map[string]int{}
-	for _, p := range pg.metaPages(rq) {
+	for _, p := range pg.MetaPages(rq) {
 		if pg.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		for t := range pg.metaAt(rq.context(), p.Slug, p.At).Targets {
+		for t := range pg.MetaAt(rq.Context(), p.Slug, p.At).Targets {
 			if t != p.Slug {
 				counts[t]++
 			}
@@ -390,7 +390,7 @@ func (pg *Pages) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) {
 	if err != nil {
 		return nil, err
 	}
-	pg.fillPageMeta(rq.context())
+	pg.fillPageMeta(rq.Context())
 	var out []pagefiles.PageRef
 	listed := make([]pagefiles.PageFile, 0, len(stats))
 	for _, p := range stats {
@@ -398,7 +398,7 @@ func (pg *Pages) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) {
 		if p.Slug == slug {
 			continue
 		}
-		if e := pg.metaAt(rq.context(), p.Slug, p.At); e.Targets[slug] {
+		if e := pg.MetaAt(rq.Context(), p.Slug, p.At); e.Targets[slug] {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 		}
 	}

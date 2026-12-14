@@ -12,11 +12,11 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// readPage: the text of the page slug (cleaned, as SafePath cleans it),
+// ReadPage: the text of the page slug (cleaned, as SafePath cleans it),
 // read through the store (Pages.Read): storage.ErrNotExist (errors.Is)
 // where it isn't there, a name no page may have, or one reached through a
 // link; any other error where the store couldn't say.
-func (sh *Shared) readPage(ctx context.Context, slug string) (string, error) {
+func (sh *Shared) ReadPage(ctx context.Context, slug string) (string, error) {
 	text, _, err := sh.PageStore().Read(ctx, path.Clean(slug))
 	return text, err
 }
@@ -24,13 +24,13 @@ func (sh *Shared) readPage(ctx context.Context, slug string) (string, error) {
 // currentPage: readPage as pagefiles.CurrentText answers: nil and no error
 // where the page isn't there.
 func (sh *Shared) currentPage(ctx context.Context, slug string) (*string, error) {
-	text, _, err := sh.currentPageAt(ctx, slug)
+	text, _, err := sh.CurrentPageAt(ctx, slug)
 	return text, err
 }
 
-// currentPageAt: currentPage and the stamp of the read (the zero Stamp
+// CurrentPageAt: currentPage and the stamp of the read (the zero Stamp
 // where the page isn't there): what a write made from it rests on.
-func (sh *Shared) currentPageAt(ctx context.Context, slug string) (*string, storage.Stamp, error) {
+func (sh *Shared) CurrentPageAt(ctx context.Context, slug string) (*string, storage.Stamp, error) {
 	text, at, err := sh.PageStore().Read(ctx, path.Clean(slug))
 	switch {
 	case errors.Is(err, storage.ErrNotExist):

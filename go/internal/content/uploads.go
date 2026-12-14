@@ -127,9 +127,9 @@ func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, erro
 	return writes, nil
 }
 
-// keptRel: file in a place's uploads, as its path in the wiki where it is
+// KeptRel: file in a place's uploads, as its path in the wiki where it is
 // kept (KeptFolder: a task's in its space's folder); "" for no one's.
-func (sh *Shared) keptRel(p place.Place, file string) string {
+func (sh *Shared) KeptRel(p place.Place, file string) string {
 	folder, ok := sh.KeptFolder(p)
 	if !ok {
 		return ""
@@ -151,10 +151,10 @@ func (sh *Shared) UploadOf(rel string) (place.Place, string, bool) {
 	return p, name, true
 }
 
-// mayUndoUpload: rel is an upload (UploadOf) that user may take away or
+// MayUndoUpload: rel is an upload (UploadOf) that user may take away or
 // put back, as Undo does: they see it and may upload there (UploadPlace),
 // and write in its place (Writes).
-func (sh *Shared) mayUndoUpload(user access.Asker, rel string) bool {
+func (sh *Shared) MayUndoUpload(user access.Asker, rel string) bool {
 	p, _, ok := sh.UploadOf(rel)
 	if !ok || !sh.Writes(p, user) || !sh.CanSeePath(user, rel) {
 		return false
@@ -185,13 +185,13 @@ func (sh *Shared) UploadPath(p place.Place, name string) (string, bool) {
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || sh.Settings().TasksClosed(p) {
 		return "", false
 	}
-	rel := sh.keptRel(p, name)
+	rel := sh.KeptRel(p, name)
 	return rel, rel != ""
 }
 
-// errNoUpload: a name UploadPath gives no file for, as "not there" (so a
+// ErrNoUpload: a name UploadPath gives no file for, as "not there" (so a
 // door that answers 404 for one says nothing of whether it is).
-var errNoUpload = fmt.Errorf("no upload by that name: %w", fs.ErrNotExist)
+var ErrNoUpload = fmt.Errorf("no upload by that name: %w", fs.ErrNotExist)
 
 // OpenUpload: the file name in the uploads of p (UploadPath), opened
 // through the store (Files.Open: no link on the way or at its place, a
@@ -204,7 +204,7 @@ var errNoUpload = fmt.Errorf("no upload by that name: %w", fs.ErrNotExist)
 func (sh *Shared) OpenUpload(p place.Place, name string) (fs.File, error) {
 	rel, ok := sh.UploadPath(p, name)
 	if !ok {
-		return nil, errNoUpload
+		return nil, ErrNoUpload
 	}
 	f, err := sh.FileStore().Open(context.Background(), rel)
 	if err != nil {
@@ -218,7 +218,7 @@ func (sh *Shared) OpenUpload(p place.Place, name string) (fs.File, error) {
 func (sh *Shared) StatUpload(p place.Place, name string) (fs.FileInfo, error) {
 	rel, ok := sh.UploadPath(p, name)
 	if !ok {
-		return nil, errNoUpload
+		return nil, ErrNoUpload
 	}
 	info, err := sh.FileStore().Stat(context.Background(), rel)
 	if err != nil {
@@ -282,12 +282,12 @@ func (sh *Shared) MayUpload(user access.Asker, owner place.Place) error {
 // look and the write is not written over. The "replace?" dialog's answer
 // carries no stamp: its overwrite=1 request looks again. UploadSeen{}:
 // nothing is to be there.
-type UploadSeen struct{ at storage.Stamp }
+type UploadSeen struct{ At storage.Stamp }
 
-// sameUploadBytes: the files a and b (rels) hold the same bytes, each read
+// SameUploadBytes: the files a and b (rels) hold the same bytes, each read
 // through the store (files) a piece at a time, none held whole; an error
 // where either can't be read, never "different" nor "the same" then.
-func sameUploadBytes(files storage.Files, a, b string) (bool, error) {
+func SameUploadBytes(files storage.Files, a, b string) (bool, error) {
 	ctx := context.Background()
 	fa, err := files.Open(ctx, a)
 	if err != nil {

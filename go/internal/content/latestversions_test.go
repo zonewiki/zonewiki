@@ -12,7 +12,7 @@ import (
 // failing the test on an error.
 func latestVersionsOf(t *testing.T, cn *Content, n int) []string {
 	t.Helper()
-	vs, err := cn.latestVersions(t.Context(), n)
+	vs, err := cn.LatestVersions(t.Context(), n)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 	if got := latestVersionsOf(t, cn, 100); len(got) < 3 || !slices.Equal(got[:3], shas) {
 		t.Errorf("100: %v", got)
 	}
-	vs, err := cn.latestVersions(t.Context(), 1)
+	vs, err := cn.LatestVersions(t.Context(), 1)
 	if err != nil || len(vs) != 1 || len(vs[0].Files) != 1 || vs[0].Files[0] != (storage.FileChange{Rel: "c.md", How: storage.Added}) {
 		t.Errorf("the newest's files: %+v %v", vs, err)
 	}
@@ -55,14 +55,14 @@ func TestLatestVersionsFailIsAnError(t *testing.T) {
 	cn := importOpContent(t)
 	t.Run("git fails", func(t *testing.T) {
 		failingGit(t, "log")
-		if vs, err := cn.latestVersions(t.Context(), 5); err == nil {
+		if vs, err := cn.LatestVersions(t.Context(), 5); err == nil {
 			t.Errorf("no error: %+v", vs)
 		}
 	})
 	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
 		t.Fatal(err)
 	}
-	if vs, err := cn.latestVersions(t.Context(), 5); err == nil {
+	if vs, err := cn.LatestVersions(t.Context(), 5); err == nil {
 		t.Errorf(".git gone: no error: %+v", vs)
 	}
 }

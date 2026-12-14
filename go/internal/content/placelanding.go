@@ -29,43 +29,43 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// fileWrites: what a landing does before its writes (landFiles).
-type fileWrites struct {
-	// first: what is done once the write may be made, before anything is
+// FileWrites: what a landing does before its writes (landFiles).
+type FileWrites struct {
+	// First: what is done once the write may be made, before anything is
 	// written: the text the files held uncommitted kept (keepPending), the
 	// other users' drafts committed (CommitOthersDrafts).
-	first func() error
-	// asked: the operation asked GuidePullsRefused itself, of every state
+	First func() error
+	// Asked: the operation Asked GuidePullsRefused itself, of every state
 	// its writes leave, before its first write (SetAsideOp: two writes, two
-	// commits; a move, a list's rename or move: every place's): not asked
+	// commits; a move, a list's rename or move: every place's): not Asked
 	// again here, against what a write before it left.
-	asked bool
-	// tasks: the task files landed with the files (landFiles: their
+	Asked bool
+	// Tasks: the task files landed with the files (landFiles: their
 	// writes first, their stamps, the view held while placed), planned
 	// under the task files' lock (TaskFiles.PlanLocked).
-	tasks taskfiles.TaskLanding
+	Tasks taskfiles.TaskLanding
 }
 
-// fileLand: a file landFiles writes: its path, the text it is to hold
+// FileLand: a file landFiles writes: its path, the text it is to hold
 // or the bytes (body, size of them: an upload's, storage.Write's Body;
 // both nil: taken away), and the stamp of the read the write rests on
 // (the zero Stamp: no file is to be there).
-type fileLand struct {
-	path string
-	text *string
-	body func(w io.Writer) error
-	size int64
-	at   storage.Stamp
-	// from: the file moved to path as it is (storage.Write.From), at the
+type FileLand struct {
+	Path string
+	Text *string
+	Body func(w io.Writer) error
+	Size int64
+	At   storage.Stamp
+	// From: the file moved to path as it is (storage.Write.From), at the
 	// stamp it was read at (fromAt), path expecting at; mayFail: its
 	// failure doesn't stop the rest (storage.Write.MayFail: filesLanded's
 	// failed).
-	from    string
-	fromAt  storage.Stamp
-	mayFail bool
+	From    string
+	FromAt  storage.Stamp
+	MayFail bool
 }
 
-// landFiles: the door of the writes the git store places itself
+// LandFiles: the door of the writes the git store places itself
 // (store.Landing's Writes), the one every operation writes the wiki's
 // pages through: asked first, of all files at once, GuidePullsRefused
 // (unless before asked it: one that would have the wiki's guide pull in
@@ -80,11 +80,11 @@ type fileLand struct {
 // isn't as it was read) leaves none written. landed: each file written's
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
 // version made.
-func (sh *Shared) landFiles(user access.Asker, files []fileLand, before fileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
+func (sh *Shared) LandFiles(user access.Asker, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	over := map[string]*string{} // the texts the pages will hold, nil for one taken away
 	for _, f := range files {
-		if f.body == nil && f.from == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
-			over[f.path] = f.text
+		if f.Body == nil && f.From == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
+			over[f.Path] = f.Text
 		}
 	}
 	if err := sh.beforeWrites(user, before, over); err != nil {
@@ -92,23 +92,23 @@ func (sh *Shared) landFiles(user access.Asker, files []fileLand, before fileWrit
 	}
 	defer func() { sh.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	paths := map[string]string{} // each file's path by its rel
-	writes, expect := slices.Clip(before.tasks.Writes), append(slices.Clip(before.tasks.Expect), l.Expect...)
+	writes, expect := slices.Clip(before.Tasks.Writes), append(slices.Clip(before.Tasks.Expect), l.Expect...)
 	for _, f := range files {
 		w, err := sh.fileWrite(f, paths)
 		if err != nil {
 			return nil, landed, err
 		}
 		if w.From != "" {
-			expect = append(expect, storage.Expect{Rel: w.From, At: f.fromAt})
+			expect = append(expect, storage.Expect{Rel: w.From, At: f.FromAt})
 		}
-		writes, expect = append(writes, w), append(expect, storage.Expect{Rel: w.Rel, At: f.at})
+		writes, expect = append(writes, w), append(expect, storage.Expect{Rel: w.Rel, At: f.At})
 	}
 	l.Writes, l.Expect = writes, expect
-	if len(before.tasks.Touched) > 0 { // the tasks it changes named in its trailers, as a task write's
-		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.tasks.Touched))
+	if len(before.Tasks.Touched) > 0 { // the tasks it changes named in its trailers, as a task write's
+		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.Tasks.Touched))
 	}
-	if before.tasks.Placing != nil {
-		l.Placing = before.tasks.Placing
+	if before.Tasks.Placing != nil {
+		l.Placing = before.Tasks.Placing
 	}
 	sh.PageStore() // opened, as a write may be the first thing cn does
 	d, err := sh.LandWrites(context.Background(), l)
@@ -121,27 +121,27 @@ func (sh *Shared) landFiles(user access.Asker, files []fileLand, before fileWrit
 	for _, rel := range d.Written {
 		written = append(written, path(rel))
 	}
-	landed = filesLanded{at: map[string]storage.Stamp{}, version: string(d.Version), d: d}
+	landed = filesLanded{At: map[string]storage.Stamp{}, Version: string(d.Version), D: d}
 	for rel, stamp := range d.At {
-		landed.at[path(rel)] = stamp
+		landed.At[path(rel)] = stamp
 	}
 	var failed []error
 	for _, f := range d.Failed {
 		failed = append(failed, &pagefiles.FileErr{Path: path(f.Rel), Err: f.Err})
 	}
-	landed.failed = errors.Join(failed...)
+	landed.Failed = errors.Join(failed...)
 	return written, landed, err
 }
 
 // fileWrite: f as the store's write (storage.Write), its rel's path
 // (and its move's source's) noted in paths; an error where one is
 // outside the wiki.
-func (sh *Shared) fileWrite(f fileLand, paths map[string]string) (storage.Write, error) {
-	w := storage.Write{Text: f.text, Body: f.body, Size: f.size, MayFail: f.mayFail}
+func (sh *Shared) fileWrite(f FileLand, paths map[string]string) (storage.Write, error) {
+	w := storage.Write{Text: f.Text, Body: f.Body, Size: f.Size, MayFail: f.MayFail}
 	for _, x := range []struct {
 		path string
 		rel  *string
-	}{{f.path, &w.Rel}, {f.from, &w.From}} {
+	}{{f.Path, &w.Rel}, {f.From, &w.From}} {
 		if x.path == "" {
 			continue
 		}
@@ -159,39 +159,39 @@ func (sh *Shared) fileWrite(f fileLand, paths map[string]string) (storage.Write,
 // version made ("" for none), the MayFail writes that failed (a
 // pagefiles.FileErr each), and what the store returned (d).
 type filesLanded struct {
-	at      map[string]storage.Stamp
-	version string
-	failed  error
-	d       storage.Landed
+	At      map[string]storage.Stamp
+	Version string
+	Failed  error
+	D       storage.Landed
 }
 
 // beforeWrites: what landFiles does before its first write: the guide's
 // pulls asked of every file it writes (over), unless w asked them, then
 // w.first.
-func (sh *Shared) beforeWrites(user access.Asker, w fileWrites, over map[string]*string) error {
-	if !w.asked {
+func (sh *Shared) beforeWrites(user access.Asker, w FileWrites, over map[string]*string) error {
+	if !w.Asked {
 		if err := sh.GuidePullsRefused(user, over); err != nil {
 			return err
 		}
 	}
-	if w.first != nil {
-		if err := w.first(); err != nil {
+	if w.First != nil {
+		if err := w.First(); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// theirPlace: what landTheirs, or a list's op (landApart), lands in one
+// TheirPlace: what landTheirs, or a list's op (landApart), lands in one
 // place: its pages, its task files and its registries pending
 // (WriteListsOf).
-type theirPlace struct {
-	pages []pagefiles.FileWrite
-	tasks []taskfiles.File
-	regs  []string
+type TheirPlace struct {
+	Pages []pagefiles.FileWrite
+	Tasks []taskfiles.File
+	Regs  []string
 }
 
-// landPlace: the landing of one place's links (landTheirs, landApart):
+// LandPlace: the landing of one place's links (landTheirs, landApart):
 // its pages, each expecting its read's stamp (at), its task files whose
 // tasks change (PlanFilesLocked, by change) and its registries pending
 // (WithPendingLocked), in one landing of Zonewiki's with message, which
@@ -201,51 +201,51 @@ type theirPlace struct {
 // written: the files placed, also where the error says
 // they are uncommitted (pagefiles.WrittenAnyway); unread: the task files
 // that couldn't be read, left as they lie.
-func (sh *Shared) landPlace(p *theirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
-	tasks, unread, err := sh.TaskFiles.PlanFilesLocked(p.tasks, change)
+func (sh *Shared) LandPlace(p *TheirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
+	tasks, unread, err := sh.TaskFiles.PlanFilesLocked(p.Tasks, change)
 	if err == nil {
-		err = sh.catchUpTaskFiles(tasks)
+		err = sh.CatchUpTaskFiles(tasks)
 	}
 	if err == nil {
-		tasks, err = sh.TaskFiles.WithPendingLocked(tasks, p.regs...)
+		tasks, err = sh.TaskFiles.WithPendingLocked(tasks, p.Regs...)
 	}
 	if err != nil {
 		return nil, unread, err
 	}
-	if len(tasks.Writes) == 0 && len(p.pages) == 0 {
+	if len(tasks.Writes) == 0 && len(p.Pages) == 0 {
 		return nil, unread, nil
 	}
-	var files []fileLand
-	for _, f := range p.pages {
-		files = append(files, fileLand{path: f.Path, text: f.Text, at: at[f.Path]})
+	var files []FileLand
+	for _, f := range p.Pages {
+		files = append(files, FileLand{Path: f.Path, Text: f.Text, At: at[f.Path]})
 	}
-	written, landed, err := sh.landFiles(access.Asker{}, files, fileWrites{asked: true, tasks: tasks}, store.Landing{Message: message, Quiet: true, AsksNoRoom: true})
+	written, landed, err := sh.LandFiles(access.Asker{}, files, FileWrites{Asked: true, Tasks: tasks}, store.Landing{Message: message, Quiet: true, AsksNoRoom: true})
 	if tasks.Settle != nil {
-		tasks.Settle(landed.d, err)
+		tasks.Settle(landed.D, err)
 	}
 	return written, unread, err
 }
 
-// placeLanding: what Zonewiki lands in one place after a list's op
+// PlaceLanding: what Zonewiki lands in one place after a list's op
 // (landApart): the place, its files (theirPlace) and the stamps its
 // pages were read at.
-type placeLanding struct {
-	place place.Place
-	theirPlace
-	at map[string]storage.Stamp
+type PlaceLanding struct {
+	Place place.Place
+	TheirPlace
+	At map[string]storage.Stamp
 }
 
-// pinsApart: theirs (listFilesApart), the registries pending of a list's
+// PinsApart: theirs (listFilesApart), the registries pending of a list's
 // creation or deletion (users' pins), as landApart's places.
-func pinsApart(theirs []placeFiles) []placeLanding {
-	out := make([]placeLanding, len(theirs))
+func PinsApart(theirs []PlaceFiles) []PlaceLanding {
+	out := make([]PlaceLanding, len(theirs))
 	for i, t := range theirs {
-		out[i] = placeLanding{place: t.place, theirPlace: theirPlace{regs: t.files}}
+		out[i] = PlaceLanding{Place: t.Place, TheirPlace: TheirPlace{Regs: t.Files}}
 	}
 	return out
 }
 
-// landApart lands each place of theirs as Zonewiki's (landPlace: its
+// LandApart lands each place of theirs as Zonewiki's (landPlace: its
 // pages, its task files rewritten by change, its registries pending),
 // quiet, with message, which names nothing a reader of one of those
 // places may not see, one landing per place, once the actor's own is
@@ -257,21 +257,21 @@ func pinsApart(theirs []placeFiles) []placeLanding {
 // returned only where user sees its place: nil for none, MadeInPart where
 // one was not saved (the actor's change is made, never said as "not
 // committed"), else NotCommitted.
-func (sh *Shared) landApart(user access.Asker, message string, theirs []placeLanding, change func(access.Owner, *taskfiles.Task) bool) error {
+func (sh *Shared) LandApart(user access.Asker, message string, theirs []PlaceLanding, change func(access.Owner, *taskfiles.Task) bool) error {
 	var told []error
 	notSaved := false
 	for _, t := range theirs {
-		_, unread, err := sh.landPlace(&t.theirPlace, t.at, message, change)
+		_, unread, err := sh.LandPlace(&t.TheirPlace, t.At, message, change)
 		for _, e := range []error{unread, err} {
 			if e == nil {
 				continue
 			}
 			oplog.Logf("%s: %v", message, e)
-			if !sh.Sees(t.place, user) {
+			if !sh.Sees(t.Place, user) {
 				continue
 			}
 			if !errors.Is(e, storage.ErrNotCommitted) && !errors.Is(e, storage.ErrTakeBack) {
-				e, notSaved = pagefiles.WriteFailed(msgListsNotSaved.With().String(), e), true
+				e, notSaved = pagefiles.WriteFailed(MsgListsNotSaved.With().String(), e), true
 			}
 			told = append(told, e)
 		}
@@ -282,10 +282,10 @@ func (sh *Shared) landApart(user access.Asker, message string, theirs []placeLan
 	return pagefiles.NotCommitted(errors.Join(told...))
 }
 
-// followsInto: linksInto's rule for what is now in the places to (where
+// FollowsInto: linksInto's rule for what is now in the places to (where
 // moved pages are, where a renamed or moved list is): whether the text of
 // a place names it there, written by mover's move or rename.
-func (sh *Shared) followsInto(mover access.Asker, to []place.Place) func(place.Place) bool {
+func (sh *Shared) FollowsInto(mover access.Asker, to []place.Place) func(place.Place) bool {
 	narrowed, s := sh.ReachesLess(mover), sh.SettingsUnder(mover)
 	seen := map[place.Place]bool{}
 	return func(q place.Place) bool {
@@ -300,7 +300,7 @@ func (sh *Shared) followsInto(mover access.Asker, to []place.Place) func(place.P
 	}
 }
 
-// repointedApart: of the files a move or an append wrote (absolute
+// RepointedApart: of the files a move or an append wrote (absolute
 // paths), those of user's own commit (mine): the files of own (the
 // pages it moves or appends to, the note it takes away), and the
 // re-pointed pages and task files that lie where the pages are now (a
@@ -314,34 +314,34 @@ func (sh *Shared) followsInto(mover access.Asker, to []place.Place) func(place.P
 // those beside the pages, which every reader of the new place sees:
 // what one reader of a commit is told never hangs on which pages of
 // another place linked.
-func (sh *Shared) repointedApart(user access.Asker, to []place.Place, own, files []string) (mine []string, theirs []placeFiles) {
+func (sh *Shared) RepointedApart(user access.Asker, to []place.Place, own, files []string) (mine []string, theirs []PlaceFiles) {
 	for _, f := range files {
 		rel, ok := sh.WikiRel(f)
 		if !ok || slices.Contains(own, f) {
 			mine = append(mine, f)
 			continue
 		}
-		p, isTasks := sh.placeOfFile(rel)
+		p, isTasks := sh.PlaceOfFile(rel)
 		writes := isTasks && sh.CanSeePath(user, rel) && sh.MayWriteTasksAt(user, p) == nil ||
 			!isTasks && sh.CanWrite(user, strings.TrimSuffix(rel, ".md"))
 		if writes && slices.Contains(to, p) {
 			mine = append(mine, f)
 			continue
 		}
-		i := slices.IndexFunc(theirs, func(t placeFiles) bool { return t.place == p })
+		i := slices.IndexFunc(theirs, func(t PlaceFiles) bool { return t.Place == p })
 		if i < 0 {
-			theirs, i = append(theirs, placeFiles{place: p}), len(theirs)
+			theirs, i = append(theirs, PlaceFiles{Place: p}), len(theirs)
 		}
-		theirs[i].files = append(theirs[i].files, f)
+		theirs[i].Files = append(theirs[i].Files, f)
 	}
 	return mine, theirs
 }
 
-// placeOfFile: the place whose readers see the file rel (its path from
+// PlaceOfFile: the place whose readers see the file rel (its path from
 // the wiki's folder, as git names it) that a move or an append re-points
 // links on, or a list's op writes: a task file's or a registry's owner's
 // (isTasks), a page's.
-func (sh *Shared) placeOfFile(rel string) (p place.Place, isTasks bool) {
+func (sh *Shared) PlaceOfFile(rel string) (p place.Place, isTasks bool) {
 	if owner, ok := sh.TaskFiles.FileOwner(rel); ok {
 		return sh.OwnerPlace(owner), true
 	}
@@ -351,13 +351,13 @@ func (sh *Shared) placeOfFile(rel string) (p place.Place, isTasks bool) {
 	return sh.PlaceOf(strings.TrimSuffix(rel, ".md")), false
 }
 
-// placeFiles: files of one place (repointedApart).
-type placeFiles struct {
-	place place.Place
-	files []string
+// PlaceFiles: files of one place (repointedApart).
+type PlaceFiles struct {
+	Place place.Place
+	Files []string
 }
 
-// catchUpTaskFiles: the task store's CatchUp (catchUpTasks) of the task
+// CatchUpTaskFiles: the task store's CatchUp (catchUpTasks) of the task
 // files tasks writes, planned (TaskFiles.PlanFilesLocked: a tag's
 // rename, the links a move re-points) by an operation under the task
 // files' lock, as every task write does before it writes (writeLocked):
@@ -366,7 +366,7 @@ type placeFiles struct {
 // no task file is written; refused where the writers can't be read. The
 // catch-up commits a file as it lies, so the stamp the plan expects
 // stays.
-func (sh *Shared) catchUpTaskFiles(tasks taskfiles.TaskLanding) error {
+func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 	var paths []string
 	for _, w := range tasks.Writes {
 		paths = append(paths, filepath.Join(sh.Cfg.Data, filepath.FromSlash(w.Rel))) // as WikiRel reads it
@@ -383,9 +383,9 @@ func (sh *Shared) catchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // write, and so does a git that can't say which are pending: the write's
 // own commit would take their text as its author's.
 func (sh *Shared) KeepPendingPages(paths []string, what string) (int, error) {
-	files, err := sh.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	files, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
-		return 0, pendingUnknown(err)
+		return 0, PendingUnknown(err)
 	}
 	pending := map[string]bool{}
 	for _, f := range files {
@@ -397,9 +397,9 @@ func (sh *Shared) KeepPendingPages(paths []string, what string) (int, error) {
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
-			a, err := sh.commitAuthorOf(p, "")
+			a, err := sh.CommitAuthorOf(p, "")
 			if err != nil {
-				return 0, pendingUnknown(err)
+				return 0, PendingUnknown(err)
 			}
 			if byAuthor[a] == nil {
 				authors = append(authors, a)
@@ -409,39 +409,39 @@ func (sh *Shared) KeepPendingPages(paths []string, what string) (int, error) {
 		}
 	}
 	for _, a := range authors {
-		if err := sh.commitThere(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
+		if err := sh.CommitThere(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
 			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}
 	return n, nil
 }
 
-// commitThere: what the files at paths hold uncommitted (a draft, an
+// CommitThere: what the files at paths hold uncommitted (a draft, an
 // edit on disk), committed as they are as user's with message, under the
 // commit lock (a Landing of Also, the pages' store opened first): the
 // one way content commits text it didn't write itself. Who user is, and
 // what may go into one commit, its callers decide (a draft's author, a
 // private folder's owner, Zonewiki for a group's place the writer
 // doesn't see).
-func (sh *Shared) commitThere(user, message string, paths ...string) error {
+func (sh *Shared) CommitThere(user, message string, paths ...string) error {
 	sh.PageStore()
 	_, err := sh.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
 	return err
 }
 
-// commitAuthorOf: whom a commit of path's uncommitted text names: who
+// CommitAuthorOf: whom a commit of path's uncommitted text names: who
 // wrote it if the store knows (Writer), else fallback; an error where it
 // can't say, never fallback in its place.
-func (sh *Shared) commitAuthorOf(path, fallback string) (string, error) {
-	author, err := sh.pathWriter(path)
+func (sh *Shared) CommitAuthorOf(path, fallback string) (string, error) {
+	author, err := sh.PathWriter(path)
 	if author == "" && err == nil {
 		author = fallback
 	}
 	return author, err
 }
 
-// pathWriter: Writer of the file at path ("" outside the wiki).
-func (sh *Shared) pathWriter(path string) (string, error) {
+// PathWriter: Writer of the file at path ("" outside the wiki).
+func (sh *Shared) PathWriter(path string) (string, error) {
 	rel, ok := sh.WikiRel(path)
 	if !ok {
 		return "", nil
@@ -449,18 +449,18 @@ func (sh *Shared) pathWriter(path string) (string, error) {
 	return sh.Writer(rel)
 }
 
-// taskFilesRewritten: the task files rewrite changes the text of (given
+// TaskFilesRewritten: the task files rewrite changes the text of (given
 // the files' owner): every owner's, a removed private space's too
 // (closedPrivateOwners), none written: what a move or an append writes of
 // the tasks, known before it writes (writtenBy, for othersFirst). One
 // that can't be read, or a folder that can't be listed, is left out
 // here: the landings that write them tell it (landTheirs, moverTasks),
 // never read as no tasks there.
-func (sh *Shared) taskFilesRewritten(rewrite func(owner access.Owner, text string) string) []string {
+func (sh *Shared) TaskFilesRewritten(rewrite func(owner access.Owner, text string) string) []string {
 	sh.TaskFiles.Lock()
 	defer sh.TaskFiles.Unlock()
 	var changed []string
-	all, _ := sh.everyTaskFile()
+	all, _ := sh.EveryTaskFile()
 	for _, f := range all {
 		tasks, err := sh.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
@@ -476,11 +476,11 @@ func (sh *Shared) taskFilesRewritten(rewrite func(owner access.Owner, text strin
 	return changed
 }
 
-// everyTaskFile: the task files of every owner, a removed private
+// EveryTaskFile: the task files of every owner, a removed private
 // space's too (closedPrivateOwners), for the links a page's move or a
 // note's append re-points in every task (taskFilesRewritten, landTheirs), and an
 // error where a folder couldn't be listed (its files left out).
-func (sh *Shared) everyTaskFile() ([]taskfiles.File, error) {
+func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
 	every := sh.TaskFiles.EveryOwner()
 	return sh.TaskFiles.Files(append(every, sh.closedPrivateOwners(every)...))
 }

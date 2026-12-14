@@ -69,7 +69,7 @@ func (u uncommitted) has(pg *Pages, rel, path string) (bool, error) {
 	if u == nil {
 		held, err := pg.IsUncommitted(path)
 		if err != nil {
-			return false, pendingUnknown(err)
+			return false, PendingUnknown(err)
 		}
 		return held, nil
 	}
@@ -96,14 +96,14 @@ func (pg *Pages) KeepPending(path, slug string) (bool, error) {
 	if there, err := pg.pageThere(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
 		return false, err
 	}
-	if files, err := pg.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
-		return false, pendingUnknown(err)
+	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
+		return false, PendingUnknown(err)
 	}
-	author, err := pg.commitAuthorOf(path, "")
+	author, err := pg.CommitAuthorOf(path, "")
 	if err != nil {
-		return false, pendingUnknown(err)
+		return false, PendingUnknown(err)
 	}
-	if err := pg.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := pg.CommitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -195,7 +195,7 @@ func (pg *Pages) makeHomeIn(user access.Asker, slug, text string, pages storage.
 	if there, err := storage.Exists(context.Background(), pages, path.Clean(slug)); err != nil || there {
 		return false, err
 	}
-	_, err = pg.landPage(user, slug, fileLand{path: file, text: &text}, fileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
+	_, err = pg.landPage(user, slug, FileLand{Path: file, Text: &text}, FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
 	if r, ok := refusal.RefusalOf(err); ok && ensure && r.Kind == refusal.RefusedExists {
 		return false, nil // made meanwhile: the home to open
 	}

@@ -65,12 +65,12 @@ func (cn *Content) UndoChangesOp(user access.Asker, versions []string, suffix st
 
 // undoPlanOf: what undoing the changes versions name takes, as user asks
 // it (undoAsked, planUndo), or why it can't be done.
-func (cn *Content) undoPlanOf(user access.Asker, versions []string) (*undoPlan, error) {
+func (cn *Content) undoPlanOf(user access.Asker, versions []string) (*UndoPlan, error) {
 	if !cn.Cfg.Caps.History {
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, MsgPageNoHistory)
 	}
 	if len(versions) == 0 || len(versions) > UndoMost {
-		return nil, refusal.Refuse(msgUndoHowMany, UndoMost)
+		return nil, refusal.Refuse(MsgUndoHowMany, UndoMost)
 	}
 	asked, err := cn.UndoAsked(user, versions)
 	if err != nil {
@@ -93,12 +93,12 @@ func (cn *Content) CheckUndo(user access.Asker, versions []string) error {
 	if len(plan.Tasks) > 0 {
 		cn.TaskFiles.Lock()
 		defer cn.TaskFiles.Unlock()
-		tw, err := cn.taskUndoLocked(user, plan.Tasks)
+		tw, err := cn.TaskUndoLocked(user, plan.Tasks)
 		if err != nil {
 			return err
 		}
 		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
-			return refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+			return refusal.RefuseAs(refusal.RefusedUnchanged, MsgUndoAlreadyPagesAndTasks)
 		}
 	}
 	return nil
@@ -110,34 +110,34 @@ func (cn *Content) CheckUndo(user access.Asker, versions []string) error {
 // task as before the first of them that changed it, read from the history
 // (taskUndoPlan). Refused where there is nothing left to put back. Nothing
 // is written.
-func (cn *Content) PlanUndo(a *undoAsk) (*undoPlan, error) {
-	plan := &undoPlan{commits: a.Commits, Done: &history.Undone{}}
-	history, dirty, err := cn.undoLookups(a.shas(), len(a.Files))
+func (cn *Content) PlanUndo(a *UndoAsk) (*UndoPlan, error) {
+	plan := &UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
+	history, dirty, err := cn.UndoLookups(a.Shas(), len(a.Files))
 	if err != nil {
 		return nil, err
 	}
 	for _, rel := range a.Files {
-		if err := plan.file(cn.Pages, a, rel, history, dirty); err != nil {
+		if err := plan.File(cn.Pages, a, rel, history, dirty); err != nil {
 			return nil, err
 		}
 	}
 	if len(a.Tasks) > 0 {
 		var shas []string
 		for _, c := range a.Commits {
-			if a.Tasks[c.sha] != nil {
-				shas = append(shas, c.sha)
+			if a.Tasks[c.Sha] != nil {
+				shas = append(shas, c.Sha)
 			}
 		}
 		var err error
-		if plan.Tasks, err = cn.taskUndoPlan(shas, a.Tasks); err != nil {
+		if plan.Tasks, err = cn.TaskUndoPlan(shas, a.Tasks); err != nil {
 			return nil, err
 		}
 	}
 	if len(plan.Steps) == 0 && len(plan.Tasks) == 0 {
 		if len(a.Tasks) > 0 {
-			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, MsgUndoAlreadyPagesAndTasks)
 		}
-		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPages)
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, MsgUndoAlreadyPages)
 	}
 	return plan, nil
 }
@@ -145,7 +145,7 @@ func (cn *Content) PlanUndo(a *undoAsk) (*undoPlan, error) {
 // applyUndo does what plan says, in one commit: the tasks checked and put
 // back under the task files' lock, the uploads checked once more under
 // theirs, then every page and upload written.
-func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (*history.Undone, error) {
+func (cn *Content) ApplyUndo(user access.Asker, plan *UndoPlan, suffix string) (*history.Undone, error) {
 	done, message := plan.Done, plan.Message()
 	var tw *tasklogic.TaskUndoWrite
 	if len(plan.Tasks) > 0 {
@@ -155,11 +155,11 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 		cn.TaskFiles.Lock()
 		defer cn.TaskFiles.Unlock()
 		var err error
-		if tw, err = cn.taskUndoLocked(user, plan.Tasks); err != nil {
+		if tw, err = cn.TaskUndoLocked(user, plan.Tasks); err != nil {
 			return nil, err
 		}
 		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
-			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, MsgUndoAlreadyPagesAndTasks)
 		}
 		done.TasksBack, done.TasksGone, done.TasksReturned = tw.Back, tw.Gone, tw.Returned
 	}
@@ -168,7 +168,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 		// changed since by a commit, or holding what isn't committed, is
 		// refused); its write rests on the plan's stamp of it, under the
 		// store's lock, so one uploaded meanwhile isn't overwritten.
-		if err := cn.uploadsAsLeft(plan, uploads); err != nil {
+		if err := cn.UploadsAsLeft(plan, uploads); err != nil {
 			return nil, err
 		}
 	}
@@ -188,10 +188,10 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (
 // not written over (refused as changed since, nothing written); an
 // upload's bytes streamed from the history (its body). Nothing is
 // written outside the store. The version made.
-func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
-	files := make([]fileLand, len(plan.Steps))
+func (cn *Content) landUndo(user access.Asker, plan *UndoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
+	files := make([]FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
-		files[i] = fileLand{path: s.Path, text: s.Text, body: s.body, size: s.size, at: s.at}
+		files[i] = FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
 	}
 	var tasks taskfiles.TaskLanding
 	if tw != nil {
@@ -203,9 +203,9 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.Tas
 			return "", nil
 		}
 	}
-	written, landed, err := cn.landFiles(user, files, fileWrites{tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	written, landed, err := cn.LandFiles(user, files, FileWrites{Tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tasks.Settle != nil {
-		tasks.Settle(landed.d, err)
+		tasks.Settle(landed.D, err)
 	}
 	if len(written) > 0 {
 		cn.ForgetUsage()
@@ -213,10 +213,10 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.Tas
 	if cn.ChangedMeanwhile(err) {
 		return "", cn.undoChangedRefusal(plan, tw)
 	}
-	if err != nil && plan.unread != "" && !pagefiles.WrittenAnyway(err) {
-		return "", refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, plan.unread) // logged by the landing
+	if err != nil && plan.Unread != "" && !pagefiles.WrittenAnyway(err) {
+		return "", refusal.RefuseAs(refusal.RefusedConflict, MsgUndoFileUnreadable, plan.Unread) // logged by the landing
 	}
-	return landed.version, err
+	return landed.Version, err
 }
 
 // undoChangedRefusal: an undo the store found a file of not as the plan
@@ -224,16 +224,16 @@ func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.Tas
 // page whose stamp isn't the plan's; where none is seen to differ now and
 // it puts tasks back (tw), a task file changed since it was read
 // (errTasksChangedMeanwhile); else the first page.
-func (cn *Content) undoChangedRefusal(plan *undoPlan, tw *tasklogic.TaskUndoWrite) error {
+func (cn *Content) undoChangedRefusal(plan *UndoPlan, tw *tasklogic.TaskUndoWrite) error {
 	first := ""
 	for _, s := range plan.Steps {
 		first = cmp.Or(first, s.Slug)
-		if at, err := cn.undoStampNow(s); err != nil && !errors.Is(err, storage.ErrNotExist) || at != s.at {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.Slug)
+		if at, err := cn.UndoStampNow(s); err != nil && !errors.Is(err, storage.ErrNotExist) || at != s.At {
+			return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoChangedSince, s.Slug)
 		}
 	}
 	if tw != nil {
 		return errTasksChangedMeanwhile
 	}
-	return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, first)
+	return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoChangedSince, first)
 }

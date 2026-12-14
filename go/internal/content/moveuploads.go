@@ -112,7 +112,7 @@ func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
 		if !takesUploads(from, to) {
 			continue
 		}
-		text, err := pg.readPage(context.Background(), slug)
+		text, err := pg.ReadPage(context.Background(), slug)
 		if errors.Is(err, storage.ErrNotExist) {
 			continue // no page to move: nothing of it to carry
 		} else if err != nil {
@@ -371,7 +371,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 		case have.Size != src.Size:
 			continue
 		}
-		same, err := sameUploadBytes(files, src.Rel, have.Rel)
+		same, err := SameUploadBytes(files, src.Rel, have.Rel)
 		if err != nil {
 			oplog.Logf("a move of %s can't compare %s with %s: %v", slug, src.Rel, have.Rel, err)
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, src.Rel)

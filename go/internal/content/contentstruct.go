@@ -31,9 +31,9 @@ func New(st *store.Store, hooks Hooks) *Content {
 		panic("content.New: Hooks.TaskWritten is nil")
 	}
 	cn := &Content{}
-	cn.Shared = newShared(st, func(paths []string) error { return cn.Tasks.catchUpTasks(paths) })
-	cn.Tasks = newTasks(cn.Shared, hooks)
-	cn.Pages = newPages(cn.Shared, embeds.Of(cn.Tasks.TaskKinds()...))
+	cn.Shared = NewShared(st, func(paths []string) error { return cn.Tasks.CatchUpTasks(paths) })
+	cn.Tasks = NewTasks(cn.Shared, hooks)
+	cn.Pages = NewPages(cn.Shared, embeds.Of(cn.Tasks.TaskKinds()...))
 	return cn
 }
 

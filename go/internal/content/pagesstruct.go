@@ -85,9 +85,9 @@ type Pages struct {
 	lastCommitGits, scannedCommits atomic.Int64
 }
 
-// newPages: the pages on sh, which keep nothing yet, whose texts may hold
+// NewPages: the pages on sh, which keep nothing yet, whose texts may hold
 // the embeds of kinds.
-func newPages(sh *Shared, kinds *embeds.Kinds) *Pages {
+func NewPages(sh *Shared, kinds *embeds.Kinds) *Pages {
 	return &Pages{
 		Shared: sh,
 		Kinds:  kinds,

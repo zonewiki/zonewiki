@@ -20,8 +20,8 @@ func (tk *Tasks) RecentClosedFor(rq *Req) []*access.Task {
 	if rq == nil {
 		return nil
 	}
-	if !rq.recentRead {
-		rq.Recent, rq.recentRead = tk.RecentUpdates(rq.User), true
+	if !rq.RecentRead {
+		rq.Recent, rq.RecentRead = tk.RecentUpdates(rq.User), true
 	}
 	return rq.Recent
 }
@@ -34,8 +34,8 @@ func (tk *Tasks) OpenTasksFor(rq *Req) []*access.Task {
 	if rq == nil {
 		return tk.TaskFiles.Open(access.Asker{})
 	}
-	if !rq.openRead {
-		rq.Open, rq.openRead = tk.TaskFiles.Open(rq.User), true
+	if !rq.OpenRead {
+		rq.Open, rq.OpenRead = tk.TaskFiles.Open(rq.User), true
 	}
 	return rq.Open
 }
@@ -56,8 +56,8 @@ func (tk *Tasks) PinnedListsFor(rq *Req) []tasksyntax.ListInfo {
 	if rq == nil {
 		return tk.PinnedLists(access.Asker{}, tk.TaskLists(access.Asker{}))
 	}
-	if !rq.pinnedDone {
-		rq.Pinned, rq.pinnedDone = tk.PinnedLists(rq.User, tk.TaskListsFor(rq)), true
+	if !rq.PinnedDone {
+		rq.Pinned, rq.PinnedDone = tk.PinnedLists(rq.User, tk.TaskListsFor(rq)), true
 	}
 	return rq.Pinned
 }

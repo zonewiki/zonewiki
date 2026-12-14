@@ -59,7 +59,7 @@ func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename stri
 	}
 	name := filename
 	if !owner.Shared() {
-		name = pg.keptRel(owner, filename)
+		name = pg.KeptRel(owner, filename)
 	}
 	body := func(w io.Writer) error { // once a try: from its start each time
 		if _, err := src.Seek(0, io.SeekStart); err != nil {
@@ -68,8 +68,8 @@ func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename stri
 		_, err := io.Copy(w, src)
 		return err
 	}
-	file := fileLand{path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), body: body, size: size, at: seen.at}
-	written, _, err := pg.landFiles(user, []fileLand{file}, fileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
+	file := FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: body, Size: size, At: seen.At}
+	written, _, err := pg.LandFiles(user, []FileLand{file}, FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
 	if len(written) > 0 {
 		pg.Added(added)
 	}
@@ -113,7 +113,7 @@ func UploadedMeanwhile(err error) bool {
 // (a link, a folder, what can't be looked at) logged and said as one that
 // can't be written now, never as a bad name.
 func uploadRefusal(rel, filename string, err error) error {
-	if errors.Is(err, errNoUpload) {
+	if errors.Is(err, ErrNoUpload) {
 		return refusal.Refuse(msgUploadBadName, filename)
 	}
 	oplog.Logf("an upload to %s can't be written: %v", rel, err)

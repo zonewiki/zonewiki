@@ -92,7 +92,7 @@ func listRenameLandingOnePlace(t *testing.T, cn *Content) {
 	for _, files := range all {
 		var places []place.Place
 		for _, f := range files {
-			if p, _ := cn.placeOfFile(f); !slices.Contains(places, p) {
+			if p, _ := cn.PlaceOfFile(f); !slices.Contains(places, p) {
 				places = append(places, p)
 			}
 		}

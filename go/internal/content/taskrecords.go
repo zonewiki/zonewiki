@@ -113,10 +113,10 @@ func TaskSearchText(t *access.Task) string {
 		strings.Join(comments, " ") + " " + strings.Join(tags, " ") + " " + t.List))
 }
 
-// unlistedTaskFiles: the error of Files (a folder that can't be listed)
+// UnlistedTaskFiles: the error of Files (a folder that can't be listed)
 // logged, and the retry (ErrCorrupt) said for it: what goes over every
 // task file stops.
-func unlistedTaskFiles(err error) error {
+func UnlistedTaskFiles(err error) error {
 	oplog.Logf("task files: %v", err)
 	return taskfiles.ErrCorrupt
 }

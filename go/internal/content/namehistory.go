@@ -59,7 +59,7 @@ func (cn *Content) WatchesUnder(folder, list string) bool {
 		key = place.FoldName(strings.Trim(key, "/"))
 		return key == folded || strings.HasPrefix(key, folded+"/")
 	}
-	entries, err := os.ReadDir(cn.watchDir())
+	entries, err := os.ReadDir(cn.WatchDir())
 	if err != nil {
 		return !errors.Is(err, os.ErrNotExist)
 	}
@@ -67,7 +67,7 @@ func (cn *Content) WatchesUnder(folder, list string) bool {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		w, err := readWatched(filepath.Join(cn.watchDir(), e.Name()))
+		w, err := ReadWatched(filepath.Join(cn.WatchDir(), e.Name()))
 		if err != nil {
 			return true
 		}

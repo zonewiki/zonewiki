@@ -56,7 +56,7 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 		// Git is asked for the watched pages and folders alone, and of a
 		// watched folder only its pages are listed (not its tasks' files).
 		w := cn.WatchesOf(user.Name)
-		if paths = w.pathspecs(of.Under); len(paths) == 0 || !cn.MayWatch(user) {
+		if paths = w.Pathspecs(of.Under); len(paths) == 0 || !cn.MayWatch(user) {
 			return nil, nil
 		}
 		see = watchedSee(w, shown)
@@ -71,7 +71,7 @@ func (cn *Content) ChangesSeen(past *access.PastSeer, of history.ChangesOf, limi
 		e := &entries[i]
 		hidden := changeHiddenPaths(past, e)
 		if !history.OwnStateCommit(*e) {
-			e.Msg = cn.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
+			e.Msg = cn.CommitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], hidden, rn)
 		}
 	}
 	return entries, nil
@@ -122,7 +122,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bo
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = splitSeen(past, e.Sha, allChanges(e), known); splits[i].AsksRenames() {
+		if splits[i] = SplitSeen(past, e.Sha, allChanges(e), known); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
@@ -181,13 +181,13 @@ func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, pa
 // through what and its source too (commitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
 func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) bool {
-	return !splitSeen(past, sha, changes, nil).Told()
+	return !SplitSeen(past, sha, changes, nil).Told()
 }
 
 // renamesOf: renames of the commits shas (those partSaid asks of:
 // history.AsksRenames).
-func (cn *Content) renamesOf(shas []string) *renames {
-	return &renames{cn: cn.Pages, shas: shas}
+func (cn *Content) renamesOf(shas []string) *Renames {
+	return &Renames{Cn: cn.Pages, Shas: shas}
 }
 
 // UserNames: the wiki's users by name, sorted; none before the naming.
@@ -217,7 +217,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 	for i, e := range listed {
 		entries[i] = cn.wholeEntry(e, user)
 	}
-	latest := cn.recentCommits()
+	latest := cn.RecentCommits()
 	runs := map[string][]history.LogEntry{} // who (name and address) and through what → their run of work being read
 	finish := func(key string) {
 		if run := runs[key]; len(run) > 1 && cn.UndoneTogether(run, latest) && cn.putsTasksBack(user, run, ct) {
@@ -263,7 +263,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
 func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest history.RecentCommits, ct history.ChangedTasks) bool {
-	if cn.undoRefusal(user, e.Sha, e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(e.Sha)) != nil {
+	if cn.UndoRefusal(user, e.Sha, e.Sha, history.CommitWhat(e.Msg, e.CommitMark), allChanges(e), latest.Has(e.Sha)) != nil {
 		return false
 	}
 	for _, id := range e.Tasks {
@@ -300,7 +300,7 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 	if len(places) < 2 {
 		return true
 	}
-	plan, err := cn.taskUndoPlan(shas, files)
+	plan, err := cn.TaskUndoPlan(shas, files)
 	if err != nil {
 		return false
 	}
@@ -309,7 +309,7 @@ func (cn *Content) putsTasksBack(user access.Asker, run []history.LogEntry, ct h
 		lists = cn.TaskLists(user)
 	}
 	for _, u := range plan {
-		if cn.mayUndoTask(user, u, u.Left, lists) != nil {
+		if cn.MayUndoTask(user, u, u.Left, lists) != nil {
 			return false
 		}
 	}
@@ -410,7 +410,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 	u := &history.Undone{}
 	for _, rel := range a.Files {
 		took := a.How[rel][full] == 'D' // what the undo took away its changes had made
-		if _, upload := a.uploads[rel]; upload && took {
+		if _, upload := a.Uploads[rel]; upload && took {
 			u.FilesGone = append(u.FilesGone, rel)
 		} else if upload {
 			u.FilesBack = append(u.FilesBack, rel)
@@ -421,7 +421,7 @@ func (cn *Content) UndoneSaid(user access.Asker, sha string) string {
 		}
 	}
 	if files := a.Tasks[full]; files != nil {
-		changed, err := cn.tasksOfCommit(full, files)
+		changed, err := cn.TasksOfCommit(full, files)
 		if err != nil {
 			return ""
 		}
@@ -460,7 +460,7 @@ func (cn *Content) TasksOfChanges(user access.Asker, entries []history.LogEntry,
 	if len(ids) == 0 {
 		return ct
 	}
-	ct.Seen, ct.Gone = cn.tasksOfIDs(user, ids)
+	ct.Seen, ct.Gone = cn.TasksOfIDs(user, ids)
 	ct.Lists = cn.TaskLists(user)
 	if sharing {
 		for id, t := range ct.Seen {
@@ -537,7 +537,7 @@ func (cn *Content) UncommittedEntries() ([]history.UncommittedFile, error) {
 			// whose target may be a page the list's reader doesn't see; its
 			// name where there's none to read (a title is no secret).
 			f.Title = mdtext.SlugDisplayName(f.Slug)
-			if text, err := cn.readPage(context.Background(), f.Slug); err == nil {
+			if text, err := cn.ReadPage(context.Background(), f.Slug); err == nil {
 				f.Title = mdtext.PageTitle(text, f.Slug)
 			} else if !errors.Is(err, storage.ErrNotExist) {
 				oplog.Logf("the uncommitted page %s couldn't be read: %v", f.Slug, err)

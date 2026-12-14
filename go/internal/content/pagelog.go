@@ -136,7 +136,7 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 	return added, deleted, err
 }
 
-// commitSaid: what the commit sha, its files split by what user sees of
+// CommitSaid: what the commit sha, its files split by what user sees of
 // them (split), and whose message is msg, says to user (What a commit
 // says to whom in docs/spec/rendering.md). Who sees every file of it
 // reads it as written, the names in it they may not see taken out all
@@ -149,7 +149,7 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // commit's shape or on what it holds where they don't see, tasks' files
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
-func (pg *Pages) commitSaid(user access.Asker, sha, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *renames) string {
+func (pg *Pages) CommitSaid(user access.Asker, sha, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *Renames) string {
 	if !split.Told() {
 		return pg.HideCommitNames(user, sha, msg, unlisted)
 	}
@@ -157,10 +157,10 @@ func (pg *Pages) commitSaid(user access.Asker, sha, msg string, m *history.Commi
 	return pg.partSaid(sha, split.Seen, rn)
 }
 
-// splitSeen: the commit sha's files (changes) as its reader sees them in the
+// SplitSeen: the commit sha's files (changes) as its reader sees them in the
 // history (CanSeeInHistoryAt), but where known says already. No files at
 // all: unknown, as no commit a door lists changed none.
-func splitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, known map[string]bool) history.CommitSplit {
+func SplitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, known map[string]bool) history.CommitSplit {
 	s := history.CommitSplit{Unknown: len(changes) == 0}
 	for _, c := range changes {
 		sees, ok := known[c.Path]
@@ -194,7 +194,7 @@ func splitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, kn
 // history; a rename's reader of one end alone is told
 // commitwords.PageMovedIn or commitwords.PageMovedOut),
 // each name on one line.
-func (pg *Pages) partSaid(sha string, seen []history.FileChange, rn *renames) string {
+func (pg *Pages) partSaid(sha string, seen []history.FileChange, rn *Renames) string {
 	seenPaths := make(map[string]bool, len(seen))
 	for _, c := range seen {
 		seenPaths[c.Path] = true
@@ -218,19 +218,19 @@ func (pg *Pages) partSaid(sha string, seen []history.FileChange, rn *renames) st
 	return strings.Join(phrases, "; ")
 }
 
-// renames: the files each of a list's commits renamed, old → new name
+// Renames: the files each of a list's commits renamed, old → new name
 // (CommitsRenames), asked of git once for all the commits shas, the first
 // time one is asked of (of).
-type renames struct {
-	cn   *Pages
-	shas []string
+type Renames struct {
+	Cn   *Pages
+	Shas []string
 	got  map[string]map[string]string
 }
 
 // of: what the commit sha renamed (none for one renamesOf wasn't given).
-func (r *renames) of(sha string) map[string]string {
+func (r *Renames) of(sha string) map[string]string {
 	if r.got == nil {
-		r.got = r.cn.CommitsRenames(r.shas)
+		r.got = r.Cn.CommitsRenames(r.Shas)
 	}
 	return r.got[sha]
 }
@@ -261,16 +261,16 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 	// Every version's files and moves, from the log that listed it, for
 	// what each says to user.
 	splits := make([]history.CommitSplit, len(seen))
-	rn := &renames{got: map[string]map[string]string{}}
+	rn := &Renames{got: map[string]map[string]string{}}
 	for i, v := range seen {
-		if splits[i] = splitSeen(past, v.Sha, v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
+		if splits[i] = SplitSeen(past, v.Sha, v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
 			rn.got[v.Sha] = v.renames
 		}
 	}
 	out := make([]history.GitEntry, len(seen))
 	for i := range seen {
 		e := &seen[i].GitEntry
-		e.Msg = pg.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
+		e.Msg = pg.CommitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}

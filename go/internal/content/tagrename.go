@@ -90,7 +90,7 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	if err != nil {
 		return nil, err
 	}
-	notFound := refusal.RefuseAs(refusal.RefusedNotFound, msgTagRenameNoTag)
+	notFound := refusal.RefuseAs(refusal.RefusedNotFound, MsgTagRenameNoTag)
 	files, err := cn.readTagFiles()
 	if err != nil {
 		return nil, err
@@ -108,10 +108,10 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	plan := &tagPlan{Old: old, name: name, owners: cn.TagOwners(user, shared)}
 	plan.merges = taken && strings.ToLower(name) != old
 	if plan.merges && !merge {
-		return nil, refusal.RefuseAs(refusal.RefusedExists, msgTagRenameMerges, name, old)
+		return nil, refusal.RefuseAs(refusal.RefusedExists, MsgTagRenameMerges, name, old)
 	}
 	if !cn.tagPlanChanges(user, plan, texts, files, shared) {
-		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgTagRenameUnchanged, name)
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, MsgTagRenameUnchanged, name)
 	}
 	return plan, nil
 }
@@ -121,16 +121,16 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 func cleanTagRename(tag, newName string) (old, name string, err error) {
 	olds, names := taskmodel.CleanTags([]string{tag}), taskmodel.CleanTags([]string{newName})
 	if len(olds) == 0 {
-		return "", "", refusal.Refuse(msgTagRenameWhich)
+		return "", "", refusal.Refuse(MsgTagRenameWhich)
 	}
 	if len(names) == 0 {
-		return "", "", refusal.Refuse(msgTagRenameNewEmpty)
+		return "", "", refusal.Refuse(MsgTagRenameNewEmpty)
 	}
 	// What would end an embed's value, or a line (mdtext.HasLineBreak: the
 	// clean-up makes a hyphen of some, not of U+001C-U+001E), in every page
 	// the name is written into.
 	if strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
-		return "", "", refusal.Refuse(msgTagRenameBadName)
+		return "", "", refusal.Refuse(MsgTagRenameBadName)
 	}
 	return strings.ToLower(olds[0]), names[0], nil
 }
@@ -148,7 +148,7 @@ func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
 	var files []tagFileTasks
 	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
 	if err != nil {
-		return nil, unlistedTaskFiles(err)
+		return nil, UnlistedTaskFiles(err)
 	}
 	for _, f := range all {
 		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
@@ -186,7 +186,7 @@ func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile,
 		text, at, err := cn.PageStore().Read(context.Background(), path.Clean(p.Slug))
 		if err != nil {
 			oplog.Logf("rename of tag #%s: %v", old, err)
-			return nil, false, false, refusal.Refuse(msgRenamePageUnreadable)
+			return nil, false, false, refusal.Refuse(MsgRenamePageUnreadable)
 		}
 		texts[i] = tagPage{p, text, at}
 		// A group's page shows shared tasks, as a shared page does: only a
@@ -280,16 +280,16 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	done := &tagRename{Name: plan.name, Merged: plan.merges, Tasks: plan.tasks, Pages: plan.VisibleSlugs(cn, user)}
 	all, err := cn.TaskFiles.Files(plan.owners)
 	if err != nil {
-		return nil, unlistedTaskFiles(err)
+		return nil, UnlistedTaskFiles(err)
 	}
 	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(all, func(_ access.Owner, t *access.Task) bool { return tagChange(t, plan.Old, plan.name) })
 	if err == nil && unread != nil {
-		err = unlistedTaskFiles(unread) // never read as a file without the tag
+		err = UnlistedTaskFiles(unread) // never read as a file without the tag
 	}
 	if err != nil {
 		return nil, tasksChangedMeanwhile(err)
 	}
-	if err := cn.catchUpTaskFiles(tasks); err != nil {
+	if err := cn.CatchUpTaskFiles(tasks); err != nil {
 		return nil, err
 	}
 	err = cn.landTagRename(user, plan, tasks, suffix)
@@ -304,10 +304,10 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 // the caller holds), by user, what the pages held uncommitted kept first;
 // the view of the tasks held while they are placed (tasks.Placing).
 func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, suffix string) error {
-	files := make([]fileLand, len(plan.pages))
+	files := make([]FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
 	for i, p := range plan.pages {
-		files[i], paths[i] = fileLand{path: p.Path, text: &plan.pages[i].text, at: p.at}, p.Path
+		files[i], paths[i] = FileLand{Path: p.Path, Text: &plan.pages[i].text, At: p.at}, p.Path
 	}
 	keep := func() error {
 		_, err := cn.KeepPendingPages(paths, "pages before renaming #"+plan.Old)
@@ -317,9 +317,9 @@ func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfil
 	if plan.merges {
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
-	_, landed, err := cn.landFiles(user, files, fileWrites{first: keep, tasks: tasks}, store.Landing{User: user.Name, Message: msg})
+	_, landed, err := cn.LandFiles(user, files, FileWrites{First: keep, Tasks: tasks}, store.Landing{User: user.Name, Message: msg})
 	if tasks.Settle != nil {
-		tasks.Settle(landed.d, err)
+		tasks.Settle(landed.D, err)
 	}
 	if cn.ChangedMeanwhile(err) {
 		return cn.renameTagChanged(plan, err)
@@ -334,8 +334,8 @@ func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfil
 func (cn *Content) renameTagChanged(plan *tagPlan, err error) error {
 	oplog.Logf("rename of tag #%s: %v", plan.Old, err)
 	for _, p := range plan.pages {
-		if at, err := cn.pageStamp(p.Slug); err != nil || at != p.at {
-			return refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, p.Slug)
+		if at, err := cn.PageStamp(p.Slug); err != nil || at != p.at {
+			return refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, p.Slug)
 		}
 	}
 	return errTasksChangedMeanwhile
@@ -344,7 +344,7 @@ func (cn *Content) renameTagChanged(plan *tagPlan, err error) error {
 // errTasksChangedMeanwhile: a write with tasks (a tag's rename, an undo)
 // the store refused as a task file changed since its read, nothing
 // written: a conflict, which names no file.
-var errTasksChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, msgTasksChangedMeanwhile)
+var errTasksChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, MsgTasksChangedMeanwhile)
 
 // tasksChangedMeanwhile: err of a task write's plan, a task file that
 // changed between two of its reads (taskfiles.ErrChanged) said as

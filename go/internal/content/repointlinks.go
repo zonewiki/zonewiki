@@ -219,7 +219,7 @@ func (pg *Pages) relinkPages() ([]pagefiles.PageFile, []error) {
 	pg.PageWalks.Add(1)
 	var out []pagefiles.PageFile
 	err := pg.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
-		out = append(out, pg.pageFile(slug))
+		out = append(out, pg.PageFile(slug))
 		return true
 	})
 	if err != nil {
@@ -270,7 +270,7 @@ func (pg *Pages) linksInto(mover access.Asker, moves map[string]string) func(pla
 			to = append(to, p)
 		}
 	}
-	return pg.followsInto(mover, to)
+	return pg.FollowsInto(mover, to)
 }
 
 // keepWords: l, a wikilink m re-pointed, with the words m showed as its
@@ -332,7 +332,7 @@ func (pg *Pages) linkErrors(user access.Asker, errs []error) error {
 		var f *pagefiles.FileErr
 		if errors.As(err, &f) {
 			if rel, ok := pg.WikiRel(f.Path); ok {
-				if p, _ := pg.placeOfFile(rel); !pg.Sees(p, user) {
+				if p, _ := pg.PlaceOfFile(rel); !pg.Sees(p, user) {
 					continue
 				}
 			}

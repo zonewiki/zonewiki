@@ -73,7 +73,7 @@ func (pg *Pages) IsCurrent(ctx context.Context, slug string, entries []history.G
 		return false
 	}
 	h := pg.HistoryStore()
-	text, err := pg.readPage(ctx, slug)
+	text, err := pg.ReadPage(ctx, slug)
 	if err != nil {
 		return false
 	}

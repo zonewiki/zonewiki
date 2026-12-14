@@ -20,7 +20,7 @@ func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 	if err != nil || mine != "spaces/~/dana/"+filepath.Base(mine) {
 		t.Fatalf("dana's note: %q %v", mine, err)
 	}
-	want := refusal.Refuse(msgNoPrivate).Error()
+	want := refusal.Refuse(MsgNoPrivate).Error()
 	for _, nameless := range []access.Asker{{}, access.AsUser(store.Visitor)} {
 		slug, err := cn.CreateQuicknote(nameless, "stray", nil, "")
 		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want || slug != "" {

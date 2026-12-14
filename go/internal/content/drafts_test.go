@@ -63,7 +63,7 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	if got := cn.OtherAuthor(at("p.md"), "alice"); got != "bob" {
 		t.Errorf("the other author: %q", got)
 	}
-	if got, err := cn.commitAuthorOf(at("p.md"), "alice"); got != "bob" || err != nil {
+	if got, err := cn.CommitAuthorOf(at("p.md"), "alice"); got != "bob" || err != nil {
 		t.Errorf("a commit of p names %q, %v", got, err)
 	}
 	if err := cn.CommitOthersDraft(alice, "p", at("p.md")); err != nil || last("p.md") != "bob: Save p" {

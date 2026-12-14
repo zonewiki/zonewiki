@@ -122,9 +122,9 @@ func (s SeenAt) after(at int64, sha string) bool {
 	return at >= s.At && (s.Sha == "" && at > s.At || s.Sha != "" && sha != s.Sha)
 }
 
-// watchDir: the folder of the users' watch files (WatchPath), in
+// WatchDir: the folder of the users' watch files (WatchPath), in
 // Zonewiki's state folder.
-func (sh *Shared) watchDir() string { return sh.StatePath("watch") }
+func (sh *Shared) WatchDir() string { return sh.StatePath("watch") }
 
 // WatchPath: user's watch file, "" for a name that is no file's; other
 // packages' tests reach the file by it rather than spell out its place.
@@ -132,7 +132,7 @@ func (sh *Shared) WatchPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
-	return filepath.Join(sh.watchDir(), user+".json")
+	return filepath.Join(sh.WatchDir(), user+".json")
 }
 
 // loadWatches reads every user's file, once for a wiki's folder
@@ -140,7 +140,7 @@ func (sh *Shared) WatchPath(user string) string {
 // can (ChangeWatches reads it again), and is never written over
 // (watchStore.unread).
 func (sh *Shared) loadWatches() {
-	dir := sh.watchDir()
+	dir := sh.WatchDir()
 	if sh.WatchStore.By != nil && sh.WatchStore.dir == dir {
 		return
 	}
@@ -152,7 +152,7 @@ func (sh *Shared) loadWatches() {
 		if e.IsDir() || !isJSON {
 			continue
 		}
-		if w, err := readWatched(filepath.Join(dir, e.Name())); err != nil {
+		if w, err := ReadWatched(filepath.Join(dir, e.Name())); err != nil {
 			sh.watchUnread(user, err)
 		} else if !w.Empty() {
 			sh.WatchStore.By[user] = w
@@ -160,11 +160,11 @@ func (sh *Shared) loadWatches() {
 	}
 }
 
-// readWatched: the watch file at path; an error for one that isn't there
+// ReadWatched: the watch file at path; an error for one that isn't there
 // (os.ErrNotExist) or can't be read. An empty one (0 bytes) is no watches
 // and no error, so the next change writes it again: a write a crash of the
 // host cut off (atomicfile.Write doesn't sync), with nothing in it to keep.
-func readWatched(path string) (*Watched, error) {
+func ReadWatched(path string) (*Watched, error) {
 	raw, err := os.ReadFile(path)
 	w := &Watched{}
 	if err == nil && len(raw) > 0 {
@@ -186,7 +186,7 @@ func (sh *Shared) watchUnread(user string, err error) {
 // or didn't read (watchStore locked): taken if it reads, none if it isn't
 // there; ok false while it can't be read.
 func (sh *Shared) rereadWatched(user, path string) (w *Watched, ok bool) {
-	w, err := readWatched(path)
+	w, err := ReadWatched(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		sh.watchUnread(user, err)
 		return nil, false
@@ -237,8 +237,8 @@ func (sh *Shared) WatchesOf(user string) Watched {
 	return Watched{}
 }
 
-// watchers: the users who watch something, A–Z.
-func (sh *Shared) watchers() []string {
+// Watchers: the users who watch something, A–Z.
+func (sh *Shared) Watchers() []string {
 	sh.WatchStore.Lock()
 	defer sh.WatchStore.Unlock()
 	sh.loadWatches()
@@ -359,10 +359,10 @@ func (w Watched) Folders() bool {
 	return false
 }
 
-// pathspecs: what w watches as git names it (a page's file, a folder with
+// Pathspecs: what w watches as git names it (a page's file, a folder with
 // its "/"), A–Z; with under only what is in that folder, and of a watched
 // folder around it the folder under.
-func (w Watched) pathspecs(under string) []string {
+func (w Watched) Pathspecs(under string) []string {
 	var paths []string
 	for key := range w.Watch {
 		folder, isFolder := strings.CutSuffix(key, "/")
@@ -436,7 +436,7 @@ func (sh *Shared) WatchesMoved(mover access.Asker, moves map[string]string, fold
 	// new facts about the users.
 	s := sh.Settings()
 	lists := map[place.Place]watchPlaceList{} // each place's member list, read once a move
-	for _, user := range sh.watchers() {
+	for _, user := range sh.Watchers() {
 		sh.ChangeWatches(user, moveWatchKeys(sh.watcherMoveTo(s, user, lists, to)))
 	}
 }
@@ -658,27 +658,27 @@ func ListFollowKey(owner access.Owner, name string) string { return owner.String
 // listFollowIndex: who follows which list, since when, and which tasks each
 // unfollowed: the watch files turned around, for the rule's lookups per task.
 type listFollowIndex struct {
-	byList     map[string]map[string]string // ListFollowKey → user → since
-	unfollowed map[string][]string          // task id → users
+	ByList     map[string]map[string]string // ListFollowKey → user → since
+	Unfollowed map[string][]string          // task id → users
 }
 
-// listFollowsLocked: the index, built from the watch files when one changed
+// ListFollowsLocked: the index, built from the watch files when one changed
 // since (watchStore locked).
-func (sh *Shared) listFollowsLocked() *listFollowIndex {
+func (sh *Shared) ListFollowsLocked() *listFollowIndex {
 	sh.loadWatches()
 	if sh.WatchStore.follows != nil {
 		return sh.WatchStore.follows
 	}
-	ix := &listFollowIndex{byList: map[string]map[string]string{}, unfollowed: map[string][]string{}}
+	ix := &listFollowIndex{ByList: map[string]map[string]string{}, Unfollowed: map[string][]string{}}
 	for user, w := range sh.WatchStore.By {
 		for key, since := range w.Lists {
-			if ix.byList[key] == nil {
-				ix.byList[key] = map[string]string{}
+			if ix.ByList[key] == nil {
+				ix.ByList[key] = map[string]string{}
 			}
-			ix.byList[key][user] = since
+			ix.ByList[key][user] = since
 		}
 		for _, id := range w.Unfollowed {
-			ix.unfollowed[id] = append(ix.unfollowed[id], user)
+			ix.Unfollowed[id] = append(ix.Unfollowed[id], user)
 		}
 	}
 	sh.WatchStore.follows = ix

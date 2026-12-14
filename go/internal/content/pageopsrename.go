@@ -58,7 +58,7 @@ func (pg *Pages) checkTarget(user access.Asker, slug, newSlug, yes string) error
 	if err := pg.UploadsRefused(map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
-	return pg.checkReaders(map[string]string{slug: newSlug}, yes)
+	return pg.CheckReaders(map[string]string{slug: newSlug}, yes)
 }
 
 // RenamePageOp renames the page, links to it following (movePage); what
@@ -163,7 +163,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	if err := pg.UploadsRefused(moved); err != nil {
 		return nil, err
 	}
-	if err := pg.checkReaders(moved, yes); err != nil {
+	if err := pg.CheckReaders(moved, yes); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
 			return nil, refusal.Refuse(msgFolderNothingMoved, pe)
 		}
