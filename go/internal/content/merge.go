@@ -68,19 +68,6 @@ func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error
 	return nil
 }
 
-// commitThere: what the files at paths hold uncommitted (a draft, an
-// edit on disk), committed as they are as user's with message, under the
-// commit lock (a Landing of Also, the pages' store opened first): the
-// one way content commits text it didn't write itself. Who user is, and
-// what may go into one commit, its callers decide (a draft's author, a
-// private folder's owner, Zonewiki for a group's place the writer
-// doesn't see).
-func (cn *Content) commitThere(user, message string, paths ...string) error {
-	cn.PageStore()
-	_, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
-	return err
-}
-
 // unseenNotCommitted: what the writer is told when what another left
 // uncommitted in a place the writer doesn't see couldn't be committed
 // first (commitOthersDraft, CommitOthersDrafts): that nothing was
@@ -217,26 +204,6 @@ func (cn *Content) mayCommit(user access.Asker, rel string) bool {
 		return cn.CanWrite(user, slug)
 	}
 	return cn.Writes(cn.PlaceOf(rel), user)
-}
-
-// commitAuthorOf: whom a commit of path's uncommitted text names: who
-// wrote it if the store knows (Writer), else fallback; an error where it
-// can't say, never fallback in its place.
-func (cn *Content) commitAuthorOf(path, fallback string) (string, error) {
-	author, err := cn.pathWriter(path)
-	if author == "" && err == nil {
-		author = fallback
-	}
-	return author, err
-}
-
-// pathWriter: Writer of the file at path ("" outside the wiki).
-func (cn *Content) pathWriter(path string) (string, error) {
-	rel, ok := cn.WikiRel(path)
-	if !ok {
-		return "", nil
-	}
-	return cn.Writer(rel)
 }
 
 // Bases: the texts behind recent file hashes (mdtext.ContentHash), so a save that

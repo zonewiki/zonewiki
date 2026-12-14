@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -507,26 +506,6 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 		return nil, err
 	}
 	return done, err
-}
-
-// catchUpTaskFiles: the task store's CatchUp (catchUpTasks) of the task
-// files tasks writes, planned (TaskFiles.PlanFilesLocked: a tag's
-// rename, the links a move re-points) by an operation under the task
-// files' lock, as every task write does before it writes (writeLocked):
-// another writer's text not yet in a version is committed in their name
-// first, never taken into this operation's commit. Nothing asked where
-// no task file is written; refused where the writers can't be read. The
-// catch-up commits a file as it lies, so the stamp the plan expects
-// stays.
-func (cn *Content) catchUpTaskFiles(tasks taskfiles.TaskLanding) error {
-	var paths []string
-	for _, w := range tasks.Writes {
-		paths = append(paths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(w.Rel))) // as WikiRel reads it
-	}
-	if cn.TaskFiles.CatchUp == nil || len(paths) == 0 {
-		return nil
-	}
-	return cn.TaskFiles.CatchUp(paths)
 }
 
 // landTagRename: the landing of plan's pages, each expecting its read's

@@ -272,24 +272,6 @@ func (cn *Content) linksInto(mover access.Asker, moves map[string]string) func(p
 	return cn.followsInto(mover, to)
 }
 
-// followsInto: linksInto's rule for what is now in the places to (where
-// moved pages are, where a renamed or moved list is): whether the text of
-// a place names it there, written by mover's move or rename.
-func (cn *Content) followsInto(mover access.Asker, to []place.Place) func(place.Place) bool {
-	narrowed, s := cn.ReachesLess(mover), cn.SettingsUnder(mover)
-	seen := map[place.Place]bool{}
-	return func(q place.Place) bool {
-		in, ok := seen[q]
-		if !ok {
-			in = mover.Name != "" && cn.Own(q, mover) ||
-				(!narrowed || cn.Sees(q, mover)) && !s.ReadByNoOne(q) &&
-					!slices.ContainsFunc(to, func(p place.Place) bool { return !s.WithinIn(q, p) })
-			seen[q] = in
-		}
-		return in
-	}
-}
-
 // keepWords: l, a wikilink m re-pointed, with the words m showed as its
 // label when it has none and not everyone who sees readers' place (where
 // the link is written) sees its new page: to them a link to a page they
@@ -310,57 +292,6 @@ func (cn *Content) keepWords(s *people.Settings, l mdtext.Wikilink, m string, re
 // (OwnerPlace).
 func (cn *Content) TaskReaders(owner access.Owner) place.Place { return cn.OwnerPlace(owner) }
 
-// repointedApart: of the files a move or an append wrote (absolute
-// paths), those of user's own commit (mine): the files of own (the
-// pages it moves or appends to, the note it takes away), and the
-// re-pointed pages and task files that lie where the pages are now (a
-// place of to) and that user writes (a page CanWrite, a task file
-// MayWriteTasksAt of its owner's place, which they see); and the others,
-// by the place whose readers see them (a page's, a task file's owner's),
-// in the order written, for Zonewiki's commits (landTheirs): the
-// mover's own personal space and the other spaces they write too. So the
-// mover's commit holds what the move itself is (what it takes away where
-// the pages were, what it puts where they are) and of the links only
-// those beside the pages, which every reader of the new place sees:
-// what one reader of a commit is told never hangs on which pages of
-// another place linked.
-func (cn *Content) repointedApart(user access.Asker, to []place.Place, own, files []string) (mine []string, theirs []placeFiles) {
-	for _, f := range files {
-		rel, ok := cn.WikiRel(f)
-		if !ok || slices.Contains(own, f) {
-			mine = append(mine, f)
-			continue
-		}
-		p, isTasks := cn.placeOfFile(rel)
-		writes := isTasks && cn.CanSeePath(user, rel) && cn.MayWriteTasksAt(user, p) == nil ||
-			!isTasks && cn.CanWrite(user, strings.TrimSuffix(rel, ".md"))
-		if writes && slices.Contains(to, p) {
-			mine = append(mine, f)
-			continue
-		}
-		i := slices.IndexFunc(theirs, func(t placeFiles) bool { return t.place == p })
-		if i < 0 {
-			theirs, i = append(theirs, placeFiles{place: p}), len(theirs)
-		}
-		theirs[i].files = append(theirs[i].files, f)
-	}
-	return mine, theirs
-}
-
-// placeOfFile: the place whose readers see the file rel (its path from
-// the wiki's folder, as git names it) that a move or an append re-points
-// links on, or a list's op writes: a task file's or a registry's owner's
-// (isTasks), a page's.
-func (cn *Content) placeOfFile(rel string) (p place.Place, isTasks bool) {
-	if owner, ok := cn.TaskFiles.FileOwner(rel); ok {
-		return cn.OwnerPlace(owner), true
-	}
-	if owner, ok := cn.TaskFiles.ListsOwner(rel); ok {
-		return cn.OwnerPlace(owner), true
-	}
-	return cn.PlaceOf(strings.TrimSuffix(rel, ".md")), false
-}
-
 // placesOf: the places of the slugs, each once (repointedApart's to).
 func (cn *Content) placesOf(slugs ...string) []place.Place {
 	var out []place.Place
@@ -370,12 +301,6 @@ func (cn *Content) placesOf(slugs ...string) []place.Place {
 		}
 	}
 	return out
-}
-
-// placeFiles: files of one place (repointedApart).
-type placeFiles struct {
-	place place.Place
-	files []string
 }
 
 // moreLinksLeft: linkErr (linkErrors, or nil) with more too (landTheirs':

@@ -15,20 +15,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"maps"
 	"path"
 	"path/filepath"
-	"slices"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
-	"zonewiki/internal/taskfiles"
 )
 
 // WritablePage: the path of an existing page user may change (PagePathKey:
@@ -65,159 +59,6 @@ func (cn *Content) RefuseNotWritable(user access.Asker, slug string, msg said) e
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, slug))
 	}
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
-}
-
-// fileWrites: what a landing does before its writes (landFiles).
-type fileWrites struct {
-	// first: what is done once the write may be made, before anything is
-	// written: the text the files held uncommitted kept (keepPending), the
-	// other users' drafts committed (CommitOthersDrafts).
-	first func() error
-	// asked: the operation asked GuidePullsRefused itself, of every state
-	// its writes leave, before its first write (SetAsideOp: two writes, two
-	// commits; a move, a list's rename or move: every place's): not asked
-	// again here, against what a write before it left.
-	asked bool
-	// tasks: the task files landed with the files (landFiles: their
-	// writes first, their stamps, the view held while placed), planned
-	// under the task files' lock (TaskFiles.PlanLocked).
-	tasks taskfiles.TaskLanding
-}
-
-// fileLand: a file landFiles writes: its path, the text it is to hold
-// or the bytes (body, size of them: an upload's, storage.Write's Body;
-// both nil: taken away), and the stamp of the read the write rests on
-// (the zero Stamp: no file is to be there).
-type fileLand struct {
-	path string
-	text *string
-	body func(w io.Writer) error
-	size int64
-	at   storage.Stamp
-	// from: the file moved to path as it is (storage.Write.From), at the
-	// stamp it was read at (fromAt), path expecting at; mayFail: its
-	// failure doesn't stop the rest (storage.Write.MayFail: filesLanded's
-	// failed).
-	from    string
-	fromAt  storage.Stamp
-	mayFail bool
-}
-
-// landFiles: the door of the writes the git store places itself
-// (store.Landing's Writes), the one every operation writes the wiki's
-// pages through: asked first, of all files at once, GuidePullsRefused
-// (unless before asked it: one that would have the wiki's guide pull in
-// a page user doesn't see refuses the whole of it, nothing written),
-// then before.first,
-// then l with files as its Writes, in their order, each with its Expect
-// (at), landed in one (LandWrites): all or none, naming the tasks it
-// changes (before.tasks.Touched) in its trailers. written: the files in
-// place, also where the error says they are uncommitted
-// (storage.ErrNotCommitted, which is pagefiles.WrittenAnyway: never
-// "nothing written"); any other error (storage.ErrChanged where a file
-// isn't as it was read) leaves none written. landed: each file written's
-// stamp as placed, what a write after it rests on (SetAsideOp), and the
-// version made.
-func (cn *Content) landFiles(user access.Asker, files []fileLand, before fileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
-	over := map[string]*string{} // the texts the pages will hold, nil for one taken away
-	for _, f := range files {
-		if f.body == nil && f.from == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
-			over[f.path] = f.text
-		}
-	}
-	if err := cn.beforeWrites(user, before, over); err != nil {
-		return nil, landed, err
-	}
-	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
-	paths := map[string]string{} // each file's path by its rel
-	writes, expect := slices.Clip(before.tasks.Writes), append(slices.Clip(before.tasks.Expect), l.Expect...)
-	for _, f := range files {
-		w, err := cn.fileWrite(f, paths)
-		if err != nil {
-			return nil, landed, err
-		}
-		if w.From != "" {
-			expect = append(expect, storage.Expect{Rel: w.From, At: f.fromAt})
-		}
-		writes, expect = append(writes, w), append(expect, storage.Expect{Rel: w.Rel, At: f.at})
-	}
-	l.Writes, l.Expect = writes, expect
-	if len(before.tasks.Touched) > 0 { // the tasks it changes named in its trailers, as a task write's
-		l.Message = history.WithTrailers(l.Message, history.TaskTrailers(before.tasks.Touched))
-	}
-	if before.tasks.Placing != nil {
-		l.Placing = before.tasks.Placing
-	}
-	cn.PageStore() // opened, as a write may be the first thing cn does
-	d, err := cn.LandWrites(context.Background(), l)
-	path := func(rel string) string { // a rel of l's own Writes (a task file's) by the wiki's folder
-		if p, ok := paths[rel]; ok {
-			return p
-		}
-		return filepath.Join(cn.WikiRoot(), filepath.FromSlash(rel))
-	}
-	for _, rel := range d.Written {
-		written = append(written, path(rel))
-	}
-	landed = filesLanded{at: map[string]storage.Stamp{}, version: string(d.Version), d: d}
-	for rel, stamp := range d.At {
-		landed.at[path(rel)] = stamp
-	}
-	var failed []error
-	for _, f := range d.Failed {
-		failed = append(failed, &pagefiles.FileErr{Path: path(f.Rel), Err: f.Err})
-	}
-	landed.failed = errors.Join(failed...)
-	return written, landed, err
-}
-
-// fileWrite: f as the store's write (storage.Write), its rel's path
-// (and its move's source's) noted in paths; an error where one is
-// outside the wiki.
-func (cn *Content) fileWrite(f fileLand, paths map[string]string) (storage.Write, error) {
-	w := storage.Write{Text: f.text, Body: f.body, Size: f.size, MayFail: f.mayFail}
-	for _, x := range []struct {
-		path string
-		rel  *string
-	}{{f.path, &w.Rel}, {f.from, &w.From}} {
-		if x.path == "" {
-			continue
-		}
-		rel, ok := cn.WikiRel(x.path)
-		if !ok || !filepath.IsLocal(rel) {
-			return w, fmt.Errorf("nothing was written: %s is outside the wiki", x.path)
-		}
-		*x.rel = filepath.ToSlash(rel)
-		paths[*x.rel] = x.path
-	}
-	return w, nil
-}
-
-// filesLanded: what landFiles placed: each file's stamp by its path, the
-// version made ("" for none), the MayFail writes that failed (a
-// pagefiles.FileErr each), and what the store returned (d).
-type filesLanded struct {
-	at      map[string]storage.Stamp
-	version string
-	failed  error
-	d       storage.Landed
-}
-
-// beforeWrites: what landFiles does before its first write: the guide's
-// pulls asked of every file it writes (over), unless w asked them, then
-// w.first.
-func (cn *Content) beforeWrites(user access.Asker, w fileWrites, over map[string]*string) error {
-	if !w.asked {
-		if err := cn.GuidePullsRefused(user, over); err != nil {
-			return err
-		}
-	}
-	if w.first != nil {
-		if err := w.first(); err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // uncommitted: the files the history calls unversioned (undoLookups); nil
@@ -274,45 +115,6 @@ func ErrOrElse(err, other error) error {
 		return err
 	}
 	return other
-}
-
-// KeepPendingPages: keepPending for a write to many pages: those with
-// uncommitted changes are committed first, one commit per author, as
-// "Save <what>". Returns how many were; a commit that fails stops the
-// write, and so does a git that can't say which are pending: the write's
-// own commit would take their text as its author's.
-func (cn *Content) KeepPendingPages(paths []string, what string) (int, error) {
-	files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
-	if err != nil {
-		return 0, pendingUnknown(err)
-	}
-	pending := map[string]bool{}
-	for _, f := range files {
-		pending[filepath.Join(cn.Cfg.Data, f.Rel)] = true
-	}
-	// One commit per author, in the order they first come.
-	var authors []string
-	byAuthor := map[string][]string{}
-	n := 0
-	for _, p := range paths {
-		if pending[p] {
-			a, err := cn.commitAuthorOf(p, "")
-			if err != nil {
-				return 0, pendingUnknown(err)
-			}
-			if byAuthor[a] == nil {
-				authors = append(authors, a)
-			}
-			byAuthor[a] = append(byAuthor[a], p)
-			n++
-		}
-	}
-	for _, a := range authors {
-		if err := cn.commitThere(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
-			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
-		}
-	}
-	return n, nil
 }
 
 // PendingNote: what a tool's answer says when keepPending committed text

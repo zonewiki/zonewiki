@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -456,4 +457,111 @@ func (p *listRenamePlan) pinsFollow(cn *Content) []access.Owner {
 		}
 	}
 	return changed
+}
+
+// renameApart: plan's files by landing (listFilesApart): own, those of
+// the list's landing, by user, in the place of plan.to (the list's own
+// for a rename, the one it goes to for a move): the pages there user
+// writes, the registries of the list's place and of where it goes, and
+// the task files there of the move's: a move plans every task file of
+// user's (PlanBothLocked), a rename every one of the list's owner
+// (PlanFiledLocked), so none of them is ever another landing's; theirs,
+// every other file by place, for Zonewiki's landings after it (other
+// users' pins, other places' pages and task files, a move's re-pointed
+// task files of the place it leaves, and the pages of plan.to's place
+// user doesn't write).
+func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own placeLanding, theirs []placeLanding, err error) {
+	ownRegs := []string{cn.TaskFiles.ListsPath(plan.l.Owner), cn.TaskFiles.ListsPath(plan.to)}
+	own = placeLanding{place: cn.OwnerPlace(plan.to), at: map[string]storage.Stamp{}}
+	pages, tasks := map[string]listRenamePage{}, map[string]taskfiles.File{}
+	var paths []string
+	for _, p := range plan.Pages {
+		pages[p.Path], paths = p, append(paths, p.Path)
+	}
+	for _, f := range plan.Tasks {
+		if f.owner != plan.l.Owner || plan.to != plan.l.Owner {
+			tasks[f.path], paths = taskfiles.File{Path: f.path, Owner: f.owner}, append(paths, f.path)
+		}
+	}
+	for _, r := range regs {
+		if slices.Contains(ownRegs, r) {
+			own.regs = append(own.regs, r)
+		} else {
+			paths = append(paths, r)
+		}
+	}
+	mine, apart := cn.listFilesApart(user, plan.to, paths)
+	in := func(l *placeLanding, f string) {
+		p, isPage := pages[f]
+		t, isTasks := tasks[f]
+		switch {
+		case isPage:
+			l.pages, l.at[f] = append(l.pages, pagefiles.FileWrite{Path: f, Text: &p.Text}), p.at
+		case isTasks:
+			l.tasks = append(l.tasks, t)
+		default:
+			l.regs = append(l.regs, f)
+		}
+	}
+	for _, f := range mine {
+		in(&own, f)
+	}
+	if slices.ContainsFunc(own.tasks, func(f taskfiles.File) bool { return f.Owner != plan.to || plan.to == plan.l.Owner }) {
+		// Another owner's task files in the list's landing's place, which
+		// it doesn't plan (a rename plans only the list's owner's, a move
+		// only the owner's where it goes), so they would be dropped
+		// unlanded. No two owners share a place today: refused, never
+		// left out.
+		oplog.Logf("list #%s: task files of another owner in its place: %v", plan.l.Name, own.tasks)
+		return own, nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
+	}
+	for _, a := range apart {
+		l := placeLanding{place: a.place, at: map[string]storage.Stamp{}}
+		for _, f := range a.files {
+			in(&l, f)
+		}
+		theirs = append(theirs, l)
+	}
+	return own, theirs, nil
+}
+
+// landListPlace: the list's landing (own: renameApart), by user, with
+// message, all or none: its tasks as tasks plans them, given own's task
+// files (a move's, beside where the list goes: movedInMemory; a rename's filed
+// into the folder of its new name, PlanFiledLocked; a move's, moved,
+// PlanBothLocked: refused whole where one of the files can't be read),
+// its registries (WithPendingLocked), its pages, each expecting its
+// read's stamp; what every page of the plan held uncommitted kept first
+// (KeepPendingPages). It asks no room, as no edit does.
+func (cn *Content) landListPlace(user access.Asker, plan *listRenamePlan, own placeLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+	tl, err := tasks(own.tasks)
+	if err == nil {
+		if tl, err = cn.TaskFiles.WithPendingLocked(tl, own.regs...); err != nil && tl.Settle != nil {
+			tl.Settle(storage.Landed{}, err)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	var files []fileLand
+	for _, f := range own.pages {
+		files = append(files, fileLand{path: f.Path, text: f.Text, at: own.at[f.Path]})
+	}
+	paths := make([]string, len(plan.Pages))
+	for i, p := range plan.Pages {
+		paths[i] = p.Path
+	}
+	what := "renaming"
+	if plan.to != plan.l.Owner {
+		what = "moving" // its name alone: every reader of these pages sees the list by it there
+	}
+	keep := func() error {
+		_, err := cn.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
+		return err
+	}
+	_, landed, err := cn.landFiles(user, files, fileWrites{first: keep, asked: true, tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	if tl.Settle != nil {
+		tl.Settle(landed.d, err)
+	}
+	return err
 }
