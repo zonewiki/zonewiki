@@ -42,3 +42,32 @@ func TestAPageThatCantBeReadIsNoGuideUnread(t *testing.T) {
 		t.Error("a page that can't be read makes the space's pages its owners'")
 	}
 }
+
+// A pipe in the place of a guide (a space's AGENTS.md, the wiki's
+// wiki-guide at the top) is a guide that can't be read: the store skips it,
+// and its place's pages are written only by who writes its guides, as
+// where a guide's text can't be read.
+func TestAPipeByAGuidesNameIsAGuideUnread(t *testing.T) {
+	t.Parallel()
+	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
+	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
+	writeSpace(t, ac, "garden", "members = alice:owns, carol:writes\n")
+	unreadGuideFile(t, ac, "spaces/garden/x.md", "# X\n")
+	unreadGuideFile(t, ac, "notes/z.md", "# Z\n")
+	carol := AsUser("carol")
+	for _, rel := range []string{"spaces/garden/AGENTS.md", "wiki-guide.md"} {
+		if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), rel)})
+	}
+	if !ac.GuideRefused(carol, "spaces/garden/z") {
+		t.Error("a pipe by a space's guide's name: its writer writes the space's pages")
+	}
+	if ac.GuideRefused(AsUser("alice"), "spaces/garden/z") {
+		t.Error("a pipe by a space's guide's name: its owner refused")
+	}
+	if !ac.GuideRefused(carol, "notes/z") {
+		t.Error("a pipe by the wiki's guide's name: a writer of the main space writes its pages")
+	}
+}

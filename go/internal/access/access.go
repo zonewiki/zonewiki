@@ -368,12 +368,15 @@ func (ac *Access) spaceGuidesReading() GuideReading {
 	// assistant follows one (othersFollow): one no one sees (a folder in
 	// spaces/ of no user or space) steers no one.
 	var starts []string
+	guide := func(slug string) bool {
+		return GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && othersFollow(ac.PlaceOf(slug))
+	}
 	r.keep(ac.wikiPages().Names(context.Background(), storage.Whole(), func(slug string) bool {
-		if GuideFiles[strings.ToLower(path.Base(slug))+".md"] && strings.Contains(slug, "/") && othersFollow(ac.PlaceOf(slug)) {
+		if guide(slug) {
 			starts = append(starts, filepath.Join(root, filepath.FromSlash(slug)+".md"))
 		}
 		return true
-	}))
+	}), guide)
 	// A guide pulls in only pages of its own place.
 	pulls := func(from, target string) bool { return ac.samePlace(root, from, target) }
 	start := map[string]bool{}

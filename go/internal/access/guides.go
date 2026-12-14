@@ -208,12 +208,13 @@ func (ac *Access) wikiGuideReading(over map[string]*string) GuideReading {
 		return r.text(root, file)
 	}
 	tops := map[string]bool{}
+	atTop := func(slug string) bool { return GuideAtTop(slug + ".md") }
 	r.keep(ac.wikiPages().Names(context.Background(), storage.In(""), func(slug string) bool {
-		if GuideAtTop(slug + ".md") {
+		if atTop(slug) {
 			tops[filepath.Join(root, slug+".md")] = true
 		}
 		return true
-	}))
+	}), atTop)
 	for file := range over {
 		if filepath.Dir(file) == root && GuideAtTop(filepath.Base(file)) {
 			tops[file] = true // one a write makes (a page renamed to wiki-guide)
@@ -260,22 +261,29 @@ func (r *guideReader) text(root, file string) (string, bool) {
 	return text, true
 }
 
-// keep: err, the guides' listing's: a folder it skipped may hide a
-// guide of its place or of one below it (GuideReading), a page it skipped
-// none, and a listing that failed as a whole any place's.
-func (r *guideReader) keep(err error) {
+// keep: err, the guides' listing's, whose guides are the pages guide
+// tells: a folder it skipped may hide a guide of its place or of one below
+// it (GuideReading), a page it skipped by a guide's name is its place's
+// guide unread, another page none; a listing that failed as a whole, or
+// skipped an entry it doesn't name (storage.Skipped's Pages), any place's.
+func (r *guideReader) keep(err error, guide func(slug string) bool) {
 	if err == nil {
 		return
 	}
 	oplog.Logf("the guides couldn't all be listed: %v", err)
-	var sk *storage.Skipped
-	if !errors.As(err, &sk) {
+	sk, ok := err.(*storage.Skipped)
+	if !ok || len(sk.Folders)+len(sk.Pages) != len(sk.Entries) {
 		r.unlisted = cmp.Or(r.unlisted, err)
 		return
 	}
 	for _, f := range sk.Folders {
 		r.failed(r.placeOf(f + "/page"))
 		r.unlistedIn = append(r.unlistedIn, strings.ToLower(f))
+	}
+	for _, slug := range sk.Pages {
+		if guide(slug) {
+			r.failed(r.placeOf(slug))
+		}
 	}
 }
 

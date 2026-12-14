@@ -260,7 +260,8 @@ func guideReadingOf(r guideReader) GuideReading {
 // A guides listing that skipped a user's folder (spelled otherwise on
 // disk) leaves that user's place and every private space below it unread,
 // and no other place, not a user whose name starts alike; one that failed
-// as a whole leaves every place unread; a page skipped, or none, none.
+// as a whole, or skipped an entry it doesn't name, leaves every place
+// unread; a page skipped that is no guide, or none, none.
 // keep and unread are asked straight: no file system makes these.
 func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 	ac, _ := configAccess(t, entriesUser("bob", "")+entriesUser("bobby", "")+entriesUser("carol", ""))
@@ -269,8 +270,9 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 	bobs := place.Place{Kind: place.OfUser, Name: "bob", Space: "proj"}
 	bobbys := place.Place{Kind: place.OfUser, Name: "bobby", Space: "proj"}
 
+	noGuide := func(string) bool { return false }
 	r := guideReader{ac: ac, placeOf: ac.PlaceOf}
-	r.keep(&storage.Skipped{Entries: []string{"spaces/~/Bob: denied"}, Folders: []string{"spaces/~/Bob"}})
+	r.keep(&storage.Skipped{Entries: []string{"spaces/~/Bob: denied"}, Folders: []string{"spaces/~/Bob"}}, noGuide)
 	g := guideReadingOf(r)
 	for _, p := range []place.Place{bobs, ac.PlaceOf("spaces/~/bob/x")} {
 		if !g.unread(p) {
@@ -286,15 +288,17 @@ func TestGuideReadingKeepsWhatTheListingMissed(t *testing.T) {
 		t.Error("a skipped folder: nothing unread")
 	}
 
-	w := guideReader{ac: ac, placeOf: ac.PlaceOf}
-	w.keep(errors.New("the listing failed"))
-	if g := guideReadingOf(w); !g.unread(garden) || !g.unread(bobs) || !g.unreadAny() {
-		t.Error("a listing failed as a whole: a place read")
+	for _, err := range []error{errors.New("the listing failed"), &storage.Skipped{Entries: []string{"notes/s.md: no file"}}} {
+		w := guideReader{ac: ac, placeOf: ac.PlaceOf}
+		w.keep(err, noGuide)
+		if g := guideReadingOf(w); !g.unread(garden) || !g.unread(bobs) || !g.unreadAny() {
+			t.Errorf("keep(%v): a place read", err)
+		}
 	}
 
-	for _, err := range []error{nil, &storage.Skipped{Entries: []string{"notes/s.md: no file"}}} {
+	for _, err := range []error{nil, &storage.Skipped{Entries: []string{"notes/s.md: no file"}, Pages: []string{"notes/s"}}} {
 		n := guideReader{ac: ac, placeOf: ac.PlaceOf}
-		n.keep(err)
+		n.keep(err, noGuide)
 		if g := guideReadingOf(n); g.unread(garden) || g.unread(bobs) || g.unreadAny() {
 			t.Errorf("keep(%v): a place unread", err)
 		}
