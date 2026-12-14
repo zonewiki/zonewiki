@@ -25,6 +25,7 @@ type tagUndoChangedFiles struct {
 	at     int32
 	opens  *atomic.Int32
 	only   string
+	cn     *Content
 }
 
 func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File, error) {
@@ -48,12 +49,19 @@ func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File
 func (f tagUndoChangedFiles) rewrite(rel string) {
 	path := filepath.Join(f.root, filepath.FromSlash(rel))
 	b, err := os.ReadFile(path)
+	if store.OpenStore != nil {
+		b, err = x1ReadAll(f.Files, rel)
+	}
 	if err != nil { // not there: nothing to edit
 		return
 	}
 	text, ok := strings.CutSuffix(string(b), "\n")
 	if !ok {
 		text += "\n"
+	}
+	if store.OpenStore != nil {
+		storeLandByHand(f.t, f.cn, []storage.Write{{Rel: rel, Text: &text}})
+		return
 	}
 	if err := os.WriteFile(path+".hand", []byte(text), 0o644); err != nil {
 		f.t.Error(err)
@@ -68,7 +76,7 @@ func (f tagUndoChangedFiles) rewrite(rel string) {
 func tagUndoChangeTaskFiles(t *testing.T, cn *Content, before bool, at int32, only string) *atomic.Int32 {
 	files, opens := cn.TaskFiles.Storage, &atomic.Int32{}
 	cn.TaskFiles.Storage = func() storage.Files {
-		return tagUndoChangedFiles{files(), cn.Cfg.Data, t, before, at, opens, only}
+		return tagUndoChangedFiles{files(), cn.Cfg.Data, t, before, at, opens, only, cn}
 	}
 	return opens
 }
@@ -89,7 +97,7 @@ func tagUndoRenamed(t *testing.T, cn *Content) string {
 	if _, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	return headSHA(t, cn)
+	return storeHead(t, cn)
 }
 
 // A tag's rename whose task file changes after its read is refused as
@@ -102,11 +110,15 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 		t.Run(when, func(t *testing.T) {
 			t.Parallel()
 			cn, a, b := tagUndoLandingWiki(t)
-			head := headSHA(t, cn)
+			head := storeHead(t, cn)
 			if when == "landing" {
-				storeByHandAt(t, cn, a, "# A, edited\n\n[[tasks: tag=old]]\n")
+				if store.OpenStore == nil {
+					storeByHandAt(t, cn, a, "# A, edited\n\n[[tasks: tag=old]]\n")
+				} else { // no hand edit stays out of a version there: bob's draft, committed first
+					x1LandDraft(t, cn, storeRel(cn, a), "bob", "# A, edited\n\n[[tasks: tag=old]]\n")
+				}
 				tf := tagUndoTaskFile(t, cn)
-				moveLandingEditOnCommit(t, cn, tf, storeFile(t, cn, tf)+"\n")
+				x1EditOnCommit(t, cn, tf, storeFile(t, cn, tf)+"\n")
 			} else {
 				tagUndoChangeTaskFiles(t, cn, true, 0, "")
 			}
@@ -115,7 +127,7 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 			if !strings.Contains(storeFile(t, cn, b), "tag=old") {
 				t.Error("b renamed, the rename refused")
 			}
-			if when == "planning" && headSHA(t, cn) != head {
+			if when == "planning" && !x1NothingAfter(t, cn, head) {
 				t.Error("committed, the rename refused")
 			}
 		})
@@ -151,7 +163,7 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 			tagUndoChangeTaskFiles(t, cn, false, at, tagUndoTaskRel)
 			_, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil)
 			tagUndoRefused(t, err)
-			if headSHA(t, cn) != sha || !strings.Contains(storeFile(t, cn, a), "tag=new") {
+			if !x1NothingAfter(t, cn, sha) || !strings.Contains(storeFile(t, cn, a), "tag=new") {
 				t.Error("undone, the undo refused")
 			}
 		})

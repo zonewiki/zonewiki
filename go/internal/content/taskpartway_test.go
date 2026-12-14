@@ -10,7 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
-	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -42,12 +42,8 @@ func partContent(t *testing.T) (*Content, map[string]string) {
 		t.Fatalf("closed: %v %v", tasks, err)
 	}
 	tasks[0].ClosedAt = "2020-01-05T10:00:00"
-	if err := taskfiles.Write(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks, false); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(closed); err != nil {
-		t.Fatal(err)
-	}
+	storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks...)
+	storeByHand(t, cn, storeRel(cn, closed), nil)
 	partComplete(t, cn, ids["Weed"], true)
 	cn.TaskFiles.Lock()
 	all := cn.TaskFiles.EveryLocked()
@@ -100,6 +96,10 @@ func (d taskDisk) in(id string, owner access.Owner) bool {
 func lookAtTasks(t *testing.T, cn *Content) taskDisk {
 	t.Helper()
 	d := taskDisk{tasks: map[string][]heldBy{}, files: map[string][]access.Owner{}}
+	if store.OpenStore != nil {
+		x1LookAtTasks(t, cn, d)
+		return d
+	}
 	_ = filepath.WalkDir(cn.Cfg.Data, func(p string, e os.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
 			return nil
