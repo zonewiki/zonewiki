@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 )
 
@@ -149,14 +150,25 @@ func TestOnSQLiteAMoveOntoAGuidesPullOrIntoAnothersFolderIsRefused(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The checks alone, before any landing: the guide's pull refused as a
+	// guide's page bob may not write (ReadOnly), not asked as a move to
+	// another space; alice's folder as hers (CanWrite), not asked either.
+	for what, err := range map[string]error{
+		"rename onto the guide's pull":     pageWritesErr(cn.CheckRename(bob, "spaces/garden/p", "spaces/garden/new", "")),
+		"note moved onto the guide's pull": cn.CheckQuicknoteMove(bob, note, "spaces/garden/new", ""),
+	} {
+		if !pageWritesRefused(err, refusal.RefusedReadOnly) {
+			t.Errorf("bob's %s, checked: %v; want the guide's refusal", what, err)
+		}
+	}
 	for what, err := range map[string]error{
 		"rename onto the guide's pull":     pageWritesErr(cn.RenamePageOp(bob, "spaces/garden/p", "spaces/garden/new", "", "x")),
 		"rename into alice's folder":       pageWritesErr(cn.RenamePageOp(bob, "spaces/garden/p", "spaces/~/alice/stolen", "", "x")),
 		"note moved onto the guide's pull": pageWritesErr(cn.MoveQuicknote(bob, note, "spaces/garden", "new", false, "", "x")),
 		"note moved into alice's folder":   pageWritesErr(cn.MoveQuicknote(bob, note, "spaces/~/alice", "stolen", false, "", "x")),
 	} {
-		if err == nil {
-			t.Errorf("bob's %s: not refused", what)
+		if err == nil || strings.Contains(what, "alice's") && !strings.Contains(err.Error(), "another user's") {
+			t.Errorf("bob's %s: %v; want it refused, alice's folder as another user's", what, err)
 		}
 	}
 	if pageWritesText(t, cn, "spaces/garden/p") != "# P\n" || pageWritesText(t, cn, note) != "Bob's note.\n" ||
@@ -186,8 +198,8 @@ func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 }
 
 // On SQLite, where the store can't say whether a page is there, a note
-// isn't made, appended or renamed: the store's error, nothing written.
-func TestOnSQLiteANoteOrRenameWhereThePageCantBeLookedAtIsRefused(t *testing.T) {
+// isn't made or appended: the store's error, nothing written.
+func TestOnSQLiteANoteWhereThePageCantBeLookedAtIsRefused(t *testing.T) {
 	cn, fail := pageWritesMovesGarden(t)
 	alice := access.AsUser("alice")
 	note, err := cn.CreateQuicknote(alice, "beans", nil, "")
@@ -201,14 +213,58 @@ func TestOnSQLiteANoteOrRenameWhereThePageCantBeLookedAtIsRefused(t *testing.T) 
 			_, err := cn.appendAsked(alice, note, cn.PagePathKey(note), "notes", "Beans")
 			return err
 		},
-		"a rename": func() error { return pageWritesErr(cn.RenamePageOp(alice, "notes", "journal", "", "")) },
 	} {
 		if err := op(); !errors.Is(err, errPageWritesFailing) {
 			t.Errorf("%s: %v; want the store's error", what, err)
 		}
 	}
 	*fail = false
-	if pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "journal") != "" || pageWritesText(t, cn, note) == "" {
+	if pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, note) == "" {
 		t.Error("a page was written")
+	}
+	err = cn.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
+		if strings.Contains(slug, "more") {
+			t.Errorf("the note %s was made", slug)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// pageWritesMovesStatFails: a store whose Stat fails for the page *slug
+// alone.
+type pageWritesMovesStatFails struct {
+	storage.Store
+	slug *string
+}
+
+// Stat: errPageWritesFailing for *slug, else the store's.
+func (f pageWritesMovesStatFails) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
+	if slug == *f.slug {
+		return storage.PageInfo{}, errPageWritesFailing
+	}
+	return f.Store.Stat(ctx, slug)
+}
+
+// Close: the store's.
+func (f pageWritesMovesStatFails) Close() error { return f.Store.(interface{ Close() error }).Close() }
+
+// On SQLite, where the store can't say whether a page is at the new name
+// (the page itself looked at), a rename isn't made: the store's error, not
+// read as no page there.
+func TestOnSQLiteARenameWhereTheNewNameCantBeLookedAtIsRefused(t *testing.T) {
+	failing := new(string)
+	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return pageWritesMovesStatFails{Store: s, slug: failing} })
+	configTake(t, cn, entriesUser("alice", ""))
+	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nOne.\n", false)
+	*failing = "journal"
+	if err := pageWritesErr(cn.RenamePageOp(access.AsUser("alice"), "notes", "journal", "", "")); !errors.Is(err, errPageWritesFailing) {
+		t.Errorf("the rename: %v; want the store's error", err)
+	}
+	*failing = ""
+	if pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "journal") != "" {
+		t.Error("the page was renamed")
 	}
 }
