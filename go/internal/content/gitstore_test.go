@@ -352,7 +352,7 @@ func (g pastContentGitWrites) move(cn *Content, from, to string) {
 		g.t.Fatal(err)
 	}
 	if store.OpenStore != nil { // a move, as git's rename detection finds one
-		x3HandLand(g.t, cn, "", "Rename "+from, storage.Write{Rel: to, From: from})
+		storeLandByHand(g.t, cn, "", "Rename "+from, []storage.Write{{Rel: to, From: from}})
 		return
 	}
 	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {

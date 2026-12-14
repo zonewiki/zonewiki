@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -123,32 +122,7 @@ func x3ByHand(t *testing.T, cn *Content, rel, author string) {
 		return
 	}
 	text := "# P\n\nby hand, " + author + "\n"
-	x3HandLand(t, cn, author, "by hand", storage.Write{Rel: rel, Text: &text})
-}
-
-// x3HandLand: writes landed on the SQLite store as user's version with
-// msg through a handle of its own, as a hand does (any name, an upload
-// too, a move by From); its id.
-func x3HandLand(t *testing.T, cn *Content, user, msg string, writes ...storage.Write) string {
-	t.Helper()
-	return x3HandLandAs(t, cn, user, "", msg, writes...)
-}
-
-// x3HandLandAs: x3HandLand with the author's address email, as a hand
-// committing as "user <email>" gives it.
-func x3HandLandAs(t *testing.T, cn *Content, user, email, msg string, writes ...storage.Write) string {
-	t.Helper()
-	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.(io.Closer).Close()
-	l, err := s.Land(context.Background(), storage.Landing{User: user, Email: email, Message: msg, Writes: writes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(l.Version)
+	storeLandByHand(t, cn, author, "by hand", []storage.Write{{Rel: rel, Text: &text}})
 }
 
 // x3RefuseCommits: on the SQLite store, which runs no git hook, every

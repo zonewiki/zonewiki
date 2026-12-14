@@ -163,7 +163,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		for _, rel := range pages {
 			writes = append(writes, storage.Write{Rel: rel, Text: storeText("# " + rel + "\n")})
 		}
-		x3HandLand(t, cn, "alice", "Create pages", writes...)
+		storeLandByHand(t, cn, "alice", "Create pages", writes)
 	} else if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
 		t.Fatal(err)
 	}

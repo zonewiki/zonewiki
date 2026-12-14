@@ -17,7 +17,7 @@ func ownChangeCommit(t *testing.T, cn *Content, rel, name, email, msg string) {
 	t.Helper()
 	if store.OpenStore != nil {
 		text := "# P\n\n" + msg + " " + email + "\n"
-		x3HandLandAs(t, cn, name, email, msg, storage.Write{Rel: rel, Text: &text})
+		storeLandByHandAs(t, cn, name, email, msg, []storage.Write{{Rel: rel, Text: &text}})
 		return
 	}
 	writePageSaying(t, cn, rel, msg+" "+email)

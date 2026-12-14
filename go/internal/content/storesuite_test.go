@@ -202,6 +202,13 @@ func storeShort(v string, n int) string { return v[:min(n, len(v))] }
 // From); the version's id ("" for no writes).
 func storeLandByHand(t testing.TB, cn *Content, user, message string, writes []storage.Write) string {
 	t.Helper()
+	return storeLandByHandAs(t, cn, user, "", message, writes)
+}
+
+// storeLandByHandAs: storeLandByHand with the author's address email, as
+// a hand committing as "user <email>" gives it.
+func storeLandByHandAs(t testing.TB, cn *Content, user, email, message string, writes []storage.Write) string {
+	t.Helper()
 	all := func(string) bool { return true }
 	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
@@ -214,7 +221,7 @@ func storeLandByHand(t testing.TB, cn *Content, user, message string, writes []s
 	if message == "" {
 		message = "By hand"
 	}
-	l, err := s.Land(context.Background(), storage.Landing{User: user, Message: message, Writes: writes})
+	l, err := s.Land(context.Background(), storage.Landing{User: user, Email: email, Message: message, Writes: writes})
 	if err != nil {
 		t.Fatal(err)
 	}

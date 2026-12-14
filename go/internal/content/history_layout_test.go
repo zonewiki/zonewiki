@@ -100,8 +100,10 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			setup := storeHead(t, cn)
 			ghost := storeFile(t, cn, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, cn)
+			// Nothing of them left uncommitted on git; on the SQLite store
+			// they were versions already, so only the change below says it.
 			for _, f := range must(cn.UncommittedFiles()) {
-				if _, ok := left[f.Filepath]; ok {
+				if _, ok := left[f.Filepath]; ok && store.OpenStore == nil {
 					t.Errorf("left uncommitted: %s", f.Filepath)
 				}
 			}

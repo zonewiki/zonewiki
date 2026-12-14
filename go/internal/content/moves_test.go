@@ -1222,8 +1222,11 @@ func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 
 // Zonewiki's commit of the links fails: bob is told nothing of a place he
 // doesn't see (alice's), as where no hidden page linked, and of his own
-// personal space that the links there are re-pointed but not committed;
-// the links are on disk either way.
+// personal space that the links there are re-pointed but not committed
+// (on git, the links on disk either way); on the SQLite store, which
+// lands all or none, that not every link could be re-pointed, none of
+// them changed, the words of which may name check_links (the product's
+// own advice there, repointlinks.go's left).
 func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 	t.Parallel()
 	said := map[string]string{}
