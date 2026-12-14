@@ -53,7 +53,12 @@ var (
 // the stamps they rest on, and as a version of who with what message, or
 // as a draft.
 type Landing struct {
-	User    string // who lands it: the version's author, a draft's writer
+	User string // who lands it: the version's author, a draft's writer
+	// Email: the version's author's address, as History's Change.Email
+	// gives it back (the store's history.AuthorEmail(User), a visitor's
+	// anonymous's); "" for Zonewiki itself and a landing by hand. The git
+	// store takes its author from its own Options.Author and ignores it.
+	Email   string
 	Message string
 	Quiet   bool    // nobody is told of it (Landed.Tells false)
 	Writes  []Write // placed in the order given; all or none, but for the MayFail ones

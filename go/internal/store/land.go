@@ -169,9 +169,11 @@ func addedBytes(l Landing) int64 {
 	return n
 }
 
-// storage: l as the store is handed it.
+// storage: l as the store is handed it, with its author's address
+// (versionAuthor).
 func (l Landing) storage() storage.Landing {
-	return storage.Landing{User: l.User, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placing: l.Placing}
+	_, email := versionAuthor(l.User)
+	return storage.Landing{User: l.User, Email: email, Message: l.Message, Quiet: l.Quiet, Writes: l.Writes, Expect: l.Expect, Draft: l.Draft, Also: l.also, Placing: l.Placing}
 }
 
 // lander: the store of the wiki's pages (OpenPages'), landing as l: the
@@ -261,16 +263,27 @@ func asStore(l *Landing, sl storage.Landing) Landing {
 	return Landing{User: sl.User, Message: sl.Message, Quiet: sl.Quiet, Writes: sl.Writes, Expect: sl.Expect, Draft: sl.Draft}
 }
 
-// commitAuthor: git's --author for user: a public wiki's visitor has no
-// name (people.VisitorAuthor); "" for Zonewiki itself.
+// commitAuthor: git's --author for user (versionAuthor); "" for
+// Zonewiki itself.
 func commitAuthor(user string) string {
+	name, email := versionAuthor(user)
+	if name == "" {
+		return ""
+	}
+	return name + " <" + email + ">"
+}
+
+// versionAuthor: the author of user's version, its name and address
+// (history.AuthorEmail): a public wiki's visitor has no name
+// (people.VisitorAuthor); none for Zonewiki itself.
+func versionAuthor(user string) (name, email string) {
 	if user == Visitor {
 		user = people.VisitorAuthor
 	}
 	if user == "" {
-		return ""
+		return "", ""
 	}
-	return user + " <" + history.AuthorEmail(user) + ">"
+	return user, history.AuthorEmail(user)
 }
 
 // landed: what a Land the store made does (the git store's under

@@ -76,3 +76,26 @@ func TestYourAssistantIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 		}
 	}
 }
+
+// A watcher's own change through Zonewiki is no news to them on every
+// store (OwnChange): the SQLite store's version carries her address as
+// git's commit does; carol's change is news.
+func TestNewsOwnChangeIsNoNewsOnEveryStore(t *testing.T) {
+	t.Parallel()
+	wk := newsHistory(t)
+	alice := access.AsUser("alice")
+	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
+	wk.SetWatch(alice, "spaces/dev/p", true)
+	wk.ChangeWatches("alice", func(w *content.Watched) bool {
+		w.Seen = map[string]content.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
+		return true
+	})
+	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
+	if news := wk.WatchNewsFor(alice, nil); len(news) != 0 {
+		t.Errorf("alice's own change is news to her: %v", news)
+	}
+	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\nthree\n", "Update spaces/dev/p")
+	if news := wk.WatchNewsFor(alice, nil); len(news) != 1 {
+		t.Errorf("carol's change is no news to alice: %v", news)
+	}
+}

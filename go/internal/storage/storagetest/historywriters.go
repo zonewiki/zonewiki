@@ -1,7 +1,8 @@
 // The unversioned files' writers (RunHistoryWriters): a draft's Land
 // names its writer in Unversioned, each draft its own (another writer's
-// never read as yours, nor as nobody's), a hand edit nobody, and a
-// version that takes a draft in forgets its writer.
+// never read as yours, nor as nobody's), a hand edit nobody, a version
+// that takes a draft in forgets its writer, and its author's address
+// (Landing.Email) is read back in Log.
 
 package storagetest
 
@@ -18,7 +19,8 @@ type HandEdit func(t *testing.T, st storage.Pages, rel, text string)
 
 // RunHistoryWriters: the writers' contract for the store named store;
 // make's stores are whole stores (storage.Store: they land and keep a
-// History), edit writes by hand.
+// History; a store that takes its authors from elsewhere, as git's, gives
+// "user <user@zone>"), edit writes by hand.
 func RunHistoryWriters(t *testing.T, store string, make StoreMaker, edit HandEdit) {
 	t.Helper()
 	st := make(t, Rules(), storage.Hooks{}, landWiki)
@@ -46,8 +48,16 @@ func RunHistoryWriters(t *testing.T, store string, make StoreMaker, edit HandEdi
 		[]string{"M notes/a.md alice", "M notes/b.md bob", "? notes/new.md bob"})
 
 	// bob's draft taken into alice's version: nobody's once edited by hand again.
-	if _, err := l.Land(ctx, storage.Landing{User: "alice", Message: "both", Also: []string{"notes/a.md", "notes/b.md"}}); err != nil {
+	if _, err := l.Land(ctx, storage.Landing{User: "alice", Email: "alice@zone", Message: "both", Also: []string{"notes/a.md", "notes/b.md"}}); err != nil {
 		t.Fatalf("landing the drafts: %v", err)
+	}
+	var authors []string
+	err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Max: 1}, func(c storage.Change) bool {
+		authors = append(authors, c.Author+" <"+c.Email+">")
+		return true
+	})
+	if err != nil || !slices.Equal(authors, []string{"alice <alice@zone>"}) {
+		t.Errorf("the version's author: %q, %v; want alice <alice@zone>", authors, err)
 	}
 	edit(t, st, "notes/b.md", "# B\nby hand\n")
 	historyWritersWant(t, h, storage.UnversionedAsk{In: storage.Under("notes")}, []string{"M notes/b.md ", "? notes/new.md bob"})

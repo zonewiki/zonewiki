@@ -578,7 +578,7 @@ func (s *Store) version(ctx context.Context, ld *landing, d *storage.Landed) err
 	if len(changes) == 0 {
 		return nil
 	}
-	res, err := ld.tx.ExecContext(ctx, "INSERT INTO versions (at, author, email, message) VALUES (?, ?, '', ?)", ld.now, ld.l.User, ld.l.Message)
+	res, err := ld.tx.ExecContext(ctx, "INSERT INTO versions (at, author, email, message) VALUES (?, ?, ?, ?)", ld.now, ld.l.User, ld.l.Email, ld.l.Message)
 	if err != nil {
 		return err
 	}

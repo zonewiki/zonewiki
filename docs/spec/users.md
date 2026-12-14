@@ -2207,6 +2207,7 @@ In a repository Zonewiki makes, and in one it finds where git has no `user.name`
 The history shows no name for a commit by `Zonewiki` (`CommitAuthor`), nor by `Zone`, its name in an older wiki's history; a commit by any other name shows it, Zonewiki's own under a machine's name too (it is never taken for a user's: a user's address ends in `@zone>`), and so does one made by hand with git.
 **A user's own change** is a commit Zonewiki wrote for them, its author's name and address exactly `alice <alice@zone>` (`history.WrittenFor`): what the watch takes as no news, Changes' "undone" sentence, "your assistant" and the editor's "who changed it" ask that, and a public wiki's visitor is told a name only on a commit by `anonymous <anonymous@zone>`.
 A commit made by hand in their name with another address (`alice <alice@example.com>`) is someone else's, as is an author git can't give; so is one from 2026-10-27 to 10-31, when Zonewiki wrote `alice <alice@leaf>`.
+The SQLite store's versions carry the same author and address: the store hands the address down in the `Landing` (`storage.Landing.Email`, `history.AuthorEmail`; a visitor's version is `anonymous <anonymous@zone>`, Zonewiki's own has none), so a user's own change is theirs on either store (`TestASQLiteVersionCarriesItsAuthorsEmail`, `TestNewsOwnChangeIsNoNewsOnEveryStore`). A version a SQLite wiki made before 2026-12-14 has no address and reads as someone else's: its change is told once more rather than never.
 
 #### A draft is committed in its author's name
 

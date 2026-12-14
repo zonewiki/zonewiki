@@ -256,3 +256,26 @@ func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 		t.Error("the writer of a store not opened read as none")
 	}
 }
+
+// A SQLite version carries its author's address as a git commit does
+// (history.AuthorEmail): a user's version reads back as theirs, a
+// visitor's as anonymous's, Zonewiki's own with none.
+func TestASQLiteVersionCarriesItsAuthorsEmail(t *testing.T) {
+	st := openStoreSQLite(t)
+	for i, user := range []string{"alice", Visitor, ""} {
+		text := "# P\n" + strings.Repeat("x\n", i)
+		if _, err := st.LandWrites(context.Background(), Landing{User: user, Message: "Edit p",
+			Writes: []storage.Write{{Rel: "p.md", Text: &text}}}); err != nil {
+			t.Fatalf("%q's landing: %v", user, err)
+		}
+	}
+	var got []string
+	err := st.OpenPages(storage.NameRules{}).Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
+		got = append(got, c.Author+" <"+c.Email+">")
+		return true
+	})
+	want := []string{" <>", "anonymous <anonymous@zone>", "alice <alice@zone>"} // history.AuthorEmail's, which this file may not import
+	if err != nil || !slices.Equal(got, want) {
+		t.Errorf("authors %q, %v; want %q", got, err, want)
+	}
+}
