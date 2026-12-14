@@ -7,8 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/wiki"
@@ -65,13 +63,7 @@ func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
 		form.Set("new", v)
 	}
 	bobs := "# Fresh\n\nBob's words.\n"
-	path := filepath.Join(wk.Cfg.Data, "fresh.md")
-	if err := os.WriteFile(path, []byte(bobs), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := wikitest.LandFiles(wk, "bob", "Add fresh", path); err != nil {
-		t.Fatal(err)
-	}
+	wikitest.LandTexts(t, wk, "bob", "Add fresh", map[string]*string{"fresh.md": &bobs})
 	return wk, sv, form, bobs
 }
 

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/store"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -225,7 +226,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// to no task at all. Nor of a private page or a group's.
 	ref := func(t *wiki.Task) string { return "[[task:" + t.ID[:8] + "]]" }
 	withRef := "# Elk\n\nalpha alpha, see " + ref(task) + ".\n\n## More\n\nalpha gamma.\n"
-	write := func(slug, content string) { t.Helper(); wikitest.WritePageNow(t, wk, slug, content) }
+	write := func(slug, content string) { t.Helper(); suitePageNow(t, wk, slug, content) }
 	write("e", withRef)
 	write("s", "# Ess\n\nalpha intro\n\n## Part\n\nsectionword "+ref(task)+" beta\n")
 	write("c", "# Cee\n\nalpha\n\n```\ncode block "+ref(task)+"\n```\n")
@@ -405,9 +406,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	write("e", "# Elk\n\nalpha, look at "+ref(task)+".\n\n## More\n\nalpha gamma, more.\n") // each section another
 	for _, slug := range []string{"s", "c", "u"} {
-		if err := os.Remove(filepath.Join(wk.Cfg.Data, slug+".md")); err != nil {
-			t.Fatal(err)
-		}
+		wikitest.ByHand(t, wk, slug+".md", nil)
 	}
 	wikitest.RestartSearch(wk)
 	if got := answers(guest); got != alone {
@@ -487,7 +486,10 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	for _, ix := range indexes {
 		for _, step := range []string{"a change to the index", "the index built", "the file's time the same"} {
 			when := ix.name + ", " + step
-			wikitest.WritePageNow(t, wk, "e", "# Elk\n\nplain words\n")
+			if step == "the file's time the same" && store.OpenStore != nil {
+				continue // a file's mtime: only a disk has it
+			}
+			suitePageNow(t, wk, "e", "# Elk\n\nplain words\n")
 			ix.index(guest()) // the index as it was before the save
 			switch step {
 			case "the index built": // no index yet: the docs' tokens go into its file
@@ -496,9 +498,9 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 				}
 				wikitest.RestartSearch(wk)
 			}
-			wikitest.WritePageNow(t, wk, "e", plain)
+			suitePageNow(t, wk, "e", plain)
 			docs := ix.docs(guest()) // the search lists the pages…
-			wikitest.WritePageNow(t, wk, "e", withRef)
+			suitePageNow(t, wk, "e", withRef)
 			if step == "the file's time the same" { // two saves within one tick of the file system's clock
 				for _, d := range docs {
 					if d.Slug == "e" {
@@ -518,9 +520,9 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			// one a visitor's results show: the doc of the first still gives
 			// nothing of the second, whose text was read for it.
 			if step == "a change to the index" {
-				wikitest.WritePageNow(t, wk, "e", plain)
+				suitePageNow(t, wk, "e", plain)
 				nothing(when+", saved once more", ix.cache.Get(wk.Search, guest(), docs))
-				wikitest.WritePageNow(t, wk, "e", withRef)
+				suitePageNow(t, wk, "e", withRef)
 			}
 			// The next search has the page where it belongs, whatever the
 			// file's time says: nothing of it for a visitor, all of it for
@@ -556,7 +558,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	alice := func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("alice")} } // a request each time: one lists the pages once
 	task := wikitest.NewTask(t, wk, "alice", "Mow the quokkalawn", false)
-	wikitest.WritePageNow(t, wk, "plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
+	suitePageNow(t, wk, "plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
 	sections := func(q string) []string {
 		var out []string
 		for _, d := range wk.Retrieve(alice(), q, 10, "", false) {
@@ -658,7 +660,7 @@ func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	wikitest.NewTask(t, wk, "alice", "Quokkaprivate task", true)
-	wikitest.WritePageNow(t, wk, "spaces/~/alice/diary", "# Diary\n\nquokkadiary\n")
+	suitePageNow(t, wk, "spaces/~/alice/diary", "# Diary\n\nquokkadiary\n")
 	wk.Settings().Users = nil
 	for _, rq := range []func() *wiki.Req{
 		func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("")} },

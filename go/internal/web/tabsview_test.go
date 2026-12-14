@@ -427,7 +427,7 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 			}
 		}
 	}
-	wikitest.Rewrite(t, wk.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), "{not json")
+	suiteByHand(t, wk, wk.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), "{not json")
 	h := listTabsViewOf(sv, &wiki.Req{User: wiki.AsUser("alice")}, "team", false)
 	if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Due soon|due:<+3,Team secret|#hush" {
 		t.Errorf("alice, her registry unreadable: %q", got)

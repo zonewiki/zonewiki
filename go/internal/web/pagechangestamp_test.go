@@ -31,6 +31,7 @@ func pageChangeStampWiki(t *testing.T) (*wiki.Wiki, *Server, string) {
 // asked of git again, and shows its Commit button: what is kept goes by
 // the page's stamp from the store (change time, size, inode).
 func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a file's mtime set back")
 	_, sv, path := pageChangeStampWiki(t)
 	if _, commit := sv.lastChanged("p", path, "P"); commit != nil {
 		t.Fatalf("committed: %v", commit)

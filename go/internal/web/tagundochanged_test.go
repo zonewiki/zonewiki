@@ -4,11 +4,12 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -33,31 +34,24 @@ func tagUndoChangedWiki(t *testing.T) *wiki.Wiki {
 // its read.
 type tagUndoChangedFiles struct {
 	storage.Files
-	root string
-	t    *testing.T
+	wk *wiki.Wiki
+	t  *testing.T
 }
 
 func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File, error) {
 	file, err := f.Files.Open(ctx, rel)
 	if err == nil && strings.HasSuffix(rel, ".json") {
-		path := filepath.Join(f.root, filepath.FromSlash(rel))
-		b, rerr := os.ReadFile(path)
-		if rerr != nil {
-			f.t.Error(rerr)
+		text := suiteStoreText(f.t, f.wk, filepath.Join(f.wk.Cfg.Data, filepath.FromSlash(rel)))
+		if text == "" {
+			f.t.Errorf("%s: not read", rel)
 			return file, err
 		}
-		text := string(b)
 		if s, ok := strings.CutSuffix(text, "\n"); ok {
 			text = s
 		} else {
 			text += "\n"
 		}
-		tmp := path + ".hand"
-		if werr := os.WriteFile(tmp, []byte(text), 0o644); werr != nil {
-			f.t.Error(werr)
-		} else if werr := os.Rename(tmp, path); werr != nil {
-			f.t.Error(werr)
-		}
+		wikitest.ByHand(f.t, f.wk, rel, &text)
 	}
 	return file, err
 }
@@ -67,7 +61,7 @@ func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File
 func tagUndoChangeTaskFiles(t *testing.T, wk *wiki.Wiki) {
 	files := wk.TaskFiles.Storage
 	wikitest.Set(t, &wk.TaskFiles.Storage, func() storage.Files {
-		return tagUndoChangedFiles{files(), wk.Cfg.Data, t}
+		return tagUndoChangedFiles{files(), wk, t}
 	})
 }
 
@@ -98,13 +92,30 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 	if _, err := wk.RenameTagOp(wiki.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	sha := wikitest.HeadSHA(t, wk)
+	sha := tagUndoChangedTop(t, wk)
 	tagUndoChangeTaskFiles(t, wk)
 	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, web(wk).undoChangesRoute)
-	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "undo_refused="+sha[:12]) {
+	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "undo_refused="+sha[:min(12, len(sha))]) {
 		t.Errorf("the undo: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
-	if got := wikitest.HeadSHA(t, wk); got != sha {
-		t.Errorf("undone though refused: HEAD %s", got)
+	// Where hand edits are versions of their own (a store other than
+	// git's) the last change moved with them: the tasks then say it.
+	if got := tagUndoChangedTop(t, wk); got != sha && store.OpenStore == nil {
+		t.Errorf("undone though refused: the last change %s", got)
 	}
+	for _, task := range wikitest.OpenByID(wk, "alice") {
+		if !slices.Contains(task.Tags, "new") {
+			t.Errorf("undone though refused: %q %v", task.Title, task.Tags)
+		}
+	}
+}
+
+// tagUndoChangedTop: the wiki's last change, as Changes names it.
+func tagUndoChangedTop(t *testing.T, wk *wiki.Wiki) string {
+	t.Helper()
+	entries, err := wk.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{}, 1)
+	if err != nil || len(entries) == 0 {
+		t.Fatal(entries, err)
+	}
+	return entries[0].Sha
 }

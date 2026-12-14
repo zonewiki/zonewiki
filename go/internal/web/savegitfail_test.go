@@ -16,6 +16,7 @@ import (
 // stays its writer's: the next save, by another user, commits it in its
 // writer's name first, not in the other's.
 func TestASaveGitFailsStaysItsWriters(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's commands failing, and git's log")
 	wk := wikitest.New(t, nil)
 	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {

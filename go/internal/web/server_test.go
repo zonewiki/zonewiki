@@ -160,6 +160,7 @@ func TestIdleLongEnough(t *testing.T) {
 		t.Error("not idle after the right password cleared the account")
 	}
 	// Nor while the repository is packed: a join stopped halfway starts anew.
+	wikitest.OnDiskOnly(t, "git's packing of its repository")
 	setPacking := func(on bool) {
 		wk.Packing.Lock()
 		wk.Packing.Running = on

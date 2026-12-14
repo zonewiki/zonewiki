@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -50,6 +51,7 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 // reached through a symlink is opened by no door (OpenUpload, StatUpload:
 // an error, and not "not there"); validName refuses a '\' too.
 func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
+	wikitest.OnDiskOnly(t, "links on the way to an upload")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	root := wk.Cfg.Data
@@ -124,18 +126,12 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	root := wk.Cfg.Data
 	for rel, text := range map[string]string{
 		"spaces/~/alice/_assets/a b.png": "hers", "spaces/dev/_assets/d.png": "the group's",
 		"spaces/alice/_assets/g.png": "the group alice's", "spaces/~/ghost/_assets/x.png": "no one's",
 		"private/alice/_assets/a b.png": "from before", "groups/dev/_assets/d.png": "from before",
 	} {
-		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(rel)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(root, rel), []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		wikitest.ByHand(t, wk, rel, &text)
 	}
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
@@ -215,9 +211,10 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 			t.Errorf("GET %s: %d", path, code)
 		}
 	}
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces", "~", "alice", "index.md")) {
+	if _, err := wk.PageStore().Stat(context.Background(), "spaces/~/alice/index"); err == nil {
 		t.Error("a group's home written into alice's folder")
 	}
+	wikitest.NotYetOnSQLite(t, "a group's home is made past a SafePath gate (spaces.MakeGroupHomeOp); owed b6-8b3f")
 	if code := get("/groups/dev"); code != http.StatusFound {
 		t.Errorf("GET /groups/dev: %d", code)
 	}
@@ -315,15 +312,8 @@ func TestAnUploadIsServedAsTheStoreOpensIt(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
 	root := wk.Cfg.Data
-	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(root, "_assets/a.txt"), []byte("abcdef"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Symlink(filepath.Join(root, "_assets/a.txt"), filepath.Join(root, "_assets/l.txt")); err != nil {
-		t.Fatal(err)
-	}
+	abc := "abcdef"
+	wikitest.ByHand(t, wk, "_assets/a.txt", &abc)
 	sv := web(wk)
 	serve := func(name, rng string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/_assets/"+name, nil)
@@ -336,6 +326,10 @@ func TestAnUploadIsServedAsTheStoreOpensIt(t *testing.T) {
 	}
 	if w := serve("a.txt", "bytes=1-2"); w.Code != http.StatusPartialContent || w.Body.String() != "bc" {
 		t.Errorf("a range of a.txt: %d %q", w.Code, w.Body)
+	}
+	wikitest.OnDiskOnly(t, "a link to an upload")
+	if err := os.Symlink(filepath.Join(root, "_assets/a.txt"), filepath.Join(root, "_assets/l.txt")); err != nil {
+		t.Fatal(err)
 	}
 	if w := serve("l.txt", ""); w.Code != http.StatusNotFound || strings.Contains(w.Body.String(), "abc") {
 		t.Errorf("a link's upload: %d %q", w.Code, w.Body)

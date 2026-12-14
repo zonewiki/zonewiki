@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/wiki/wikitest"
 )
 
 // apiUpload's "replace?" question: a name no upload can have is 400; a
@@ -27,6 +28,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 	if _, _, err := wk.SeeUpload(beds, ".git"); status(err) != http.StatusBadRequest {
 		t.Errorf("a name no upload can have: %v", err)
 	}
+	wikitest.OnDiskOnly(t, "a folder whose mode refuses its listing")
 	dir := filepath.Join(wk.Cfg.Data, "spaces/garden/_assets")
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		t.Fatal(err)
@@ -57,12 +59,7 @@ func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 		t.Fatalf("nothing there yet: %v %v", taken, err)
 	}
 	path := filepath.Join(wk.Cfg.Data, "spaces/garden/_assets/a.png")
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("theirs"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	suiteByHand(t, wk, path, "theirs")
 	w := httptest.NewRecorder()
 	r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 	ok := web(wk).saveUpload(w, r, "a.png", func(via string) error {
@@ -71,7 +68,7 @@ func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	if ok || w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"conflict":true`) {
 		t.Errorf("an upload over a file put there since: %v %d %s", ok, w.Code, w.Body)
 	}
-	if got, _ := os.ReadFile(path); string(got) != "theirs" {
+	if got := suiteStoreText(t, wk, path); got != "theirs" {
 		t.Errorf("the file put there since holds %q", got)
 	}
 }

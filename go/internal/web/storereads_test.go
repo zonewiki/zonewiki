@@ -60,6 +60,7 @@ func TestAViewWhosePagesCantBeListedFails(t *testing.T) {
 // anew over what is there.
 func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 	t.Parallel()
+	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:team")
 	sv := web(wk)
@@ -87,6 +88,7 @@ func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 // not as a page that isn't there.
 func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 	t.Parallel()
+	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
 	wikitest.WithUsers(t, wk, "alice")
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
@@ -157,6 +159,7 @@ func TestANoteIsLinkedFromNoPageThatCantBeLookedAt(t *testing.T) {
 // refusal it is, not as a server error.
 func TestPrivateHomePastAFileIsRefused(t *testing.T) {
 	t.Parallel()
+	wikitest.OnDiskOnly(t, "a file in a folder's place")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(wk.PrivateFolder(wiki.AsUser("alice"))))

@@ -2,7 +2,6 @@ package web
 
 import (
 	"os/exec"
-	"path/filepath"
 	"testing"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -12,6 +11,7 @@ import (
 // reader's as Zonewiki wrote it, alice <alice@zone>: not a commit made by
 // hand as "alice <other@x>".
 func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
+	wikitest.NotYetOnSQLite(t, "the SQLite store keeps no author's address (land.go writes email ''), so no version is a user's own (history.WrittenFor); owed b6-8b3")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -22,7 +22,6 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 	}
 	sv := web(wk)
 	rq := &wiki.Req{User: wiki.AsUser("alice")}
-	path := filepath.Join(wk.Cfg.Data, "p.md")
 	top := func() (wiki.LogEntry, string) {
 		t.Helper()
 		entries, err := wk.WikiChanges(rq.User, wiki.ChangesOf{}, 1)
@@ -31,13 +30,12 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 		}
 		return entries[0], entries[0].Sha
 	}
-	wikitest.WritePage(t, wk, "p.md")
-	if err := wikitest.LandFiles(wk, "alice", "Add p", path); err != nil {
-		t.Fatal(err)
-	}
+	p := "# P\n"
+	wikitest.LandTexts(t, wk, "alice", "Add p", map[string]*string{"p.md": &p})
 	if e, sha := top(); !sv.undoneOnTop(rq, e, sha) {
 		t.Errorf("alice's own commit through Zonewiki isn't hers: %+v", e)
 	}
+	wikitest.OnDiskOnly(t, "a commit made by hand with git")
 	wikitest.WritePageNow(t, wk, "p", "# P\n\nby hand\n")
 	byHand := exec.Command("git", "commit", "-q", "--author", "alice <other@x>", "-m", "by hand", "--", "p.md")
 	byHand.Dir = wk.Cfg.Data

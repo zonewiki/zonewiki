@@ -13,6 +13,7 @@ import (
 // there.
 func TestAFirstVisitOfAHomeInAFullWikiSaysItIsFull(t *testing.T) {
 	t.Parallel()
+	wikitest.NotYetOnSQLite(t, "a group's home is made past a SafePath gate (spaces.MakeGroupHomeOp); owed b6-8b3f")
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:team")
 	sv := web(wk)

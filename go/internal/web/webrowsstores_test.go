@@ -80,16 +80,6 @@ func TestOnBothStoresAPagesHistoryShowsItThere(t *testing.T) {
 	})
 }
 
-// A page's changes not committed: none on a store that keeps no file
-// apart from its history (404), as before.
-func TestOnSQLiteAPageHasNoUncommittedDiff(t *testing.T) {
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": webRowsNotes})
-	sv := web(wk)
-	if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/notes", "notes"); w.Code != http.StatusNotFound {
-		t.Errorf("uncommitted diff: %d %.300s", w.Code, w.Body.String())
-	}
-}
-
 // A box ticked on a page there is not refused as on a page not there:
 // a tick that names no box is a bad request; one on a page not there is
 // not found. (Its write goes through the landing, which a store that
@@ -102,6 +92,21 @@ func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 		}
 		if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/gone", "gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
 			t.Errorf("tick on a page not there: %d %.300s", w.Code, w.Body.String())
+		}
+	})
+}
+
+// A box ticked on a page there is written, on either store: the page
+// then holds it ticked (on SQLite once a 500, its write's landing given
+// no path).
+func TestOnBothStoresATickIsWritten(t *testing.T) {
+	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
+		sv := web(wk)
+		if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
+			t.Errorf("the tick: %d %.300s", w.Code, w.Body.String())
+		}
+		if text, err := wk.PageText(nil, "notes"); err != nil || !strings.Contains(text, "- [x] a box") {
+			t.Errorf("notes after the tick: %q, %v", text, err)
 		}
 	})
 }

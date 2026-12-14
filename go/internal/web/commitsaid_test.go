@@ -17,6 +17,7 @@ import (
 // wiki's folder (a lock left in its .git), and the answer goes to
 // whoever may commit, not only an admin.
 func TestCommitSaidFailingNamesNoServerPath(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's commit failing, of a file left uncommitted on disk")
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("no git")

@@ -26,7 +26,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	shared := wk.TaskFiles.ListsPath("")
-	sharedBefore := wikitest.FileText(t, shared)
+	sharedBefore := suiteStoreText(t, wk, shared)
 	set := `[{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2"}]`
 	own := `[{"name": "Mine", "filter": "#mine"}]`
 	for _, bad := range []string{
@@ -65,8 +65,8 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 		if err := json.Unmarshal([]byte(bad), &body); err != nil {
 			t.Fatal(err)
 		}
-		if err := sv.setTabsOp(alice, body); !wikitest.RefusedWith(err, refusal.RefusedInvalid) || wikitest.FileText(t, path) != "" ||
-			wikitest.FileText(t, shared) != sharedBefore {
+		if err := sv.setTabsOp(alice, body); !wikitest.RefusedWith(err, refusal.RefusedInvalid) || suiteStoreText(t, wk, path) != "" ||
+			suiteStoreText(t, wk, shared) != sharedBefore {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
@@ -75,25 +75,25 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"mine": true, "tabs": `+set+`, "was_tabs": `+was+`}`), &body); err != nil {
 		t.Fatal(err)
 	}
-	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(wikitest.FileText(t, path), `{"name": "Soon", "filter": "by:+2"}`) {
-		t.Errorf("saved: %v\n%s", err, wikitest.FileText(t, path))
+	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(suiteStoreText(t, wk, path), `{"name": "Soon", "filter": "by:+2"}`) {
+		t.Errorf("saved: %v\n%s", err, suiteStoreText(t, wk, path))
 	}
 	listWas := string(tasksyntax.EncodeTabs(tasksyntax.ListTabsOf(wk.TaskLists(alice)["work"]), 4))
 	body = tasksSettingsBody{}
 	if err := json.Unmarshal([]byte(`{"list": "work", "tabs": `+set+`, "was_tabs": `+listWas+`}`), &body); err != nil {
 		t.Fatal(err)
 	}
-	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(wikitest.FileText(t, shared), `{"name": "Soon", "filter": "by:+2"}`) {
-		t.Errorf("the list's saved: %v\n%s", err, wikitest.FileText(t, shared))
+	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(suiteStoreText(t, wk, shared), `{"name": "Soon", "filter": "by:+2"}`) {
+		t.Errorf("the list's saved: %v\n%s", err, suiteStoreText(t, wk, shared))
 	}
-	sharedBefore = wikitest.FileText(t, shared)
+	sharedBefore = suiteStoreText(t, wk, shared)
 	body = tasksSettingsBody{}
 	if err := json.Unmarshal([]byte(`{"list": "work", "own": true, "tabs": `+own+`, "was_tabs": []}`), &body); err != nil {
 		t.Fatal(err)
 	}
-	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(wikitest.FileText(t, path), `{"name": "Mine", "filter": "#mine"}`) ||
-		wikitest.FileText(t, shared) != sharedBefore {
-		t.Errorf("her own of the list saved: %v\n%s", err, wikitest.FileText(t, path))
+	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(suiteStoreText(t, wk, path), `{"name": "Mine", "filter": "#mine"}`) ||
+		suiteStoreText(t, wk, shared) != sharedBefore {
+		t.Errorf("her own of the list saved: %v\n%s", err, suiteStoreText(t, wk, path))
 	}
 }
 
@@ -107,10 +107,10 @@ func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 		t.Fatal(err)
 	}
 	shared := wk.TaskFiles.ListsPath("")
-	before := wikitest.FileText(t, shared)
+	before := suiteStoreText(t, wk, shared)
 	w := httptest.NewRecorder()
 	web(wk).tasksSettingsRoute(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))
-	if w.Code != http.StatusBadRequest || wikitest.FileText(t, shared) != before {
-		t.Errorf("%d %s\n%s", w.Code, w.Body.String(), wikitest.FileText(t, shared))
+	if w.Code != http.StatusBadRequest || suiteStoreText(t, wk, shared) != before {
+		t.Errorf("%d %s\n%s", w.Code, w.Body.String(), suiteStoreText(t, wk, shared))
 	}
 }

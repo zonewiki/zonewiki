@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -26,17 +25,13 @@ func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	path := filepath.Join(wk.Cfg.Data, "p.md")
-	if err := os.WriteFile(path, []byte("# P\n\n- [ ] one\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	wikitest.LandFiles(wk, "", "Add p", path)
+	p := "# P\n\n- [ ] one\n"
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
 	if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}, web(wk).apiSave); w.Code != 200 {
 		t.Fatalf("bob's auto-save: %d %s", w.Code, w.Body)
 	}
 	wikitest.AtCommitOf(wk, "bob", func() {
-		if err := os.WriteFile(path, []byte("# P\n\n- [ ] one\n\nbob's line\n\nby hand\n"), 0o644); err != nil {
-			t.Error(err)
-		}
+		suiteByHand(t, wk, path, "# P\n\n- [ ] one\n\nbob's line\n\nby hand\n")
 	})
 	return wk, path
 }
@@ -84,8 +79,8 @@ func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 			if w.Code != c.code || !strings.HasSuffix(said, c.answer) {
 				t.Errorf("answered %d %q (%s), want %d %q", w.Code, said, w.Body, c.code, c.answer)
 			}
-			if b, err := os.ReadFile(path); err != nil || string(b) != hand {
-				t.Errorf("p holds %q, %v; want the hand edit", b, err)
+			if b := suiteStoreText(t, wk, path); b != hand {
+				t.Errorf("p holds %q; want the hand edit", b)
 			}
 		})
 	}

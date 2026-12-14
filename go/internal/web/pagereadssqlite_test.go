@@ -141,3 +141,18 @@ func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
 		t.Errorf("bob's editor of notes: %d, offers alice's draft: %v", w.Code, strings.Contains(w.Body.String(), "Alice&#39;s draft."))
 	}
 }
+
+// On a SQLite wiki a page's uncommitted change is asked of the store by
+// the page's name (PageNamed's gate, PagePathKey's key), not refused for
+// having no file: a page there has none to show ("(no changes)", every
+// write landed whole), one that isn't there is a 404.
+func TestOnSQLiteAPagesUncommittedDiffIsAskedOfTheStore(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	sv := web(wk)
+	if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/notes", "notes"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "(no changes)") {
+		t.Errorf("notes: %d %.300s", w.Code, w.Body.String())
+	}
+	if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/gone", "gone"); w.Code != http.StatusNotFound {
+		t.Errorf("a page that isn't there: %d %.300s", w.Code, w.Body.String())
+	}
+}

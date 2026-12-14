@@ -81,6 +81,7 @@ const listsNotSavedSaid = "the change of the lists is not saved (Zonewiki's log 
 // tool says so in the settled words (listsLanded), never the store's
 // text or the path.
 func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a full disk under a temporary file's sync")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	if _, err := wk.CreateListOp(wiki.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
@@ -106,6 +107,7 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 // A page write by an assistant whose commit fails says the same words as
 // a task write's, not git's or the store's text.
 func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's commit failing")
 	wk := wikitest.ImportOpWiki(t)
 	call := func(tool string, args jsonobj.Obj) error {
 		_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), tool, args)

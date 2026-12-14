@@ -814,7 +814,8 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "noshare = private/bob/\n")
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	sv := web(wk)
-	wikitest.WritePage(t, wk, "private/carol/diary.md")
+	diary := "# P\n"
+	wikitest.ByHand(t, wk, "private/carol/diary.md", &diary)
 	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
 		f.Set("carol", "password", people.HashPassword("carol-pw-1"))
 		return nil
@@ -828,9 +829,7 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 		strings.Contains(body, `name="password"`) || !strings.Contains(logged, "private/") {
 		t.Errorf("GET /setup with a settings error: %d %s, the log: %s", got.Code, body, logged)
 	}
-	if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, "private")); err != nil {
-		t.Fatal(err)
-	}
+	wikitest.ByHand(t, wk, "private/carol/diary.md", nil)
 	var w *httptest.ResponseRecorder
 	wikitest.SetupNoshareMoved(t, wk, func() { w = setupSend(t, sv, setupAlice, nil) },
 		func() { setupAppend(t, path, "# moved\n") })
@@ -882,6 +881,7 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 			}
 		}
 	}
+	wikitest.OnDiskOnly(t, "a .git git can't read")
 	wk, _ = wikitest.ConfigWiki(t, "")
 	wk.Cfg.Caps.History = true
 	sv = web(wk)

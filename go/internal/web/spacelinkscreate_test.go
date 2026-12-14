@@ -1,9 +1,9 @@
 package web
 
 import (
+	"context"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -49,10 +49,10 @@ func TestSpaceLinksCreateTheFirstSavePointsTheLinkOnce(t *testing.T) {
 			if w := spaceLinksCreateSave(wk); w.Code != 200 {
 				t.Fatalf("save: %d %s", w.Code, w.Body)
 			}
-			if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/~/alice/garden.md")); err != nil {
+			if _, err := wk.PageStore().Stat(context.Background(), "spaces/~/alice/garden"); err != nil {
 				t.Errorf("the page isn't made: %v", err)
 			}
-			if text, _ := os.ReadFile(diary); string(text) != "# Diary\n\nSee [[spaces/~/alice/garden|Garden]].\n" {
+			if text := suiteStoreText(t, wk, diary); text != "# Diary\n\nSee [[spaces/~/alice/garden|Garden]].\n" {
 				t.Errorf("diary: %q", text)
 			}
 		})

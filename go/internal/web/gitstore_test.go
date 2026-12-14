@@ -29,6 +29,7 @@ func TestDiffLines(t *testing.T) {
 // file or the repository changed: Zonewiki's own commit, a change on disk, a
 // commit made in a terminal.
 func TestLastChangedAsksGitOnce(t *testing.T) {
+	wikitest.OnDiskOnly(t, "a page left uncommitted on disk, git's commits by hand and its reflog")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -93,6 +94,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 // the file's time on disk no longer matches it: written back, the index is
 // locked meanwhile, and a commit beside it failed ("index.lock: File exists").
 func TestDiffUncommittedTakesNoLock(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's index and a file's mtime")
 	wk := wikitest.New(t, nil)
 	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
@@ -128,6 +130,7 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 // nothing to show. A page git never saw is shown whole (git diff
 // --no-index exits 1 for a difference: an answer, not a failure).
 func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
+	wikitest.OnDiskOnly(t, "changes left uncommitted on disk, git's commands failing")
 	wk := wikitest.New(t, nil)
 	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {

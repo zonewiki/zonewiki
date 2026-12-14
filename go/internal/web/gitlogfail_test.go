@@ -12,6 +12,7 @@ import (
 // wiki without changes: the history, a version, its diff and Changes
 // answer 500, with nothing of what git said.
 func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's commands failing")
 	wk := wikitest.New(t, nil)
 	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {

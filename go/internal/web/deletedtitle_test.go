@@ -4,8 +4,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/wiki/wikitest"
@@ -24,22 +22,9 @@ func TestADeletedPageTheHistoryGivesNoOneShowsNoTitle(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
-	p := filepath.Join(wk.Cfg.Data, "ſpaces", "dev", "p.md")
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("# Hushedtitle\n\nKept from everyone.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if err := wikitest.LandFiles(wk, "alice", "Create a page", p); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Remove(p); err != nil {
-		t.Fatal(err)
-	}
-	if err := wikitest.LandFiles(wk, "alice", "Delete a page", p); err != nil {
-		t.Fatal(err)
-	}
+	hushed := "# Hushedtitle\n\nKept from everyone.\n"
+	wikitest.LandTexts(t, wk, "alice", "Create a page", map[string]*string{"ſpaces/dev/p.md": &hushed})
+	wikitest.LandTexts(t, wk, "alice", "Delete a page", map[string]*string{"ſpaces/dev/p.md": nil})
 	srv := httptest.NewServer(web(wk).NewHandler())
 	defer srv.Close()
 	get := func(path string) (int, string, string) {

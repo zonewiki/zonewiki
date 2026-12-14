@@ -420,9 +420,10 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	// A store that keeps no page as a file keeps no change apart from its
-	// history: nothing not committed (404).
-	path := sv.wk.SafePath(slug)
+	// The page's key (PagePathKey: its file on git, the path its name has
+	// on a store that keeps no file), asked of the store; "" for no page's
+	// name (404).
+	path := sv.wk.PagePathKey(slug)
 	if path == "" {
 		http.NotFound(w, r)
 		return

@@ -3,7 +3,6 @@ package web
 import (
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -130,8 +129,8 @@ func TestMyTasksSettings(t *testing.T) {
 	if q := wk.MineParams(wiki.AsUser("bob")); q.Has("view") || q.Has("group") {
 		t.Errorf("bob has alice's settings: %v", q.M)
 	}
-	if !strings.Contains(wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "group": "none"}`) {
-		t.Errorf("her registry:\n%s", wikitest.FileText(t, wk.TaskFiles.ListsPath("alice")))
+	if !strings.Contains(suiteStoreText(t, wk, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "group": "none"}`) {
+		t.Errorf("her registry:\n%s", suiteStoreText(t, wk, wk.TaskFiles.ListsPath("alice")))
 	}
 	if err := wk.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"group": "day"}); err != tasksyntax.ErrEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
@@ -173,9 +172,7 @@ func TestInboxScope(t *testing.T) {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
-		if err := os.WriteFile(wk.TaskFiles.ListsPath(""), []byte(`{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		suiteByHand(t, wk, wk.TaskFiles.ListsPath(""), `{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`)
 		lists = wk.TaskLists(asker.Asker{})
 		own := &wiki.Task{ID: "4", Title: "In the list", List: name}
 		if tasksyntax.IsInbox(name, lists) || !tasksyntax.InScope(own, name, lists, "") || tasksyntax.InScope(loose, name, lists, "") {
