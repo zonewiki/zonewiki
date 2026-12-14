@@ -174,7 +174,7 @@ func (sps *Spaces) endAsked(end spaceEnd, to string) *content.AskError {
 // are all listed (folderListed), else none is: the question would count
 // what the listing could read and the delete go past the rest, an edit
 // not yet committed among them; and pages deleted or moved leave nothing
-// else in the folder that git doesn't keep (endUnkeptRefused), which
+// else in the folder that the history doesn't keep (endUnkeptRefused), which
 // either loses with the folder.
 func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText string) (spaceEnd, error) {
 	sp, p, err := sps.spaceToManage(user, name)

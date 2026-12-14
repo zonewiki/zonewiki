@@ -104,7 +104,7 @@ const (
 const (
 	msgSpaceMainEnds message = "The main space can't be removed."
 	msgSpaceEndHow   message = "Say what becomes of its pages: move them to another space you write in, or delete them."
-	// What else a space's folder holds that git doesn't keep as it is,
+	// What else a space's folder holds that the wiki's history doesn't keep as it is,
 	// which an end or Make private would lose (endUnkeptRefused): to an
 	// admin, who is to move them on the server, and to anyone else, who
 	// asks an admin. The same once Make private's pages moved

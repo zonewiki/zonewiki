@@ -42,7 +42,7 @@ type makePrivate struct {
 	// moves: the space's pages, each to its name in Private, as the plan
 	// listed them (folderMoves), whole: what its question's yes is to.
 	moves map[string]string
-	// logs: a refusal for files git doesn't keep names them in the log
+	// logs: a refusal for files the history doesn't keep names them in the log
 	// (makePrivateUnkept); not where only the offer is asked.
 	logs bool
 }
@@ -64,7 +64,7 @@ func (sps *Spaces) OffersMakePrivate(user access.Asker, name string) bool {
 // group, everyone or admins, even one that takes in only user, refuse it;
 // so does the main space, an archived one, what would stop its task
 // lists' move (makePrivateTasks), a file in its folder that is no page
-// and git doesn't keep as it is, which its end would delete
+// and the history doesn't keep as it is, which its end would delete
 // (endUnkeptRefused), and a private space of the name or anything where
 // its folder would land). Asked first (AskError) unless
 // confirmed is the yes to that question (MakePrivateYes), which names its
@@ -471,7 +471,7 @@ func (sps *Spaces) endMadePrivate(user access.Asker, mk makePrivate, path string
 // is written or deleted, since the end's own count finds a list or task
 // after all (one written in since the task lock was let go), which it
 // would close for good (madePrivateLeft), or its folder holds a file, an
-// upload too, that git doesn't keep as it is (makePrivateUnkept); err:
+// upload too, that the wiki's history doesn't keep as it is (makePrivateUnkept); err:
 // the end's refusal or failure. The checks and that count come before
 // the sweep: a refusal deletes nothing.
 func (sps *Spaces) endEmptyMadePrivate(user access.Asker, mk makePrivate, path string, stop error) (left, err error) {

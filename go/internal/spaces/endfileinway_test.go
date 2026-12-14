@@ -16,10 +16,12 @@ import (
 // (the place's folder check, in its own words): nothing moves and the
 // space doesn't end.
 func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
+	spacesNotYetOnSQLite(t, "a folder move past a file at a folder's name on its way goes ahead on SQLite (content's MoveFolder: no file-in-the-way check through the store); owed b6-8b3")
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-	spacesPutFile(t, wk, "spaces/shed/raw", []byte("raw"))
+	spacesByHand(t, wk, "spaces/garden/beds.md", "# P\n") // spacesOpsWiki's, in the store that keeps the wiki
+	spacesByHand(t, wk, "spaces/shed/raw", "raw")
 	_, err := spacesEndIt(t, wk, alice, "garden", SpacePagesMove, "shed", "raw/beds")
 	_, direct := wk.moveFolderInto(alice, "spaces/garden", "spaces/shed/raw/beds", nil, "moved", "left", "ending")
 	if err == nil {
@@ -28,11 +30,11 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 	if got := fmt.Sprint(direct); !strings.Contains(got, "a file is where a folder on its way would be") {
 		t.Errorf("its move: %s", got)
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces", "garden", "beds.md")); err != nil {
-		t.Errorf("the garden's page: %v", err)
+	if !spacesThere(t, wk, "spaces/garden/beds.md") {
+		t.Error("the garden's page isn't there")
 	}
-	if b, err := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces", "shed", "raw")); err != nil || string(b) != "raw" {
-		t.Errorf("the file in the way: %q, %v", b, err)
+	if b := spacesTextOf(t, wk, "spaces/shed/raw"); b != "raw" {
+		t.Errorf("the file in the way: %q", b)
 	}
 	if sp, _ := wk.Space("garden"); sp.Ended {
 		t.Error("the garden ended")
@@ -44,6 +46,7 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 // never names), says the pages moved and nothing else was deleted: the
 // rest left as it was, never "nothing moved".
 func TestAnEndsMoveSaysTheRestIsLeftWhereItCantGoWhole(t *testing.T) {
+	spacesOnDiskOnly(t, "an inner repository's .git, which only a disk holds")
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")

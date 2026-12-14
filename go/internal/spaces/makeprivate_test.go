@@ -1,6 +1,7 @@
 package spaces
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // makePrivateWiki: spacesWiki with the space shed, alice its one entry,
@@ -22,15 +25,9 @@ func makePrivateWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	spacesWriteTestPage(t, wk, "spaces/shed/beds.md")
-	for rel, text := range map[string]string{"spaces/shed/plan.md": "# Plan\n\n[[spaces/shed/beds]]\n",
+	for rel, text := range map[string]string{"spaces/shed/beds.md": "# P\n", "spaces/shed/plan.md": "# Plan\n\n[[spaces/shed/beds]]\n",
 		"spaces/~/alice/notes.md": "# Notes\n\n[[spaces/shed/beds]]\n"} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, rel), []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		spacesByHand(t, wk, rel, text)
 	}
 	return wk
 }
@@ -85,7 +82,7 @@ func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 	if err := wk.MakePrivateOp(alice, "main", ""); err == nil || !strings.Contains(err.Error(), "main space") {
 		t.Errorf("the main space: %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+	if !spacesThere(t, wk, "spaces/shed/beds.md") {
 		t.Error("a page moved")
 	}
 }
@@ -105,12 +102,12 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, slug := range []string{"spaces/~/alice/shed/beds", "spaces/~/alice/shed/plan"} {
-		if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, slug+".md")) {
+		if !spacesThere(t, wk, slug+".md") {
 			t.Errorf("%s isn't there", slug)
 		}
 	}
 	for _, rel := range []string{"spaces/~/alice/notes.md", "spaces/~/alice/shed/plan.md"} {
-		if b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, rel)); !strings.Contains(string(b), "[[spaces/~/alice/shed/beds]]") {
+		if b := spacesTextOf(t, wk, rel); !strings.Contains(b, "[[spaces/~/alice/shed/beds]]") {
 			t.Errorf("%s: %s", rel, b)
 		}
 	}
@@ -145,7 +142,7 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Fatalf("made private: %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
+	if !spacesThere(t, wk, "spaces/shed/beds.md") || spacesThere(t, wk, "spaces/~/alice/shed/beds.md") || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
 		t.Error("pages moved")
 	}
 	if wk.TakeSpacesNow(); !strings.Contains(spacesMembersOf(t, wk, "shed"), "bob") {
@@ -160,45 +157,46 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 	alice := access.AsUser("alice")
 	for _, c := range []struct {
 		name, want string
+		onDisk     bool // a link or a file at the folder's name: only a disk has it
 		put        func(t *testing.T, wk *spacesTestWiki)
 	}{
-		{"private space", "You have a private space shed", func(t *testing.T, wk *spacesTestWiki) {
+		{"private space", "You have a private space shed", false, func(t *testing.T, wk *spacesTestWiki) {
 			if _, err := wk.MakePrivateSpaceOp(alice, "shed", ""); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"folder", "folder spaces/~/alice/shed", func(t *testing.T, wk *spacesTestWiki) { spacesWriteTestPage(t, wk, "spaces/~/alice/shed/x.md") }},
-		{"link", "folder spaces/~/alice/shed", func(t *testing.T, wk *spacesTestWiki) {
+		{"folder", "folder spaces/~/alice/shed", false, func(t *testing.T, wk *spacesTestWiki) { spacesByHand(t, wk, "spaces/~/alice/shed/x.md", "# P\n") }},
+		{"link", "folder spaces/~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.Symlink("/nowhere", filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"file", "folder spaces/~/alice/shed", func(t *testing.T, wk *spacesTestWiki) {
+		{"file", "folder spaces/~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
 			if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed"), []byte("x"), 0o666); err != nil {
 				t.Fatal(err)
 			}
 		}},
 	} {
-		wk := makePrivateWiki(t)
-		c.put(t, wk)
-		if err := wk.MakePrivateOp(alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.MakePrivateYes(alice, "shed") != "" {
-			t.Errorf("%s: %v", c.name, err)
-		}
-		if sp, _ := wk.Space("shed"); sp.Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
-			t.Errorf("%s: something moved or ended", c.name)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			if c.onDisk {
+				spacesOnDiskOnly(t, "a link or a file where a folder of Private would be")
+			}
+			wk := makePrivateWiki(t)
+			c.put(t, wk)
+			if err := wk.MakePrivateOp(alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.MakePrivateYes(alice, "shed") != "" {
+				t.Errorf("%s: %v", c.name, err)
+			}
+			if sp, _ := wk.Space("shed"); sp.Ended || !spacesThere(t, wk, "spaces/shed/beds.md") {
+				t.Errorf("%s: something moved or ended", c.name)
+			}
+		})
 	}
 	// A folder holding no page, only uploads (what Share… leaves), is
 	// taken as the private space's folder, its upload kept.
 	wk := makePrivateWiki(t)
-	up := filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/_assets/x.png")
-	if err := os.MkdirAll(filepath.Dir(up), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(up, []byte("x"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	if err := makePrivateNow(t, wk, alice, "shed"); err != nil || spacesFileText(t, up) != "x" {
+	up := "spaces/~/alice/shed/_assets/x.png"
+	spacesByHand(t, wk, up, "x")
+	if err := makePrivateNow(t, wk, alice, "shed"); err != nil || spacesTextOf(t, wk, up) != "x" {
 		t.Errorf("only _assets: %v", err)
 	}
 }
@@ -221,7 +219,7 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private: %v", err)
 	}
-	if sp, _ := wk.Space("shed"); !sp.Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md")) {
+	if sp, _ := wk.Space("shed"); !sp.Ended || !spacesThere(t, wk, "spaces/~/alice/shed/beds.md") {
 		t.Fatalf("ended %v, or the pages aren't in Private", sp.Ended)
 	}
 	if got := wk.PlaceOf("spaces/~/alice/shed/beds"); got != (place.Place{Kind: place.OfUser, Name: "alice"}) {
@@ -261,6 +259,7 @@ func TestANewPageFromAPrivateSpaceIsOfferedInIt(t *testing.T) {
 // private is refused as for something in the way, in words that name
 // neither a path on the host nor the system's error.
 func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
+	spacesOnDiskOnly(t, "a file where her folder in Private would be")
 	wk := makePrivateWiki(t)
 	dir := filepath.Join(wk.Cfg.Data, "spaces/~/alice")
 	if err := os.RemoveAll(dir); err != nil {
@@ -284,6 +283,7 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 // A folder of hers of the space's name with a folder in it that can't be
 // read is refused, not taken as holding no page.
 func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder whose mode keeps it from being read")
 	wk := makePrivateWiki(t)
 	shut := filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/_assets")
 	if err := os.MkdirAll(shut, 0o777); err != nil {
@@ -314,7 +314,7 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			for i%2 == 1 && !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) && !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
+			for i%2 == 1 && !makePrivateMoveBegun(wk) && !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
 				runtime.Gosched() // half the runs: added the moment the pages have moved
 			}
 			_ = wk.SpaceMembersOnHost("shed", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil)
@@ -322,11 +322,22 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 		_ = makePrivateNow(t, wk, access.AsUser("alice"), "shed")
 		<-done
 		sp := people.ReadSpace(wk.StatePath(people.SpaceFilesDir, "shed"), "shed")
-		moved := pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/beds.md"))
+		moved := spacesThere(t, wk, "spaces/~/alice/shed/beds.md")
 		if moved && (!sp.Ended || !soleOwner(people.Space{Entries: sp.Entries}, "alice")) || !moved && sp.Ended {
 			t.Fatalf("run %d: moved %v, ended %v, list %v", i, moved, sp.Ended, sp.Entries)
 		}
 	}
+}
+
+// makePrivateMoveBegun: Make private's move of shed has begun: its folder
+// in alice's Private is on disk, where git keeps the wiki, else its page
+// beds in the store (asked off the test's goroutine: no t).
+func makePrivateMoveBegun(wk *spacesTestWiki) bool {
+	if store.OpenStore == nil {
+		return pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed"))
+	}
+	there, _ := storage.Exists(context.Background(), wk.PageStore(), "spaces/~/alice/shed/beds")
+	return there
 }
 
 // Stopped between the move and the end (the pages in alice's Private, the

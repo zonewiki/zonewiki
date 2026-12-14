@@ -15,6 +15,7 @@ import (
 // into but is no folder (a file) is in the way, and one the store can't
 // see into (a link on the way) is refused, never "nothing there".
 func TestAFolderTheStoreCantSeeIntoIsInTheWay(t *testing.T) {
+	spacesOnDiskOnly(t, "a file and a link where a folder would be")
 	wk := testSpaces(t, nil)
 	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
 	spacesWriteSpace(t, wk, "bare", "title = Bare\nmembers = alice:owns\n")

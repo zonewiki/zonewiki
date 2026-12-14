@@ -23,6 +23,7 @@ import (
 // ended, and the refusal names the space's folder, not the entry nor the
 // wiki's folder on the host (planSpaceEnd).
 func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
+	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a folder that can't be listed)")
 	privateChecksEach(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesOpsWiki(t)
 		edited := []byte("# Beds\n\nedited, not committed\n")
@@ -60,6 +61,7 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 // question counted only the pages, and the delete would lose the rest.
 // Kept by git as it is, it goes with the pages (endUnkeptRefused).
 func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
+	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -95,6 +97,7 @@ func TestAnEndThatDeletesStopsWhereItWouldLoseWhatIsNoPage(t *testing.T) {
 // enters (_notes) can't be looked into, is refused: what it holds isn't
 // known, nor kept by git (FolderHolds' others).
 func TestAnEndThatDeletesStopsAtAFolderOfNoPagesItCantLookInto(t *testing.T) {
+	spacesOnDiskOnly(t, "a folder whose mode keeps it from being read")
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}

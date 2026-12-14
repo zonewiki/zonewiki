@@ -61,6 +61,7 @@ var endUnkeptOps = []struct {
 // it (endUnkeptRefused). An admin is told to move the files on the
 // server, anyone else to ask an admin.
 func TestAnEndThatMovesRefusesUpFrontWhatItWouldLose(t *testing.T) {
+	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -113,6 +114,7 @@ func endUnkeptUpFront(t *testing.T, admin bool, want string) {
 // its history still. End by Delete or Move keeps the uploads closed with
 // the space, so the same upload doesn't stop it.
 func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
+	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -158,6 +160,7 @@ func TestMakePrivateRefusesAnUploadGitDoesntKeep(t *testing.T) {
 // conflict saying the pages moved and that Make private again finishes
 // it, never that nothing was changed.
 func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
+	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -241,6 +244,7 @@ func TestEndOffersNoMakePrivateWhereAnUploadIsntKept(t *testing.T) {
 // logged once a refusal, not each time End's question asks whether Make
 // private would be done (MakePrivateYes).
 func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
+	spacesOnDiskOnly(t, "files git doesn't keep, and git's own error (its .git gone)")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -272,6 +276,7 @@ func TestTheUnkeptFilesAndGitsErrorAreLoggedOnceARefusal(t *testing.T) {
 // failure (the private space's file not written, a move not committed)
 // after it, still saying the pages moved.
 func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
+	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

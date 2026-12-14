@@ -75,6 +75,7 @@ func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T)
 // case holding a page is none (its pages would join a space they never
 // were in).
 func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
+	spacesOnDiskOnly(t, "an empty folder, which only a disk keeps")
 	wk := testSpaces(t, nil)
 	wk.PageStore()
 	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}

@@ -22,7 +22,7 @@ import (
 // there yet, with the links on that place's pages re-pointed and the files
 // they show, so who sees that place sees them; what else is left in from,
 // but its uploads, is deleted with it: its caller has refused a folder
-// holding anything git doesn't keep as it is (endUnkeptRefused), so it
+// holding anything the history doesn't keep as it is (endUnkeptRefused), so it
 // stays in git. The links on the pages of every other
 // place stay as they were: who reads there isn't told where the pages
 // went, and nothing is written in a place the mover may not be in. Its
