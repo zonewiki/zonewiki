@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"zonewiki/internal/place"
 )
 
 // HasWatchFile: user has a watch file (watchPath); false for a name that
@@ -53,9 +54,10 @@ func nameHistoryThere(p string) (bool, error) {
 // loaded ones; a file that can't be read, or a watch folder that can't be
 // listed, names every folder.
 func (cn *Content) WatchesUnder(folder, list string) bool {
-	inside := func(key string) bool {
-		key = strings.Trim(key, "/")
-		return len(key) >= len(folder) && strings.EqualFold(key[:len(folder)], folder) && (len(key) == len(folder) || key[len(folder)] == '/')
+	folded := place.FoldName(folder)
+	inside := func(key string) bool { // folded as PlaceOf folds a name (spaces/ſhed is shed's)
+		key = place.FoldName(strings.Trim(key, "/"))
+		return key == folded || strings.HasPrefix(key, folded+"/")
 	}
 	entries, err := os.ReadDir(cn.watchDir())
 	if err != nil {

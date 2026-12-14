@@ -57,15 +57,16 @@ func (ac *Access) PrivateSpaceHome(user Asker, name string) string {
 		return ""
 	}
 	home := ac.PrivateFolder(user) + "/" + name + "/index"
-	folder, found := len(home)-len("index"), home
+	folder, found := strings.Count(home, "/"), home // the folder's names; in any case as PlaceOf folds them (spaces/~/alice/ſcrap is scrap)
 	for _, p := range ac.SortedPages() {
+		parts := strings.SplitN(p.Slug, "/", folder+1)
 		switch {
 		case p.Slug == home:
 			return home
 		case strings.EqualFold(p.Slug, home):
 			found = p.Slug
-		case found == home && len(p.Slug) > folder && strings.EqualFold(p.Slug[:folder], home[:folder]):
-			found = p.Slug[:folder] + "index"
+		case found == home && len(parts) > folder && place.FoldName(strings.Join(parts[:folder], "/")) == place.FoldName(path.Dir(home)):
+			found = strings.Join(parts[:folder], "/") + "/index"
 		}
 	}
 	return found

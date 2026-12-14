@@ -406,11 +406,13 @@ func (cn *Content) HiddenPage(rq *Req, slug string) bool {
 }
 
 // inNoshareFolder: slug is in a folder not for sharing (IsNoshare, its
-// folders alone).
+// folders alone), both folded as PlaceOf folds a folder's name
+// (place.FoldName): spaces/~/ſam/x is sam's, so noshare's spaces/~/sam/
+// hides it.
 func (cn *Content) inNoshareFolder(slug string) bool {
-	low := strings.ToLower(slug)
+	low := place.FoldName(slug)
 	for _, f := range cn.Settings().NoshareFolder {
-		if strings.HasPrefix(low, f) || low == f[:len(f)-1] {
+		if f = place.FoldName(f); strings.HasPrefix(low, f) || low == f[:len(f)-1] {
 			return true
 		}
 	}
