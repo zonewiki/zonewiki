@@ -301,6 +301,7 @@ func (f files) entriesIn(ctx context.Context, pre string, in storage.Scope, see 
 		e, err := entryOf(sc)
 		if err != nil {
 			skipped.Entries = append(skipped.Entries, err.Error())
+			skipped.Files = append(skipped.Files, sc.rel)
 			continue
 		}
 		if !see(storage.Entry{Rel: e.rel, Kind: storage.Kind(f.s.kindOf(e.rel)), Size: e.size, At: f.s.stampOf(e.stamp)}) {

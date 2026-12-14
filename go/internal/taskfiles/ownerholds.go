@@ -150,15 +150,26 @@ func (s *Store) listFolders(folder, rel string) ([]string, error) {
 		}
 		return bad == nil
 	})
-	var skipped *storage.Skipped
 	switch {
 	case bad != nil:
 		return nil, bad
-	case errors.As(err, &skipped) && len(skipped.Folders) > 0:
-		return nil, Unreadable(skipped.Folders[0] + "/")
 	case err != nil:
-		return nil, Unreadable(rel + "/")
+		return nil, listedUnreadable(err, rel)
 	}
 	slices.Sort(names)
 	return names, nil
+}
+
+// listedUnreadable: the Unreadable of a listing of the task folder rel
+// that failed with err: the first folder it couldn't go into, else the
+// first entry it couldn't read (a store without folders), else rel.
+func listedUnreadable(err error, rel string) error {
+	var skipped *storage.Skipped
+	switch {
+	case errors.As(err, &skipped) && len(skipped.Folders) > 0:
+		return Unreadable(skipped.Folders[0] + "/")
+	case errors.As(err, &skipped) && len(skipped.Files) > 0:
+		return Unreadable(skipped.Files[0])
+	}
+	return Unreadable(rel + "/")
 }

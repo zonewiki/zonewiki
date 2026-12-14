@@ -71,3 +71,20 @@ func sqliteFilesBrokenAfterOpen(t *testing.T, text, broken string) {
 		t.Errorf("read %d bytes and no error; want an error at the broken chunk", len(b))
 	}
 }
+
+// An entry Entries can't read is named in its Skipped among Files, by its
+// rel, so a caller can name the file and not the folder it lies in.
+func TestEntriesNameAFileTheyCantRead(t *testing.T) {
+	t.Parallel()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a/ok.bin": "ok"})
+	sqliteFilesFailing(t, s, "a/f.bin")
+	var seen []string
+	err := s.Files().Entries(context.Background(), storage.Under("a"), func(e storage.Entry) bool {
+		seen = append(seen, e.Rel)
+		return true
+	})
+	var skipped *storage.Skipped
+	if !errors.As(err, &skipped) || len(skipped.Files) != 1 || skipped.Files[0] != "a/f.bin" || len(seen) != 1 {
+		t.Errorf("seen %q, %v", seen, err)
+	}
+}

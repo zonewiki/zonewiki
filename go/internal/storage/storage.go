@@ -111,6 +111,9 @@ type Skipped struct {
 	// Pages: of those, a listing of pages' (Names, List, Texts): the
 	// pages it couldn't read, by their slugs; with Folders every entry.
 	Pages []string
+	// Files: of those, a listing of entries' (Files.Entries) in a store
+	// without folders: the entries it couldn't read, by their rels.
+	Files []string
 }
 
 // Error: the skipped entries.
