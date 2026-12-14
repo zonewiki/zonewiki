@@ -68,7 +68,7 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 	var left *leftDraftView
 	d, ok := sv.wk.DraftLeft(rq.User.Name, a.slug)
 	if ok && !a.isNew && d.Content == a.content {
-		sv.wk.DropDraft(rq.User.Name, a.slug) // the page holds it now: nothing to offer
+		sv.wk.DropDraft(rq.User.Name, a.slug, &d.Content) // the page holds it now: nothing to offer (one left since stays)
 	} else if ok && !a.isNew {
 		if a.hasSection {
 			http.Redirect(w, r, mdtext.PathURL("edit", a.slug), http.StatusFound)
@@ -367,7 +367,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.wk.KeepBase(s.Written) // its links pointed into the space, as written
-	sv.wk.DropDraft(userOf(r).Name, s.Slug)
+	sv.wk.DropDraft(userOf(r).Name, s.Slug, nil)
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }
 
@@ -418,7 +418,7 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	sv.wk.DropDraft(userOf(r).Name, s.Slug)
+	sv.wk.DropDraft(userOf(r).Name, s.Slug, nil)
 	sv.wk.KeepBase(t.content)
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
 }

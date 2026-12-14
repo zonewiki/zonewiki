@@ -21,6 +21,7 @@ const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and Open
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
+	"Content.PagePathKey":  "web's history and MCP's page path switch to it at the join of b6-8c1b1 and b6-8c1c (one key a page has where the store keeps no file)",
 	"PageListed":           "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
 	"undoBodyWriter.Write": throughAnInterface,
 	"storedFile.Stat":      "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",

@@ -232,3 +232,22 @@ func TestOnSQLiteNameGatesTakeAPagesName(t *testing.T) {
 		t.Errorf("a page field naming notes/Ab on SQLite: %q", got)
 	}
 }
+
+// OwnNewPage on a store whose writers can't be read: no proof, the
+// conflict, even for the page's own writer.
+func TestOwnNewPageWithAnUnreadableWriterIsNotOwn(t *testing.T) {
+	cn, fail := writersOnSQLiteUnreadable(t)
+	text := "# P\n\nalice's\n"
+	if err := cn.WriteDraft(access.AsUser("alice"), draftSaveRead(cn, "p"), text, false); err != nil {
+		t.Fatal(err)
+	}
+	s := draftSaveRead(cn, "p")
+	s.Text = text + "more\n"
+	if !cn.OwnNewPage(s, "alice") {
+		t.Fatal("alice's pending text, readable: not hers")
+	}
+	*fail = true
+	if cn.OwnNewPage(s, "alice") {
+		t.Error("an unreadable writer read as alice's")
+	}
+}

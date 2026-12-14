@@ -503,7 +503,7 @@ func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs str
 	case err != nil:
 		return err
 	}
-	cn.DropDraft(user.Name, slug)
+	cn.DropDraft(user.Name, slug, nil)
 	return nil
 }
 

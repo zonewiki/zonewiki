@@ -329,7 +329,7 @@ func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged strin
 // base an editor goes on from.
 type EditorSave struct {
 	Slug, Text, FileHash string
-	path                 string // the page's file, or the path its name has on a store that keeps none (pagePathKey)
+	path                 string // the page's file, or the path its name has on a store that keeps none (PagePathKey)
 	Written              string
 	Start, End           int
 	Section              bool
@@ -342,7 +342,7 @@ type EditorSave struct {
 // (the zero Stamp for none). A page the store can't read is an error,
 // never "no file".
 func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
-	s := &EditorSave{Slug: slug, path: cn.pagePathKey(slug)}
+	s := &EditorSave{Slug: slug, path: cn.PagePathKey(slug)}
 	text, at, err := cn.PageStore().Read(context.Background(), path.Clean(slug))
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
@@ -354,18 +354,18 @@ func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
 	return s, nil
 }
 
-// savesItsPage: s names its page by the path pagePathKey gives its slug
+// savesItsPage: s names its page by the path PagePathKey gives its slug
 // (never "": a name no page has).
 func (cn *Content) savesItsPage(s *EditorSave) bool {
-	return s.path != "" && cn.pagePathKey(s.Slug) == s.path
+	return s.path != "" && cn.PagePathKey(s.Slug) == s.path
 }
 
-// pagePathKey: the page slug's path in the wiki's folder, as a save's
+// PagePathKey: the page slug's path in the wiki's folder, as a save's
 // steps name it: SafePath's file on git; on a store that keeps no page as
 // a file (storage.ErrNoFile) the path its name has there, a key each step
 // turns into the page's rel (WikiRel) and asks the store by, never a file
 // opened. "" for a name PageNamed refuses (a save to it is refused).
-func (cn *Content) pagePathKey(slug string) string {
+func (cn *Content) PagePathKey(slug string) string {
 	if p := cn.SafePath(slug); p != "" || !cn.PageNamed(slug) {
 		return p
 	}
@@ -535,11 +535,12 @@ var errDraftNotKept = errors.New("the text left could not be kept")
 // from the text base, as their draft left behind, which their next edit
 // of the page offers (DraftLeft). An earlier draft of theirs for the page
 // is never lost to it: unless it is the new one's base or its text, the
-// two are merged from base (git's markers where their lines clash, both
-// texts kept): read, merged and written under the save's door (PagesMu,
-// writesPages), one at a time. Not a visitor's. Written whole into place (atomicfile): a
+// two are merged (withEarlierDraft: git's markers where their lines
+// clash, both texts kept): read, merged and written under the save's door (PagesMu,
+// writesPages), one at a time. Not a visitor's: none is kept for one, as
+// before (nil: the editor answers as it always did). Written whole into place (atomicfile): a
 // write cut short leaves one text or the other, never a mix. An error
-// where it isn't kept (a visitor's, a bad name, an earlier draft that
+// where it isn't kept (a bad name, an earlier draft that
 // won't merge with it, the write failed): the caller tells the
 // editor, never as if kept.
 func (cn *Content) LeaveDraft(user, slug, content, base string) error {
@@ -547,7 +548,7 @@ func (cn *Content) LeaveDraft(user, slug, content, base string) error {
 		// Every visitor of a public wiki is the same one: a draft kept for
 		// "them" would be shown to the next, and anyone could fill Zonewiki's
 		// folder with them (it isn't counted by storage-max).
-		return fmt.Errorf("%w: a visitor's text isn't kept", errDraftNotKept)
+		return nil
 	}
 	p, ok := cn.leftDraftPath(user, slug)
 	if !ok {
@@ -569,7 +570,8 @@ func (cn *Content) LeaveDraft(user, slug, content, base string) error {
 
 // withEarlierDraft: content, user's draft of slug to be kept, made from
 // base, with their earlier one there merged in (none, or it is base or
-// content: as it is); an error where they won't merge (binary, git
+// content: as it is), from base where the earlier one was made from it
+// too, else from nothing (both whole, every clash marked); an error where they won't merge (binary, git
 // failed), the earlier one then not written over. One that doesn't parse
 // isn't offered (DraftLeft) and is replaced, as before.
 func (cn *Content) withEarlierDraft(user, slug, content, base string) (string, error) {
@@ -577,7 +579,14 @@ func (cn *Content) withEarlierDraft(user, slug, content, base string) (string, e
 	if !ok || d.Content == base || d.Content == content {
 		return content, nil
 	}
-	merged, _, err := cn.MergeText(base, d.Content, content, "earlier draft")
+	from := base
+	if d.Base != base {
+		// Made from another text: merged from either base, the lines changed
+		// between the two would read as one draft changing them back,
+		// unmarked. From none, every line they don't share is marked.
+		from = ""
+	}
+	merged, _, err := cn.MergeText(from, d.Content, content, "earlier draft")
 	if err != nil {
 		return "", fmt.Errorf("the earlier draft won't merge, kept: %v", err)
 	}
@@ -613,15 +622,18 @@ func (cn *Content) DraftLeft(user, slug string) (*leftDraft, bool) {
 	return &d, true
 }
 
-// DropDraft: user saved the page slug; a draft they left is done. One
+// DropDraft: user saved the page slug, or it holds their draft held
+// (nil: whatever it is); a draft they left is done. A draft other than
+// held stays (left since it was read: a second tab's, merged in). One
 // that doesn't parse stays: DraftLeft never offered it, so the save didn't
 // take its text in. A name no page has drops nothing.
-func (cn *Content) DropDraft(user, slug string) {
+func (cn *Content) DropDraft(user, slug string, held *string) {
 	p, ok := cn.leftDraftPath(user, slug)
 	if !ok {
 		return
 	}
-	if b, err := os.ReadFile(p); err == nil && !json.Valid(b) {
+	var d leftDraft
+	if b, err := os.ReadFile(p); err == nil && (json.Unmarshal(b, &d) != nil || held != nil && d.Content != *held) {
 		return
 	}
 	os.Remove(p)

@@ -151,8 +151,8 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cn.leftDraftsDir(), "alice", "notes", "p.json")); err != nil {
 		t.Errorf("the draft's file: %v", err)
 	}
-	if err := cn.LeaveDraft(store.Visitor, path, "a visitor's", ""); err == nil {
-		t.Error("a visitor's draft said kept")
+	if err := cn.LeaveDraft(store.Visitor, path, "a visitor's", ""); err != nil {
+		t.Errorf("a visitor's draft, none kept as before, an error: %v", err)
 	}
 	if _, ok := cn.DraftLeft(store.Visitor, path); ok {
 		t.Error("a visitor's draft is kept")
@@ -164,7 +164,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if d, ok := cn.DraftLeft("", path); !ok || d.Content != "no one's" {
 		t.Errorf("an asker of no name: %+v %v", d, ok)
 	}
-	cn.DropDraft("alice", path)
+	cn.DropDraft("alice", path, nil)
 	if _, ok := cn.DraftLeft("alice", path); ok {
 		t.Error("the draft is still offered after the save")
 	}
@@ -222,7 +222,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	}
 	// Saving the page leaves it too: it was never offered, so the save
 	// didn't take its text in.
-	cn.DropDraft("alice", path)
+	cn.DropDraft("alice", path, nil)
 	if b, err := os.ReadFile(draft); err != nil || string(b) != string(cut) {
 		t.Errorf("a draft that doesn't parse is gone at the save: %q %v", b, err)
 	}
@@ -390,7 +390,7 @@ func TestALeftDraftKeepsTheEarlierOne(t *testing.T) {
 	if err := cn.LeaveDraft("alice", "", "no page's", ""); err == nil {
 		t.Error("a draft of no name said kept")
 	}
-	cn.DropDraft("alice", "")
+	cn.DropDraft("alice", "", nil)
 	if _, ok := cn.DraftLeft("alice", "p"); !ok {
 		t.Error("DropDraft of no name dropped a draft")
 	}
@@ -414,5 +414,79 @@ func TestOwnNewPageIsTheUsersOwnSaveAlone(t *testing.T) {
 	s.Current = &other
 	if cn.OwnNewPage(s, "alice") || cn.OwnNewPage(s, store.Visitor) || cn.OwnNewPage(s, "") {
 		t.Error("nobody's pending text: own")
+	}
+}
+
+// An earlier draft made from another base than the new one's is never
+// merged from the new one's base: the lines changed between the two
+// bases (bob's) would read as the earlier draft changing them back and go
+// unmarked. Both kept whole, every clash marked.
+func TestALeftDraftOfAnotherBaseRevertsNothing(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	base0, base1 := "a\n\nx\n\nb\n\ny\n\nc\n", "A by bob\n\nx\n\nb\n\ny\n\nc\n"
+	if err := cn.LeaveDraft("alice", "p", "a\n\nx\n\nb, tab1\n\ny\n\nc\n", base0); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.LeaveDraft("alice", "p", "A by bob\n\nx\n\nb\n\ny\n\nc, tab2\n", base1); err != nil {
+		t.Fatal(err)
+	}
+	d, ok := cn.DraftLeft("alice", "p")
+	if !ok || !strings.Contains(d.Content, "A by bob") || !strings.Contains(d.Content, "tab1") || !strings.Contains(d.Content, "tab2") || !strings.Contains(d.Content, "<<<<<<<") {
+		t.Errorf("the draft of two bases: %v %q", ok, d.Content)
+	}
+}
+
+// DropDraft with the text it was read with drops only that draft: one
+// left (merged) since stays.
+func TestDropDraftOfATextLeavesANewerOne(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	if err := cn.LeaveDraft("alice", "p", "newer", ""); err != nil {
+		t.Fatal(err)
+	}
+	older := "older"
+	cn.DropDraft("alice", "p", &older)
+	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "newer" {
+		t.Errorf("a draft not the one read, dropped: %v %+v", ok, d)
+	}
+	newer := "newer"
+	cn.DropDraft("alice", "p", &newer)
+	if _, ok := cn.DraftLeft("alice", "p"); ok {
+		t.Error("the draft read is still there")
+	}
+}
+
+// PagePathKey: SafePath's file on git; "" for a name no page has.
+func TestPagePathKeyIsSafePathsFileOnGit(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	if got, want := cn.PagePathKey("notes/p"), cn.SafePath("notes/p"); got != want || got == "" {
+		t.Errorf("PagePathKey: %q, SafePath %q", got, want)
+	}
+	for _, bad := range []string{"", "../x", ".zone/x"} {
+		if got := cn.PagePathKey(bad); got != "" {
+			t.Errorf("PagePathKey(%q): %q", bad, got)
+		}
+	}
+}
+
+// OwnNewPage by its writer: the page's pending text the user's own is
+// theirs, another user's is not, and a writer that can't be read is no
+// proof (the conflict).
+func TestOwnNewPageByItsWriter(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	bobs := "# Home\n\nbob's line\n"
+	if err := cn.WriteDraft(access.AsUser("bob"), draftSaveRead(cn, "index"), bobs, false); err != nil {
+		t.Fatal(err)
+	}
+	s := draftSaveRead(cn, "index")
+	s.Text = bobs + "\nmore\n"
+	if !cn.OwnNewPage(s, "bob") {
+		t.Error("bob's own pending text: not his")
+	}
+	if cn.OwnNewPage(s, "alice") {
+		t.Error("bob's pending text: alice's")
 	}
 }
