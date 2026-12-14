@@ -5,7 +5,9 @@ package sqlitestore
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -174,6 +176,90 @@ func TestStoreBenchPrepare(t *testing.T) {
 			t.Fatal(err)
 		}
 		storeBenchPrepare(t, dir, n)
+	}
+}
+
+// TestSQLiteLoadPrepare: B7's whole-server measurement's database: the
+// wiki's data folder ZONE_SQLITE_LOAD_FROM loaded into a new database at
+// ZONE_SQLITE_LOAD_TO (sqliteLoadFolder: one there already is refused,
+// never overwritten); skipped without both. The script that measures
+// copies .zone beside it and starts the server on ZONE_STORE=sqlite.
+func TestSQLiteLoadPrepare(t *testing.T) {
+	from, to := os.Getenv("ZONE_SQLITE_LOAD_FROM"), os.Getenv("ZONE_SQLITE_LOAD_TO")
+	if from == "" || to == "" {
+		t.Skip("ZONE_SQLITE_LOAD_FROM or ZONE_SQLITE_LOAD_TO not set: nothing to load")
+	}
+	n, err := sqliteLoadFolder(context.Background(), from, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("loaded %d files of %s into %s", n, from, to)
+}
+
+// sqliteLoadFolder: the wiki's data folder from loaded (sqliteLoadTree)
+// into a database made at to, which must not be there yet: one that is,
+// or that can't be looked at, is an error and left as it is. A failed load
+// leaves what it made at to for the caller to look at.
+func sqliteLoadFolder(ctx context.Context, from, to string) (int, error) {
+	if _, err := os.Lstat(to); !errors.Is(err, fs.ErrNotExist) {
+		return 0, fmt.Errorf("%s: the database to load into must not be there yet (%v)", to, err)
+	}
+	if st, err := os.Stat(from); err != nil || !st.IsDir() {
+		return 0, fmt.Errorf("%s: no wiki's data folder to load (%v)", from, err)
+	}
+	s, err := Open(ctx, to, storagetest.Rules(), Options{})
+	if err != nil {
+		return 0, err
+	}
+	n, err := sqliteLoadTree(ctx, s, from)
+	if cerr := s.Close(); err == nil {
+		err = cerr
+	}
+	return n, err
+}
+
+// The load hook on a small wiki: the database it makes opens and reads a
+// page back; a database there already, or no folder to load, is refused
+// and the database left as it was.
+func TestSQLiteLoadPrepareLoadsAWiki(t *testing.T) {
+	ctx, dir := context.Background(), t.TempDir()
+	from, to := filepath.Join(dir, "wiki"), filepath.Join(dir, "wiki.db")
+	sqliteLoadWrite(t, from, map[string]string{"notes/a.md": "# A\n\nloaded\n", ".zone/config.json": "{}", ".git/HEAD": "ref\n"})
+	t.Setenv("ZONE_SQLITE_LOAD_FROM", from)
+	t.Setenv("ZONE_SQLITE_LOAD_TO", to)
+	TestSQLiteLoadPrepare(t)
+	s, err := Open(ctx, to, storagetest.Rules(), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, _, err := s.Read(ctx, "notes/a")
+	if err != nil || text != "# A\n\nloaded\n" {
+		t.Errorf("notes/a read back %q, %v", text, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := filepath.Join(dir, "empty.db") // a file SQLite would take as a new database
+	if err := os.WriteFile(empty, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, at := range [][2]string{{from, to}, {from, empty}, {filepath.Join(dir, "none"), filepath.Join(dir, "other.db")}} {
+		if n, err := sqliteLoadFolder(ctx, at[0], at[1]); err == nil || n != 0 {
+			t.Errorf("load of %s into %s: %d files, %v; want refused", at[0], at[1], n, err)
+		}
+	}
+	if after, err := os.ReadFile(to); err != nil || string(after) != string(before) {
+		t.Errorf("the database there already changed by a refused load (%v)", err)
+	}
+	if st, err := os.Stat(empty); err != nil || st.Size() != 0 {
+		t.Errorf("the empty file there already written by a refused load (%v)", err)
+	}
+	if _, err := os.Lstat(filepath.Join(dir, "other.db")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("a refused load made its database: %v", err)
 	}
 }
 
