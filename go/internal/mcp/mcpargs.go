@@ -205,17 +205,6 @@ func (tl *Tools) pageText(slug string) (string, error) {
 	return strings.ToValidUTF8(text, "�"), err
 }
 
-// mcpPagePath: the file of the page slug, a name PageNamed takes, as the
-// history and the merge ask by it: SafePath's, or where the store keeps
-// no page as a file (SafePath "" for every page) the file it would have
-// in the wiki's folder, the name the store's history keeps it under.
-func (tl *Tools) mcpPagePath(slug string) string {
-	if p := tl.wk.SafePath(slug); p != "" || !tl.wk.PageNamed(slug) {
-		return p
-	}
-	return filepath.Join(tl.wk.Cfg.Data, filepath.FromSlash(path.Clean(slug))+".md")
-}
-
 // readPageText: a page's text, undecodable bytes as U+FFFD.
 func readPageText(path string) (string, error) {
 	text, err := pagefiles.ReadText(path)

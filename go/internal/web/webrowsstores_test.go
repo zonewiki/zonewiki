@@ -23,7 +23,7 @@ const webRowsNotes = "# Kept Title\n\nKept words.\n\n- [ ] a box\n"
 func webRowsSha(t *testing.T, sv *Server, slug string) string {
 	t.Helper()
 	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/history/"+slug, nil), "alice"))
-	entries, err := sv.wk.PageLog(rq.User, sv.historyPath(slug))
+	entries, err := sv.wk.PageLog(rq.User, sv.wk.PagePathKey(slug))
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("the history of %s: %v, %v", slug, entries, err)
 	}
@@ -129,7 +129,7 @@ func TestOnBothStoresAPagesViewHasItsLinksAndChange(t *testing.T) {
 		if got := sv.pasteHint(rq, "other", false); got == nil || !strings.Contains(got.Link, "Other Title") {
 			t.Errorf("paste hint: %+v", got)
 		}
-		if changed, _ := sv.lastChanged("notes", sv.historyPath("notes"), "Kept Title"); changed == nil {
+		if changed, _ := sv.lastChanged("notes", sv.wk.PagePathKey("notes"), "Kept Title"); changed == nil {
 			t.Errorf("no last change said")
 		}
 	})

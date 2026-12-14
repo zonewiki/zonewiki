@@ -6,8 +6,6 @@ package web
 import (
 	"html/template"
 	"net/http"
-	"path"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
@@ -148,7 +146,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	path := sv.historyPath(slug)
+	path := sv.wk.PagePathKey(slug)
 	if path == "" {
 		badRequestPage(w)
 		return
@@ -227,7 +225,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	case !sv.wk.Cfg.Caps.History:
 		http.NotFound(w, r)
 	default:
-		if path = sv.historyPath(slug); !sv.wk.VersionForm(sha) || path == "" {
+		if path = sv.wk.PagePathKey(slug); !sv.wk.VersionForm(sha) || path == "" {
 			badRequestPage(w)
 			return "", "", "", nil, false
 		}
@@ -569,21 +567,6 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"success": true})
-}
-
-// historyPath: the path the history names the page slug's file by (its
-// WikiRel is slug.md), asked of no disk: SafePath's file on git, the name
-// in the wiki's folder where the store keeps no page as a file (a SQLite
-// wiki's history keeps its pages by that name all the same); "" for a
-// name no page may have (PageNamed).
-func (sv *Server) historyPath(slug string) string {
-	if p := sv.wk.SafePath(slug); p != "" {
-		return p
-	}
-	if !sv.wk.PageNamed(slug) {
-		return ""
-	}
-	return filepath.Join(sv.wk.Cfg.Data, filepath.FromSlash(path.Clean(slug))+".md")
 }
 
 // pageThere: whether the page slug is there for rq (PageThere); answered

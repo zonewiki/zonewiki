@@ -56,7 +56,7 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 		// As the page view's Related: pages close in meaning that aren't
 		// linked either way, the connections not written down yet.
 		tl.wk.Semantic.Poke()
-		_, targets := tl.wk.PageMeta(tl.mcpPagePath(slug), slug)
+		_, targets := tl.wk.PageMeta(tl.wk.PagePathKey(slug), slug)
 		linked := maps.Clone(targets)
 		for _, s := range linking {
 			linked[s] = true
@@ -398,7 +398,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if err != nil {
 		return "", err
 	}
-	path := tl.mcpPagePath(slug)
+	path := tl.wk.PagePathKey(slug)
 	entries, err := tl.pageLog(user, path, raw)
 	if err != nil {
 		return "", err

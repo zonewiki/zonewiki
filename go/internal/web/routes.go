@@ -203,7 +203,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 		badPageName(w, slug)
 		return
 	}
-	path := sv.historyPath(slug) // the history's name for it, a file or not
+	path := sv.wk.PagePathKey(slug) // the history's name for it, a file or not
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}

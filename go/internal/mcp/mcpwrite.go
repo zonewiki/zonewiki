@@ -69,7 +69,7 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err
 	}
-	path := tl.mcpPagePath(slug)
+	path := tl.wk.PagePathKey(slug)
 	content = wiki.TrimNewlines(content) + "\n"
 	suffix, err := msgSuffix(args)
 	if err != nil {
@@ -703,7 +703,7 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	if err != nil {
 		return "", err
 	}
-	entries, err := tl.wk.PageLog(user, tl.mcpPagePath(slug))
+	entries, err := tl.wk.PageLog(user, tl.wk.PagePathKey(slug))
 	if err != nil {
 		return "", historyErr(err)
 	}
