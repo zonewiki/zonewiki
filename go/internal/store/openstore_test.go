@@ -45,10 +45,14 @@ type openStoreFake struct {
 	unErr       error
 }
 
-// Stat: no page is there; past a file (ENOTDIR) under "raw/".
+// Stat: no page is there; past a file (ENOTDIR) under "raw/"; a failed
+// look under "unread/".
 func (f *openStoreFake) Stat(_ context.Context, slug string) (storage.PageInfo, error) {
 	if strings.HasPrefix(slug, "raw/") {
 		return storage.PageInfo{}, fmt.Errorf("%q: %w: %w", slug, storage.ErrNotExist, syscall.ENOTDIR)
+	}
+	if strings.HasPrefix(slug, "unread/") {
+		return storage.PageInfo{}, errors.New("the fake's lookup failed")
 	}
 	return storage.PageInfo{}, storage.ErrNotExist
 }
@@ -123,6 +127,11 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 	}
 	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "raw/x"); !errors.Is(err, syscall.ENOTDIR) {
 		t.Errorf("a page past a file: %v, want the store's ENOTDIR", err)
+	}
+	for _, slug := range []string{"notes/x", "unread/x"} { // nothing on its way; a failed look
+		if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), slug); !errors.Is(err, storage.ErrNoFile) {
+			t.Errorf("%s: %v, want no file (ErrNoFile)", slug, err)
+		}
 	}
 	if err := st.NoteFormat(WikiFormat); err != nil || len(fake.landings) != 2 {
 		t.Errorf("NoteFormat: %v, %d landings", err, len(fake.landings))
