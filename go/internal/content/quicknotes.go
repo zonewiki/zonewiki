@@ -119,7 +119,7 @@ func (pg *Pages) freeNoteName(user access.Asker, folder, name, title string, at 
 			}
 			return "", "", pg.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}
-		if there, err := pg.pageThere(context.Background(), slug); err != nil {
+		if there, err := pg.PageInStore(context.Background(), slug); err != nil {
 			return "", "", err
 		} else if !there {
 			return slug, path, nil
@@ -225,7 +225,7 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading s
 	}
 	if targetPath != "" {
 		var err error
-		if there, err = pg.pageThere(context.Background(), target); err != nil {
+		if there, err = pg.PageInStore(context.Background(), target); err != nil {
 			return appendPlan{}, err
 		}
 	}

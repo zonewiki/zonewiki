@@ -162,7 +162,7 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 // name the rules take (access.SafeSlug) whose path the store couldn't
 // judge (a folder on the way it may not look in, a link that leads
 // nowhere it can follow): that error, not a refusal of the name nor "no
-// page", is the answer, as pageThere's where SafePath gave a file; and
+// page", is the answer, as PageInStore's where SafePath gave a file; and
 // where a part of the way is a file (the store's "not there" with
 // syscall.ENOTDIR: no page is there, and none can be written)
 // msgPageFileInWay, of name (slug, or the folder the caller was asked
@@ -188,7 +188,7 @@ func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
 // existing where one is (msgPageExists), the store's error where it
 // couldn't say: never "free" unsaid.
 func (pg *Pages) pageTaken(slug string) error {
-	there, err := pg.pageThere(context.Background(), slug)
+	there, err := pg.PageInStore(context.Background(), slug)
 	switch {
 	case err != nil:
 		return err
@@ -550,7 +550,7 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 	if on == "" || slug == "" || !pg.CanSee(user, on) || p.Shared() {
 		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
-	if there, err := pg.pageThere(context.Background(), on); !there || err != nil {
+	if there, err := pg.PageInStore(context.Background(), on); !there || err != nil {
 		return "", "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
 	if !pg.CanWrite(user, on) {
@@ -582,7 +582,7 @@ func (pg *Pages) RelinkOp(rq *Req, on, slug, target string) error {
 	// A page there, or one the store couldn't say isn't, is not what was
 	// looked for; the error only logged: slug may be a page the user
 	// doesn't see, which the refusal says nothing of.
-	if there, err := pg.pageThere(rq.Context(), slug); there || err != nil {
+	if there, err := pg.PageInStore(rq.Context(), slug); there || err != nil {
 		if err != nil {
 			oplog.Logf("relink: %s couldn't be looked up: %v", slug, err)
 		}
@@ -640,7 +640,7 @@ func (pg *Pages) pointIntoSpace(slug, text string) (string, []string) {
 	_, body := mdtext.ParseFrontmatter(text)
 	rendered := render.RenderedWikilinks(body)
 	there := func(name string) bool {
-		t, err := pg.pageThere(context.Background(), name)
+		t, err := pg.PageInStore(context.Background(), name)
 		return t || err != nil
 	}
 	return mdtext.PointLinksInto(text, mdtext.LinkPointing{Folder: folder,

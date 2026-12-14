@@ -44,7 +44,7 @@ func (pg *Pages) LastCommitsSoon(rq *Req) {
 	if lc.done == nil && !lc.broken {
 		// A listing that failed (the request ended) starts nothing: the
 		// scan's "no page has a last commit" would stay for every request.
-		if files, err := rq.listedPages(pg.Shared); err == nil {
+		if files, err := rq.PageListing(pg.Shared); err == nil {
 			pg.startScan(files)
 		}
 	}
@@ -172,7 +172,7 @@ func (pg *Pages) movedSince(h storage.History, head, now string) (rescan, known 
 func (pg *Pages) scanAgain(rq *Req) bool {
 	lc := &pg.LastCommits
 	lc.Lock()
-	if files, err := rq.listedPages(pg.Shared); err == nil && lc.Wiki == pg.Cfg.Data && !lc.broken {
+	if files, err := rq.PageListing(pg.Shared); err == nil && lc.Wiki == pg.Cfg.Data && !lc.broken {
 		pg.startScan(files)
 	}
 	done, deadline := lc.done, lc.deadline

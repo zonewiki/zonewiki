@@ -41,12 +41,12 @@ func (sh *Shared) CurrentPageAt(ctx context.Context, slug string) (*string, stor
 	return &text, at, nil
 }
 
-// pageThere: whether the page slug is there (cleaned, as readPage cleans
+// PageInStore: whether the page slug is there (cleaned, as readPage cleans
 // it), asked of the store (storage.Exists): false with no error where it
 // isn't, a name no page may have, or one reached through a link; an error
 // where the store couldn't say (a stat refused, a page's name on a
 // folder), which no caller takes for "not there".
-func (sh *Shared) pageThere(ctx context.Context, slug string) (bool, error) {
+func (sh *Shared) PageInStore(ctx context.Context, slug string) (bool, error) {
 	return storage.Exists(ctx, sh.PageStore(), path.Clean(slug))
 }
 

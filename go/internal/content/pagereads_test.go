@@ -62,7 +62,7 @@ func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if files, err := (&Req{Ctx: ctx}).listedPages(cn.Shared); err == nil {
+	if files, err := (&Req{Ctx: ctx}).PageListing(cn.Shared); err == nil {
 		t.Errorf("pages listed for an ended request: %v", files)
 	}
 	if stats, err := (&Req{Ctx: ctx}).ListedStats(cn.Shared); err == nil {

@@ -1,6 +1,6 @@
 package content
 
-// "Is a page there?" asked of the store (pageThere): what couldn't be
+// "Is a page there?" asked of the store (PageInStore): what couldn't be
 // told is never "not there", so no write goes over a page it couldn't
 // look at; and a folder's move lists its pages whole or refuses.
 
@@ -316,12 +316,12 @@ func TestPageThereSkipsLoggedAreCapped(t *testing.T) {
 	}
 }
 
-// pageThere asks for the page a slug names once cleaned, as readPage
+// PageInStore asks for the page a slug names once cleaned, as readPage
 // does: "x/../a" is the page a (review B4.3a2 r1 L5).
 func TestPageThereCleansTheSlug(t *testing.T) {
 	cn := testContent(t, map[string]string{"a": "# A\n"})
 	for _, slug := range []string{"x/../a", "./a", "a/"} {
-		if there, err := cn.pageThere(context.Background(), slug); !there || err != nil {
+		if there, err := cn.PageInStore(context.Background(), slug); !there || err != nil {
 			t.Errorf("%q: there %v, %v", slug, there, err)
 		}
 	}

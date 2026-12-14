@@ -489,7 +489,7 @@ func (pg *Pages) PageFromInput(raw string) string {
 	raw, _, _ = strings.Cut(raw, "#")
 	raw = strings.Trim(raw, "/")
 	if raw != "" && pg.PageNamed(raw) {
-		there, err := pg.pageThere(context.Background(), raw)
+		there, err := pg.PageInStore(context.Background(), raw)
 		if err != nil {
 			oplog.Logf("a page field's %q couldn't be looked up: %v", raw, err)
 		}

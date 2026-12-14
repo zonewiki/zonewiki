@@ -188,7 +188,7 @@ func (pg *Pages) folderMoveTarget(user access.Asker, folder, slug, n string) (bo
 	if !pg.PageNamed(n) {
 		return false, refusal.Refuse(msgFolderMoveCantBePage, n)
 	}
-	return pg.pageThere(context.Background(), n)
+	return pg.PageInStore(context.Background(), n)
 }
 
 // folderUnread: the refusal of a folder's move whose listing skipped what

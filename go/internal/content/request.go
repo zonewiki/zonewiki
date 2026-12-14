@@ -51,22 +51,22 @@ type Req struct {
 }
 
 // PageFiles: every page, as the store lists the whole wiki (Pages.Names),
-// once per request (rq nil: listed now): listedPages, where a listing that
+// once per request (rq nil: listed now): PageListing, where a listing that
 // failed as a whole is none (what reads it decides nothing shared).
 func (rq *Req) PageFiles(sh *Shared) []pagefiles.PageFile {
-	files, err := rq.listedPages(sh)
+	files, err := rq.PageListing(sh)
 	if err != nil {
 		return []pagefiles.PageFile{}
 	}
 	return files
 }
 
-// listedPages: PageFiles, or the error of a listing that failed as a whole
+// PageListing: PageFiles, or the error of a listing that failed as a whole
 // (the request's context ended, the wiki's folder can't be read), which a
 // caller filling something shared across requests keeps nothing of. An
 // entry the store couldn't read is skipped (storage.Skipped) and logged.
 // Only a whole listing is kept for the request.
-func (rq *Req) listedPages(sh *Shared) ([]pagefiles.PageFile, error) {
+func (rq *Req) PageListing(sh *Shared) ([]pagefiles.PageFile, error) {
 	if rq != nil && rq.Files != nil {
 		return rq.Files, nil
 	}
@@ -123,7 +123,7 @@ func (rq *Req) Context() context.Context {
 // request listed its pages already, each of them looked at (Pages.Stat),
 // one gone meanwhile left out, one that couldn't be looked at skipped and
 // logged (as the listing skips it). The error of a listing that failed as
-// a whole (listedPages), which a cache shared across requests takes
+// a whole (PageListing), which a cache shared across requests takes
 // nothing of.
 func (rq *Req) ListedStats(sh *Shared) ([]pagefiles.PageStat, error) {
 	if rq != nil && rq.stats != nil {
@@ -212,8 +212,8 @@ func (rq *Req) SignedIn() bool {
 }
 
 // ListedPages: PageFiles, with the error of a listing that failed as a
-// whole (listedPages), which a door answers as an error, never as a wiki
+// whole (PageListing), which a door answers as an error, never as a wiki
 // without pages. An entry the store couldn't read is left out and logged.
 func (rq *Req) ListedPages(sh *Shared) ([]pagefiles.PageFile, error) {
-	return rq.listedPages(sh)
+	return rq.PageListing(sh)
 }

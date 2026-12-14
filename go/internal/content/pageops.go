@@ -41,7 +41,7 @@ func (pg *Pages) WritablePage(user access.Asker, slug string) (string, error) {
 		}
 	} else {
 		var err error
-		if there, err = pg.pageThere(context.Background(), slug); err != nil {
+		if there, err = pg.PageInStore(context.Background(), slug); err != nil {
 			return "", err
 		}
 	}
@@ -93,7 +93,7 @@ func (pg *Pages) KeepPending(path, slug string) (bool, error) {
 	if !ok || !filepath.IsLocal(rel) {
 		return false, pagefiles.WriteFailed("nothing was changed: "+slug+" couldn't be looked up", errors.New("not a page's path"))
 	}
-	if there, err := pg.pageThere(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
+	if there, err := pg.PageInStore(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
 		return false, err
 	}
 	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
