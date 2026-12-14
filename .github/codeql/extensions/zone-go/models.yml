@@ -20,7 +20,7 @@ extensions:
       - ["zonewiki/internal/access", "Access", False, "SafePath", "", "", "ReturnValue", "path-injection", "manual"]
       # An upload's path in the wiki from its name: one plain part, in its place's
       # uploads folder (a link on the way is the store's to refuse: OpenUpload).
-      - ["zonewiki/internal/content", "Content", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
+      - ["zonewiki/internal/content", "Shared", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
       # The same, called on the wiki (web's sv.wk.UploadPath): CodeQL matches a
       # row on the type it names, not on one that embeds it (Wiki embeds *Content).
       - ["zonewiki/internal/wiki", "Wiki", False, "UploadPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
