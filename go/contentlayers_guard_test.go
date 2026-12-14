@@ -28,13 +28,14 @@ import (
 //     texts more than one area says, Zonewiki's own files and docs, the
 //     uploads (a page's and a task's) and the watch file (pages watched,
 //     lists followed, the tasks' news), the wiki's newest versions (the
-//     undo's and the task undo's, latestversions.go).
+//     undo's and the task undo's, latestversions.go), the questions a
+//     move asks (movequestions.go).
 //   - pages: pages, notes, folders, links, moves, merges, deleted pages,
 //     who changed a page last, a version's text (versions.go), grep.
 //   - tasks: tasks, lists, their syntax in page text, records, what a user
 //     has seen, a start's pass over the task files.
 //   - both: what works on pages and tasks alike: Changes and a page's
-//     versions, a move's question, the drafts committed at the exit.
+//     versions, the drafts committed at the exit.
 var contentLayers = []string{"shared", "pages", "tasks", "both"}
 
 // contentMayUse: whether a declaration of layer from may use one of layer to.
