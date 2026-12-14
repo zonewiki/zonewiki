@@ -1,0 +1,102 @@
+// The wiki's pages (the layer pages of package content): the type Pages,
+// which holds what the process keeps of them beside their files (the
+// page and meta caches, the deleted pages, the bases of a merge, the last
+// commits), and newPages, which makes it.
+
+package content
+
+import (
+	"runtime/debug"
+	"sync"
+	"sync/atomic"
+	"time"
+	"zonewiki/internal/embeds"
+	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
+)
+
+// Pages is a wiki's pages: what the process keeps of them beside the
+// files, on what they share with the tasks (Shared). Made by newPages,
+// embedded in Content, and handed on as a pointer, never copied: its
+// locks are its own.
+type Pages struct {
+	*Shared
+
+	// Kinds: the kinds of embed a page's text may hold (package embeds),
+	// the tasks' two (taskKinds), made by New: the pages reach them
+	// through it, as a moved page keeps its lists (Kinds.Rewrite).
+	Kinds *embeds.Kinds
+	// deletions: every page's latest deletion in the history and its
+	// renames since (deletedPagesOf), newest first (Sha the deleting or
+	// renaming commit, Title not yet known), as read up to the
+	// commit head of the wiki's repository (wiki: cfg.Data then); and the
+	// titles found so far, by parent and slug. ListDeletedPages reads the
+	// history once and after that only what was committed since: a look for
+	// deletions reads every commit of it, which takes seconds in a long one
+	// (3 s at 200,000 commits), and the commit-graph's filters can't help a
+	// log of every path. Its own lock.
+	deletions struct {
+		sync.Mutex
+		wiki, head string
+		pages      []DeletedPage
+		titles     map[string]string
+	}
+	// givenBases, writtenBases: the texts handed out and the texts saves
+	// wrote, by their hash, for a save from an older one to be merged from
+	// (Bases, merge.go); each list has its own lock.
+	GivenBases, WrittenBases *baseList
+	// noshareCache: the noshare tags of each page, by the store's stamp of
+	// the text read, under noshareMu.
+	noshareMu    sync.Mutex
+	NoshareCache map[string]pagefiles.NoshareEntry
+	// metaCache: per page, by the store's stamp of the text read: title,
+	// link targets, task list embeds' params, and its summary once a folder
+	// lists it. Edits made outside the app show, as the stamp changes. A page that is gone (deleted, renamed, moved) leaves the
+	// cache when it is next asked for, or with the next look at every page
+	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
+	// look.
+	metaMu     sync.Mutex
+	MetaCache  map[string]pagefiles.PageMetaEntry
+	metaPruned time.Time
+	// metaFreed: whether a fill of MetaCache (fillPageMeta) has once
+	// started freeOS, under metaMu. freeOS: starts a collection that hands
+	// the fill's garbage back to the system (debug.FreeOSMemory in a
+	// goroutine), so that the start's fill doesn't set the heap the idle
+	// process keeps; a test counts it.
+	metaFreed bool
+	freeOS    func()
+	// LastCommits: the pages' last commits by their paths in git, as of
+	// head.
+	LastCommits struct {
+		sync.RWMutex
+		Wiki     string // the wiki they are of (cfg.Data then)
+		gen      int    // the scan filling them; a scan of an older one is dropped
+		head     string // the commit they are as of; "" for an empty repository
+		stamp    string // the history's stamp when head was asked (HistoryReader.Stamp), written down
+		Pages    map[string]history.LastCommit
+		done     chan struct{} // closed when the scan of gen ended; nil before one started
+		deadline time.Time     // how long a search waits for that scan
+		broken   bool          // a scan failed: none again in this run (it would fail again)
+
+		moves sync.Mutex // one look at the repository's moves at a time
+	}
+	// lastCommitGits counts the git processes LastCommits started, and
+	// scannedCommits the commits their scans read (the tests' measures).
+	lastCommitGits, scannedCommits atomic.Int64
+}
+
+// newPages: the pages on sh, which keep nothing yet, whose texts may hold
+// the embeds of kinds.
+func newPages(sh *Shared, kinds *embeds.Kinds) *Pages {
+	return &Pages{
+		Shared: sh,
+		Kinds:  kinds,
+
+		GivenBases:   &baseList{Texts: map[string]string{}},
+		WrittenBases: &baseList{Texts: map[string]string{}},
+
+		NoshareCache: map[string]pagefiles.NoshareEntry{},
+		MetaCache:    map[string]pagefiles.PageMetaEntry{},
+		freeOS:       func() { go debug.FreeOSMemory() },
+	}
+}

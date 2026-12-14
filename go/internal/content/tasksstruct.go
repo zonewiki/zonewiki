@@ -1,0 +1,103 @@
+// The wiki's tasks (the layer tasks of package content): the type Tasks,
+// which holds what the process keeps beside the task files (the task
+// records, who saw and brought in which tasks, the counts shown, the task
+// files' setup), and newTasks, which makes it.
+
+package content
+
+import (
+	"sync"
+	"time"
+	"zonewiki/internal/tasklogic"
+)
+
+// Tasks is a wiki's tasks: what the process keeps of them beside the
+// task files, on what they share with the pages (Shared). Made by
+// newTasks, embedded in Content, and handed on as a pointer, never
+// copied: its locks are its own.
+type Tasks struct {
+	*Shared
+
+	// hooks: what content tells the layers above (Hooks); handed to
+	// New.
+	Hooks Hooks
+	// TaskRecs: every task's record (TaskRecords), kept task file by task
+	// file, as of the task files' stamp key; under Mu.
+	TaskRecs struct {
+		Mu    sync.Mutex
+		key   string
+		All   []*TaskRecord
+		Files map[string]*taskDocFile // by the task file's path
+		Done  bool
+	}
+	// WriteIndexFiles: false where the wiki is only read (zonewiki eval): a
+	// file there is read, but a rebuild stays in memory.
+	WriteIndexFiles bool
+	// seenBy: the comments and history entries Zonewiki took out of the
+	// tasks' files or was about to replace, as it had them, so the undo that
+	// sends them back is believed. In memory, the oldest forgotten past
+	// seenByMax: an undo after a restart, or a very late one, loses the names
+	// of others.
+	seenBy struct {
+		sync.Mutex
+		set   map[string]bool
+		order []string
+	}
+	// seenStore: when each user last looked at a task that had news for
+	// them: .zone/seen/<user>.json, {"<task id>": {"at": "2026-11-15T09:30",
+	// "after": "…"}}, out of git as all of Zonewiki's folder is. after names
+	// the last entry the task's history had then (lookAfter): a history says
+	// its times to the minute, and what happens within the minute of a look,
+	// after it, is news. It is the user's state, not the task's: a look
+	// writes no task file, makes no commit, and loads nobody's list again.
+	// Lost with Zonewiki's folder, the tasks show their news again, and
+	// nothing else happens. Read once (every user's: a task's History says
+	// who saw it), written when a user looks.
+	seenStore struct {
+		sync.Mutex
+		dir     string                     // the folder by was read from
+		by      map[string]map[string]Look // user → task id → their look
+		byTask  map[string]map[string]Look // task id → user → the same looks
+		version map[string]int64           // user → their looks since Zonewiki started (KeptCountsFor)
+	}
+	// seenWrite: one write of a user's file at a time.
+	seenWrite sync.Mutex
+	// brought: the tasks a user brought in with an import (apiImport), which
+	// its undo deletes again though others made them, by id; in memory, the
+	// oldest forgotten past tasklogic.BroughtMax.
+	Brought struct {
+		sync.Mutex
+		By    map[string]string // task id → who imported it
+		order []string
+	}
+	// countsKept: the counts each user was last shown (the Tasks links' and
+	// the list switcher's, by a place's key), for as long as what they are
+	// counted from is what it was: the task files and registries the user
+	// reads (TaskFiles.Stamp: a write of Zonewiki's, a change by hand), what
+	// the user has seen (seenVersion), the day (what is due), and the
+	// settings (who is a user). Every page view shows the Tasks links'
+	// counts and every open page asks for them once a minute: counted anew
+	// each time, that is every open task the user sees read and looked
+	// through, for a number that changes with a write.
+	CountsKept struct {
+		sync.Mutex
+		Of map[string]*tasklogic.UserCounts
+	}
+	// tasksSetUp: the wiki whose task files this run set up (SetUpTasks), so
+	// its mark may follow Zonewiki's commits; the commit it moves to next,
+	// and the timer that moves it.
+	tasksSetUp struct {
+		sync.Mutex
+		wiki, commit string
+		timer        *time.Timer
+	}
+}
+
+// newTasks: the tasks on sh, which keep nothing yet, telling the layers
+// above through hooks.
+func newTasks(sh *Shared, hooks Hooks) *Tasks {
+	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
+	tk.Brought.By = map[string]string{}
+	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}
+	return tk
+}

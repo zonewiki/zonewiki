@@ -1,0 +1,86 @@
+// What pages and tasks of the wiki both rest on (the layer shared of
+// package content): the type Shared, which holds what the process keeps of
+// it beside the files (the store, the access layer, the page writes' lock,
+// the upload tickets, the watches), and newShared, which makes it.
+
+package content
+
+import (
+	"sync"
+	"sync/atomic"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/store"
+)
+
+// Shared is what a wiki's pages and tasks both rest on: the wiki's store
+// and access layer and what the process keeps beside the files for both.
+// Made by newShared, one for a Content, embedded in it, in its Pages and
+// in its Tasks, and handed on as a pointer, never copied: its locks are
+// its own.
+type Shared struct {
+	// Store: the wiki's store (package store): its commits, settings, config,
+	// clock, usage and the wait for the requests running. Embedded, so its
+	// fields and methods are content's and the wiki's (wk.Cfg,
+	// wk.Settings()); made by NewWiki, with the wiki's hooks.
+	*store.Store
+
+	// Access: the wiki's access layer (access.Access, internal/access/accessstruct.go): who may
+	// see and write what, and what it keeps for that. Embedded, so its
+	// fields and methods are content's and the wiki's (wk.TaskFiles,
+	// wk.CanSee(…)); made on the same Store.
+	*access.Access
+
+	// PagesMu: one write to pages at a time, from the reads it decides on
+	// (does the page exist, has it changed since the editor loaded it, what
+	// text does an edit start from) to its commit, as TaskFiles' lock is for
+	// the task files: two writes to one page at once would otherwise lose
+	// one of them. The doors take it, not the operations, as a route's
+	// checks before its operation count too: the routes that write pages
+	// through writesPages, the MCP tools that do in callMCPTool
+	// (ToolWritesPages in ToolTable), an upload's store (saveUpload), a
+	// task restore or import (tasksRoutes), so none lands in a space while
+	// it is ended (EndSpaceOp). Go's mutex isn't reentrant: code
+	// under it never takes it again. Lock order: PagesMu, then TaskFiles'
+	// lock (a rename's links in tasks), then CommitMu.
+	PagesMu sync.Mutex
+	// UploadTickets: the open upload tickets (UploadTicket, uploadtickets.go),
+	// by the hash of each; its own lock.
+	UploadTickets struct {
+		sync.Mutex
+		ByHash map[string]UploadTicket
+	}
+	// signedInCopies: how many times a move copied the settings to ask a
+	// disabled or pending watcher as if signed in (signedIn: once a
+	// watcher a move, not once a key).
+	SignedInCopies atomic.Int64
+	// watchStore: every user's watches, read once for a wiki's folder and
+	// written when one changes. Lost with Zonewiki's folder, nobody watches
+	// anything, and nothing else happens.
+	WatchStore struct {
+		sync.Mutex
+		dir string
+		By  map[string]*Watched
+		// unread: the users whose file was there and couldn't be read,
+		// which no write goes over (ChangeWatches), with when it was last
+		// tried.
+		unread map[string]time.Time
+		// follows: who follows which list, built from by when asked
+		// (listFollowsLocked) and dropped when by changes.
+		follows *listFollowIndex
+	}
+	// skipsLogged: the entries a listing of the pages skipped that the log
+	// named already (logSkipped), at most maxSkipsLogged of them.
+	skipsLogged struct {
+		sync.Mutex
+		seen map[string]bool
+	}
+}
+
+// newShared: what pages and tasks rest on, on st, which keeps nothing yet,
+// with its access layer made by New.
+func newShared(st *store.Store) *Shared {
+	sh := &Shared{Store: st}
+	sh.UploadTickets.ByHash = map[string]UploadTicket{}
+	return sh
+}
