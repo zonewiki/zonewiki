@@ -7,8 +7,6 @@ import (
 	"io"
 	"maps"
 	"path"
-	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
@@ -17,64 +15,43 @@ import (
 
 // x5Moves: on the SQLite store, each of rels moved to to(rel) in one
 // version of user's with message (a Write from the old name, uploads
-// too), landed through a handle of the store's own, as a hand that moves
-// files and commits them does on git; the version's id.
+// too), landed by hand (storeLandByHand), as a hand that moves files and
+// commits them does on git; the version's id.
 func x5Moves(t testing.TB, cn *Content, user, message string, rels []string, to func(string) string) string {
 	t.Helper()
 	writes := make([]storage.Write, 0, len(rels))
 	for _, rel := range rels {
 		writes = append(writes, storage.Write{Rel: to(rel), From: rel})
 	}
-	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.(io.Closer).Close()
-	l, err := s.Land(context.Background(), storage.Landing{User: user, Message: message, Writes: writes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(l.Version)
+	return storeLandByHand(t, cn, user, message, writes)
 }
 
 // x5Back: the id of the version back versions before the wiki's last,
-// following first parents (git: rev-parse HEAD~back).
+// following first parents (storeBack; git: rev-parse HEAD~back).
 func x5Back(t testing.TB, cn *Content, back int) string {
 	t.Helper()
 	if store.OpenStore == nil {
 		return strings.TrimSpace(cn.RunGit("rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
-	v := storage.Version(storeHead(t, cn))
-	for range back {
-		c, err := cn.HistoryStore().Change(context.Background(), v)
-		if err != nil || len(c.Parents) == 0 {
-			t.Fatalf("no version %d back from %s: %v", back, v, err)
-		}
-		v = c.Parents[0]
-	}
-	return string(v)
+	return storeBack(t, cn, back)
 }
 
 // x5Show: the version back versions before the wiki's last as git show
 // --name-only --format=%s shows it: its subject, a blank line, the files
-// it changed one a line in the order of their names; on git that show.
+// it changed one a line in the order of their names (storeHeadFiles); on
+// git that show.
 func x5Show(t testing.TB, cn *Content, back int) string {
 	t.Helper()
 	if store.OpenStore == nil {
 		return cn.RunGit("show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
 	}
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(x5Back(t, cn, back)))
+	v := x5Back(t, cn, back)
+	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var rels []string
-	for _, f := range c.Files {
-		rels = append(rels, f.Rel)
-	}
-	slices.Sort(rels)
 	subject, _, _ := strings.Cut(c.Message, "\n")
-	return subject + "\n\n" + strings.Join(rels, "\n") + "\n"
+	return subject + "\n\n" + strings.Join(storeHeadFiles(t, cn, v), "\n") + "\n"
 }
 
 // x5Unversioned: what the wiki holds that its newest version doesn't

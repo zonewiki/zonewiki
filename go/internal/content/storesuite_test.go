@@ -144,11 +144,14 @@ func storeOneAfter(t testing.TB, cn *Content, head string) bool {
 	return len(c.Parents) == 1 && string(c.Parents[0]) == head
 }
 
-// storeHeadFiles: the rels the last version of the wiki's history
-// changed, sorted.
-func storeHeadFiles(t testing.TB, cn *Content) []string {
+// storeHeadFiles: the rels the version v of the wiki's history changed
+// ("": its last), sorted.
+func storeHeadFiles(t testing.TB, cn *Content, v string) []string {
 	t.Helper()
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(storeHead(t, cn)))
+	if v == "" {
+		v = storeHead(t, cn)
+	}
+	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(v))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,17 +167,29 @@ func storeHeadFiles(t testing.TB, cn *Content) []string {
 // its last.
 func storeRoot(t testing.TB, cn *Content) string {
 	t.Helper()
+	return storeBack(t, cn, -1)
+}
+
+// storeBack: the version back versions before the wiki's last, following
+// first parents (back < 0: the first version); the test fails where the
+// history holds fewer.
+func storeBack(t testing.TB, cn *Content, back int) string {
+	t.Helper()
 	v := storage.Version(storeHead(t, cn))
-	for {
+	for n := 0; n != back; n++ {
 		c, err := cn.HistoryStore().Change(context.Background(), v)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(c.Parents) == 0 {
-			return string(v)
+			if back < 0 {
+				break
+			}
+			t.Fatalf("no version %d back from the last: %s has no parent", back, v)
 		}
 		v = c.Parents[0]
 	}
+	return string(v)
 }
 
 // storeShort: a version's id cut to n, as a short sha is; an id shorter
@@ -182,8 +197,10 @@ func storeRoot(t testing.TB, cn *Content) string {
 func storeShort(v string, n int) string { return v[:min(n, len(v))] }
 
 // storeLandByHand: writes landed in the SQLite store's database through a
-// handle of its own, no hook told (wikitest.ByHand's way).
-func storeLandByHand(t testing.TB, cn *Content, writes []storage.Write) {
+// handle of its own, no hook told (wikitest.ByHand's way), as user's
+// version with message ("": "By hand"; any name, an upload too, a move by
+// From); the version's id ("" for no writes).
+func storeLandByHand(t testing.TB, cn *Content, user, message string, writes []storage.Write) string {
 	t.Helper()
 	all := func(string) bool { return true }
 	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
@@ -192,11 +209,16 @@ func storeLandByHand(t testing.TB, cn *Content, writes []storage.Write) {
 	}
 	defer s.(io.Closer).Close()
 	if len(writes) == 0 {
-		return
+		return ""
 	}
-	if _, err := s.Land(context.Background(), storage.Landing{Message: "By hand", Writes: writes}); err != nil {
+	if message == "" {
+		message = "By hand"
+	}
+	l, err := s.Land(context.Background(), storage.Landing{User: user, Message: message, Writes: writes})
+	if err != nil {
 		t.Fatal(err)
 	}
+	return string(l.Version)
 }
 
 // storeByHand: text put at rel (nil: removed) as a hand does it, outside
@@ -205,7 +227,7 @@ func storeLandByHand(t testing.TB, cn *Content, writes []storage.Write) {
 func storeByHand(t testing.TB, cn *Content, rel string, text *string) {
 	t.Helper()
 	if store.OpenStore != nil {
-		storeLandByHand(t, cn, []storage.Write{{Rel: rel, Text: text}})
+		storeLandByHand(t, cn, "", "", []storage.Write{{Rel: rel, Text: text}})
 		return
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -263,7 +285,7 @@ func storeMirror(t testing.TB, cn *Content, rels ...string) {
 		}
 		writes = append(writes, w)
 	}
-	storeLandByHand(t, cn, writes)
+	storeLandByHand(t, cn, "", "", writes)
 }
 
 // storeCommit: GitCommit of the files at paths (absolute; a folder: every

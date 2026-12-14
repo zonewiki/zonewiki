@@ -448,7 +448,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 // task titled title.
 func x4TaskFileOf(t *testing.T, cn *Content, title string) string {
 	t.Helper()
-	for _, rel := range storeHeadFiles(t, cn) {
+	for _, rel := range storeHeadFiles(t, cn, "") {
 		if text, _ := storeRead(cn, rel); strings.HasSuffix(rel, ".json") && strings.Contains(text, title) {
 			return rel
 		}

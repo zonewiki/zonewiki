@@ -60,7 +60,7 @@ func (f tagUndoChangedFiles) rewrite(rel string) {
 		text += "\n"
 	}
 	if store.OpenStore != nil {
-		storeLandByHand(f.t, f.cn, []storage.Write{{Rel: rel, Text: &text}})
+		storeLandByHand(f.t, f.cn, "", "", []storage.Write{{Rel: rel, Text: &text}})
 		return
 	}
 	if err := os.WriteFile(path+".hand", []byte(text), 0o644); err != nil {

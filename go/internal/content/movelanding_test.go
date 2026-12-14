@@ -200,7 +200,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	if err := moveLandingPage(cn, "spaces/dev/x", "spaces/dev/x9", func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(storeHeadFiles(t, cn), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
+	if got := strings.Join(storeHeadFiles(t, cn, ""), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
 		t.Errorf("the mover's version:\n%s", got)
 	}
 	if store.OpenStore == nil {
