@@ -1,0 +1,61 @@
+package access
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"zonewiki/internal/taskmodel"
+)
+
+// spaceListsWiki: a wiki with a made space, frsh, owned by owner, whose
+// registry (landed in the wiki's store, whichever keeps it) has the list
+// newplan; outsider is in no space.
+func spaceListsWiki(t *testing.T) *Access {
+	t.Helper()
+	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", ""))
+	writeSpace(t, ac, "frsh", "members = owner:owns\n")
+	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("frsh"))
+	putTestFile(t, ac, strictFindRel(t, ac, reg), `{"lists": [{"name": "newplan"}]}`+"\n")
+	return ac
+}
+
+// A made space's list names are named to who sees its tasks only, in
+// whichever store the wiki is kept: the made spaces are the store's
+// folders in spaces/, not the disk's.
+func TestAMadeSpacesListNameIsHiddenFromAnOutsider(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	msg := "Rename #newplan to x"
+	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
+		t.Errorf("frsh's list is named to an outsider: %q", got)
+	}
+	if got := ac.HideNames(AsUser("owner"), msg, nil); got != msg {
+		t.Errorf("hidden from frsh's owner: %q", got)
+	}
+}
+
+// Where the made spaces can't be listed (the store can't be opened, or
+// spaces/ read), no list name is known: every one is hidden, never "no
+// spaces, the names shown".
+func TestTheSpacesListNamesAreHiddenWhereTheSpacesCantBeListed(t *testing.T) {
+	t.Parallel()
+	ac := spaceListsWiki(t)
+	if _, ok := ac.spaceListNames(); !ok {
+		t.Fatal("the names aren't read")
+	}
+	notDir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notDir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ac.Cfg.Data = notDir // a folder that is a file: the store can't be opened, nor spaces/ listed
+	if spaces, err := ac.madeSpaces(); err == nil {
+		t.Errorf("the made spaces listed: %v", spaces)
+	}
+	if names, ok := ac.spaceListNames(); ok {
+		t.Errorf("the names read: %v", names)
+	}
+	msg := "Rename #newplan to x"
+	if got := ac.HideNames(AsUser("outsider"), msg, nil); got == msg {
+		t.Errorf("frsh's list is named to an outsider: %q", got)
+	}
+}

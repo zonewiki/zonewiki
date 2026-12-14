@@ -273,7 +273,7 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 // with its size too (one folder gone, one of a name as long come), and
 // its lists' names would be shown to everyone for good.
 func TestAMadeSpacesListNamesTakeInANewSpace(t *testing.T) {
-	accessNotYetOnSQLite(t, "spaceListNames finds the made spaces by os.ReadDir of spaces/ (madeSpacesOnDisk), so no made space's list names are read: shown to outsiders; owed b6-8b3")
+	accessOnDiskOnly(t, "spaces/ kept at its time and size by hand (os.Chtimes) only a disk has; the store's made spaces: TestAMadeSpacesListNameIsHiddenFromAnOutsider")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("owner", "")+entriesUser("outsider", ""))
 	folder := filepath.Join(ac.Cfg.Data, place.SpacesDir)

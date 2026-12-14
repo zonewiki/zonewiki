@@ -98,7 +98,7 @@ func TestTheSpacesListNamesArentKeptPastARegistryThatCantBeLookedAt(t *testing.T
 // replaced by hand with one of the same size and time is read again, its
 // names not the old ones.
 func TestTheSpacesListNamesAreReadAgainWhenARegistryIsReplaced(t *testing.T) {
-	accessNotYetOnSQLite(t, "spaceListNames finds the made spaces by os.ReadDir of spaces/ (madeSpacesOnDisk), so no made space's list names are read: shown to outsiders; owed b6-8b3")
+	accessOnDiskOnly(t, "a registry replaced by hand at the same size and time (os.Rename, os.Chtimes) only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("garden"))
@@ -205,7 +205,6 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 // the spaces' list names while it is pending, never kept: dropped at
 // Unlock, the names read after are the file's again (M5).
 func TestTheSpacesListNamesNeverKeepAPendingRegistry(t *testing.T) {
-	accessNotYetOnSQLite(t, "spaceListNames finds the made spaces by os.ReadDir of spaces/ (madeSpacesOnDisk), so no made space's list names are read: shown to outsiders; owed b6-8b3")
 	t.Parallel()
 	ac := opsAccess(t)
 	garden := taskmodel.SpaceOwner("garden")

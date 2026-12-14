@@ -477,10 +477,33 @@ func readDirThere(dir string) ([]os.DirEntry, error) {
 	return entries, err
 }
 
-// madeSpacesOnDisk: the names of the folders in spaces/ that are made
-// spaces' (SpaceName: not the users' folder, ~), A–Z, whatever the spaces'
-// files say: a folder with no file is a space, no one's. No spaces/ is
-// none; one that can't be listed is the error too, with what was read.
+// madeSpaces: the names of the folders in spaces/ that are made spaces'
+// (SpaceName: not the users' folder, ~), A–Z, whatever the spaces' files
+// say: a folder with no file is a space, no one's. Where the wiki is kept
+// as files, those on disk (an empty one among them); in another store
+// (store.OpenStore), those it holds something in (Folders), as no folder
+// is kept there but by what is in it. No spaces/ is none; one that can't
+// be listed, or a store that can't be opened, is the error, never none.
+func (ac *Access) madeSpaces() ([]string, error) {
+	if store.OpenStore == nil {
+		return ac.madeSpacesOnDisk()
+	}
+	folders, err := ac.wikiPages().Folders(context.Background(), place.SpacesDir)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, f := range folders {
+		if name := path.Base(f); place.SpaceName(name) {
+			names = append(names, name)
+		}
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+// madeSpacesOnDisk: madeSpaces where the wiki is kept as files: the
+// folders in spaces/ on disk.
 func (ac *Access) madeSpacesOnDisk() ([]string, error) {
 	entries, err := os.ReadDir(filepath.Join(ac.Cfg.Data, place.SpacesDir))
 	if errors.Is(err, os.ErrNotExist) {
