@@ -172,6 +172,15 @@ func RunPages(t *testing.T, make Maker, unlistable Unlistable) {
 		}
 		contractFailedListing(t, ctx, st)
 	})
+	t.Run("past refused folders only", func(t *testing.T) {
+		t.Parallel()
+		st := open(t)
+		for _, rel := range []string{"lost+found", "_x", ".git"} {
+			unlistable(t, st, rel)
+		}
+		contractPastRefused(t, ctx, st)
+	})
+	t.Run("lost+found below the top", func(t *testing.T) { t.Parallel(); contractLostFoundBelow(t, ctx, make, unlistable) })
 	pages := reflect.TypeFor[storage.Pages]()
 	for i := range pages.NumMethod() {
 		if name := pages.Method(i).Name; !ran[name] {
@@ -327,6 +336,47 @@ func contractFailedListing(t *testing.T, ctx context.Context, st storage.Pages) 
 	}
 	if got, err := st.Folders(ctx, "spaces"); err != nil || len(got) != 2 {
 		t.Errorf("Folders(\"spaces\"), past none: %q, %v", got, err)
+	}
+}
+
+// contractPastRefused: where only folders the rules refuse can't be
+// listed (lost+found at the top, _x, .git), every listing of the whole
+// wiki answers, as if they weren't there.
+func contractPastRefused(t *testing.T, ctx context.Context, st storage.Pages) {
+	var names []string
+	if err := st.Names(ctx, storage.Whole(), func(slug string) bool { names = append(names, slug); return true }); err != nil || len(names) != len(pagesThere) {
+		t.Errorf("Names past folders the rules refuse: %q, %v", names, err)
+	}
+	if err := st.Texts(ctx, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err != nil {
+		t.Errorf("Texts past folders the rules refuse: %v", err)
+	}
+	got, err := st.Folders(ctx, "")
+	if slices.Sort(got); err != nil || !slices.Equal(got, []string{"notes", "notes-x", "spaces", "top-only"}) {
+		t.Errorf("Folders(\"\") past folders the rules refuse: %q, %v", got, err)
+	}
+}
+
+// contractLostFoundBelow: lost+found is the file system's own folder
+// only at the wiki's top: below it, a folder like any other, its pages
+// listed and read; one that can't be listed an error, never "none".
+func contractLostFoundBelow(t *testing.T, ctx context.Context, make Maker, unlistable Unlistable) {
+	st := make(t, Rules(), map[string]string{"notes/lost+found/p.md": "# P\n", "lost+found/q.md": "# Q\n"})
+	var names []string
+	if err := st.Names(ctx, storage.Whole(), func(slug string) bool { names = append(names, slug); return true }); err != nil || !slices.Equal(names, []string{"notes/lost+found/p"}) {
+		t.Errorf("Names: %q, %v", names, err)
+	}
+	if text, _, err := st.Read(ctx, "notes/lost+found/p"); err != nil || text != "# P\n" {
+		t.Errorf("Read: %q, %v", text, err)
+	}
+	if got, err := st.Folders(ctx, "notes"); err != nil || !slices.Equal(got, []string{"notes/lost+found"}) {
+		t.Errorf("Folders(\"notes\"): %q, %v", got, err)
+	}
+	unlistable(t, st, "notes/lost+found/locked")
+	if err := st.Names(ctx, storage.Whole(), func(string) bool { return true }); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("Names over notes/lost+found that can't be listed: %v", err)
+	}
+	if got, err := st.Folders(ctx, "notes/lost+found"); err == nil {
+		t.Errorf("Folders(\"notes/lost+found\") over a folder it can't list: %q", got)
 	}
 }
 

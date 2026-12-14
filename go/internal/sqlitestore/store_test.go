@@ -222,23 +222,6 @@ func TestSqlitestoreAnswersALockHeldByAnotherWithErrBusy(t *testing.T) {
 	}
 }
 
-// A draft puts texts in place; a removal or a move it can't keep
-// without a version, and refuses whole.
-func TestSqlitestoreDraftsPutTextsOnly(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n", "b.md": "# B\n"})
-	for name, w := range map[string]storage.Write{"removal": {Rel: "b.md"}, "move": {Rel: "c.md", From: "b.md"}} {
-		d, err := s.Land(ctx, storage.Landing{Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("draft")}, w}})
-		if err == nil || len(d.Written) != 0 {
-			t.Errorf("a draft's %s: %+v, %v", name, d, err)
-		}
-		if text, _, _ := s.Read(ctx, "a"); text != "# A\n" {
-			t.Errorf("a draft's %s: a.md is %q", name, text)
-		}
-	}
-}
-
 // What a version and a draft leave in the tables: the version's row and
 // its changes (added, changed, removed, moved), the entries' landed blob
 // and writer.

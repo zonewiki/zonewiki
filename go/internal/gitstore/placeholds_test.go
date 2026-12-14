@@ -13,20 +13,19 @@ import (
 
 // A folder holding only folders with no file in them, an _assets/ among
 // them, holds nothing, as SQLite (which keeps no folder) answers: settled
-// point 4 of the B6.2 design. A file deep in a "_" or "." folder holds
-// something, and so does git's own .git or .zone, never read; a "_"
-// folder that can't be listed is the error, never "nothing".
+// point 4 of the B6.2 design (a file deep in a "_" or "." folder holds
+// something: the contract's contractFoldersHeld). A "_" folder that
+// can't be listed is the error, never "nothing".
 func TestGitstoreFoldersLookIntoUnderscoreFolders(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"spaces/up/_assets/sub/a.png": "png", "spaces/hand/.x/y": "y",
-		"spaces/repo/.git/HEAD": "ref", "spaces/~/carol/_assets/scan.png": "png"})
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"spaces/up/_assets/sub/a.png": "png", "spaces/~/carol/_assets/scan.png": "png"})
 	for _, dir := range []string{"spaces/empty/_assets/sub", "spaces/~/dave/_assets"} {
 		if err := os.MkdirAll(filepath.Join(st.root, filepath.FromSlash(dir)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, err := st.Folders(ctx, "spaces"); err != nil || !slices.Equal(got, []string{"spaces/hand", "spaces/repo", "spaces/up", "spaces/~"}) {
+	if got, err := st.Folders(ctx, "spaces"); err != nil || !slices.Equal(got, []string{"spaces/up", "spaces/~"}) {
 		t.Errorf("Folders(spaces): %q, %v", got, err)
 	}
 	if got, err := st.Folders(ctx, "spaces/~"); err != nil || !slices.Equal(got, []string{"spaces/~/carol"}) {

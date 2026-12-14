@@ -36,11 +36,14 @@ func sqliteHandEdit(t *testing.T, s *Store, rel, text string) {
 }
 
 // sqliteHistoryWrites: the writes of a contract's step: each move (with
-// Put's text for its rel, where it has one), each other put, each removal.
+// Put's text for its rel, where it has one; Durable where the step puts
+// its source again or removes its place, as a segment names a path
+// once), each other put, each removal.
 func sqliteHistoryWrites(st storagetest.HistoryStep) []storage.Write {
 	var ws []storage.Write
 	for _, to := range slices.Sorted(maps.Keys(st.Move)) {
-		w := storage.Write{Rel: to, From: st.Move[to]}
+		_, retaken := st.Put[st.Move[to]]
+		w := storage.Write{Rel: to, From: st.Move[to], Durable: retaken || slices.Contains(st.Remove, to)}
 		if text, ok := st.Put[to]; ok {
 			w.Text = &text
 		}

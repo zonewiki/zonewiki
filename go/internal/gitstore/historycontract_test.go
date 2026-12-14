@@ -71,7 +71,7 @@ func historyGitMake(t *testing.T, rules storage.NameRules, steps []storagetest.H
 			historyGitWrite(t, dir, rel, s.Put[rel])
 		}
 		for _, rel := range s.Remove {
-			historyGitRun(t, dir, s.User, s.At, "rm", "-q", "--", rel)
+			historyGitRun(t, dir, s.User, s.At, "rm", "-q", "-f", "--", rel)
 		}
 		historyGitRun(t, dir, s.User, s.At, "add", "-A")
 		authorAt := s.AuthorAt

@@ -163,13 +163,12 @@ func gitLandFiles(t *testing.T, st *Store) map[string]string {
 	return out
 }
 
-// A Landing of three new pages in new folders whose second placing fails
-// leaves none of them, and none of the folders made for them: a page the
-// Landing made is taken back as well as one it changed.
+// A Landing of three pages whose second placing fails notes no draft
+// for what it took back (the files and the folders it made gone, as the
+// contract's landAllOrNone holds).
 func TestGitstoreLandTakesBackWhatItMade(t *testing.T) {
 	t.Parallel()
 	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
-	was := gitLandFiles(t, st)
 	n := 0
 	st.failAt = func(what, _ string) error {
 		if n++; what == "write" && n == 2 {
@@ -182,9 +181,6 @@ func TestGitstoreLandTakesBackWhatItMade(t *testing.T) {
 	}})
 	if err == nil || pagefiles.WrittenAnyway(err) || len(d.Written) != 0 {
 		t.Errorf("%+v, %v: want the write's error, nothing written", d, err)
-	}
-	if now := gitLandFiles(t, st); !maps.Equal(now, was) {
-		t.Errorf("left after the failure: %q, was %q", now, was)
 	}
 	if len(drafts.by) != 0 {
 		t.Errorf("drafts noted for nothing written: %v", drafts.by)

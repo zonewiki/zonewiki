@@ -48,7 +48,9 @@ func pagesBesideAFile(t *testing.T, ctx context.Context, st storage.Pages) {
 
 // landFolderEmptied: a folder its last file left (removed, moved away)
 // is no folder any more: a file may take its name, and a page under that
-// file's name is past a file (ENOTDIR).
+// file's name is past a file (ENOTDIR). So are the folders above it that
+// it emptied, up to one with something else in it; the wiki itself stays
+// when its last page goes.
 func landFolderEmptied(t *testing.T, ctx context.Context, st landPages, _ *hooked) {
 	steps := []storage.Landing{
 		{Writes: []storage.Write{{Rel: "notes/sub/p.md", Text: Text("# P\n")}, {Rel: "notes/sub2/q.md", Text: Text("# Q\n")}}},
@@ -69,4 +71,48 @@ func landFolderEmptied(t *testing.T, ctx context.Context, st landPages, _ *hooke
 	if got, _ := bodyRead(t, ctx, st, "notes/sub2"); got != "a file" {
 		t.Errorf("notes/sub2 holds %q", got)
 	}
+	landFoldersEmptiedUp(t, ctx, st)
+}
+
+// landFoldersEmptiedUp: removals and moves that empty folders several
+// levels deep take each emptied one away (a file takes its name), never
+// one a write of the Landing or another file still holds something in;
+// a Landing removing every page leaves a wiki that lists none and lands.
+func landFoldersEmptiedUp(t *testing.T, ctx context.Context, st landPages) {
+	steps := []storage.Landing{
+		{Writes: []storage.Write{{Rel: "a/b/c/x.md", Text: Text("x")}, {Rel: "a/y/z.png", Text: Text("z")},
+			{Rel: "k/l/m/y.png", Text: Text("y")}, {Rel: "k/z.md", Text: Text("z")}}},
+		{Writes: []storage.Write{{Rel: "a/b/c/x.md"}, {Rel: "a/y/z.png"}, {Rel: "a/n.md", Text: Text("n")}, {Rel: "n/y.png", From: "k/l/m/y.png"}}},
+		{Writes: []storage.Write{{Rel: "a/b", Text: Text("a file")}, {Rel: "a/y", Text: Text("a file")}, {Rel: "k/l", Text: Text("a file")}}},
+	}
+	for i, l := range steps {
+		if _, err := st.Land(ctx, l); err != nil {
+			t.Fatalf("emptied up, step %d: %v", i, err)
+		}
+	}
+	for rel, want := range map[string]string{"a/n.md": "n", "k/z.md": "z", "n/y.png": "y", "a/b": "a file", "a/y": "a file", "k/l": "a file"} {
+		if got, _ := bodyRead(t, ctx, st, rel); got != want {
+			t.Errorf("%s holds %q, want %q", rel, got, want)
+		}
+	}
+	var all []storage.Write
+	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "notes/q.md", "notes/sub", "notes/sub2", "a/b", "a/y", "a/n.md", "k/l", "k/z.md", "n/y.png"} {
+		all = append(all, storage.Write{Rel: rel})
+	}
+	if _, err := st.Land(ctx, storage.Landing{Writes: all}); err != nil {
+		t.Fatalf("every file removed: %v", err)
+	}
+	if n, err := landCount(ctx, st); err != nil || n != 0 {
+		t.Errorf("after every page went: %d pages, %v", n, err)
+	}
+	if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: "index.md", Text: Text("# Home\n")}}}); err != nil {
+		t.Errorf("a page into the emptied wiki: %v", err)
+	}
+}
+
+// landCount: the pages st lists in the whole wiki.
+func landCount(ctx context.Context, st landPages) (int, error) {
+	n := 0
+	err := st.Names(ctx, storage.Whole(), func(string) bool { n++; return true })
+	return n, err
 }

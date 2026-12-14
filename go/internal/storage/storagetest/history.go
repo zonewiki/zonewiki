@@ -120,6 +120,11 @@ func RunHistory(t *testing.T, kit HistoryKit) {
 		h, v := kit.Make(t, Rules(), historyMoveSteps(), nil)
 		historyLogOfAMove(t, h, v, true)
 	})
+	t.Run("NameTakenAgain", func(t *testing.T) {
+		t.Parallel()
+		h, v := kit.Make(t, Rules(), historyTakenAgainSteps(), nil)
+		historyTakenAgain(t, h, v)
+	})
 	t.Run("LogNoFileAndFoldersFile", func(t *testing.T) {
 		t.Parallel()
 		h, v := kit.Make(t, Rules(), historyNoFileSteps(), nil)
@@ -185,6 +190,46 @@ func historyLogOfAMove(t *testing.T, h storage.History, v []storage.Version, lin
 	} {
 		if f := got[i].Files; len(f) != 1 || f[0] != want {
 			t.Errorf("version %d's files: %+v, want %+v", 2-i, f, want)
+		}
+	}
+}
+
+// historyTakenAgainSteps: v0 a.md of three lines, v1 its move to n.md
+// with a new a.md written in the same version, v2 n.md's move to c.md
+// and c.md's removal in one version.
+func historyTakenAgainSteps() []HistoryStep {
+	at := func(h int) time.Time { return historyAt.Add(time.Duration(h) * time.Hour) }
+	return []HistoryStep{
+		{User: "alice", Message: "three lines", At: at(0), Put: map[string]string{"a.md": "1\n2\n3\n"}},
+		{User: "alice", Message: "moved, taken again", At: at(1), Move: map[string]string{"n.md": "a.md"}, Put: map[string]string{"a.md": "new\n"}},
+		{User: "alice", Message: "moved, removed", At: at(2), Move: map[string]string{"c.md": "n.md"}, Remove: []string{"c.md"}},
+	}
+}
+
+// historyTakenAgain: a move from a name a new file takes again in the
+// same version is shown as git shows it: the new name added, the old one
+// changed (no move while its source stays), so the old name's newest
+// change is one of it, its own counts, with Moves or without. A move
+// whose file is removed in the same version is the removal of where it
+// came from.
+func historyTakenAgain(t *testing.T, h storage.History, v []storage.Version) {
+	ctx := context.Background()
+	for i, want := range map[int][]string{1: {"A n.md", "M a.md"}, 2: {"D n.md"}} {
+		if c, err := h.Change(ctx, v[i]); err != nil || !slices.Equal(historyRels(c.Files), want) {
+			t.Errorf("version %d's change: %q %v, want %q", i, historyRels(c.Files), err, want)
+		}
+	}
+	for _, moves := range []bool{false, true} {
+		var got []storage.FileChange
+		for _, c := range historyChanges(t, h, storage.LogAsk{Rel: "a.md", Moves: moves, Lines: true, Max: 1}) {
+			for _, f := range c.Files {
+				if f.Rel == "a.md" || f.From == "a.md" {
+					got = append(got, f)
+				}
+			}
+		}
+		if want := (storage.FileChange{Rel: "a.md", How: storage.Changed, Added: 1, Deleted: 3}); len(got) != 1 || got[0] != want {
+			t.Errorf("a.md's newest change (Moves %v): %+v, want %+v alone", moves, got, want)
 		}
 	}
 }

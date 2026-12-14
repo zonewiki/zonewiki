@@ -9,6 +9,7 @@ package storagetest
 import (
 	"context"
 	"errors"
+	"io"
 	"maps"
 	"reflect"
 	"slices"
@@ -286,6 +287,34 @@ func landAllOrNone(t *testing.T, ctx context.Context, st landPages, h *hooked) {
 	if got := h.calls(); len(got) != 0 {
 		t.Errorf("the hook was called for a failed Land: %+v", got)
 	}
+	landTakesBackFolders(t, ctx, st, was)
+}
+
+// landTakesBackFolders: a Landing of pages in new folders that fails at
+// its last placing (PlacingFailer's, or a Body that fails) leaves none of
+// them, and none of the folders made for them: a file takes each name.
+func landTakesBackFolders(t *testing.T, ctx context.Context, st landPages, was map[string]string) {
+	last := storage.Write{Rel: "notes/fails.md", Size: 1, Body: func(io.Writer) error { return errors.New("the source failed") }}
+	if f, ok := st.(PlacingFailer); ok {
+		f.FailPlacing("notes/fails.md")
+		last = storage.Write{Rel: "notes/fails.md", Text: Text("F")}
+	}
+	d, err := st.Land(ctx, storage.Landing{User: "alice", Writes: []storage.Write{
+		{Rel: "x/y/1.md", Text: Text("1")}, {Rel: "z/2.md", Text: Text("2")}, last}})
+	if err == nil || len(d.Written) != 0 || d.Version != "" {
+		t.Errorf("new folders, the last placing failing: %+v, %v; want its error, nothing written", d, err)
+	}
+	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {
+		t.Errorf("new folders: a part was written: %q, was %q", now, was)
+	}
+	for _, rel := range []string{"x", "z"} {
+		if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: rel, Text: Text("a file")}}}); err != nil {
+			t.Errorf("a file at %s, a folder the failed Landing made: %v", rel, err)
+		}
+		if _, err := st.Land(ctx, storage.Landing{Writes: []storage.Write{{Rel: rel}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func landMayFail(t *testing.T, ctx context.Context, st landPages, h *hooked) {
@@ -400,7 +429,19 @@ func landRemovesAndMoves(t *testing.T, ctx context.Context, st landPages, h *hoo
 	}
 }
 
+// landDraft: a draft puts its texts in place, no version, no hook; a
+// version after it changes only its own files. A removal or a move a
+// draft can't keep without a version: one in it refuses it whole.
 func landDraft(t *testing.T, ctx context.Context, st landPages, h *hooked) {
+	was := landTexts(t, ctx, st)
+	for name, w := range map[string]storage.Write{"removal": {Rel: "notes/b.md"}, "move": {Rel: "notes/c.md", From: "notes/b.md"}} {
+		if d, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("draft")}, w}}); err == nil || len(d.Written) != 0 {
+			t.Errorf("a draft's %s: %+v, %v; want refused", name, d, err)
+		}
+	}
+	if now := landTexts(t, ctx, st); !maps.Equal(now, was) {
+		t.Errorf("a refused draft wrote: %q, was %q", now, was)
+	}
 	d, err := st.Land(ctx, storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "notes/a.md", Text: Text("# A draft\n")}}})
 	if err != nil || d.Version != "" || !slices.Equal(d.Written, []string{"notes/a.md"}) {
 		t.Fatalf("%+v, %v", d, err)

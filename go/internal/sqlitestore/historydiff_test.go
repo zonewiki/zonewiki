@@ -73,38 +73,6 @@ func TestSqlitestoreHistoryMovesInOneLanding(t *testing.T) {
 	}
 }
 
-// A move from a name that a new file takes again in the same Landing (a
-// to n, then a new a) is stored as git shows it: n added, a changed (no
-// rename while its source stays), so a's log has one entry of a, with
-// its own counts, never a removal or a move from it too.
-func TestSqlitestoreHistoryMoveFromANameTakenAgain(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
-	sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("1\n2\n3\n")}}})
-	v := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
-		{Rel: "n.md", From: "a.md", Durable: true}, {Rel: "a.md", Text: storagetest.Text("new\n")}}})
-	c, err := s.Change(ctx, v)
-	if got := sqliteDiffRels(c); err != nil || !slices.Equal(got, []string{"A n.md", "M a.md"}) {
-		t.Errorf("the change: %q %v, want n.md added and a.md changed", got, err)
-	}
-	for _, moves := range []bool{false, true} {
-		var got []storage.FileChange
-		err := s.Log(ctx, storage.LogAsk{Rel: "a.md", Moves: moves, Lines: true, Max: 1}, func(c storage.Change) bool {
-			for _, f := range c.Files {
-				if f.Rel == "a.md" || f.From == "a.md" {
-					got = append(got, f)
-				}
-			}
-			return true
-		})
-		want := storage.FileChange{Rel: "a.md", How: storage.Changed, Added: 1, Deleted: 3}
-		if err != nil || len(got) != 1 || got[0] != want {
-			t.Errorf("a.md's newest change (Moves %v): %+v %v, want %+v alone", moves, got, err, want)
-		}
-	}
-}
-
 // A diff whose side is lost (a version's text, the file's text now, a
 // version row) or whose store is closed is an error, never "" or a side
 // read as empty; so are a file's line counts of a lost text. A binary
@@ -224,8 +192,8 @@ func TestSqlitestoreHistoryChainWithItsMiddleTakenAgain(t *testing.T) {
 }
 
 // A move whose file is written again later in the same Landing (across
-// a barrier) stays a move, as git shows a similar text: only a removal
-// or a move away from the name ends it.
+// a barrier) stays a move, as git shows a similar text (a removal after
+// it: the contract's NameTakenAgain).
 func TestSqlitestoreHistoryMoveThenWrittenAgain(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -235,11 +203,6 @@ func TestSqlitestoreHistoryMoveThenWrittenAgain(t *testing.T) {
 		{Rel: "b.md", From: "a.md", Durable: true}, {Rel: "b.md", Text: storagetest.Text("1\n2\n3\n4\n5\n6\n")}}})
 	if c, err := s.Change(ctx, v); err != nil || !slices.Equal(sqliteDiffRels(c), []string{"R b.md<a.md"}) {
 		t.Errorf("the change: %q %v, want b.md moved from a.md", sqliteDiffRels(c), err)
-	}
-	v = sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
-		{Rel: "c.md", From: "b.md", Durable: true}, {Rel: "c.md"}}})
-	if c, err := s.Change(ctx, v); err != nil || !slices.Equal(sqliteDiffRels(c), []string{"D b.md"}) {
-		t.Errorf("the change: %q %v, want b.md removed", sqliteDiffRels(c), err)
 	}
 }
 

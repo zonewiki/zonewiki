@@ -315,55 +315,6 @@ func TestGitstoreLandNamesTheKeptAsideWhereACopyBackFails(t *testing.T) {
 	gitAsideKept(t, st, filepath.Join(st.root, ".zone", "aside", dir), err)
 }
 
-// The folders a removal empties go, up to the deepest one in which a
-// write of the landing still has something, never the top.
-func TestGitstoreLandTakesAwayTheFoldersARemovalEmptied(t *testing.T) {
-	t.Parallel()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "a/b/c/x.md": "x", "a/y/z.png": "z", "top.md": "t"})
-	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "a/b/c/x.md"}, {Rel: "a/y/z.png"}, {Rel: "a/n.md", Text: storagetest.Text("n")}}})
-	if err != nil || d.Version == "" {
-		t.Fatalf("%+v, %v", d, err)
-	}
-	files := gitLandFiles(t, st)
-	for _, gone := range []string{"a/b/", "a/b/c/", "a/y/"} {
-		if _, ok := files[gone]; ok {
-			t.Errorf("%s left: %q", gone, files)
-		}
-	}
-	if files["a/n.md"] != "n" {
-		t.Errorf("a/n.md: %q", files)
-	}
-	if _, err := st.Land(context.Background(), storage.Landing{Writes: []storage.Write{{Rel: "top.md"}, {Rel: "index.md"}, {Rel: "a/n.md"}}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(st.root); err != nil {
-		t.Errorf("the top: %v", err)
-	}
-}
-
-// The folders a move's From empties go as a removal's do: from the
-// From's folder up while one is empty, never the top; a folder with
-// something else in it stays.
-func TestGitstoreLandTakesAwayTheFoldersAMoveEmptied(t *testing.T) {
-	t.Parallel()
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n", "a/b/x.png": "x", "k/l/y.png": "y", "k/z.md": "z"})
-	d, err := st.Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{
-		{Rel: "n/x.png", From: "a/b/x.png"}, {Rel: "n/y.png", From: "k/l/y.png"}}})
-	if err != nil || d.Version == "" {
-		t.Fatalf("%+v, %v", d, err)
-	}
-	for _, gone := range []string{"a/b", "a", "k/l"} {
-		if _, err := os.Lstat(filepath.Join(st.root, gone)); !errors.Is(err, fs.ErrNotExist) {
-			t.Errorf("%s: %v, want gone", gone, err)
-		}
-	}
-	files := gitLandFiles(t, st)
-	if files["n/x.png"] != "x" || files["n/y.png"] != "y" || files["k/z.md"] != "z" {
-		t.Errorf("%q", files)
-	}
-}
-
 // A MayFail text whose staging fails (its folder read-only) fails alone,
 // as a MayFail Body does: the rest lands.
 func TestGitstoreLandAMayFailTextFailingAtStagingFailsAlone(t *testing.T) {
