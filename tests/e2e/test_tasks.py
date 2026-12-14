@@ -5240,8 +5240,8 @@ def test_comment_in_its_field_is_saved_with_the_task(page, wiki):
     modal.locator("#task-edit-title").fill("Call Bob again")
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     expect(modal).to_be_hidden()
-    task = task_by_title(page, "Call Bob again")
-    assert [c["text"] for c in task["comments"]] == ["left a voicemail"]
+    wait_for_field(page, "Call Bob again", "title", "Call Bob again")  # the dialog hides before its save is through
+    wait_until(page, lambda: [c["text"] for c in task_by_title(page, "Call Bob again")["comments"]] == ["left a voicemail"])
 
 
 def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
