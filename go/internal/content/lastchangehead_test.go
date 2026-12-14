@@ -68,11 +68,11 @@ func TestLastCommitsTakeNoListingOfAnEndedRequest(t *testing.T) {
 // whoOfP: what by says of p.md's last change.
 func whoOfP(t *testing.T, cn *Content, by func(string, time.Time) string) string {
 	t.Helper()
-	st, err := os.Stat(filepath.Join(cn.Cfg.Data, "p.md"))
+	st, err := cn.PageStore().Stat(context.Background(), "p")
 	if err != nil {
 		t.Fatal(err)
 	}
-	return by("p", st.ModTime())
+	return by("p", st.Modified)
 }
 
 // The scan reads the repository the wiki was in when it started, though

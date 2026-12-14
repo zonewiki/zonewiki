@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,11 +75,11 @@ func whoFor(t *testing.T, cn *Content, user access.Asker, slugs ...string) map[s
 	}
 	out := map[string]string{}
 	for _, slug := range slugs {
-		st, err := os.Stat(filepath.Join(cn.Cfg.Data, slug+".md"))
+		st, err := cn.PageStore().Stat(context.Background(), slug)
 		if err != nil {
 			t.Fatal(err)
 		}
-		out[slug] = by(slug, st.ModTime())
+		out[slug] = by(slug, st.Modified)
 	}
 	return out
 }

@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -15,6 +16,9 @@ import (
 func deletedB6Gone(t *testing.T, cn *Content, rel, text string) string {
 	t.Helper()
 	path := commitPage(t, cn, rel, "alice", "Create "+rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // not there where commitPage landed in the store alone
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +31,7 @@ func deletedB6Gone(t *testing.T, cn *Content, rel, text string) string {
 	if err := storeCommit(t, cn, "alice", "Delete "+rel, path); err != nil {
 		t.Fatal(err)
 	}
-	return headSHA(t, cn)
+	return storeHead(t, cn)
 }
 
 // deletedB6Slugs: the slugs Deleted Pages lists.

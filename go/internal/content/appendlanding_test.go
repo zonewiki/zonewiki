@@ -1,14 +1,15 @@
 package content
 
 import (
+	"context"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 )
 
 // A note's append whose page is edited by hand after the append read it
@@ -146,9 +147,20 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 			t.Errorf("%s: %q", f, got)
 		}
 	}
-	out, err := exec.Command("git", "-C", cn.Cfg.Data, "log", "--format=%B", "-3").CombinedOutput()
-	if err != nil || strings.Contains(string(out), "..") || strings.Contains(string(out), "fired") {
-		t.Errorf("the commit messages (%v): %s", err, out)
+	var out string
+	for v, n := storage.Version(storeHead(t, cn)), 0; v != "" && n < 3; n++ {
+		c, err := cn.HistoryStore().Change(context.Background(), v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out += c.Message + "\n"
+		v = ""
+		if len(c.Parents) > 0 {
+			v = c.Parents[0]
+		}
+	}
+	if strings.Contains(out, "..") || strings.Contains(out, "fired") {
+		t.Errorf("the commit messages: %s", out)
 	}
 }
 
