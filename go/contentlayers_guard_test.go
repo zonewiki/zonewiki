@@ -100,7 +100,7 @@ var contentLayerOf = map[string]string{
 	// both
 	"changes.go":       "both",
 	"commitdrafts.go":  "both",
-	"pagelog.go":       "both",
+	"pagelog.go":       "pages",
 	"changeslog.go":    "both",
 	"movequestions.go": "both",
 	"namehistory.go":   "both",
@@ -112,8 +112,6 @@ var contentLayerOf = map[string]string{
 // type (Req.OpenTasks), a method of Content as a function (declared says
 // why), a field as its struct. The list only gets shorter.
 var contentAcross = []string{
-	"pages -> both: GitLog",              // merge.go OtherAuthor
-	"pages -> both: PageLog",             // pageopsedit.go RestorePageOp
 	"pages -> both: checkReaders",        // pageopsrename.go checkTarget, pageopsrename.go CheckFolderPages
 	"pages -> tasks: Content.CountsKept", // pages.go Req.KeptCounts
 	"pages -> tasks: InboxOwner",         // pages.go Req.HasInbox

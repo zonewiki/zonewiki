@@ -1,10 +1,10 @@
 // The wiki's recent commits as their reader may see them, for the Changes
 // page (changesweb.go) and the MCP tool history: when, who, what, which
 // pages and tasks (docs/spec/rendering.md, Changes); a page's versions the
-// same way, its log across renames (GitLog), the uncommitted files; what
-// a commit's trailers say (whether an assistant wrote it, which, where its
-// text is from, the tasks it changed), and what a row of Changes offers
-// to undo.
+// same way, its log across renames (GitLog, pagelog.go), the uncommitted
+// files; what a commit's trailers say (whether an assistant wrote it,
+// which, where its text is from, the tasks it changed), and what a row of
+// Changes offers to undo.
 
 package content
 
@@ -20,7 +20,6 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -178,46 +177,6 @@ func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, pa
 	}
 }
 
-// commitSaid: what the commit sha, its files split by what user sees of
-// them (split), and whose message is msg, says to user (What a commit
-// says to whom in docs/spec/rendering.md). Who sees every file of it
-// reads it as written, the names in it they may not see taken out all
-// the same (HideNames: with them those of unlisted, the files a list of
-// the watched pages leaves out). Anyone else, and anyone of a commit
-// whose files aren't known, reads Zonewiki's words alone, never its
-// committer's: no subject, body, source or assistant (m is cleared),
-// worked out from the files they see alone (partSaid; rn: what the
-// commits of the list renamed), so what they read doesn't depend on the
-// commit's shape or on what it holds where they don't see, tasks' files
-// as much as pages. Every door that shows a commit's words asks it
-// (WikiChanges, PageLog).
-func (cn *Content) commitSaid(user access.Asker, sha, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *renames) string {
-	if !split.Told() {
-		return cn.HideCommitNames(user, sha, msg, unlisted)
-	}
-	*m = history.CommitMark{}
-	return cn.partSaid(sha, split.Seen, rn)
-}
-
-// splitSeen: the commit sha's files (changes) as its reader sees them in the
-// history (CanSeeInHistoryAt), but where known says already. No files at
-// all: unknown, as no commit a door lists changed none.
-func splitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, known map[string]bool) history.CommitSplit {
-	s := history.CommitSplit{Unknown: len(changes) == 0}
-	for _, c := range changes {
-		sees, ok := known[c.Path]
-		if !ok {
-			sees = ps.At(c.Path, sha)
-		}
-		if sees {
-			s.Seen = append(s.Seen, c)
-		} else {
-			s.Hidden = append(s.Hidden, c)
-		}
-	}
-	return s
-}
-
 // seesWhole: the reader of past reads the commit as written, who made it
 // through what and its source too (commitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
@@ -225,113 +184,10 @@ func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) 
 	return !splitSeen(past, sha, changes, nil).Told()
 }
 
-// partSaid: Zonewiki's words for the part of the commit sha its reader
-// sees (seen), beside files they don't, a phrase for each kind
-// of change, "; " between them, as git pairs a deleted file with an added
-// one in the commit (a rename: rn, which Zonewiki's own moves are). A
-// page renamed where they see, from and to, "Rename a to b" (more than
-// one: "Move N pages and M files", pages and other files apart). A page renamed from where they see to where they
-// don't, "Moved “a” out of this space"; one renamed the other way,
-// "Moved in from another space"; a delete or an add git pairs with
-// nothing is "Delete a", "Create b", so nothing is told of a file out of
-// their sight. "Update c" of one changed; other files alike by their
-// paths; "Change tasks" for tasks' files. A phrase of more than one
-// names their number ("Update 3 pages"), a folder's pages moved out the
-// folder. Nothing they see (a commit whose files aren't known): "Change
-// files you don't see". The words are entries of Zonewiki's own commit
-// wordings (go/internal/commitwords: "Update p" reads Edited in a page's
-// history; a rename's reader of one end alone is told
-// commitwords.PageMovedIn or commitwords.PageMovedOut),
-// each name on one line.
-func (cn *Content) partSaid(sha string, seen []history.FileChange, rn *renames) string {
-	seenPaths := make(map[string]bool, len(seen))
-	for _, c := range seen {
-		seenPaths[c.Path] = true
-	}
-	gone, added, changed, tasks := history.SortSeen(seen)
-	var moves map[string]string // old → new, as git finds them
-	if len(gone) > 0 || len(added) > 0 {
-		moves = rn.of(sha)
-	}
-	m := history.SortMoves(gone, added, moves, seenPaths)
-	phrases := m.Said()
-	phrases = append(phrases, history.SomeSaid(commitwords.PageDeleted, commitwords.SomeDeleted, m.Deleted)...)
-	phrases = append(phrases, history.SomeSaid(commitwords.PageCreated, commitwords.SomeCreated, m.Created)...)
-	phrases = append(phrases, history.SomeSaid(commitwords.PageUpdated, commitwords.SomeUpdated, changed)...)
-	if tasks {
-		phrases = append(phrases, commitwords.TasksChanged.Say())
-	}
-	if len(phrases) == 0 {
-		return commitwords.NoneSeen.Say()
-	}
-	return strings.Join(phrases, "; ")
-}
-
-// renames: the files each of a list's commits renamed, old → new name
-// (CommitsRenames), asked of git once for all the commits shas, the first
-// time one is asked of (of).
-type renames struct {
-	cn   *Content
-	shas []string
-	got  map[string]map[string]string
-}
-
 // renamesOf: renames of the commits shas (those partSaid asks of:
 // history.AsksRenames).
 func (cn *Content) renamesOf(shas []string) *renames {
 	return &renames{cn: cn, shas: shas}
-}
-
-// of: what the commit sha renamed (none for one renamesOf wasn't given).
-func (r *renames) of(sha string) map[string]string {
-	if r.got == nil {
-		r.got = r.cn.CommitsRenames(r.shas)
-	}
-	return r.got[sha]
-}
-
-// PageLog: a page's versions (GitLog) user may see (CanSeeInHistoryAt):
-// those since it came into its space (a page's history doesn't cross
-// spaces), each saying what commitSaid says to user (in Zonewiki's words
-// where they don't see all of its commit: a move's entry "Moved in from
-// another space", or out of this space at the old name). An error where
-// git couldn't give the log (GitLog).
-func (cn *Content) PageLog(user access.Asker, path string) ([]history.GitEntry, error) {
-	return cn.PageLogSeen(cn.PastSeer(user), path)
-}
-
-// pageLogSeen: PageLog, of the reader of past.
-func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
-	user := past.Seer
-	log, err := cn.pageLog(path, 0)
-	if err != nil {
-		return nil, err
-	}
-	var seen []pageVersion
-	for _, v := range log {
-		if past.At(v.Path, v.Sha) {
-			seen = append(seen, v)
-		}
-	}
-	// Every version's files and moves, from the log that listed it, for
-	// what each says to user.
-	splits := make([]history.CommitSplit, len(seen))
-	rn := &renames{got: map[string]map[string]string{}}
-	for i, v := range seen {
-		if splits[i] = splitSeen(past, v.Sha, v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
-			rn.got[v.Sha] = v.renames
-		}
-	}
-	out := make([]history.GitEntry, len(seen))
-	for i := range seen {
-		e := &seen[i].GitEntry
-		e.Msg = cn.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
-		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
-			e.Author = "" // a public wiki's visitor learns no user's name
-		}
-		out[i] = *e
-	}
-	return out, nil
 }
 
 // UserNames: the wiki's users by name, sorted; none before the naming.
@@ -664,92 +520,6 @@ func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []hi
 		add(history.ChangeItem{Label: label, Href: "/tasks"})
 	}
 	return items
-}
-
-// GitLog: the commits of a file, newest first, across renames; max 0: all.
-// As git log --follow has them, but without it: --follow walks the whole
-// history and compares every commit's files (2 s for a page at 200,000
-// commits), where a log of one path asks the commit-graph's filters which
-// commits touched it (0.1 s; WriteGraph in package gitrepo). So the path's
-// own log is read (pageVersions: the history's Log of one name, moves
-// found), and where a commit created the file by a rename (a move to it)
-// the newest such commit ends what is the file's, and its history goes on under the
-// old name from the commit before. A creation that is no rename (a page
-// deleted and made again) goes on under the same name, as --follow does,
-// and so does a rename from another place (OnePast): a page's history
-// doesn't cross spaces, so in the one it entered it starts with the move
-// (marked movedFrom), and what it was before is the old name's, read
-// there. A page moved away and back reads its stretches in this place.
-// A log the history couldn't give is an error, a missing .git too, not a
-// file without commits: that is a repository with none yet.
-func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
-	log, err := cn.pageLog(path, max)
-	entries := make([]history.GitEntry, len(log))
-	for i, v := range log {
-		entries[i] = v.GitEntry
-	}
-	return entries, err
-}
-
-// pageLog: GitLog, each version with its files and moves (pageVersion).
-func (cn *Content) pageLog(path string, max int) ([]pageVersion, error) {
-	if !cn.Cfg.Caps.History {
-		return nil, nil
-	}
-	rel, ok := cn.WikiRel(path)
-	if !ok {
-		return nil, nil
-	}
-	h := cn.HistoryStore()
-	ctx := context.Background()
-	var log []pageVersion
-	before, name := "", rel
-	for hops := 0; ; hops++ {
-		n := 0
-		if max > 0 {
-			n = max - len(log)
-		}
-		got, err := pageVersions(ctx, h, before, name, n, cn.Zone(), cn.CommitAuthor)
-		if err != nil {
-			return nil, err
-		}
-		cut, err := cn.renameCut(ctx, h, got, name)
-		if err != nil {
-			return nil, err
-		}
-		if cut < 0 {
-			return append(log, got...), nil
-		}
-		log = append(log, got[:cut+1]...)
-		if (max > 0 && len(log) >= max) || hops == history.FollowMost {
-			return log, nil
-		}
-		before, name = got[cut].Sha, got[cut].from
-	}
-}
-
-// renameCut: of got, GitLog's versions of the file name, the newest that
-// renamed another file of this place to it (cut, -1: none), its lines as
-// the rename counts them, marking those that moved it in from another
-// place (movedFrom); the lines of a move to name from another place or
-// from name away counted as a log of name alone counts them (relLines),
-// as before; an error where the history couldn't count them.
-func (cn *Content) renameCut(ctx context.Context, h storage.History, got []pageVersion, name string) (cut int, err error) {
-	for i := range got {
-		v := &got[i]
-		switch {
-		case v.Created && v.from != "" && cn.OnePast(v.from, name):
-			return i, nil
-		case v.Created && v.from != "":
-			v.MovedFrom = v.from
-		case !v.away:
-			continue
-		}
-		if v.Added, v.Deleted, err = relLines(ctx, h, v.Sha, name); err != nil {
-			return -1, err
-		}
-	}
-	return -1, nil
 }
 
 // UncommittedEntries: the uncommitted files, a page's with its slug and
