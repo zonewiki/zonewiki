@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/place"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -184,5 +185,107 @@ func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 	none := &wiki.Req{User: wiki.AsUser("alice")}
 	if none.SignedIn() || requestHost(none) != "" || web(wk).currentModule(none) != "" || web(wk).seesUsage(none) {
 		t.Error("a Req made without a request answers as if it had one")
+	}
+}
+
+// The preference cookies (sharing mode, the Tasks links' view, the recent
+// spaces) are named for the scheme, as the session is: over https
+// __Host-<name>, set with Secure, Path=/ and no Domain, which a page on
+// http:// of the host or a sibling subdomain can't plant; over http the
+// plain name. Each scheme reads only its own name, but for sharing mode:
+// over https with no __Host- cookie, a plain one at 1 (any of them) still
+// turns it on, so a planted cookie can only turn sharing on, never off.
+// The page names the cookie for the browser's script (data-sharing-cookie).
+func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
+	ask := func(https bool, cookies string) *http.Request {
+		r := httptest.NewRequest("GET", "/tasks", nil)
+		if https {
+			r.Header.Set("X-Forwarded-Proto", "https")
+		}
+		if cookies != "" {
+			r.Header.Set("Cookie", cookies)
+		}
+		return r
+	}
+	for _, c := range []struct {
+		https   bool
+		cookies string
+		on      bool
+	}{
+		{true, "zone-sharing=0; __Host-zone-sharing=1", true},
+		{true, "zone-sharing=1; __Host-zone-sharing=0", false},
+		{true, "zone-sharing=1", true},
+		{true, "zone-sharing=0; zone-sharing=1", true},
+		{true, "zone-sharing=0", false},
+		{true, "", false},
+		{false, "zone-sharing=1", true},
+		{false, "__Host-zone-sharing=1", false},
+		{false, "zone-sharing=0", false},
+	} {
+		if got := sharingOn(ask(c.https, c.cookies)); got != c.on {
+			t.Errorf("https %v, %q: sharing %v, want %v", c.https, c.cookies, got, c.on)
+		}
+	}
+
+	user := "[user alice]\npassword = " + people.HashPassword("p") + "\nrole = admin\n"
+	wk, _ := wikitest.ConfigWiki(t, user)
+	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WritePage(t, wk, "spaces/garden/notes.md")
+	garden, ok := wk.PlaceAt(place.SpaceFolder("garden"))
+	if !ok {
+		t.Fatal("no place of the space garden")
+	}
+	sv := web(wk)
+	for _, https := range []bool{true, false} {
+		prefix := map[bool]string{true: "__Host-", false: ""}[https]
+		w := httptest.NewRecorder()
+		rememberTasksPlace(w, ask(https, ""), "all")
+		sv.rememberSpace(w, ask(https, ""), wiki.AsUser("alice"), garden)
+		set := w.Result().Cookies()
+		if len(set) != 2 {
+			t.Fatalf("https %v: cookies set %v", https, set)
+		}
+		for i, name := range []string{tasksPlaceCookie, recentSpacesCookie} {
+			if c := set[i]; c.Name != prefix+name || c.Secure != https || c.Path != "/" || c.Domain != "" {
+				t.Errorf("https %v: %s set as %q, Secure %v, Path %q, Domain %q", https, name, c.Name, c.Secure, c.Path, c.Domain)
+			}
+		}
+		// The other scheme's name doesn't steer the Tasks links.
+		other := map[bool]string{true: "", false: "__Host-"}[https]
+		asked := sv.newReq(ask(https, other+tasksPlaceCookie+"=all; "+prefix+recentSpacesCookie+"=garden")).Asked
+		if v, ok := asked.Cookie(tasksPlaceCookie); ok {
+			t.Errorf("https %v: the Tasks links' cookie of the other scheme read: %q", https, v)
+		}
+		if v, ok := asked.Cookie(recentSpacesCookie); !ok || v != "garden" {
+			t.Errorf("https %v: the recent spaces' cookie: %q, %v", https, v, ok)
+		}
+		// Signing in or out clears this scheme's names, and over https the
+		// plain ones left from before as well.
+		w = httptest.NewRecorder()
+		forgetRemembered(w, ask(https, "zone-tasks-place=all; __Host-zone-tasks-place=all; zone-recent-spaces=garden; __Host-zone-recent-spaces=garden"))
+		var cleared []string
+		for _, c := range w.Result().Cookies() {
+			cleared = append(cleared, c.Name)
+		}
+		want := []string{prefix + tasksPlaceCookie, prefix + recentSpacesCookie}
+		if https {
+			want = append(want, tasksPlaceCookie, recentSpacesCookie)
+		}
+		if strings.Join(cleared, " ") != strings.Join(want, " ") {
+			t.Errorf("https %v: cleared %v, want %v", https, cleared, want)
+		}
+		// The page names the sharing cookie for the browser's script.
+		session := gateSession(t, wk, "alice")
+		session.Name = sessionCookieName(ask(https, ""))
+		r := ask(https, "")
+		r.URL.Path, r.Host = "/page/spaces/garden/notes", "localhost:5000"
+		r.AddCookie(session)
+		w = httptest.NewRecorder()
+		sv.NewHandler().ServeHTTP(w, r)
+		if attr := `data-sharing-cookie="` + prefix + sharingCookie + `"`; w.Code != http.StatusOK || !strings.Contains(w.Body.String(), attr) {
+			t.Errorf("https %v: status %d, page without %s", https, w.Code, attr)
+		}
 	}
 }

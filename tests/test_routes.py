@@ -221,11 +221,15 @@ class TestViewPage:
         # The server renders html.sharing from the cookie: from the first
         # paint, nothing sharing mode hides flashes on a shared screen.
         write_page(wiki_dir, "my-page", "# My Page\n")
+        # The page names the cookie for the script: over https the
+        # __Host- one (the login page, as the session's is another there).
         for url in ("/page/my-page", "/edit/my-page", "/tasks"):
-            assert '<html lang="en">' in client.get(url, headers=HOST).get_data(as_text=True), url
+            assert '<html lang="en" data-sharing-cookie="zone-sharing">' in client.get(url, headers=HOST).get_data(as_text=True), url
+        https = {**HOST, "X-Forwarded-Proto": "https"}
+        assert 'data-sharing-cookie="__Host-zone-sharing"' in client.get("/login", headers=https).get_data(as_text=True)
         client.set_cookie("zone-sharing", "1")
         for url in ("/page/my-page", "/edit/my-page", "/tasks"):
-            assert '<html lang="en" class="sharing">' in client.get(url, headers=HOST).get_data(as_text=True), url
+            assert '<html lang="en" class="sharing" data-sharing-cookie="zone-sharing">' in client.get(url, headers=HOST).get_data(as_text=True), url
 
     def test_no_page_says_where_a_new_task_goes(self, client, wiki_dir):
         # c t and the New task button put a task in the Inbox, in no list:

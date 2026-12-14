@@ -44,6 +44,7 @@ type PageStat struct {
 // session holds, a cookie), by functions the web sets.
 type RequestFacts struct {
 	Host, Path string                           // the request's Host and URL.Path
+	HTTPS      bool                             // the browser's connection is https (the web's isHTTPS)
 	SignedIn   func() bool                      // it comes with a session that holds (Server.isSignedIn)
 	Cookie     func(name string) (string, bool) // the value of its cookie name, if it has one
 }

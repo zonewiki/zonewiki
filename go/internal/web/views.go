@@ -196,19 +196,25 @@ const tasksPlaceCookie = "zone-tasks-place"
 // rememberTasksPlace: /tasks shows place; the Tasks links go there from now.
 func rememberTasksPlace(w http.ResponseWriter, r *http.Request, place string) {
 	value := url.QueryEscape(place)
-	if c, err := r.Cookie(tasksPlaceCookie); err == nil && c.Value == value {
+	name := hostCookieName(r, tasksPlaceCookie)
+	if c, err := r.Cookie(name); err == nil && c.Value == value {
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: tasksPlaceCookie, Value: value, Path: "/",
+	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/",
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
 }
 
 // forgetRemembered: clears what this browser remembers of its user's
 // views (tasksPlaceCookie, recentSpacesCookie), as a session ends or
 // begins: they name spaces, which the next person on the browser may not
-// be in. Only a cookie the request has is cleared.
+// be in. Only a cookie the request has is cleared; over https the plain
+// names too, left from before the cookies were named for the scheme.
 func forgetRemembered(w http.ResponseWriter, r *http.Request) {
-	for _, name := range []string{tasksPlaceCookie, recentSpacesCookie} {
+	names := []string{hostCookieName(r, tasksPlaceCookie), hostCookieName(r, recentSpacesCookie)}
+	if isHTTPS(r) {
+		names = append(names, tasksPlaceCookie, recentSpacesCookie)
+	}
+	for _, name := range names {
 		if _, err := r.Cookie(name); err == nil {
 			http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1,
 				HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
@@ -276,8 +282,8 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wik
 	if space == "" {
 		return
 	}
-	old := ""
-	if c, err := r.Cookie(recentSpacesCookie); err == nil {
+	old, cookie := "", hostCookieName(r, recentSpacesCookie)
+	if c, err := r.Cookie(cookie); err == nil {
 		old = c.Value
 	}
 	var names []string
@@ -296,7 +302,7 @@ func (sv *Server) rememberSpace(w http.ResponseWriter, r *http.Request, user wik
 	if value == old {
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: recentSpacesCookie, Value: value, Path: "/", MaxAge: 365 * 24 * 3600,
+	http.SetCookie(w, &http.Cookie{Name: cookie, Value: value, Path: "/", MaxAge: 365 * 24 * 3600,
 		HttpOnly: true, Secure: isHTTPS(r), SameSite: http.SameSiteLaxMode})
 }
 
@@ -586,6 +592,7 @@ type pageShell struct {
 	Module             string       // the module the page is in (currentModule); "" in the editor
 	ModuleLinks        []moduleLink // the module switcher's and the action bar's links (moduleLinks)
 	Sharing, Users     bool
+	SharingCookie      string // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
 	Semantic           string // SemanticStatus
 	AppName, Version   string
 	Build, SourceURL   string
@@ -694,6 +701,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
+	sh.SharingCookie = sharingCookieName(rq)
 	sh.Team, sh.CanAssign = sv.team(s, sh.User), sv.canAssignIn(s, sh.User)
 	if sh.Users {
 		sv.shellSpaces(rq, sh, sv.wk.SpacesFor(rq.User))
@@ -805,20 +813,30 @@ func (sv *Server) settingsCrumb(rq *wiki.Req, own string) []wiki.Crumb {
 	return []wiki.Crumb{{Label: own, Href: ""}}
 }
 
-// sharingCookie: set to 1 by a browser in sharing mode (js/actions.js).
+// sharingCookie: set to 1 by a browser in sharing mode, to 0 out of it
+// (js/actions.js), under the name hostCookieName gives, which the page
+// tells the script (pageShell.SharingCookie).
 const sharingCookie = "zone-sharing"
 
-// sharingOn: the request comes from a browser in sharing mode.
+// sharingCookieName: sharingCookie's name (hostCookieName) for the
+// request rq was made of (newReq); the plain name for one made without.
+func sharingCookieName(rq *wiki.Req) string {
+	if rq.Asked != nil && rq.Asked.HTTPS {
+		return "__Host-" + sharingCookie
+	}
+	return sharingCookie
+}
+
 // newReq: the Req of a request r: who asks, its sharing mode and its
 // context (the store's reads end with it), read
 // now, and what the views ask of it later (RequestFacts): its host and
 // path read now, whether a session holds and a cookie asked of r when a
 // view asks.
 func (sv *Server) newReq(r *http.Request) *wiki.Req {
-	return &wiki.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path,
+	return &wiki.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path, HTTPS: isHTTPS(r),
 		SignedIn: func() bool { return sv.isSignedIn(r) },
 		Cookie: func(name string) (string, bool) {
-			c, err := r.Cookie(name)
+			c, err := r.Cookie(hostCookieName(r, name))
 			if err != nil {
 				return "", false
 			}
@@ -826,12 +844,20 @@ func (sv *Server) newReq(r *http.Request) *wiki.Req {
 		}}}
 }
 
+// sharingOn: the request comes from a browser in sharing mode. Over https
+// with no __Host- cookie, the plain one left from before the cookies were
+// named for the scheme still turns it on, any of that name at 1: a planted
+// one can then only turn sharing on (visible, and turned off for good, as
+// off is a __Host- cookie at 0), never off.
 func sharingOn(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	c, err := r.Cookie(sharingCookie)
-	return err == nil && c.Value == "1"
+	name := hostCookieName(r, sharingCookie)
+	if c, err := r.Cookie(name); err == nil || name == sharingCookie {
+		return err == nil && c.Value == "1"
+	}
+	return slices.ContainsFunc(r.CookiesNamed(sharingCookie), func(c *http.Cookie) bool { return c.Value == "1" })
 }
 
 func (sv *Server) isSignedIn(r *http.Request) bool {

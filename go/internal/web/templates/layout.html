@@ -5,7 +5,7 @@
     .Shell (pageShell). */ -}}
 {{define "layout" -}}
 <!DOCTYPE html>
-<html lang="en"{{if .Shell.Sharing}} class="sharing"{{end}}>
+<html lang="en"{{if .Shell.Sharing}} class="sharing"{{end}} data-sharing-cookie="{{.Shell.SharingCookie}}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">

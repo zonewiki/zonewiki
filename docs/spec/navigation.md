@@ -195,7 +195,7 @@ Tasks is in neither a shared nor a private group: it shows the shared tasks and 
 **With several it says Spaces and opens them as a menu** (`.spaces-menu`, `popoverMenu` in `js/chrome.js`, the user menu's code: under the pill, ↑/↓ move, Esc closes and returns the focus; each space's home by its title with its name where they differ ("The garden (garden)": `SpaceLabel`; a title is anyone's to give, so two of one title are told apart), then **All your spaces**, which goes to Spaces, `/spaces`, as the pill does without JavaScript and the phone's tab does; tooltip "Your spaces").
 The menu lists exactly the spaces you are in (`SpacesFor`): those you only read too, never an ended space (Ended on Spaces lists it), nor one of others' for an admin outside it (Spaces shows those).
 **The spaces this browser opened last come first**, the latest at the top; the others follow in the order of their names (`byRecent`, `moduleLinks`), so the space you mostly work in is at the top without scrolling or typing; the find field stays first and **All your spaces** last.
-How it works: viewing a page of a made space, its home or one of its folders (`/folder/<path>`) sets the cookie `zone-recent-spaces` (`rememberSpace` in `go/internal/web/views.go`; a long-lived cookie, a year, as the space you work in is the same from one session to the next; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the last eight spaces' names, joined by dots, that space first.
+How it works: viewing a page of a made space, its home or one of its folders (`/folder/<path>`) sets the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberSpace` in `go/internal/web/views.go`; a long-lived cookie, a year, as the space you work in is the same from one session to the next; `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the last eight spaces' names, joined by dots, that space first.
 Signing out, signing in, and the first request with a session that ended elsewhere (signed out on another browser, run out, its user removed), or with none left at all, a public wiki's too (the browser drops the session cookie after 30 days, these live longer) clear it and `zone-tasks-place` (`forgetRemembered`): both name spaces, which the next person on the browser may not be in.
 The cookie is the browser's word, not the server's: it only orders spaces `SpacesFor` gives you in that request, so a name in it of a space you left, one ended, one of another user signed in on the same browser, or one that doesn't exist changes nothing in the menu and is never said back (writing it keeps only names of spaces you see); a cookie with a name no space can have (`SpaceNameOf`), or more than eight, is ignored whole.
 The server orders the menu, so the order is the same without JavaScript.
@@ -222,7 +222,7 @@ The link goes to the view of the list switcher `/tasks` showed last in this brow
 It goes to My tasks again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you, one left out in sharing mode.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
-How it works: `tasksPage` sets the cookie `zone-tasks-place` (`rememberTasksPlace` in `go/internal/web/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
+How it works: `tasksPage` sets the cookie `zone-tasks-place` (`__Host-zone-tasks-place` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberTasksPlace` in `go/internal/web/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
 The cookie holds nothing but that key, and `PlaceHref` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `ListHidden`, `HasInbox`), so a cookie that names a list someone else's, or one gone, links nothing.
 A cookie, not the browser's storage: the server draws the link, so it is right at first paint and in a browser without JavaScript.
 A new task goes to the **Inbox** (your own, private; The Inbox in `docs/spec/tasks.md`).
@@ -601,7 +601,7 @@ Switched on by **S** (Shift+s; `toggleSharing` in `js/actions.js`); the user men
 While on, a thin amber bar runs across the top and an amber **Sharing** chip sits at the top right (Top actions), which turns it off, as **S** does.
 Off, nothing on the screen takes room for it: it is used now and then, for a call or a projector; the shortcuts dialog (`?`) lists **S**.
 Phones have no switch (no top actions and no keyboard).
-The state is a cookie (`zone-sharing=1`, a year;), so the server knows it: `layout.html` renders `<html class="sharing">` from the first paint (nothing flashes on load), and switching reloads the page, rendered for the new mode.
+The state is a cookie (`zone-sharing=1`, a year; over HTTPS `__Host-zone-sharing`, `0` for a year when off, the name the page gives the script in `data-sharing-cookie`: The preference cookies in `docs/spec/security.md`), so the server knows it: `layout.html` renders `<html class="sharing">` from the first paint (nothing flashes on load), and switching reloads the page, rendered for the new mode.
 
 ### Around the page
 

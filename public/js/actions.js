@@ -185,11 +185,16 @@ document.querySelector('.action-search')?.addEventListener('click', openSearchMo
 // <html class="sharing"> from the first paint, and switching reloads the
 // page, rendered for the new mode. It is switched by S and, while on, by the
 // Sharing chip at the top right (top_actions.html; off, the top row keeps no
-// room for it).
+// room for it). The cookie's name is the server's (data-sharing-cookie on
+// <html>): over https __Host-zone-sharing, Secure, which off sets to 0 for a
+// year rather than clearing it, so a plain zone-sharing=1 left over or
+// planted can't turn sharing on again (sharingOn in views.go).
 export const sharingOn = () => document.documentElement.classList.contains('sharing');
 export function toggleSharing() {
   const on = !sharingOn();
-  document.cookie = `zone-sharing=${on ? '1' : '0'}; path=/; SameSite=Lax; max-age=${on ? 31536000 : 0}`;
+  const name = document.documentElement.dataset.sharingCookie || 'zone-sharing';
+  const host = name.startsWith('__Host-');
+  document.cookie = `${name}=${on ? '1' : '0'}; path=/; SameSite=Lax; max-age=${on || host ? 31536000 : 0}${host ? '; Secure' : ''}`;
   location.reload();
 }
 document.querySelectorAll('.top-sharing').forEach(b => b.addEventListener('click', toggleSharing));
