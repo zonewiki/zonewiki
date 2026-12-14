@@ -472,8 +472,11 @@ const (
 // found it), the second on the page as the first left it: a hand edit
 // before either is not overwritten (landPage); one before the second is
 // told as mine set aside and the page not reloaded. Then user's draft
-// left is done where it is theirs or the one their editor was offered
-// (DropDraft, s.LeftBase); another stays.
+// left is done where it is theirs, the one their editor was offered
+// (DropDraft, s.LeftBase) or mine as just set aside (its words are in the
+// history now: a draft of no base, which no offered hash names, goes
+// too); another stays, as one a second tab left since. Called under the
+// save door (PagesMu), each compare against the draft as stored then.
 func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs string) error {
 	slug := s.Slug
 	file, err := cn.WritablePage(user, slug)
@@ -506,6 +509,7 @@ func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs str
 		return err
 	}
 	cn.DropDraft(user.Name, slug, theirs, s.LeftBase)
+	cn.DropDraft(user.Name, slug, mine, "")
 	return nil
 }
 

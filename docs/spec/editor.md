@@ -643,10 +643,11 @@ The user's next `/edit` of the page (a section editor redirects to the whole pag
 with Reload theirs (the left text set aside into git),
 Keep mine (the left text over the page) and Merge by hand (the left text merged with the page from its base, with markers; also after a restart, as the base is in the file).
 A user has one draft a page at most (a second one left is merged into it, above).
-A save of the page by the user (Done, an auto-save, Keep mine, Reload theirs) drops it only when it is held or offered (`DropDraft`):
+A save of the page by the user (Done, an auto-save, Keep mine, Reload theirs) drops it only when it is held or offered (`DropDraft`), and Reload theirs also when it is set aside:
   held, the page now holds its text;
   offered, it is the draft this editor was offered, which the editor's saves name by its base's hash (the form's `left_base`, `left-draft-base`, sent until a save succeeds), and it still has that base.
-A draft of no base (its editor's base was unknown: a restart, an old base gone) is offered with no `left_base`, as the empty base's hash would name any such draft, and goes only when it is held (`TestADraftOfNoBaseGoesOnlyWhenThePageHoldsIt`).
+  set aside, its text, as stored when Reload theirs has committed it, is the one Reload theirs set aside into the page's history, so its words are kept there (a draft of no base, which no `left_base` names, so leaves the banner; one a second tab changed meanwhile stays: `TestASetAsideDropsTheDraftOfNoBaseItSetAside`).
+A draft of no base (its editor's base was unknown: a restart, an old base gone) is offered with no `left_base`, as the empty base's hash would name any such draft, and goes only when it is held or set aside (`TestADraftOfNoBaseGoesOnlyWhenThePageHoldsIt`).
 Otherwise it stays and is offered on the next visit, such as when a second tab left words in it after this editor opened (`TestAnAutoSaveKeepsASecondTabsDraft`, `TestDoneKeepsASecondTabsDraft`, `TestASetAsideKeepsASecondTabsDraft`, `TestDropDraftOfTheOfferedBaseAlone`);
 an editor opened on a page that holds the draft drops it too (above);
 after 30 days it goes by itself (`DraftLeft`, and `CleanLeftDrafts` at start).
