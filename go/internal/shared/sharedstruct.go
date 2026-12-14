@@ -1,7 +1,8 @@
-// What pages and tasks of the wiki both rest on (the layer shared of
-// package content): the type Shared, which holds what the process keeps of
-// it beside the files (the store, the access layer, the page writes' lock,
-// the upload tickets, the watches), and NewShared, which makes it.
+// What pages and tasks of the wiki both rest on (package shared, below
+// package content, which embeds it): the type Shared, which holds what
+// the process keeps of it beside the files (the store, the access layer,
+// the page writes' lock, the upload tickets, the watches), and New, which
+// makes it.
 
 package shared
 
@@ -15,7 +16,7 @@ import (
 
 // Shared is what a wiki's pages and tasks both rest on: the wiki's store
 // and access layer and what the process keeps beside the files for both.
-// Made by NewShared, one for a Content, embedded in it, in its Pages and
+// Made by New, one for a Content, embedded in it, in its Pages and
 // in its Tasks, and handed on as a pointer, never copied: its locks are
 // its own.
 type Shared struct {
@@ -77,7 +78,7 @@ type Shared struct {
 	}
 }
 
-// NewShared: what pages and tasks rest on, on st, which keeps nothing yet,
+// New: what pages and tasks rest on, on st, which keeps nothing yet,
 // with its access layer on st, whose two hooks are catchUp (the tasks'
 // catch-up, which New hands in) and carryTaskFiles.
 func New(st *store.Store, catchUp func(paths []string) error) *Shared {

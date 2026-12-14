@@ -414,7 +414,7 @@ The assistant reading such a page is no look of its user's: the mention stays un
 
 #### `zone_help`
 
-Zonewiki's own documentation (`go/internal/content/manual.go`), so the model answers how-to questions about Zonewiki (how to rename a task list's tabs, a setting, the query syntax) from the docs instead of guessing.
+Zonewiki's own documentation (`go/internal/shared/manual.go`), so the model answers how-to questions about Zonewiki (how to rename a task list's tabs, a setting, the query syntax) from the docs instead of guessing.
 The docs are the manual, `docs/manual/*.md` (topic `manual` for its contents, `README.md`, and `manual/<page>` for a page, in reading order: Help in `docs/spec/routes.md`), `README.md` (topic `readme`) and `docs/spec/*.md` (topic = file name), all but `testing.md`;
 the binary carries them, and `DocsRoot` takes a checkout's instead (What the binary holds in `docs/spec/deployment.md`); with `--docs` naming a folder without them, the tool errors.
 
@@ -770,7 +770,7 @@ curl -H 'Authorization: Bearer upload-…' -F file=@PATH https://wiki.example.or
 
 The answer is `{"url": …, "markdown": …}`, the markdown being what `upload_file` gives: the assistant puts it on the page or in the task.
 
-A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/internal/content/uploadtickets.go`):
+A tool call carries a file only as text the model writes out, and the token routes (below) want the MCP token, which an assistant connected over OAuth never holds: the ticket is the door for it, and far less than a token (`UploadTicket` in `go/internal/shared/uploadtickets.go`):
 
 - **One upload**: it is spent when `POST /api/upload` takes it, whatever becomes of the upload; a second use is 401 and says to ask for a new one.
 - **Five minutes** (`TicketLifetime`).

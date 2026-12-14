@@ -107,7 +107,7 @@ func (s *Store) plannedLanding(tl *taskLanding, err error) (TaskLanding, error) 
 }
 
 // PlanFilesLocked plans the files given (its callers held by the root
-// guard TestOnlyTheseReadEveryonesTasks: content's LandPlace, as
+// guard TestOnlyTheseReadEveryonesTasks: shared's LandPlace, as
 // Zonewiki's own write of the links a move or a note's append re-points
 // in another place, no user's rule asked; RenameTagOp, of the files of
 // the owners the user writes in), each rewritten where it is by change (true: it changed

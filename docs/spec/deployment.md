@@ -280,7 +280,7 @@ the browser code (`public/`), the docs Help and `zone_help` show (`README.md`, `
 and the licenses (`LICENSE`, `THIRD_PARTY_LICENSES`; the vendored libraries' are in `public/vendor/`).
 `zonewiki licenses` prints every license file it holds, each under its path, so a binary passed on alone still carries them.
 
-A folder on disk wins over the copy built in, so a checkout serves its files as they are edited, without a rebuild (`go/internal/content/files.go`):
+A folder on disk wins over the copy built in, so a checkout serves its files as they are edited, without a rebuild (`go/internal/shared/files.go`):
 
 | Files | From the first of |
 |-------|-------------------|
@@ -301,7 +301,7 @@ and a name with `..`, an empty part or a NUL refused before it is looked up.
 ### How the browser keeps its code
 
 A browser must never run old browser code after an update, or after going back to an older image, and shouldn't ask again for it between updates.
-So the binary's copy of `public/` goes under its stamp, `/public/<stamp>/<file>`: 12 hex digits of a SHA-256 of its files' names and bytes, `vendor/` too, worked out once, when it is first needed (`PublicStamp` in `go/internal/content/files.go`).
+So the binary's copy of `public/` goes under its stamp, `/public/<stamp>/<file>`: 12 hex digits of a SHA-256 of its files' names and bytes, `vendor/` too, worked out once, when it is first needed (`PublicStamp` in `go/internal/shared/files.go`).
 Every page names its files there (`templates/layout.html`, the template function `public`), and what they load in turn is named relative to them (ES module imports, `new URL(…, import.meta.url)` in `js/figures.js` and `js/completion.js`, `url()` in `style.css`, the icons in `manifest.json`), so it carries the stamp too.
 An update or a rollback that changes any file changes the stamp, and with it every URL; the build string isn't used, since it can be `unknown` and doesn't tell a rollback's files apart.
 
@@ -1282,7 +1282,7 @@ So a `GIT_DIR` naming another repository (Zonewiki started from a git hook, or a
 A git that only reads takes no lock (`GIT_OPTIONAL_LOCKS=0`, git's `--no-optional-locks`, in the same environment):
 `git status` (what is uncommitted, asked by every page) wrote back the index it had refreshed, holding the index's lock meanwhile,
 and a commit beside it failed (`index.lock: File exists`), so a write (a task ticked off) answered 500.
-`git diff` writes its refreshed index back all the same, so a page's uncommitted change is shown with `git diff-files -p`, which doesn't (the git store's `Diff` of no version, asked by `UncommittedDiff` in `go/internal/content/unversioned.go`).
+`git diff` writes its refreshed index back all the same, so a page's uncommitted change is shown with `git diff-files -p`, which doesn't (the git store's `Diff` of no version, asked by `UncommittedDiff` in `go/internal/shared/unversioned.go`).
 A page's diffs and line counts (its history, a version's diff, its uncommitted change) are of its own text: git runs them with `--no-textconv --no-ext-diff` and `GIT_ATTR_SOURCE` set to the empty tree, so neither the repository's config (`diff.external`, a textconv) nor a `.gitattributes` committed in the wiki (`*.md -diff`) makes them a program's output, "Binary files … differ" or 0 lines; `.git/info/attributes` still holds (`ownDiff` in `go/internal/store/pagehistory.go`; a git older than 2.40 ignores the variable). A search (`git grep -I`) is given the same attributes, so a committed `*.md binary` doesn't hide every page from it (the git store's `Grep`, `go/internal/gitstore/grep.go`); where the wiki has no `.git`, git refuses the variable and neither gets it (`ownEnv`, and `Grep` alike).
 A git stopped while it writes the index (Zonewiki, its container or machine ended) leaves `.git/index.lock`, and every commit after it fails the same way:
 at start, before its first git write, Zonewiki removes one older than a minute and logs it; a younger one may be a person's git, and is left, logged with what to do (`removeStaleIndexLock`, called by `GitSetup`).

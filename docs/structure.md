@@ -20,7 +20,7 @@ short (TestReadFirstDocsStaySmall).
 ├── docs/structure.md       # This file
 ├── docs/licenses/          # mermaid_notices.py: public/vendor/mermaid/THIRD_PARTY_LICENSES from the bundle's source map
 ├── docs/screenshots/       # The README's and manual's screenshots + make_screenshots.py (./run.sh screenshots)
-├── docs/logo/              # The logo (the mark with "Zonewiki" in Source Serif 4, light and dark; GitHub's social preview); make_logo.py writes the SVGs, with --png the PNGs and home-screen icons
+├── docs/logo/              # The logo (the mark with "Zonewiki" in Source Serif 4; GitHub's social preview); make_logo.py writes the SVGs, with --png the PNGs and home-screen icons
 ├── Containerfile           # The image: a Go build stage (the big vendored bundles packed by scripts/pack-vendor.sh), the model (opt-in), an Ubuntu 26.04 LTS runtime
 ├── Containerfile.tools     # Tools image: Go with gcc (race detector), Playwright + Chromium, the tests' Python packages, Node, ESLint and TypeScript, gitleaks, git, pngquant, gopls and ast-grep
 ├── compose.yaml            # Runs the prebuilt ghcr.io image, no checkout or build (docs/spec/deployment.md); compose.build.yaml builds from the checkout; compose.podman.yaml: rootless podman's userns keep-id (run.sh adds it)
@@ -53,8 +53,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   manual: internal/web/help.go). Its tests are go/*_test.go, among them the guards
   (*_guard_test.go) that read the whole source: layers, access, owners,
   messages, twins, docs, structure, and the layers inside internal/wiki
-  (wikilayers_guard_test.go: each file's, and the uses that point up)
-  and internal/content (contentlayers_guard_test.go: pages, tasks).
+  (wikilayers_guard_test.go) and internal/content
+  (contentlayers_guard_test.go).
 - **internal/web**: the routes and their handlers, the views and
   templates (templates/, embedded by views.go), login, sessions, OAuth,
   the browser's files (static.go), the HTTP door of /mcp (mcpweb.go), all
@@ -80,17 +80,19 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **internal/content**: pages, tasks, notes, history, undo: Content
   (contentstruct.go, New; embeds Shared sh, Pages pg, Tasks tk), in
   Wiki; *Content cn; texts: messages*.go. Where:
-  - pages: pages.go, pageops*.go (the doors' writes), placelanding.go,
-    repointlinks.go, merge.go, folders.go, uploads.go, moveuploads.go,
-    cuttemps.go, quicknotes.go, manual.go (zone_help's docs);
+  - pages: pages.go, pageops*.go (the doors' writes), repointlinks.go,
+    merge.go, folders.go, moveuploads.go, cuttemps.go, quicknotes.go;
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
-    taskrecords.go, movequestions.go, listrename.go, tagrename.go,
-    listfollow.go, taskkinds.go (the kinds of embed: internal/embeds),
-    watchfile.go, tasksyntax.go, taskaddress.go,
-    taskalias.go (taskmodel's types), tasksetup.go (syntax, logic:
-    internal/tasksyntax, internal/tasklogic);
+    taskrecords.go, listrename.go, tagrename.go, listfollow.go,
+    taskkinds.go (the kinds of embed: internal/embeds), tasksyntax.go,
+    taskaddress.go, taskalias.go (taskmodel's types), tasksetup.go
+    (syntax, logic: internal/tasksyntax, internal/tasklogic);
   - history: changes.go, undo.go, lastchange.go, deletedpages.go,
-    unversioned.go, versions.go (commits' words: commitwords);
+    versions.go (commits' words: commitwords);
+- **internal/shared**: what pages and tasks rest on: Shared
+  (sharedstruct.go, sh), in Content: placelanding.go, movequestions.go,
+  request.go (Req), uploads.go, watchfile.go, manual.go (zone_help's
+  docs).
 - **internal/search**: Search (searchstruct.go, sr), in Wiki:
   retrieval.go (what a search calls), searchdocs.go, searchindex.go,
   searchrank.go, semantic.go.
@@ -109,7 +111,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   deletedhistory.go, commits.go, textgit.go, historyreader.go,
   configfile.go, config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
-- **internal/access**: the access layer Content embeds (*Access, ac;
+- **internal/access**: the access layer Shared embeds (*Access, ac;
   accessstruct.go): place.go (which place a path is; what a place is and
   where it is kept are internal/place), membership.go (who is in one for
   an asker; member lists are internal/people), access.go (who may see and
@@ -157,7 +159,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     (JSON objects a member at a time), internal/gitrepo (git run under a
     time limit, pathspecs literal), internal/commitwords (the words of
     Zonewiki's commit subjects, said and read back by one table),
-    internal/said (the types of the wiki's catalog of texts, a text and a text with its values;
+    internal/said (the types of the wiki's catalog of texts;
     go/messages_guard_test.go), internal/oplog (Zonewiki's log, the
     operator's, and text as a terminal may be shown it), internal/place
     (what a place is, its kinds and folders, users', groups' and spaces'

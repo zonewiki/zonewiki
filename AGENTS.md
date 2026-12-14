@@ -164,8 +164,8 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
   What a wiki keeps is a field of `Wiki`, `Content`, `Search`, `News` or `Spaces`, reached by their methods or `*Server`/`*Tools`; no variable holds a wiki (What a wiki keeps in `docs/spec/testing.md`).
   The browser's code puts no HTML together as text in new places (`innerHTML = …`) and passes ESLint.
   Guards: `TestTheProcessKeepsNoNewState`, `TestNoFunctionGetsLonger`, `TestNoFunctionGetsMoreComplex`, `tests/test_js_guards.py`.
-- **The Go code is layers whose imports point down**: leaves < `store` < `access` < `content` < `search`, `news` < `spaces` < `wiki` < `mcp` < `web` < main; only the web serves HTTP, main keeps the flags, the start and the commands.
-  Content is committed by `Store.Land`; doors reach store and access through wiki; content exports nothing only content uses.
+- **The Go code is layers whose imports point down**: leaves < `store` < `access` < `shared` < `content` < `search`, `news` < `spaces` < `wiki` < `mcp` < `web` < main; only the web serves HTTP, main keeps the flags, the start and the commands.
+  Content is committed by `Store.Land`; doors reach store and access through wiki; content and shared export nothing only they use.
   Before adding an import, export or file, read The packages' layers in `docs/spec/testing.md`; guards: `go/layers_guard_test.go` and its neighbours.
 - **Every exported name has a doc comment** in the colon form (`// Name: …`): what it is or gives and why or when, not the signature again; each package's `doc.go` says what it is, what it must not know and where to start reading.
   Guard: `TestExportedNamesSayWhatTheyAre`.

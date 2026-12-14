@@ -94,9 +94,9 @@ def test_codeql_is_told_of_checks_that_exist():
 
 def go_declares(package: str, typ: str, func: str) -> bool:
     """The Go package declares the function, or the method on the type, or
-    the type embeds one of the package's types (*content.Content, or in its
-    own package Content's *Shared) that has
-    it, as Wiki has Content's UploadPath; not both: a method of the type's
+    the type embeds one of the package's types (*content.Content, and
+    Content's *shared.Shared) that has
+    it, as Wiki has Shared's UploadPath; not both: a method of the type's
     own would shadow the promoted one, and a row standing for the check it
     embeds would trust it unread."""
     own, promoted = go_declares_where(package, typ, func)
