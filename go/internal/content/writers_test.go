@@ -34,25 +34,33 @@ func writersOnSQLite(t *testing.T) *Content {
 // failing (so Writer and Writers fail) while *fail is set.
 func writersOnSQLiteUnreadable(t *testing.T) (*Content, *bool) {
 	t.Helper()
+	fail := new(bool)
+	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return writersUnreadable{Store: s, fail: fail} })
+	return cn, fail
+}
+
+// writersOnSQLiteAs: writersOnSQLite, each store opened handed out as
+// wrap makes it (a test's double around it).
+func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Content {
+	t.Helper()
 	if writersSQLiteOpen == nil {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
 	before := store.OpenStore
-	fail := new(bool)
 	open := writersSQLiteOpen(t)
 	o := &store.Opener{Caps: storage.Caps{History: true}, Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 		s, err := open(db, rules, sync)
 		if err != nil {
 			return nil, err
 		}
-		return writersUnreadable{Store: s, fail: fail}, nil
+		return wrap(s), nil
 	}}
 	store.OpenStore = o
 	t.Cleanup(func() { store.OpenStore = before })
 	cn := testContent(t, nil)
 	cn.Cfg.Caps = o.Caps
 	cn.PageStore()
-	return cn, fail
+	return cn
 }
 
 // writersUnreadable: a store whose Unversioned fails while *fail is set.

@@ -119,6 +119,13 @@ func withGroups(t *testing.T, cn *Content, includes map[string][]string, users .
 func configContent(t *testing.T, text string) (*Content, string) {
 	t.Helper()
 	cn := testContent(t, nil)
+	return cn, configTake(t, cn, text)
+}
+
+// configTake: configContent's settings, text, written into cn and taken;
+// the settings file's path.
+func configTake(t *testing.T, cn *Content, text string) string {
+	t.Helper()
 	path := cn.ConfigPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
@@ -137,7 +144,7 @@ func configContent(t *testing.T, text string) (*Content, string) {
 		t.Fatal(err)
 	}
 	cn.StartSettings(s)
-	return cn, path
+	return path
 }
 
 func writeTestPage(t *testing.T, cn *Content, rel string) {

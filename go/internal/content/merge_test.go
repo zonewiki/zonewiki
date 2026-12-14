@@ -478,20 +478,6 @@ func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
 	}
 }
 
-// PagePathKey: SafePath's file on git; "" for a name no page has.
-func TestPagePathKeyIsSafePathsFileOnGit(t *testing.T) {
-	t.Parallel()
-	cn := testContent(t, nil)
-	if got, want := cn.PagePathKey("notes/p"), cn.SafePath("notes/p"); got != want || got == "" {
-		t.Errorf("PagePathKey: %q, SafePath %q", got, want)
-	}
-	for _, bad := range []string{"", "../x", ".zone/x"} {
-		if got := cn.PagePathKey(bad); got != "" {
-			t.Errorf("PagePathKey(%q): %q", bad, got)
-		}
-	}
-}
-
 // OwnNewPage by its writer: the page's pending text the user's own is
 // theirs, another user's is not, and a writer that can't be read is no
 // proof (the conflict).

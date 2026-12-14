@@ -311,7 +311,9 @@ func (ac *Access) GuidePage(slug string) bool {
 	if strings.EqualFold(clean, GuideSlug) || GuideFiles[strings.ToLower(path.Base(clean))+".md"] || ac.PlaceOf(slug).WikiGuide() {
 		return true
 	}
-	p := ac.SafePath(slug)
+	// By the page's key, on a store that keeps no file as on git: the
+	// pulls are read through the store, so they are there on both.
+	p := ac.PagePathKey(slug)
 	return p != "" && ac.guideImports()[p]
 }
 

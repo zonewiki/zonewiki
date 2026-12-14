@@ -31,13 +31,14 @@ import (
 	"zonewiki/internal/taskfiles"
 )
 
-// WritablePage: the file of an existing page user may change; refused as
+// WritablePage: the path of an existing page user may change (PagePathKey:
+// its file on git, its key on a store that keeps none); refused as
 // missing otherwise, as a page user may not see is; the store's error
 // where it couldn't say whether the page is there.
 func (cn *Content) WritablePage(user access.Asker, slug string) (string, error) {
 	p := ""
 	if cn.CanWrite(user, slug) {
-		p = cn.SafePath(slug)
+		p = cn.PagePathKey(slug)
 	}
 	there := false
 	if p == "" {
@@ -60,7 +61,7 @@ func (cn *Content) WritablePage(user access.Asker, slug string) (string, error) 
 // viewer's to a shared page says so (RefusedReadOnly), anything else
 // answers as missing, with msg.
 func (cn *Content) RefuseNotWritable(user access.Asker, slug string, msg said) error {
-	if cn.ReadOnly(user, slug) && cn.SafePath(slug) != "" {
+	if cn.ReadOnly(user, slug) && cn.PageNamed(slug) {
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, slug))
 	}
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
@@ -341,7 +342,7 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 	if slug == "" {
 		return "", nil
 	}
-	p := cn.SafePath(slug)
+	p := cn.PagePathKey(slug)
 	if p == "" {
 		// A file where the home's folder would be is no home made: said
 		// (pathUnjudged), not the slug of a page that isn't there.
@@ -385,7 +386,7 @@ func (cn *Content) EnsureHomeOp(user access.Asker, slug, text string) error {
 // wiki's PageStore; another only in a test, to look otherwise); ensure:
 // EnsureHomeOp's.
 func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
-	file := cn.SafePath(slug)
+	file := cn.PagePathKey(slug)
 	if file == "" {
 		return false, cn.unsafeRefusal(user, slug)
 	}

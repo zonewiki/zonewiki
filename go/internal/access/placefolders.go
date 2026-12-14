@@ -87,9 +87,9 @@ func (ac *Access) FolderLies(folders ...string) bool {
 
 // FolderMoveRefused: why the pages in the folder from can't move to to
 // (where they would be the same path below it) for user, who moves a
-// place's folder whole: one would land where SafePath opens no page (a
-// link on the way), or would become a guide there that wasn't one where it
-// was (a page a guide pulls in: only who writes the guide writes those,
+// place's folder whole: one would land at a name no page may have
+// (PageNamed: a link on the way), or would become a guide there that
+// wasn't one where it was (a page a guide pulls in: only who writes the guide writes those,
 // GuideRefused, as the assistants that read the guide follow them). A place's folder
 // moves with its pages whoever wrote them (a group renamed or ended, by
 // who manages it), so where they come from isn't asked, but where they
@@ -105,7 +105,7 @@ func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
 		rest, _ := strings.CutPrefix(p.Slug, from+"/")
 		n := to + "/" + rest
 		switch {
-		case ac.SafePath(n) == "":
+		case !ac.PageNamed(n):
 			return refusal.Refuse(msgPlaceFolderCantBePage, n)
 		case ac.GuideRefused(user, n) && !ac.GuideRefused(user, p.Slug):
 			return refusal.RefuseAs(refusal.RefusedReadOnly, msgPlaceFolderWouldBeGuide, n)

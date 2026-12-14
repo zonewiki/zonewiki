@@ -213,7 +213,7 @@ func (cn *Content) CommitFile(user access.Asker, rel string) error {
 // task files) one of a place they write (Writes). The web's mayCommit
 // asks the same, for its buttons and its routes' answers.
 func (cn *Content) mayCommit(user access.Asker, rel string) bool {
-	if slug, page := strings.CutSuffix(rel, ".md"); page && cn.SafePath(slug) != "" {
+	if slug, page := strings.CutSuffix(rel, ".md"); page && cn.PageNamed(slug) {
 		return cn.CanWrite(user, slug)
 	}
 	return cn.Writes(cn.PlaceOf(rel), user)
@@ -358,19 +358,6 @@ func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
 // (never "": a name no page has).
 func (cn *Content) savesItsPage(s *EditorSave) bool {
 	return s.path != "" && cn.PagePathKey(s.Slug) == s.path
-}
-
-// PagePathKey: the page slug's path in the wiki's folder, as a save's
-// steps name it: SafePath's file on git; on a store that keeps no page as
-// a file (storage.ErrNoFile) the path its name has there, a key each step
-// turns into the page's rel (WikiRel) and asks the store by, never a file
-// opened. "" for a name PageNamed refuses (a save to it is refused).
-func (cn *Content) PagePathKey(slug string) string {
-	if p := cn.SafePath(slug); p != "" || !cn.PageNamed(slug) {
-		return p
-	}
-	clean, _ := access.SafeSlug(slug)
-	return filepath.Join(cn.Cfg.Data, filepath.FromSlash(clean+".md"))
 }
 
 // OwnNewPage: the save s from a new page's editor (new=1, no hash yet)

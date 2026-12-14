@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -93,5 +94,49 @@ func TestPageNamedOnAStoreNotOpenedIsNoPagesName(t *testing.T) {
 		if ac.PageNamed(slug) {
 			t.Errorf("%q taken as a page's name on a store not opened", slug)
 		}
+	}
+}
+
+// On git a page's key (PagePathKey) is SafePath's file, there or not, and
+// "" where SafePath gives none.
+func TestOnGitPagePathKeyIsSafePath(t *testing.T) {
+	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
+	mustDo(t, os.Symlink(t.TempDir(), filepath.Join(ac.Cfg.Data, "linked")))
+	for _, slug := range append([]string{"notes", "not-yet", "a/b/c", "linked/x"}, pageNamedBad...) {
+		if got, want := ac.PagePathKey(slug), ac.SafePath(slug); got != want {
+			t.Errorf("%q: key %q, SafePath %q", slug, got, want)
+		}
+	}
+}
+
+// On a SQLite wiki a page's key is the wiki's root joined with its name
+// (WikiRoot, as the guide checks join theirs), there or not; "" for a
+// name no page may have.
+func TestOnSQLitePagePathKeyIsInTheWikisRoot(t *testing.T) {
+	ac := pageNamedOnSQLite(t, map[string]string{"notes": "# Notes\n"})
+	for _, slug := range []string{"notes", "spaces/dev/not-yet"} {
+		if got, want := ac.PagePathKey(slug), filepath.Join(ac.WikiRoot(), filepath.FromSlash(slug+".md")); got != want {
+			t.Errorf("%q: key %q, want %q", slug, got, want)
+		}
+	}
+	for _, slug := range pageNamedBad {
+		if got := ac.PagePathKey(slug); got != "" {
+			t.Errorf("%q: key %q, want none", slug, got)
+		}
+	}
+}
+
+// On a SQLite wiki a new page is offered in the private space it is
+// asked from, and a place's folder moves: neither refused for the pages
+// having no file.
+func TestOnSQLiteANewPageIsOfferedAndAFolderMoves(t *testing.T) {
+	ac := pageNamedOnSQLite(t, map[string]string{"spaces/dev/a": "# A\n"})
+	configAccessTake(t, ac, entriesUser("alice", ""))
+	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
+	if target, _ := ac.SharedNewOffer(AsUser("alice"), "ideas", "private"); target != "spaces/~/alice/ideas" {
+		t.Errorf("offered %q", target)
+	}
+	if err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops"); err != nil {
+		t.Errorf("the folder's move: %v", err)
 	}
 }

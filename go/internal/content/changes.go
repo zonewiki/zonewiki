@@ -639,7 +639,7 @@ func (cn *Content) ChangeItems(e history.LogEntry, ct history.ChangedTasks) []hi
 			continue
 		}
 		item := history.ChangeItem{Label: f}
-		if slug, isPage := strings.CutSuffix(f, ".md"); isPage && cn.SafePath(slug) != "" {
+		if slug, isPage := strings.CutSuffix(f, ".md"); isPage && cn.PageNamed(slug) {
 			item = history.ChangeItem{Label: slug, Href: mdtext.PathURL("diff", slug) + "/" + e.Sha}
 		}
 		add(item)

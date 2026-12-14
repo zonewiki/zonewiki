@@ -86,7 +86,7 @@ func (cn *Content) RestorePageOp(user access.Asker, slug, sha, suffix string) (o
 	}
 	path := ""
 	if cn.CanWrite(user, slug) {
-		path = cn.SafePath(slug)
+		path = cn.PagePathKey(slug)
 	}
 	if path == "" {
 		return nil, false, cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
@@ -119,7 +119,7 @@ func (cn *Content) RestoreDeletedOp(user access.Asker, slug, sha, suffix string)
 	}
 	path := ""
 	if cn.CanWrite(user, slug) {
-		path = cn.SafePath(slug)
+		path = cn.PagePathKey(slug)
 	}
 	if path == "" {
 		if err := cn.pathUnjudged(user, slug, slug); err != nil {
@@ -398,7 +398,7 @@ func (cn *Content) pageToWrite(user access.Asker, p PageWrite) (fileLand, error)
 		}
 		return fileLand{path: file, at: at}, err
 	}
-	file := cn.SafePath(p.Slug)
+	file := cn.PagePathKey(p.Slug)
 	switch {
 	case file == "":
 		return fileLand{}, cn.unsafeRefusal(user, p.Slug)
@@ -570,7 +570,7 @@ func (cn *Content) RelinkOp(rq *Req, on, slug, target string) error {
 	if on == "" || slug == "" || !cn.CanSee(rq.User, on) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
 	}
-	if cn.SafePath(slug) == "" || !slices.Contains(cn.SameNamePages(rq, slug, MaxSameName), target) {
+	if !cn.PageNamed(slug) || !slices.Contains(cn.SameNamePages(rq, slug, MaxSameName), target) {
 		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
 	// A page there, or one the store couldn't say isn't, is not what was
@@ -640,7 +640,7 @@ func (cn *Content) pointIntoSpace(slug, text string) (string, []string) {
 	return mdtext.PointLinksInto(text, mdtext.LinkPointing{Folder: folder,
 		Rendered: func(i int, inner string) bool { return inner != "" && rendered[i] == inner },
 		Stays: func(page, link string) bool {
-			if !cn.PlaceOf(link).Shared() || cn.SafePath(folder+"/"+link) == "" {
+			if !cn.PlaceOf(link).Shared() || !cn.PageNamed(folder+"/"+link) {
 				return true
 			}
 			return there(mdtext.LinkSlug(page, there))

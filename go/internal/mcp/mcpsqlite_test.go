@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"zonewiki/internal/refusal"
@@ -135,5 +136,38 @@ func mcpGuidesGiven(t *testing.T, tl *Tools) {
 	err = tl.checkGuides(storeReadsArgs(), []string{"wiki-guide"}, alice)
 	if err == nil || strings.Contains(err.Error(), "Nothing was written. The user keeps guides") {
 		t.Errorf("the wiki's guide, read-only to alice: %v, want refused before the guides", err)
+	}
+}
+
+// On a SQLite wiki edit_page changes a page by its name (not "No page"
+// for having no file).
+func TestOnSQLiteEditPageChangesThePage(t *testing.T) {
+	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
+	out, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", wiki.AsUser("alice"))
+	if err != nil {
+		t.Fatalf("edit_page: %v (%.300q)", err, out)
+	}
+	if text, _, err := wk.PageStore().Read(context.Background(), "notes"); err != nil || text != "# Notes\n\nTwo.\n" {
+		t.Errorf("notes after edit_page: %q (%v)", text, err)
+	}
+}
+
+// On a SQLite wiki restore_page puts an older version of a page back.
+func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
+	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
+	alice := wiki.AsUser("alice")
+	if _, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", alice); err != nil {
+		t.Fatal(err)
+	}
+	log, err := wk.GitLog(wk.PagePathKey("notes"), 10)
+	if err != nil || len(log) != 2 {
+		t.Fatalf("%d versions (%v)", len(log), err)
+	}
+	out, err := tl.restorePage(storeReadsArgs("slug", "notes", "version", log[1].Sha), "", alice)
+	if err != nil {
+		t.Fatalf("restore_page: %v (%.300q)", err, out)
+	}
+	if text, _, err := wk.PageStore().Read(context.Background(), "notes"); err != nil || text != "# Notes\n\nOne.\n" {
+		t.Errorf("notes after restore_page: %q (%v)", text, err)
 	}
 }

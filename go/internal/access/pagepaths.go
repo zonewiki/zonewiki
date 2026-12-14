@@ -74,6 +74,20 @@ func (ac *Access) PageNamed(slug string) bool {
 	return err == nil || errors.Is(err, storage.ErrNoFile)
 }
 
+// PagePathKey: the page slug's path in the wiki's folder, as a write's
+// steps name it: SafePath's file on git; on a store that keeps no page as
+// a file (storage.ErrNoFile) the path its name has there, in the wiki's
+// root (WikiRoot, as the guide checks name theirs), a key each step turns
+// into the page's rel and asks the store by, never a file opened. "" for
+// a name PageNamed refuses (a write to it is refused).
+func (ac *Access) PagePathKey(slug string) string {
+	if p := ac.SafePath(slug); p != "" || !ac.PageNamed(slug) {
+		return p
+	}
+	clean, _ := SafeSlug(slug)
+	return filepath.Join(ac.WikiRoot(), filepath.FromSlash(clean+".md"))
+}
+
 // SafeSlug: SafePath's name rules, which ask nothing of the disk: slug
 // cleaned, and whether a page may have that name. The store holds the
 // wiki's pages to them on every method (pageRules), and keeps the disk's

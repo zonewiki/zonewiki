@@ -101,6 +101,13 @@ func withUsers(t *testing.T, ac *Access, names ...string) {
 func configAccess(t *testing.T, text string) (*Access, string) {
 	t.Helper()
 	ac := testAccess(t, nil)
+	return ac, configAccessTake(t, ac, text)
+}
+
+// configAccessTake: configAccess's settings, text, written into ac and
+// taken; the settings file's path.
+func configAccessTake(t *testing.T, ac *Access, text string) string {
+	t.Helper()
 	path := ac.ConfigPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
@@ -119,7 +126,7 @@ func configAccess(t *testing.T, text string) (*Access, string) {
 		t.Fatal(err)
 	}
 	ac.StartSettings(s)
-	return ac, path
+	return path
 }
 
 // entriesUser: a user's section of a settings file, with more lines.

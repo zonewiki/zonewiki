@@ -138,7 +138,10 @@ var accessForDoors = []string{
 	"Mark.Href", "Mark.Label", "Mark.Title",
 	// The routes' gate by a page's name that asks no file of a store that
 	// keeps none (B6.8c1a): the web's, where SafePath was asked for a name.
-	"Access.PageNamed",
+	// And the key a page's name has there (B6.8c3a: moved from content, so
+	// access's guide checks and the writes name a page alike): the web's
+	// history and mcp's write tools name a page by it.
+	"Access.PageNamed", "Access.PagePathKey",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
