@@ -156,13 +156,13 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	}
 }
 
-// A folder of Private spelled in another case (ſ, the long s, too, as
-// PlaceOf folds it) becomes the space too, and its home is made in it, or is the index it holds in any case: never a
+// A folder of Private spelled in another case becomes the space too, and
+// its home is made in it, or is the index it holds in any case: never a
 // second folder of the name beside it.
 func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	alice := access.AsUser("alice")
-	for _, rel := range []string{"spaces/~/alice/Journal/day.md", "spaces/~/alice/Notes/Index.md", "spaces/~/alice/ſcrap/day.md"} {
+	for _, rel := range []string{"spaces/~/alice/Journal/day.md", "spaces/~/alice/Notes/Index.md"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, rel)), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +170,7 @@ func TestAPrivateSpaceMakesItsHomeInItsFolderAsSpelled(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for name, want := range map[string]string{"journal": "spaces/~/alice/Journal/index", "notes": "spaces/~/alice/Notes/Index", "scrap": "spaces/~/alice/ſcrap/index"} {
+	for name, want := range map[string]string{"journal": "spaces/~/alice/Journal/index", "notes": "spaces/~/alice/Notes/Index"} {
 		if _, err := wk.MakePrivateSpaceOp(alice, name, ""); err != nil {
 			t.Fatal(err)
 		}

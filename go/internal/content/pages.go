@@ -408,11 +408,13 @@ func (cn *Content) HiddenPage(rq *Req, slug string) bool {
 // inNoshareFolder: slug is in a folder not for sharing (IsNoshare, its
 // folders alone), both folded as PlaceOf folds a folder's name
 // (place.FoldName): spaces/~/ſam/x is sam's, so noshare's spaces/~/sam/
-// hides it.
+// hides it. Or lowered as the folders are (strings.ToLower), so the dotted
+// capital I, which only ToLower makes an i, hides a page as it always did.
 func (cn *Content) inNoshareFolder(slug string) bool {
-	low := place.FoldName(slug)
+	in := func(s, f string) bool { return strings.HasPrefix(s, f) || s == f[:len(f)-1] }
+	low, fold := strings.ToLower(slug), place.FoldName(slug)
 	for _, f := range cn.Settings().NoshareFolder {
-		if f = place.FoldName(f); strings.HasPrefix(low, f) || low == f[:len(f)-1] {
+		if in(low, f) || in(fold, place.FoldName(f)) {
 			return true
 		}
 	}

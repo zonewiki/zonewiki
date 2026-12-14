@@ -35,3 +35,14 @@ func TestPlaceOfReadsAFolderAsTheNameTakenCountsIt(t *testing.T) {
 		}
 	}
 }
+
+// A private space's home is in its folder as PlaceOf folds the folder's
+// name: spaces/~/alice/ſcrap/ is the folder of alice's space scrap.
+func TestAPrivateSpacesHomeIsInItsFolderAsPlaceOfFoldsIt(t *testing.T) {
+	ac := testAccess(t, map[string]string{"spaces/~/alice/ſcrap/day": "# Day\n"})
+	withUsers(t, ac, "alice")
+	writeSpace(t, ac, "~alice/scrap", "title = Scrap\n")
+	if got := ac.PrivateSpaceHome(AsUser("alice"), "scrap"); got != "spaces/~/alice/ſcrap/index" {
+		t.Errorf("home %q, want spaces/~/alice/ſcrap/index", got)
+	}
+}
