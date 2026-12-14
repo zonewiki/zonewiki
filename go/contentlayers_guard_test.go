@@ -109,6 +109,8 @@ var contentLayerOf = map[string]string{
 	"changeslog.go":   "both",
 	"listpages.go":    "both",
 	"namehistory.go":  "both",
+	"tagrename.go":    "both",
+	"undo.go":         "both",
 }
 
 // contentAcross: today's uses across, each "from -> to: name": a
@@ -117,17 +119,14 @@ var contentLayerOf = map[string]string{
 // type (Req.ListedStats), a method of Content as a function (declared says
 // why), a field as its struct. The list only gets shorter.
 var contentAcross = []string{
-	"pages -> tasks: ListsHome",         // pages.go listsKept
-	"pages -> tasks: taskUndoLocked",    // pageopsundo.go CheckUndo, pageopsundo.go ApplyUndo
-	"pages -> tasks: taskUndoPlan",      // pageopsundo.go PlanUndo
-	"pages -> tasks: unlistedTaskFiles", // pageopsrename.go readTagFiles, pageopsrename.go RenameTagOp
-	"shared -> pages: DeletedPage",      // contentstruct.go Content
-	"shared -> pages: baseList",         // contentstruct.go Content, contentstruct.go New
-	"shared -> tasks: Hooks",            // contentstruct.go Content, contentstruct.go New, contentstruct.go NewIn
-	"shared -> tasks: Look",             // contentstruct.go Content
-	"shared -> tasks: TaskRecord",       // contentstruct.go Content
-	"shared -> tasks: catchUpTasks",     // contentstruct.go New
-	"shared -> tasks: taskDocFile",      // contentstruct.go Content
+	"pages -> tasks: ListsHome",     // pages.go listsKept
+	"shared -> pages: DeletedPage",  // contentstruct.go Content
+	"shared -> pages: baseList",     // contentstruct.go Content, contentstruct.go New
+	"shared -> tasks: Hooks",        // contentstruct.go Content, contentstruct.go New, contentstruct.go NewIn
+	"shared -> tasks: Look",         // contentstruct.go Content
+	"shared -> tasks: TaskRecord",   // contentstruct.go Content
+	"shared -> tasks: catchUpTasks", // contentstruct.go New
+	"shared -> tasks: taskDocFile",  // contentstruct.go Content
 }
 
 // TestTheContentsLayersStayApart: every file of go/internal/content is in

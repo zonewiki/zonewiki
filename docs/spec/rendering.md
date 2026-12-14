@@ -744,7 +744,7 @@ An undo comes back to the list as it was filtered.
 
 ### Undo
 
-**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/internal/content/pageopsundo.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
+**Undo** (on a row of Changes; `POST /changes/undo`, `UndoChangesOp` in `go/internal/content/undo.go`; an assistant's `undo_changes`) takes a change back whole: every page it changed is as it was before it, a page it made is deleted again, a page it deleted is back;
 every task it changed is as it was before it (an edit reverted, a completion reopened and the series' next occurrence it made gone again, a move between lists or places moved back), a task it made is deleted again, a task it deleted is back with its id;
 in one commit, "Undo 1a2b3c4: Update garden", and a change of pages and tasks together (a commit made by hand, say) in one commit too.
 One click and no question: the undo is a change like any other, at the top of the list, and undoing it brings the change back.

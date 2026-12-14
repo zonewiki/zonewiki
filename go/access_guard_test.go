@@ -107,7 +107,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/web/importsweb.go Server.importUpload":      1, // before the upload is read, which says the place
 		"internal/mcp/mcpguides.go Tools.toolList":            1, // which tools a connection is given: a tool is of no place
 		"internal/web/mcpweb.go Server.callMCPTool":           1, // a writing tool, refused before it reads what it is to write
-		"internal/content/pageopsrename.go RenameTagOp":       1, // a tag is in no one list: its rename writes every place's tasks
+		"internal/content/tagrename.go RenameTagOp":           1, // a tag is in no one list: its rename writes every place's tasks
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // is Import pages listed: its place is chosen on the form
 		"internal/web/taskspageweb.go Server.tasksPageViewOf": 2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
 		"internal/content/tasklists.go newListAsked":          1, // before the name is checked and the list's owner chosen
@@ -372,8 +372,8 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/access/access.go OwnersWritten":                 1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
 		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (followsInto)
 		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
-		"internal/content/pageopsrename.go readTagFiles":          3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
-		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
+		"internal/content/tagrename.go readTagFiles":              3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
+		"internal/content/tagrename.go RenameTagOp":               2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
 		"internal/content/placelanding.go taskFilesRewritten":     1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
 		"internal/content/placelanding.go everyTaskFile":          2, // a move's or an append's links in every task (taskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
 		"internal/content/placelanding.go landPlace":              1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (landApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
