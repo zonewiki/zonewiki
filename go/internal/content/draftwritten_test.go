@@ -78,6 +78,7 @@ func TestADraftNotPlacedBehindAnothersFailedCommitFails(t *testing.T) {
 // holds notes its writer again, without writing: the next writer's save
 // commits it as theirs first, not in the next writer's commit.
 func TestAnUnchangedAutoSaveNotesItsWriterAgain(t *testing.T) {
+	storeOnDiskOnly(t, "the drafts' writers, kept in memory, forgotten at a crash; SQLite keeps them in its rows, which no crash forgets")
 	t.Parallel()
 	cn := importOpContent(t)
 	alice, path := access.AsUser("alice"), filepath.Join(cn.Cfg.Data, "index.md")
