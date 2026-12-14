@@ -146,9 +146,20 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	cn := listMoveLandingWiki(t)
 	gitHook(t, cn, "commit-msg", `grep -q "^Unpin" "$1" && exit 1`)
 	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed
+	registry := cn.TaskFiles.ListsPath("alice")
+	before := storeFile(t, cn, registry)
 	_, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", "")
 	if err == nil || store.OpenStore == nil && !pagefiles.WrittenAnyway(err) {
 		t.Errorf("alice is told %v", err)
+	}
+	if store.OpenStore != nil {
+		// Nothing placed: the error is the unpin's refusal, her registry as it was.
+		if err == nil || !strings.Contains(err.Error(), "the commit refused") {
+			t.Errorf("alice is told %v, not her unpin's refusal", err)
+		}
+		if storeFile(t, cn, registry) != before {
+			t.Error("alice's registry changed, though her unpin was refused")
+		}
 	}
 	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") != nil {
 		t.Error("the list not deleted")
