@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // uploadLandingFile: the bytes at rel in cn's wiki, "" where none.
@@ -200,6 +201,7 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 // cause (the name's planning fails), never its files left out as having
 // no name.
 func TestImportLandingNameUntoldRefuses(t *testing.T) {
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	cn := importOpContent(t)
 	putFile(t, cn, "_assets/old.png", []byte("x"))
@@ -230,7 +232,16 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 	cn := importOpContent(t)
 	upload := "spaces/~/alice/_assets/x.bin"
 	sha := uploadLandingUndoable(t, cn, upload, []byte("one"), []byte("two"))
-	uploadLandingLocked(t, cn, "spaces/~/alice/_assets", 0o555)
+	if store.OpenStore != nil { // no folder's mode: the landing fails at its commit
+		cn.Steps = func(step store.Step, l store.Landing) error {
+			if step == store.StepCommit && len(l.Writes) > 0 {
+				return errors.New("stopped at commit")
+			}
+			return nil
+		}
+	} else {
+		uploadLandingLocked(t, cn, "spaces/~/alice/_assets", 0o555)
+	}
 	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err == nil {
 		t.Fatal("undone")
 	}
@@ -245,6 +256,7 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 // An undo whose upload's folder is a link (to another's uploads) is
 // refused, the folder it leads to left as it was.
 func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
+	storeOnDiskOnly(t, "a folder made a symlink on disk")
 	t.Parallel()
 	cn := importOpContent(t)
 	upload := "spaces/~/alice/_assets/x.bin"
