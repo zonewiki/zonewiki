@@ -126,3 +126,24 @@ func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 		t.Errorf("an unlisted wiki: %d pages, %v", len(pages), err)
 	}
 }
+
+// SafeSlug's verdicts, name by name: the page-name gate refuses and cleans
+// the same however its parts are walked ("_" and "." only on a folder, never
+// on the last part; "..", a bad rune or a device's name on any part).
+func TestSafeSlugVerdicts(t *testing.T) {
+	t.Parallel()
+	for slug, want := range map[string]string{
+		"notes/a": "notes/a", "a": "a", "a/_b": "a/_b", "_a/b": "", "a/./b": "a/b", "a//b": "a/b", "a/": "a",
+		"a/b/..": "a", "a/..": "", "..": "", "../x": "", "notes/../../x": "", "": "", ".": "", "/a": "", "/etc/passwd": "",
+		"_x": "_x", ".x": ".x", ".x/y": "", "a/.x": "a/.x", "a/.x/y": "", "a/_x/y": "", "a/b/_c": "a/b/_c",
+		"~x/y": "", "spaces/~/alice/x": "spaces/~/alice/x", "spaces/~/alice/../..": "spaces", "spaces/~alice/x": "",
+		`private\alice\diary`: "", "private./alice/diary": "", "private /alice/diary": "", "odd./x": "", "dots.": "",
+		"notes/a ": "", `"quoted`: "", "nul": "", "aux/x": "", "notes/aux": "", "a:b": "", "notes:x/a": "",
+		"Café/Über straße": "Café/Über straße", "日本/ページ": "日本/ページ", "a/b\u200b": "a/b\u200b", "a\nb": "", "a/..x": "a/..x", "a/..b/c": "",
+	} {
+		got, ok := SafeSlug(slug)
+		if got != want || ok != (want != "") {
+			t.Errorf("SafeSlug(%q) = %q, %v; want %q", slug, got, ok, want)
+		}
+	}
+}

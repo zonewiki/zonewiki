@@ -100,13 +100,16 @@ func SafeSlug(slug string) (string, bool) {
 	if !place.UserMarkPlaced(clean) {
 		return "", false
 	}
-	parts := strings.Split(clean, "/")
-	for i, part := range parts {
-		if part == ".." || !pagefiles.PagePart(part) || i < len(parts)-1 && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
+	for rest := clean; ; { // part by part, no slice of them (it runs on every page a listing walks)
+		part, after, more := strings.Cut(rest, "/")
+		if part == ".." || !pagefiles.PagePart(part) || more && (strings.HasPrefix(part, "_") || strings.HasPrefix(part, ".")) {
 			return "", false
 		}
+		if !more {
+			return clean, true
+		}
+		rest = after
 	}
-	return clean, true
 }
 
 // pageRules: the name rules the wiki's store holds its pages and files to
