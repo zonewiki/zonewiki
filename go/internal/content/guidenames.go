@@ -44,15 +44,16 @@ func (cn *Content) GuidesIn(folder string) ([]string, error) {
 	return append(first, files...), nil
 }
 
-// guideKind: what the page slug in folder is of its guides (GuidesIn): 1
-// the wiki's guide page at the top, 2 a folder's guide file, 0 none.
+// guideKind: what the page slug in folder is of its guides (GuidesIn): 2
+// a folder's guide file, 1 the wiki's guide page at the top (the rest of
+// access.GuideAtTop), 0 none.
 func guideKind(folder, slug string) int {
 	name := path.Base(slug) + ".md"
 	switch {
-	case folder == "" && strings.EqualFold(name, access.GuideSlug+".md"):
-		return 1
 	case access.GuideFiles[strings.ToLower(name)]:
 		return 2
+	case folder == "" && access.GuideAtTop(name):
+		return 1
 	}
 	return 0
 }
@@ -82,7 +83,7 @@ func (cn *Content) GuidedFolders() ([]string, error) {
 		if i := strings.LastIndex(slug, "/"); i >= 0 {
 			folder, name = slug[:i], slug[i+1:]
 		}
-		if access.GuideFiles[strings.ToLower(name)+".md"] || folder == "" && access.GuideAtTop(name+".md") {
+		if guideKind(folder, name) != 0 {
 			seen[folder] = true
 		}
 		return true
