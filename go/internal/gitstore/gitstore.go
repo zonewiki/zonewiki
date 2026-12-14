@@ -43,7 +43,9 @@ func Open(dir string, rules storage.NameRules, opts Options) (*Store, error) {
 	}
 	// Absolute (and clean), so every git the store runs is pinned to the
 	// wiki's own repository by its full path (historyRepo), never one
-	// found from wherever the process stands.
+	// found from wherever the process stands. Its links are resolved here
+	// once: the path to the root is trusted from now on (judge looks only
+	// below it), so a folder above it swapped for a link later is followed.
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, fmt.Errorf("gitstore: %w", err)
@@ -87,7 +89,10 @@ func (s *Store) PagePath(ctx context.Context, slug string) (string, error) {
 // link among them (judgeWay: one lstat a part, the root's own way resolved
 // at Open), is taken as it is; anything else judgeWay finds (a link, a
 // file on the way, an error) is judged by the whole look (judgeResolved),
-// whose answers it gives.
+// whose answers it gives. The root's own path is trusted from Open on: a
+// folder above the root swapped for a link later is followed, where a look
+// from / (as judge was before) refused it; what is below the root is
+// judged at every call.
 func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 	if !s.rules.PageOK(slug) {
 		return "", nil, fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
