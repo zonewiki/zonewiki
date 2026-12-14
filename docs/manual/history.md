@@ -37,7 +37,7 @@ The page as it is now is marked **Current**.
 If it has changes not committed yet, a **Now · Not committed yet** row is the current one.
 The history follows a page across renames, so versions from before its old name are there too.
 It doesn't follow a page into another space: there its history starts with the move, for everyone, and the versions before stay in the space it left, under its old name, for that space's people.
-Who doesn't see the space it came from reads that first row as "Moved in from another space", and who doesn't see where it went reads the move at the old name as "Moved “…” out of this space": in Changes too, where a change that touched pages or tasks you don't see is told in Zonewiki's words of what you see, never its own, and without the assistant or source it names.
+Who doesn't see the space it came from reads that first row as "Moved in from another space", and who doesn't see where it went reads the move at the old name as "Moved “…” out of this space", in Changes too.
 
 ### Reading an old version
 
@@ -73,6 +73,7 @@ Each row shows:
 
 **Show more** at the bottom loads older changes.
 You only see changes to pages, tasks and files you're allowed to see: a task you don't see isn't named.
+A change that also touched pages or tasks you don't see is told in Zonewiki's words of what you see, never its own, and without the assistant or source it names.
 
 ### Filtering changes
 
@@ -97,7 +98,9 @@ A filtered list has its own address, so you can bookmark "what my assistant did 
 
 You can watch a page, and Zonewiki tells you when someone else changes it.
 
-- **Watch a page**: open its **⋯** menu and choose **Watch**. **Unwatch** is in the same place.
+- **Watch a page**: open its **⋯** menu and choose **Watch**.
+  **Unwatch** is in the same place.
+  A page in a watched folder says **Watched with projects/** there instead; unwatch the folder to stop.
 - **Watch a folder**: open **Changes**, click **Filter**, type the folder into **In the folder**, click **Show**, then **Watch this folder**.
   You are then told about every page in it, including pages made later.
 
@@ -135,7 +138,7 @@ A page's history calls it "Undid the change of …".
 - none of its pages, files or tasks has changed since, by anyone.
   Other tasks changing in the meantime don't matter.
 
-An assistant's **undo_changes** asks the same of a change as the button does.
+An assistant asked to undo a change is held to the same rules as the button.
 
 So a file uploaded by mistake is taken away with the **Undo** on its row ("Upload …"); a page that links it since is left with a link that leads nowhere ([Undo](../spec/rendering.md#undo), Uploads undone).
 If the wiki is full, a file that would come back is refused until there is room.

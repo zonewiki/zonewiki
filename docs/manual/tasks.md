@@ -49,7 +49,9 @@ A keep task can't repeat: both say what happens after done.
 - **c t** on any page opens a new task in your **Inbox**, starting today; you stay on the page.
   On a phone, the **Task** button in the bottom bar does the same.
 - **+ New** (or **n**) in a task list makes a task there: in that list, with its tags, and starting on the first day of the tab you are on (today on Today, none on Open).
-  A task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general** (made with the first task when the space has none), so that whoever reads the page sees it (one that shows tasks by person, `assignee=`, keeps it in your Inbox); choose **🔒 Inbox** in **List** to keep it yours.
+  A task list of no one list on a page of the main space or of a space you write in starts a new task in that space's list **general**, so that whoever reads the page sees it.
+  The space's **general** is made with its first task.
+  A task list that shows tasks by person keeps a new task in your Inbox; choose **🔒 Inbox** in **List** to keep it yours.
   On your own pages and your private spaces' it starts in your Inbox.
 - **Make a task** in the editor's formatting bar turns lines of a page into tasks and puts references to them in their place, handy for action items in meeting notes ([Make task](../spec/rendering.md#make-task)).
 - Your assistant can make tasks too (see [AI assistants](assistants.md)).
@@ -109,7 +111,7 @@ In **My tasks**, **All tasks** and a list (on its page or on a wiki page that sh
   **Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
 - The first tab besides Open, wherever Open stands, can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
 
-My tasks' tabs are yours alone: in a `mine=1` box on a page, each reader sees their own, and its **Opens on** offers only Open and Today, which every reader has, and a tab the box already names in `view=`, as written.
+My tasks' tabs are yours alone: in a `mine=1` box on a page, each reader sees their own, and its **Opens on** offers Open and Today, which every reader has, and the tab the page already names.
 All tasks' tabs are everyone's, set by the owners of the main space; anyone else can add tabs of their own after them, and **Edit…** on a tab of everyone's saves your own version of it, which takes its place for you.
 A list's tabs work the same way: set by who manages the list, and anyone else who sees it adds tabs of their own.
 **Use everyone's tabs** in the ⋯ menu takes your own tabs out again.
@@ -167,8 +169,7 @@ Rarer fields are offered in a line underneath: **+ Repeat**, **+ Days before due
 The description has the editor's formatting bar and **Edit** | **Preview** (**F2**).
 **Save** (or **Ctrl+Enter**) saves; if two people edit the same task, only the fields you changed are saved.
 A save is whole or not at all: one Zonewiki couldn't write (a full disk, a file changed on the server meanwhile) changes nothing, also where it moves tasks between lists or spaces ([storage](../spec/tasks.md#storage)).
-Where Zonewiki wrote it but couldn't finish, the notice says **Saved in part, not committed: check it** (open it to see what it holds now) or **Saved, but not committed to the history** (it is put there before Zonewiki stops, or by the next save of that list).
-An assistant that made a new task this way is told so in the same words, followed by the task it made, so it checks that one rather than making it again.
+Where Zonewiki wrote it but couldn't finish, the notice says "Saved in part, not committed: check it" (open it to see what it holds now) or "Saved, but not committed to the history" (it is put there before Zonewiki stops, or by the next save of that list).
 A save that is refused, or gets no answer, brings the dialog back with what you typed; if you opened another task meanwhile, what you typed comes back the next time you open the first one (a new task's at the next **+ New**).
 If you were signed out meanwhile, a notice says so: sign in in another tab, then **Save** again.
 
@@ -185,11 +186,12 @@ Tasks are closed, not deleted.
 Who made a task (or an owner of its space) can remove a closed one with **Delete for good…** in its ⋯ menu, for a task made by mistake.
 
 Most actions show a notice with **Undo**; **Ctrl+Z** does the same while it shows.
-While a task file of the wiki can't be read, undoing a **Delete for good…** and saving a new task (its dialog picked the task's id when it opened) are refused ("please retry"), as an import is: whether the id is already a task's can't be told.
+If Zonewiki can't read its tasks for a moment, it refuses undoing a **Delete for good…**, a new task and an import with "please retry"; try again.
 
 ### Quick actions
 
-The **⋯** on every card (or a right-click) has, in groups: **Edit…**; the task's time, which is **Start** with **Today**, **Tomorrow**, **Pick…** and **Unplan** beside it, **Due date…** and **Skip this occurrence** (repeating tasks); **Importance…**, **Move to list…**, **Assign…** (with someone else to assign to) and **Follow** (with someone else in the wiki); **Won't do**; and **Copy link**.
+The **⋯** on every card (or a right-click) has, in groups: **Edit…**; the task's time, which is **Start** with **Today**, **Tomorrow**, **Pick…** and **Unplan** beside it, **Due date…** and **Skip this occurrence** (repeating tasks); **Importance…**, **Move to list…**, **Assign…** (with someone else to assign to) and **Follow** (with someone else in the wiki); **Won't do**; **Tell…** (a shared task, to name someone in a comment); and **Copy link**.
+A closed task has **Reopen** in place of **Won't do**.
 With a keyboard, a row shows the key that does the same at its right.
 The ⏰ and 📅 on a card open a date picker with shortcuts: **Today**, **Tmrw**, **+2d**, **Mon**, **+1w**.
 **Copy link** gives a link that opens the list with that task selected, to paste into chat, mail or a page.
@@ -232,7 +234,7 @@ A task is in one list and can have any number of tags.
 
 The Tasks page has a row of pills at the top: **My tasks**, **Updates** (it opens the Updates page: [News about your tasks](#news-about-your-tasks)), **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
 The first ones, each with a small icon, are views that are always there; after the thin line come your lists.
-Each pill counts what is due today or overdue there.
+Each pill counts what is due today or overdue there; **Updates** counts what is new.
 When the pills don't fit on the line, swipe or scroll the row sideways; a faded end shows there are more that way.
 On a wider screen (from about 1024 pixels) the lists are a column on the left instead, every list a line, with your pinned lists under **Pinned** ([The list switcher](../spec/tasks.md#the-list-switcher)).
 The pill you pick is remembered: go to the wiki and click Tasks again, and you are back on it.
@@ -260,8 +262,8 @@ Closed with **Cancel** or Esc while the list is being made, it is made all the s
 | For | Who sees it and its tasks |
 |-----|---------------------------|
 | **The main space: its members see it** (or its title) | the main space's members, everyone unless it was narrowed |
-| **dev: its members see it** (one of your spaces, by its title, 👥) | the space's members; the list is kept in the space's folder |
-| **Only you** (🔒) | you alone |
+| **dev: its members see it** (one of your spaces, by its title) | the space's members; the list is kept in the space's folder |
+| **Only you** | you alone |
 | **🔒 Journal: only you** (one of your private spaces, by its title) | you alone; the list is kept in the space's folder, and its pill reads **Journal / todo** with the lock |
 
 Whoever sees a list sees and changes its tasks.
@@ -287,6 +289,7 @@ It can't be renamed, deleted or shared.
 **My tasks** is your home view, where the Tasks link in the top bar goes and what its badge counts.
 It holds what is yours to do: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
 An unassigned task in a shared list belongs to that list's backlog, not to everyone's My tasks; the list's heading shows "N unassigned", a link to all of them on the list's **Open** tab.
+A viewer, who is given no tasks, has every open task in My tasks, but those of the lists left out of it.
 What you rank in My tasks is your own order, **My order** in the **Order** menu, and changes nothing in the lists.
 A task that is new to you (one just given to you, one you just made) is on top there until you drag it into place.
 An assistant asked to "put this first for me" ranks in the same order ([details](../spec/tasks.md#my-tasks)).
@@ -359,7 +362,7 @@ Tags, the title or the order changed are not news.
 - **Mentions**: `@name` in a comment or description tells that person, even on a task they have nothing else to do with.
 - **Mail**: Zonewiki mails you about your tasks if you ask it to: a task given to you, a mention, a comment on a task you have, gave or follow.
   You choose in **Settings**, **Notifications** ([Notifications](teams.md#notifications)); none is on until you tick it.
-- **A mail every morning**: the box under **Each morning** on the same page sends one mail a morning with the updates on your tasks and the changes to [the pages you watch](history.md#watching-pages) since the last mail, and what is due today and overdue.
+- **A mail every morning**: the box under **Each morning** on the same page sends one mail a morning with the updates on your tasks, the pages that mention you, the changes to [the pages you watch](history.md#watching-pages) since the last mail, and what is due today and overdue.
   A morning with nothing new and nothing due today sends no mail.
   The mail marks nothing as read: the news stays in the app until you look.
   If you want one mail a day and no more, tick this box and untick the other three.
@@ -440,7 +443,7 @@ Renaming to a tag that already exists merges the two, after asking.
 **Export tasks** in a list's ⋯ menu downloads its tasks as a JSON file, open and closed, with descriptions, comments and history; it is there for everyone who sees the list, a viewer too.
 **Import tasks…** reads such a file into the list you are in, if you may add tasks to it; you can give the imported tasks a tag of your own, to find them again.
 A task already in the wiki is skipped, so importing twice adds nothing, and the notice has **Undo**.
-While a task file of the wiki can't be read, the import is refused ("please retry"): which tasks are already here can't be told.
+If Zonewiki can't read its tasks for a moment, the import is refused with "please retry"; try again.
 A plain JSON list such as `[{"title": "Buy seeds"}]` works too.
 See [Export and import](../spec/tasks.md#export-and-import) and [Your data](your-data.md).
 

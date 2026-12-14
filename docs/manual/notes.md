@@ -75,6 +75,7 @@ The page's history shows the move as "Moved from Notes".
 
 A note moved to a folder outside your private folder can be seen by more people:
 everyone in the main space for a shared folder, the space's members for a space's folder.
+Zonewiki asks first, saying who will see it; click **Yes, move it**.
 
 ### Append to page
 
