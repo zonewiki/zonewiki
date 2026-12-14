@@ -39,3 +39,18 @@ func TestTheTaskKindsNameTheirListsAndGiveTitles(t *testing.T) {
 		t.Errorf("Words of a text with none: %q", got)
 	}
 }
+
+// What a visitor's index must not learn: a [[task:…]]'s words depend on
+// who reads (ForReaders), a [[tasks: …]]'s do not, and only the single
+// task is read inside a task's notes (Inline).
+func TestTheTaskKindsSayWhoReadsAndWhere(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	in := "a [[tasks: list=todo]] b [[task:abcd1234]]"
+	if got := cn.Kinds.Strip(in, func(k embeds.Kind) bool { return k.ForReaders() }); got != "a [[tasks: list=todo]] b " {
+		t.Errorf("Strip of the reader-dependent kinds: %q", got)
+	}
+	if got := cn.Kinds.Strip(in, func(k embeds.Kind) bool { return k.Inline() }); got != "a [[tasks: list=todo]] b " {
+		t.Errorf("Strip of the inline kinds: %q", got)
+	}
+}
