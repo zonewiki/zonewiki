@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
 )
 
 // logOf: the page rel's versions as user reads them.
@@ -62,7 +63,8 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	_, _, before := cn.RestorePageOp(alice, "spaces/ops/p", first, "")
 	_, _, unknown := cn.RestorePageOp(alice, "spaces/ops/p", never, "")
 	if before == nil || unknown == nil ||
-		strings.ReplaceAll(before.Error(), first[:7], "?") != strings.ReplaceAll(unknown.Error(), never[:7], "?") {
+		strings.ReplaceAll(before.Error(), storage.ShortVersion(storage.Version(first)), "?") !=
+			strings.ReplaceAll(unknown.Error(), storage.ShortVersion(storage.Version(never)), "?") {
 		t.Errorf("a version from before the move restored: %v; one it never had: %v", before, unknown)
 	}
 	if text := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/ops/p.md")); strings.Contains(text, "first dev words") {

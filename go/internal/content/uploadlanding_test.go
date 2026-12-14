@@ -167,15 +167,22 @@ func (f uploadLandingFS) Open(name string) (fs.File, error) {
 // one of its names each leave nothing of it, no page, no file.
 func TestImportLandingIsAllOrNone(t *testing.T) {
 	t.Parallel()
-	for name, then := range map[string]func(cn *Content) func(){
-		"a file unread":    func(*Content) func() { return nil },
-		"a page meanwhile": func(cn *Content) func() { return func() { putFile(t, cn, "vault/garden.md", []byte("# Theirs\n")) } },
-		"a file meanwhile": func(cn *Content) func() { return func() { putFile(t, cn, "_assets/deck.pdf", []byte("theirs")) } },
+	for name, then := range map[string]func(t *testing.T, cn *Content) func(){
+		"a file unread": func(*testing.T, *Content) func() { return nil },
+		"a page meanwhile": func(t *testing.T, cn *Content) func() {
+			return func() { putFile(t, cn, "vault/garden.md", []byte("# Theirs\n")) }
+		},
+		"a file meanwhile": func(t *testing.T, cn *Content) func() {
+			return func() { putFile(t, cn, "_assets/deck.pdf", []byte("theirs")) }
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			if name != "a file unread" {
+				storeOnDiskOnlyA(t, "a write between the landing's reads: SQLite's landing is one transaction, the write waits for it")
+			}
 			t.Parallel()
 			cn := importOpContent(t)
-			src := uploadLandingFS{MapFS: moveVaultFiles, at: "My Vault/deck.pdf", then: then(cn)}
+			src := uploadLandingFS{MapFS: moveVaultFiles, at: "My Vault/deck.pdf", then: then(t, cn)}
 			if _, err := cn.ImportOp(access.AsUser("alice"), "vault", moveVaultPlan("vault"), src, "", ""); err == nil {
 				t.Fatal("imported")
 			}

@@ -17,6 +17,7 @@ func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	cn.Cfg.Caps.History = true
+	cn.PageStore() // opened before the drafts are noted, as the wiki does
 	for rel, user := range map[string]string{"b.md": "bob", "a.md": "bob", "own.md": "alice", "out.md": "carol"} {
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, rel), user)
 	}
@@ -24,7 +25,10 @@ func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 	if want := []string{"a.md", "b.md"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("others' drafts: %q, %v; want %q", got, err, want)
 	}
-	drafts, _ := cn.Writers()
+	drafts, err := cn.Writers()
+	if err != nil {
+		t.Fatal(err)
+	}
 	drafts["a.md"] = "alice"
 	delete(drafts, "b.md")
 	if a, b := draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "a.md")), draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "b.md")); a != "bob" || b != "bob" {

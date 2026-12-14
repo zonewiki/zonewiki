@@ -30,13 +30,16 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Content {
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	writeSpace(t, cn, "ops", "members = dana:owns\n")
 	files["diary.md"] = "# Diary\n\nsecret\n"
+	rels := make([]string, 0, len(files))
 	for rel, text := range files {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 			t.Fatal(err)
 		}
+		rels = append(rels, rel)
 	}
+	storeMirrorA(t, cn, rels...) // and in the store, where it isn't git
 	if git {
 		if r := cn.RunGit("add", "-A"); r.Code != 0 {
 			t.Fatal(r.Stderr)
