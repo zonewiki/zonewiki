@@ -491,6 +491,9 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	if err != nil {
 		return nil, unlistedTaskFiles(err)
 	}
+	if err := cn.catchUpTaskFiles(all); err != nil {
+		return nil, err
+	}
 	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(all, func(_ access.Owner, t *access.Task) bool { return tagChange(t, plan.Old, plan.name) })
 	if err == nil && unread != nil {
 		err = unlistedTaskFiles(unread) // never read as a file without the tag
@@ -503,6 +506,24 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 		return nil, err
 	}
 	return done, err
+}
+
+// catchUpTaskFiles: the task store's CatchUp (catchUpTasks) of the task
+// files files, for an operation that plans them itself
+// (TaskFiles.PlanFilesLocked: a tag's rename, the links a move
+// re-points), as every task write does before it writes: another
+// writer's text not yet in a version is committed in their name first,
+// never taken into this operation's commit. Refused where the writers
+// can't be read.
+func (cn *Content) catchUpTaskFiles(files []taskfiles.File) error {
+	if cn.TaskFiles.CatchUp == nil {
+		return nil
+	}
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.Path
+	}
+	return cn.TaskFiles.CatchUp(paths)
 }
 
 // landTagRename: the landing of plan's pages, each expecting its read's

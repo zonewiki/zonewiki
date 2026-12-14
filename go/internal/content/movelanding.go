@@ -406,10 +406,14 @@ func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (
 // tasks change (PlanFilesLocked, by change) and its registries pending
 // (WithPendingLocked), in one landing of Zonewiki's with message, which
 // asks no room (it re-points what is there, as an edit); none where
-// nothing changes. written: the files placed, also where the error says
+// nothing changes. A task file's text not yet in a version is committed
+// first in its writer's name (catchUpTaskFiles), never as Zonewiki's. written: the files placed, also where the error says
 // they are uncommitted (pagefiles.WrittenAnyway); unread: the task files
 // that couldn't be read, left as they lie.
 func (cn *Content) landPlace(p *theirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
+	if err := cn.catchUpTaskFiles(p.tasks); err != nil {
+		return nil, nil, err
+	}
 	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(p.tasks, change)
 	if err == nil {
 		tasks, err = cn.TaskFiles.WithPendingLocked(tasks, p.regs...)

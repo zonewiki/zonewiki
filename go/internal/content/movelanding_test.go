@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -366,5 +367,43 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				t.Errorf("%s: the bad file is changed: %q", mover, fileText(t, bad))
 			}
 		}
+	}
+}
+
+// The links a move re-points in another place's task file land after
+// that file's earlier uncommitted change is committed in its writer's
+// name: alice's leftover in dev's list is never in Zonewiki's commit.
+func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
+	cn, _ := gitMoveWiki(t)
+	alice := access.AsUser("alice")
+	ref, err := cn.CreateListOp(alice, "devboard", false, false, "dev", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(title string) error {
+		data := jsonobj.Obj{}
+		data.Set("title", title)
+		data.Set("list", ref)
+		_, err := cn.CreateTask(alice, data, "Create task")
+		return err
+	}
+	if err := create("See [[x]]"); err != nil {
+		t.Fatal(err)
+	}
+	refuseCommits(t, cn)
+	if err := create("Leftover of alice's"); !pagefiles.WrittenAnyway(err) {
+		t.Fatalf("alice's refused write: %v", err)
+	}
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveLandingPage(cn, "x", "x9", func() {}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(gitOf(t, cn, "log", "--format=%an", "-S", "Leftover of alice")); got != "alice" {
+		t.Errorf("alice's leftover committed by %q, want alice alone", got)
+	}
+	if !strings.Contains(moveLandingDevList(t, cn), "[[x9]]") {
+		t.Error("dev's task link isn't re-pointed")
 	}
 }

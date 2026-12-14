@@ -269,3 +269,22 @@ func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 		t.Errorf("still uncommitted: %v", left)
 	}
 }
+
+// A tag's rename commits a task file's earlier uncommitted change first,
+// in the name of whoever wrote it, as a task write does: alice's
+// leftover is never part of bob's rename.
+func TestATagRenameCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	newTestTask(t, cn, "alice", "Water #old", false, "tags", "old")
+	second, _ := catchUpLeftover(t, cn)
+	if _, err := cn.RenameTagOp(access.AsUser("bob"), "old", "new", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
+		t.Errorf("the catch-up commit: %q, want %q", got, want)
+	}
+	if author := strings.Split(catchUpCommit(cn, "HEAD"), "\n")[0]; author != "bob" || strings.Contains(cn.RunGit("show", "HEAD").Stdout, "second") {
+		t.Errorf("bob's rename (by %s) took alice's leftover in:\n%s", author, cn.RunGit("show", "HEAD").Stdout)
+	}
+}
