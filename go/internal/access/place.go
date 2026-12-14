@@ -449,22 +449,67 @@ func (ac *Access) OwnerPlace(owner Owner) place.Place {
 // the error, with what was read.
 func (ac *Access) StrayPrivate() ([]string, error) {
 	var stray []string
-	entries, err := readDirThere(filepath.Join(ac.Cfg.Data, place.SpacesDir))
+	entries, err := ac.strayEntries(place.SpacesDir)
 	if err != nil {
 		return stray, err
 	}
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), place.UserMark) && (e.Name() != place.UserMark || !e.IsDir()) {
-			stray = append(stray, place.SpaceFolder(e.Name()))
+		if strings.HasPrefix(e.name, place.UserMark) && (e.name != place.UserMark || !e.folder) {
+			stray = append(stray, place.SpaceFolder(e.name))
 		}
 	}
-	entries, err = readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(place.UsersDir)))
+	entries, err = ac.strayEntries(place.UsersDir)
 	for _, e := range entries {
-		if !e.IsDir() || ac.Settings().Users[place.FoldName(e.Name())] == nil {
-			stray = append(stray, place.UserFolder(e.Name()))
+		if !e.folder || ac.Settings().Users[place.FoldName(e.name)] == nil {
+			stray = append(stray, place.UserFolder(e.name))
 		}
 	}
 	return stray, err
+}
+
+// strayEntry: a name lying directly in a folder (strayEntries), and
+// whether it is a folder.
+type strayEntry struct {
+	name   string
+	folder bool
+}
+
+// strayEntries: what lies directly in the folder dir (slash-separated,
+// relative to the wiki: spaces, spaces/~), by name, A–Z, for StraySpaces
+// and StrayPrivate. Where the wiki is kept as files, os.ReadDir's (an
+// empty folder among them); in another store (store.OpenStore), the
+// folders it holds something in (Folders: none the rules refuse, which
+// it never lands, as spaces/~alice) and the files lying directly there
+// (Files' Entries, whatever the rules say: a page as its file,
+// spaces/loose.md). A folder that isn't there is none; any other error,
+// a store that can't be opened among them, is the error (on disk with
+// what was read): never "none stray".
+func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
+	var out []strayEntry
+	if store.OpenStore == nil {
+		entries, err := readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
+		for _, e := range entries {
+			out = append(out, strayEntry{e.Name(), e.IsDir()})
+		}
+		return out, err
+	}
+	ctx := context.Background()
+	folders, err := ac.wikiPages().Folders(ctx, dir)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range folders {
+		out = append(out, strayEntry{path.Base(f), true})
+	}
+	err = ac.wikiPages().Files().Entries(ctx, storage.In(dir), func(e storage.Entry) bool {
+		out = append(out, strayEntry{path.Base(e.Rel), false})
+		return true
+	})
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(out, func(a, b strayEntry) int { return strings.Compare(a.name, b.name) })
+	return out, nil
 }
 
 // readDirThere: os.ReadDir of dir, a folder that isn't there none; any

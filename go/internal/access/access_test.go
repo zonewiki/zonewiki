@@ -111,7 +111,6 @@ func TestAccessWithUsers(t *testing.T) {
 }
 
 func TestStrayPrivate(t *testing.T) {
-	accessNotYetOnSQLite(t, "StraySpaces/StrayPrivate/StrayMarks list the disk (os.ReadDir, StartWalk), not the store; owed b6-8b3")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/~/loose": "# L\n"})
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"spaces/~/alice", "spaces/~/carol", "spaces/~/loose.md"}) {
@@ -162,7 +161,10 @@ func TestWalkMainPagesLeavesSpacesOut(t *testing.T) {
 // no page. A long list is cut; an earlier Zonewiki is named only where it
 // still opens the wiki (its format before 2).
 func TestStrayMarks(t *testing.T) {
-	accessNotYetOnSQLite(t, "StraySpaces/StrayPrivate/StrayMarks list the disk (os.ReadDir, StartWalk), not the store; owed b6-8b3")
+	// On another store StrayMarks lists nothing: its rules (pageRules,
+	// UserMarkPlaced) refuse a "~" out of place, so none is ever landed
+	// there; whether this test then checks the refusal instead is open.
+	accessNotYetOnSQLite(t, "StrayMarks walks the disk (StartWalk); the store refuses a \"~\" out of place, so it can only be empty there: open whether to test the refusal instead")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"index": "# Home\n", "notes/a~b": "# A\n", "~drafts/x": "# X\n", "~drafts/y": "# Y\n",
 		"spaces/~/alice/x": "# X\n", "spaces/~/alice/~scratch": "# S\n", "private/alice/~scratch": "# S\n", "deep/~sub/more/z": "# Z\n"})
@@ -212,7 +214,6 @@ func TestStrayMarks(t *testing.T) {
 // StraySpaces', a user's folder never among it, nor private/ or groups/ at
 // the wiki's top, which are the main space's.
 func TestStrayGroups(t *testing.T) {
-	accessNotYetOnSQLite(t, "StraySpaces/StrayPrivate/StrayMarks list the disk (os.ReadDir, StartWalk), not the store; owed b6-8b3")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/dev/x": "# X\n",
 		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",

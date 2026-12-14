@@ -25,7 +25,6 @@ package access
 
 import (
 	"cmp"
-	"path/filepath"
 	"slices"
 	"strings"
 	askerpkg "zonewiki/internal/asker"
@@ -693,14 +692,14 @@ func (ac *Access) HasPrivate(user Asker) bool {
 // (a user's folder of no user is StrayPrivate's). A spaces/ that can't be
 // listed (but isn't there) is the error.
 func (ac *Access) StraySpaces() ([]string, error) {
-	entries, err := readDirThere(filepath.Join(ac.Cfg.Data, place.SpacesFolder()))
+	entries, err := ac.strayEntries(place.SpacesFolder())
 	var stray []string
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".") || !place.InSpaceFolder(place.SpaceFolder(e.Name())) {
+		if strings.HasPrefix(e.name, ".") || !place.InSpaceFolder(place.SpaceFolder(e.name)) {
 			continue
 		}
-		if !e.IsDir() || len(ac.PlaceSeers(ac.PlaceOf(place.SpaceFolder(e.Name())+"/x"))) == 0 {
-			stray = append(stray, place.SpaceFolder(e.Name()))
+		if !e.folder || len(ac.PlaceSeers(ac.PlaceOf(place.SpaceFolder(e.name)+"/x"))) == 0 {
+			stray = append(stray, place.SpaceFolder(e.name))
 		}
 	}
 	return stray, err
