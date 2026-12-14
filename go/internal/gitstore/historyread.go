@@ -271,7 +271,7 @@ func (s *Store) Deleted(ctx context.Context, ask storage.DeletedAsk, see func(st
 	if err := s.askOK(ask.Rel, ask.In); err != nil {
 		return err
 	}
-	revs, err := s.logRevs(ctx, "", ask.After, "")
+	revs, _, err := s.logRevs(ctx, "", ask.After, "") // none unchecked: no Upto
 	if err != nil || len(revs) == 0 {
 		return err
 	}

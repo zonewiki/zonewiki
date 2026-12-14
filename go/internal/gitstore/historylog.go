@@ -147,42 +147,76 @@ func (s *Store) inLine(ctx context.Context, a, head string) error {
 	return gitFailed("merge-base", r)
 }
 
+// fullID: v is a commit's whole id (SHA-1's or SHA-256's), which git
+// is handed as it is: no resolve before (a short one resolves first, so
+// an ambiguous start is told), only after a git of it failed (failedOn).
+func fullID(v storage.Version) bool {
+	return (len(v) == 40 || len(v) == 64) && versionRE.MatchString(string(v))
+}
+
+// failedOn: the error of a git that failed (err) on the ids vs, handed it
+// unresolved: resolve's ErrNoVersion where one of them names no commit,
+// else err, git's failure (never "no version" where they all are).
+func (s *Store) failedOn(ctx context.Context, err error, vs ...storage.Version) error {
+	for _, v := range vs {
+		if _, rerr := s.resolve(ctx, v); errors.Is(rerr, storage.ErrNoVersion) {
+			return rerr
+		}
+	}
+	return err
+}
+
+// pin: the commit v names, whole: v itself where it is a full id
+// (unchecked: added to *unchecked, for failedOn), else resolve's.
+func (s *Store) pin(ctx context.Context, v storage.Version, unchecked *[]storage.Version) (string, error) {
+	if fullID(v) {
+		*unchecked = append(*unchecked, v)
+		return string(v), nil
+	}
+	return s.resolve(ctx, v)
+}
+
 // logRevs: the revisions a log walks, up to upto (the newest: Head) or
 // before before, after after; none (and nil) where there is nothing to
-// walk (no commit yet, before the first).
-func (s *Store) logRevs(ctx context.Context, upto, after, before storage.Version) ([]string, error) {
+// walk (no commit yet, before the first); unchecked: the full ids among
+// them no git has yet found a commit (failedOn, where the log fails).
+func (s *Store) logRevs(ctx context.Context, upto, after, before storage.Version) (revs []string, unchecked []storage.Version, err error) {
 	if before != "" && upto != "" {
-		return nil, errors.New("gitstore: a log asked with both Upto and Before")
+		return nil, nil, errors.New("gitstore: a log asked with both Upto and Before")
 	}
 	var head string
-	var err error
 	if top := cmp.Or(before, upto); top != "" {
-		head, err = s.resolve(ctx, top)
+		head, err = s.pin(ctx, top, &unchecked)
 	} else {
 		var v storage.Version
 		v, err = s.Head(ctx)
 		head = string(v)
 	}
 	if err != nil || head == "" {
-		return nil, err
+		return nil, nil, err
 	}
-	revs := []string{head}
+	revs = []string{head}
 	if before != "" {
 		if revs, err = s.parentsOf(ctx, head); err != nil || len(revs) == 0 {
-			return nil, err
+			return nil, nil, s.failedOn(ctx, err, unchecked...)
 		}
+		unchecked = nil // git found before's parents: a commit
 	}
 	if after != "" {
-		a, err := s.resolve(ctx, after)
+		a, err := s.pin(ctx, after, &unchecked)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if err := s.inLine(ctx, a, head); err != nil {
-			return nil, err
+			if !errors.Is(err, storage.ErrNoVersion) {
+				err = s.failedOn(ctx, err, unchecked...)
+			}
+			return nil, nil, err
 		}
+		unchecked = nil // merge-base found both commits
 		revs = append(revs, "^"+a)
 	}
-	return revs, nil
+	return revs, unchecked, nil
 }
 
 // parentsOf: the commit sha's parents (none for the first).
@@ -221,9 +255,15 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if none, err := s.opts.noRepository(); none || err != nil {
 		return err // none: no version to see
 	}
-	revs, err := s.logRevs(ctx, ask.Upto, ask.After, ask.Before)
-	if err != nil || len(revs) == 0 {
-		return err
+	// HEAD itself where nothing pins the log (one git: Head only where
+	// it failed, headFailed); Lines' two gits walk the one commit Head
+	// gave.
+	revs, unchecked := []string{"HEAD"}, []storage.Version(nil)
+	var err error
+	if ask.Upto != "" || ask.After != "" || ask.Before != "" || ask.Lines {
+		if revs, unchecked, err = s.logRevs(ctx, ask.Upto, ask.After, ask.Before); err != nil || len(revs) == 0 {
+			return err
+		}
 	}
 	var lines map[string]map[string]int
 	var ownText []string
@@ -232,7 +272,7 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 			return err
 		}
 		if lines, err = s.lineCounts(ctx, ownText, revs, ask); err != nil {
-			return err
+			return s.failedOn(ctx, err, unchecked...)
 		}
 		see = s.movesCounted(ctx, ownText, ask.Rel, see, &err)
 	}
@@ -243,9 +283,29 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 		keep = s.mergesRead(ctx, ask.Moves, keep, &mergeErr)
 	}
 	if logErr := s.logStream(ctx, env, keep, args...); logErr != nil {
-		return logErr
+		switch {
+		case !errors.Is(logErr, errNoneRead):
+			return logErr
+		case revs[0] == "HEAD":
+			return s.headFailed(ctx, logErr)
+		}
+		return s.failedOn(ctx, logErr, unchecked...)
 	}
 	return cmp.Or(mergeErr, err)
+}
+
+// headFailed: what a log of HEAD that failed having read nothing (failed)
+// tells: none, no error, where the repository has no commit yet (Head
+// ""); else failed, or Head's own error.
+func (s *Store) headFailed(ctx context.Context, failed error) error {
+	head, err := s.Head(ctx)
+	switch {
+	case err != nil:
+		return err
+	case head == "":
+		return nil
+	}
+	return failed
 }
 
 // mergesRead: keep, handed each merge with its files against each parent
@@ -463,9 +523,14 @@ func changesIn(c storage.Change, in storage.Scope, folded bool) bool {
 	return false
 }
 
+// errNoneRead: in the error of a git log that failed having given no
+// commit (none read), which a log of an id unresolved, or of HEAD, then
+// tells apart (failedOn, headFailed).
+var errNoneRead = errors.New("gitstore: git log gave no commit")
+
 // logStream: git log with args, each commit read (logParse) handed to
 // keep until it answers false; an error where git failed, though some
-// were handed (the last commit, read at git's end, is handed only once
+// were handed (errNoneRead in it where none was read) (the last commit, read at git's end, is handed only once
 // git exited 0: git may have died within it, its files cut short).
 func (s *Store) logStream(ctx context.Context, env []string, keep func(storage.Change) bool, args ...string) error {
 	return s.logStreamIn(ctx, "", env, keep, args...)
@@ -480,14 +545,17 @@ func (s *Store) logStreamIn(ctx context.Context, input string, env []string, kee
 	call.Input, call.Env = input, env
 	var parseErr error
 	var last *storage.Change
+	read := false
 	r := repo.Stream(ctx, call, func(out io.Reader) bool {
 		var stopped bool
-		last, stopped, parseErr = logParse(out, keep)
+		last, stopped, parseErr = logParse(out, func(c storage.Change) bool { read = true; return keep(c) })
 		return stopped || parseErr != nil
 	}, args...)
 	switch {
 	case parseErr != nil:
 		return parseErr
+	case r.Code != 0 && !read && last == nil:
+		return fmt.Errorf("%w: %w", errNoneRead, gitFailed("log", r))
 	case r.Code != 0:
 		return gitFailed("log", r)
 	case last != nil:
@@ -686,8 +754,11 @@ func countLines(c *storage.Change, counts map[string]int, rel string) {
 
 // Change: storage.History's Change: the commit v, its files against each
 // parent (a merge's each once), moves found.
+// A full id is handed git log as it is, and resolved (failedOn) only
+// where that failed or gave other than one commit.
 func (s *Store) Change(ctx context.Context, v storage.Version) (storage.Change, error) {
-	sha, err := s.resolve(ctx, v)
+	var unchecked []storage.Version
+	sha, err := s.pin(ctx, v, &unchecked)
 	if err != nil {
 		return storage.Change{}, err
 	}
@@ -695,11 +766,11 @@ func (s *Store) Change(ctx context.Context, v storage.Version) (storage.Change, 
 	args := append(append([]string{}, logConfig...), "log", "-z", "--no-walk", logFormat,
 		"--name-status", "--diff-merges=separate", "-M", "--end-of-options", sha)
 	err = s.logStream(ctx, nil, func(c storage.Change) bool { got = append(got, c); return true }, args...)
-	switch {
-	case err != nil:
-		return storage.Change{}, err
-	case len(got) != 1:
-		return storage.Change{}, fmt.Errorf("gitstore: git log gave %d commits for %s", len(got), sha)
+	if err == nil && len(got) != 1 {
+		err = fmt.Errorf("gitstore: git log gave %d commits for %s", len(got), sha)
+	}
+	if err != nil {
+		return storage.Change{}, s.failedOn(ctx, err, unchecked...)
 	}
 	return got[0], nil
 }
