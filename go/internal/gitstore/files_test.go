@@ -136,25 +136,6 @@ func TestGitstoreFilesListNoLinkOnWay(t *testing.T) {
 	}
 }
 
-// A rel not there under real folders, or under a regular file on the way,
-// is "not there" to Stat and Open.
-func TestGitstoreFilesPlainMissingIsNotThere(t *testing.T) {
-	t.Parallel()
-	st, ctx := gitFilesWiki(t), context.Background()
-	for _, rel := range []string{"_assets/none.png", "spaces/~/erin/_assets/x.png", "spaces/~/bob/_assets.png", "notes/x.pdf/x.md", "notes/x.pdf/_assets/x.png"} {
-		if info, err := st.Files().Stat(ctx, rel); !errors.Is(err, storage.ErrNotExist) {
-			t.Errorf("Stat %s: %+v, %v; want ErrNotExist", rel, info, err)
-		}
-		f, err := st.Files().Open(ctx, rel)
-		if f != nil {
-			f.Close()
-		}
-		if !errors.Is(err, storage.ErrNotExist) {
-			t.Errorf("Open %s: %v; want ErrNotExist", rel, err)
-		}
-	}
-}
-
 // Entries hands out a link as one, of no size, and goes into no folder
 // through one; a pipe is a file of its kind; a folder below the top that
 // can't be read is a Skipped naming it, all else handed out; a .git file

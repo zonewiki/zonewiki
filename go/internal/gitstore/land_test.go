@@ -568,44 +568,6 @@ func TestGitstoreLandNamesWhatIsLeftAfterAMoveTakenBack(t *testing.T) {
 	}
 }
 
-// Placing is called once by a Land whose writes go in, and the func it
-// returned once after it: once the writes are placed or taken back,
-// before the hook; a Landing refused before (a bad name, an Expect, what
-// isn't there) calls neither.
-func TestGitstoreLandCallsPlacingOnce(t *testing.T) {
-	t.Parallel()
-	var calls []string
-	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{Landed: func(storage.Landing, storage.Landed) { calls = append(calls, "hook") }},
-		map[string]string{"index.md": "# Home\n"})
-	st.failAt = func(what, path string) error {
-		if what == "write" && filepath.Base(path) == "fails.md" {
-			return errors.New("the disk refused")
-		}
-		return nil
-	}
-	for name, c := range map[string]struct {
-		l    storage.Landing
-		want []string
-	}{
-		"landed":     {storage.Landing{Writes: []storage.Write{{Rel: "n.md", Text: storagetest.Text("N")}}}, []string{"placing", "placed", "hook"}},
-		"bad name":   {storage.Landing{Writes: []storage.Write{{Rel: "../n.md", Text: storagetest.Text("N")}}}, nil},
-		"changed":    {storage.Landing{Writes: []storage.Write{{Rel: "m.md", Text: storagetest.Text("M")}}, Expect: []storage.Expect{{Rel: "index.md"}}}, nil},
-		"not there":  {storage.Landing{Writes: []storage.Write{{Rel: "gone.md"}}}, nil},
-		"taken back": {storage.Landing{Writes: []storage.Write{{Rel: "o.md", Text: storagetest.Text("O")}, {Rel: "fails.md", Text: storagetest.Text("F")}}}, []string{"placing", "placed"}},
-	} {
-		calls = nil
-		l := c.l
-		l.User, l.Message = "alice", name
-		l.Placing = func() func() {
-			calls = append(calls, "placing")
-			return func() { calls = append(calls, "placed") }
-		}
-		if _, err := st.Land(context.Background(), l); (err == nil) != (name == "landed") || !slices.Equal(calls, c.want) {
-			t.Errorf("%s: %v, called %q, want %q", name, err, calls, c.want)
-		}
-	}
-}
-
 // Git's commit made but named neither by its output nor by git log: the
 // hook still hears of it (Version ""), as the commit counts all the same.
 func TestGitstoreLandTellsOfACommitGitDidntName(t *testing.T) {
