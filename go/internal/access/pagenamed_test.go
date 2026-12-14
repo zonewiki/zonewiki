@@ -4,6 +4,7 @@ package access
 // none (B6.8c1a), git's answers SafePath's.
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,6 +73,25 @@ func TestOnSQLitePageNamedTakesAPagesName(t *testing.T) {
 	for _, slug := range pageNamedBad {
 		if ac.PageNamed(slug) {
 			t.Errorf("%q taken as a page's name", slug)
+		}
+	}
+}
+
+// A store that couldn't be opened answers PagePath with its error (no
+// ErrNoFile): PageNamed is false for every name, a good one too, the gate
+// closed rather than opened on a store that said nothing. Not parallel:
+// OpenStore is the process's.
+func TestPageNamedOnAStoreNotOpenedIsNoPagesName(t *testing.T) {
+	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
+	before := store.OpenStore
+	store.OpenStore = &store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+		return nil, errors.New("no database")
+	}}
+	t.Cleanup(func() { store.OpenStore = before })
+	ac.Cfg.Data = t.TempDir() // the store opened again, on the folder: refused
+	for _, slug := range []string{"notes", "not-yet", "a/b/c"} {
+		if ac.PageNamed(slug) {
+			t.Errorf("%q taken as a page's name on a store not opened", slug)
 		}
 	}
 }
