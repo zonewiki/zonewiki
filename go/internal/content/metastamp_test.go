@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/tasksyntax"
 )
 
 // metaStampNoFile: the page slug's file made a folder, which the store
@@ -398,5 +399,72 @@ func TestFillPageMetaFailedFreesNothing(t *testing.T) {
 	}
 	if cn.fillPageMeta(context.Background()); len(cn.MetaCache) != 3 || freed != 1 {
 		t.Errorf("the good fill after it: %d entries, freeOS %d times", len(cn.MetaCache), freed)
+	}
+}
+
+// metaEntryTexts: pages with both kinds of the tasks' embeds, in prose, in
+// a fenced block, in inline code, a list named with a mark or by nothing,
+// for the meta entry's two readers (C7b: the entry read through the kinds).
+var metaEntryTexts = map[string]string{
+	"both":    "# Both\n\n[[tasks: list=jam]] and [[task:a1b2c3d4]]\n",
+	"fenced":  "# Fenced\n\n```\n[[task:a1b2c3d4]]\n[[tasks: list=jam]]\n```\n",
+	"inline":  "# Inline\n\n`[[task:a1b2c3d4]]` and `[[tasks: list=jam]]`, [[tasks: list=#Jam view=Soon]]\n",
+	"lists":   "# Lists\n\n[[tasks: list=jam]] [[tasks: mine=1]] [[tasks: list=#]] [[TASKS: list=pantry]]\n",
+	"tilde":   "# Tilde\n\n~~~\n[[tasks: list=jam]]\n~~~\n[[task:A1B2C3D4-]]\n",
+	"nothing": "# Nothing\n\n[[task:abc]] [[tasks]] [Tasks](/tasks?list=jam)\n",
+}
+
+// metaEntryWas: what the meta entry said of text before C7b: the lists its
+// [[tasks: …]] outside code name, cleaned (EmbedsLists of
+// PageTasksEmbeds), and whether it holds a [[task:…]], code included.
+func metaEntryWas(text string) (lists []string, taskRefs bool) {
+	for _, p := range pagefiles.PageTasksEmbeds(text) {
+		if name := tasksyntax.CleanList(p.Get("list")); name != "" {
+			lists = append(lists, name)
+		}
+	}
+	return lists, tasksyntax.TaskRefRE.MatchString(text)
+}
+
+// The meta entry, read through the kinds (Refs with code masked, ForReaders
+// on the text as it is), says of every page what it said before: the
+// lists ListPages reads, and the flag VisitorSkips reads, a [[task:…]] in
+// a code block counted.
+func TestTheMetaEntrySaysWhatItSaidOfTheEmbeds(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	for name, text := range metaEntryTexts {
+		e := cn.pageMetaOf(name, storage.Stamp{}, text)
+		var lists []string
+		for _, r := range e.Refs {
+			if l := tasksyntax.CleanList(r.Name); r.Kind == "tasks" && l != "" {
+				lists = append(lists, l)
+			}
+		}
+		wantLists, wantFlag := metaEntryWas(text)
+		if !slices.Equal(lists, wantLists) || e.ForReaders != wantFlag {
+			t.Errorf("%s: lists %q, ForReaders %v; before: %q, %v", name, lists, e.ForReaders, wantLists, wantFlag)
+		}
+	}
+}
+
+// ListPages reads a page's lists from its meta entry's refs: a page that
+// shows the list in prose, by its name or with a mark, is listed; one
+// whose embed of it stands only in code is not, as before.
+func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ref := mustList(t, cn, "alice", "jam", false)
+	var files []string
+	for name, text := range metaEntryTexts {
+		files = append(files, name+".md", text)
+	}
+	moveWriteFiles(t, cn, "Pages", files...)
+	var got []string
+	for _, p := range cn.ListPages(&Req{User: access.AsUser("alice")}, ref) {
+		got = append(got, p.Slug)
+	}
+	if want := []string{"both", "inline", "lists"}; !slices.Equal(got, want) {
+		t.Errorf("the pages of %s: %q, want %q", ref, got, want)
 	}
 }

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
 
@@ -1801,5 +1802,34 @@ func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
 	wk.BetweenRequests(after.WithSpaceBook(people.LoadSpaceBook(wk.StatePath(people.SpaceFilesDir), wk.Settings().Spaces())))
 	if finds() {
 		t.Error("sharing mode still finds a page whose tag the new settings keep from sharing")
+	}
+}
+
+// VisitorSkips keeps from a visitor every page with a [[task:…]], one in a
+// fenced block or inline code too (search puts the task's title there as
+// well), and no page with only [[tasks: …]]: the meta entry's ForReaders,
+// read on the text as it is, says what its TaskRefs said (C7b). Whoever
+// signs in is never skipped.
+func TestVisitorSkipsAPageWithATaskRefInCode(t *testing.T) {
+	t.Parallel()
+	pages := map[string]string{
+		"both":   "# Both\n\n[[tasks: list=jam]] and [[task:a1b2c3d4]]\n",
+		"fenced": "# Fenced\n\nNo task here.\n\n```\n[[task:a1b2c3d4]]\n```\n",
+		"inline": "# Inline\n\n`[[task:a1b2c3d4]]`\n",
+		"lists":  "# Lists\n\n[[tasks: list=jam]]\n\n```\n[[tasks: list=pantry]]\n```\n",
+		"plain":  "# Plain\n\n[[task:abc]] is no ref.\n",
+	}
+	wk := testSearch(t, pages)
+	visitor, alice := &content.Req{User: access.AsUser(store.Visitor)}, &content.Req{User: access.AsUser("alice")}
+	for slug, text := range pages {
+		if got, want := wk.VisitorSkips(visitor, slug), tasksyntax.TaskRefRE.MatchString(text); got != want {
+			t.Errorf("%s: a visitor skips it: %v, want %v", slug, got, want)
+		}
+		if wk.VisitorSkips(alice, slug) || wk.VisitorSkips(nil, slug) {
+			t.Errorf("%s: skipped for alice or Zonewiki", slug)
+		}
+	}
+	if !wk.VisitorSkips(visitor, "fenced") {
+		t.Error("a page whose only [[task:…]] is in a fenced block reaches a visitor")
 	}
 }

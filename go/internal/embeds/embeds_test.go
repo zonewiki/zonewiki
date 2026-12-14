@@ -77,6 +77,23 @@ func TestRefsMaskCodeAndHasReadsItAsItIs(t *testing.T) {
 	}
 }
 
+// ForReaders: a kind that is ForReaders matches the text as it is, a
+// fenced block's embed counted; a kind that isn't counts for nothing.
+func TestForReadersReadsTheTextAsItIs(t *testing.T) {
+	ks := embedsTwoKinds()
+	for text, want := range map[string]bool{
+		"[[task:b]]":                         true,
+		"```\n[[task:fenced]]\n```\n":        true,
+		"`[[task:code]]`":                    true,
+		"[[tasks:a]]\n```\n[[tasks:b]]\n```": false,
+		"[[chat:x]]":                         false,
+	} {
+		if got := ks.ForReaders(text); got != want {
+			t.Errorf("ForReaders(%q): %v, want %v", text, got, want)
+		}
+	}
+}
+
 // Rewrite and Words hand the text to each kind in turn, in their order.
 func TestRewriteAndWordsGoThroughEachKindInOrder(t *testing.T) {
 	ks := embedsTwoKinds()

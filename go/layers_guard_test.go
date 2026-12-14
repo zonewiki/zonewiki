@@ -311,6 +311,7 @@ func TestTextmergeImportsOnlyLeaves(t *testing.T) {
 // it.
 var pagefilesImports = map[string]string{
 	"zonewiki/internal/atomicfile": "a file written whole or not at all, which a page is (WriteText)",
+	"zonewiki/internal/embeds":     "what a page's embeds point to (Ref), which its meta entry keeps",
 	"zonewiki/internal/mdtext":     "markdown source text: a page's links, code and title, the space class of a link",
 	"zonewiki/internal/oplog":      "Zonewiki's log, where a moved page that couldn't be written is told (MovedPageFailed)",
 	"zonewiki/internal/place":      "what a place is, its folders and uploads, the users' mark, which a page's path and an upload's spell",
