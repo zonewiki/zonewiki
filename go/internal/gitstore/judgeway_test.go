@@ -13,9 +13,10 @@ import (
 
 // judge takes a plain way from the root as it is, and judges anything
 // else as the whole look does: a link on the way under a plain prefix
-// (notes/link to another folder) is no page there; a folder on the way it can't look into and
-// a link that leads to itself are errors to Stat, PagePath, Read and
-// Exists, never "not there"; a file on the way is ErrNotExist with the
+// (notes/link to another folder, which holds the pages) is no page
+// there; a folder on the way it can't look into and a link that leads to
+// itself are errors to Stat, PagePath, Read and Exists, never "not
+// there"; a file on the way is ErrNotExist with the
 // ENOTDIR kept (no page's file can be there); a page under a part not
 // there is there to be made, at its own path.
 func TestGitstoreJudgeWayRefusesAnUnreadablePart(t *testing.T) {
@@ -27,7 +28,16 @@ func TestGitstoreJudgeWayRefusesAnUnreadablePart(t *testing.T) {
 			t.Errorf("PagePath(%q) through a file: %v", slug, err)
 		}
 	}
-	if err := os.Symlink(t.TempDir(), filepath.Join(st.root, "notes", "link")); err != nil {
+	elsewhere := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(elsewhere, "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"x.md", "x/y.md"} {
+		if err := os.WriteFile(filepath.Join(elsewhere, f), []byte("# Elsewhere\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(elsewhere, filepath.Join(st.root, "notes", "link")); err != nil {
 		t.Fatal(err)
 	}
 	for _, slug := range []string{"notes/link/x", "notes/link/x/y"} {
