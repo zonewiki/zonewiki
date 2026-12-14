@@ -1,6 +1,6 @@
 // Page operations, Undo from Changes: what an undo asks, what it refuses,
 // its plan and how it is applied. The door every write goes through is
-// pageops.go.
+// placelanding.go.
 
 package content
 

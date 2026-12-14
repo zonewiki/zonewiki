@@ -1,6 +1,6 @@
 // Page operations, a page's own writes: delete, restore, create, replace,
 // write several, set aside, keep mine, links to a new page, drafts, a
-// change. The door every write goes through is pageops.go.
+// change. The door every write goes through is placelanding.go.
 
 package content
 

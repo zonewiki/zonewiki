@@ -4,9 +4,9 @@
 // operation takes the user and does every check itself; a refusal is a
 // *refusalError (package refusal), which the routes turn into a status or a
 // dialog's message, the tools into a tool error. suffix follows a commit's message (the MCP
-// tools' summary and "(MCP)"). Here the door every write goes through
-// (landFiles) and what a write keeps first (KeepPending); the operations
-// are in pageopsedit.go, pageopsrename.go, pageopsimport.go and
+// tools' summary and "(MCP)"). Here what a write keeps first
+// (KeepPending); the door every write goes through (landFiles) is
+// placelanding.go; the operations are in pageopsedit.go, pageopsrename.go, pageopsimport.go and
 // pageopsundo.go.
 
 package content

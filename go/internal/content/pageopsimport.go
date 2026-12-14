@@ -1,6 +1,6 @@
 // Page operations, a markdown import: its folder, its options, the pages
 // and uploads it copies in. The door every write goes through is
-// pageops.go.
+// placelanding.go.
 
 package content
 

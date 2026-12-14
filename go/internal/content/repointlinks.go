@@ -4,8 +4,9 @@
 // on pages and in tasks wherever its readers see where it went
 // (RewritePageLinks, linksInto), a moved page's own links re-based
 // (RebaseLinks), the files written apart by place and committed
-// (repointedApart, landTheirs), and what kept a link from following
-// (LinksLeft, Partly). What moves the pages is in pages.go and pageops*.go.
+// (repointedApart in placelanding.go, landTheirs in movelanding.go), and
+// what kept a link from following (LinksLeft, Partly). What moves the
+// pages is in pages.go and pageops*.go, what lands them placelanding.go.
 
 package content
 

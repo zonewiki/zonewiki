@@ -81,9 +81,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   (contentstruct.go, New), in Wiki; *Content (cn); texts:
   messages*.go. Where:
   - pages: pages.go, pageops*.go (the doors' writes),
-    repointlinks.go, merge.go, folders.go, uploads.go,
-    moveuploads.go, cuttemps.go, quicknotes.go, manual.go (zone_help's
-    docs);
+    placelanding.go, repointlinks.go, merge.go,
+    folders.go, uploads.go, moveuploads.go, cuttemps.go,
+    quicknotes.go, manual.go (zone_help's docs);
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
     taskrecords.go, movequestions.go, listrename.go, listfollow.go,
     watchfile.go, tasksyntax.go, taskaddress.go,

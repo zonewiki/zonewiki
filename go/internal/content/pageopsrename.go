@@ -1,5 +1,5 @@
 // Page operations, renames: a page, a folder of pages, a tag in pages and
-// tasks. The door every write goes through is pageops.go.
+// tasks. The door every write goes through is placelanding.go.
 
 package content
 
