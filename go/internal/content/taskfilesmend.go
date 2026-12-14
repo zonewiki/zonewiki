@@ -28,7 +28,8 @@ import (
 // none to move: in the folder they go to, something that is no folder
 // where a folder is needed, or no file where a file goes (a file system
 // that is full can't be told beforehand: MendTaskFiles ends that move at
-// the next start). Both folders as the store lists them (Entries): files
+// the next start). Both folders as the store lists them (Entries), and
+// an empty folder at a file's place as the store's Taken finds it: files
 // it can't list all of, there or here, refuse it too, never "none". Asked
 // before a write moves the task, so that a refusal leaves it all as it
 // was.
@@ -57,7 +58,10 @@ func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name strin
 	}
 	for _, rest := range carried {
 		at := dest + "/" + rest
-		if there[at] == storage.KindLink || folderListed(there, at) { // a file there stays (carryTaskFiles)
+		// A file there stays (carryTaskFiles); an empty folder, which no
+		// listing shows, lies there where a disk keeps it (FolderLies).
+		kind, listed := there[at]
+		if kind == storage.KindLink || folderListed(there, at) || !listed && cn.FolderLies(at) {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, at)
 		}
 		// Each folder on its way: a file or a link there is no folder.
