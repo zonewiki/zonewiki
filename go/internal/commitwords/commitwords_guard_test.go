@@ -88,7 +88,7 @@ var (
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../spaces", "../content", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
+	for _, dir := range []string{".", "../wiki", "../spaces", "../content", "../shared", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -532,12 +532,12 @@ var listedFolders = map[string]string{
 	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../content",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
-	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "LandPlace": "../content", "landAppend": "../content", "MoveListTo": "../content",
+	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "LandPlace": "../shared", "landAppend": "../content", "MoveListTo": "../content",
 	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "placeRemoval": "../access", "moveFolderInto": "../spaces",
-	"LandApart": "../content", "landListPlace": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
+	"LandApart": "../shared", "landListPlace": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
 	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
 	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
-	"CommitThere": "../content", "changeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
+	"CommitThere": "../shared", "changeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
 	"landUndo": "../content",
 }
 
