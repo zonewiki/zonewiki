@@ -1832,7 +1832,7 @@ There is no command for it on the host.
 | Command on the host | Does |
 |---------------------|------|
 | `zonewiki space list` | every space, the main one first, with its member list and its people; `--member bob`: the spaces whose list takes bob in |
-| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces. With `--existing-folder` it makes it on `spaces/NAME/`, a folder there without a space's file, an empty one a disk keeps too, but not one of the name in another case (listed on an admin's Spaces), whose pages and history become the members' (`FolderFreeToTake`: refused where anything else takes the name, a space's file, an ended one's too, a connection's limit or a watch); without it such a folder takes the name, and the refusal names the flag |
+| `zonewiki space add NAME +anna:owns +@family` | makes a space with those entries, one of them owning; the name as on Spaces. With `--existing-folder` it makes it on `spaces/NAME/`, a folder there without a space's file, an empty one a disk keeps too, but not one of the name in another case that holds anything (listed on an admin's Spaces), whose pages and history become the members' (`FolderFreeToTake`: refused where anything else takes the name, a space's file, an ended one's too, a connection's limit or a watch); without it such a folder takes the name, and the refusal names the flag |
 | `zonewiki space members NAME +bob:reads -anna` | adds or changes entries, takes some out (`main`: the main space); the list keeps an owner |
 | `zonewiki space title NAME TEXT` | changes its title |
 
