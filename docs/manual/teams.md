@@ -364,7 +364,7 @@ Each user has a role:
 | Role | Can |
 |------|-----|
 | admin | everything an editor can, plus manage users, every group and every space, and write the wiki's guide |
-| editor | read and change everything in the spaces they are in, and have private pages, notes and tasks (the default) |
+| editor | read the spaces they are in, change what a space lets them write (a space may let them only read), and have private pages, notes and tasks (the default) |
 | viewer | read everything in the spaces they are in, and change nothing, not even private pages or notes |
 
 A viewer sees no Edit button, no Private or Notes, and no New task.
