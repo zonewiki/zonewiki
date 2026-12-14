@@ -80,7 +80,7 @@ Other clients follow the same standard, but how each one sets up a server is up 
 ### A token for any client
 
 1. Open **Settings** in the menu at the top right: it opens **Connect an assistant**.
-   On the machine Zonewiki runs on, `./zonewiki user token NAME` (`./run.sh user token NAME` in a container) makes a user's token too: skip to step 4.
+   On the machine Zonewiki runs on, `zonewiki user token NAME` (`./run.sh user token NAME` in a container) makes a user's token too: skip to step 4.
 2. Under **Your token**, type your password and click **Make a token**.
 3. Copy the token.
    It is shown only this once: Zonewiki keeps only a fingerprint of it.
@@ -99,7 +99,7 @@ For an assistant or a script that should search and read but never change anythi
 It is given to the client the same way.
 An assistant with it sees what you see and is refused anything that would write.
 You can have both tokens at once; each is replaced and revoked on its own.
-On the machine Zonewiki runs on: `./zonewiki user token NAME --read`.
+On the machine Zonewiki runs on: `zonewiki user token NAME --read`.
 
 ### When an assistant doesn't connect
 
@@ -185,11 +185,11 @@ An assistant has a set of tools, which it picks by itself from what you ask.
 |------|--------|
 | Read and search | Search the wiki and the tasks, find every place exact text occurs, read a page or one section, list pages and folders, list tags and task lists, find broken links. |
 | Write pages | Create a page, edit or append to one, find and replace across pages (showing a preview first), rename or move a page or folder with links following, delete a page. |
-| Tasks | Find tasks by tag, list, person, status or date (what's on for you up to Friday, what is due before the 15th); add a task; change one (dates, tags, list, assignee, done, a comment); put tasks in order; make lists in a space you write in, and rename lists and tags. |
+| Tasks | Find tasks by tag, list, person, status or date (what's on for you up to Friday, what is due before the 15th); add a task; change one (dates, tags, list, assignee, done, a comment); put tasks in order; make lists, private ones or in a space you write in, and rename lists and tags. |
 | Notes | Write a note, find notes, file a note into the wiki or onto a page. |
 | Files | Look at an uploaded image or text file, upload a file (one on its own disk too, if it can run commands). |
 | History | See recent changes or a page's versions, restore an old version or a deleted page, undo changes. |
-| Watching | Watch a page or a folder for you, and tell you what changed on the pages you watch. |
+| Watching | Watch a page or a folder for you, and tell you what changed on the pages you watch; tell someone, or a group you are in, about a page, when you ask. |
 | Guides | Read [your guides](wiki-guide.md) before it writes, so it follows how your wiki is kept. |
 | Zonewiki's own help | Look things up in Zonewiki's documentation. |
 

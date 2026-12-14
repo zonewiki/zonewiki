@@ -11,7 +11,7 @@ A wiki not named yet shows only its setup screen, which asks for the first user'
 A wiki gives each person, each of its **users**, their own user name and password.
 Their changes are committed in their name, so a page's history says who wrote what.
 An AI assistant they connect acts as them, and sees only what they see ([AI assistants](assistants.md)).
-Each user also gets private pages, private notes and private tasks, which no one else sees.
+Each user also gets private pages, private notes and private tasks, which no one else sees (a viewer has none: [Roles](#roles)).
 
 An admin adds the users ([For admins](#for-admins), below).
 If you run Zonewiki yourself, the first user you make is the admin.
@@ -22,7 +22,7 @@ Open the wiki, type your user name or your confirmed mail address in **Name or m
 A wrong name or password says "Incorrect user name or password.", without saying which one was wrong.
 
 Once signed in, the round button with your initial at the top right opens your **user menu**:
-**Settings**, **Admin** (for admins only), **Help** and **Sign out**.
+**Changes**, **Watched pages** (once you watch something), **Settings**, **Admin** (for admins only), **Help** and **Sign out**.
 **Settings** opens pages that are tabs of each other: **Assistant** ([connect an assistant](assistants.md)), **Password**, **Notifications** (where your wiki sends mail), **Groups**, **Spaces**, and **Usage** for admins.
 On a phone the same round button is at the top right, beside the page's breadcrumb, and opens the same menu.
 
@@ -158,7 +158,7 @@ Like the rest of Private, only you see it, nobody can be added to it, and an adm
 
 Under **Make a space**, choose **Only me**: the members field goes away.
 Give it a name and a title if it should read otherwise, and click **Make the space**: Zonewiki opens its home page, `spaces/~/<you>/<name>/index`, which says that only you see its pages.
-The name is checked against your own private spaces alone ("You have a private space journal"); `private`, `main`, `everyone`, `admins` and `index` are no space's name.
+The name is checked against your own private spaces alone ("You have a private space journal"); `private`, `main`, `everyone`, `admins`, `shared` and `index` are no space's name.
 Another user's private space, or a space with others of the same name, is no matter: nobody else's names are yours to see.
 If your Private already has a folder of that name, it becomes the space: its pages stay where they are, now in the space.
 Its pages keep showing the lists they showed: `[[tasks: list=todo]]` naming your own list `todo` becomes `[[tasks: list=private/todo]]` first, since in the space a plain name means the space's own list ([the rules](../spec/spaces.md#making-a-private-space)).
@@ -172,21 +172,25 @@ Remove asks first ("Journal will be a folder of Private again; its pages stay"),
 If the space has task lists, the question names them and how many open tasks they hold: they close with it, so nobody sees them while it is removed, and their files stay in its folder.
 Making the space again with the same name takes the folder back, and its task lists with it, as they were.
 A viewer has no private spaces, and in sharing mode Spaces names none.
+Once you have one, **Private** opens a menu of your private spaces ([Getting around](navigation.md#the-module-switcher)).
 
 #### Sharing a private space
 
 When a private space is ready for others, **Share…** under its **Manage…** makes a space with others of it.
-Give the new space's name (the private space's to begin with), its title and who else is in it, as on **Make a space**, and click **Share…**: Zonewiki first says who will see its pages, and which of its task lists go along, with how many tasks; nothing changes until you click **Yes, do it**.
+Give the new space's name (the private space's to begin with), its title and who else is in it, as on **Make a space**, and click **Share…**:
+Zonewiki first says who will see its pages, and which of its task lists go along, with how many tasks; nothing changes until you click **Yes, do it**.
 Then the space is made, with you owning it, and the pages move into its folder, `spaces/<name>/`, as **Move folder…** moves a folder: links to them follow, and the images and files they show are copied along.
 Its task lists go into the new space too, each task with its comments and history, as **Make shared…** moves a list; your own task lists stay in Private.
 Links on its pages to the rest of your Private stay as they are and lead to no page for the others.
 A guide in the folder (`AGENTS.md`, `CLAUDE.md`) would steer every member's assistant, so Share… asks you to move or delete it first.
-A name that is taken is refused as on Make a space. Share… is offered only if you may make spaces.
+A name that is taken is refused as on **Make a space**.
+**Share…** is offered only if you may make spaces.
 
 ### Managing a space
 
 If you own a space, **Manage…** beside it changes its **Members** and its **Title**.
-Each entry is a user, a group (`@dev`), `everyone` or `admins`, listed with its role beside it to choose: reads, writes or owns (`everyone` never owns); × takes an entry out, and the box under them adds one, offering the names that fit as under **Make a space**. Owners say who is in the space.
+Each entry is a user, a group (`@dev`), `everyone` or `admins`, listed with its role beside it to choose: reads, writes or owns (`everyone` never owns); × takes an entry out, and the box under them adds one, offering the names that fit as under **Make a space**.
+Owners say who is in the space.
 Who reads a space sees all of it and changes nothing there; they can still follow and pin its lists, watch its pages, be mentioned or told of them, and leave it.
 Its pages say so below their title, and offer them no Edit, Rename…, Delete…, Commit or Restore; the ⋯ menu keeps History, Watch and Tell….
 Its tasks are there for them to read: no **New** in its lists, no box to tick, and a task's menu and dialog only open it and copy its link.
@@ -281,7 +285,7 @@ It lists the groups you are in or own: who is in each, its owners, and the space
 ### Making a group
 
 Anyone who may write can make a group, without waiting for an admin.
-Under **Make a group**, type a name (lowercase letters, digits and hyphens, at most 40; not `private`, `main`, `everyone` or `admins`, which stand for places and people), pick the other people, and click **Make the group**.
+Under **Make a group**, type a name (lowercase letters, digits and hyphens, at most 40; not `private`, `main`, `everyone`, `admins` or `shared`, which stand for places and people), pick the other people, and click **Make the group**.
 
 You are in the group and are its **owner**, so you say who else is in it.
 The group is in no space yet: a space is the group's people's once its member list names the group.
@@ -308,7 +312,8 @@ You leave the spaces you were in only through it, at once; its owners can put yo
 ### Renaming a group
 
 Under **Manage…**, change **Name** and click **Rename**.
-Every space that names the group names the new name instead, so its people stay where they were. Nothing moves.
+Every space that names the group names the new name instead, so its people stay where they were.
+Nothing moves.
 The old name is free afterwards, and a group made with it later is in none of those spaces.
 
 ### Ending a group
@@ -396,13 +401,13 @@ It decides when the wiki's day begins for everyone: what counts as due today in 
 
 Type a name such as `Europe/Vienna` or pick one from the list, or click **Use this browser's** to take the one you are in, then **Save**.
 The page shows what time it is in the wiki, so you see at once whether it is right.
+Save the field empty to go back to the server's time.
+The full rules are in [The wiki's timezone](../spec/users.md#the-wikis-timezone).
 
 ### Listed spaces
 
 The **Wiki** tab also has **Owners may list a space**, on unless you turn it off.
 Off, no space is shown to anyone who isn't in it, even one its owners listed, and **Manage…** no longer offers **Listed**; on again, the spaces listed before are listed again.
-Save the field empty to go back to the server's time.
-The full rules are in [The wiki's timezone](../spec/users.md#the-wikis-timezone).
 
 ### Usage
 
@@ -514,6 +519,7 @@ Use `./run.sh user …` in the repository, or `zonewiki user …` without the co
 | `./run.sh group owners q3-plan +anna` | gives a group an owner |
 | `./run.sh space add garden +anna:owns +@family` | makes a space |
 | `./run.sh space members garden +ben:reads -anna` | changes a space's member list (`main`: the main space) |
+| `./run.sh space title garden Our garden` | changes a space's title |
 | `./run.sh space list` | lists the spaces and their member lists |
 | `./run.sh user disable ben` | disables them (`user enable` undoes it) |
 | `./run.sh user shared demo` | marks an account several people sign in to (`--remove` undoes it) |
@@ -533,7 +539,8 @@ Whoever runs the server sets this where Zonewiki is started (in `.env`, or as an
 | `view` | read the shared pages, search them and see their history |
 | `edit` | also edit pages, make new ones and tick checkboxes |
 
-Visitors see only the main space, and only while `everyone` is in it: never tasks, notes, private pages or the pages of other spaces. They can't upload, rename, delete or change a guide.
+Visitors see only the main space, and only while `everyone` is in it: never tasks, notes, private pages or the pages of other spaces.
+They can't upload, rename, delete or change a guide.
 Their edits are saved as "anonymous".
 A **Sign in** button at the top right lets users sign in as usual.
 

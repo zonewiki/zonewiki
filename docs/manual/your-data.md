@@ -46,9 +46,12 @@ They are plain text, in git like the pages, and readable by any script.
 - `config`, the settings file: the wiki's settings, its users, their roles and groups, and the hashes of passwords and tokens.
 - `secret_key`, the key that keeps people signed in.
 - `grants` and `links`: assistants connected by signing in, and open invite and reset links.
+- `spaces/`: who is in each space and its title, a file a space (`main` for the main space).
+- `watch/` and `seen/`: what each user watches, has read and wants mailed.
 - `index/`: the search indexes, which Zonewiki can always build again.
 - `usage/`: how much the wiki is used, as counts a day for 8 weeks ([Usage](teams.md#usage)).
-- `aside/`: while a change is saved, the files it replaces or deletes, so it can be undone if saving fails; emptied when it is done, and at the next start after a crash. If saving failed and the old files couldn't be put back, they stay in `aside/kept-…` (the error names the folder, and the log says so at every start): put them back or remove them by hand.
+- `aside/`: while a change is saved, the files it replaces or deletes, so it can be undone if saving fails; emptied when it is done, and at the next start after a crash.
+  If saving failed and the old files couldn't be put back, they stay in `aside/kept-…` (the error names the folder, and the log says so at every start): put them back or remove them by hand.
 
 Zonewiki never shows this folder in the browser, in history or to an assistant.
 If git kept files of it anyway (a wiki begun on an early version), Zonewiki takes them out of git when it starts, with the change **Stop keeping Zonewiki's own files in git** in **Changes**; earlier commits still hold them, so its log says how many.
@@ -112,7 +115,7 @@ A copy taken file by file while Zonewiki runs can catch a commit or a task chang
 
 ### Pushing to a git remote
 
-To push the history elsewhere, an admin sets a remote once:
+To push the history elsewhere, whoever runs the server sets a remote once:
 
 ```bash
 ./run.sh config set git-remote git@github.com:anna/wiki.git
@@ -143,7 +146,7 @@ Treat every backup as you treat the wiki: it holds every user's private pages, a
 
 A wiki moves in one file: from your computer to a server or a NAS, to the hosted Zonewiki, or from there to a Zonewiki of your own.
 Notes from another app, an Obsidian vault for one, come in as pages instead: see [Importing notes](importing.md).
-The file holds the pages, uploads and tasks with all their history, and the users, who sign in afterwards with the password they had.
+The file holds the pages, uploads and tasks with all their history, who is in each space, and the users, who sign in afterwards with the password they had.
 
 Where the wiki is now, write the file; Zonewiki may keep running:
 
@@ -165,15 +168,19 @@ The user name and password you give there are yours in the moved wiki: a user of
 
 Afterwards:
 
-- Everyone signs in again. What each person watches, has read and wants mailed moved with the wiki.
-- An assistant that was connected by signing in is connected again, at the new address; one with a token needs only the new address.
-- Set the names the wiki is opened by, if it has any: `./run.sh config set hosts wiki.example.org` ([Running Zonewiki yourself](self-hosting.md)).
+- Everyone signs in again.
+  What each person watches, has read and wants mailed moved with the wiki.
+- An assistant that was connected by signing in has to connect again, at the new address; one with a token needs only the new address.
+- Set the names the wiki is opened by, if it has any: `./run.sh config set hosts wiki.example.org` ([Running Zonewiki yourself](self-hosting.md)), and the server's other settings (`git-remote`, `storage-max`).
+- The **Usage** page counts from nothing.
 - Open invite and reset links are void: make new ones.
 
 Two things to know before:
 
-- Only saved text moves. The export tells you if pages hold changes that aren't in the history yet: open them, choose **Done**, and export again.
-- The file is as private as the wiki. It holds every user's private pages and the hashes of their passwords.
+- Only saved text moves.
+  The export tells you if pages hold changes that aren't in the history yet: open them, choose **Done**, and export again.
+- The file is as private as the wiki.
+  It holds every user's private pages and the hashes of their passwords.
 
 With the binary alone the commands are `zonewiki export` and `zonewiki import FILE`.
 All of it is in [Moving a wiki](../spec/deployment.md#moving-a-wiki).
@@ -198,7 +205,7 @@ See [Export and import](../spec/tasks.md#export-and-import) for the details.
 
 `storage-max` counts every file in the folder but the history and `.zone/`.
 When the wiki is full, Zonewiki refuses new pages, new notes and uploads, and says "The wiki is full".
-A new user's private home, or a group's home on its first visit, is a new page too: it is made once there is room again.
+A new user's private home, or a space's home on its first visit, is a new page too: it is made once there is room again.
 It never refuses an edit to a page, a delete, a rename, a task, an undo or a restore, so nothing you typed is lost.
 Delete pages or files to make room.
 See [Storage limit](../spec/users.md#storage-limit).
