@@ -133,7 +133,10 @@ func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string,
 
 // relUnder: p's path below root, slashed: the walk joins p to root, so it
 // is cut off by prefix (no Rel per entry); filepath.Rel where it isn't
-// root and a separator (root "/", or anything unexpected).
+// root and a separator (root "/", or anything unexpected). The cut doesn't
+// clean: it relies on root being clean (Open cleans it) and on WalkDir
+// joining clean names to it; a rel with "." or ".." parts would still be
+// refused by PageOK.
 func relUnder(root, p string) (string, error) {
 	if len(p) > len(root) && p[len(root)] == filepath.Separator && p[:len(root)] == root {
 		return filepath.ToSlash(p[len(root)+1:]), nil
