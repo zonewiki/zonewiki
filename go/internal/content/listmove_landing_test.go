@@ -2,7 +2,7 @@ package content
 
 import (
 	"errors"
-	"os"
+	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -65,7 +66,7 @@ func listMoveLandingNothing(t *testing.T, cn *Content) {
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Contains(pins, "board") {
 		t.Errorf("alice's pins %v: re-pointed to a list that isn't there", pins)
 	}
-	if log := cn.RunGit("log", "--format=%s").Stdout; strings.Contains(log, "Re-point") || strings.Contains(log, "Move list") {
+	if log := x1Subjects(t, cn); strings.Contains(log, "Re-point") || strings.Contains(log, "Move list") {
 		t.Errorf("committed:\n%s", log)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); got != "# P\n\n[go](/tasks?list=board)\n" {
@@ -121,14 +122,16 @@ func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 	t.Parallel()
 	cn := listMoveLandingWiki(t)
 	err := listMoveLandingMove(t, cn, func() {
-		if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces", "dev", "_tasks", "lists", "board", "tasks.json", "in-the-way"), 0o755); err != nil {
-			t.Fatal(err)
-		}
+		x1InTheWay(t, cn, "spaces/dev/_tasks/lists/board/tasks.json")
 	})
-	if err == nil || strings.Contains(err.Error(), cn.Cfg.Data) || strings.Contains(err.Error(), "_tasks") {
+	var said *pagefiles.WriteError
+	told := fmt.Sprint(err)
+	if store.OpenStore != nil && errors.As(err, &said) {
+		told = said.Said() // the commit's failure (x1InTheWay) under what the user is told
+	}
+	if err == nil || strings.Contains(told, cn.Cfg.Data) || strings.Contains(told, "_tasks") {
 		t.Errorf("told %v", err)
 	}
-	var said *pagefiles.WriteError
 	if _, refused := refusal.RefusalOf(err); !refused && !errors.As(err, &said) {
 		t.Errorf("told %v, in no words of the lists'", err)
 	}
@@ -142,8 +145,9 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	t.Parallel()
 	cn := listMoveLandingWiki(t)
 	gitHook(t, cn, "commit-msg", `grep -q "^Unpin" "$1" && exit 1`)
+	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed
 	_, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", "")
-	if err == nil || !pagefiles.WrittenAnyway(err) {
+	if err == nil || store.OpenStore == nil && !pagefiles.WrittenAnyway(err) {
 		t.Errorf("alice is told %v", err)
 	}
 	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") != nil {

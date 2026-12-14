@@ -2,10 +2,12 @@ package content
 
 import (
 	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/pagefiles"
@@ -192,4 +194,157 @@ func x1NothingAfter(t *testing.T, cn *Content, head string) bool {
 		v = c.Parents[0]
 	}
 	return true
+}
+
+// x1Subjects: the subject of each version of the wiki's history, the
+// last first, a line each (git log --format=%s).
+func x1Subjects(t *testing.T, cn *Content) string {
+	t.Helper()
+	if store.OpenStore == nil {
+		return cn.RunGit("log", "--format=%s").Stdout
+	}
+	var b strings.Builder
+	for _, c := range x1Versions(t, cn, "") {
+		subject, _, _ := strings.Cut(c.Message, "\n")
+		b.WriteString(subject + "\n")
+	}
+	return b.String()
+}
+
+// x1Versions: the versions of the wiki's history whose message starts
+// with prefix, the last first, each with the files it changed.
+func x1Versions(t *testing.T, cn *Content, prefix string) []storage.Change {
+	t.Helper()
+	var out []storage.Change
+	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{In: storage.Whole(), Files: true}, func(c storage.Change) bool {
+		if strings.HasPrefix(c.Message, prefix) {
+			out = append(out, c)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// x1VersionFiles: the files each version whose message starts with
+// prefix changed, the last first (git log --grep, git show --name-only).
+func x1VersionFiles(t *testing.T, cn *Content, prefix string) [][]string {
+	t.Helper()
+	var out [][]string
+	if store.OpenStore == nil {
+		for _, sha := range strings.Fields(cn.RunGit("log", "--format=%H", "--grep=^"+prefix).Stdout) {
+			out = append(out, strings.Fields(cn.RunGit("show", "--name-only", "--format=", sha).Stdout))
+		}
+		return out
+	}
+	for _, c := range x1Versions(t, cn, prefix) {
+		var files []string
+		for _, f := range c.Files {
+			files = append(files, f.Rel)
+		}
+		out = append(out, files)
+	}
+	return out
+}
+
+// x1InTheWay: a landing that writes rel fails in the store, its error
+// naming the file's path: on git a folder put by hand where the file
+// goes; elsewhere the landing's commit failed so (cn.Steps).
+func x1InTheWay(t *testing.T, cn *Content, rel string) {
+	t.Helper()
+	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+	if store.OpenStore == nil {
+		if err := os.MkdirAll(filepath.Join(path, "in-the-way"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && slices.ContainsFunc(l.Writes, func(w storage.Write) bool { return w.Rel == rel }) {
+			return errors.New("rename " + path + ": is a directory")
+		}
+		return nil
+	}
+}
+
+// x1RefuseCommit: on a store other than git's, every landing whose
+// message starts with prefix refused at its commit (cn.Steps at
+// StepCommit), as a git hook refuses it on git, where nothing changes.
+func x1RefuseCommit(cn *Content, prefix string) {
+	if store.OpenStore == nil {
+		return
+	}
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && strings.HasPrefix(l.Message, prefix) {
+			return errors.New("the commit refused")
+		}
+		return nil
+	}
+}
+
+// x1LogNames: the last n versions as git log -n --name-only --format=%s
+// says them: each one's subject, a blank line, its files a line each.
+func x1LogNames(t *testing.T, cn *Content, n int) string {
+	t.Helper()
+	if store.OpenStore == nil {
+		return cn.RunGit("log", "-"+strconv.Itoa(n), "--name-only", "--format=%s").Stdout
+	}
+	var b strings.Builder
+	for i, c := range x1Versions(t, cn, "") {
+		if i == n {
+			break
+		}
+		subject, _, _ := strings.Cut(c.Message, "\n")
+		files := []string{}
+		for _, f := range c.Files {
+			files = append(files, f.Rel)
+		}
+		slices.Sort(files)
+		b.WriteString(subject + "\n\n" + strings.Join(files, "\n") + "\n")
+	}
+	return b.String()
+}
+
+// x1SubjectsOf: the subject of each version that changed rel, the last
+// first (git log --format=%s -- rel, a line each).
+func x1SubjectsOf(t *testing.T, cn *Content, rel string) []string {
+	t.Helper()
+	if store.OpenStore == nil {
+		return strings.Split(strings.TrimSpace(cn.RunGit("log", "--format=%s", "--", rel).Stdout), "\n")
+	}
+	var out []string
+	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{Rel: rel}, func(c storage.Change) bool {
+		subject, _, _ := strings.Cut(c.Message, "\n")
+		out = append(out, subject)
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// x1Pending: the files under any of rels (a file or a folder) with text
+// not in a version yet (git status --porcelain -- rels; the store's
+// unversioned entries elsewhere), a line each.
+func x1Pending(t *testing.T, cn *Content, rels ...string) string {
+	t.Helper()
+	if store.OpenStore == nil {
+		return cn.RunGit(append([]string{"status", "--porcelain", "--"}, rels...)...).Stdout
+	}
+	us, err := cn.HistoryStore().Unversioned(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for _, u := range us {
+		for _, rel := range rels {
+			if u.Rel == rel || strings.HasPrefix(u.Rel, rel+"/") {
+				b.WriteString(u.Rel + "\n")
+			}
+		}
+	}
+	return b.String()
 }

@@ -73,10 +73,10 @@ func listRenameLandingNothing(t *testing.T, cn *Content) {
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "board") {
 		t.Errorf("bob's pins %v: re-pointed to a list that isn't there", pins)
 	}
-	if log := cn.RunGit("log", "--format=%s").Stdout; strings.Contains(log, "Re-point") || strings.Contains(log, "Rename list") {
+	if log := x1Subjects(t, cn); strings.Contains(log, "Re-point") || strings.Contains(log, "Rename list") {
 		t.Errorf("committed:\n%s", log)
 	}
-	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(string(b), "main/board") {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(b, "main/board") {
 		t.Errorf("dev's page re-pointed: %q", b)
 	}
 }
@@ -85,12 +85,11 @@ func listRenameLandingNothing(t *testing.T, cn *Content) {
 // holds the files of one place.
 func listRenameLandingOnePlace(t *testing.T, cn *Content) {
 	t.Helper()
-	shas := strings.Fields(cn.RunGit("log", "--format=%H", "--grep=^Re-point links and pins").Stdout)
-	if len(shas) == 0 {
+	all := x1VersionFiles(t, cn, "Re-point links and pins")
+	if len(all) == 0 {
 		t.Fatal("no commit of another place")
 	}
-	for _, sha := range shas {
-		files := strings.Fields(cn.RunGit("show", "--name-only", "--format=", sha).Stdout)
+	for _, files := range all {
 		var places []place.Place
 		for _, f := range files {
 			if p, _ := cn.placeOfFile(f); !slices.Contains(places, p) {
@@ -98,7 +97,7 @@ func listRenameLandingOnePlace(t *testing.T, cn *Content) {
 			}
 		}
 		if len(places) != 1 {
-			t.Errorf("commit %s holds %v, of places %v", sha, files, places)
+			t.Errorf("a commit holds %v, of places %v", files, places)
 		}
 	}
 }
@@ -114,8 +113,8 @@ func TestARenameRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 			t.Parallel()
 			cn := listRenameLandingWiki(t)
 			err := listRenameLandingApply(t, cn, func() {
-				b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-				listRenameLandingPut(t, cn, rel, string(b)+"\n")
+				b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+				listRenameLandingPut(t, cn, rel, b+"\n")
 			})
 			if pagefiles.WrittenAnyway(err) || !listsContentRefusedWith(err, refusal.RefusedConflict) {
 				t.Errorf("told %v, not the lists' refusal", err)
@@ -137,11 +136,11 @@ func TestARenameRereadsItsPlacesTaskFiles(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, f := range files {
-			b, _ := os.ReadFile(f.Path)
-			if !strings.Contains(string(b), `"Beans"`) {
+			b := storeFile(t, cn, f.Path)
+			if !strings.Contains(b, `"Beans"`) {
 				continue
 			}
-			storeByHandAt(t, cn, f.Path, strings.ReplaceAll(string(b), `"Beans"`, `"Beans by hand"`))
+			storeByHandAt(t, cn, f.Path, strings.ReplaceAll(b, `"Beans"`, `"Beans by hand"`))
 		}
 	})
 	if err != nil {
@@ -197,7 +196,7 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	if _, ok := cn.WatchesOf("bob").Lists[ListFollowKey(taskmodel.SharedOwner, "plank")]; !ok {
 		t.Errorf("bob follows %v, not the new name", cn.WatchesOf("bob").Lists)
 	}
-	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(string(b), "by hand") {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(b, "by hand") {
 		t.Errorf("dev's hand edit overwritten: %q", b)
 	}
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "plank") {
@@ -228,7 +227,7 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "plank") {
 		t.Errorf("bob's pins %v", pins)
 	}
-	if b, _ := os.ReadFile(files[0].Path); string(b) != "{not json\n" {
+	if b := storeFile(t, cn, files[0].Path); b != "{not json\n" {
 		t.Errorf("bob's file %q", b)
 	}
 }
@@ -237,6 +236,7 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 // plan (scanPages), never read as no more pages to re-point.
 func TestARenameRefusesPagesItCantList(t *testing.T) {
 	t.Parallel()
+	storeOnDiskOnly(t, "the wiki's folder its mode makes unlistable")
 	cn := listRenameLandingWiki(t)
 	alice := access.AsUser("alice")
 	cn.TaskFiles.Lock()
@@ -266,6 +266,7 @@ func TestARenameRefusesPagesItCantList(t *testing.T) {
 // A page that can't be read refuses the rename, nothing written.
 func TestARenameRefusesAnUnreadablePage(t *testing.T) {
 	t.Parallel()
+	storeOnDiskOnly(t, "a page its mode makes unreadable")
 	cn := listRenameLandingWiki(t)
 	path := filepath.Join(cn.Cfg.Data, "plans.md")
 	if err := os.Chmod(path, 0); err != nil {

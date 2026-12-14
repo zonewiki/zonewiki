@@ -2,7 +2,6 @@ package content
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -447,8 +447,11 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	want := "Re-point links and pins to a moved list\n\nspaces/~/alice/_tasks/lists.json\nspaces/~/alice/mine.md\n" +
 		"Move list #board to the space dev\n\n_tasks/lists.json\nspaces/dev/_tasks/lists.json\n" +
 		"spaces/dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
-	if r := cn.RunGit("log", "-2", "--name-only", "--format=%s"); r.Stdout != want {
-		t.Errorf("the commits:\n%s", r.Stdout)
+	if store.OpenStore != nil { // the moved task file by both its names: git names a rename by its new one alone
+		want = strings.Replace(want, "_tasks/lists.json\nspaces/dev", "_tasks/lists.json\n_tasks/lists/board/tasks.json\nspaces/dev", 1)
+	}
+	if got := x1LogNames(t, cn, 2); got != want {
+		t.Errorf("the commits:\n%s", got)
 	}
 	if got := openByID(cn, "alice"); got[own.ID].Description != "[go](/tasks?list=dev/board) [[tasks: list=board]]" || got[other.ID].Description != text {
 		t.Errorf("the tasks' text: %q, %q", got[own.ID].Description, got[other.ID].Description)
@@ -485,7 +488,8 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	listsContentWriteWikiFiles(t, cn, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
 		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n")
 	block := func([]string) error {
-		return os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces", "dev", "_tasks", "lists", "board", "tasks.json", "in-the-way"), 0o755)
+		x1InTheWay(t, cn, "spaces/dev/_tasks/lists/board/tasks.json")
+		return nil
 	}
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
 	cn.PagesMu.Lock()
@@ -503,11 +507,11 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	if got := openByID(cn, "alice")[note.ID]; got == nil || got.Description != "[go](/tasks?list=board)" {
 		t.Errorf("alice's note: %+v", got)
 	}
-	if r := cn.RunGit("status", "--porcelain", "--", "spaces/dev/plans.md", "spaces/~/alice"); r.Stdout != "" {
-		t.Errorf("left uncommitted:\n%s", r.Stdout)
+	if got := x1Pending(t, cn, "spaces/dev/plans.md", "spaces/~/alice"); got != "" {
+		t.Errorf("left uncommitted:\n%s", got)
 	}
-	if r := cn.RunGit("log", "--format=%s"); strings.Contains(r.Stdout, "Move list") || strings.Contains(r.Stdout, "Re-point") {
-		t.Errorf("committed:\n%s", r.Stdout)
+	if got := x1Subjects(t, cn); strings.Contains(got, "Move list") || strings.Contains(got, "Re-point") {
+		t.Errorf("committed:\n%s", got)
 	}
 	for rel, want := range map[string]string{"spaces/dev/plans.md": "main/board", "spaces/~/alice/mine.md": "list=board)"} {
 		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {
@@ -526,8 +530,12 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	mustList(t, cn, "alice", "board", false)
 	listsContentWriteWikiFiles(t, cn, "Pages", "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n")
 	draft := "# P\n\n[[tasks: list=main/board]]\n\nA draft line\n"
-	if err := pagefiles.WriteText(filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md"), draft, false); err != nil {
-		t.Fatal(err)
+	if store.OpenStore == nil {
+		if err := pagefiles.WriteText(filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md"), draft, false); err != nil {
+			t.Fatal(err)
+		}
+	} else { // no text stays out of a version there but a draft: Zonewiki's own
+		x1LandDraft(t, cn, "spaces/dev/plans.md", "", draft)
 	}
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
 	cn.PagesMu.Lock()
@@ -536,8 +544,8 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := cn.RunGit("log", "-1", "--skip=1", "--format=%s", "--", "spaces/dev/plans.md"); r.Stdout != "Save pages before moving list #board\n" {
-		t.Errorf("the commit before the move: %q", r.Stdout)
+	if got := x1SubjectsOf(t, cn, "spaces/dev/plans.md"); len(got) < 2 || got[1] != "Save pages before moving list #board" {
+		t.Errorf("the commits before the move: %q", got)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(draft, "main/board", "board", 1) {
 		t.Errorf("the page reads:\n%s", got)

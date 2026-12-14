@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -326,6 +327,13 @@ func listsContentWriteWikiFiles(t *testing.T, cn *Content, message string, files
 	if message != "" {
 		if err := storeCommit(t, cn, "", message, paths...); err != nil {
 			t.Fatal(err)
+		}
+		for _, p := range paths {
+			if store.OpenStore != nil { // in the store now: none left on disk, which it takes for a hand's files
+				if err := os.Remove(p); err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 	}
 }
