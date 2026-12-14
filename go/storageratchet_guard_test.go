@@ -344,13 +344,13 @@ var storageReadsToday = map[string]int{
 	"internal/content/merge.go CleanLeftDrafts":               2,
 	"internal/content/namehistory.go WatchesUnder":            1,
 	"internal/content/namehistory.go nameHistoryThere":        1,
-	"internal/content/merge.go commitThere":                   1, // the pending text landed (LandWrites), as the six Land calls it replaces were
+	"internal/content/placelanding.go commitThere":            1, // the pending text landed (LandWrites), as the six Land calls it replaces were
 	"internal/content/merge.go DraftLeft":                     1,
 	"internal/content/merge.go DropDraft":                     1,
 	"internal/content/merge.go LeaveDraft":                    1,
 	"internal/content/moveuploads.go DropStagedCopies":        2,
 	"internal/content/moveuploads.go untracked":               1,
-	"internal/content/pageops.go landFiles":                   1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
+	"internal/content/placelanding.go landFiles":              1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
 	"internal/content/pageopsimport.go ImportOp":              1,
 	"internal/content/pageopsimport.go importBody":            1, // the converter's folder, not the wiki's
 	"internal/content/taskrecords.go SaveArchiveDocs":         1,

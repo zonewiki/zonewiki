@@ -374,9 +374,9 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/pageopsrename.go readTagFiles":          3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
 		"internal/content/pageopsrename.go RenameTagOp":           2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
-		"internal/content/tasklogic.go taskFilesRewritten":        1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
-		"internal/content/tasklogic.go everyTaskFile":             2, // a move's or an append's links in every task (taskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
-		"internal/content/movelanding.go landPlace":               1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (landApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
+		"internal/content/placelanding.go taskFilesRewritten":     1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
+		"internal/content/placelanding.go everyTaskFile":          2, // a move's or an append's links in every task (taskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
+		"internal/content/placelanding.go landPlace":              1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (landApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
 		"internal/content/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
 		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
 		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
@@ -2283,7 +2283,7 @@ func receiver(t ast.Expr) string {
 	}
 }
 
-// A page is written in one place: landFiles (go/internal/content/pageops.go),
+// A page is written in one place: landFiles (go/internal/content/placelanding.go),
 // whose writes the git store places (landPlan.placeOne;
 // TestContentLandsItsWritesThroughOneDoor holds that landFiles alone
 // hands them in), which asks of all an operation

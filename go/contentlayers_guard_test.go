@@ -59,6 +59,7 @@ var contentLayerOf = map[string]string{
 	"uploadstore.go":    "pages",
 	"uploadtickets.go":  "shared",
 	"watchfile.go":      "shared",
+	"placelanding.go":   "shared",
 	// pages
 	"deletedpages.go":   "pages",
 	"folders.go":        "pages",
@@ -69,8 +70,8 @@ var contentLayerOf = map[string]string{
 	"messages_notes.go": "pages",
 	"messages_pages.go": "pages",
 	"moveuploads.go":    "pages",
-	"movelanding.go":    "both", // a move's landing holds its pages and its task files (TaskFiles.PlanLocked)
-	"appendlanding.go":  "both", // a note's append lands as a move does (movelanding.go)
+	"movelanding.go":    "pages", // a move's landing: its pages and the task files of the mover's it writes (TaskFiles.PlanLocked), access's
+	"appendlanding.go":  "pages", // a note's append lands as a move does (movelanding.go)
 	"cuttemps.go":       "pages",
 	"pagemoves.go":      "pages",
 	"pageops.go":        "pages",
@@ -119,7 +120,6 @@ var contentAcross = []string{
 	"pages -> tasks: ListsHome",          // pages.go listsKept
 	"pages -> tasks: PinnedLists",        // pages.go Req.PinnedLists
 	"pages -> tasks: RecentUpdates",      // pages.go Req.RecentClosed
-	"pages -> both: MoveWithLinks",       // pagemoves.go movePage, MoveFolder: the move's one landing of pages and tasks (B6.1d1)
 	"pages -> tasks: ResolveTaskRefs",    // pages.go PageTaskRefs
 	"pages -> tasks: TaskLists",          // pages.go Req.TaskLists, pages.go Req.PinnedLists
 	"pages -> tasks: Today",              // pages.go Req.KeptCounts
@@ -135,13 +135,6 @@ var contentAcross = []string{
 	"shared -> tasks: TaskRecord",        // contentstruct.go Content
 	"shared -> tasks: catchUpTasks",      // contentstruct.go New
 	"shared -> tasks: taskDocFile",       // contentstruct.go Content
-	"tasks -> both: landApart",           // tasklists.go CreateListOp, tasklists.go ApplyListDelete, tasklists.go MoveListTo, listrename.go ApplyListRename: Zonewiki's landing of each other place (B6.1d2b)
-	"tasks -> both: landListPlace",       // listrename.go ApplyListRename, tasklists.go MoveListTo: the list's own landing, pages and tasks (B6.1d2b)
-	"tasks -> both: pinsApart",           // tasklists.go CreateListOp, tasklists.go ApplyListDelete
-	"tasks -> both: renameApart",         // listrename.go ApplyListRename, tasklists.go MoveListTo
-	"tasks -> pages: followsInto",        // listrename.go newListPlan
-	"tasks -> pages: placeFiles",         // tasklists.go listFilesApart
-	"tasks -> pages: repointedApart",     // tasklists.go listFilesApart
 }
 
 // TestTheContentsLayersStayApart: every file of go/internal/content is in

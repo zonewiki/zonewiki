@@ -1,9 +1,8 @@
 // A move's own landing (MoveWithLinks): the pages it moves, their texts,
 // the links beside them it re-points (pages and task files), and the
 // copies of the uploads they take along, in one landing of the mover's;
-// the links of every other place re-pointed after it; and Zonewiki's
-// landing of one place, which a list's op shares (landPlace, landApart),
-// and a list rename's own landing (landListPlace).
+// and the links of every other place re-pointed after it, each place in
+// Zonewiki's landing of one place (landPlace, placelanding.go).
 
 package content
 
