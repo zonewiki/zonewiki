@@ -11,8 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"sort"
@@ -287,17 +285,21 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 	if own == "" {
 		return nil
 	}
-	var notes []pagefiles.Quicknote
-	entries, err := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))) // unread: none, never others'
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	// The store's pages at the folder's top (a link is none, as it is no
+	// page); a listing that failed lists none, never others'.
+	var slugs []string
+	err := cn.PageStore().Names(context.Background(), storage.In(own), func(slug string) bool {
+		slugs = append(slugs, slug)
+		return true
+	})
+	if err != nil {
 		oplog.Logf("notes of %s not listed: %v", own, err)
-	}
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".md") || e.Type()&fs.ModeSymlink != 0 {
-			continue // a link is no note, as it is no page (SafePath)
+		if !storage.OnlySkipped(err) {
+			return nil
 		}
-		slug := own + "/" + strings.TrimSuffix(name, ".md")
+	}
+	var notes []pagefiles.Quicknote
+	for _, slug := range slugs {
 		m := place.QuicknoteRE.FindStringSubmatch(slug)
 		if m == nil || !cn.InQuicknote(rq.User, slug) || cn.HiddenPage(rq, slug) {
 			continue
@@ -306,7 +308,7 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 		if err != nil {
 			continue
 		}
-		title, _ := cn.PageMeta(filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md"), slug)
+		title, _ := cn.PageMeta("", slug)
 		notes = append(notes, pagefiles.Quicknote{Slug: slug, Title: title, Date: ts.Format("2006-01-02 15:04"), ModTime: ts})
 	}
 	sort.SliceStable(notes, func(i, j int) bool { return notes[i].ModTime.After(notes[j].ModTime) })

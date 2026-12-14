@@ -172,3 +172,45 @@ func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 		}
 	})
 }
+
+// A user's notes are listed from the store: a note at the top of their
+// private folder, titled by its heading, and not a page there that is no
+// note nor a note in a folder below.
+func TestTheNotesAreListedOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, cn *Content) {
+		own := place.UserFolder("alice")
+		foldersByHand(t, cn, own+"/2026-12-01_10-00-00_idea.md", "# Seed list\n")
+		foldersByHand(t, cn, own+"/diary.md", "# Diary\n")
+		foldersByHand(t, cn, own+"/old/2026-11-01_10-00-00_gone.md", "# Gone\n")
+		got := cn.ListQuicknote(&Req{User: access.AsUser("alice")})
+		if len(got) != 1 || got[0].Slug != own+"/2026-12-01_10-00-00_idea" || got[0].Title != "Seed list" {
+			t.Errorf("alice's notes: %+v, want the one at her folder's top", got)
+		}
+	})
+}
+
+// What a task file holds otherwise than the newest version is read from
+// the store: a file as that version has it changed no task.
+func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, cn *Content) {
+		cn.Cfg.Caps.History = true
+		if store.OpenStore == nil {
+			if err := cn.GitSetup(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		path := cn.TaskFiles.OpenPath(taskmodel.SharedOwner)
+		rel, _ := cn.WikiRel(path)
+		foldersByHand(t, cn, rel, `[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n")
+		if store.OpenStore == nil {
+			for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "By hand"}} {
+				if r := cn.RunGit(args...); r.Code != 0 {
+					t.Fatal(r.Stderr)
+				}
+			}
+		}
+		if ids, err := cn.taskFileChangedIDs(path); err != nil || len(ids) != 0 {
+			t.Errorf("a file as the newest version has it: changed %v, %v", ids, err)
+		}
+	})
+}

@@ -10,8 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -121,10 +120,25 @@ func (cn *Content) taskFileAtHead(rel string) (text string, ok bool) {
 	return text, err == nil
 }
 
+// taskFileNow: the task file rel's text as the task store holds it now,
+// "" where it isn't there; ok false where the store couldn't say.
+func (cn *Content) taskFileNow(rel string) (text string, ok bool) {
+	f, err := cn.TaskFiles.Storage().Open(context.Background(), rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		return "", true
+	} else if err != nil {
+		return "", false
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(f)
+	return string(raw), err == nil
+}
+
 // taskFileChangedIDs: the ids of the tasks the task file path holds
 // otherwise than HEAD has it, by the tasks' text (a task added, changed,
-// moved or gone; all of a file new since HEAD). An error where HEAD's
-// text or the file's can't be read or parsed: what changed isn't known.
+// moved or gone; all of a file new since HEAD), the file read through the
+// task store (taskFileNow). An error where HEAD's text or the file's
+// can't be read or parsed: what changed isn't known.
 func (cn *Content) taskFileChangedIDs(path string) ([]string, error) {
 	parse := func(text string, ok bool) (map[string]*access.Task, bool) {
 		tasks := map[string]*access.Task{}
@@ -139,10 +153,9 @@ func (cn *Content) taskFileChangedIDs(path string) ([]string, error) {
 	}
 	rel, _ := cn.WikiRel(path)
 	before, okBefore := parse(cn.taskFileAtHead(rel))
-	raw, err := os.ReadFile(path)
-	after, okAfter := parse(string(raw), err == nil || errors.Is(err, fs.ErrNotExist))
+	after, okAfter := parse(cn.taskFileNow(rel))
 	if !okBefore || !okAfter {
-		return nil, fmt.Errorf("%s: its tasks in HEAD or on disk couldn't be read", rel)
+		return nil, fmt.Errorf("%s: its tasks in HEAD or in the store couldn't be read", rel)
 	}
 	var ids []string
 	for id, t := range after {

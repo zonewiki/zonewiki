@@ -353,8 +353,6 @@ var storageReadsToday = map[string]int{
 	"internal/content/pageops.go landFiles":                   1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
 	"internal/content/pageopsimport.go ImportOp":              1,
 	"internal/content/pageopsimport.go importBody":            1, // the converter's folder, not the wiki's
-	"internal/content/pages.go ListQuicknote":                 1,
-	"internal/content/tasklogic.go taskFileChangedIDs":        1,
 	"internal/content/taskrecords.go SaveArchiveDocs":         1,
 	"internal/content/taskrecords.go archiveDocs":             1,
 	"internal/content/taskseen.go loadSeen":                   2,
