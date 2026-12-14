@@ -99,6 +99,7 @@ var testHomeFixtures = map[string]bool{
 var testHomeToday = map[string]string{
 	"internal/search TestTheGrepReadsTheStoreForWhoSeesIt":                   "content's grep, held here because search's suite is the lowest that runs on the SQLite store (searchstore_sqlite_test.go): moves to content when content's does (B6.8b3)",
 	"internal/wiki/wikitest TestByHandPutsAPageInTheWikisStore":              "wikitest's own helpers ByHand and OnDiskOnly, which the guard counts as no package's code (a helper package): their test is wikitest's",
+	"internal/wiki/wikitest TestLandTextsLandsThroughTheWikisStore":          "wikitest's own helper LandTexts, which the guard counts as no package's code (a helper package): its test is wikitest's",
 	"internal/content TestAContentsTaskStoreHooksAreItsOwn":                  "reaches content's TaskFiles.Carry hook, a call through a field the guard can't see",
 	"internal/spaces TestAListMovesOnlyBetweenPlacesTheMoverWrites":          "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
 	"internal/spaces TestAPrivateSpacesPagesStayInTheirUsersSight":           "reaches content only, through testSpaces' spaces: moves to internal/content (T1)",
