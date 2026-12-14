@@ -7,9 +7,11 @@ package content
 // people, an admin's too.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
+	"zonewiki/internal/storage"
 
 	"os"
 	"os/exec"
@@ -1093,7 +1095,9 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if cn.Sees(place.Everyone(), carol) {
 		t.Fatal("carol sees the main space")
 	}
-	storeByHand(t, cn, storeRel(cn, files[""]), storeText("Alice's secret, see [[spaces/~/carol/p]].\n"))
+	// Text of no known author not in a version yet: on the SQLite store a
+	// draft of no writer, as git's uncommitted file is.
+	x3Draft(t, cn, storeRel(cn, files[""]), "Alice's secret, see [[spaces/~/carol/p]].\n")
 	if _, _, err := cn.RenamePageOp(carol, "spaces/~/carol/p", "spaces/dev/p", "", yesTo(cn, carol, "spaces/~/carol/p", "spaces/dev/p")); err != nil {
 		t.Fatal(err)
 	}
@@ -1103,6 +1107,15 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if store.OpenStore != nil {
 		if e := movesLast(t, cn, "links.md"); e.Msg != "Re-point links to spaces/dev/p" || e.Author == "carol" {
 			t.Errorf("the main space's page's newest version: %s|%s", e.Author, e.Msg)
+		}
+		err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{Rel: "links.md"}, func(c storage.Change) bool {
+			if c.Author == "carol" {
+				t.Errorf("carol's version %s of links.md: %q", c.ID, c.Message)
+			}
+			return true
+		})
+		if err != nil {
+			t.Fatal(err)
 		}
 	} else if got := cn.RunGit("log", "--format=%an|%s", "--", "links.md").Stdout; !strings.HasPrefix(got, "Zonewiki|Re-point links to spaces/dev/p\n") || strings.Contains(got, "carol") {
 		t.Errorf("the main space's page's commits:\n%s", got)
