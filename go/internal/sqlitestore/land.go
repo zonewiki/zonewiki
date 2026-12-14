@@ -175,7 +175,7 @@ type landing struct {
 	now     int64                    // unix nanoseconds
 	before  map[string]sql.NullInt64 // each rel touched: its landed blob before the Landing
 	touched []string                 // in their first touch's order
-	movedTo map[string]string        // a move's Rel: what it took along (cameFrom), until a write puts or removes Rel
+	movedTo map[string]string        // a move's Rel: what it took along (cameFrom), until Rel is removed or moved away
 }
 
 // landIn: the Landing in tx.
@@ -285,8 +285,10 @@ func (s *Store) landOne(ctx context.Context, ld *landing, w storage.Write, d *st
 	if err != nil {
 		return err
 	}
-	if w.From == "" {
-		delete(ld.movedTo, w.Rel) // a new text or a removal: no move's any more
+	if w.From != "" {
+		delete(ld.movedTo, w.From) // moved away: a new file there is no move's
+	} else if !w.Puts() {
+		delete(ld.movedTo, w.Rel) // removed: no move's any more
 	}
 	delete(d.At, w.From)
 	if delete(d.At, w.Rel); !at.IsZero() {

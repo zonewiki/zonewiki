@@ -223,6 +223,26 @@ func TestSqlitestoreHistoryChainWithItsMiddleTakenAgain(t *testing.T) {
 	}
 }
 
+// A move whose file is written again later in the same Landing (across
+// a barrier) stays a move, as git shows a similar text: only a removal
+// or a move away from the name ends it.
+func TestSqlitestoreHistoryMoveThenWrittenAgain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, nil)
+	sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("1\n2\n3\n4\n5\n")}}})
+	v := sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
+		{Rel: "b.md", From: "a.md", Durable: true}, {Rel: "b.md", Text: storagetest.Text("1\n2\n3\n4\n5\n6\n")}}})
+	if c, err := s.Change(ctx, v); err != nil || !slices.Equal(sqliteDiffRels(c), []string{"R b.md<a.md"}) {
+		t.Errorf("the change: %q %v, want b.md moved from a.md", sqliteDiffRels(c), err)
+	}
+	v = sqliteDiffLand(t, s, storage.Landing{Writes: []storage.Write{
+		{Rel: "c.md", From: "b.md", Durable: true}, {Rel: "c.md"}}})
+	if c, err := s.Change(ctx, v); err != nil || !slices.Equal(sqliteDiffRels(c), []string{"D b.md"}) {
+		t.Errorf("the change: %q %v, want b.md removed", sqliteDiffRels(c), err)
+	}
+}
+
 // A small file whose text is a big blob's stand-in (diffText's) still
 // differs from that blob: the sides are told apart by blob, never by the
 // stand-in's words. Not parallel: it sets bigBlob.
