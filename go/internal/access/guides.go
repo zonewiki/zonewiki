@@ -410,7 +410,7 @@ func Deref(text *string) string {
 // page the guide pulls in becomes the guide's, which every user reads, so
 // an admin outside the main space would read any of its pages by a line in
 // the guide. Refused as a page that isn't there, whether it is there or
-// not. Asked of all an operation writes at once, by landFiles, the one
+// not. Asked of all an operation writes at once, by LandFiles, the one
 // door every page write goes through, so a page written on the way (a link
 // re-pointed by a rename, a tag's rename, a note's append) is asked as the
 // page the operation is for. Only what this write adds is asked: a line a
@@ -458,7 +458,7 @@ func (ac *Access) writesMain(user Asker) bool {
 // GuidePullRefused: GuidePullsRefused of one file, path, to hold text:
 // asked of the page a note's append writes before its dialog's question
 // (CheckAppend), so the refusal is said before the append is tried; the
-// append's write asks again of all it writes (landFiles).
+// append's write asks again of all it writes (LandFiles).
 func (ac *Access) GuidePullRefused(user Asker, path, text string) error {
 	return ac.GuidePullsRefused(user, map[string]*string{path: &text})
 }
@@ -466,7 +466,7 @@ func (ac *Access) GuidePullRefused(user Asker, path, text string) error {
 // MovePullsRefused: GuidePullsRefused of the pages moved (a slug and its
 // new one, as a rename or a folder's move takes them): each page's text at
 // its new path, none at its old. Asked by the moves' checks, so that such
-// a move is refused before its question is asked (checkReaders) or the
+// a move is refused before its question is asked (CheckReaders) or the
 // guides are; the move's write asks it again with the links it re-points
 // (MoveWithLinks).
 // A page that can't be read can't be asked: the move is refused for who

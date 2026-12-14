@@ -45,12 +45,12 @@ var subjectTakers = map[string][]int{
 	"GitCommit": {1},
 	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3},
-	"movePage":        {5}, "MoveFolder": {3}, "MoveWithLinks": {4}, "landMove": {5}, "landTheirs": {2}, "landPlace": {2}, "landAppend": {4}, "MoveListTo": {3},
+	"movePage":        {5}, "MoveFolder": {3}, "MoveWithLinks": {4}, "landMove": {5}, "landTheirs": {2}, "LandPlace": {2}, "landAppend": {4}, "MoveListTo": {3},
 	"deletePlaceFolder": {3}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {4, 5},
-	"landApart": {1}, "landListPlace": {3}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
+	"LandApart": {1}, "landListPlace": {3}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
-	"commitThere": {1}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
+	"CommitThere": {1}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
 	"landUndo": {3},
 }
 
@@ -179,7 +179,7 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 			return len(e.Args) > i && c.said(e.Args[i])
 		}
 		if name == "Message" || name == "message" {
-			return len(e.Args) == 0 // a method (undoPlan.Message()); with an argument, a conversion of raw words
+			return len(e.Args) == 0 // a method (UndoPlan.Message()); with an argument, a conversion of raw words
 		}
 		return name == "Say" && c.isEntry(e.Fun.(*ast.SelectorExpr).X) || slices.Contains(subjectSayers, name)
 	case *ast.SelectorExpr:
@@ -532,12 +532,12 @@ var listedFolders = map[string]string{
 	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../content",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../content",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
-	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "landPlace": "../content", "landAppend": "../content", "MoveListTo": "../content",
+	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "LandPlace": "../content", "landAppend": "../content", "MoveListTo": "../content",
 	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "placeRemoval": "../access", "moveFolderInto": "../spaces",
-	"landApart": "../content", "landListPlace": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
+	"LandApart": "../content", "landListPlace": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
 	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
 	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
-	"commitThere": "../content", "changeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
+	"CommitThere": "../content", "changeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
 	"landUndo": "../content",
 }
 

@@ -256,7 +256,7 @@ func (of ChangesOf) Takes(author string, m CommitMark) bool {
 // none of which anyone sees: Changes lists it, to everyone, in those words
 // alone and with no file, no name and no mark (the wiki's changesLog); a commit by
 // hand of that subject is told the same, as it says nothing else. An
-// undo refuses it (undoAsk.take: no one sees its files).
+// undo refuses it (UndoAsk.take: no one sees its files).
 func OwnStateCommit(e LogEntry) bool {
 	return e.Msg == UntrackMessage && len(e.Files)+len(e.Outside) == 0 && len(e.hidden) > 0 &&
 		!slices.ContainsFunc(e.hidden, func(c FileChange) bool { return !strings.HasPrefix(c.Path, people.StateDirName+"/") })
@@ -277,7 +277,7 @@ type CommitSplit struct {
 	Unknown      bool
 }
 
-// Told: the commit is told to its reader in Zonewiki's words (commitSaid):
+// Told: the commit is told to its reader in Zonewiki's words (CommitSaid):
 // they don't see a file of it, or its files aren't known.
 func (s CommitSplit) Told() bool { return s.Unknown || len(s.Hidden) > 0 }
 
@@ -423,7 +423,7 @@ type UndoOffer struct {
 
 // UndoWindow: how far back Changes looks for whether a page was changed
 // again: a commit older than the wiki's latest UndoWindow is undone
-// neither from there nor asked directly (undoRefusal; a page's history
+// neither from there nor asked directly (UndoRefusal; a page's history
 // restores any version).
 const UndoWindow = 1000
 
@@ -478,7 +478,7 @@ type ChangeItem struct{ Label, Href, Task string }
 
 // ChangedTasks: the tasks a list of commits names (their Task trailers) as
 // their reader sees them now: seen, those they see, as they are now (the
-// search's records, tasksOfIDs: no task file read for them); gone, the ids
+// search's records, TasksOfIDs: no task file read for them); gone, the ids
 // no task has any more (deleted for good); and the lists they see, for a
 // task's link. A task someone else sees is in neither: it isn't named,
 // nor counted.

@@ -1809,7 +1809,7 @@ a list folder its `lists.json` doesn't name counts as a list, by the folder's na
 a `lists.json` that can't be read (a link, or lists of the wrong shape, too), a folder of `_tasks/` that can't be read, a link in `lists/` or a task file that can't be read refuses it, naming the file or folder (a task file by its `_tasks/`), never read as "no lists".
 The space's folder or its `_tasks/` that is a link (made on the host; Zonewiki makes none) refuses it the same way, naming it ("spaces/garden/ can't be read"), before anything is asked or removed, so an end never empties a folder outside the wiki; a link among its pages is removed as a link, what it leads to left alone.
 While it is ended, nobody sees its lists or their tasks, its members, an admin, an assignee or a follower neither (`SeesTasksAt` asks `TasksClosed`: an ended space, or one whose file can't be read): not in My tasks, the task app, its pins (which stay, naming nothing until it comes back), embeds, search, mail, an assistant's tools, a tag's rename (its tags are in use to no one), the history of its `_tasks/` (its members still read its pages' past) or a commit message naming its lists; nobody writes there, and a start's filing and the archive of old closed tasks leave its task files alone (`filedOwners`).
-Only the links in its closed tasks follow a page renamed or moved meanwhile (`landTheirs`, over `everyTaskFile`), so a task Restore brings back still leads to the page; the rename names none of those files to whoever renames, nor puts them in their commit.
+Only the links in its closed tasks follow a page renamed or moved meanwhile (`landTheirs`, over `EveryTaskFile`), so a task Restore brings back still leads to the page; the rename names none of those files to whoever renames, nor puts them in their commit.
 Make private refuses with the same words.
 A list deleted without naming another leaves its tasks in the space, in its own `general` (The list general in `docs/spec/tasks.md`), which goes only with a list named for them: no task of a space ends up outside it unasked.
 Then its name leaves every connection's limit (where "only this space" becomes "no space"), and its file is kept with `ended = yes`, its member list as it stood: **an ended space is kept, closed**, and its name stays taken.
@@ -1873,7 +1873,7 @@ The choice submits the ordinary rename with `share_to=<that name>`, which is the
 A private page whose only other space is the shared wiki keeps the plain **Make shared…**, which shows the same question; a viewer, a private home, a note, a page whose every other name is taken and a guide that isn't yours to change are offered nothing, and sharing mode, which names no space around the page, offers no Share… (`shareOffer`).
 **A note** is filed into a group's folder with Move to wiki: its folder field offers the folders of your groups, also one with no page in it yet (`pageFolders`), and the shared wiki's, each where you write (`FolderChoices`), and not `spaces/` itself.
 
-A move between two places is by whoever writes in both, asked first (`checkReaders` in `go/internal/content/movequestions.go`; Who may move a page to another space, below), whichever way it goes.
+A move between two places is by whoever writes in both, asked first (`CheckReaders` in `go/internal/content/movequestions.go`; Who may move a page to another space, below), whichever way it goes.
 
 ### Links and new pages on a group's page
 
@@ -1928,7 +1928,7 @@ Further tests in `tests/test_group_pages.py` cover its members, a viewer among t
 ## Who may move a page to another space
 
 A page's place says who sees it (In short, above), so moving a page is how it goes to other readers, and one rule says who may: Private pages and Group pages, above, both follow it.
-It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder move, and an assistant's `rename_page` and `file_note` (`checkReaders`, `MoveQuestion` in `go/internal/content/movequestions.go`).
+It is one rule for a rename, Share… and Make shared…, Move to wiki, a folder move, and an assistant's `rename_page` and `file_note` (`CheckReaders`, `MoveQuestion` in `go/internal/content/movequestions.go`).
 
 | Rule | |
 |------|--|

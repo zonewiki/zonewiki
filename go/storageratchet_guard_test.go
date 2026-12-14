@@ -344,13 +344,13 @@ var storageReadsToday = map[string]int{
 	"internal/content/merge.go CleanLeftDrafts":               2,
 	"internal/content/namehistory.go WatchesUnder":            1,
 	"internal/content/namehistory.go nameHistoryThere":        1,
-	"internal/content/placelanding.go commitThere":            1, // the pending text landed (LandWrites), as the six Land calls it replaces were
+	"internal/content/placelanding.go CommitThere":            1, // the pending text landed (LandWrites), as the six Land calls it replaces were
 	"internal/content/merge.go DraftLeft":                     1,
 	"internal/content/merge.go DropDraft":                     1,
 	"internal/content/merge.go LeaveDraft":                    1,
 	"internal/content/moveuploads.go DropStagedCopies":        2,
 	"internal/content/moveuploads.go untracked":               1,
-	"internal/content/placelanding.go landFiles":              1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
+	"internal/content/placelanding.go LandFiles":              1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
 	"internal/content/pageopsimport.go ImportOp":              1,
 	"internal/content/pageopsimport.go importBody":            1, // the converter's folder, not the wiki's
 	"internal/content/taskrecords.go SaveArchiveDocs":         1,
@@ -362,7 +362,7 @@ var storageReadsToday = map[string]int{
 	"internal/content/unversioned.go UncommittedFiles":        1, // each file's time on disk (UncommittedFileOf), as UncommittedEntries, pendingSaid and the commit routes had it
 	"internal/content/watchfile.go ChangeWatches":             1,
 	"internal/content/watchfile.go loadWatches":               1,
-	"internal/content/watchfile.go readWatched":               1,
+	"internal/content/watchfile.go ReadWatched":               1,
 	"internal/mcp/mcp.go Tools.HandleMCP":                     2,
 	"internal/news/digest.go WriteWake":                       1,
 	"internal/news/digest.go loadDigests":                     1,
@@ -511,7 +511,7 @@ var storageReadsStay = map[string]string{
 	"internal/content/taskseen.go setLook":                    zoneOwnFile,
 	"internal/content/watchfile.go ChangeWatches":             zoneOwnFile,
 	"internal/content/watchfile.go loadWatches":               zoneOwnFile,
-	"internal/content/watchfile.go readWatched":               zoneOwnFile,
+	"internal/content/watchfile.go ReadWatched":               zoneOwnFile,
 	"internal/news/digest.go WriteWake":                       zoneOwnFile,
 	"internal/news/digest.go loadDigests":                     zoneOwnFile,
 	"internal/news/digest.go sendDigests":                     zoneOwnFile,

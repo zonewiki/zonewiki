@@ -123,7 +123,7 @@ var landOnlyToday = map[string]int{
 }
 
 // A content write hands the store its writes (store.Landing's Writes,
-// with an Expect each) through one door, content's landFiles, which asks
+// with an Expect each) through one door, content's LandFiles, which asks
 // first the guide's pulls of all of them (GuidePullsRefused) and lands
 // them all or none (and access's placeRemoval, below content: what is
 // left of a place's folder, removals only, which its owner's end
@@ -162,19 +162,19 @@ func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
 		}
 		return found
 	}
-	holdTo(t, nil, uses(writes), map[string]int{"internal/content/placelanding.go landFiles": 1, "internal/access/placefolders.go placeRemoval": 2, "internal/access/accessstruct.go commitTasks": 1},
-		"a Landing's Writes handed to the store", "Hand a content write to landFiles, which asks the guide's pulls of all of it first.")
+	holdTo(t, nil, uses(writes), map[string]int{"internal/content/placelanding.go LandFiles": 1, "internal/access/placefolders.go placeRemoval": 2, "internal/access/accessstruct.go commitTasks": 1},
+		"a Landing's Writes handed to the store", "Hand a content write to LandFiles, which asks the guide's pulls of all of it first.")
 	holdTo(t, nil, uses(also), commitsWhatIsThere, "a Landing committing files as they are (Also)",
-		"Commit what is left uncommitted through content's commitThere, called by those who say whose it is (KeepPending, CommitOthersDraft).")
+		"Commit what is left uncommitted through content's CommitThere, called by those who say whose it is (KeepPending, CommitOthersDraft).")
 	holdTo(t, nil, uses(paths), landOnPathsToday, "a Landing of files written above the store (Paths)",
-		"Land the write's files through landFiles (Writes, each with its Expect), all or none.")
+		"Land the write's files through LandFiles (Writes, each with its Expect), all or none.")
 }
 
 // commitsWhatIsThere: the one commit of text left uncommitted (a draft,
 // an edit on disk) as it is (Also), its callers naming whose it is: the
 // third list.
 var commitsWhatIsThere = map[string]int{
-	"internal/content/placelanding.go commitThere": 1,
+	"internal/content/placelanding.go CommitThere": 1,
 	"internal/access/accessstruct.go commitTasks":  1, // a task write's registries and a start's filing, until B6.3b2b/b3
 }
 

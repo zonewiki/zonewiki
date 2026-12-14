@@ -42,7 +42,7 @@ import (
 //
 // Not watched: a function that asks the access code is itself a door. New
 // code that decides who sees or changes something by calling one
-// (IsQuicknote, IsPrivateHome, IsGroupHome, mayUndoUpload, UploadOf,
+// (IsQuicknote, IsPrivateHome, IsGroupHome, MayUndoUpload, UploadOf,
 // mayDiscuss …), or from a value such a function worked out, names nothing
 // that is counted here and passes. So a list, and such a function, is also
 // where a review looks: it answers for what it was written for, and not for
@@ -113,7 +113,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/content/tasklists.go newListAsked":          1, // before the name is checked and the list's owner chosen
 		"internal/content/tasklists.go listForWrite":          1, // its message, also for a list that isn't there
 		"internal/content/tasks.go ReorderTasks":              1, // before the tasks are read
-		"internal/content/tasks.go taskUndoLocked":            1, // before the tasks are read
+		"internal/content/tasks.go TaskUndoLocked":            1, // before the tasks are read
 		"internal/web/tasksapi.go Server.apiImport":           1, // before the file's lists are known
 		"internal/web/tasksembed.go Server.buildTasksEmbed":   2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
 		"internal/web/views.go Server.mayDiscuss":             1, // is Discuss… offered: the task's list is chosen in its dialog
@@ -370,13 +370,13 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/spaces/spaceshare.go listMovesRead":      1, // the owners user reads (Owners(user)); only whether each can be read
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
 		"internal/access/access.go OwnersWritten":                 1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
-		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (followsInto)
+		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
 		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/tagrename.go readTagFiles":              3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
 		"internal/content/tagrename.go RenameTagOp":               2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
-		"internal/content/placelanding.go taskFilesRewritten":     1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
-		"internal/content/placelanding.go everyTaskFile":          2, // a move's or an append's links in every task (taskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
-		"internal/content/placelanding.go landPlace":              1, // PlanFilesLocked of everyTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (landApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
+		"internal/content/placelanding.go TaskFilesRewritten":     1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
+		"internal/content/placelanding.go EveryTaskFile":          2, // a move's or an append's links in every task (TaskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
+		"internal/content/placelanding.go LandPlace":              1, // PlanFilesLocked of EveryTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (LandApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
 		"internal/content/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
 		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
 		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
@@ -2285,9 +2285,9 @@ func receiver(t ast.Expr) string {
 	}
 }
 
-// A page is written in one place: landFiles (go/internal/content/placelanding.go),
+// A page is written in one place: LandFiles (go/internal/content/placelanding.go),
 // whose writes the git store places (landPlan.placeOne;
-// TestContentLandsItsWritesThroughOneDoor holds that landFiles alone
+// TestContentLandsItsWritesThroughOneDoor holds that LandFiles alone
 // hands them in), which asks of all an operation
 // writes at once, before anything is written, what the wiki's guide
 // would pull in after it (GuidePullsRefused). So a page written on the way (a link re-pointed by
@@ -2310,7 +2310,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		"internal/gitstore/aside.go asideCopyBack":      1, // the git store's Land: an old file set aside on another file system, staged back
 		"internal/gitstore/aside.go asides.keep":        2, // the git store's Land: a removal, its file moved aside (or, on another file system, taken away once copied)
 		"internal/gitstore/aside.go asides.putBack":     2, // the git store's Land: a write taken back (its old file renamed back, or the new file taken away)
-		"internal/gitstore/land.go landPlan.placeOne":   2, // the git store's Land, landFiles' writes: a write moved, moved back
+		"internal/gitstore/land.go landPlan.placeOne":   2, // the git store's Land, LandFiles' writes: a write moved, moved back
 		"internal/gitstore/land.go landPlan.stage":      1, // the git store's Land: its bodies staged before its lock
 		"internal/gitstore/land.go landPlan.stageTexts": 1, // the git store's Land: its texts staged before its lock
 		"internal/search/retrieval.go LogQuery":         1, // the query log, kept in Zonewiki's own folder: no page
@@ -2360,14 +2360,14 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 		found[where] = append(found[where], at...)
 	}
 	holdTo(t, nil, found, today, "a page written (WriteText, atomicfile.StageSynced), a file moved (os.Rename, atomicfile.Rename) or taken away (atomicfile.Remove)",
-		"Write a page through landFiles, with every other file the operation writes, so that what the wiki's guide "+
+		"Write a page through LandFiles, with every other file the operation writes, so that what the wiki's guide "+
 			"pulls in after it is asked of them all at once (GuidePullsRefused) before anything is written.")
 	stagingHeld(t, typed)
 }
 
 // stagingToday: the functions that use atomicfile's staging (StageSynced,
 // StageNew, a Staged's methods), each with how many uses and why it may.
-// None is content's: a page is written through landFiles, which the store
+// None is content's: a page is written through LandFiles, which the store
 // places.
 var stagingToday = map[string]int{
 	"internal/gitstore/land.go landPlan.stage":      1, // the git store's Land: its bodies staged before its lock
@@ -2394,7 +2394,7 @@ func stagingHeld(t *testing.T, typed *source) {
 		return ok && slices.Contains(staging, typed.info.Uses[id])
 	})
 	holdTo(t, nil, found, stagingToday, "a file staged or placed (atomicfile.StageSynced, StageNew, Staged's methods)",
-		"Write a page through landFiles, which the store places; a file that is no page goes on stagingToday with why.")
+		"Write a page through LandFiles, which the store places; a file that is no page goes on stagingToday with why.")
 }
 
 // stagingObjects: atomicfile's StageSynced, StageTexts, StageNew, StageWritten and every exported

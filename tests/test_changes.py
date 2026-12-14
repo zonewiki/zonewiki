@@ -716,7 +716,7 @@ def test_an_undo_of_many_pages_names_a_few(client, wiki_dir):
 
 def test_an_undo_of_many_files_refuses_as_one_of_few(client, wiki_dir):
     """More than twenty files are asked about in one git log and one git
-    status (undoLookups): a page changed again since, or holding what
+    status (UndoLookups): a page changed again since, or holding what
     isn't committed, still refuses the undo, and a page changed before the
     change doesn't."""
     (wiki_dir / "p00.md").write_text("# Before\n")

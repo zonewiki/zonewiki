@@ -181,7 +181,7 @@ func ApplyOrder(t *taskmodel.Task, data jsonobj.Obj) error {
 // WrittenAssignee: whom the write data gives the task t to, as user names
 // them ("me", "none", null), t's assignee where it names no one: what
 // applyAssignee checks, and whom a move to another space asks of
-// (taskMoveAsked), as applyList runs first.
+// (TaskMoveAsked), as applyList runs first.
 func WrittenAssignee(user asker.Asker, t *taskmodel.Task, data jsonobj.Obj) (string, error) {
 	switch {
 	case !data.Has("assignee"):
@@ -855,7 +855,7 @@ func SameTask(a, b *taskmodel.Task) bool {
 	return a.Owner == b.Owner && a.Same(b)
 }
 
-// TaskUndoWrite: what an undo writes of the tasks (taskUndoLocked): the
+// TaskUndoWrite: what an undo writes of the tasks (TaskUndoLocked): the
 // open and closed tasks as they will be, and the titles of those put back
 // as before, taken away (the changes made them) and brought back (the
 // changes deleted them).

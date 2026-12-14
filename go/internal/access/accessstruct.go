@@ -112,7 +112,7 @@ type Access struct {
 }
 
 // NewAccess: the access layer on st, its task store handed the task
-// store's catch-up and carry (catchUpTasks, carryTaskFiles: the tasks' and
+// store's catch-up and carry (CatchUpTasks, carryTaskFiles: the tasks' and
 // the pages', which package taskfiles calls under its write lock). It
 // panics on a nil one, which taskfiles would read as nothing to do.
 func NewAccess(st *store.Store, catchUp func(paths []string) error, carry func(moved []taskfiles.Moved) ([]storage.Write, error)) *Access {

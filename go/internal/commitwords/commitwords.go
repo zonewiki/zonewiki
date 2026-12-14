@@ -248,14 +248,14 @@ var (
 	AllSettingsChanged = commitWords("Change the settings of All tasks")
 
 	// TasksUncommittedSaved: a task file's change whose commit failed,
-	// committed on its own before the next write to that file (catchUpTasks).
+	// committed on its own before the next write to that file (CatchUpTasks).
 	TasksUncommittedSaved = commitWords("Save tasks not committed before")
 )
 
 // The wordings of the rest of Zonewiki's commits, which a page's history
 // tells as written: a space's end (EndSpaceOp), an upload (with its
 // suffix), a tag's rename, the links and pins re-pointed beside a write
-// (landApart), the assistant's replace, what a start mends or notes, the
+// (LandApart), the assistant's replace, what a start mends or notes, the
 // move into spaces/ and the saves before it (saveUncommitted).
 var (
 	SpacePagesDeleted   = commitWords("Remove the space %s: its pages", aName)
