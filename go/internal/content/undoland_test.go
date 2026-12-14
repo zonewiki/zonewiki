@@ -36,7 +36,7 @@ func undoLandHolds(t *testing.T, cn *Content, text string, rels ...string) {
 // the first stayed written back, uncommitted).
 func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 	t.Parallel()
-	storeOnDiskOnly(t, "a folder whose mode refuses a write")
+	storeOnDiskOnly(t, "a folder whose mode refuses a write; SQLite's case: TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails")
 	cn, sha := undoLandPages(t)
 	locked := filepath.Join(cn.Cfg.Data, "b")
 	if err := os.Chmod(locked, 0o555); err != nil {

@@ -166,7 +166,7 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 // commit of a draft says why it left it.
 // Not parallel: CommitDrafts' words are read from stderr.
 func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
-	storeOnDiskOnly(t, "a broken .git/index")
+	storeOnDiskOnly(t, "a broken .git/index; SQLite's case: TestOnSQLiteUnversionedFailedIsNeverAllCommitted")
 	at := func(cn *Content, rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	alice := access.AsUser("alice")
 	for name, read := range map[string]func(cn *Content) (said string, err error){
@@ -211,7 +211,7 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 // "", where the history couldn't say (a broken repository, a status that
 // failed) or the file isn't the wiki's.
 func TestUncommittedDiffOfAPage(t *testing.T) {
-	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status failing")
+	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
 	path, ctx := filepath.Join(cn.Cfg.Data, "a.md"), t.Context()
 	versionsTestWrite(t, cn, "a.md", "# A\nnew\n", "")
@@ -239,7 +239,7 @@ func TestUncommittedDiffOfAPage(t *testing.T) {
 // last under its name; where git fails (its status, its log), ok false,
 // so that the answer is not kept as the page's.
 func TestPageChangeOfAPage(t *testing.T) {
-	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status and log failing")
+	storeOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status and log failing; SQLite's case: TestOnSQLiteUncommittedDiffAndPageChangeFailClosed")
 	cn := importOpContent(t)
 	path := filepath.Join(cn.Cfg.Data, "a.md")
 	versionsTestWrite(t, cn, "a.md", "# A\n", "")

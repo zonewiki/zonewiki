@@ -151,7 +151,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 // uncommitted, nothing changed since, or an empty text. It changes PATH:
 // no t.Parallel().
 func TestUndoHistoryFailedReadRefuses(t *testing.T) {
-	storeOnDiskOnly(t, "git's reads failing (a failing git on PATH)")
+	storeOnDiskOnly(t, "git's reads failing (a failing git on PATH); SQLite's case: TestOnSQLiteUndoHistoryFailedReadRefuses")
 	t.Run("status", func(t *testing.T) {
 		cn, sha, rels := undoHistoryMany(t)
 		failingGit(t, "status")
@@ -242,7 +242,7 @@ func TestUndoHistoryPutsBackAnUploadByteForByte(t *testing.T) {
 // (never no versions, never a file new since); a task file not in the
 // newest version is "" and ok. It changes PATH: no t.Parallel().
 func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
-	storeOnDiskOnly(t, "the task file at git's HEAD, and git's reads failing")
+	storeOnDiskOnly(t, "the task file at git's HEAD, and git's reads failing; SQLite's case: TestOnSQLiteUndoHistoryTaskReadsFailClosed")
 	cn := importOpContent(t)
 	newTestTask(t, cn, "alice", "first", false)
 	sha := headSHA(t, cn)

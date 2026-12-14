@@ -161,7 +161,7 @@ func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
 // lock (its text staged) is not overwritten, the restore refused as the
 // page existing.
 func TestARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
-	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
+	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write; SQLite's case: TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile")
 	t.Parallel()
 	cn, _ := meanwhileContent(t)
 	alice := access.AsUser("alice")
@@ -203,7 +203,7 @@ func meanwhileRefusedAs(err error, kind refusal.Refusal) bool {
 // the deleted text) is not overwritten, the restore refused as the page
 // existing (review B6.1b2, its test).
 func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
-	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
+	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write; SQLite's case: TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook")
 	cn, _ := meanwhileContent(t)
 	alice := access.AsUser("alice")
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {

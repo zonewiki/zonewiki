@@ -96,7 +96,7 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 // Where git can't say which files aren't committed (its index broken),
 // UncommittedEntries says so: never an empty list, "all committed".
 func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
-	storeOnDiskOnly(t, "a broken .git/index")
+	storeOnDiskOnly(t, "a broken .git/index; SQLite's case: TestOnSQLiteUnversionedFailedIsNeverAllCommitted")
 	t.Parallel()
 	cn := importOpContent(t)
 	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")

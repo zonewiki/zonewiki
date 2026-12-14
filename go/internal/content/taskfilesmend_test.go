@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -150,7 +151,15 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 // files lay there too (t-gone's: the main space's now).
 func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
 	t.Parallel()
-	cn := b3cTaskFilesWiki(t)
+	var cn *Content
+	if store.OpenStore == nil { // git's: the files as the upgrade leaves them
+		cn = pastContentTaskPastWiki(t)
+		if _, err := pastContentTaskPastMove(t, cn); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		cn = b3cTaskFilesWiki(t)
+	}
 	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
 	if !cn.TaskFolderElsewhere("t-dev", main) {
 		t.Error("a task restored into the main space under t-dev takes up dev's files")
@@ -173,7 +182,7 @@ func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
 // a task's files can't be told: a task restored into the main space is
 // skipped, never handed files it may not take.
 func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
-	storeOnDiskOnly(t, "a folder whose mode keeps it unlisted, and one a file took the place of")
+	storeOnDiskOnly(t, "a folder whose mode keeps it unlisted, and one a file took the place of; SQLite's case: TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed")
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
 	if _, err := pastContentTaskPastMove(t, cn); err != nil {
@@ -203,7 +212,7 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 // under it, as if its files were there. (A file in its place holds no
 // folder: the store says nothing is there.)
 func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
-	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into")
+	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into; SQLite's case: TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto")
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
 	alice := access.AsUser("alice")

@@ -95,7 +95,7 @@ func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
 // apart from one that is gone (its file can't be read): following a list
 // drops only the ids found gone or in that list.
 func TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
-	storeOnDiskOnly(t, "a task file whose mode keeps it unreadable")
+	storeOnDiskOnly(t, "a task file whose mode keeps it unreadable; SQLite's case: TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead")
 	t.Parallel()
 	cn := membersWiki(t)
 	teamList(t, cn, "alice")

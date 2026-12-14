@@ -801,7 +801,7 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 // a file left uncommitted in cellar, which the rename doesn't touch, stays
 // uncommitted (not committed as Zonewiki's in a space alice isn't in).
 func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
-	storeOnDiskOnly(t, "text left uncommitted on disk and git's status of it")
+	storeOnDiskOnly(t, "text left uncommitted on disk and git's status of it; SQLite's case: TestOnSQLiteAMoveCommitsOthersWorkOnlyWhereItWrites")
 	t.Parallel()
 	cn := moveGitOpsContent(t)
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
@@ -894,7 +894,7 @@ func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
 // no known author in dev, whose links the rename doesn't change, stay as
 // they lay, in no commit, though links follow in both places.
 func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
-	storeOnDiskOnly(t, "text left uncommitted on disk and git's status of it")
+	storeOnDiskOnly(t, "text left uncommitted on disk and git's status of it; SQLite's case: TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

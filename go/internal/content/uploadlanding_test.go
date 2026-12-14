@@ -96,7 +96,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 // and never read as nothing there (no "replace?" question, a free name
 // taken for one): nothing is written.
 func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
-	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into")
+	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into; SQLite's case: TestOnSQLiteUploadLandingRefusesWhatItCantLookAt")
 	t.Parallel()
 	cn := importOpContent(t)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")

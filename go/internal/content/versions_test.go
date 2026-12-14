@@ -95,7 +95,7 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 // deleted in it, with the version before shown in its place (H1), nor as
 // no such version.
 func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
-	storeOnDiskOnly(t, "a git object removed, and .git moved away")
+	storeOnDiskOnly(t, "a git object removed, and .git moved away; SQLite's case: TestOnSQLiteAVersionThatCantBeReadIsAnError")
 	t.Parallel()
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
@@ -165,7 +165,7 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 // restore with the wiki's .git gone is an error, never refused as a
 // version with no text (as when the page's log read as empty).
 func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
-	storeOnDiskOnly(t, "git's log failing, and .git moved away")
+	storeOnDiskOnly(t, "git's log failing, and .git moved away; SQLite's case: TestOnSQLiteAVersionsParentThatCantBeReadIsAnError")
 	cn := importOpContent(t)
 	versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	versionsTestGit(t, cn, "rm", "-q", "a.md")
@@ -236,7 +236,7 @@ func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 // parent: "" where the parent hasn't the file; an error, never "", where
 // it couldn't be read (its blob gone from .git/objects).
 func TestTextBeforeTellsNoneFromCouldntRead(t *testing.T) {
-	storeOnDiskOnly(t, "a git object removed")
+	storeOnDiskOnly(t, "a git object removed; SQLite's case: TestOnSQLiteTextBeforeTellsNoneFromCouldntRead")
 	t.Parallel()
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
