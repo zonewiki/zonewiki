@@ -111,11 +111,10 @@ func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string,
 	if d.Type()&fs.ModeSymlink != 0 {
 		return "", nil
 	}
-	rel, err := filepath.Rel(root, p)
+	rel, err := relUnder(root, p)
 	if err != nil {
 		return "", err
 	}
-	rel = filepath.ToSlash(rel)
 	if d.IsDir() {
 		if !s.rules.FolderOK(rel) || !in.Enters(rel) {
 			return "", filepath.SkipDir
@@ -130,6 +129,17 @@ func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string,
 		return slug, skipEntry{fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type())}
 	}
 	return slug, nil
+}
+
+// relUnder: p's path below root, slashed: the walk joins p to root, so it
+// is cut off by prefix (no Rel per entry); filepath.Rel where it isn't
+// root and a separator (root "/", or anything unexpected).
+func relUnder(root, p string) (string, error) {
+	if len(p) > len(root) && p[len(root)] == filepath.Separator && p[:len(root)] == root {
+		return filepath.ToSlash(p[len(root)+1:]), nil
+	}
+	rel, err := filepath.Rel(root, p)
+	return filepath.ToSlash(rel), err
 }
 
 // Names: the walk's slugs, from the folders' entries alone (no stat).
