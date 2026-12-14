@@ -99,7 +99,6 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 // change is isn't known), nor one never committed. A visitor learns no
 // user's name, but an assistant's, and that a visitor made a change.
 func TestWhoChangedAPage(t *testing.T) {
-	storeNotYet(t, "a SQLite version carries no author email, so a visitor's own is no visitor's (history.WrittenFor); owed b6-8b3h. A file changed on disk since its version (later) is git's alone")
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
@@ -108,24 +107,32 @@ func TestWhoChangedAPage(t *testing.T) {
 	commitPage(t, cn, "s (MCP).md", "alice", "Update s (MCP)") // a person's: no trailer says an assistant's
 	commitPage(t, cn, "z.md", "", "Update z")
 	commitPage(t, cn, "y.md", "", "Update y (MCP)"+history.CommitTrailers("Claude", "")) // from before users
-	byHand(t, cn, "notes/h.md", "carol")
+	x3ByHand(t, cn, "notes/h.md", "carol")
 	commitPage(t, cn, "v.md", store.Visitor, "Update v")
-	later := commitPage(t, cn, "later.md", "alice", "Update later")
-	writeTestPage(t, cn, "new.md")
-	writePageSaying(t, cn, "later.md", "Changed on disk")
-	soon := time.Now().Add(5 * time.Second)
-	if err := os.Chtimes(later, soon, soon); err != nil {
-		t.Fatal(err)
-	}
-	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "later", "new"}
-	wantWho(t, "alice", whoFor(t, cn, access.AsUser("alice"), slugs...), map[string]string{
+	x3Draft(t, cn, "new.md", "# New\n")
+	slugs := []string{"p", "q", "r", "s (MCP)", "z", "y", "notes/h", "v", "new"}
+	toAlice := map[string]string{
 		"p": "by alice", "q": "by bob through Claude", "r": "by alice's assistant", "s (MCP)": "by alice", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "by carol", "v": "by anonymous", "later": "", "new": "",
-	})
-	wantWho(t, "a visitor", whoFor(t, cn, access.AsUser(store.Visitor), slugs...), map[string]string{
+		"notes/h": "by carol", "v": "by anonymous", "new": "",
+	}
+	toVisitor := map[string]string{
 		"p": "", "q": "by an assistant through Claude", "r": "by an assistant", "s (MCP)": "", "z": "", "y": "by an assistant through Claude",
-		"notes/h": "", "v": "by anonymous", "later": "", "new": "",
-	})
+		"notes/h": "", "v": "by anonymous", "new": "",
+	}
+	// A file changed on disk since its commit (by its mtime) is git's
+	// alone: whose that change is isn't known.
+	if store.OpenStore == nil {
+		later := commitPage(t, cn, "later.md", "alice", "Update later")
+		writePageSaying(t, cn, "later.md", "Changed on disk")
+		soon := time.Now().Add(5 * time.Second)
+		if err := os.Chtimes(later, soon, soon); err != nil {
+			t.Fatal(err)
+		}
+		slugs = append(slugs, "later")
+		toAlice["later"], toVisitor["later"] = "", ""
+	}
+	wantWho(t, "alice", whoFor(t, cn, access.AsUser("alice"), slugs...), toAlice)
+	wantWho(t, "a visitor", whoFor(t, cn, access.AsUser(store.Visitor), slugs...), toVisitor)
 }
 
 // Settings without users (every user removed) name a commit's author as

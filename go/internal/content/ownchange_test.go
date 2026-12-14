@@ -6,13 +6,20 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
 // ownChangeCommit changes a page and commits it as a terminal would, its
-// author "name <email>", with msg.
+// author "name <email>", with msg (on the SQLite store a version landed
+// by hand as name with that address).
 func ownChangeCommit(t *testing.T, cn *Content, rel, name, email, msg string) {
 	t.Helper()
+	if store.OpenStore != nil {
+		text := "# P\n\n" + msg + " " + email + "\n"
+		x3HandLandAs(t, cn, name, email, msg, storage.Write{Rel: rel, Text: &text})
+		return
+	}
 	writePageSaying(t, cn, rel, msg+" "+email)
 	if r := cn.RunGit("add", "--", rel); r.Code != 0 {
 		t.Fatal(r.Stderr)
@@ -25,7 +32,6 @@ func ownChangeCommit(t *testing.T, cn *Content, rel, name, email, msg string) {
 // A commit by hand as "alice <other@x>" is not alice's own: in a conflict
 // it is named as another's change, alice's own through Zonewiki is not.
 func TestOtherAuthorNamesAHandCommitInTheUsersName(t *testing.T) {
-	storeNotYet(t, "a SQLite version carries no author email, so no version is its user's own (history.WrittenFor), and a hand landing has no address of its own; owed b6-8b3h")
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	at := filepath.Join(cn.Cfg.Data, "p.md")
@@ -48,7 +54,6 @@ func TestOtherAuthorNamesAHandCommitInTheUsersName(t *testing.T) {
 // "anonymous <other@x>", nor as "alice <other@x>": not as who changed a
 // page last, not in its history.
 func TestAVisitorIsToldOnlyTheVisitorsAuthor(t *testing.T) {
-	storeNotYet(t, "a SQLite version carries no author email, so no version is its user's own (history.WrittenFor), and a hand landing has no address of its own; owed b6-8b3h")
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "v.md", store.Visitor, "Update v")

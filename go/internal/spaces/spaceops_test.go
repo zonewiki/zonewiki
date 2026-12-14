@@ -963,7 +963,6 @@ func TestNarrowingTheMainSpaceSaysWhatTheGuideKeepsRead(t *testing.T) {
 // whose name is otherwise taken: a space's file (an ended one's too); a
 // folder of the name in groups/ is a main-space path, which takes nothing.
 func TestTheHostGivesALeftoverFolderAFileWhenAsked(t *testing.T) {
-	spacesNotYetOnSQLite(t, "access.StraySpaces lists spaces/ on disk (readDirThere), not in the store; owed b6-8b3d")
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteTestPage(t, wk, "spaces/stray/page.md")

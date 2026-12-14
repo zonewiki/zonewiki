@@ -170,11 +170,7 @@ func TestNamingAtReloadRefused(t *testing.T) {
 	}{
 		"an old folder": {func(t *testing.T, wk *spacesTestWiki) { spacesWriteTestPage(t, wk, "groups/dev/plan.md") },
 			[]string{"groups/dev holds a folder", "Zonewiki 0.8", "rename"}},
-		"a user's commit": {func(t *testing.T, wk *spacesTestWiki) {
-			spacesNotYetOnSQLite(t, "NamingRefused asks git's log for a user's commit; the SQLite store's versions carry no author email (b6-8b3f's report), so none is the user's; owed b6-8b3 / store")
-			spacesWriteTestPage(t, wk, "notes/q.md")
-			spacesCommitAs(t, wk, "maria", "By maria", filepath.Join(wk.Cfg.Data, "notes", "q.md"))
-		}, []string{"maria made changes", "Zonewiki 0.8"}},
+		"a user's commit": {namingReloadUsersCommit, []string{"maria made changes", "Zonewiki 0.8"}},
 		"the connections can't be read": {func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.GrantsPath()) },
 			[]string{"ends every connection and admin link"}},
 		"the links can't be read": {func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.linksPath()) },
@@ -439,10 +435,19 @@ func TestNamingAtReloadRefusedAsUserAddAsks(t *testing.T) {
 	}
 }
 
-// namingReloadUsersCommit: a commit by maria in wk's history.
+// namingReloadUsersCommit: a commit by maria in wk's history (the page
+// written on disk first: on the SQLite store a page landed by hand before
+// would leave maria's landing of the same text no version).
 func namingReloadUsersCommit(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
-	spacesNotYetOnSQLite(t, "NamingRefused asks git's log for a user's commit; the SQLite store's versions carry no author email (b6-8b3f's report), so none is the user's; owed b6-8b3 / store")
-	spacesWriteTestPage(t, wk, "notes/q.md")
-	spacesCommitAs(t, wk, "maria", "By maria", filepath.Join(wk.Cfg.Data, "notes", "q.md"))
+	p := filepath.Join(wk.Cfg.Data, "notes", "q.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := spacesCommitAs(t, wk, "maria", "By maria", p); err != nil {
+		t.Fatal(err)
+	}
 }

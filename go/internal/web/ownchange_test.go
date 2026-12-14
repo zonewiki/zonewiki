@@ -2,6 +2,7 @@ package web
 
 import (
 	"os/exec"
+	"strings"
 	"testing"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -11,7 +12,6 @@ import (
 // reader's as Zonewiki wrote it, alice <alice@zone>: not a commit made by
 // hand as "alice <other@x>".
 func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
-	wikitest.NotYetOnSQLite(t, "the SQLite store keeps no author's address (land.go writes email ''), so no version is a user's own (history.WrittenFor); owed b6-8b3h")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -35,14 +35,30 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 	if e, sha := top(); !sv.undoneOnTop(rq, e, sha) {
 		t.Errorf("alice's own commit through Zonewiki isn't hers: %+v", e)
 	}
-	wikitest.OnDiskOnly(t, "a commit made by hand with git")
-	wikitest.WritePageNow(t, wk, "p", "# P\n\nby hand\n")
-	byHand := exec.Command("git", "commit", "-q", "--author", "alice <other@x>", "-m", "by hand", "--", "p.md")
+	ownChangeByHand(t, wk, "p.md", "# P\n\nby hand\n")
+	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
+		t.Errorf("a commit by hand as alice <other@x> is alice's own: %+v", e)
+	}
+}
+
+// ownChangeSQLiteLand: where the wiki is kept in the SQLite store
+// (ownchange_sqlite_test.go), text landed at rel in the wiki's folder data
+// as a version by hand as "alice <other@x>"; nil on git.
+var ownChangeSQLiteLand func(t *testing.T, data, rel, text string)
+
+// ownChangeByHand: text committed at rel by hand as "alice <other@x>": on
+// git a commit in a terminal; on the SQLite store a version landed with
+// that author and address (ownChangeSQLiteLand).
+func ownChangeByHand(t *testing.T, wk *wiki.Wiki, rel, text string) {
+	t.Helper()
+	if ownChangeSQLiteLand != nil {
+		ownChangeSQLiteLand(t, wk.Cfg.Data, rel, text)
+		return
+	}
+	wikitest.WritePageNow(t, wk, strings.TrimSuffix(rel, ".md"), text)
+	byHand := exec.Command("git", "commit", "-q", "--author", "alice <other@x>", "-m", "by hand", "--", rel)
 	byHand.Dir = wk.Cfg.Data
 	if out, err := byHand.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
-	}
-	if e, sha := top(); sv.undoneOnTop(rq, e, sha) {
-		t.Errorf("a commit by hand as alice <other@x> is alice's own: %+v", e)
 	}
 }

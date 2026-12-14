@@ -131,13 +131,20 @@ func x3ByHand(t *testing.T, cn *Content, rel, author string) {
 // too, a move by From); its id.
 func x3HandLand(t *testing.T, cn *Content, user, msg string, writes ...storage.Write) string {
 	t.Helper()
+	return x3HandLandAs(t, cn, user, "", msg, writes...)
+}
+
+// x3HandLandAs: x3HandLand with the author's address email, as a hand
+// committing as "user <email>" gives it.
+func x3HandLandAs(t *testing.T, cn *Content, user, email, msg string, writes ...storage.Write) string {
+	t.Helper()
 	all := func(string) bool { return true }
 	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.(io.Closer).Close()
-	l, err := s.Land(context.Background(), storage.Landing{User: user, Message: msg, Writes: writes})
+	l, err := s.Land(context.Background(), storage.Landing{User: user, Email: email, Message: msg, Writes: writes})
 	if err != nil {
 		t.Fatal(err)
 	}
