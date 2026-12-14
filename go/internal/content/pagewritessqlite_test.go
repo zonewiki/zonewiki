@@ -310,9 +310,12 @@ func TestOnSQLiteAPageThatCantBeLookedAtIsNoWrite(t *testing.T) {
 	}
 	*fail = true
 	for what, op := range map[string]func() error{
-		"a change":        func() error { _, err := cn.WritablePage(alice, "notes"); return err },
-		"a new page":      func() error { _, err := cn.pageToWrite(alice, PageWrite{Slug: "fresh", Text: "# Fresh\n", IsNew: true}); return err },
-		"a home":          func() error { _, err := cn.makeHomeIn(alice, "fresh", "# Fresh\n", cn.PageStore(), false); return err },
+		"a change": func() error { _, err := cn.WritablePage(alice, "notes"); return err },
+		"a new page": func() error {
+			_, err := cn.pageToWrite(alice, PageWrite{Slug: "fresh", Text: "# Fresh\n", IsNew: true})
+			return err
+		},
+		"a home":         func() error { _, err := cn.makeHomeIn(alice, "fresh", "# Fresh\n", cn.PageStore(), false); return err },
 		"a deleted page": func() error { _, err := cn.RestoreDeletedOp(alice, "gone", log[0].Sha, ""); return err },
 	} {
 		if err := op(); !errors.Is(err, errPageWritesFailing) {
