@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -185,6 +186,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 	file := func(name string) string {
 		return filepath.Join(root, "spaces", "dev", filepath.FromSlash(name))
 	}
+	there := map[string]bool{} // in another store: the names landed there now
 	subset := func(what string, got, of map[string]bool) {
 		for f := range got {
 			if !of[f] {
@@ -192,7 +194,8 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 			}
 		}
 	}
-	for range 60 { // each try writes the files on disk
+	pulled := 0    // the tries whose guides pull in something: none would prove nothing
+	for range 60 { // each try writes the files by hand
 		texts := map[string][]string{}
 		for _, name := range names {
 			if rnd.IntN(5) == 0 {
@@ -210,29 +213,48 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 		// file of that name taken away (none for 0): what the guides pull
 		// in then.
 		pulls := func(skip, of string, cut int) map[string]bool {
+			byHand := map[string]*string{} // another store's: landed in one version
 			for _, name := range names {
 				lines, ok := texts[name]
 				if !ok || name == skip {
-					_ = os.Remove(file(name))
+					if store.OpenStore == nil {
+						_ = os.Remove(file(name))
+					} else if there[name] {
+						byHand["spaces/dev/"+name], there[name] = nil, false
+					}
 					continue
 				}
 				if name == of {
 					lines = slices.Delete(slices.Clone(lines), cut, cut+1)
 				}
+				text := strings.Join(lines, "\n") + "\n"
+				if store.OpenStore != nil {
+					byHand["spaces/dev/"+name], there[name] = &text, true
+					continue
+				}
 				_ = os.MkdirAll(filepath.Dir(file(name)), 0o777)
-				if err := os.WriteFile(file(name), []byte(strings.Join(lines, "\n")+"\n"), 0o666); err != nil {
+				if err := os.WriteFile(file(name), []byte(text), 0o666); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if len(byHand) > 0 {
+				accessByHandAll(t, ac, byHand)
 			}
 			return ac.readGuideImports()
 		}
 		all := pulls("", "", 0)
+		if len(all) > 0 {
+			pulled++
+		}
 		for _, name := range names {
 			subset(name+" taken away", pulls(name, "", 0), all)
 			for i := 1; i < len(texts[name]); i++ {
 				subset(name+"'s line "+texts[name][i]+" taken away", pulls("", name, i), all)
 			}
 		}
+	}
+	if pulled == 0 {
+		t.Error("no try's guides pulled anything in: they weren't read")
 	}
 }
 

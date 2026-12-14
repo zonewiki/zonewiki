@@ -8,6 +8,7 @@ package access
 import (
 	"context"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -104,4 +105,25 @@ func accessStat(ac *Access, rel string) error {
 	}
 	_, err := os.Stat(filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel)))
 	return err
+}
+
+// accessByHandAll: texts (rel to text; nil removes) put by hand in the
+// wiki's own store at once, in one version through one handle, as
+// accessByHand puts one; for another store than git's alone (on git a
+// test writes its files itself).
+func accessByHandAll(t testing.TB, ac *Access, texts map[string]*string) {
+	t.Helper()
+	all := func(string) bool { return true }
+	s, err := store.OpenStore.Open(filepath.Join(ac.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.(io.Closer).Close()
+	var writes []storage.Write
+	for _, rel := range slices.Sorted(maps.Keys(texts)) {
+		writes = append(writes, storage.Write{Rel: rel, Text: texts[rel]})
+	}
+	if _, err := s.Land(context.Background(), storage.Landing{Message: "By hand", Writes: writes}); err != nil {
+		t.Fatal(err)
+	}
 }

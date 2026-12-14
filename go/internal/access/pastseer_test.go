@@ -36,7 +36,10 @@ func movedGitAccess(t *testing.T) *Access {
 func movedHeadSHA(t *testing.T, ac *Access) string {
 	t.Helper()
 	if store.OpenStore != nil {
-		sha, _ := ac.Head()
+		sha, ok := ac.Head()
+		if !ok {
+			t.Fatal("no head in the wiki's store")
+		}
 		return sha
 	}
 	return strings.TrimSpace(ac.RunGit("rev-parse", "HEAD").Stdout)
@@ -69,24 +72,20 @@ func TestAPastSeerAsksAnewOnceTheSettingsChange(t *testing.T) {
 // doesn't see its space.
 func TestAListNameStaysHiddenWhenItsRegistryDoesntParse(t *testing.T) {
 	ac := movedGitAccess(t)
-	path := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("not json"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	rel, _ := ac.WikiRel(path)
+	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
 	msg := "Change list #secretboard"
-	if r := ac.RunGit("add", "--", rel); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
-	if r := ac.RunGit("commit", "-qm", msg); r.Code != 0 {
-		t.Fatal(r.Stderr)
-	}
+	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr("not json")})
 	sha := movedHeadSHA(t, ac)
 	if got, hidden := ac.HideCommitNames(AsUser("bob"), sha, msg, []string{rel}), MsgListChangedHidden.With().String(); got != hidden {
 		t.Errorf("bob, registry not JSON: %q, want %q", got, hidden)
+	}
+	// In a wiki of its own (a registry before that didn't parse hides too),
+	// a registry that parses and doesn't name the list: the name is shown,
+	// so the one above was hidden for the registry, not for the version.
+	ac = movedGitAccess(t)
+	accessLandTexts(t, ac, "alice", msg, map[string]*string{rel: ptr(`{"lists":[{"name":"board"}]}`)})
+	if got := ac.HideCommitNames(AsUser("bob"), movedHeadSHA(t, ac), msg, []string{rel}); got != msg {
+		t.Errorf("bob, a registry without the name: %q, want %q", got, msg)
 	}
 }
 
@@ -114,6 +113,32 @@ func TestAFirstCommitsRegistryIsReadWithoutABefore(t *testing.T) {
 		t.Fatalf("HEAD has parents %q, want a first commit", p)
 	}
 	rel, _ := ac.WikiRel(path)
+	for _, c := range []struct{ msg, want string }{
+		{"Add list #board", "Add list #board"},
+		{"Add list #secretboard", MsgListChangedHidden.With().String()},
+	} {
+		for _, user := range []string{"alice", "bob"} {
+			want := c.want
+			if user == "alice" {
+				want = c.msg
+			}
+			if got := ac.HideCommitNames(AsUser(user), sha, c.msg, []string{rel}); got != want {
+				t.Errorf("%s, %q: %q, want %q", user, c.msg, got, want)
+			}
+		}
+	}
+}
+
+// A registry landed in a version is read for that version's names, in
+// whichever store keeps the wiki (TestAFirstCommitsRegistryIsReadWithoutABefore
+// on git's first commit): a list it names is hidden from who isn't in the
+// space, one it doesn't name is shown.
+func TestAListRegistrysVersionIsReadForItsNames(t *testing.T) {
+	t.Parallel()
+	ac := movedGitAccess(t)
+	rel, _ := ac.WikiRel(ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
+	accessLandTexts(t, ac, "alice", "Add list #secretboard", map[string]*string{rel: ptr(`{"lists":[{"name":"secretboard"}]}`)})
+	sha := movedHeadSHA(t, ac)
 	for _, c := range []struct{ msg, want string }{
 		{"Add list #board", "Add list #board"},
 		{"Add list #secretboard", MsgListChangedHidden.With().String()},

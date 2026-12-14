@@ -83,6 +83,29 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 	}
 }
 
+// A version landed by its author through the wiki's store, whichever
+// keeps it, is found by author and by folder in any case, the folder's
+// name literal (TestHistoryHasAVersionByAuthorOrFolder, on git's commits
+// by hand).
+func TestHistoryHasAVersionLandedByAuthorOrFolder(t *testing.T) {
+	t.Parallel()
+	ac := historyHasAccess(t)
+	accessLandTexts(t, ac, "alice", "Save x", map[string]*string{"spaces/dev/x.md": ptr("# X\n")})
+	for user, want := range map[string]bool{"alice": true, "bob": false} {
+		if got := historyHasAuthor(ac, user); got != want {
+			t.Errorf("by %s: %v", user, got)
+		}
+	}
+	for _, c := range []struct {
+		folders []string
+		want    bool
+	}{{[]string{"Spaces/DEV"}, true}, {[]string{"spaces/*"}, false}, {[]string{"spaces/ops", "spaces/dev"}, true}, {[]string{"spaces/de"}, false}} {
+		if got := ac.FolderHasHistory(c.folders...); got != c.want {
+			t.Errorf("FolderHasHistory(%q) = %v", c.folders, got)
+		}
+	}
+}
+
 // A user's commit that changed no file (an empty one, by hand or from a
 // remote) counts where no folder is asked, and with folders a file at a
 // folder's own name, in any case; never "no past" for either.

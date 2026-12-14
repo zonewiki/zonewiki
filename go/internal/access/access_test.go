@@ -573,6 +573,9 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			}
 		}
 		for _, rel := range []string{"notes/~x.md", "~top.md", "spaces/dev/~x/y.md", "spaces/~/alice/~x.md", "notes~/x.md"} {
+			if store.OpenStore != nil {
+				break // another store's rules refuse a "~" out of place: no such page there
+			}
 			if err := os.MkdirAll(filepath.Join(ac.Cfg.Data, filepath.Dir(rel)), 0o777); err != nil {
 				t.Fatal(err)
 			}

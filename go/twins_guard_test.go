@@ -435,3 +435,66 @@ func testFilesDecls(t *testing.T, dir string) map[string]string {
 	}
 	return out
 }
+
+// Access's tests keep copies of wikitest's helpers for a wiki kept in
+// another store (go/internal/access/onsqlite_test.go): package access
+// can't import wikitest, which imports the wiki, which imports access.
+// This guard holds each copy to its twin in wikitest as the one above
+// holds the wiki's: the same declaration, token for token, once "wiki."
+// is taken out, the access layer read as the wiki (ac as wk, Access as
+// Wiki) and the helpers' names mapped to each other.
+
+// accessHelperTwins: each copy in onsqlite_test.go by its name there, and
+// its twin's name in wikitest.
+var accessHelperTwins = map[string]string{
+	"accessOnDiskOnly":     "OnDiskOnly",
+	"accessNotYetOnSQLite": "NotYetOnSQLite",
+	"accessByHand":         "ByHand",
+	"accessLandTexts":      "LandTexts",
+}
+
+// accessOwnHelpers: onsqlite_test.go's helpers that are no copy, and why.
+var accessOwnHelpers = map[string]string{
+	"accessOpens":     "SafePath on git, PageNamed in another store: the access layer's own question, which wikitest has no need of",
+	"accessStat":      "os.Stat on git, the store's Files.Stat in another store: no wikitest helper asks it",
+	"accessByHandAll": "accessByHand's writes landed at once in another store, for a test that writes many times",
+}
+
+// TestAccessHelpersAreWikitests: every declaration of access's
+// onsqlite_test.go is a copy of its twin in wikitest, or one of its own
+// listed with why; every name listed is declared.
+func TestAccessHelpersAreWikitests(t *testing.T) {
+	const file = "internal/access/onsqlite_test.go"
+	copies := topDecls(t, file)
+	twins := topDecls(t, "internal/wiki/wikitest/wikitest.go")
+	rename := map[string]string{"ac": "wk", "Access": "Wiki"}
+	for name, twin := range accessHelperTwins {
+		rename[name] = twin
+	}
+	for _, name := range tasksyntax.SortedKeys(copies) {
+		twin, ok := accessHelperTwins[name]
+		switch {
+		case !ok && accessOwnHelpers[name] == "":
+			t.Errorf("%s declares %s, neither a copy listed in accessHelperTwins nor one of accessOwnHelpers: "+
+				"list wikitest's helper it copies, or say in accessOwnHelpers why it is access's own.", file, name)
+		case !ok:
+		case twins[twin] == "":
+			t.Errorf("%s in %s is the copy of wikitest.%s, which isn't there: take the copy out, or change its entry.", name, file, twin)
+		default:
+			if mine, theirs := helperTokens(copies[name], rename), helperTokens(twins[twin], nil); !slices.Equal(mine, theirs) {
+				t.Errorf("%s (%s) is no longer wikitest.%s: a helper is changed in both, the same way.\n"+
+					"  here:     %s\n  wikitest: %s", name, file, twin, strings.Join(mine, " "), strings.Join(theirs, " "))
+			}
+		}
+	}
+	for _, name := range tasksyntax.SortedKeys(accessHelperTwins) {
+		if copies[name] == "" {
+			t.Errorf("accessHelperTwins lists %s, which %s doesn't declare: take the entry out.", name, file)
+		}
+	}
+	for _, name := range tasksyntax.SortedKeys(accessOwnHelpers) {
+		if copies[name] == "" {
+			t.Errorf("accessOwnHelpers lists %s, which %s doesn't declare: take the entry out.", name, file)
+		}
+	}
+}
