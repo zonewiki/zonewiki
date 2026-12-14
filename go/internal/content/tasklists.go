@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	saidpkg "zonewiki/internal/said"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -1460,45 +1459,6 @@ func (cn *Content) listPlaceAsked(user access.Asker, ref, group, yes string) (l 
 	}
 	err = cn.leavesAsked(cn.listMoveQuestion(l, slices.Concat(active, closed), to), yes)
 	return
-}
-
-// AskError: an operation that wants a yes first: what it would do, said;
-// the door asks, and calls again confirmed. As an error it says its
-// Text. facts: what the question stands for beyond its words, which its
-// yes is to as well ("" for none): a move's every page and everyone it
-// takes them from and to by name, and the lists it goes between with
-// their roles (MoveQuestion), where its words say a few of them.
-type AskError struct {
-	saidpkg.Said
-	Facts string
-	name  string // what a yes to a move names (Yes): where the task or list goes; "" for other questions
-}
-
-// Text: the question for the user, the key's text with its values.
-func (e *AskError) Text() string { return e.Said.String() }
-
-func (e *AskError) Error() string { return e.Text() }
-
-// Digest: what the yes to the question carries of it: the digest
-// (questionDigest) of its text and its facts, so a yes is to the facts
-// the question stood for, not only to its words.
-func (e *AskError) Digest() string { return questionDigest(e.digested()) }
-
-// Confirm: the yes a door sends back to the question, of a move to the
-// name to (ConfirmValue of its text and its facts).
-func (e *AskError) Confirm(to string) string { return ConfirmValue(to, e.digested()) }
-
-// Yes: the yes a door sends back to the question of a task's or a list's
-// move to another space (spaceMoveQuestion), of the name it goes to: the
-// list's address (Confirm of that name).
-func (e *AskError) Yes() string { return e.Confirm(e.name) }
-
-// digested: what Digest is of: the text, and its facts after it.
-func (e *AskError) digested() string {
-	if e.Facts == "" {
-		return e.Text()
-	}
-	return e.Text() + "\n\n" + e.Facts
 }
 
 // SetListTabs writes the shared set of tabs of the list user names ref

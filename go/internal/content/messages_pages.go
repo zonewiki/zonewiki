@@ -196,21 +196,3 @@ const (
 	msgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
 	msgUploadedMeanwhile message = "a file named %q was uploaded there meanwhile: nothing was written"
 )
-
-// Moving pages to another space, asked first (MoveQuestion): what moves
-// (one page: tasklogic.MsgQuoted; several), then the question with it: who no longer
-// sees it and the space it leaves, who sees it for the first time, the space it goes to by its
-// title and its list (SpaceWords), who sees it now, and that its versions
-// so far stay with the space it leaves; a folder's pages that
-// go between other spaces too, one such question after another.
-const (
-	MsgMovePages   message = "%d pages (%s …)"
-	msgMoveAskThen message = "%s %s"
-	msgMoveAskLose message = "%s will no longer see %s, moved out of %s: in %s, %s it. Links to it on pages they see lead to no page."
-	MsgMoveAskGain message = "%s will be seen by %s (%s). Now %s it. New to it: %s."
-	MsgMoveAskSame message = "%s moves to %s, and the same people see it there: %s it, as %s it now."
-	// A page's history doesn't cross spaces: each sentence ends with where
-	// the versions so far stay (one page's, several).
-	MsgMoveAskKept     message = "%s Its earlier versions stay with %s."
-	MsgMoveAskKeptMany message = "%s Their earlier versions stay with %s."
-)
