@@ -1403,7 +1403,7 @@ Images and PDFs have no differences worth finding, and comparing them makes a jo
 Zonewiki keeps no index of the wiki's pages or tasks in memory beyond per-page caches:
 a page view walks the wiki's folders and looks at every page's links (cached by the file's mtime, so one `stat` a page) for its backlinks,
 and reads the open tasks' file whole,
-once a request (`rq.OpenTasks`),
+once a request (`OpenTasksFor(rq)`),
 for the Tasks links' counts and the page's linked tasks;
 the tasks API reads the task files whole.
 So a request grows with the wiki.

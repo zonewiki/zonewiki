@@ -223,10 +223,10 @@ It goes to My tasks again in a new browser session, and whenever you no longer s
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`__Host-zone-tasks-place` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberTasksPlace` in `go/internal/web/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
-The cookie holds nothing but that key, and `PlaceHref` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `ListHidden`, `HasInbox`), so a cookie that names a list someone else's, or one gone, links nothing.
+The cookie holds nothing but that key, and `PlaceHrefFor` asks each time whether the user sees the view now (`ResolveList` on the lists they see, `ListHidden`, `HasInboxFor`), so a cookie that names a list someone else's, or one gone, links nothing.
 A cookie, not the browser's storage: the server draws the link, so it is right at first paint and in a browser without JavaScript.
 A new task goes to the **Inbox** (your own, private; The Inbox in `docs/spec/tasks.md`).
-The lists you pinned are pills of the list switcher, and nothing else (Pins in `docs/spec/tasks.md`; `PinnedLists`, from your pins in your lists' registry, in their order; `rq.PinnedLists()` looks them up once per request).
+The lists you pinned are pills of the list switcher, and nothing else (Pins in `docs/spec/tasks.md`; `PinnedLists`, from your pins in your lists' registry, in their order; `PinnedListsFor(rq)` looks them up once per request).
 Your other lists and all tasks are one click from there, in the task app's **list switcher** (Lists in `docs/spec/tasks.md`).
 `/tasks` stays the view of every task that search results, task links and `g a` open.
 

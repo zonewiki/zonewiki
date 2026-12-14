@@ -2121,7 +2121,7 @@ on the page's white sheet with it, looking as the module switcher at the top of 
 **My tasks is the first pill, Updates the second (not in sharing mode), then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
 **Updates** (`data-place="updates"`; for one signed in, not in sharing mode: `hasUpdates`; tooltip "What is new for you: opens Updates, a page of its own"; it leads out of Tasks, to `/updates`, and is never the current one; Updates);
-**Inbox** (`data-place="inbox"`; for who has one, `HasInbox`; tooltip "Inbox: new tasks land here", for your own "… (only you see it)");
+**Inbox** (`data-place="inbox"`; for who has one, `HasInboxFor`; tooltip "Inbox: new tasks land here", for your own "… (only you see it)");
 then **the pinned lists** in their order,
 then **More ▾**.
 **The row says which pills are views and which are lists**: My tasks, Updates and the Inbox each start with their icon, the left column's (a person, a bell, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
@@ -2669,7 +2669,7 @@ A write of a task outside that folder (the Inbox's file, another place's) goes o
 **An archive nobody read for ten minutes is no longer kept parsed** (`archiveKept`, `forgetOldArchives`); the open tasks and this month's closed ones stay.
 The Closed link's number is counted by looking at what is parsed, without a copy of the year's tasks (`CountClosedInYear`, `lookAt`), and so are the closed tasks with news for a page's user (`RecentClosed`).
 
-**The counts are kept per user until the files change** (`KeptCounts` in `go/internal/web/tasksembed.go`, `Store.Stamp`): the Tasks links' counts, which every page view shows and every open page asks for once a minute, and the list switcher's, by place.
+**The counts are kept per user until the files change** (`KeptCountsFor`, called in `go/internal/web/tasksembed.go`, `Store.Stamp`): the Tasks links' counts, which every page view shows and every open page asks for once a minute, and the list switcher's, by place.
 They are counted anew when a task file or registry the user reads is another one (its stamp, so a change by hand counts, and Zonewiki's own writes by their number, so two within one tick of the clock are two; a file the store can't look at, other than not there, by a word that is never the same twice, so a page never takes what it can't read for unchanged), when the day is another one, or the settings are.
 A look at each file (`Stamp`), not a read.
 
