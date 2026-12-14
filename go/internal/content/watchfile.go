@@ -570,7 +570,7 @@ func moveMapKeys[V any](m map[string]V, to func(string) (string, bool)) bool {
 // spaces its user is in today: a connection given exactly those would be
 // told, by a folder taken or refused, whether they are in another.
 func (cn *Content) WatchesFolder(user access.Asker, folder string) bool {
-	return folder != "" && cn.SafePath(folder+"/page") != "" && (!user.Narrowed() || cn.CanSee(user, folder+"/page"))
+	return folder != "" && cn.PageNamed(folder+"/page") && (!user.Narrowed() || cn.CanSee(user, folder+"/page"))
 }
 
 // PageMention: a mention of a user on a page, in their watch file by the

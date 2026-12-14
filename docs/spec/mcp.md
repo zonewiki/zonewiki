@@ -900,6 +900,7 @@ A client in a container reaches Zonewiki as `host.containers.internal`, and link
 **File paths** (`file:`, `hostFile`: search_wiki's sections, read_page) are the host's wiki folder plus `<slug>.md` (a slug is the file's path relative to the wiki, unchanged): `ZONE_HOST_DATA`, which `run.sh` sets to `ZONE_DATA`'s host path, since inside the container the wiki is only `/wiki-data`;
 unset (no container), `ZONE_DATA` resolved.
 So a client on the host can open or edit the file directly.
+A wiki whose store keeps no page as a file (the SQLite store: `PageNamed` takes the name, `SafePath` gives no file) says `file: none (this wiki keeps its pages in its database, not as files)` instead of naming a file that isn't there.
 Tasks have none.
 
 ## How it works

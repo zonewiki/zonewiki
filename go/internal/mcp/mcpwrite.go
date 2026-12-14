@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -68,7 +69,7 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err
 	}
-	path := tl.wk.SafePath(slug)
+	path := tl.mcpPagePath(slug)
 	content = wiki.TrimNewlines(content) + "\n"
 	suffix, err := msgSuffix(args)
 	if err != nil {
@@ -198,7 +199,7 @@ func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user ask
 // fileNote: the note's Move to wiki (name, folder,
 // keep_date) or Append to page (page, heading), as in the browser.
 func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	slug, path, err := tl.existingPage(args, "slug", user)
+	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
 	}
@@ -232,7 +233,7 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 			return "", err
 		}
 		if heading = strings.TrimSpace(heading); heading == "" {
-			text, err := pagefiles.ReadText(path)
+			text, err := tl.pageText(slug)
 			if err != nil {
 				return "", err
 			}
@@ -314,7 +315,7 @@ func applyEdit(content, slug string, edit jsonobj.Obj, which string) (string, in
 }
 
 func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	slug, _, err := tl.existingPage(args, "slug", user)
+	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
 	}
@@ -395,7 +396,7 @@ func (tl *Tools) appendAt(content, addition, heading string) (string, bool) {
 }
 
 func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	slug, _, err := tl.existingPage(args, "slug", user)
+	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
 	}
@@ -601,7 +602,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	if folder := tl.folderArg(raw, user); folder != "" {
 		return tl.renameFolder(folder, args, base, user)
 	}
-	slug, _, err := tl.existingPage(args, "slug", user)
+	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
 	}
@@ -643,7 +644,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 }
 
 func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	slug, _, err := tl.existingPage(args, "slug", user)
+	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
 	}
@@ -702,7 +703,7 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	if err != nil {
 		return "", err
 	}
-	entries, err := tl.wk.PageLog(user, tl.wk.SafePath(slug))
+	entries, err := tl.wk.PageLog(user, tl.mcpPagePath(slug))
 	if err != nil {
 		return "", historyErr(err)
 	}
@@ -726,7 +727,10 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	if old != nil {
 		what, before = "Restored", *old
 	}
-	content, _ := pagefiles.ReadText(tl.wk.SafePath(slug))
+	content, err := tl.pageText(slug)
+	if err != nil { // restored all the same: only the note on its links is left out
+		oplog.Logf("restore_page: the restored %s couldn't be read: %v", slug, err)
+	}
 	return what + " " + slug + " as of version " + mdtext.RunePrefix(sha, 7) + " (" + entries[i].Time + ").\n" +
 		tl.pageInfo(slug, base) + wiki.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
 }

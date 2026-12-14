@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/tasksyntax"
@@ -57,7 +56,7 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 		// As the page view's Related: pages close in meaning that aren't
 		// linked either way, the connections not written down yet.
 		tl.wk.Semantic.Poke()
-		_, targets := tl.wk.PageMeta(tl.wk.SafePath(slug), slug)
+		_, targets := tl.wk.PageMeta(tl.mcpPagePath(slug), slug)
 		linked := maps.Clone(targets)
 		for _, s := range linking {
 			linked[s] = true
@@ -218,7 +217,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 		if !wiki.InFolder(p.Slug, under) || !tl.wk.CanFind(user, p.Slug) {
 			continue
 		}
-		content, err := readPageText(p.Path)
+		content, err := tl.pageText(p.Slug)
 		if err != nil {
 			continue
 		}
@@ -399,7 +398,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if err != nil {
 		return "", err
 	}
-	path := tl.wk.SafePath(slug)
+	path := tl.mcpPagePath(slug)
 	entries, err := tl.pageLog(user, path, raw)
 	if err != nil {
 		return "", err
@@ -417,7 +416,9 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		shown = fmt.Sprintf("%d of %d", len(rows), len(entries))
 	}
 	state := ""
-	if !pagefiles.Exists(path) {
+	if there, err := tl.wk.PageThere(nil, slug); err != nil {
+		return "", err
+	} else if !there {
 		state = " (deleted: restore_page brings back a version)"
 	} else if held, err := tl.wk.IsUncommitted(path); err != nil {
 		oplog.Logf("history of %s: %v", slug, err) // a note on the list alone: the list stays
@@ -603,7 +604,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		counts[tag][column]++
 	}
 	for _, p := range tl.wk.VisiblePages(user) {
-		content, err := readPageText(p.Path)
+		content, err := tl.pageText(p.Slug)
 		if err != nil {
 			continue
 		}

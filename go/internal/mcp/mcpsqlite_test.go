@@ -1,0 +1,89 @@
+package mcp
+
+import (
+	"strings"
+	"testing"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// mcpSQLiteUse: the test's wikis kept in the SQLite store until it ends,
+// set in the build with the tag sqlitestore (mcpsqlite_sqlite_test.go);
+// nil: the tests on it are skipped.
+var mcpSQLiteUse func(t *testing.T)
+
+// mcpOnSQLite: wikitest.New on the SQLite store, which can keep a history
+// and nothing more of git's, with alice and bob as its users, and the
+// tools on it; skipped in a build without the tag. Not parallel: the
+// store a wiki is kept in is the process's (OpenStore).
+func mcpOnSQLite(t *testing.T, pages map[string]string) (*wiki.Wiki, *Tools) {
+	t.Helper()
+	if mcpSQLiteUse == nil {
+		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
+	}
+	mcpSQLiteUse(t)
+	wk := wikitest.New(t, pages)
+	c := &wk.Cfg.Caps
+	c.History, c.Remote, c.Transfer, c.Upkeep = true, false, false, false
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	return wk, toolsFor(wk)
+}
+
+// mcpSQLiteSays: the tool's answer, failing t on its error or where it
+// doesn't say want.
+func mcpSQLiteSays(t *testing.T, tool string, out string, err error, want string) string {
+	t.Helper()
+	if err != nil || !strings.Contains(out, want) {
+		t.Errorf("%s: want %q in %.400q (%v)", tool, want, out, err)
+	}
+	return out
+}
+
+// On a SQLite wiki read_page finds a page by its name (not "No page" for
+// having no file) and gives its text, and says the page has no file
+// rather than naming one that isn't there, on the host too.
+func TestOnSQLiteReadPageGivesTheTextAndNoFile(t *testing.T) {
+	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	out, err := tl.readPage(storeReadsArgs("slug", "notes"), "", wiki.AsUser("alice"))
+	mcpSQLiteSays(t, "read_page", out, err, "Kept words.")
+	mcpSQLiteSays(t, "read_page", out, err, "file: "+mcpNoFile)
+	wk.Cfg.HostData = "/srv/wiki" // the container's: no file there either
+	out, err = tl.searchWiki(storeReadsArgs("query", "kept words"), "", wiki.AsUser("alice"))
+	mcpSQLiteSays(t, "search_wiki", out, err, "file: "+mcpNoFile)
+}
+
+// On a SQLite wiki the tools that read every page's text read it from
+// the store: check_links finds a page's broken link, list_tags its tag.
+func TestOnSQLiteTheToolsReadEveryPagesText(t *testing.T) {
+	_, tl := mcpOnSQLite(t, map[string]string{"notes": "---\ntags: [gardening]\n---\n# Notes\n\nSee [[nowhere-yet]].\n"})
+	alice := wiki.AsUser("alice")
+	out, err := tl.checkLinks(storeReadsArgs(), "", alice)
+	mcpSQLiteSays(t, "check_links", out, err, "nowhere-yet")
+	out, err = tl.listTags(storeReadsArgs(), "", alice)
+	mcpSQLiteSays(t, "list_tags", out, err, "gardening")
+}
+
+// On a SQLite wiki history lists a page's versions, and the page, which
+// has no file, isn't said to be deleted.
+func TestOnSQLiteHistoryKeepsAPageThere(t *testing.T) {
+	_, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
+	alice := wiki.AsUser("alice")
+	out, err := tl.history(storeReadsArgs("slug", "notes"), "", alice)
+	mcpSQLiteSays(t, "history", out, err, "Versions of notes")
+	if strings.Contains(out, "deleted") {
+		t.Errorf("history of a page there says it is deleted: %.300q", out)
+	}
+}
+
+// On a SQLite wiki file_note reads the note's title, its heading on the
+// page, from the store: what answers it then is the operation (done, or
+// its refusal), never the read of a file the note doesn't have.
+func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
+	note := "spaces/~/alice/2026-12-01_10-00-00_idea"
+	_, tl := mcpOnSQLite(t, map[string]string{"plans": "# Plans\n", note: "# Seed list\n\nTomatoes.\n"})
+	out, err := tl.fileNote(storeReadsArgs("slug", note, "page", "plans"), "", wiki.AsUser("alice"))
+	if _, refused := refusal.RefusalOf(err); err != nil && !refused {
+		t.Errorf("file_note: %v (%.200q)", err, out)
+	}
+}

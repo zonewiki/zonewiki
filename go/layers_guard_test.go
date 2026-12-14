@@ -1496,7 +1496,8 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 		ofTests := strings.HasSuffix(name, "_test.go")
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := mcpImports[path] != "" || ofTests && mcpTestImports[path] != ""
+			allowed := mcpImports[path] != "" || ofTests && mcpTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/mcp", name, path) // the tools' tests on the SQLite store, under its tag
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
 				t.Errorf("%s imports %s: the tools import of Zonewiki only the packages below them that mcpImports names, "+
 					"their tests also those of mcpTestImports (layers_guard_test.go). "+

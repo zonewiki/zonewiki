@@ -51,9 +51,8 @@ func (cn *Content) CheckRename(user access.Asker, slug, newSlug, yes string) (pa
 // move to another space the door hasn't asked about yet (checkReaders: an
 // AskError then).
 func (cn *Content) checkTarget(user access.Asker, slug, newSlug, yes string) error {
-	newPath := cn.SafePath(newSlug)
 	switch {
-	case newPath == "":
+	case !cn.PageNamed(newSlug):
 		return cn.unsafeRefusal(user, newSlug)
 	case cn.ReadOnly(user, newSlug):
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, newSlug))
@@ -127,10 +126,10 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgFolderAlreadyCalled, folder)
 	case strings.HasPrefix(newFolder, folder+"/"):
 		return nil, refusal.Refuse(msgFolderIntoItself, folder)
-	case cn.SafePath(newFolder+"/page") == "":
+	case !cn.PageNamed(newFolder + "/page"):
 		return nil, cn.UnsafeRefusal(user, newFolder+"/page", newFolder, true)
-	case cn.SafePath(folder+"/page") == "":
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as SafePath
+	case !cn.PageNamed(folder + "/page"):
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as PageNamed
 	}
 	pages, listErr := cn.folderPages(context.Background(), folder)
 	if listErr != nil && !storage.OnlySkipped(listErr) {
@@ -190,13 +189,13 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 // page, or where the store couldn't say whether one is there.
 func (cn *Content) folderMoveTarget(user access.Asker, folder, slug, n string) (bool, error) {
 	for _, s := range []string{slug, n} {
-		if cn.ReadOnly(user, s) && cn.SafePath(s) != "" {
+		if cn.ReadOnly(user, s) && cn.PageNamed(s) {
 			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, s))
 		} else if !cn.CanWrite(user, s) {
 			return false, refusal.Refuse(MsgFolderMoveNotYours, folder)
 		}
 	}
-	if cn.SafePath(n) == "" {
+	if !cn.PageNamed(n) {
 		return false, refusal.Refuse(msgFolderMoveCantBePage, n)
 	}
 	return cn.pageThere(context.Background(), n)

@@ -199,3 +199,36 @@ func TestASQLiteMergesOtherAuthorIsNoOneWhereTheWriterCantBeRead(t *testing.T) {
 
 // Close: the store's.
 func (u writersUnreadable) Close() error { return u.Store.(interface{ Close() error }).Close() }
+
+// On SQLite a page is not for sharing by its tags, read from the store,
+// not for having no file: with noshare tags set, a page without one is
+// shared and a page with one isn't; a name no page may have isn't, as on
+// git.
+func TestOnSQLiteNoshareReadsThePagesTags(t *testing.T) {
+	cn := writersOnSQLite(t)
+	writersLand(t, cn, "alice", "plain.md", "# Plain\n", false)
+	writersLand(t, cn, "alice", "secret.md", "---\ntags: [noshare]\n---\n# Secret\n", false)
+	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
+	if cn.IsNoshare("plain") || !cn.IsNoshare("secret") || cn.IsNoshare("bad\nname") {
+		t.Errorf("noshare on SQLite: plain %v, secret %v, a bad name %v; want false, true, false",
+			cn.IsNoshare("plain"), cn.IsNoshare("secret"), cn.IsNoshare("bad\nname"))
+	}
+}
+
+// On SQLite the content's gates by a page's name take the name, not its
+// file: a folder's move is checked page by page (not refused as no
+// folder), a folder can be watched, and a page field names the page.
+func TestOnSQLiteNameGatesTakeAPagesName(t *testing.T) {
+	cn := writersOnSQLite(t)
+	writersLand(t, cn, "alice", "notes/Ab.md", "# A\n", false)
+	alice := access.AsUser("")
+	if paths, err := cn.CheckFolderPages(alice, "notes", "ideas", ""); err != nil || len(paths) != 1 {
+		t.Errorf("the check of a folder's move on SQLite: %v, %v", paths, err)
+	}
+	if !cn.WatchesFolder(alice, "notes") {
+		t.Error("notes/ can't be watched on SQLite")
+	}
+	if got := cn.PageFromInput("/page/notes/Ab#top"); got != "notes/Ab" {
+		t.Errorf("a page field naming notes/Ab on SQLite: %q", got)
+	}
+}

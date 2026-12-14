@@ -713,7 +713,7 @@ func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 		}
 	}
 	for _, p := range tl.wk.VisiblePages(user) {
-		if content, err := readPageText(p.Path); err == nil {
+		if content, err := tl.pageText(p.Slug); err == nil {
 			for _, t := range mdtext.PageTags(content) {
 				used[t] = true
 			}

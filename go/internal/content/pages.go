@@ -324,8 +324,8 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 // (SafePath's, which the store holds: not there to it). A name every store
 // refuses whatever the rules say (storage.CleanRel: lost+found at the top,
 // a .git folder), which SafePath may take, is a page the store won't read:
-// true; so is a name the rules take whose file SafePath can't judge (a
-// link on the way, which the store's Stat reads as no page).
+// true; so is a name the rules take whose file the store can't judge (a
+// link on the way, which the store's Stat reads as no page: PageNamed).
 func (cn *Content) IsNoshare(slug string) bool { return cn.noshareIn(cn.PageStore(), slug) }
 
 // noshareIn: IsNoshare, the page's tags read from pages (the wiki's store;
@@ -344,10 +344,12 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 	if !storage.CleanRel(clean) {
 		return true
 	}
-	if cn.SafePath(slug) == "" {
+	if !cn.PageNamed(slug) {
 		// No page's name: no page. A name whose file the store can't
-		// judge (a link on the way, a path it can't follow): hidden (the
-		// store's Stat below takes a link on the way for no page).
+		// judge (a link on the way, a path it can't follow, a store not
+		// opened): hidden (the store's Stat below takes a link on the way
+		// for no page). A store that keeps no file for any page (SQLite)
+		// is asked below.
 		_, named := access.SafeSlug(slug)
 		return named
 	}
@@ -842,7 +844,7 @@ func (cn *Content) PageFromInput(raw string) string {
 	raw = strings.TrimPrefix(strings.TrimSpace(raw), "/page/")
 	raw, _, _ = strings.Cut(raw, "#")
 	raw = strings.Trim(raw, "/")
-	if raw != "" && cn.SafePath(raw) != "" {
+	if raw != "" && cn.PageNamed(raw) {
 		there, err := cn.pageThere(context.Background(), raw)
 		if err != nil {
 			oplog.Logf("a page field's %q couldn't be looked up: %v", raw, err)

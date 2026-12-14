@@ -131,12 +131,12 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 // Remote"); "" when none, or when user may not see it. An error where
 // whether a page user sees is there couldn't be told (Pages.Stat): neither
 // "there" nor "not there", which a write would go on from. The slug is
-// returned cleaned (path.Clean, as SafePath judged it): "spaces/ops/../dev/a"
+// returned cleaned (path.Clean, as PageNamed judged it): "spaces/ops/../dev/a"
 // is spaces/dev/a to every tool after, its links and its commit too.
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, mdtext.ToSlug(raw)} {
-		if slug == "" || tl.wk.SafePath(slug) == "" || !tl.wk.CanSee(user, slug) {
+		if slug == "" || !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
 			continue
 		}
 		there, err := tl.wk.PageThere(nil, slug)
@@ -171,14 +171,27 @@ func slugInput(raw string) string {
 	return raw
 }
 
+// mcpNoFile: hostFile's answer where the wiki's store keeps no page as a
+// file (storage.ErrNoFile: the SQLite store's), rather than a path that
+// names nothing.
+const mcpNoFile = "none (this wiki keeps its pages in its database, not as files)"
+
 // hostFile: a page's file as the host sees it, so a client on the host can
 // open or edit it: the host's wiki folder (ZONE_HOST_DATA) plus the slug,
-// which is the file's path relative to the wiki.
+// which is the file's path relative to the wiki (unset: SafePath's file,
+// in the wiki's folder with its links followed); mcpNoFile where the
+// store keeps no file for a page's name, whatever the host's folder is.
 func (tl *Tools) hostFile(slug string) string {
-	if tl.wk.Cfg.HostData == "" {
-		return filepath.Join(pagefiles.ResolvePath(tl.wk.Cfg.Data), filepath.FromSlash(slug+".md"))
+	p := tl.wk.SafePath(slug)
+	switch {
+	case p == "" && tl.wk.PageNamed(slug):
+		return mcpNoFile // a page's name, but no file: the store keeps none (storage.ErrNoFile)
+	case tl.wk.Cfg.HostData != "":
+		return tl.wk.Cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
+	case p != "":
+		return p
 	}
-	return tl.wk.Cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
+	return filepath.Join(tl.wk.Cfg.Data, filepath.FromSlash(slug+".md")) // a name the store can't judge
 }
 
 func (tl *Tools) pageInfo(slug, base string) string {
@@ -192,22 +205,29 @@ func (tl *Tools) pageText(slug string) (string, error) {
 	return strings.ToValidUTF8(text, "�"), err
 }
 
+// mcpPagePath: the file of the page slug, a name PageNamed takes, as the
+// history and the merge ask by it: SafePath's, or where the store keeps
+// no page as a file (SafePath "" for every page) the file it would have
+// in the wiki's folder, the name the store's history keeps it under.
+func (tl *Tools) mcpPagePath(slug string) string {
+	if p := tl.wk.SafePath(slug); p != "" || !tl.wk.PageNamed(slug) {
+		return p
+	}
+	return filepath.Join(tl.wk.Cfg.Data, filepath.FromSlash(path.Clean(slug))+".md")
+}
+
 // readPageText: a page's text, undecodable bytes as U+FFFD.
 func readPageText(path string) (string, error) {
 	text, err := pagefiles.ReadText(path)
 	return strings.ToValidUTF8(text, "�"), err
 }
 
-func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (string, string, error) {
+func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, name, true)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	slug, err := tl.namedPage(raw, user)
-	if err != nil {
-		return "", "", err
-	}
-	return slug, tl.wk.SafePath(slug), nil
+	return tl.namedPage(raw, user)
 }
 
 // pageName: the slug a page of a name or slug has ("Tickets/BUG 1234" →
@@ -221,7 +241,7 @@ func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
 	if slug == "" || slices.Contains(strings.Split(slug, "/"), "") {
 		return "", ToolErr(strconv.Quote(raw) + " is not a usable page name")
 	}
-	if tl.wk.SafePath(slug) == "" {
+	if !tl.wk.PageNamed(slug) {
 		err := tl.wk.UnsafeRefusal(user, slug, slug, true)
 		if _, ok := refusal.RefusalOf(err); ok {
 			return "", ToolErr(err.Error())
