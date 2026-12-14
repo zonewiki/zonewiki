@@ -129,24 +129,22 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 // are in the mover's own commit with the page, nothing left uncommitted;
 // those of a place the mover doesn't write in a commit of Zonewiki's.
 func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
-	storeOnDiskOnly(t, "the commit read with git show")
 	cn, _ := gitMoveWiki(t)
 	newTestTask(t, cn, "alice", "See [[x]]", false)
 	newTestTask(t, cn, "alice", "Mine, see [[x]]", true)
 	if err := moveLandingPage(cn, "x", "x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
-	files := func(rev string) string { return gitOf(t, cn, "show", "--format=%s", "--name-only", rev) }
-	if got := files("HEAD~1"); !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, "_tasks/lists/team/tasks.json") || strings.Contains(got, "spaces/~/alice") {
+	if got := x5Show(t, cn, 1); !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, "_tasks/lists/team/tasks.json") || strings.Contains(got, "spaces/~/alice") {
 		t.Errorf("the mover's commit: %s", got)
 	}
-	if got := files("HEAD"); !strings.HasPrefix(got, "Re-point links to x2\n") || !strings.Contains(got, "spaces/~/alice/_tasks/lists/own/tasks.json") {
+	if got := x5Show(t, cn, 0); !strings.HasPrefix(got, "Re-point links to x2\n") || !strings.Contains(got, "spaces/~/alice/_tasks/lists/own/tasks.json") {
 		t.Errorf("Zonewiki's commit: %s", got)
 	}
 	if !strings.Contains(moveLandingFile(cn, "_tasks/lists/team/tasks.json"), "[[x2]]") || !strings.Contains(moveLandingFile(cn, "spaces/~/alice/_tasks/lists/own/tasks.json"), "[[x2]]") {
 		t.Error("a task's link isn't re-pointed")
 	}
-	if st := gitOf(t, cn, "status", "--porcelain"); strings.TrimSpace(st) != "" {
+	if st := x5Unversioned(t, cn); st != "" {
 		t.Errorf("left uncommitted: %s", st)
 	}
 }

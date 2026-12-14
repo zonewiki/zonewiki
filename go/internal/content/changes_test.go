@@ -259,20 +259,19 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 // pin's to her alone. Undo takes neither (a registry is no change it
 // undoes), so no undo leaves a pin without its list or the other way.
 func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
-	storeOnDiskOnly(t, "the commit read with git show")
 	t.Parallel()
 	cn := importOpContent(t)
 	apart := func(op, pin string) {
 		t.Helper()
-		if r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD~1"); !strings.HasPrefix(r.Stdout, op+"\n") || strings.Contains(r.Stdout, "spaces/") {
-			t.Errorf("the list's commit:\n%s", r.Stdout)
+		if r := x5Show(t, cn, 1); !strings.HasPrefix(r, op+"\n") || strings.Contains(r, "spaces/") {
+			t.Errorf("the list's commit:\n%s", r)
 		}
-		if r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != pin+" spaces/~/alice/_tasks/lists.json" {
-			t.Errorf("the pin's commit:\n%s", r.Stdout)
+		if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != pin+" spaces/~/alice/_tasks/lists.json" {
+			t.Errorf("the pin's commit:\n%s", r)
 		}
-		for _, v := range []string{"HEAD~1", "HEAD"} {
-			if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{strings.TrimSpace(cn.RunGit("rev-parse", v).Stdout)}, "", nil); err == nil {
-				t.Errorf("the undo of %s's %s took a registry", op, v)
+		for _, back := range []int{1, 0} {
+			if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{x5Back(t, cn, back)}, "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
+				t.Errorf("the undo of %s's version %d back: %v, want refused as a registry's", op, back, err)
 			}
 		}
 	}
@@ -296,7 +295,6 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 // the main space's files alone, and bob's pin follows the new name in
 // Zonewiki's commit of his own registry right after (listFilesApart).
 func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
-	storeOnDiskOnly(t, "the commit read with git show")
 	t.Parallel()
 	cn := importOpContent(t)
 	mustList(t, cn, "alice", "board", false)
@@ -306,11 +304,11 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	if _, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", ""); err != nil {
 		t.Fatal(err)
 	}
-	if r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD~1"); !strings.HasPrefix(r.Stdout, "Rename list #board to #plank\n") || strings.Contains(r.Stdout, "spaces/") {
-		t.Errorf("the list's commit:\n%s", r.Stdout)
+	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #board to #plank\n") || strings.Contains(r, "spaces/") {
+		t.Errorf("the list's commit:\n%s", r)
 	}
-	if r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
-		t.Errorf("the pin's commit:\n%s", r.Stdout)
+	if r := x5Show(t, cn, 0); strings.Join(strings.Fields(r), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
+		t.Errorf("the pin's commit:\n%s", r)
 	}
 	if said := pastContentChangesSay(cn, "carol"); !strings.Contains(said, "Rename list #board to #plank") {
 		t.Errorf("carol's Changes:\n%s", said)
