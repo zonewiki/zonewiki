@@ -485,7 +485,7 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			return wk.Closed(p) && !slices.ContainsFunc(peopleAskers(wk), func(a access.Asker) bool { return wk.Sees(p, a) && wk.Writes(p, a) || wk.OwnedBy(p, a) })
 		}},
 		{"the settings file reloaded", nil, func(t *testing.T, wk *spacesTestWiki) {
-			b, err := os.ReadFile(wk.ConfigPath())
+			b, err := spacesReadFile(t, wk, wk.ConfigPath())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -603,7 +603,7 @@ func TestWhoIsInWhatKeepsItsAnswersOnARefusedReload(t *testing.T) {
 	t.Parallel()
 	wk := changesWiki(t)
 	before := peopleAnswers(wk, false)
-	b, err := os.ReadFile(wk.ConfigPath())
+	b, err := spacesReadFile(t, wk, wk.ConfigPath())
 	if err != nil {
 		t.Fatal(err)
 	}

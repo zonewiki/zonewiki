@@ -10,7 +10,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 )
@@ -22,14 +21,14 @@ func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesGitOpsWiki(t)
 	spacesPutTestFile(t, wk, "spaces/garden/beds.md", "# Beds\n\n![a](/spaces/garden/_assets/a.png)\n")
-	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+	if err := spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); err != nil {
 		t.Fatal(err)
 	}
 	spacesPutTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
 	spacesPutTestFile(t, wk, "spaces/garden/_assets/b.pdf", "pdf")
 	spacesPutTestFile(t, wk, "spaces/garden/stray.md", "# Stray\n")
 	spacesPutTestFile(t, wk, "spaces/garden/notes.txt", "notes")
-	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/notes.txt")); err != nil {
+	if err := spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/notes.txt")); err != nil {
 		t.Fatal(err) // in git, so a delete loses it not (endUnkeptRefused)
 	}
 	return wk
@@ -39,7 +38,7 @@ func endKeepsUploadsGarden(t *testing.T) *spacesTestWiki {
 func endKeepsUploadsCheck(t *testing.T, wk *spacesTestWiki, there bool, rels ...string) {
 	t.Helper()
 	for _, rel := range rels {
-		if pagefiles.Exists(filepath.Join(wk.Cfg.Data, rel)) != there {
+		if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, rel)) != there {
 			t.Errorf("%s there: %v, want %v", rel, !there, there)
 		}
 	}
@@ -100,10 +99,10 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 			if _, err := wk.RestoreDeletedOp(alice, "spaces/garden/beds", sha, ""); err != nil {
 				t.Fatal(err)
 			}
-			if text := spacesFileText(t, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); !strings.Contains(text, "/spaces/garden/_assets/a.png") {
+			if text := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); !strings.Contains(text, "/spaces/garden/_assets/a.png") {
 				t.Errorf("beds restored reads %q", text)
 			}
-			if path, ok := wk.UploadPath(wk.PlaceOf("spaces/garden/beds"), "a.png"); !ok || spacesFileText(t, filepath.Join(wk.Cfg.Data, path)) != "png" {
+			if path, ok := wk.UploadPath(wk.PlaceOf("spaces/garden/beds"), "a.png"); !ok || spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, path)) != "png" {
 				t.Errorf("the image of beds restored isn't served: %q %v", path, ok)
 			}
 		})
@@ -115,6 +114,7 @@ func TestAnEndKeepsItsSpacesUploadsForRestore(t *testing.T) {
 // uploads can't be read; Restore's says they come back with it. The end
 // keeps them.
 func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
+	spacesOnDiskOnly(t, "an upload in a folder of _assets, which the store's rules refuse")
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
@@ -178,9 +178,7 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
 	endFilesCommitted(t, wk) // so Make private is done, and offered
 	withFile := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
-	if err := os.Remove(file); err != nil {
-		t.Fatal(err)
-	}
+	spacesGoneByHand(t, wk, spacesRelOf(t, wk, file))
 	asked(withFile, msgSpaceEndEmptyAsk.With("The shed"))
 	empty := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
 	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")

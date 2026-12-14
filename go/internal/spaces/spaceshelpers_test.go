@@ -8,6 +8,7 @@ package spaces
 // holds each copy to its twin among the wiki's tests.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -32,6 +33,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
@@ -164,13 +166,7 @@ func spacesMustParse(t *testing.T, text string) *settingsfile.File {
 
 func spacesWriteTestPage(t *testing.T, wk *spacesTestWiki, rel string) {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	spacesByHand(t, wk, rel, "# P\n")
 }
 
 // spacesImportOpWiki: test spaces with git and users: alice in the group
@@ -184,9 +180,7 @@ func spacesImportOpWiki(t *testing.T) *spacesTestWiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := spacesConfig(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "index.md"), "# Home\n\nWelcome.\n", 0o666)
 	wk.Cfg.Caps.History = true
 	wk.GitSetup()
 	return wk
@@ -194,6 +188,13 @@ func spacesImportOpWiki(t *testing.T) *spacesTestWiki {
 
 func spacesHeadSHA(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
+	if store.OpenStore != nil {
+		v, err := wk.PageStore().(storage.History).Head(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(v)
+	}
 	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
 }
 
@@ -293,15 +294,6 @@ func spacesNewTestTask(t *testing.T, wk *spacesTestWiki, user, title string, pri
 	return task
 }
 
-func spacesFileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
 // spacesMust: v, where err is nil; a panic, failing the test, otherwise.
 func spacesMust[T any](v T, err error) T {
 	if err != nil {
@@ -368,7 +360,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		if err := os.WriteFile(page, []byte("# Plan\n\nAsk @alice.\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := wk.GitCommit("bob", "Save plan", page); err != nil {
+		if err := spacesCommitAs(t, wk, "bob", "Save plan", page); err != nil {
 			t.Fatal(err)
 		}
 		if m := wk.WatchesOf("alice").Mentions; m["plan"].By != "bob" {
@@ -388,9 +380,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 	})
 	t.Run("settings", func(t *testing.T) {
 		wk, _ := spacesConfig(t, user("alice", "role = admin\n")+user("bob", "")+user("carol", "role = admin\n"))
-		if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [noshare]\n---\n# P\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "p.md"), "---\ntags: [noshare]\n---\n# P\n", 0o666)
 		if _, _, err := wk.NewGrant("bob", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
@@ -431,7 +421,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 			mails, _ := filepath.Glob(filepath.Join(wk.StatePath("outbox"), "*"))
 			var text strings.Builder
 			for _, m := range mails {
-				text.WriteString(spacesFileText(t, m))
+				text.WriteString(spacesFileText(t, wk, m))
 			}
 			if strings.Contains(text.String(), "alice gave you a task: Offer for Acme") {
 				break
@@ -525,12 +515,10 @@ func spacesWritePages(t *testing.T, wk *spacesTestWiki, slugs ...string) {
 }
 
 // spacesWriteTasks writes owner's open tasks as a file edited by hand has
-// them.
+// them (spacesTasksByHand).
 func spacesWriteTasks(t *testing.T, wk *spacesTestWiki, owner access.Owner, tasks ...*access.Task) {
 	t.Helper()
-	if err := taskfiles.Write(wk.TaskFiles.OpenPath(owner), tasks, false); err != nil {
-		t.Fatal(err)
-	}
+	spacesTasksByHand(t, wk, wk.TaskFiles.OpenPath(owner), tasks...)
 }
 
 func spacesOldTask(id, title string, tags ...string) *access.Task {
@@ -559,7 +547,7 @@ func spacesEntriesUser(name, more string) string {
 // spacesMembersOf: the space name's members value as its file has it now.
 func spacesMembersOf(t *testing.T, wk *spacesTestWiki, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, name))
+	b, err := spacesReadFile(t, wk, wk.StatePath(people.SpaceFilesDir, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -612,6 +600,13 @@ func spacesChangesSay(wk *spacesTestWiki, user string) string {
 // spacesHeadOf: the wiki's latest commit.
 func spacesHeadOf(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
+	if store.OpenStore != nil {
+		v, err := wk.PageStore().(storage.History).Head(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(v)
+	}
 	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
 }
 

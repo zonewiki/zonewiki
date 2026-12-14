@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/access"
@@ -20,13 +19,7 @@ import (
 // that stay call).
 func spacesPutTestFile(t *testing.T, wk *spacesTestWiki, rel, text string) {
 	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	spacesByHand(t, wk, rel, text)
 }
 
 const oneTaskJSON = `[{"id":"t1","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
@@ -62,11 +55,11 @@ func TestAnEndIsRefusedOnTaskFilesItCantRead(t *testing.T) {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		for rel := range c.files {
-			if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, rel)) {
+			if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, rel)) {
 				t.Errorf("%s: %s removed", c.name, rel)
 			}
 		}
-		if sp, _ := wk.Space("garden"); sp.Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
+		if sp, _ := wk.Space("garden"); sp.Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")) {
 			t.Errorf("%s: ended, or its page gone", c.name)
 		}
 	}
@@ -104,6 +97,7 @@ func TestAListMovesOnlyBetweenPlacesTheMoverWrites(t *testing.T) {
 // to empty the folder linked to, whose files are in no history); a linked
 // folder among its pages is removed as a link, what it leads to kept.
 func TestAnEndNeverFollowsALink(t *testing.T) {
+	spacesOnDiskOnly(t, "a link in the wiki's folder")
 	t.Parallel()
 	for _, c := range []struct {
 		name, link, want string
@@ -128,7 +122,7 @@ func TestAnEndNeverFollowsALink(t *testing.T) {
 		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
 			t.Errorf("%s: %v", c.name, err)
 		}
-		if !pagefiles.Exists(filepath.Join(outside, "kept.md")) {
+		if !spacesExists(t, wk, filepath.Join(outside, "kept.md")) {
 			t.Errorf("%s: the file linked to is gone", c.name)
 		}
 		if sp, _ := wk.Space("garden"); c.want != "" && sp.Ended {
@@ -177,7 +171,7 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 			if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
 				t.Fatal(err)
 			}
-			if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")); string(got) != c.tasks {
+			if got, _ := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")); string(got) != c.tasks {
 				t.Errorf("the end changed the tasks in no list: %s", got)
 			}
 			if spacesOpenByID(wk, "alice")["t1"] != nil {
@@ -239,7 +233,7 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 	if left == nil || err != nil || !strings.Contains(left.Error(), "still holds 1 task") {
 		t.Errorf("left %v, err %v", left, err)
 	}
-	if mustSpace(t, wk, "garden").Ended || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")) {
+	if mustSpace(t, wk, "garden").Ended || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/garden/_tasks/tasks.json")) {
 		t.Error("ended, or its task gone")
 	}
 }

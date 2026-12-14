@@ -1,7 +1,6 @@
 package spaces
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -102,7 +101,7 @@ func groupCoverErrText(err error) string {
 // groupCoverSettingsText: the settings file as it is now.
 func groupCoverSettingsText(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
-	b, err := os.ReadFile(wk.ConfigPath())
+	b, err := spacesReadFile(t, wk, wk.ConfigPath())
 	if err != nil {
 		t.Fatal(err)
 	}

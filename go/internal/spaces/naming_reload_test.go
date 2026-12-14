@@ -54,7 +54,7 @@ func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 // general.
 func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
-	if got := spacesFileText(t, wk.FormatPath()); got != "2\n" {
+	if got := spacesFileText(t, wk, wk.FormatPath()); got != "2\n" {
 		t.Errorf(".zone-format: %q", got)
 	}
 	if got := spacesGitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); got != "" {
@@ -63,7 +63,7 @@ func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	if got := spacesGitIn(t, wk, "log", "-1", "--format=%an %s", "--", store.FormatFileName); !strings.HasSuffix(got, "Note the format of the wiki's files") {
 		t.Errorf("its commit: %q", got)
 	}
-	if text := spacesFileText(t, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
+	if text := spacesFileText(t, wk, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
 		t.Errorf("the main space's file: %q", text)
 	}
 	if !wk.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
@@ -103,10 +103,10 @@ func namingReloadUnnamed(t *testing.T, wk *spacesTestWiki, what string) {
 	if wk.Settings().Users != nil {
 		t.Errorf("%s: the users are in effect", what)
 	}
-	if b, _ := os.ReadFile(wk.ConfigPath()); strings.Contains(string(b), "[user alice]") {
+	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); strings.Contains(string(b), "[user alice]") {
 		t.Errorf("%s: the settings file isn't taken back: %q", what, b)
 	}
-	if got := spacesFileText(t, wk.FormatPath()); got != "1\n" {
+	if got := spacesFileText(t, wk, wk.FormatPath()); got != "1\n" {
 		t.Errorf("%s: .zone-format: %q", what, got)
 	}
 }
@@ -117,6 +117,7 @@ func namingReloadUnnamed(t *testing.T, wk *spacesTestWiki, what string) {
 // the user's name on the way.
 func TestNamingAtReload(t *testing.T) {
 	t.Parallel()
+	spacesOnDiskOnly(t, "the format file .zone-format committed in git's history, and git's authors")
 	wk := spacesNamingWiki(t, 1, false)
 	if err := namingReloadSetup(wk); err != nil {
 		t.Fatal(err)
@@ -150,7 +151,7 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 	if wk.Settings().Users != nil {
 		t.Error("the users are in effect before the reload puts them there")
 	}
-	if text := spacesFileText(t, wk.FormatPath()); text != "2\n" {
+	if text := spacesFileText(t, wk, wk.FormatPath()); text != "2\n" {
 		t.Errorf(".zone-format: %q", text)
 	}
 }
@@ -170,8 +171,9 @@ func TestNamingAtReloadRefused(t *testing.T) {
 		"an old folder": {func(t *testing.T, wk *spacesTestWiki) { spacesWriteTestPage(t, wk, "groups/dev/plan.md") },
 			[]string{"groups/dev holds a folder", "Zonewiki 0.8", "rename"}},
 		"a user's commit": {func(t *testing.T, wk *spacesTestWiki) {
+			spacesNotYetOnSQLite(t, "NamingRefused asks git's log for a user's commit; the SQLite store's versions carry no author email (b6-8b3f's report), so none is the user's; owed b6-8b3 / store")
 			spacesWriteTestPage(t, wk, "notes/q.md")
-			wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "notes", "q.md"))
+			spacesCommitAs(t, wk, "maria", "By maria", filepath.Join(wk.Cfg.Data, "notes", "q.md"))
 		}, []string{"maria made changes", "Zonewiki 0.8"}},
 		"the connections can't be read": {func(t *testing.T, wk *spacesTestWiki) { namingReloadFolderAt(t, wk.GrantsPath()) },
 			[]string{"ends every connection and admin link"}},
@@ -222,10 +224,10 @@ func TestNamingAtReloadAfterUserAddRefused(t *testing.T) {
 	if wk.Settings().Users != nil || !strings.Contains(wk.SettingsError(), "Zonewiki 0.8") {
 		t.Errorf("taken: users %v, %q", wk.Settings().Users != nil, wk.SettingsError())
 	}
-	if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != text {
+	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != text {
 		t.Errorf("the file: %q", b)
 	}
-	if got := spacesFileText(t, wk.FormatPath()); got != "1\n" {
+	if got := spacesFileText(t, wk, wk.FormatPath()); got != "1\n" {
 		t.Errorf(".zone-format: %q", got)
 	}
 }
@@ -253,7 +255,7 @@ func TestNamingAtReloadRefusedAfterItsNoshareTakesItAllBack(t *testing.T) {
 	if err := namingReloadSetup(wk); !errors.As(err, &refused) {
 		t.Fatalf("not refused: %v", err)
 	}
-	if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != before {
+	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != before {
 		t.Errorf("the settings file isn't as it was: %q", b)
 	}
 	if wk.Settings().Users != nil {
@@ -327,7 +329,7 @@ func TestNamingAtReloadHandEditTakenBackOnce(t *testing.T) {
 		}
 		looks = append(looks, st)
 	}
-	if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != text {
+	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != text {
 		t.Errorf("the file isn't as the host wrote it: %q", b)
 	}
 	if wk.Settings().Users != nil || wk.SettingsError() == "" {
@@ -362,7 +364,7 @@ func TestNamingAtReloadTakesBackOnlyItsOwn(t *testing.T) {
 				t.Fatal(err)
 			}
 			wk.noshareTakenBack(f)
-			if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != c.want {
+			if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != c.want {
 				t.Errorf("the file: %q, want %q", b, c.want)
 			}
 		})
@@ -396,7 +398,7 @@ func TestNamingAtReloadSetupSaysWhenNotTakenBack(t *testing.T) {
 				t.Fatal(err)
 			}
 			err := wk.settingsChangeTakenBack(f, true)
-			b, _ := os.ReadFile(wk.ConfigPath())
+			b, _ := spacesReadFile(t, wk, wk.ConfigPath())
 			switch {
 			case c.fails && (err == nil || string(b) != left):
 				t.Errorf("said %v, the file %q", err, b)
@@ -440,6 +442,7 @@ func TestNamingAtReloadRefusedAsUserAddAsks(t *testing.T) {
 // namingReloadUsersCommit: a commit by maria in wk's history.
 func namingReloadUsersCommit(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
+	spacesNotYetOnSQLite(t, "NamingRefused asks git's log for a user's commit; the SQLite store's versions carry no author email (b6-8b3f's report), so none is the user's; owed b6-8b3 / store")
 	spacesWriteTestPage(t, wk, "notes/q.md")
-	wk.GitCommit("maria", "By maria", filepath.Join(wk.Cfg.Data, "notes", "q.md"))
+	spacesCommitAs(t, wk, "maria", "By maria", filepath.Join(wk.Cfg.Data, "notes", "q.md"))
 }

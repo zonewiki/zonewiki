@@ -78,6 +78,7 @@ func spacesS3Still(t *testing.T, wk *spacesTestWiki, rel string) {
 // refuses a folder's move past what it couldn't read
 // (MsgFolderMoveUnread), naming no entry.
 func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
+	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
 		alice := access.AsUser("alice")
@@ -99,6 +100,7 @@ func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 // Make private of a space holding pages and an entry its listing skipped
 // asks nothing (privateMoveYes).
 func TestMakePrivateStopsWhereAPageCantBeListed(t *testing.T) {
+	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
 		skip(t, wk, "spaces/shed/deep/odd.md")
@@ -114,6 +116,7 @@ func TestMakePrivateStopsWhereAPageCantBeListed(t *testing.T) {
 // Make private again is no finish where the space's listing skipped an
 // entry: a page may be left there (makePrivateAgain).
 func TestMakePrivateAgainStopsWhereThePagesLeftCantBeListed(t *testing.T) {
+	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
@@ -127,6 +130,7 @@ func TestMakePrivateAgainStopsWhereThePagesLeftCantBeListed(t *testing.T) {
 // page the listing could read, but an entry it skipped, finds it in the
 // way, not empty (folderInTheWay).
 func TestMakePrivateFindsAFolderInTheWayWhereItCantBeListed(t *testing.T) {
+	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
 		skip(t, wk, "spaces/~/alice/shed/deep/odd.md")
@@ -140,6 +144,7 @@ func TestMakePrivateFindsAFolderInTheWayWhereItCantBeListed(t *testing.T) {
 // a page beside it, and where it is the space's only page, so no move
 // would be tried at all.
 func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
+	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		for _, alone := range []bool{false, true} {
 			wk := spacesOpsWiki(t)
@@ -165,6 +170,7 @@ func TestAnEndStopsWhereAPageCantBeListed(t *testing.T) {
 // (moveFolderInto), and its answer doesn't name the wiki's folder on the
 // host (as a failed mkdir's would).
 func TestAnEndDoesntMoveIntoAFolderItCantLookAt(t *testing.T) {
+	spacesOnDiskOnly(t, "entries a listing of a disk skips (a socket, a pipe, a folder that can't be listed)")
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("this process lists a folder past its mode")
 	}

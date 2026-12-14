@@ -118,7 +118,7 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 	if !ok || !sp.Ended || !wk.SpaceNameTaken("shed") || !wk.Sees(access.SpacePlace("shed"), alice) {
 		t.Errorf("the made space: %+v", sp)
 	}
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed")) {
+	if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/shed")) {
 		t.Error("the made space's folder is there")
 	}
 }
@@ -142,7 +142,7 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Fatalf("made private: %v", err)
 	}
-	if !spacesThere(t, wk, "spaces/shed/beds.md") || spacesThere(t, wk, "spaces/~/alice/shed/beds.md") || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
+	if !spacesThere(t, wk, "spaces/shed/beds.md") || spacesThere(t, wk, "spaces/~/alice/shed/beds.md") || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed")) {
 		t.Error("pages moved")
 	}
 	if wk.TakeSpacesNow(); !strings.Contains(spacesMembersOf(t, wk, "shed"), "bob") {
@@ -172,9 +172,7 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 			}
 		}},
 		{"file", "folder spaces/~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
-			if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed"), []byte("x"), 0o666); err != nil {
-				t.Fatal(err)
-			}
+			spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed"), "x", 0o666)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -275,7 +273,7 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 	if text := err.Error(); strings.Contains(text, wk.Cfg.Data) || strings.Contains(text, "not a directory") {
 		t.Errorf("said: %s", text)
 	}
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 		t.Error("a page moved")
 	}
 }
@@ -299,7 +297,7 @@ func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
 	if err := wk.MakePrivateOp(access.AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder spaces/~/alice/shed") {
 		t.Errorf("made private: %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
+	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
 		t.Error("a page moved")
 	}
 }
@@ -314,7 +312,7 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			for i%2 == 1 && !makePrivateMoveBegun(wk) && !pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
+			for i%2 == 1 && !makePrivateMoveBegun(wk) && !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, ".zone/spaces/~alice/shed")) {
 				runtime.Gosched() // half the runs: added the moment the pages have moved
 			}
 			_ = wk.SpaceMembersOnHost("shed", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil)
@@ -378,7 +376,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := wk.StatePath(people.SpaceFilesDir, "shed")
-	before, _ := os.ReadFile(path)
+	before, _ := spacesReadFile(t, wk, path)
 	if !strings.Contains(string(before), "ended = private") {
 		t.Fatalf("its file: %q", before)
 	}
@@ -407,7 +405,7 @@ func TestASpaceMadePrivateIsNeverRestoredNorChanged(t *testing.T) {
 	if err := errors.Join(wk.SpaceMembersOnHost("shed", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, nil), wk.SpaceTitleOnHost("shed", "Yard")); err == nil {
 		t.Error("the host changes it")
 	}
-	if after, _ := os.ReadFile(path); string(after) != string(before) {
+	if after, _ := spacesReadFile(t, wk, path); string(after) != string(before) {
 		t.Errorf("its file changed: %q", after)
 	}
 }
@@ -531,13 +529,7 @@ func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 		"spaces/~/alice/_assets/a.png":         "hers",
 	}
 	for rel, text := range files {
-		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		spacesByHand(t, wk, rel, text)
 	}
 	var ask *content.AskError
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
@@ -546,22 +538,22 @@ func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ask.Digest()); err != nil {
 		t.Fatal(err)
 	}
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets/a.png")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets/b.pdf")) {
+	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/journal/_assets/a.png")) || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets/b.pdf")) {
 		t.Fatal("Share… didn't copy a.png or took b.pdf")
 	}
 	endFilesCommitted(t, wk) // the copies its end deletes are in git
 	if err := makePrivateNow(t, wk, alice, "journal"); err != nil {
 		t.Fatalf("made private: %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/day.md")) {
+	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) || spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/journal/day.md")) {
 		t.Error("the pages didn't move back")
 	}
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/journal/_assets")) {
+	if spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/journal/_assets")) {
 		t.Error("the made space's copies are kept, which nothing restores")
 	}
 	for rel, text := range files {
 		if strings.Contains(rel, "_assets") {
-			if got := spacesFileText(t, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != text {
+			if got := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); got != text {
 				t.Errorf("%s: %q", rel, got)
 			}
 		}

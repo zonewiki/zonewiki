@@ -17,6 +17,7 @@ import (
 // user's private pages or a space's past. Once .git is back, a name no
 // commit holds is free again.
 func TestANameIsTakenWhileTheRepositoryIsGoneUnderTheServer(t *testing.T) {
+	spacesOnDiskOnly(t, "a .git taken away under the server")
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
 	if wk.userNameHasHistory("carol") || wk.FolderHasHistory(place.SpaceFolder("garden")) {

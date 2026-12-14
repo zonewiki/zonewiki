@@ -11,7 +11,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 )
 
@@ -29,7 +28,7 @@ func makePrivateResumeState(t *testing.T, wk *spacesTestWiki) []string {
 		if makePrivateMissing(root) {
 			continue
 		}
-		for p, text := range filesUnder(t, root) {
+		for p, text := range filesUnder(t, wk, root) {
 			if !strings.Contains(filepath.ToSlash(p), "/_tasks/") {
 				rel, _ := filepath.Rel(wk.Cfg.Data, p)
 				out = append(out, "page "+filepath.ToSlash(rel)+": "+text)
@@ -146,13 +145,13 @@ func TestMakePrivateAgainRefusesAListOnBothSides(t *testing.T) {
 	if _, err := wk.CreateListOp(alice, "todo", true, false, "shed", ""); err != nil {
 		t.Fatal(err)
 	}
-	made, private := filesUnder(t, wk.TaskFiles.Dir(shedOwner)), filesUnder(t, wk.TaskFiles.Dir(shedPrivate))
+	made, private := filesUnder(t, wk, wk.TaskFiles.Dir(shedOwner)), filesUnder(t, wk, wk.TaskFiles.Dir(shedPrivate))
 	err := wk.MakePrivateOp(alice, "shed", "")
 	var ask *content.AskError
 	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "has a list #todo, and so has the space.") {
 		t.Fatalf("made private again: %v", err)
 	}
-	if !maps.Equal(made, filesUnder(t, wk.TaskFiles.Dir(shedOwner))) || !maps.Equal(private, filesUnder(t, wk.TaskFiles.Dir(shedPrivate))) {
+	if !maps.Equal(made, filesUnder(t, wk, wk.TaskFiles.Dir(shedOwner))) || !maps.Equal(private, filesUnder(t, wk, wk.TaskFiles.Dir(shedPrivate))) {
 		t.Error("something moved")
 	}
 	if sp, _ := wk.Space("shed"); sp.Ended {
@@ -172,9 +171,7 @@ func TestMakePrivateAgainNamesAListFolderThereAsAFolder(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "tasks.json"), []byte("[]\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	spacesPathByHand(t, wk, filepath.Join(dir, "tasks.json"), "[]\n", 0o600)
 	err := wk.MakePrivateOp(access.AsUser("alice"), "shed", "")
 	if err == nil || !strings.Contains(err.Error(), "a list folder later that no list of it names") {
 		t.Fatalf("made private again: %v", err)
@@ -208,7 +205,7 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 	if task := shedTasks(t, wk, shedPrivate)["t1"]; task == nil || task.List != "tools" {
 		t.Errorf("t1: %+v", task)
 	}
-	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/shed/hay")); text != "# P\n" || wk.PrivateSpaceTitle(alice, "shed") != "My shed" {
+	if text, _ := spacesPageText(t, wk, "spaces/~/alice/shed/hay"); text != "# P\n" || wk.PrivateSpaceTitle(alice, "shed") != "My shed" {
 		t.Errorf("the private space changed: %q %q", text, wk.PrivateSpaceTitle(alice, "shed"))
 	}
 	if sp, _ := wk.Space("shed"); !sp.Ended || !sp.EndedPrivate {
@@ -230,9 +227,7 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 	spacesMustList(t, wk, "alice", "errands", true)
 	spacesMustList(t, wk, "alice", "tools", true)
 	spacesWriteTestPage(t, wk, "spaces/~/alice/shed/mine.md")
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/mine.md"), []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/mine.md"), text, 0o666)
 	return wk
 }
 
@@ -246,14 +241,14 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	wk := makePrivateResumeOwnFolder(t, "# Mine\n\n[[tasks: list=errands]]\n")
 	alice, page := access.AsUser("alice"), "spaces/~/alice/shed/mine"
-	before := filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))
+	before := filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "spaces"))
 	err := wk.MakePrivateOp(alice, "shed", "")
 	var ask *content.AskError
 	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "#errands") || !strings.Contains(err.Error(), "private/errands") ||
 		!strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private again: %v", err)
 	}
-	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+	if !maps.Equal(before, filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "spaces"))) || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
 		t.Error("something was written")
 	}
 	if got := shownList(wk, "errands", page); got != "alice:errands" {
@@ -271,7 +266,7 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	if reg, err := wk.TaskFiles.ReadListsStrict(shedPrivate); err != nil || reg.Find("tools") == nil {
 		t.Errorf("tools wasn't carried: %v", err)
 	}
-	text, _ := pagefiles.ReadText(wk.SafePath(page))
+	text, _ := spacesPageText(t, wk, page)
 	if ref := embedListRE.FindStringSubmatch(text); ref == nil || shownList(wk, ref[1], page) != "alice:errands" {
 		t.Errorf("the embed %v shows %q", ref, shownList(wk, ref[1], page))
 	}
@@ -287,7 +282,7 @@ func TestMakePrivateAgainResumesAFolderOfCarriedOrNoLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := "spaces/~/alice/shed/mine"
-	if got, _ := pagefiles.ReadText(wk.SafePath(page)); got != text {
+	if got, _ := spacesPageText(t, wk, page); got != text {
 		t.Errorf("rewritten: %q", got)
 	}
 	if got := shownList(wk, "tools", page); got != shedPrivate.String()+":tools" {

@@ -8,8 +8,6 @@ package spaces
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -20,13 +18,7 @@ import (
 // spacesPutFile writes data at rel in the wiki, its folders made.
 func spacesPutFile(t *testing.T, wk *spacesTestWiki, rel string, data []byte) {
 	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, data, 0o666); err != nil {
-		t.Fatal(err)
-	}
+	spacesByHand(t, wk, rel, string(data))
 }
 
 // A space ended into another whose uploads' folder is in the way is

@@ -34,21 +34,30 @@ func journalWithLists(t *testing.T, wk *spacesTestWiki) string {
 		&access.Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
 		&access.Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
 		&access.Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
-	if err := os.WriteFile(wk.TaskFiles.Dir(journalOwner)+"/closed.json", []byte(`[{"id":"j4","title":"read","list":"reading","done":true,"closed_at":"2026-12-01T10:00:00"}]`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	spacesPathByHand(t, wk, wk.TaskFiles.Dir(journalOwner)+"/closed.json", `[{"id":"j4","title":"read","list":"reading","done":true,"closed_at":"2026-12-01T10:00:00"}]`, 0o600)
 	return wk.TaskFiles.Dir(journalOwner)
 }
 
 // filesUnder: every file under dir with its bytes.
-func filesUnder(t *testing.T, dir string) map[string]string {
+func filesUnder(t *testing.T, wk *spacesTestWiki, dir string) map[string]string {
 	t.Helper()
 	files := map[string]string{}
+	if rel, ok := spacesInStore(wk, dir); ok {
+		for _, r := range spacesEntriesUnder(t, wk, rel) {
+			p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(r))
+			raw, err := spacesReadFile(t, wk, p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files[p] = string(raw)
+		}
+		return files
+	}
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		raw, err := os.ReadFile(p)
+		raw, err := spacesReadFile(t, wk, p)
 		files[p] = string(raw)
 		return err
 	})
@@ -99,7 +108,7 @@ func TestRemovingAPrivateSpaceClosesItsLists(t *testing.T) {
 		&access.Task{ID: "j1", Title: "milk", List: "errands", Owner: journalOwner},
 		&access.Task{ID: "j2", Title: "bread", List: "errands", Owner: journalOwner},
 		&access.Task{ID: "j3", Title: "a book", List: "reading", Owner: journalOwner})
-	before := filesUnder(t, dir)
+	before := filesUnder(t, wk, dir)
 	if err := removeAsked(t, wk); err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +125,7 @@ func TestRemovingAPrivateSpaceClosesItsLists(t *testing.T) {
 			t.Errorf("alice still has the task %s", task.ID)
 		}
 	}
-	if !maps.Equal(before, filesUnder(t, dir)) {
+	if !maps.Equal(before, filesUnder(t, wk, dir)) {
 		t.Error("the journal's task files changed")
 	}
 	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
@@ -141,6 +150,7 @@ func TestRemovingAPrivateSpaceClosesItsLists(t *testing.T) {
 // Zonewiki writes there, refuses Remove naming it, the space left as it
 // was: never read as "no lists".
 func TestRemoveRefusesWhereItsListsCantBeRead(t *testing.T) {
+	spacesOnDiskOnly(t, "modes, a link and a stray file in a task folder (which the store's rules refuse)")
 	t.Parallel()
 	for name, spoil := range map[string]func(t *testing.T, dir string){
 		"lists.json unreadable": func(t *testing.T, dir string) { unreadable(t, filepath.Join(dir, "lists.json")) },
@@ -236,17 +246,15 @@ func TestTheStartWritesNothingIntoARemovedPrivateSpace(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(f, []byte(hand), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		spacesPathByHand(t, wk, f, hand, 0o600)
 	}
-	before := filesUnder(t, dir)
+	before := filesUnder(t, wk, dir)
 	_ = os.Remove(wk.TasksCheckedPath())
 	wk.SetUpTasks()
-	if !maps.Equal(before, filesUnder(t, dir)) {
+	if !maps.Equal(before, filesUnder(t, wk, dir)) {
 		t.Error("the start wrote into the removed journal's task files")
 	}
-	if raw, _ := os.ReadFile(own); string(raw) == hand {
+	if raw, _ := spacesReadFile(t, wk, own); string(raw) == hand {
 		t.Error("the start left alice's own hand-edited file: the test proves nothing")
 	}
 }
@@ -279,6 +287,7 @@ func TestPuttingIntoARemovedPrivateSpaceSaysItIsGone(t *testing.T) {
 // to an admin who is in the space, and to one who isn't only the space's task
 // folder: they get no name of its lists.
 func TestEndOverAStrayListEntryNamesItOnlyToTheSpace(t *testing.T) {
+	spacesOnDiskOnly(t, "a stray file in a task folder's lists/, which the store's rules refuse")
 	t.Parallel()
 	wk := spacesSpacesWiki(t)
 	dir := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("dev")), "lists")
@@ -325,7 +334,7 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	wk := spacesGitOpsWiki(t)
 	alice := access.AsUser("alice")
 	spacesPutTestFile(t, wk, "notes.md", "# Notes\n")
-	mustDo(t, wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
+	mustDo(t, spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	if _, err := wk.CreateListOp(alice, "errands", true, false, "journal", ""); err != nil {
 		t.Fatal(err)
@@ -337,16 +346,14 @@ func TestARenameRepointsARemovedPrivateSpacesTasks(t *testing.T) {
 	wk.TakeSpacesNow()
 	dir := wk.TaskFiles.Dir(journalOwner)
 	broken := filepath.Join(dir, "closed.json")
-	if err := os.WriteFile(broken, []byte(`[{"id":"j2","title":"[[notes]]"`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	spacesPathByHand(t, wk, broken, `[{"id":"j2","title":"[[notes]]"`, 0o600)
 	if _, _, err := wk.RenamePageOp(alice, "notes", "notes2", "", spacesYesTo(wk, alice, "notes", "notes2")); err != nil {
 		t.Logf("the rename: %v", err) // the broken file is told as a link left
 	}
-	if text, _ := os.ReadFile(filepath.Join(dir, "tasks.json")); !strings.Contains(string(text), "[[notes2]]") {
+	if text, _ := spacesReadFile(t, wk, filepath.Join(dir, "tasks.json")); !strings.Contains(string(text), "[[notes2]]") {
 		t.Errorf("the removed space's task link isn't re-pointed:\n%s", text)
 	}
-	if text, _ := os.ReadFile(broken); string(text) != `[{"id":"j2","title":"[[notes]]"` {
+	if text, _ := spacesReadFile(t, wk, broken); string(text) != `[{"id":"j2","title":"[[notes]]"` {
 		t.Errorf("the file that can't be read was written:\n%s", text)
 	}
 	if mine := spacesGitOut(wk, "log", "-1", "--author=alice", "--format=%s", "--name-only"); strings.Contains(mine, "_tasks") {

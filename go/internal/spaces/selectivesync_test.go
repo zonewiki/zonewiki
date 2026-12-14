@@ -52,6 +52,7 @@ func durablyWritten(synced []string, path string) bool {
 // of a removed user taken out), a list registry, the data format, the
 // records of a new task's uploads.
 func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
+	spacesOnDiskOnly(t, "the files' syncs to a disk")
 	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
 	synced := selectiveSyncs(t, nil)
 	writeUnsaved := func() error {

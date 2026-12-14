@@ -12,6 +12,7 @@ import (
 // user (a task's assignee, a list's owner): a sign-up doesn't take the
 // name then, as it doesn't where one names them.
 func TestASignupNameIsTakenWhileATaskFileCantBeRead(t *testing.T) {
+	spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
 	for _, c := range []struct{ name, file, text string }{
 		{"task file", "tasks.json", `[{"id":"t1","title":"Water","assignee":"carol","created_at":"2026-01-01T00:00:00Z"}]`},
 		{"registry", "lists.json", `{"lists":[]}`},

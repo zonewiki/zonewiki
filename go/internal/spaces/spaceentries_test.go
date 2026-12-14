@@ -1,7 +1,6 @@
 package spaces
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -57,7 +56,7 @@ func TestMakingAGroupTakesOutTheEntriesNamingIt(t *testing.T) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
-	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
+	log, _ := spacesReadFile(t, wk, wk.StatePath(people.SpacesLogName))
 	if !strings.Contains(string(log), `"space":"board","removed":["@ops"]`) || !strings.Contains(string(log), `"by":"maker"`) {
 		t.Errorf("the log: %s", log)
 	}
@@ -99,7 +98,7 @@ func TestARenameCarriesTheGroupsEntries(t *testing.T) {
 	if !wk.Member(wk.PlaceOf("spaces/lead/y"), member).Owns() {
 		t.Error("the carried entry lost its role")
 	}
-	log, _ := os.ReadFile(wk.StatePath(people.SpacesLogName))
+	log, _ := spacesReadFile(t, wk, wk.StatePath(people.SpacesLogName))
 	if !strings.Contains(string(log), `"space":"team","added":["@new:writes"],"removed":["@old"]`) || strings.Contains(string(log), `"came_in"`) {
 		t.Errorf("the log (no one came into a space by the rename): %s", log)
 	}
@@ -179,7 +178,7 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 	t.Parallel()
 	wk, path := spacesConfig(t, spacesEntriesUser("owner", "role = admin\ngroups = dev\n")+"[group dev]\nowners = owner\n")
 	owner := access.AsUser("owner")
-	before, _ := os.ReadFile(path)
+	before, _ := spacesReadFile(t, wk, path)
 	for _, name := range []string{"private", "main", "everyone", "admins", "shared", "Main", "@admins"} {
 		if _, err := wk.MakeGroupOp(owner, name, ""); err == nil || !strings.Contains(err.Error(), "can't be a group's name") {
 			t.Errorf("MakeGroupOp(%s): %v", name, err)
@@ -198,7 +197,7 @@ func TestTheKeptNamesAreNoNewGroupsOrUsers(t *testing.T) {
 			t.Errorf("a command made the user %s", u)
 		}
 	}
-	if now, _ := os.ReadFile(path); string(now) != string(before) {
+	if now, _ := spacesReadFile(t, wk, path); string(now) != string(before) {
 		t.Errorf("the settings changed:\n%s", now)
 	}
 }
@@ -233,7 +232,7 @@ func TestAFileThatCantBeReadHasItsEntriesTakenOutToo(t *testing.T) {
 		"unknown": "# kept\r\nmembers = owner:owns ,,x : y\r\nwhat =\r\n",
 		"section": "\ufefftitle = Ops, @ops\n[user x]\nMembers =\n",
 	} {
-		if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, name)); string(b) != want {
+		if b, _ := spacesReadFile(t, wk, wk.StatePath(people.SpaceFilesDir, name)); string(b) != want {
 			t.Errorf("%s: %q, want %q", name, b, want)
 		}
 	}
@@ -258,7 +257,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.ReloadSettings()
-	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "crtitle")); string(b) != "title = Ops\rmembers = owner:owns\n" {
+	if b, _ := spacesReadFile(t, wk, wk.StatePath(people.SpaceFilesDir, "crtitle")); string(b) != "title = Ops\rmembers = owner:owns\n" {
 		t.Errorf("crtitle: %q", b)
 	}
 	const inValue = "members = owner:owns\r@crew:writes\n"
@@ -266,7 +265,7 @@ func TestALoneCRHidesNoEntry(t *testing.T) {
 	if _, err := wk.MakeGroupOp(maker, "crew", ""); err == nil {
 		t.Error("crew was made, an entry naming it after a lone CR left in crvalue")
 	}
-	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "crvalue")); string(b) != inValue {
+	if b, _ := spacesReadFile(t, wk, wk.StatePath(people.SpaceFilesDir, "crvalue")); string(b) != inValue {
 		t.Errorf("crvalue: %q", b)
 	}
 }
@@ -300,7 +299,7 @@ func TestANameIsNotMadeWhileAFileNamingItCantBeChanged(t *testing.T) {
 	if wk.Settings().Users["member"] != nil || !strings.Contains(log, "member") {
 		t.Errorf("member wasn't removed, or the log doesn't say what is left: %q", log)
 	}
-	if b, _ := os.ReadFile(wk.StatePath(people.SpaceFilesDir, "s")); string(b) != stuck {
+	if b, _ := spacesReadFile(t, wk, wk.StatePath(people.SpaceFilesDir, "s")); string(b) != stuck {
 		t.Errorf("s: %q", b)
 	}
 	// The same name made again: by an admin, the refusal names the file.
@@ -387,7 +386,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	spacesWritePages(t, wk, "spaces/s/x")
 	spacesWriteSpace(t, wk, "s", "members = owner:owns, bob:writes, @dev:writes, carol:writes\n")
 	breakIt := func() {
-		b, _ := os.ReadFile(path)
+		b, _ := spacesReadFile(t, wk, path)
 		broken := strings.Replace(string(b), "groups = dev\n", "groups = dev\nrole = superuser\n", 1)
 		if err := settingsfile.Write(path, broken); err != nil {
 			t.Fatal(err)
@@ -414,7 +413,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	// No settings in effect: refused, the file left broken, the list as
 	// it was.
 	breakIt()
-	broken, _ := os.ReadFile(path)
+	broken, _ := spacesReadFile(t, wk, path)
 	was := wk.Current.Swap(nil)
 	defer wk.Current.Store(was)
 	f, err := people.ReadConfigFile(path)
@@ -425,7 +424,7 @@ func TestMendingABrokenSettingsFileLeavesTheListsAsTheyAre(t *testing.T) {
 	if err := wk.SaveConfig(f); err == nil {
 		t.Error("with no settings in effect, a change mending the file was written")
 	}
-	if now, _ := os.ReadFile(path); string(now) != string(broken) {
+	if now, _ := spacesReadFile(t, wk, path); string(now) != string(broken) {
 		t.Errorf("with no settings in effect, the file was written: %q", now)
 	}
 	if got := spacesMembersOf(t, wk, "s"); got != "owner:owns, bob:writes, @dev:writes" {

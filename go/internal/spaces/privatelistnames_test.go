@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 
@@ -70,27 +69,29 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
-	text, _ := pagefiles.ReadText(wk.SafePath(day))
+	text, _ := spacesPageText(t, wk, day)
 	want := "# Day\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=private/todo]]\n\n[[tasks: list=x]]\n\n[[tasks: list=main/todo]]\n\n`[[tasks: list=todo]]`\n\n[todo](/tasks?list=todo)\n"
 	if text != want {
 		t.Errorf("day:\n%s", text)
 	}
 	for _, page := range []string{day, two} {
-		text, _ := pagefiles.ReadText(wk.SafePath(page))
+		text, _ := spacesPageText(t, wk, page)
 		ref := embedListRE.FindStringSubmatch(text)
 		if ref == nil || ref[1] != "private/todo" || shownList(wk, ref[1], page) != before {
 			t.Errorf("%s shows %v, %q", page, ref, shownList(wk, ref[1], page))
 		}
 	}
-	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/note")); !strings.Contains(text, "list=todo]]") {
+	if text, _ := spacesPageText(t, wk, "spaces/~/alice/note"); !strings.Contains(text, "list=todo]]") {
 		t.Errorf("a page outside the folder was rewritten: %s", text)
 	}
-	subject, files := spacesHeadCommit(t, wk)
-	if subject != "Re-point embeds to your own lists before making the space journal" || len(files) != 2 {
-		t.Errorf("the commit: %q %v", subject, files)
-	}
-	if r := wk.RunGit("log", "-1", "--format=%an"); strings.TrimSpace(r.Stdout) != "alice" {
-		t.Errorf("committed by %q", r.Stdout)
+	if store.OpenStore == nil { // the commit as git has it
+		subject, files := spacesHeadCommit(t, wk)
+		if subject != "Re-point embeds to your own lists before making the space journal" || len(files) != 2 {
+			t.Errorf("the commit: %q %v", subject, files)
+		}
+		if r := wk.RunGit("log", "-1", "--format=%an"); strings.TrimSpace(r.Stdout) != "alice" {
+			t.Errorf("committed by %q", r.Stdout)
+		}
 	}
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != nil {
 		t.Fatal(err)
@@ -128,7 +129,7 @@ func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if text, _ := pagefiles.ReadText(wk.SafePath("spaces/~/alice/journal/day")); !strings.Contains(text, "[[tasks: list=todo]]") {
+	if text, _ := spacesPageText(t, wk, "spaces/~/alice/journal/day"); !strings.Contains(text, "[[tasks: list=todo]]") {
 		t.Errorf("the space's own todo was rewritten: %s", text)
 	}
 	if got := shownList(wk, "todo", "spaces/~/alice/journal/day"); got != journalOwner.String()+":todo" {
@@ -142,6 +143,7 @@ func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T
 // A page or a registry Only me can't read refuses it, naming the file,
 // with nothing written: no page, no space's file.
 func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
+	spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
 	t.Parallel()
 	wk := listNamesWiki(t, map[string]string{
 		"spaces/~/alice/journal/day":  "# Day\n\n[[tasks: list=todo]]\n",
@@ -155,10 +157,10 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 		if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), says) {
 			t.Errorf("%s: %v", name, err)
 		}
-		if text, _ := pagefiles.ReadText(wk.SafePath(page)); !strings.Contains(text, "[[tasks: list=todo]]") {
+		if text, _ := spacesPageText(t, wk, page); !strings.Contains(text, "[[tasks: list=todo]]") {
 			t.Errorf("%s: %s was rewritten", name, page)
 		}
-		if pagefiles.Exists(wk.StatePath(people.SpaceFilesDir, "~alice", name)) {
+		if spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", name)) {
 			t.Errorf("%s: its file was written", name)
 		}
 	}
@@ -166,7 +168,7 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 	if err := os.Chmod(shut, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.ReadFile(shut); err == nil {
+	if _, err := spacesReadFile(t, wk, shut); err == nil {
 		t.Log("the page is readable here (root): only the registry is tried")
 	} else {
 		_, err := wk.MakePrivateSpaceOp(alice, "journal", "")
@@ -175,9 +177,7 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 	if err := os.Chmod(shut, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "spaces/~/alice/_tasks/lists.json"), []byte("[[["), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/_tasks/lists.json"), "[[[", 0o644)
 	_, err := wk.MakePrivateSpaceOp(alice, "notes", "")
 	nothingMade("notes", "spaces/~/alice/notes/day", "spaces/~/alice/_tasks/lists.json can't be read", err)
 }
@@ -198,7 +198,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 		if err == nil {
 			t.Errorf("%s: made", when)
 		}
-		if text, _ := pagefiles.ReadText(wk.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
+		if text, _ := spacesPageText(t, wk, day); !strings.Contains(text, "[[tasks: list=todo]]") {
 			t.Errorf("%s: the page was rewritten", when)
 		}
 		if wk.RunGit("rev-parse", "HEAD").Stdout != head {
@@ -233,6 +233,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 // made; the edit stays. (The edit is made when Only me commits another
 // page's text not yet in git, before it writes.)
 func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
+	spacesOnDiskOnly(t, "a hand edit between a landing and the next, from its Committed hook: a SQLite store holds its writer through the hook")
 	t.Parallel()
 	wk := listNamesWiki(t, map[string]string{
 		"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n",
@@ -240,9 +241,7 @@ func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
 	})
 	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
 	spacesMustList(t, wk, "alice", "todo", true)
-	if err := os.WriteFile(wk.SafePath("spaces/~/alice/journal/two"), []byte("# Two, edited\n\n[[tasks: list=todo]]\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	spacesByHand(t, wk, "spaces/~/alice/journal/two"+".md", "# Two, edited\n\n[[tasks: list=todo]]\n")
 	const hand = "# Day by hand\n\n[[tasks: list=todo]]\n"
 	was, done := wk.Committed, false
 	wk.Committed = func(c store.Commit) {
@@ -258,7 +257,7 @@ func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("Only me: %v", err)
 	}
-	if text, _ := pagefiles.ReadText(wk.SafePath(day)); text != hand {
+	if text, _ := spacesPageText(t, wk, day); text != hand {
 		t.Errorf("Only me wrote over the hand edit: %q", text)
 	}
 	for _, sp := range wk.PrivateSpaces(alice) {

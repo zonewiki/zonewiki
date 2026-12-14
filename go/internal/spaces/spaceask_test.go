@@ -89,7 +89,7 @@ func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 	if err := wk.AskToJoin(access.AsUser("frank"), "garden"); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(broken); string(b) != "{not json" {
+	if b, _ := spacesReadFile(t, wk, broken); string(b) != "{not json" {
 		t.Errorf("written over: %q", b)
 	}
 	if asksOf(wk, "bob") != 1 {

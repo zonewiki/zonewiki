@@ -46,7 +46,7 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 		if err != nil && (strings.Contains(err.Error(), wk.Cfg.Data) || strings.Contains(err.Error(), "odd")) {
 			t.Errorf("End: the answer names the host's folder or the entry: %v", err)
 		}
-		if got, err := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces", "garden", "beds.md")); string(got) != string(edited) {
+		if got, err := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, "spaces", "garden", "beds.md")); string(got) != string(edited) {
 			t.Errorf("beds.md: %q, %v; the edit not kept", got, err)
 		}
 		if sp, _ := wk.Space("garden"); sp.Ended {

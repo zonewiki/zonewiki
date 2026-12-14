@@ -10,6 +10,7 @@ import (
 // A history git can't read may name the user as an author: the name is
 // taken then, as one it names, not free (authoredBy).
 func TestASignupNameIsTakenWhereGitCantReadTheAuthors(t *testing.T) {
+	spacesOnDiskOnly(t, "git's .git and its log's failures")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -45,6 +46,7 @@ func TestASignupNameIsFreeWithoutARepository(t *testing.T) {
 // history may name the user, or hold the private folder, so the name is
 // taken, not free.
 func TestASignupNameIsTakenWhereGitFolderCantBeRead(t *testing.T) {
+	spacesOnDiskOnly(t, "git's .git and its log's failures")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

@@ -1,6 +1,9 @@
 package spaces
 
-import "testing"
+import (
+	"testing"
+	"zonewiki/internal/store"
+)
 
 // testSpaces's spaces (spaces' own tests) are made by New on the content
 // and news testSpaces made, so spaces read their store and mail through
@@ -21,7 +24,7 @@ func TestTestSpacesAreOnItsContentAndNews(t *testing.T) {
 		}
 		sps := wk.Spaces
 		for what, wrong := range map[string]bool{
-			"made without git":                                 wk.Cfg != nil && wk.Cfg.Caps.History,
+			"made without git":                                 store.OpenStore == nil && wk.Cfg != nil && wk.Cfg.Caps.History,
 			"on the wiki's Content":                            sps.Content != wk.Content,
 			"on the wiki's Store":                              sps.Store != wk.Content.Store,
 			"on the wiki's News":                               sps.news == nil || sps.news != wk.News,

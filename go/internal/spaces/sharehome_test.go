@@ -3,7 +3,6 @@ package spaces
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -31,18 +30,16 @@ func TestShareHomeLeavesAHomeChangedAfterItsRead(t *testing.T) {
 	wk := sharedJournal(t)
 	alice, slug := access.AsUser("alice"), "spaces/~/alice/journal/index"
 	file := filepath.Join(wk.Cfg.Data, slug+".md")
-	was := spacesFileText(t, file)
+	was := spacesFileText(t, wk, file)
 	const hand = "# Journal\n\nTyped by hand meanwhile.\n"
 	wk.shareHome(alice, shareHomeEditAfterRead{wk.PageStore(), func() {
-		if err := os.WriteFile(file, []byte(hand), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		spacesPathByHand(t, wk, file, hand, 0o666)
 	}}, slug, was, "Journal")
-	if got := spacesFileText(t, file); got != hand {
+	if got := spacesFileText(t, wk, file); got != hand {
 		t.Errorf("the home: %q, want the hand's", got)
 	}
 	wk.shareHome(alice, wk.PageStore(), slug, hand, "Journal")
-	if got := spacesFileText(t, file); got != spaceHomeText("Journal") {
+	if got := spacesFileText(t, wk, file); got != spaceHomeText("Journal") {
 		t.Errorf("the home unchanged since its read: %q", got)
 	}
 }
@@ -59,12 +56,12 @@ func (shareHomeReadFails) Read(context.Context, string) (string, storage.Stamp, 
 func TestShareHomeSaysAReadThatFails(t *testing.T) {
 	wk := sharedJournal(t)
 	slug := "spaces/~/alice/journal/index"
-	was := spacesFileText(t, filepath.Join(wk.Cfg.Data, slug+".md"))
+	was := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, slug+".md"))
 	log := spacesStderrOf(t, func() { wk.shareHome(access.AsUser("alice"), shareHomeReadFails{wk.PageStore()}, slug, was, "Journal") })
 	if !strings.Contains(log, slug) || !strings.Contains(log, "the disk refused") {
 		t.Errorf("the log: %q", log)
 	}
-	if got := spacesFileText(t, filepath.Join(wk.Cfg.Data, slug+".md")); got != was {
+	if got := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, slug+".md")); got != was {
 		t.Errorf("the home: %q", got)
 	}
 }

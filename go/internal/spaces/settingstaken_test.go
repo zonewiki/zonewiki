@@ -2,7 +2,6 @@ package spaces
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -102,7 +101,7 @@ func TestSettingsChangeTakenBackWaitsForTheLock(t *testing.T) {
 	if err := <-back; err == nil {
 		t.Error("taken back onto a file the host changed: no error")
 	}
-	if b, _ := os.ReadFile(wk.ConfigPath()); string(b) != host {
+	if b, _ := spacesReadFile(t, wk, wk.ConfigPath()); string(b) != host {
 		t.Errorf("the host's change was overwritten: %q", b)
 	}
 }

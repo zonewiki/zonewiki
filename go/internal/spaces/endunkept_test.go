@@ -229,6 +229,7 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 // done, so End's question to one alone in it doesn't offer it: it says
 // the files stay, not "choose Make private".
 func TestEndOffersNoMakePrivateWhereAnUploadIsntKept(t *testing.T) {
+	spacesOnDiskOnly(t, "a file the space's folder holds that the history doesn't keep as it is (not committed, git off): the SQLite store keeps every file it holds in its history")
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")

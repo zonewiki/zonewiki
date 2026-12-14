@@ -152,6 +152,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 // spaces/ reads again, bob reads a message naming no list of dev's, and
 // alice dev's.
 func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
+	spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
@@ -197,6 +198,7 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 // and the failed reading isn't kept, so that once the file reads again (a
 // chmod changes neither its time nor its size) its names are read from it.
 func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
+	spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
