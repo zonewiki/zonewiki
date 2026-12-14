@@ -722,11 +722,7 @@ func (cn *Content) AllBacklinkCounts(rq *Req) map[string]int {
 
 // FindBacklinks: the pages with a link to slug, A–Z by title.
 func (cn *Content) FindBacklinks(slug string) []pagefiles.PageRef {
-	return cn.FindBacklinksIn(cn.IterPages(), slug)
-}
-
-// FindBacklinksIn: FindBacklinks among pages.
-func (cn *Content) FindBacklinksIn(pages []pagefiles.PageFile, slug string) []pagefiles.PageRef {
+	pages := cn.IterPages()
 	var out []pagefiles.PageRef
 	cn.fillPageMeta(context.Background())
 	for _, p := range pages {
@@ -739,6 +735,29 @@ func (cn *Content) FindBacklinksIn(pages []pagefiles.PageFile, slug string) []pa
 		}
 	}
 	cn.prunePageMeta(pages)
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
+	return out
+}
+
+// Backlinks: FindBacklinks among the pages the request lists, each
+// page's entry by the stamp of that listing (metaPages, metaAt): no page
+// asked again for its own. None where the listing failed as a whole.
+func (rq *Req) Backlinks(cn *Content, slug string) []pagefiles.PageRef {
+	stats := rq.metaPages(cn)
+	var out []pagefiles.PageRef
+	listed := make([]pagefiles.PageFile, 0, len(stats))
+	for _, p := range stats {
+		listed = append(listed, p.PageFile)
+		if p.Slug == slug {
+			continue
+		}
+		if e := cn.metaAt(rq.context(), p.Slug, p.At); e.Targets[slug] {
+			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
+		}
+	}
+	if stats != nil {
+		cn.prunePageMeta(listed)
+	}
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out
 }

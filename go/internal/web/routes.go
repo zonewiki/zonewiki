@@ -218,8 +218,9 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	}
 	// The view's backlinks, the note's pages to link from and the related
 	// pages go by the request's listing: one that failed is an error, not a
-	// page nothing links to.
-	if _, err := rq.ListedPages(sv.wk.Content); err != nil {
+	// page nothing links to. With each page's stamp, by which the
+	// backlinks take the pages' entries (Req.Backlinks).
+	if _, err := rq.ListedStats(sv.wk.Content); err != nil {
 		serverError(w, r, err)
 		return
 	}
@@ -327,7 +328,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 // visibleBacklinks: the pages that link to slug, those the user sees.
 func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) []wiki.PageRef {
 	var backlinks []wiki.PageRef
-	for _, b := range sv.wk.FindBacklinksIn(rq.PageFiles(sv.wk.Content), slug) {
+	for _, b := range rq.Backlinks(sv.wk.Content, slug) {
 		if !sv.wk.HiddenPage(rq, b.Slug) {
 			backlinks = append(backlinks, b)
 		}
