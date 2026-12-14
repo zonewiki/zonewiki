@@ -845,17 +845,18 @@ func (sv *Server) newReq(r *http.Request) *wiki.Req {
 }
 
 // sharingOn: the request comes from a browser in sharing mode. Over https
-// with no __Host- cookie, the plain one left from before the cookies were
-// named for the scheme still turns it on, any of that name at 1: a planted
-// one can then only turn sharing on (visible, and turned off for good, as
-// off is a __Host- cookie at 0), never off.
+// __Host-zone-sharing decides when there is one. Else any plain cookie of
+// that name at 1 turns it on, not just the first: over http, so one planted
+// with a longer Path can't turn it off; over https, where it is left from
+// before the cookies were named for the scheme. A planted one can then only
+// turn sharing on (visible, and turned off for good over https, as off is
+// a __Host- cookie at 0), never off.
 func sharingOn(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	name := hostCookieName(r, sharingCookie)
-	if c, err := r.Cookie(name); err == nil || name == sharingCookie {
-		return err == nil && c.Value == "1"
+	if c, err := r.Cookie(hostCookieName(r, sharingCookie)); err == nil && isHTTPS(r) {
+		return c.Value == "1"
 	}
 	return slices.ContainsFunc(r.CookiesNamed(sharingCookie), func(c *http.Cookie) bool { return c.Value == "1" })
 }

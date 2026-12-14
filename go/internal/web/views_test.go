@@ -221,6 +221,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		{false, "zone-sharing=1", true},
 		{false, "__Host-zone-sharing=1", false},
 		{false, "zone-sharing=0", false},
+		{false, "zone-sharing=0; zone-sharing=1", true},
 	} {
 		if got := sharingOn(ask(c.https, c.cookies)); got != c.on {
 			t.Errorf("https %v, %q: sharing %v, want %v", c.https, c.cookies, got, c.on)

@@ -189,7 +189,7 @@ A very old browser may let a cookie without a name, whose value is `__Host-sessi
 The protection needs Zonewiki to see the request as HTTPS: a proxy that ends TLS sends `X-Forwarded-Proto: https` (`isHTTPS`), or the cookie is `session` without `Secure`.
 
 **The preference cookies** (`zone-sharing`, `zone-tasks-place`, `zone-recent-spaces`) are named the same way (`hostCookieName`): over HTTPS `__Host-zone-sharing` and so on, with `Secure`, `Path=/` and no `Domain`, so a page on http:// of the host or a sibling subdomain can't plant one that turns sharing mode off or steers the Tasks links or the Spaces menu, and signing in or out clears them all (`forgetRemembered` also clears the plain names left from before).
-Each scheme reads only its own name, but for sharing mode, where the old name can only turn sharing on: over HTTPS with no `__Host-zone-sharing`, any plain `zone-sharing=1` means on (`sharingOn`), and turning sharing off writes `__Host-zone-sharing=0` for a year rather than clearing it, so a planted plain `1` can't come back.
+Each scheme reads only its own name, but for sharing mode, where the old name can only turn sharing on: over HTTPS with no `__Host-zone-sharing`, any plain `zone-sharing=1` means on (`sharingOn`; over http too, any of them rather than the first, so one planted with a longer `Path` can't turn sharing off), and turning sharing off writes `__Host-zone-sharing=0` for a year rather than clearing it, so a planted plain `1` can't come back.
 The browser's script doesn't guess the scheme (behind a proxy without `X-Forwarded-Proto` it would guess wrong): the page names the cookie in `<html data-sharing-cookie>`.
 
 ### Signing out
