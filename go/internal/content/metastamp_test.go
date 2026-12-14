@@ -17,6 +17,7 @@ import (
 // can't stamp (an error, not "not there") for root too.
 func metaStampNoFile(t *testing.T, cn *Content, slug string) {
 	t.Helper()
+	storeOnDiskOnly(t, "a page's file made a folder, which the disk can't stamp")
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")
 	if err := os.Remove(p); err != nil {
 		t.Fatal(err)
@@ -103,6 +104,9 @@ func (c *metaStampEnding) Err() error {
 // keeps nothing, and a filled cache isn't filled again.
 func TestPageMetaFillsThroughTexts(t *testing.T) {
 	t.Parallel()
+	// SQLite's rows end on the context's Done, which database/sql watches
+	// from a goroutine of its own: no Err between pages to fail at.
+	storeOnDiskOnly(t, "a listing failed after its pages by its context's Err, asked between pages by git's walk alone")
 	cn := testContent(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n"})
 	ctx, count := context.Background(), &metaStampEnding{Context: context.Background(), left: 1 << 30}
 	if err := cn.PageStore().Texts(count, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err != nil {
@@ -187,9 +191,7 @@ func TestSharingModeHidesAPageTaggedSinceItWasAsked(t *testing.T) {
 	if cn.IsNoshare("notes/a") {
 		t.Fatal("notes/a is noshare before its tag")
 	}
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "notes", "a.md"), []byte("---\ntags: noshare\n---\n# A\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHand(t, cn, "notes/a.md", storeText("---\ntags: noshare\n---\n# A\n"))
 	if !cn.IsNoshare("notes/a") {
 		t.Error("notes/a tagged noshare since it was asked: still for sharing")
 	}
@@ -281,9 +283,7 @@ func TestPageMetaKeepsTheStampOfTheTextRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "a.md"), []byte("# Again\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHand(t, cn, "a.md", storeText("# Again\n"))
 	now, err := cn.PageStore().Stat(ctx, "a")
 	if err != nil {
 		t.Fatal(err)

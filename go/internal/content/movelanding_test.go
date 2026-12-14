@@ -177,12 +177,9 @@ func moveLandingDevTask(t *testing.T, cn *Content) string {
 func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	team := moveLandingDevTask(t, cn)
-	raw, err := os.ReadFile(team)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := storeFile(t, cn, team)
 	var tasks []map[string]any
-	if err := json.Unmarshal(raw, &tasks); err != nil {
+	if err := json.Unmarshal([]byte(raw), &tasks); err != nil {
 		t.Fatal(err)
 	}
 	keep, shut := []map[string]any{}, []map[string]any{}
@@ -196,9 +193,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	}
 	for f, v := range map[string]any{team: keep, filepath.Join(filepath.Dir(team), "closed.json"): shut} {
 		b, _ := json.MarshalIndent(v, "", "  ")
-		if err := os.WriteFile(f, append(b, '\n'), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		storeByHandAt(t, cn, f, string(b)+"\n")
 	}
 	if err := storeCommit(t, cn, "carol", "Hand edit", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
@@ -207,8 +202,13 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	if err := moveLandingPage(cn, "spaces/dev/x", "spaces/dev/x9", func() {}); err != nil {
 		t.Fatal(err)
 	}
-	if got := gitOf(t, cn, "show", "--format=%s", "--name-only", "HEAD"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
-		t.Errorf("the mover's commit:\n%s", got)
+	if got := strings.Join(storeHeadFiles(t, cn), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
+		t.Errorf("the mover's version:\n%s", got)
+	}
+	if store.OpenStore == nil {
+		if got := gitOf(t, cn, "show", "--format=%s", "--name-only", "HEAD"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
+			t.Errorf("the mover's commit:\n%s", got)
+		}
 	}
 	if after := pastContentChangesSay(cn, "bob"); after != before {
 		t.Errorf("bob, outside dev, is told:\n%s", strings.TrimPrefix(after, before))
@@ -222,7 +222,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 // files), joined.
 func moveLandingDevList(t *testing.T, cn *Content) string {
 	t.Helper()
-	files, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
+	files := x2Glob(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
 	var out string
 	for _, f := range files {
 		out += moveLandingFile(cn, strings.TrimPrefix(f, cn.Cfg.Data+"/"))
@@ -238,9 +238,7 @@ func moveLandingDevList(t *testing.T, cn *Content) string {
 func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	team := moveLandingDevTask(t, cn)
-	if err := os.WriteFile(team, []byte("{not json\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, team, "{not json\n")
 	if err := storeCommit(t, cn, "carol", "Break", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -255,13 +253,11 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if moveLandingFile(cn, "_tasks/lists/team/tasks.json") != "{not json\n" {
 		t.Error("the bad file is changed")
 	}
-	devs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
+	devs := x2Glob(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/_tasks/lists/*/tasks.json"))
 	if len(devs) != 1 {
 		t.Fatalf("dev's files: %v", devs)
 	}
-	if err := os.WriteFile(devs[0], []byte("{not json\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, devs[0], "{not json\n")
 	if err := storeCommit(t, cn, "carol", "Break dev", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -302,19 +298,22 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 		cn, files := gitMoveWiki(t, "~alice")
 		const hand = "by hand [[x]]\n"
 		err := moveLandingPageAs(cn, mover, "x", "x2", func() {
-			if err := os.WriteFile(files["~alice"], []byte(hand), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			storeByHandAt(t, cn, files["~alice"], hand)
 		})
-		if got := fileText(t, files["~alice"]); got != hand {
+		if got := storeFile(t, cn, files["~alice"]); got != hand {
 			t.Errorf("%s's move wrote over the hand edit: %q", mover, got)
 		}
 		l := (*LinksLeft)(nil)
 		if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 			t.Errorf("%s is told: %v", mover, err)
 		}
-		if got := gitOf(t, cn, "log", "-1", "--format=%an|%s", "--name-only"); !strings.HasPrefix(got, mover+"|Move") || !strings.Contains(got, "x2.md") {
-			t.Errorf("%s's move isn't the last commit:\n%s", mover, got)
+		if e := movesLast(t, cn, "x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || e.Sha != storeHead(t, cn) {
+			t.Errorf("%s's move isn't the last version: %s %q", mover, e.Author, e.Msg)
+		}
+		if store.OpenStore == nil {
+			if got := gitOf(t, cn, "log", "-1", "--format=%an|%s", "--name-only"); !strings.HasPrefix(got, mover+"|Move") || !strings.Contains(got, "x2.md") {
+				t.Errorf("%s's move isn't the last commit:\n%s", mover, got)
+			}
 		}
 	}
 }
@@ -344,34 +343,34 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 	t.Parallel()
 	for _, failure := range []string{"unread", "uncommitted"} {
 		for _, mover := range []string{"alice", "bob"} {
-			cn, files := gitMoveWiki(t, "~alice")
-			bad := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
-			if failure == "unread" {
-				if err := os.MkdirAll(filepath.Dir(bad), 0o777); err != nil {
-					t.Fatal(err)
+			t.Run(failure+"/"+mover, func(t *testing.T) {
+				if failure == "uncommitted" {
+					storeOnDiskOnly(t, "a commit failing after its files were written, which only git writes first")
 				}
-				if err := os.WriteFile(bad, []byte("{not json [[x]]\n"), 0o644); err != nil {
-					t.Fatal(err)
+				cn, files := gitMoveWiki(t, "~alice")
+				bad := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
+				if failure == "unread" {
+					storeByHandAt(t, cn, bad, "{not json [[x]]\n")
+					if err := storeCommit(t, cn, "alice", "Break", cn.Cfg.Data); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
 				}
-				if err := storeCommit(t, cn, "alice", "Break", cn.Cfg.Data); err != nil {
-					t.Fatal(err)
+				err := moveLandingPageAs(cn, mover, "x", "x2", func() {})
+				l := (*LinksLeft)(nil)
+				if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
+					t.Errorf("%s, %s: told %v", failure, mover, err)
+				} else if told && l.uncommitted != (failure == "uncommitted") {
+					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.uncommitted)
 				}
-			} else {
-				gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
-			}
-			err := moveLandingPageAs(cn, mover, "x", "x2", func() {})
-			l := (*LinksLeft)(nil)
-			if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
-				t.Errorf("%s, %s: told %v", failure, mover, err)
-			} else if told && l.uncommitted != (failure == "uncommitted") {
-				t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.uncommitted)
-			}
-			if got := fileText(t, files["~alice"]); !strings.Contains(got, "[[x2]]") {
-				t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
-			}
-			if failure == "unread" && fileText(t, bad) != "{not json [[x]]\n" {
-				t.Errorf("%s: the bad file is changed: %q", mover, fileText(t, bad))
-			}
+				if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
+					t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
+				}
+				if failure == "unread" && storeFile(t, cn, bad) != "{not json [[x]]\n" {
+					t.Errorf("%s: the bad file is changed: %q", mover, storeFile(t, cn, bad))
+				}
+			})
 		}
 	}
 }

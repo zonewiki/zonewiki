@@ -493,9 +493,7 @@ func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
 	if yes == "" {
 		t.Fatal("~alice/f → big: not asked")
 	}
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "spaces/~/alice/f/c.md")); err != nil {
-		t.Fatal(err)
-	}
+	storeByHand(t, cn, "spaces/~/alice/f/c.md", nil)
 	movesPage(t, cn, "spaces/~/alice/f/secret.md")
 	if _, err := cn.CheckFolderMove(alice, "spaces/~/alice/f", "spaces/big/f", yes); err == nil {
 		t.Error("c swapped for secret since the question: the old yes still moves secret")
@@ -569,13 +567,7 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
 	const text = "# Notes\n\nSee [[spaces/garden/beds]].\n"
 	notes, tools := filepath.Join(cn.Cfg.Data, "spaces/cellar/notes.md"), filepath.Join(cn.Cfg.Data, "spaces/shed/tools.md")
-	for _, f := range []string{notes, tools} {
-		_ = os.MkdirAll(filepath.Dir(f), 0o777)
-		storeByHand(t, cn, storeRel(cn, f), storeText(text))
-	}
-	if err := cn.GitCommit("bob", "Save", notes, tools); err != nil {
-		t.Fatal(err)
-	}
+	storeLand(t, cn, "bob", "Save", map[string]string{"spaces/cellar/notes.md": text, "spaces/shed/tools.md": text})
 	alice := access.AsUser("alice")
 	changed, _, err := cn.RenamePageOp(alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds"))
 	if err != nil {
@@ -588,8 +580,13 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if strings.Contains(got, "shed") {
 		t.Errorf("frank, in cellar only, now reads the name of shed")
 	}
-	if out, _ := exec.Command("git", "-C", cn.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); strings.TrimSpace(string(out)) != "bob" {
-		t.Errorf("committed into cellar by %s", out)
+	if e := movesLast(t, cn, "spaces/cellar/notes.md"); e.Author != "bob" || e.Msg != "Save" {
+		t.Errorf("committed into cellar by %s: %s", e.Author, e.Msg)
+	}
+	if store.OpenStore == nil {
+		if out, _ := exec.Command("git", "-C", cn.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); strings.TrimSpace(string(out)) != "bob" {
+			t.Errorf("committed into cellar by %s", out)
+		}
 	}
 	if !strings.Contains(storeFile(t, cn, tools), "[[spaces/shed/beds]]") {
 		t.Errorf("shed's page didn't follow:\n%s", storeFile(t, cn, tools))
@@ -1477,6 +1474,14 @@ func moveTaskFilesOf(t *testing.T, cn *Content, owners []access.Owner) []taskfil
 // the wiki, and commits them when message is given.
 func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) {
 	t.Helper()
+	if message != "" && store.OpenStore != nil { // landed through the store, which can't commit files on disk
+		texts := map[string]string{}
+		for i := 0; i+1 < len(files); i += 2 {
+			texts[files[i]] = files[i+1]
+		}
+		storeLand(t, cn, "", message, texts)
+		return
+	}
 	var paths []string
 	for i := 0; i+1 < len(files); i += 2 {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(files[i]))

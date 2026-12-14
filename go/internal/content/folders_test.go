@@ -8,6 +8,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // pastContentSlugsOf: the slugs of a folder's pages, in their order.
@@ -56,16 +57,12 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 
 	// By last edit, the index first all the same.
 	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "recipes/bread.md"), old, old); err != nil {
-		t.Fatal(err)
-	}
+	x2Older(t, cn, "recipes/bread.md", old, "recipes/apple-pie.md")
 	byEdit, _ := cn.ListFolder(alice, "recipes", pagefiles.FolderAsk{ByEdit: true})
 	if !reflect.DeepEqual(pastContentSlugsOf(byEdit), []string{"recipes/index", "recipes/apple-pie", "recipes/bread"}) {
 		t.Errorf("by edit: %v", pastContentSlugsOf(byEdit))
 	}
-	if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "recipes/apple-pie.md"), old.Add(-time.Hour), old.Add(-time.Hour)); err != nil {
-		t.Fatal(err)
-	}
+	x2Older(t, cn, "recipes/apple-pie.md", old.Add(-time.Hour), "recipes/bread.md")
 	byEdit, _ = cn.ListFolder(alice, "recipes", pagefiles.FolderAsk{ByEdit: true})
 	if !reflect.DeepEqual(pastContentSlugsOf(byEdit), []string{"recipes/index", "recipes/bread", "recipes/apple-pie"}) {
 		t.Errorf("by edit: %v", pastContentSlugsOf(byEdit))
@@ -114,13 +111,12 @@ func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 	if got := summaries(); !reflect.DeepEqual(got, []string{"First.", "Bee."}) {
 		t.Fatalf("summaries: %q", got)
 	}
-	file := filepath.Join(cn.Cfg.Data, "notes/a.md")
-	if err := os.WriteFile(file, []byte("# A\n\nSecond.\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	later := time.Now().Add(time.Hour)
-	if err := os.Chtimes(file, later, later); err != nil {
-		t.Fatal(err)
+	storeByHand(t, cn, "notes/a.md", storeText("# A\n\nSecond.\n"))
+	if store.OpenStore == nil { // a new mtime on disk, as an edit gives
+		later := time.Now().Add(time.Hour)
+		if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "notes/a.md"), later, later); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if got := summaries(); !reflect.DeepEqual(got, []string{"Second.", "Bee."}) {
 		t.Errorf("summaries after the edit: %q", got)
