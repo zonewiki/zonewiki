@@ -139,7 +139,6 @@ func pastContentChangesSay(cn *Content, user string) string {
 // files apart, never the other's (What a commit says to whom in
 // docs/spec/rendering.md).
 func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
-	storeNotYet(t, "Changes read a version's moves only of a git sha (store/versionreads.go changesOf, history.ShaRE): a SQLite move is told as a deletion and a creation; owed b6-8b3 (store)")
 	t.Parallel()
 	user := func(name string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
@@ -168,24 +167,20 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	} else if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
 		t.Fatal(err)
 	}
-	if store.OpenStore != nil { // each a move, as git's rename detection finds one; the upload too
-		var writes []storage.Write
+	if store.OpenStore != nil {
+		x5Moves(t, cn, "alice", "Move pages", pages, func(rel string) string { return path.Join(path.Dir(rel), "moved", path.Base(rel)) })
+	} else {
 		for _, rel := range pages {
-			writes = append(writes, storage.Write{Rel: path.Join(path.Dir(rel), "moved", path.Base(rel)), From: rel})
+			to := filepath.Join(filepath.Dir(at(rel)), "moved", filepath.Base(rel))
+			_ = os.MkdirAll(filepath.Dir(to), 0o777)
+			if err := os.Rename(at(rel), to); err != nil {
+				t.Fatal(err)
+			}
+			moved = append(moved, at(rel), to)
 		}
-		x3HandLand(t, cn, "alice", "Move pages", writes...)
-		pages = nil
-	}
-	for _, rel := range pages {
-		to := filepath.Join(filepath.Dir(at(rel)), "moved", filepath.Base(rel))
-		_ = os.MkdirAll(filepath.Dir(to), 0o777)
-		if err := os.Rename(at(rel), to); err != nil {
+		if err := storeCommit(t, cn, "alice", "Move pages", moved...); err != nil {
 			t.Fatal(err)
 		}
-		moved = append(moved, at(rel), to)
-	}
-	if err := storeCommit(t, cn, "alice", "Move pages", moved...); len(moved) > 0 && err != nil {
-		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"alice": "Move 2 pages and 1 file", "bob": "Move 3 pages"} {
 		if said := strings.Split(pastContentChangesSay(cn, name), "\n")[0]; said != want {

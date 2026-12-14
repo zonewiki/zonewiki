@@ -358,6 +358,10 @@ func (g pastContentGitWrites) move(cn *Content, from, to string) {
 	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {
 		g.t.Fatal(err)
 	}
+	if store.OpenStore != nil { // a move, as git's rename detection finds the one on disk
+		x5Moves(g.t, cn, "", "Rename "+from, []string{from}, func(string) string { return to })
+		return
+	}
 	if err := storeCommit(g.t, cn, "", "Rename "+from, g.at(cn, from), g.at(cn, to)); err != nil {
 		g.t.Fatal(err)
 	}
