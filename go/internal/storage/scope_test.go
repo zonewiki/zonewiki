@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -165,6 +167,23 @@ func TestExistsKeepsAFailedStat(t *testing.T) {
 		there, err := Exists(context.Background(), pagesStub{err: c.err}, "a")
 		if there != c.there || (err != nil) != c.fails {
 			t.Errorf("%v: %v, %v", c.err, there, err)
+		}
+	}
+}
+
+// NoPageFile: a folder in a page's place, a name too long, a file on the
+// way are no page's file, wrapped or not; "not there" and any other
+// failure are not.
+func TestNoPageFileNamesThePathsNoPageCanBe(t *testing.T) {
+	t.Parallel()
+	for _, err := range []error{syscall.EISDIR, syscall.ENAMETOOLONG, syscall.ENOTDIR, &fs.PathError{Op: "open", Path: "a", Err: syscall.EISDIR}, fmt.Errorf("x: %w", syscall.ENOTDIR)} {
+		if !NoPageFile(err) {
+			t.Errorf("%v: not counted as no page's file", err)
+		}
+	}
+	for _, err := range []error{nil, ErrNotExist, syscall.EACCES, errors.New("disk")} {
+		if NoPageFile(err) {
+			t.Errorf("%v: counted as no page's file", err)
 		}
 	}
 }

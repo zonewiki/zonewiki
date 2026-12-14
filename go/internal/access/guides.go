@@ -15,7 +15,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"syscall"
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -241,7 +240,7 @@ type guideReader struct {
 
 // text: the text of the page whose file is file (absolute, resolved, in
 // the wiki's folder root), false where it isn't there, can't be a page's
-// file (noPageFile) or can't be read, the latter kept by its place
+// file (storage.NoPageFile) or can't be read, the latter kept by its place
 // (failedIn).
 func (r *guideReader) text(root, file string) (string, bool) {
 	rel, ok := pagefiles.RelInside(root, file)
@@ -251,7 +250,7 @@ func (r *guideReader) text(root, file string) (string, bool) {
 	}
 	text, _, err := r.ac.wikiPages().Read(context.Background(), slug)
 	switch {
-	case errors.Is(err, storage.ErrNotExist) || noPageFile(err):
+	case errors.Is(err, storage.ErrNotExist) || storage.NoPageFile(err):
 		return "", false
 	case err != nil:
 		oplog.Logf("a guide's page couldn't be read: %v", err)
@@ -259,15 +258,6 @@ func (r *guideReader) text(root, file string) (string, bool) {
 		return "", false
 	}
 	return text, true
-}
-
-// noPageFile: err says the path can be no page's file, so no page is
-// there and none can be written there: a folder in its place, a name
-// longer than a file's may be, a file on the way. Anyone may write such a
-// line in their own guide; read as a failure, it would guard every page
-// of its place.
-func noPageFile(err error) bool {
-	return errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // keep: err, the guides' listing's: a folder it skipped may hide a

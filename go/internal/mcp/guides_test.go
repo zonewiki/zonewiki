@@ -183,3 +183,38 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 		t.Errorf("read_guides of an unreadable guide: %.200q, want refused", out)
 	}
 }
+
+// A guide's line pulling in a path that can be no page's file (garden/sub.md
+// a folder) stays as written, on git and on SQLite: never read as a guide
+// that couldn't be read, which would refuse every write under garden/.
+func TestAGuideLineOnNoPageFileStaysAsWritten(t *testing.T) {
+	pages := map[string]string{"garden/sub.md/x": "# X\n"}
+	for k, v := range mcpGuidesPages {
+		pages[k] = v
+	}
+	pages["garden/AGENTS"] = "# Garden rules\n\nName the bed.\n@sub.md\n"
+	t.Run("git", func(t *testing.T) {
+		wk := wikitest.New(t, pages)
+		wikitest.WithUsers(t, wk, "alice", "bob")
+		mcpGuidesNoPageFileKept(t, toolsFor(wk))
+	})
+	t.Run("sqlite", func(t *testing.T) {
+		_, tl := mcpOnSQLite(t, pages)
+		mcpGuidesNoPageFileKept(t, tl)
+	})
+}
+
+// mcpGuidesNoPageFileKept: garden's guide, whose line @sub.md names no
+// page's file, is given with that line and asked by the write check.
+func mcpGuidesNoPageFileKept(t *testing.T, tl *Tools) {
+	t.Helper()
+	alice := wiki.AsUser("alice")
+	err := tl.checkGuides(storeReadsArgs(), []string{"garden/beds"}, alice)
+	if err == nil || !strings.Contains(err.Error(), "Name the bed.") {
+		t.Errorf("a write under a guide pulling in no page's file: %v, want its guides asked", err)
+	}
+	out, err := tl.readGuides(storeReadsArgs("slug", "garden"), "", alice)
+	for _, want := range []string{"Name the bed.", "@sub.md"} {
+		mcpSQLiteSays(t, "read_guides", out, err, want)
+	}
+}

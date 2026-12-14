@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -97,16 +98,17 @@ func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, g
 
 // guidePage: the text of the page slug, read through the store,
 // undecodable bytes as U+FFFD; there false where it is no page of the
-// wiki (no name a page may have, not there) or one user may not see. An
-// error where the store couldn't say: never "no page", so a guide that
-// can't be read refuses the write it is for (guidesFor).
+// wiki (no name a page may have, not there, a path that can be no page's
+// file: storage.NoPageFile) or one user may not see. An error where the
+// store couldn't say: never "no page", so a guide that can't be read
+// refuses the write it is for (guidesFor).
 func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bool, err error) {
 	if !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
 		return "", false, nil
 	}
 	text, _, err = tl.wk.PageStore().Read(context.Background(), slug)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist) || storage.NoPageFile(err):
 		return "", false, nil
 	case err != nil:
 		return "", false, fmt.Errorf("the guide %s couldn't be read: %w", slug, err)

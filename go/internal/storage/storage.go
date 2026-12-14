@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"syscall"
 	"time"
 )
 
@@ -161,6 +162,16 @@ type Pages interface {
 	// under "spaces"), in no promised order; none, and no error, where
 	// under is not there.
 	Folders(ctx context.Context, under string) ([]string, error)
+}
+
+// NoPageFile: err, a store's read's, says the path can be no page's
+// file, so no page is there and none can be written there: a folder in
+// its place, a name longer than a file's may be, a file on the way. A
+// guide's line naming one stays as written (anyone may write such a line
+// in their own guide; read as a failure, it would guard every page of its
+// place).
+func NoPageFile(err error) bool {
+	return errors.Is(err, syscall.EISDIR) || errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.ENOTDIR)
 }
 
 // Exists: whether the page slug is there, the error kept: false with nil
