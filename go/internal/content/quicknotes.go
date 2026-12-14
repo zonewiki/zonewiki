@@ -58,7 +58,7 @@ func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *strin
 	}
 	folder := pg.PrivateFolder(user)
 	if folder == "" {
-		return "", refusal.Refuse(MsgNoPrivate)
+		return "", refusal.Refuse(msgNoPrivate)
 	}
 	folder += "/"
 	text := "# " + title + "\n\n"
@@ -115,7 +115,7 @@ func (pg *Pages) freeNoteName(user access.Asker, folder, name, title string, at 
 		// there: not a viewer, nor an asker that wasn't given the folder.
 		if !pg.CanWrite(user, slug) {
 			if pg.LacksPrivate(user) {
-				return "", "", refusal.Refuse(MsgNoPrivate)
+				return "", "", refusal.Refuse(msgNoPrivate)
 			}
 			return "", "", pg.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}

@@ -23,7 +23,7 @@ type said = saidpkg.Said
 // Who changes nothing and is told so when they try (WriteRefused), and
 // who wasn't given a private place, making something in it (LacksPrivate).
 const (
-	MsgNoPrivate = access.MsgNoPrivate
+	msgNoPrivate = access.MsgNoPrivate
 )
 
 // A list named that isn't there: a task put in it (applyList,
