@@ -1,7 +1,6 @@
 package content
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -38,9 +37,8 @@ func moveVaultPlan(folder string) *mdimport.Plan {
 
 func moveDataFile(t *testing.T, cn *Content, rel string) (string, bool) {
 	t.Helper()
-	if store.OpenStore != nil && strings.HasSuffix(rel, ".md") {
-		text, _, err := cn.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
-		return text, err == nil
+	if store.OpenStore != nil {
+		return storeRead(cn, rel) // a page through its pages, a file through its files
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	return string(b), err == nil
@@ -54,14 +52,14 @@ func moveDataFile(t *testing.T, cn *Content, rel string) (string, bool) {
 func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n\n- [[garden]]\n"), 0o666); err != nil {
-		t.Fatal(err) // an auto-save never committed
-	}
+	// An auto-save never committed; on a store that keeps no text outside
+	// its versions, an edit by hand: none to keep first.
+	storeByHand(t, cn, "index.md", storeText("# Home\n\nWelcome.\n\n- [[garden]]\n"))
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
 
 	kept, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", " (test)")
-	if err != nil || kept != 1 {
+	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenStore == nil]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	msg, files := moveHeadCommit(t, cn)
@@ -69,8 +67,10 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	if msg != "Import 2 pages and 2 files from My Vault (test)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Save index" {
-		t.Errorf("text kept first: %q", r.Stdout)
+	if store.OpenStore == nil {
+		if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Save index" {
+			t.Errorf("text kept first: %q", r.Stdout)
+		}
 	}
 	home := "# Home\n\nWelcome.\n\n- [[garden]]\n- [[my-vault/index|My Vault]]\n"
 	for rel, text := range map[string]string{
@@ -81,8 +81,10 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
-	if b, ok := cn.GitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
-		t.Errorf("the picture in git: %q", b)
+	if store.OpenStore == nil {
+		if b, ok := cn.GitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
+			t.Errorf("the picture in git: %q", b)
+		}
 	}
 	var size int64
 	for _, p := range moveVaultPlan("my-vault").Pages {
@@ -140,8 +142,8 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if msg != "Import 2 pages and 2 files from vault" || !slices.Contains(files, "spaces/~/alice/_assets/pic.png") || !slices.Contains(files, "spaces/~/alice/index.md") {
 		t.Errorf("the commit: %q %v", msg, files)
 	}
-	if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Create spaces/~/alice/index" {
-		t.Errorf("the home made first: %q", r.Stdout)
+	if got := x2Before(t, cn); got != "Create spaces/~/alice/index" {
+		t.Errorf("the home made first: %q", got)
 	}
 	if got, _ := moveDataFile(t, cn, "spaces/~/alice/index.md"); got != access.PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
@@ -174,7 +176,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	cn := importOpContent(t)
 	commitPage(t, cn, "taken/a.md", "bob", "Update taken/a")
 	writePageSaying(t, cn, "_assets/pic.png", "an upload of bob's")
-	if err := cn.GitCommit("bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, "_assets", "pic.png")); err != nil {
+	if err := storeCommit(t, cn, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, "_assets", "pic.png")); err != nil {
 		t.Fatal(err)
 	}
 	head := headSHA(t, cn)
@@ -265,6 +267,7 @@ func TestImportOptions(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	writePageSaying(t, cn, "spaces/~/alice/_assets/pic.png", "there")
+	storeMirror(t, cn, "spaces/~/alice/_assets/pic.png")
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "index"); err != nil {
 		t.Errorf("a folder of the page index's name: %v", err) // a page, not a folder
 	}
@@ -276,6 +279,7 @@ func TestImportOptions(t *testing.T) {
 		t.Errorf("an empty folder: %v", err)
 	}
 	writePageSaying(t, cn, "undone/sub/note", "x")
+	storeMirror(t, cn, "undone/sub/note")
 	if _, err := cn.ImportOptions(access.AsUser("alice"), "undone"); err == nil {
 		t.Error("a folder with a page in it: no refusal")
 	}

@@ -41,6 +41,7 @@ func landFilesStopAtKeep(cn *Content, do func()) {
 // refuses) leaves none of them, nor a folder made for them: all or none
 // (before B6.1a2 the first stayed, uncommitted).
 func TestAWriteOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
+	storeOnDiskOnly(t, "a folder whose mode refuses a write")
 	t.Parallel()
 	cn := importOpContent(t)
 	locked := filepath.Join(cn.Cfg.Data, "b")
@@ -133,6 +134,17 @@ func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 		return nil
 	}
 	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", "")
+	if store.OpenStore != nil { // a landing whole: stopped at its commit, nothing of it written
+		if err == nil || pagefiles.WrittenAnyway(err) {
+			t.Errorf("%v: want refused, nothing written", err)
+		}
+		for _, rel := range []string{"_assets/pic.png", "my-vault/garden.md"} {
+			if _, ok := moveDataFile(t, cn, rel); ok {
+				t.Errorf("%s written", rel)
+			}
+		}
+		return
+	}
 	if !pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want written, not committed", err)
 	}
@@ -171,6 +183,9 @@ func (e *landFilesEditOnOpen) Open(name string) (fs.File, error) {
 // import is refused as the home changed meanwhile, its uploads taken
 // away again (the import's text was built on the home as it was read).
 func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
+	// SQLite copies the uploads inside its landing's transaction: a hand's
+	// write waits for it, never lands between the read and the write.
+	storeOnDiskOnly(t, "a hand edit landing while the import copies its uploads")
 	t.Parallel()
 	cn := importOpContent(t)
 	src := &landFilesEditOnOpen{FS: moveVaultFiles, name: "My Vault/attachments/pic.png", open: func(string) {

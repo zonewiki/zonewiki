@@ -6,6 +6,7 @@ import (
 	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
@@ -58,4 +59,20 @@ func x2Glob(t *testing.T, cn *Content, pattern string) []string {
 	}
 	slices.Sort(got)
 	return got
+}
+
+// x2Before: the message of the version before the last in the wiki's
+// history (git's log of HEAD~1).
+func x2Before(t *testing.T, cn *Content) string {
+	t.Helper()
+	ctx := context.Background()
+	last, err := cn.HistoryStore().Change(ctx, storage.Version(storeHead(t, cn)))
+	if err != nil || len(last.Parents) == 0 {
+		t.Fatalf("the last version: %v, %d parents", err, len(last.Parents))
+	}
+	c, err := cn.HistoryStore().Change(ctx, last.Parents[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.TrimSpace(c.Message)
 }

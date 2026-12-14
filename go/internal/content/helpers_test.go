@@ -175,11 +175,15 @@ func importOpContent(t *testing.T) *Content {
 	}
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
+	storeMirror(t, cn, "index.md") // the home in the store too, where it isn't git's files
 	return cn
 }
 
 func headSHA(t *testing.T, cn *Content) string {
 	t.Helper()
+	if store.OpenStore != nil {
+		return storeHead(t, cn)
+	}
 	return strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
 }
 
