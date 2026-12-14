@@ -34,7 +34,7 @@ const usage = `Usage: zonewiki [--addr ADDRESS] [--init] [--public FOLDER] [--do
 
 Commands:
   user COMMAND               the wiki's users (add, passwd, token, role, email, group, disable,
-                             enable, invite, reset, remove, list)
+                             enable, shared, invite, reset, remove, list)
   group COMMAND              the wiki's groups: what one includes, its owners (includes, owners, list)
   space COMMAND              the wiki's spaces: their member lists and titles (list, add, members, title)
   config COMMAND             the wiki's settings file .zone/config (check, set, unset)

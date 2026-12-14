@@ -239,8 +239,8 @@ func (s *Settings) GroupMembers(group string) []string {
 }
 
 // The roles (docs/spec/users.md): an admin manages the users and does what
-// an editor does; an editor changes everything shared (every user before
-// roles); a viewer reads what is shared and changes nothing.
+// an editor does; an editor changes everything in the spaces they are in;
+// a viewer reads what those spaces hold and changes nothing.
 const (
 	RoleAdmin  = "admin"
 	RoleEditor = "editor"

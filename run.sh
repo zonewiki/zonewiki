@@ -197,7 +197,7 @@ build_image() {
 needs_checkout() {
   if [[ -z "$CHECKOUT" ]]; then
     echo "./run.sh $1 needs a checkout of Zonewiki (git clone https://github.com/zonewiki/zonewiki);" \
-         "beside compose.yaml alone, run.sh runs the prebuilt image: up, down, logs, update, user, group, config, export, import." >&2
+         "beside compose.yaml alone, run.sh runs the prebuilt image: up, down, logs, update, user, group, space, config, export, import." >&2
     exit 1
   fi
 }
