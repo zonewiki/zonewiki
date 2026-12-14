@@ -45,3 +45,14 @@ func TestSqlitestoreReadsAFileAndAPageUnderItFromAnEarlierDatabase(t *testing.T)
 		t.Errorf("the file written after: %v", err)
 	}
 }
+
+// A lookup of the folders on a page's way that fails is the error, never
+// "not there" (nothing in the way).
+func TestSqlitestoreTakesNoFailedLookupOnAPagesWayForNothingThere(t *testing.T) {
+	t.Parallel()
+	s := sqliteWith(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"index.md": "# Home\n"})
+	s.Close()
+	if err := s.throughAFile(context.Background(), "notes/raw/x"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("a failed lookup: %v; want its error, not ErrNotExist", err)
+	}
+}

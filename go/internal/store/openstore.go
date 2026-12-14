@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"syscall"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -60,8 +61,12 @@ type diskless struct {
 // PagePath answers: no page's name (access.PageNamed), so a write there
 // is told a file is in its way. Any other answer of the store, a failed
 // one too, is ErrNoFile as before: what is read or written is judged by
-// the store again (its Land refuses a write through a file).
+// the store again (its Land refuses a write through a file). A slug of no
+// folder has nothing on its way: the store isn't asked.
 func (d diskless) PagePath(ctx context.Context, slug string) (string, error) {
+	if !strings.Contains(slug, "/") {
+		return "", storage.ErrNoFile
+	}
 	if _, err := d.Stat(ctx, slug); errors.Is(err, syscall.ENOTDIR) {
 		return "", err
 	}
