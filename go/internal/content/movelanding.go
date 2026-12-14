@@ -87,11 +87,22 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 			return nil, nil, err
 		}
 		oplog.Logf("a move by %s, nothing moved: %v", user.Name, err)
-		return nil, nil, pagefiles.WriteFailed(msgMoveNotWritten.With(moves[tasksyntax.SortedKeys(moves)[0]]).String(), errors.New("see Zonewiki's log"))
+		return nil, nil, moveNotWritten(moves)
 	}
 	repointed, theirErr := cn.landTheirs(user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
 		mine: func(o access.Owner) bool { return cn.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(repointTo))
 	return append(mine, repointed...), moreLinksLeft(cn.linkErrors(user, errs), theirErr), nil
+}
+
+// moveNotWritten: the failure of a move's landing with nothing moved,
+// told by where its first page (by slug) goes; by none where it moved no
+// page (a landing of an empty move that failed).
+func moveNotWritten(moves map[string]string) error {
+	to := ""
+	if keys := tasksyntax.SortedKeys(moves); len(keys) > 0 {
+		to = moves[keys[0]]
+	}
+	return pagefiles.WriteFailed(msgMoveNotWritten.With(to).String(), errors.New("see Zonewiki's log"))
 }
 
 // movesChained: a refusal where a page of the move goes where another of

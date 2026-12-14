@@ -415,3 +415,19 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 		t.Error("dev's task link isn't re-pointed")
 	}
 }
+
+// A move's landing that failed with nothing moved is told as such even
+// where the move named no page (a failed landing of an empty move, as a
+// move of pages its store doesn't hold makes on SQLite): no panic on the
+// first of no moves.
+func TestAMoveNotWrittenOfNoPagesIsToldNotPanicked(t *testing.T) {
+	for _, moves := range []map[string]string{nil, {"a": "b/a", "c": "b/c"}} {
+		err := moveNotWritten(moves)
+		if !pagefiles.WrittenAnyway(err) && (err == nil || !strings.Contains(err.Error(), "nothing was moved")) {
+			t.Errorf("%v: %v", moves, err)
+		}
+		if len(moves) > 0 && !strings.Contains(err.Error(), "“b/a”") {
+			t.Errorf("not told by its first page: %v", err)
+		}
+	}
+}
