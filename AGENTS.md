@@ -11,7 +11,7 @@ Every page and task is in a space: a user's own (private), a made space with a m
 
 - **Keep this file and the spec up to date** — update `AGENTS.md` when commands, constraints or conventions change, `docs/structure.md` when the structure does, and a feature's file in `docs/spec/` when its behaviour does (see Spec).
   Do it in the same change.
-- **Keep the manual up to date** — a change users see (a feature, a label, a step, a setting) updates its page in `docs/manual/` in the same change (see Manual).
+- **Keep the manual up to date** — a change users see (a feature, a label, a step, a setting) updates its page in `docs/manual/` in the same change, written by `docs/manual-style.md` (see Manual).
   The manual, the README and the spec are also Zonewiki's help (`/help`, and `zone_help` for assistants), so a feature's spec says how to use it, not only how it is built.
 - **Commit messages** — a subject of at most 72 characters saying what the commit does, in the imperative ("Give shared lists owners"), a blank line, then the body: why, what was found on the way, what the tests cover, wrapped at about 72 columns.
   The why goes in the body, never in the subject; older commits stay as they are.
