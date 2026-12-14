@@ -611,6 +611,23 @@ func (cn *Content) ResolveTaskRefs(user access.Asker, refs []string) map[string]
 	return cn.resolveTaskRefsWhere(func(t *access.Task) bool { return cn.CanSeeTask(user, t) }, refs)
 }
 
+// PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],
+// those user sees.
+func (cn *Content) PageTaskRefs(user access.Asker, content string) map[string]bool {
+	masked, _ := mdtext.MaskCode(content)
+	var refs []string
+	for _, m := range tasksyntax.TaskRefRE.FindAllStringSubmatch(masked, -1) {
+		refs = append(refs, strings.ToLower(m[1]))
+	}
+	out := map[string]bool{}
+	for _, t := range cn.ResolveTaskRefs(user, refs) {
+		if t != nil {
+			out[t.ID] = true
+		}
+	}
+	return out
+}
+
 // TasksEveryReaderSees: the tasks refs name (ResolveTaskRefs: an id or its
 // start, a done task by the one it spawned) that every reader of what is
 // kept at p sees, asked as EveryReaderAsk says: a personal place's as its

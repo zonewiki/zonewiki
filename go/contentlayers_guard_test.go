@@ -53,6 +53,7 @@ var contentLayerOf = map[string]string{
 	"manual.go":         "shared",
 	"movequestions.go":  "shared",
 	"pagereads.go":      "shared",
+	"request.go":        "shared",
 	"messages.go":       "shared",
 	"uploads.go":        "shared",
 	"unversioned.go":    "shared",
@@ -120,7 +121,6 @@ var contentAcross = []string{
 	"pages -> tasks: ListsHome",          // pages.go listsKept
 	"pages -> tasks: PinnedLists",        // pages.go Req.PinnedLists
 	"pages -> tasks: RecentUpdates",      // pages.go Req.RecentClosed
-	"pages -> tasks: ResolveTaskRefs",    // pages.go PageTaskRefs
 	"pages -> tasks: TaskLists",          // pages.go Req.TaskLists, pages.go Req.PinnedLists
 	"pages -> tasks: Today",              // pages.go Req.KeptCounts
 	"pages -> tasks: hasUpdates",         // pages.go Req.HasUpdates

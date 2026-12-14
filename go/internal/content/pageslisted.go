@@ -43,13 +43,6 @@ func (cn *Content) PageThere(rq *Req, slug string) (bool, error) {
 	return false, err
 }
 
-// ListedPages: PageFiles, with the error of a listing that failed as a
-// whole (listedPages), which a door answers as an error, never as a wiki
-// without pages. An entry the store couldn't read is left out and logged.
-func (rq *Req) ListedPages(cn *Content) ([]pagefiles.PageFile, error) {
-	return rq.listedPages(cn)
-}
-
 // PageListed: a page as the store listed it, its file and its facts.
 type PageListed struct {
 	pagefiles.PageFile
