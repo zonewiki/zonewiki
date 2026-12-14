@@ -225,7 +225,11 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.PlaceOf(slug))
-	v := sv.pageViewOf(rq, r.URL, slug, path, content)
+	v, err := sv.pageViewOf(rq, r.URL, slug, path, content)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
 	sv.page(w, rq, http.StatusOK, "view.html", v.Title, shell{wide: true}, v)
 }
 
@@ -265,10 +269,15 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.
 
 // pageViewOf: the data of the view of the page slug (its file at path, its
 // text content) as u asks for it. Building it marks the page's news read
-// (LookedAt), unless it is opened from the uncommitted-changes list.
-func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content string) *pageView {
+// (LookedAt), unless it is opened from the uncommitted-changes list. The
+// error of a listing that failed as a whole (visibleBacklinks), never a
+// page nothing links to.
+func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content string) (*pageView, error) {
 	title := mdtext.PageTitle(content, slug)
-	backlinks := sv.visibleBacklinks(rq, slug)
+	backlinks, err := sv.visibleBacklinks(rq, slug)
+	if err != nil {
+		return nil, err
+	}
 	headings := render.PageHeadings(content)
 	tasks := sv.pageLinkedTasks(rq, slug, content, headings)
 	sections := sv.linkSections(rq, backlinks, tasks)
@@ -322,18 +331,23 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		FromUncommitted: fromUncommitted, Private: private, Mark: sv.wk.PageMark(slug, rq.Who()), ReadOnly: readOnly, ReadsAlone: readsAlone,
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: deleteDialog, RailTocHTML: railToc(toc),
-		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: sv.outlinks(rq, slug, path), Files: sv.pageFiles(rq, links), Menu: menu, Start: start}
+		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: sv.outlinks(rq, slug, path), Files: sv.pageFiles(rq, links), Menu: menu, Start: start}, nil
 }
 
-// visibleBacklinks: the pages that link to slug, those the user sees.
-func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) []wiki.PageRef {
+// visibleBacklinks: the pages that link to slug, those the user sees; the
+// error of a listing that failed as a whole (Req.Backlinks).
+func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) ([]wiki.PageRef, error) {
+	all, err := rq.Backlinks(sv.wk.Content, slug)
+	if err != nil {
+		return nil, err
+	}
 	var backlinks []wiki.PageRef
-	for _, b := range rq.Backlinks(sv.wk.Content, slug) {
+	for _, b := range all {
 		if !sv.wk.HiddenPage(rq, b.Slug) {
 			backlinks = append(backlinks, b)
 		}
 	}
-	return backlinks
+	return backlinks, nil
 }
 
 // pageLinkedTasks: the open tasks that link to the page slug (its text

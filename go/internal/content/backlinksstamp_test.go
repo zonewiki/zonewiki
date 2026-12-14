@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,9 +11,14 @@ import (
 )
 
 // backlinksStampSlugs: the slugs of a new request's Backlinks of slug.
-func backlinksStampSlugs(cn *Content, slug string) []string {
+func backlinksStampSlugs(t *testing.T, cn *Content, slug string) []string {
+	t.Helper()
+	refs, err := (&Req{}).Backlinks(cn, slug)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var out []string
-	for _, b := range (&Req{}).Backlinks(cn, slug) {
+	for _, b := range refs {
 		out = append(out, b.Slug)
 	}
 	return out
@@ -25,7 +31,7 @@ func backlinksStampSlugs(cn *Content, slug string) []string {
 func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n\n[[b]]\n", "c": "# C\n"})
-	if got := backlinksStampSlugs(cn, "b"); !slices.Equal(got, []string{"a"}) {
+	if got := backlinksStampSlugs(t, cn, "b"); !slices.Equal(got, []string{"a"}) {
 		t.Fatalf("backlinks of b: %q", got)
 	}
 	texts := map[string]string{"c.md": "# C\n\nnow [[b]], at more length\n", "a.md": "# A\n\nnone now, at more length\n"}
@@ -42,7 +48,19 @@ func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 			}
 		}
 	}
-	if got := backlinksStampSlugs(cn, "b"); !slices.Equal(got, []string{"c"}) {
+	if got := backlinksStampSlugs(t, cn, "b"); !slices.Equal(got, []string{"c"}) {
 		t.Errorf("backlinks of b after a and c changed by hand: %q", got)
+	}
+}
+
+// A request whose listing fails as a whole (its context ended) has the
+// listing's error for Backlinks, never "no page links here".
+func TestReqBacklinksSayAFailedListing(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n"})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if refs, err := (&Req{Ctx: ctx}).Backlinks(cn, "b"); err == nil {
+		t.Errorf("a failed listing gave backlinks %v and no error", refs)
 	}
 }

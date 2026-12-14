@@ -741,9 +741,14 @@ func (cn *Content) FindBacklinks(slug string) []pagefiles.PageRef {
 
 // Backlinks: FindBacklinks among the pages the request lists, each
 // page's entry by the stamp of that listing (metaPages, metaAt): no page
-// asked again for its own. None where the listing failed as a whole.
-func (rq *Req) Backlinks(cn *Content, slug string) []pagefiles.PageRef {
-	stats := rq.metaPages(cn)
+// asked again for its own. The error of a listing that failed as a whole
+// (ListedStats), never "no page links here".
+func (rq *Req) Backlinks(cn *Content, slug string) ([]pagefiles.PageRef, error) {
+	stats, err := rq.ListedStats(cn)
+	if err != nil {
+		return nil, err
+	}
+	cn.fillPageMeta(rq.context())
 	var out []pagefiles.PageRef
 	listed := make([]pagefiles.PageFile, 0, len(stats))
 	for _, p := range stats {
@@ -755,11 +760,9 @@ func (rq *Req) Backlinks(cn *Content, slug string) []pagefiles.PageRef {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 		}
 	}
-	if stats != nil {
-		cn.prunePageMeta(listed)
-	}
+	cn.prunePageMeta(listed)
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
-	return out
+	return out, nil
 }
 
 // NoOnesFolder: what is said of slug, a page or a folder no one may write
