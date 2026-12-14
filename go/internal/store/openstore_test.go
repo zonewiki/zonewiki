@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,11 +33,25 @@ func TestTheStartsFolderCheckRefusesTheOtherStoresWiki(t *testing.T) {
 }
 
 // openStoreFake: a store other than git's, as OpenStore opens it, that
-// lands every landing as version "7" and answers nothing else (its
-// methods but Land are a nil storage.Store's).
+// lands every landing as version "7", answers Unversioned with
+// unversioned (or unErr), and nothing else (its other methods are a nil
+// storage.Store's).
 type openStoreFake struct {
 	storage.Store
-	landings []storage.Landing
+	landings    []storage.Landing
+	unversioned []storage.Unversioned
+	unErr       error
+}
+
+// Unversioned: unversioned, those of ask.Rel where it names one; unErr.
+func (f *openStoreFake) Unversioned(_ context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	var out []storage.Unversioned
+	for _, u := range f.unversioned {
+		if ask.Rel == "" || u.Rel == ask.Rel {
+			out = append(out, u)
+		}
+	}
+	return out, f.unErr
 }
 
 // Land: version 7, telling, its landing kept.
@@ -304,5 +320,40 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	git.ClosePages()
 	if _, err := storage.Exists(context.Background(), git.OpenPages(rules), "a"); err != nil {
 		t.Errorf("the git store after ClosePages: %v", err)
+	}
+}
+
+// On a store other than git's, a text's writer is the one its history
+// names (Writer, Writers: its Unversioned), never the git drafts noted in
+// memory; a hand edit names none; a history that fails, or a store not
+// opened, is an error, never "no writer".
+func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
+	st, fake := openStoreFaked(t)
+	st.drafts.NoteDraft("p.md", "mallory")
+	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writer: "alice"}, {Rel: "h.md", How: storage.Changed}}
+	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
+		t.Errorf("p's writer: %q, %v", w, err)
+	}
+	if w, err := st.Writer("h.md"); w != "" || err != nil {
+		t.Errorf("a hand edit's writer: %q, %v", w, err)
+	}
+	if ws, err := st.Writers(); err != nil || !maps.Equal(ws, map[string]string{"p.md": "alice"}) {
+		t.Errorf("writers: %v, %v", ws, err)
+	}
+	fake.unErr = errors.New("the history failed")
+	if _, err := st.Writer("p.md"); err == nil {
+		t.Error("a failed history's writer read as none")
+	}
+	if _, err := st.Writers(); err == nil {
+		t.Error("a failed history's writers read as none")
+	}
+	unopened := testStore(t, nil)
+	unopened.Cfg.Caps = OpenStore.Caps
+	if _, err := unopened.Writers(); err == nil {
+		t.Error("the writers of a store not opened read as none")
+	}
+	st.NoteDraft(filepath.Join(st.Cfg.Data, "q.md"), "bob")
+	if w := st.drafts.DraftAuthor("q.md"); w != "" {
+		t.Errorf("NoteDraft noted %q in git's drafts on another store", w)
 	}
 }
