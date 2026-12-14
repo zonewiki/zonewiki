@@ -289,9 +289,17 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 			t.Errorf("undo offered: %+v", offers)
 		}
 	})
+	// A full id goes to git's log unresolved (one git), a short one is
+	// resolved first: a failure of either is nothing said, never a change.
+	t.Run("git can't read the undo", func(t *testing.T) {
+		failingGit(t, "log")
+		if said := cn.UndoneSaid(alice, undo); said != "" {
+			t.Errorf("said of the undo: %q", said)
+		}
+	})
 	t.Run("git can't resolve", func(t *testing.T) {
 		failingGit(t, "rev-parse")
-		if said := cn.UndoneSaid(alice, undo); said != "" {
+		if said := cn.UndoneSaid(alice, undo[:7]); said != "" {
 			t.Errorf("said of the undo: %q", said)
 		}
 	})
