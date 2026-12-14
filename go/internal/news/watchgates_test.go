@@ -14,10 +14,15 @@ import (
 // there, a name no page may have and a page alice doesn't see are none.
 func TestAPageIsWatchedOnEveryStore(t *testing.T) {
 	t.Parallel()
-	wk := testNews(t, map[string]string{"a": "# A\n", "secret/s": "# S\n"})
-	newsWithUsers(t, wk, "alice")
+	wk := testNews(t, map[string]string{"a": "# A\n", "secret/s": "# S\n", "spaces/~/bob/s": "# S\n"})
+	newsWithUsers(t, wk, "alice", "bob")
 	alice := access.AsUser("alice")
-	for page, want := range map[string]string{"a": "a", "a.md": "a", "b": "", "_x/a": "", "spaces/~/bob/a": ""} {
+	if got := wk.WatchKey(access.AsUser("bob"), "spaces/~/bob/s", ""); got != "spaces/~/bob/s" {
+		t.Fatalf("bob's own page: %q, want it watched", got)
+	}
+	// bob's page is there but alice can't see it: no key, as for a page
+	// that isn't there.
+	for page, want := range map[string]string{"a": "a", "a.md": "a", "b": "", "_x/a": "", "spaces/~/bob/a": "", "spaces/~/bob/s": ""} {
 		if got := wk.WatchKey(alice, page, ""); got != want {
 			t.Errorf("WatchKey(%q): %q, want %q", page, got, want)
 		}
