@@ -67,6 +67,13 @@ func pageWritesText(t *testing.T, cn *Content, slug string) string {
 	return text
 }
 
+// pageWritesErr: the error of an operation's answer, its other values
+// dropped.
+func pageWritesErr(v ...any) error {
+	err, _ := v[len(v)-1].(error)
+	return err
+}
+
 // pageWritesRefused: err is a refusal of kind.
 func pageWritesRefused(err error, kind refusal.Refusal) bool {
 	r, ok := refusal.RefusalOf(err)
@@ -75,11 +82,22 @@ func pageWritesRefused(err error, kind refusal.Refusal) bool {
 
 // A page a space's guide pulls in ("@notes.md") is a guide's page on
 // SQLite as on git: bob, who writes in the space but not its guides, may
-// not change it; alice, who owns the space, may.
+// not change it, make one not there yet, restore, delete or bring back a
+// deleted one; alice, who owns the space, may change it.
 func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
+	writersLand(t, cn, "alice", "spaces/garden/notes.md", "# Notes\n\nOne.\n", false)
 	writersLand(t, cn, "alice", "spaces/garden/notes.md", "# Notes\n\nKept.\n", false)
-	writersLand(t, cn, "alice", "spaces/garden/AGENTS.md", "# Guide\n\n@notes.md\n", false)
+	writersLand(t, cn, "alice", "spaces/garden/gone.md", "# Gone\n", false)
+	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Delete gone", Writes: []storage.Write{{Rel: "spaces/garden/gone.md"}}}); err != nil {
+		t.Fatal(err)
+	}
+	writersLand(t, cn, "alice", "spaces/garden/AGENTS.md", "# Guide\n\n@notes.md\n@new.md\n@gone.md\n", false)
+	notes, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, "spaces/garden/notes.md"), 10)
+	gone, _ := cn.GitLog(filepath.Join(cn.Cfg.Data, "spaces/garden/gone.md"), 1)
+	if len(notes) != 2 || len(gone) != 1 {
+		t.Fatalf("versions: notes %d, gone %d", len(notes), len(gone))
+	}
 	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "spaces/garden/AGENTS.md")})
 	if !cn.GuidePage("spaces/garden/notes") {
 		t.Error("the page the guide pulls in isn't a guide page")
@@ -90,6 +108,22 @@ func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
 	_, _, _, err := cn.ChangePageOp(access.AsUser("bob"), "spaces/garden/notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nBob's.\n", nil })
 	if err == nil || pageWritesText(t, cn, "spaces/garden/notes") != "# Notes\n\nKept.\n" {
 		t.Errorf("bob's change of the guide's page: %v, %q", err, pageWritesText(t, cn, "spaces/garden/notes"))
+	}
+	bob := access.AsUser("bob")
+	for what, err := range map[string]error{
+		"create":         cn.CreatePageOp(bob, "spaces/garden/new", "# New\n", ""),
+		"restore":        pageWritesErr(cn.RestorePageOp(bob, "spaces/garden/notes", notes[1].Sha, "")),
+		"delete":         pageWritesErr(cn.DeletePageOp(bob, "spaces/garden/notes", "")),
+		"restore delete": pageWritesErr(cn.RestoreDeletedOp(bob, "spaces/garden/gone", gone[0].Sha, "")),
+	} {
+		if err == nil {
+			t.Errorf("bob's %s of a page the guide pulls in: not refused", what)
+		}
+	}
+	for slug, want := range map[string]string{"spaces/garden/notes": "# Notes\n\nKept.\n", "spaces/garden/new": "", "spaces/garden/gone": ""} {
+		if got := pageWritesText(t, cn, slug); got != want {
+			t.Errorf("%s after bob's writes: %q, want %q", slug, got, want)
+		}
 	}
 }
 
@@ -164,6 +198,44 @@ func TestOnSQLiteAPageIsRestored(t *testing.T) {
 	if _, err := cn.RestoreDeletedOp(alice, "notes", log[0].Sha, ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Errorf("restore deleted: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
+}
+
+// On SQLite a restore over a page holding another writer's text not yet
+// in a version commits that text first, in its writer's name, then lands
+// the version: four versions, the text kept in the history, the page at
+// the version restored (KeepPending's commit doesn't move the stamp the
+// restore rests on).
+func TestOnSQLiteARestoreCommitsThePendingTextFirst(t *testing.T) {
+	cn, _, _ := pageWritesWiki(t)
+	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nTwo.\n", false)
+	writersLand(t, cn, "bob", "notes.md", "# Notes\n\nBob's, not yet in a version.\n", true)
+	path := filepath.Join(cn.Cfg.Data, "notes.md")
+	log, err := cn.GitLog(path, 10)
+	if err != nil || len(log) != 2 {
+		t.Fatalf("%d versions (%v)", len(log), err)
+	}
+	_, kept, err := cn.RestorePageOp(access.AsUser("alice"), "notes", log[1].Sha, "")
+	if err != nil || !kept || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+		t.Fatalf("restore: %v, kept %v, %q", err, kept, pageWritesText(t, cn, "notes"))
+	}
+	log, err = cn.GitLog(path, 10)
+	if err != nil || len(log) != 4 || log[1].Author != "bob" || log[0].Author != "alice" {
+		t.Fatalf("versions after the restore: %d (%v)", len(log), err)
+	}
+	if text, ok := pageWritesVersion(t, cn, path, log, log[1].Sha); !ok || text != "# Notes\n\nBob's, not yet in a version.\n" {
+		t.Errorf("bob's text in its version: %q", text)
+	}
+}
+
+// pageWritesVersion: the text of the page at path in the version sha of
+// its log.
+func pageWritesVersion(t *testing.T, cn *Content, path string, log []history.GitEntry, sha string) (string, bool) {
+	t.Helper()
+	text, deleted, ok, err := cn.VersionText(context.Background(), path, log, sha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return text, ok && !deleted
 }
 
 // On SQLite a user's private home is made at their first visit, and a

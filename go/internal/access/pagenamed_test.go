@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -138,5 +139,24 @@ func TestOnSQLiteANewPageIsOfferedAndAFolderMoves(t *testing.T) {
 	}
 	if err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops"); err != nil {
 		t.Errorf("the folder's move: %v", err)
+	}
+}
+
+// On a SQLite wiki a place's folder doesn't move where a page of it would
+// become a page the guide there pulls in, for alice, who writes in ops
+// but not its guides: refused as read-only (GuidePage by the page's key),
+// not as a name no page may have.
+func TestOnSQLiteAFolderDoesntMoveIntoAGuidesPull(t *testing.T) {
+	ac := pageNamedOnSQLite(t, map[string]string{"spaces/dev/a": "# A\n", "spaces/ops/AGENTS": "# Guide\n\n@a.md\n"})
+	configAccessTake(t, ac, entriesUser("alice", "")+entriesUser("carol", ""))
+	writeSpace(t, ac, "dev", "members = alice:owns\n")
+	writeSpace(t, ac, "ops", "members = carol:owns, alice:writes\n")
+	ac.ForgetGuideReadings([]string{filepath.Join(ac.WikiRoot(), "spaces/ops/AGENTS.md")})
+	err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops")
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedReadOnly {
+		t.Errorf("alice's move into the guide's pull: %v; want refused as read-only", err)
+	}
+	if err := ac.FolderMoveRefused(AsUser("carol"), "spaces/dev", "spaces/ops"); err != nil {
+		t.Errorf("carol, who owns ops: %v", err)
 	}
 }
