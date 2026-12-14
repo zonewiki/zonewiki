@@ -259,15 +259,9 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 	if none, err := s.opts.noRepository(); none || err != nil {
 		return err // none: no version to see
 	}
-	// HEAD itself where nothing pins the log (one git: Head only where
-	// it failed, headFailed); Lines' two gits walk the one commit Head
-	// gave.
-	revs, unchecked := []string{"HEAD"}, []storage.Version(nil)
-	var err error
-	if ask.Upto != "" || ask.After != "" || ask.Before != "" || ask.Lines {
-		if revs, unchecked, err = s.logRevs(ctx, ask.Upto, ask.After, ask.Before); err != nil || len(revs) == 0 {
-			return err
-		}
+	revs, unchecked, err := s.logRevsOf(ctx, ask)
+	if err != nil || len(revs) == 0 {
+		return err
 	}
 	var lines map[string]map[string]int
 	var ownText []string
@@ -287,15 +281,32 @@ func (s *Store) Log(ctx context.Context, ask storage.LogAsk, see func(storage.Ch
 		keep = s.mergesRead(ctx, ask.Moves, keep, &mergeErr)
 	}
 	if logErr := s.logStream(ctx, env, keep, args...); logErr != nil {
-		switch {
-		case !errors.Is(logErr, errNoneRead):
-			return logErr
-		case revs[0] == "HEAD":
-			return s.headFailed(ctx, logErr)
-		}
-		return s.failedOn(ctx, logErr, unchecked...)
+		return s.logFailed(ctx, logErr, revs, unchecked)
 	}
 	return cmp.Or(mergeErr, err)
+}
+
+// logRevsOf: logRevs of ask's versions; HEAD itself where none pins the
+// log (one git: Head only where it failed, logFailed), but for Lines,
+// whose two gits walk the one commit Head gave.
+func (s *Store) logRevsOf(ctx context.Context, ask storage.LogAsk) ([]string, []storage.Version, error) {
+	if ask.Upto == "" && ask.After == "" && ask.Before == "" && !ask.Lines {
+		return []string{"HEAD"}, nil, nil
+	}
+	return s.logRevs(ctx, ask.Upto, ask.After, ask.Before)
+}
+
+// logFailed: the error of Log's git log over revs that failed (err): told
+// apart where it read nothing, by Head where revs is HEAD (headFailed),
+// else by the ids unchecked (failedOn).
+func (s *Store) logFailed(ctx context.Context, err error, revs []string, unchecked []storage.Version) error {
+	switch {
+	case !errors.Is(err, errNoneRead):
+		return err
+	case revs[0] == "HEAD":
+		return s.headFailed(ctx, err)
+	}
+	return s.failedOn(ctx, err, unchecked...)
 }
 
 // headFailed: what a log of HEAD that failed having read nothing (failed)
