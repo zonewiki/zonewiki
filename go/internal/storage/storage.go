@@ -108,6 +108,9 @@ type Skipped struct {
 	// in the wiki: what they hold wasn't handed out. The other entries
 	// are pages that can't be read.
 	Folders []string
+	// Pages: of those, a listing of pages' (Names, List, Texts): the
+	// pages it couldn't read, by their slugs; with Folders every entry.
+	Pages []string
 }
 
 // Error: the skipped entries.

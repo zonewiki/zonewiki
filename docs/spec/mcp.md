@@ -873,7 +873,7 @@ When the user changes a guide, its old id stops counting and the next write show
 A write to a guide itself ends with its new id (`guideNote`).
 `read_page` of a whole guide adds `guide id: <id>` to its header, since reading it is reading the guide (not for a guide that imports other pages, whose text the page doesn't show: it says to use read_guides).
 Without guides nothing changes.
-Where the store couldn't list or read a guide for a page, its write is refused ("the guides for … couldn't all be read"), and so is read_guides, never answered as having no guide; what only shows guides (an id line, a note, read_guides' list of folders) leaves out what it couldn't read, and logs it.
+Where the store couldn't list or read a guide for a page, its write is refused ("the guides for … couldn't all be read"), and so is read_guides, never answered as having no guide; an entry the store skipped counts only where it could be a guide (a guide's name, a folder it couldn't go into), so a socket or pipe by another page's name doesn't stop the write (`TestGuidesInPastASkippedEntry`); what only shows guides (an id line, a note, read_guides' list of folders) leaves out what it couldn't read, and logs it.
 Task writes are not gated.
 
 The gate is the backstop; read_guides is the way in: the model reads the guide before drafting, so the draft follows it, rather than drafting, being refused and writing it again.

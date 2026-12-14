@@ -23,25 +23,51 @@ import (
 // folder's AGENTS.md or CLAUDE.md in any case, at the top the page
 // wiki-guide first (access.GuideAtTop), the others sorted; pages the
 // store lists (a link is none). An error where it couldn't list them all,
-// never "no guide"; none, and no error, for a folder not there.
+// never "no guide", but for pages it skipped that can be no guide
+// (guidesSkipped); none, and no error, for a folder not there.
 func (cn *Content) GuidesIn(folder string) ([]string, error) {
 	var first, files []string
 	err := cn.PageStore().Names(context.Background(), storage.In(folder), func(slug string) bool {
-		name := path.Base(slug) + ".md"
-		switch {
-		case folder == "" && strings.EqualFold(name, access.GuideSlug+".md"):
+		switch guideKind(folder, slug) {
+		case 1:
 			first = append(first, slug)
-		case access.GuideFiles[strings.ToLower(name)]:
+		case 2:
 			files = append(files, slug)
 		}
 		return true
 	})
-	if err != nil {
+	if err != nil && guidesSkipped(folder, err) {
 		return nil, err
 	}
 	slices.Sort(first)
 	slices.Sort(files)
 	return append(first, files...), nil
+}
+
+// guideKind: what the page slug in folder is of its guides (GuidesIn): 1
+// the wiki's guide page at the top, 2 a folder's guide file, 0 none.
+func guideKind(folder, slug string) int {
+	name := path.Base(slug) + ".md"
+	switch {
+	case folder == "" && strings.EqualFold(name, access.GuideSlug+".md"):
+		return 1
+	case access.GuideFiles[strings.ToLower(name)]:
+		return 2
+	}
+	return 0
+}
+
+// guidesSkipped: the listing of folder's pages that failed with err may
+// have missed a guide: true but for the store's storage.Skipped itself
+// naming only pages, by their slugs, that can be none (guideKind); a
+// folder it couldn't go into, an entry it doesn't name, any other error
+// may hide one.
+func guidesSkipped(folder string, err error) bool {
+	sk, ok := err.(*storage.Skipped)
+	if !ok || len(sk.Folders) > 0 || len(sk.Pages) != len(sk.Entries) {
+		return true
+	}
+	return slices.ContainsFunc(sk.Pages, func(slug string) bool { return guideKind(folder, slug) != 0 })
 }
 
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the

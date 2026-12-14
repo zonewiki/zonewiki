@@ -40,7 +40,7 @@ func (s *Store) walk(ctx context.Context, in storage.Scope, page func(p, slug st
 	w := walker{s: s, ctx: ctx, in: in, page: page}
 	err := filepath.WalkDir(s.root, w.visit)
 	if err == nil && w.skipped != nil {
-		return &storage.Skipped{Entries: w.skipped, Folders: w.folders}
+		return &storage.Skipped{Entries: w.skipped, Folders: w.folders, Pages: w.pages}
 	}
 	return err
 }
@@ -54,6 +54,7 @@ type walker struct {
 	page    func(p, slug string, d fs.DirEntry) (bool, error)
 	skipped []string
 	folders []string // of skipped, the folders it couldn't go into
+	pages   []string // of skipped, the pages, by their slugs
 }
 
 // visit: filepath.WalkDir's function for the entry p (walk).
@@ -78,21 +79,22 @@ func (w *walker) visit(p string, d fs.DirEntry, err error) error {
 	}
 	slug, err := w.s.pageAt(w.in, root, p, d)
 	if slug == "" || err != nil {
-		return w.skip(err)
+		return w.skip(slug, err)
 	}
 	goOn, err := w.page(p, slug, d)
 	if err == nil && !goOn {
 		return filepath.SkipAll
 	}
-	return w.skip(err)
+	return w.skip(slug, err)
 }
 
-// skip: err, but for a skipEntry, which is noted (skipped) and the walk
-// goes on.
-func (w *walker) skip(err error) error {
+// skip: err, but for a skipEntry of the page slug, which is noted
+// (skipped, pages) and the walk goes on.
+func (w *walker) skip(slug string, err error) error {
 	var sk skipEntry
 	if errors.As(err, &sk) {
 		w.skipped = append(w.skipped, sk.Error())
+		w.pages = append(w.pages, slug)
 		return nil
 	}
 	return err
@@ -103,8 +105,8 @@ type skipEntry struct{ error }
 
 // pageAt: the slug of the page at p (d its entry) where the walk hands it
 // out; "" where it doesn't, with filepath.SkipDir for a folder it doesn't
-// go into (a link is neither page nor folder), or a skipEntry for a
-// page's name on something that is no file.
+// go into (a link is neither page nor folder), or the slug and a
+// skipEntry for a page's name on something that is no file.
 func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string, error) {
 	if d.Type()&fs.ModeSymlink != 0 {
 		return "", nil
@@ -125,7 +127,7 @@ func (s *Store) pageAt(in storage.Scope, root, p string, d fs.DirEntry) (string,
 	case !ok || !s.rules.PageOK(slug) || !in.Covers(slug):
 		return "", nil
 	case !d.Type().IsRegular():
-		return "", skipEntry{fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type())}
+		return slug, skipEntry{fmt.Errorf("%s: the page's file is no file (%v)", rel, d.Type())}
 	}
 	return slug, nil
 }
