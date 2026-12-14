@@ -19,7 +19,11 @@ import (
 // closed tests of a store's failure that git's tests make with a mode, a
 // broken .git or a failing git (which only a disk has), here through a
 // double around the store, the failure the store itself would answer
-// with. The tests themselves are in x4onsqlite_test.go.
+// with. The tests themselves are in x4onsqlite_test.go. It fails only
+// the files' reads (Files()) and the history's, and the landing: the
+// pages' own reads (Pages: Read, Stat, Names, List, Texts, Folders) and
+// Taken pass through unfailed, so a page read through them is read even
+// where x4Unreadable names it (pageWritesFailing fails a page's Stat).
 
 // x4Fault: the double's answer to op on arg, in place of the store's: an
 // error fails it, nil lets the store answer (the fault may act first, as
@@ -33,21 +37,40 @@ import (
 // FromRel), "Land" (arg: the landing's message).
 type x4Fault func(op, arg string) error
 
-// x4OnSQLite: store.OpenStore wrapped for the rest of the test, each
-// store it opens an x4Store asking *fault (nil: none fails); skipped on
-// git's store (OpenStore nil), whose tests are the disk's (of: which).
-// Not parallel: OpenStore is the process's. inner: the store under the
-// double opened last and still open, to land on beside the wiki's own
-// landings.
+// x4OnSQLite: store.OpenStore wrapped for the rest of the test
+// (x4WrapStores), each store it opens an x4Store asking *fault (nil: none
+// fails); skipped on git's store, whose tests are the disk's (of:
+// which). inner: the store under the double opened last and still open,
+// to land on beside the wiki's own landings.
 func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.Store) {
+	t.Helper()
+	fault = new(x4Fault)
+	inner = x4WrapStores(t, "the SQLite store's case of "+of+", which is git's", func(s storage.Store) storage.Store {
+		return x4Store{Store: s, fault: fault}
+	})
+	return fault, inner
+}
+
+// x4WrapStores: store.OpenStore (the SQLite store's opener, set under the
+// tag sqlitestore) wrapped for the rest of the test, each store it opens
+// handed out as wrap makes it (a test's double around it), closed when
+// the test ends; skipped with skip where OpenStore is nil (git's store).
+// Not parallel: OpenStore is the process's. The one swap of OpenStore
+// for a double in content's tests (x4OnSQLite, writersOnSQLiteAs). inner:
+// the store under the double opened last and still open.
+func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.Store) (inner func() storage.Store) {
 	t.Helper()
 	before := store.OpenStore
 	if before == nil {
-		t.Skip("the SQLite store's case of " + of + ", which is git's")
+		t.Skip(skip)
 	}
-	fault = new(x4Fault)
 	var mu sync.Mutex
 	var open []storage.Store
+	closed := func(s storage.Store) {
+		mu.Lock()
+		defer mu.Unlock()
+		open = slices.DeleteFunc(open, func(o storage.Store) bool { return o == s })
+	}
 	o := *before
 	o.Open = func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 		s, err := before.Open(db, rules, sync)
@@ -57,15 +80,22 @@ func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.S
 		mu.Lock()
 		defer mu.Unlock()
 		open = append(open, s)
-		return x4Store{Store: s, fault: fault, closed: func() {
-			mu.Lock()
-			defer mu.Unlock()
-			open = slices.DeleteFunc(open, func(o storage.Store) bool { return o == s })
+		return x4Closing{Store: wrap(s), close: func() error {
+			closed(s)
+			return s.(interface{ Close() error }).Close()
 		}}, nil
 	}
 	store.OpenStore = &o
-	t.Cleanup(func() { store.OpenStore = before })
-	return fault, func() storage.Store {
+	t.Cleanup(func() {
+		store.OpenStore = before
+		mu.Lock()
+		left := slices.Clone(open)
+		mu.Unlock()
+		for _, s := range left {
+			_ = s.(interface{ Close() error }).Close()
+		}
+	})
+	return func() storage.Store {
 		mu.Lock()
 		defer mu.Unlock()
 		if len(open) == 0 {
@@ -75,11 +105,19 @@ func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.S
 	}
 }
 
+// x4Closing: a wrapped store whose Close closes the store under it, once
+// noted as closed (x4WrapStores).
+type x4Closing struct {
+	storage.Store
+	close func() error
+}
+
+func (c x4Closing) Close() error { return c.close() }
+
 // x4Store: a store whose answers *fault may fail.
 type x4Store struct {
 	storage.Store
-	fault  *x4Fault
-	closed func()
+	fault *x4Fault
 }
 
 // x4Ask: the fault's answer to op on arg; nil without a fault.
@@ -92,11 +130,6 @@ func x4Ask(fault *x4Fault, op, arg string) error {
 
 // x4At: arg of an "At" op.
 func x4At(v storage.Version, rel string) string { return string(v) + ":" + rel }
-
-func (s x4Store) Close() error {
-	s.closed()
-	return s.Store.(interface{ Close() error }).Close()
-}
 
 func (s x4Store) Files() storage.Files { return x4Files{Files: s.Store.Files(), fault: s.fault} }
 
@@ -237,8 +270,8 @@ func (f x4Files) Entries(ctx context.Context, in storage.Scope, see func(storage
 }
 
 // x4Unreadable: a fault failing the files' reads (Files.Stat, Open,
-// Entries) of each of rels and of what lies under it: rows the store
-// can't read.
+// List, Entries) of each of rels and of what lies under it: rows the
+// store can't read through Files (its pages' reads still answer).
 func x4Unreadable(rels ...string) x4Fault {
 	return func(op, arg string) error {
 		if !strings.HasPrefix(op, "Files.") {

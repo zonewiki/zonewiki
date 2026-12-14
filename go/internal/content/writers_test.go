@@ -43,22 +43,9 @@ func writersOnSQLiteUnreadable(t *testing.T) (*Content, *bool) {
 // wrap makes it (a test's double around it).
 func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Content {
 	t.Helper()
-	if writersSQLiteOpen == nil {
-		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
-	}
-	before := store.OpenStore
-	open := writersSQLiteOpen(t)
-	o := &store.Opener{Caps: storage.Caps{History: true}, Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
-		s, err := open(db, rules, sync)
-		if err != nil {
-			return nil, err
-		}
-		return wrap(s), nil
-	}}
-	store.OpenStore = o
-	t.Cleanup(func() { store.OpenStore = before })
+	x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", wrap)
 	cn := testContent(t, nil)
-	cn.Cfg.Caps = o.Caps
+	cn.Cfg.Caps = store.OpenStore.Caps
 	cn.PageStore()
 	return cn
 }

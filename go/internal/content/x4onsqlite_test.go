@@ -226,9 +226,12 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	at := func(cn *Content, rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	alice := access.AsUser("alice")
 	for name, read := range map[string]func(cn *Content) (said string, err error){
-		"CommitOthersDraft":  func(cn *Content) (string, error) { return "", cn.CommitOthersDraft(alice, "q", at(cn, "q.md")) },
-		"CommitOthersDrafts": func(cn *Content) (string, error) { return "", cn.CommitOthersDrafts(alice, nil) },
-		"KeepPending":        func(cn *Content) (string, error) { _, err := cn.KeepPending(at(cn, "p.md"), "p"); return "", err },
+		"CommitOthersDraft": func(cn *Content) (string, error) { return "", cn.CommitOthersDraft(alice, "q", at(cn, "q.md")) },
+		"CommitOthersDrafts": func(cn *Content) (string, error) {
+			cn.ForgetDrafts("q.md")
+			return "", cn.CommitOthersDrafts(alice, nil)
+		},
+		"KeepPending": func(cn *Content) (string, error) { _, err := cn.KeepPending(at(cn, "p.md"), "p"); return "", err },
 		"KeepPendingPages": func(cn *Content) (string, error) {
 			_, err := cn.KeepPendingPages([]string{at(cn, "p.md")}, "p")
 			return "", err
@@ -241,6 +244,9 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		"CommitDrafts": func(cn *Content) (string, error) {
 			var err error
 			said := stderrOf(t, func() { err = cn.CommitDrafts() })
+			if !strings.Contains(said, "aren't committed") {
+				return said, nil // the exit didn't say why it left the drafts
+			}
 			return said, err
 		},
 	} {
