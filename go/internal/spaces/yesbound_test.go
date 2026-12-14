@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 )
 
 // yesBoundSpaces: the spaces shed and barn, both titled Store, alice
@@ -35,7 +35,7 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 		alice := access.AsUser("alice")
 		wk.PagesMu.Lock()
 		yes := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
-		var ask *content.AskError
+		var ask *shared.AskError
 		if _, err := wk.EndSpaceOp(alice, "barn", "", "", "", yes, false); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
 			t.Errorf("lists %v: the shed's yes for the barn: %v", lists, err)
 		}
@@ -58,7 +58,7 @@ func TestARestoresYesIsToItsOwnSpace(t *testing.T) {
 		}
 	}
 	yes := spacesRestoreSpaceYes(wk, alice, "shed")
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.RestoreSpaceOp(alice, "barn", yes); !errors.As(err, &ask) || !mustSpace(t, wk, "barn").Ended {
 		t.Errorf("the shed's yes for the barn: %v", err)
 	}
@@ -79,7 +79,7 @@ func TestAMakePrivateAgainsYesIsToItsOwnSpace(t *testing.T) {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	yes := wk.MakePrivateYes(alice, "shed")
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.MakePrivateOp(alice, "barn", yes); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
 		t.Errorf("the shed's yes for the barn: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestAMemberChangesYesIsToItsOwnSpace(t *testing.T) {
 	wk := yesBoundSpaces(t, true)
 	alice, want := access.AsUser("alice"), entries(t, wk, "alice:owns, frank")
 	yes := spacesSpaceMembersYes(wk, "shed", want)
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.SpaceMembersOp(alice, "barn", want, yes); !errors.As(err, &ask) || spacesMembersOf(t, wk, "barn") != "alice:owns" {
 		t.Errorf("the shed's yes for the barn: %v (%s)", err, spacesMembersOf(t, wk, "barn"))
 	}

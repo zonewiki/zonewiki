@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -26,7 +27,7 @@ func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want || slug != "" {
 			t.Errorf("%q: %q %v, want the refusal for no private folder", nameless.Name, slug, err)
 		}
-		if got := cn.ListQuicknote(&Req{User: nameless}); len(got) != 0 {
+		if got := cn.ListQuicknote(&shared.Req{User: nameless}); len(got) != 0 {
 			t.Errorf("%q lists notes: %v", nameless.Name, got)
 		}
 	}
@@ -39,7 +40,7 @@ func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 			}
 		}
 	}
-	got := cn.ListQuicknote(&Req{User: dana})
+	got := cn.ListQuicknote(&shared.Req{User: dana})
 	if len(got) != 1 || got[0].Slug != mine {
 		t.Errorf("dana's Notes: %v, want only %s", got, mine)
 	}

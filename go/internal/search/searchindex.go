@@ -18,9 +18,9 @@ import (
 	"strings"
 	"sync"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -349,7 +349,7 @@ func (sr *Search) placesKey() string {
 
 // Get: the index rq searches (nil: Zonewiki itself, over everything): that
 // of the places rq's asker sees, each asked (DocPlace.SeenBy).
-func (c *IndexCache) Get(sr *Search, rq *content.Req, docs []*SearchDoc) *DocIndex {
+func (c *IndexCache) Get(sr *Search, rq *shared.Req, docs []*SearchDoc) *DocIndex {
 	return c.View(sr, docs, func(p DocPlace) bool { return rq == nil || p.SeenBy(sr, rq.User) })
 }
 
@@ -777,10 +777,10 @@ func (c *tokenCache) of(sr *Search, d *SearchDoc) []string {
 }
 
 // PagesListed: the error of a listing of the pages that failed as a whole
-// for rq (content.Req.ListedStats), which a search answers as an error,
+// for rq (shared.Req.ListedStats), which a search answers as an error,
 // never as no results; nil where they were listed, kept for rq, so the
 // indexes then take that listing.
-func (sr *Search) PagesListed(rq *content.Req) error {
+func (sr *Search) PagesListed(rq *shared.Req) error {
 	_, err := rq.ListedStats(sr.Content.Shared)
 	return err
 }
@@ -788,7 +788,7 @@ func (sr *Search) PagesListed(rq *content.Req) error {
 // SearchIndex: the index rq searches (nil: Zonewiki itself, over
 // everything). An empty one where the pages couldn't be listed (the
 // request ended): the indexes kept for every request stay as they were.
-func (sr *Search) SearchIndex(rq *content.Req) *DocIndex {
+func (sr *Search) SearchIndex(rq *shared.Req) *DocIndex {
 	docs, err := sr.pageDocs(rq)
 	if err != nil {
 		return sr.NewDocIndex(nil)
@@ -799,7 +799,7 @@ func (sr *Search) SearchIndex(rq *content.Req) *DocIndex {
 // ChunkIndex: BM25 over page sections and tasks (a task is one
 // result, like a section), as the browser search ranks pages and tasks
 // together. An empty one where the pages couldn't be listed (SearchIndex).
-func (sr *Search) ChunkIndex(rq *content.Req) *DocIndex {
+func (sr *Search) ChunkIndex(rq *shared.Req) *DocIndex {
 	docs, err := sr.chunkDocs(rq)
 	if err != nil {
 		return sr.NewDocIndex(nil)

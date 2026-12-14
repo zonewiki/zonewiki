@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -38,7 +39,7 @@ func makePrivateNow(t *testing.T, wk *spacesTestWiki, user access.Asker, name st
 	t.Helper()
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.MakePrivateOp(user, name, ""); !errors.As(err, &ask) {
 		return err
 	}
@@ -68,7 +69,7 @@ func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 	for _, members := range []string{"alice:owns, bob:reads", "@dev:owns", "alice:owns, everyone:reads", "alice:owns, admins:reads", "alice:writes, bob:owns"} {
 		spacesWriteSpace(t, wk, "shed", "members = "+members+"\n")
 		err := wk.MakePrivateOp(alice, "shed", "")
-		if wk.MakePrivateYes(alice, "shed") != "" || err == nil || errors.As(err, new(*content.AskError)) {
+		if wk.MakePrivateYes(alice, "shed") != "" || err == nil || errors.As(err, new(*shared.AskError)) {
 			t.Errorf("%s: asked, or %v", members, err)
 		}
 		if owns := members != "alice:writes, bob:owns"; wk.OffersMakePrivate(alice, "shed") != owns {
@@ -94,7 +95,7 @@ func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 	wk := makePrivateWiki(t)
 	alice := access.AsUser("alice")
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.MakePrivateOp(alice, "shed", "nope"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed") {
 		t.Fatalf("asked first: %v", err)
 	}
@@ -267,7 +268,7 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := wk.MakePrivateOp(access.AsUser("alice"), "shed", "")
-	if err == nil || errors.As(err, new(*content.AskError)) || wk.MakePrivateYes(access.AsUser("alice"), "shed") != "" {
+	if err == nil || errors.As(err, new(*shared.AskError)) || wk.MakePrivateYes(access.AsUser("alice"), "shed") != "" {
 		t.Fatalf("asked: %v", err)
 	}
 	if text := err.Error(); strings.Contains(text, wk.Cfg.Data) || strings.Contains(text, "not a directory") {
@@ -354,7 +355,7 @@ func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T
 	if _, linksOnly := err.(*content.LinksLeft); err != nil && !linksOnly {
 		t.Fatal(err)
 	}
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed is in your Private already") {
 		t.Fatalf("said: %v", err)
 	}
@@ -449,7 +450,7 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 		wk := makePrivateWiki(t)
 		c.put(t, wk)
 		for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
-			var ask *content.AskError
+			var ask *shared.AskError
 			_, err := wk.EndSpaceOp(alice, "shed", pages, place.MainSpaceFile, "old-shed", "", c.sharing)
 			if !errors.As(err, &ask) {
 				t.Fatalf("%s %s: %v", c.name, pages, err)
@@ -466,7 +467,7 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 			}
 		}
 		if c.sharing {
-			var ask *content.AskError
+			var ask *shared.AskError
 			if _, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", "", true); !errors.As(err, &ask) {
 				t.Fatalf("not asked in sharing mode: %v", err)
 			}
@@ -531,7 +532,7 @@ func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 	for rel, text := range files {
 		spacesByHand(t, wk, rel, text)
 	}
-	var ask *content.AskError
+	var ask *shared.AskError
 	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}

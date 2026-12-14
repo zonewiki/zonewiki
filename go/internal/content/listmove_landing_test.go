@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -101,13 +102,13 @@ func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 	err := listMoveLandingMove(t, cn, func() {
 		listMoveLandingPut(t, cn, "spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board) by hand\n")
 	})
-	if !pagefiles.WrittenAnyway(err) || err == nil || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), msgListsMadeInPart.With().String()) {
+	if !pagefiles.WrittenAnyway(err) || err == nil || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), shared.MsgListsMadeInPart.With().String()) {
 		t.Errorf("told %v, not in part", err)
 	}
 	if cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") == nil {
 		t.Error("the list not moved")
 	}
-	if _, ok := cn.WatchesOf("alice").Lists[ListFollowKey(taskmodel.SpaceOwner("dev"), "board")]; !ok {
+	if _, ok := cn.WatchesOf("alice").Lists[shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "board")]; !ok {
 		t.Errorf("alice follows %v, not the list in dev", cn.WatchesOf("alice").Lists)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); !strings.Contains(got, "by hand") {

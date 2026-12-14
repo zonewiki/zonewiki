@@ -19,12 +19,12 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -74,7 +74,7 @@ func (sps *Spaces) listedToBoth(user access.Asker, name string) bool {
 
 // askStands: a, at an owner's, stops a second ask of the space sp: made
 // within a day under the member list sp has now.
-func (sps *Spaces) askStands(a content.SpaceAsk, sp people.Space) bool {
+func (sps *Spaces) askStands(a shared.SpaceAsk, sp people.Space) bool {
 	return a.Fresh(sps.Content.Shared) && a.Members == membersMark(sp)
 }
 
@@ -120,15 +120,15 @@ func (sps *Spaces) AskToJoin(user access.Asker, name string) error {
 	if sps.asksToday(s, user.Name) >= askDayMost {
 		return nil
 	}
-	ask, key := content.SpaceAsk{At: sps.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
+	ask, key := shared.SpaceAsk{At: sps.Now().Unix(), Members: membersMark(sp)}, askKey(name, user.Name)
 	for _, owner := range sps.PlacePeople(s, p).Owners() {
 		told := false
-		sps.ChangeWatches(owner, func(w *content.Watched) bool {
+		sps.ChangeWatches(owner, func(w *shared.Watched) bool {
 			if a, ok := w.Asks[key]; ok && sps.askStands(a, sp) {
 				return false
 			}
 			if w.Asks == nil {
-				w.Asks = map[string]content.SpaceAsk{}
+				w.Asks = map[string]shared.SpaceAsk{}
 			}
 			w.Asks[key], told = ask, true
 			return true
@@ -216,7 +216,7 @@ func (sps *Spaces) ownsListed(owner, name, asker string) bool {
 // them with none named: Mark read and Mark unread on Updates. A read ask
 // is kept: it still stops a second one.
 func (sps *Spaces) MarkAsksRead(user string, read bool, keys ...string) {
-	sps.ChangeWatches(user, func(w *content.Watched) bool {
+	sps.ChangeWatches(user, func(w *shared.Watched) bool {
 		changed := false
 		for key, a := range w.Asks {
 			if (len(keys) == 0 || slices.Contains(keys, key)) && a.Read != read {

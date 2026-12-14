@@ -6,7 +6,6 @@ package content
 
 import (
 	"context"
-	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -17,6 +16,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // pageThereUnsayable makes a look at the page d/memo fail, and not as
@@ -139,8 +139,8 @@ func TestPageThereSkipIsLoggedOnce(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := testContent(t, map[string]string{"a": "# A\n"})
 	pageThereSocket(t, cn, "pagethere-once.md")
-	first := stderrOf(t, func() { (&Req{}).PageFiles(cn.Shared); (&Req{}).ListedStats(cn.Shared) })
-	again := stderrOf(t, func() { (&Req{}).PageFiles(cn.Shared); (&Req{}).ListedStats(cn.Shared) })
+	first := stderrOf(t, func() { (&shared.Req{}).PageFiles(cn.Shared); (&shared.Req{}).ListedStats(cn.Shared) })
+	again := stderrOf(t, func() { (&shared.Req{}).PageFiles(cn.Shared); (&shared.Req{}).ListedStats(cn.Shared) })
 	if strings.Count(first, "pagethere-once.md") != 1 || strings.Contains(again, "pagethere-once.md") {
 		t.Errorf("logged first %q, then %q", first, again)
 	}
@@ -287,7 +287,7 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	pageThereBlocked(t, cn, "a socket by its name", "plan")
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(&Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/dev/plan")
+		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/dev/plan")
 	})
 	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/dev/plan", "plan").String() || strings.Contains(err.Error(), "no file") {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
@@ -297,22 +297,6 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	}
 	if fileText(t, own) != was {
 		t.Errorf("the page changed: %q", fileText(t, own))
-	}
-}
-
-// The log names the first maxSkipsLogged skipped entries of a run and no
-// more: a wiki full of sockets doesn't grow what is remembered without end
-// (review B4.3a2 r1 L4).
-func TestPageThereSkipsLoggedAreCapped(t *testing.T) {
-	cn := testContent(t, nil)
-	var first []string
-	for i := range maxSkipsLogged {
-		first = append(first, fmt.Sprintf("s%d.md", i))
-	}
-	said := stderrOf(t, func() { cn.logSkipped(first...) })
-	over := stderrOf(t, func() { cn.logSkipped("over.md") })
-	if !strings.Contains(said, "s999.md") || over != "" || len(cn.skipsLogged.seen) != maxSkipsLogged {
-		t.Errorf("logged %d bytes, then %q; %d remembered", len(said), over, len(cn.skipsLogged.seen))
 	}
 }
 

@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -109,10 +110,10 @@ func TestOwnListTabsSaveRefused(t *testing.T) {
 		{access.Asker{Name: "dana", NoPrivate: true}, "shop", refusal.RefusedInvalid, access.MsgNoPrivate.With().String()},
 		{access.AsUser("vera"), "shop", refusal.RefusedReadOnly, ""},
 		{access.Asker{Name: "alice", ReadOnly: true}, "shop", refusal.RefusedReadOnly, ""},
-		{access.AsUser("bob"), dev, refusal.RefusedNotFound, MsgNoList.With(tasksyntax.CleanList(dev)).String()},
-		{access.AsUser("bob"), "alice/journal", refusal.RefusedNotFound, MsgNoList.With("alice/journal").String()},
-		{access.AsUser("bob"), "nope", refusal.RefusedNotFound, MsgNoList.With("nope").String()},
-		{access.AsUser("alice"), "inbox", refusal.RefusedNotFound, MsgNoList.With("inbox").String()},
+		{access.AsUser("bob"), dev, refusal.RefusedNotFound, shared.MsgNoList.With(tasksyntax.CleanList(dev)).String()},
+		{access.AsUser("bob"), "alice/journal", refusal.RefusedNotFound, shared.MsgNoList.With("alice/journal").String()},
+		{access.AsUser("bob"), "nope", refusal.RefusedNotFound, shared.MsgNoList.With("nope").String()},
+		{access.AsUser("alice"), "inbox", refusal.RefusedNotFound, shared.MsgNoList.With("inbox").String()},
 	} {
 		err := cn.SetOwnListTabs(c.who, c.ref, nil, ownListTabsSaveSet("x"))
 		if !listsContentRefusedWith(err, c.kind) || c.said != "" && err.Error() != c.said {

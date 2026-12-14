@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -159,12 +160,12 @@ func EndSpaceChoice(pages, to, folder string) string {
 // who sees them where they go), as its Digest: a yes to it is none to
 // another space of the same title, and holds no longer once another page
 // is there or another person would read them.
-func (sps *Spaces) endAsked(end spaceEnd, to string) *content.AskError {
+func (sps *Spaces) endAsked(end spaceEnd, to string) *shared.AskError {
 	who := end.place
 	if end.pages == SpacePagesMove {
 		who = end.to
 	}
-	return &content.AskError{Said: sps.endAsk(end), Facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
+	return &shared.AskError{Said: sps.endAsk(end), Facts: fmt.Sprintf("end %q\nchoice %q\npaths %q\nseers %q",
 		end.name, EndSpaceChoice(end.pages, to, end.folder), end.paths, sps.PlaceSeers(who))}
 }
 
@@ -513,7 +514,7 @@ func (sps *Spaces) restoreRefused(user access.Asker, was people.Space, confirmed
 // no longer once the list, its people, its lists or its files are other.
 // One that was archived comes back archived, and its
 // question says so.
-func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*content.AskError, error) {
+func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*shared.AskError, error) {
 	ask := msgSpaceRestoreAsk.With(sp.Title, peopleSaid(sps.ListPeople(sp.Name, sp.Entries).In()))
 	if sp.Archived {
 		ask = msgSpaceRestoreArchivedAsk.With(sp.Title, peopleSaid(sps.ListPeople(sp.Name, sp.Entries).In()))
@@ -532,5 +533,5 @@ func (sps *Spaces) restoreAsk(user access.Asker, sp people.Space) (*content.AskE
 	if sps.UploadsKept(p.Folder()) {
 		ask = msgSpaceRestoreFiles.With(ask)
 	}
-	return &content.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
+	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("restore %q\nentries %q", sp.Name, SpaceEntriesText(sp.Entries))}, nil
 }

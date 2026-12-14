@@ -6,6 +6,7 @@ package content
 
 import (
 	"zonewiki/internal/embeds"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -15,7 +16,7 @@ import (
 // its shallowest and is never ambiguous. Made by New, embedded in Wiki,
 // and handed on as a pointer, never copied: its locks are its own.
 type Content struct {
-	*Shared
+	*shared.Shared
 	*Pages
 	*Tasks
 }
@@ -31,7 +32,7 @@ func New(st *store.Store, hooks Hooks) *Content {
 		panic("content.New: Hooks.TaskWritten is nil")
 	}
 	cn := &Content{}
-	cn.Shared = NewShared(st, func(paths []string) error { return cn.Tasks.CatchUpTasks(paths) })
+	cn.Shared = shared.New(st, func(paths []string) error { return cn.Tasks.CatchUpTasks(paths) })
 	cn.Tasks = NewTasks(cn.Shared, hooks)
 	cn.Pages = NewPages(cn.Shared, embeds.Of(cn.Tasks.TaskKinds()...))
 	return cn

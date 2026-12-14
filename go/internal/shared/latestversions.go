@@ -4,7 +4,7 @@
 // it); one commit by its id, for the undo and what Changes says of one
 // (CommitOf).
 
-package content
+package shared
 
 import (
 	"context"

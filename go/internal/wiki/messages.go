@@ -32,6 +32,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	saidpkg "zonewiki/internal/said"
+	"zonewiki/internal/shared"
 )
 
 // message: a text of the catalog, a format its values are put into
@@ -57,6 +58,6 @@ const (
 // importTargetOf), a list to change (listForWrite, PinListOp,
 // FollowListOp).
 const (
-	MsgNoList      = content.MsgNoList
+	MsgNoList      = shared.MsgNoList
 	MsgTaskNoInbox = content.MsgTaskNoInbox
 )

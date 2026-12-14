@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -35,7 +36,7 @@ type makePrivate struct {
 	paths    []string
 	tasks    carriedTasks
 	ask      said
-	asked    *content.AskError // ask, with what its yes is to besides its words
+	asked    *shared.AskError // ask, with what its yes is to besides its words
 	// again: it finishes a Make private that stopped (makePrivateAgain);
 	// there: the private space's file is there, so it isn't written.
 	again, there bool
@@ -149,7 +150,7 @@ func (sps *Spaces) planMakePrivate(user access.Asker, name string, logs bool) (m
 	} else if len(mk.tasks.lists) > 0 {
 		mk.ask = msgMakePrivateListsGo.With(mk.ask, hashNames(mk.tasks.lists), history.Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
-	mk.asked = &content.AskError{Said: mk.ask, Facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
+	mk.asked = &shared.AskError{Said: mk.ask, Facts: fmt.Sprintf("make private %q\npaths %q\nentries %q\nlists %q\ntasks %q",
 		sp.Name, mk.paths, SpaceEntriesText(sp.Entries), mk.tasks.lists, mk.tasks.ids)}
 	return mk, nil
 }

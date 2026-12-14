@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-	"zonewiki/internal/content"
 	"zonewiki/internal/search"
+	"zonewiki/internal/shared"
 )
 
 // searchStampHandEdit: the page slug's file written by hand as text, of
@@ -62,14 +62,14 @@ func TestSearchSeesAHandEditThatKeepsTheTime(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			wk := testSearch(t, map[string]string{"a": "# A\n\nalpha one\n"})
-			if hits := wk.SearchIndex(&content.Req{}).Search("alpha", 5); len(hits) != 1 {
+			if hits := wk.SearchIndex(&shared.Req{}).Search("alpha", 5); len(hits) != 1 {
 				t.Fatalf("before: %d hits", len(hits))
 			}
 			searchStampHandEdit(t, wk, "a", "# A\n\nomega one\n", inPlace)
-			if hits := wk.SearchIndex(&content.Req{}).Search("omega", 5); len(hits) != 1 {
+			if hits := wk.SearchIndex(&shared.Req{}).Search("omega", 5); len(hits) != 1 {
 				t.Errorf("the page's docs: %d hits for omega", len(hits))
 			}
-			if hits := wk.ChunkIndex(&content.Req{}).Search("omega", 5); len(hits) != 1 {
+			if hits := wk.ChunkIndex(&shared.Req{}).Search("omega", 5); len(hits) != 1 {
 				t.Errorf("the sections: %d hits for omega", len(hits))
 			}
 		})
@@ -112,7 +112,7 @@ func TestSemanticSeesAHandEditThatKeepsTheTime(t *testing.T) {
 func TestSearchReadsNoMetaFromBeforeStamps(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, map[string]string{"a": "# A\n\nalpha one\n"})
-	docs := searchDocsOf(wk.SearchIndex(&content.Req{}))
+	docs := searchDocsOf(wk.SearchIndex(&shared.Req{}))
 	meta := search.DocMeta(docs[0])
 	if _, ok := wk.DocFromMeta(meta, docs[0].Key); !ok {
 		t.Fatal("this version's meta is refused")

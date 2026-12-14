@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared"
 )
 
 // spacesPastWrite puts text at rel in the wiki's folder, its folders made.
@@ -57,15 +58,15 @@ func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
 	cn = oldLayout(t)
 	alice := access.AsUser("alice")
 	cn.Settings().NoshareFolder = []string{"spaces/"}
-	shownOut := cn.SeesPast(&Req{User: alice}, "private/alice/old")
-	if shown := cn.SeesPast(&Req{User: alice, Sharing: true}, "private/alice/old"); shown != shownOut {
+	shownOut := cn.SeesPast(&shared.Req{User: alice}, "private/alice/old")
+	if shown := cn.SeesPast(&shared.Req{User: alice, Sharing: true}, "private/alice/old"); shown != shownOut {
 		t.Errorf("private/alice/old in sharing mode %v, out of it %v", shown, shownOut)
 	}
 	if strings.Contains(sharingChanges(cn), "private/alice/old") != strings.Contains(aliceChanges(cn), "private/alice/old") {
 		t.Error("noshare's spaces/ judges private/alice/old's past in Changes")
 	}
 	cn.Settings().NoshareFolder = []string{"private/"}
-	if shown := cn.SeesPast(&Req{User: alice, Sharing: true}, "private/alice/old"); shown {
+	if shown := cn.SeesPast(&shared.Req{User: alice, Sharing: true}, "private/alice/old"); shown {
 		t.Error("noshare's private/ leaves private/alice/old's past in sharing mode")
 	}
 }

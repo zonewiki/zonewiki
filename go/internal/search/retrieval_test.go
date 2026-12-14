@@ -14,11 +14,11 @@ import (
 	"time"
 	"unsafe"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
+	sharedpkg "zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -34,17 +34,17 @@ func TestSearchKeepsItsPagesPastAnEndedRequest(t *testing.T) {
 	t.Parallel()
 	wk := testSearch(t, map[string]string{"a": "# A\n\nzzqword here\n", "b": "# B\n\nzzqword too\n"})
 	alice := access.AsUser("alice")
-	wk.SearchIndex(&content.Req{User: alice})
-	wk.ChunkIndex(&content.Req{User: alice})
+	wk.SearchIndex(&sharedpkg.Req{User: alice})
+	wk.ChunkIndex(&sharedpkg.Req{User: alice})
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	wk.SearchIndex(&content.Req{User: alice, Ctx: ended})
-	wk.ChunkIndex(&content.Req{User: alice, Ctx: ended})
+	wk.SearchIndex(&sharedpkg.Req{User: alice, Ctx: ended})
+	wk.ChunkIndex(&sharedpkg.Req{User: alice, Ctx: ended})
 	before := wk.PageReads.Load()
-	if n := len(wk.SearchIndex(&content.Req{User: alice}).Search("zzqword", 10)); n != 2 {
+	if n := len(wk.SearchIndex(&sharedpkg.Req{User: alice}).Search("zzqword", 10)); n != 2 {
 		t.Errorf("pages found after an ended request: %d, want 2", n)
 	}
-	wk.ChunkIndex(&content.Req{User: alice})
+	wk.ChunkIndex(&sharedpkg.Req{User: alice})
 	if n := wk.PageReads.Load() - before; n != 0 {
 		t.Errorf("pages read again after an ended request: %d", n)
 	}
@@ -110,7 +110,7 @@ func TestIndexCacheFollowsTheUsers(t *testing.T) {
 		{Slug: "spaces/~/alice/diary", Tokens: fixedTokens("diary", "secretword")},
 	}
 	var c search.IndexCache
-	alice, bob := &content.Req{User: access.AsUser("alice")}, &content.Req{User: access.AsUser("bob")}
+	alice, bob := &sharedpkg.Req{User: access.AsUser("alice")}, &sharedpkg.Req{User: access.AsUser("bob")}
 	if got := c.Get(wk.Search, alice, docs); got.Count() != 1 || searchDocsOf(got)[0].Slug != "plans" || got.Ix.Search("secretword", 5) != nil {
 		t.Fatalf("not named yet, alice's index holds %d docs: spaces/~/alice/ read as hers before she is a user", got.Count())
 	}
@@ -192,7 +192,7 @@ func indexCacheStaysAsIfBuiltAfresh(t *testing.T, file string) {
 		docs = append(docs, keyed(&search.SearchDoc{Slug: taskfiles.DirName, Task: &access.Task{ID: fmt.Sprintf("t%d", serial)}, Tokens: taskTokens()}))
 	}
 	queries := []string{"apple", "banana cherry", "grap", "aple", "bananna", "pech", "zzzz", "kiwi lemon lime", "nectar orange papaya"}
-	viewers := map[string]*content.Req{"alice": {User: access.AsUser("alice")}, "bob": {User: access.AsUser("bob")}, "carol": {User: access.AsUser("carol")}, "leaf": nil}
+	viewers := map[string]*sharedpkg.Req{"alice": {User: access.AsUser("alice")}, "bob": {User: access.AsUser("bob")}, "carol": {User: access.AsUser("carol")}, "leaf": nil}
 	c := &search.IndexCache{File: file}
 	rebuilds, corrected, starts := 0, 0, 0
 	placesCorrected, placesFromFiles := 0, 0
@@ -392,9 +392,9 @@ func TestUsersWithNothingPrivateShareAnIndex(t *testing.T) {
 		{Slug: "spaces/~/alice/a", Tokens: fixedTokens("fig")},
 	}
 	var c search.IndexCache
-	c.Get(wk.Search, &content.Req{User: access.AsUser("bob")}, docs)
+	c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("bob")}, docs)
 	docs[1] = &search.SearchDoc{Slug: "p2", Tokens: fixedTokens("pear", "plum")} // an edit: the base now has changes
-	bob, carol, alice := c.Get(wk.Search, &content.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &content.Req{User: access.AsUser("carol")}, docs), c.Get(wk.Search, &content.Req{User: access.AsUser("alice")}, docs)
+	bob, carol, alice := c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("carol")}, docs), c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("alice")}, docs)
 	if len(searchSharedIn(&c).Dead)+len(searchSharedIn(&c).Delta) == 0 {
 		t.Fatal("the base should have changes")
 	}
@@ -452,7 +452,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		t.Errorf("tokens %v", d.IndexTokens(wk.Search))
 	}
 	var tulips *search.SearchDoc
-	stats, err := (*content.Req)(nil).ListedStats(wk.Content.Shared)
+	stats, err := (*sharedpkg.Req)(nil).ListedStats(wk.Content.Shared)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestRetrieveFindsSectionsByMeaning(t *testing.T) {
 	x.Sync()
 	wk.Semantic = x
 	var got []string
-	for _, d := range wk.Retrieve(&content.Req{}, "car repair", 8, "", false) {
+	for _, d := range wk.Retrieve(&sharedpkg.Req{}, "car repair", 8, "", false) {
 		got = append(got, wk.ResultTarget(d))
 	}
 	if len(got) == 0 || got[0] != "golf#werkstatt" {
@@ -734,10 +734,10 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 	// the link neither, and nothing is written where it points.
 	wk.WriteIndexFiles = false
 	restartSearch(wk)
-	if got := len(wk.SearchIndex(&content.Req{User: access.AsUser("alice")}).Search("alpha", 10)); got != 2 {
+	if got := len(wk.SearchIndex(&sharedpkg.Req{User: access.AsUser("alice")}).Search("alpha", 10)); got != 2 {
 		t.Errorf("reading only, a member finds %d pages for alpha, want 2", got)
 	}
-	wk.ChunkIndex(&content.Req{User: access.AsUser("alice")})
+	wk.ChunkIndex(&sharedpkg.Req{User: access.AsUser("alice")})
 	wk.WriteIndexFiles = true
 	untouched("after a start that only reads")
 	for _, l := range links {
@@ -748,7 +748,7 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 
 	restartSearch(wk)
 	for _, who := range []string{"bob", "alice"} {
-		rq := &content.Req{User: access.AsUser(who)}
+		rq := &sharedpkg.Req{User: access.AsUser(who)}
 		wk.PageSearchDocs(rq)
 		wk.ChunkDocs(rq)
 		wk.SearchIndex(rq)
@@ -763,7 +763,7 @@ func TestALinkAmongTheGroupsIndexFoldersIsRemoved(t *testing.T) {
 	if fi, err := os.Lstat(real); err != nil || !fi.IsDir() {
 		t.Errorf("the group's index folder is a folder again, made by its search: %v", err)
 	}
-	if got := len(wk.SearchIndex(&content.Req{User: access.AsUser("alice")}).Search("alpha", 10)); got != 2 {
+	if got := len(wk.SearchIndex(&sharedpkg.Req{User: access.AsUser("alice")}).Search("alpha", 10)); got != 2 {
 		t.Errorf("a member finds %d pages for alpha, want 2", got)
 	}
 }
@@ -779,7 +779,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	searchWithGroups(t, wk, nil, "alice:dev", "bob")
 	restartSearch(wk)
 	t.Cleanup(func() { restartSearch(wk) })
-	alice := &content.Req{User: access.AsUser("alice")}
+	alice := &sharedpkg.Req{User: access.AsUser("alice")}
 	wk.SearchIndex(alice)
 	wk.ChunkIndex(alice)
 	real := wk.StatePath("index", "spaces", "dev")
@@ -833,7 +833,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 	for i := range n {
 		searchWritePageNow(t, wk, fmt.Sprintf("spaces/dev/n%d", i), fmt.Sprintf("# N %d\n\nalpha %d\n\n## More\n\nbeta %d\n", i, i, i))
 	}
-	alice = &content.Req{User: access.AsUser("alice")}
+	alice = &sharedpkg.Req{User: access.AsUser("alice")}
 	if got := len(wk.SearchIndex(alice).Search("alpha", 1000)); got != n+2 {
 		t.Errorf("a member finds %d pages for alpha, want %d", got, n+2)
 	}
@@ -844,7 +844,7 @@ func TestALinkPutAmongTheGroupsIndexFoldersLaterIsNotFollowed(t *testing.T) {
 
 	// The group's pages gone: its index files would be removed.
 	searchRemoveFolderByHand(t, wk, "spaces/dev")
-	alice = &content.Req{User: access.AsUser("alice")}
+	alice = &sharedpkg.Req{User: access.AsUser("alice")}
 	if got := len(wk.SearchIndex(alice).Search("alpha", 1000)); got != 1 {
 		t.Errorf("with the group's pages gone a member finds %d pages for alpha, want 1", got)
 	}
@@ -880,7 +880,7 @@ func TestStartReadsNoPagesOfAGroupWithoutMembers(t *testing.T) {
 
 	restartSearch(wk)
 	before := wk.PageReads.Load()
-	docs, chunks := wk.PageSearchDocs(&content.Req{User: access.AsUser("bob")}), wk.ChunkDocs(&content.Req{User: access.AsUser("bob")})
+	docs, chunks := wk.PageSearchDocs(&sharedpkg.Req{User: access.AsUser("bob")}), wk.ChunkDocs(&sharedpkg.Req{User: access.AsUser("bob")})
 	if n := wk.PageReads.Load() - before; n != 0 {
 		t.Errorf("the first listing after a start read %d pages, want none", n)
 	}
@@ -982,7 +982,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 			docs = append(docs, doc(fmt.Sprintf("p%d", i), "apple", fmt.Sprintf("w%d", i%7)))
 			docs = append(docs, doc(fmt.Sprintf("spaces/dev/g%d", i), "apple", "pear", fmt.Sprintf("w%d", i%5)))
 		}
-		alice := &content.Req{User: access.AsUser("alice")}
+		alice := &sharedpkg.Req{User: access.AsUser("alice")}
 		c := &search.IndexCache{File: file}
 		c.Get(wk.Search, alice, docs)
 		dev := c.Places[search.DocPlace{Place: place.Place{Kind: place.OfSpace, Name: "dev"}}]
@@ -1007,7 +1007,7 @@ func TestAnEditInAGroupReadsOnlyThatPage(t *testing.T) {
 		}
 		// Who is not in the group searches the shared index as it was.
 		asked = 0
-		if bob := c.Get(wk.Search, &content.Req{User: access.AsUser("bob")}, docs); bob != searchSharedIn(c).Base || asked != 0 {
+		if bob := c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("bob")}, docs); bob != searchSharedIn(c).Base || asked != 0 {
 			t.Errorf("%q: bob's index is not the shared one, or docs were asked for it (%d)", file, asked)
 		}
 
@@ -1059,7 +1059,7 @@ func TestAGroupsIndexIsAFileOfItsOwn(t *testing.T) {
 	docs = append(docs, doc("spaces/~/alice/diary", nil, "apple", "annasword"))
 	docs = append(docs, doc(taskfiles.DirName, &access.Task{ID: "t1", Owner: taskmodel.SpaceOwner("dev")}, "apple", "devtask"))
 	docs = append(docs, doc(taskfiles.DirName, &access.Task{ID: "t2", Owner: "alice"}, "apple", "ownt"))
-	alice, bob, carol := &content.Req{User: access.AsUser("alice")}, &content.Req{User: access.AsUser("bob")}, &content.Req{User: access.AsUser("carol")}
+	alice, bob, carol := &sharedpkg.Req{User: access.AsUser("alice")}, &sharedpkg.Req{User: access.AsUser("bob")}, &sharedpkg.Req{User: access.AsUser("carol")}
 	sharedFile, pagesFile, tasksFile := wk.StatePath("index", "pages.idx"), wk.StatePath("index", "spaces", "dev", "pages.idx"), wk.StatePath("index", "spaces", "dev", "tasks-pages.idx")
 	exists := func(path string) bool { _, err := os.Stat(path); return err == nil }
 
@@ -1191,7 +1191,7 @@ func TestAGroupsPagesAreInItsMembersIndexAlone(t *testing.T) {
 	}
 	docs := slices.Concat(shared[:2], groups, shared[2:])
 	var c search.IndexCache
-	bob, alice, carol := c.Get(wk.Search, &content.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &content.Req{User: access.AsUser("alice")}, docs), c.Get(wk.Search, &content.Req{User: access.AsUser("carol")}, docs)
+	bob, alice, carol := c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("alice")}, docs), c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("carol")}, docs)
 	if !slices.Equal(searchDocsOf(bob), shared) {
 		t.Fatalf("bob's index has %d docs, want the %d shared ones", bob.Count(), len(shared))
 	}
@@ -1249,11 +1249,11 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 	}
 	docs := slices.Concat(shared[:2], theirs, shared[2:])
 	var c search.IndexCache
-	bob, alice := c.Get(wk.Search, &content.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &content.Req{User: access.AsUser("alice")}, docs)
+	bob, alice := c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("bob")}, docs), c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("alice")}, docs)
 	if !slices.Equal(searchDocsOf(bob), shared) {
 		t.Fatalf("bob's index has %d docs, want the %d shared ones", bob.Count(), len(shared))
 	}
-	if alice.Count() != 5 || !slices.Equal(searchDocsOf(alice), searchDocsOf(c.Get(wk.Search, &content.Req{User: access.AsUser("carol")}, docs))) {
+	if alice.Count() != 5 || !slices.Equal(searchDocsOf(alice), searchDocsOf(c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("carol")}, docs))) {
 		t.Errorf("alice's index has %d docs, want the shared ones and the group's two", alice.Count())
 	}
 	without := wk.NewDocIndex(shared)
@@ -1270,7 +1270,7 @@ func TestAGroupsTasksAreInItsMembersIndexAlone(t *testing.T) {
 	}
 	// Carol leaves the group: her next search has none of its tasks.
 	searchWithGroups(t, wk, nil, "alice:hiring", "bob", "carol")
-	if carol := c.Get(wk.Search, &content.Req{User: access.AsUser("carol")}, docs); carol.Count() != 3 {
+	if carol := c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("carol")}, docs); carol.Count() != 3 {
 		t.Errorf("carol out of the group: her index has %d docs", carol.Count())
 	}
 }
@@ -1291,7 +1291,7 @@ func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 		task("h2", "@hiring", "hiring"), task("a1", "alice", ""), task("b1", "bob", "mine"),
 		{Slug: "p1"}, {Slug: "spaces/~/alice/notes"}, {Slug: "spaces/hiring/plan"},
 	}
-	for _, rq := range []*content.Req{nil, {User: access.AsUser("alice")}, {User: access.AsUser("bob")}, {User: access.AsUser("carol")}, {User: access.AsUser(store.Visitor)}} {
+	for _, rq := range []*sharedpkg.Req{nil, {User: access.AsUser("alice")}, {User: access.AsUser("bob")}, {User: access.AsUser("carol")}, {User: access.AsUser(store.Visitor)}} {
 		hidden := wk.DocHider(rq)
 		for _, d := range docs {
 			if got, want := hidden(d), wk.HiddenDoc(rq, d); got != want {
@@ -1299,11 +1299,11 @@ func TestASearchHidesWhatHiddenDocDoes(t *testing.T) {
 			}
 		}
 	}
-	if hidden := wk.DocHider(&content.Req{User: access.AsUser("bob")}); !hidden(docs[2]) || hidden(docs[1]) {
+	if hidden := wk.DocHider(&sharedpkg.Req{User: access.AsUser("bob")}); !hidden(docs[2]) || hidden(docs[1]) {
 		t.Errorf("bob sees the group's task, or not the team's")
 	}
 	searchWithGroups(t, wk, nil, "alice:hiring", "bob", "carol")
-	if hidden := wk.DocHider(&content.Req{User: access.AsUser("carol")}); !hidden(docs[2]) {
+	if hidden := wk.DocHider(&sharedpkg.Req{User: access.AsUser("carol")}); !hidden(docs[2]) {
 		t.Errorf("carol out of the group: her next search still has its task")
 	}
 }
@@ -1339,14 +1339,14 @@ func TestAMembersIndexOfALargeGroup(t *testing.T) {
 	}
 	var c search.IndexCache
 	start := time.Now()
-	c.Get(wk.Search, &content.Req{User: access.AsUser("outsider")}, docs)
+	c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("outsider")}, docs)
 	base := time.Since(start)
 	start = time.Now()
-	first := c.Get(wk.Search, &content.Req{User: access.AsUser("m0")}, docs)
+	first := c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser("m0")}, docs)
 	view := time.Since(start)
 	start = time.Now()
 	for i := 1; i < 20; i++ {
-		c.Get(wk.Search, &content.Req{User: access.AsUser(fmt.Sprintf("m%d", i))}, docs)
+		c.Get(wk.Search, &sharedpkg.Req{User: access.AsUser(fmt.Sprintf("m%d", i))}, docs)
 	}
 	others := time.Since(start) / 19
 	start = time.Now()
@@ -1443,8 +1443,8 @@ func TestTheSharedIndexIsChosenByItsPlace(t *testing.T) {
 
 	// Everyone who asks is in the shared place: each one's index is
 	// of the places that say they see them, the shared one among them.
-	visitorRq := &content.Req{User: access.AsUser(store.Visitor)}
-	askers := map[string]*content.Req{
+	visitorRq := &sharedpkg.Req{User: access.AsUser(store.Visitor)}
+	askers := map[string]*sharedpkg.Req{
 		"alice":                      {User: access.AsUser("alice")},
 		"bob":                        {User: access.AsUser("bob")},
 		"a visitor":                  visitorRq,
@@ -1581,7 +1581,7 @@ func TestEveryAskerReadsTheIndexesOfTheirPlaces(t *testing.T) {
 					want = append(want, d)
 				}
 			}
-			got := searchDocsOf(c.Get(wk.Search, &content.Req{User: user}, docs))
+			got := searchDocsOf(c.Get(wk.Search, &sharedpkg.Req{User: user}, docs))
 			read += len(got)
 			if !slices.Equal(got, want) {
 				var a, b []string
@@ -1627,12 +1627,12 @@ func TestTheSharedPlaceWithoutDocsHasNoIndex(t *testing.T) {
 		doc("spaces/dev/a", "apple", "ocelotharp"), doc("spaces/dev/b", "apple", "pear", "pear"), doc("spaces/~/alice/c", "apple", "fig"),
 	}
 	with := slices.Concat([]*search.SearchDoc{doc("p1", "apple", "sharedword"), doc("p2", "pear", "sharedword", "plum")}, none)
-	alice, bob := &content.Req{User: access.AsUser("alice")}, &content.Req{User: access.AsUser("bob")}
+	alice, bob := &sharedpkg.Req{User: access.AsUser("alice")}, &sharedpkg.Req{User: access.AsUser("bob")}
 	sharedFile := wk.StatePath("index", "pages.idx")
 	exists := func() bool { _, err := os.Stat(sharedFile); return err == nil }
 	same := func(step string, c *search.IndexCache, docs []*search.SearchDoc, file bool) {
 		t.Helper()
-		for who, rq := range map[string]*content.Req{"alice": alice, "bob": bob} {
+		for who, rq := range map[string]*sharedpkg.Req{"alice": alice, "bob": bob} {
 			var visible []*search.SearchDoc
 			for _, d := range docs {
 				if wk.DocVisible(rq.User, d) {
@@ -1775,7 +1775,7 @@ func TestTheSearchSplitsItsDocsAnewWhenThePlacesChange(t *testing.T) {
 func TestSharingModeTakesUpANewNoshareTag(t *testing.T) {
 	searchOnDiskOnly(t, "sharing mode judges a page by its file's path (IsNoshare asks SafePath), which a store with no files never gives")
 	wk := testSearch(t, map[string]string{"garden": "---\ntags: [draft]\n---\n# Garden\n\nquillfeather beds\n"})
-	rq := &content.Req{Sharing: true}
+	rq := &sharedpkg.Req{Sharing: true}
 	finds := func() bool {
 		for _, d := range wk.Retrieve(rq, "quillfeather", 8, "", false) {
 			if d.Slug == "garden" {
@@ -1820,7 +1820,7 @@ func TestVisitorSkipsAPageWithATaskRefInCode(t *testing.T) {
 		"plain":  "# Plain\n\n[[task:abc]] is no ref.\n",
 	}
 	wk := testSearch(t, pages)
-	visitor, alice := &content.Req{User: access.AsUser(store.Visitor)}, &content.Req{User: access.AsUser("alice")}
+	visitor, alice := &sharedpkg.Req{User: access.AsUser(store.Visitor)}, &sharedpkg.Req{User: access.AsUser("alice")}
 	for slug, text := range pages {
 		if got, want := wk.VisitorSkips(visitor, slug), tasksyntax.TaskRefRE.MatchString(text); got != want {
 			t.Errorf("%s: a visitor skips it: %v, want %v", slug, got, want)

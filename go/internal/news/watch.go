@@ -15,23 +15,23 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 )
 
 // keep: the MarkReadUndo to note something in, made when there is none.
-func keep(w *content.Watched, nw *News) *content.MarkReadUndo {
+func keep(w *shared.Watched, nw *News) *shared.MarkReadUndo {
 	if w.Read == nil {
-		w.Read = &content.MarkReadUndo{}
+		w.Read = &shared.MarkReadUndo{}
 	}
 	if w.Read.Mentions == nil {
-		w.Read.Mentions = map[string]content.PageMention{}
+		w.Read.Mentions = map[string]shared.PageMention{}
 	}
 	if w.Read.Seen == nil {
-		w.Read.Seen = map[string]content.SeenAt{}
+		w.Read.Seen = map[string]shared.SeenAt{}
 	}
 	w.Read.At = nw.Now().Unix()
 	return w.Read
@@ -40,7 +40,7 @@ func keep(w *content.Watched, nw *News) *content.MarkReadUndo {
 // hasNews: the page slug, whose last commit is c, has news for user: they
 // watch it, see it, and someone else changed it since the watch began and
 // since they last looked.
-func hasNews(w content.Watched, nw *News, user access.Asker, slug string, c history.LastCommit) bool {
+func hasNews(w shared.Watched, nw *News, user access.Asker, slug string, c history.LastCommit) bool {
 	return w.Newer(user, slug, c.At, c.Sha, nw.CommitAuthor(c.Author), c.Email, c.Assistant) && nw.CanSee(user, slug)
 }
 
@@ -89,7 +89,7 @@ const (
 
 // WatchedShown: the watched pages with news for the request's user, the
 // latest change first: at most watchedShownMost, and how many more.
-func (nw *News) WatchedShown(rq *content.Req) (out []ShownWatched, more int) {
+func (nw *News) WatchedShown(rq *shared.Req) (out []ShownWatched, more int) {
 	user := rq.Who()
 	w := nw.WatchesOf(user.Name)
 	for slug, c := range nw.WatchNews(rq) {
@@ -140,7 +140,7 @@ func (nw *News) shownTitle(slug string) (title, folder string) {
 // the diff from there is what changed since), "" when the history doesn't
 // reach it or the page is as new as the news. A history git couldn't give
 // tells none of it: the page's row says its last change, as it is known.
-func changesSince(w content.Watched, nw *News, user access.Asker, slug string) (n int, by, base string) {
+func changesSince(w shared.Watched, nw *News, user access.Asker, slug string) (n int, by, base string) {
 	path := nw.PagePathKey(slug) // the page's file, or its name's path on a store that keeps none
 	if path == "" {
 		return 0, "", ""
@@ -163,7 +163,7 @@ func changesSince(w content.Watched, nw *News, user access.Asker, slug string) (
 			base = e.Sha
 			break
 		}
-		if content.OwnChange(user, e.Author, e.Email, e.Assistant) {
+		if shared.OwnChange(user, e.Author, e.Email, e.Assistant) {
 			continue
 		}
 		n++
@@ -193,7 +193,7 @@ func joinNames(names []string) string {
 // A–Z, each with its last commit; none in sharing mode (as Updates), for
 // who watches nothing, or while who changed the pages last isn't known
 // (LastCommitsNow).
-func (nw *News) WatchNews(rq *content.Req) map[string]history.LastCommit {
+func (nw *News) WatchNews(rq *shared.Req) map[string]history.LastCommit {
 	if rq.Sharing {
 		return nil
 	}
@@ -202,7 +202,7 @@ func (nw *News) WatchNews(rq *content.Req) map[string]history.LastCommit {
 
 // WatchNewsFor: the watched pages with news for user (rq: the request
 // that asks, nil for none: a tool, the morning's mail).
-func (nw *News) WatchNewsFor(user access.Asker, rq *content.Req) map[string]history.LastCommit {
+func (nw *News) WatchNewsFor(user access.Asker, rq *shared.Req) map[string]history.LastCommit {
 	if !nw.MayWatch(user) {
 		return nil
 	}
@@ -234,7 +234,7 @@ func (nw *News) FreshFor(user access.Asker, news map[string]history.LastCommit) 
 
 // newsIn: the pages with news for user among the pages' last commits as
 // they are known (LastCommits).
-func newsIn(w content.Watched, nw *News, user access.Asker) map[string]history.LastCommit {
+func newsIn(w shared.Watched, nw *News, user access.Asker) map[string]history.LastCommit {
 	out := map[string]history.LastCommit{}
 	nw.LastCommits.RLock()
 	defer nw.LastCommits.RUnlock()
@@ -256,7 +256,7 @@ func newsIn(w content.Watched, nw *News, user access.Asker) map[string]history.L
 
 // WatchCount: how many watched pages have news for the request's user,
 // once a request.
-func (nw *News) WatchCount(rq *content.Req) int {
+func (nw *News) WatchCount(rq *shared.Req) int {
 	if rq.WatchNews == nil {
 		n := len(nw.WatchNews(rq))
 		rq.WatchNews = &n
@@ -273,13 +273,13 @@ func (nw *News) SetWatch(user access.Asker, key string, on bool) {
 		last = nw.LastCommits.Pages[key+".md"]
 		nw.LastCommits.RUnlock()
 	}
-	nw.ChangeWatches(user.Name, func(w *content.Watched) bool {
+	nw.ChangeWatches(user.Name, func(w *shared.Watched) bool {
 		_, has := w.Watch[key]
 		switch {
 		case on && !has:
 			w.Watch[key] = nw.Now().Unix()
 			if _, covered := w.Seen[key]; !covered && last.Sha != "" {
-				w.Seen[key] = content.SeenAt{At: last.At, Sha: last.Sha}
+				w.Seen[key] = shared.SeenAt{At: last.At, Sha: last.Sha}
 			}
 		case !on && has:
 			delete(w.Watch, key)
@@ -293,15 +293,15 @@ func (nw *News) SetWatch(user access.Asker, key string, on bool) {
 // LookedAt: the request's user looked at the page slug (its view, or the
 // diff of its last change): its news is read. Nothing is written for a
 // page without news for them.
-func (nw *News) LookedAt(rq *content.Req, slug string) {
+func (nw *News) LookedAt(rq *shared.Req, slug string) {
 	nw.readMention(rq.Who().Name, slug) // and what named them there
 	c, ok := nw.WatchNews(rq)[slug]
 	if !ok {
 		return
 	}
 	rq.WatchNews = nil
-	nw.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
-		w.Seen[slug] = content.SeenAt{At: c.At, Sha: c.Sha}
+	nw.ChangeWatches(rq.Who().Name, func(w *shared.Watched) bool {
+		w.Seen[slug] = shared.SeenAt{At: c.At, Sha: c.Sha}
 		return true
 	})
 }
@@ -319,7 +319,7 @@ func (nw *News) LastCommitIs(slug, sha string) bool {
 // request's user, of all of them with none named (Mark read and Mark all
 // read on Updates). What they had seen of each before is kept (MarkReadUndo),
 // for UnreadWatched.
-func (nw *News) ReadWatched(rq *content.Req, slugs ...string) {
+func (nw *News) ReadWatched(rq *shared.Req, slugs ...string) {
 	news := nw.WatchNews(rq)
 	if len(slugs) > 0 {
 		only := map[string]history.LastCommit{}
@@ -334,11 +334,11 @@ func (nw *News) ReadWatched(rq *content.Req, slugs ...string) {
 		return
 	}
 	rq.WatchNews = nil
-	nw.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
+	nw.ChangeWatches(rq.Who().Name, func(w *shared.Watched) bool {
 		back := keep(w, nw)
 		for slug, c := range news {
 			back.Seen[slug] = w.Seen[slug]
-			w.Seen[slug] = content.SeenAt{At: c.At, Sha: c.Sha}
+			w.Seen[slug] = shared.SeenAt{At: c.At, Sha: c.Sha}
 		}
 		return true
 	})
@@ -347,9 +347,9 @@ func (nw *News) ReadWatched(rq *content.Req, slugs ...string) {
 // UnreadWatched: the watched pages slugs that the request's user marked
 // read without opening them have their news again: what they had seen of
 // each before is put back.
-func (nw *News) UnreadWatched(rq *content.Req, slugs ...string) {
+func (nw *News) UnreadWatched(rq *shared.Req, slugs ...string) {
 	rq.WatchNews = nil
-	nw.ChangeWatches(rq.Who().Name, func(w *content.Watched) bool {
+	nw.ChangeWatches(rq.Who().Name, func(w *shared.Watched) bool {
 		if w.Read == nil {
 			return false
 		}
@@ -359,7 +359,7 @@ func (nw *News) UnreadWatched(rq *content.Req, slugs ...string) {
 			if !ok {
 				continue
 			}
-			if was == (content.SeenAt{}) {
+			if was == (shared.SeenAt{}) {
 				delete(w.Seen, slug)
 			} else {
 				w.Seen[slug] = was
@@ -390,7 +390,7 @@ func (nw *News) WatchKey(user access.Asker, page, folder string) string {
 		return ""
 	}
 	if folder = pagefiles.CleanFolder(folder); nw.WatchesFolder(user, folder) {
-		return content.FolderKey(folder)
+		return shared.FolderKey(folder)
 	}
 	return ""
 }

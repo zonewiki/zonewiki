@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 )
 
 // SpaceShown: a space as the Spaces page shows it to someone.
@@ -47,7 +47,7 @@ type SpaceShown struct {
 // SpacesOf: the spaces rq's user is in, as the Spaces page shows them:
 // the main space first, where they are in it, then the made ones
 // (SpacePlaces), A–Z by name.
-func (sps *Spaces) SpacesOf(rq *content.Req) []SpaceShown {
+func (sps *Spaces) SpacesOf(rq *shared.Req) []SpaceShown {
 	var out []SpaceShown
 	user, pages, named := rq.User, sps.spacePages(rq), entryNames(sps.Settings())
 	if sps.Sees(place.Everyone(), user) {
@@ -66,12 +66,12 @@ func (sps *Spaces) SpacesOf(rq *content.Req) []SpaceShown {
 // EverySpace: every space there is a file of, the main one first, but the
 // ended ones (EndedSpaces), as the Spaces page shows them to rq's user, an
 // admin; nil for anyone else.
-func (sps *Spaces) EverySpace(rq *content.Req) []SpaceShown { return sps.adminsSpaces(rq, false) }
+func (sps *Spaces) EverySpace(rq *shared.Req) []SpaceShown { return sps.adminsSpaces(rq, false) }
 
 // EndedSpaces: the ended spaces, as Ended on the Spaces page shows them to
 // rq's user: those they are in (EndedPlaces), to an admin every one their
 // connection reaches (adminsSpaces), A–Z by name.
-func (sps *Spaces) EndedSpaces(rq *content.Req) []SpaceShown {
+func (sps *Spaces) EndedSpaces(rq *shared.Req) []SpaceShown {
 	user := rq.User
 	if sps.Settings().IsAdmin(user.Name) {
 		return sps.adminsSpaces(rq, true)
@@ -90,7 +90,7 @@ func (sps *Spaces) EndedSpaces(rq *content.Req) []SpaceShown {
 // other one (the main one first), as the Spaces page shows them to rq's
 // user, an admin: those their connection reaches (AdminAt), and an ended
 // space is in no connection's limit; nil for anyone else.
-func (sps *Spaces) adminsSpaces(rq *content.Req, ended bool) []SpaceShown {
+func (sps *Spaces) adminsSpaces(rq *shared.Req, ended bool) []SpaceShown {
 	user := rq.User
 	if !sps.Settings().IsAdmin(user.Name) {
 		return nil
@@ -121,7 +121,7 @@ type ListedSpace struct {
 // one, nothing in it to join while it is), A–Z by name,
 // while the wiki lists spaces (ListingOn); none in sharing mode. The space
 // justAsked says Asked whatever its owners hold: the answer to the ask.
-func (sps *Spaces) ListedSpaces(rq *content.Req, justAsked string) []ListedSpace {
+func (sps *Spaces) ListedSpaces(rq *shared.Req, justAsked string) []ListedSpace {
 	s, user := sps.Settings(), rq.User
 	if rq.Sharing || !sps.ListingOn() {
 		return nil
@@ -199,7 +199,7 @@ func (sps *Spaces) spaceShown(user access.Asker, name string, pages map[string]i
 // spacePages: how many pages each space holds, by its name: a made
 // space's folder, the main space (main) the pages outside spaces/; from
 // rq's list of the pages (PageFiles), walked once for the request.
-func (sps *Spaces) spacePages(rq *content.Req) map[string]int {
+func (sps *Spaces) spacePages(rq *shared.Req) map[string]int {
 	out := map[string]int{}
 	for _, p := range rq.PageFiles(sps.Content.Shared) {
 		switch {

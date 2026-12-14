@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
@@ -529,16 +530,16 @@ func (sr *Search) pageSearchDoc(p pagefiles.PageStat, content string) *SearchDoc
 // takes them), as one read for its sections gives its doc: a page's doc and
 // its sections are stale together, and neither costs a read of its own.
 // None where the pages couldn't be listed (pageDocs).
-func (sr *Search) PageSearchDocs(rq *content.Req) []*SearchDoc {
+func (sr *Search) PageSearchDocs(rq *shared.Req) []*SearchDoc {
 	docs, _ := sr.pageDocs(rq)
 	return docs
 }
 
 // pageDocs: PageSearchDocs, or the error of a listing of the pages that
-// failed as a whole (the request ended: content.Req.ListedStats), which
+// failed as a whole (the request ended: shared.Req.ListedStats), which
 // leaves the caches of the pages' docs and sections as they were: kept
 // for every request, they would lose every page.
-func (sr *Search) pageDocs(rq *content.Req) ([]*SearchDoc, error) {
+func (sr *Search) pageDocs(rq *shared.Req) ([]*SearchDoc, error) {
 	stats, err := rq.ListedStats(sr.Content.Shared)
 	if err != nil {
 		return nil, err
@@ -573,7 +574,7 @@ func freshChunks(tasksKey string) func([]*SearchDoc, string) bool {
 // listed once (ListedStats): the page index and the section index of one
 // search go by the same tasks, and the task files are looked at once for
 // both.
-func tasksKeyFor(rq *content.Req, sr *Search) string {
+func tasksKeyFor(rq *shared.Req, sr *Search) string {
 	if rq == nil {
 		return sr.TasksMtimes()
 	}
@@ -633,7 +634,7 @@ func newTaskDoc(r *content.TaskRecord, key textsearch.DocKey) *SearchDoc {
 }
 
 // SearchDocs: the docs the page search is over: every page and every task.
-func (sr *Search) SearchDocs(rq *content.Req) []*SearchDoc {
+func (sr *Search) SearchDocs(rq *shared.Req) []*SearchDoc {
 	return append(sr.PageSearchDocs(rq), sr.TaskSearchDocs()...)
 }
 
@@ -716,14 +717,14 @@ func (sr *Search) PageChunks(p pagefiles.PageStat, content string) []*SearchDoc 
 // titles too, so they are made anew when the tasks change, from the read
 // that makes the page's doc anew. Only the tasks' where the pages couldn't
 // be listed (chunkDocs).
-func (sr *Search) ChunkDocs(rq *content.Req) []*SearchDoc {
+func (sr *Search) ChunkDocs(rq *shared.Req) []*SearchDoc {
 	docs, _ := sr.chunkDocs(rq)
 	return append(docs, sr.TaskSearchDocs()...)
 }
 
 // chunkDocs: ChunkDocs' pages' sections, or the error of a listing of the
 // pages that failed as a whole, the caches left as they were (pageDocs).
-func (sr *Search) chunkDocs(rq *content.Req) ([]*SearchDoc, error) {
+func (sr *Search) chunkDocs(rq *shared.Req) ([]*SearchDoc, error) {
 	stats, err := rq.ListedStats(sr.Content.Shared)
 	if err != nil {
 		return nil, err

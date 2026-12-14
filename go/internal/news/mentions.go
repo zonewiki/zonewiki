@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -138,11 +139,11 @@ func (nw *News) tellMentions(by, sha string, pages map[string]string, before []s
 			if name == by || slices.Contains(before, name) || !nw.CanSee(access.AsUser(name), slug) {
 				continue
 			}
-			nw.ChangeWatches(name, func(w *content.Watched) bool {
+			nw.ChangeWatches(name, func(w *shared.Watched) bool {
 				if w.Mentions == nil {
-					w.Mentions = map[string]content.PageMention{}
+					w.Mentions = map[string]shared.PageMention{}
 				}
-				w.Mentions[slug] = content.PageMention{At: nw.Now().Unix(), By: by, Sha: sha}
+				w.Mentions[slug] = shared.PageMention{At: nw.Now().Unix(), By: by, Sha: sha}
 				return true
 			})
 			if nw.Mails(s, name, "mentioned") {
@@ -289,7 +290,7 @@ func (nw *News) readMention(user, slug string) {
 	if _, has := nw.WatchesOf(user).Mentions[slug]; !has {
 		return
 	}
-	nw.ChangeWatches(user, func(w *content.Watched) bool {
+	nw.ChangeWatches(user, func(w *shared.Watched) bool {
 		if _, has := w.Mentions[slug]; !has {
 			return false
 		}
@@ -305,7 +306,7 @@ func (nw *News) MarkMentionsRead(user string, slugs ...string) {
 	if len(nw.WatchesOf(user).Mentions) == 0 {
 		return
 	}
-	nw.ChangeWatches(user, func(w *content.Watched) bool {
+	nw.ChangeWatches(user, func(w *shared.Watched) bool {
 		if len(slugs) == 0 {
 			slugs = tasksyntax.SortedKeys(w.Mentions)
 		}
@@ -325,7 +326,7 @@ func (nw *News) MarkMentionsRead(user string, slugs ...string) {
 // without opening the pages are unread again; not one whose page has
 // named them anew since.
 func (nw *News) UnreadMentions(user string, slugs ...string) {
-	nw.ChangeWatches(user, func(w *content.Watched) bool {
+	nw.ChangeWatches(user, func(w *shared.Watched) bool {
 		if w.Read == nil {
 			return false
 		}
@@ -337,7 +338,7 @@ func (nw *News) UnreadMentions(user string, slugs ...string) {
 			}
 			if _, anew := w.Mentions[slug]; !anew {
 				if w.Mentions == nil {
-					w.Mentions = map[string]content.PageMention{}
+					w.Mentions = map[string]shared.PageMention{}
 				}
 				w.Mentions[slug] = m
 			}
@@ -355,7 +356,7 @@ func (nw *News) UnreadMentions(user string, slugs ...string) {
 // mentions go (mentionsOf). nil, so every name stays text, for an asker
 // of no name and for a visitor: who isn't signed in isn't shown who the
 // users are.
-func (nw *News) MentionChips(rq *content.Req, slug string) func(name string) (chip, me bool) {
+func (nw *News) MentionChips(rq *shared.Req, slug string) func(name string) (chip, me bool) {
 	if rq == nil || rq.Who().Name == "" || rq.Who().Name == store.Visitor {
 		return nil
 	}

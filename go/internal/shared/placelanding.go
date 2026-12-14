@@ -6,7 +6,7 @@
 // (KeepPendingPages); and the reads of every task file a move or an
 // append writes (TaskFilesRewritten).
 
-package content
+package shared
 
 import (
 	"context"
@@ -277,7 +277,7 @@ func (sh *Shared) LandApart(user access.Asker, message string, theirs []PlaceLan
 		}
 	}
 	if notSaved {
-		return pagefiles.MadeInPart(msgListsMadeInPart.With().String(), errors.Join(told...))
+		return pagefiles.MadeInPart(MsgListsMadeInPart.With().String(), errors.Join(told...))
 	}
 	return pagefiles.NotCommitted(errors.Join(told...))
 }
@@ -451,7 +451,7 @@ func (sh *Shared) PathWriter(path string) (string, error) {
 
 // TaskFilesRewritten: the task files rewrite changes the text of (given
 // the files' owner): every owner's, a removed private space's too
-// (closedPrivateOwners), none written: what a move or an append writes of
+// (ClosedPrivateOwners), none written: what a move or an append writes of
 // the tasks, known before it writes (writtenBy, for othersFirst). One
 // that can't be read, or a folder that can't be listed, is left out
 // here: the landings that write them tell it (landTheirs, moverTasks),
@@ -477,15 +477,15 @@ func (sh *Shared) TaskFilesRewritten(rewrite func(owner access.Owner, text strin
 }
 
 // EveryTaskFile: the task files of every owner, a removed private
-// space's too (closedPrivateOwners), for the links a page's move or a
+// space's too (ClosedPrivateOwners), for the links a page's move or a
 // note's append re-points in every task (TaskFilesRewritten, landTheirs), and an
 // error where a folder couldn't be listed (its files left out).
 func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
 	every := sh.TaskFiles.EveryOwner()
-	return sh.TaskFiles.Files(append(every, sh.closedPrivateOwners(every)...))
+	return sh.TaskFiles.Files(append(every, sh.ClosedPrivateOwners(every)...))
 }
 
-// closedPrivateOwners: the private spaces of the users whose task folder
+// ClosedPrivateOwners: the private spaces of the users whose task folder
 // is there though every (EveryOwner) leaves them out, their file gone
 // (removed) or unreadable: their lists are closed, kept as they were for
 // Only me of the name to bring back (A private space removed in
@@ -494,7 +494,7 @@ func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
 // (a link on the way) gives none, logged; a user's folder it can't list
 // all folders of is looked through for task folders instead
 // (taskFolderParents), so one folder that can't be read hides only its own.
-func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
+func (sh *Shared) ClosedPrivateOwners(every []access.Owner) []access.Owner {
 	var out []access.Owner
 	ctx, pages := context.Background(), sh.PageStore()
 	for _, u := range tasksyntax.SortedKeys(sh.Settings().Users) {

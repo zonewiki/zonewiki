@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -114,12 +115,12 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 
 // A removed private space's task folder is found, so a page's move
 // re-points the links in its closed lists too (EveryTaskFile). Its ids
-// never were taken from closedPrivateOwners: IDsLocked reads the task
+// never were taken from ClosedPrivateOwners: IDsLocked reads the task
 // files of every owner alone.
 func TestARemovedPrivateSpacesTasksAreFoundOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
 		storeByHand(t, cn, place.UserFolder("alice")+"/old/_tasks/tasks.json", storeText("[]\n"))
-		got := cn.closedPrivateOwners(cn.TaskFiles.EveryOwner())
+		got := cn.ClosedPrivateOwners(cn.TaskFiles.EveryOwner())
 		if !slices.Contains(got, taskmodel.PrivateSpaceOwner("alice", "old")) {
 			t.Errorf("closed owners %v: alice's removed space old isn't among them", got)
 		}
@@ -154,7 +155,7 @@ func TestTheNotesAreListedOnEveryStore(t *testing.T) {
 		storeByHand(t, cn, own+"/2026-12-01_10-00-00_idea.md", storeText("# Seed list\n"))
 		storeByHand(t, cn, own+"/diary.md", storeText("# Diary\n"))
 		storeByHand(t, cn, own+"/old/2026-11-01_10-00-00_gone.md", storeText("# Gone\n"))
-		got := cn.ListQuicknote(&Req{User: access.AsUser("alice")})
+		got := cn.ListQuicknote(&shared.Req{User: access.AsUser("alice")})
 		if len(got) != 1 || got[0].Slug != own+"/2026-12-01_10-00-00_idea" || got[0].Title != "Seed list" {
 			t.Errorf("alice's notes: %+v, want the one at her folder's top", got)
 		}

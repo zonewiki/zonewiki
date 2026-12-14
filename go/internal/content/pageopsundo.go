@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -550,7 +551,7 @@ func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, unc
 	}
 	held, err := h.Unversioned(ctx, storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
-		return nil, nil, PendingUnknown(err)
+		return nil, nil, shared.PendingUnknown(err)
 	}
 	set := uncommitted{}
 	for _, u := range held {

@@ -7,7 +7,7 @@ package news
 import (
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
+	"zonewiki/internal/shared"
 )
 
 // A page there is watched by its slug on every store; one that isn't
@@ -38,8 +38,8 @@ func TestAWatchedPagesNewsIsToldOnEveryStore(t *testing.T) {
 	alice := access.AsUser("alice")
 	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
 	wk.SetWatch(alice, "spaces/dev/p", true)
-	wk.ChangeWatches("alice", func(w *content.Watched) bool {
-		w.Seen = map[string]content.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Seen = map[string]shared.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
 		return true
 	})
 	newsCommitText(t, wk, "bob", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")

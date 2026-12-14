@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -370,7 +371,7 @@ type DeletedPageShown struct {
 // shows rq's user, newest deletion first: those they read as they were
 // last (readsDeleted) and that sharing mode shows (SeesPast). Every door
 // that lists them asks this.
-func (pg *Pages) DeletedPagesFor(rq *Req) []DeletedPageShown {
+func (pg *Pages) DeletedPagesFor(rq *shared.Req) []DeletedPageShown {
 	// Sharing mode: a deleted page's tags are gone with it; its folder still
 	// counts.
 	var pages []DeletedPageShown

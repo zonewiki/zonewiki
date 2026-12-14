@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/search"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -192,14 +192,14 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	}
 	// A start's first search: by the index file, which has every task's
 	// words; an archive is read for a hit in it, not to search.
-	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "barista", 5, "", false); len(got) == 0 {
+	if got := wk.Retrieve(&shared.Req{User: access.AsUser("alice")}, "barista", 5, "", false); len(got) == 0 {
 		t.Fatal("no hit before the start")
 	}
 	restartSearch(wk)
 	forgetTaskRecords(wk)
 	wk.TaskFiles.ForgetParsed()
 	before := taskfiles.Parsed()
-	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "barista", 5, "", false); len(got) == 0 || got[0].TaskID() != milk.ID {
+	if got := wk.Retrieve(&shared.Req{User: access.AsUser("alice")}, "barista", 5, "", false); len(got) == 0 || got[0].TaskID() != milk.ID {
 		t.Errorf("a start's search for an open task: %d hits", len(got))
 	}
 	// (Her own archive is read: what is private is in no index file, its
@@ -207,13 +207,13 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if wk.TaskFiles.KeepsParsed(archive) {
 		t.Errorf("a start's first search read the shared archive (%d files parsed)", taskfiles.Parsed()-before)
 	}
-	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "zephyrscale", 5, "", false); len(got) == 0 || got[0].TaskID() != old.ID {
+	if got := wk.Retrieve(&shared.Req{User: access.AsUser("alice")}, "zephyrscale", 5, "", false); len(got) == 0 || got[0].TaskID() != old.ID {
 		t.Errorf("a search for an archived task: %d hits", len(got))
 	}
-	if got := wk.Retrieve(&content.Req{User: access.AsUser("bob")}, "quillfeather", 5, "", false); len(got) != 0 {
+	if got := wk.Retrieve(&shared.Req{User: access.AsUser("bob")}, "quillfeather", 5, "", false); len(got) != 0 {
 		t.Errorf("bob finds her archived task: %d hits", len(got))
 	}
-	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "quillfeather", 5, "", false); len(got) == 0 || got[0].TaskID() != hers.ID {
+	if got := wk.Retrieve(&shared.Req{User: access.AsUser("alice")}, "quillfeather", 5, "", false); len(got) == 0 || got[0].TaskID() != hers.ID {
 		t.Errorf("she doesn't find her archived task: %d hits", len(got))
 	}
 	// Her own archive was read for her index once; a change elsewhere makes
@@ -224,7 +224,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if _, err := wk.UpdateTask(access.AsUser("alice"), milk.ID, other, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.Retrieve(&content.Req{User: access.AsUser("alice")}, "litres", 5, "", false); len(got) == 0 || got[0].TaskID() != milk.ID {
+	if got := wk.Retrieve(&shared.Req{User: access.AsUser("alice")}, "litres", 5, "", false); len(got) == 0 || got[0].TaskID() != milk.ID {
 		t.Errorf("a search after a change: %d hits", len(got))
 	}
 	if wk.TaskFiles.KeepsParsed(herArchive) {
@@ -257,7 +257,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 	}
 	restartSearch(wk)
 	finds := func(u string) (own, others int) {
-		for _, d := range wk.Retrieve(&content.Req{User: access.AsUser(u)}, "quillfeather", 50, "", false) {
+		for _, d := range wk.Retrieve(&shared.Req{User: access.AsUser(u)}, "quillfeather", 50, "", false) {
 			if d.Task.Owner == access.Owner(u) {
 				own++
 			} else {
@@ -291,7 +291,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 			if own, others := finds(u); own != 1 || others != 0 {
 				t.Fatalf("round %d, %s finds %d of their own and %d of others", round, u, own, others)
 			}
-			if got := wk.Retrieve(&content.Req{User: access.AsUser(u)}, "zephyrscale", 5, "", false); len(got) != 1 {
+			if got := wk.Retrieve(&shared.Req{User: access.AsUser(u)}, "zephyrscale", 5, "", false); len(got) != 1 {
 				t.Fatalf("%s finds %d shared tasks", u, len(got))
 			}
 		}

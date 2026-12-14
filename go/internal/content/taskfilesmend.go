@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 )
@@ -256,7 +257,7 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 		if err != nil {
 			return false
 		}
-		same, err := SameUploadBytes(m.files, e.Rel, at)
+		same, err := shared.SameUploadBytes(m.files, e.Rel, at)
 		if err != nil {
 			return false
 		}

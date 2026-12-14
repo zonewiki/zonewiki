@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -69,7 +70,7 @@ func byHand(t *testing.T, cn *Content, rel, author string) {
 // whoFor: who changed each page last, as WhoChanged tells user.
 func whoFor(t *testing.T, cn *Content, user access.Asker, slugs ...string) map[string]string {
 	t.Helper()
-	by := cn.WhoChanged(&Req{User: user})
+	by := cn.WhoChanged(&shared.Req{User: user})
 	if by == nil {
 		t.Fatal("not known")
 	}
@@ -180,7 +181,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	}
 	asked := func() int64 {
 		before := cn.lastCommitGits.Load()
-		if cn.WhoChanged(&Req{User: alice}) == nil {
+		if cn.WhoChanged(&shared.Req{User: alice}) == nil {
 			t.Fatal("not known")
 		}
 		return cn.lastCommitGits.Load() - before

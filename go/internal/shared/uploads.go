@@ -3,7 +3,7 @@
 // of its space's folder): where a file is kept and under what name,
 // and how it is written; served and saved in the browser by uploadsweb.go.
 
-package content
+package shared
 
 import (
 	"bytes"
@@ -26,13 +26,13 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// uploadDir: where the uploads of a place are kept: _assets/ for the shared
+// UploadDir: where the uploads of a place are kept: _assets/ for the shared
 // ones, spaces/~/<user>/_assets/ for a user's private ones and
 // spaces/<group>/_assets/ for a group's, in the folder like its pages. Their
 // URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
 // (Place.Uploads).
-func (sh *Shared) uploadDir(p place.Place) string {
+func (sh *Shared) UploadDir(p place.Place) string {
 	if p.Shared() {
 		return sh.Cfg.Uploads
 	}

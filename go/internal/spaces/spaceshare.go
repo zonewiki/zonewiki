@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -386,7 +387,7 @@ func (sps *Spaces) shareRefused(user access.Asker, folder, to string, moves map[
 // their tasks counted (held, shareTasks). Its facts name who sees the
 // pages then besides user, A–Z, and the lists and their tasks' ids, so a
 // yes is to them.
-func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks) *content.AskError {
+func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space, moves map[string]string, held carriedTasks) *shared.AskError {
 	var gain []string
 	for _, n := range sps.ListPeople(sp.Name, sp.Entries).In() {
 		if n != user.Name {
@@ -403,22 +404,22 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 	case 1:
 		what = tasklogic.MsgQuoted.With(pages[0])
 	default:
-		what = content.MsgMovePages.With(len(pages), pages[0])
+		what = shared.MsgMovePages.With(len(pages), pages[0])
 	}
-	ask := content.MsgMoveAskSame.With(what, tasksyntax.NameList(sp.Title), sees, now)
+	ask := shared.MsgMoveAskSame.With(what, tasksyntax.NameList(sp.Title), sees, now)
 	if len(gain) > 0 {
-		ask = content.MsgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, content.PeopleNamed(slices.Clone(gain)))
+		ask = shared.MsgMoveAskGain.With(what, list, tasksyntax.NameList(sp.Title), now, shared.PeopleNamed(slices.Clone(gain)))
 	}
 	switch {
 	case len(pages) == 1:
-		ask = content.MsgMoveAskKept.With(ask, left)
+		ask = shared.MsgMoveAskKept.With(ask, left)
 	case len(pages) > 1:
-		ask = content.MsgMoveAskKeptMany.With(ask, left)
+		ask = shared.MsgMoveAskKeptMany.With(ask, left)
 	}
 	if len(held.lists) > 0 {
 		ask = msgShareListsGo.With(ask, hashNames(held.lists), sps.PrivateSpaceTitle(user, from.Space), history.Counted(len(held.ids), "task", "tasks"))
 	}
-	return &content.AskError{Said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\n",
+	return &shared.AskError{Said: ask, Facts: fmt.Sprintf("share %q %q %q\nentries %q\ngain %q\nlists %q\ntasks %q\n",
 		from.Space, sp.Name, sp.Title, sp.Entries, gain, held.lists, held.ids)}
 }
 

@@ -8,6 +8,7 @@ package content
 import (
 	"sync"
 	"time"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 )
 
@@ -16,7 +17,7 @@ import (
 // NewTasks, embedded in Content, and handed on as a pointer, never
 // copied: its locks are its own.
 type Tasks struct {
-	*Shared
+	*shared.Shared
 
 	// hooks: what content tells the layers above (Hooks); handed to
 	// New.
@@ -95,7 +96,7 @@ type Tasks struct {
 
 // NewTasks: the tasks on sh, which keep nothing yet, telling the layers
 // above through hooks.
-func NewTasks(sh *Shared, hooks Hooks) *Tasks {
+func NewTasks(sh *shared.Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
 	tk.Brought.By = map[string]string{}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}

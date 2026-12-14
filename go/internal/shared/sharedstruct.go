@@ -3,7 +3,7 @@
 // it beside the files (the store, the access layer, the page writes' lock,
 // the upload tickets, the watches), and NewShared, which makes it.
 
-package content
+package shared
 
 import (
 	"sync"
@@ -80,7 +80,7 @@ type Shared struct {
 // NewShared: what pages and tasks rest on, on st, which keeps nothing yet,
 // with its access layer on st, whose two hooks are catchUp (the tasks'
 // catch-up, which New hands in) and carryTaskFiles.
-func NewShared(st *store.Store, catchUp func(paths []string) error) *Shared {
+func New(st *store.Store, catchUp func(paths []string) error) *Shared {
 	sh := &Shared{Store: st}
 	sh.UploadTickets.ByHash = map[string]UploadTicket{}
 	sh.Access = access.NewAccess(st, catchUp, sh.carryTaskFiles)

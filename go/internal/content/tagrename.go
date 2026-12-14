@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	sharedpkg "zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -186,7 +187,7 @@ func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile,
 		text, at, err := cn.PageStore().Read(context.Background(), path.Clean(p.Slug))
 		if err != nil {
 			oplog.Logf("rename of tag #%s: %v", old, err)
-			return nil, false, false, refusal.Refuse(MsgRenamePageUnreadable)
+			return nil, false, false, refusal.Refuse(sharedpkg.MsgRenamePageUnreadable)
 		}
 		texts[i] = tagPage{p, text, at}
 		// A group's page shows shared tasks, as a shared page does: only a
@@ -304,10 +305,10 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 // the caller holds), by user, what the pages held uncommitted kept first;
 // the view of the tasks held while they are placed (tasks.Placing).
 func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, suffix string) error {
-	files := make([]FileLand, len(plan.pages))
+	files := make([]sharedpkg.FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
 	for i, p := range plan.pages {
-		files[i], paths[i] = FileLand{Path: p.Path, Text: &plan.pages[i].text, At: p.at}, p.Path
+		files[i], paths[i] = sharedpkg.FileLand{Path: p.Path, Text: &plan.pages[i].text, At: p.at}, p.Path
 	}
 	keep := func() error {
 		_, err := cn.KeepPendingPages(paths, "pages before renaming #"+plan.Old)
@@ -317,7 +318,7 @@ func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfil
 	if plan.merges {
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
-	_, landed, err := cn.LandFiles(user, files, FileWrites{First: keep, Tasks: tasks}, store.Landing{User: user.Name, Message: msg})
+	_, landed, err := cn.LandFiles(user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks}, store.Landing{User: user.Name, Message: msg})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

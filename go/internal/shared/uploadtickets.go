@@ -2,7 +2,7 @@
 // (mcpfiles.go) hands an assistant, kept by the wiki in memory until the
 // upload door spends it (takeUploadTicket, mcpfilesweb.go).
 
-package content
+package shared
 
 import "zonewiki/internal/access"
 import "zonewiki/internal/store"

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
@@ -27,7 +28,7 @@ func (tk *Tasks) ListSince(t *access.Task, user string) string {
 	tk.WatchStore.Lock()
 	defer tk.WatchStore.Unlock()
 	ix := tk.ListFollowsLocked()
-	since := ix.ByList[ListFollowKey(t.Owner, t.List)][user]
+	since := ix.ByList[shared.ListFollowKey(t.Owner, t.List)][user]
 	if since == "" || slices.Contains(ix.Unfollowed[t.ID], user) {
 		return ""
 	}
@@ -40,7 +41,7 @@ func (tk *Tasks) followsListOf(t *access.Task, user string) bool {
 	if user == "" || t.List == "" || t.Private() {
 		return false
 	}
-	return tk.WatchesOf(user).Lists[ListFollowKey(t.Owner, t.List)] != ""
+	return tk.WatchesOf(user).Lists[shared.ListFollowKey(t.Owner, t.List)] != ""
 }
 
 // ListFollowers: who follows the list task t is in and didn't unfollow t,
@@ -53,7 +54,7 @@ func (tk *Tasks) ListFollowers(t *access.Task) []string {
 	defer tk.WatchStore.Unlock()
 	ix := tk.ListFollowsLocked()
 	var out []string
-	for user := range ix.ByList[ListFollowKey(t.Owner, t.List)] {
+	for user := range ix.ByList[shared.ListFollowKey(t.Owner, t.List)] {
 		if !slices.Contains(ix.Unfollowed[t.ID], user) {
 			out = append(out, user)
 		}
@@ -72,7 +73,7 @@ func (tk *Tasks) FollowsList(user access.Asker, lists map[string]tasksyntax.List
 	}
 	out := map[string]string{}
 	for ref, l := range lists {
-		if since := w.Lists[ListFollowKey(l.Owner, l.Name)]; since != "" && !l.Private() {
+		if since := w.Lists[shared.ListFollowKey(l.Owner, l.Name)]; since != "" && !l.Private() {
 			out[ref] = since
 		}
 	}
@@ -93,12 +94,12 @@ func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksynta
 	}
 	l, ok := tasksyntax.ResolveList(ref, tk.TaskLists(user))
 	if !ok {
-		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, strings.TrimPrefix(ref, "#"))
+		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, strings.TrimPrefix(ref, "#"))
 	}
 	if l.Private() {
 		return l, refusal.Refuse(msgListFollowPrivate, l.Name)
 	}
-	key := ListFollowKey(l.Owner, l.Name)
+	key := shared.ListFollowKey(l.Owner, l.Name)
 	// What of the list was unfollowed is said again by following it, or
 	// says nothing once it isn't; so is what is gone. Looked up before the
 	// store's lock: a task may be in the archives; the task files read once
@@ -113,7 +114,7 @@ func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksynta
 			}
 		}
 	}
-	tk.ChangeWatches(user.Name, func(w *Watched) bool {
+	tk.ChangeWatches(user.Name, func(w *shared.Watched) bool {
 		_, has := w.Lists[key]
 		switch {
 		case on && !has:
@@ -139,10 +140,10 @@ func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksynta
 // (unfollow true), or does again. Nothing for a task whose list they don't
 // follow.
 func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
-	tk.ChangeWatches(user, func(w *Watched) bool {
+	tk.ChangeWatches(user, func(w *shared.Watched) bool {
 		has := slices.Contains(w.Unfollowed, t.ID)
 		switch {
-		case unfollow && !has && w.Lists[ListFollowKey(t.Owner, t.List)] != "":
+		case unfollow && !has && w.Lists[shared.ListFollowKey(t.Owner, t.List)] != "":
 			w.Unfollowed = append(w.Unfollowed, t.ID)
 		case !unfollow && has:
 			w.Unfollowed = slices.DeleteFunc(w.Unfollowed, func(id string) bool { return id == t.ID })
@@ -163,10 +164,10 @@ func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
 // as of a page moved where they don't see it: under the old key it would
 // be a list made there later, under the new one of a place they aren't in.
 func (tk *Tasks) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
-	from, to := ListFollowKey(owner, name), ListFollowKey(newOwner, newName)
+	from, to := shared.ListFollowKey(owner, name), shared.ListFollowKey(newOwner, newName)
 	seers := tk.PlaceSeers(tk.OwnerPlace(newOwner))
 	for _, user := range tk.Watchers() {
-		tk.ChangeWatches(user, func(w *Watched) bool {
+		tk.ChangeWatches(user, func(w *shared.Watched) bool {
 			since, ok := w.Lists[from]
 			if !ok || from == to {
 				return false

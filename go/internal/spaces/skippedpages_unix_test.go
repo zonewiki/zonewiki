@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // spacesS3Skips: the two entries a page listing skips in a folder, each
@@ -59,7 +60,7 @@ func spacesS3Each(t *testing.T, test func(t *testing.T, skip func(t *testing.T, 
 // before a yes, which would go ahead past the entry skipped.
 func spacesS3Refused(t *testing.T, what string, err error) {
 	t.Helper()
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err == nil || errors.As(err, &ask) {
 		t.Errorf("%s: went ahead past a page it couldn't list: %v", what, err)
 	}

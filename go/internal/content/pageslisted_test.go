@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -43,7 +44,7 @@ func TestPageThereKeepsAFailureApart(t *testing.T) {
 func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a": "# A\n", "n/b": "# B\n"})
-	rq := &Req{}
+	rq := &shared.Req{}
 	got, err := cn.ListedFacts(rq)
 	if err != nil {
 		t.Fatal(err)
@@ -61,14 +62,14 @@ func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
 	if len(rq.Files) != len(got) {
 		t.Errorf("the request's listing: %d files of %d", len(rq.Files), len(got))
 	}
-	kept := &Req{}
+	kept := &shared.Req{}
 	kept.Files = rq.Files[:1]
 	if _, err := cn.ListedFacts(kept); err != nil || len(kept.Files) != 1 {
 		t.Errorf("a listing the request had: %d files, %v", len(kept.Files), err)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	failed := &Req{Ctx: ended}
+	failed := &shared.Req{Ctx: ended}
 	if got, err := cn.ListedFacts(failed); err == nil || got != nil || failed.Files != nil {
 		t.Errorf("a listing that failed: %v, %v, %d files", got, err, len(failed.Files))
 	}

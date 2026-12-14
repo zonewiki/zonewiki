@@ -13,7 +13,7 @@ import (
 
 // One folder of a user's that can't be read hides only itself: the
 // closed lists of the user's other removed private spaces are still
-// found (closedPrivateOwners), so a page's move re-points their links.
+// found (ClosedPrivateOwners), so a page's move re-points their links.
 func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
 	cn := testContent(t, map[string]string{"index": "# Home\n"})
 	withUsers(t, cn, "alice")
@@ -27,7 +27,7 @@ func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(locked, 0o755) })
-	got := cn.closedPrivateOwners(cn.TaskFiles.EveryOwner())
+	got := cn.ClosedPrivateOwners(cn.TaskFiles.EveryOwner())
 	if !slices.Contains(got, taskmodel.PrivateSpaceOwner("alice", "old")) {
 		t.Errorf("closed owners %v: alice's removed space old is lost to an unreadable folder beside it", got)
 	}

@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/store"
 
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -133,7 +133,7 @@ func TestAPrivateSpaceRemovedLeavesItsPagesAFolderOfPrivate(t *testing.T) {
 	if err := wk.PrivateSpaceTitleOp(alice, "papers", "Papers"); err != nil || wk.PrivateSpaceTitle(alice, "papers") != "Papers" {
 		t.Errorf("its title: %q, %v", wk.PrivateSpaceTitle(alice, "papers"), err)
 	}
-	ask := (*content.AskError)(nil)
+	ask := (*shared.AskError)(nil)
 	if err := wk.RemovePrivateSpaceOp(alice, "papers", ""); !errors.As(err, &ask) || ask.Text() != "Papers will be a folder of Private again; its pages stay." {
 		t.Fatalf("not asked: %v", err)
 	}

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -17,7 +18,7 @@ import (
 
 // moveQuestion: the moveQuestion err asks, "" for none.
 func moveQuestion(err error) string {
-	var ask *AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Text()
 	}

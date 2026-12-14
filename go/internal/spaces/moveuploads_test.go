@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // spacesPutFile writes data at rel in the wiki, its folders made.
@@ -33,7 +33,7 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
-	var ask *content.AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		t.Errorf("asked first, refused only after the yes: %s", ask.Text())
 	}

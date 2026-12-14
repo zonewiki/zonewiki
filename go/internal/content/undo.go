@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -189,9 +190,9 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *UndoPlan, suffix string) (
 // upload's bytes streamed from the history (its body). Nothing is
 // written outside the store. The version made.
 func (cn *Content) landUndo(user access.Asker, plan *UndoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
-	files := make([]FileLand, len(plan.Steps))
+	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
-		files[i] = FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
+		files[i] = shared.FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
 	}
 	var tasks taskfiles.TaskLanding
 	if tw != nil {
@@ -203,7 +204,7 @@ func (cn *Content) landUndo(user access.Asker, plan *UndoPlan, tw *tasklogic.Tas
 			return "", nil
 		}
 	}
-	written, landed, err := cn.LandFiles(user, files, FileWrites{Tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	written, landed, err := cn.LandFiles(user, files, shared.FileWrites{Tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

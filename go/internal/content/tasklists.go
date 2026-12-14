@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -359,7 +360,7 @@ func (tk *Tasks) changeRegistryLocked(user access.Asker, owner access.Owner, wor
 func (tk *Tasks) AllTasksRefused(user access.Asker) error {
 	p := tk.OwnerPlace(taskmodel.SharedOwner)
 	if !tk.Sees(p, user) {
-		return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, "all")
+		return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, "all")
 	}
 	if err := tk.MayWriteTasksAt(user, p); err != nil {
 		return err
@@ -538,7 +539,7 @@ func (tk *Tasks) listForWrite(user access.Asker, ref string, lists map[string]ta
 	}
 	l, ok := tasksyntax.ResolveList(ref, lists)
 	if !ok || !tk.CanSeeList(user, l) {
-		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, tasksyntax.CleanList(ref))
+		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
 	}
 	return l, tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner))
 }
@@ -562,7 +563,7 @@ func (tk *Tasks) listForManage(user access.Asker, ref string, lists map[string]t
 // place (RepointedApart), for Zonewiki's landings after it (LandApart):
 // the pins in users' own registries (the actor's, those a rename takes
 // along or a delete drops), the pages of other places a rename rewrites.
-func (tk *Tasks) listFilesApart(user access.Asker, owner access.Owner, paths []string) (mine []string, theirs []PlaceFiles) {
+func (tk *Tasks) listFilesApart(user access.Asker, owner access.Owner, paths []string) (mine []string, theirs []shared.PlaceFiles) {
 	return tk.RepointedApart(user, []place.Place{tk.OwnerPlace(owner)}, nil, tasksyntax.NonEmpty(paths))
 }
 
@@ -820,7 +821,7 @@ func (tk *Tasks) CreateListOp(user access.Asker, name string, private, pin bool,
 		return ref, err // refused, nothing saved: the pin goes with the list
 	}
 	// The list is made (its commit may have failed): so is its pin.
-	return ref, errors.Join(err, tk.LandApart(user, commitwords.NewListPinned.Say(), PinsApart(theirs), nil))
+	return ref, errors.Join(err, tk.LandApart(user, commitwords.NewListPinned.Say(), shared.PinsApart(theirs), nil))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -1108,7 +1109,7 @@ func (tk *Tasks) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDeleteP
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
-	err = errors.Join(err, tk.LandApart(user, commitwords.DeletedListUnpinned.Say(), PinsApart(theirs), nil))
+	err = errors.Join(err, tk.LandApart(user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil))
 	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
 	return n, err
 }
@@ -1313,7 +1314,7 @@ func (tk *Tasks) PinListOp(user access.Asker, ref, pin string) error {
 	lists := tk.TaskLists(user)
 	l, ok := tasksyntax.ResolveList(ref, lists)
 	if !ok {
-		return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, tasksyntax.CleanList(ref))
+		return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
 	}
 	reg, err := tk.TaskFiles.ReadListsStrict(owner)
 	if err != nil {
@@ -1513,7 +1514,7 @@ func (tk *Tasks) SetOwnListTabs(user access.Asker, ref string, was, tabs []tasks
 	defer tk.TaskFiles.Unlock()
 	l, ok := tasksyntax.ResolveList(ref, tk.TaskLists(user))
 	if !ok || !tk.CanSeeList(user, l) {
-		return refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, tasksyntax.CleanList(ref))
+		return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
 	}
 	return tk.changeRegistryLocked(user, owner, commitwords.OwnListTabsChanged.Say(l.Name), func(reg *taskfiles.Registry) error {
 		shown := tasksyntax.OwnListTabs(reg, l.Ref, tk.TaskFiles.ListsPath(owner))

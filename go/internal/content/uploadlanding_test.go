@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -106,7 +107,7 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
 	}
-	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", UploadSeen{}); err == nil || err.Error() != want {
+	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", shared.UploadSeen{}); err == nil || err.Error() != want {
 		t.Errorf("an upload into a folder it can't look at: %v, want %q", err, want)
 	}
 	if name, err := cn.StoreFreeUpload(alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {
@@ -137,7 +138,7 @@ func (r uploadLandingNoSeek) Seek(off int64, whence int) (int64, error) {
 func TestUploadLandingSizeUntoldRefuses(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if err := cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "a.png", uploadLandingNoSeek{strings.NewReader("x")}, "", UploadSeen{}); err == nil || errors.Is(err, storage.ErrBodySize) {
+	if err := cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "a.png", uploadLandingNoSeek{strings.NewReader("x")}, "", shared.UploadSeen{}); err == nil || errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("an upload whose size can't be told: %v", err)
 	}
 	if names := moveAssetNames(t, cn); len(names) != 0 {

@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -31,7 +32,7 @@ func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 	teamList(t, cn, "alice")
 	bob := cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
 	storeTasksByHand(t, cn, bob, &access.Task{ID: strictFindID, Title: "Bob's", CreatedAt: "2026-01-01T00:00:00Z"})
-	cn.ChangeWatches("alice", func(w *Watched) bool {
+	cn.ChangeWatches("alice", func(w *shared.Watched) bool {
 		w.Unfollowed = append(w.Unfollowed, strictFindID)
 		return true
 	})
@@ -142,7 +143,7 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
 	}
-	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", UploadSeen{}); err == nil || err.Error() != want {
+	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", shared.UploadSeen{}); err == nil || err.Error() != want {
 		t.Errorf("an upload over a file it can't look at: %v, want %q", err, want)
 	}
 	if name, err := cn.StoreFreeUpload(alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {

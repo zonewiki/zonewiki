@@ -7,13 +7,14 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 )
 
 // ListPages: the pages with an embed of the list the request's user names
 // ref that the request may show, A–Z by title (the Backlinks of
 // /tasks?list=).
-func (cn *Content) ListPages(rq *Req, ref string) []pagefiles.PageRef {
+func (cn *Content) ListPages(rq *shared.Req, ref string) []pagefiles.PageRef {
 	lists := cn.TaskListsFor(rq)
 	list, ok := tasksyntax.ResolveList(ref, lists)
 	var out []pagefiles.PageRef

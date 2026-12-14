@@ -13,6 +13,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // Each guard that takes a page's name for free, missing or its target
@@ -139,7 +140,7 @@ func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	*slug = "plan"
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(&Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/garden/plan")
+		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/garden/plan")
 	})
 	*slug = ""
 	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/garden/plan", "plan").String() || errors.Is(err, errX5Failing) {

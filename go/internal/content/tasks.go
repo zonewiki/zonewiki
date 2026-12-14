@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -268,7 +269,7 @@ func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, 
 	if ref != "" && !tasksyntax.IsInbox(ref, lists) {
 		l, ok := tk.writtenList(user, ref, lists, fresh)
 		if !ok || !tk.CanSeeList(user, l) {
-			return refusal.Refuse(MsgNoList, ref)
+			return refusal.Refuse(shared.MsgNoList, ref)
 		}
 		if err := tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner)); err != nil {
 			return err // said as who it refuses: a viewer, one who reads its space alone
@@ -1245,5 +1246,5 @@ func listsLanded(err error) error {
 	if _, refused := refusal.RefusalOf(err); refused || errors.As(err, &said) || errors.Is(err, storage.ErrTakeBack) {
 		return err // its own words, and whether it was written, kept
 	}
-	return pagefiles.WriteFailed(MsgListsNotSaved.With().String(), err)
+	return pagefiles.WriteFailed(shared.MsgListsNotSaved.With().String(), err)
 }

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/shared"
 )
 
 // A page moving to another space whose text can't be read (its file is a
@@ -40,16 +41,16 @@ func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
 	}
 	l.SetUnlinkOnClose(false)
 	l.Close()
-	if files := (&Req{}).PageFiles(cn.Shared); len(files) != 2 {
+	if files := (&shared.Req{}).PageFiles(cn.Shared); len(files) != 2 {
 		t.Errorf("pages listed beside a socket: %v", files)
 	}
-	if stats, err := (&Req{}).ListedStats(cn.Shared); len(stats) != 2 || err != nil {
+	if stats, err := (&shared.Req{}).ListedStats(cn.Shared); len(stats) != 2 || err != nil {
 		t.Errorf("pages' facts listed beside a socket: %v, %v", stats, err)
 	}
-	if files := (*Req)(nil).PageFiles(cn.Shared); len(files) != 2 {
+	if files := (*shared.Req)(nil).PageFiles(cn.Shared); len(files) != 2 {
 		t.Errorf("pages listed now beside a socket: %#v", files)
 	}
-	rq := &Req{}
+	rq := &shared.Req{}
 	rq.PageFiles(cn.Shared)
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, "z.md")); err != nil {
 		t.Fatal(err)
@@ -62,10 +63,10 @@ func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if files, err := (&Req{Ctx: ctx}).PageListing(cn.Shared); err == nil {
+	if files, err := (&shared.Req{Ctx: ctx}).PageListing(cn.Shared); err == nil {
 		t.Errorf("pages listed for an ended request: %v", files)
 	}
-	if stats, err := (&Req{Ctx: ctx}).ListedStats(cn.Shared); err == nil {
+	if stats, err := (&shared.Req{Ctx: ctx}).ListedStats(cn.Shared); err == nil {
 		t.Errorf("pages' facts listed for an ended request: %v", stats)
 	}
 }

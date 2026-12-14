@@ -34,11 +34,11 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -86,7 +86,7 @@ type MemberNames struct {
 // typed by hand. Nothing in sharing mode, to who may not make a space
 // (MayMakeSpace: a viewer, a visitor, no name), or where the
 // settings can't be had.
-func (sps *Spaces) MemberChoices(rq *content.Req) MemberNames {
+func (sps *Spaces) MemberChoices(rq *shared.Req) MemberNames {
 	s := sps.Settings()
 	if rq.Sharing || s == nil || !sps.MayMakeSpace(rq.User) {
 		return MemberNames{}

@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -259,7 +260,7 @@ func TestOnSQLiteLinksArePointed(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	writersLand(t, cn, "alice", "spaces/garden/plan.md", "# Plan\n", false)
 	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nSee [[plan]].\n", false)
-	if err := cn.RelinkOp(&Req{User: access.AsUser("alice")}, "notes", "plan", "spaces/garden/plan"); err != nil || !strings.Contains(pageWritesText(t, cn, "notes"), "spaces/garden/plan") {
+	if err := cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "notes", "plan", "spaces/garden/plan"); err != nil || !strings.Contains(pageWritesText(t, cn, "notes"), "spaces/garden/plan") {
 		t.Errorf("relink: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 	if text, _ := cn.pointIntoSpace("spaces/garden/notes", "# Notes\n\nSee [[idea]].\n"); !strings.Contains(text, "[[spaces/garden/idea|idea]]") {

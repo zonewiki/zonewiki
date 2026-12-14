@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -130,7 +131,7 @@ func TestPageMetaLeavesSummariesToFolders(t *testing.T) {
 	if n, some := summarized(); n+some != 0 {
 		t.Fatalf("%d summaries worked out for backlinks and titles, %d kept", n, some)
 	}
-	if l, _ := cn.ListFolder(&Req{}, "", pagefiles.FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
+	if l, _ := cn.ListFolder(&shared.Req{}, "", pagefiles.FolderAsk{}); len(l.Pages) != 2 || l.Pages[0].Summary != "Ay." {
 		t.Fatalf("listing: %+v", l.Pages)
 	}
 	if n, _ := summarized(); n != 2 {

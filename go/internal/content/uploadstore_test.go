@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -61,7 +62,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	cn := importOpContent(t)
 	main := cn.PlaceOf("index")
 	body := bytes.Repeat([]byte("n"), 64<<10)
-	err := cn.StoreUpload(access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", UploadSeen{})
+	err := cn.StoreUpload(access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", shared.UploadSeen{})
 	if err == nil {
 		t.Fatal("a cut-off upload was stored")
 	}

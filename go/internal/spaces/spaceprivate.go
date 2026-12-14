@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -281,7 +282,7 @@ func (sps *Spaces) RemovePrivateSpaceOp(user access.Asker, name, confirmed strin
 	if err != nil {
 		return err
 	}
-	if asked := (&content.AskError{Said: ask, Facts: name}); confirmed != asked.Digest() {
+	if asked := (&shared.AskError{Said: ask, Facts: name}); confirmed != asked.Digest() {
 		return asked
 	}
 	removed = true

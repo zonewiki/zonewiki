@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 )
 
 // Pages is a wiki's pages: what the process keeps of them beside the
@@ -20,7 +21,7 @@ import (
 // embedded in Content, and handed on as a pointer, never copied: its
 // locks are its own.
 type Pages struct {
-	*Shared
+	*shared.Shared
 
 	// Kinds: the kinds of embed a page's text may hold (package embeds),
 	// the tasks' two (TaskKinds), made by New: the pages reach them
@@ -87,7 +88,7 @@ type Pages struct {
 
 // NewPages: the pages on sh, which keep nothing yet, whose texts may hold
 // the embeds of kinds.
-func NewPages(sh *Shared, kinds *embeds.Kinds) *Pages {
+func NewPages(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
 	return &Pages{
 		Shared: sh,
 		Kinds:  kinds,

@@ -4,8 +4,8 @@ import (
 	"maps"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 )
 
 // While a change of the settings waits, a narrowed admin connection is an
@@ -40,7 +40,7 @@ func TestANarrowedAdminConnectionManagesOnlyUnderBothSettings(t *testing.T) {
 		if wk.AdminAt(n, access.SpacePlace("garden")) {
 			t.Errorf("raised=%v: AdminAt true under one settings only", raised)
 		}
-		if got := wk.EverySpace(&content.Req{User: n}); len(got) != 0 {
+		if got := wk.EverySpace(&shared.Req{User: n}); len(got) != 0 {
 			t.Errorf("raised=%v: rows %v", raised, got)
 		}
 		wk.EndRequest()

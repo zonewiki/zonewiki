@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
@@ -222,7 +223,7 @@ func mustList(t *testing.T, cn *Content, user, name string, private bool) string
 // door sends it back; fails where err asks nothing.
 func confirmOf(t *testing.T, err error, to string) string {
 	t.Helper()
-	var ask *AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		t.Fatalf("asked nothing: %v", err)
 	}
@@ -234,7 +235,7 @@ func confirmOf(t *testing.T, err error, to string) string {
 // nothing.
 func askDigest(t *testing.T, err error) string {
 	t.Helper()
-	var ask *AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		t.Fatalf("asked nothing: %v", err)
 	}
@@ -361,7 +362,7 @@ func folderYes(cn *Content, user access.Asker, folder, newFolder string) string 
 	return digestOf(err)
 }
 func digestOf(err error) string {
-	var ask *AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Digest()
 	}

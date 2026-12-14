@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -43,7 +44,7 @@ func (pg *Pages) AllSlugs() []string {
 // slug may have meant ([[foo]] for journal/foo, [[old/foo]] for new/foo).
 // Links are paths from the root and never resolve by a name alone, so this
 // only helps to fix one (the editor's Did you mean). At most limit, by slug.
-func (pg *Pages) SameNamePages(rq *Req, slug string, limit int) []string {
+func (pg *Pages) SameNamePages(rq *shared.Req, slug string, limit int) []string {
 	name := path.Base(slug)
 	var out []string
 	for _, p := range rq.PageFiles(pg.Shared) {
@@ -58,7 +59,7 @@ func (pg *Pages) SameNamePages(rq *Req, slug string, limit int) []string {
 // ListQuicknote: every note, newest first (in sharing mode without
 // those not for sharing): the top of the user's private folder
 // (InQuicknote); none for who has none (Zonewiki itself, a visitor).
-func (pg *Pages) ListQuicknote(rq *Req) []pagefiles.Quicknote {
+func (pg *Pages) ListQuicknote(rq *shared.Req) []pagefiles.Quicknote {
 	own := pg.PrivateFolder(rq.User)
 	if own == "" {
 		return nil
@@ -181,7 +182,7 @@ func (pg *Pages) ForgetSettingsCaches() {
 // isn't in the main space), or sharing mode is on and the page is not for
 // sharing. A page they open by its name asks CanSee and sharing mode
 // alone (refusePage), as the wiki's guide is every user's to read.
-func (pg *Pages) HiddenPage(rq *Req, slug string) bool {
+func (pg *Pages) HiddenPage(rq *shared.Req, slug string) bool {
 	return rq != nil && (!pg.CanFind(rq.User, slug) || rq.Sharing && pg.IsNoshare(slug))
 }
 
@@ -207,7 +208,7 @@ func (pg *Pages) inNoshareFolder(slug string) bool {
 // Its past asks no more: for a page's name HistoryPlaceOf is PlaceOf's or
 // narrower, and CanSeeInHistory asks no more than CanSee (a task's file,
 // whose past is read apart, is never a page).
-func (pg *Pages) SeesPast(rq *Req, slug string) bool {
+func (pg *Pages) SeesPast(rq *shared.Req, slug string) bool {
 	return pg.CanSee(rq.User, slug) && !pg.HiddenPage(rq, slug)
 }
 
@@ -336,7 +337,7 @@ func (pg *Pages) PageMeta(p, slug string) (string, map[string]bool) {
 // caller about to ask their meta entries by those stamps (MetaAt), so no
 // page is asked again for its own; the cache filled first where it is
 // empty (fillPageMeta).
-func (pg *Pages) MetaPages(rq *Req) []pagefiles.PageStat {
+func (pg *Pages) MetaPages(rq *shared.Req) []pagefiles.PageStat {
 	stats, err := rq.ListedStats(pg.Shared)
 	if err != nil {
 		return nil
@@ -347,7 +348,7 @@ func (pg *Pages) MetaPages(rq *Req) []pagefiles.PageStat {
 
 // AllBacklinkCounts: how many pages link to each slug, of those the
 // request may see (rq nil: all).
-func (pg *Pages) AllBacklinkCounts(rq *Req) map[string]int {
+func (pg *Pages) AllBacklinkCounts(rq *shared.Req) map[string]int {
 	counts := map[string]int{}
 	for _, p := range pg.MetaPages(rq) {
 		if pg.HiddenPage(rq, p.Slug) {
@@ -385,7 +386,7 @@ func (pg *Pages) FindBacklinks(slug string) []pagefiles.PageRef {
 // page's entry by the stamp of that listing (MetaPages, MetaAt): no page
 // asked again for its own. The error of a listing that failed as a whole
 // (ListedStats), never "no page links here".
-func (pg *Pages) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) {
+func (pg *Pages) Backlinks(rq *shared.Req, slug string) ([]pagefiles.PageRef, error) {
 	stats, err := rq.ListedStats(pg.Shared)
 	if err != nil {
 		return nil, err
@@ -438,7 +439,7 @@ func (pg *Pages) NotYoursFolder(slug string) said {
 // their private folder and the folders of their groups, then what is in
 // them, then the wiki's folders, each A–Z. What is typed and saved is the
 // path all the same.
-func (pg *Pages) FolderChoices(rq *Req) []pagefiles.FolderChoice {
+func (pg *Pages) FolderChoices(rq *shared.Req) []pagefiles.FolderChoice {
 	var own, wiki []pagefiles.FolderChoice
 	for _, f := range pg.pageFolders(rq) {
 		p := pg.PlaceOf(f + "/x")
@@ -459,7 +460,7 @@ func (pg *Pages) FolderChoices(rq *Req) []pagefiles.FolderChoice {
 
 // pageFolders: the folders that hold pages, A–Z, for filing a note
 // (hidden pages don't name theirs in sharing mode).
-func (pg *Pages) pageFolders(rq *Req) []string {
+func (pg *Pages) pageFolders(rq *shared.Req) []string {
 	set := map[string]bool{}
 	for _, p := range pg.IterPages() {
 		if pg.HiddenPage(rq, p.Slug) {

@@ -9,8 +9,8 @@ import (
 	"context"
 	"math"
 	"strings"
-	"zonewiki/internal/content"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
@@ -33,10 +33,10 @@ func (sr *Search) semanticMinScore() *float64 {
 }
 
 // semanticFiles: the wiki's pages, by slug, each with its stamp, and their
-// slugs in the order the store lists them (content.Req.ListedStats); the
+// slugs in the order the store lists them (shared.Req.ListedStats); the
 // error of a listing that failed as a whole. It touches no index state.
 func (sr *Search) semanticFiles() (map[string]semantic.File, []string, error) {
-	stats, err := (*content.Req)(nil).ListedStats(sr.Content.Shared)
+	stats, err := (*shared.Req)(nil).ListedStats(sr.Content.Shared)
 	if err != nil {
 		return nil, nil, err
 	}

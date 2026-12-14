@@ -39,6 +39,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -55,7 +56,7 @@ func peopleSaid(names []string) fmt.Stringer {
 	case len(names) == 0:
 		return access.MsgPlaceWhoNobody.With()
 	case len(names) > spaceNamedMost:
-		return content.MsgPeopleCount.With(len(names))
+		return shared.MsgPeopleCount.With(len(names))
 	}
 	return tasksyntax.NameList(strings.Join(names, ", "))
 }
@@ -491,12 +492,12 @@ func (sps *Spaces) SpaceMembersOp(user access.Asker, name string, entries []peop
 // same change of another space, nor to the same list from another one (a
 // change by another owner in between, which the question didn't say), nor
 // to other people (a group it names changed).
-func (sps *Spaces) membersAsked(was people.Space, now []people.SpaceEntry) *content.AskError {
+func (sps *Spaces) membersAsked(was people.Space, now []people.SpaceEntry) *shared.AskError {
 	ask, facts := sps.membersAsk(was, now)
 	if ask == nil {
 		return nil
 	}
-	return &content.AskError{Said: *ask, Facts: fmt.Sprintf("members of %q\nwas %q\nnow %q\n", was.Name, SpaceEntriesText(was.Entries), SpaceEntriesText(now)) + facts}
+	return &shared.AskError{Said: *ask, Facts: fmt.Sprintf("members of %q\nwas %q\nnow %q\n", was.Name, SpaceEntriesText(was.Entries), SpaceEntriesText(now)) + facts}
 }
 
 // SpaceTitleOp gives the space name the title (its name where empty), for

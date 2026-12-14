@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -44,7 +45,7 @@ func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffi
 	anchor = mdtext.SectionAnchor(a.heading)
 	into, to := pg.linksInto(user, map[string]string{slug: target}), pg.placesOf(target)
 	refs, at, errs := pg.referenceWrites(user, into, slug, target, a.heading, map[string]*string{a.path: &a.text, oldPath: nil})
-	files := []FileLand{{Path: a.path, Text: &a.text, At: a.at}, {Path: oldPath, At: a.noteAt}}
+	files := []shared.FileLand{{Path: a.path, Text: &a.text, At: a.at}, {Path: oldPath, At: a.noteAt}}
 	var repointed, theirs []pagefiles.FileWrite
 	for _, f := range refs {
 		if f.Path == a.path {
@@ -56,7 +57,7 @@ func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffi
 	mine, _ := pg.RepointedApart(user, to, nil, pathsOf(repointed))
 	for _, f := range repointed {
 		if slices.Contains(mine, f.Path) {
-			files = append(files, FileLand{Path: f.Path, Text: f.Text, At: at[f.Path], MayFail: true})
+			files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: at[f.Path], MayFail: true})
 		} else {
 			theirs = append(theirs, f)
 		}
@@ -101,11 +102,11 @@ func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffi
 // the task files' lock), with message, first done before it. failed:
 // the MayFail pages that failed and the task files that couldn't be
 // planned (their links left).
-func (pg *Pages) landAppend(user access.Asker, files []FileLand, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (failed, err error) {
+func (pg *Pages) landAppend(user access.Asker, files []shared.FileLand, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (failed, err error) {
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	_, landed, err := pg.LandFiles(user, files, FileWrites{First: first, Asked: true, Tasks: tasks}, store.Landing{User: user.Name, Message: message})
+	_, landed, err := pg.LandFiles(user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks}, store.Landing{User: user.Name, Message: message})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

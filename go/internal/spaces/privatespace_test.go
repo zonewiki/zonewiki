@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 )
 
 // A user never loses sight of their own pages because a private space's
@@ -17,7 +18,7 @@ func TestAPrivateSpacesPagesStayInTheirUsersSight(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	spacesWritePages(t, wk, "spaces/~/alice/note", "spaces/~/alice/journal/index", "spaces/~/alice/journal/day")
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
-	alice, bob := &content.Req{User: access.AsUser("alice")}, &content.Req{User: access.AsUser("bob")}
+	alice, bob := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("bob")}
 	l, ok := wk.ListFolder(alice, "spaces/~/alice", pagefiles.FolderAsk{})
 	if !ok || len(l.Folders) != 1 || l.Folders[0].Name != "journal" || l.Folders[0].Pages != 2 || len(l.Pages) != 1 {
 		t.Errorf("the personal folder: %+v", l)

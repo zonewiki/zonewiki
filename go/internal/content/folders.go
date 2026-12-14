@@ -11,6 +11,7 @@ import (
 	"strings"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 )
 
 // ListFolder: the folder's pages that rq finds (HiddenPage: sharing mode
@@ -20,7 +21,7 @@ import (
 // pages alone, so no folder's name or count comes from a page hidden from
 // rq. ok false where rq finds nothing there: a folder that isn't, or
 // whose every page is hidden, alike.
-func (pg *Pages) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (pagefiles.FolderList, bool) {
+func (pg *Pages) ListFolder(rq *shared.Req, folder string, ask pagefiles.FolderAsk) (pagefiles.FolderList, bool) {
 	out := pagefiles.FolderList{Folder: folder}
 	prefix := folder + "/"
 	if folder == "" {
@@ -58,7 +59,7 @@ func (pg *Pages) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (pa
 // the wiki's page list (a new page's editor asks it), up to the first page
 // found. dir "" is the wiki's top: a page of the main space found anywhere,
 // its folder walked without spaces/ (WalkMainPages), where none is.
-func (pg *Pages) FoundFolder(rq *Req, dir string) (found string, ok bool) {
+func (pg *Pages) FoundFolder(rq *shared.Req, dir string) (found string, ok bool) {
 	for f := dir; f != "."; f = path.Dir(f) {
 		space := pg.PlaceOf(path.Join(f, "x"))
 		find := func(p pagefiles.PageFile) bool {

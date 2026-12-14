@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // An end that deletes the pages, where the space's listing skipped an
@@ -34,7 +35,7 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 		wk.PagesMu.Lock()
 		_, asked := wk.EndSpaceOp(alice, "garden", SpacePagesDelete, "", "", "", false)
 		wk.PagesMu.Unlock()
-		var ask *content.AskError
+		var ask *shared.AskError
 		if errors.As(asked, &ask) || asked == nil || asked.Error() != want {
 			t.Errorf("the question: %v, not the refusal %q", asked, want)
 		}

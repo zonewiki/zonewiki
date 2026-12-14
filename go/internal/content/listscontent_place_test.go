@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -462,7 +463,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	if reg := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")); !slices.Contains(reg.Pinned, "board") {
 		t.Errorf("bob's pins: %v", reg.Pinned)
 	}
-	if w := cn.WatchesOf("alice"); w.Lists[ListFollowKey(taskmodel.SpaceOwner("dev"), "board")] == "" {
+	if w := cn.WatchesOf("alice"); w.Lists[shared.ListFollowKey(taskmodel.SpaceOwner("dev"), "board")] == "" {
 		t.Errorf("alice follows %v", w.Lists)
 	}
 	if w := cn.WatchesOf("bob"); len(w.Lists) != 0 {

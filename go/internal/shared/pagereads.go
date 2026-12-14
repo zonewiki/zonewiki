@@ -2,7 +2,7 @@
 // (Access.PageStore), "not there" kept apart from "failed": what both the
 // pages' and the tasks' layers read a page by.
 
-package content
+package shared
 
 import (
 	"context"

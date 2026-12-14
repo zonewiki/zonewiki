@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 )
@@ -47,7 +48,7 @@ func (nw *News) SetMails(s *people.Settings, user string, on []string) (ok bool)
 			kinds = append(kinds, k)
 		}
 	}
-	if !nw.ChangeWatches(user, func(w *content.Watched) bool {
+	if !nw.ChangeWatches(user, func(w *shared.Watched) bool {
 		if slices.Equal(w.Mail, kinds) {
 			return false
 		}

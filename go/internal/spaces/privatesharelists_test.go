@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/taskfiles"
@@ -61,9 +62,9 @@ func writeFiles(t *testing.T, wk *spacesTestWiki, files map[string]string) {
 
 // askShare: Share… of alice's journal into the made space journal, bob
 // writing, asked first: its question.
-func askShare(t *testing.T, wk *spacesTestWiki) *content.AskError {
+func askShare(t *testing.T, wk *spacesTestWiki) *shared.AskError {
 	t.Helper()
-	ask := (*content.AskError)(nil)
+	ask := (*shared.AskError)(nil)
 	if _, err := wk.SharePrivateOp(access.AsUser("alice"), "journal", "journal", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, ""); !errors.As(err, &ask) {
 		t.Fatalf("not asked: %v", err)
 	}
@@ -154,7 +155,7 @@ func TestSharePrivateAsksAgainWhenItsListsChanged(t *testing.T) {
 	j3 := &access.Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 	j4 := &access.Task{ID: "j4", Title: "another", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 	spacesTasksByHand(t, wk, filepath.Join(dir, "lists/reading/tasks.json"), []*access.Task{j3, j4}...)
-	again := (*content.AskError)(nil)
+	again := (*shared.AskError)(nil)
 	if err := shareYes(wk, ask.Digest()); !errors.As(err, &again) || !strings.Contains(again.Text(), "4 tasks") {
 		t.Fatalf("not asked again: %v", err)
 	}
@@ -212,7 +213,7 @@ func TestSharePrivateRefusesTaskFilesItCantCarry(t *testing.T) {
 			wk := journalToShare(t)
 			want := spoil(t, wk)
 			_, err := wk.SharePrivateOp(access.AsUser("alice"), "journal", "journal", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, "")
-			if err == nil || errors.As(err, new(*content.AskError)) || !strings.Contains(err.Error(), want) {
+			if err == nil || errors.As(err, new(*shared.AskError)) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("not refused with %q: %v", want, err)
 			}
 			if wk.SpaceNameTaken("journal") || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/day.md")) {
@@ -272,7 +273,7 @@ func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
 	err = wk.CheckShareList(alice, "private/journal/todo", "journal")
-	again := (*content.AskError)(nil)
+	again := (*shared.AskError)(nil)
 	if !errors.As(err, &again) {
 		t.Fatalf("Make shared… of the journal's list: %v", err)
 	}

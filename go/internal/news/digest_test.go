@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
@@ -141,7 +141,7 @@ func TestTheMorningsMail(t *testing.T) {
 	// The next morning nothing is new: the update and the page were told
 	// (she has looked at the page since), and what was due is only overdue
 	// now. No mail.
-	wk.ReadWatched(&content.Req{User: access.AsUser("alice")})
+	wk.ReadWatched(&shared.Req{User: access.AsUser("alice")})
 	next := morning.AddDate(0, 0, 1)
 	wk.sendDigests(next.Add(30 * time.Minute))
 	if n, mail := smtp.mailsSent(); n != 1 {
@@ -169,7 +169,7 @@ func TestTheMorningsMailIsForWhoSeesIt(t *testing.T) {
 	newsMailOn(t, wk, "bob", "digest")
 	// alice's private page, which bob watches by its folder, and her
 	// private task: nothing of either is bob's news.
-	wk.SetWatch(access.AsUser("bob"), content.FolderKey("spaces/~/alice"), true)
+	wk.SetWatch(access.AsUser("bob"), shared.FolderKey("spaces/~/alice"), true)
 	newsCommitPage(t, wk, "spaces/~/alice/diary.md", "alice", "Update spaces/~/alice/diary")
 	digestTaskBy(t, wk, "alice", map[string]string{"title": "Her private errand", "due_date": tasksyntax.IsoDay(morning)})
 	wk.sendDigests(morning.Add(30 * time.Minute))

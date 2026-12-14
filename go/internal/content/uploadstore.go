@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -33,7 +34,7 @@ import (
 // it as uploaded meanwhile (UploadedMeanwhile), nothing written. What the
 // store can't look at at its name refuses it too (msgUploadUnwritable),
 // never read as nothing there.
-func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen UploadSeen) error {
+func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
 	if err := pg.MayUpload(user, owner); err != nil {
 		return err
 	}
@@ -68,8 +69,8 @@ func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename stri
 		_, err := io.Copy(w, src)
 		return err
 	}
-	file := FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: body, Size: size, At: seen.At}
-	written, _, err := pg.LandFiles(user, []FileLand{file}, FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
+	file := shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: body, Size: size, At: seen.At}
+	written, _, err := pg.LandFiles(user, []shared.FileLand{file}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
 	if len(written) > 0 {
 		pg.Added(added)
 	}
@@ -85,19 +86,19 @@ func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename stri
 // for a link there or on the way, a folder, or what it can't look at is
 // logged and refused as StoreUpload refuses it (uploadRefusal: "can't be
 // written now"), so every door answers it alike: never "not there".
-func (pg *Pages) SeeUpload(p place.Place, filename string) (seen UploadSeen, there bool, err error) {
+func (pg *Pages) SeeUpload(p place.Place, filename string) (seen shared.UploadSeen, there bool, err error) {
 	rel, ok := pg.UploadPath(p, filename)
 	if !ok {
-		return UploadSeen{}, false, refusal.Refuse(msgUploadBadName, filename)
+		return shared.UploadSeen{}, false, refusal.Refuse(msgUploadBadName, filename)
 	}
 	info, err := pg.FileStore().Stat(context.Background(), rel)
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
-		return UploadSeen{}, false, nil
+		return shared.UploadSeen{}, false, nil
 	case err != nil:
-		return UploadSeen{}, false, uploadRefusal(rel, filename, err)
+		return shared.UploadSeen{}, false, uploadRefusal(rel, filename, err)
 	}
-	return UploadSeen{info.At}, true, nil
+	return shared.UploadSeen{At: info.At}, true, nil
 }
 
 // UploadedMeanwhile: err is StoreUpload's for a file at the name that
@@ -113,7 +114,7 @@ func UploadedMeanwhile(err error) bool {
 // (a link, a folder, what can't be looked at) logged and said as one that
 // can't be written now, never as a bad name.
 func uploadRefusal(rel, filename string, err error) error {
-	if errors.Is(err, ErrNoUpload) {
+	if errors.Is(err, shared.ErrNoUpload) {
 		return refusal.Refuse(msgUploadBadName, filename)
 	}
 	oplog.Logf("an upload to %s can't be written: %v", rel, err)
@@ -130,7 +131,7 @@ func (pg *Pages) StoreFreeUpload(user access.Asker, owner place.Place, filename 
 		if err != nil {
 			return "", err // SeeUpload's refusal
 		}
-		err = pg.StoreUpload(user, owner, name, src, via, UploadSeen{})
+		err = pg.StoreUpload(user, owner, name, src, via, shared.UploadSeen{})
 		if try == 2 || !UploadedMeanwhile(err) {
 			return name, err
 		}

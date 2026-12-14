@@ -4,7 +4,7 @@
 // page's move. Content's: the task news, the list following and Changes
 // read it for answers. What counts as news, and telling, stay in news's watch.go.
 
-package content
+package shared
 
 import (
 	"encoding/json"

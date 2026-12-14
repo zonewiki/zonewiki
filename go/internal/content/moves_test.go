@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 
 	"os"
@@ -33,7 +34,7 @@ import (
 
 // moveAsked: the move was held for its question, which is returned.
 func moveAsked(err error) (string, bool) {
-	var ask *AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Text(), true
 	}
@@ -787,7 +788,7 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 		moves[from] = fmt.Sprintf("spaces/dev/big/p%03d", i)
 		watch[from] = 1
 	}
-	cn.ChangeWatches("carol", func(w *Watched) bool { w.Watch = watch; return true })
+	cn.ChangeWatches("carol", func(w *shared.Watched) bool { w.Watch = watch; return true })
 	cn.Settings().Users["carol"].Disabled = true
 	before := cn.SignedInCopies.Load()
 	cn.WatchesMoved(access.AsUser("alice"), moves, "big", "spaces/dev/big", false)

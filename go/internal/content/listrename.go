@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -329,7 +330,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 	pages, err := tk.IterPagesStrict()
 	if err != nil {
 		oplog.Logf("rename of list #%s: %v", p.l.Name, err)
-		return refusal.Refuse(MsgRenamePagesUnlisted)
+		return refusal.Refuse(shared.MsgRenamePagesUnlisted)
 	}
 	for _, page := range pages {
 		o := tk.ListsHome(page.Slug)
@@ -339,7 +340,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 		text, at, err := tk.PageStore().Read(context.Background(), page.Slug)
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
-			return refusal.Refuse(MsgRenamePageUnreadable)
+			return refusal.Refuse(shared.MsgRenamePageUnreadable)
 		}
 		if n := tasksyntax.RenameListInText(text, o, p.renameFor(o)); n != text {
 			p.Pages = append(p.Pages, listRenamePage{page, n, at})
@@ -470,9 +471,9 @@ func (p *listRenamePlan) pinsFollow(tk *Tasks) []access.Owner {
 // users' pins, other places' pages and task files, a move's re-pointed
 // task files of the place it leaves, and the pages of plan.to's place
 // user doesn't write).
-func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own PlaceLanding, theirs []PlaceLanding, err error) {
+func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own shared.PlaceLanding, theirs []shared.PlaceLanding, err error) {
 	ownRegs := []string{tk.TaskFiles.ListsPath(plan.l.Owner), tk.TaskFiles.ListsPath(plan.to)}
-	own = PlaceLanding{Place: tk.OwnerPlace(plan.to), At: map[string]storage.Stamp{}}
+	own = shared.PlaceLanding{Place: tk.OwnerPlace(plan.to), At: map[string]storage.Stamp{}}
 	pages, tasks := map[string]listRenamePage{}, map[string]taskfiles.File{}
 	var paths []string
 	for _, p := range plan.Pages {
@@ -491,7 +492,7 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 		}
 	}
 	mine, apart := tk.listFilesApart(user, plan.to, paths)
-	in := func(l *PlaceLanding, f string) {
+	in := func(l *shared.PlaceLanding, f string) {
 		p, isPage := pages[f]
 		t, isTasks := tasks[f]
 		switch {
@@ -516,7 +517,7 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 		return own, nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 	}
 	for _, a := range apart {
-		l := PlaceLanding{Place: a.Place, At: map[string]storage.Stamp{}}
+		l := shared.PlaceLanding{Place: a.Place, At: map[string]storage.Stamp{}}
 		for _, f := range a.Files {
 			in(&l, f)
 		}
@@ -533,7 +534,7 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 // its registries (WithPendingLocked), its pages, each expecting its
 // read's stamp; what every page of the plan held uncommitted kept first
 // (KeepPendingPages). It asks no room, as no edit does.
-func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own PlaceLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
 	tl, err := tasks(own.Tasks)
 	if err == nil {
 		if tl, err = tk.TaskFiles.WithPendingLocked(tl, own.Regs...); err != nil && tl.Settle != nil {
@@ -543,9 +544,9 @@ func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own Plac
 	if err != nil {
 		return err
 	}
-	var files []FileLand
+	var files []shared.FileLand
 	for _, f := range own.Pages {
-		files = append(files, FileLand{Path: f.Path, Text: f.Text, At: own.At[f.Path]})
+		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: own.At[f.Path]})
 	}
 	paths := make([]string, len(plan.Pages))
 	for i, p := range plan.Pages {
@@ -559,7 +560,7 @@ func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own Plac
 		_, err := tk.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
-	_, landed, err := tk.LandFiles(user, files, FileWrites{First: keep, Asked: true, Tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	_, landed, err := tk.LandFiles(user, files, shared.FileWrites{First: keep, Asked: true, Tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tl.Settle != nil {
 		tl.Settle(landed.D, err)
 	}

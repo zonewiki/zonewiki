@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/textmerge"
@@ -51,13 +52,13 @@ func (pg *Pages) CommitOthersDraft(user access.Asker, slug, path string) error {
 	}
 	author, err := pg.Writer(rel)
 	if err != nil {
-		return PendingUnknown(err)
+		return shared.PendingUnknown(err)
 	}
 	if author == "" || author == user.Name {
 		return nil
 	}
 	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
-		return PendingUnknown(err)
+		return shared.PendingUnknown(err)
 	}
 	if err := pg.CommitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !pg.CanSeePath(user, rel) {
@@ -109,7 +110,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 	}
 	others, err := pg.othersDrafts(user, in)
 	if err != nil {
-		return PendingUnknown(err)
+		return shared.PendingUnknown(err)
 	}
 	for _, rel := range others {
 		if err := pg.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil {
@@ -125,7 +126,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
 	files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
 	if err != nil {
-		return PendingUnknown(err)
+		return shared.PendingUnknown(err)
 	}
 	for _, f := range files {
 		if !in(f.Rel) {
@@ -189,7 +190,7 @@ func (pg *Pages) CommitFile(user access.Asker, rel string) error {
 	path := filepath.Join(pg.Cfg.Data, rel)
 	author, err := pg.CommitAuthorOf(path, user.Name)
 	if err != nil {
-		return PendingUnknown(err)
+		return shared.PendingUnknown(err)
 	}
 	return pg.CommitThere(author, history.CommitMessage(rel), path)
 }

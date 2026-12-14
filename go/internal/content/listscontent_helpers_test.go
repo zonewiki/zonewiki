@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -123,7 +124,7 @@ func listsContentUnreadable(t *testing.T, path string) {
 
 // listsContentQuestion: the listsContentQuestion err asks, "" for none.
 func listsContentQuestion(err error) string {
-	var ask *AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Text()
 	}
@@ -171,7 +172,7 @@ func listsContentMakeGeneral(t *testing.T, cn *Content, owner access.Owner) {
 func listsContentOrdinaryGeneralYes(t *testing.T, op func(yes string) error) error {
 	t.Helper()
 	err := op("")
-	if ask := (*AskError)(nil); errors.As(err, &ask) {
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		return op(ask.Digest())
 	}
 	return err

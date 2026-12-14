@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -187,13 +188,13 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	err := listRenameLandingApply(t, cn, func() {
 		listRenameLandingPut(t, cn, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]] by hand\n")
 	})
-	if !pagefiles.WrittenAnyway(err) || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), msgListsMadeInPart.With().String()) {
+	if !pagefiles.WrittenAnyway(err) || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), shared.MsgListsMadeInPart.With().String()) {
 		t.Errorf("told %v, not in part", err)
 	}
 	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("plank") == nil {
 		t.Error("the list not renamed")
 	}
-	if _, ok := cn.WatchesOf("bob").Lists[ListFollowKey(taskmodel.SharedOwner, "plank")]; !ok {
+	if _, ok := cn.WatchesOf("bob").Lists[shared.ListFollowKey(taskmodel.SharedOwner, "plank")]; !ok {
 		t.Errorf("bob follows %v, not the new name", cn.WatchesOf("bob").Lists)
 	}
 	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(b, "by hand") {

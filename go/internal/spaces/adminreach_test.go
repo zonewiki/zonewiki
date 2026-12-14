@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // adminReachWiki: spacesSpacesWiki with dana, an admin, in none of its
@@ -45,7 +45,7 @@ func TestANarrowedAdminConnectionIsToldNoEndedSpace(t *testing.T) {
 	if wk.RestoresSpace(n, "loft") {
 		t.Error("the narrowed connection restores loft")
 	}
-	if got := wk.EndedSpaces(&content.Req{User: n}); len(got) != 0 {
+	if got := wk.EndedSpaces(&shared.Req{User: n}); len(got) != 0 {
 		t.Errorf("the narrowed connection is shown ended spaces %v", got)
 	}
 	dana := access.AsUser("dana")
@@ -55,7 +55,7 @@ func TestANarrowedAdminConnectionIsToldNoEndedSpace(t *testing.T) {
 	if err := wk.RestoreSpaceOp(dana, "attic", ""); errors.Is(err, refusal.ErrNotFound) || !strings.Contains(fmt.Sprint(err), "The attic") {
 		t.Errorf("dana is told %v, not that attic has ended", err)
 	}
-	if got := wk.EndedSpaces(&content.Req{User: dana}); len(got) != 2 {
+	if got := wk.EndedSpaces(&shared.Req{User: dana}); len(got) != 2 {
 		t.Errorf("dana is shown ended spaces %v", got)
 	}
 }
@@ -79,7 +79,7 @@ func TestANarrowedAdminConnectionManagesNoSpaceItDoesntReach(t *testing.T) {
 	if !errors.Is(err, refusal.ErrNotFound) {
 		t.Errorf("end shed: the narrowed connection is told %v", err)
 	}
-	if got := wk.EverySpace(&content.Req{User: n}); len(got) != 1 || got[0].Name != "garden" {
+	if got := wk.EverySpace(&shared.Req{User: n}); len(got) != 1 || got[0].Name != "garden" {
 		t.Errorf("the narrowed connection is shown spaces %v", got)
 	}
 	if !wk.ManagesSpace(access.AsUser("dana"), "shed") {

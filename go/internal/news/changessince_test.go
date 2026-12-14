@@ -14,8 +14,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -83,7 +83,7 @@ func newsMovePageTo(t *testing.T, wk *newsWiki, user access.Asker, slug, newSlug
 	t.Helper()
 	_, _, err := wk.CheckRename(user, slug, newSlug, "")
 	yes := ""
-	var ask *content.AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		yes = ask.Digest()
 	}
@@ -143,11 +143,11 @@ func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 	alice := access.AsUser("alice")
 	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
 	wk.SetWatch(alice, "spaces/dev/p", true)
-	wk.ChangeWatches("alice", func(w *content.Watched) bool {
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
 		if w.Seen == nil {
-			w.Seen = map[string]content.SeenAt{}
+			w.Seen = map[string]shared.SeenAt{}
 		}
-		w.Seen["spaces/dev/p"] = content.SeenAt{At: 1, Sha: seen}
+		w.Seen["spaces/dev/p"] = shared.SeenAt{At: 1, Sha: seen}
 		return true
 	})
 	newsCommitText(t, wk, "carol", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")
@@ -173,7 +173,7 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	var n int
 	var by, base string
 	said := newsStderrOf(t, func() {
-		n, by, base = changesSince(content.Watched{}, wk.News, access.AsUser("alice"), "p")
+		n, by, base = changesSince(shared.Watched{}, wk.News, access.AsUser("alice"), "p")
 	})
 	if n != 0 || by != "" || base != "" {
 		t.Errorf("told: %d %q %q", n, by, base)
@@ -211,7 +211,7 @@ func TestAWatchersNewsStopAtAVersionTheyCouldntSee(t *testing.T) {
 	hand("mv", "notes/.draft.md", "notes/p.md")
 	hand("commit", "-q", "--author", "carol <carol@example.org>", "-m", "publish")
 	newsCommitText(t, wk, "alice", "notes/p.md", "# P\n\none\ntwo\nthree\n", "Update notes/p")
-	w := content.Watched{Watch: map[string]int64{"notes/p": 1}}
+	w := shared.Watched{Watch: map[string]int64{"notes/p": 1}}
 	n, by, base := changesSince(w, wk.News, access.AsUser("bob"), "notes/p")
 	if n != 2 || strings.Contains(by, "dave") || base != "" {
 		t.Errorf("bob's news of the page: %d by %q since %q, want 2, none of dave's, since none", n, by, base)

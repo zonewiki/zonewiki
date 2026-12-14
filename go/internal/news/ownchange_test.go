@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared"
 )
 
 // newsChangeByHand writes text to the page rel and commits it as a terminal
@@ -33,11 +33,11 @@ func TestAChangeIsOnlyOwnAsZonewikiWroteIt(t *testing.T) {
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
 	saw := func(sha string) {
-		wk.ChangeWatches("alice", func(w *content.Watched) bool {
+		wk.ChangeWatches("alice", func(w *shared.Watched) bool {
 			if w.Seen == nil {
-				w.Seen = map[string]content.SeenAt{}
+				w.Seen = map[string]shared.SeenAt{}
 			}
-			w.Seen["spaces/dev/p"] = content.SeenAt{At: 1, Sha: sha}
+			w.Seen["spaces/dev/p"] = shared.SeenAt{At: 1, Sha: sha}
 			return true
 		})
 	}
@@ -86,8 +86,8 @@ func TestNewsOwnChangeIsNoNewsOnEveryStore(t *testing.T) {
 	alice := access.AsUser("alice")
 	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
 	wk.SetWatch(alice, "spaces/dev/p", true)
-	wk.ChangeWatches("alice", func(w *content.Watched) bool {
-		w.Seen = map[string]content.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Seen = map[string]shared.SeenAt{"spaces/dev/p": {At: 1, Sha: seen}}
 		return true
 	})
 	newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\ntwo\n", "Update spaces/dev/p")

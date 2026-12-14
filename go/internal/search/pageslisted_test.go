@@ -5,7 +5,7 @@ import (
 	"net"
 	"path/filepath"
 	"testing"
-	"zonewiki/internal/content"
+	"zonewiki/internal/shared"
 )
 
 // PagesListed answers the error of a listing of the pages that failed as
@@ -17,7 +17,7 @@ func TestPagesListedFailsOnlyAListingThatFailedAsAWhole(t *testing.T) {
 	wk := testSearch(t, map[string]string{"a": "# A\n\nalpha one\n", "z": "# Z\n\nalpha two\n"})
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := wk.PagesListed(&content.Req{Ctx: ended}); err == nil {
+	if err := wk.PagesListed(&shared.Req{Ctx: ended}); err == nil {
 		t.Error("a listing for an ended request passed")
 	}
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(wk.Cfg.Data, "m.md"), Net: "unix"})
@@ -26,7 +26,7 @@ func TestPagesListedFailsOnlyAListingThatFailedAsAWhole(t *testing.T) {
 	}
 	l.SetUnlinkOnClose(false)
 	l.Close()
-	rq := &content.Req{}
+	rq := &shared.Req{}
 	if err := wk.PagesListed(rq); err != nil {
 		t.Errorf("a listing that skipped a socket failed: %v", err)
 	}

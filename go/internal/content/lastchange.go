@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -25,7 +26,7 @@ import (
 // LastCommitsSoon starts the scan of the history if it hasn't started (in
 // this wiki), without waiting for it: a search starts it before it ranks,
 // so that the two overlap.
-func (pg *Pages) LastCommitsSoon(rq *Req) {
+func (pg *Pages) LastCommitsSoon(rq *shared.Req) {
 	if !pg.Cfg.Caps.History {
 		return
 	}
@@ -54,7 +55,7 @@ func (pg *Pages) LastCommitsSoon(rq *Req) {
 // to rq's user, with the pages' last commits brought up to date with the
 // repository first; nil when they aren't known (no git, or the scan is not
 // done in time).
-func (pg *Pages) WhoChanged(rq *Req) func(slug string, mtime time.Time) string {
+func (pg *Pages) WhoChanged(rq *shared.Req) func(slug string, mtime time.Time) string {
 	if !pg.Cfg.Caps.History || !pg.LastCommitsNow(rq) {
 		return nil
 	}
@@ -106,7 +107,7 @@ func (pg *Pages) changedBy(who access.Asker, slug string, mtime time.Time) strin
 // deadline); after that, when the reflog moved, the commits since head
 // (lastCommitsSince), or the scan again when head is no longer in the
 // history (a reset, a rewrite). False when they aren't known.
-func (pg *Pages) LastCommitsNow(rq *Req) bool {
+func (pg *Pages) LastCommitsNow(rq *shared.Req) bool {
 	lc := &pg.LastCommits
 	lc.moves.Lock()
 	defer lc.moves.Unlock()
@@ -169,7 +170,7 @@ func (pg *Pages) movedSince(h storage.History, head, now string) (rescan, known 
 // scanAgain starts the scan of the history again, for rq's pages (none
 // where they couldn't be listed), and says whether it gave the pages'
 // last commits by its deadline (scanGave).
-func (pg *Pages) scanAgain(rq *Req) bool {
+func (pg *Pages) scanAgain(rq *shared.Req) bool {
 	lc := &pg.LastCommits
 	lc.Lock()
 	if files, err := rq.PageListing(pg.Shared); err == nil && lc.Wiki == pg.Cfg.Data && !lc.broken {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 )
 
 // A head git couldn't read when the scan of who changed the pages starts
@@ -22,7 +23,7 @@ func TestLastCommitsScanTakesAFailedHeadAsNotKnownYet(t *testing.T) {
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "rev-parse")
 		for range 2 {
-			if by := cn.WhoChanged(&Req{User: alice}); by != nil {
+			if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil {
 				t.Errorf("the head failed: known, p %q", whoOfP(t, cn, by))
 			}
 		}
@@ -41,7 +42,7 @@ func TestLastCommitsNowAsksAgainAfterAFailedHead(t *testing.T) {
 	commitPage(t, cn, "p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "rev-parse")
-		if by := cn.WhoChanged(&Req{User: alice}); by != nil {
+		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil {
 			t.Errorf("the head failed: known, p %q", whoOfP(t, cn, by))
 		}
 	})
@@ -58,10 +59,10 @@ func TestLastCommitsTakeNoListingOfAnEndedRequest(t *testing.T) {
 	alice := access.AsUser("alice")
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	cn.WhoChanged(&Req{User: alice, Ctx: ended})
+	cn.WhoChanged(&shared.Req{User: alice, Ctx: ended})
 	wantWho(t, "after an ended request", whoFor(t, cn, alice, "p"), map[string]string{"p": "by alice"})
 	commitPage(t, cn, "p.md", "bob", "Update p again")
-	cn.WhoChanged(&Req{User: alice, Ctx: ended})
+	cn.WhoChanged(&shared.Req{User: alice, Ctx: ended})
 	wantWho(t, "moved, after an ended request", whoFor(t, cn, alice, "p"), map[string]string{"p": "by bob"})
 }
 
@@ -84,7 +85,7 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	other := lastCommitsWiki(t)
 	commitPage(t, other, "p.md", "bob", "Update p")
-	data, pages := cn.Cfg.Data, (&Req{User: access.AsUser("alice")}).PageFiles(cn.Shared)
+	data, pages := cn.Cfg.Data, (&shared.Req{User: access.AsUser("alice")}).PageFiles(cn.Shared)
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	lc := &cn.LastCommits
 	lc.Lock()
@@ -128,7 +129,7 @@ func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
 	lc.RUnlock()
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	cn.LastCommitsNow(&Req{User: alice, Ctx: ended})
+	cn.LastCommitsNow(&shared.Req{User: alice, Ctx: ended})
 	lc.RLock()
 	started := lc.gen != gen
 	lc.RUnlock()

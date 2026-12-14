@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 )
 
 // lastChangeLogGit: git run in cn's wiki with the author and committer
@@ -60,7 +61,7 @@ func TestLastCommitsScanThatFailsIsNotKnown(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	failingGit(t, "log")
-	if by := cn.WhoChanged(&Req{User: access.AsUser("alice")}); by != nil {
+	if by := cn.WhoChanged(&shared.Req{User: access.AsUser("alice")}); by != nil {
 		t.Errorf("the scan failed: known, p %q", whoOfP(t, cn, by))
 	}
 }
@@ -77,7 +78,7 @@ func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
 	commitPage(t, cn, "p.md", "bob", "Update p again")
 	t.Run("failing", func(t *testing.T) {
 		failingGit(t, "log")
-		if by := cn.WhoChanged(&Req{User: alice}); by != nil {
+		if by := cn.WhoChanged(&shared.Req{User: alice}); by != nil {
 			t.Errorf("the versions since failed: known, p %q", whoOfP(t, cn, by))
 		}
 	})

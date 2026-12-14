@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // moveLinkPage writes a page at slug whose text links to [[target]]; its
@@ -117,10 +118,10 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	writePages(t, cn, "spaces/dev/plan", "spaces/far/plan")
 	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
 	was := storeFile(t, cn, own)
-	alice := &Req{User: access.AsUser("alice")}
+	alice := &shared.Req{User: access.AsUser("alice")}
 
 	for _, c := range []struct {
-		rq           *Req
+		rq           *shared.Req
 		on, slug, to string
 		kind         refusal.Refusal
 		why          string
@@ -128,7 +129,7 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 		{alice, "spaces/~/alice/notes", "plan", "spaces/far/plan", 0, "alice isn't in far"},
 		{alice, "spaces/~/alice/notes", "plan", "spaces/dev/nothere", 0, "no such page"},
 		{alice, "spaces/~/alice/notes", "x", "spaces/dev/x", 0, "x is there: no missing page"},
-		{&Req{User: access.AsUser("bob")}, "spaces/~/alice/notes", "plan", "spaces/far/plan", refusal.RefusedNotFound, "bob doesn't see alice's page"},
+		{&shared.Req{User: access.AsUser("bob")}, "spaces/~/alice/notes", "plan", "spaces/far/plan", refusal.RefusedNotFound, "bob doesn't see alice's page"},
 		{alice, "spaces/~/alice/gone", "plan", "spaces/dev/plan", refusal.RefusedNotFound, "no page on"},
 	} {
 		err := cn.RelinkOp(c.rq, c.on, c.slug, c.to)
@@ -153,7 +154,7 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	// as read-only at the write, not before it, and the page unwritten.
 	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
 	devWas := storeFile(t, cn, dev)
-	if err := cn.RelinkOp(&Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
+	if err := cn.RelinkOp(&shared.Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
 		t.Errorf("vera, who reads dev alone: %v, %q", err, storeFile(t, cn, dev))
 	}
 	if err := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/plan"); err != nil {
@@ -183,7 +184,7 @@ func TestSameNamePagesAreOnlyWhatTheUserSees(t *testing.T) {
 		{"bob", false, 9, "secret/plan spaces/far/plan"},
 		{"erin", false, 9, "secret/plan"},
 	} {
-		rq := &Req{User: access.AsUser(c.user), Sharing: c.sharing}
+		rq := &shared.Req{User: access.AsUser(c.user), Sharing: c.sharing}
 		if got := strings.Join(cn.SameNamePages(rq, "plan", c.limit), " "); got != c.want {
 			t.Errorf("%s (sharing %v, limit %d): %q, want %q", c.user, c.sharing, c.limit, got, c.want)
 		}

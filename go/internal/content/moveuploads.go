@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -371,7 +372,7 @@ func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src stor
 		case have.Size != src.Size:
 			continue
 		}
-		same, err := SameUploadBytes(files, src.Rel, have.Rel)
+		same, err := shared.SameUploadBytes(files, src.Rel, have.Rel)
 		if err != nil {
 			oplog.Logf("a move of %s can't compare %s with %s: %v", slug, src.Rel, have.Rel, err)
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadUnreadable, slug, src.Rel)

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -100,7 +101,7 @@ func TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 	cn := membersWiki(t)
 	teamList(t, cn, "alice")
 	strictFindHidden(t, cn)
-	cn.ChangeWatches("alice", func(w *Watched) bool {
+	cn.ChangeWatches("alice", func(w *shared.Watched) bool {
 		w.Unfollowed = append(w.Unfollowed, strictFindID)
 		return true
 	})

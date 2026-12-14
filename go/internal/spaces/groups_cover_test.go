@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -150,19 +150,19 @@ func TestMemberChoicesCover(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
 	s := wk.Settings()
-	admin := wk.MemberChoices(&content.Req{User: access.AsUser("root")})
+	admin := wk.MemberChoices(&shared.Req{User: access.AsUser("root")})
 	if !admin.All || !slices.Equal(admin.Users, entryUsers(s)) || !slices.Equal(admin.Groups, access.KnownGroups(s)) || !slices.Contains(admin.Groups, "seen") {
 		t.Errorf("admin: %+v", admin)
 	}
-	mine := wk.MemberChoices(&content.Req{User: access.AsUser("member")})
+	mine := wk.MemberChoices(&shared.Req{User: access.AsUser("member")})
 	if mine.All || !slices.Equal(mine.Users, s.AssignableUsers()) || slices.Contains(mine.Users, "gone") ||
 		!slices.Equal(mine.Groups, []string{"all", "dev", "lone"}) {
 		t.Errorf("member: %+v", mine)
 	}
-	if none := wk.MemberChoices(&content.Req{User: access.AsUser("other")}); none.All || !slices.Equal(none.Users, s.AssignableUsers()) || len(none.Groups) != 0 {
+	if none := wk.MemberChoices(&shared.Req{User: access.AsUser("other")}); none.All || !slices.Equal(none.Users, s.AssignableUsers()) || len(none.Groups) != 0 {
 		t.Errorf("in no group: %+v", none)
 	}
-	for _, rq := range []*content.Req{
+	for _, rq := range []*shared.Req{
 		{User: access.AsUser("viewer")}, {User: access.AsUser("gone")}, {User: groupCoverReadOnly("member")},
 		{User: access.AsUser(store.Visitor)}, {User: access.AsUser("root"), Sharing: true},
 	} {
@@ -178,11 +178,11 @@ func TestMemberChoicesCover(t *testing.T) {
 func TestMemberChoicesOfNoName(t *testing.T) {
 	t.Parallel()
 	wk := groupCoverWiki(t)
-	if got := wk.MemberChoices(&content.Req{User: access.AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
+	if got := wk.MemberChoices(&shared.Req{User: access.AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
 		t.Errorf("no name, with users: %+v", got)
 	}
 	bare := testSpaces(t, nil)
-	if got := bare.MemberChoices(&content.Req{User: access.AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
+	if got := bare.MemberChoices(&shared.Req{User: access.AsUser("")}); got.All || got.Users != nil || got.Groups != nil {
 		t.Errorf("no name, without users: %+v", got)
 	}
 }

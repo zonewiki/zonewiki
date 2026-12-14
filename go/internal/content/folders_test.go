@@ -8,6 +8,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -34,7 +35,7 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 		"spaces/dev/roadmap":       "# Roadmap\n",
 	})
 	withUsers(t, cn, "alice", "bob")
-	alice := &Req{User: access.AsUser("alice")}
+	alice := &shared.Req{User: access.AsUser("alice")}
 
 	l, ok := cn.ListFolder(alice, "recipes", pagefiles.FolderAsk{})
 	if !ok || !reflect.DeepEqual(pastContentSlugsOf(l), []string{"recipes/index", "recipes/apple-pie", "recipes/bread"}) {
@@ -70,7 +71,7 @@ func TestAFolderListsWhatItsAskerFinds(t *testing.T) {
 
 	// Sharing mode leaves out what isn't for sharing, and a folder that
 	// holds nothing else is none.
-	sharing := &Req{User: access.AsUser("alice"), Sharing: true}
+	sharing := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	if l, _ := cn.ListFolder(sharing, "recipes", pagefiles.FolderAsk{}); len(l.Folders) != 1 || l.Folders[0].Name != "cakes" {
 		t.Errorf("sharing: %+v", l.Folders)
 	}
@@ -100,7 +101,7 @@ func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/a": "# A\n\nFirst.\n", "notes/b": "# B\n\nBee.\n"})
 	summaries := func() []string {
-		l, _ := cn.ListFolder(&Req{}, "notes", pagefiles.FolderAsk{})
+		l, _ := cn.ListFolder(&shared.Req{}, "notes", pagefiles.FolderAsk{})
 		var out []string
 		for _, p := range l.Pages {
 			out = append(out, p.Summary)
@@ -130,14 +131,14 @@ func TestFoundFolderIsTheDeepestThatHoldsAPage(t *testing.T) {
 	cn := testContent(t, map[string]string{"index": "# Home\n", "recipes/deep/more/soup": "# Soup\n"})
 	for dir, want := range map[string]string{"recipes/deep/new": "recipes/deep", "recipes/deep": "recipes/deep",
 		"recipes/other/x": "recipes", "nowhere/x": ""} {
-		if got, _ := cn.FoundFolder(&Req{}, dir); got != want {
+		if got, _ := cn.FoundFolder(&shared.Req{}, dir); got != want {
 			t.Errorf("FoundFolder(%q) = %q, want %q", dir, got, want)
 		}
 	}
-	if _, ok := cn.FoundFolder(&Req{}, "nowhere/x"); ok {
+	if _, ok := cn.FoundFolder(&shared.Req{}, "nowhere/x"); ok {
 		t.Error("FoundFolder(nowhere/x) found the top")
 	}
-	if _, ok := cn.FoundFolder(&Req{}, ""); !ok {
+	if _, ok := cn.FoundFolder(&shared.Req{}, ""); !ok {
 		t.Error("FoundFolder of the top found no page")
 	}
 }

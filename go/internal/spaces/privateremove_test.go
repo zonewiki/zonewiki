@@ -13,8 +13,8 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
 
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -71,7 +71,7 @@ func filesUnder(t *testing.T, wk *spacesTestWiki, dir string) map[string]string 
 // asks now, as its door shows it: the question's digest; "" where it is
 // refused, not asked.
 func removeYes(wk *spacesTestWiki, user access.Asker, name string) string {
-	var ask *content.AskError
+	var ask *shared.AskError
 	if !errors.As(wk.RemovePrivateSpaceOp(user, name, ""), &ask) {
 		return ""
 	}
@@ -94,7 +94,7 @@ func TestRemovingAPrivateSpaceClosesItsLists(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	dir := journalWithLists(t, wk)
 	alice := access.AsUser("alice")
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.RemovePrivateSpaceOp(alice, "journal", ""); !errors.As(err, &ask) ||
 		!strings.Contains(ask.Error(), "#errands, #reading (3 open tasks) close with it") || !strings.Contains(ask.Error(), "Make the space journal again") {
 		t.Fatalf("the question: %v", err)
@@ -177,7 +177,7 @@ func TestRemoveRefusesWhereItsListsCantBeRead(t *testing.T) {
 			}
 			spoil(t, dir)
 			err := wk.RemovePrivateSpaceOp(access.AsUser("alice"), "journal", "")
-			var ask *content.AskError
+			var ask *shared.AskError
 			if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "spaces/~/alice/journal/_tasks") {
 				t.Errorf("Remove: %v", err)
 			}
@@ -316,7 +316,7 @@ func TestRemovesYesIsToItsOwnSpace(t *testing.T) {
 	spacesWriteSpace(t, wk, "~alice/diary", "title = Journal\n")
 	alice := access.AsUser("alice")
 	yes := removeYes(wk, alice, "journal")
-	var ask *content.AskError
+	var ask *shared.AskError
 	if err := wk.RemovePrivateSpaceOp(alice, "diary", yes); !errors.As(err, &ask) {
 		t.Fatalf("the journal's yes for the diary: %v", err)
 	}

@@ -2,7 +2,7 @@
 // asks, its context and sharing mode, the wiki's pages as the store lists
 // them. The task lookups that fill its other fields are taskrequest.go's.
 
-package content
+package shared
 
 import (
 	"context"

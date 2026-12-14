@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -43,7 +44,7 @@ func (tk *Tasks) CatchUpTasks(paths []string) error {
 	byAuthor := map[string][]string{}
 	drafts, err := tk.Writers()
 	if err != nil {
-		return PendingUnknown(err)
+		return shared.PendingUnknown(err)
 	}
 	for _, path := range paths {
 		rel, ok := tk.WikiRel(path)

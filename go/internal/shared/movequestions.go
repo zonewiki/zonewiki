@@ -9,7 +9,7 @@
 // whether a move crosses spaces, what it asks and whether a yes is to
 // that question; where Share… offers a page to go is spaces' spacemoves.go's.
 
-package content
+package shared
 
 import (
 	"crypto/sha256"

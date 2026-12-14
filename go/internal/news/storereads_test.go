@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
+	"zonewiki/internal/shared"
 )
 
 // News reads a page's text now through the store, by the pages' name
@@ -54,8 +54,8 @@ func TestAPageThatCantBeLookedAtIsNeitherWatchedNorShown(t *testing.T) {
 	if got := wk.WatchKey(alice, "a", ""); got != "a" {
 		t.Errorf("WatchKey(a): %q", got)
 	}
-	wk.ChangeWatches("alice", func(w *content.Watched) bool {
-		w.Mentions = map[string]content.PageMention{"a": {At: 1, By: "bob"}, "b": {At: 2, By: "bob"}}
+	wk.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Mentions = map[string]shared.PageMention{"a": {At: 1, By: "bob"}, "b": {At: 2, By: "bob"}}
 		return true
 	})
 	var shown []string

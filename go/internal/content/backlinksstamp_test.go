@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -13,7 +14,7 @@ import (
 // backlinksStampSlugs: the slugs of a new request's Backlinks of slug.
 func backlinksStampSlugs(t *testing.T, cn *Content, slug string) []string {
 	t.Helper()
-	refs, err := cn.Backlinks(&Req{}, slug)
+	refs, err := cn.Backlinks(&shared.Req{}, slug)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +61,7 @@ func TestReqBacklinksSayAFailedListing(t *testing.T) {
 	cn := testContent(t, map[string]string{"a": "# A\n\n[[b]]\n", "b": "# B\n"})
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if refs, err := cn.Backlinks(&Req{Ctx: ctx}, "b"); err == nil {
+	if refs, err := cn.Backlinks(&shared.Req{Ctx: ctx}, "b"); err == nil {
 		t.Errorf("a failed listing gave backlinks %v and no error", refs)
 	}
 }

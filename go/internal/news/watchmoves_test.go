@@ -13,8 +13,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -86,7 +86,7 @@ func newsWriteSpace(t *testing.T, wk *newsWiki, name, text string) {
 // of user now (AskError.Digest; "" where it asks none; the wiki's yesTo).
 func newsYesTo(wk *newsWiki, user access.Asker, slug, newSlug string) string {
 	_, _, err := wk.CheckRename(user, slug, newSlug, "")
-	var ask *content.AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Digest()
 	}
@@ -103,15 +103,15 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	wk.SetWatch(bob, "x", true)
 	wk.SetWatch(alice, "x", true)
-	wk.ChangeWatches("bob", func(w *content.Watched) bool {
+	wk.ChangeWatches("bob", func(w *shared.Watched) bool {
 		if w.Seen == nil {
-			w.Seen = map[string]content.SeenAt{}
+			w.Seen = map[string]shared.SeenAt{}
 		}
-		w.Seen["x"] = content.SeenAt{At: 1}
+		w.Seen["x"] = shared.SeenAt{At: 1}
 		if w.Mentions == nil {
-			w.Mentions = map[string]content.PageMention{}
+			w.Mentions = map[string]shared.PageMention{}
 		}
-		w.Mentions["x"] = content.PageMention{}
+		w.Mentions["x"] = shared.PageMention{}
 		return true
 	})
 	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
@@ -187,8 +187,8 @@ func TestAMentionFollowsAMove(t *testing.T) {
 	t.Parallel()
 	wk := newsMoveWikiLanded(t)
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
-	wk.ChangeWatches("carol", func(w *content.Watched) bool {
-		w.Mentions = map[string]content.PageMention{"x": {At: wk.Now().Unix(), By: "alice"}}
+	wk.ChangeWatches("carol", func(w *shared.Watched) bool {
+		w.Mentions = map[string]shared.PageMention{"x": {At: wk.Now().Unix(), By: "alice"}}
 		return true
 	})
 	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {

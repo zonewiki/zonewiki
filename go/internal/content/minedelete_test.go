@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -159,7 +160,7 @@ func TestCheckListDeleteSaysWhatTheDeleteWould(t *testing.T) {
 	if err := cn.CheckListDelete(alice, "full", "private/own", false); !errors.Is(err, tasksyntax.ErrSharedStays) {
 		t.Errorf("a shared list's tasks into a private one: %v", err)
 	}
-	var ask *AskError
+	var ask *shared.AskError
 	if err := cn.CheckListDelete(alice, "dev/devboard", "board", false); !errors.As(err, &ask) {
 		t.Errorf("dev's tasks into the main space aren't asked first: %v", err)
 	}

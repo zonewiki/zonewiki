@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -79,7 +80,7 @@ func TestListsLandedKeepsWhatAnErrorSaysOfItself(t *testing.T) {
 		t.Error("a write made in part is said as not written")
 	}
 	plain := listsLanded(errors.New("open /srv/wiki/.tasks.json-1: no space left on device"))
-	if pagefiles.WrittenAnyway(plain) || plain.(interface{ Said() string }).Said() != MsgListsNotSaved.With().String() {
+	if pagefiles.WrittenAnyway(plain) || plain.(interface{ Said() string }).Said() != shared.MsgListsNotSaved.With().String() {
 		t.Errorf("a full disk: %v", plain)
 	}
 }

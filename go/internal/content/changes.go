@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
@@ -94,7 +95,7 @@ func (cn *Content) changesShown(past *access.PastSeer, of history.ChangesOf) fun
 }
 
 // watchedSee: of the files shown, the watched pages (w) alone.
-func watchedSee(w Watched, shown func(sha, path string) bool) func(sha, path string) bool {
+func watchedSee(w shared.Watched, shown func(sha, path string) bool) func(sha, path string) bool {
 	return func(sha, path string) bool {
 		slug, isPage := strings.CutSuffix(path, ".md")
 		if _, ok := w.Covers(slug); !isPage || !ok {

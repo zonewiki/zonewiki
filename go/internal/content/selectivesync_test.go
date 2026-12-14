@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -175,7 +176,7 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		cn.Cfg.Sync = on
 		synced := pastContentSelectiveSyncs(t, nil)
 		assets := filepath.Join(cn.Cfg.Data, "_assets")
-		if err := cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "new.bin", strings.NewReader("bytes"), "", UploadSeen{}); err != nil {
+		if err := cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "new.bin", strings.NewReader("bytes"), "", shared.UploadSeen{}); err != nil {
 			t.Fatal(err)
 		}
 		if got := synced(); on != pastContentSyncedWrite(got, filepath.Join(assets, "new.bin")) || !on && len(got) != 0 {

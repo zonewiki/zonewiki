@@ -9,6 +9,7 @@ package content
 import (
 	"strings"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -16,7 +17,7 @@ import (
 
 // RecentClosedFor: the closed tasks of this month and the last that have news
 // for the request's user (RecentUpdates), read once a request.
-func (tk *Tasks) RecentClosedFor(rq *Req) []*access.Task {
+func (tk *Tasks) RecentClosedFor(rq *shared.Req) []*access.Task {
 	if rq == nil {
 		return nil
 	}
@@ -30,7 +31,7 @@ func (tk *Tasks) RecentClosedFor(rq *Req) []*access.Task {
 // (rq nil: read now, shared ones only): the Tasks links' counts, the task
 // places and a page's linked tasks all go by them, and reading them is
 // reading and parsing the task files whole.
-func (tk *Tasks) OpenTasksFor(rq *Req) []*access.Task {
+func (tk *Tasks) OpenTasksFor(rq *shared.Req) []*access.Task {
 	if rq == nil {
 		return tk.TaskFiles.Open(access.Asker{})
 	}
@@ -41,7 +42,7 @@ func (tk *Tasks) OpenTasksFor(rq *Req) []*access.Task {
 }
 
 // TaskListsFor: TaskLists for the user asking, once per request.
-func (tk *Tasks) TaskListsFor(rq *Req) map[string]tasksyntax.ListInfo {
+func (tk *Tasks) TaskListsFor(rq *shared.Req) map[string]tasksyntax.ListInfo {
 	if rq == nil {
 		return tk.TaskLists(access.Asker{})
 	}
@@ -52,7 +53,7 @@ func (tk *Tasks) TaskListsFor(rq *Req) map[string]tasksyntax.ListInfo {
 }
 
 // PinnedListsFor: the user's pinned lists (PinnedLists), once per request.
-func (tk *Tasks) PinnedListsFor(rq *Req) []tasksyntax.ListInfo {
+func (tk *Tasks) PinnedListsFor(rq *shared.Req) []tasksyntax.ListInfo {
 	if rq == nil {
 		return tk.PinnedLists(access.Asker{}, tk.TaskLists(access.Asker{}))
 	}
@@ -64,7 +65,7 @@ func (tk *Tasks) PinnedListsFor(rq *Req) []tasksyntax.ListInfo {
 
 // KeptCountsFor: the counts of the place key for the request's user, counted
 // by count when what was kept is no longer true.
-func (tk *Tasks) KeptCountsFor(rq *Req, key string, count func() tasklogic.TaskCounts) tasklogic.TaskCounts {
+func (tk *Tasks) KeptCountsFor(rq *shared.Req, key string, count func() tasklogic.TaskCounts) tasklogic.TaskCounts {
 	user := rq.Who()
 	// The stamp before the count: a write between the two gives counts kept
 	// under a stamp that is no longer the files', which are then counted anew.
@@ -89,7 +90,7 @@ func (tk *Tasks) KeptCountsFor(rq *Req, key string, count func() tasklogic.TaskC
 
 // tasksStampFor: TaskFiles.Stamp of the request's user, looked up once a
 // request.
-func (tk *Tasks) tasksStampFor(rq *Req) string {
+func (tk *Tasks) tasksStampFor(rq *shared.Req) string {
 	if rq == nil {
 		return tk.TaskFiles.Stamp(access.Asker{})
 	}
@@ -101,14 +102,14 @@ func (tk *Tasks) tasksStampFor(rq *Req) string {
 
 // HasUpdatesFor: the request's user has Updates to show (hasUpdates): not in
 // sharing mode, where what others wrote to them isn't shown.
-func (tk *Tasks) HasUpdatesFor(rq *Req) bool {
+func (tk *Tasks) HasUpdatesFor(rq *shared.Req) bool {
 	return tk.hasUpdates(rq.Who()) && !(rq != nil && rq.Sharing)
 }
 
 // HasInboxFor: the user has an Inbox to show: who may write tasks (a viewer
 // makes none), and not in sharing mode, where what is private isn't shown;
 // a visitor none, an asker of no name the shared one.
-func (tk *Tasks) HasInboxFor(rq *Req) bool {
+func (tk *Tasks) HasInboxFor(rq *shared.Req) bool {
 	user := rq.Who()
 	if user.Name == store.Visitor {
 		return false
@@ -122,7 +123,7 @@ func (tk *Tasks) HasInboxFor(rq *Req) bool {
 // PlaceHrefFor: where a view of the list switcher is, if the user sees it now
 // ("" if not: a list deleted or no longer theirs to see, one left out in
 // sharing mode, the Inbox where they have none).
-func (tk *Tasks) PlaceHrefFor(rq *Req, place string) string {
+func (tk *Tasks) PlaceHrefFor(rq *shared.Req, place string) string {
 	switch place {
 	case "mine":
 		return tasklogic.MineHref

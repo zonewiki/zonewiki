@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // uploadReadsNames: the names in the folder rel of the wiki, sorted.
@@ -84,7 +85,7 @@ func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	bob, bobs := access.AsUser("bob"), cn.PlaceOf("spaces/~/bob/x")
-	if err := cn.StoreUpload(bob, bobs, "x.png", bytes.NewReader([]byte("his")), "", UploadSeen{}); err == nil {
+	if err := cn.StoreUpload(bob, bobs, "x.png", bytes.NewReader([]byte("his")), "", shared.UploadSeen{}); err == nil {
 		t.Error("an upload into a linked uploads' folder was stored")
 	}
 	if _, err := cn.ImportOp(bob, "spaces/~/bob/vault", moveVaultPlan("spaces/~/bob/vault"), moveVaultFiles, "", ""); err == nil {

@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -74,7 +75,7 @@ func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *strin
 		if err := pg.CheckRoom(int64(len(text))); err != nil {
 			return "", err
 		}
-		written, _, err := pg.LandFiles(user, []FileLand{{Path: path, Text: &text}}, FileWrites{},
+		written, _, err := pg.LandFiles(user, []shared.FileLand{{Path: path, Text: &text}}, shared.FileWrites{},
 			store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix})
 		if len(written) > 0 {
 			pg.Added(int64(len(text)))

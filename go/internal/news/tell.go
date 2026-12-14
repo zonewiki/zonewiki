@@ -13,11 +13,11 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -124,11 +124,11 @@ func (nw *News) TellPage(by access.Asker, slug string, names, groups []string, n
 	note = TellNote(note)
 	s := nw.Settings()
 	for _, name := range told {
-		if !nw.ChangeWatches(name, func(w *content.Watched) bool {
+		if !nw.ChangeWatches(name, func(w *shared.Watched) bool {
 			if w.Mentions == nil {
-				w.Mentions = map[string]content.PageMention{}
+				w.Mentions = map[string]shared.PageMention{}
 			}
-			w.Mentions[slug] = content.PageMention{At: nw.Now().Unix(), By: by.Name, Told: true, Note: note}
+			w.Mentions[slug] = shared.PageMention{At: nw.Now().Unix(), By: by.Name, Told: true, Note: note}
 			return true
 		}) {
 			untold = append(untold, name)

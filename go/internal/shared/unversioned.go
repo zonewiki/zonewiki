@@ -5,7 +5,7 @@
 // from the pages' store's history, not from git status run above the
 // store.
 
-package content
+package shared
 
 import (
 	"context"

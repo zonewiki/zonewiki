@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -232,16 +233,16 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // links it changed; failed: the MayFail texts that failed and the task
 // files that couldn't be planned (their links left).
 func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (mine []string, failed, err error) {
-	var files []FileLand
+	var files []shared.FileLand
 	for _, k := range m.kept {
-		files = append(files, FileLand{Path: k[1], From: k[0], FromAt: m.at[k[0]]})
+		files = append(files, shared.FileLand{Path: k[1], From: k[0], FromAt: m.at[k[0]]})
 	}
 	for _, f := range m.texts {
 		at := m.at[f.Path]
 		if m.dests[f.Path] {
 			at = storage.Stamp{} // a moved page's new file: expected absent
 		}
-		files = append(files, FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
+		files = append(files, shared.FileLand{Path: f.Path, Text: f.Text, At: at, MayFail: f.MayFail})
 	}
 	l := store.Landing{User: user.Name, Message: message}
 	for _, c := range plan.Copies {
@@ -249,12 +250,12 @@ func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []
 			l.Expect = append(l.Expect, storage.Expect{Rel: c.Rel, At: c.at})
 			continue
 		}
-		files = append(files, FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: c.body(plan.files), Size: c.size})
+		files = append(files, shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), Body: c.body(plan.files), Size: c.size})
 	}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	written, landed, err := pg.LandFiles(user, files, FileWrites{First: first, Asked: true, Tasks: tasks}, l)
+	written, landed, err := pg.LandFiles(user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
@@ -360,10 +361,10 @@ func (pg *Pages) landTheirs(user access.Asker, t theirLinks, message string) (wr
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	var order []place.Place
-	places := map[place.Place]*TheirPlace{}
-	in := func(p place.Place) *TheirPlace {
+	places := map[place.Place]*shared.TheirPlace{}
+	in := func(p place.Place) *shared.TheirPlace {
 		if places[p] == nil {
-			order, places[p] = append(order, p), &TheirPlace{}
+			order, places[p] = append(order, p), &shared.TheirPlace{}
 		}
 		return places[p]
 	}

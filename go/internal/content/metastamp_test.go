@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
@@ -161,7 +162,7 @@ func metaStampWiki(b *testing.B, n int) *Content {
 func BenchmarkPageMetaByStamp(b *testing.B) {
 	for _, n := range []int{5000, 20000} {
 		cn := metaStampWiki(b, n)
-		stats, err := (*Req)(nil).ListedStats(cn.Shared)
+		stats, err := (*shared.Req)(nil).ListedStats(cn.Shared)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -299,7 +300,7 @@ func TestPageMetaKeepsTheStampOfTheTextRead(t *testing.T) {
 func TestAFolderLeavesOutAPageItCantStamp(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/x": "# X\n", "notes/y": "# Y\n"})
-	rq := &Req{}
+	rq := &shared.Req{}
 	rq.PageFiles(cn.Shared)
 	metaStampNoFile(t, cn, "notes/x")
 	l, _ := cn.ListFolder(rq, "notes", pagefiles.FolderAsk{})
@@ -461,7 +462,7 @@ func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
 	}
 	moveWriteFiles(t, cn, "Pages", files...)
 	var got []string
-	for _, p := range cn.ListPages(&Req{User: access.AsUser("alice")}, ref) {
+	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {
 		got = append(got, p.Slug)
 	}
 	if want := []string{"both", "inline", "lists"}; !slices.Equal(got, want) {
@@ -477,7 +478,7 @@ func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
 	ref := mustList(t, cn, "alice", "cafe", false)
 	moveWriteFiles(t, cn, "Pages", "one.md", "see [[task:cafe]]\n", "two.md", "[[tasks: list=cafe]]\n")
 	var got []string
-	for _, p := range cn.ListPages(&Req{User: access.AsUser("alice")}, ref) {
+	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {
 		got = append(got, p.Slug)
 	}
 	if want := []string{"two"}; !slices.Equal(got, want) {

@@ -7,13 +7,14 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
 // noshareUnreadAsk: whether sharing mode hides notes/plain from alice, by
 // IsNoshare, HiddenPage and the folder's list.
 func noshareUnreadAsk(cn *Content) (noshare, hidden, listed bool) {
-	rq := &Req{User: access.AsUser("alice"), Sharing: true}
+	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	l, _ := cn.ListFolder(rq, "notes", pagefiles.FolderAsk{})
 	return cn.IsNoshare("notes/plain"), cn.HiddenPage(rq, "notes/plain"), slices.Contains(pastContentSlugsOf(l), "notes/plain")
 }
@@ -76,7 +77,7 @@ func TestSharingModeHidesAPageWhoseFileIsNoFile(t *testing.T) {
 	if err := os.Mkdir(filepath.Join(cn.Cfg.Data, "notes", "dir.md"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	rq := &Req{User: access.AsUser("alice"), Sharing: true}
+	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	// A path, whose read fails.
 	if cn.SafePath("notes/dir") == "" {
 		t.Fatal("notes/dir: no path")
@@ -138,7 +139,7 @@ func TestSharingModeHidesAPagePastAFile(t *testing.T) {
 	cn := testContent(t, map[string]string{"notes/index": "# Notes\n"})
 	withUsers(t, cn, "alice")
 	storeLand(t, cn, "alice", "Add a file", map[string]string{"notes/file": "x"})
-	rq := &Req{User: access.AsUser("alice"), Sharing: true}
+	rq := &shared.Req{User: access.AsUser("alice"), Sharing: true}
 	for range 2 {
 		if !cn.IsNoshare("notes/file/x") || !cn.HiddenPage(rq, "notes/file/x") {
 			t.Errorf("notes/file/x: noshare %v, hidden %v", cn.IsNoshare("notes/file/x"), cn.HiddenPage(rq, "notes/file/x"))

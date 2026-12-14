@@ -33,6 +33,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -238,7 +239,7 @@ func spacesMustList(t *testing.T, wk *spacesTestWiki, user, name string, private
 // err asks nothing.
 func spacesAskDigest(t *testing.T, err error) string {
 	t.Helper()
-	var ask *content.AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		t.Fatalf("asked nothing: %v", err)
 	}
@@ -566,7 +567,7 @@ func spacesYesTo(wk *spacesTestWiki, user access.Asker, slug, newSlug string) st
 }
 
 func spacesDigestOf(err error) string {
-	var ask *content.AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Digest()
 	}

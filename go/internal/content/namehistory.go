@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 )
 
 // HasWatchFile: user has a watch file (WatchPath); false for a name that
@@ -67,7 +68,7 @@ func (cn *Content) WatchesUnder(folder, list string) bool {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
-		w, err := ReadWatched(filepath.Join(cn.WatchDir(), e.Name()))
+		w, err := shared.ReadWatched(filepath.Join(cn.WatchDir(), e.Name()))
 		if err != nil {
 			return true
 		}

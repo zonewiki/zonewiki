@@ -10,11 +10,11 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -231,7 +231,7 @@ func peopleAnswers(wk *spacesTestWiki, naive bool) string {
 			}
 			fmt.Fprintf(&b, "%s tells of %s %q %q\n", n, slug, names, groups)
 		}
-		rows, every, ended := wk.SpacesOf(&content.Req{User: access.AsUser(n)}), wk.EverySpace(&content.Req{User: access.AsUser(n)}), wk.EndedSpaces(&content.Req{User: access.AsUser(n)})
+		rows, every, ended := wk.SpacesOf(&shared.Req{User: access.AsUser(n)}), wk.EverySpace(&shared.Req{User: access.AsUser(n)}), wk.EndedSpaces(&shared.Req{User: access.AsUser(n)})
 		if naive {
 			rows, every, ended = naiveSpacesOf(wk, access.AsUser(n)), naiveEverySpace(wk, access.AsUser(n), false), naiveEndedSpaces(wk, access.AsUser(n))
 		}
@@ -669,7 +669,7 @@ func TestKeptPeopleAreHandedOutAsCopies(t *testing.T) {
 	if len(seers) < 2 || len(dev) < 2 {
 		t.Fatalf("s0's people %q, dev's %q: too few to change", seers, dev)
 	}
-	for _, got := range [][]string{wk.PlaceSeers(p), s.GroupMembers("dev"), wk.SpacesOf(&content.Req{User: access.AsUser("zed")})[0].People} {
+	for _, got := range [][]string{wk.PlaceSeers(p), s.GroupMembers("dev"), wk.SpacesOf(&shared.Req{User: access.AsUser("zed")})[0].People} {
 		slices.Reverse(got)
 		got[0] = "intruder"
 	}

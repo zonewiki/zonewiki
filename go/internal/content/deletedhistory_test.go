@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -196,7 +197,7 @@ func TestADeletedPageTheHistoryGivesNoOneIsListedToNoOne(t *testing.T) {
 	if len(cn.ListDeletedPages()) != 1 {
 		t.Fatalf("not listed at all: %+v", cn.ListDeletedPages())
 	}
-	if got := cn.DeletedPagesFor(&Req{User: carol}); len(got) != 0 {
+	if got := cn.DeletedPagesFor(&shared.Req{User: carol}); len(got) != 0 {
 		t.Errorf("carol is listed %+v", got)
 	}
 	if sha, _, _, ok := cn.LastDeletion(carol, "ſpaces/dev/p"); ok {

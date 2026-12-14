@@ -11,7 +11,7 @@ package search
 import (
 	"sort"
 	"strings"
-	"zonewiki/internal/content"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
@@ -237,7 +237,7 @@ func vectorsFor(says map[string]bool) func(slug string, tasks bool) bool {
 // meaning, its most similar section. A page matched only by its title gets
 // none (every section would match equally), so its link opens the top of
 // the page.
-func (sr *Search) BestSections(rq *content.Req, q *textsearch.Query, slugs map[string]bool) map[string]*SearchDoc {
+func (sr *Search) BestSections(rq *shared.Req, q *textsearch.Query, slugs map[string]bool) map[string]*SearchDoc {
 	text := q.RankingText()
 	x := sr.ChunkIndex(rq)
 	ranked := x.SearchWhere(text, x.Count(), func(d *SearchDoc) bool { return !d.IsTask() && slugs[d.Slug] })

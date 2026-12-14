@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -193,7 +194,7 @@ func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan,
 	}
 	// Each file new (an Expect of the zero stamp, under the store's lock):
 	// one uploaded meanwhile refuses the import, never overwritten.
-	var files []FileLand
+	var files []shared.FileLand
 	names := map[string]bool{}
 	for _, f := range plan.Files {
 		rel, ok := pg.UploadPath(to.Up, f.Name)
@@ -213,7 +214,7 @@ func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan,
 		if err != nil || !st.Mode().IsRegular() {
 			return 0, refusal.Refuse(msgImportNoSuchFile, f.Src)
 		}
-		files = append(files, FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: importBody(src, f.Src), Size: st.Size()})
+		files = append(files, shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: importBody(src, f.Src), Size: st.Size()})
 		room += st.Size()
 	}
 	if err := pg.CheckRoom(room); err != nil {
