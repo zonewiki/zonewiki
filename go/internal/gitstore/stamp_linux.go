@@ -34,9 +34,11 @@ func linkInPlace(err error) bool { return errors.Is(err, syscall.ELOOP) }
 
 // openInRoot: the file rel (a clean slash path) in the folder root,
 // opened with openFlags one part at a time from root (openat), each
-// folder on the way with O_NOFOLLOW: a link anywhere on the way is ELOOP,
-// never gone through, whatever was swapped in after the path was looked
-// at.
+// folder on the way with O_DIRECTORY|O_NOFOLLOW: a link is never gone
+// through, whatever was swapped in after the path was looked at. A link
+// in a folder's place on the way fails as no folder (ENOTDIR, which
+// Linux gives O_DIRECTORY|O_NOFOLLOW on a link), one in the file's place
+// as a link (ELOOP: linkInPlace).
 func openInRoot(root, rel string) (*os.File, error) {
 	dir, err := openAt(-1, root, syscall.O_DIRECTORY) // root is absolute: no folder to be in
 	if err != nil {
