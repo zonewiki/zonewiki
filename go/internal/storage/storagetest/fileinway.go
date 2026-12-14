@@ -75,28 +75,29 @@ func landFolderEmptied(t *testing.T, ctx context.Context, st landPages, _ *hooke
 }
 
 // landFoldersEmptiedUp: removals and moves that empty folders several
-// levels deep take each emptied one away (a file takes its name), never
-// one a write of the Landing or another file still holds something in;
+// levels deep take each emptied one away (a file takes its name), one
+// at the top too, never one a write of the Landing or another file still
+// holds something in;
 // a Landing removing every page leaves a wiki that lists none and lands.
 func landFoldersEmptiedUp(t *testing.T, ctx context.Context, st landPages) {
 	steps := []storage.Landing{
 		{Writes: []storage.Write{{Rel: "a/b/c/x.md", Text: Text("x")}, {Rel: "a/y/z.png", Text: Text("z")},
-			{Rel: "k/l/m/y.png", Text: Text("y")}, {Rel: "k/z.md", Text: Text("z")}}},
-		{Writes: []storage.Write{{Rel: "a/b/c/x.md"}, {Rel: "a/y/z.png"}, {Rel: "a/n.md", Text: Text("n")}, {Rel: "n/y.png", From: "k/l/m/y.png"}}},
-		{Writes: []storage.Write{{Rel: "a/b", Text: Text("a file")}, {Rel: "a/y", Text: Text("a file")}, {Rel: "k/l", Text: Text("a file")}}},
+			{Rel: "k/l/m/y.png", Text: Text("y")}, {Rel: "k/z.md", Text: Text("z")}, {Rel: "q/r/w.png", Text: Text("w")}}},
+		{Writes: []storage.Write{{Rel: "a/b/c/x.md"}, {Rel: "a/y/z.png"}, {Rel: "a/n.md", Text: Text("n")}, {Rel: "n/y.png", From: "k/l/m/y.png"}, {Rel: "n/w.png", From: "q/r/w.png"}}},
+		{Writes: []storage.Write{{Rel: "a/b", Text: Text("a file")}, {Rel: "a/y", Text: Text("a file")}, {Rel: "k/l", Text: Text("a file")}, {Rel: "q", Text: Text("a file")}}},
 	}
 	for i, l := range steps {
 		if _, err := st.Land(ctx, l); err != nil {
 			t.Fatalf("emptied up, step %d: %v", i, err)
 		}
 	}
-	for rel, want := range map[string]string{"a/n.md": "n", "k/z.md": "z", "n/y.png": "y", "a/b": "a file", "a/y": "a file", "k/l": "a file"} {
+	for rel, want := range map[string]string{"a/n.md": "n", "k/z.md": "z", "n/y.png": "y", "a/b": "a file", "a/y": "a file", "k/l": "a file", "n/w.png": "w", "q": "a file"} {
 		if got, _ := bodyRead(t, ctx, st, rel); got != want {
 			t.Errorf("%s holds %q, want %q", rel, got, want)
 		}
 	}
 	var all []storage.Write
-	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "notes/q.md", "notes/sub", "notes/sub2", "a/b", "a/y", "a/n.md", "k/l", "k/z.md", "n/y.png"} {
+	for _, rel := range []string{"index.md", "notes/a.md", "notes/b.md", "notes/q.md", "notes/sub", "notes/sub2", "a/b", "a/y", "a/n.md", "k/l", "k/z.md", "n/y.png", "n/w.png", "q"} {
 		all = append(all, storage.Write{Rel: rel})
 	}
 	if _, err := st.Land(ctx, storage.Landing{Writes: all}); err != nil {
