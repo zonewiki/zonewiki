@@ -255,7 +255,6 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 // stops the move, as in the way, nothing moved, the file as it was:
 // the store's look at where the copy goes says so, never "not there".
 func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
-	storeNotYet(t, "a file at the uploads folder's name there isn't seen in a move's way; owed b6-8b3b")
 	t.Parallel()
 	cn := movesWiki(t)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))

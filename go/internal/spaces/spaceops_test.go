@@ -859,7 +859,6 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 // question says that the people where they go see the folder's name.
 func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 	t.Parallel()
-	spacesNotYetOnSQLite(t, "WikiChanges on SQLite tells the end's move to frank as \"Create old-stuff/beds\", not by its commit's message; owed b6-8b3 (history on the store)")
 	wk := spacesGitOpsWiki(t)
 	if wk.Sees(access.SpacePlace("garden"), access.AsUser("frank")) || !wk.Sees(place.Everyone(), access.AsUser("frank")) {
 		t.Fatal("frank is in garden, or not in the main space")
