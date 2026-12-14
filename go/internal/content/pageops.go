@@ -7,7 +7,7 @@
 // tools' summary and "(MCP)"). Here what a write keeps first
 // (KeepPending); the door every write goes through (landFiles) is
 // placelanding.go; the operations are in pageopsedit.go, pageopsrename.go, pageopsimport.go and
-// pageopsundo.go.
+// pageopsundo.go (with undo.go and tagrename.go, which change tasks too).
 
 package content
 

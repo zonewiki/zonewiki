@@ -1,0 +1,239 @@
+// Undo from Changes, where pages and tasks meet: the operation
+// (UndoChangesOp), its check (CheckUndo), its plan (PlanUndo: the pages'
+// and uploads' half with the tasks' half, taskUndoPlan in tasks.go) and
+// its landing in one commit (ApplyUndo, landUndo, with the tasks put back
+// under the task files' lock, taskUndoLocked). What an undo asks and
+// refuses of pages and uploads, and its plan's type, are pageopsundo.go's.
+
+package content
+
+import (
+	"cmp"
+	"errors"
+	"zonewiki/internal/access"
+	"zonewiki/internal/history"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
+)
+
+// UndoChangesOp undoes changes of the wiki, commits by their versions:
+// every page they changed is as it was before them, and every task, in one
+// commit ("Undo <version>: <what it said>", "Undo N changes: …"), which is
+// a change like any other and can be undone too. Its uploads too: one it
+// added is taken away, one it replaced or deleted written back, byte for
+// byte (OpenAt). A change is undone whole or not at all, and only where
+// that loses nothing and is the user's to do:
+//   - it changed only pages, uploads (UploadOf) and tasks' files
+//     (taskfiles.Store.FileOwner; not a list's registry, a task's files),
+//     each one user sees (a change user doesn't see all of is no change to
+//     them: refused as missing; so is one with no file of its own, an
+//     empty commit or a merge), each page one they may write, each upload
+//     one they may upload there (mayUndoUpload);
+//   - it moved no page (a rename is undone by renaming back, which asks
+//     who may: checkReaders), and isn't the upgrade's re-pointing of the
+//     links to the folders it moved into spaces/ (repointedAtUpgrade);
+//   - it is among the wiki's latest history.UndoWindow commits, as Changes offers
+//     it (undoRefusal says these rules, for both);
+//   - no page or upload it changed was changed since by a commit that
+//     isn't among those undone, or holds what isn't committed yet: the undo
+//     would take that along;
+//   - what the uploads written back add fits the wiki (CheckRoom);
+//   - each task it changed is as the changes left it, and is the user's to
+//     put back (taskUndoLocked, mayUndoTask).
+//
+// check, when given, is asked with the pages before anything is written
+// (the MCP tool's guides).
+func (cn *Content) UndoChangesOp(user access.Asker, versions []string, suffix string, check func(slugs []string) error) (*history.Undone, error) {
+	plan, err := cn.undoPlanOf(user, versions)
+	if err != nil {
+		return nil, err
+	}
+	if check != nil {
+		if err := check(plan.Done.Pages()); err != nil {
+			return nil, err
+		}
+	}
+	if err := cn.CheckRoom(plan.Grows); err != nil {
+		return nil, err
+	}
+	return cn.ApplyUndo(user, plan, suffix)
+}
+
+// undoPlanOf: what undoing the changes versions name takes, as user asks
+// it (undoAsked, planUndo), or why it can't be done.
+func (cn *Content) undoPlanOf(user access.Asker, versions []string) (*undoPlan, error) {
+	if !cn.Cfg.Caps.History {
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgPageNoHistory)
+	}
+	if len(versions) == 0 || len(versions) > UndoMost {
+		return nil, refusal.Refuse(msgUndoHowMany, UndoMost)
+	}
+	asked, err := cn.UndoAsked(user, versions)
+	if err != nil {
+		return nil, err
+	}
+	return cn.PlanUndo(asked)
+}
+
+// CheckUndo: why UndoChangesOp of the same changes would be refused now,
+// nil when it would go on; nothing is written. Changes says an undo's
+// refusal again from it, of the changes' versions alone.
+func (cn *Content) CheckUndo(user access.Asker, versions []string) error {
+	plan, err := cn.undoPlanOf(user, versions)
+	if err != nil {
+		return err
+	}
+	if err := cn.CheckRoom(plan.Grows); err != nil {
+		return err
+	}
+	if len(plan.Tasks) > 0 {
+		cn.TaskFiles.Lock()
+		defer cn.TaskFiles.Unlock()
+		tw, err := cn.taskUndoLocked(user, plan.Tasks)
+		if err != nil {
+			return err
+		}
+		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
+			return refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+		}
+	}
+	return nil
+}
+
+// planUndo: what undoing the changes asked for takes: each page and upload
+// as it was before the oldest of them that changed it, where nothing but
+// these changes changed it since and it holds nothing uncommitted; each
+// task as before the first of them that changed it, read from the history
+// (taskUndoPlan). Refused where there is nothing left to put back. Nothing
+// is written.
+func (cn *Content) PlanUndo(a *undoAsk) (*undoPlan, error) {
+	plan := &undoPlan{commits: a.Commits, Done: &history.Undone{}}
+	history, dirty, err := cn.undoLookups(a.shas(), len(a.Files))
+	if err != nil {
+		return nil, err
+	}
+	for _, rel := range a.Files {
+		if err := plan.file(cn, a, rel, history, dirty); err != nil {
+			return nil, err
+		}
+	}
+	if len(a.Tasks) > 0 {
+		var shas []string
+		for _, c := range a.Commits {
+			if a.Tasks[c.sha] != nil {
+				shas = append(shas, c.sha)
+			}
+		}
+		var err error
+		if plan.Tasks, err = cn.taskUndoPlan(shas, a.Tasks); err != nil {
+			return nil, err
+		}
+	}
+	if len(plan.Steps) == 0 && len(plan.Tasks) == 0 {
+		if len(a.Tasks) > 0 {
+			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+		}
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPages)
+	}
+	return plan, nil
+}
+
+// applyUndo does what plan says, in one commit: the tasks checked and put
+// back under the task files' lock, the uploads checked once more under
+// theirs, then every page and upload written.
+func (cn *Content) ApplyUndo(user access.Asker, plan *undoPlan, suffix string) (*history.Undone, error) {
+	done, message := plan.Done, plan.Message()
+	var tw *tasklogic.TaskUndoWrite
+	if len(plan.Tasks) > 0 {
+		// The task files' lock before the first page is written (PagesMu,
+		// then TaskFiles.Lock, then CommitMu): the tasks are checked
+		// exactly, and the pages go into the tasks' commit.
+		cn.TaskFiles.Lock()
+		defer cn.TaskFiles.Unlock()
+		var err error
+		if tw, err = cn.taskUndoLocked(user, plan.Tasks); err != nil {
+			return nil, err
+		}
+		if len(plan.Steps) == 0 && len(tw.Back)+len(tw.Gone)+len(tw.Returned) == 0 {
+			return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgUndoAlreadyPagesAndTasks)
+		}
+		done.TasksBack, done.TasksGone, done.TasksReturned = tw.Back, tw.Gone, tw.Returned
+	}
+	if uploads := len(done.FilesBack) + len(done.FilesGone); uploads > 0 {
+		// Each upload still as these changes left it in the history (one
+		// changed since by a commit, or holding what isn't committed, is
+		// refused); its write rests on the plan's stamp of it, under the
+		// store's lock, so one uploaded meanwhile isn't overwritten.
+		if err := cn.uploadsAsLeft(plan, uploads); err != nil {
+			return nil, err
+		}
+	}
+	// The undo's commit as git named it when it made it, under CommitMu:
+	// HEAD by now may be another's commit, made right after.
+	sha, err := cn.landUndo(user, plan, tw, message+suffix)
+	if err == nil && sha != "" {
+		done.Sha, _, _ = cn.CommitOf(sha)
+	}
+	return done, err
+}
+
+// landUndo: the plan's pages and uploads written or taken away by user,
+// and the tasks of tw put back (nil: none; planned under the task files'
+// lock the caller holds, PlanBothLocked), in one landing (landFiles): all
+// or none, each resting on the plan's read of it, so one changed since is
+// not written over (refused as changed since, nothing written); an
+// upload's bytes streamed from the history (its body). Nothing is
+// written outside the store. The version made.
+func (cn *Content) landUndo(user access.Asker, plan *undoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
+	files := make([]fileLand, len(plan.Steps))
+	for i, s := range plan.Steps {
+		files[i] = fileLand{path: s.Path, text: s.Text, body: s.body, size: s.size, at: s.at}
+	}
+	var tasks taskfiles.TaskLanding
+	if tw != nil {
+		var err error
+		if tasks, err = cn.TaskFiles.PlanBothLocked(user, tw.Active, tw.Closed); err != nil {
+			return "", tasksChangedMeanwhile(err)
+		}
+		if len(files)+len(tasks.Writes) == 0 {
+			return "", nil
+		}
+	}
+	written, landed, err := cn.landFiles(user, files, fileWrites{tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	if tasks.Settle != nil {
+		tasks.Settle(landed.d, err)
+	}
+	if len(written) > 0 {
+		cn.ForgetUsage()
+	}
+	if cn.ChangedMeanwhile(err) {
+		return "", cn.undoChangedRefusal(plan, tw)
+	}
+	if err != nil && plan.unread != "" && !pagefiles.WrittenAnyway(err) {
+		return "", refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUnreadable, plan.unread) // logged by the landing
+	}
+	return landed.version, err
+}
+
+// undoChangedRefusal: an undo the store found a file of not as the plan
+// read it, nothing written: refused as changed since, naming the first
+// page whose stamp isn't the plan's; where none is seen to differ now and
+// it puts tasks back (tw), a task file changed since it was read
+// (errTasksChangedMeanwhile); else the first page.
+func (cn *Content) undoChangedRefusal(plan *undoPlan, tw *tasklogic.TaskUndoWrite) error {
+	first := ""
+	for _, s := range plan.Steps {
+		first = cmp.Or(first, s.Slug)
+		if at, err := cn.undoStampNow(s); err != nil && !errors.Is(err, storage.ErrNotExist) || at != s.at {
+			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, s.Slug)
+		}
+	}
+	if tw != nil {
+		return errTasksChangedMeanwhile
+	}
+	return refusal.RefuseAs(refusal.RefusedConflict, msgUndoChangedSince, first)
+}
