@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/gitstore"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/storage"
@@ -255,6 +256,6 @@ func pagesInStore(dir string, pages map[string]string) error {
 	for slug, text := range pages {
 		writes = append(writes, storage.Write{Rel: slug + ".md", Text: &text})
 	}
-	_, err = s.Land(context.Background(), storage.Landing{Message: "Pages put in by hand", Writes: writes})
+	_, err = s.Land(context.Background(), storage.Landing{Message: commitwords.InitialImport.Say(), Writes: writes})
 	return err
 }
