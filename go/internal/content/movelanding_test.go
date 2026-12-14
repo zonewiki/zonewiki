@@ -424,5 +424,8 @@ func TestAMoveNotWrittenOfNoPagesIsToldNotPanicked(t *testing.T) {
 		if len(moves) > 0 && !strings.Contains(err.Error(), "“b/a”") {
 			t.Errorf("not told by its first page: %v", err)
 		}
+		if len(moves) == 0 && strings.Contains(err.Error(), "“”") {
+			t.Errorf("told by a page of no name: %v", err)
+		}
 	}
 }

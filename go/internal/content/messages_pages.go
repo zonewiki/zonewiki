@@ -99,7 +99,10 @@ const (
 	// copy goes.
 	// msgMoveNotWritten: the move's landing failed with nothing moved (a
 	// full disk, a file too large): the cause goes to the log.
-	msgMoveNotWritten       message = "nothing was moved: “%s” can't be written where it goes, with the files it takes along"
+	msgMoveNotWritten message = "nothing was moved: “%s” can't be written where it goes, with the files it takes along"
+	// msgMoveNotWrittenNoPage: the same of a move that named no page (a
+	// failed landing of an empty move).
+	msgMoveNotWrittenNoPage message = "nothing was moved: the move couldn't be written"
 	msgMoveChangedMeanwhile message = "Nothing was moved: a page or a file the move writes was changed meanwhile. Move it again."
 )
 

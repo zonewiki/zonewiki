@@ -98,11 +98,11 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 // told by where its first page (by slug) goes; by none where it moved no
 // page (a landing of an empty move that failed).
 func moveNotWritten(moves map[string]string) error {
-	to := ""
+	said := msgMoveNotWrittenNoPage.With().String()
 	if keys := tasksyntax.SortedKeys(moves); len(keys) > 0 {
-		to = moves[keys[0]]
+		said = msgMoveNotWritten.With(moves[keys[0]]).String()
 	}
-	return pagefiles.WriteFailed(msgMoveNotWritten.With(to).String(), errors.New("see Zonewiki's log"))
+	return pagefiles.WriteFailed(said, errors.New("see Zonewiki's log"))
 }
 
 // movesChained: a refusal where a page of the move goes where another of
