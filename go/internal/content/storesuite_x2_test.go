@@ -62,19 +62,38 @@ func x2Glob(t *testing.T, cn *Content, pattern string) []string {
 }
 
 // x2Before: the message of the version before the last in the wiki's
-// history (git's log of HEAD~1).
+// history (git's log of HEAD~1), its subject: x2Log's second line.
 func x2Before(t *testing.T, cn *Content) string {
 	t.Helper()
-	ctx := context.Background()
-	last, err := cn.HistoryStore().Change(ctx, storage.Version(storeHead(t, cn)))
-	if err != nil || len(last.Parents) == 0 {
-		t.Fatalf("the last version: %v, %d parents", err, len(last.Parents))
+	lines := strings.Split(x2Log(t, cn), "\n")
+	if len(lines) < 2 || lines[1] == "" {
+		t.Fatal("no version before the last")
 	}
-	c, err := cn.HistoryStore().Change(ctx, last.Parents[0])
+	_, subject, _ := strings.Cut(lines[1], " ")
+	return subject
+}
+
+// x2Under: the rels the wiki's store holds under any of the folders (each
+// ending in "/"); none on git, whose files a test looks for on disk. A
+// listing that fails fails the test, never "none there".
+func x2Under(t *testing.T, cn *Content, folders ...string) []string {
+	t.Helper()
+	if store.OpenStore == nil {
+		return nil
+	}
+	var got []string
+	err := cn.FileStore().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
+		for _, f := range folders {
+			if strings.HasPrefix(e.Rel, f) {
+				got = append(got, e.Rel)
+			}
+		}
+		return true
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimSpace(c.Message)
+	return got
 }
 
 // x2Log: the wiki's history as git log --format="%an %s" gives it, newest

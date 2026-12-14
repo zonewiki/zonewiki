@@ -243,6 +243,9 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 				t.Errorf("%s: %s made", c.name, dir)
 			}
 		}
+		if left := x2Under(t, cn, "fresh/", "spaces/~/bob/notes/", "spaces/dev/"); len(left) > 0 {
+			t.Errorf("%s: %v landed", c.name, left)
+		}
 	}
 	// The uploads' folder of a place, made for files that then went again,
 	// goes too (the group's home, made first as a visit makes it, stays).
@@ -256,6 +259,9 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	}
 	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "dev", "x")) {
 		t.Error("the group's folder was written")
+	}
+	if left := x2Under(t, cn, "spaces/dev/_assets/", "spaces/dev/x/"); len(left) > 0 {
+		t.Errorf("%v landed", left)
 	}
 }
 

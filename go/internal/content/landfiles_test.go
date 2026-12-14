@@ -183,14 +183,18 @@ func (e *landFilesEditOnOpen) Open(name string) (fs.File, error) {
 // import is refused as the home changed meanwhile, its uploads taken
 // away again (the import's text was built on the home as it was read).
 func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
-	// SQLite copies the uploads inside its landing's transaction: a hand's
-	// write waits for it, never lands between the read and the write.
-	storeOnDiskOnly(t, "a hand edit landing while the import copies its uploads")
 	t.Parallel()
 	cn := importOpContent(t)
-	src := &landFilesEditOnOpen{FS: moveVaultFiles, name: "My Vault/attachments/pic.png", open: func(string) {
-		landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand during the copy.\n")
-	}}
+	edit := func(string) { landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand during the copy.\n") }
+	src := &landFilesEditOnOpen{FS: moveVaultFiles, name: "My Vault/attachments/pic.png", open: edit}
+	if store.OpenStore != nil {
+		// SQLite copies the uploads inside its landing's transaction, whose
+		// one write connection a hand's Land waits for: the hand edit lands
+		// at the import's own step commit, before that transaction.
+		src.edited = true
+		src.name = ""
+		landFilesStopAtKeep(cn, func() { edit("") })
+	}
 	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), src, "My Vault", "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgImportChangedMeanwhile.With("index").String() {
 		t.Errorf("%v: want %q", err, msgImportChangedMeanwhile.With("index"))
