@@ -161,3 +161,25 @@ func guidesText(wk *wiki.Wiki, slug string, user asker.Asker) string {
 	}
 	return text.String()
 }
+
+// On git, as on SQLite, the guides are found and read in the store
+// (mcpGuidesGiven); a guide the store can't read refuses the write and
+// read_guides, never answered as no guide.
+func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
+	wk := wikitest.New(t, mcpGuidesPages)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	tl := toolsFor(wk)
+	mcpGuidesGiven(t, tl)
+	p := filepath.Join(wk.Cfg.Data, "garden", "AGENTS.md")
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p, 0o644) })
+	alice := wiki.AsUser("alice")
+	if err := tl.checkGuides(storeReadsArgs(), []string{"garden/beds"}, alice); err == nil || !strings.Contains(err.Error(), "couldn't all be read") {
+		t.Errorf("a write under an unreadable guide: %v, want refused", err)
+	}
+	if out, err := tl.readGuides(storeReadsArgs("slug", "garden"), "", alice); err == nil {
+		t.Errorf("read_guides of an unreadable guide: %.200q, want refused", out)
+	}
+}

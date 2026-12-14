@@ -4,20 +4,20 @@
 package mcp
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -53,45 +53,65 @@ var (
 // check reads them (r.Reads), so what an assistant is given of the guides
 // is what the check counts as theirs. A line that pulls in a file given
 // already is left out; one the check doesn't read, one that pulls nothing
-// (wiki.PullTarget) or nothing the check counts (a guide pulls in only
+// (GuidePull) or nothing the check counts (a guide pulls in only
 // pages of its own place, and r.Counts: a line written since r was read
 // counts once it is read anew), or one whose file isn't a page of the
-// wiki or is one user may not see, stays as written.
-func (tl *Tools) guideText(r wiki.GuideReading, path string, user asker.Asker, given map[string]bool) string {
-	root := pagefiles.ResolvePath(tl.wk.Cfg.Data)
-	page := func(target string) bool {
-		rel, ok := pagefiles.RelInside(root, target)
-		if !ok {
-			return false
-		}
-		slug := strings.TrimSuffix(filepath.ToSlash(rel), ".md")
-		st, err := os.Stat(target)
-		return err == nil && st.Mode().IsRegular() && tl.wk.SafePath(slug) == target && tl.wk.CanSee(user, slug)
-	}
-	var inline func(file string) string
-	inline = func(file string) string {
+// wiki or is one user may not see, stays as written. Every file read
+// through the store (guidePage): an error where one couldn't be.
+func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, given map[string]bool) (string, error) {
+	var inline func(file, slug string) (string, bool, error)
+	inline = func(file, slug string) (string, bool, error) {
 		given[file] = true
-		text, err := readPageText(file)
-		if err != nil {
-			return ""
+		text, there, err := tl.guidePage(slug, user)
+		if err != nil || !there {
+			return "", false, err
 		}
 		reads := r.Reads(file)
 		var out []string
 		for _, line := range mdtext.SplitLines(text) {
 			line = mdtext.LineBody(line)
 			if m := wiki.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && reads {
-				if target, ok := wiki.PullTarget(root, file, m[1]); ok && r.Pulls(file, target) && r.Counts(target) && page(target) {
-					if !given[target] {
-						out = append(out, inline(target))
+				if target, pulled, ok := tl.wk.GuidePull(file, m[1]); ok && r.Pulls(file, target) && r.Counts(target) {
+					if given[target] {
+						if _, there, err := tl.guidePage(pulled, user); err != nil || there {
+							if err != nil {
+								return "", false, err
+							}
+							continue
+						}
+					} else if in, there, err := inline(target, pulled); err != nil {
+						return "", false, err
+					} else if there {
+						out = append(out, in)
+						continue
 					}
-					continue
 				}
 			}
 			out = append(out, line)
 		}
-		return strings.TrimSpace(strings.Join(out, "\n"))
+		return strings.TrimSpace(strings.Join(out, "\n")), true, nil
 	}
-	return inline(path)
+	text, _, err := inline(tl.wk.GuideFile(slug), slug)
+	return text, err
+}
+
+// guidePage: the text of the page slug, read through the store,
+// undecodable bytes as U+FFFD; there false where it is no page of the
+// wiki (no name a page may have, not there) or one user may not see. An
+// error where the store couldn't say: never "no page", so a guide that
+// can't be read refuses the write it is for (guidesFor).
+func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bool, err error) {
+	if !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
+		return "", false, nil
+	}
+	text, _, err = tl.wk.PageStore().Read(context.Background(), slug)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return "", false, nil
+	case err != nil:
+		return "", false, fmt.Errorf("the guide %s couldn't be read: %w", slug, err)
+	}
+	return strings.ToValidUTF8(text, "\uFFFD"), true, nil
 }
 
 // guide: a guide as an assistant is given it: its id, its page, its text
@@ -107,12 +127,24 @@ func (g guide) header() string {
 	return "=== guide " + g.slug + " (id " + g.id + ") ==="
 }
 
-// folderGuides: the guides for a page at slug: the wiki's first, then each
+// folderGuides: guidesFor, for what shows guides (an id line, a
+// note, the folders' list): those it could read; the write check and
+// read_guides ask guidesFor, which refuses on an error.
+func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
+	found, err := tl.guidesFor(slug, user)
+	if err != nil {
+		oplog.Logf("guides of %s: %v", slug, err)
+	}
+	return found
+}
+
+// guidesFor: the guides for a page at slug: the wiki's first, then each
 // folder's on the way down to the page's, so a space's guide only for a
 // page or folder of that space. Those user may read: the wiki's, whoever
-// they are, not the guide of a space they aren't in.
-func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
-	root := pagefiles.ResolvePath(tl.wk.Cfg.Data)
+// they are, not the guide of a space they aren't in. Found and read in
+// the store (GuidesIn of each folder on the way): an error where
+// it couldn't list or read one, never "no guide".
+func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 	parts := strings.Split(slug, "/")
 	parts = parts[:len(parts)-1]
 	// Each guide is read as the check reads it: the wiki's from all its
@@ -122,34 +154,16 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 	var spacesReading *wiki.GuideReading
 	var found []guide
 	for depth := 0; depth <= len(parts); depth++ {
-		folder := filepath.Join(append([]string{root}, parts[:depth]...)...)
-		entries, err := os.ReadDir(folder)
-		if err != nil {
-			break // a folder the write creates: no guides below
-		}
+		folder := strings.Join(parts[:depth], "/")
 		// A folder's guide; at the top also the page wiki-guide, first, in
-		// any case as the write check reads it (wiki.GuideAtTop).
-		var files, first []string
-		for _, e := range entries {
-			p := filepath.Join(folder, e.Name())
-			if st, err := os.Lstat(p); err != nil || !st.Mode().IsRegular() {
-				continue // a symlink is no guide, as it is no page (SafePath)
-			}
-			switch {
-			case depth == 0 && strings.EqualFold(e.Name(), wiki.GuideSlug+".md"):
-				first = append(first, p)
-			case wiki.GuideFiles[strings.ToLower(e.Name())]:
-				files = append(files, p)
-			}
+		// any case as the write check reads it (GuidesIn). A folder
+		// the write creates holds none; a link is no page, so no guide.
+		guides, err := tl.wk.GuidesIn(folder)
+		if err != nil {
+			return nil, fmt.Errorf("the guides in %q couldn't be listed: %w", folder, err)
 		}
-		for _, p := range append(first, files...) {
-			p = pagefiles.ResolvePath(p)
-			rel, ok := pagefiles.RelInside(root, p)
-			if !ok {
-				continue // a link to a file outside the wiki
-			}
-			g := strings.TrimSuffix(filepath.ToSlash(rel), filepath.Ext(rel))
-			if given[p] || tl.wk.SafePath(g) != p || !tl.wk.CanSee(user, g) {
+		for _, g := range guides {
+			if given[tl.wk.GuideFile(g)] {
 				continue
 			}
 			r := wikiReading
@@ -160,13 +174,17 @@ func (tl *Tools) folderGuides(slug string, user asker.Asker) []guide {
 				}
 				r = *spacesReading
 			}
-			if text := tl.guideText(r, p, user, given); text != "" {
+			text, err := tl.guideText(r, g, user, given)
+			if err != nil {
+				return nil, err
+			}
+			if text != "" {
 				sum := sha256.Sum256([]byte(text))
 				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.GuideWhose(g)})
 			}
 		}
 	}
-	return found
+	return found, nil
 }
 
 func cutGuide(g guide) string {
@@ -180,7 +198,7 @@ func (tl *Tools) checkGuides(args jsonobj.Obj, slugs []string, user asker.Asker)
 	// but an admin) is refused here already: not after the guides were
 	// read and the call sent again.
 	for _, slug := range slugs {
-		if tl.wk.ReadOnly(user, slug) && tl.wk.SafePath(slug) != "" {
+		if tl.wk.ReadOnly(user, slug) && tl.wk.PageNamed(slug) {
 			return ToolErr(tl.wk.ReadOnlyWhy(user, slug).String())
 		}
 	}
@@ -191,7 +209,12 @@ func (tl *Tools) checkGuides(args jsonobj.Obj, slugs []string, user asker.Asker)
 	var needed []guide
 	ids := map[string]bool{}
 	for _, slug := range slugs {
-		for _, g := range tl.folderGuides(slug, user) {
+		found, err := tl.guidesFor(slug, user)
+		if err != nil {
+			oplog.Logf("guides of %s: %v", slug, err)
+			return ToolErr("Nothing was written: the guides for " + slug + " couldn't all be read. Try again later.")
+		}
+		for _, g := range found {
 			if !ids[g.id] {
 				ids[g.id] = true
 				needed = append(needed, g)
@@ -229,27 +252,16 @@ func guideFolder(g string) string {
 }
 
 // guidedFolders: the folders with a guide of their own, as (folder, the
-// guide's title), the root ("") first; those user may see.
+// guide's title), the root ("") first, the others in the order of a walk
+// of the folders; those user may see. Found in the store (GuidedFolders);
+// none where it couldn't list them all, as nothing to name is no
+// gate: the write check reads the guides itself (guidesFor).
 func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
-	root := pagefiles.ResolvePath(tl.wk.Cfg.Data)
-	var folders []string
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() {
-			return nil
-		}
-		if p != root && (strings.HasPrefix(d.Name(), "_") || strings.HasPrefix(d.Name(), ".")) {
-			return filepath.SkipDir
-		}
-		entries, _ := os.ReadDir(p)
-		for _, e := range entries {
-			if !e.IsDir() && (wiki.GuideFiles[strings.ToLower(e.Name())] || p == root && wiki.GuideAtTop(e.Name())) {
-				rel, _ := filepath.Rel(root, p)
-				folders = append(folders, strings.TrimPrefix(filepath.ToSlash(rel), "."))
-				break
-			}
-		}
+	folders, err := tl.wk.GuidedFolders()
+	if err != nil {
+		oplog.Logf("the folders with guides couldn't be listed: %v", err)
 		return nil
-	})
+	}
 	var out [][2]string
 	for _, folder := range folders {
 		page := "page"
@@ -315,7 +327,7 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// A folder is one by the pages user sees in it, never by what is on
 	// disk: whether another user's private folder, a group's they aren't
 	// in, or a folder outside the wiki is there is none of their business.
-	if folder != "" && tl.wk.SafePath(folder+"/page") == "" {
+	if folder != "" && !tl.wk.PageNamed(folder+"/page") {
 		return "", ToolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
 	}
 	var slug string
@@ -344,13 +356,12 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	if err != nil {
 		return "", err
 	}
-	found := tl.folderGuides(slug, user)
-	where := "the wiki"
-	if folder != "" && slug == folder+"/page" {
-		where = folder + "/"
-	} else if folder != "" {
-		where = slug
+	found, err := tl.guidesFor(slug, user)
+	if err != nil {
+		oplog.Logf("guides of %s: %v", slug, err)
+		return "", ToolErr("The guides for " + slug + " couldn't all be read. Try again later.")
 	}
+	where := guidesWhere(folder, slug)
 	if len(found) == 0 {
 		return "No guides apply to " + where + ": write as the conversation and the wiki suggest.", nil
 	}
@@ -368,6 +379,18 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 		}
 	}
 	return strings.Join(out, "\n\n"), nil
+}
+
+// guidesWhere: what read_guides says its guides are for: the wiki, the
+// folder (slug its "/page") or the page slug.
+func guidesWhere(folder, slug string) string {
+	switch {
+	case folder == "":
+		return "the wiki"
+	case slug == folder+"/page":
+		return folder + "/"
+	}
+	return slug
 }
 
 // guideIDLine: for read_page of a whole guide, its id, as reading it counts
@@ -476,10 +499,10 @@ func rolesNote(roles []reached) string {
 // this user) and the wiki's guide, or the nudge to start one.
 func (tl *Tools) instructionsFor(base string) string {
 	guide := ""
-	if p := tl.wk.SafePath(wiki.GuideSlug); p != "" {
-		if text, err := readPageText(p); err == nil {
-			guide = strings.TrimSpace(text)
-		}
+	if text, _, err := tl.wk.PageStore().Read(context.Background(), wiki.GuideSlug); err == nil {
+		guide = strings.TrimSpace(strings.ToValidUTF8(text, "\uFFFD"))
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		oplog.Logf("the wiki's guide couldn't be read: %v", err)
 	}
 	if guide == "" {
 		return base + "\n\nThis wiki has no guide yet. When the user tells you " +

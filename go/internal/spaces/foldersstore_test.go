@@ -121,3 +121,16 @@ func TestASpaceMadeOnANameReadsNoPageOfALookAlikeFolder(t *testing.T) {
 		})
 	}
 }
+
+// The pages the wiki's guide pulls in are counted by the store: a page
+// there is, one not there isn't, nor the guide itself.
+func TestTheGuidesPulledPagesAreCountedOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
+		notes, guide := "# Notes\n", "# Guide\n@notes.md\n@gone.md\n"
+		spacesSQLiteLand(t, wk, "alice", "notes.md", &notes)
+		spacesSQLiteLand(t, wk, "alice", "wiki-guide.md", &guide)
+		if n := wk.guidePulledPages(); n != 1 {
+			t.Errorf("pulled pages there: %d, want 1", n)
+		}
+	})
+}

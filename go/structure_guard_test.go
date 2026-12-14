@@ -492,8 +492,6 @@ var complexFuncs = map[string]int{
 	"internal/encoder/safetensors.go openTensors":           19,
 	"internal/mcp/mcp.go Tools.HandleMCP":                   20,
 	"internal/mcp/mcpfiles.go Tools.uploadFileTool":         25,
-	"internal/mcp/mcpguides.go Tools.folderGuides":          17,
-	"internal/mcp/mcpguides.go Tools.guidedFolders":         16,
 	"internal/mcp/mcpguides.go Tools.readGuides":            18,
 	"internal/mcp/mcpreplace.go Tools.replaceArgs":          20,
 	"internal/mcp/mcpreplace.go parseTemplate":              31,

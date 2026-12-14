@@ -87,3 +87,53 @@ func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
 		t.Errorf("file_note: %v (%.200q)", err, out)
 	}
 }
+
+// On a SQLite wiki the guides are found and read in the store: the
+// wiki's guide (with the page it pulls in) and a folder's AGENTS.md are
+// given by read_guides, asked by the write check, named in read_guides'
+// description and the instructions; a guide no one but an admin changes
+// is refused at once, as on git, not after its guides were read.
+func TestOnSQLiteTheGuidesAreReadFromTheStore(t *testing.T) {
+	_, tl := mcpOnSQLite(t, mcpGuidesPages)
+	mcpGuidesGiven(t, tl)
+}
+
+// mcpGuidesPages: a wiki's guide pulling in a page, and a folder's guide.
+var mcpGuidesPages = map[string]string{
+	"index":          "# Home\n",
+	"wiki-guide":     "# Keeping\n\nFile under topics.\n@style.md\n",
+	"style":          "# Style\n\nShort lines.\n",
+	"garden/AGENTS":  "# Garden rules\n\nName the bed.\n",
+	"garden/tomatos": "# Tomatos\n",
+}
+
+// mcpGuidesGiven: the guides of mcpGuidesPages are given, asked and named
+// as TestOnSQLiteTheGuidesAreReadFromTheStore says, alice their reader.
+func mcpGuidesGiven(t *testing.T, tl *Tools) {
+	t.Helper()
+	alice := wiki.AsUser("alice")
+	out, err := tl.readGuides(storeReadsArgs("slug", "garden"), "", alice)
+	for _, want := range []string{"File under topics.", "Short lines.", "Name the bed.", "garden/AGENTS"} {
+		mcpSQLiteSays(t, "read_guides", out, err, want)
+	}
+	err = tl.checkGuides(storeReadsArgs(), []string{"garden/beds"}, alice)
+	if err == nil || !strings.Contains(err.Error(), "Name the bed.") || !strings.Contains(err.Error(), "File under topics.") {
+		t.Errorf("a write without the guides: %v", err)
+	}
+	if got := tl.instructionsWithGuide(alice); !strings.Contains(got, "File under topics.") {
+		t.Errorf("the instructions without the wiki's guide: %.300q", got)
+	}
+	var desc string
+	for _, tool := range tl.toolList(alice) {
+		if tool["name"] == "read_guides" {
+			desc, _ = tool["description"].(string)
+		}
+	}
+	if !strings.Contains(desc, "garden/: Garden rules") {
+		t.Errorf("read_guides' description doesn't name garden's guide: %.400q", desc)
+	}
+	err = tl.checkGuides(storeReadsArgs(), []string{"wiki-guide"}, alice)
+	if err == nil || strings.Contains(err.Error(), "Nothing was written. The user keeps guides") {
+		t.Errorf("the wiki's guide, read-only to alice: %v, want refused before the guides", err)
+	}
+}

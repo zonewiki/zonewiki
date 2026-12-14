@@ -53,11 +53,10 @@ const (
 // The access layer's variables (package access): the same values, never
 // assigned.
 var (
-	ErrGrantChanged error           = access.ErrGrantChanged
-	ErrNoGrant      error           = access.ErrNoGrant
-	GuideFiles      map[string]bool = access.GuideFiles
-	ImportRE        *regexp.Regexp  = access.ImportRE
-	NewFromRE       *regexp.Regexp  = access.NewFromRE
+	ErrGrantChanged error          = access.ErrGrantChanged
+	ErrNoGrant      error          = access.ErrNoGrant
+	ImportRE        *regexp.Regexp = access.ImportRE
+	NewFromRE       *regexp.Regexp = access.NewFromRE
 )
 
 // AsUser: package access's AsUser.
@@ -74,9 +73,6 @@ func GroupsNamed(text string, known []string) ([]string, error) {
 	return access.GroupsNamed(text, known)
 }
 
-// GuideAtTop: package access's GuideAtTop.
-func GuideAtTop(name string) bool { return access.GuideAtTop(name) }
-
 // KnownGroups: package access's KnownGroups.
 func KnownGroups(s *people.Settings) []string { return access.KnownGroups(s) }
 
@@ -91,11 +87,6 @@ func NewFrom(source place.Place) string { return access.NewFrom(source) }
 
 // OneGroupName: package access's OneGroupName.
 func OneGroupName(text string) (string, error) { return access.OneGroupName(text) }
-
-// PullTarget: package access's PullTarget.
-func PullTarget(root string, guide string, spec string) (string, bool) {
-	return access.PullTarget(root, guide, spec)
-}
 
 // GroupHomeSlug: package access's GroupHomeSlug.
 func GroupHomeSlug(group string) string { return access.GroupHomeSlug(group) }

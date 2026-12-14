@@ -31,12 +31,10 @@ package spaces
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -354,14 +352,16 @@ func (sps *Spaces) spaceToManage(user access.Asker, name string) (people.Space, 
 // guidePulledPages: how many pages of the main space's folder the wiki's
 // guide pulls in (WikiGuidePulls), its own files at the top aside: the
 // guide's, which every user reads however the main space is narrowed, as
-// a line the guide holds already stays.
+// a line the guide holds already stays. Asked of the store: a page it
+// couldn't say of is counted, so the question never says fewer pages
+// stay read than do.
 func (sps *Spaces) guidePulledPages() int {
-	root, n := sps.WikiRoot(), 0
+	n := 0
 	for slug := range sps.WikiGuidePulls() {
 		if !strings.Contains(slug, "/") && access.GuideAtTop(slug+".md") {
 			continue
 		}
-		if pagefiles.Exists(filepath.Join(root, filepath.FromSlash(slug)+".md")) {
+		if there, err := storage.Exists(context.Background(), sps.PageStore(), slug); there || err != nil {
 			n++
 		}
 	}

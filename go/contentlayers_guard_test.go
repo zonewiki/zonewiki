@@ -61,6 +61,7 @@ var contentLayerOf = map[string]string{
 	"deletedpages.go":   "pages",
 	"folders.go":        "pages",
 	"grep.go":           "pages",
+	"guidenames.go":     "pages",
 	"lastchange.go":     "pages",
 	"merge.go":          "pages",
 	"messages_notes.go": "pages",

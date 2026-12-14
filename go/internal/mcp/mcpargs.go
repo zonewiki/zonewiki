@@ -205,12 +205,6 @@ func (tl *Tools) pageText(slug string) (string, error) {
 	return strings.ToValidUTF8(text, "�"), err
 }
 
-// readPageText: a page's text, undecodable bytes as U+FFFD.
-func readPageText(path string) (string, error) {
-	text, err := pagefiles.ReadText(path)
-	return strings.ToValidUTF8(text, "�"), err
-}
-
 func (tl *Tools) existingPage(args jsonobj.Obj, name string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, name, true)
 	if err != nil {
