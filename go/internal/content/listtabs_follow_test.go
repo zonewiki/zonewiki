@@ -74,8 +74,8 @@ func TestARenameKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	if got := listTabsFollowText(t, cn, bob); !strings.Contains(got, want) || strings.Contains(got, "board") {
 		t.Errorf("bob's registry:\n%s", got)
 	}
-	if r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD"); strings.Join(strings.Fields(r.Stdout), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
-		t.Errorf("the tabs' commit:\n%s", r.Stdout)
+	if got := x1LogNames(t, cn, 1); strings.Join(strings.Fields(got), " ") != "Re-point links and pins to a renamed list spaces/~/bob/_tasks/lists.json" {
+		t.Errorf("the tabs' commit:\n%s", got)
 	}
 }
 

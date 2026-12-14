@@ -3,7 +3,9 @@ package content
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -347,4 +349,29 @@ func x1Pending(t *testing.T, cn *Content, rels ...string) string {
 		}
 	}
 	return b.String()
+}
+
+// x1Under: what is left of the folder at path (absolute): on git the
+// folder itself, there at all (its error but "not there" said too); on
+// another store the rels its files hold under it. nil: nothing.
+func x1Under(t *testing.T, cn *Content, path string) []string {
+	t.Helper()
+	if store.OpenStore == nil {
+		if _, err := os.Lstat(path); !errors.Is(err, fs.ErrNotExist) {
+			return []string{fmt.Sprint(path, ": ", err)}
+		}
+		return nil
+	}
+	var left []string
+	prefix := storeRel(cn, path) + "/"
+	err := cn.FileStore().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
+		if strings.HasPrefix(e.Rel, prefix) {
+			left = append(left, e.Rel)
+		}
+		return true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return left
 }
