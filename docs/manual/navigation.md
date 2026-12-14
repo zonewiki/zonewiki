@@ -1,23 +1,25 @@
 # Getting around
 
-How to move around Zonewiki: the modules, a folder's list of pages, the buttons at the top of each page, the tab bar on a phone, and the keyboard shortcuts.
-It also covers showing your screen to others (Sharing mode), presenting a page as slides, printing, dark mode and installing Zonewiki on a phone's home screen.
+How to move around Zonewiki: the modules, folders, the buttons at the top, the phone's tab bar and every keyboard shortcut.
+Also: showing your screen to others, presenting, printing, dark mode and the phone's home screen.
 
 ## The module switcher
 
-At the top left of every page are the modules, as pills: **Wiki** (or your wiki's title), **Tasks** and **Notes**.
+At the top left of every page are the modules: the green Z and **Wiki** (or your wiki's title), **Tasks** and **Notes**.
 Click one to go there; the one you're in is shaded.
-The green Z in front of **Wiki** takes you to the home page.
+**Wiki** takes you to the home page.
 
-Signed in, the switcher has two pills:
-the pages, **Wiki · Private**, and your tools, **Tasks · Notes**.
+Signed in, the modules sit in two groups: your pages (**Wiki**, **Private**) and your tools (**Tasks**, **Notes**).
 **Private** and **Notes** carry a small lock: only you see what's in them.
-Once you have a private space besides your private pages, **Private** (on a phone its tab too) opens a menu: **🔒 Private**, your private home, first, then your private spaces by their titles, with **Find a space…** when there are more than ten; in sharing mode it goes to your private home without the menu.
-If you're in a space, its pill stands between Wiki and Private:
+A viewer has neither.
 
-- in one space, the pill carries the space's title and goes to its home page;
-- in several, it says **Spaces** and opens a menu of your spaces' homes, by their titles (and names, where a title differs from its space's name), with **All your spaces** at the end; the spaces you opened last in this browser come first, the latest at the top, and the others follow by name;
-- in more than ten, the menu opens on **Find a space…**: type part of a space's title or name, then **Enter** opens the first one left, or ↓ and ↑ pick one.
+If you're in a space, a pill for it stands between **Wiki** and **Private**:
+
+- in one space, it carries the space's title and goes to its home page;
+- in several, it says **Spaces** and opens a menu of them, the ones you opened last first, ending with **All your spaces**.
+
+Once you have a private space besides your private pages, **Private** opens a menu of them too, your private home first.
+A menu with more than ten spaces starts with **Find a space…**: type part of a name, then `Enter`.
 
 [Teams](teams.md) explains private pages and spaces.
 
@@ -29,21 +31,20 @@ On a wide screen they're listed in the right-hand column instead, under **Backli
 
 ## A folder's pages
 
-Above each page, the breadcrumb names the folders it is in, such as **The main space › Recipes › Cakes › Sponge** (your wiki's title in place of **The main space**, where it has one; a private page or a space's starts with **🔒 Private** or the space).
-Click a folder there to see what it holds, or the first crumb for the folders and pages at the top: its folders first, each with how many pages are in it, then its pages with their title, the line that says what each is about, and the day it was last changed.
-A folder's `index` page comes first.
-When the row is too narrow for every name, the folders in the middle make way for a **…**; the nearest folder and the page stay.
+Above each page, the breadcrumb names the folders it is in, such as **The main space › Recipes › Cakes › Sponge** (your wiki's title, if it has one, in place of **The main space**).
+A private page starts with **🔒 Private**, a space's page with the space, such as **👥 dev**.
+Click a folder there to see what it holds, or the first crumb for the top folder.
 
-- **Sort by name · last edit** above the list switches the order.
-- **New page here** opens the form for a new page's name, made in that folder.
-  It is there only where you can write.
-- **Move folder…** moves the folder's pages, and the folders in it, to a folder in a space you write in: choose the space and the folder's name there. Not in sharing mode.
-  A move to other people says first who will see the pages and who no longer will, and asks **Yes, move it** ([Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
-- In a space, the first crumb (**👥 dev**; **🔒 Private** for your own pages, **🔒 Journal** in a private space of yours) shows the space's top folder.
-  The main space's top is at `/folder/`.
+The list shows the folder's folders first, each with how many pages it holds, then its pages, its `index` page first.
+Each page has its title, the line that says what it is about, and the day it last changed.
+You see only folders and pages you may see.
 
-You see only the folders that hold a page you can see, and only those pages are counted.
-The full rules are in [the spec](../spec/navigation.md#the-folder-view).
+- **Sort by name · last edit** switches the order.
+- **New page here** makes a new page in that folder, where you can write.
+- **Move folder…** moves the folder, with everything in it, to a space you write in.
+  When that changes who sees the pages, Zonewiki tells you first ([Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
+
+The full rules: [The folder view](../spec/navigation.md#the-folder-view).
 
 ## Top actions
 
@@ -59,13 +60,17 @@ At the top right of each page, on a computer:
 On a phone the bell and your initial are at the top right, on the same line as the breadcrumb: tap your initial for the user menu.
 Search is in the tab bar there.
 
-There are no "new" buttons here: a new note is `c n` and a new task `c t`.
+There are no "new" buttons here: a new note is `c n`, a new task `c t`, and a new page comes from a link to it (see [Pages](pages.md)).
 
-While you are the only one in the wiki, Zonewiki leaves out what is for working with others: **Follow**, a task's **Tell…**, **Discuss…**, the **By person** view, the **Unassigned** line, the **By** filter of Changes, and the `@` key in Tasks.
-They come back once someone else is in the wiki, a viewer too, on the next page you open; a sign-up still waiting for an admin, or a disabled user, doesn't count.
-**Assign…**, a task's **Assignee** field and the `a` key need someone you can give a task to: a viewer beside you isn't one.
-An admin alone keeps **Invite people** on the empty home page, the way to change that.
-A new page comes from a link to it (see [Pages](pages.md)).
+While you are the only one in the wiki, Zonewiki leaves out what is for working with others:
+
+- a page's **Discuss…**;
+- a task's **Follow** and **Tell…**, the **By person** view, the **Unassigned** line and the `@` key in Tasks;
+- the **By** filter of Changes.
+
+They come back once someone else uses the wiki, a viewer too.
+**Assign…**, a task's **Assignee** field and the `a` key wait for someone you can give a task to, so not a viewer.
+An admin alone finds **Invite people** on the empty home page.
 
 Next to these buttons, a count of uncommitted changes may appear: pages changed outside Zonewiki, or not saved as a version yet.
 [History and undo](history.md) explains what to do with them.
@@ -76,7 +81,7 @@ On a phone, the modules and actions are in a tab bar at the bottom of the screen
 
 | Tabs | Do |
 |------|----|
-| **Wiki**, **Tasks**, **Notes** (signed in also **Private**, and a space's pill if you're in one) | Go to that module |
+| **Wiki**, a space, **Private**, **Tasks**, **Notes** | Go to that module, as the [module switcher](#the-module-switcher) does |
 | **Note** | Write a new note |
 | **Task** | Add a new task; in Tasks, a new task in the list you're looking at |
 | **Search** | Open the search |
@@ -87,14 +92,12 @@ The bar hides while you type, since the keyboard needs the room.
 
 ## The Tasks counts
 
-The **Tasks** pill (and the Tasks tab on a phone) shows how your tasks stand, so you see it from any page:
-its number is how many tasks are due today or overdue.
-Point at the pill to read the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
-Nothing shows when there's nothing to say.
+The number on the **Tasks** pill (and the phone's Tasks tab) is how many of your tasks are due today or overdue.
+Point at the pill for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 
-The Tasks pill goes to **My tasks**: your own tasks, and the shared ones assigned to you.
-Once you open another list on the Tasks page, the pill brings you back to that list instead, until you close the browser.
-The counts are of My tasks all the same, and they update every minute while you use the page.
+The pill goes to **My tasks**: your own tasks and the shared ones assigned to you.
+Once you open another list, it brings you back to that list instead, until you close the browser.
+The counts are always of My tasks, and update every minute.
 See [Tasks](tasks.md).
 
 ## Updates
@@ -103,13 +106,14 @@ The **bell** at the top right, beside the search, says how many things are new f
 Click it, or press `g` then `u`, to open **Updates**, the page that lists them.
 It shows only the kinds of news there are, each heading with how many are unread:
 
-- **Mentions on pages**: the pages where someone wrote your name ([Mentioning someone](writing.md#mentioning-someone)), each with the line that names you, and the pages someone wants you to see ([Telling someone about a page](writing.md#telling-someone-about-a-page)), with the line they wrote. Click a row to go to the place.
-- **Pages you watch**: the pages you watch that others changed ([Watching pages](history.md#watching-pages)), each with who changed it and how often. **What changed** shows everything since you last looked, in one view.
-- **Tasks**: every task with news, such as one given to you, a comment or a mention ([News about your tasks](tasks.md#news-about-your-tasks)).
+- **Mentions on pages**: pages where someone [mentioned you](writing.md#mentioning-someone) or [wants you to see](writing.md#telling-someone-about-a-page), each with the line about you.
+- **Pages you watch**: [watched pages](history.md#watching-pages) others changed, with who and how often.
+  **What changed** shows everything since you last looked, in one view.
+- **Tasks**: tasks with news, such as one given to you, a comment or a mention ([News about your tasks](tasks.md#news-about-your-tasks)).
 
 Opening something marks it read.
-**Mark read** at the right of a row or card reads it without opening it; it stays where it was, dimmed, until you leave the page, and **Mark unread** makes it news again.
-**Mark all read** beside the heading clears everything, and then says **Undo**, which brings it all back.
+**Mark read** on a row marks it read without opening it; **Mark unread** makes it news again.
+**Mark all read** clears everything, and **Undo** then brings it back.
 When nothing is new, the page says **You're all caught up.**
 
 ## Keyboard shortcuts
@@ -184,34 +188,40 @@ The search syntax (`"a phrase"`, `-word`, `#tag`, `edited:`, `after:`, `before:`
 
 | Keys | Does |
 |------|------|
+| `c` then `t` | New task in your Inbox, starting today |
+| `n` | New task in this list |
 | `j` `k` or `↓` `↑` | Next / previous task |
 | `Shift+j` `Shift+k` or `Shift+↓` `Shift+↑` | Select more along the way |
 | `Shift+click` / `Ctrl+click` | Select a range / one more |
 | `Ctrl+A` | Select every task shown |
-| `l` `h` or `→` `←` | Open / close the details |
-| `Esc` | Close the details, then deselect |
-| `n` | New task in this list |
-| `Enter` | Edit |
-| `Space` | Complete or reopen |
-| `Delete` | Close as won't do |
-| `Ctrl+Shift+↑` `↓` or `Ctrl+Shift+J` `K` | Move up / down |
-| `Shift+F10` or `Menu` | The task's ⋯ menu |
-| `Ctrl+Z` | Undo, while Zonewiki offers it |
+| `Esc` | Hide the description and comments, then deselect |
 | `Tab` / `Shift+Tab` | Next / previous tab |
 | `o` | Order: manual, by due date, newest |
 | `d` | Show as a list, a plan, by person or by list |
 | `/` | Filter |
 | `#` | Filter by a tag |
-| `@` | Filter by a person (with someone else in the wiki) |
+| `@` | Filter by a person |
+
+These act on the selected tasks:
+
+| Keys | Does |
+|------|------|
+| `Enter` | Edit |
+| `Space` | Complete or reopen |
+| `Delete` | Close as won't do |
+| `l` `h` or `→` `←` | Show / hide the description and comments |
 | `f` / `F` | Start today / tomorrow |
-| `1` to `7` | Start on that day (`1` is today) |
+| `1` to `7` | Start on that day of the Plan board (`1` is today) |
 | `0` | Unplan |
 | `i` | Importance: high, low, normal |
 | `t` / `T` | Add / remove tags |
 | `m` | Move to a list |
-| `a` | Assign (with someone else to assign to) |
+| `a` | Assign |
+| `Ctrl+Shift+↑` `↓` or `Ctrl+Shift+J` `K` | Move up / down in the manual order |
+| `Shift+F10` or `Menu` | The task's ⋯ menu |
+| `Ctrl+Z` | Undo the last action, while its notice shows |
 
-The keys from `n` on act on the selected tasks.
+`@` and `a` work only once someone else uses the wiki (see [Top actions](#top-actions)).
 
 ### In a task's dialog
 
@@ -230,22 +240,22 @@ On a Mac, use `⌘` where it says `Ctrl`.
 ## Sharing mode
 
 Sharing mode is for showing your screen to others, in a call or on a projector.
-The page you're on stays as it is, but what would show *other* pages around it is hidden:
+The page you're on stays as it is, but what would show *other* pages is hidden:
 
 - Backlinks, Linked tasks, Related, Links to and Files;
 - the Tasks counts and the uncommitted count;
-- the search dialog's lists of recently visited and recently edited pages (it lists nothing until you type);
-- the names of your spaces: the Spaces button says only Spaces and opens the list of your spaces, without its menu; search's Where offers no space, and the ⋯ menu has no **Share…**.
+- the search dialog's lists (it shows nothing until you type);
+- the names of your spaces: **Spaces** opens the list of your spaces without a menu, search's **Where** offers no space, and the ⋯ menu has no **Share…**.
 
-Turn it on with `S` (Shift+s).
-While it's on, a thin amber bar runs across the top of the screen and an amber **Sharing** button sits at the top right: click it, or press `S` again, to turn it off.
+Press `S` (Shift+s) to turn it on.
+A thin amber bar then runs across the top, with an amber **Sharing** button at the top right: click it, or press `S` again, to turn it off.
 It stays on, also after a reload, until you turn it off.
 Phones have no switch for it.
 
 ### Pages not for sharing
 
 Some pages are hidden entirely in Sharing mode: by default, pages tagged `#noshare`.
-They're left out of search, Notes and every list, a link to one shows as plain text, and opening one shows only "Hidden page".
+They're left out of search, Notes and every list, a link to one is plain text, and opening one shows only "Hidden page".
 Whoever runs your wiki can choose other tags or whole folders (see [Running Zonewiki yourself](self-hosting.md)).
 
 ## Presenting a page

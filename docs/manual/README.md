@@ -1,8 +1,8 @@
 # Zonewiki's manual
 
 How to use Zonewiki: a wiki with a task manager and quick notes, for you, your team and your AI assistants.
-Zonewiki is first-class for people and for assistants: it's made to be a pleasure to use in your browser, and your assistant can do everything you can, never more.
-It's also in Zonewiki itself, under **Help**, and your assistant can look things up in it.
+Your assistant can do everything you can in it, and never more.
+This manual is also in Zonewiki itself, under **Help**, where your assistant can look things up too.
 
 New to Zonewiki? Start with [Getting started](getting-started.md).
 
@@ -29,4 +29,4 @@ New to Zonewiki? Start with [Getting started](getting-started.md).
 - [Importing notes](importing.md): a folder of markdown notes or an Obsidian vault, from a zip
 - [Running Zonewiki yourself](self-hosting.md): installing, settings, opening it up safely
 
-The full rules for each feature, written for whoever builds Zonewiki, are in [the spec](../spec/).
+The full rules for each feature, written for those who build Zonewiki, are in [the spec](../spec/).

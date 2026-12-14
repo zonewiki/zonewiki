@@ -1,8 +1,7 @@
 # Search
 
 One search finds your pages, notes and tasks, by title and by what they say.
-This page covers the search dialog, the full results page, the search syntax (phrases, tags, dates, kinds and places, leaving words out) and who finds what.
-Search is also the quickest way to jump to a page you know.
+It is also the quickest way to jump to a page you know.
 
 ## Open the search
 
@@ -16,11 +15,10 @@ With nothing typed, the dialog lists your pages, most recently edited first.
 
 ### Recently visited
 
-Above your pages, under **Recently visited**, are the pages you opened last in this browser tab, the latest first, without the one you're on (a folder's list or a view of tasks among them).
+Above your pages, **Recently visited** lists what you opened last in this browser tab, the latest first: pages, folders and views of tasks.
 The first is highlighted, so `Ctrl+P`, `Enter` takes you back to where you just were.
-Home, **Tasks**, **Notes** and your private home aren't listed there: the [module switcher](navigation.md#the-module-switcher) has them.
-They're yours alone: who signs in next in the same tab doesn't see them.
-Typing anything hides them; they don't show with **Unlinked only** either.
+Home, **Tasks**, **Notes** and your private home aren't listed: the [module switcher](navigation.md#the-module-switcher) has them.
+Only you see this list; it hides as soon as you type.
 
 ### Sort and filter the list
 
@@ -54,24 +52,19 @@ On a wide screen the dialog shows the highlighted result next to the list, scrol
 The dialog shows 15 content matches.
 When there are more, click **All results →** for a page with up to 50 and a count.
 
-A long file name next to a title is cut at its start, so you still see the whole title and the end of the name.
-
 ## Filter by kind and place
 
 Under the search box:
 
-| Filter | Shows |
-|--------|-------|
-| **All** · **Pages** · **Tasks** · **Notes** | Everything, or only pages, tasks or notes |
-| **Where**: **Anywhere**, **The main space** (or its title), **🔒 Private**, **🔒** a private space, **👥** a space | Only what is in the main space, only your private things, only one private space's, or only a space's (not in sharing mode) |
+- **All**, **Pages**, **Tasks**, **Notes**: everything, or only one kind.
+- **Where**: **Anywhere**, or only the main space, your private things (**🔒 Private**), one private space (**🔒**) or one space (**👥**).
 
-A filter writes itself into the search box: click **Tasks** and `is:task` is added to your words, pick **👥 dev** and `in:dev`.
-You can type these yourself too, and the filters follow what you type.
-Click **All** or pick **Anywhere** to drop the filter again.
+A filter writes itself into the search box: click **Tasks** and `is:task` is added, pick **👥 dev** and `in:dev` is.
+You can also type these yourself; the filters follow.
+Click **All** or pick **Anywhere** to drop a filter.
 
-With only a filter and no words, such as `is:task in:dev` or `is:open`, you get everything that matches, newest first.
-`is:open` and `is:done` aren't chips: type them, as in `invoice is:open`.
-The filters only narrow what you can see anyway: a space you're not in finds nothing.
+A filter alone, with no words, such as `is:task in:dev`, lists everything that matches, newest first.
+To find only open or done tasks, type `is:open` or `is:done`; they have no button.
 
 ## Search syntax
 
@@ -144,7 +137,7 @@ The search dialog says which way it searches, right of its controls:
 |---------|-------|
 | **Keywords + meaning** | Results are found by their words and by meaning |
 | **Meaning: indexing…** | Zonewiki is still reading the wiki for meaning, after it was turned on or after many changes; until then, by words |
-| **Keywords only** | Search by meaning is off, or doesn't work (the log says why) |
+| **Keywords only** | Search by meaning is off, or isn't working |
 
 With it on, a page also shows **Related**: up to five pages closest to it in meaning, leaving out those it already links to or that link to it.
 
@@ -157,14 +150,13 @@ Under each result's title is a short line telling similar results apart:
 | A page | Its folder, when it was last edited and by whom | `projects/garden · edited 2026-10-02 by anna` |
 | A task | Its list and its status | `Tasks › shopping · done 2026-05-01` |
 
-When an AI assistant made a page's last change, the line says so: `by anna through Claude`, with the assistant's name as it gave it, `by anna's assistant` where it gave none, or `by an assistant` for a change made before your wiki was named.
-The line names nobody for a change that isn't committed yet (see [History and undo](history.md#every-change-is-a-commit)), nor for Zonewiki's own changes.
-On a public wiki, visitors see whether an assistant or a visitor made the change, but no one's name.
+When an AI assistant made the last change, the line says so, as in `by anna through Claude`.
+On a public wiki, visitors see no one's name.
 
-The line also says whose a result is:
-a 🔒 for your private pages and tasks (`🔒 Private/ideas · …`, `🔒 Tasks › …`),
-a 👥 and the space's name for a space's pages (`👥 dev · …`) and for the tasks of a space's list.
-What the main space holds has no sign.
+A sign says whose a result is:
+🔒 for your private pages and tasks (`🔒 Private/ideas · …`),
+👥 and the space's name for a space's pages and tasks (`👥 dev · …`).
+The main space's results have no sign.
 
 ### Open a page result
 

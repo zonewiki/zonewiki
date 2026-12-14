@@ -1,7 +1,6 @@
 # Running Zonewiki yourself
 
-This page is for whoever installs and runs a Zonewiki: on a laptop, a home server or a NAS.
-It covers installing Zonewiki, where its settings live, setting a login, reaching it from other devices, and what to do before you open it to the internet.
+This page is for whoever installs and runs a Zonewiki, on a laptop, a home server or a NAS.
 The full details are in [the deployment spec](../spec/deployment.md) and [the security spec](../spec/security.md).
 
 There are four ways to run it; pick the first that fits:
@@ -13,11 +12,11 @@ There are four ways to run it; pick the first that fits:
 | [From the repository](#from-the-repository) | The container built from a checkout with `./run.sh`: to change Zonewiki, or to run a branch | git, and Docker or Podman with Compose |
 | [From source](#from-source) | Building the binary yourself, to change Zonewiki or for another system | Go and git |
 
-Whichever you choose, the wiki is a folder of Markdown files, so you can change the way later and keep the wiki.
+Whichever you choose, the wiki is a folder of Markdown files, so you can switch later and keep the wiki.
 
-This page writes the commands as `./run.sh …` and puts settings in `.env`, as Zonewiki in a container has them, with Docker and from the repository alike.
-With the binary, a command is `./zonewiki …` (`./zonewiki config check`, `./zonewiki user add anna`),
-and a setting is an environment variable you give it at the start, since the binary reads no `.env`; [Where settings live](#where-settings-live) shows how to keep several.
+This page writes commands as `./run.sh …` and settings as lines in `.env`, as in a container.
+With the binary, a command is `./zonewiki …` (`./zonewiki user add anna`),
+and a setting is an environment variable you start it with: the binary reads no `.env` ([Where settings live](#where-settings-live)).
 
 ## With the binary
 
@@ -58,12 +57,16 @@ To use a folder of Markdown notes you already have (kept in git or not), add `--
 ZONE_DATA=~/Documents/notes ./zonewiki --init
 ```
 
-Without it, Zonewiki won't start on a folder that holds files and isn't a wiki yet, and says what it found there: a typo in the folder's name could otherwise make your home folder a wiki.
-Zonewiki also won't start on a folder another user owns than the one it runs as (a container running as root on your own folder): run it as that user, or give it the folder (`chown -R`).
-`sudo` counts as root here, even on your own folder (git lets that pass, Zonewiki doesn't: what it wrote would be root's): run it without `sudo`.
-`zonewiki export` and `zonewiki import` refuse such a folder the same way.
-
 Zonewiki runs as long as the terminal is open; `Ctrl+C` stops it, and your wiki stays as it is.
+
+Zonewiki won't start, and says why, when:
+
+- the folder holds files but isn't a wiki yet, and you didn't add `--init` (so a typo can't make your home folder a wiki);
+- the folder belongs to another user than the one Zonewiki runs as (with `sudo` that is root, even on your own folder): run it as the folder's owner, without `sudo`, or give it the folder with `chown -R`;
+- port 5080 is taken, often by a Zonewiki you started in another terminal: stop that one, or use another port, `./zonewiki --addr :5081`, and open <http://localhost:5081>;
+- another Zonewiki already runs on the same wiki folder: stop it, or give the second one its own folder in `ZONE_DATA`.
+
+`zonewiki export` and `zonewiki import` refuse a folder of another user the same way.
 
 On a Mac, the binary isn't signed, so macOS won't open a downloaded one ("Apple could not verify…").
 Take the download mark off it once, then start it again:
@@ -72,20 +75,14 @@ Take the download mark off it once, then start it again:
 xattr -d com.apple.quarantine zonewiki
 ```
 
-If port 5080 is taken, Zonewiki says so and stops; often it is a Zonewiki you started before, in another terminal.
-Stop that one, or start Zonewiki on another port, `./zonewiki --addr :5081`, and open <http://localhost:5081>.
-One wiki folder takes one Zonewiki: a second one started on it says "another Zonewiki is running on …" and stops.
-Stop the first, or give the second a folder of its own in `ZONE_DATA`.
-
-`./zonewiki --help` lists its commands and settings, `./zonewiki --version` says which version it is.
-With `ZONE_SEMANTIC_SEARCH=on` the binary searches by meaning too ([Search by meaning](search.md#search-by-meaning)): it downloads the model (0.32 GB) the first time it needs it, and takes about 0.4 GB more memory.
-How it is built is in [Release binaries](../spec/deployment.md#release-binaries).
+`./zonewiki --help` lists its commands and settings, and `./zonewiki --version` shows the version.
+With `ZONE_SEMANTIC_SEARCH=on` it also [searches by meaning](search.md#search-by-meaning): it downloads the model (0.32 GB) the first time, and takes about 0.4 GB more memory.
+How the binary is built: [Release binaries](../spec/deployment.md#release-binaries).
 
 ## With Docker
 
-Zonewiki's image is prebuilt for amd64 and arm64, `ghcr.io/zonewiki/zonewiki`, so a computer, a server or a NAS with Docker (or Podman) and Compose runs it without the repository or a build.
-It is built by Zonewiki's CI from the same `Containerfile` the repository builds from, so it is the same Zonewiki;
-`ZONE_SEMANTIC_SEARCH=on` in `.env` turns on search by meaning, its model already in the image.
+Zonewiki's prebuilt image, `ghcr.io/zonewiki/zonewiki` (amd64 and arm64), runs on any computer, server or NAS with Docker (or Podman) and Compose, without the repository or a build.
+`ZONE_SEMANTIC_SEARCH=on` in `.env` turns on search by meaning; the model is already in the image.
 
 1. Create the wiki folder, empty or with Markdown files in it.
 2. In another folder, put three files from the repository: `run.sh`, `compose.yaml` and `compose.podman.yaml` (only Podman needs the last).
@@ -105,19 +102,19 @@ echo 'ZONE_DATA=~/zonewiki' > .env
 
 Open <http://localhost:5080>; Zonewiki answers only on this computer.
 The first start downloads the image.
-If another program has port 5080, compose says the address is already in use: add `ZONE_PORT=5081` to `.env`, run `./run.sh up` again, and open <http://localhost:5081>.
-Each `./run.sh` command says what it is doing in lines starting with `==>`; `./run.sh --help` lists them.
-`./run.sh up` says **Zonewiki running at** once Zonewiki answers; if it doesn't start, it shows the end of Zonewiki's log instead, which says why.
+`./run.sh up` says **Zonewiki running at** once Zonewiki answers; if it doesn't start, it shows the end of the log, which says why.
+If another program has port 5080, add `ZONE_PORT=5081` to `.env`, run `./run.sh up` again, and open <http://localhost:5081>.
+`./run.sh --help` lists the commands.
 
 `./run.sh` works out what compose can't: your user ID (so the wiki's files stay yours), your timezone, and whether to listen beyond localhost.
-Beside `compose.yaml` it runs the prebuilt image; in a checkout of the repository it builds Zonewiki instead ([From the repository](#from-the-repository)).
+Beside `compose.yaml` it runs the prebuilt image; in a checkout of the repository it builds Zonewiki instead.
 To run compose without it, see [Without run.sh](../spec/deployment.md#without-runsh).
 
-The wiki folder must exist before Zonewiki starts: Zonewiki won't create one where a typo points.
-To use a folder of Markdown notes you already have, set `ZONE_DATA` in `.env` to it, and `ZONE_INIT=1` for the first start.
+The wiki folder must exist before Zonewiki starts, so a typo can't create a new one.
+To use a folder of Markdown notes you already have, set `ZONE_DATA` to it, and `ZONE_INIT=1` for the first start.
 Zonewiki makes it a git repository if it isn't one, and adds a home page.
-A folder inside another git repository (a folder of a project you keep in git) needs that repository to ignore it first, in its `.gitignore`: otherwise Zonewiki doesn't start, and says so.
-What ends up in the folder is described in [Your data](your-data.md).
+A folder inside another git repository must be in that repository's `.gitignore` first, or Zonewiki doesn't start.
+What ends up in the folder: [Your data](your-data.md).
 
 ### On a NAS or server
 
@@ -128,18 +125,16 @@ ZONE_ALLOW_REMOTE=1
 ZONE_PORT=5081          # optional: another port than 5080
 ```
 
-Open it at `http://<the machine's address>:5080` (the port in `ZONE_PORT`, else 5080).
-To open it by a name, tell Zonewiki the name: `./run.sh config set hosts nas.local`.
-Opened in a browser, here as on localhost, a new wiki asks for its first user before it shows anything; or set one first, `./run.sh user add anna`.
+Open it at `http://<the machine's address>:5080`, or by a name in `hosts` ([Reaching it from other devices](#reaching-it-from-other-devices)).
 
 If the wiki folder belongs to another user than the one who runs `./run.sh`, name its owner in `.env`: `ZONE_UID` and `ZONE_GID` (`id -u` and `id -g` as that user).
-For a Synology with Container Manager, step by step, see [Synology](../spec/deployment.md#synology).
+Step by step for a Synology with Container Manager: [Synology](../spec/deployment.md#synology).
 
 ## From the repository
 
-Zonewiki's image built from a checkout, with `./run.sh`: for changing Zonewiki, or for a branch.
+Build the image from a checkout with `./run.sh`: to change Zonewiki, or to run a branch.
 You need git and Docker with Compose, or Podman with `podman-compose`.
-Zonewiki is tested on Linux, and should work on macOS, and on Windows in WSL2.
+Zonewiki is tested on Linux, and should work on macOS and in WSL2 on Windows.
 
 ```bash
 git clone https://github.com/zonewiki/zonewiki zonewiki-src && cd zonewiki-src
@@ -148,11 +143,11 @@ cp .env.example .env                  # ZONE_DATA is your wiki folder
 ./run.sh up                           # build and start
 ```
 
-The checkout gets a name of its own: `~/zonewiki` is your wiki's folder, the default in `.env`.
+The checkout needs a name other than `zonewiki`: `~/zonewiki` is your wiki's folder, the default in `.env`.
 
 Open <http://localhost:5080>.
 The first build takes a few minutes; later starts are quick.
-Zonewiki is compiled inside the container's image, so no `zonewiki` file appears in the folder; `./run.sh binaries` builds the binaries for Linux and macOS into `dist/`, to run Zonewiki without a container.
+Zonewiki is compiled inside the image, so no `zonewiki` file appears in the folder; `./run.sh binaries` builds the Linux and macOS binaries into `dist/`.
 Everything else is as [with Docker](#with-docker): the same commands, the same `.env`.
 
 ## From source
@@ -165,21 +160,17 @@ git clone https://github.com/zonewiki/zonewiki zonewiki-src && cd zonewiki-src
 go/zonewiki
 ```
 
-The wiki is then the folder `zonewiki` in your home folder, made at the first start (so the checkout has another name).
-For semantic search at full speed, build with Go's vector arithmetic: `(cd go && GOEXPERIMENT=simd go build -o zonewiki .)`.
-That needs Go 1.27 itself: an older Go that fetches 1.27 for the plain build fails on it.
-As with the downloaded binary, no `.env` is read: settings are environment variables at the start.
+The wiki is the folder `zonewiki` in your home folder, made at the first start (so the checkout has another name).
+For search by meaning at full speed, build with `(cd go && GOEXPERIMENT=simd go build -o zonewiki .)`; that needs Go 1.27 installed, not an older Go that fetches it.
+As with the downloaded binary, settings are environment variables:
 
 ```bash
 ZONE_DATA=/path/to/wiki go/zonewiki                        # another wiki folder
 ZONE_DATA=/path/to/wiki ZONE_ALLOW_REMOTE=1 go/zonewiki    # and open to the network
 ```
 
-The commands are `zonewiki user …`, `zonewiki group …`, `zonewiki space …` and `zonewiki config …`, on the same wiki (with the same `ZONE_DATA`).
-`zonewiki --help` lists them all.
-Run by hand, Zonewiki listens only on the machine it runs on; `ZONE_ALLOW_REMOTE=1` opens it to the network.
-As everywhere, it asks for a first user at its first start and for a sign-in after that, unless `ZONE_PUBLIC` lets people in without one.
-See [From source](../spec/deployment.md#from-source), and for a Unix socket or systemd, [A Unix socket](../spec/deployment.md#a-unix-socket).
+Give the [commands](#the-commands-an-admin-uses) the same `ZONE_DATA`; `zonewiki --help` lists them.
+For a Unix socket or systemd, see [A Unix socket](../spec/deployment.md#a-unix-socket).
 
 ## Where settings live
 
@@ -187,25 +178,13 @@ Settings live in two places:
 
 - **The environment**: how Zonewiki runs.
   The wiki folder, the timezone, network access, mail, a public wiki.
-  In a container these are lines in the file `.env`, beside `run.sh`; a change takes effect at the next `./run.sh up`.
-  The binary reads no `.env`: they are environment variables you start it with, and a change takes a restart.
+  In a container these are lines in `.env`, beside `run.sh`; a change takes effect at the next `./run.sh up`.
+  With the binary they are environment variables you start it with; a change takes a restart.
 - **`.zone/config`**, in the wiki folder: the wiki itself.
   Its users and their roles, the login, the names it's reached by, limits and everything else.
   Zonewiki reloads it within a second of a change, so no restart is needed.
 
-An environment setting, in a container and with the binary:
-
-```bash
-# In a container: a line in .env, then ./run.sh up
-ZONE_DATA=/home/anna/notes
-ZONE_ALLOW_REMOTE=1
-```
-
-```bash
-# With the binary: before the command
-ZONE_DATA=~/notes ZONE_ALLOW_REMOTE=1 ./zonewiki
-```
-
+An environment setting is a line in `.env` in a container, or goes before the command with the binary: `ZONE_DATA=~/notes ZONE_ALLOW_REMOTE=1 ./zonewiki`.
 With more than a few, keep them in a small script and start Zonewiki with it (`sh start-zone.sh`):
 
 ```bash
@@ -219,8 +198,7 @@ exec ./zonewiki "$@"
 The commands need the same wiki folder: `ZONE_DATA=~/notes ./zonewiki user add anna`, or `sh start-zone.sh user add anna`.
 
 Change `.zone/config` with `./run.sh config set KEY VALUE` (and `config unset KEY` for the default), or edit it by hand.
-A setting Zonewiki doesn't know, or a value that doesn't check, is an error that names its line.
-A running Zonewiki then keeps the settings it had and says so in its log; a Zonewiki starting up refuses to start until it is fixed.
+A wrong setting is an error that names its line: a running Zonewiki keeps its old settings and logs the error, and a starting one refuses to start.
 `./run.sh config check` shows each setting in effect and where it comes from.
 
 ### The settings people change most
@@ -242,41 +220,31 @@ A running Zonewiki then keeps the settings it had and says so in its log; a Zone
 | `date-format` | `.zone/config` | `iso`: dates as `2026-11-19` |
 | `timezone` | `.zone/config` | The wiki's timezone: `Europe/Vienna`; an admin sets it in the browser too ([The wiki's timezone](teams.md#the-wikis-timezone)) |
 | `upload-max` | `.zone/config` | The biggest upload (default `100MB`) |
-| `storage-max` | `.zone/config` | How much the wiki may hold (default: no limit); while a folder in the wiki can't be read by the server, nothing new is added, as its size can't be told ([Storage limit](../spec/users.md#storage-limit)) |
+| `storage-max` | `.zone/config` | How much the wiki may hold (default: no limit; [Size limits](your-data.md#size-limits)) |
 | `external-content` | `.zone/config` | Sites pages may show images and frames from: `upload.wikimedia.org` |
 | `trusted-proxies` | `.zone/config` | A reverse proxy's address, when it isn't on the same machine |
-| `imprint`, `privacy` | `.zone/config` | Links to your imprint and privacy policy under the page, for whoever isn't signed in: `https://example.org/imprint` ([The imprint and privacy links](../spec/users.md#the-imprint-and-privacy-links)) |
-| `notice` | `.zone/config` | A line across the top of every page, for everyone: `Down for maintenance tonight at 22:00` ([The notice](../spec/users.md#the-notice)) |
-| `oauth-log` | `.zone/config` | `yes`: a line in Zonewiki's log for each step of an assistant's connect, to see why one doesn't connect; turn it off after ([When an assistant doesn't connect](assistants.md#when-an-assistant-doesnt-connect)) |
+| `imprint`, `privacy` | `.zone/config` | Links to your imprint and privacy policy, under every page for visitors not signed in ([A public wiki](#a-public-wiki)) |
+| `notice` | `.zone/config` | A line across the top of every page, for everyone: `Down for maintenance tonight at 22:00` |
+| `oauth-log` | `.zone/config` | `yes`: log each step of an assistant's connect ([When an assistant doesn't connect](assistants.md#when-an-assistant-doesnt-connect)) |
 
-Every environment setting is in `.env.example` with a comment (`ZONE_PORT` there too, though only compose reads it).
+Every environment setting is in `.env.example` with a comment.
 Every `.zone/config` key is in [The wiki's keys](../spec/users.md#the-wikis-keys).
 
 ## Setting a login
 
 A new wiki shows nothing until it has its first user, on your own laptop too: Zonewiki can't tell who reaches it.
-Opened in a browser, it asks for a user name and a password (at least 8 characters, twice), then **Set the login**: you become the wiki's first user and its admin, and can invite others.
+Whoever reaches a new wiki first sets that user, so do it right after the first start:
 
-- An old MCP token line of the wiki's (Zonewiki 0.8) opens nothing, and your login takes it out: connect an assistant as you ([AI assistants](assistants.md)).
-- A wiki that has one password (from Zonewiki 0.8) asks you to sign in with it first; your login replaces it.
-- Your login works at once: no restart is needed.
-- If the wiki has folders in `private/` or `groups/` from an earlier Zonewiki, the page refuses and says why: if the wiki had users, start it once with Zonewiki 0.8, which moves them (A wiki from before spaces, below); if not, rename those folders. `./run.sh user add` refuses the same wiki in the same words, and writes nothing.
+- **In the browser:** open the wiki, choose a user name and a password (at least 8 characters, twice), and click **Set the login**.
+- **In a terminal:** `./run.sh user add anna` asks for anna's password twice.
+  For a script, give it on the standard input: `printf 'pw\npw\n' | ./run.sh user add anna`.
 
-Whoever reaches a new wiki first names it, so do this right after starting it.
-If you meet a user you didn't set, remove it on the host, in `.zone/config`.
-
-From the terminal, a first user names the wiki, and is its admin:
-
-```bash
-./run.sh user add anna          # asks for anna's password twice
-```
-
-The first user names the wiki at once, Zonewiki running or not; no restart is needed.
-To do it unattended (a script, a deploy), give the password twice on the standard input: `printf 'pw\npw\n' | ./run.sh user add anna`.
-A wiki password from an earlier Zonewiki stays until then: naming the wiki ends it, and `config unset password` refuses to take it away before.
+The first user is the wiki's admin, and can invite others.
+The login works at once, Zonewiki running or not: no restart is needed.
+If you find a user you didn't set, remove it in `.zone/config` on the host.
 
 Adding users, roles, groups, spaces and invites is in [Teams](teams.md).
-Every wiki has a login: a `no-login = yes` line from Zonewiki 0.8 is ignored (the log says so), and the next change of the settings removes it.
+A wiki from Zonewiki 0.8 or earlier: see [Upgrading from Zonewiki 0.8 or earlier](#upgrading-from-zonewiki-08-or-earlier).
 
 ## Reaching it from other devices
 
@@ -298,13 +266,13 @@ To reach it from your phone or another computer on the same network:
 2. Open `http://<the machine's address>:5080`, such as `http://192.168.1.20:5080`.
 
 Any IP address then works.
-To open Zonewiki by a name instead (`nas.local`, `wiki.example.org`), add the name to `hosts`:
+To open Zonewiki by a name (`nas.local`, `wiki.example.org`), add the name to `hosts`:
 
 ```bash
 ./run.sh config set hosts nas.local, wiki.example.org
 ```
 
-A browser that opens Zonewiki by a name not in `hosts` gets an error page saying so, and the log names it.
+A name not in `hosts` gets an error page, and the log names it.
 This check stops other websites from reaching your wiki through your browser.
 
 On a phone, Zonewiki can be added to the home screen as an app.
@@ -345,11 +313,10 @@ Then tell Zonewiki its name and address, and set the login:
 ```
 
 Leave `ZONE_ALLOW_REMOTE` off: the proxy reaches Zonewiki on localhost, and nobody can go around HTTPS to port 5080.
-A wiki not named yet shows only its first-run page, which sets the first user, through a proxy as everywhere, until it is set.
-A proxy on another machine needs `ZONE_ALLOW_REMOTE=1`, and its address in `trusted-proxies` so that wrong passwords are counted per visitor, not all as the proxy's.
-Any other proxy must pass on the original host name and say the request came over HTTPS (`X-Forwarded-Proto`).
-It must say so truthfully, from the request it got: `$scheme` in nginx, not a fixed `https`.
-A proxy that says `https` for a request that came over plain http makes Zonewiki refuse that page's writes, and its login doesn't hold.
+A proxy on another machine needs `ZONE_ALLOW_REMOTE=1`, and its address in `trusted-proxies`, so that wrong passwords are counted per visitor, not all as the proxy's.
+
+Any other proxy must pass on the original host name and say whether the request came over HTTPS (`X-Forwarded-Proto`).
+Take that from the request (`$scheme` in nginx), not a fixed `https`: otherwise a plain-http request can't save, and its login doesn't hold.
 With nginx:
 
 ```nginx
@@ -365,8 +332,14 @@ See [Self-hosting behind HTTPS](../spec/security.md#self-hosting-behind-https).
 
 ## Mail
 
-Zonewiki sends mail for four things: sign-up, the link that confirms a user's mail address, a forgotten password's link (**Forgot your password?** on the sign-in page), and telling users what is new for them (a task given to them, a mention, a comment, or one summary every morning), for those who turned it on in their Settings, on the **Notifications** tab.
-It needs an SMTP server, set in `.env` (with the binary, the same names as environment variables: [Where settings live](#where-settings-live)):
+Zonewiki sends mail for:
+
+- sign-up;
+- the link that confirms a user's mail address;
+- a forgotten password's link (**Forgot your password?** on the sign-in page);
+- [notifications](teams.md#notifications) a user turned on: a task given to them, a mention, a comment, or a summary every morning.
+
+It needs an SMTP server, set in `.env` (with the binary, as environment variables):
 
 ```bash
 ZONE_SMTP_HOST=smtp.example.org
@@ -380,35 +353,31 @@ ZONE_MAIL_FROM=wiki@example.org
 Mail is always encrypted unless you set `ZONE_SMTP_TLS=none`, for a relay on the same machine.
 Zonewiki won't start on a mail setting that doesn't make sense, and says why.
 
-A user gets mail only once they have an address they confirmed: they set it on the **Notifications** tab of their Settings and confirm it by the link Zonewiki mails them ([Your mail address](teams.md#your-mail-address)); sign-up records it, and so does `./run.sh user email anna anna@example.org`.
+A user gets mail only at an address they confirmed (**Settings › Notifications**).
+Sign-up records the address, and so does `./run.sh user email anna anna@example.org`.
 
-A host that sends mail itself (a container without a network, a relay with its own rules) sets `ZONE_MAIL_SPOOL=1` instead of a mail server: Zonewiki then writes each mail as a file into the wiki's `.zone/outbox/` for the host to send ([The mail folder](../spec/deployment.md#the-mail-folder)).
+If the host sends mail itself, set `ZONE_MAIL_SPOOL=1` instead of a mail server: Zonewiki then writes each mail as a file into `.zone/outbox/` for the host to send ([The mail folder](../spec/deployment.md#the-mail-folder)).
 
 ### Sign-up
 
-`ZONE_SIGNUP=1` (in `.env`, or `ZONE_SIGNUP=1 ./zonewiki`) lets people ask for an account with their mail address.
-It also needs users and `base-url` in `.zone/config`.
-There, `signup-domains` limits it to addresses at your domains, `signup-role` gives new accounts `viewer` (the default) or `editor`, and `signup-approval = yes` has an admin approve each one.
-See [Sign-up](../spec/users.md#sign-up).
+`ZONE_SIGNUP=1` lets people ask for an account with their mail address.
+It also needs a first user and `base-url` in `.zone/config`.
+These keys in `.zone/config` shape it:
 
-`require-email = yes` in `.zone/config` asks every account for a confirmed mail address before it uses the wiki in the browser; without mail it does nothing, and Zonewiki says so in its log ([Requiring a mail address](../spec/users.md#requiring-a-mail-address)).
+- `signup-domains`: only addresses at your domains;
+- `signup-role`: new accounts are `viewer` (the default) or `editor`;
+- `signup-approval = yes`: an admin approves each one.
+
+`require-email = yes` asks every account for a confirmed mail address before it uses the wiki in the browser; without mail set up it does nothing.
+
+The full rules: [Sign-up](../spec/users.md#sign-up).
 
 ## A public wiki
 
-`ZONE_PUBLIC=view` lets anyone read the wiki's shared pages without signing in, and `ZONE_PUBLIC=edit` lets them edit too; see [Teams](teams.md).
-
-```bash
-# In a container: a line in .env, then ./run.sh up
-ZONE_PUBLIC=view
-```
-
-```bash
-# With the binary
-ZONE_PUBLIC=view ./zonewiki
-```
+`ZONE_PUBLIC=view` in the environment lets anyone read the wiki's shared pages without signing in, and `ZONE_PUBLIC=edit` lets them edit too; see [Teams](teams.md).
 
 A wiki that strangers read usually has to say who runs it.
-Write your imprint and privacy policy (a page of the wiki will do) and name them, and **Imprint** and **Privacy** show under every page for whoever isn't signed in:
+Write your imprint and privacy policy (a page of the wiki will do) and name them: **Imprint** and **Privacy** then show under every page for visitors who aren't signed in.
 
 ```bash
 ./run.sh config set imprint /page/imprint
@@ -425,20 +394,31 @@ Your wiki is never touched by an update: it lives in its own folder.
 | The downloaded binary | Download the new one, put it in place of the old file (`mv` and `chmod +x` as before), and start it again |
 | A binary you built | `git pull`, build again and restart |
 
-Stop the old Zonewiki before you start the new one on your wiki: Zonewikis before this release don't notice another one running on the same folder.
-`./run.sh update` does that for you.
+Stop the old Zonewiki before you start the new one; `./run.sh update` does that for you.
 The version is shown in the shortcuts list (press `?`).
 
-### A wiki from before spaces
+### Upgrading from Zonewiki 0.8 or earlier
 
-This release doesn't move such a wiki: it refuses to start it, and to name one (its first user) that holds such folders, saying to start it once with Zonewiki 0.8, which moves it, then this release.
-What 0.8 does: a wiki with users that kept private pages in `private/<user>/` and groups' pages in `groups/<group>/` is moved at its first start, in two commits, the folders moved as they are and then the links re-pointed, so each page keeps its history:
-`private/<user>/` becomes `spaces/~/<user>/`, and `groups/<group>/` becomes `spaces/<group>/`, a space whose member list names the group, with the group's owners as its owners.
-To see beforehand what 0.8 will do, run `zonewiki upgrade --dry-run` with 0.8's binary (this release has no such command, and refuses it).
-A wiki not named yet that holds such folders is refused its first user (at the first-run page, by `zonewiki user add`, at a start), saying to start it once with Zonewiki 0.8 if it had users, or else to rename them.
-[The move into spaces/](../spec/deployment.md#the-move-into-spaces) has the rules.
+Wikis from before spaces kept private pages in `private/<user>/` and group pages in `groups/<group>/`.
+This release doesn't move them, and refuses to start such a wiki or to set its first user.
+
+1. Start it once with Zonewiki 0.8: it moves `private/<user>/` to `spaces/~/<user>/` and `groups/<group>/` to `spaces/<group>/`, and re-points the links, so each page keeps its history.
+   `zonewiki upgrade --dry-run` with 0.8's binary shows beforehand what it will do.
+2. Then start this release.
+
+A wiki that never had users only needs those folders renamed.
+
+What else changes from 0.8:
+
+- A wiki with one shared password asks you to sign in with it; the first user's login replaces it.
+- An old MCP token of the wiki's opens nothing, and the first login removes it: [connect each assistant](assistants.md) as its user.
+- Every wiki has a login: a `no-login = yes` line is ignored, and the next settings change removes it.
+
+The full rules: [The move into spaces/](../spec/deployment.md#the-move-into-spaces).
 
 ## The commands an admin uses
+
+Run them on the machine Zonewiki runs on: `./run.sh …` in a container, `zonewiki …` with the binary (with the same `ZONE_DATA`).
 
 | Command | What it does |
 |---------|--------------|
@@ -448,22 +428,26 @@ A wiki not named yet that holds such folders is refused its first user (at the f
 | `./run.sh update` | Update Zonewiki and start it again |
 | `./run.sh config check` | Each setting in effect, or what's wrong |
 | `./run.sh config set KEY VALUE` | Set a key in `.zone/config`; `config unset KEY` for its default |
-| `./run.sh user add NAME` | A new user; `--role viewer` or `--role admin` for another role |
+| `./run.sh user add NAME` | A new user, asking for the password; `--role viewer` or `--role admin` for another role than editor |
+| `./run.sh user invite NAME` | A link for a new user to choose a password, valid 7 days; `--role` as with `add` |
 | `./run.sh user passwd NAME` | A new password for a user |
-| `./run.sh user invite NAME` | A link for a new user to choose a password, for 7 days; `--role` as with `add` |
-| `./run.sh user reset NAME` | A link for a user to set a new password, for 24 hours |
+| `./run.sh user reset NAME` | A link for a user to set a new password, valid 24 hours |
 | `./run.sh user token NAME` | A new token for a user's assistant; the old one stops working |
+| `./run.sh user token NAME --read` | A new token that only reads, beside the other one |
 | `./run.sh user role NAME ROLE` | `admin`, `editor` or `viewer` |
-| `./run.sh user email NAME ADDRESS` | A user's mail address |
+| `./run.sh user email NAME ADDRESS` | A user's mail address; `--remove` takes it out |
 | `./run.sh user group NAME +dev -design` | Put a user in a group, or take them out |
 | `./run.sh user disable NAME` | They can't sign in; `user enable NAME` undoes it |
-| `./run.sh user shared NAME` | Several people sign in to this account: its password and token can't be changed in the browser |
+| `./run.sh user shared NAME` | An account several people sign in to: its password and token can't be changed in the browser; `--remove` undoes it |
 | `./run.sh user remove NAME` | Remove a user; their private pages stay on disk |
 | `./run.sh user list` | The users, their roles and who has a token |
-| `./run.sh group list` | The groups and who is in each |
+| `./run.sh group list` | The groups, what each includes, their owners and who is in each |
+| `./run.sh group includes product +dev +design` | Make a group of groups: who is in `dev` or `design` is in `product` too |
+| `./run.sh group owners q3-plan +anna` | Give a group an owner, who says who is in it (`-anna` takes one out) |
 | `./run.sh space list` | The spaces, the main one first, and their member lists |
-| `./run.sh space add NAME +anna:owns +@dev` | Make a space |
-| `./run.sh space members NAME +bob:reads -anna` | Change a space's member list (`main`: the main space) |
+| `./run.sh space add garden +anna:owns +@family` | Make a space |
+| `./run.sh space members garden +ben:reads -anna` | Change a space's member list (`main`: the main space) |
+| `./run.sh space title garden Our garden` | Change a space's title |
 | `./run.sh export > FILE` | The whole wiki in one file, to move it ([Moving to another Zonewiki](your-data.md#moving-to-another-zonewiki)) |
 | `./run.sh import < FILE` | The wiki from such a file, into an empty wiki folder |
 

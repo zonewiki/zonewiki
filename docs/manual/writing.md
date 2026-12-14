@@ -1,8 +1,7 @@
 # Writing
 
 Zonewiki's editor is a plain Markdown editor with a live preview: you write text, Zonewiki saves it as you go and shows how it will look.
-This page covers the editor and its helpers, what happens when two people edit the same page,
-and then the Markdown Zonewiki understands, including what it adds to the usual syntax.
+This page covers the editor first, then the Markdown Zonewiki understands.
 
 ## Opening the editor
 
@@ -11,7 +10,7 @@ and then the Markdown Zonewiki understands, including what it adds to the usual 
 - Click a red link to start a new page.
 
 The editor shows your text on the left and a live **Preview** on the right, updated as you type.
-F2 hides or shows the preview.
+`F2` hides or shows the preview.
 
 ![The editor: the Markdown text with frontmatter, a table and a tip on the left, its preview on the right](../screenshots/editor.png)
 
@@ -21,26 +20,26 @@ You don't need to save by hand.
 
 - **Auto-save**: two seconds after you stop typing, Zonewiki writes your text to the page's file.
   A dot ● in the toolbar shows while there are changes not yet written.
-- **Done** (or Ctrl+S) saves, records the page as a new version in its history and takes you back to the page.
-  If it can't (the wiki is full, or the version can't be recorded), a banner above your text says **Not saved** and why; the text stays in the editor, and Done tries again.
+- **Done** (or `Ctrl+S`) saves, records the page as a new version in its history and takes you back to the page.
+  If it can't, a banner says **Not saved** and why; your text stays in the editor, and **Done** tries again.
 - Leaving the editor any other way, by a link or the browser's Back button, saves what you typed too.
 
 Auto-save keeps your text safe, but only **Done** makes a version in the page's history.
 Text that's auto-saved but not yet Done counts as an [uncommitted change](history.md#uncommitted-changes).
 
 There's no Cancel button.
-To take back what you typed, undo with Ctrl+Z, or restore an earlier version from the page's [history](history.md).
+To take back what you typed, undo with `Ctrl+Z`, or restore an earlier version from the page's [history](history.md).
 
 The toolbar also has **Rename…** and **Delete**, which work as in the page's ⋯ menu (see [Pages](pages.md#renaming-a-page)).
 
 ## The formatting bar
 
 The row of buttons above the text helps you write Markdown; it doesn't hide it.
-Each button works on the selected text or the line the cursor is on, and one Ctrl+Z undoes it.
+Each button works on the selected text or the line the cursor is on, and one `Ctrl+Z` undoes it.
 
 | Button | What it does | Key |
 |---|---|---|
-| Bold, Italic | wraps the selection in `**` or `_` | Ctrl+B, Ctrl+I |
+| Bold, Italic | wraps the selection in `**` or `_` | `Ctrl+B`, `Ctrl+I` |
 | Strikethrough | wraps the selection in `~~` | |
 | Heading | turns the line into `##`, then `###`, then back to text | |
 | Bulleted list, Numbered list, Checklist | makes the selected lines a list, or removes the list | |
@@ -49,7 +48,7 @@ Each button works on the selected text or the line the cursor is on, and one Ctr
 | Table | inserts a small two-column table | |
 | Math | inline `$…$`, or a `$$` block on a blank line | |
 | Diagram | inserts a Mermaid diagram to start from | |
-| Link | makes the selection a link, opening the page list | Ctrl+K |
+| Link | makes the selection a link, opening the page list | `Ctrl+K` |
 | Link to a wiki page `[[]]` | a wikilink, opening the page list | |
 | Link to a task | a reference to one task, opening the task list | |
 | Task list | embeds a list of tasks (see [Task lists](#adding-a-task-list)) | |
@@ -68,16 +67,18 @@ On a narrow window the bar scrolls sideways.
 | `[text](` | the same list, inserting a `/page/…` link |
 | `[[task:` | a list of open tasks, by title |
 
-Use the arrow keys and Enter or Tab to pick one, Esc to close the list.
+Use the arrow keys and `Enter` or `Tab` to pick one, `Esc` to close the list.
 
-With several users the list adapts to where you are writing.
-On a private page it offers **New private page: …**, and on a space's page it starts with **New page for @name: …**; after it comes **New shared page: …**, for a page everyone sees, and the space's own pages are listed before the others.
-On a shared page your private pages aren't offered, since others couldn't follow the link.
+With several users, the list shows only pages that the page's readers can see, the space's own pages first.
+On a private page or a space's page it also offers to start a new page:
+
+- **New private page: …** or **New page for @dev: …** comes first, for a new page in the same place;
+- **New shared page: …** comes next, for a new page in the shared wiki.
 
 ### Following links
 
-Press Enter with the cursor in a `[[link]]` to follow it, after your text is saved.
-Select some text and press Enter to make it a `[[link]]`.
+Press `Enter` with the cursor in a `[[link]]` to follow it, after your text is saved.
+Select some text and press `Enter` to make it a `[[link]]`.
 
 ### Emoji
 
@@ -86,16 +87,16 @@ A full name like `:tada:` turns into 🎉 when you type the closing colon.
 
 ### Lists and checkboxes
 
-- Press Enter at the end of a list item and the next one starts with the same marker (the next number in a numbered list).
-  Enter on an empty item ends the list.
+- Press `Enter` at the end of a list item and the next one starts with the same marker (the next number in a numbered list).
+  `Enter` on an empty item ends the list.
 - A checklist item is `- [ ] text`, ticked `- [x] text`.
-  Ctrl+Shift+X ticks or unticks the item on the cursor's line.
+  `Ctrl+Shift+X` ticks or unticks the item on the cursor's line.
 - You can tick a checkbox in the preview, and on the page itself without opening the editor.
   Zonewiki notes when it was ticked as a small date chip, and offers **Undo**.
 
 ### Snippets
 
-Type one of these words and press Tab:
+Type one of these words and press `Tab`:
 
 | Type | Becomes |
 |---|---|
@@ -118,9 +119,9 @@ See [Tasks](tasks.md) for what a task list on a page can do.
 ### Making tasks from text
 
 **Make a task** turns text into tasks and leaves references to them in its place, handy for action items in meeting notes.
-One line opens the task dialog to check it first; several lines become several tasks, one per line, sharing the tags and dates you set.
-A line for someone else (`@bob`, or a name in Assignee) needs a shared list, as one task does: the line says so, and Save waits until List names one.
+One line opens the task dialog to check it first; several lines become one task each, sharing the tags and dates you set.
 Each task's description links back to the page.
+A task for someone else (`@bob`, or a name in **Assignee**) can't go in your Inbox, which only you see: choose a **List** they can see before **Save**.
 
 ## Editing one section
 
@@ -130,10 +131,7 @@ Saving puts it back in its place, even if someone changed other parts of the pag
 
 ## Pasting and dropping files
 
-Paste a file or screenshot into the editor, drag one onto the text, or click **Attach**.
-Zonewiki uploads it and inserts a link: `![name](url)` for an image, `[name](url)` for anything else.
-Several files dropped at once are uploaded one after another.
-Where files are kept and who sees them is in [Pages](pages.md#uploads-and-images).
+Paste or drag a file or screenshot into the editor, or click **Attach**: Zonewiki uploads it and inserts a link ([Uploads and images](pages.md#uploads-and-images)).
 
 ## The editor on a phone
 
@@ -158,15 +156,12 @@ If you both changed the same lines, a banner says "Ben changed the same lines wh
 | **Keep mine** | saves your text over theirs; their version stays in the page's history |
 | **Merge by hand** | puts both into the text, between `<<<<<<<`, `=======` and `>>>>>>>` lines, for you to sort out (whole pages only) |
 
-The same banner comes up when you start a new page and someone else makes a page of that name before your first save.
-Your text never writes over theirs and is never lost: even after **Done**, the editor opens their page with the banner offering your text.
+The same banner comes up when someone else makes a page of the name you are writing before your first save.
 
-After **Merge by hand**, Zonewiki waits to save until the marker lines are gone, and asks before Done if any are left.
+After **Merge by hand**, Zonewiki saves only once the marker lines are gone, and asks before **Done** if any are left.
 
-If you leave the editor while a clash is open, Zonewiki keeps your text for you.
-The next time you edit the page, the banner comes back with the same three choices.
-Leave the same page in two tabs this way and both texts are kept, merged into one, with markers where they clash.
-A kept text is dropped after 30 days.
+If you leave the editor while a clash is open, Zonewiki keeps your text for 30 days.
+The next time you edit the page, the banner comes back with the same choices.
 
 ## Zonewiki's Markdown
 
@@ -195,7 +190,7 @@ Zonewiki reads Markdown as GitHub does (GitHub Flavored Markdown), plus a few ad
 | Write | You get |
 |---|---|
 | `[[Page name]]`, `[[Page name\|label]]`, `[[Page#Section]]` | a link to a page or section (see [Pages](pages.md#wikilinks)) |
-| `[[/Page name]]` | on a page in a space, a link to the shared wiki's page, kept so when you save (see [Pages](pages.md#red-links)) |
+| `[[/Page name]]` | on a private page or a space's page, a link to a page of the shared wiki (see [Pages](pages.md#links-between-private-and-shared-pages)) |
 | `[[task:1a2b3c4d]]` | one task, shown as a live chip you can tick |
 | `[[tasks: list=groceries]]` on its own line | a whole task list in the page |
 
@@ -205,24 +200,25 @@ You don't type task ids: the editor's task completion and **Make a task** write 
 ### Mentioning someone
 
 Write `@` and a user's name, such as `@anna`, to tell that person about the page.
-Type `@` and the editor lists who can be named on this page; pick one with **Enter** or a click.
-On the page the name shows as a small chip, and your own name is filled in, so you spot where you are named.
-When you choose **Done**, Anna sees it on her **Updates** page, behind the bell at the top right, with the line you wrote, and gets a mail if she asked for one ([Notifications](teams.md#notifications)).
-The link takes her to the place where her name is.
+Type `@` and the editor lists who can be named on this page; pick one with `Enter` or a click.
+On the page the name shows as a small chip; your own name is highlighted, so you spot where you are named.
 
-- She is told once: editing the page again doesn't tell her again.
-- Only someone who can read the page is told, so a name on your private page tells nobody: the list is empty there, and the name stays plain text.
+When you choose **Done**, Anna sees your line under **Updates** (the bell at the top right), with a mail if Anna asked for one ([Notifications](teams.md#notifications)).
+The link leads to the place where the name is.
+
+- A person is told once: editing the page again doesn't tell them again.
+- Only people who can read the page are told: a name on your private page tells nobody.
 - You can mention a viewer too.
-- Importing notes tells nobody, even where the notes hold names.
+- Importing notes tells nobody.
 
 ### Telling someone about a page
 
-To let people know of a page without writing their names into it, such as a page you just made, open the page's **⋯** menu and choose **Tell…**.
+To let people know of a page without writing their names into it, open the page's **⋯** menu and choose **Tell…**.
 Type names under **People**, or a group of yours under **Groups**, add a line if you like, and click **Tell**.
-They see on their **Updates** that you want them to see the page, with your line, and get a mail if they asked for mentions ([Notifications](teams.md#notifications)).
+They see it on their **Updates** page, with your line, and get a mail if they asked for mentions ([Notifications](teams.md#notifications)).
 
-- Only people who can read the page are offered; it doesn't share the page with anyone (that is **Share…**: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
-- A group tells each of its members who can read the page.
+- Only people who can read the page are offered; a group tells each of its members who can.
+  **Tell…** doesn't share the page (that is **Share…**: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
 - Nothing is written into the page.
 - On a task, **Tell…** in its **⋯** menu starts a comment with `@`, so you pick who to tell.
 
@@ -240,8 +236,7 @@ A title of your own after the marker isn't supported; the quote then stays a pla
 
 ### Image sizes
 
-Add `|` and a width in pixels to an image's description: `![Shed plan|300](plan.png)` shows it 300 pixels wide.
-It never gets wider than the screen.
+`![Shed plan|300](plan.png)` shows the image 300 pixels wide ([Uploads and images](pages.md#uploads-and-images)).
 
 ### Math
 
@@ -283,7 +278,5 @@ Links to other websites open in a new tab; links within Zonewiki stay in the sam
 
 ### Raw HTML
 
-You can write HTML in a page, and it's shown as written, with limits for safety:
-scripts and forms show as text, and nothing is loaded from other websites unless the person running your Zonewiki allowed that site.
-An `id` or `name` you give gets `user-content-` in front, and so does a label's `for`: a link to `#note` still finds `<a name="note">`, and in an SVG `url(#shade)` and `<use href="#dot">` still find yours, but a `<style>` of your own selects it as `#user-content-note`.
-In a task's description or comment, a `<style>` shows as text ([Raw HTML](../spec/rendering.md#raw-html)).
+You can write HTML in a page, with limits for safety: scripts and forms show as text, and nothing is loaded from other websites unless the person running your Zonewiki allowed that site.
+The full rules: [Raw HTML](../spec/rendering.md#raw-html).

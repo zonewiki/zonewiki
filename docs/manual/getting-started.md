@@ -12,18 +12,11 @@ You switch between them with the pills at the top left of every page (on a phone
 
 | Module | What it is |
 |--------|------------|
-| **Wiki** (or the title your wiki's main space was given) | Your pages: Markdown, linked to each other. The pill, with the logo, takes you to the home page. |
+| **Wiki** (or your wiki's title) | Your pages: Markdown, linked to each other. |
 | **Tasks** | A task manager of its own: what's on today, a board to plan the days ahead, lists, repeating tasks. |
-| **Notes** | Quick notes, written down now and filed into the wiki later. |
+| **Notes** | Quick notes, written down now and filed into the wiki later. Only you see them. |
 
-Two more appear when they apply:
-
-| Module | What it is |
-|--------|------------|
-| **Private** | Your own pages, which only you see. Every user but a viewer has it. |
-| **Spaces** | The pages of a space you're in, which only its members see; with one space it carries that space's title. You see it only when you're in a space. |
-
-Your notes are private too: only you see them until you move one into the wiki.
+Signed in, everyone except viewers also has **Private**, for pages only you see, and a pill for the spaces you're in ([The module switcher](navigation.md#the-module-switcher)).
 [Teams](teams.md) explains who sees what.
 
 ## A new wiki
@@ -33,9 +26,8 @@ A new wiki's home page is empty, and while it is, it shows a **Getting started**
 **Markdown in a minute** under them shows the few lines of syntax a first page needs.
 The box is never part of the page, and it goes as soon as the home page has anything on it.
 
-**Add example pages** makes a short tour in the folder `tour`: a page on writing, one on links, one on tasks on a page, and a link to the tour on the home page.
-Try things out on them.
-They come in as one change, so the **Undo** on the change "Add the example pages" in **Changes** takes all of them away again ([Undoing a change](history.md#undoing-a-change)).
+**Add example pages** makes a short tour in the folder `tour`, linked from the home page, to try things out on.
+To remove it, **Undo** the change "Add the example pages" in **Changes** ([Undoing a change](history.md#undoing-a-change)).
 
 ## Edit your first page
 
@@ -102,9 +94,8 @@ Click **Tasks** (or press `g`, then `t`).
 On **Open**, switch from **Flat** to **Plan**: a board with a section for each day.
 Drag a task from **Unplanned** onto a day, and it's on Today when that day comes.
 Tick a task's box when it's done.
-Today is a saved filter, and you can save your own beside it: type one, such as `#work`, in the filter field and click **Save as tab** ([Saving tabs](tasks.md#saving-tabs)).
 
-Tasks can be all the task app you need: [Tasks](tasks.md) has the rest, such as lists, repeating tasks, assigning tasks in a team, and showing tasks on a wiki page.
+[Tasks](tasks.md) has the rest, such as lists, repeating tasks, your own saved views, assigning tasks and showing tasks on a page.
 
 ## Find things
 
