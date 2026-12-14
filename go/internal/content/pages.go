@@ -529,13 +529,14 @@ func (cn *Content) fillPageMeta(ctx context.Context) {
 		return
 	}
 	cn.metaMu.Lock()
-	defer cn.metaMu.Unlock()
 	for slug, e := range cn.MetaCache {
 		got[slug] = e
 	}
 	cn.MetaCache = got
-	if !cn.metaFreed && len(got) > 0 {
-		cn.metaFreed = true
+	free := !cn.metaFreed && len(got) > 0
+	cn.metaFreed = cn.metaFreed || free
+	cn.metaMu.Unlock()
+	if free { // not under metaMu: a GC never holds the cache's lock
 		cn.freeOS()
 	}
 }

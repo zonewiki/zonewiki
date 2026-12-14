@@ -376,3 +376,27 @@ func TestFillPageMetaFreesOnce(t *testing.T) {
 		}
 	}
 }
+
+// A fill whose listing failed as a whole after it handed out pages keeps
+// the cache's map as it was and starts no freeOS, nor counts as the one
+// that did: the next good fill starts it.
+func TestFillPageMetaFailedFreesNothing(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "a listing failed after its pages by its context's Err, asked between pages by git's walk alone")
+	cn := testContent(t, map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"})
+	freed := 0
+	cn.freeOS = func() { freed++ }
+	count := &metaStampEnding{Context: context.Background(), left: 1 << 30}
+	if err := cn.PageStore().Texts(count, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	before := fmt.Sprintf("%p", cn.MetaCache)
+	cn.fillPageMeta(&metaStampEnding{context.Background(), 1<<30 - count.left - 1})
+	if now := fmt.Sprintf("%p", cn.MetaCache); now != before || len(cn.MetaCache) != 0 || freed != 0 || cn.metaFreed {
+		t.Fatalf("a failed fill: map swapped %v, %d entries, freeOS %d times, guard set %v",
+			now != before, len(cn.MetaCache), freed, cn.metaFreed)
+	}
+	if cn.fillPageMeta(context.Background()); len(cn.MetaCache) != 3 || freed != 1 {
+		t.Errorf("the good fill after it: %d entries, freeOS %d times", len(cn.MetaCache), freed)
+	}
+}
