@@ -16,10 +16,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
@@ -1463,6 +1466,79 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
 		t.Errorf("the page reads:\n%s", got)
 	}
+}
+
+// A moved page and an appended note keep their lists through the registry
+// of kinds New hands the pages (Kinds: the tasks' two, [[tasks: …]] then
+// [[task:…]]): movedText and appendAsked ask the kinds for the text, each
+// with the page's old and new slug (a moved page with the move's pages and
+// whether its place follows them), and land what they give; a page that
+// stays isn't asked. With the tasks' kinds back, the moved page's plain
+// list name becomes the list's address, as TestAMovedPageKeepsItsLists says.
+func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	alice := access.AsUser("alice")
+	if got := cn.Kinds.Has("[[tasks: list=todo]] [[task:abcd1234]]"); !slices.Equal(got, []string{"tasks", "task"}) {
+		t.Fatalf("New's kinds: %v", got)
+	}
+	if _, err := cn.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	text := "# Plan\n\n[[tasks: list=todo]] [Plan](/page/spaces/dev/plan)\n"
+	moveWriteFiles(t, cn, "Pages", "spaces/dev/plan.md", text, "spaces/dev/other.md", text, "pantry.md", "# Pantry\n")
+	tasksKinds := cn.Kinds
+	rec := &kindsRecorder{}
+	cn.Kinds = embeds.Of(rec)
+	if _, _, err := cn.RenamePageOp(alice, "spaces/dev/plan", "spaces/~/alice/plan", "", yesTo(cn, alice, "spaces/dev/plan", "spaces/~/alice/plan")); err != nil {
+		t.Fatal(err)
+	}
+	content := "[[tasks: list=jam]]\n"
+	note, err := cn.CreateQuicknote(alice, "Idea", &content, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := cn.AppendQuicknote(alice, note, "pantry", "Jam", ""); err != nil {
+		t.Fatal(err)
+	}
+	want := []embeds.Move{{Slug: "spaces/dev/plan", NewSlug: "spaces/~/alice/plan", Moves: map[string]string{"spaces/dev/plan": "spaces/~/alice/plan"}, Follows: true},
+		{Slug: note, NewSlug: "pantry"}}
+	if !reflect.DeepEqual(rec.moves, want) {
+		t.Errorf("the kinds were asked for %+v, want %+v", rec.moves, want)
+	}
+	for slug, want := range map[string]string{"spaces/~/alice/plan.md": "[[tasks: list=todo]] [Plan](/page/spaces/~/alice/plan)" + kindsRecorderMark,
+		"pantry.md": "[[tasks: list=jam]]" + kindsRecorderMark} {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); !strings.Contains(got, want) {
+			t.Errorf("%s reads:\n%s", slug, got)
+		}
+	}
+	cn.Kinds = tasksKinds
+	if _, _, err := cn.RenamePageOp(alice, "spaces/dev/other", "spaces/~/alice/other", "", yesTo(cn, alice, "spaces/dev/other", "spaces/~/alice/other")); err != nil {
+		t.Fatal(err)
+	}
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/other.md")); !strings.Contains(got, "[[tasks: list=dev/todo]]") || strings.Contains(got, kindsRecorderMark) {
+		t.Errorf("moved with the tasks' kinds, the page reads:\n%s", got)
+	}
+}
+
+// kindsRecorder: a kind of embed for TestAMovedPageAndANoteKeepTheirListsThroughTheKinds
+// that records each move it is asked to rewrite a text for, and marks the
+// text it gives back (kindsRecorderMark).
+type kindsRecorder struct{ moves []embeds.Move }
+
+const kindsRecorderMark = "<!-- rewritten by the kinds -->"
+
+func (*kindsRecorder) Name() string { return "recorded" }
+func (*kindsRecorder) Pattern() *regexp.Regexp {
+	return regexp.MustCompile(`\[\[recorded:([^\]]*)\]\]`)
+}
+func (*kindsRecorder) Refs(string) []embeds.Ref                { return nil }
+func (*kindsRecorder) Words(_ embeds.Site, text string) string { return text }
+func (*kindsRecorder) ForReaders() bool                        { return false }
+func (*kindsRecorder) Inline() bool                            { return false }
+func (k *kindsRecorder) Rewrite(text string, m embeds.Move) string {
+	k.moves = append(k.moves, m)
+	return strings.TrimRight(text, "\n") + kindsRecorderMark + "\n"
 }
 
 // The helpers of the wiki's other test files the moved tests call, copied

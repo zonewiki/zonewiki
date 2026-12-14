@@ -431,32 +431,6 @@ func (cn *Content) NotYoursFolder(slug string) said {
 	return msgFolderUserNotYours.With()
 }
 
-// listsKept: the text of a page that moves from slug to newSlug (or of a
-// note appended to the page newSlug), so that it shows the lists it
-// showed: where the space whose lists a plain name means changes
-// (ListsHome), an embed's plain name ([[tasks: list=todo]]) that named a
-// list of the space it leaves becomes that list's address as the space it
-// enters writes it (ListRefOn: main/todo, dev/todo), where every reader of
-// newSlug sees that space (Within). Elsewhere it stays plain: an address
-// would name a space to readers outside it, or (private/) a list of each
-// reader's own. A name that named no list, an address with its space
-// (read alike in every space) and a link's (read where there is no page)
-// stay, and so does code (tasksyntax.RewriteListRefs).
-func (cn *Content) listsKept(text, slug, newSlug string) string {
-	from, to := cn.ListsHome(slug), cn.ListsHome(newSlug)
-	if from == to || !cn.Within(cn.PlaceOf(newSlug), cn.OwnerPlace(from)) {
-		return text
-	}
-	reg := cn.TaskFiles.ReadLists(from)
-	return tasksyntax.RewriteListRefs(text, from, func(ref string, _ access.Owner, link bool) string {
-		a := tasksyntax.ParseListAddress(ref)
-		if link || a.Space != "" || reg.Find(a.Name) == nil {
-			return ref
-		}
-		return tasksyntax.ListRefOn(from, a.Name, to)
-	})
-}
-
 // FolderChoices: pageFolders where the user may put a page (CanWrite: not
 // a space they read alone), with the user's own places first and named:
 // their private folder and the folders of their groups, then what is in

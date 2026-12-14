@@ -15,6 +15,7 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -406,10 +407,10 @@ func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (
 // stamp of its read: its links to the pages moved re-based, where every
 // reader of where it is now sees where they went (into; a guide the
 // mover doesn't write keeps its own), and for a page that moves, its
-// lists kept (listsKept) and its links to the uploads it takes along
-// pointing at their copies (plan, takenText); a moved page is read
-// always (its stamp, which its move expects). ok false: it stays as it
-// is.
+// embeds as the move leaves them (Kinds.Rewrite: the tasks' lists kept,
+// listsKept) and its links to the uploads it takes along pointing at
+// their copies (plan, takenText); a moved page is read always (its
+// stamp, which its move expects). ok false: it stays as it is.
 func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (pagefiles.FileWrite, storage.Stamp, bool, error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
@@ -429,7 +430,7 @@ func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, pat
 		text = cn.rebaseLinks(cn.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	if moving {
-		text = TakenText(plan, p.Slug, cn.PlaceOf(newSlug), cn.listsKept(text, p.Slug, newSlug))
+		text = TakenText(plan, p.Slug, cn.PlaceOf(newSlug), cn.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
 	}
 	return pagefiles.FileWrite{Path: path, Text: &text, MayFail: !moving}, at, text != content, nil
 }

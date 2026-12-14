@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/store"
@@ -38,6 +39,11 @@ type Content struct {
 	// hooks: what content tells the layers above (Hooks); handed to
 	// New.
 	Hooks Hooks
+
+	// Kinds: the kinds of embed a page's text may hold (package embeds),
+	// the tasks' two (taskKinds), made by New: the pages reach them
+	// through it, as a moved page keeps its lists (Kinds.Rewrite).
+	Kinds *embeds.Kinds
 
 	// Page writes: the locks, and what waits for a write.
 
@@ -250,6 +256,7 @@ func New(st *store.Store, hooks Hooks) *Content {
 	cn.Brought.By = map[string]string{}
 	cn.CountsKept.Of = map[string]*tasklogic.UserCounts{}
 	cn.Access = access.NewAccess(st, cn.catchUpTasks, cn.carryTaskFiles)
+	cn.Kinds = embeds.Of(cn.taskKinds()...)
 	return cn
 }
 

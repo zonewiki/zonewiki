@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -255,7 +256,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 		return appendPlan{}, err
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
-	section = cn.listsKept(section, slug, target) // read where the page is, it shows the note's lists
+	section = cn.Kinds.Rewrite(section, embeds.Move{Slug: slug, NewSlug: target}) // read where the page is, it shows the note's lists
 	// The note's links, filed into a space, pointed there; the page's own
 	// stay as its writer left them (a section starts a block of its own).
 	section, _ = cn.pointIntoSpace(target, section)
