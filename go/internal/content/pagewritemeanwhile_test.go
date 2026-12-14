@@ -23,7 +23,7 @@ func meanwhileContent(t *testing.T) (cn *Content, first string) {
 	cn = importOpContent(t)
 	first = moveCommitText(t, cn, "alice", "notes.md", "# Notes\n\nOne.\n", "Create notes")
 	moveCommitText(t, cn, "alice", "notes.md", "# Notes\n\nTwo.\n", "Update notes")
-	landFilesWrite(t, cn, "notes.md", "# Notes\n\nThree.\n")
+	foldersByHand(t, cn, "notes.md", "# Notes\n\nThree.\n")
 	return cn, first
 }
 
@@ -144,6 +144,7 @@ func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
 // lock (its text staged) is not overwritten, the restore refused as the
 // page existing.
 func TestARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
+	movesOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
 	t.Parallel()
 	cn, _ := meanwhileContent(t)
 	alice := access.AsUser("alice")
@@ -185,6 +186,7 @@ func meanwhileRefusedAs(err error, kind refusal.Refusal) bool {
 // the deleted text) is not overwritten, the restore refused as the page
 // existing (review B6.1b2, its test).
 func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
+	movesOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
 	cn, _ := meanwhileContent(t)
 	alice := access.AsUser("alice")
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {

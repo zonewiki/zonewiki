@@ -959,27 +959,33 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	cn, _ := gitMoveWiki(t, "~alice")
 	bob := access.AsUser("bob")
 	undo := func(sha string) string {
-		_, err := cn.UndoChangesOp(bob, []string{sha[:7]}, "", nil)
+		short := sha[:min(7, len(sha))]
+		_, err := cn.UndoChangesOp(bob, []string{short}, "", nil)
 		if err == nil {
 			t.Fatalf("the undo of %s went through", sha)
 		}
-		return strings.ReplaceAll(err.Error(), sha[:7], "SHA")
+		return strings.ReplaceAll(err.Error(), short, "SHA")
 	}
 	var said []string
 	for _, slug := range []string{"y", "x"} {
 		if _, _, err := cn.RenamePageOp(bob, slug, slug+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
-		said = append(said, undo(strings.TrimSpace(cn.RunGit("log", "-1", "--author=bob", "--format=%H").Stdout)))
+		said = append(said, undo(movesLast(t, cn, slug+"2.md").Sha))
 	}
 	if said[0] != said[1] {
 		t.Errorf("undo says %q where nothing hidden links, %q where alice's private page does", said[0], said[1])
 	}
-	if got := cn.RunGit("log", "-2", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point links to x2\n\nspaces/~/alice/links.md\n") || !strings.Contains(got, "bob|Rename x to x2") {
-		t.Fatalf("the two commits:\n%s", got)
+	theirs := movesLast(t, cn, "spaces/~/alice/links.md")
+	if mine := movesLast(t, cn, "x2.md"); theirs.Author+"|"+theirs.Msg != "Zonewiki|Re-point links to x2" || mine.Author+"|"+mine.Msg != "bob|Rename x to x2" {
+		t.Fatalf("the two commits: %s|%s, %s|%s", theirs.Author, theirs.Msg, mine.Author, mine.Msg)
 	}
-	theirs := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
-	if got, none := undo(theirs), undo("0123456789abcdef"); !strings.HasPrefix(got, "No change") || !strings.HasPrefix(none, "No change") {
+	if store.OpenStore == nil {
+		if got := cn.RunGit("log", "-2", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point links to x2\n\nspaces/~/alice/links.md\n") || !strings.Contains(got, "bob|Rename x to x2") {
+			t.Fatalf("the two commits:\n%s", got)
+		}
+	}
+	if got, none := undo(theirs.Sha), undo("0123456789abcdef"); !strings.HasPrefix(got, "No change") || !strings.HasPrefix(none, "No change") {
 		t.Errorf("an undo of Zonewiki's commit says %q, of one that isn't there %q", got, none)
 	}
 }
@@ -1474,8 +1480,8 @@ func movesRel(cn *Content, path string) string {
 
 // movesLand: texts (name in the wiki to text) landed as user's version
 // with message through cn's store, whichever keeps it: on git the files
-// written and committed, on SQLite their rows.
-func movesLand(t *testing.T, cn *Content, user, message string, texts map[string]string) {
+// written and committed, on SQLite their rows; returns the version made.
+func movesLand(t *testing.T, cn *Content, user, message string, texts map[string]string) string {
 	t.Helper()
 	rels := slices.Sorted(maps.Keys(texts))
 	writes := make([]storage.Write, 0, len(rels))
@@ -1484,9 +1490,11 @@ func movesLand(t *testing.T, cn *Content, user, message string, texts map[string
 		writes = append(writes, storage.Write{Rel: rel, Text: &text})
 	}
 	cn.PageStore()
-	if _, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: message, Writes: writes}); err != nil {
+	landed, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: message, Writes: writes})
+	if err != nil {
 		t.Fatal(err)
 	}
+	return string(landed.Version)
 }
 
 // movesText: the text of path, a page's file in cn's wiki, as its store
@@ -1501,4 +1509,35 @@ func movesText(t *testing.T, cn *Content, path string) string {
 		return ""
 	}
 	return text
+}
+
+// movesLast: the newest version of rel, a file of cn's wiki, as its
+// store's history lists it.
+func movesLast(t *testing.T, cn *Content, rel string) history.GitEntry {
+	t.Helper()
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 1)
+	if err != nil || len(log) == 0 {
+		t.Fatalf("%s's history: %v, %d versions", rel, err, len(log))
+	}
+	return log[0]
+}
+
+// movesOnDiskOnly: the test skipped where the wiki is kept in a store
+// other than git's (store.OpenStore), since what it looks at only a disk
+// or git has (why); wikitest.OnDiskOnly's, which content can't import.
+func movesOnDiskOnly(t testing.TB, why string) {
+	t.Helper()
+	if store.OpenStore != nil {
+		t.Skip("only a wiki kept as files on disk has it: " + why)
+	}
+}
+
+// movesNotYetOnSQLite: the test skipped where the wiki is kept in a store
+// other than git's, since Zonewiki doesn't yet do there what it checks
+// (why: the gap, and who owes it); wikitest.NotYetOnSQLite's.
+func movesNotYetOnSQLite(t testing.TB, why string) {
+	t.Helper()
+	if store.OpenStore != nil {
+		t.Skip("not yet on this store: " + why)
+	}
 }

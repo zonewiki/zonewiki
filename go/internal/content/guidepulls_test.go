@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 )
 
 // pullsWiki: a wiki whose main space is owner's alone (members =
@@ -57,6 +59,10 @@ func pullsDiary(cn *Content) bool {
 
 // wikiFile: the text of the file rel of the wiki, "" when it isn't there.
 func wikiFile(cn *Content, rel string) string {
+	if store.OpenStore != nil && strings.HasSuffix(rel, ".md") {
+		text, _, _ := cn.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
+		return text
+	}
 	b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	return string(b)
 }

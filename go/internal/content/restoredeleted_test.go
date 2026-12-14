@@ -13,6 +13,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // moveListedBy: the commit Deleted Pages lists the name slug by ("" for none).
@@ -52,7 +53,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if _, err := cn.RestoreDeletedOp(alice, "memo", gone, ""); err != nil {
 		t.Fatalf("Restore of the listed memo: %v", err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "memo.md")); !strings.Contains(string(b), "The first memo") {
+	if b := movesText(t, cn, filepath.Join(cn.Cfg.Data, "memo.md")); !strings.Contains(b, "The first memo") {
 		t.Errorf("memo now: %q", b)
 	}
 	// There now: the door brings back nothing over it.
@@ -171,6 +172,9 @@ func moveHistoryContent(t *testing.T) *Content {
 // msg; the commit's sha (wiki's commitText, movehistory_test.go).
 func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) string {
 	t.Helper()
+	if store.OpenStore != nil {
+		return movesLand(t, cn, user, msg, map[string]string{rel: text})
+	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {

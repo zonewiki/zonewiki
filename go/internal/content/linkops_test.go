@@ -21,12 +21,7 @@ import (
 func moveLinkPage(t *testing.T, cn *Content, slug, target string) string {
 	t.Helper()
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte("# Notes\n\nSee [["+target+"]].\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	foldersByHand(t, cn, slug+".md", "# Notes\n\nSee [["+target+"]].\n")
 	return p
 }
 
