@@ -251,6 +251,9 @@ var zoneFilePathFuncs = map[string]string{
 	"Store.ConfigPath":         "internal/store/",
 	"Access.GrantsPath":        "internal/access/",
 	"Content.TasksCheckedPath": "internal/content/",
+	"Content.WatchPath":        "internal/content/",
+	"Content.SeenPath":         "internal/content/",
+	"Content.LeftDraftsDir":    "internal/content/",
 	"Search.QueryLogPath":      "internal/search/",
 }
 
