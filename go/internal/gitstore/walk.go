@@ -151,10 +151,25 @@ func (s *Store) List(ctx context.Context, in storage.Scope, see func(storage.Pag
 	})
 }
 
-// Texts: the walk's pages, each read, with the facts of the file read.
+// Texts: the walk's pages, each read, with the facts of the file read,
+// below the root opened once, at the first page, for the whole walk
+// (readFileIn).
 func (s *Store) Texts(ctx context.Context, in storage.Scope, see func(storage.PageInfo, string) bool) error {
+	rootFd := -1
+	defer func() {
+		if rootFd >= 0 {
+			closeRoot(rootFd)
+		}
+	}()
 	return s.walk(ctx, in, func(_, slug string, _ fs.DirEntry) (bool, error) {
-		text, st, err := s.readFile(slug)
+		if rootFd < 0 {
+			fd, err := openRoot(s.root)
+			if err != nil {
+				return false, err
+			}
+			rootFd = fd
+		}
+		text, st, err := s.readFileIn(rootFd, slug)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
 			return true, nil

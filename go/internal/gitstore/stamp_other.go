@@ -30,3 +30,12 @@ func linkInPlace(error) bool { return false }
 func openInRoot(root, rel string) (*os.File, error) {
 	return os.Open(filepath.Join(root, filepath.FromSlash(rel)))
 }
+
+// openRoot: no folder held elsewhere (openBelow opens by the path).
+func openRoot(string) (int, error) { return -1, nil }
+
+// closeRoot: nothing to close (openRoot).
+func closeRoot(int) {}
+
+// openBelow: openInRoot; rootFd is not used.
+func openBelow(_ int, root, rel string) (*os.File, error) { return openInRoot(root, rel) }

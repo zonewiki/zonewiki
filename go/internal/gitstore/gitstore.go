@@ -214,17 +214,28 @@ func (s *Store) Read(ctx context.Context, slug string) (string, storage.Stamp, e
 const readTries = 3
 
 // errSwapped: readFile's error for a link where it was to open a file or
-// go through a folder (openInRoot, where the system can tell).
+// go through a folder (openBelow, where the system can tell).
 var errSwapped = errors.New("a link in the file's place")
 
 // readFile: the text of the regular file of the page slug and its facts,
-// as of the open file, opened through no link on the way (openInRoot: a
+// as of the open file, opened through no link on the way (openBelow: a
 // folder swapped for a link after the look at the path is not gone
 // through); an error for anything that is no regular file, which is never
 // opened for reading past that (a pipe would wait: openFlags), or for a
 // link at its place or on the way (errSwapped).
 func (s *Store) readFile(slug string) (string, fs.FileInfo, error) {
-	f, err := openInRoot(s.root, slug+".md")
+	rootFd, err := openRoot(s.root)
+	if err != nil {
+		return "", nil, err
+	}
+	defer closeRoot(rootFd)
+	return s.readFileIn(rootFd, slug)
+}
+
+// readFileIn: readFile below the root already open as rootFd (openRoot),
+// as Texts holds it for its walk.
+func (s *Store) readFileIn(rootFd int, slug string) (string, fs.FileInfo, error) {
+	f, err := openBelow(rootFd, s.root, slug+".md")
 	if err != nil {
 		if linkInPlace(err) {
 			err = fmt.Errorf("%s: %w", slug, errSwapped)
