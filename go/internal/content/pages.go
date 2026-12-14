@@ -510,7 +510,10 @@ func pageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEn
 // page after a start), for a caller about to ask every page's entry: one
 // walk in place of a stat and a read per page. Nothing is kept of a
 // listing that failed as a whole (listed); an entry already there (asked
-// meanwhile) is kept.
+// meanwhile) is kept. The filled map becomes the cache (not copied: two
+// maps of every page would be live at once), and the first fill that
+// read pages starts freeOS, so its garbage doesn't set the heap the idle
+// process keeps.
 func (cn *Content) fillPageMeta(ctx context.Context) {
 	cn.metaMu.Lock()
 	empty := len(cn.MetaCache) == 0
@@ -527,10 +530,13 @@ func (cn *Content) fillPageMeta(ctx context.Context) {
 	}
 	cn.metaMu.Lock()
 	defer cn.metaMu.Unlock()
-	for slug, e := range got {
-		if _, ok := cn.MetaCache[slug]; !ok {
-			cn.MetaCache[slug] = e
-		}
+	for slug, e := range cn.MetaCache {
+		got[slug] = e
+	}
+	cn.MetaCache = got
+	if !cn.metaFreed && len(got) > 0 {
+		cn.metaFreed = true
+		cn.freeOS()
 	}
 }
 

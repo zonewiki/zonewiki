@@ -306,3 +306,73 @@ func TestAFolderLeavesOutAPageItCantStamp(t *testing.T) {
 		t.Errorf("listed %v", got)
 	}
 }
+
+// fillPageMetaAsking: a context whose first Err (git's walk asks it
+// between pages) puts an entry for slug in the meta cache, as a page asked
+// for while the fill reads every page.
+type fillPageMetaAsking struct {
+	context.Context
+	cn    *Content
+	slug  string
+	asked bool
+}
+
+// Err: nil; the first time, the entry put first.
+func (c *fillPageMetaAsking) Err() error {
+	if !c.asked {
+		c.asked = true
+		c.cn.metaMu.Lock()
+		c.cn.MetaCache[c.slug] = pagefiles.PageMetaEntry{Title: "Asked"}
+		c.cn.metaMu.Unlock()
+	}
+	return nil
+}
+
+// An entry put in the meta cache while its fill reads every page (asked
+// meanwhile) is kept as it was, and every other page has its entry.
+func TestFillPageMetaKeepsAskedEntry(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "an entry put meanwhile from the listing's context's Err, asked between pages by git's walk alone")
+	cn := testContent(t, map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"})
+	ctx := &fillPageMetaAsking{Context: context.Background(), cn: cn, slug: "a"}
+	cn.fillPageMeta(ctx)
+	if !ctx.asked {
+		t.Fatal("the walk never asked its context's Err: the test asks nothing")
+	}
+	if e := cn.MetaCache["a"]; e.Title != "Asked" {
+		t.Errorf("the entry asked meanwhile replaced by the fill's: %+v", e)
+	}
+	for slug, title := range map[string]string{"b": "B", "c": "C"} {
+		if e := cn.MetaCache[slug]; e.Title != title {
+			t.Errorf("%s: entry %+v", slug, e)
+		}
+	}
+}
+
+// The first fill of the meta cache that read pages starts freeOS, once
+// for the Content's life: not a later fill, nor a fill of a wiki without
+// pages (its cache is empty on every request).
+func TestFillPageMetaFreesOnce(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]int{"pages": 1, "none": 0} {
+		pages := map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"}
+		if want == 0 {
+			pages = map[string]string{}
+		}
+		cn := testContent(t, pages)
+		freed := 0
+		cn.freeOS = func() { freed++ }
+		for range 3 {
+			cn.metaMu.Lock()
+			clear(cn.MetaCache)
+			cn.metaMu.Unlock()
+			cn.fillPageMeta(context.Background())
+		}
+		if got := len(cn.MetaCache); got != len(pages) {
+			t.Fatalf("%s: %d entries of %d pages", name, got, len(pages))
+		}
+		if freed != want {
+			t.Errorf("%s: freeOS started %d times, want %d", name, freed, want)
+		}
+	}
+}

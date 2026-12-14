@@ -7,6 +7,7 @@
 package content
 
 import (
+	"runtime/debug"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -95,6 +96,13 @@ type Content struct {
 	metaMu     sync.Mutex
 	MetaCache  map[string]pagefiles.PageMetaEntry
 	metaPruned time.Time
+	// metaFreed: whether a fill of MetaCache (fillPageMeta) has once
+	// started freeOS, under metaMu. freeOS: starts a collection that hands
+	// the fill's garbage back to the system (debug.FreeOSMemory in a
+	// goroutine), so that the start's fill doesn't set the heap the idle
+	// process keeps; a test counts it.
+	metaFreed bool
+	freeOS    func()
 	// TaskRecs: every task's record (TaskRecords), kept task file by task
 	// file, as of the task files' stamp key; under Mu.
 	TaskRecs struct {
@@ -236,6 +244,7 @@ func New(st *store.Store, hooks Hooks) *Content {
 		NoshareCache:    map[string]pagefiles.NoshareEntry{},
 		MetaCache:       map[string]pagefiles.PageMetaEntry{},
 		WriteIndexFiles: true,
+		freeOS:          func() { go debug.FreeOSMemory() },
 	}
 	cn.UploadTickets.ByHash = map[string]UploadTicket{}
 	cn.Brought.By = map[string]string{}

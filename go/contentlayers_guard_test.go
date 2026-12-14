@@ -321,6 +321,8 @@ var contentFieldLayer = map[string]string{
 	"metaMu":          "pages",
 	"MetaCache":       "pages",
 	"metaPruned":      "pages",
+	"metaFreed":       "pages",
+	"freeOS":          "pages",
 	"LastCommits":     "pages",
 	"lastCommitGits":  "pages",
 	"scannedCommits":  "pages",
