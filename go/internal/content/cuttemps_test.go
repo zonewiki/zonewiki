@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // cutTempsOld: rel's file in the wiki made older than a start an hour ago,
@@ -95,8 +96,11 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	if _, err := cn.ImportOp(access.AsUser("alice"), "vault", plan, moveVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := moveDataFile(t, cn, "_assets/"+name); !ok || got != "%PDF-1.4\n" {
+	if got, ok := storeRead(cn, "_assets/"+name); !ok || got != "%PDF-1.4\n" {
 		t.Errorf("the upload: %q, %v", got, ok)
+	}
+	if store.OpenStore != nil {
+		return // the SQLite store writes no temp file in the wiki's folder: the upload landed in its database
 	}
 	if temps, err := atomicfile.TempsIn(filepath.Join(cn.Cfg.Data, "_assets")); err != nil || len(temps) != 0 {
 		t.Errorf("temp files left: %q %v", temps, err)

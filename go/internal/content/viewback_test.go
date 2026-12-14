@@ -17,6 +17,7 @@ import (
 // the commit lock) doesn't wait for git, and sees the new name on every
 // task, in the list's file and in alice's own.
 func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
+	storeNotYet(t, "a rename's task files are read from the store, not yet landed, while the lists' registry already names the new list: a torn view; owed b6-8b3 (task files' view on SQLite)")
 	t.Parallel()
 	alice := access.AsUser("alice")
 	for _, c := range []struct {
@@ -96,6 +97,11 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 			goOnce()
 			if err := viewBackWait(t, renamed, "the rename"); err != nil {
 				t.Fatal(err)
+			}
+			for _, task := range cn.TaskFiles.All(alice) {
+				if !c.renamed(task, ref) {
+					t.Errorf("%s after the rename: tags %v, list %q", task.Title, task.Tags, task.List)
+				}
 			}
 		})
 	}

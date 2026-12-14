@@ -1,8 +1,7 @@
 package content
 
 import (
-	"os"
-	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
@@ -16,15 +15,9 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	for _, rel := range []string{"index.md", "spaces/~/bob/notes.md"} {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte("# Changed\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		x3Draft(t, cn, rel, "# Changed\n")
 	}
-	head := headSHA(t, cn)
+	head := storeHead(t, cn)
 	for _, c := range []struct {
 		user, rel string
 		kind      refusal.Refusal
@@ -33,11 +26,17 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 		if rf, refused := refusal.RefusalOf(err); !refused || rf.Kind != c.kind {
 			t.Errorf("%s committing %s: %v, want a refusal of kind %d", c.user, c.rel, err, c.kind)
 		}
-		if got := headSHA(t, cn); got != head {
+		if got := storeHead(t, cn); got != head {
 			t.Fatalf("%s's refused commit of %s committed (HEAD %s, was %s)", c.user, c.rel, got, head)
 		}
 	}
-	if err := cn.CommitFile(access.AsUser("alice"), "index.md"); err != nil || headSHA(t, cn) == head {
-		t.Errorf("alice's commit of index.md: %v, HEAD moved: %v", err, headSHA(t, cn) != head)
+	if err := cn.CommitFile(access.AsUser("alice"), "index.md"); err != nil || storeHead(t, cn) == head {
+		t.Errorf("alice's commit of index.md: %v, HEAD moved: %v", err, storeHead(t, cn) != head)
+	}
+	if v := x3Version(t, cn, storeHead(t, cn)); v.Author != "alice" || !slices.Equal(x3Files(t, cn, string(v.ID)), []string{"index.md"}) {
+		t.Errorf("alice's commit: by %q, of %v", v.Author, x3Files(t, cn, string(v.ID)))
+	}
+	if got := storePage(cn, "index.md"); got != "# Changed\n" {
+		t.Errorf("index.md after alice's commit: %q", got)
 	}
 }

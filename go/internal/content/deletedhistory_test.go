@@ -5,16 +5,27 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // deletedB6Gone: a page rel (alice's commit, its text text) committed and
 // then deleted; the deleting commit.
 func deletedB6Gone(t *testing.T, cn *Content, rel, text string) string {
 	t.Helper()
+	if store.OpenStore != nil { // the SQLite store: landed through it, an upload by hand (no Write takes one)
+		if strings.Contains("/"+rel, "/_assets/") {
+			storeByHand(t, cn, rel, &text)
+			storeByHand(t, cn, rel, nil)
+			return storeHead(t, cn)
+		}
+		storeLand(t, cn, "alice", "Create "+rel, map[string]string{rel: text})
+		return storeLand(t, cn, "alice", "Delete "+rel, map[string]*string{rel: nil})
+	}
 	path := commitPage(t, cn, rel, "alice", "Create "+rel)
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil { // not there where commitPage landed in the store alone
 		t.Fatal(err)
@@ -130,7 +141,13 @@ func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 // never read, and a failed read of the texts leaves each unread, never
 // "none".
 func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
-	cn := lastCommitsWiki(t)
+	var cn *Content
+	fail := new(string)
+	if store.OpenStore != nil {
+		cn, fail = x3FailingWiki(t, "", nil) // its texts' reads fail by the switch, as git's --batch below
+	} else {
+		cn = lastCommitsWiki(t)
+	}
 	deletedB6Gone(t, cn, "v1/p.md", "# Dotted\n")
 	deletedB6Gone(t, cn, "top.md", "# Top\n")
 	deletedB6Gone(t, cn, "v1/_assets/a.bin", "binary")
@@ -154,7 +171,10 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 		t.Errorf("texts: %q", got)
 	}
 	t.Run("texts fail", func(t *testing.T) {
-		failingGit(t, "--batch")
+		if *fail = "Deleted texts"; store.OpenStore == nil {
+			failingGit(t, "--batch")
+		}
+		defer func() { *fail = "" }()
 		want := map[string]string{"v1/p.md": unread, "top.md": unread, "v1/_assets/a.bin": unread}
 		if got := read(); !reflect.DeepEqual(got, want) {
 			t.Errorf("texts: %q", got)

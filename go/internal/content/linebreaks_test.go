@@ -5,7 +5,6 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 )
 
@@ -38,7 +37,7 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the append isn't refused: %v", br, err)
 		}
-		if wikiFile(cn, "spaces/ops/hub.md") != hub || wikiFile(cn, "spaces/ops/t.md") != page || !pagefiles.Exists(cn.SafePath(note)) {
+		if wikiFile(cn, "spaces/ops/hub.md") != hub || wikiFile(cn, "spaces/ops/t.md") != page || !x3PageThere(t, cn, note) {
 			t.Errorf("%q: the append wrote: %q", br, wikiFile(cn, "spaces/ops/hub.md"))
 		}
 		if _, err := cn.DeletePageOp(dana, "spaces/ops/hub", ""); err != nil {

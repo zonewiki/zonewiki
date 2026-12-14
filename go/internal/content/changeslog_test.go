@@ -360,7 +360,7 @@ func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
 // cleans to a rel ("./top.md", "x/../top.md") is that rel, as git's
 // literal pathspec read it.
 func TestChangesLogSkipsAPathThatIsNoCleanRel(t *testing.T) {
-	cn := changesLogWiki(t)
+	cn := x3ChangesLogWiki(t)
 	want, err := cn.changesLog("", []string{"top.md"}, 50, nil, nil)
 	if err != nil || len(want) == 0 {
 		t.Fatalf("top.md alone: %v, %d rows", err, len(want))
@@ -407,4 +407,24 @@ func TestChangesLogDayStartsInTheServersZone(t *testing.T) {
 	if want := time.Date(2026, 2, 28, 10, 0, 0, 0, time.UTC); !ok || !got.Equal(want) {
 		t.Errorf("dayStart(2026-03-01) at %v: %v %v, want %v", time.Local, got, ok, want)
 	}
+}
+
+// x3ChangesLogWiki: changesLogWiki on git; on the SQLite store, whose
+// history git can't write, versions of top.md, x/a.md and x/b.md landed
+// through it.
+func x3ChangesLogWiki(t *testing.T) *Content {
+	t.Helper()
+	if store.OpenStore == nil {
+		return changesLogWiki(t)
+	}
+	cn := testContent(t, nil)
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikiZoneForLogs(t, cn)
+	storeLand(t, cn, "alice", "Create top", map[string]string{"top.md": "more\n", "x/a.md": "more\n"})
+	storeLand(t, cn, "alice", "Update b", map[string]string{"x/b.md": "more\n"})
+	storeLand(t, cn, "alice", "Main edit", map[string]string{"top.md": "more\nmore\n"})
+	return cn
 }

@@ -1,6 +1,9 @@
 package content
 
-import "testing"
+import (
+	"testing"
+	"zonewiki/internal/store"
+)
 
 // GrepsWithGo says Go's regexp where the wiki keeps no history, and git
 // grep where it is git's with one (the git store greps itself): what
@@ -13,7 +16,7 @@ func TestGrepsWithGoFollowsTheStoresGrep(t *testing.T) {
 		t.Error("a wiki without history greps with git")
 	}
 	cn.Cfg.Caps.History = true
-	if cn.GrepsWithGo() {
-		t.Error("the git store with its history greps with Go")
+	if sqlite := store.OpenStore != nil; cn.GrepsWithGo() != sqlite {
+		t.Errorf("with its history, the store greps with Go: %v, want %v (the SQLite store's own grep is Go's)", !sqlite, sqlite)
 	}
 }

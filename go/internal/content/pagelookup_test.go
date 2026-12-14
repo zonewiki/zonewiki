@@ -6,7 +6,6 @@ package content
 // what is asserted both ways: who may, and who is told nothing.
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -56,12 +55,7 @@ func TestDeletedTitleIsReadOnlyForWhoSeesThatVersion(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
 	last := moveCommitText(t, cn, "alice", "spaces/dev/memo.md", "# The secret plan\n\nText.\n", "Memo")
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "spaces/dev/memo.md")); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.GitCommit("alice", "Delete memo", filepath.Join(cn.Cfg.Data, "spaces/dev/memo.md")); err != nil {
-		t.Fatal(err)
-	}
+	x3Delete(t, cn, "alice", "Delete memo", "spaces/dev/memo.md")
 	for user, want := range map[string]string{
 		"alice": "The secret plan",
 		"carol": "The secret plan",

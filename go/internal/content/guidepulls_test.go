@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
@@ -187,7 +186,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	if pullsDiary(cn) {
 		t.Errorf("a note's append made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "wiki-guide.md"))
 	}
-	if err == nil || wikiFile(cn, "wiki-guide.md") != guide || wikiFile(cn, "spaces/ops/t.md") != page || !pagefiles.Exists(cn.SafePath(note)) {
+	if err == nil || wikiFile(cn, "wiki-guide.md") != guide || wikiFile(cn, "spaces/ops/t.md") != page || !x3PageThere(t, cn, note) {
 		t.Errorf("the append isn't refused with nothing written: %v", err)
 	}
 }
@@ -299,7 +298,7 @@ func TestSettingAsideAnEditOfTheGuidePutsItBack(t *testing.T) {
 	if got := wikiFile(cn, "wiki-guide.md"); got != theirs {
 		t.Errorf("the guide after Set aside: %q, want it back as it was", got)
 	}
-	if log := cn.RunGit("log", "--format=%s").Stdout; !strings.HasPrefix(log, "Reload wiki-guide\nSet aside an edit of wiki-guide\n") {
+	if log := x3Subjects(t, cn); len(log) < 2 || log[0] != "dana Reload wiki-guide" || log[1] != "dana Set aside an edit of wiki-guide" {
 		t.Errorf("history: %q", log)
 	}
 }
@@ -355,21 +354,15 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			if err := cn.WriteDraft(access.AsUser("owner"), draftSaveRead(cn, "notes/a"), "# A\n\nThe owner's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(cn.SafePath("spaces/ops/q"), []byte("# Q\n\n@../diary.md\n\nNot in git yet.\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(cn.SafePath("spaces/ops/f/r"), []byte("# R\n\n@../../diary.md\n\nNot in git yet.\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(cn.SafePath("wiki-guide"), []byte("# Guide\n\n@notes/x.md\n@notes/f/r.md\n\nNot in git yet.\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			head := headSHA(t, cn)
+			x3Draft(t, cn, "spaces/ops/q.md", "# Q\n\n@../diary.md\n\nNot in git yet.\n")
+			x3Draft(t, cn, "spaces/ops/f/r.md", "# R\n\n@../../diary.md\n\nNot in git yet.\n")
+			x3Draft(t, cn, "wiki-guide.md", "# Guide\n\n@notes/x.md\n@notes/f/r.md\n\nNot in git yet.\n")
+			head, said := storeHead(t, cn), len(x3Subjects(t, cn))
 			if err := write(cn, note); err == nil {
 				t.Fatal("not refused")
 			}
-			if now := headSHA(t, cn); now != head {
-				t.Errorf("committed: %s", cn.RunGit("log", "--format=%s", head+".."+now).Stdout)
+			if now := storeHead(t, cn); now != head {
+				t.Errorf("committed: %q", x3Subjects(t, cn)[:len(x3Subjects(t, cn))-said])
 			}
 		})
 	}

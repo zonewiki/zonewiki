@@ -1,11 +1,13 @@
 package content
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // The pages (pages.go): listing, safe paths, link targets and
@@ -51,6 +53,13 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 
 func pageText(t *testing.T, cn *Content, slug string) string {
 	t.Helper()
+	if store.OpenStore != nil {
+		text, _, err := cn.PageStore().Read(context.Background(), slug)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, slug+".md"))
 	if err != nil {
 		t.Fatal(err)

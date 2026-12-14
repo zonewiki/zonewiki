@@ -8,9 +8,11 @@ package content
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -32,6 +34,10 @@ func historyAccessSays(t *testing.T, cn *Content, sha, msg string, want map[stri
 // reads only that a list changed, never the message as naming no list of
 // dev's.
 func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
+	if store.OpenStore != nil {
+		x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t)
+		return
+	}
 	t.Parallel()
 	cn := importOpContent(t)
 	hidden := access.MsgListChangedHidden.With().String()
@@ -57,6 +63,7 @@ func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
 // git's log without -m listed none of its files), so the list's name
 // stays hidden from him; alice, in dev, reads it.
 func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
+	storeOnDiskOnly(t, "a merge, made with git; the SQLite store's versions have one parent")
 	t.Parallel()
 	cn := importOpContent(t)
 	dev, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
@@ -90,4 +97,26 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 		t.Fatalf("not a merge: %s", ps)
 	}
 	historyAccessSays(t, cn, merge, msg, map[string]string{"bob": hidden, "alice": msg})
+}
+
+// x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry: the SQLite
+// store's half of TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead:
+// where the store fails to read dev's registry at the version, bob, who
+// isn't in dev, reads only that a list changed; alice reads the message.
+func x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t *testing.T) {
+	cn, fail := x3FailingWiki(t, entriesUser("alice", "")+entriesUser("bob", ""), map[string]string{"dev": "members = alice:owns\n"})
+	hidden := access.MsgListChangedHidden.With().String()
+	if _, err := cn.CreateListOp(access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
+		t.Fatal(err)
+	}
+	made := storeHead(t, cn)
+	dev, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
+	if !slices.Contains(x3Files(t, cn, made), dev) {
+		t.Fatalf("the list's version holds no %s: %v", dev, x3Files(t, cn, made))
+	}
+	other := "Rename list #nothere to #elsewhere"
+	historyAccessSays(t, cn, made, other, map[string]string{"bob": other})
+	*fail = "TextAt " + dev
+	defer func() { *fail = "" }()
+	historyAccessSays(t, cn, made, other, map[string]string{"bob": hidden, "alice": other})
 }

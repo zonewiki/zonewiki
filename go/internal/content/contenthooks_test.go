@@ -1,7 +1,6 @@
 package content
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/people"
@@ -26,12 +25,7 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	cn.Store, cn.Access.Store = st, st
 	t.Cleanup(func() { cn.Store, cn.Access.Store = old, old })
 	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder("", "t1")), "_assets", "a.png")
-	if err := os.MkdirAll(filepath.Dir(from), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(from, []byte("a"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, from, "a") // in the swapped store, cn's now
 	writes, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: "", To: taskmodel.SpaceOwner("dev")}})
 	to := place.TaskFilesFolder(taskmodel.SpaceOwner("dev"), "t1") + "/_assets/a.png"
 	if err != nil || len(writes) != 1 || writes[0].Rel != to || !writes[0].MayFail {

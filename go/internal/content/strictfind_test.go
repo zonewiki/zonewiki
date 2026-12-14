@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -17,10 +18,31 @@ import (
 
 const strictFindID = "0a1b2c3d-0000-4000-8000-00000000eeee"
 
+// strictFindWiki: membersWiki; on the SQLite store, which has no file
+// mode, its members on a store whose Open of bob's private task file
+// fails (x3Failing), as strictFindHidden makes it.
+func strictFindWiki(t *testing.T) *Content {
+	t.Helper()
+	if store.OpenStore == nil {
+		return membersWiki(t)
+	}
+	cn, fail := x3FailingWiki(t, "", nil)
+	withGroups(t, cn, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
+	rel, _ := cn.WikiRel(cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")))
+	text := `[{"id":"` + strictFindID + `","title":"Bob's","created_at":"2026-01-01T00:00:00Z"}]`
+	storeByHand(t, cn, rel, &text)
+	*fail = "Open " + rel
+	return cn
+}
+
 // strictFindHidden: a task of the id strictFindID in bob's private file,
-// which alice doesn't see, made unreadable (where modes hold).
+// which alice doesn't see, made unreadable (where modes hold; on the
+// SQLite store strictFindWiki's store fails to open it).
 func strictFindHidden(t *testing.T, cn *Content) {
 	t.Helper()
+	if store.OpenStore != nil {
+		return
+	}
 	path := cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -36,11 +58,16 @@ func strictFindHidden(t *testing.T, cn *Content) {
 // free: a task isn't created under it (a dialog's id), nor brought back by
 // an undo, while it can't be told (ErrCorrupt), so no two tasks share it.
 func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
-	t.Parallel()
+	parallel := func(t *testing.T) { // the SQLite store's double is set in the package's OpenStore: one at a time
+		if store.OpenStore == nil {
+			t.Parallel()
+		}
+	}
+	parallel(t)
 	alice := access.AsUser("alice")
 	t.Run("create", func(t *testing.T) {
-		t.Parallel()
-		cn := membersWiki(t)
+		parallel(t)
+		cn := strictFindWiki(t)
 		strictFindHidden(t, cn)
 		data := jsonobj.Obj{}
 		data.Set("title", "Water the plants")
@@ -51,8 +78,8 @@ func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
 		}
 	})
 	t.Run("undo", func(t *testing.T) {
-		t.Parallel()
-		cn := membersWiki(t)
+		parallel(t)
+		cn := strictFindWiki(t)
 		strictFindHidden(t, cn)
 		back := &access.Task{ID: strictFindID, Title: "Back", Owner: cn.InboxOwner(alice), CreatedAt: "2026-01-01T00:00:00Z"}
 		cn.TaskFiles.Lock()

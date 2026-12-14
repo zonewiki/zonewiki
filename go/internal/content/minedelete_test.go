@@ -56,10 +56,10 @@ func TestPositionMinePlacesWhatIsInMyTasksOnly(t *testing.T) {
 			t.Errorf("%q at the top: %q", step.ids, got)
 		}
 	}
-	if subject := pastContentGitOut(cn, "log", "-1", "--format=%an %s"); subject != "alice Reorder My tasks" {
+	if subject := x3Subjects(t, cn)[0]; subject != "alice Reorder My tasks" {
 		t.Errorf("the commit: %q", subject)
 	}
-	before, head := order(), headSHA(t, cn)
+	before, head := order(), storeHead(t, cn)
 	for what, c := range map[string]struct {
 		user access.Asker
 		ids  []string
@@ -81,7 +81,7 @@ func TestPositionMinePlacesWhatIsInMyTasksOnly(t *testing.T) {
 			t.Errorf("%s: the order is %q, was %q", what, got, before)
 		}
 	}
-	if headSHA(t, cn) != head {
+	if storeHead(t, cn) != head {
 		t.Error("a refused reorder was committed")
 	}
 }

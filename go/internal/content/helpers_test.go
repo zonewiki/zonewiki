@@ -571,8 +571,13 @@ func oldLayout(t *testing.T) *Content {
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
+	landed := map[string]bool{} // on the SQLite store: the rels landed there
 	commit := func(msg string, rels ...string) {
 		t.Helper()
+		if store.OpenStore != nil {
+			x3OldLayoutLand(t, cn, msg, landed, rels...)
+			return
+		}
 		var paths []string
 		for _, rel := range rels {
 			paths = append(paths, at(rel))

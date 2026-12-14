@@ -406,10 +406,10 @@ func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	if _, err := cn.RenameListOp(access.AsUser("alice"), ref, "plank", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, "plans.md")); got != link {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md")); got != link {
 		t.Errorf("the main space's page reads:\n%s", got)
 	}
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(link, ref, "dev/plank", 1) {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(link, ref, "dev/plank", 1) {
 		t.Errorf("dev's page reads:\n%s", got)
 	}
 	if said := pastContentChangesSay(cn, "bob"); said != before {

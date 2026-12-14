@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/store"
 )
 
 // What lies in private/ and groups/ at the top, where Zonewiki 0.7 kept a
@@ -30,13 +31,13 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
 				t.Fatal(err)
 			}
-			return headSHA(t, cn)
+			return storeHead(t, cn)
 		}},
 		{"a folder's move", func(t *testing.T, cn *Content) string {
 			if _, _, _, err := cn.MoveFolderOp(access.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
 				t.Fatal(err)
 			}
-			return headSHA(t, cn)
+			return storeHead(t, cn)
 		}},
 		{"a note appended", func(t *testing.T, cn *Content) string {
 			note, err := cn.CreateQuicknote(access.AsUser("bob"), "Idea", nil, "")
@@ -45,21 +46,18 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			}
 			for _, rel := range []string{"Private/Alice/caps.md", "groups/apollo/a.md", "spaces/~/ghost/g.md"} {
 				p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-				text := fileText(t, p)
-				if err := os.WriteFile(p, []byte(text+" [["+note+"]]\n"), 0o666); err != nil {
-					t.Fatal(err)
-				}
+				storeByHandAt(t, cn, p, storeFile(t, cn, p)+" [["+note+"]]\n")
 			}
 			if _, _, _, err := cn.AppendQuicknote(access.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
 				t.Fatal(err)
 			}
-			return headSHA(t, cn)
+			return storeHead(t, cn)
 		}},
 		{"a tag renamed", func(t *testing.T, cn *Content) string {
 			if _, err := cn.RenameTagOp(access.AsUser("bob"), "foo", "bar", false, ""); err != nil {
 				t.Fatal(err)
 			}
-			sha := headSHA(t, cn)
+			sha := storeHead(t, cn)
 			if _, err := cn.UndoChangesOp(access.AsUser("bob"), []string{sha}, "", nil); err != nil {
 				t.Errorf("bob can't undo his tag's rename: %v", err)
 			}
@@ -69,7 +67,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			if _, err := cn.RenameListOp(access.AsUser("bob"), "team", "crew", ""); err != nil {
 				t.Fatal(err)
 			}
-			return headSHA(t, cn)
+			return storeHead(t, cn)
 		}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -81,23 +79,26 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 				"Private/Alice/caps.md": "# Caps\n\nsecretlivewords" + embeds,
 				"groups/apollo/a.md":    "# A\n\napollowords" + embeds,
 			}
-			for rel, text := range left {
-				if err := os.WriteFile(at(rel), []byte(text), 0o666); err != nil {
+			for rel, text := range left { // uncommitted on git; on the SQLite store a hand's version
+				storeByHandAt(t, cn, at(rel), text)
+			}
+			if store.OpenStore != nil {
+				storeLand(t, cn, "bob", "Save", map[string]string{"spaces/~/ghost/g.md": "# G\n\n[[notes/shared]]\n",
+					"notes/shared.md": "# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"})
+			} else {
+				writeTestPage(t, cn, "spaces/~/ghost/g.md")
+				if err := os.WriteFile(at("spaces/~/ghost/g.md"), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(at("notes/shared.md"), []byte("# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"), 0o666); err != nil {
+					t.Fatal(err)
+				}
+				if err := cn.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~/ghost/g.md")); err != nil {
 					t.Fatal(err)
 				}
 			}
-			writeTestPage(t, cn, "spaces/~/ghost/g.md")
-			if err := os.WriteFile(at("spaces/~/ghost/g.md"), []byte("# G\n\n[[notes/shared]]\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(at("notes/shared.md"), []byte("# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
-			if err := cn.GitCommit("bob", "Save", at("notes/shared.md"), at("spaces/~/ghost/g.md")); err != nil {
-				t.Fatal(err)
-			}
-			setup := headSHA(t, cn)
-			ghost := fileText(t, at("spaces/~/ghost/g.md"))
+			setup := storeHead(t, cn)
+			ghost := storeFile(t, cn, at("spaces/~/ghost/g.md"))
 			sha := c.do(t, cn)
 			for _, f := range must(cn.UncommittedFiles()) {
 				if _, ok := left[f.Filepath]; ok {
@@ -106,7 +107,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			}
 			// Each page there is in bob's change, and in the Changes of
 			// alice, a member of the main space.
-			out := cn.RunGit("show", "--name-only", "--format=", sha).Stdout
+			out := strings.Join(x3Files(t, cn, sha), "\n")
 			seen := map[string]bool{}
 			for _, e := range must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 5)) {
 				if e.Sha == setup {
@@ -121,7 +122,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 					t.Errorf("%s isn't in the change (%q) or alice's Changes", rel, out)
 				}
 			}
-			if (c.name == "a rename" || c.name == "a folder's move") && fileText(t, at("spaces/~/ghost/g.md")) != ghost {
+			if (c.name == "a rename" || c.name == "a folder's move") && storeFile(t, cn, at("spaces/~/ghost/g.md")) != ghost {
 				t.Error("a no one's page outside the main space was rewritten")
 			}
 		})

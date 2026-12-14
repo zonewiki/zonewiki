@@ -99,6 +99,7 @@ func wantWho(t *testing.T, what string, got, want map[string]string) {
 // change is isn't known), nor one never committed. A visitor learns no
 // user's name, but an assistant's, and that a visitor made a change.
 func TestWhoChangedAPage(t *testing.T) {
+	storeNotYet(t, "a SQLite version carries no author email, so a visitor's own is no visitor's (history.WrittenFor); owed b6-8b3h. A file changed on disk since its version (later) is git's alone")
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
@@ -136,7 +137,7 @@ func TestWhoChangedNamesNoLessOnceTheUsersAreGone(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "", "Update p")
 	commitPage(t, cn, "q.md", "", "Update q (MCP)"+history.CommitTrailers("Claude", ""))
-	byHand(t, cn, "h.md", "carol")
+	x3ByHand(t, cn, "h.md", "carol")
 	cn.Settings().Users = nil
 	wantWho(t, "no users", whoFor(t, cn, access.AsUser("alice"), "p", "q", "h"), map[string]string{
 		"p": "", "q": "by an assistant through Claude", "h": "by carol",
@@ -152,7 +153,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	a, b := writePageSaying(t, cn, "a.md", "a"), writePageSaying(t, cn, "b.md", "b")
-	if err := cn.GitCommit("bob", "Make a and b", a, b); err != nil {
+	if err := storeCommit(t, cn, "bob", "Make a and b", a, b); err != nil {
 		t.Fatal(err)
 	}
 	for i := range 20 {
@@ -160,12 +161,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	}
 	commitPage(t, cn, "a.md", "alice", "Update a")
 	commitPage(t, cn, "b.md", "alice", "Update b")
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, "other.md")); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.GitCommit("bob", "Delete other", filepath.Join(cn.Cfg.Data, "other.md")); err != nil {
-		t.Fatal(err)
-	}
+	x3Delete(t, cn, "bob", "Delete other", "other.md")
 	before, scanned := cn.lastCommitGits.Load(), cn.scannedCommits.Load()
 	alice := access.AsUser("alice")
 	wantWho(t, "scanned", whoFor(t, cn, alice, "a", "b"), map[string]string{"a": "by alice", "b": "by alice"})
@@ -186,20 +182,18 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 		t.Errorf("nothing moved: git asked %d times", n)
 	}
 	commitPage(t, cn, "a.md", "bob", "Update a (MCP)"+history.CommitTrailers("Claude", ""))
-	byHand(t, cn, "b.md", "carol")
+	x3ByHand(t, cn, "b.md", "carol")
 	commitPage(t, cn, "c.md", "alice", "Update c")
-	if err := os.Remove(b); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.GitCommit("bob", "Delete b", b); err != nil {
-		t.Fatal(err)
-	}
-	writeTestPage(t, cn, "b.md") // there again, never committed
+	x3Delete(t, cn, "bob", "Delete b", "b.md")
+	x3Draft(t, cn, "b.md", "# B\n") // there again, never committed
 	wantWho(t, "moved", whoFor(t, cn, alice, "a", "b", "c"), map[string]string{
 		"a": "by bob through Claude", "b": "", "c": "by alice",
 	})
 	if n := asked(); n != 0 {
 		t.Errorf("seen the moves: git asked %d times", n)
+	}
+	if store.OpenStore != nil {
+		return // a reset of the history, and a file's time on disk: git's alone
 	}
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, "b.md")); err != nil {
 		t.Fatal(err)
