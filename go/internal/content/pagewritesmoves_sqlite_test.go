@@ -123,3 +123,92 @@ func TestGuidedFoldersGivesWhatItFoundBesideASkip(t *testing.T) {
 		t.Errorf("%v, %v; want a with the Skipped", got, err)
 	}
 }
+
+// pageWritesMovesGarden: pageWritesWiki with bob's page spaces/garden/p,
+// alice's private page home, and garden's guide pulling in its page new
+// (not there yet), which bob, who writes the space but not its guides,
+// may not make.
+func pageWritesMovesGarden(t *testing.T) (cn *Content, fail *bool) {
+	t.Helper()
+	cn, fail, _ = pageWritesWiki(t)
+	writersLand(t, cn, "bob", "spaces/garden/p.md", "# P\n", false)
+	writersLand(t, cn, "alice", "spaces/garden/AGENTS.md", "# Guide\n\n@new.md\n", false)
+	writersLand(t, cn, "alice", "spaces/~/alice/home.md", "# Home\n", false)
+	cn.ForgetGuideReadings([]string{filepath.Join(cn.WikiRoot(), "spaces/garden/AGENTS.md")})
+	return cn, fail
+}
+
+// On SQLite bob may not rename his page, nor move his note, onto the name
+// the guide pulls in, nor into alice's private folder: refused, nothing
+// moved.
+func TestOnSQLiteAMoveOntoAGuidesPullOrIntoAnothersFolderIsRefused(t *testing.T) {
+	cn, _ := pageWritesMovesGarden(t)
+	bob := access.AsUser("bob")
+	text := "Bob's note.\n"
+	note, err := cn.CreateQuicknote(bob, "bn", &text, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for what, err := range map[string]error{
+		"rename onto the guide's pull":     pageWritesErr(cn.RenamePageOp(bob, "spaces/garden/p", "spaces/garden/new", "", "x")),
+		"rename into alice's folder":       pageWritesErr(cn.RenamePageOp(bob, "spaces/garden/p", "spaces/~/alice/stolen", "", "x")),
+		"note moved onto the guide's pull": pageWritesErr(cn.MoveQuicknote(bob, note, "spaces/garden", "new", false, "", "x")),
+		"note moved into alice's folder":   pageWritesErr(cn.MoveQuicknote(bob, note, "spaces/~/alice", "stolen", false, "", "x")),
+	} {
+		if err == nil {
+			t.Errorf("bob's %s: not refused", what)
+		}
+	}
+	if pageWritesText(t, cn, "spaces/garden/p") != "# P\n" || pageWritesText(t, cn, note) != "Bob's note.\n" ||
+		pageWritesText(t, cn, "spaces/garden/new") != "" || pageWritesText(t, cn, "spaces/~/alice/stolen") != "" {
+		t.Error("a page or the note moved")
+	}
+}
+
+// On SQLite a change is not undone by who can't write its page: vera, a
+// viewer, nor bob on a page garden's guide pulls in.
+func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
+	cn, _ := pageWritesMovesGarden(t)
+	writersLand(t, cn, "alice", "spaces/garden/new.md", "# New\n\nOne.\n", false)
+	writersLand(t, cn, "alice", "spaces/garden/new.md", "# New\n\nTwo.\n", false)
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "spaces/garden/new.md"), 1)
+	if err != nil || len(log) != 1 {
+		t.Fatalf("%d versions (%v)", len(log), err)
+	}
+	for _, who := range []string{"vera", "bob"} {
+		if _, err := cn.UndoChangesOp(access.AsUser(who), []string{log[0].Sha}, "", nil); err == nil {
+			t.Errorf("%s's undo: not refused", who)
+		}
+	}
+	if got := pageWritesText(t, cn, "spaces/garden/new"); got != "# New\n\nTwo.\n" {
+		t.Errorf("the page after the refused undos: %q", got)
+	}
+}
+
+// On SQLite, where the store can't say whether a page is there, a note
+// isn't made, appended or renamed: the store's error, nothing written.
+func TestOnSQLiteANoteOrRenameWhereThePageCantBeLookedAtIsRefused(t *testing.T) {
+	cn, fail := pageWritesMovesGarden(t)
+	alice := access.AsUser("alice")
+	note, err := cn.CreateQuicknote(alice, "beans", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	*fail = true
+	for what, op := range map[string]func() error{
+		"a note": func() error { _, err := cn.CreateQuicknote(alice, "more", nil, ""); return err },
+		"an append": func() error {
+			_, err := cn.appendAsked(alice, note, cn.PagePathKey(note), "notes", "Beans")
+			return err
+		},
+		"a rename": func() error { return pageWritesErr(cn.RenamePageOp(alice, "notes", "journal", "", "")) },
+	} {
+		if err := op(); !errors.Is(err, errPageWritesFailing) {
+			t.Errorf("%s: %v; want the store's error", what, err)
+		}
+	}
+	*fail = false
+	if pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "journal") != "" || pageWritesText(t, cn, note) == "" {
+		t.Error("a page was written")
+	}
+}
