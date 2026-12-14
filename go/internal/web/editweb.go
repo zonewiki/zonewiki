@@ -355,6 +355,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		// Changed since the editor loaded it: merged, if it merges cleanly.
 		m, ok := sv.wk.MergeSave(s, userOf(r))
 		if !ok || !m.Clean {
+			sv.keepNewPagesText(r, s)
 			http.Redirect(w, r, conflict, http.StatusFound)
 			return
 		}
@@ -363,6 +364,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 	sv.pointMadeLink(r, s)
 	if err := sv.wk.WriteDraft(userOf(r), s, content, true); err != nil {
 		if sv.wk.ChangedMeanwhile(err) { // changed by hand since it was read: as one changed since the editor's load
+			sv.keepNewPagesText(r, s)
 			http.Redirect(w, r, conflict, http.StatusFound)
 			return
 		}
@@ -443,6 +445,16 @@ func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *wiki.EditorSave) {
 // Keep mine's overwrite=1) writes the page as it did.
 func madeMeanwhile(r *http.Request, s *wiki.EditorSave) bool {
 	return s.FileHash == "" && s.Current != nil && r.PostFormValue("new") == "1"
+}
+
+// keepNewPagesText: Done of a new page's editor (new=1, no hash yet)
+// refused, the page made by someone else meanwhile: a native form post,
+// so the editor at ?conflict=1 has nothing of its text but this left
+// draft, offered there with the conflict banner's choices.
+func (sv *Server) keepNewPagesText(r *http.Request, s *wiki.EditorSave) {
+	if s.FileHash == "" && r.PostFormValue("new") == "1" {
+		sv.keepLeftDraft(r, s)
+	}
 }
 
 // savedText: what an auto-save writes: the page's whole text, its hash

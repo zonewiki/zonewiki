@@ -104,3 +104,23 @@ func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 		t.Errorf("fresh after Done: %q, %v", got, err)
 	}
 }
+
+// Done's conflict in a new page's editor onto a page made since keeps
+// alice's text as her left draft: the editor at ?conflict=1 offers it
+// (the conflict banner's choices), as after a refused save on leaving
+// (before: kept nowhere, the native form post's text lost).
+func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
+	t.Parallel()
+	wk, sv, form, _ := editNewStaleWiki(t)
+	editNewStalePost(form, sv.savePage, "/edit/fresh")
+	if d, ok := wk.DraftLeft("alice", filepath.Join(wk.Cfg.Data, "fresh.md")); !ok || d.Content != form.Get("content") {
+		t.Errorf("alice's left draft after Done: %v %+v", ok, d)
+	}
+	r := withUser(httptest.NewRequest("GET", "/edit/fresh?conflict=1", nil), "alice")
+	r.SetPathValue("slug", "fresh")
+	w := httptest.NewRecorder()
+	sv.editPage(w, r)
+	if body := w.Body.String(); !strings.Contains(body, `id="left-draft"`) || !strings.Contains(body, "Alice&#39;s words.") {
+		t.Errorf("the editor after Done's conflict offers no left draft: %d %.300s", w.Code, body)
+	}
+}

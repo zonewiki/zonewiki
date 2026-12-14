@@ -153,7 +153,7 @@ If you both changed the same lines, a banner says "Ben changed the same lines wh
 | **Keep mine** | saves your text over theirs; their version stays in the page's history |
 | **Merge by hand** | puts both into the text, between `<<<<<<<`, `=======` and `>>>>>>>` lines, for you to sort out (whole pages only) |
 
-The same banner comes up when you start a new page and someone else makes a page of that name before your first save: your text never writes over theirs.
+The same banner comes up when you start a new page and someone else makes a page of that name before your first save: your text never writes over theirs, and it is kept: also when you pressed Done, the editor opens on their page with the banner offering your text.
 
 After **Merge by hand**, Zonewiki waits to save until the marker lines are gone, and asks before Done if any are left.
 

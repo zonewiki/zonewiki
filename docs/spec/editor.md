@@ -576,7 +576,7 @@ the same lines changed on both sides,
 the hash's text is no longer kept (an old tab, a restart),
 a text is binary (a NUL byte in its first 8000) or git failed,
 or a section's heading isn't there exactly once afterwards.
-A new page's editor's save before its first one gave it a hash (it sends `new=1`, the form's `editor-new`) onto a page someone else made since the editor opened is such a conflict too (`madeMeanwhile`), never a write over their page (`TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict`); a save with no hash and no `new=1` (a script, Keep mine) writes as before.
+A new page's editor's save before its first one gave it a hash (it sends `new=1`, the form's `editor-new`) onto a page someone else made since the editor opened is such a conflict too (`madeMeanwhile`), never a write over their page (`TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict`); Done's refusal there (a form post, `?conflict=1`) keeps the posted text as the user's left draft first (`keepNewPagesText`), so the editor it goes to offers it with the banner (`TestANewPagesDoneOntoAPageMadeSinceKeepsTheText`); a save with no hash and no `new=1` (a script, Keep mine) writes as before.
 Then the banner shows (A clash, below).
 
 #### The texts merged from
