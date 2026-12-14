@@ -3,6 +3,7 @@ package content
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -131,6 +132,22 @@ func x3ByHand(t *testing.T, cn *Content, rel, author string) {
 	if _, err := s.Land(context.Background(), storage.Landing{User: author, Message: "by hand", Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// x3RefuseCommits: on the SQLite store, which runs no git hook, every
+// landing refuse takes stopped at its commit step (Store.Steps, as a
+// pre-commit or commit-msg hook stops git's commit).
+func x3RefuseCommits(t *testing.T, cn *Content, refuse func(store.Landing) bool) {
+	t.Helper()
+	cn.Store.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && refuse(l) {
+			// Named as git's error names the commit, so that a refusal
+			// passing it on to who may not read it is seen.
+			return fmt.Errorf("refused at the commit step (x3): %s's %q of %v", l.User, l.Message, l.Also)
+		}
+		return nil
+	}
+	t.Cleanup(func() { cn.Store.Steps = nil })
 }
 
 // errX3Failing: what x3Failing fails with.

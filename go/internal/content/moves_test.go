@@ -20,7 +20,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
@@ -1023,22 +1022,26 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 // rename with a sentence that names neither the draft's author nor its
 // page.
 func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
-	storeOnDiskOnly(t, "a git hook that refuses the commit")
 	t.Parallel()
 	cn, files := gitMoveWiki(t, "dev")
-	storeByHand(t, cn, storeRel(cn, files["dev"]), storeText("Secret plan, see [[x]].\n"))
-	cn.NoteDraft(files["dev"], "carol")
-	t.Cleanup(func() { cn.ForgetDrafts("spaces/dev/links.md") })
-	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
-	_ = os.MkdirAll(filepath.Dir(hook), 0o777)
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
-		t.Fatal(err)
+	if store.OpenStore != nil { // carol's draft, whose commit the store's commit step refuses
+		writersLand(t, cn, "carol", storeRel(cn, files["dev"]), "Secret plan, see [[x]].\n", true)
+		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "carol" })
+	} else {
+		storeByHand(t, cn, storeRel(cn, files["dev"]), storeText("Secret plan, see [[x]].\n"))
+		cn.NoteDraft(files["dev"], "carol")
+		t.Cleanup(func() { cn.ForgetDrafts("spaces/dev/links.md") })
+		hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
+		_ = os.MkdirAll(filepath.Dir(hook), 0o777)
+		if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	_, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", "")
 	if err == nil || strings.Contains(err.Error(), "dev") || strings.Contains(err.Error(), "carol") || !strings.Contains(err.Error(), "nothing was changed") {
 		t.Errorf("bob, not in dev, is told: %v", err)
 	}
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, "x.md")) {
+	if !x3PageThere(t, cn, "x") || x3PageThere(t, cn, "x2") {
 		t.Error("the rename was made")
 	}
 }
@@ -1181,15 +1184,25 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 // bob's own commit of his rename fails: Zonewiki's commits of the links
 // aren't made either, and he is told of his commit.
 func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
-	storeOnDiskOnly(t, "a git hook that refuses the commit")
 	t.Parallel()
 	cn, _ := gitMoveWiki(t, "~alice")
-	gitHook(t, cn, "pre-commit", `[ "$GIT_AUTHOR_NAME" = bob ] && exit 1`)
+	if store.OpenStore != nil {
+		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "bob" })
+	} else {
+		gitHook(t, cn, "pre-commit", `[ "$GIT_AUTHOR_NAME" = bob ] && exit 1`)
+	}
 	_, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", "")
-	if err == nil || !strings.Contains(err.Error(), "not committed") {
+	told := "not committed" // git's: the move is on disk
+	if store.OpenStore != nil {
+		told = "nothing was moved" // the SQLite store lands all or none
+		if !x3PageThere(t, cn, "x") || x3PageThere(t, cn, "x2") {
+			t.Error("the rename was made")
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), told) {
 		t.Errorf("bob is told: %v", err)
 	}
-	if got := cn.RunGit("log", "-1", "--format=%an|%s").Stdout; !strings.HasPrefix(got, "alice|The links") {
+	if got := x3Subjects(t, cn)[0]; !strings.HasPrefix(got, "alice The links") {
 		t.Errorf("committed after bob's failed commit: %s", got)
 	}
 }
@@ -1199,7 +1212,6 @@ func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 // personal space that the links there are re-pointed but not committed;
 // the links are on disk either way.
 func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
-	storeOnDiskOnly(t, "a git hook that refuses the commit")
 	t.Parallel()
 	said := map[string]string{}
 	for _, place := range []string{"", "~alice", "~bob"} {
@@ -1208,17 +1220,25 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 			places = []string{place}
 		}
 		cn, files := gitMoveWiki(t, places...)
-		gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
+		if store.OpenStore != nil {
+			x3RefuseCommits(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
+		} else {
+			gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
+		}
 		_, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", "")
 		said[place] = fmt.Sprint(err)
-		if place != "" && !strings.Contains(storeFile(t, cn, files[place]), "[[x2]]") {
-			t.Errorf("the link on %s's page wasn't re-pointed", place)
+		// On disk either way on git; on the SQLite store, which lands all
+		// or none, not re-pointed.
+		if repointed := strings.Contains(storeFile(t, cn, files[place]), "[[x2]]"); place != "" && repointed != (store.OpenStore == nil) {
+			t.Errorf("the link on %s's page re-pointed: %v", place, repointed)
 		}
 	}
 	if said[""] != "<nil>" || said["~alice"] != "<nil>" {
 		t.Errorf("bob is told %q where nothing else links, %q where alice's page does", said[""], said["~alice"])
 	}
-	if got := said["~bob"]; !strings.Contains(got, "re-pointed on pages you see but not committed yet") || strings.Contains(got, "check_links") {
+	if got := said["~bob"]; store.OpenStore == nil && (!strings.Contains(got, "re-pointed on pages you see but not committed yet") || strings.Contains(got, "check_links")) {
+		t.Errorf("bob is told of his own page: %q", got)
+	} else if store.OpenStore != nil && !strings.Contains(got, "not every link to it could be re-pointed") {
 		t.Errorf("bob is told of his own page: %q", got)
 	}
 }
