@@ -113,15 +113,31 @@ func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
 	}
 }
 
-// On a SQLite wiki, where no page has a file, a draft left by no page's
-// file (kept under "") is never offered on a page's editor: it would be
-// any page's, and Keep it would write it over this one.
-func TestOnSQLiteTheEditorOffersNoDraftOfNoPagesFile(t *testing.T) {
-	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
-	wk.LeaveDraft("alice", "", "# Other\n\nDraft of another page.\n", "")
+// On a SQLite wiki, where no page has a file, a draft is kept by the
+// page's name: offered on that page's editor to its own user, never on
+// another page's, never to another user; none is kept under no name.
+func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n", "other": "# Other\n"})
+	if err := wk.LeaveDraft("alice", "", "# Other\n\nDraft of no page.\n", ""); err == nil {
+		t.Error("a draft of no page's name said kept")
+	}
+	if err := wk.LeaveDraft("alice", "notes", "# Notes\n\nAlice's draft.\n", "# Notes\n\nKept words.\n"); err != nil {
+		t.Fatal(err)
+	}
 	sv := web(wk)
 	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
-	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Draft of another page.") {
-		t.Errorf("editor: %d, offers the draft kept under no file: %v", w.Code, strings.Contains(w.Body.String(), "Draft of another page."))
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Alice&#39;s draft.") {
+		t.Errorf("alice's editor of notes: %d, offers her draft: %v", w.Code, strings.Contains(w.Body.String(), "Alice&#39;s draft."))
+	}
+	w = pageReadsGet(sv, sv.editPage, "/edit/other", "other")
+	if strings.Contains(w.Body.String(), "Alice&#39;s draft.") || strings.Contains(w.Body.String(), "Draft of no page.") {
+		t.Errorf("another page's editor offers a draft not its own: %.300s", w.Body.String())
+	}
+	r := withUser(httptest.NewRequest("GET", "/edit/notes", nil), "bob")
+	r.SetPathValue("slug", "notes")
+	w = httptest.NewRecorder()
+	sv.editPage(w, r)
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Alice&#39;s draft.") {
+		t.Errorf("bob's editor of notes: %d, offers alice's draft: %v", w.Code, strings.Contains(w.Body.String(), "Alice&#39;s draft."))
 	}
 }

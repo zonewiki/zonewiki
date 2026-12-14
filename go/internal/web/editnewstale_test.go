@@ -113,7 +113,7 @@ func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, _ := editNewStaleWiki(t)
 	editNewStalePost(form, sv.savePage, "/edit/fresh")
-	if d, ok := wk.DraftLeft("alice", filepath.Join(wk.Cfg.Data, "fresh.md")); !ok || d.Content != form.Get("content") {
+	if d, ok := wk.DraftLeft("alice", "fresh"); !ok || d.Content != form.Get("content") {
 		t.Errorf("alice's left draft after Done: %v %+v", ok, d)
 	}
 	r := withUser(httptest.NewRequest("GET", "/edit/fresh?conflict=1", nil), "alice")

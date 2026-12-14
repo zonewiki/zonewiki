@@ -576,7 +576,7 @@ the same lines changed on both sides,
 the hash's text is no longer kept (an old tab, a restart),
 a text is binary (a NUL byte in its first 8000) or git failed,
 or a section's heading isn't there exactly once afterwards.
-A new page's editor's save before its first one gave it a hash (it sends `new=1`, the form's `editor-new`) onto a page someone else made since the editor opened is such a conflict too (`madeMeanwhile`), never a write over their page (`TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict`); Done's refusal there (a form post, `?conflict=1`) keeps the posted text as the user's left draft first (`keepNewPagesText`), so the editor it goes to offers it with the banner (`TestANewPagesDoneOntoAPageMadeSinceKeepsTheText`); a save with no hash and no `new=1` (a script, Keep mine) writes as before.
+A new page's editor's save before its first one gave it a hash (it sends `new=1`, the form's `editor-new`) onto a page someone else made since the editor opened is such a conflict too (`madeMeanwhile`), never a write over their page (`TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict`); Done's refusal there (a form post, `?conflict=1`) keeps the posted text as the user's left draft first (`newPagesConflict`), so the editor it goes to offers it with the banner (`TestANewPagesDoneOntoAPageMadeSinceKeepsTheText`), and answers 500 where it can't be kept; a save with no hash and no `new=1` (a script, Keep mine) writes as before. A page made by the user's own save is no such conflict (`OwnNewPage`): it holds the save's text, or its text not yet in a version is this signed-in user's (never a visitor's, as all visitors are one), as when the editor's `pagehide` save was sent while its first auto-save, which made the page, was on its way (`TestANewPagesSaveAfterItsOwnFirstAutoSaveIsNoConflict`); the same user's other tab on that new page is taken as theirs too.
 Then the banner shows (A clash, below).
 
 #### The texts merged from
@@ -634,15 +634,17 @@ Done with markers left asks first.
 The save on `pagehide` sends `leaving=1` (and a section's `section_idx`);
 with the banner up or markers left it sends `keep_left=1` instead, which keeps the text the same way without writing the page;
 refused, its text can't wait for a banner, and writing it would lose the other's change.
-So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/content/merge.go`): `.zone/drafts/<user>/<slug>.json` (not a page, not in git, shown to no one else),
+So it is kept for its user (`keepLeftDraft`, `LeaveDraft` in `go/internal/content/merge.go`): `.zone/drafts/<user>/<slug>.json`, by the page's name on any store (also SQLite, where pages have no file; on git the same file as by the page's path; not a page, not in git, shown to no one else, none for a visitor),
 the whole page as left (a section spliced into the text it came from, else into the page where its section is now, or at the end: `render.SpliceIntoPage`) with that text as its base.
+It is kept before the save is answered: one that can't be kept (a visitor's, the folder not writable, a section that can't be placed) answers 500, never the conflict or 204 as if it waited (`TestARefusedSaveWhoseDraftCantBeKeptIsAnError`).
+An earlier draft of the user's for the page isn't lost to a new one (two of their tabs refused in turn): unless it is the new one's base or text, the two are merged from the new one's base, both texts kept, git's markers where their lines clash (`TestALeftDraftKeepsTheEarlierOne`).
 
 The user's next `/edit` of the page (a section editor redirects to the whole page) shows the banner: "You left changes here (date) that clash with a change made since.",
 with Reload theirs (the left text set aside into git),
 Keep mine (the left text over the page) and Merge by hand (the left text merged with the page from its base, with markers; also after a restart, as the base is in the file).
 Any save of the page by the user takes the kept text away (as does a page that holds it already);
 after 30 days it goes by itself (`DraftLeft`, and `CleanLeftDrafts` at start).
-It is written whole into place (`atomicfile`), so two tabs closed at once leave one text or the other, never a mix;
+It is written whole into place (`atomicfile`), one draft at a time, so two tabs closed at once leave both texts merged, never a mix;
 a file that doesn't parse all the same (a crash, a full disk) is not offered but kept and logged, for its text to be saved by hand, until a new draft left for the page replaces it or it goes by its file's age (a save of the page leaves it).
 
 ### Another user's draft

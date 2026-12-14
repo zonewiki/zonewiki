@@ -159,6 +159,7 @@ After **Merge by hand**, Zonewiki waits to save until the marker lines are gone,
 
 If you leave the editor while a clash is open, Zonewiki keeps your text for you.
 The next time you edit the page, the banner comes back with the same three choices.
+Leave the same page in two tabs this way and both texts are kept, merged into one, with markers where they clash.
 A kept text is dropped after 30 days.
 
 ## Zonewiki's Markdown

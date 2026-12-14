@@ -43,7 +43,7 @@ func TestMergeSaveKeepsBothSidesOfAConflict(t *testing.T) {
 	theirs := "# P\n\none, bob's\ntwo\nthree\n"
 	cn, path := pastContentMergePage(t, theirs)
 	alice := access.AsUser("alice")
-	s := &EditorSave{Slug: "p", Path: path, Text: "# P\n\none, alice's\ntwo\nthree\n", FileHash: cn.KeepGivenBase(base), Current: &theirs}
+	s := &EditorSave{Slug: "p", path: path, Text: "# P\n\none, alice's\ntwo\nthree\n", FileHash: cn.KeepGivenBase(base), Current: &theirs}
 	m, ok := cn.MergeSave(s, alice)
 	if !ok || m.Clean || m.By != "bob" || m.SentHash != "" {
 		t.Fatalf("a conflict: ok %v, clean %v, by %q, sent %q", ok, m.Clean, m.By, m.SentHash)
@@ -82,7 +82,7 @@ func TestMergeSaveOfASectionFindsItAgain(t *testing.T) {
 	theirs := "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb\n"
 	cn, path := pastContentMergePage(t, theirs)
 	start := strings.Index(base, "## B")
-	s := &EditorSave{Slug: "p", Path: path, Text: "## B\n\nb, alice's\n", FileHash: cn.KeepGivenBase(base),
+	s := &EditorSave{Slug: "p", path: path, Text: "## B\n\nb, alice's\n", FileHash: cn.KeepGivenBase(base),
 		Section: true, Start: start, End: len(base), Current: &theirs}
 	m, ok := cn.MergeSave(s, access.AsUser("alice"))
 	if !ok || !m.Clean || m.Content != "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb, alice's\n" {
@@ -109,9 +109,9 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	cn, path := pastContentMergePage(t, theirs)
 	hash := cn.KeepGivenBase("# P\n\n")
 	for what, s := range map[string]*EditorSave{
-		"no file":         {Path: path, Text: "# P\n\nmine\n", FileHash: hash},
-		"no hash":         {Path: path, Text: "# P\n\nmine\n", Current: &theirs},
-		"a base not kept": {Path: path, Text: "# P\n\nmine\n", FileHash: mdtext.ContentHash("# P\n\nlong ago\n"), Current: &theirs},
+		"no file":         {path: path, Text: "# P\n\nmine\n", FileHash: hash},
+		"no hash":         {path: path, Text: "# P\n\nmine\n", Current: &theirs},
+		"a base not kept": {path: path, Text: "# P\n\nmine\n", FileHash: mdtext.ContentHash("# P\n\nlong ago\n"), Current: &theirs},
 	} {
 		if m, ok := cn.MergeSave(s, access.AsUser("alice")); ok || m.Content != "" {
 			t.Errorf("%s: merged %q", what, m.Content)
@@ -119,11 +119,11 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	}
 	for _, git := range []bool{true, false} {
 		cn.Cfg.Caps.History = git
-		if m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
+		if m, ok := cn.MergeSave(&EditorSave{path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
 			t.Errorf("git %v: merged a binary text: %q", git, m.Content)
 		}
 	}
-	m, ok := cn.MergeSave(&EditorSave{Path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice"))
+	m, ok := cn.MergeSave(&EditorSave{path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice"))
 	if want := "# P\n\n<<<<<<< yours\nmine\n=======\nbob's\n>>>>>>> bob\n"; !ok || m.Clean || m.Content != want {
 		t.Errorf("without git: %v %v %q, want the conflict %q", ok, m.Clean, m.Content, want)
 	}
@@ -139,7 +139,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice", "bob")
-	path := filepath.Join(cn.Cfg.Data, "notes", "p.md")
+	path := "notes/p"
 	cn.LeaveDraft("alice", path, "# P\n\nalice's unsaved words\n", "# P\n")
 	d, ok := cn.DraftLeft("alice", path)
 	if !ok || d.Content != "# P\n\nalice's unsaved words\n" || d.Base != "# P\n" || time.Since(d.At) > time.Minute {
@@ -151,7 +151,9 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cn.leftDraftsDir(), "alice", "notes", "p.json")); err != nil {
 		t.Errorf("the draft's file: %v", err)
 	}
-	cn.LeaveDraft(store.Visitor, path, "a visitor's", "")
+	if err := cn.LeaveDraft(store.Visitor, path, "a visitor's", ""); err == nil {
+		t.Error("a visitor's draft said kept")
+	}
 	if _, ok := cn.DraftLeft(store.Visitor, path); ok {
 		t.Error("a visitor's draft is kept")
 	}
@@ -177,7 +179,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 // its file's age.
 func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	cn := testContent(t, nil)
-	path := filepath.Join(cn.Cfg.Data, "p.md")
+	path := "p"
 	draft := filepath.Join(cn.leftDraftsDir(), "alice", "p.json")
 	if err := os.MkdirAll(filepath.Dir(draft), 0o700); err != nil {
 		t.Fatal(err)
@@ -186,7 +188,11 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	if err := os.Mkdir(draft, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	said := stderrOf(t, func() { cn.LeaveDraft("alice", path, "# P\n\nunsaved\n", "") })
+	var err error
+	said := stderrOf(t, func() { err = cn.LeaveDraft("alice", path, "# P\n\nunsaved\n", "") })
+	if err == nil {
+		t.Error("a draft not kept said kept")
+	}
 	if !strings.Contains(said, "could not keep the draft left in") {
 		t.Errorf("a draft not kept, logged %q", said)
 	}
@@ -245,7 +251,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 // that has the old file open (here: a second name of it) has it whole.
 func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	cn := testContent(t, nil)
-	path := filepath.Join(cn.Cfg.Data, "p.md")
+	path := "p"
 	draft := filepath.Join(cn.leftDraftsDir(), "alice", "p.json")
 	long := "# P\n\n" + strings.Repeat("a long unsaved text ", 50)
 	cn.LeaveDraft("alice", path, long, "")
@@ -253,7 +259,7 @@ func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	if err := os.Link(draft, held); err != nil {
 		t.Skip("no hard links here:", err)
 	}
-	cn.LeaveDraft("alice", path, "# P\n\nshort\n", "")
+	cn.LeaveDraft("alice", path, "# P\n\nshort\n", long) // made from the first: no earlier text to keep
 	if d, ok := cn.DraftLeft("alice", path); !ok || d.Content != "# P\n\nshort\n" {
 		t.Errorf("the new draft: %+v %v", d, ok)
 	}
@@ -271,7 +277,7 @@ func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
-	old, fresh := filepath.Join(cn.Cfg.Data, "old.md"), filepath.Join(cn.Cfg.Data, "deep", "fresh.md")
+	old, fresh := "old", "deep/fresh"
 	cn.LeaveDraft("alice", old, "old words", "")
 	cn.LeaveDraft("bob", fresh, "fresh words", "")
 	long := time.Now().AddDate(0, 0, -leftDraftDays-1)
@@ -351,5 +357,62 @@ func TestMergeTextWithoutAGitThatRuns(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if _, _, err := cn.MergeText("a\n", "b\n", "c\n", "bob"); err == nil {
 		t.Error("no error")
+	}
+}
+
+// A draft left while the user's earlier one for the page is kept never
+// replaces it unseen (two of her tabs refused in turn): the two merged
+// from the new one's base, both texts in it; a draft made from the
+// earlier one replaces it. A name no page has keeps and drops nothing.
+func TestALeftDraftKeepsTheEarlierOne(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	base := "# P\n\none\n\ntwo\n\nthree\n"
+	first := "# P\n\none, first tab\n\ntwo\n\nthree\n"
+	if err := cn.LeaveDraft("alice", "p", first, base); err != nil {
+		t.Fatal(err)
+	}
+	second := "# P\n\none\n\ntwo\n\nthree, second tab\n"
+	if err := cn.LeaveDraft("alice", "p", second, base); err != nil {
+		t.Fatal(err)
+	}
+	d, ok := cn.DraftLeft("alice", "p")
+	if !ok || !strings.Contains(d.Content, "first tab") || !strings.Contains(d.Content, "second tab") {
+		t.Errorf("the draft after the second tab: %v %+v", ok, d)
+	}
+	third := d.Content + "\nfour\n"
+	if err := cn.LeaveDraft("alice", "p", third, d.Content); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != third {
+		t.Errorf("a draft made from the earlier one: %v %+v", ok, d)
+	}
+	if err := cn.LeaveDraft("alice", "", "no page's", ""); err == nil {
+		t.Error("a draft of no name said kept")
+	}
+	cn.DropDraft("alice", "")
+	if _, ok := cn.DraftLeft("alice", "p"); !ok {
+		t.Error("DropDraft of no name dropped a draft")
+	}
+}
+
+// OwnNewPage: a new page's save finding the page holding its own text,
+// or the user's own pending text, isn't a conflict; another's, a
+// visitor's (all one), or none there is.
+func TestOwnNewPageIsTheUsersOwnSaveAlone(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	text, other := "# P\n\nmine\n", "# P\n\nmine and more\n"
+	s := &EditorSave{Slug: "p", path: filepath.Join(cn.Cfg.Data, "p.md"), Text: text}
+	if cn.OwnNewPage(s, "alice") {
+		t.Error("no page there: own")
+	}
+	s.Current = &text
+	if !cn.OwnNewPage(s, store.Visitor) {
+		t.Error("the page holds the save's text: not own")
+	}
+	s.Current = &other
+	if cn.OwnNewPage(s, "alice") || cn.OwnNewPage(s, store.Visitor) || cn.OwnNewPage(s, "") {
+		t.Error("nobody's pending text: own")
 	}
 }

@@ -328,12 +328,13 @@ func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged strin
 // (Text, or the page with it, its links pointed into the space), the
 // base an editor goes on from.
 type EditorSave struct {
-	Slug, Path, Text, FileHash string
-	Written                    string
-	Start, End                 int
-	Section                    bool
-	Current                    *string
-	at                         storage.Stamp // the read Current came from
+	Slug, Text, FileHash string
+	path                 string // the page's file, or the path its name has on a store that keeps none (pagePathKey)
+	Written              string
+	Start, End           int
+	Section              bool
+	Current              *string
+	at                   storage.Stamp // the read Current came from
 }
 
 // EditorRead: the page slug as a save to it rests on: its path, its text
@@ -341,7 +342,7 @@ type EditorSave struct {
 // (the zero Stamp for none). A page the store can't read is an error,
 // never "no file".
 func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
-	s := &EditorSave{Slug: slug, Path: cn.SafePath(slug)}
+	s := &EditorSave{Slug: slug, path: cn.pagePathKey(slug)}
 	text, at, err := cn.PageStore().Read(context.Background(), path.Clean(slug))
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
@@ -351,6 +352,46 @@ func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
 		s.Current, s.at = &text, at
 	}
 	return s, nil
+}
+
+// savesItsPage: s names its page by the path pagePathKey gives its slug
+// (never "": a name no page has).
+func (cn *Content) savesItsPage(s *EditorSave) bool {
+	return s.path != "" && cn.pagePathKey(s.Slug) == s.path
+}
+
+// pagePathKey: the page slug's path in the wiki's folder, as a save's
+// steps name it: SafePath's file on git; on a store that keeps no page as
+// a file (storage.ErrNoFile) the path its name has there, a key each step
+// turns into the page's rel (WikiRel) and asks the store by, never a file
+// opened. "" for a name PageNamed refuses (a save to it is refused).
+func (cn *Content) pagePathKey(slug string) string {
+	if p := cn.SafePath(slug); p != "" || !cn.PageNamed(slug) {
+		return p
+	}
+	clean, _ := access.SafeSlug(slug)
+	return filepath.Join(cn.Cfg.Data, filepath.FromSlash(clean+".md"))
+}
+
+// OwnNewPage: the save s from a new page's editor (new=1, no hash yet)
+// finds the page there, made by user's own save: it holds the save's text,
+// or what it holds not yet in a version is user's (a signed-in user's:
+// every visitor of a public wiki is the same one), as when the editor's
+// pagehide save was sent while its first auto-save, which made the page,
+// was on its way. Not a conflict, then: the save goes on from that text.
+// A writer that can't be read is no proof: false (the conflict).
+func (cn *Content) OwnNewPage(s *EditorSave, user string) bool {
+	if s.Current == nil {
+		return false
+	}
+	if *s.Current == s.Text {
+		return true
+	}
+	if user == "" || user == store.Visitor {
+		return false
+	}
+	writer, err := cn.pathWriter(s.path)
+	return err == nil && writer == user
 }
 
 // ChangedMeanwhile: err says a save's page changed after the read it
@@ -402,7 +443,7 @@ func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, 
 			return m, false
 		}
 	}
-	m.By = cn.OtherAuthor(s.Path, user.Name)
+	m.By = cn.OtherAuthor(s.path, user.Name)
 	label := m.By
 	if label == "" {
 		label = "theirs"
@@ -458,9 +499,10 @@ func (cn *Content) OtherAuthor(path, user string) string {
 // Leaving a page in conflict: the editor's save on pagehide can't show a
 // banner, and writing over the other's change would lose it. So its text
 // is kept for its user, in .zone/drafts/<user>/<slug>.json (not a page,
-// not in git; "_" for an asker of no name), with the text it started from, and the
-// user's next /edit of the page offers the banner's choices. A save of the
-// page by the user takes it away; after leftDraftDays it goes on its own.
+// not in git, kept by the page's name on any store; "_" for an asker of
+// no name), with the text it started from, and the user's next /edit of
+// the page offers the banner's choices. A save of the page by the user
+// takes it away; after leftDraftDays it goes on its own.
 type leftDraft struct {
 	Content string    `json:"content"` // the whole page as the user left it
 	Base    string    `json:"base"`    // the text the editor started from ("": not known)
@@ -473,49 +515,88 @@ const leftDraftDays = 30
 // a file a page), in Zonewiki's state folder.
 func (cn *Content) leftDraftsDir() string { return cn.StatePath("drafts") }
 
-// leftDraftPath: the file of user's draft of the page at path.
-func (cn *Content) leftDraftPath(user, path string) string {
+// leftDraftPath: the file of user's draft of the page slug; ok false for
+// a name no page has ("" among them): no draft is kept under it.
+func (cn *Content) leftDraftPath(user, slug string) (string, bool) {
+	clean, ok := access.SafeSlug(slug)
+	if !ok || slug == "" {
+		return "", false
+	}
 	if user == "" {
 		user = "_"
 	}
-	rel, _ := cn.WikiRel(path)
-	return filepath.Join(cn.leftDraftsDir(), user, filepath.FromSlash(strings.TrimSuffix(rel, ".md")+".json"))
+	return filepath.Join(cn.leftDraftsDir(), user, filepath.FromSlash(clean+".json")), true
 }
 
-// LeaveDraft keeps content, user's unsaved text of the page at path, made
-// from the text base, as their draft left behind, which their next edit of
-// the page offers (DraftLeft). Not a visitor's. Written whole into place
-// (atomicfile): two tabs closed at once, or a write cut short, leave one
-// text or the other, never a mix. A draft that can't be written is lost,
-// and the log says so.
-func (cn *Content) LeaveDraft(user, path, content, base string) {
+// errDraftNotKept: a draft LeaveDraft could not keep (wrapped).
+var errDraftNotKept = errors.New("the text left could not be kept")
+
+// LeaveDraft keeps content, user's unsaved text of the page slug, made
+// from the text base, as their draft left behind, which their next edit
+// of the page offers (DraftLeft). An earlier draft of theirs for the page
+// is never lost to it: unless it is the new one's base or its text, the
+// two are merged from base (git's markers where their lines clash, both
+// texts kept): read, merged and written under the save's door (PagesMu,
+// writesPages), one at a time. Not a visitor's. Written whole into place (atomicfile): a
+// write cut short leaves one text or the other, never a mix. An error
+// where it isn't kept (a visitor's, a bad name, an earlier draft that
+// won't merge with it, the write failed): the caller tells the
+// editor, never as if kept.
+func (cn *Content) LeaveDraft(user, slug, content, base string) error {
 	if user == store.Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for
 		// "them" would be shown to the next, and anyone could fill Zonewiki's
 		// folder with them (it isn't counted by storage-max).
-		return
+		return fmt.Errorf("%w: a visitor's text isn't kept", errDraftNotKept)
 	}
-	p := cn.leftDraftPath(user, path)
-	b, _ := json.Marshal(leftDraft{Content: content, Base: base, At: time.Now()})
-	err := os.MkdirAll(filepath.Dir(p), 0o700)
+	p, ok := cn.leftDraftPath(user, slug)
+	if !ok {
+		return fmt.Errorf("%w: no page is named %q", errDraftNotKept, slug)
+	}
+	content, err := cn.withEarlierDraft(user, slug, content, base)
 	if err == nil {
-		err = atomicfile.WriteOwnerOnly(p, string(b))
+		b, _ := json.Marshal(leftDraft{Content: content, Base: base, At: time.Now()})
+		if err = os.MkdirAll(filepath.Dir(p), 0o700); err == nil {
+			err = atomicfile.WriteOwnerOnly(p, string(b))
+		}
 	}
 	if err != nil {
 		oplog.Logf("could not keep the draft left in %s: %v", p, err)
+		return fmt.Errorf("%w: %v", errDraftNotKept, err)
 	}
+	return nil
 }
 
-// DraftLeft: user's draft of the page at path, if there is one (and not
-// too old: then it goes). One that doesn't parse isn't offered, but stays
-// and the log says so: the text it holds may be saved by hand, until a
-// new draft left for the page replaces it or CleanLeftDrafts, by its
-// file's age, takes it out.
-func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
+// withEarlierDraft: content, user's draft of slug to be kept, made from
+// base, with their earlier one there merged in (none, or it is base or
+// content: as it is); an error where they won't merge (binary, git
+// failed), the earlier one then not written over. One that doesn't parse
+// isn't offered (DraftLeft) and is replaced, as before.
+func (cn *Content) withEarlierDraft(user, slug, content, base string) (string, error) {
+	d, ok := cn.DraftLeft(user, slug)
+	if !ok || d.Content == base || d.Content == content {
+		return content, nil
+	}
+	merged, _, err := cn.MergeText(base, d.Content, content, "earlier draft")
+	if err != nil {
+		return "", fmt.Errorf("the earlier draft won't merge, kept: %v", err)
+	}
+	return merged, nil
+}
+
+// DraftLeft: user's draft of the page slug, if there is one (and not too
+// old: then it goes). One that doesn't parse isn't offered, but stays and
+// the log says so: the text it holds may be saved by hand, until a new
+// draft left for the page replaces it or CleanLeftDrafts, by its file's
+// age, takes it out.
+func (cn *Content) DraftLeft(user, slug string) (*leftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
 	}
-	p := cn.leftDraftPath(user, path)
+	p, ok := cn.leftDraftPath(user, slug)
+	if !ok {
+		return nil, false
+	}
 	b, err := os.ReadFile(p)
 	if err != nil {
 		return nil, false
@@ -532,11 +613,14 @@ func (cn *Content) DraftLeft(user, path string) (*leftDraft, bool) {
 	return &d, true
 }
 
-// DropDraft: user saved the page at path; a draft they left is done. One
+// DropDraft: user saved the page slug; a draft they left is done. One
 // that doesn't parse stays: DraftLeft never offered it, so the save didn't
-// take its text in.
-func (cn *Content) DropDraft(user, path string) {
-	p := cn.leftDraftPath(user, path)
+// take its text in. A name no page has drops nothing.
+func (cn *Content) DropDraft(user, slug string) {
+	p, ok := cn.leftDraftPath(user, slug)
+	if !ok {
+		return
+	}
 	if b, err := os.ReadFile(p); err == nil && !json.Valid(b) {
 		return
 	}

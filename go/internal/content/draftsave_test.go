@@ -6,5 +6,5 @@ func draftSaveRead(cn *Content, slug string) *EditorSave {
 	if s, err := cn.EditorRead(slug); err == nil {
 		return s
 	}
-	return &EditorSave{Slug: slug, Path: cn.SafePath(slug)}
+	return &EditorSave{Slug: slug, path: cn.SafePath(slug)}
 }

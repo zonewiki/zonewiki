@@ -5,6 +5,7 @@
 package web
 
 import (
+	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -62,14 +63,12 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 	if !a.isNew {
 		sv.wk.KeepGivenBase(a.content) // what a later save from this editor is merged from
 	}
-	// Changes the user left here in conflict: offered on the whole page;
-	// none where the page has no file (a store that keeps none): kept by
-	// its file, a draft under none would be any page's.
+	// Changes the user left here in conflict: offered on the whole page,
+	// to them alone (kept by their name and the page's).
 	var left *leftDraftView
-	d, ok := sv.wk.DraftLeft(rq.User.Name, a.path)
-	ok = ok && a.path != ""
+	d, ok := sv.wk.DraftLeft(rq.User.Name, a.slug)
 	if ok && !a.isNew && d.Content == a.content {
-		sv.wk.DropDraft(rq.User.Name, a.path) // the page holds it now: nothing to offer
+		sv.wk.DropDraft(rq.User.Name, a.slug) // the page holds it now: nothing to offer
 	} else if ok && !a.isNew {
 		if a.hasSection {
 			http.Redirect(w, r, mdtext.PathURL("edit", a.slug), http.StatusFound)
@@ -85,15 +84,14 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 	sv.page(w, rq, http.StatusOK, "edit.html", "Edit — "+a.title, shell{editor: true}, sv.editViewOf(rq, a, left))
 }
 
-// editAsked: what the editor is opened on: the page (slug, its file at
-// path), its text and title now or, a new page, its first line; the
+// editAsked: what the editor is opened on: the page (slug), its text and title now or, a new page, its first line; the
 // section asked for (?section=, ?h=) and the rest of the query.
 type editAsked struct {
-	slug, path, title, content string
-	isNew                      bool
-	section                    int
-	hasSection                 bool
-	q                          url.Values
+	slug, title, content string
+	isNew                bool
+	section              int
+	hasSection           bool
+	q                    url.Values
 }
 
 // readEditAsked reads what the editor is opened on, or answers it (a bad
@@ -105,7 +103,6 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki
 		badPageName(w, a.slug)
 		return nil, false
 	}
-	a.path = sv.wk.SafePath(a.slug) // "" where the store keeps no file
 	if sv.refusePage(w, r, rq, a.slug) || sv.refuseWrite(w, r, a.slug) {
 		return nil, false // a viewer's editor on a shared page: 403 before anything is typed
 	}
@@ -349,14 +346,13 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		}
 		changed = !ok
 	} else {
-		changed = s.ChangedSince() || madeMeanwhile(r, s)
+		changed = s.ChangedSince() || sv.madeMeanwhile(r, s)
 	}
 	if changed {
 		// Changed since the editor loaded it: merged, if it merges cleanly.
 		m, ok := sv.wk.MergeSave(s, userOf(r))
 		if !ok || !m.Clean {
-			sv.keepNewPagesText(r, s)
-			http.Redirect(w, r, conflict, http.StatusFound)
+			sv.newPagesConflict(w, r, s, conflict)
 			return
 		}
 		content = m.Content
@@ -364,15 +360,14 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 	sv.pointMadeLink(r, s)
 	if err := sv.wk.WriteDraft(userOf(r), s, content, true); err != nil {
 		if sv.wk.ChangedMeanwhile(err) { // changed by hand since it was read: as one changed since the editor's load
-			sv.keepNewPagesText(r, s)
-			http.Redirect(w, r, conflict, http.StatusFound)
+			sv.newPagesConflict(w, r, s, conflict)
 			return
 		}
 		pageFailed(w, r, err)
 		return
 	}
 	sv.wk.KeepBase(s.Written) // its links pointed into the space, as written
-	sv.wk.DropDraft(userOf(r).Name, s.Path)
+	sv.wk.DropDraft(userOf(r).Name, s.Slug)
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }
 
@@ -395,8 +390,11 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.PostFormValue("keep_left") == "1" {
 		// Leaving the page with the banner up or markers left: kept for the
-		// next visit, the page left as it is.
-		sv.keepLeftDraft(r, s)
+		// next visit, the page left as it is; not kept, an error.
+		if err := sv.keepLeftDraft(r, s); err != nil {
+			serverError(w, r, err)
+			return
+		}
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
@@ -420,7 +418,7 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	sv.wk.DropDraft(userOf(r).Name, s.Path)
+	sv.wk.DropDraft(userOf(r).Name, s.Slug)
 	sv.wk.KeepBase(t.content)
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
 }
@@ -440,21 +438,29 @@ func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *wiki.EditorSave) {
 // madeMeanwhile: the save s comes from a new page's editor (new=1, and
 // no hash yet: none of its saves has made the page) and the page is
 // there by now, made by someone else since the editor opened: a conflict,
-// as a page changed since a hash, never a write over it. Only the
-// editor sends new=1: a save with no hash from anything else (a script,
-// Keep mine's overwrite=1) writes the page as it did.
-func madeMeanwhile(r *http.Request, s *wiki.EditorSave) bool {
-	return s.FileHash == "" && s.Current != nil && r.PostFormValue("new") == "1"
+// as a page changed since a hash, never a write over it. Not where its
+// user's own save made it (OwnNewPage: the pagehide save sent while the
+// first auto-save was on its way). Only the editor sends new=1: a save
+// with no hash from anything else (a script, Keep mine's overwrite=1)
+// writes the page as it did.
+func (sv *Server) madeMeanwhile(r *http.Request, s *wiki.EditorSave) bool {
+	return s.FileHash == "" && s.Current != nil && r.PostFormValue("new") == "1" && !sv.wk.OwnNewPage(s, userOf(r).Name)
 }
 
-// keepNewPagesText: Done of a new page's editor (new=1, no hash yet)
-// refused, the page made by someone else meanwhile: a native form post,
-// so the editor at ?conflict=1 has nothing of its text but this left
-// draft, offered there with the conflict banner's choices.
-func (sv *Server) keepNewPagesText(r *http.Request, s *wiki.EditorSave) {
+// newPagesConflict: Done refused as a conflict, answered with the editor
+// at conflict. Of a new page's editor (new=1, no hash yet), the page made
+// by someone else meanwhile, a native form post, so the editor at
+// ?conflict=1 has nothing of its text but its left draft, offered there
+// with the conflict banner's choices: kept first, and where it can't be,
+// an error, never the conflict's editor as if kept.
+func (sv *Server) newPagesConflict(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, conflict string) {
 	if s.FileHash == "" && r.PostFormValue("new") == "1" {
-		sv.keepLeftDraft(r, s)
+		if err := sv.keepLeftDraft(r, s); err != nil {
+			serverError(w, r, err)
+			return
+		}
 	}
+	http.Redirect(w, r, conflict, http.StatusFound)
 }
 
 // savedText: what an auto-save writes: the page's whole text, its hash
@@ -495,7 +501,7 @@ func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.Edit
 	default:
 		// The whole page: a hash checks for a conflict.
 		t.content = s.Text
-		if (s.ChangedSince() || madeMeanwhile(r, s)) && sv.saveConflict(w, r, s, t) {
+		if (s.ChangedSince() || sv.madeMeanwhile(r, s)) && sv.saveConflict(w, r, s, t) {
 			return nil, false
 		}
 	}
@@ -524,7 +530,10 @@ func (sv *Server) saveConflict(w http.ResponseWriter, r *http.Request, s *wiki.E
 		}
 	}
 	if r.PostFormValue("leaving") == "1" {
-		sv.keepLeftDraft(r, s)
+		if err := sv.keepLeftDraft(r, s); err != nil {
+			serverError(w, r, err) // not kept: never told as a conflict whose text waits
+			return true
+		}
 	}
 	writeJSON(w, http.StatusConflict, answer)
 	return true
@@ -585,8 +594,9 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.Edito
 // keepLeftDraft: the editor's save on leaving the page (leaving=1) was
 // refused: its text, as a whole page, is kept for its user (LeaveDraft).
 // A section goes into the text it came from, or, that not kept, into the
-// page as it is now at its index (section_idx).
-func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) {
+// page as it is now at its index (section_idx). An error where it isn't
+// kept (a section that can't be placed in either, LeaveDraft's).
+func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) error {
 	base, _ := sv.wk.BaseText(s.FileHash)
 	whole := s.Text
 	if s.Section {
@@ -600,10 +610,8 @@ func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) {
 			ok = true
 		}
 		if !ok {
-			return
+			return errors.New("the section left can't be placed in its page: not kept")
 		}
 	}
-	if s.Path != "" { // drafts are kept by the page's file: none under no file
-		sv.wk.LeaveDraft(userOf(r).Name, s.Path, whole, base)
-	}
+	return sv.wk.LeaveDraft(userOf(r).Name, s.Slug, whole, base)
 }

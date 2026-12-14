@@ -503,7 +503,7 @@ func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs str
 	case err != nil:
 		return err
 	}
-	cn.DropDraft(user.Name, file)
+	cn.DropDraft(user.Name, slug)
 	return nil
 }
 
@@ -513,7 +513,7 @@ func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs str
 // user's draft, as any save (WriteDraft).
 func (cn *Content) KeepMineOp(user access.Asker, s *EditorSave, text string) error {
 	keep := func() error {
-		_, err := cn.KeepPending(s.Path, s.Slug)
+		_, err := cn.KeepPending(s.path, s.Slug)
 		return err
 	}
 	return cn.writeDraft(user, s, text, false, keep)
@@ -673,8 +673,8 @@ func (cn *Content) WriteDraft(user access.Asker, s *EditorSave, text string, com
 // writeDraft: WriteDraft, first done (where not nil) once the write may be
 // made, before another user's draft is committed.
 func (cn *Content) writeDraft(user access.Asker, s *EditorSave, text string, commit bool, first func() error) error {
-	slug, path, current := s.Slug, s.Path, s.Current
-	if !cn.CanWrite(user, slug) || cn.SafePath(slug) != path {
+	slug, path, current := s.Slug, s.path, s.Current
+	if !cn.CanWrite(user, slug) || !cn.savesItsPage(s) {
 		return cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
 	if current == nil {
