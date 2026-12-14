@@ -309,7 +309,7 @@ func (cn *Content) UndoFileRefusal(user access.Asker, v, short string, c history
 			return false, none
 		}
 		return false, nil // its A and D are no page moved
-	} else if !isPage || cn.SafePath(slug) == "" {
+	} else if !isPage || !cn.PageNamed(slug) {
 		what := msgUndoWhatFiles.With()
 		if tasksyntax.IsTaskFile(c.Path) {
 			what = msgUndoWhatTaskFiles.With()

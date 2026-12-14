@@ -138,8 +138,8 @@ func newsStderrOf(t *testing.T, f func()) string {
 // changed it there: one change, bob's, and no version from before the move
 // to diff from.
 func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
-	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
+	newsOnDiskOnly(t, "a watched page's news (changesSince) judges the page by its file's path (SafePath), which a store with no files never gives")
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
 	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")

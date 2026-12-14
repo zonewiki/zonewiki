@@ -104,7 +104,7 @@ func noteLanded(slug string, err error, tries int) (retry bool, _ error) {
 func (cn *Content) freeNoteName(user access.Asker, folder, name, title string, at time.Time) (slug, path string, err error) {
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
-		if path = cn.SafePath(slug); path == "" {
+		if path = cn.PagePathKey(slug); path == "" {
 			if err := cn.pathUnjudged(user, slug, slug); err != nil {
 				return "", "", err
 			}
@@ -163,7 +163,7 @@ func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, k
 		kept, err = cn.KeepPending(oldPath, slug)
 		return err
 	}
-	_, err = cn.movePage(user, oldPath, cn.SafePath(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
+	_, err = cn.movePage(user, oldPath, cn.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -220,7 +220,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
 	targetPath, there := "", false
 	if target != "" && cn.CanWrite(user, target) {
-		targetPath = cn.SafePath(target)
+		targetPath = cn.PagePathKey(target)
 	}
 	if targetPath != "" {
 		var err error

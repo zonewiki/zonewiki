@@ -1,0 +1,125 @@
+package content
+
+// The moves, notes, undo and import on a wiki kept in the SQLite store,
+// which keeps no page as a file: each gate asks a page's name of the store
+// (PagePathKey, PageNamed), never whether a file is there. Run in the
+// build with the tag sqlitestore (writersOnSQLite skips them otherwise).
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/storage"
+)
+
+// On SQLite a note is made, appended to a page, and moved into the wiki,
+// a page's link to it following.
+func TestOnSQLiteANoteIsMadeAppendedAndMoved(t *testing.T) {
+	cn, _, _ := pageWritesWiki(t)
+	alice := access.AsUser("alice")
+	text := "Plant the beans.\n"
+	note, err := cn.CreateQuicknote(alice, "beans", &text, "")
+	if err != nil || !strings.Contains(pageWritesText(t, cn, note), "Plant the beans.") {
+		t.Fatalf("note %q: %v, %q", note, err, pageWritesText(t, cn, note))
+	}
+	if _, _, _, err := cn.AppendQuicknote(alice, note, "notes", "Beans", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	if got := pageWritesText(t, cn, "notes"); !strings.Contains(got, "## Beans") || !strings.Contains(got, "Plant the beans.") || pageWritesText(t, cn, note) != "" {
+		t.Errorf("after the append: notes %q, the note %q", got, pageWritesText(t, cn, note))
+	}
+	text = "Water them.\n"
+	if note, err = cn.CreateQuicknote(alice, "water", &text, ""); err != nil {
+		t.Fatal(err)
+	}
+	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nSee [["+note+"]].\n", false)
+	moved, _, err := cn.MoveQuicknote(alice, note, "", "watering", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "watering", "")))
+	if err != nil || moved != "watering" || !strings.Contains(pageWritesText(t, cn, moved), "Water them.") || pageWritesText(t, cn, note) != "" {
+		t.Fatalf("move: %q, %v, %q", moved, err, pageWritesText(t, cn, moved))
+	}
+	if got := pageWritesText(t, cn, "notes"); !strings.Contains(got, "[[watering") {
+		t.Errorf("the link to the note: %q", got)
+	}
+}
+
+// On SQLite a page is renamed, a page's link to it following.
+func TestOnSQLiteAPageIsRenamedItsLinksFollowing(t *testing.T) {
+	cn, _, _ := pageWritesWiki(t)
+	writersLand(t, cn, "alice", "plan.md", "# Plan\n\nSee [[notes]].\n", false)
+	if _, _, err := cn.CheckRename(access.AsUser("alice"), "notes", "journal", ""); err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	if _, _, err := cn.RenamePageOp(access.AsUser("alice"), "notes", "journal", "", ""); err != nil {
+		t.Fatalf("rename: %v", err)
+	}
+	if pageWritesText(t, cn, "journal") != "# Notes\n\nOne.\n" || pageWritesText(t, cn, "notes") != "" {
+		t.Errorf("journal %q, notes %q", pageWritesText(t, cn, "journal"), pageWritesText(t, cn, "notes"))
+	}
+	if got := pageWritesText(t, cn, "plan"); !strings.Contains(got, "[[journal") {
+		t.Errorf("the link: %q", got)
+	}
+}
+
+// On SQLite a page's change is undone, as on git.
+func TestOnSQLiteAPagesChangeIsUndone(t *testing.T) {
+	cn, _, _ := pageWritesWiki(t)
+	alice := access.AsUser("alice")
+	if _, _, _, err := cn.ChangePageOp(alice, "notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil {
+		t.Fatal(err)
+	}
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "notes.md"), 1)
+	if err != nil || len(log) != 1 {
+		t.Fatalf("%d versions (%v)", len(log), err)
+	}
+	if _, err := cn.UndoChangesOp(alice, []string{log[0].Sha}, "", nil); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+		t.Errorf("undo: %v, %q", err, pageWritesText(t, cn, "notes"))
+	}
+}
+
+// On SQLite an import lands its pages in its folder and links its index
+// from the home page, made first where it isn't there.
+func TestOnSQLiteAnImportLandsWithItsHome(t *testing.T) {
+	cn, _, _ := pageWritesWiki(t)
+	alice := access.AsUser("alice")
+	if _, err := cn.ImportOp(alice, "vault", moveVaultPlan("vault"), moveVaultFiles, "My Vault", ""); err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if pageWritesText(t, cn, "vault/garden") == "" || pageWritesText(t, cn, "vault/deep/notes") == "" {
+		t.Error("the import's pages aren't there")
+	}
+	if home := pageWritesText(t, cn, "index"); !strings.Contains(home, "My Vault") {
+		t.Errorf("the home page: %q", home)
+	}
+}
+
+// guidedFoldersSkipping: a store whose listing of the pages hands out
+// every page and then says it skipped one (storage.Skipped), as a folder
+// it couldn't go into does.
+type guidedFoldersSkipping struct{ storage.Store }
+
+// Names: the store's names, then a Skipped.
+func (s guidedFoldersSkipping) Names(ctx context.Context, in storage.Scope, see func(slug string) bool) error {
+	if err := s.Store.Names(ctx, in, see); err != nil {
+		return err
+	}
+	return &storage.Skipped{Entries: []string{"locked: can't be read"}, Folders: []string{"locked"}}
+}
+
+// Close: the store's.
+func (s guidedFoldersSkipping) Close() error { return s.Store.(interface{ Close() error }).Close() }
+
+// The guided folders the store could list are given with its Skipped: a
+// list shown keeps what it was handed.
+func TestGuidedFoldersGivesWhatItFoundBesideASkip(t *testing.T) {
+	cn := writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return guidedFoldersSkipping{s} })
+	writersLand(t, cn, "alice", "a/AGENTS.md", "# A\n", false)
+	got, err := cn.GuidedFolders()
+	var skipped *storage.Skipped
+	if !errors.As(err, &skipped) || !slices.Contains(got, "a") {
+		t.Errorf("%v, %v; want a with the Skipped", got, err)
+	}
+}

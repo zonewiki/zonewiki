@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // newsMoveWiki: alice in dev and ops, carol in dev, bob in ops and far, erin
@@ -36,6 +37,20 @@ func newsMoveWiki(t *testing.T) *newsWiki {
 	for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
 		"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
 		newsWriteTestPage(t, wk, f+"x.md")
+	}
+	return wk
+}
+
+// newsMoveWikiLanded: newsMoveWiki, its pages x landed in the store too
+// where it keeps no file (newsCommitText), so a move finds them there.
+func newsMoveWikiLanded(t *testing.T) *newsWiki {
+	t.Helper()
+	wk := newsMoveWiki(t)
+	if store.OpenStore != nil {
+		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
+			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
+			newsCommitText(t, wk, "alice", f+"x.md", "# P\n", "Create "+f+"x")
+		}
 	}
 	return wk
 }
@@ -83,9 +98,8 @@ func newsYesTo(wk *newsWiki, user access.Asker, slug, newSlug string) string {
 // dropped, with what he saw of x and his unread mention on it, under the
 // new name and the old. alice's follows.
 func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
-	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
-	wk := newsMoveWiki(t)
+	wk := newsMoveWikiLanded(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	wk.SetWatch(bob, "x", true)
 	wk.SetWatch(alice, "x", true)
@@ -118,9 +132,8 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 // it would watch a page made there later). bob, disabled too and not in
 // dev, and dana, an admin dev's list doesn't take in, lose theirs.
 func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
-	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
-	wk := newsMoveWiki(t)
+	wk := newsMoveWikiLanded(t)
 	alice := access.AsUser("alice")
 	for _, name := range []string{"carol", "bob", "dana"} {
 		wk.SetWatch(access.AsUser(name), "x", true)
@@ -150,10 +163,9 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 // moves x into dev, finds her watch under the new name once approved; and
 // so does she where a test sets pending alone.
 func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
-	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
 	for _, disabled := range []bool{true, false} {
-		wk := newsMoveWiki(t)
+		wk := newsMoveWikiLanded(t)
 		alice := access.AsUser("alice")
 		wk.SetWatch(access.AsUser("carol"), "x", true)
 		u := wk.Settings().Users["carol"]
@@ -172,9 +184,8 @@ func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
 // still finds it on Updates after alice moves x into dev, under the new
 // name; and a page made at x later doesn't take it up.
 func TestAMentionFollowsAMove(t *testing.T) {
-	newsOnDiskOnly(t, "a page's move (CheckRename) judges the new name by its file's path (SafePath), which a store with no files never gives")
 	t.Parallel()
-	wk := newsMoveWiki(t)
+	wk := newsMoveWikiLanded(t)
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	wk.ChangeWatches("carol", func(w *content.Watched) bool {
 		w.Mentions = map[string]content.PageMention{"x": {At: wk.Now().Unix(), By: "alice"}}

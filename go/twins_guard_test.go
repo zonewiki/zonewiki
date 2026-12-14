@@ -211,6 +211,7 @@ var newsOwnHelpers = map[string]string{
 	"newsHistory":        "the wiki's historyWiki without its git set-up: testNews turns git on",
 	"newsMailOn":         "digest_test's mailOn, moved here whole: no twin is left",
 	"newsMovePageTo":     "the wiki's movePageTo through content's CheckRename and RenamePageOp, the wiki's door",
+	"newsMoveWikiLanded": "newsMoveWiki with its pages landed in a store that keeps no file: the wiki's tests run on git alone",
 	"newsYesTo":          "the wiki's yesTo with its digestOf in it",
 	"newsSMTP":           "the wiki's fakeSMTP without STARTTLS",
 	"newsSMTP.serve":     "fakeSMTP's serve without STARTTLS",

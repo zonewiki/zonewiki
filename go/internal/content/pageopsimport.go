@@ -256,7 +256,7 @@ func importBody(from fs.FS, src string) func(w io.Writer) error {
 // the read it came from, which the home's write rests on (PageWrite.At):
 // an edit made while the uploads are copied is not written over.
 func (cn *Content) importHome(user access.Asker, to ImportInto) (string, storage.Stamp, error) {
-	file := cn.SafePath(to.home)
+	file := cn.PagePathKey(to.home)
 	if file == "" || !cn.CanWrite(user, to.home) {
 		return "", storage.Stamp{}, cn.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}

@@ -474,13 +474,13 @@ func (ac *Access) GuidePullRefused(user Asker, path, text string) error {
 func (ac *Access) MovePullsRefused(user Asker, moved map[string]string) error {
 	over := map[string]*string{}
 	for slug := range moved {
-		if from := ac.SafePath(slug); from != "" {
+		if from := ac.PagePathKey(slug); from != "" {
 			over[from] = nil
 		}
 	}
 	var unread error
 	for slug, to := range moved {
-		from, dest := ac.SafePath(slug), ac.SafePath(to)
+		from, dest := ac.PagePathKey(slug), ac.PagePathKey(to)
 		if from == "" || dest == "" {
 			continue
 		}

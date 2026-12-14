@@ -33,7 +33,7 @@ func (cn *Content) CheckRename(user access.Asker, slug, newSlug, yes string) (pa
 	if path, err = cn.WritablePage(user, slug); err != nil {
 		return "", "", err
 	}
-	switch newPath = cn.SafePath(newSlug); {
+	switch newPath = cn.PagePathKey(newSlug); {
 	case cn.IsProtected(slug):
 		err = refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotRenamed, slug)
 	case newSlug == slug:
