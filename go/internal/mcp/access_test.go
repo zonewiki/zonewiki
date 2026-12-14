@@ -1,10 +1,9 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -118,7 +117,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 		}
 	}
 	there := func(rel string) bool {
-		_, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+		_, err := wk.PageStore().Stat(context.Background(), strings.TrimSuffix(rel, ".md"))
 		return err == nil
 	}
 	// Asked first, then told yes with the value the question gave.
@@ -403,9 +402,9 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 			t.Errorf("%s: %v", folder, err)
 		}
 	}
-	for _, rel := range []string{"spaces/dev/a.md", "spaces/~/alice/journal/day.md"} {
-		if _, err := os.Stat(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil {
-			t.Errorf("%s moved", rel)
+	for _, slug := range []string{"spaces/dev/a", "spaces/~/alice/journal/day"} {
+		if _, err := wk.PageStore().Stat(context.Background(), slug); err != nil {
+			t.Errorf("%s moved", slug)
 		}
 	}
 }
@@ -427,7 +426,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 		"new_slug": json.RawMessage(`"spaces/dev/b"`)}, "", alice); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, "spaces/dev/l.md")); string(got) != "# L\n\nsee [[spaces/dev/b]]\n" {
+	if got, _, _ := wk.PageStore().Read(context.Background(), "spaces/dev/l"); got != "# L\n\nsee [[spaces/dev/b]]\n" {
 		t.Errorf("the link: %q", got)
 	}
 }

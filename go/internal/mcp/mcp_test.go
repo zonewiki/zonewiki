@@ -1,8 +1,8 @@
 package mcp
 
 import (
+	"context"
 	"encoding/json"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -421,16 +421,15 @@ func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	if err != nil || len(hits) != 2 || hits[1].Slug != "b" {
 		t.Fatalf("hits %v %v", hits, err)
 	}
-	if err := os.WriteFile(hits[1].path, []byte("# B\n\nBUG-2, typed by hand meanwhile.\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	byHand := "# B\n\nBUG-2, typed by hand meanwhile.\n"
+	wikitest.ByHand(t, wk, "b.md", &byHand)
 	_, _, err = wk.ReplacePagesOp(asker.Asker{}, replaceWrites(hits), "Replace", "pages before replacing")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "“b” was changed meanwhile. Read it again and call again.") {
 		t.Errorf("%v: want b refused as changed meanwhile, the assistant told to call again", err)
 	}
-	for file, want := range map[string]string{hits[0].path: "# A\n\nBUG-1\n", hits[1].path: "# B\n\nBUG-2, typed by hand meanwhile.\n"} {
-		if got, _ := os.ReadFile(file); string(got) != want {
-			t.Errorf("%s holds %q, want %q", file, got, want)
+	for slug, want := range map[string]string{"a": "# A\n\nBUG-1\n", "b": byHand} {
+		if got, _, _ := wk.PageStore().Read(context.Background(), slug); got != want {
+			t.Errorf("%s holds %q, want %q", slug, got, want)
 		}
 	}
 }

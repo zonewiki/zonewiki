@@ -16,6 +16,7 @@ import (
 // hints rather than hints from an empty index (#rosecare, which page a
 // uses, "used nowhere else yet").
 func TestTheSearchToolsSayThePagesCouldntBeListed(t *testing.T) {
+	wikitest.OnDiskOnly(t, "the wiki's folder moved away under the files it lists")
 	wk := wikitest.New(t, map[string]string{"a": "---\ntags: [rosecare]\n---\n# A\n\nalpha roses\n"})
 	list := wikitest.TeamList(t, wk, "")
 	wikitest.NewTask(t, wk, "", "water the roses", false, "list", list, "tags", "garden")

@@ -26,6 +26,7 @@ func storeReadsArgs(kv ...string) jsonobj.Obj {
 // page", and write_page makes no new page of its name.
 func TestAPageThatCantBeLookedAtIsNoMissingPage(t *testing.T) {
 	t.Parallel()
+	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
 		t.Fatal(err)
@@ -48,6 +49,7 @@ func TestAPageThatCantBeLookedAtIsNoMissingPage(t *testing.T) {
 // list_pages answers an error, never a wiki without pages.
 func TestListPagesSaysThePagesCouldntBeListed(t *testing.T) {
 	t.Parallel()
+	wikitest.OnDiskOnly(t, "the wiki's folder moved away under the files it lists")
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
 	tl, user := toolsFor(wk), wiki.AsUser("")
 	if got, err := tl.listPages(jsonobj.Obj{}, "", user); err != nil || !strings.Contains(got, "a") {
@@ -126,6 +128,7 @@ func TestReadFileSaysAFailedRead(t *testing.T) {
 // goes with the task, whose readers may not be the page's.
 func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
 	t.Parallel()
+	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
 	task := wikitest.NewTask(t, wk, "", "water the roses", false, "list", wikitest.TeamList(t, wk, ""))
 	short := task.ID[:8]

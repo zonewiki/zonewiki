@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -122,10 +121,8 @@ func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
 		if wk.ReadOnly(alice, c.y) { // reads (and keeps) what the guides pull in
 			t.Fatalf("%s: y counted before", c.name)
 		}
-		root := pagefiles.ResolvePath(wk.Cfg.Data)
-		if err := os.WriteFile(filepath.Join(root, c.guide+".md"), []byte("# G\n\nRule G.\n\n@y.md\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		guide := "# G\n\nRule G.\n\n@y.md\n"
+		wikitest.ByHand(t, wk, c.guide+".md", &guide)
 		given := strings.Contains(guidesText(wk, c.page, alice), "Rule-Y-end")
 		if counted := wk.ReadOnly(alice, c.y); given != counted {
 			t.Errorf("%s: y given %v, counted by the check %v", c.name, given, counted)
@@ -170,6 +167,7 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	tl := toolsFor(wk)
 	mcpGuidesGiven(t, tl)
+	wikitest.OnDiskOnly(t, "a guide's file whose mode refuses its reading")
 	p := filepath.Join(wk.Cfg.Data, "garden", "AGENTS.md")
 	if err := os.Chmod(p, 0); err != nil {
 		t.Fatal(err)

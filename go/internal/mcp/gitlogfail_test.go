@@ -14,6 +14,7 @@ import (
 // A history git can't give is a tool error that says so, in words
 // without git's: not "No history", "not a version" or "No changes".
 func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
+	wikitest.OnDiskOnly(t, "git's commands failing")
 	wk := wikitest.New(t, nil)
 	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
