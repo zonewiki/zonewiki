@@ -183,7 +183,7 @@ func TestStoreBenchPrepare(t *testing.T) {
 // wiki's data folder ZONE_SQLITE_LOAD_FROM loaded into a new database at
 // ZONE_SQLITE_LOAD_TO (sqliteLoadFolder: one there already is refused,
 // never overwritten); skipped without both. The script that measures
-// copies .zone beside it and starts the server on ZONE_STORE=sqlite.
+// copies .zone and .zone-format beside it and starts the server on ZONE_STORE=sqlite.
 func TestSQLiteLoadPrepare(t *testing.T) {
 	from, to := os.Getenv("ZONE_SQLITE_LOAD_FROM"), os.Getenv("ZONE_SQLITE_LOAD_TO")
 	if from == "" || to == "" {
