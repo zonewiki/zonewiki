@@ -3,7 +3,8 @@
 A wiki holds what people would not publish, so Zonewiki takes a security problem
 seriously. What Zonewiki protects against, and how, is in
 [`docs/spec/security.md`](docs/spec/security.md) (and, for users, private
-pages and groups, in [`docs/spec/users.md`](docs/spec/users.md)).
+pages and spaces, in [`docs/spec/users.md`](docs/spec/users.md) and
+[`docs/spec/spaces.md`](docs/spec/spaces.md)).
 
 ## Reporting a vulnerability
 
@@ -14,7 +15,7 @@ Don't open a public issue. Report it privately on GitHub instead:
 Please include:
 
 - Zonewiki's version (press `?` in Zonewiki, or open `/api/version`) and how you run
-  it (the image, `run.sh`, or the binary; with a password, users or neither;
+  it (the image, `run.sh`, or the binary;
   `ZONE_PUBLIC`, a reverse proxy).
 - What an attacker can do, and what they need first (a session, an MCP
   token, a user's role, a page they wrote, a link someone opens).
@@ -37,9 +38,8 @@ Anything that gets past a rule Zonewiki states, for example:
 - secrets (password hashes, tokens, the session key) reaching git, a log or
   a response.
 
-Not a vulnerability: a wiki reachable from the network without a login when
-`no-login = yes` was set on purpose, and what a person who can already
-read the wiki's folder on the server can do.
+Not a vulnerability: what a person who can already read the wiki's folder
+on the server can do.
 
 ## Supported versions
 

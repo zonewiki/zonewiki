@@ -39,7 +39,8 @@ something that won't be merged. Then:
    follows. Zonewiki is written by AI coding agents, and AGENTS.md is what they
    read too, so give it to yours.
 2. Read the spec file for the area you change (`docs/spec/`), and update it
-   in the same change, as well as the README if users see the difference.
+   in the same change, as well as the manual (`docs/manual/`) if users see
+   the difference.
 3. Add tests for the new behaviour; a bug fix comes with a test that fails
    without it.
 4. Run the checks before you open a pull request. CI runs the same commands:

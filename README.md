@@ -150,7 +150,7 @@ In Claude, add it as a custom connector. In Claude Code, run `claude mcp add --t
 You sign in, click **Allow**, and it is connected as you.
 Claude.ai and ChatGPT connect from their makers' servers, so they need a wiki on the internet over https; Claude Code reaches any wiki your computer does.
 
-**With a token** (any wiki, any client): open **Connect an assistant** from the menu at the top right in the browser, or run `./zonewiki user token NAME` (`./run.sh user token NAME` in a container).
+**With a token** (any wiki, any client): open **Settings** from the menu at the top right in the browser (its **Assistant** tab), or **Connect an AI assistant** in the `?` dialog, or run `./zonewiki user token NAME` (`./run.sh user token NAME` in a container).
 Then add an MCP server at `http://localhost:5080/mcp` with the header `Authorization: Bearer <token>`.
 In Claude Code: `claude mcp add --transport http zone http://localhost:5080/mcp --header "Authorization: Bearer <token>"`.
 
@@ -160,8 +160,8 @@ Details: [AI assistants](docs/manual/assistants.md) in the manual.
 
 ## Security
 
-Out of the box Zonewiki listens on localhost only, with no login.
-`ZONE_ALLOW_REMOTE=1` opens it to the network, and it then asks for a login before it shows anything.
+Out of the box Zonewiki listens on localhost only, and asks for a first user before it shows anything.
+`ZONE_ALLOW_REMOTE=1` opens it to the network.
 Anything reachable from elsewhere belongs behind HTTPS with a login (a first user: `./zonewiki user add NAME` or `./run.sh user add NAME`).
 HTML written in a page runs no script and loads nothing from other sites, so text an assistant copied from a malicious mail can't take over your wiki.
 Read [Before you open it up](docs/manual/self-hosting.md#before-you-open-it-up) before you expose Zonewiki, and see [SECURITY.md](SECURITY.md) to report a vulnerability.
@@ -171,7 +171,7 @@ Read [Before you open it up](docs/manual/self-hosting.md#before-you-open-it-up) 
 **[The manual](docs/manual/README.md)** says how to use Zonewiki, from [getting started](docs/manual/getting-started.md) to [connecting an assistant](docs/manual/assistants.md) and [running Zonewiki yourself](docs/manual/self-hosting.md).
 It is also in Zonewiki, under **Help**.
 
-The full rules for each feature, written for whoever builds Zonewiki, are in the spec, [`docs/spec/`](docs/spec/), one file per area: [routes](docs/spec/routes.md), [rendering](docs/spec/rendering.md), [editor](docs/spec/editor.md), [navigation](docs/spec/navigation.md), [search](docs/spec/search.md), [tasks](docs/spec/tasks.md), [MCP](docs/spec/mcp.md), [users](docs/spec/users.md), [security](docs/spec/security.md), [deployment](docs/spec/deployment.md) and [testing](docs/spec/testing.md).
+The full rules for each feature, written for whoever builds Zonewiki, are in the spec, [`docs/spec/`](docs/spec/), one file per area: [routes](docs/spec/routes.md), [rendering](docs/spec/rendering.md), [editor](docs/spec/editor.md), [navigation](docs/spec/navigation.md), [search](docs/spec/search.md), [tasks](docs/spec/tasks.md), [MCP](docs/spec/mcp.md), [users](docs/spec/users.md), [spaces](docs/spec/spaces.md), [security](docs/spec/security.md), [deployment](docs/spec/deployment.md) and [testing](docs/spec/testing.md).
 
 ## How Zonewiki is made
 
@@ -199,5 +199,5 @@ Found a bug or have an idea? Open an issue; there are templates for both.
 
 Copyright (C) 2026 Gernot Klingler.
 Zonewiki is free software under the [GNU Affero General Public License](LICENSE), version 3 or later (`AGPL-3.0-or-later`).
-You can use it freely, in a company too. If you change it and others use your version over a network, offer them its source (point `sourceURL` in `go/internal/store/config.go` at your copy).
+You can use it freely, in a company too. If you change it and others use your version over a network, offer them its source (point `SourceURL` in `go/internal/store/config.go` at your copy).
 Third-party components keep their own licenses: see [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) and the license files in `public/vendor/` (`zonewiki licenses` prints them all).
