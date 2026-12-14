@@ -35,8 +35,9 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **Present** | shows the page as slides, one per heading (also `p`; only on pages with headings) |
 | **History** | every saved version of the page (see [History and undo](history.md)) |
 | **Print…** | the browser's print dialog, where you can also save a PDF |
-| **Watch** | tells you when someone else changes the page (see [Watching pages](history.md#watching-pages)) |
+| **Watch** | tells you when someone else changes the page (see [Watching pages](history.md#watching-pages)); **Watched with folder/** when you watch its folder |
 | **Discuss…** | raises a point on the page for its other readers, without changing it (with someone else in the wiki; see [Discussing a page](#discussing-a-page)) |
+| **Tell…** | lets people who read the page know of it (see [Telling someone about a page](writing.md#telling-someone-about-a-page)) |
 | **Share…** or **Make shared…** | moves the page to another place you write in, to more readers or fewer (below) |
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also Ctrl+Delete) |
@@ -50,7 +51,7 @@ Hover over the title or a heading and a small link icon appears after it.
 Click it to copy the address of the page, or of that section with its `#anchor`.
 "Link copied" confirms it.
 The anchor is the heading's text in lower case, with `-` between the words (`#meeting-notes`);
-where Zonewiki uses that anchor itself (a heading **New** or **Mermaid**), it gets `user-content-` in front (`#user-content-new`), and a link to `#new` still finds the heading.
+a few anchors Zonewiki uses itself, such as `#new`, get `user-content-` in front (`#user-content-new`), and a link to `#new` still finds the heading.
 
 ### Contents and connections
 
@@ -68,7 +69,7 @@ Hover it (or tap it on a phone) to see them.
 ### Backlinks and linked tasks
 
 - **Backlinks** lists every page with a link to this one, wikilink or ordinary Markdown link.
-  "No pages link here." when there are none.
+  With no pages linking here there is no **Backlinks**.
 - **Linked tasks** lists the open tasks whose title or description links to this page.
   A task that links to one section also puts a `☑ 1` chip on that section's heading, listing its tasks.
   A task with comments shows 💬 and how many; click a task to open it right on the page.
@@ -99,7 +100,7 @@ The full rules are in [Discussing a page](../spec/tasks.md#discussing-a-page).
 A small icon before each name says what kind of file it is: a picture, sound or video, a document, a spreadsheet, an archive, or any other file.
 A file you put on the page (pasted, dropped or attached in the editor) is listed as soon as the page links to it, and a file stops being listed when its link is gone.
 It lists only files you may open, and none that isn't there; with no files on the page there's no **Files**.
-The full rules are in [Side columns](../spec/routes.md#files).
+The full rules are in [Files](../spec/routes.md#files).
 
 ### Folding sections
 
@@ -218,7 +219,7 @@ The home page can't be deleted.
 ## The home page
 
 Your wiki's home page is the page `index`, the file `index.md`.
-The logo and **Wiki** at the top left lead to it, and so does `g` then `h`.
+The logo and **Wiki** (or your wiki's title) at the top left lead to it, and so does `g` then `h`.
 It's an ordinary page: put on it whatever helps you find your way, such as links to your main pages.
 While it has nothing on it but its title, it shows a **Getting started** box ([A new wiki](getting-started.md#a-new-wiki)).
 It can't be renamed or deleted.
@@ -256,8 +257,9 @@ Zonewiki uploads it and writes the link for you:
 an image as `![name](url)`, which shows the image, any other file as `[name](url)`, a link to download it.
 
 - Files are kept in an `_assets/` folder next to the pages: the wiki's own, or your private folder's or a space's for a page there, so they're seen by the same people as the page.
-- A pasted screenshot gets a unique name. A file whose name is taken asks whether to replace it, use another name, or cancel.
-  Choosing replace writes over the file there when you click it, also one someone else uploaded while you were answering.
+- A pasted screenshot gets a unique name.
+  A file whose name is taken opens a dialog for a new name.
+  **Overwrite**, with the name kept, writes over the file there when you click it, also one someone else uploaded while you were answering.
 - Your admin may set a size limit for uploads.
 
 Click an image on a page to see it large, filling the window.

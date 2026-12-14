@@ -5,7 +5,7 @@ It also covers showing your screen to others (Sharing mode), presenting a page a
 
 ## The module switcher
 
-At the top left of every page are the modules, as pills: **Wiki**, **Tasks** and **Notes**.
+At the top left of every page are the modules, as pills: **Wiki** (or your wiki's title), **Tasks** and **Notes**.
 Click one to go there; the one you're in is shaded.
 The green Z in front of **Wiki** takes you to the home page.
 
@@ -53,9 +53,10 @@ At the top right of each page, on a computer:
 |--------|------|
 | **Sharing** | Only while [Sharing mode](#sharing-mode) is on: turns it off |
 | **Search** | Opens the search, as `Ctrl+P` does (see [Search](search.md)) |
-| Your initial | The user menu, with **Settings**, **Admin** (for admins), **Help** and **Sign out** |
+| The bell | **Updates**, with how many things are new (see [Updates](#updates)) |
+| Your initial | The user menu, with **Changes** and **Watched pages**, **Settings**, **Admin** (for admins), **Help** and **Sign out** |
 
-On a phone only the last of these is at the top right, your initial, on the same line as the breadcrumb: tap it for **Settings**, **Admin**, **Help** and **Sign out**.
+On a phone the bell and your initial are at the top right, on the same line as the breadcrumb: tap your initial for the user menu.
 Search is in the tab bar there.
 
 There are no "new" buttons here: a new note is `c n` and a new task `c t`.
@@ -87,11 +88,14 @@ The bar hides while you type, since the keyboard needs the room.
 ## The Tasks counts
 
 The **Tasks** pill (and the Tasks tab on a phone) shows how your tasks stand, so you see it from any page:
-
-- **A number** is how many tasks are due today or overdue.
-
+its number is how many tasks are due today or overdue.
 Point at the pill to read the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 Nothing shows when there's nothing to say.
+
+The Tasks pill goes to **My tasks**: your own tasks, and the shared ones assigned to you.
+Once you open another list on the Tasks page, the pill brings you back to that list instead, until you close the browser.
+The counts are of My tasks all the same, and they update every minute while you use the page.
+See [Tasks](tasks.md).
 
 ## Updates
 
@@ -107,11 +111,6 @@ Opening something marks it read.
 **Mark read** at the right of a row or card reads it without opening it; it stays where it was, dimmed, until you leave the page, and **Mark unread** makes it news again.
 **Mark all read** beside the heading clears everything, and then says **Undo**, which brings it all back.
 When nothing is new, the page says **You're all caught up.**
-
-The Tasks pill goes to **My tasks**: your own tasks, and the shared ones assigned to you.
-Once you open another list on the Tasks page, the pill brings you back to that list instead, until you close the browser.
-The counts are of My tasks all the same, and they update every minute while you use the page.
-See [Tasks](tasks.md).
 
 ## Keyboard shortcuts
 
@@ -131,6 +130,7 @@ Where it says `g` then `h`, press the two keys one after the other.
 | `g` then `t` | Go to Tasks (My tasks, or the list you were on last) |
 | `g` then `a` | Go to All tasks |
 | `g` then `u` | Go to Updates |
+| `g` then `c` | Go to Changes |
 | `g` then `p` | Go to your private home |
 | `g` then `g` | Go to your space's home (in a space) |
 | `c` then `n` | New note |

@@ -417,7 +417,7 @@ A row that could not shrink once made the page wider than a phone, which pushed 
 ### Backlinks
 
 A section at the bottom lists all pages that link to the current page (`FindBacklinks`, `PageLinkTargets`).
-It shows "No pages link here." when empty.
+With no backlinks the section is left out.
 A link is a `[[wikilink]]`, or a markdown link that is relative (`page`, `../dir/page`, `page.md`) or absolute (`/page/<slug>`), with or without an `#anchor` or a title;
 the forms a rename re-points.
 A link in code or math (`mdtext.MaskCode`) shows as text, so it is none, as a rename leaves it too.
