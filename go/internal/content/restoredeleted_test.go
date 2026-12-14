@@ -114,7 +114,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	if _, err := cn.RestoreDeletedOp(access.AsUser("bob"), "spaces/ops/run", moved, ""); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "spaces/ops/run.md")); string(b) != "# Run\n" {
+	if b := storePage(cn, "spaces/ops/run.md"); b != "# Run\n" {
 		t.Errorf("run now: %q", b)
 	}
 }
@@ -131,13 +131,7 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	rel := "ſpaces/dev/p.md"
 	moveCommitText(t, cn, "alice", rel, "# P\n\nKept from everyone.\n", "Create p")
 	p := filepath.Join(cn.Cfg.Data, rel)
-	if err := os.Remove(p); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.GitCommit("alice", "Delete p", p); err != nil {
-		t.Fatal(err)
-	}
-	gone := storeHead(t, cn)
+	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{rel: nil})
 	if !cn.CanWrite(carol, "ſpaces/dev/p") || cn.CanSeeInHistory(carol, rel) {
 		t.Fatal("the case isn't one of a page carol writes and whose past is no one's")
 	}
@@ -146,11 +140,11 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	}
 	_, err := cn.RestoreDeletedOp(carol, "ſpaces/dev/p", gone, "")
 	_, errNone := cn.RestoreDeletedOp(carol, "ſpaces/dev/p", strings.Repeat("0", 40), "")
-	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", gone[:7], 1) {
+	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", storeShort(gone, 7), 1) {
 		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
 	}
-	if pagefiles.Exists(p) {
-		t.Errorf("carol restored %q", fileText(t, p))
+	if pagefiles.Exists(p) || storeHas(cn, p) {
+		t.Errorf("carol restored %q", storeFile(t, cn, p))
 	}
 }
 
@@ -200,6 +194,7 @@ func moveRenameAsked(t *testing.T, cn *Content, user access.Asker, slug, newSlug
 // it), one deleted there since and one deleted in dev's folder are in no
 // Deleted Pages, offered by no prompt and read by no door of the list.
 func TestATasksFilesAreNoDeletedPages(t *testing.T) {
+	storeOnDiskOnly(t, "task files of the earlier layout moved by an upgrade under git; no store holds a .md under _tasks")
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
 	rel := "_tasks/files/t-alice/notes.md"

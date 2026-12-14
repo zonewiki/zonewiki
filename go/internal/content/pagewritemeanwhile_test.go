@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -114,16 +116,31 @@ func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	t.Parallel()
 	cn, _ := meanwhileContent(t)
 	aside := "Set aside an edit of notes"
-	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && strings.HasPrefix(l.Message, aside) {
-			landFilesWrite(t, cn, "notes.md", meanwhileHand)
+	if store.OpenStore != nil { // its landing is whole: the hand edit once its version is made
+		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, "notes.md"), meanwhileHand)
+	} else {
+		cn.Steps = func(step store.Step, l store.Landing) error {
+			if step == store.StepCommit && strings.HasPrefix(l.Message, aside) {
+				landFilesWrite(t, cn, "notes.md", meanwhileHand)
+			}
+			return nil
 		}
-		return nil
 	}
 	err := cn.SetAsideOp(access.AsUser("alice"), draftSaveRead(cn, "notes"), "# Notes\n\nMine.\n", "# Notes\n\nThree.\n")
 	meanwhileRefused(t, cn, err, meanwhileHand, msgPageSetAsideNotReloaded)
-	if log := cn.RunGit("log", "-1", "--format=%s").Stdout; !strings.HasPrefix(log, aside) {
-		t.Errorf("the last commit is %q, want the text set aside", log)
+	if store.OpenStore != nil { // the hand edit a version of its own, the last
+		ctx := context.Background()
+		hand, err := cn.HistoryStore().Change(ctx, storage.Version(storeHead(t, cn)))
+		if err != nil || len(hand.Parents) != 1 {
+			t.Fatalf("the hand's version: %v", err)
+		}
+		if c, err := cn.HistoryStore().Change(ctx, hand.Parents[0]); err != nil || !strings.HasPrefix(c.Message, aside) {
+			t.Errorf("the version before the hand's is %q (%v), want the text set aside", c.Message, err)
+		}
+	} else {
+		if log := cn.RunGit("log", "-1", "--format=%s").Stdout; !strings.HasPrefix(log, aside) {
+			t.Errorf("the last commit is %q, want the text set aside", log)
+		}
 	}
 }
 
@@ -236,7 +253,7 @@ func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
 	if _, err := cn.RestoreDeletedOp(alice, "notes", gone, ""); err != nil {
 		t.Errorf("the restore in a full wiki: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "notes.md")); err != nil {
-		t.Errorf("notes.md not back: %v", err)
+	if _, ok := moveDataFile(t, cn, "notes.md"); !ok {
+		t.Error("notes.md not back")
 	}
 }

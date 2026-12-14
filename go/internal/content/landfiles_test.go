@@ -19,13 +19,7 @@ import (
 // made), as an edit on disk would.
 func landFilesWrite(t *testing.T, cn *Content, rel, text string) {
 	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	storeByHand(t, cn, rel, &text)
 }
 
 // landFilesStopAtKeep: cn's store runs do at the commit of the text kept
@@ -33,7 +27,9 @@ func landFilesWrite(t *testing.T, cn *Content, rel, text string) {
 func landFilesStopAtKeep(cn *Content, do func()) {
 	done := false
 	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && len(l.Writes) == 0 && !done {
+		// On a store that keeps no text outside its versions there is
+		// none to keep first: the operation's own landing, at its commit.
+		if step == store.StepCommit && (len(l.Writes) == 0 || store.OpenStore != nil) && !done {
 			done = true
 			do()
 		}
