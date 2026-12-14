@@ -135,3 +135,32 @@ func TestASetAsideKeepsASecondTabsDraft(t *testing.T) {
 	}
 	editDraftKept(t, wk, "")
 }
+
+// A draft whose base Zonewiki no longer knew (a restart, an old base gone)
+// has none: it is offered with no left_base, and a save naming the empty
+// base's hash drops no draft, so a second tab's draft of no base either,
+// merged into it, isn't dropped by this editor's save (before: offered
+// as hash(""), which named any such draft).
+func TestADraftOfNoBaseGoesOnlyWhenThePageHoldsIt(t *testing.T) {
+	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": editDraftText})
+	sv := web(wk)
+	tab1 := "# Notes\n\nTab 1.\n"
+	w := editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/notes", "notes", url.Values{"content": {tab1}, "file_hash": {"forgotten1"}, "keep_left": {"1"}})
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("tab 1's draft left: %d %.300s", w.Code, w.Body.String())
+	}
+	if body := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes").Body.String(); !strings.Contains(body, "Tab 1.") || strings.Contains(body, `name="left_base"`) {
+		t.Fatalf("a draft of no base offered with a left_base, or not offered: %.2000s", body)
+	}
+	w = editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/notes", "notes", url.Values{"content": {editDraftB}, "file_hash": {"forgotten2"}, "keep_left": {"1"}})
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("tab 2's draft left: %d %.300s", w.Code, w.Body.String())
+	}
+	w = editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/notes", "notes", url.Values{"content": {editDraftA}, "file_hash": {mdtext.ContentHash(editDraftText)}, "left_base": {mdtext.ContentHash("")}})
+	if w.Code != http.StatusOK {
+		t.Fatalf("tab A's save: %d %.300s", w.Code, w.Body.String())
+	}
+	if d, ok := wk.DraftLeft("alice", "notes"); !ok || !strings.Contains(d.Content, "Tab B's words.") {
+		t.Errorf("tab 2's words gone at tab A's save: %v %+v", ok, d)
+	}
+}

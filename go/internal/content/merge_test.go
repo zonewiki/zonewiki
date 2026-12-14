@@ -458,6 +458,25 @@ func TestDropDraftOfTheOfferedBaseAlone(t *testing.T) {
 	}
 }
 
+// A draft of no base (its editor's base unknown) is never named by an
+// offered base: the empty base's hash would name any such draft. It goes
+// only when the page holds it.
+func TestDropDraftOfNoBaseByItsTextAlone(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	if err := cn.LeaveDraft("alice", "p", "tab B's", ""); err != nil {
+		t.Fatal(err)
+	}
+	cn.DropDraft("alice", "p", "tab A's", mdtext.ContentHash(""))
+	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "tab B's" {
+		t.Fatalf("a draft of no base dropped by the empty base's hash: %v %+v", ok, d)
+	}
+	cn.DropDraft("alice", "p", "tab B's", "")
+	if _, ok := cn.DraftLeft("alice", "p"); ok {
+		t.Error("the draft the page holds is still there")
+	}
+}
+
 // DropDraft with the text it was read with drops only that draft: one
 // left (merged) since stays.
 func TestDropDraftOfATextLeavesANewerOne(t *testing.T) {

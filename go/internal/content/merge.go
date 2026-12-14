@@ -613,7 +613,10 @@ func (cn *Content) DraftLeft(user, slug string) (*leftDraft, bool) {
 // DropDraft: user saved the page slug; their draft left is done where
 // the page now holds its text (held) or it is the draft their editor was
 // offered (offered: the hash of its base, as editPage handed it out; ""
-// for none) and still has that base. Any other draft stays (a second
+// for none) and still has that base. A draft of no base (its editor's
+// base unknown: a restart, an old base gone) is never named by one, as
+// the empty base's hash would name any such draft: it goes only when the
+// page holds it. Any other draft stays (a second
 // tab's, left since: offered on the next visit). One that doesn't parse
 // or can't be read stays: DraftLeft never offered it, so the save didn't
 // take its text in. A name no page has drops nothing. Called under the
@@ -629,7 +632,7 @@ func (cn *Content) DropDraft(user, slug, held, offered string) {
 	if err != nil || json.Unmarshal(b, &d) != nil {
 		return
 	}
-	if d.Content == held || offered != "" && mdtext.ContentHash(d.Base) == offered {
+	if d.Content == held || offered != "" && d.Base != "" && mdtext.ContentHash(d.Base) == offered {
 		os.Remove(p)
 	}
 }

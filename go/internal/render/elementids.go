@@ -30,7 +30,7 @@ editor-more editor-more-btn editor-new editor-preview editor-textarea
 fmt-attach-input folder-move-dialog folder-move-path
 folder-move-space folder-move-submit format-bar getting-started-title group-people hljs imermaid img-lightbox
 import-file import-folder import-for katex left-draft
-left-draft-conflict left-draft-content list-delete-btn
+left-draft-base left-draft-conflict left-draft-content list-delete-btn
 list-delete-cancel list-delete-close list-delete-dialog
 list-delete-submit list-delete-to list-for-btn
 list-for-cancel list-for-dialog list-for-input list-for-submit
