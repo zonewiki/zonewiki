@@ -1043,13 +1043,94 @@ func TestAccessImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
-// contentImports: the packages of Zonewiki content (go/internal/content:
-// pages and tasks, which Wiki embeds) imports, each with why: the access
-// layer, the store and leaves, what the wiki imports itself. Not the wiki
-// (Go refuses that anyway: the wiki imports content), nor the tools or the
-// web.
-var contentImports = map[string]string{
+// sharedImports: the packages of Zonewiki what pages and tasks both rest
+// on (go/internal/shared: the landing of files, the questions of a move,
+// the request, the watch file, the uploads, which Content embeds) imports,
+// each with why: the access layer, the store and leaves, what the wiki
+// imports itself. Not content (Go refuses that anyway: content imports
+// shared), nor pages or tasks, which rest on it side by side, nor the tools
+// or the web.
+var sharedImports = map[string]string{
 	"zonefiles":                     "Zonewiki's own files built into the binary: the browser code and the docs Help shows (files.go)",
+	"zonewiki/internal/access":      "the access layer, which Shared embeds: who may see and change a page or a task",
+	"zonewiki/internal/atomicfile":  "a file written so that no reader sees half of it: the watch files",
+	"zonewiki/internal/commitwords": "the words of Zonewiki's commit subjects, which a landing's commits say",
+	"zonewiki/internal/history":     "what Zonewiki makes of git's answers: commit marks, trailers",
+	"zonewiki/internal/jsonobj":     "JSON read a member at a time: the watch file",
+	"zonewiki/internal/oplog":       "Zonewiki's log, where what shared couldn't do is written",
+	"zonewiki/internal/pagefiles":   "the pages as files: a page's file and path, its write, uploads",
+	"zonewiki/internal/people":      "who the people are: the settings, users, groups, member lists",
+	"zonewiki/internal/place":       "what a place is and where it is kept",
+	"zonewiki/internal/refusal":     "a refusal and its kind, which a write refused gets",
+	"zonewiki/internal/render":      "a page's text as HTML: the manual's headings",
+	"zonewiki/internal/said":        "the type of the catalog's texts (messages.go)",
+	"zonewiki/internal/semantic":    "the semantic index's settings the request keeps",
+	"zonewiki/internal/storage":     "the storage interface: the pages read through the store (PageStore), their scopes and errors",
+	"zonewiki/internal/store":       "the wiki's store, which Shared embeds: the settings in effect, commits",
+	"zonewiki/internal/taskfiles":   "the task store, which the access layer owns: the task files a landing writes",
+	"zonewiki/internal/tasklogic":   "the task logic: the task files' links a move rewrites",
+	"zonewiki/internal/taskmodel":   "a task and its owner, as the task store keeps them",
+	"zonewiki/internal/tasksyntax":  "the task syntax: list names and addresses a move's links and the watch file name",
+	"zonewiki/internal/textsearch":  "a query's words, which the request keeps",
+}
+
+// sharedTestImports: what shared's tests (its _test.go files) may import
+// besides sharedImports, each with why: only packages below the wiki that
+// don't import shared. None yet.
+var sharedTestImports = map[string]string{}
+
+// TestSharedImportsOnlyThoseBelow: the files of package shared import of
+// Zonewiki only what sharedImports names (and shared itself; its tests
+// also what sharedTestImports names), and nothing of net/http: content,
+// pages and tasks are above it, the wiki, the tools and the web above
+// them.
+func TestSharedImportsOnlyThoseBelow(t *testing.T) {
+	names, _ := filepath.Glob("internal/shared/*.go")
+	if len(names) == 0 {
+		t.Fatal("no files in internal/shared: the guard would pass whatever shared imports")
+	}
+	fset := token.NewFileSet()
+	for _, name := range names {
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := sharedImports[path] != "" || path == "zonewiki/internal/shared" ||
+				strings.HasSuffix(name, "_test.go") && sharedTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/shared", name, path) // shared's tests on SQLite (OpenStore)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
+				path == "net/http" || strings.HasPrefix(path, "net/http/") {
+				t.Errorf("%s imports %s: shared imports of Zonewiki only the access layer, the store and the leaves "+
+					"sharedImports names, its tests also those sharedTestImports names (layers_guard_test.go), "+
+					"and nothing of net/http: content, pages and tasks rest on it.", name, path)
+			}
+		}
+	}
+	for path := range sharedImports {
+		if wikiImports[path] == "" || contentImports[path] == "" && path != "zonefiles" ||
+			path == "zonewiki/internal/shared" || path == "zonewiki/internal/content" ||
+			path == "zonewiki/internal/pages" || path == "zonewiki/internal/tasks" {
+			t.Errorf("sharedImports names %s, which the wiki or content doesn't import itself, or which is above shared: "+
+				"shared imports only what is below content, and neither pages nor tasks", path)
+		}
+	}
+	for path := range sharedTestImports {
+		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/shared" ||
+			importsReach(t, path, "zonewiki/internal/shared") {
+			t.Errorf("sharedTestImports names %s, which the wiki doesn't import itself, or which imports shared: "+
+				"shared's tests import only what is below the wiki and below shared", path)
+		}
+	}
+}
+
+// contentImports: the packages of Zonewiki content (go/internal/content:
+// pages and tasks, which Wiki embeds) imports, each with why: what both
+// rest on (shared), the access layer, the store and leaves, what the wiki
+// imports itself. Not the wiki (Go refuses that anyway: the wiki imports
+// content), nor the tools or the web.
+var contentImports = map[string]string{
 	"zonewiki/internal/access":      "the access layer, which Content embeds: who may see and change a page or a task",
 	"zonewiki/internal/atomicfile":  "a file written so that no reader sees half of it: the watch files, the records kept",
 	"zonewiki/internal/commitwords": "the words of Zonewiki's commit subjects, which content's commits say",
@@ -1067,6 +1148,7 @@ var contentImports = map[string]string{
 	"zonewiki/internal/render":      "a page's text as HTML: its headings, links and checkboxes",
 	"zonewiki/internal/said":        "the type of the catalog's texts (messages.go)",
 	"zonewiki/internal/semantic":    "the semantic index's settings a task's record keeps",
+	"zonewiki/internal/shared":      "what pages and tasks both rest on (Shared), which Content embeds: the landing, the request, the watch file, the uploads",
 	"zonewiki/internal/storage":     "the storage interface: the pages read through the store (PageStore), their scopes and errors",
 	"zonewiki/internal/store":       "the wiki's store, which Content embeds: the settings in effect, commits",
 	"zonewiki/internal/taskfiles":   "the task store, which the access layer owns",
@@ -1135,6 +1217,7 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 var searchImports = map[string]string{
 	"zonewiki/internal/access":     "the access layer: a place's label and icon in a result, who finds a place's docs",
 	"zonewiki/internal/content":    "content, which Search embeds: the pages and tasks it indexes, who may see each",
+	"zonewiki/internal/shared":     "what content's pages and tasks rest on, which Content embeds: the request (Req), the newest versions",
 	"zonewiki/internal/jsonobj":    "JSON read a member at a time: the query log's lines",
 	"zonewiki/internal/storage":    "the storage interface's Stamp, which a page's docs are kept by and their index files keep",
 	"zonewiki/internal/mdtext":     "markdown source text: titles, headings, sections, tags",
@@ -1210,6 +1293,7 @@ var newsImports = map[string]string{
 	"zonewiki/internal/access":     "the access layer: who may see a page or task, as each person told or mailed is asked",
 	"zonewiki/internal/atomicfile": "a file written so that no reader sees half of it: the morning mail's state, .zone/wake",
 	"zonewiki/internal/content":    "content, which News embeds: the pages and tasks it tells of, the watch files, who may see each",
+	"zonewiki/internal/shared":     "what content's pages and tasks rest on, which Content embeds: the watch file (Watched), the request (Req)",
 	"zonewiki/internal/history":    "what Zonewiki makes of git's answers: commit marks and log entries, who changed a page since a look",
 	"zonewiki/internal/mdtext":     "markdown source text: titles, the @names a page mentions",
 	"zonewiki/internal/oplog":      "Zonewiki's log, where a mail or a file that failed is told",
@@ -1284,6 +1368,7 @@ var spacesImports = map[string]string{
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the links' and removed users' files",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a space's move, end or share commits with",
 	"zonewiki/internal/content":      "content, which Spaces embeds: the pages and tasks a space's operation moves, ends or shares",
+	"zonewiki/internal/shared":       "what content's pages and tasks rest on, which Content embeds: a move's questions (AskError), the landing, the request",
 	"zonewiki/internal/history":      "what Zonewiki makes of git's answers: whether a folder or a name has a history",
 	"zonewiki/internal/news":         "news: whether an owner gets an ask's mail (Mails), the mail's footer",
 	"zonewiki/internal/oplog":        "Zonewiki's log, where what a naming or a sweep couldn't do is told",
@@ -1363,6 +1448,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/access":       "the access layer: places, who is in one, who may see and change what (Access there), which Wiki embeds",
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
 	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki embeds",
+	"zonewiki/internal/shared":       "what content's pages and tasks rest on (Shared, which Content embeds): its names the wiki forwards (contentnames.go)",
 	"zonewiki/internal/embeds":       "the kinds of embed in page text and their registry, a leaf content imports",
 	"zonewiki/internal/search":       "search: the indexes, the ranking, semantic search (Search there), which Wiki embeds beside content",
 	"zonewiki/internal/news":         "news: watching, mentions, what is told and mailed (News there), which Wiki embeds beside content and search",
@@ -1529,7 +1615,7 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 var webImports = map[string]string{
 	"zonewiki/internal/asker":        "who asks: the asker a request's session or token makes, which every question of the wiki takes",
 	"zonewiki/internal/commitwords":  "the words of a task's commit subjects, which a handler's write says",
-	"zonewiki/internal/content":      "content's PublicDir and DocsDir, the folders the start and help's command set: variables, which the wiki can't forward",
+	"zonewiki/internal/shared":       "shared's PublicDir and DocsDir, the folders the start and help's command set: variables, which the wiki can't forward",
 	"zonewiki/internal/history":      "a commit's message, trailers and mark, a client's name, version labels, which a handler's write and history page say",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: a request's body, the task API's requests",
 	"zonewiki/internal/mcp":          "the assistants' tools, whose HTTP door, /mcp, the web is (mcpweb.go)",
@@ -1601,7 +1687,7 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 var mainImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary, which the start checks",
 	"zonewiki/internal/atomicfile":   "a file written whole or not at all: a transfer's state files",
-	"zonewiki/internal/content":      "content's PublicDir and DocsDir, the folders the flags set: variables, which the wiki can't forward",
+	"zonewiki/internal/shared":       "shared's PublicDir and DocsDir, the folders the flags set: variables, which the wiki can't forward",
 	"zonewiki/internal/gitrepo":      "git run on a wiki's folder, which a transfer reads and writes",
 	"zonewiki/internal/history":      "a sha's pattern, counted words and git's settings of a wiki, which a transfer checks and sets",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: the eval's cases",

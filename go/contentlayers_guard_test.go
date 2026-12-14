@@ -24,12 +24,12 @@ import (
 // contentLayers: the layers of go/internal/content, and what each may use
 // besides itself (contentMayUse).
 //
-//   - shared: the type Shared and its fields (sharedstruct.go), the
-//     texts more than one area says, Zonewiki's own files and docs, the
-//     uploads (a page's and a task's) and the watch file (pages watched,
-//     lists followed, the tasks' news), the wiki's newest versions (the
-//     undo's and the task undo's, latestversions.go), the questions a
-//     move asks (movequestions.go).
+//   - shared: what pages and tasks both rest on, package shared
+//     (go/internal/shared) since it moved out (V1): the type Shared,
+//     which Pages, Tasks and Content embed, the landing, the questions a
+//     move asks, the request, the uploads, the watch file. Here only the
+//     names content's messages are made with (messages.go): a use of
+//     package shared is a use of another package, which any layer may make.
 //   - pages: the type Pages and its fields (pagesstruct.go), pages, notes, folders, links, moves, merges, deleted pages,
 //     who changed a page last, a version's text (versions.go), grep.
 //   - tasks: the type Tasks and its fields (tasksstruct.go), tasks, lists, their syntax in page text, records, what a user
@@ -47,22 +47,10 @@ func contentMayUse(from, to string) bool {
 // contentLayerOf: every file of go/internal/content but its tests, with its
 // layer.
 var contentLayerOf = map[string]string{
-	// shared
-	"sharedstruct.go":   "shared",
-	"files.go":          "shared",
-	"latestversions.go": "shared",
-	"manual.go":         "shared",
-	"movequestions.go":  "shared",
-	"pagereads.go":      "shared",
-	"request.go":        "shared",
-	"messages.go":       "shared",
-	"uploads.go":        "shared",
-	"unversioned.go":    "shared",
-	"uploadstore.go":    "pages",
-	"uploadtickets.go":  "shared",
-	"watchfile.go":      "shared",
-	"placelanding.go":   "shared",
+	// shared: the rest is package shared's (go/internal/shared)
+	"messages.go": "shared",
 	// pages
+	"uploadstore.go":    "pages",
 	"deletedpages.go":   "pages",
 	"folders.go":        "pages",
 	"grep.go":           "pages",
@@ -273,20 +261,15 @@ func contentObjectLayer(s *source, fields map[types.Object]string, obj types.Obj
 }
 
 // contentStructLayer: the four structs of the content, each with its
-// layer: Content embeds the other three, Pages and Tasks embed Shared.
+// layer: Content embeds the other three, Pages and Tasks embed Shared,
+// which is package shared's (its fields are its own there).
 var contentStructLayer = map[string]string{"Shared": "shared", "Pages": "pages", "Tasks": "tasks", "Content": "both"}
 
-// contentFieldLayer: every field of Shared, Pages and Tasks
-// (sharedstruct.go, pagesstruct.go, tasksstruct.go) but the embedding of
-// one in another, with the layer of what it holds, which is its struct's.
+// contentFieldLayer: every field of Pages and Tasks (pagesstruct.go,
+// tasksstruct.go) but the embedding of one in another, with the layer of
+// what it holds, which is its struct's.
 // A field of a field (TaskRecs.All) counts as the field it is in.
 var contentFieldLayer = map[string]string{
-	"Store":           "shared",
-	"Access":          "shared",
-	"UploadTickets":   "shared",
-	"WatchStore":      "shared",
-	"SignedInCopies":  "shared",
-	"PagesMu":         "shared",
 	"deletions":       "pages",
 	"GivenBases":      "pages",
 	"WrittenBases":    "pages",
@@ -309,7 +292,6 @@ var contentFieldLayer = map[string]string{
 	"CountsKept":      "tasks",
 	"tasksSetUp":      "tasks",
 	"Hooks":           "tasks",
-	"skipsLogged":     "shared",
 	"Kinds":           "pages",
 }
 

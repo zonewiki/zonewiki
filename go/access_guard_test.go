@@ -374,9 +374,9 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
 		"internal/content/tagrename.go readTagFiles":              3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
 		"internal/content/tagrename.go RenameTagOp":               2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
-		"internal/content/placelanding.go TaskFilesRewritten":     1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
-		"internal/content/placelanding.go EveryTaskFile":          2, // a move's or an append's links in every task (TaskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
-		"internal/content/placelanding.go LandPlace":              1, // PlanFilesLocked of EveryTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (LandApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
+		"internal/shared/placelanding.go TaskFilesRewritten":      1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
+		"internal/shared/placelanding.go EveryTaskFile":           2, // a move's or an append's links in every task (TaskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
+		"internal/shared/placelanding.go LandPlace":               1, // PlanFilesLocked of EveryTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (LandApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
 		"internal/content/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
 		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
 		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
@@ -664,7 +664,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 		}
 		fn, ok := obj.(*types.Func)
 		return ok && slices.Contains(names, fn.Name()) && types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) &&
-			dir != "internal/content" && dir != "internal/search"
+			dir != "internal/content" && dir != "internal/shared" && dir != "internal/search"
 	}
 }
 
@@ -743,7 +743,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		}
 	}
 	for where, at := range named {
-		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
+		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/shared/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
 			!strings.HasPrefix(where, "internal/people/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
@@ -966,14 +966,14 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/people/configfile.go Settings.WithUsers":     1, // a copy with other users and its own memo
 		"internal/people/membership.go Settings.People":        1, // the memo itself: what is worked out, kept
 		"internal/people/users.go Settings.JoinGroups":         3, // each user's groups and the groups of groups, worked out as the settings are read (LoadSettings)
-		"internal/content/watchfile.go SignedIn":               2, // a copy (WithUsers) with a user who may sign in, in its own users map
+		"internal/shared/watchfile.go SignedIn":                2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
 		"internal/store/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
 		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
 		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
 		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
-		"internal/content/watchfile.go SignedIn":           1, // WithUsers: a copy with a user who may sign in
+		"internal/shared/watchfile.go SignedIn":            1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
 		"internal/spaces/settingsedit.go SettingsOf":       1, // Settings{}: empty settings, where the text has an error
 	}
@@ -1055,7 +1055,7 @@ func TestAConnectionsLimitsDecideInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go limitReaches":   2, // the one place they decide (for Member and AdminAt): HasPrivate for a user's place, HasSpace for the main space's and a made one's
 		"internal/access/membership.go EveryReaderAsk": 1, // WithSpaces(nil): makes an asker of no space but the personal one to ask as, for what every reader sees
-		"internal/content/watchfile.go WatchesFolder":  1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
+		"internal/shared/watchfile.go WatchesFolder":   1, // Narrowed: that there is a limit at all, then CanSee for what it reaches; for a folder's watch alone
 		"internal/access/grants.go Less.Asker":         2, // makes a connection's asker from its grant: NoPrivate set, WithSpaces
 	}
 	s := readSource(t)
@@ -1328,7 +1328,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		// internal/spaces: the layer of the wiki's own that writes the
 		// member lists (spaces made, ended, shared; groups; the settings'
 		// edits), as it did in package wiki.
-		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
+		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
@@ -1440,7 +1440,7 @@ func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/tasklogic" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasklogic" {
 			t.Errorf("%s: tasklogic.%s, which only the wiki calls: it tells a task's news to whoever its caller says the reader is. "+
 				"Ask the wiki (NewsFor, NewsAll), which asks who they are to the task.", at, what)
 		}
@@ -1534,7 +1534,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/store" && dir != "internal/history" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/store" && dir != "internal/history" {
 			t.Errorf("%s: %s, which only the wiki uses: ask the wiki for what the reader sees", at, what)
 		}
 	}
@@ -1577,7 +1577,7 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
 	var checked []string
 	for _, dir := range goFolders(t) {
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/store" || dir == "internal/history" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/store" || dir == "internal/history" {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
@@ -1714,7 +1714,7 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/store" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/store" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -1872,6 +1872,10 @@ type source struct {
 	// content: package content (pages and tasks), which Wiki embeds; its
 	// names are the wiki's to the guards, as they were in package wiki.
 	content *types.Package
+	// shared: package shared (what content's pages and tasks rest on),
+	// which Content embeds; its names are the wiki's to the guards, as
+	// content's are.
+	shared *types.Package
 	// search: package search (the indexes, the ranking, semantic search),
 	// which Wiki embeds beside content; its names are the wiki's to the
 	// guards, as they were in package wiki.
@@ -1900,7 +1904,7 @@ type source struct {
 // package main writes with the package's name in front (wiki.PlaceOf,
 // place.Everyone).
 func (s *source) held() []*types.Package {
-	return []*types.Package{s.wiki, s.content, s.search, s.news, s.spaces, s.store, s.access, s.mcp, s.web, s.place, s.people}
+	return []*types.Package{s.wiki, s.content, s.shared, s.search, s.news, s.spaces, s.store, s.access, s.mcp, s.web, s.place, s.people}
 }
 
 // readSource: the files of package main, the wiki, the tools, the web and
@@ -2285,7 +2289,7 @@ func receiver(t ast.Expr) string {
 	}
 }
 
-// A page is written in one place: LandFiles (go/internal/content/placelanding.go),
+// A page is written in one place: LandFiles (go/internal/shared/placelanding.go),
 // whose writes the git store places (landPlan.placeOne;
 // TestContentLandsItsWritesThroughOneDoor holds that LandFiles alone
 // hands them in), which asks of all an operation
@@ -2439,7 +2443,7 @@ var reachedThroughLayer = []struct {
 	// the state folder, the clock and git's answers, and sends mail.
 	// internal/spaces: the same (Wiki embeds it too); it reads and takes
 	// the settings, the state folder and the clock, and lands its writes.
-	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
+	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
 }
 
 // layerMembersToday: today's uses of those members outside, keyed

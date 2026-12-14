@@ -241,6 +241,7 @@ func checkTypedSource(t *testing.T, tags ...string) (*source, types.Type, *inter
 	s.store = im.pkgs["zonewiki/internal/store"]
 	s.access = im.pkgs["zonewiki/internal/access"]
 	s.content = im.pkgs["zonewiki/internal/content"]
+	s.shared = im.pkgs["zonewiki/internal/shared"]
 	s.search = im.pkgs["zonewiki/internal/search"]
 	s.news = im.pkgs["zonewiki/internal/news"]
 	s.spaces = im.pkgs["zonewiki/internal/spaces"]
@@ -250,7 +251,7 @@ func checkTypedSource(t *testing.T, tags ...string) (*source, types.Type, *inter
 	s.people = im.pkgs["zonewiki/internal/people"]
 	s.pagefiles = im.pkgs["zonewiki/internal/pagefiles"]
 	if s.pkg == nil || model == nil || model.Scope().Lookup("Owner") == nil || s.files[ownerFile[0]] == nil ||
-		im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.store == nil || s.access == nil || s.content == nil || s.search == nil || s.news == nil || s.spaces == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.pagefiles == nil || s.function("OwnerPlace") == nil ||
+		im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.store == nil || s.access == nil || s.content == nil || s.shared == nil || s.search == nil || s.news == nil || s.spaces == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.pagefiles == nil || s.function("OwnerPlace") == nil ||
 		s.pkg.Imports() == nil || len(s.info.Types) == 0 {
 		t.Fatal("the packages' names weren't resolved: the guard would pass whatever the source says")
 	}

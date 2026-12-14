@@ -145,7 +145,7 @@ var storageTheStore = []string{"internal/storage/", "internal/gitstore/"}
 // the ratchet counts; package main's files have no folder. taskfiles reads
 // through the store (Store.Storage) and its own writes are counted until
 // they land through it (the storage plan's B6.3b).
-var storageReadsAbove = []string{"internal/access/", "internal/content/", "internal/search/", "internal/news/", "internal/spaces/", "internal/wiki/",
+var storageReadsAbove = []string{"internal/access/", "internal/content/", "internal/shared/", "internal/search/", "internal/news/", "internal/spaces/", "internal/wiki/",
 	"internal/mcp/", "internal/web/", "internal/taskfiles/"}
 
 // storageReadAbove: where ("file.go function") is in package main or a
@@ -330,27 +330,27 @@ var storageReadsToday = map[string]int{
 	"internal/content/cuttemps.go cutTempsInnerRepo":          1,
 	"internal/content/cuttemps.go cutTempsRealFolder":         1,
 	"internal/content/cuttemps.go sweepAsides":                2,
-	"internal/content/files.go DocsRoot":                      4,
-	"internal/content/files.go ModTime":                       1,
-	"internal/content/files.go PublicFiles":                   1,
-	"internal/content/files.go PublicNear":                    3,
-	"internal/content/files.go ReadDoc":                       1,
-	"internal/content/files.go builtTime":                     2,
-	"internal/content/files.go fsExists":                      1,
-	"internal/content/files.go publicStampOf":                 2,
-	"internal/content/manual.go ManualFind":                   2,
-	"internal/content/manual.go ManualPages":                  1,
-	"internal/content/manual.go ManualTopics":                 1,
+	"internal/shared/files.go DocsRoot":                       4,
+	"internal/shared/files.go ModTime":                        1,
+	"internal/shared/files.go PublicFiles":                    1,
+	"internal/shared/files.go PublicNear":                     3,
+	"internal/shared/files.go ReadDoc":                        1,
+	"internal/shared/files.go builtTime":                      2,
+	"internal/shared/files.go fsExists":                       1,
+	"internal/shared/files.go publicStampOf":                  2,
+	"internal/shared/manual.go ManualFind":                    2,
+	"internal/shared/manual.go ManualPages":                   1,
+	"internal/shared/manual.go ManualTopics":                  1,
 	"internal/content/merge.go CleanLeftDrafts":               2,
 	"internal/content/namehistory.go WatchesUnder":            1,
 	"internal/content/namehistory.go nameHistoryThere":        1,
-	"internal/content/placelanding.go CommitThere":            1, // the pending text landed (LandWrites), as the six Land calls it replaces were
+	"internal/shared/placelanding.go CommitThere":             1, // the pending text landed (LandWrites), as the six Land calls it replaces were
 	"internal/content/merge.go DraftLeft":                     1,
 	"internal/content/merge.go DropDraft":                     1,
 	"internal/content/merge.go LeaveDraft":                    1,
 	"internal/content/moveuploads.go DropStagedCopies":        2,
 	"internal/content/moveuploads.go untracked":               1,
-	"internal/content/placelanding.go LandFiles":              1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
+	"internal/shared/placelanding.go LandFiles":               1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
 	"internal/content/pageopsimport.go ImportOp":              1,
 	"internal/content/pageopsimport.go importBody":            1, // the converter's folder, not the wiki's
 	"internal/content/taskrecords.go SaveArchiveDocs":         1,
@@ -359,10 +359,10 @@ var storageReadsToday = map[string]int{
 	"internal/content/taskseen.go setLook":                    1,
 	"internal/content/tasksetup.go TasksChecked":              2,
 	"internal/content/tasksetup.go taskDirs":                  1,
-	"internal/content/unversioned.go UncommittedFiles":        1, // each file's time on disk (UncommittedFileOf), as UncommittedEntries, pendingSaid and the commit routes had it
-	"internal/content/watchfile.go ChangeWatches":             1,
-	"internal/content/watchfile.go loadWatches":               1,
-	"internal/content/watchfile.go ReadWatched":               1,
+	"internal/shared/unversioned.go UncommittedFiles":         1, // each file's time on disk (UncommittedFileOf), as UncommittedEntries, pendingSaid and the commit routes had it
+	"internal/shared/watchfile.go ChangeWatches":              1,
+	"internal/shared/watchfile.go loadWatches":                1,
+	"internal/shared/watchfile.go ReadWatched":                1,
 	"internal/mcp/mcp.go Tools.HandleMCP":                     2,
 	"internal/news/digest.go WriteWake":                       1,
 	"internal/news/digest.go loadDigests":                     1,
@@ -468,9 +468,9 @@ var storageReadsToday = map[string]int{
 // store, so no store's interface is to answer it; .zone's files are read
 // by their owner alone (TestEachZoneFileHasOneOwner).
 var storageReadsStay = map[string]string{
-	"internal/content/files.go ModTime":                       "static and the manual: Zonewiki's own files, not the wiki's data",
-	"internal/content/files.go builtTime":                     "static and the manual: Zonewiki's own files, not the wiki's data",
-	"internal/content/manual.go ManualFind":                   "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/shared/files.go ModTime":                        "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/shared/files.go builtTime":                      "static and the manual: Zonewiki's own files, not the wiki's data",
+	"internal/shared/manual.go ManualFind":                    "static and the manual: Zonewiki's own files, not the wiki's data",
 	"internal/content/cuttemps.go SweepAtStart":               "an age sweep at start: what a stopped write left, by its age",
 	"internal/content/cuttemps.go cutPacks":                   "an age sweep at start: what a stopped write left, by its age",
 	"internal/wiki/imports.go SweepImports":                   "a waiting import in .zone/imports: local under every store, its age the folder's own",
@@ -509,9 +509,9 @@ var storageReadsStay = map[string]string{
 	"internal/content/namehistory.go nameHistoryThere":        zoneOwnFile,
 	"internal/content/taskseen.go loadSeen":                   zoneOwnFile,
 	"internal/content/taskseen.go setLook":                    zoneOwnFile,
-	"internal/content/watchfile.go ChangeWatches":             zoneOwnFile,
-	"internal/content/watchfile.go loadWatches":               zoneOwnFile,
-	"internal/content/watchfile.go ReadWatched":               zoneOwnFile,
+	"internal/shared/watchfile.go ChangeWatches":              zoneOwnFile,
+	"internal/shared/watchfile.go loadWatches":                zoneOwnFile,
+	"internal/shared/watchfile.go ReadWatched":                zoneOwnFile,
 	"internal/news/digest.go WriteWake":                       zoneOwnFile,
 	"internal/news/digest.go loadDigests":                     zoneOwnFile,
 	"internal/news/digest.go sendDigests":                     zoneOwnFile,

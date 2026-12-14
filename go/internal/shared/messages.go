@@ -1,16 +1,14 @@
-// Messages of content (pages and tasks): the texts its refusals and
-// answers say, a part of the catalog (go/internal/wiki/messages.go says how
-// one is added; go/messages_guard_test.go holds them). The texts the wiki
-// says too are exported, and the wiki names them content.MsgX. This file
-// names the types message and said (of internal/said) and has the texts
-// more than one of content's areas uses.
+// Messages of what content's pages and tasks both rest on: the texts its
+// refusals and answers say, a part of the catalog
+// (go/internal/wiki/messages.go says how one is added;
+// go/messages_guard_test.go holds them). The texts the wiki or content says
+// too are exported, and they name them shared.MsgX. This file names the
+// types message and said (of internal/said) and has the texts more than
+// one of content's areas uses.
 
 package shared
 
-import (
-	"zonewiki/internal/access"
-	saidpkg "zonewiki/internal/said"
-)
+import saidpkg "zonewiki/internal/said"
 
 // message: a text of the catalog, a format its values are put into
 // (said.Message).
@@ -19,12 +17,6 @@ type message = saidpkg.Message
 // said: a text of the catalog with its values, made by with
 // (msgNoPage.With(slug)) and told by String() (said.Said).
 type said = saidpkg.Said
-
-// Who changes nothing and is told so when they try (WriteRefused), and
-// who wasn't given a private place, making something in it (LacksPrivate).
-const (
-	msgNoPrivate = access.MsgNoPrivate
-)
 
 // A list named that isn't there: a task put in it (applyList,
 // importTargetOf), a list to change (listForWrite, PinListOp,

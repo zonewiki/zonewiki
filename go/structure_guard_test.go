@@ -453,7 +453,7 @@ var processOwn = map[string]string{
 	"internal/taskfiles/fileio.go parses":                "a count for the tests and the bench (how often a task file was parsed)",
 	"internal/textsearch/search.go analyzeCache":         "a text's words and stems, by the text alone",
 	"internal/textsearch/search.go analyzeMu":            "analyzeCache's lock",
-	"internal/content/manual.go manualIndex":             "the index of Zonewiki's own docs, the same for every wiki",
+	"internal/shared/manual.go manualIndex":              "the index of Zonewiki's own docs, the same for every wiki",
 	"internal/search/searchindex.go goneDoc":             "a marker that is compared, never changed",
 	"internal/web/static.go gzipped":                     "Zonewiki's own browser files, gzipped once: the same for every wiki",
 	"internal/web/tasksembed.go mineScopeParams":         "a fixed value",
@@ -470,8 +470,8 @@ var processOwn = map[string]string{
 // where they go (which of them is a wiki's, which the listener's). This
 // list only gets shorter.
 var processState = []string{
-	"internal/content/files.go PublicDir",
-	"internal/content/manual.go DocsDir",
+	"internal/shared/files.go PublicDir",
+	"internal/shared/manual.go DocsDir",
 	"internal/web/server.go HandedSocket",
 	"internal/web/server.go idle",
 	"internal/web/server.go OnSocket",
@@ -598,7 +598,7 @@ var complexFuncs = map[string]int{
 	"internal/content/tasksyntax.go ParseTaskFilter":        29,
 	"internal/content/tasksyntax.go taskFilter.Matches":     31,
 	"internal/news/tell.go TellPage":                        16,
-	"internal/content/watchfile.go ChangeWatches":           17,
+	"internal/shared/watchfile.go ChangeWatches":            17,
 	"internal/wikiarchive/unpack.go Unpack":                 19,
 	"internal/wikiarchive/wikiarchive.go Read":              22,
 	"transferstate.go importedWatch":                        26,
