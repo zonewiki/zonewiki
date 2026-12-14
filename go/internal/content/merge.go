@@ -625,15 +625,16 @@ func (cn *Content) DraftLeft(user, slug string) (*leftDraft, bool) {
 // DropDraft: user saved the page slug, or it holds their draft held
 // (nil: whatever it is); a draft they left is done. A draft other than
 // held stays (left since it was read: a second tab's, merged in). One
-// that doesn't parse stays: DraftLeft never offered it, so the save didn't
-// take its text in. A name no page has drops nothing.
+// that doesn't parse or can't be read stays: DraftLeft never offered it,
+// so the save didn't take its text in. A name no page has drops nothing.
 func (cn *Content) DropDraft(user, slug string, held *string) {
 	p, ok := cn.leftDraftPath(user, slug)
 	if !ok {
 		return
 	}
 	var d leftDraft
-	if b, err := os.ReadFile(p); err == nil && (json.Unmarshal(b, &d) != nil || held != nil && d.Content != *held) {
+	b, err := os.ReadFile(p)
+	if err != nil || json.Unmarshal(b, &d) != nil || held != nil && d.Content != *held {
 		return
 	}
 	os.Remove(p)

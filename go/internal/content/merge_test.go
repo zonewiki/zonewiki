@@ -457,6 +457,27 @@ func TestDropDraftOfATextLeavesANewerOne(t *testing.T) {
 	}
 }
 
+// DropDraft of a text keeps a draft it can't read: no compare, no drop.
+func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	if err := cn.LeaveDraft("alice", "p", "newer", ""); err != nil {
+		t.Fatal(err)
+	}
+	p, ok := cn.leftDraftPath("alice", "p")
+	if !ok {
+		t.Fatal("no draft path")
+	}
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	older := "older"
+	cn.DropDraft("alice", "p", &older)
+	if _, err := os.Lstat(p); err != nil {
+		t.Errorf("a draft that couldn't be read, dropped: %v", err)
+	}
+}
+
 // PagePathKey: SafePath's file on git; "" for a name no page has.
 func TestPagePathKeyIsSafePathsFileOnGit(t *testing.T) {
 	t.Parallel()

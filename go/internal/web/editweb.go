@@ -595,8 +595,12 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.Edito
 // refused: its text, as a whole page, is kept for its user (LeaveDraft).
 // A section goes into the text it came from, or, that not kept, into the
 // page as it is now at its index (section_idx). An error where it isn't
-// kept (a section that can't be placed in either, LeaveDraft's).
+// kept (a section that can't be placed in either, LeaveDraft's). A
+// visitor's is kept nowhere (LeaveDraft), so it's no error either.
 func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) error {
+	if userOf(r).Name == wiki.Visitor {
+		return nil
+	}
 	base, _ := sv.wk.BaseText(s.FileHash)
 	whole := s.Text
 	if s.Section {

@@ -124,3 +124,14 @@ func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 		t.Errorf("the editor after Done's conflict offers no left draft: %d %.300s", w.Code, body)
 	}
 }
+
+// A visitor's refused save on leaving keeps nothing, so a section that
+// can't be placed is no error either (answers as before, not 500).
+func TestAVisitorsUnplacedSectionLeftIsNoError(t *testing.T) {
+	t.Parallel()
+	_, sv, _, _ := editNewStaleWiki(t)
+	r := withUser(httptest.NewRequest("POST", "/api/save/fresh", nil), wiki.Visitor)
+	if err := sv.keepLeftDraft(r, &wiki.EditorSave{Slug: "fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
+		t.Errorf("a visitor's section left: %v", err)
+	}
+}
