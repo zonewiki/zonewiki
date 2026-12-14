@@ -24,17 +24,18 @@ import (
 // contentLayers: the layers of go/internal/content, and what each may use
 // besides itself (contentMayUse).
 //
-//   - shared: the type Content and its fields (contentstruct.go), the
+//   - shared: the type Shared and its fields (sharedstruct.go), the
 //     texts more than one area says, Zonewiki's own files and docs, the
 //     uploads (a page's and a task's) and the watch file (pages watched,
 //     lists followed, the tasks' news), the wiki's newest versions (the
 //     undo's and the task undo's, latestversions.go), the questions a
 //     move asks (movequestions.go).
-//   - pages: pages, notes, folders, links, moves, merges, deleted pages,
+//   - pages: the type Pages and its fields (pagesstruct.go), pages, notes, folders, links, moves, merges, deleted pages,
 //     who changed a page last, a version's text (versions.go), grep.
-//   - tasks: tasks, lists, their syntax in page text, records, what a user
+//   - tasks: the type Tasks and its fields (tasksstruct.go), tasks, lists, their syntax in page text, records, what a user
 //     has seen, a start's pass over the task files.
-//   - both: what works on pages and tasks alike: Changes and a page's
+//   - both: what works on pages and tasks alike: the type Content, which
+//     embeds the three, and New (contentstruct.go), Changes and a page's
 //     versions, the drafts committed at the exit.
 var contentLayers = []string{"shared", "pages", "tasks", "both"}
 
@@ -47,7 +48,7 @@ func contentMayUse(from, to string) bool {
 // layer.
 var contentLayerOf = map[string]string{
 	// shared
-	"contentstruct.go":  "shared",
+	"sharedstruct.go":   "shared",
 	"files.go":          "shared",
 	"latestversions.go": "shared",
 	"manual.go":         "shared",
@@ -84,6 +85,7 @@ var contentLayerOf = map[string]string{
 	"pages.go":          "pages",
 	"pageslisted.go":    "pages",
 	"quicknotes.go":     "pages",
+	"pagesstruct.go":    "pages",
 	"repointlinks.go":   "pages",
 	// tasks
 	"listfollow.go":     "tasks",
@@ -103,32 +105,28 @@ var contentLayerOf = map[string]string{
 	"tasksyntax.go":     "tasks",
 	"taskrequest.go":    "tasks",
 	"taskkinds.go":      "tasks",
+	"tasksstruct.go":    "tasks",
 	// both
-	"changes.go":      "both",
-	"commitdrafts.go": "both",
-	"pagelog.go":      "pages",
-	"changeslog.go":   "both",
-	"listpages.go":    "both",
-	"namehistory.go":  "both",
-	"tagrename.go":    "both",
-	"undo.go":         "both",
+	"changes.go":       "both",
+	"contentstruct.go": "both",
+	"commitdrafts.go":  "both",
+	"pagelog.go":       "pages",
+	"changeslog.go":    "both",
+	"listpages.go":     "both",
+	"namehistory.go":   "both",
+	"tagrename.go":     "both",
+	"undo.go":          "both",
 }
 
 // contentAcross: today's uses across, each "from -> to: name": a
 // declaration in a file of layer from uses name, declared in a file of
 // layer to, which contentMayUse doesn't allow. A method is named with its
-// type (Req.ListedStats), a method of Content as a function (declared says
-// why), a field as its struct. The list only gets shorter.
-var contentAcross = []string{
-	"shared -> pages: DeletedPage",  // contentstruct.go Content
-	"shared -> pages: baseList",     // contentstruct.go Content, contentstruct.go New
-	"shared -> tasks: Hooks",        // contentstruct.go Content, contentstruct.go New, contentstruct.go NewIn
-	"shared -> tasks: Look",         // contentstruct.go Content
-	"shared -> tasks: TaskRecord",   // contentstruct.go Content
-	"shared -> tasks: catchUpTasks", // contentstruct.go New
-	"shared -> tasks: taskKinds",    // contentstruct.go New (C8 makes the kinds on Tasks)
-	"shared -> tasks: taskDocFile",  // contentstruct.go Content
-}
+// type (Req.ListedStats), a method of Content, Shared, Pages or Tasks as a
+// function (declared says why), a field as its struct. The list only gets
+// shorter; it is empty since the three structs: a method of Pages that
+// calls one of Tasks doesn't compile, and what the guard holds still is
+// the package's functions and the names of other types.
+var contentAcross = []string{}
 
 // TestTheContentsLayersStayApart: every file of go/internal/content is in
 // contentLayerOf, and what its declarations use of the package is declared
@@ -157,9 +155,6 @@ func TestTheContentsLayersStayApart(t *testing.T) {
 						return true
 					}
 					name, layer := contentObjectLayer(s, fields, s.info.Uses[id])
-					if file == "contentstruct.go" && strings.HasPrefix(name, "Content.") {
-						return true // Content declared and made (New): each field's own, whatever its layer
-					}
 					if from := contentLayerOf[file]; name != "" && !contentMayUse(from, layer) {
 						key := from + " -> " + layer + ": " + name
 						if where := file + " " + decl.name; !slices.Contains(found[key], where) {
@@ -238,9 +233,10 @@ func contentLayerKey(path string) (string, bool) {
 
 // contentObjectLayer: a package-level object of go/internal/content, a
 // method of a type declared there or a field of one, by its name (a method
-// with its type's, a method of Content as a function; a field by its
-// struct's, as fields says, a field of Content as its own, in its layer in
-// contentFieldLayer), and the layer of the file it is declared in.
+// with its type's, a method of Content, Shared, Pages or Tasks as a
+// function; a field by its struct's, as fields says, a field of one of
+// those as its own, in its layer in contentFieldLayer), and the layer of
+// the file it is declared in.
 // Anything else (a local, another package's object) is "".
 func contentObjectLayer(s *source, fields map[types.Object]string, obj types.Object) (name, layer string) {
 	if obj == nil || obj.Pkg() != s.content {
@@ -251,7 +247,7 @@ func contentObjectLayer(s *source, fields map[types.Object]string, obj types.Obj
 		if name = fields[v.Origin()]; name == "" {
 			return "", ""
 		}
-		if field, ok := strings.CutPrefix(name, "Content."); ok {
+		if _, field, ok := strings.Cut(name, "."); ok {
 			return name, contentFieldLayer[field]
 		}
 	} else if fn, ok := obj.(*types.Func); ok && fn.Signature().Recv() != nil {
@@ -263,7 +259,7 @@ func contentObjectLayer(s *source, fields map[types.Object]string, obj types.Obj
 		if !ok {
 			return "", ""
 		}
-		if named.Obj().Name() != "Content" {
+		if contentStructLayer[named.Obj().Name()] == "" {
 			name = named.Obj().Name() + "." + name
 		}
 	} else if obj.Parent() != obj.Pkg().Scope() {
@@ -276,19 +272,21 @@ func contentObjectLayer(s *source, fields map[types.Object]string, obj types.Obj
 	return name, contentLayerOf[file]
 }
 
-// contentFieldLayer: every field of Content (contentstruct.go), with the
-// layer of what it holds. Content is shared's, but a pages declaration
-// reading the tasks' caches, or a tasks one the pages', uses across all the
-// same. A field of a field (TaskRecs.All) counts as the field of Content it
-// is in.
+// contentStructLayer: the four structs of the content, each with its
+// layer: Content embeds the other three, Pages and Tasks embed Shared.
+var contentStructLayer = map[string]string{"Shared": "shared", "Pages": "pages", "Tasks": "tasks", "Content": "both"}
+
+// contentFieldLayer: every field of Shared, Pages and Tasks
+// (sharedstruct.go, pagesstruct.go, tasksstruct.go) but the embedding of
+// one in another, with the layer of what it holds, which is its struct's.
+// A field of a field (TaskRecs.All) counts as the field it is in.
 var contentFieldLayer = map[string]string{
 	"Store":           "shared",
 	"Access":          "shared",
-	"Hooks":           "shared",
 	"UploadTickets":   "shared",
 	"WatchStore":      "shared",
 	"SignedInCopies":  "shared",
-	"PagesMu":         "pages",
+	"PagesMu":         "shared",
 	"deletions":       "pages",
 	"GivenBases":      "pages",
 	"WrittenBases":    "pages",
@@ -310,6 +308,7 @@ var contentFieldLayer = map[string]string{
 	"Brought":         "tasks",
 	"CountsKept":      "tasks",
 	"tasksSetUp":      "tasks",
+	"Hooks":           "tasks",
 	"skipsLogged":     "shared",
 	"Kinds":           "pages",
 }
@@ -317,8 +316,11 @@ var contentFieldLayer = map[string]string{
 // contentLayerFields: every field declared in a top-level declaration of a
 // file of go/internal/content, with the name of that declaration, so that a
 // use of a field counts as one of its struct, in the struct's layer; a field
-// of Content (and any field inside one) as "Content.<field>", in its layer
-// in contentFieldLayer, which names every field of Content and no other.
+// of one of contentStructLayer (and any field inside one) as
+// "<struct>.<field>", in its layer in contentFieldLayer, which names every
+// such field and no other, each in its struct's layer. The embedding of one
+// of them in another (Content's Pages, Pages' Shared) is no such field: a
+// use of it is what it embeds, which the compiler holds.
 func contentLayerFields(t *testing.T, s *source) map[types.Object]string {
 	t.Helper()
 	fields := map[types.Object]string{}
@@ -329,10 +331,11 @@ func contentLayerFields(t *testing.T, s *source) map[types.Object]string {
 		}
 		for _, d := range f.Decls {
 			for _, decl := range declared(d) {
-				var top []*ast.Field // Content's own fields
-				if spec, ok := decl.node.(*ast.TypeSpec); ok && spec.Name.Name == "Content" {
+				var top []*ast.Field // the struct's own fields, for one of contentStructLayer
+				var owner string
+				if spec, ok := decl.node.(*ast.TypeSpec); ok && contentStructLayer[spec.Name.Name] != "" {
 					if st, ok := spec.Type.(*ast.StructType); ok {
-						top = st.Fields.List
+						top, owner = st.Fields.List, spec.Name.Name
 					}
 				}
 				ast.Inspect(decl.node, func(n ast.Node) bool {
@@ -350,8 +353,14 @@ func contentLayerFields(t *testing.T, s *source) map[types.Object]string {
 							name := v.Name()
 							if len(field.Names) > 0 && !slices.Contains(field.Names, id) {
 								name = field.Names[0].Name // a field of a field
+							} else if v.Embedded() && contentStructLayer[name] != "" {
+								delete(fields, v) // the embedding of one of the four
+								continue
 							}
-							fields[v] = "Content." + name
+							fields[v] = owner + "." + name
+							if layer, ok := contentFieldLayer[name]; ok && layer != contentStructLayer[owner] {
+								t.Errorf("%s.%s: listed in contentFieldLayer as %s's, and declared in %s, which is %s's: move it to the struct of its layer, or correct the entry.", owner, name, layer, owner, contentStructLayer[owner])
+							}
 							seen[name] = true
 						}
 					}
@@ -361,16 +370,16 @@ func contentLayerFields(t *testing.T, s *source) map[types.Object]string {
 		}
 	}
 	if len(seen) == 0 {
-		t.Fatal("no field of Content found in internal/content: the guard would count every use of one as shared's")
+		t.Fatal("no field of Shared, Pages or Tasks found in internal/content: the guard would count every use of one as its struct's")
 	}
 	for _, name := range tasksyntax.SortedKeys(seen) {
 		if layer, ok := contentFieldLayer[name]; !ok || !slices.Contains(contentLayers, layer) {
-			t.Errorf("Content.%s: a field without a layer of contentLayers. Add it to contentFieldLayer, in the layer of what it holds.", name)
+			t.Errorf("%s: a field of Shared, Pages, Tasks or Content without a layer of contentLayers. Add it to contentFieldLayer, in the layer of what it holds, and declare it in that layer's struct.", name)
 		}
 	}
 	for _, name := range tasksyntax.SortedKeys(contentFieldLayer) {
 		if !seen[name] {
-			t.Errorf("Content.%s: listed in contentFieldLayer, and Content has no such field: take the entry out.", name)
+			t.Errorf("%s: listed in contentFieldLayer, and none of Shared, Pages, Tasks has such a field: take the entry out.", name)
 		}
 	}
 	return fields

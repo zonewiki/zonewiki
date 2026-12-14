@@ -55,8 +55,10 @@ import (
 //     st.Settings()), which reach nothing of Wiki; of *Access, called ac,
 //     in the access layer's files (ac.TaskFiles, ac.Sees(…), and the
 //     store's as ac.Cfg.Data), which reach nothing of Wiki either; of
-//     *Content, called cn, in content's files (cn.PagesMu, cn.CanSee(…)),
-//     which reach nothing of Wiki either; of *Search, called sr, in
+//     content's by its files' layer, which reach nothing of Wiki either:
+//     *Shared, called sh (sharedstruct.go: sh.PagesMu, sh.CanSee(…)),
+//     *Pages, called pg, and *Tasks, called tk, which embed it, and
+//     *Content, called cn, in the files that work on both; of *Search, called sr, in
 //     search's files (searchstruct.go: sr.SearchIndexCache, sr.CanSee(…)),
 //     which reach nothing of Wiki either; of *News, called nw, in news's
 //     files (newsstruct.go: nw.digestState, nw.CanSee(…)), which reach
@@ -66,8 +68,9 @@ import (
 //     (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file
 //     of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
-//     parameter, or cn *Content in content's files (rq.PageFiles(cn); a
-//     caller above hands it wk.Content), or sr *Search in search's
+//     parameter, or sh *Shared, pg *Pages or tk *Tasks in content's files
+//     by their layer (rq.PageFiles(sh); a caller above hands it
+//     wk.Content.Shared), or sr *Search in search's
 //     (p.SeenBy(sr, user); a caller above hands it wk.Search), or nw *News
 //     in news's (changesSince(w, nw, …); a caller above hands it wk.News),
 //     or sps *Spaces in spaces' (c.Take(sps, key); a caller above hands it

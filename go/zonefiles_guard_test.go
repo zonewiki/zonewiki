@@ -248,13 +248,13 @@ var zoneFileOwners = map[string]string{
 // path, by "Type.Method", with their owner's folder; an unexported one is
 // its package's alone.
 var zoneFilePathFuncs = map[string]string{
-	"Store.ConfigPath":         "internal/store/",
-	"Access.GrantsPath":        "internal/access/",
-	"Content.TasksCheckedPath": "internal/content/",
-	"Content.WatchPath":        "internal/content/",
-	"Content.SeenPath":         "internal/content/",
-	"Content.LeftDraftsDir":    "internal/content/",
-	"Search.QueryLogPath":      "internal/search/",
+	"Store.ConfigPath":       "internal/store/",
+	"Access.GrantsPath":      "internal/access/",
+	"Tasks.TasksCheckedPath": "internal/content/",
+	"Shared.WatchPath":       "internal/content/",
+	"Tasks.SeenPath":         "internal/content/",
+	"Pages.LeftDraftsDir":    "internal/content/",
+	"Search.QueryLogPath":    "internal/search/",
 }
 
 // zoneFileElsewhere: today's paths of a .zone file made outside its owner,

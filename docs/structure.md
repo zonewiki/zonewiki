@@ -78,21 +78,19 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   their types are internal/said's, a refusal is internal/refusal's,
   refusalalias.go names its type).
 - **internal/content**: pages, tasks, notes, history, undo: Content
-  (contentstruct.go, New), in Wiki; *Content (cn); texts:
-  messages*.go. Where:
-  - pages: pages.go, pageops*.go (the doors' writes),
-    placelanding.go, repointlinks.go, merge.go,
-    folders.go, uploads.go, moveuploads.go, cuttemps.go,
-    quicknotes.go, manual.go (zone_help's docs);
+  (contentstruct.go, New; embeds Shared sh, Pages pg, Tasks tk), in
+  Wiki; *Content cn; texts: messages*.go. Where:
+  - pages: pages.go, pageops*.go (the doors' writes), placelanding.go,
+    repointlinks.go, merge.go, folders.go, uploads.go, moveuploads.go,
+    cuttemps.go, quicknotes.go, manual.go (zone_help's docs);
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
     taskrecords.go, movequestions.go, listrename.go, tagrename.go,
     listfollow.go, taskkinds.go (the kinds of embed: internal/embeds),
     watchfile.go, tasksyntax.go, taskaddress.go,
-    taskalias.go (taskmodel's types), tasksetup.go (syntax and logic:
+    taskalias.go (taskmodel's types), tasksetup.go (syntax, logic:
     internal/tasksyntax, internal/tasklogic);
-  - history: changes.go, undo.go, lastchange.go, deletedpages.go, unversioned.go,
-    versions.go (commit
-    subjects' words: internal/commitwords);
+  - history: changes.go, undo.go, lastchange.go, deletedpages.go,
+    unversioned.go, versions.go (commits' words: commitwords);
 - **internal/search**: Search (searchstruct.go, sr), in Wiki:
   retrieval.go (what a search calls), searchdocs.go, searchindex.go,
   searchrank.go, semantic.go.

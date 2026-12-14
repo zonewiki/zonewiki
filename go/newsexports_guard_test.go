@@ -62,13 +62,13 @@ var newsWikiOnly = []string{"TellCommit", "KickDigests", "Kicked", "TaskWritten"
 
 // newsHookRoutes: the other ways to news's hooks, by the package and type
 // that declare them, each held wherever it is used outside its home
-// folder (home "": everywhere): content's hooks (Content.Hooks, and its
+// folder (home "": everywhere): content's hooks (Tasks.Hooks, and its
 // TaskWritten, which writes a task's mails with whatever author it is
 // handed), and start's own hook functions, which NewWiki hands to the
 // store and to content (a method of start's that calls one would be a door
 // to it).
 var newsHookRoutes = []struct{ pkg, typ, name, home string }{
-	{"content", "Content", "Hooks", "internal/content"}, {"content", "Hooks", "TaskWritten", "internal/content"},
+	{"content", "Tasks", "Hooks", "internal/content"}, {"content", "Hooks", "TaskWritten", "internal/content"},
 	{"wiki", "Wiki", "committed", ""}, {"wiki", "Wiki", "settingsTaken", ""}, {"wiki", "Wiki", "taskWritten", ""},
 }
 
@@ -90,7 +90,7 @@ func TestNewsHooksAreTheWikisAlone(t *testing.T) {
 		"main.go main":                           1, // StartDigests: the morning's mail's loop, started once
 	}
 	holdTo(t, nil, s.outside(nil, s.callsNewsWikiOnly()), today,
-		"one of news's hooks ("+strings.Join(newsWikiOnly, ", ")+") or a way to them (Content.Hooks, Hooks.TaskWritten; start's committed, settingsTaken, taskWritten), which only the wiki's start and spaces, and main, reach",
+		"one of news's hooks ("+strings.Join(newsWikiOnly, ", ")+") or a way to them (Tasks.Hooks, Hooks.TaskWritten; start's committed, settingsTaken, taskWritten), which only the wiki's start and spaces, and main, reach",
 		"Leave it to the hook that calls it (start's committed, settingsTaken, taskWritten, bound in NewWiki; spaces' AskToJoin; main, which starts the morning's mail once); a door asks news what it shows (WatchNewsFor, MentionsFor …), and tells through TellPage.")
 }
 

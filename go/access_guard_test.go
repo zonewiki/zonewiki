@@ -2222,7 +2222,9 @@ func declared(d ast.Decl) []declaration {
 		// A method of Wiki, of Search, its search (searchstruct.go), of
 		// News, its news (newsstruct.go), of Spaces, its spaces
 		// (spacesstruct.go), of Content, its pages and tasks
-		// (contentstruct.go), or of Access, its access layer
+		// (contentstruct.go), and of the three it embeds, Shared, Pages and
+		// Tasks (sharedstruct.go, pagesstruct.go, tasksstruct.go), or of
+		// Access, its access layer
 		// (accessstruct.go), is a function that is handed its wiki: named as
 		// a function, so that a list's entry stays what it was when one
 		// becomes another.
@@ -2233,7 +2235,7 @@ func declared(d ast.Decl) []declaration {
 		// taskfiles.Store's methods with it, which this sees by the name of
 		// their type alone.
 		if r := ""; x.Recv != nil && len(x.Recv.List) == 1 {
-			if r = receiver(x.Recv.List[0].Type); r != "Wiki" && r != "Search" && r != "News" && r != "Spaces" && r != "Content" && r != "Access" {
+			if r = receiver(x.Recv.List[0].Type); r != "Wiki" && r != "Search" && r != "News" && r != "Spaces" && r != "Content" && r != "Shared" && r != "Pages" && r != "Tasks" && r != "Access" {
 				name = r + "." + name
 			}
 		}
