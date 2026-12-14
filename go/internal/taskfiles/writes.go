@@ -234,7 +234,9 @@ func (s *Store) writeLocked(user asker.Asker, of []Owner, active, closed []*Task
 	// git, and a file it rewrote already would be committed in another's
 	// name; such a write commits what a file held before with its own change.
 	if s.CatchUp != nil && !s.held {
-		s.CatchUp(writes)
+		if err := s.CatchUp(writes); err != nil {
+			return nil, err
+		}
 	}
 	return s.writePlanned(files, slices.Concat(active, closed), false, len(owners) > 1)
 }

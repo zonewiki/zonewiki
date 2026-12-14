@@ -423,7 +423,9 @@ func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, 
 }
 
 // OtherAuthor: who other than user changed path last, as far as Zonewiki
-// knows: the draft's author, else the last commit's ("": none, or Zonewiki).
+// knows: the draft's author, else the last commit's ("": none, Zonewiki,
+// or the draft's author can't be read: the last commit's author may not
+// have written the text pending).
 func (cn *Content) OtherAuthor(path, user string) string {
 	// A public wiki's visitor learns no user's name ("theirs" in a merge).
 	if user == store.Visitor {
@@ -432,6 +434,7 @@ func (cn *Content) OtherAuthor(path, user string) string {
 	a, err := cn.pathWriter(path)
 	if err != nil {
 		oplog.Logf("who wrote %s's text not in a version yet: %v", path, err) // not known: no name
+		return ""
 	}
 	if a != "" {
 		if a == user {

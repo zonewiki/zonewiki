@@ -99,6 +99,20 @@ func cmpRel(a, b string) int {
 	return 0
 }
 
+// A catch-up that can't say whose a leftover is (CatchUp's error)
+// refuses the write with that error, nothing landed: the write would
+// land the leftover in its own writer's name.
+func TestACatchUpsErrorRefusesTheWrite(t *testing.T) {
+	f := newStore(t, "alice")
+	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	unknown := errors.New("whose the leftover is can't be read")
+	f.CatchUp = func([]string) error { return unknown }
+	landings := landingCaught(f)
+	if err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed"}}, nil); !errors.Is(err, unknown) || len(*landings) != 0 {
+		t.Errorf("the write: %v, %d landings; want the catch-up's error, none", err, len(*landings))
+	}
+}
+
 // A task file changed by hand between two reads of one write (here while
 // its leftovers are caught up, CatchUp) refuses the write in ErrCorrupt's
 // words, nothing landed; one changed after the plan, before the store
@@ -107,7 +121,7 @@ func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 	f := newStore(t, "alice")
 	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
 	edit := func() { f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n") }
-	f.CatchUp = func([]string) { edit() }
+	f.CatchUp = func([]string) error { edit(); return nil }
 	landings := landingCaught(f)
 	err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed"}}, nil)
 	if !errors.Is(err, ErrCorrupt) || !errors.Is(err, storage.ErrChanged) || len(*landings) != 0 {

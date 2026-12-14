@@ -487,11 +487,12 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	var log []string
-	f.CatchUp = func(paths []string) {
+	f.CatchUp = func(paths []string) error {
 		for _, p := range paths {
 			r, _ := filepath.Rel(f.root, p)
 			log = append(log, "catch up "+filepath.ToSlash(r))
 		}
+		return nil
 	}
 	f.StopEach(func(path string) error {
 		r, _ := filepath.Rel(f.root, path)
@@ -529,11 +530,12 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 		t.Fatal(err)
 	}
 	var asked []string
-	f.CatchUp = func(paths []string) {
+	f.CatchUp = func(paths []string) error {
 		for _, p := range paths {
 			r, _ := filepath.Rel(f.root, p)
 			asked = append(asked, filepath.ToSlash(r))
 		}
+		return nil
 	}
 	f.ForgetParsed()
 	f.Lock()
@@ -556,11 +558,12 @@ func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	var asked []string
-	f.CatchUp = func(paths []string) {
+	f.CatchUp = func(paths []string) error {
 		for _, p := range paths {
 			r, _ := filepath.Rel(f.root, p)
 			asked = append(asked, filepath.ToSlash(r))
 		}
+		return nil
 	}
 	f.ForgetParsed()
 	closed := task("a1", "alice", time.Now().UTC().Format(time.RFC3339))

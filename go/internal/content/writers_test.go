@@ -6,9 +6,11 @@ package content
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -24,17 +26,47 @@ var writersSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules
 // a build without the tag. Not parallel: OpenStore is the process's.
 func writersOnSQLite(t *testing.T) *Content {
 	t.Helper()
+	cn, _ := writersOnSQLiteUnreadable(t)
+	return cn
+}
+
+// writersOnSQLiteUnreadable: writersOnSQLite, its store's Unversioned
+// failing (so Writer and Writers fail) while *fail is set.
+func writersOnSQLiteUnreadable(t *testing.T) (*Content, *bool) {
+	t.Helper()
 	if writersSQLiteOpen == nil {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
 	before := store.OpenStore
-	o := &store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)}
+	fail := new(bool)
+	open := writersSQLiteOpen(t)
+	o := &store.Opener{Caps: storage.Caps{History: true}, Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
+		s, err := open(db, rules, sync)
+		if err != nil {
+			return nil, err
+		}
+		return writersUnreadable{Store: s, fail: fail}, nil
+	}}
 	store.OpenStore = o
 	t.Cleanup(func() { store.OpenStore = before })
 	cn := testContent(t, nil)
 	cn.Cfg.Caps = o.Caps
 	cn.PageStore()
-	return cn
+	return cn, fail
+}
+
+// writersUnreadable: a store whose Unversioned fails while *fail is set.
+type writersUnreadable struct {
+	storage.Store
+	fail *bool
+}
+
+// Unversioned: an error while *fail is set, else the store's.
+func (u writersUnreadable) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	if *u.fail {
+		return nil, errors.New("the writers can't be read")
+	}
+	return u.Store.Unversioned(ctx, ask)
 }
 
 // writersLand: rel's text landed by user, as a draft or as a version.
@@ -111,3 +143,59 @@ func draftWriterOf(cn *Content, path string) string {
 	}
 	return w
 }
+
+// On SQLite, where the writers can't be read, a task write refuses to
+// go on rather than land another writer's leftover in the task file in
+// its own name (catchUpTasks); once they can be read, the leftover is
+// committed in its writer's name first.
+func TestASQLiteTaskWriteRefusesWhereTheLeftoversWritersCantBeRead(t *testing.T) {
+	cn, fail := writersOnSQLiteUnreadable(t)
+	first := newTestTask(t, cn, "carol", "first", false)
+	rel, ok := cn.WikiRel(cn.TaskFiles.OpenPath(""))
+	if !ok {
+		t.Fatal("the task file isn't in the wiki")
+	}
+	writersLand(t, cn, "alice", rel, `[{"id": "`+first.ID+`", "title": "alice's"}]`+"\n", true)
+	*fail = true
+	if _, err := cn.CreateTask(access.AsUser("bob"), writersTaskData("second"), "Create"); err == nil {
+		t.Error("bob's task write went on where the leftover's writer couldn't be read")
+	}
+	*fail = false
+	if ws, err := cn.Writers(); err != nil || ws[rel] != "alice" {
+		t.Errorf("the writers after the refused write: %v, %v; want alice's leftover still pending", ws, err)
+	}
+	if _, err := cn.CreateTask(access.AsUser("bob"), writersTaskData("third"), "Create"); err != nil {
+		t.Fatal(err)
+	}
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, rel), 2)
+	if err != nil || len(log) != 2 || log[0].Author != "bob" || log[1].Author != "alice" {
+		t.Errorf("the task file's last versions: %+v, %v; want bob's on alice's", log, err)
+	}
+}
+
+// writersTaskData: a new task's data, titled title.
+func writersTaskData(title string) jsonobj.Obj {
+	data := jsonobj.Obj{}
+	data.Set("title", title)
+	return data
+}
+
+// On SQLite, the other writer a merge names is the draft's writer; where
+// that can't be read, no one: never the last version's author, who may
+// not have written the text pending.
+func TestASQLiteMergesOtherAuthorIsNoOneWhereTheWriterCantBeRead(t *testing.T) {
+	cn, fail := writersOnSQLiteUnreadable(t)
+	writersLand(t, cn, "carol", "p.md", "# P\n", false)
+	writersLand(t, cn, "alice", "p.md", "# P\n\nalice's line\n", true)
+	path := filepath.Join(cn.Cfg.Data, "p.md")
+	if got := cn.OtherAuthor(path, "bob"); got != "alice" {
+		t.Errorf("the other author: %q, want alice", got)
+	}
+	*fail = true
+	if got := cn.OtherAuthor(path, "bob"); got != "" {
+		t.Errorf("the other author where the writer can't be read: %q, want no one", got)
+	}
+}
+
+// Close: the store's.
+func (u writersUnreadable) Close() error { return u.Store.(interface{ Close() error }).Close() }

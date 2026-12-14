@@ -9,10 +9,13 @@ package content
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 	"zonewiki/internal/history"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
 
@@ -116,4 +119,16 @@ func (cn *Content) PageChange(rel, path string) (dirty bool, at time.Time, ok bo
 func (cn *Content) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
 	h := cn.HistoryStore()
 	return h.Stamp(ctx)
+}
+
+// pendingUnknown: the refusal of a write (a page's, a task write's
+// catch-up) where git couldn't say which
+// pages hold text not in git yet (err; nil: none), its words in the log
+// alone: git status reads the whole wiki, so they may name any file of it.
+func pendingUnknown(err error) error {
+	if err == nil {
+		return nil
+	}
+	oplog.Logf("which pages have text not in git yet: %v", err)
+	return pagefiles.WriteFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
 }

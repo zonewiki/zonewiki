@@ -106,9 +106,10 @@ type Store struct {
 	Land func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error)
 	// CatchUp commits on its own what of the files paths an earlier write
 	// left uncommitted (its commit failed), before a write that changes
-	// them writes them, as well as it can: the write goes on either way.
-	// nil: none.
-	CatchUp func(paths []string)
+	// them writes them, as well as it can: the write goes on where that
+	// commit fails, and is refused with CatchUp's error, where it can't
+	// be told whose a leftover is. nil: none.
+	CatchUp func(paths []string) error
 	// Carry: what goes along with the tasks the write in progress filed
 	// under another owner, or first filed at all (Moved): a task's files,
 	// kept in its owner's folder too, as moves (Write.From) the write's

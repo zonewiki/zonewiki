@@ -24,7 +24,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
@@ -266,17 +265,6 @@ func (cn *Content) KeepPending(path, slug string) (bool, error) {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
-}
-
-// pendingUnknown: the refusal of a write where git couldn't say which
-// pages hold text not in git yet (err; nil: none), its words in the log
-// alone: git status reads the whole wiki, so they may name any file of it.
-func pendingUnknown(err error) error {
-	if err == nil {
-		return nil
-	}
-	oplog.Logf("which pages have text not in git yet: %v", err)
-	return pagefiles.WriteFailed("nothing was changed: which pages have text not in git yet couldn't be read", errors.New("see Zonewiki's log"))
 }
 
 // ErrOrElse: err, or other when there is none.

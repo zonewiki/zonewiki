@@ -31,23 +31,21 @@ import (
 )
 
 // catchUpTasks: the task store's CatchUp. Of the task files paths, each
-// that a task write left uncommitted, its commit failed (its draft,
-// Drafts: known only for a failure since Zonewiki's start), is
-// committed on its own in its writer's name, Zonewiki's for its own
-// (landTaskDrafts). Best
-// effort: where the commit fails (logged), the write goes on as it did
-// before there was a catch-up, its own commit taking the leftover in;
-// not a way around anything, since that is all a write did before, and
-// refusing would leave a file whose leftover a hook rejects written by
-// nobody again, not even to fix it.
-func (cn *Content) catchUpTasks(paths []string) {
+// that a task write left uncommitted, its commit failed (its writer,
+// Writers), is committed on its own in its writer's name, Zonewiki's
+// for its own (landTaskDrafts). Best effort: where the commit fails
+// (logged), the write goes on as it did before there was a catch-up,
+// its own commit taking the leftover in; not a way around anything,
+// since that is all a write did before, and refusing would leave a file
+// whose leftover a hook rejects written by nobody again, not even to
+// fix it. Where the writers can't be read, though, the write is refused
+// (pendingUnknown): it would land another's leftover in its own
+// writer's name.
+func (cn *Content) catchUpTasks(paths []string) error {
 	byAuthor := map[string][]string{}
 	drafts, err := cn.Writers()
 	if err != nil {
-		// The store can't say whose they are: none committed, the write
-		// goes on as where a catch-up's commit fails (above).
-		oplog.Logf("the task files' leftovers aren't caught up: %v", err)
-		return
+		return pendingUnknown(err)
 	}
 	for _, path := range paths {
 		rel, ok := cn.WikiRel(path)
@@ -55,7 +53,8 @@ func (cn *Content) catchUpTasks(paths []string) {
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}
-	cn.landTaskDrafts(byAuthor)
+	cn.landTaskDrafts(byAuthor) // its errors logged: the write goes on (above)
+	return nil
 }
 
 // landTaskDrafts: the task files of byAuthor (a writer, "" for Zonewiki

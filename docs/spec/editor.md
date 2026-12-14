@@ -566,7 +566,7 @@ A save onto a page that changed since the editor loaded it is merged line by lin
 - Auto-save merges only when the editor sends `merge=1` (it then takes the merged text into its textarea; an editor that doesn't would undo the other's change with its next save),
   and answers `{file_hash, merged: true, by, content, sent_hash}`
   (`content` the section's, with `start_char`/`end_char` and `sent_start`/`sent_end`, for a section edit;
-  `by` whose change it met: the draft's author or the file's last commit's;
+  `by` whose change it met: the draft's author or the file's last commit's, none where the draft's author can't be read (the last commit's may not have written it);
   `sent_hash` the save's own text as a whole page, kept as a base).
 - Done merges too and commits the result.
 - A section edit is spliced into the text it came from, merged as a whole page, and gets its new range: the one section whose heading line is the one the editor's text starts with (`render.FindSection`).
