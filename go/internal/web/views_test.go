@@ -288,5 +288,26 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		if attr := `data-sharing-cookie="` + prefix + sharingCookie + `"`; w.Code != http.StatusOK || !strings.Contains(w.Body.String(), attr) {
 			t.Errorf("https %v: status %d, page without %s", https, w.Code, attr)
 		}
+		// Sharing mode on from a plain cookie alone is carried over to the
+		// __Host- one over https, for the script to turn off; nothing to
+		// carry where the request has it, nor over http.
+		for _, cookies := range []string{"zone-sharing=1", prefix + "zone-sharing=1"} {
+			r := ask(https, cookies)
+			r.URL.Path, r.Host = "/page/spaces/garden/notes", "localhost:5000"
+			r.AddCookie(session)
+			w = httptest.NewRecorder()
+			sv.NewHandler().ServeHTTP(w, r)
+			var carried *http.Cookie
+			for _, c := range w.Result().Cookies() {
+				if c.Name == "__Host-"+sharingCookie {
+					carried = c
+				}
+			}
+			want := https && cookies == "zone-sharing=1"
+			if (carried != nil) != want || carried != nil && (carried.Value != "1" || !carried.Secure || carried.HttpOnly ||
+				carried.Path != "/" || carried.Domain != "" || carried.MaxAge < 300*24*3600) {
+				t.Errorf("https %v, %q: carried over as %+v, want one: %v", https, cookies, carried, want)
+			}
+		}
 	}
 }

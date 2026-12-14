@@ -702,6 +702,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		sh.SignIn = "/login?next=" + url.QueryEscape(rq.Asked.Path)
 	}
 	sh.SharingCookie = sharingCookieName(rq)
+	carrySharingOn(w, rq)
 	sh.Team, sh.CanAssign = sv.team(s, sh.User), sv.canAssignIn(s, sh.User)
 	if sh.Users {
 		sv.shellSpaces(rq, sh, sv.wk.SpacesFor(rq.User))
@@ -822,6 +823,21 @@ const sharingCookie = "zone-sharing"
 // request rq was made of (newReq); the plain name for one made without.
 func sharingCookieName(rq *wiki.Req) string {
 	return cookieNameFor(rq.Asked != nil && rq.Asked.HTTPS, sharingCookie)
+}
+
+// carrySharingOn: over https, sharing mode on from a plain zone-sharing
+// cookie alone (sharingOn's fallback) is set as __Host-zone-sharing=1 too,
+// as the script sets it (not HttpOnly, as the script turns it off), so it
+// no longer rests on a cookie an http:// response of the host could clear.
+func carrySharingOn(w http.ResponseWriter, rq *wiki.Req) {
+	if !rq.Sharing || rq.Asked == nil || !rq.Asked.HTTPS {
+		return
+	}
+	if _, ok := rq.Asked.Cookie(sharingCookie); ok {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: sharingCookieName(rq), Value: "1", Path: "/", MaxAge: 365 * 24 * 3600,
+		Secure: true, SameSite: http.SameSiteLaxMode})
 }
 
 // newReq: the Req of a request r: who asks, its sharing mode and its
