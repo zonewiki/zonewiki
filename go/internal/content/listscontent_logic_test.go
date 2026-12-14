@@ -65,7 +65,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 		strings.Contains(own, "Shared one") || strings.Contains(own+shared, `"private"`) {
 		t.Errorf("files:\n%s\n%s", shared, own)
 	}
-	if _, err := os.Stat(cn.TaskFiles.OpenPath("bob")); err == nil {
+	if storeHas(cn, cn.TaskFiles.OpenPath("bob")) {
 		t.Error("bob got files of his own for no task")
 	}
 	b, _ := json.Marshal(APITask{Task: mine, Cn: cn})

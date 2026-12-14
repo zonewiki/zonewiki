@@ -575,7 +575,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	if err := cn.FileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
 		t.Errorf("the error: %v", err)
 	}
-	if storeFile(t, cn, cn.TaskFiles.OpenPath("")) != before || pagefiles.Exists(cn.TaskFiles.ListsPath("")) {
+	if storeFile(t, cn, cn.TaskFiles.OpenPath("")) != before || storeHas(cn, cn.TaskFiles.ListsPath("")) {
 		t.Error("something was written")
 	}
 	cn.SetUpTasks()
