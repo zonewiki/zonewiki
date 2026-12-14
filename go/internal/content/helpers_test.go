@@ -379,10 +379,7 @@ func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[
 			rel = place.AddressedFolder(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		_ = os.MkdirAll(filepath.Dir(files[f]), 0o777)
-		if err := os.WriteFile(files[f], []byte("See [["+target+"]].\n"), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		foldersByHand(t, cn, rel, "See [["+target+"]].\n")
 	}
 	return files
 }
@@ -397,6 +394,16 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 	}
 	cn := moveWiki(t)
 	cn.Cfg.Caps.History = true
+	if store.OpenStore != nil {
+		texts := map[string]string{"y.md": "# P\n"}
+		files := map[string]string{}
+		for f, path := range placeLinks(t, cn, "x", places...) {
+			files[f] = path
+			texts[movesRel(cn, path)] = "See [[x]].\n"
+		}
+		movesLand(t, cn, "alice", "The links", texts)
+		return cn, files
+	}
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
