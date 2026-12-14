@@ -3,10 +3,10 @@ package content
 // Task records (taskrecords.go): what content keeps of every task.
 
 import (
+	"regexp"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/taskfiles"
 )
 
 // A task archived (from closed.json to closed-<month>.json) gets a new
@@ -23,11 +23,12 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := cn.TaskFiles.PathIn("", "shop", "closed.json")
-	tasks := cn.TaskFiles.ReadLenient(f)
-	tasks[0].ClosedAt = "2001-05-01T10:00:00"
-	if err := taskfiles.Write(f, tasks, false); err != nil {
-		t.Fatal(err)
+	closed := regexp.MustCompile(`"closed_at": *"[^"]*"`)
+	text := b3cFileOf(t, cn, f)
+	if !closed.MatchString(text) {
+		t.Fatalf("no closed_at in %s", text)
 	}
+	b3cByHandAt(t, cn, f, closed.ReplaceAllString(text, `"closed_at": "2001-05-01T10:00:00"`))
 	if taskRecordsByID(cn)[milk.ID] == nil {
 		t.Fatal("no record before the archive")
 	}

@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // moveCutReader: an upload's body that fails after n bytes (a full disk, a
@@ -33,11 +35,19 @@ func (c *moveCutReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// moveAssetNames: the names in the main space's uploads folder.
+// moveAssetNames: the names in the main space's uploads folder (on disk,
+// temp files too; in another store, the files it holds there).
 func moveAssetNames(t *testing.T, cn *Content) []string {
 	t.Helper()
-	entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "_assets"))
 	var names []string
+	if store.OpenStore != nil {
+		infos, _ := cn.FileStore().List(t.Context(), "_assets")
+		for _, f := range infos {
+			names = append(names, path.Base(f.Rel))
+		}
+		return names
+	}
+	entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, "_assets"))
 	for _, e := range entries {
 		names = append(names, e.Name())
 	}
@@ -59,7 +69,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 		t.Errorf("a cut-off new upload left %q", names)
 	}
 	old := bytes.Repeat([]byte("o"), 4000)
-	putFile(t, cn, "_assets/old.bin", old)
+	foldersByHand(t, cn, "_assets/old.bin", string(old))
 	seen, _, err := cn.SeeUpload(main, "old.bin")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +77,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", seen); err == nil {
 		t.Fatal("a cut-off overwrite was stored")
 	}
-	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, old) {
+	if got, _ := b3cRead(t, cn, "_assets/old.bin"); got != string(old) {
 		t.Errorf("a cut-off overwrite left %d bytes of %q…", len(got), got[:min(len(got), 8)])
 	}
 	if names := moveAssetNames(t, cn); len(names) != 1 {
@@ -76,7 +86,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), "", seen); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "_assets/old.bin")); !bytes.Equal(got, body) {
+	if got, _ := b3cRead(t, cn, "_assets/old.bin"); got != string(body) {
 		t.Errorf("an overwrite wrote %d bytes", len(got))
 	}
 }
@@ -103,6 +113,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 // A file git tracks is no write's temp file, whatever its name: a start
 // leaves it, and takes away the temp file beside it that git doesn't know.
 func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
+	b3cOnDiskOnly(t, "a temp-like file git tracks, and temp files on disk")
 	cn := importOpContent(t)
 	putFile(t, cn, "_assets/.x.tmp-12", []byte("kept"))
 	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
@@ -120,6 +131,7 @@ func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 // A git that can't say what it tracks (a broken index) leaves every
 // temp-like file where it is: none is taken for a temp file unasked.
 func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
+	b3cOnDiskOnly(t, "a broken .git/index, and temp files on disk")
 	cn := importOpContent(t)
 	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
 	putFile(t, cn, ".git/index", []byte("broken"))

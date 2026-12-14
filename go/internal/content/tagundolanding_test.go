@@ -1,12 +1,14 @@
 package content
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
 )
 
 // tagUndoLandingWiki: gitMoveWiki with the pages a and b of the main
@@ -14,15 +16,13 @@ import (
 // returns the pages' files.
 func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 	t.Helper()
-	cn, _ := gitMoveWiki(t)
+	cn := importOpContent(t)
 	newTestTask(t, cn, "alice", "Do it #old", false, "tags", "old")
-	a, b := filepath.Join(cn.Cfg.Data, "a.md"), filepath.Join(cn.Cfg.Data, "b.md")
-	putFile(t, cn, "a.md", []byte("# A\n\n[[tasks: tag=old]]\n"))
-	putFile(t, cn, "b.md", []byte("# B\n\n[[tasks: tag=old]]\n"))
-	if err := cn.GitCommit("alice", "The pages", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
-	return cn, a, b
+	b3cLand(t, cn, "alice", "The pages", map[string]*string{
+		"a.md": b3cText("# A\n\n[[tasks: tag=old]]\n"),
+		"b.md": b3cText("# B\n\n[[tasks: tag=old]]\n"),
+	})
+	return cn, filepath.Join(cn.Cfg.Data, "a.md"), filepath.Join(cn.Cfg.Data, "b.md")
 }
 
 // A page edited by hand after a tag's rename read it is not written
@@ -32,6 +32,7 @@ func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 // git, before it writes.)
 func TestAHandEditAfterATagRenamesReadIsKept(t *testing.T) {
 	t.Parallel()
+	b3cOnDiskOnly(t, "a's text on disk not yet in git, and a hand edit on disk while git commits it")
 	cn, a, b := tagUndoLandingWiki(t)
 	if err := os.WriteFile(a, []byte("# A, edited\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -58,7 +59,14 @@ func TestATagRenameIsOneLandingWithItsTasks(t *testing.T) {
 	if _, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	got := gitOf(t, cn, "show", "--format=%an|%B", "--name-only", "HEAD")
+	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(b3cHead(t, cn)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := c.Author + "|" + c.Message
+	for _, f := range c.Files {
+		got += "\n" + f.Rel
+	}
 	for _, want := range []string{"alice|", "a.md", "b.md", "tasks.json", "Task: "} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the commit lacks %q:\n%s", want, got)
@@ -71,26 +79,30 @@ func TestATagRenameIsOneLandingWithItsTasks(t *testing.T) {
 // changed since, the tasks not put back either).
 func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 	t.Parallel()
-	cn, _, b := tagUndoLandingWiki(t)
+	cn, _, _ := tagUndoLandingWiki(t)
 	alice := access.AsUser("alice")
 	if _, err := cn.RenameTagOp(alice, "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	sha := headSHA(t, cn)
-	tasks := gitOf(t, cn, "show", "--format=", "--name-only", "HEAD")
+	sha := b3cHead(t, cn)
+	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(sha))
+	if err != nil {
+		t.Fatal(err)
+	}
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
-	_, err := cn.UndoChangesOp(alice, []string{sha}, "", func([]string) error {
-		return os.WriteFile(b, []byte(hand), 0o644)
+	_, err = cn.UndoChangesOp(alice, []string{sha}, "", func([]string) error {
+		foldersByHand(t, cn, "b.md", hand)
+		return nil
 	})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("the undo: %v", err)
 	}
-	if got := fileText(t, b); got != hand {
+	if got, _ := b3cRead(t, cn, "b.md"); got != hand {
 		t.Errorf("the undo wrote over the hand edit: %q", got)
 	}
-	for _, rel := range strings.Fields(tasks) {
-		if strings.HasSuffix(rel, ".json") && strings.Contains(fileText(t, filepath.Join(cn.Cfg.Data, rel)), "\"old\"") {
-			t.Errorf("the tasks were put back, the undo refused: %s", rel)
+	for _, f := range c.Files {
+		if text, _ := b3cRead(t, cn, f.Rel); strings.HasSuffix(f.Rel, ".json") && strings.Contains(text, "\"old\"") {
+			t.Errorf("the tasks were put back, the undo refused: %s", f.Rel)
 		}
 	}
 }

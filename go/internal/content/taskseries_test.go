@@ -2,9 +2,6 @@ package content
 
 import (
 	"encoding/json"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -372,17 +369,13 @@ func TestATaskWritesFields(t *testing.T) {
 	if h := got.History; !slices.ContainsFunc(h, func(e HistoryEntry) bool { return e.Event == "due" && e.To == "2026-02-09" }) {
 		t.Errorf("history: %+v", h)
 	}
-	var stored string
-	filepath.WalkDir(cn.Cfg.Data, func(path string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && strings.HasSuffix(path, ".json") {
-			if b, _ := os.ReadFile(path); strings.Contains(string(b), task.ID) {
-				stored = string(b)
-			}
-		}
-		return nil
-	})
+	var stored, at string
+	if x := openByID(cn, "alice")[task.ID]; x != nil {
+		at = cn.TaskFiles.PathIn(x.Owner, x.List, "tasks.json")
+		stored = b3cFileOf(t, cn, at)
+	}
 	if !strings.Contains(stored, `"2026-02-09"`) || !strings.Contains(stored, `"2026-02-01"`) || strings.Contains(stored, "2026-2-") || strings.Contains(stored, "2026-1-") {
-		t.Errorf("stored: %s", stored)
+		t.Errorf("stored at %q: %s", at, stored)
 	}
 	for body, want := range map[string]string{`{"start_date": null}`: "", `{"due_date": ""}`: "", `{"due_date": null}`: ""} {
 		got := seriesWrite(t, cn, task.ID, body)

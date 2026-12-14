@@ -71,6 +71,7 @@ func unversionedRels(us []storage.Unversioned) []string {
 // the same files in the same order, the whole wiki's and the spaces',
 // each file held or not alike, the History page's list alike.
 func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
+	b3cOnDiskOnly(t, "files on disk git hasn't committed, as git status lists them")
 	t.Parallel()
 	cn := unversionedWiki(t)
 	old := func(under ...string) []string {
@@ -133,6 +134,7 @@ func TestUnversionedAnswersAsGitStatusDid(t *testing.T) {
 // of the page she writes, the drafts of pages a write to many takes,
 // and what bob's private folder holds unsaved.
 func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
+	b3cOnDiskOnly(t, "drafts on disk git hasn't committed, and git's log of them")
 	t.Parallel()
 	cn := unversionedWiki(t)
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
@@ -164,6 +166,7 @@ func TestUnversionedOthersDraftsAreCommittedAsTheirs(t *testing.T) {
 // commit of a draft says why it left it.
 // Not parallel: CommitDrafts' words are read from stderr.
 func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
+	b3cOnDiskOnly(t, "a broken .git/index")
 	at := func(cn *Content, rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	alice := access.AsUser("alice")
 	for name, read := range map[string]func(cn *Content) (said string, err error){
@@ -208,6 +211,7 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 // "", where the history couldn't say (a broken repository, a status that
 // failed) or the file isn't the wiki's.
 func TestUncommittedDiffOfAPage(t *testing.T) {
+	b3cOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status failing")
 	cn := importOpContent(t)
 	path, ctx := filepath.Join(cn.Cfg.Data, "a.md"), t.Context()
 	versionsTestWrite(t, cn, "a.md", "# A\nnew\n", "")
@@ -235,6 +239,7 @@ func TestUncommittedDiffOfAPage(t *testing.T) {
 // last under its name; where git fails (its status, its log), ok false,
 // so that the answer is not kept as the page's.
 func TestPageChangeOfAPage(t *testing.T) {
+	b3cOnDiskOnly(t, "a page's text on disk git hasn't committed, and git's status and log failing")
 	cn := importOpContent(t)
 	path := filepath.Join(cn.Cfg.Data, "a.md")
 	versionsTestWrite(t, cn, "a.md", "# A\n", "")
@@ -268,6 +273,7 @@ func TestPageChangeOfAPage(t *testing.T) {
 // sync or a hand edit can put "*.md -diff" there, which made each a
 // "Binary files … differ".
 func TestPageDiffsAreOfTheFilesOwnText(t *testing.T) {
+	b3cOnDiskOnly(t, "a .gitattributes committed in the wiki, and a page's text on disk git hasn't committed")
 	t.Parallel()
 	cn := importOpContent(t)
 	versionsTestWrite(t, cn, ".gitattributes", "*.md -diff\n", "Attributes")

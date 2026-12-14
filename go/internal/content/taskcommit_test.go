@@ -17,6 +17,7 @@ import (
 // pre-commit hook that fails does.
 func refuseCommits(t *testing.T, cn *Content) {
 	t.Helper()
+	b3cOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
 	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
 	if err := os.MkdirAll(filepath.Dir(hook), 0o777); err != nil {
 		t.Fatal(err)
@@ -121,6 +122,7 @@ func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 // a hook that rejects the leftover's content doesn't keep its writer from
 // fixing it, the fix's commit taking the leftover in, as it always did.
 func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
+	b3cOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
 	t.Parallel()
 	cn := importOpContent(t)
 	newTestTask(t, cn, "alice", "first", false)
@@ -299,9 +301,7 @@ func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
 	cn := importOpContent(t)
 	newTestTask(t, cn, "alice", "Water", false)
 	tagged := newTestTask(t, cn, "alice", "Sow #later", false, "tags", "later")
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "notes.md"), []byte("# Notes\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	foldersByHand(t, cn, "notes.md", "# Notes\n\n[[tasks: tag=old]]\n")
 	var asked [][]string
 	cn.TaskFiles.CatchUp = func(paths []string) error {
 		asked = append(asked, paths)
@@ -314,7 +314,7 @@ func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
 	if _, err := cn.RenameTagOp(access.AsUser("bob"), "later", "soon", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(asked) != 1 || len(asked[0]) != 1 || !strings.Contains(fileText(t, asked[0][0]), tagged.ID) {
+	if len(asked) != 1 || len(asked[0]) != 1 || !strings.Contains(b3cFileOf(t, cn, asked[0][0]), tagged.ID) {
 		t.Errorf("a rename on a task: catch-ups asked %q, want the file of %s alone", asked, tagged.ID)
 	}
 }

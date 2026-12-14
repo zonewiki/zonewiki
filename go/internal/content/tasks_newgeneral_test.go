@@ -40,7 +40,7 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, files := listsContentHeadCommit(t, cn); !slices.Contains(files, reg) || len(files) < 2 {
+		if files := b3cHeadFiles(t, cn); !slices.Contains(files, reg) || len(files) < 2 {
 			t.Errorf("%s: the commit has %v", c.ref, files)
 		}
 	}

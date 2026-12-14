@@ -14,28 +14,18 @@ import (
 func undoLandPages(t *testing.T) (*Content, string) {
 	t.Helper()
 	cn := importOpContent(t)
-	var paths []string
-	for _, rel := range []string{"a/one.md", "b/two.md", "c/three.md"} {
-		landFilesWrite(t, cn, rel, "# N\n")
-		paths = append(paths, filepath.Join(cn.Cfg.Data, rel))
+	texts := func(text string) map[string]*string {
+		return map[string]*string{"a/one.md": &text, "b/two.md": &text, "c/three.md": &text}
 	}
-	if err := cn.GitCommit("alice", "Create three", paths...); err != nil {
-		t.Fatal(err)
-	}
-	for _, rel := range []string{"a/one.md", "b/two.md", "c/three.md"} {
-		landFilesWrite(t, cn, rel, "# N\n\nChanged.\n")
-	}
-	if err := cn.GitCommit("alice", "Change three", paths...); err != nil {
-		t.Fatal(err)
-	}
-	return cn, headSHA(t, cn)
+	b3cLand(t, cn, "alice", "Create three", texts("# N\n"))
+	return cn, b3cLand(t, cn, "alice", "Change three", texts("# N\n\nChanged.\n"))
 }
 
 // undoLandHolds: each of rels holds text.
 func undoLandHolds(t *testing.T, cn *Content, text string, rels ...string) {
 	t.Helper()
 	for _, rel := range rels {
-		if got, _ := moveDataFile(t, cn, rel); got != text {
+		if got, _ := b3cRead(t, cn, rel); got != text {
 			t.Errorf("%s holds %q, want %q", rel, got, text)
 		}
 	}
@@ -46,6 +36,7 @@ func undoLandHolds(t *testing.T, cn *Content, text string, rels ...string) {
 // the first stayed written back, uncommitted).
 func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 	t.Parallel()
+	b3cOnDiskOnly(t, "a folder whose mode refuses a write")
 	cn, sha := undoLandPages(t)
 	locked := filepath.Join(cn.Cfg.Data, "b")
 	if err := os.Chmod(locked, 0o555); err != nil {
@@ -60,7 +51,7 @@ func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 		t.Errorf("%v: want the write's error, nothing written", err)
 	}
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "b/two.md", "c/three.md")
-	if headSHA(t, cn) != sha {
+	if b3cHead(t, cn) != sha {
 		t.Error("a commit made")
 	}
 }
@@ -81,14 +72,15 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# N\n\nTyped by hand meanwhile.\n"
-	landFilesWrite(t, cn, "b/two.md", hand)
+	foldersByHand(t, cn, "b/two.md", hand)
+	sha = b3cHead(t, cn) // the hand edit's, where the store keeps it as a version
 	_, err = cn.ApplyUndo(alice, plan, "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgUndoChangedSince.With("b/two").String() {
 		t.Errorf("%v: want %q", err, msgUndoChangedSince.With("b/two"))
 	}
 	undoLandHolds(t, cn, hand, "b/two.md")
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "c/three.md")
-	if headSHA(t, cn) != sha {
+	if b3cHead(t, cn) != sha {
 		t.Error("a commit made")
 	}
 }
@@ -99,14 +91,14 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	moveCommitText(t, cn, "alice", "gone.md", "# Gone\n\nA page that was deleted.\n", "Create gone")
+	b3cLand(t, cn, "alice", "Create gone", map[string]*string{"gone.md": b3cText("# Gone\n\nA page that was deleted.\n")})
 	if _, err := cn.DeletePageOp(access.AsUser("alice"), "gone", ""); err != nil {
 		t.Fatal(err)
 	}
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{b3cHead(t, cn)}, "", nil); err != nil {
 		t.Errorf("the undo in a full wiki: %v", err)
 	}
 	undoLandHolds(t, cn, "# Gone\n\nA page that was deleted.\n", "gone.md")

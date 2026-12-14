@@ -17,6 +17,7 @@ import (
 // that gains the task (its list's closed.json) is written before the one
 // that loses it (its open file), inside one space as between two.
 func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
+	b3cOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
@@ -38,6 +39,7 @@ func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
 // (it took another task in the same write): they stay with the task, in
 // the space it is still in, and nobody of the other space sees them.
 func TestAFailedMoveCarriesNoFiles(t *testing.T) {
+	b3cOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	garden := taskmodel.SpaceOwner("garden")
@@ -114,13 +116,9 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 			was = shut.Clone()
 			was.ClosedAt = ""
 			cn.LogEvent(was, "alice", "reopened", "", "")
-			if err := taskfiles.Write(open, []*access.Task{was}, false); err != nil {
-				t.Fatal(err)
-			}
+			b3cTasksByHand(t, cn, open, was)
 		}
-		if err := taskfiles.Write(closed, []*access.Task{shut}, false); err != nil {
-			t.Fatal(err)
-		}
+		b3cTasksByHand(t, cn, closed, shut)
 		n, openShown := 0, false
 		for _, x := range cn.TaskFiles.All(access.AsUser("alice")) {
 			if x.ID == task.ID {
@@ -155,6 +153,7 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 // the main space's, written first, where something is in the way), leaves
 // the task where it was.
 func TestAMoveThatFailsLeavesTheTask(t *testing.T) {
+	b3cOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	task := newTestTask(t, cn, "alice", "Sow", false, "list", "garden/beds")
@@ -196,6 +195,7 @@ func blockList(t *testing.T, cn *Content, owner access.Owner, list string) {
 // is still in the space it left. An open task, a closed one, a list moved
 // whole.
 func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
+	b3cOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	garden := taskmodel.SpaceOwner("garden")
 	for _, c := range []struct {
@@ -261,6 +261,7 @@ func inNoFile(cn *Content, id string) bool {
 // file) whose move's target fails; two tasks that swap spaces in one
 // write, where every space both gains and loses one.
 func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
+	b3cOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	garden := taskmodel.SpaceOwner("garden")
 	t.Run("an archived task", func(t *testing.T) {

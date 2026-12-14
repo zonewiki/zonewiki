@@ -57,7 +57,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks"); err != nil {
 		t.Fatal(err)
 	}
-	head := headSHA(t, cn)
+	head := b3cHead(t, cn)
 	updated, err := cn.TagTasks(alice, []string{a, b}, []string{"home", "Work"}, nil, "Tag tasks")
 	if err != nil || len(updated) != 2 {
 		t.Fatalf("tagged: %v, %d", err, len(updated))
@@ -66,13 +66,13 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	if !slices.Equal(tags(a), []string{"Home", "Work"}) || !slices.Equal(tags(b), []string{"home", "Work"}) {
 		t.Errorf("added: %q %q", tags(a), tags(b))
 	}
-	if n := pastContentGitOut(cn, "rev-list", "--count", head+"..HEAD"); n != "1" {
-		t.Errorf("%s commits", n)
+	if !b3cOneAfter(t, cn, head) {
+		t.Errorf("not one commit after %s", head)
 	}
 	if _, err := cn.TagTasks(alice, []string{a}, nil, []string{"HOME"}, "Tag tasks"); err != nil || !slices.Equal(tags(a), []string{"Work"}) {
 		t.Errorf("taken off: %v %q", err, tags(a))
 	}
-	head = headSHA(t, cn)
+	head = b3cHead(t, cn)
 	for what, c := range map[string]struct{ ids, add, remove []string }{
 		"no ids":  {nil, []string{"x"}, nil},
 		"no tags": {[]string{a}, nil, nil},
@@ -82,7 +82,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}
-	if headSHA(t, cn) != head {
+	if b3cHead(t, cn) != head {
 		t.Error("a refused batch was committed")
 	}
 	if updated, err := cn.TagTasks(access.AsUser("bob"), []string{a}, []string{"bobs"}, nil, "Tag tasks"); err == nil && len(updated) != 0 {

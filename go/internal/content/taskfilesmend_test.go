@@ -115,6 +115,7 @@ func pastContentTaskPastMove(t *testing.T, cn *Content) (int, error) {
 // the leftover goes beside it under a free name, committed there; one that
 // holds the same bytes as the file there just goes.
 func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
+	b3cOnDiskOnly(t, "task files of the earlier layout moved by an upgrade under git, and a carry cut off on disk")
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
 	if _, err := pastContentTaskPastMove(t, cn); err != nil {
@@ -149,10 +150,7 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 // files lay there too (t-gone's: the main space's now).
 func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
 	t.Parallel()
-	cn := pastContentTaskPastWiki(t)
-	if _, err := pastContentTaskPastMove(t, cn); err != nil {
-		t.Fatal(err)
-	}
+	cn := b3cTaskFilesWiki(t)
 	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
 	if !cn.TaskFolderElsewhere("t-dev", main) {
 		t.Error("a task restored into the main space under t-dev takes up dev's files")
@@ -175,6 +173,7 @@ func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
 // a task's files can't be told: a task restored into the main space is
 // skipped, never handed files it may not take.
 func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
+	b3cOnDiskOnly(t, "a folder whose mode keeps it unlisted, and one a file took the place of")
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
 	if _, err := pastContentTaskPastMove(t, cn); err != nil {
@@ -204,6 +203,7 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 // under it, as if its files were there. (A file in its place holds no
 // folder: the store says nothing is there.)
 func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
+	b3cOnDiskOnly(t, "a folder whose mode keeps it from being looked into")
 	t.Parallel()
 	cn := pastContentTaskPastWiki(t)
 	alice := access.AsUser("alice")
@@ -221,6 +221,26 @@ func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
 		t.Error("a task is created under an id while _tasks/files can't be looked into")
 	}
+}
+
+// b3cTaskFilesWiki: pastContentTaskPastWiki's task files as its upgrade
+// leaves them (pastContentTaskPastMove), landed through the wiki's store:
+// t-alice's in alice's folder, t-dev's in dev's, t-shared's and t-gone's
+// in the main space's.
+func b3cTaskFilesWiki(t *testing.T) *Content {
+	t.Helper()
+	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	b3cLand(t, cn, "alice", "Tasks and their files", map[string]*string{
+		"spaces/~/alice/_tasks/files/t-alice/_assets/scan.png": b3cText("PNG"),
+		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt":       b3cText("spec"),
+		"_tasks/files/t-shared/_assets/s.txt":                  b3cText("s"),
+		"_tasks/files/t-gone/_assets/g.txt":                    b3cText("g"),
+	})
+	return cn
 }
 
 func pastContentGitIn(t *testing.T, cn *Content, args ...string) string {
@@ -249,6 +269,7 @@ func pastContentGitOut(cn *Content, args ...string) string {
 // its folder in its user's (spaces/~/alice/journal/_tasks/files/): an
 // upload there is one the file rule names, as any space's task's.
 func TestAMendTakesAPrivateSpacesTaskFilesToIt(t *testing.T) {
+	b3cOnDiskOnly(t, "a carry of task files cut off on disk, and git's HEAD of the mend")
 	t.Parallel()
 	cn := spacesWiki(t)
 	cn.Cfg.Caps.History = true

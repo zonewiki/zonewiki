@@ -1,8 +1,6 @@
 package content
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -16,14 +14,7 @@ func TestUndoOfAGoneTasksFilesSaysTheTaskIsGone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	rel := "_tasks/files/t-gone/_assets/g.txt"
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte("g\n"), 0o666) != nil {
-		t.Fatal(rel)
-	}
-	if err := cn.GitCommit("alice", "Attach g.txt", p); err != nil {
-		t.Fatal(err)
-	}
-	sha := headSHA(t, cn)
+	sha := b3cLand(t, cn, "alice", "Attach g.txt", map[string]*string{rel: b3cText("g\n")})
 	alice := access.AsUser("alice")
 	if cn.CanSeePath(alice, rel) || !cn.CanSeeInHistoryAt(alice, rel, sha) {
 		t.Fatalf("alice should read %s in its past alone", rel)

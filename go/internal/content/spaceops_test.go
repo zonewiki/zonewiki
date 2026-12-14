@@ -1,7 +1,6 @@
 package content
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
@@ -64,11 +63,11 @@ func TestATagOfAClosedTaskIsNoneInUse(t *testing.T) {
 	}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
 	file := filepath.Join(cn.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
-	before, _ := os.ReadFile(file)
+	before := b3cFileOf(t, cn, file)
 	if _, err := cn.RenameTagOp(access.AsUser("alice"), "foo", "zebra", false, ""); err != nil {
 		t.Errorf("alice's rename: %v", err)
 	}
-	if after, _ := os.ReadFile(file); len(before) == 0 || string(after) != string(before) {
+	if after := b3cFileOf(t, cn, file); len(before) == 0 || after != before {
 		t.Errorf("the closed task changed:\n%s", after)
 	}
 }

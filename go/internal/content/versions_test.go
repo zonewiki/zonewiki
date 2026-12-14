@@ -14,17 +14,13 @@ import (
 // commit ("" without one).
 func versionsTestWrite(t *testing.T, cn *Content, rel, text, message string) string {
 	t.Helper()
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+	if message != "" {
+		return b3cLand(t, cn, "", message, map[string]*string{rel: &text})
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if message == "" {
-		return ""
-	}
-	if err := cn.GitCommit("", message, p); err != nil {
-		t.Fatal(err)
-	}
-	return headSHA(t, cn)
+	return ""
 }
 
 // versionsTestGit runs git in the wiki, failing the test where it fails;
@@ -45,11 +41,9 @@ func versionsTestPage(t *testing.T, cn *Content) (entries []history.GitEntry, fi
 	t.Helper()
 	first = versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	second = versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	versionsTestGit(t, cn, "mv", "a.md", "c.md")
-	moved = versionsTestGit(t, cn, "commit", "-q", "-m", "Rename a.md")
+	moved = b3cLand(t, cn, "", "Rename a.md", map[string]*string{"a.md": nil, "c.md": b3cText("# A\ntwo\n")})
 	third = versionsTestWrite(t, cn, "c.md", "# A\nthree\n", "Update c")
-	versionsTestGit(t, cn, "rm", "-q", "c.md")
-	gone = versionsTestGit(t, cn, "commit", "-q", "-m", "Delete c")
+	gone = b3cLand(t, cn, "", "Delete c", map[string]*string{"c.md": nil})
 	entries = []history.GitEntry{{Sha: gone, Path: "c.md"}, {Sha: third, Path: "c.md"}, {Sha: moved, Path: "c.md"},
 		{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
 	return entries, first, second, moved, third, gone
@@ -65,7 +59,7 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 	cn := importOpContent(t)
 	entries, first, second, moved, third, gone := versionsTestPage(t, cn)
 	now := filepath.Join(cn.Cfg.Data, "c.md")
-	if got := cn.VersionPath(now, entries, second[:10]); got != filepath.Join(cn.Cfg.Data, "a.md") {
+	if got := cn.VersionPath(now, entries, b3cShort(second, 10)); got != filepath.Join(cn.Cfg.Data, "a.md") {
 		t.Errorf("before the rename: %s", got)
 	}
 	if got := cn.VersionPath(now, entries, third); got != now {
@@ -80,9 +74,9 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 		deleted   bool
 	}{{first, "# A\none\n", false}, {second, "# A\ntwo\n", false}, {moved, "# A\ntwo\n", false},
 		{third, "# A\nthree\n", false}, {gone, "# A\nthree\n", true}} {
-		text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, c.sha[:10])
+		text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, b3cShort(c.sha, 10))
 		if err != nil || !ok || text != c.want || deleted != c.deleted {
-			t.Errorf("%s: %q deleted %v ok %v %v, want %q deleted %v", c.sha[:7], text, deleted, ok, err, c.want, c.deleted)
+			t.Errorf("%s: %q deleted %v ok %v %v, want %q deleted %v", b3cShort(c.sha, 7), text, deleted, ok, err, c.want, c.deleted)
 		}
 	}
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, entries, "0123456789abcdef"); ok || err != nil || text != "" || deleted {
@@ -90,7 +84,7 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 	}
 	// The first version of a file in the wiki's first commit: no version
 	// before it to have deleted it from.
-	root := strings.TrimSpace(cn.RunGit("rev-list", "--max-parents=0", "HEAD").Stdout)
+	root := b3cRoot(t, cn)
 	if text, deleted, ok, err := cn.VersionText(t.Context(), now, []history.GitEntry{{Sha: root, Path: "c.md"}}, root); ok || err != nil || deleted {
 		t.Errorf("a version without the file and no parent: %q %v %v %v", text, deleted, ok, err)
 	}
@@ -101,6 +95,7 @@ func TestAVersionIsReadAtItsOwnPath(t *testing.T) {
 // deleted in it, with the version before shown in its place (H1), nor as
 // no such version.
 func TestAVersionThatCantBeReadIsAnError(t *testing.T) {
+	b3cOnDiskOnly(t, "a git object removed, and .git moved away")
 	t.Parallel()
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
@@ -141,7 +136,6 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	second := versionsTestWrite(t, cn, "a.md", "# A\ntwo\n", "Update a")
-	path := filepath.Join(cn.Cfg.Data, "a.md")
 	entries := []history.GitEntry{{Sha: second, Path: "a.md"}, {Sha: first, Path: "a.md"}}
 	if !cn.IsCurrent(t.Context(), "a", entries) {
 		t.Error("the page as committed isn't current")
@@ -155,13 +149,11 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 	if cn.IsCurrent(t.Context(), "a", []history.GitEntry{{Sha: "0123456789abcdef0123456789abcdef01234567", Path: "a.md"}}) {
 		t.Error("a version the history can't give: current")
 	}
-	versionsTestWrite(t, cn, "a.md", "# A\ntwo, edited\n", "")
+	b3cByHand(t, cn, "a.md", b3cText("# A\ntwo, edited\n"))
 	if cn.IsCurrent(t.Context(), "a", entries) {
 		t.Error("an edit on disk since: current")
 	}
-	if err := os.Remove(path); err != nil {
-		t.Fatal(err)
-	}
+	b3cByHand(t, cn, "a.md", nil)
 	if cn.IsCurrent(t.Context(), "a", entries) {
 		t.Error("the file gone: current")
 	}
@@ -173,6 +165,7 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 // restore with the wiki's .git gone is an error, never refused as a
 // version with no text (as when the page's log read as empty).
 func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
+	b3cOnDiskOnly(t, "git's log failing, and .git moved away")
 	cn := importOpContent(t)
 	versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	versionsTestGit(t, cn, "rm", "-q", "a.md")
@@ -216,7 +209,7 @@ func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 	if d, ok := cn.VersionDiff(ctx, now, entries, second); !ok || !strings.Contains(d, "-one") || !strings.Contains(d, "+two") {
 		t.Errorf("the update: %v %q", ok, d)
 	}
-	if d, ok := cn.VersionDiff(ctx, now, entries, third[:7]); !ok || !strings.Contains(d, "-two") || !strings.Contains(d, "+three") {
+	if d, ok := cn.VersionDiff(ctx, now, entries, b3cShort(third, 7)); !ok || !strings.Contains(d, "-two") || !strings.Contains(d, "+three") {
 		t.Errorf("the update after the rename, by its short sha: %v %q", ok, d)
 	}
 	if d, ok := cn.VersionDiff(ctx, now, entries, moved); !ok || !strings.Contains(d, "rename from a.md") || !strings.Contains(d, "rename to c.md") {
@@ -243,6 +236,7 @@ func TestAVersionsDiffIsWhatItsCommitDid(t *testing.T) {
 // parent: "" where the parent hasn't the file; an error, never "", where
 // it couldn't be read (its blob gone from .git/objects).
 func TestTextBeforeTellsNoneFromCouldntRead(t *testing.T) {
+	b3cOnDiskOnly(t, "a git object removed")
 	t.Parallel()
 	cn := importOpContent(t)
 	first := versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")

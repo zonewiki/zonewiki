@@ -11,6 +11,7 @@ import (
 // outside .zone/ (.zonefoo/) is no such commit: Changes leaves it out, as
 // any commit of nothing its reader sees.
 func TestUntrackStateLooksAlikeOutsideZoneIsLeftOut(t *testing.T) {
+	b3cOnDiskOnly(t, "files of .zone/ git tracked, and their untracking")
 	t.Parallel()
 	cn := trackedStateContent(t)
 	moveGitIn(t, cn, "reset", "-q", "staged.md")
@@ -28,6 +29,7 @@ func TestUntrackStateLooksAlikeOutsideZoneIsLeftOut(t *testing.T) {
 // and no name; an undo is neither offered nor done (as of a change there
 // isn't); with users and without.
 func TestUntrackStateInChanges(t *testing.T) {
+	b3cOnDiskOnly(t, "files of .zone/ git tracked, and their untracking")
 	t.Parallel()
 	for _, users := range []bool{false, true} {
 		cn := trackedStateContent(t)

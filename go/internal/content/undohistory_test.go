@@ -21,21 +21,11 @@ import (
 // with msg; the commit.
 func undoHistoryCommit(t *testing.T, cn *Content, msg string, files map[string]string) string {
 	t.Helper()
-	var paths []string
+	texts := map[string]*string{}
 	for rel, text := range files {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
+		texts[rel] = &text
 	}
-	if err := cn.GitCommit("alice", msg, paths...); err != nil {
-		t.Fatal(err)
-	}
-	return headSHA(t, cn)
+	return b3cLand(t, cn, "alice", msg, texts)
 }
 
 // undoHistoryRefused: alice's undo of shas is refused (with kind, where
@@ -44,7 +34,7 @@ func undoHistoryRefused(t *testing.T, cn *Content, kind refusal.Refusal, shas []
 	t.Helper()
 	held := map[string]string{}
 	for _, rel := range rels {
-		held[rel], _ = moveDataFile(t, cn, rel)
+		held[rel], _ = b3cRead(t, cn, rel)
 	}
 	_, err := cn.UndoChangesOp(access.AsUser("alice"), shas, "", nil)
 	if err == nil {
@@ -53,7 +43,7 @@ func undoHistoryRefused(t *testing.T, cn *Content, kind refusal.Refusal, shas []
 		t.Errorf("undo of %v: %v (kind %v), want kind %v", shas, err, r.Kind, kind)
 	}
 	for _, rel := range rels {
-		if got, _ := moveDataFile(t, cn, rel); got != held[rel] {
+		if got, _ := b3cRead(t, cn, rel); got != held[rel] {
 			t.Errorf("%s written: %q, was %q", rel, got, held[rel])
 		}
 	}
@@ -81,6 +71,7 @@ func TestUndoHistoryPutsBackTheTextBeforeEachChange(t *testing.T) {
 // and an addition), a merge as no change, and one with a file alice
 // doesn't see (bob's private page) as no change: none of them undone.
 func TestUndoHistoryRefusesAMoveAMergeAndAHiddenFile(t *testing.T) {
+	b3cOnDiskOnly(t, "a move and a merge made with git commands")
 	t.Parallel()
 	cn := importOpContent(t)
 	undoHistoryCommit(t, cn, "Create", map[string]string{"p.md": "# P\n", "s.md": "# S\n"})
@@ -142,6 +133,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 	})
 	t.Run("not committed", func(t *testing.T) {
 		t.Parallel()
+		b3cOnDiskOnly(t, "a page's text on disk not committed to git")
 		cn, sha, rels := undoHistoryMany(t)
 		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "n05.md"), []byte("# N\n\nOn disk.\n"), 0o666); err != nil {
 			t.Fatal(err)
@@ -159,6 +151,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 // uncommitted, nothing changed since, or an empty text. It changes PATH:
 // no t.Parallel().
 func TestUndoHistoryFailedReadRefuses(t *testing.T) {
+	b3cOnDiskOnly(t, "git's reads failing (a failing git on PATH)")
 	t.Run("status", func(t *testing.T) {
 		cn, sha, rels := undoHistoryMany(t)
 		failingGit(t, "status")
@@ -249,6 +242,7 @@ func TestUndoHistoryPutsBackAnUploadByteForByte(t *testing.T) {
 // (never no versions, never a file new since); a task file not in the
 // newest version is "" and ok. It changes PATH: no t.Parallel().
 func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
+	b3cOnDiskOnly(t, "the task file at git's HEAD, and git's reads failing")
 	cn := importOpContent(t)
 	newTestTask(t, cn, "alice", "first", false)
 	sha := headSHA(t, cn)

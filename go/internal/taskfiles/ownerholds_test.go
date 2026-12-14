@@ -103,12 +103,8 @@ func TestOwnerHoldsNamesWhatItCantRead(t *testing.T) {
 		f := newStore(t)
 		ownerHoldsDo(t, os.MkdirAll(filepath.Join(f.root, dir), 0o755))
 		c.put(t, f)
-		want := c.want
-		if c.name == "registry" && !TasksFilesOnDisk {
-			want = dir + "/" // its broken entry fails the folder's listing, the folder named
-		}
 		_, err := f.OwnerHolds(taskmodel.SpaceOwner("garden"))
-		if err == nil || !strings.HasPrefix(err.Error(), want+" ") {
+		if err == nil || !strings.HasPrefix(err.Error(), c.want+" ") {
 			t.Errorf("%s: %v", c.name, err)
 		}
 		os.Chmod(filepath.Join(f.root, dir), 0o755)
