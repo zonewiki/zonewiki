@@ -156,7 +156,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if _, ok := cn.DraftLeft("bob", path); ok {
 		t.Error("bob is offered alice's draft")
 	}
-	if _, err := os.Stat(filepath.Join(cn.leftDraftsDir(), "alice", "notes", "p.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), "alice", "notes", "p.json")); err != nil {
 		t.Errorf("the draft's file: %v", err)
 	}
 	if err := cn.LeaveDraft(store.Visitor, path, "a visitor's", ""); err != nil {
@@ -165,7 +165,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if _, ok := cn.DraftLeft(store.Visitor, path); ok {
 		t.Error("a visitor's draft is kept")
 	}
-	if _, err := os.Stat(filepath.Join(cn.leftDraftsDir(), store.Visitor)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), store.Visitor)); !os.IsNotExist(err) {
 		t.Errorf("a visitor's draft folder: %v", err)
 	}
 	cn.LeaveDraft("", path, "no one's", "")
@@ -188,7 +188,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	cn := testContent(t, nil)
 	path := "p"
-	draft := filepath.Join(cn.leftDraftsDir(), "alice", "p.json")
+	draft := filepath.Join(cn.LeftDraftsDir(), "alice", "p.json")
 	if err := os.MkdirAll(filepath.Dir(draft), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	cn := testContent(t, nil)
 	path := "p"
-	draft := filepath.Join(cn.leftDraftsDir(), "alice", "p.json")
+	draft := filepath.Join(cn.LeftDraftsDir(), "alice", "p.json")
 	long := "# P\n\n" + strings.Repeat("a long unsaved text ", 50)
 	cn.LeaveDraft("alice", path, long, "")
 	held := filepath.Join(filepath.Dir(draft), "held")
@@ -289,11 +289,11 @@ func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	cn.LeaveDraft("alice", old, "old words", "")
 	cn.LeaveDraft("bob", fresh, "fresh words", "")
 	long := time.Now().AddDate(0, 0, -leftDraftDays-1)
-	if err := os.Chtimes(filepath.Join(cn.leftDraftsDir(), "alice", "old.json"), long, long); err != nil {
+	if err := os.Chtimes(filepath.Join(cn.LeftDraftsDir(), "alice", "old.json"), long, long); err != nil {
 		t.Fatal(err)
 	}
 	cn.CleanLeftDrafts()
-	if _, err := os.Stat(filepath.Join(cn.leftDraftsDir(), "alice", "old.json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), "alice", "old.json")); !os.IsNotExist(err) {
 		t.Errorf("the old draft: %v", err)
 	}
 	if d, ok := cn.DraftLeft("bob", fresh); !ok || d.Content != "fresh words" {
@@ -302,7 +302,7 @@ func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	// No drafts folder at all: nothing to do, nothing made.
 	empty := testContent(t, nil)
 	empty.CleanLeftDrafts()
-	if _, err := os.Stat(empty.leftDraftsDir()); !os.IsNotExist(err) {
+	if _, err := os.Stat(empty.LeftDraftsDir()); !os.IsNotExist(err) {
 		t.Errorf("the drafts folder: %v", err)
 	}
 }

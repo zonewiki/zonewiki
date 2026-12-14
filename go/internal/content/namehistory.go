@@ -13,25 +13,25 @@ import (
 	"zonewiki/internal/place"
 )
 
-// HasWatchFile: user has a watch file (watchPath); false for a name that
+// HasWatchFile: user has a watch file (WatchPath); false for a name that
 // is no file's, an error where it can't be told.
 func (cn *Content) HasWatchFile(user string) (bool, error) {
-	return nameHistoryThere(cn.watchPath(user))
+	return nameHistoryThere(cn.WatchPath(user))
 }
 
-// HasSeenFile: user has seen marks of tasks (seenPath); false for a name
+// HasSeenFile: user has seen marks of tasks (SeenPath); false for a name
 // that is no file's, an error where it can't be told.
 func (cn *Content) HasSeenFile(user string) (bool, error) {
-	return nameHistoryThere(cn.seenPath(user))
+	return nameHistoryThere(cn.SeenPath(user))
 }
 
-// HasLeftDrafts: user has a folder of drafts left (leftDraftsDir); false
+// HasLeftDrafts: user has a folder of drafts left (LeftDraftsDir); false
 // for a name that is no file's, an error where it can't be told.
 func (cn *Content) HasLeftDrafts(user string) (bool, error) {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return false, nil
 	}
-	return nameHistoryThere(filepath.Join(cn.leftDraftsDir(), user))
+	return nameHistoryThere(filepath.Join(cn.LeftDraftsDir(), user))
 }
 
 // nameHistoryThere: something is at p (a symlink's target followed);

@@ -20,7 +20,7 @@ func TestAUsersStateFileIsThereOrAnError(t *testing.T) {
 	}{
 		"watch":  {cn.watchDir(), "carol.json", cn.HasWatchFile},
 		"seen":   {cn.seenDir(), "carol.json", cn.HasSeenFile},
-		"drafts": {cn.leftDraftsDir(), "carol", cn.HasLeftDrafts},
+		"drafts": {cn.LeftDraftsDir(), "carol", cn.HasLeftDrafts},
 	}
 	for what, h := range has {
 		if there, err := h.has("carol"); there || err != nil {

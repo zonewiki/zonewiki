@@ -122,12 +122,13 @@ func (s SeenAt) after(at int64, sha string) bool {
 	return at >= s.At && (s.Sha == "" && at > s.At || s.Sha != "" && sha != s.Sha)
 }
 
-// watchDir: the folder of the users' watch files (watchPath), in
+// watchDir: the folder of the users' watch files (WatchPath), in
 // Zonewiki's state folder.
 func (cn *Content) watchDir() string { return cn.StatePath("watch") }
 
-// watchPath: user's file, "" for a name that is no file's.
-func (cn *Content) watchPath(user string) string {
+// WatchPath: user's watch file, "" for a name that is no file's; other
+// packages' tests reach the file by it rather than spell out its place.
+func (cn *Content) WatchPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
@@ -228,7 +229,7 @@ func (cn *Content) WatchesOf(user string) Watched {
 	defer cn.WatchStore.Unlock()
 	cn.loadWatches()
 	if at, unread := cn.WatchStore.unread[user]; unread && cn.Now().Sub(at) >= time.Minute {
-		cn.rereadWatched(user, cn.watchPath(user))
+		cn.rereadWatched(user, cn.WatchPath(user))
 	}
 	if w := cn.WatchStore.By[user]; w != nil {
 		return w.clone()
@@ -256,7 +257,7 @@ func (cn *Content) watchers() []string {
 // is left as it is, and nothing is changed (logged once, watchUnread):
 // ok false.
 func (cn *Content) ChangeWatches(user string, change func(w *Watched) bool) (ok bool) {
-	path := cn.watchPath(user)
+	path := cn.WatchPath(user)
 	if path == "" {
 		return false
 	}

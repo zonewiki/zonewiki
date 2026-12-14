@@ -15,8 +15,8 @@ import (
 // brokenWatchFile writes user's watch file with text that doesn't read.
 func brokenWatchFile(t *testing.T, cn *content.Content, user string) string {
 	t.Helper()
-	path := filepath.Join(cn.StatePath("watch"), user+".json")
-	if err := os.MkdirAll(cn.StatePath("watch"), 0o700); err != nil {
+	path := cn.WatchPath(user)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
@@ -111,8 +111,8 @@ func newsAskWiki(t *testing.T) (*newsWiki, *time.Time) {
 func TestNoWriteGoesOverAWatchFileThatCantBeRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := newsAskWiki(t)
-	broken := filepath.Join(wk.StatePath("watch"), "alice.json")
-	if err := os.MkdirAll(wk.StatePath("watch"), 0o700); err != nil {
+	broken := wk.WatchPath("alice")
+	if err := os.MkdirAll(filepath.Dir(broken), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(broken, []byte("{not json"), 0o600); err != nil {
@@ -131,8 +131,8 @@ func TestNoWriteGoesOverAWatchFileThatCantBeRead(t *testing.T) {
 func TestAWatchFileRepairedIsReadAgain(t *testing.T) {
 	t.Parallel()
 	wk, _ := newsAskWiki(t)
-	path := filepath.Join(wk.StatePath("watch"), "alice.json")
-	if err := os.MkdirAll(wk.StatePath("watch"), 0o700); err != nil {
+	path := wk.WatchPath("alice")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
@@ -154,8 +154,8 @@ func TestAWatchFileNotLoadedIsNotWrittenOver(t *testing.T) {
 	t.Parallel()
 	wk, _ := newsAskWiki(t)
 	wk.WatchesOf("alice") // the files are loaded, alice's isn't there yet
-	path := filepath.Join(wk.StatePath("watch"), "alice.json")
-	if err := os.MkdirAll(wk.StatePath("watch"), 0o700); err != nil {
+	path := wk.WatchPath("alice")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(path, []byte(`{"watch": {"notes": 1}}`), 0o600); err != nil {
@@ -175,7 +175,7 @@ func TestAnEmptyWatchFileIsWrittenOver(t *testing.T) {
 	for _, text := range []string{"", " ", "{"} {
 		wk := testNews(t, map[string]string{"roadmap": "# Roadmap\n"})
 		newsWithUsers(t, wk, "alice")
-		path := wk.StatePath("watch", "alice.json")
+		path := wk.WatchPath("alice")
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil || os.WriteFile(path, []byte(text), 0o600) != nil {
 			t.Fatal(err)
 		}

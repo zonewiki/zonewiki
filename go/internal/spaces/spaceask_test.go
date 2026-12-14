@@ -79,8 +79,8 @@ func TestAnAskWritesNoWatchFileThatCantBeRead(t *testing.T) {
 	t.Parallel()
 	wk, _ := askWiki(t)
 	spacesWriteSpace(t, wk, "garden", "members = alice:owns, bob:owns\nlisted = yes\n")
-	broken := filepath.Join(wk.StatePath("watch"), "alice.json")
-	if err := os.MkdirAll(wk.StatePath("watch"), 0o700); err != nil {
+	broken := wk.WatchPath("alice")
+	if err := os.MkdirAll(filepath.Dir(broken), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(broken, []byte("{not json"), 0o600); err != nil {

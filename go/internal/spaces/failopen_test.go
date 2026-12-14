@@ -96,12 +96,13 @@ func TestASignupNameIsTakenWhileItsSeenMarksCantBeLookedAt(t *testing.T) {
 	for _, what := range []string{"seen", "watch", "drafts"} {
 		t.Run(what, func(t *testing.T) {
 			wk := testSpaces(t, nil)
-			dir, p := wk.StatePath("drafts"), filepath.Join(wk.StatePath("drafts"), "carol", "plan.json")
+			dir, p := wk.LeftDraftsDir(), filepath.Join(wk.LeftDraftsDir(), "carol", "plan.json")
 			if what == "seen" {
-				p = wk.StatePath("seen", "carol.json")
+				p = wk.SeenPath("carol")
 				dir = filepath.Dir(p)
 			} else if what == "watch" {
-				dir, p = wk.StatePath("watch"), wk.StatePath("watch", "carol.json")
+				p = wk.WatchPath("carol")
+				dir = filepath.Dir(p)
 			}
 			nameTakenWrite(t, p, "{}")
 			if !wk.userNameHasHistory("carol") {

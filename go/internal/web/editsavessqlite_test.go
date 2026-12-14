@@ -112,7 +112,7 @@ func TestOnSQLiteARefusedLeavingSaveKeepsItsDraft(t *testing.T) {
 // drafts' folder a file).
 func editSavesKeptNowhere(t *testing.T, wk *wiki.Wiki) {
 	t.Helper()
-	dir := wk.StatePath("drafts")
+	dir := wk.LeftDraftsDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

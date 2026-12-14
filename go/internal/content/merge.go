@@ -499,9 +499,10 @@ type leftDraft struct {
 
 const leftDraftDays = 30
 
-// leftDraftsDir: the folder of the drafts users left (one folder a user,
-// a file a page), in Zonewiki's state folder.
-func (cn *Content) leftDraftsDir() string { return cn.StatePath("drafts") }
+// LeftDraftsDir: the folder of the drafts users left (one folder a user,
+// a file a page), in Zonewiki's state folder; other packages' tests reach
+// it by this rather than spell out its place.
+func (cn *Content) LeftDraftsDir() string { return cn.StatePath("drafts") }
 
 // leftDraftPath: the file of user's draft of the page slug; ok false for
 // a name no page has ("" among them): no draft is kept under it.
@@ -513,7 +514,7 @@ func (cn *Content) leftDraftPath(user, slug string) (string, bool) {
 	if user == "" {
 		user = "_"
 	}
-	return filepath.Join(cn.leftDraftsDir(), user, filepath.FromSlash(clean+".json")), true
+	return filepath.Join(cn.LeftDraftsDir(), user, filepath.FromSlash(clean+".json")), true
 }
 
 // errDraftNotKept: a draft LeaveDraft could not keep (wrapped).
@@ -639,7 +640,7 @@ func (cn *Content) DropDraft(user, slug, held, offered string) {
 
 // CleanLeftDrafts takes out the drafts older than leftDraftDays (at start).
 func (cn *Content) CleanLeftDrafts() {
-	_ = filepath.WalkDir(cn.leftDraftsDir(), func(p string, d os.DirEntry, err error) error {
+	_ = filepath.WalkDir(cn.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > leftDraftDays*24*time.Hour {
 				os.Remove(p)

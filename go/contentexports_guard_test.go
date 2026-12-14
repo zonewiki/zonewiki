@@ -52,6 +52,7 @@ var contentNotUsedAbove = map[string]string{
 	"uploadRef.Folder":        forWikiTests,
 	"Content.ArchiveDocsPath": forWikiTests, "Content.TaskReaders": forWikiTests,
 	"SpacesLinksMessage": forWikiTests, "Content.RebaseLinks": forOtherTests,
+	"Content.WatchPath": forOtherTests, "Content.SeenPath": forOtherTests, "Content.LeftDraftsDir": forOtherTests,
 	"BuiltInPublic": forWikiExternalTests, "Comment": forWikiExternalTests, "HistoryEntry": forWikiExternalTests,
 	"ImportInto": forWikiExternalTests, "LastActivity": forWikiExternalTests, "PublicNear": forWikiExternalTests,
 	"TaskMarkDelay":       forWikiExternalTests,
@@ -89,7 +90,7 @@ const (
 	keptInAFile          = "a field encoding/gob or encoding/json keeps in a file, which takes exported fields alone"
 	forTheTemplates      = "the web's templates read it by its name (DeletedPageShown, which the wiki forwards)"
 	forContentsTests     = "content's own tests make theirs with it (testContent), as the wiki's make theirs with NewWikiIn"
-	forOtherTests        = "a test outside content uses it (the wiki's, mcp's), by its name or promoted through Wiki"
+	forOtherTests        = "a test outside content uses it (the wiki's, mcp's, news', spaces'…), by its name or promoted through Wiki"
 )
 
 // TestEveryContentExportIsUsedAbove: each exported name package content
