@@ -22,8 +22,12 @@ func (cn *Content) ListPages(rq *Req, ref string) []pagefiles.PageRef {
 			continue
 		}
 		e := cn.metaAt(rq.context(), p.Slug, p.At)
-		for _, l := range pagefiles.EmbedsLists(e.Embeds) {
-			if shown, ok := cn.ListOnPage(l.Name, p.Slug, lists); ok && shown.Ref == list.Ref {
+		for _, r := range e.Refs {
+			name := tasksyntax.CleanList(r.Name)
+			if r.Kind != "tasks" || name == "" {
+				continue
+			}
+			if shown, ok := cn.ListOnPage(name, p.Slug, lists); ok && shown.Ref == list.Ref {
 				out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 				break
 			}

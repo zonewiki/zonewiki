@@ -107,8 +107,9 @@ func (sr *Search) DocHider(rq *content.Req) func(*SearchDoc) bool {
 }
 
 // VisitorSkips: search leaves the page slug out for rq, a public wiki's
-// visitor: it refers to tasks ([[task:…]]), and search reads such a page
-// with the tasks' titles in their place (taskRefsAsTitles), which a match
+// visitor: it holds an embed whose words depend on the reader (ForReaders:
+// a [[task:…]], code included), and search reads such a page with the
+// tasks' titles in their place (taskRefsAsTitles), which a match
 // or an excerpt would give away to someone who sees no task. The page
 // itself they read, its references naming nothing. Its docs are in no index
 // a visitor's search reads (PlaceOfDoc: with the place's tasks), so they
@@ -116,7 +117,7 @@ func (sr *Search) DocHider(rq *content.Req) func(*SearchDoc) bool {
 // now, for a result made from a doc of a moment before, and for what
 // search's indexes don't answer (Related).
 func (sr *Search) VisitorSkips(rq *content.Req, slug string) bool {
-	return SeesNoTask(rq) && sr.PageMetaEntryOf(slug).TaskRefs
+	return SeesNoTask(rq) && sr.PageMetaEntryOf(slug).ForReaders
 }
 
 // SeesNoTask: rq is a public wiki's visitor's, who sees no task (nil:

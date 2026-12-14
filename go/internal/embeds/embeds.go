@@ -91,6 +91,19 @@ func (ks *Kinds) Has(text string) []string {
 	return out
 }
 
+// ForReaders: a kind that Has(text) names, the text as it is, code
+// included, is ForReaders: search reads the text with words for a reader
+// in place of such an embed, a code block's too, so a page that holds one
+// is kept from a reader who sees none of what it names.
+func (ks *Kinds) ForReaders(text string) bool {
+	for _, k := range ks.kinds {
+		if k.ForReaders() && k.Pattern().MatchString(text) {
+			return true
+		}
+	}
+	return false
+}
+
 // Rewrite: text as the move m leaves it, each kind's Rewrite in turn.
 func (ks *Kinds) Rewrite(text string, m Move) string {
 	for _, k := range ks.kinds {

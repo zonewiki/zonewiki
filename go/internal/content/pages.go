@@ -21,7 +21,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/tasksyntax"
 )
 
 // IsProtected: the home page, a user's private home and a group's home, never renamed or deleted.
@@ -212,7 +211,7 @@ func (cn *Content) SeesPast(rq *Req, slug string) bool {
 	return cn.CanSee(rq.User, slug) && !cn.HiddenPage(rq, slug)
 }
 
-// PageMetaEntryOf: the meta entry (title, link targets, embeds, task refs)
+// PageMetaEntryOf: the meta entry (title, link targets, embeds' refs, ForReaders)
 // of the page slug, its stamp asked of the store (Stat), then as metaAt
 // gives it. A page that isn't there, or whose
 // stamp can't be read, has the slug's display name as its title and
@@ -244,7 +243,7 @@ func (cn *Content) metaAt(ctx context.Context, slug string, at storage.Stamp) pa
 	if err != nil {
 		return noPageMeta(slug)
 	}
-	entry := pageMetaOf(slug, read, text)
+	entry := cn.pageMetaOf(slug, read, text)
 	cn.metaMu.Lock()
 	cn.MetaCache[slug] = entry
 	cn.metaMu.Unlock()
@@ -258,13 +257,14 @@ func noPageMeta(slug string) pagefiles.PageMetaEntry {
 }
 
 // pageMetaOf: the meta entry of the page slug whose text, stamped at, is
-// text.
-func pageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEntry {
+// text: its embeds read through the kinds (Kinds), what they point to
+// with code masked, whether one depends on the reader on the text as it is.
+func (cn *Content) pageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEntry {
 	text = strings.ToValidUTF8(text, "�")
 	// A clone: the title is a piece of the text, and would keep all of it in memory.
 	return pagefiles.PageMetaEntry{At: at, Title: strings.Clone(mdtext.PageTitle(text, slug)),
-		Targets: pagefiles.PageLinkTargets(text, slug), Embeds: pagefiles.PageTasksEmbeds(text),
-		TaskRefs: tasksyntax.TaskRefRE.MatchString(text)}
+		Targets: pagefiles.PageLinkTargets(text, slug), Refs: cn.Kinds.Refs(text),
+		ForReaders: cn.Kinds.ForReaders(text)}
 }
 
 // fillPageMeta: MetaCache filled for every page by one read of them all
@@ -285,7 +285,7 @@ func (cn *Content) fillPageMeta(ctx context.Context) {
 	}
 	got := map[string]pagefiles.PageMetaEntry{}
 	if cn.listed(cn.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
-		got[pi.Slug] = pageMetaOf(pi.Slug, pi.At, text)
+		got[pi.Slug] = cn.pageMetaOf(pi.Slug, pi.At, text)
 		return true
 	})) != nil {
 		return

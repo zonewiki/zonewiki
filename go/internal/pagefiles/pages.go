@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/atomicfile"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -383,16 +384,19 @@ func PageLinkTargets(content, slug string) map[string]bool {
 }
 
 // PageMetaEntry: what the wiki keeps of a page once read, as of the text
-// the store stamped At: its title, the pages it links to, its [[tasks: …]]
-// embeds.
+// the store stamped At: its title, the pages it links to, what its embeds
+// point to.
 type PageMetaEntry struct {
 	At      storage.Stamp
 	Title   string
 	Targets map[string]bool
-	Embeds  []tasksyntax.TasksParams
-	// taskRefs: the page refers to tasks ([[task:…]]): search reads it with
-	// their titles in place (VisitorSkips).
-	TaskRefs bool
+	// Refs: what the page's embeds point to, outside code (Kinds.Refs): the
+	// lists of its [[tasks: …]], which ListPages reads.
+	Refs []embeds.Ref
+	// ForReaders: the page holds an embed of a kind whose words depend on
+	// the reader ([[task:…]]), code included (Kinds.ForReaders): search
+	// reads it with their words in place (VisitorSkips).
+	ForReaders bool
 	// summary: what a folder shows under its title (PageSummary), worked
 	// out (summarized) only once a folder lists the page (folderSummary):
 	// the rest never reads it, and a start would pay it for every page.
@@ -408,24 +412,6 @@ func PageTasksEmbeds(content string) []tasksyntax.TasksParams {
 		p := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(m))
 		p.Src = &tasksyntax.EmbedSrc{Index: i, Raw: tasksyntax.EmbedArgs(m)}
 		out = append(out, p)
-	}
-	return out
-}
-
-// TaskList is an embed that names a list ([[tasks: list=<name>]]): the
-// name as written (cleaned) and the embed's params.
-type TaskList struct {
-	Name   string                 // the list, as list= names it, cleaned (CleanList)
-	Params tasksyntax.TasksParams // all of the embed's params, list= among them
-}
-
-// EmbedsLists: those of a page's embeds that name a list.
-func EmbedsLists(embeds []tasksyntax.TasksParams) []TaskList {
-	var out []TaskList
-	for _, p := range embeds {
-		if name := tasksyntax.CleanList(p.Get("list")); name != "" {
-			out = append(out, TaskList{name, p})
-		}
 	}
 	return out
 }
