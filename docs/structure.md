@@ -86,7 +86,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     quicknotes.go, manual.go (zone_help's docs);
   - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
     taskrecords.go, movequestions.go, listrename.go, tagrename.go,
-    listfollow.go,
+    listfollow.go, taskkinds.go (the kinds of embed: internal/embeds),
     watchfile.go, tasksyntax.go, taskaddress.go,
     taskalias.go (taskmodel's types), tasksetup.go (syntax and logic:
     internal/tasksyntax, internal/tasklogic);
@@ -152,16 +152,14 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     dates, and Owner (go/owner_guard_test.go).
   - internal/mdtext (markdown source text: frontmatter, fences, masking,
     headings, wikilinks, slugs), internal/mdimport (a folder of notes, an
-    Obsidian vault, planned as pages; testdata/ a sample vault),
-    internal/settingsfile (the settings file's format; its keys' meaning is
-    internal/people's configfile.go), internal/wikiarchive (the file a wiki
+    Obsidian vault, planned as pages), internal/settingsfile (the
+    settings file's format), internal/wikiarchive (the file a wiki
     moves in, read as untrusted), internal/asker (who is asking),
     internal/atomicfile (a file no reader sees half of), internal/jsonobj
     (JSON objects a member at a time), internal/gitrepo (git run under a
     time limit, pathspecs literal), internal/commitwords (the words of
-    Zonewiki's commit subjects, said and read back by one table; its guard
-    reads the commits' writers), internal/said (the types of the wiki's
-    catalog of texts, a text and a text with its values;
+    Zonewiki's commit subjects, said and read back by one table),
+    internal/said (the types of the wiki's catalog of texts, a text and a text with its values;
     go/messages_guard_test.go), internal/oplog (Zonewiki's log, the
     operator's, and text as a terminal may be shown it), internal/place
     (what a place is, its kinds and folders, users', groups' and spaces'
@@ -175,6 +173,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     settings, references, tags; a list's name, address, place in words) and internal/tasklogic (pure task logic), texts in messages.go,
     internal/history (log entries, commit marks), internal/pagefiles (a
     page's path, name, links, uploads): the four ask no wiki.
+    internal/embeds: the kinds of embed in page text, their registry.
     internal/sqlitestore: SQLite, tag sqlitestore only.
 
 ## public/: the browser code

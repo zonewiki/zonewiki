@@ -87,6 +87,11 @@ var contentNotUsedAbove = map[string]string{
 	"Content.UploadOf":         forOtherTests, "ImportInto.Up": forOtherTests, "TaskRecord.Path": forOtherTests, "listRenamePage.Text": forOtherTests,
 	"listRenamePlan.Done": forOtherTests, "listRenamePlan.Pages": forOtherTests,
 	"listRenamePlan.Tasks": forOtherTests, "listRenameTasks.Tasks": forOtherTests,
+	"Content.Kinds":       forThePages,
+	"taskKind.ForReaders": throughKinds, "taskKind.Inline": throughKinds, "taskKind.Name": throughKinds,
+	"taskKind.Pattern": throughKinds, "taskKind.Refs": throughKinds, "taskKind.Rewrite": throughKinds, "taskKind.Words": throughKinds,
+	"tasksKind.ForReaders": throughKinds, "tasksKind.Inline": throughKinds, "tasksKind.Name": throughKinds,
+	"tasksKind.Pattern": throughKinds, "tasksKind.Refs": throughKinds, "tasksKind.Rewrite": throughKinds, "tasksKind.Words": throughKinds,
 }
 
 // Why an export of contentNotUsedAbove stays one.
@@ -98,6 +103,8 @@ const (
 	forTheTemplates      = "the web's templates read it by its name (DeletedPageShown, which the wiki forwards)"
 	forContentsTests     = "content's own tests make theirs with it (testContent), as the wiki's make theirs with NewWikiIn"
 	forOtherTests        = "a test outside content uses it (the wiki's, mcp's, news', spaces'…), by its name or promoted through Wiki"
+	forThePages          = "the pages' registry of the kinds of embed, which package pages will read from Content (C8 moves it into Pages)"
+	throughKinds         = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )
 
 // TestEveryContentExportIsUsedAbove: each exported name package content

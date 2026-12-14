@@ -27,6 +27,7 @@ var heldFoldersNot = map[string]string{
 	"internal/asker":         "who asks: its HasSpace, HasPrivate and Narrowed only take away what a user sees, and it imports nothing of Zonewiki, so it names no place; its User (and Asker{Name: …}) makes an asker of any name, so who may be whom is the callers', held by TestAskersAreMadeInFewPlaces, and Everyone's name by TestOnlyTheseReadEveryonesTasks",
 	"internal/atomicfile":    "writes a file whole; knows no reader",
 	"internal/commitwords":   "the words of the commit subjects; who is told of a commit is history's and the wiki's",
+	"internal/embeds":        "the kinds of embed and their registry, naming no place and no reader; a kind's words for a reader (the task kind's Words) are declared where what it names lives, in content",
 	"internal/encoder":       "the embedding model's arithmetic",
 	"internal/gitrepo":       "runs git; what is made of its answers is the store's and history's",
 	"internal/jsonobj":       "reads JSON a member at a time",

@@ -102,6 +102,7 @@ var contentLayerOf = map[string]string{
 	"tasksetup.go":      "tasks",
 	"tasksyntax.go":     "tasks",
 	"taskrequest.go":    "tasks",
+	"taskkinds.go":      "tasks",
 	// both
 	"changes.go":      "both",
 	"commitdrafts.go": "both",
@@ -119,13 +120,13 @@ var contentLayerOf = map[string]string{
 // type (Req.ListedStats), a method of Content as a function (declared says
 // why), a field as its struct. The list only gets shorter.
 var contentAcross = []string{
-	"pages -> tasks: ListsHome",     // pages.go listsKept
 	"shared -> pages: DeletedPage",  // contentstruct.go Content
 	"shared -> pages: baseList",     // contentstruct.go Content, contentstruct.go New
 	"shared -> tasks: Hooks",        // contentstruct.go Content, contentstruct.go New, contentstruct.go NewIn
 	"shared -> tasks: Look",         // contentstruct.go Content
 	"shared -> tasks: TaskRecord",   // contentstruct.go Content
 	"shared -> tasks: catchUpTasks", // contentstruct.go New
+	"shared -> tasks: taskKinds",    // contentstruct.go New (C8 makes the kinds on Tasks)
 	"shared -> tasks: taskDocFile",  // contentstruct.go Content
 }
 
@@ -310,6 +311,7 @@ var contentFieldLayer = map[string]string{
 	"CountsKept":      "tasks",
 	"tasksSetUp":      "tasks",
 	"skipsLogged":     "shared",
+	"Kinds":           "pages",
 }
 
 // contentLayerFields: every field declared in a top-level declaration of a
