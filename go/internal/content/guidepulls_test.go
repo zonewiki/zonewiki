@@ -191,7 +191,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 	}
 }
 
-// Every door that writes pages writes them through one (landFiles), which
+// Every door that writes pages writes them through one (LandFiles), which
 // asks what the wiki's guide pulls in after all the operation writes: dana
 // (an admin outside the main space) can't make it pull in the diary by any
 // of them, and a refused write writes nothing. The moves are tried with

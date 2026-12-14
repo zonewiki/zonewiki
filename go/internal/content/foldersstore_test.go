@@ -113,7 +113,7 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 }
 
 // A removed private space's task folder is found, so a page's move
-// re-points the links in its closed lists too (everyTaskFile). Its ids
+// re-points the links in its closed lists too (EveryTaskFile). Its ids
 // never were taken from closedPrivateOwners: IDsLocked reads the task
 // files of every owner alone.
 func TestARemovedPrivateSpacesTasksAreFoundOnEveryStore(t *testing.T) {

@@ -77,7 +77,7 @@ func (pg *Pages) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 }
 
 // folderPage: p as a folder lists it, by one Stat of the store: its time
-// and the stamp its meta entry is asked by (metaAt); ok false for a page
+// and the stamp its meta entry is asked by (MetaAt); ok false for a page
 // gone meanwhile, or one whose stamp can't be read.
 func (pg *Pages) folderPage(ctx context.Context, p pagefiles.PageFile) (pagefiles.FolderPage, bool) {
 	pi, err := pg.PageStore().Stat(ctx, p.Slug)

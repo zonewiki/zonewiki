@@ -1,7 +1,7 @@
 // The wiki's pages (the layer pages of package content): the type Pages,
 // which holds what the process keeps of them beside their files (the
 // page and meta caches, the deleted pages, the bases of a merge, the last
-// commits), and newPages, which makes it.
+// commits), and NewPages, which makes it.
 
 package content
 
@@ -16,7 +16,7 @@ import (
 )
 
 // Pages is a wiki's pages: what the process keeps of them beside the
-// files, on what they share with the tasks (Shared). Made by newPages,
+// files, on what they share with the tasks (Shared). Made by NewPages,
 // embedded in Content, and handed on as a pointer, never copied: its
 // locks are its own.
 type Pages struct {

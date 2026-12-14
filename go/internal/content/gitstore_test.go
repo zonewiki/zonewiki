@@ -44,7 +44,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 			t.Errorf("changesLog: %q not in %q", name, files)
 		}
 		if cn.RecentCommits().Files[name] == nil {
-			t.Errorf("recentCommits: no %q", name)
+			t.Errorf("RecentCommits: no %q", name)
 		}
 	}
 	old, renamed := filepath.Join(cn.Cfg.Data, odd[0]), filepath.Join(cn.Cfg.Data, "notes/Größe.md")

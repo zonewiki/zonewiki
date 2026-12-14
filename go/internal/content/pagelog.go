@@ -4,7 +4,7 @@
 // (pageVersions, store.FileLog's git and its CommitsChanges and
 // CommitsRenames moved onto the history's Log). GitLog follows the file
 // back through renames by them; PageLog gives a page's versions as their
-// reader may see them, each commit's words as commitSaid says them to
+// reader may see them, each commit's words as CommitSaid says them to
 // them (also for Changes, changes.go).
 
 package content
@@ -237,7 +237,7 @@ func (r *Renames) of(sha string) map[string]string {
 
 // PageLog: a page's versions (GitLog) user may see (CanSeeInHistoryAt):
 // those since it came into its space (a page's history doesn't cross
-// spaces), each saying what commitSaid says to user (in Zonewiki's words
+// spaces), each saying what CommitSaid says to user (in Zonewiki's words
 // where they don't see all of its commit: a move's entry "Moved in from
 // another space", or out of this space at the old name). An error where
 // git couldn't give the log (GitLog).

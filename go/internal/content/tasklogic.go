@@ -31,13 +31,13 @@ import (
 // CatchUpTasks: the task store's CatchUp. Of the task files paths, each
 // that a task write left uncommitted, its commit failed (its writer,
 // Writers), is committed on its own in its writer's name, Zonewiki's
-// for its own (landTaskDrafts). Best effort: where the commit fails
+// for its own (LandTaskDrafts). Best effort: where the commit fails
 // (logged), the write goes on as it did before there was a catch-up,
 // its own commit taking the leftover in; not a way around anything,
 // since that is all a write did before, and refusing would leave a file
 // whose leftover a hook rejects written by nobody again, not even to
 // fix it. Where the writers can't be read, though, the write is refused
-// (pendingUnknown): it would land another's leftover in its own
+// (PendingUnknown): it would land another's leftover in its own
 // writer's name.
 func (tk *Tasks) CatchUpTasks(paths []string) error {
 	byAuthor := map[string][]string{}

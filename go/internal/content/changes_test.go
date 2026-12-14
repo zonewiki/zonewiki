@@ -214,7 +214,7 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 
 // A space's list moved into the main space: who reads the main space sees
 // the list now, but not the space's registry the commit wrote too, so he
-// reads it in Zonewiki's words (commitSaid), not the commit's.
+// reads it in Zonewiki's words (CommitSaid), not the commit's.
 func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)

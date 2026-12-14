@@ -293,7 +293,7 @@ func TestATagRenameCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 }
 
 // A tag's rename catches up only the task files it writes
-// (catchUpTaskFiles): one on pages alone asks no catch-up of the task
+// (CatchUpTaskFiles): one on pages alone asks no catch-up of the task
 // files beside them, so a catch-up that couldn't read the writers (on
 // SQLite) doesn't refuse it; one on a task catches up that task's file.
 func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {

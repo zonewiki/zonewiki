@@ -1,7 +1,7 @@
 // The wiki's tasks (the layer tasks of package content): the type Tasks,
 // which holds what the process keeps beside the task files (the task
 // records, who saw and brought in which tasks, the counts shown, the task
-// files' setup), and newTasks, which makes it.
+// files' setup), and NewTasks, which makes it.
 
 package content
 
@@ -13,7 +13,7 @@ import (
 
 // Tasks is a wiki's tasks: what the process keeps of them beside the
 // task files, on what they share with the pages (Shared). Made by
-// newTasks, embedded in Content, and handed on as a pointer, never
+// NewTasks, embedded in Content, and handed on as a pointer, never
 // copied: its locks are its own.
 type Tasks struct {
 	*Shared

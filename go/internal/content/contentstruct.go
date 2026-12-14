@@ -22,7 +22,7 @@ type Content struct {
 
 // New: the content of a wiki on st, which keeps nothing yet, telling
 // the layers above through hooks, with its access layer on st, whose two
-// hooks are content's (catchUpTasks, carryTaskFiles); it panics on a hook
+// hooks are content's (CatchUpTasks, carryTaskFiles); it panics on a hook
 // that is nil, which would tell no one. The tasks' catch-up is bound here:
 // access calls it only on a write, which none of the constructors makes,
 // so cn.Tasks is set before its first call.

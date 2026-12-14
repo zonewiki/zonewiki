@@ -167,7 +167,7 @@ func changeHiddenPaths(past *access.PastSeer, e *history.LogEntry) []string {
 // the reader of past, of the files it sees (shown): as of filters it.
 func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, path string) bool) func(history.LogEntry) bool {
 	return func(e history.LogEntry) bool {
-		// Who made it through what and its source, as commitSaid tells
+		// Who made it through what and its source, as CommitSaid tells
 		// them: none of a commit they don't see all of.
 		if (of.Assistant || of.Via != "" || of.Outside) && !seesWhole(past, e.Sha, allChanges(e)) {
 			e.CommitMark = history.CommitMark{}
@@ -178,7 +178,7 @@ func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, pa
 }
 
 // seesWhole: the reader of past reads the commit as written, who made it
-// through what and its source too (commitSaid): they see every one of its
+// through what and its source too (CommitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
 func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) bool {
 	return !SplitSeen(past, sha, changes, nil).Told()
@@ -258,7 +258,7 @@ func (cn *Content) UndoOffers(user access.Asker, listed []history.LogEntry, ct h
 }
 
 // undoable: user may undo e, a commit as a list has it, by what an undo
-// asked directly is let through by (undoRefusal: of all its files, among
+// asked directly is let through by (UndoRefusal: of all its files, among
 // the latest commits, its first line as CommitOf reads it), and the tasks it names are each one they see (or
 // one deleted for good): what the list knows of a conflict before
 // undoneTogether, as one they don't see now isn't as the change left it.
@@ -275,7 +275,7 @@ func (cn *Content) undoable(user access.Asker, e history.LogEntry, latest histor
 }
 
 // putsTasksBack: user may put back each task the commits of run changed,
-// as their undo asks it (taskUndoPlan, mayUndoTask, with each task as
+// as their undo asks it (TaskUndoPlan, MayUndoTask, with each task as
 // the last of them left it), so that Changes offers no undo that is
 // refused whatever happened since. Asked only where their task files lie
 // in more than one place (a move between spaces): reading the history

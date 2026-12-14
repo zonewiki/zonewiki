@@ -16,7 +16,7 @@ import (
 // CheckRename: why user can't rename slug to newSlug, if not; else the
 // files of both. The MCP tool asks it before it asks for the guides. yes:
 // the digest of the question of a move to another space the door put and
-// was told yes to, "" for none (checkReaders).
+// was told yes to, "" for none (CheckReaders).
 func (pg *Pages) CheckRename(user access.Asker, slug, newSlug, yes string) (path, newPath string, err error) {
 	slug, newSlug = entryName(slug), entryName(newSlug)
 	if path, err = pg.WritablePage(user, slug); err != nil {
@@ -38,7 +38,7 @@ func (pg *Pages) CheckRename(user access.Asker, slug, newSlug, yes string) (path
 // skips, a place user doesn't write in (another user's personal space, a
 // made space they aren't in, which says nothing of whether there is such a
 // space, a guide's name not theirs to write), a page there already, or a
-// move to another space the door hasn't asked about yet (checkReaders: an
+// move to another space the door hasn't asked about yet (CheckReaders: an
 // AskError then).
 func (pg *Pages) checkTarget(user access.Asker, slug, newSlug, yes string) error {
 	switch {
@@ -105,7 +105,7 @@ func (pg *Pages) folderTopRefused(user access.Asker, folder string) error {
 // why not, if not; else the files of the pages. Each page is asked where
 // it is and where it lands (CanWrite of both; one of a place they see but don't write, a space
 // they read alone, refused as that place says: ReadOnlyWhy); a move to
-// another space is asked once for them all (checkReaders, yes as for
+// another space is asked once for them all (CheckReaders, yes as for
 // CheckRename). The pages are listed whole or not moved: a listing that
 // skipped an entry it couldn't read refuses the move (the page would be
 // left behind), and so does a target the store couldn't say is free.

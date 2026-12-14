@@ -1,7 +1,7 @@
 // What pages and tasks of the wiki both rest on (the layer shared of
 // package content): the type Shared, which holds what the process keeps of
 // it beside the files (the store, the access layer, the page writes' lock,
-// the upload tickets, the watches), and newShared, which makes it.
+// the upload tickets, the watches), and NewShared, which makes it.
 
 package content
 
@@ -15,7 +15,7 @@ import (
 
 // Shared is what a wiki's pages and tasks both rest on: the wiki's store
 // and access layer and what the process keeps beside the files for both.
-// Made by newShared, one for a Content, embedded in it, in its Pages and
+// Made by NewShared, one for a Content, embedded in it, in its Pages and
 // in its Tasks, and handed on as a pointer, never copied: its locks are
 // its own.
 type Shared struct {
@@ -66,7 +66,7 @@ type Shared struct {
 		// tried.
 		unread map[string]time.Time
 		// follows: who follows which list, built from by when asked
-		// (listFollowsLocked) and dropped when by changes.
+		// (ListFollowsLocked) and dropped when by changes.
 		follows *listFollowIndex
 	}
 	// skipsLogged: the entries a listing of the pages skipped that the log

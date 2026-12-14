@@ -1,5 +1,5 @@
 // The wiki's newest versions, as the history (storage.History) keeps
-// them: what the undo offers (UndoOffers' latest: recentCommits) and the
+// them: what the undo offers (UndoOffers' latest: RecentCommits) and the
 // task undo's order read of the latest ones (B6.4b1 and b2 move them onto
 // it); one commit by its id, for the undo and what Changes says of one
 // (CommitOf).

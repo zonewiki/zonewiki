@@ -56,7 +56,7 @@ func (a *UndoAsk) Shas() []string {
 }
 
 // undoAsked: the changes versions name, as what user asks to undo: each a
-// change there is that user may undo (undoRefusal). A change named twice
+// change there is that user may undo (UndoRefusal). A change named twice
 // counts once.
 func (pg *Pages) UndoAsked(user access.Asker, versions []string) (*UndoAsk, error) {
 	a := &UndoAsk{How: map[string]map[string]byte{}, Uploads: map[string]place.Place{}, Tasks: map[string][]history.FileChange{}}
@@ -70,8 +70,8 @@ func (pg *Pages) UndoAsked(user access.Asker, versions []string) (*UndoAsk, erro
 }
 
 // take: the change the version v names, added to what is asked, or why
-// user can't undo it (undoRefusal; recent: the wiki's latest history.UndoWindow
-// commits, recentCommits: none where the history couldn't say, then
+// user can't undo it (UndoRefusal; recent: the wiki's latest history.UndoWindow
+// commits, RecentCommits: none where the history couldn't say, then
 // every change is refused as too old).
 func (a *UndoAsk) take(pg *Pages, user access.Asker, v string, recent history.RecentCommits) error {
 	sha, subject, ok := pg.CommitOf(strings.ToLower(strings.TrimSpace(v)))
@@ -134,8 +134,8 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // asked by; subject: its first line; changes: every file it changed;
 // recent: it is among the wiki's latest history.UndoWindow commits), nil when they
 // may. The one answer Changes' Undo (undoable) and an undo asked directly
-// (undoAsk.take) both give, so the button shows where the ask gets past
-// it; the operation's task rules (mayUndoTask) may still refuse what the
+// (UndoAsk.take) both give, so the button shows where the ask gets past
+// it; the operation's task rules (MayUndoTask) may still refuse what the
 // button offers: a commit that made a task someone else created is
 // offered, and its undo, which would delete the task, refused where user
 // may not delete it (mayDeleteTask).
@@ -149,12 +149,12 @@ func repointedAtUpgrade(subject string) bool { return subject == SpacesLinksMess
 // of links, among the latest commits (an older one
 // no list finds, and what changed since it isn't known cheaply: a page's
 // History restores any version), of
-// pages user may write, uploads they may put back (mayUndoUpload) and
+// pages user may write, uploads they may put back (MayUndoUpload) and
 // task files of places they write tasks in (MayWriteTasksAt), and moving
 // no page. Whether undoing would lose anything (a file changed since or
 // not committed, a task not as the change left it, one user may not put
 // back where it was) is no part of it: the operation asks that exactly
-// (planUndo, taskUndoLocked), the list from what it knows (undoneTogether).
+// (planUndo, TaskUndoLocked), the list from what it knows (undoneTogether).
 func (pg *Pages) UndoRefusal(user access.Asker, v, sha, subject string, changes []history.FileChange, recent bool) error {
 	none := refusal.RefuseAs(refusal.RefusedNotFound, msgUndoNoChange, v)
 	if len(changes) == 0 {
@@ -250,7 +250,7 @@ type undoStep struct {
 
 // UndoPlan: what an undo will do, worked out and not yet done (planUndo):
 // the pages and uploads to write, what the uploads written back add to the
-// wiki, the tasks to put back (taskUndoPlan: whether each still is as the
+// wiki, the tasks to put back (TaskUndoPlan: whether each still is as the
 // changes left it is asked when it is written, under the task files' lock)
 // and what the undo will say it did. Making it writes nothing, so it can
 // be looked at; applyUndo does it.

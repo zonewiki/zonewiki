@@ -155,7 +155,7 @@ func metaStampWiki(b *testing.B, n int) *Content {
 
 // Every page's meta entry, warm, asked as a view asks it: by its file
 // (PageMetaEntryOf: a Stat of the store a page) or by the stamp the
-// request's listing gave (metaAt: none). The saving design section 5
+// request's listing gave (MetaAt: none). The saving design section 5
 // names; measured by alternating runs on a quiet machine, never under
 // load.
 func BenchmarkPageMetaByStamp(b *testing.B) {

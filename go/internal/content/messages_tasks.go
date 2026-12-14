@@ -43,8 +43,8 @@ const (
 	msgTaskTagsMissing message = "Give task ids and tags to add or remove"
 )
 
-// Undoing changes of tasks (tasksOfCommit, taskUndoPlan, taskUndoLocked,
-// mayUndoTask); the task as an undo names it (tasklogic.TaskUndo.Title): its title
+// Undoing changes of tasks (TasksOfCommit, TaskUndoPlan, TaskUndoLocked,
+// MayUndoTask); the task as an undo names it (tasklogic.TaskUndo.Title): its title
 // in quotes, or none.
 const (
 	msgUndoTaskHistoryUnreadable message = "Change %s: its tasks can't be read from the history."

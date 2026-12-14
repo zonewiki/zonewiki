@@ -141,7 +141,7 @@ func draftWriterOf(cn *Content, path string) string {
 
 // On SQLite, where the writers can't be read, a task write refuses to
 // go on rather than land another writer's leftover in the task file in
-// its own name (catchUpTasks); once they can be read, the leftover is
+// its own name (CatchUpTasks); once they can be read, the leftover is
 // committed in its writer's name first.
 func TestASQLiteTaskWriteRefusesWhereTheLeftoversWritersCantBeRead(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)

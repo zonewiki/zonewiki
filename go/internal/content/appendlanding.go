@@ -24,7 +24,7 @@ import (
 // (the page, the note taken away, the links beside the page user writes,
 // pages and task files), each file expecting the stamp it was read at,
 // so a page or the note changed meanwhile refuses the append, nothing
-// written (msgPageChangedMeanwhile); the links of every other place in
+// written (MsgPageChangedMeanwhile); the links of every other place in
 // a landing of Zonewiki's a place right after (landTheirs). What the
 // note and the page held uncommitted is committed first (keepPending),
 // by either door, so the commit holds only the append, and only once

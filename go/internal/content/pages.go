@@ -212,7 +212,7 @@ func (pg *Pages) SeesPast(rq *Req, slug string) bool {
 }
 
 // PageMetaEntryOf: the meta entry (title, link targets, embeds' refs, ForReaders)
-// of the page slug, its stamp asked of the store (Stat), then as metaAt
+// of the page slug, its stamp asked of the store (Stat), then as MetaAt
 // gives it. A page that isn't there, or whose
 // stamp can't be read, has the slug's display name as its title and
 // nothing else, and its cache entry goes: a cached entry is never served
@@ -333,7 +333,7 @@ func (pg *Pages) PageMeta(p, slug string) (string, map[string]bool) {
 
 // MetaPages: every page the request lists, each with its stamp
 // (ListedStats: none where that failed as a whole, as PageFiles), for a
-// caller about to ask their meta entries by those stamps (metaAt), so no
+// caller about to ask their meta entries by those stamps (MetaAt), so no
 // page is asked again for its own; the cache filled first where it is
 // empty (fillPageMeta).
 func (pg *Pages) MetaPages(rq *Req) []pagefiles.PageStat {
@@ -382,7 +382,7 @@ func (pg *Pages) FindBacklinks(slug string) []pagefiles.PageRef {
 }
 
 // Backlinks: FindBacklinks among the pages the request lists, each
-// page's entry by the stamp of that listing (metaPages, metaAt): no page
+// page's entry by the stamp of that listing (MetaPages, MetaAt): no page
 // asked again for its own. The error of a listing that failed as a whole
 // (ListedStats), never "no page links here".
 func (pg *Pages) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) {

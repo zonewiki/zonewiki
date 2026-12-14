@@ -36,7 +36,7 @@ func fillerCommits(t *testing.T, cn *Content, n int) {
 // Changes offers Undo (UndoOffers) for a commit exactly where an undo asked
 // directly (the route, undo_changes: UndoChangesOp, CheckUndo without the
 // write) goes through, commit kind by commit kind and asker by asker:
-// both ask undoRefusal, and the direct ask adds only what needs the
+// both ask UndoRefusal, and the direct ask adds only what needs the
 // attempt, a conflict, which none of these rows has. A task file changed
 // by hand and committed, with no Task trailers (the kind seen offered no
 // Undo that a direct ask undid), is offered now; a commit older than the

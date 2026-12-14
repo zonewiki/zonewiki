@@ -316,7 +316,7 @@ func TestPageThereSkipsLoggedAreCapped(t *testing.T) {
 	}
 }
 
-// PageInStore asks for the page a slug names once cleaned, as readPage
+// PageInStore asks for the page a slug names once cleaned, as ReadPage
 // does: "x/../a" is the page a (review B4.3a2 r1 L5).
 func TestPageThereCleansTheSlug(t *testing.T) {
 	cn := testContent(t, map[string]string{"a": "# A\n"})

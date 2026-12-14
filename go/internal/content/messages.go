@@ -34,7 +34,7 @@ const (
 )
 
 // A list op's registries refused at their landing and dropped, beside
-// what else it saved: another place's pins (landApart), a rename's
+// what else it saved: another place's pins (LandApart), a rename's
 // pages and task files (ApplyListRename).
 const (
 	MsgListsNotSaved message = "the change of the lists is not saved"
@@ -91,7 +91,7 @@ const (
 )
 
 // A task moved to another space and its comments changed in one write
-// (applyList, taskMoveAsked): the move is a change of its own.
+// (applyList, TaskMoveAsked): the move is a change of its own.
 const (
 	msgTaskMoveAlone message = "A move to another space is a change of its own: move the task first, then change its comments"
 )

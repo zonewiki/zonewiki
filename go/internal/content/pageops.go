@@ -5,7 +5,7 @@
 // *refusalError (package refusal), which the routes turn into a status or a
 // dialog's message, the tools into a tool error. suffix follows a commit's message (the MCP
 // tools' summary and "(MCP)"). Here what a write keeps first
-// (KeepPending); the door every write goes through (landFiles) is
+// (KeepPending); the door every write goes through (LandFiles) is
 // placelanding.go; the operations are in pageopsedit.go, pageopsrename.go, pageopsimport.go and
 // pageopsundo.go (with undo.go and tagrename.go, which change tasks too).
 
@@ -61,7 +61,7 @@ func (pg *Pages) RefuseNotWritable(user access.Asker, slug string, msg said) err
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
 }
 
-// uncommitted: the files the history calls unversioned (undoLookups); nil
+// uncommitted: the files the history calls unversioned (UndoLookups); nil
 // asks the history for each (isUnversioned).
 type uncommitted map[string]bool
 

@@ -1,5 +1,5 @@
 // Storing an upload (StoreUpload, StoreFreeUpload): its bytes landed by
-// the store in one landing (landFiles), resting on what its "replace?"
+// the store in one landing (LandFiles), resting on what its "replace?"
 // question saw (UploadSeen).
 
 package content
@@ -24,7 +24,7 @@ import (
 
 // StoreUpload writes an upload to a place's uploads and commits it as
 // user, the commit's message ending with via (" (MCP)" for a tool's), in
-// one landing (landFiles): its bytes read from src by the store, whole or
+// one landing (LandFiles): its bytes read from src by the store, whole or
 // not at all. The caller found the place user's (UploadPlace,
 // TaskUploadPlace); one they don't write in (an ended space) refuses
 // here, for every door (MayUpload). A wiki with no room for it refuses

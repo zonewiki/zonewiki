@@ -2,7 +2,7 @@
 // the links beside them it re-points (pages and task files), and the
 // copies of the uploads they take along, in one landing of the mover's;
 // and the links of every other place re-pointed after it, each place in
-// Zonewiki's landing of one place (landPlace, placelanding.go).
+// Zonewiki's landing of one place (LandPlace, placelanding.go).
 
 package content
 
@@ -33,7 +33,7 @@ import (
 // planUploads, takenText) written at its new name and taken away at its
 // old; the copies, streamed from their files (Write.Body), asking for
 // room as any add; the pages and task files beside the moved pages whose
-// links user writes (repointedApart; PlanLocked). Each new name expects
+// links user writes (RepointedApart; PlanLocked). Each new name expects
 // nothing there and each file written over or taken away the stamp it
 // was read at, so a page or a file made or changed meanwhile refuses the
 // move, nothing moved (msgMoveChangedMeanwhile). A move one of whose
@@ -274,7 +274,7 @@ func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []
 // moverWritesTasks: owner's task files are the mover's to re-point in
 // their landing: they see and write them (TaskFiles.Owners,
 // MayWriteTasksAt), where the pages went (a place of to), as
-// repointedApart has a page beside them.
+// RepointedApart has a page beside them.
 func (pg *Pages) moverWritesTasks(user access.Asker, owner access.Owner, to []place.Place) bool {
 	p := pg.OwnerPlace(owner)
 	return slices.Contains(to, p) && slices.Contains(pg.TaskFiles.Owners(user), owner) && pg.MayWriteTasksAt(user, p) == nil
@@ -342,7 +342,7 @@ type theirLinks struct {
 }
 
 // landTheirs re-points the links of t, one landing a place (the place
-// whose readers see the file: placeOfFile, OwnerPlace), as Zonewiki's
+// whose readers see the file: PlaceOfFile, OwnerPlace), as Zonewiki's
 // (User "", Quiet), with message, which names only where the pages went
 // (linksInto): so no commit holds files of a place only some of its
 // readers see, and no reader learns from one of Zonewiki's that another

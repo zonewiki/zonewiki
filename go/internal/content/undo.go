@@ -1,8 +1,8 @@
 // Undo from Changes, where pages and tasks meet: the operation
 // (UndoChangesOp), its check (CheckUndo), its plan (PlanUndo: the pages'
-// and uploads' half with the tasks' half, taskUndoPlan in tasks.go) and
+// and uploads' half with the tasks' half, TaskUndoPlan in tasks.go) and
 // its landing in one commit (ApplyUndo, landUndo, with the tasks put back
-// under the task files' lock, taskUndoLocked). What an undo asks and
+// under the task files' lock, TaskUndoLocked). What an undo asks and
 // refuses of pages and uploads, and its plan's type, are pageopsundo.go's.
 
 package content
@@ -32,18 +32,18 @@ import (
 //     each one user sees (a change user doesn't see all of is no change to
 //     them: refused as missing; so is one with no file of its own, an
 //     empty commit or a merge), each page one they may write, each upload
-//     one they may upload there (mayUndoUpload);
+//     one they may upload there (MayUndoUpload);
 //   - it moved no page (a rename is undone by renaming back, which asks
-//     who may: checkReaders), and isn't the upgrade's re-pointing of the
+//     who may: CheckReaders), and isn't the upgrade's re-pointing of the
 //     links to the folders it moved into spaces/ (repointedAtUpgrade);
 //   - it is among the wiki's latest history.UndoWindow commits, as Changes offers
-//     it (undoRefusal says these rules, for both);
+//     it (UndoRefusal says these rules, for both);
 //   - no page or upload it changed was changed since by a commit that
 //     isn't among those undone, or holds what isn't committed yet: the undo
 //     would take that along;
 //   - what the uploads written back add fits the wiki (CheckRoom);
 //   - each task it changed is as the changes left it, and is the user's to
-//     put back (taskUndoLocked, mayUndoTask).
+//     put back (TaskUndoLocked, MayUndoTask).
 //
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
@@ -108,7 +108,7 @@ func (cn *Content) CheckUndo(user access.Asker, versions []string) error {
 // as it was before the oldest of them that changed it, where nothing but
 // these changes changed it since and it holds nothing uncommitted; each
 // task as before the first of them that changed it, read from the history
-// (taskUndoPlan). Refused where there is nothing left to put back. Nothing
+// (TaskUndoPlan). Refused where there is nothing left to put back. Nothing
 // is written.
 func (cn *Content) PlanUndo(a *UndoAsk) (*UndoPlan, error) {
 	plan := &UndoPlan{Commits: a.Commits, Done: &history.Undone{}}
@@ -183,7 +183,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *UndoPlan, suffix string) (
 
 // landUndo: the plan's pages and uploads written or taken away by user,
 // and the tasks of tw put back (nil: none; planned under the task files'
-// lock the caller holds, PlanBothLocked), in one landing (landFiles): all
+// lock the caller holds, PlanBothLocked), in one landing (LandFiles): all
 // or none, each resting on the plan's read of it, so one changed since is
 // not written over (refused as changed since, nothing written); an
 // upload's bytes streamed from the history (its body). Nothing is

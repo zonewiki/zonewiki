@@ -4,7 +4,7 @@
 // lock before anything is written (listRenamePlan: the registries, the
 // task files and the pages that name the list, and their new texts), then
 // written in one commit, and Zonewiki's of each other place right after
-// (ApplyListRename, landListPlace, landApart), with the pins that follow it.
+// (ApplyListRename, landListPlace, LandApart), with the pins that follow it.
 
 package content
 
@@ -61,7 +61,7 @@ type listRenamePlan struct {
 	l      tasksyntax.ListInfo    // the list, as it was
 	to     access.Owner           // whose it is then: its own place's, or another's it moves to
 	name   string                 // its new name
-	into   func(place.Place) bool // whether a place's text names it anew (followsInto)
+	into   func(place.Place) bool // whether a place's text names it anew (FollowsInto)
 	owners []access.Owner         // whose tasks' text it is renamed in
 	pins   []access.Owner         // whose registries name it: its place's, and theirs who see it (their pins)
 	regs   map[access.Owner]*taskfiles.Registry
@@ -79,7 +79,7 @@ type listRenamePlan struct {
 // (ApplyListRename). The door holds PagesMu (it writes pages). A name of
 // another list of its space is refused: two lists are made one by deleting
 // one into the other. Text names it anew only where every reader sees the
-// list, and in user's own personal space (followsInto, as a moved page's
+// list, and in user's own personal space (FollowsInto, as a moved page's
 // links follow): a page or a task of a place some of whose readers don't
 // see it keeps the old address, which tells them nothing of it; and, as
 // their follows, the pins of everyone who sees it (PinOwners). A private
@@ -182,7 +182,7 @@ func (tk *Tasks) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name s
 // newListPlan: the plan (nothing scanned yet) of the list l's new
 // address, the list name of to (l's own place: a rename; another: a move
 // there), read under the task files' lock: the places whose text names it
-// anew, where every reader sees it where it is then (followsInto); whose
+// anew, where every reader sees it where it is then (FollowsInto); whose
 // tasks' text that is, its own place's always (its tasks say its name, and
 // go where it goes); and the registries of its place, of to, and of who sees it
 // there and is such a place (PinOwners).
@@ -355,7 +355,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 // caller still holds, nothing written above the store: what it asks and
 // pends first (listPlanAsked); then the list's place in one landing by
 // user (landListPlace), and each other place in one of Zonewiki's right
-// after (landApart). The list's landing refused, nothing lands anywhere
+// after (LandApart). The list's landing refused, nothing lands anywhere
 // (the registries pended are dropped at Unlock): no other place names
 // an address no list has. Once it is placed (committed or not), who
 // followed the list follows it by its new name, whatever the other
@@ -411,7 +411,7 @@ func (tk *Tasks) listPlanAsked(user access.Asker, plan *listRenamePlan) (regs []
 // follows: what the plan does to a task of owner o that it reads where
 // it lies (renameTask: its text re-pointed where o's place names the
 // list anew, a renamed list's own filed under its new name), true where
-// it changed it: Zonewiki's landings of the other places (landApart), and
+// it changed it: Zonewiki's landings of the other places (LandApart), and
 // a move's of the tasks beside where the list goes.
 func (p *listRenamePlan) follows(tk *Tasks) func(access.Owner, *taskfiles.Task) bool {
 	return func(o access.Owner, t *taskfiles.Task) bool {

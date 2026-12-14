@@ -559,7 +559,7 @@ func (tk *Tasks) listForManage(user access.Asker, ref string, lists map[string]t
 
 // listFilesApart: of the files a list's op wrote (paths), those of
 // user's commit, of the place of owner (the list's), and the others by
-// place (repointedApart), for Zonewiki's landings after it (landApart):
+// place (RepointedApart), for Zonewiki's landings after it (LandApart):
 // the pins in users' own registries (the actor's, those a rename takes
 // along or a delete drops), the pages of other places a rename rewrites.
 func (tk *Tasks) listFilesApart(user access.Asker, owner access.Owner, paths []string) (mine []string, theirs []PlaceFiles) {
@@ -919,7 +919,7 @@ func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tas
 //
 // Into a list of another space (a private list's into a shared one too)
 // its tasks go as a task moves there: it asks first (AskError,
-// listTasksQuestion), until yes is the digest of that question
+// ListTasksQuestion), until yes is the digest of that question
 // (AskError.Digest): a yes to a question changed since asks again.
 func (tk *Tasks) DeleteListOp(user access.Asker, ref, to string, wontDo bool, yes, suffix string) (int, error) {
 	tk.TaskFiles.Lock()
@@ -1038,7 +1038,7 @@ func (tk *Tasks) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, target
 // tabs), which its delete by user reads and drops them from: its owner's,
 // and of who sees it (PinOwners), as their follows go; of a private
 // space's list, its user's own too, where their pins and tabs are, where
-// user's write reaches it as a rename's would (followsInto); no other
+// user's write reaches it as a rename's would (FollowsInto); no other
 // place's.
 func (tk *Tasks) listRefOwners(user access.Asker, l tasksyntax.ListInfo) []access.Owner {
 	owners := []access.Owner{l.Owner}
@@ -1058,7 +1058,7 @@ func (tk *Tasks) listRefOwners(user access.Asker, l tasksyntax.ListInfo) []acces
 // listDeleteTarget: why the list l's tasks (of those tasks holds) can't go
 // to target (nil: none named) as DeleteListOp would move them, if not:
 // refused, or asked first where target is in another space
-// (listTasksQuestion) and yes isn't the digest of that question; and
+// (ListTasksQuestion) and yes isn't the digest of that question; and
 // general, the list "general" of l's own place (GeneralFor) they go to
 // when none is named and they are shared (nil otherwise):
 // refused where that place's general can't be made. Nothing is changed.
@@ -1118,7 +1118,7 @@ func (tk *Tasks) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDeleteP
 // task files' lock, which the caller holds, with the tasks read for the
 // write: refused where it is shared already, a list of the place it goes
 // to has its name or it is general where user doesn't own that place
-// (generalNameRefused), and asked first (AskError, listMoveQuestion) as
+// (generalNameRefused), and asked first (AskError, ListMoveQuestion) as
 // any list's move to another space is, where yes isn't the digest of its
 // question.
 func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, g string, to access.Owner, active, closed []*access.Task, err error) {
@@ -1195,7 +1195,7 @@ func (tk *Tasks) ShareListOp(user access.Asker, ref, group, yes, suffix string, 
 // (with what made does to it), and its tasks moved (moveListTasks), in
 // one landing by user of message with what is re-pointed in to's place
 // that user writes (landListPlace); the rest in Zonewiki's landings
-// right after, one per place (landApart), the re-pointed text of the
+// right after, one per place (LandApart), the re-pointed text of the
 // place it leaves too. Stopped or refused before its own landing, it
 // leaves nothing anywhere: no place names an address no list has. Once
 // that is placed, who followed it and sees it there follows it there
@@ -1391,7 +1391,7 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 // tasks, to the place group says (cleanGroup: a group user is in; "":
 // everyone's), for who manages it (CanManageList): its entry goes to that
 // place's registry and its tasks' files to that place's folder, in one
-// commit. It asks first (AskError, listMoveQuestion: who will see it, who
+// commit. It asks first (AskError, ListMoveQuestion: who will see it, who
 // no longer will), until yes is the digest of that question
 // (AskError.Digest; a question changed since asks again); tasks given to
 // someone who no longer sees them keep their names and count as no one's
@@ -1422,7 +1422,7 @@ func (tk *Tasks) CheckListPlace(user access.Asker, ref, group string) error {
 // listPlaceAsked: the list user names ref and the place group says, as
 // SetListPlaceOp asks to move it there, under the task files' lock, which
 // the caller holds; with the tasks read for the write. Refused where it
-// can't go there, asked first (AskError, listMoveQuestion) where yes is
+// can't go there, asked first (AskError, ListMoveQuestion) where yes is
 // not the digest of its question.
 func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l tasksyntax.ListInfo, to access.Owner, active, closed []*access.Task, err error) {
 	if l, err = tk.listForManage(user, ref, tk.TaskLists(user)); err != nil {

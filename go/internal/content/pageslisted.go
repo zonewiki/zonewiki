@@ -18,7 +18,7 @@ import (
 func IsNoPage(err error) bool { return errors.Is(err, storage.ErrNotExist) }
 
 // PageText: the text of the page slug for rq (nil: now), read through the
-// store (readPage): IsNoPage where it isn't there, any other error where
+// store (ReadPage): IsNoPage where it isn't there, any other error where
 // it couldn't be read.
 func (pg *Pages) PageText(rq *Req, slug string) (string, error) {
 	return pg.ReadPage(rq.Context(), slug)

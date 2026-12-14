@@ -53,7 +53,7 @@ func (pg *Pages) DeletePageOp(user access.Asker, slug, suffix string) (kept bool
 // landPage: one page's write (page: its file, its text, nil to take it
 // away, and the stamp of the read it rests on, the zero Stamp for a page
 // not there) as user's, in one commit message, before done first:
-// landFiles. A page not as it was read refuses it, nothing written
+// LandFiles. A page not as it was read refuses it, nothing written
 // (changedRefusal, in door's words). placed: the page's stamp as
 // written, what a write after it rests on. restores: it brings back a
 // version (store.Landing's AsksNoRoom: no room asked, as no restore is).
@@ -296,7 +296,7 @@ type PagesWrite struct {
 // what, as the note about it names the pages), so the commit holds only
 // this write; files go into it too, each new (one there now refuses the
 // whole of it as uploaded meanwhile). The pages are landed in one
-// (landFiles): all or none; a page made or changed since it was looked
+// (LandFiles): all or none; a page made or changed since it was looked
 // at (or read: At) refuses the whole of it (changedRefusal), and a
 // failure once they are in place says they are written, not committed.
 // Each page's links are pointed into its space (pointIntoSpace), but an

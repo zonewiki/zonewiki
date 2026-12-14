@@ -240,7 +240,7 @@ func (tk *Tasks) applyDate(user access.Asker, t *access.Task, data jsonobj.Obj, 
 // private list nor into an Inbox (a shared task is always in a list), and
 // one with no Inbox (inboxRefused) puts no task in none. A move to a list of another space (a private task's to a shared
 // list too) is made only once it was asked and said yes to
-// (taskMoveAsked), by whoever writes in both. Only a change is checked.
+// (TaskMoveAsked), by whoever writes in both. Only a change is checked.
 // private is no field of a write: a task is private by its list.
 func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) error {
 	if data.Has("private") {
@@ -961,7 +961,7 @@ func (tk *Tasks) TasksOfCommit(sha string, files []history.FileChange) (map[stri
 }
 
 // taskUndoTexts: the task files of the change sha as the history has
-// them at it and at its first parent (asked once), for tasksOfCommit.
+// them at it and at its first parent (asked once), for TasksOfCommit.
 type taskUndoTexts struct {
 	cn     *Tasks
 	h      storage.History
@@ -1061,7 +1061,7 @@ func (tk *Tasks) TaskUndoPlan(shas []string, files map[string][]history.FileChan
 }
 
 // undoOrder: where each of the wiki's latest history.UndoWindow versions
-// stands among them, newest first (latestVersions' order: children before
+// stands among them, newest first (LatestVersions' order: children before
 // their parents); an error where the history couldn't give them, never an
 // order of none.
 func (tk *Tasks) undoOrder() (map[string]int, error) {
@@ -1095,7 +1095,7 @@ func (tk *Tasks) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[string]
 // change like any other, in Changes; the task's history reads as it did
 // before the change); one that already is as it was, left. Refused, before
 // anything is written, where a task was changed again since, or isn't the
-// user's to put back (mayUndoTask).
+// user's to put back (MayUndoTask).
 func (tk *Tasks) TaskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (*tasklogic.TaskUndoWrite, error) {
 	if err := tk.MayWriteTasks(user); err != nil {
 		return nil, err
@@ -1229,7 +1229,7 @@ func (tk *Tasks) undoCrossesSpaces(from, to access.Owner) bool {
 // the read) is MsgListsChanged's refusal, read again; a refusal, a
 // WriteError (its words and whether written) and ErrTakeBack (placed,
 // taken back in part) are themselves; any other (a full disk) is a
-// change not made (a WriteError not written: msgListsNotSaved),
+// change not made (a WriteError not written: MsgListsNotSaved),
 // never the store's text, which may name a path on the server.
 func listsLanded(err error) error {
 	switch {

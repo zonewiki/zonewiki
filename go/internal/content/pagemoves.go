@@ -37,7 +37,7 @@ func (pg *Pages) movePage(user access.Asker, oldPath, newPath, slug, newSlug, me
 }
 
 // othersFirst: what an operation that writes many pages does once it may
-// be made (fileWrites.first): first (nil: nothing), what the pages it
+// be made (FileWrites.First): first (nil: nothing), what the pages it
 // replaces held uncommitted kept (keepPending), then the other users'
 // drafts of the rest committed (CommitOthersDrafts), those in what it
 // writes alone (in: writtenBy). first comes first so

@@ -4,7 +4,7 @@
 // on pages and in tasks wherever its readers see where it went
 // (RewritePageLinks, linksInto), a moved page's own links re-based
 // (RebaseLinks), the files written apart by place and committed
-// (repointedApart in placelanding.go, landTheirs in movelanding.go), and
+// (RepointedApart in placelanding.go, landTheirs in movelanding.go), and
 // what kept a link from following (LinksLeft, Partly). What moves the
 // pages is in pages.go and pageops*.go, what lands them placelanding.go.
 
@@ -293,7 +293,7 @@ func (pg *Pages) keepWords(s *people.Settings, l mdtext.Wikilink, m string, read
 // (OwnerPlace).
 func (pg *Pages) TaskReaders(owner access.Owner) place.Place { return pg.OwnerPlace(owner) }
 
-// placesOf: the places of the slugs, each once (repointedApart's to).
+// placesOf: the places of the slugs, each once (RepointedApart's to).
 func (pg *Pages) placesOf(slugs ...string) []place.Place {
 	var out []place.Place
 	for _, s := range slugs {

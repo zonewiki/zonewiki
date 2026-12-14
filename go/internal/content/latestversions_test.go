@@ -8,7 +8,7 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// latestVersionsOf: the ids of the versions latestVersions gives for n,
+// latestVersionsOf: the ids of the versions LatestVersions gives for n,
 // failing the test on an error.
 func latestVersionsOf(t *testing.T, cn *Content, n int) []string {
 	t.Helper()
@@ -23,7 +23,7 @@ func latestVersionsOf(t *testing.T, cn *Content, n int) []string {
 	return ids
 }
 
-// latestVersions gives the n newest versions, newest first, each with
+// LatestVersions gives the n newest versions, newest first, each with
 // the files it changed; none for n below 1, all there are for more.
 func TestLatestVersionsNewestFirst(t *testing.T) {
 	cn := importOpContent(t)
@@ -48,7 +48,7 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 }
 
 // Where the history can't be read (the wiki's .git gone under a running
-// wiki, or every git failing), latestVersions is an error, never "no
+// wiki, or every git failing), LatestVersions is an error, never "no
 // versions".
 func TestLatestVersionsFailIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing, .git taken away")

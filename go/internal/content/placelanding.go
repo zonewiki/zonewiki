@@ -1,10 +1,10 @@
 // The landing, shared by pages and tasks: files of pages and a task
-// landing put into one store.Landing, all or none (landFiles); the
-// landing of one other place as Zonewiki's (landPlace, landApart); where
-// text follows a move (followsInto) and which files of other places it
-// re-points (repointedApart); the drafts kept before a landing
+// landing put into one store.Landing, all or none (LandFiles); the
+// landing of one other place as Zonewiki's (LandPlace, LandApart); where
+// text follows a move (FollowsInto) and which files of other places it
+// re-points (RepointedApart); the drafts kept before a landing
 // (KeepPendingPages); and the reads of every task file a move or an
-// append writes (taskFilesRewritten).
+// append writes (TaskFilesRewritten).
 
 package content
 
@@ -29,7 +29,7 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// FileWrites: what a landing does before its writes (landFiles).
+// FileWrites: what a landing does before its writes (LandFiles).
 type FileWrites struct {
 	// First: what is done once the write may be made, before anything is
 	// written: the text the files held uncommitted kept (keepPending), the
@@ -40,13 +40,13 @@ type FileWrites struct {
 	// commits; a move, a list's rename or move: every place's): not Asked
 	// again here, against what a write before it left.
 	Asked bool
-	// Tasks: the task files landed with the files (landFiles: their
+	// Tasks: the task files landed with the files (LandFiles: their
 	// writes first, their stamps, the view held while placed), planned
 	// under the task files' lock (TaskFiles.PlanLocked).
 	Tasks taskfiles.TaskLanding
 }
 
-// FileLand: a file landFiles writes: its path, the text it is to hold
+// FileLand: a file LandFiles writes: its path, the text it is to hold
 // or the bytes (body, size of them: an upload's, storage.Write's Body;
 // both nil: taken away), and the stamp of the read the write rests on
 // (the zero Stamp: no file is to be there).
@@ -57,7 +57,7 @@ type FileLand struct {
 	Size int64
 	At   storage.Stamp
 	// From: the file moved to path as it is (storage.Write.From), at the
-	// stamp it was read at (fromAt), path expecting at; mayFail: its
+	// stamp it was read at (FromAt), path expecting at; MayFail: its
 	// failure doesn't stop the rest (storage.Write.MayFail: filesLanded's
 	// failed).
 	From    string
@@ -155,7 +155,7 @@ func (sh *Shared) fileWrite(f FileLand, paths map[string]string) (storage.Write,
 	return w, nil
 }
 
-// filesLanded: what landFiles placed: each file's stamp by its path, the
+// filesLanded: what LandFiles placed: each file's stamp by its path, the
 // version made ("" for none), the MayFail writes that failed (a
 // pagefiles.FileErr each), and what the store returned (d).
 type filesLanded struct {
@@ -165,7 +165,7 @@ type filesLanded struct {
 	D       storage.Landed
 }
 
-// beforeWrites: what landFiles does before its first write: the guide's
+// beforeWrites: what LandFiles does before its first write: the guide's
 // pulls asked of every file it writes (over), unless w asked them, then
 // w.first.
 func (sh *Shared) beforeWrites(user access.Asker, w FileWrites, over map[string]*string) error {
@@ -182,7 +182,7 @@ func (sh *Shared) beforeWrites(user access.Asker, w FileWrites, over map[string]
 	return nil
 }
 
-// TheirPlace: what landTheirs, or a list's op (landApart), lands in one
+// TheirPlace: what landTheirs, or a list's op (LandApart), lands in one
 // place: its pages, its task files and its registries pending
 // (WriteListsOf).
 type TheirPlace struct {
@@ -191,13 +191,13 @@ type TheirPlace struct {
 	Regs  []string
 }
 
-// LandPlace: the landing of one place's links (landTheirs, landApart):
+// LandPlace: the landing of one place's links (landTheirs, LandApart):
 // its pages, each expecting its read's stamp (at), its task files whose
 // tasks change (PlanFilesLocked, by change) and its registries pending
 // (WithPendingLocked), in one landing of Zonewiki's with message, which
 // asks no room (it re-points what is there, as an edit); none where
 // nothing changes. A task file's text not yet in a version is committed
-// first in its writer's name (catchUpTaskFiles), never as Zonewiki's.
+// first in its writer's name (CatchUpTaskFiles), never as Zonewiki's.
 // written: the files placed, also where the error says
 // they are uncommitted (pagefiles.WrittenAnyway); unread: the task files
 // that couldn't be read, left as they lie.
@@ -227,7 +227,7 @@ func (sh *Shared) LandPlace(p *TheirPlace, at map[string]storage.Stamp, message 
 }
 
 // PlaceLanding: what Zonewiki lands in one place after a list's op
-// (landApart): the place, its files (theirPlace) and the stamps its
+// (LandApart): the place, its files (TheirPlace) and the stamps its
 // pages were read at.
 type PlaceLanding struct {
 	Place place.Place
@@ -236,7 +236,7 @@ type PlaceLanding struct {
 }
 
 // PinsApart: theirs (listFilesApart), the registries pending of a list's
-// creation or deletion (users' pins), as landApart's places.
+// creation or deletion (users' pins), as LandApart's places.
 func PinsApart(theirs []PlaceFiles) []PlaceLanding {
 	out := make([]PlaceLanding, len(theirs))
 	for i, t := range theirs {
@@ -245,7 +245,7 @@ func PinsApart(theirs []PlaceFiles) []PlaceLanding {
 	return out
 }
 
-// LandApart lands each place of theirs as Zonewiki's (landPlace: its
+// LandApart lands each place of theirs as Zonewiki's (LandPlace: its
 // pages, its task files rewritten by change, its registries pending),
 // quiet, with message, which names nothing a reader of one of those
 // places may not see, one landing per place, once the actor's own is
@@ -351,13 +351,13 @@ func (sh *Shared) PlaceOfFile(rel string) (p place.Place, isTasks bool) {
 	return sh.PlaceOf(strings.TrimSuffix(rel, ".md")), false
 }
 
-// PlaceFiles: files of one place (repointedApart).
+// PlaceFiles: files of one place (RepointedApart).
 type PlaceFiles struct {
 	Place place.Place
 	Files []string
 }
 
-// CatchUpTaskFiles: the task store's CatchUp (catchUpTasks) of the task
+// CatchUpTaskFiles: the task store's CatchUp (CatchUpTasks) of the task
 // files tasks writes, planned (TaskFiles.PlanFilesLocked: a tag's
 // rename, the links a move re-points) by an operation under the task
 // files' lock, as every task write does before it writes (writeLocked):
@@ -478,7 +478,7 @@ func (sh *Shared) TaskFilesRewritten(rewrite func(owner access.Owner, text strin
 
 // EveryTaskFile: the task files of every owner, a removed private
 // space's too (closedPrivateOwners), for the links a page's move or a
-// note's append re-points in every task (taskFilesRewritten, landTheirs), and an
+// note's append re-points in every task (TaskFilesRewritten, landTheirs), and an
 // error where a folder couldn't be listed (its files left out).
 func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
 	every := sh.TaskFiles.EveryOwner()

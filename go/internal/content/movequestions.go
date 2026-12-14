@@ -1,7 +1,7 @@
 // A move to another space, of a page, a task or a list (Who may move a
 // page to another space in docs/spec/users.md; A task or list in another
 // space in docs/spec/tasks.md): asked first. A page's move asks
-// MoveQuestion (checkReaders): who will see it, who no longer will; a
+// MoveQuestion (CheckReaders): who will see it, who no longer will; a
 // task's or a list's asks the same, in the page question's words and with
 // the same yes (ConfirmValue), or that the same people see it there. Who
 // may move it is asked by the doors' own checks before (CanWrite of both
@@ -188,7 +188,7 @@ func (sh *Shared) CheckReaders(moves map[string]string, yes string) error {
 
 // questionDigest: what a yes to a move's question carries of it: the first
 // 12 hex digits of the SHA-256 of its text, enough that a yes can't be
-// guessed, and one to another question is none (checkReaders).
+// guessed, and one to another question is none (CheckReaders).
 func questionDigest(question string) string {
 	sum := sha256.Sum256([]byte(question))
 	return hex.EncodeToString(sum[:6])

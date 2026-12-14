@@ -1,6 +1,6 @@
 // The drafts committed before Zonewiki exits idle: a page's in its
 // author's name, a task file a task write placed and didn't commit as a
-// task write's catch-up commits it (catchUpTasks), so who wrote each,
+// task write's catch-up commits it (CatchUpTasks), so who wrote each,
 // known only in memory, isn't lost with the exit.
 
 package content
@@ -20,7 +20,7 @@ import (
 // open goes on from the file it holds. A commit that fails is logged and stops nothing: the text is in its file;
 // the errors are returned joined.
 // A task file (a task write placed and not committed) is committed as a
-// task write's catch-up commits it (landTaskDrafts: its writer's name,
+// task write's catch-up commits it (LandTaskDrafts: its writer's name,
 // Zonewiki's for its own, the tasks it changed named), under the task
 // files' lock, taken after PagesMu as every write takes it; a task's
 // upload or a registry is committed as any other draft.

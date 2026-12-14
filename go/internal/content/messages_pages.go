@@ -141,7 +141,7 @@ const (
 	MsgUndoHowMany message = "Name one change to undo, or up to %d"
 )
 
-// A change to undo (undoRefusal).
+// A change to undo (UndoRefusal).
 const (
 	msgUndoNoChange      message = "No change %q; history lists them."
 	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
@@ -159,7 +159,7 @@ const (
 	MsgUndoAlreadyPages         message = "The pages already are as they were before."
 )
 
-// Putting a file back (undoPlan.file).
+// Putting a file back (UndoPlan.File).
 const (
 	msgUndoNotAnUpload     message = "%s can't be put back: it is no file of its folder's uploads now."
 	MsgUndoChangedSince    message = "%s was changed again since: undoing would take that along. Its history has every version."
@@ -168,13 +168,13 @@ const (
 	msgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
 )
 
-// Putting an upload back (undoPlan.upload).
+// Putting an upload back (UndoPlan.upload).
 const (
 	MsgUndoFileUnreadable message = "%s: the file before the change can't be read."
 	msgUndoFileUnwritable message = "%s can't be put back now (see Zonewiki's log)."
 )
 
-// Putting a page back (undoPlan.page).
+// Putting a page back (UndoPlan.page).
 const (
 	msgUndoTextUnreadable message = "%s: its text before the change can't be read."
 )
