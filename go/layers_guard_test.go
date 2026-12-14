@@ -1100,7 +1100,8 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := contentImports[path] != "" || path == "zonewiki/internal/content" ||
-				strings.HasSuffix(name, "_test.go") && contentTestImports[path] != ""
+				strings.HasSuffix(name, "_test.go") && contentTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/content", name, path) // content's tests on SQLite (OpenStore)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: content imports of Zonewiki only the access layer, the store and the leaves "+

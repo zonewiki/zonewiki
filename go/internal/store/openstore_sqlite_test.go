@@ -218,8 +218,8 @@ func TestASQLiteStoreLeftIsClosed(t *testing.T) {
 }
 
 // On SQLite a draft's writer is its entry's (Writer, Writers), until a
-// version takes the text in; none before the database is there, and an
-// error where it can't be read, never "no writer".
+// version takes the text in; an error where it isn't open or can't be
+// read, never "no writer".
 func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 	st := openStoreSQLite(t)
 	if w, err := st.Writer("p.md"); w != "" || err != nil {
@@ -249,5 +249,10 @@ func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 	st.Side().(*sqlitestore.Store).Close()
 	if _, err := st.Writers(); err == nil {
 		t.Error("a closed store's writers read as none")
+	}
+	unopened := testStore(t, nil)
+	unopened.Cfg.Caps = OpenStore.Caps
+	if _, err := unopened.Writer("p.md"); err == nil {
+		t.Error("the writer of a store not opened read as none")
 	}
 }

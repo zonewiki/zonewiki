@@ -8,7 +8,6 @@
 package store
 
 import (
-	"context"
 	"fmt"
 	"zonewiki/internal/storage"
 )
@@ -52,22 +51,20 @@ func (st *Store) Writers() (map[string]string, error) {
 }
 
 // storeWriters: the writers of the files ask picks in the store
-// OpenStore names (rel -> writer, those with one); none where it has no
-// database yet; an error where it can't be read.
+// OpenStore names (rel -> writer, those with one), as its history says
+// them (history: the store OpenPages opened); an error where it isn't
+// open or can't be read.
 func (st *Store) storeWriters(ask storage.UnversionedAsk) (map[string]string, error) {
-	s, done, err := st.openedStore()
+	h, ctx, cancel, err := st.history()
 	if err != nil {
 		return nil, fmt.Errorf("who wrote the text not in a version yet can't be read: %v", err)
 	}
-	defer done()
+	defer cancel()
+	us, err := h.Unversioned(ctx, ask)
+	if err != nil {
+		return nil, fmt.Errorf("who wrote the text not in a version yet can't be read: %v", err)
+	}
 	ws := map[string]string{}
-	if s == nil {
-		return ws, nil // no database yet: nothing written
-	}
-	us, err := s.Unversioned(context.Background(), ask)
-	if err != nil {
-		return nil, fmt.Errorf("who wrote the text not in a version yet can't be read: %v", err)
-	}
 	for _, u := range us {
 		if u.Writer != "" {
 			ws[u.Rel] = u.Writer
