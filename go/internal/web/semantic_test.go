@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -16,7 +15,7 @@ import (
 func putPage(t *testing.T, wk *wiki.Wiki, slug, text string) string {
 	t.Helper()
 	p := filepath.Join(wk.Cfg.Data, slug+".md")
-	if store.OpenStore != nil {
+	if suiteOnSQLite {
 		wikitest.ByHand(t, wk, slug+".md", &text)
 		return p
 	}

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/store"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -486,7 +485,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	for _, ix := range indexes {
 		for _, step := range []string{"a change to the index", "the index built", "the file's time the same"} {
 			when := ix.name + ", " + step
-			if step == "the file's time the same" && store.OpenStore != nil {
+			if step == "the file's time the same" && suiteOnSQLite {
 				continue // a file's mtime: only a disk has it
 			}
 			suitePageNow(t, wk, "e", "# Elk\n\nplain words\n")

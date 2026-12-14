@@ -2,14 +2,13 @@ package web
 
 import (
 	"context"
+	"io"
 	"net/http"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -41,11 +40,18 @@ type tagUndoChangedFiles struct {
 func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File, error) {
 	file, err := f.Files.Open(ctx, rel)
 	if err == nil && strings.HasSuffix(rel, ".json") {
-		text := suiteStoreText(f.t, f.wk, filepath.Join(f.wk.Cfg.Data, filepath.FromSlash(rel)))
-		if text == "" {
-			f.t.Errorf("%s: not read", rel)
+		again, rerr := f.Files.Open(ctx, rel)
+		if rerr != nil {
+			f.t.Error(rerr)
 			return file, err
 		}
+		b, rerr := io.ReadAll(again)
+		again.Close()
+		if rerr != nil {
+			f.t.Error(rerr)
+			return file, err
+		}
+		text := string(b)
 		if s, ok := strings.CutSuffix(text, "\n"); ok {
 			text = s
 		} else {
@@ -100,7 +106,7 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 	}
 	// Where hand edits are versions of their own (a store other than
 	// git's) the last change moved with them: the tasks then say it.
-	if got := tagUndoChangedTop(t, wk); got != sha && store.OpenStore == nil {
+	if got := tagUndoChangedTop(t, wk); got != sha && !suiteOnSQLite {
 		t.Errorf("undone though refused: the last change %s", got)
 	}
 	for _, task := range wikitest.OpenByID(wk, "alice") {
