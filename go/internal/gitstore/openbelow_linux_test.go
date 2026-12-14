@@ -117,12 +117,36 @@ func openBelowCases(t *testing.T, root string, open func(rootFd int, root, rel s
 // and at the file and every way out of it.
 func TestOpenBelowRefusesLinksAndLeavingTheRoot(t *testing.T) {
 	root, _ := openBelowWiki(t)
+	openBelowOpenat2Cases(t, root)
+}
+
+// openBelowOpenat2Cases: openBelowCases through openat2, skipped where
+// the process opens part-wise (openat2 refused here: ENOSYS, EPERM).
+func openBelowOpenat2Cases(t *testing.T, root string) {
+	t.Helper()
+	if f, err := openInRoot(root, "a.md"); err == nil { // the first openat2 decides
+		f.Close()
+	}
 	if openBelowPartWise.Load() {
-		t.Fatal("openat2 refused before the test: the part-wise open in use")
+		t.Skip("openat2 refused here (ENOSYS or EPERM): the part-wise open in use")
 	}
 	openBelowCases(t, root, openBelow, true)
-	if openBelowPartWise.Load() {
-		t.Skip("openat2 refused here (ENOSYS or EPERM): the cases ran part-wise")
+}
+
+// Where the process opens part-wise (openat2 refused), the openat2 cases
+// are skipped, not failed.
+func TestOpenBelowOpenat2CasesSkipWhereRefused(t *testing.T) {
+	root, _ := openBelowWiki(t)
+	was := openBelowPartWise.Load()
+	openBelowPartWise.Store(true)
+	t.Cleanup(func() { openBelowPartWise.Store(was) })
+	var skipped bool
+	t.Run("refused", func(t *testing.T) {
+		defer func() { skipped = t.Skipped() }()
+		openBelowOpenat2Cases(t, root)
+	})
+	if !skipped {
+		t.Error("the openat2 cases ran with openat2 refused; want skipped")
 	}
 }
 

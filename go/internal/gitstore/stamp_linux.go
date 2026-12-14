@@ -74,7 +74,7 @@ func openat2Refused(e syscall.Errno) bool { return e == syscall.ENOSYS || e == s
 type openHow struct{ flags, mode, resolve uint64 }
 
 const (
-	sysOpenat2          = 437 // the same on every Linux architecture
+	sysOpenat2          = 437 // on every Linux architecture but MIPS (4437, 5437, 6437: ENOSYS there, so part-wise)
 	resolveNoMagiclinks = 0x02
 	resolveNoSymlinks   = 0x04
 	resolveBeneath      = 0x08
@@ -84,7 +84,8 @@ const (
 // openBelow: the file rel (a clean slash path) below the folder rootFd
 // (root its path, for the file's name), opened with openFlags in one call
 // (openat2) that goes through no link on the way or at the file (ELOOP:
-// linkInPlace) and never out of the root ("..", an absolute rel: EXDEV).
+// linkInPlace) and never out of the root (a ".." that leaves it, an
+// absolute rel: EXDEV).
 // An interrupted call is made again; a call a rename raced (EAGAIN) up to
 // openBelowTries times, then part-wise; and where openat2 is refused
 // (openat2Refused), part-wise (openPartWise) from then on.
@@ -122,9 +123,9 @@ func openBelow(rootFd int, root, rel string) (*os.File, error) {
 // through, whatever was swapped in after the path was looked at. A link
 // in a folder's place on the way fails as no folder (ENOTDIR, which
 // Linux gives O_DIRECTORY|O_NOFOLLOW on a link), one in the file's place
-// as a link (ELOOP: linkInPlace). A way out of the root (an absolute
-// rel, a part "..") is refused as openat2 refuses it (EXDEV). rootFd
-// stays open.
+// as a link (ELOOP: linkInPlace). An absolute rel and every part ".."
+// are refused (EXDEV), stricter than openat2, which refuses only a ".."
+// that leaves the root. rootFd stays open.
 func openPartWise(rootFd int, root, rel string) (*os.File, error) {
 	p := filepath.Join(root, filepath.FromSlash(rel))
 	parts := strings.Split(rel, "/")
