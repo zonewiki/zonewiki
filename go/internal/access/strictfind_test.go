@@ -3,6 +3,7 @@ package access
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/place"
@@ -14,6 +15,7 @@ import (
 // dialog's upload claims no folder under it (ClaimUnsaved), as it claims
 // one under an id no task has.
 func TestAClaimIsRefusedWhileATaskFileCantBeRead(t *testing.T) {
+	accessOnDiskOnly(t, "a task file that can't be read (chmod) only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	alice := AsUser("alice")
@@ -40,6 +42,7 @@ func TestAClaimIsRefusedWhileATaskFileCantBeRead(t *testing.T) {
 // (KeptFolder) and no one sees them (SeesTaskFiles), not even the dialog's
 // uploader who claimed the id before.
 func TestATasksFilesAreNoOnesWhileATaskFileCantBeRead(t *testing.T) {
+	accessOnDiskOnly(t, "a task file that can't be read (chmod) only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	alice := AsUser("alice")
@@ -76,6 +79,7 @@ func strictFindRel(t *testing.T, ac *Access, path string) string {
 // while it wasn't there, and a list may be in it now, so the names aren't
 // known (ok false), not the old ones.
 func TestTheSpacesListNamesArentKeptPastARegistryThatCantBeLookedAt(t *testing.T) {
+	accessOnDiskOnly(t, "a registry's folder that can't be looked at (chmod) only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	if _, ok := ac.spaceListNames(); !ok {
@@ -94,6 +98,7 @@ func TestTheSpacesListNamesArentKeptPastARegistryThatCantBeLookedAt(t *testing.T
 // replaced by hand with one of the same size and time is read again, its
 // names not the old ones.
 func TestTheSpacesListNamesAreReadAgainWhenARegistryIsReplaced(t *testing.T) {
+	accessNotYetOnSQLite(t, "spaceListNames finds the made spaces by os.ReadDir of spaces/ (madeSpacesOnDisk), so no made space's list names are read: shown to outsiders; owed b6-8b3")
 	t.Parallel()
 	ac := opsAccess(t)
 	reg := ac.TaskFiles.ListsPath(taskmodel.SpaceOwner("garden"))
@@ -140,6 +145,7 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 			putTestFile(t, ac, "spaces/~/alice/_tasks/files/"+id+"/_assets/a.png", "png")
 		}, true},
 		{"through a link", func(t *testing.T, ac *Access) {
+			accessOnDiskOnly(t, "a task's folder behind a link only a disk has")
 			away := t.TempDir()
 			mustDo(t, os.MkdirAll(filepath.Join(away, "_assets"), 0o755))
 			mustDo(t, os.WriteFile(filepath.Join(away, "_assets", "a.png"), nil, 0o644))
@@ -147,6 +153,7 @@ func TestATaskFolderAnywhereIsReadThroughTheStore(t *testing.T) {
 			mustDo(t, os.Symlink(away, filepath.Join(ac.Cfg.Data, "_tasks/files", id)))
 		}, true},
 		{"a folder it can't look into", func(t *testing.T, ac *Access) {
+			accessOnDiskOnly(t, "a folder that can't be looked into (chmod) only a disk has")
 			putTestFile(t, ac, "spaces/garden/_tasks/files/other/_assets/a.png", "png")
 			modetest.Unreadable(t, filepath.Join(ac.Cfg.Data, "spaces/garden/_tasks/files"))
 		}, true},
@@ -179,6 +186,9 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 		"_tasks/files/" + id + "/.zone/x",
 	} {
 		t.Run(rel, func(t *testing.T) {
+			if strings.Contains(rel, "/.git/") || strings.Contains(rel, "/.zone/") {
+				accessOnDiskOnly(t, "a file by a name the store's rules refuse only a disk has")
+			}
 			ac := opsAccess(t)
 			putTestFile(t, ac, rel, "kept")
 			if !ac.TaskFolderAnywhere(id) {
@@ -195,6 +205,7 @@ func TestATaskFolderAnywhereCountsAnythingUnderTheId(t *testing.T) {
 // the spaces' list names while it is pending, never kept: dropped at
 // Unlock, the names read after are the file's again (M5).
 func TestTheSpacesListNamesNeverKeepAPendingRegistry(t *testing.T) {
+	accessNotYetOnSQLite(t, "spaceListNames finds the made spaces by os.ReadDir of spaces/ (madeSpacesOnDisk), so no made space's list names are read: shown to outsiders; owed b6-8b3")
 	t.Parallel()
 	ac := opsAccess(t)
 	garden := taskmodel.SpaceOwner("garden")

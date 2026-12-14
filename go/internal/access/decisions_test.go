@@ -106,10 +106,8 @@ func TestCanSeeInHistoryAtAndThePastSeerAgree(t *testing.T) {
 	ac := movedGitOpsAccess(t)
 	writeSpace(t, ac, "garden", "title = The garden\nmembers = alice:owns, bob:writes, frank:reads, vera:writes, carol:writes\n")
 	ac.Settings().Users["gus"] = &people.User{Name: "gus"}
-	p := movedWritePage(t, ac, "spaces/~/bob/x.md", "# Mine\n")
-	if err := ac.GitCommit("bob", "Save", p); err != nil {
-		t.Fatal(err)
-	}
+	mine := "# Mine\n"
+	accessLandTexts(t, ac, "bob", "Save", map[string]*string{"spaces/~/bob/x.md": &mine})
 	sha := movedHeadSHA(t, ac)
 	for rel, want := range map[string]map[string]bool{
 		"spaces/garden/beds.md": {"alice": true, "bob": true, "frank": true, "vera": true, "gus": false, "carol": false, "visitor": false},

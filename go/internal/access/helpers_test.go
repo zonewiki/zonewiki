@@ -83,8 +83,20 @@ func fileText(t *testing.T, path string) string {
 // writeTasks writes owner's open tasks as a file edited by hand has them.
 func writeTasks(t *testing.T, ac *Access, owner Owner, tasks ...*Task) {
 	t.Helper()
-	if err := taskfiles.Write(ac.TaskFiles.OpenPath(owner), tasks, false); err != nil {
+	path := ac.TaskFiles.OpenPath(owner)
+	if store.OpenStore != nil { // written apart, then landed by hand in the wiki's own store
+		path = filepath.Join(t.TempDir(), "tasks.json")
+	}
+	if err := taskfiles.Write(path, tasks, false); err != nil {
 		t.Fatal(err)
+	}
+	if store.OpenStore != nil {
+		rel, err := filepath.Rel(ac.Cfg.Data, ac.TaskFiles.OpenPath(owner))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := fileText(t, path)
+		accessByHand(t, ac, filepath.ToSlash(rel), &text)
 	}
 }
 
@@ -157,6 +169,11 @@ func withGroups(t *testing.T, ac *Access, includes map[string][]string, users ..
 
 func writeTestPage(t *testing.T, ac *Access, rel string) {
 	t.Helper()
+	if store.OpenStore != nil { // a page by hand in the wiki's own store
+		text := "# P\n"
+		accessByHand(t, ac, rel, &text)
+		return
+	}
 	p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)

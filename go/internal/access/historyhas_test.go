@@ -46,6 +46,7 @@ func historyHasAuthor(ac *Access, user string) bool {
 // wrote it from 2026-10-27 to 10-31 (name@leaf) has one too, one by hand
 // elsewhere doesn't. A repository made by hand with no commit has no past.
 func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
+	accessOnDiskOnly(t, "a repository made by git init and commits by hand with authors only git has")
 	t.Parallel()
 	ac := testAccess(t, nil)
 	ac.Cfg.Caps.History = true
@@ -86,6 +87,7 @@ func TestHistoryHasAVersionByAuthorOrFolder(t *testing.T) {
 // remote) counts where no folder is asked, and with folders a file at a
 // folder's own name, in any case; never "no past" for either.
 func TestHistoryHasAnEmptyCommitAndAFileAtAFoldersName(t *testing.T) {
+	accessOnDiskOnly(t, "an empty commit and a file at a folder's name, by git commands, only git has")
 	t.Parallel()
 	ac := historyHasAccess(t)
 	historyHasGit(t, ac, "commit", "-q", "--allow-empty", "--author=mallory <mallory@zone>", "-m", "empty")
@@ -108,6 +110,7 @@ func TestHistoryHasAnEmptyCommitAndAFileAtAFoldersName(t *testing.T) {
 // nothing: a volume gone) is no proof of none: a past (H2). A .git that
 // can't be looked at is one where none was set up too.
 func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
+	accessOnDiskOnly(t, ".git gone, linked or unreadable only git has")
 	t.Parallel()
 	ac := testAccess(t, nil)
 	ac.Cfg.Caps.History = true
@@ -145,6 +148,7 @@ func TestHistoryHasAPastWhereTheRepositoryWentAway(t *testing.T) {
 // A log the history can't give (here HEAD's object damaged) is no proof of
 // no past (H6).
 func TestHistoryHasAPastWhereTheLogFails(t *testing.T) {
+	accessOnDiskOnly(t, "a damaged git object only git has")
 	t.Parallel()
 	ac := historyHasAccess(t)
 	head := historyHasGit(t, ac, "rev-parse", "HEAD")

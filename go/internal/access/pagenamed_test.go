@@ -43,6 +43,7 @@ var pageNamedBad = []string{"", "/notes", "../notes", "_assets/x", ".git/config"
 // a page's name; a bad name, and a slug through a link (another place's
 // page under this one's name), is not.
 func TestOnGitPageNamedAnswersAsSafePath(t *testing.T) {
+	accessOnDiskOnly(t, "SafePath and links: git's files")
 	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
 	outside := t.TempDir()
 	mustDo(t, os.WriteFile(filepath.Join(outside, "x.md"), []byte("# X\n"), 0o644))
@@ -101,6 +102,7 @@ func TestPageNamedOnAStoreNotOpenedIsNoPagesName(t *testing.T) {
 // On git a page's key (PagePathKey) is SafePath's file, there or not, and
 // "" where SafePath gives none.
 func TestOnGitPagePathKeyIsSafePath(t *testing.T) {
+	accessOnDiskOnly(t, "SafePath and links: git's files")
 	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
 	mustDo(t, os.Symlink(t.TempDir(), filepath.Join(ac.Cfg.Data, "linked")))
 	for _, slug := range append([]string{"notes", "not-yet", "a/b/c", "linked/x"}, pageNamedBad...) {

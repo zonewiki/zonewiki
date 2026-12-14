@@ -12,6 +12,7 @@ import (
 // can't be read; a link is left out (removed alone), though it counts as
 // a file kept closed with an ended space (UploadsKept).
 func TestUploadFilesLeaveLinksOutAndNameWhatCantBeRead(t *testing.T) {
+	accessOnDiskOnly(t, "links and an unreadable folder (chmod) in _assets only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/garden/beds": "# Beds\n"})
 	dir := filepath.Join(ac.Cfg.Data, "spaces", "garden", "_assets")
@@ -55,6 +56,7 @@ func TestUploadFilesLeaveLinksOutAndNameWhatCantBeRead(t *testing.T) {
 // link is left out of UploadFiles (removed alone) but kept. A file at the
 // task folder's name stays through a removal that deletes the uploads.
 func TestUploadFilesNameWhatLiesAtTheName(t *testing.T) {
+	accessOnDiskOnly(t, "a file or link at _assets' name only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/garden/beds": "# Beds\n"})
 	at := filepath.Join(ac.Cfg.Data, "spaces", "garden", "_assets")

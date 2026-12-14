@@ -9,13 +9,16 @@ import (
 	"reflect"
 	"sort"
 	"testing"
+	"zonewiki/internal/store"
 )
 
 func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	t.Parallel()
 	pages := map[string]string{"index": "# Home\n", "top": "# Top\n", "a/b/deep": "# Deep\n"}
 	for _, skipped := range []string{"_assets/x", ".leaf/y", ".zone/y", ".git/objects/z", "a/_drafts/w", "a/.hidden/v"} {
-		pages[skipped] = "# no\n"
+		if store.OpenStore == nil { // another store's rules refuse these names
+			pages[skipped] = "# no\n"
+		}
 	}
 	ac := testAccess(t, pages)
 	var slugs []string
@@ -31,12 +34,12 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	}
 	// What IterPages skips no route reads or writes; a page named _x is fine.
 	for _, slug := range []string{".leaf/index/n", ".zone/index/n", ".git/n", "_tasks/n", "a/_drafts/n", "a/.hidden/n", "a/../.leaf/n"} {
-		if ac.SafePath(slug) != "" {
+		if accessOpens(ac, slug) {
 			t.Errorf("SafePath(%q) allowed", slug)
 		}
 	}
 	for _, slug := range []string{"_notes", "a/_notes"} {
-		if ac.SafePath(slug) == "" {
+		if !accessOpens(ac, slug) {
 			t.Errorf("SafePath(%q) refused", slug)
 		}
 	}
@@ -99,6 +102,7 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 // left out (as IterPages leaves it out); a listing that fails as a whole
 // is its error, never no pages.
 func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
+	accessOnDiskOnly(t, "a folder that can't be listed (chmod) only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"index": "# Home\n", "a/b": "# B\n", "c/d": "# D\n"})
 	if err := os.Chmod(filepath.Join(ac.Cfg.Data, "c"), 0); err != nil {

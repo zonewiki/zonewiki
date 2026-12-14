@@ -26,6 +26,7 @@ func TestFolderLiesTakesWhatTheStoreCantTell(t *testing.T) {
 // A spaces/ or spaces/~/ that can't be listed is no proof that nothing
 // stray lies there: the start's warnings get the error, not an empty list.
 func TestStrayFoldersCantBeListed(t *testing.T) {
+	accessOnDiskOnly(t, "a folder that can't be listed (chmod) only a disk has")
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}

@@ -38,11 +38,7 @@ func movedGuideAccess(t *testing.T) *Access {
 		"wiki-guide.md": "# Guide\n\n@notes/style.md\n@spaces/devs/x.md\n", "AGENTS.md": "# Top\n",
 		"notes/style.md": "# Style\n", "notes/AGENTS.md": "# Notes\n", "notes/x.md": "# X\n", "spaces/devs/x.md": "# Devs\n",
 	} {
-		p := ac.Cfg.Data + "/" + rel
-		_ = os.MkdirAll(p[:strings.LastIndex(p, "/")], 0o777)
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		accessByHand(t, ac, rel, &text)
 	}
 	return ac
 }
@@ -276,9 +272,7 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 	if ac.GuidePage("notes/x") || ac.PlaceOf("notes/x").WikiGuide() { // both looked up now
 		t.Fatal("notes/x is the guide's before a line pulls it in")
 	}
-	if err := os.WriteFile(ac.Cfg.Data+"/wiki-guide.md", []byte("# Guide\n\n@notes/style.md\n@notes/x.md\n"), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	accessByHand(t, ac, "wiki-guide.md", ptr("# Guide\n\n@notes/style.md\n@notes/x.md\n"))
 	ac.GuidePulls.Lock()
 	ac.GuidePulls.Slugs = nil // the guide's pulls read anew, what the guides pull in not yet
 	ac.GuidePulls.Unlock()
@@ -306,9 +300,9 @@ func TestOneReadingSaysWhatTheWikisGuidePullsIn(t *testing.T) {
 func TestASpacesGuideIsItsOwners(t *testing.T) {
 	t.Parallel()
 	ac := movedGuideAccess(t)
-	_ = os.WriteFile(ac.Cfg.Data+"/notes/AGENTS.md", []byte("# Notes\n\n@x.md\n"), 0o666)
+	accessByHand(t, ac, "notes/AGENTS.md", ptr("# Notes\n\n@x.md\n"))
 	writeSpace(t, ac, "devs", "members = @dev, frank:owns, dana\n")
-	_ = os.WriteFile(ac.Cfg.Data+"/spaces/devs/AGENTS.md", []byte("# Devs\n"), 0o666)
+	accessByHand(t, ac, "spaces/devs/AGENTS.md", ptr("# Devs\n"))
 	for _, c := range []struct {
 		who, slug string
 		want      bool

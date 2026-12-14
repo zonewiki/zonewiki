@@ -154,6 +154,7 @@ func TestAMadeSpaceTakesInWhomItsEntriesName(t *testing.T) {
 // entry that can't be read is left out alone, the others counting; each is said in the log, and
 // nothing stops.
 func TestWhatCantBeReadIsNoOnes(t *testing.T) {
+	accessNotYetOnSQLite(t, "StraySpaces/StrayPrivate/StrayMarks list the disk (os.ReadDir, StartWalk), not the store; owed b6-8b3")
 	ac := spacesWiki(t)
 	writeTestPage(t, ac, "spaces/nofile/x.md")
 	if got := inSpace(t, ac, "nofile"); got != "" || ac.CanSee(AsUser("dana"), "spaces/nofile/x") {

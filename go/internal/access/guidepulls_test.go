@@ -31,6 +31,10 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Access {
 	writeSpace(t, ac, "ops", "members = dana:owns\n")
 	files["diary.md"] = "# Diary\n\nsecret\n"
 	for rel, text := range files {
+		if !git { // by hand in the wiki's own store, git's or another
+			accessByHand(t, ac, rel, &text)
+			continue
+		}
 		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
@@ -153,11 +157,7 @@ func TestASpacesGuidesPullsAreReadNearestFirst(t *testing.T) {
 		"spaces/dev/A/x.md":      "# X\n\n@y.md\n",
 		"spaces/dev/A/y.md":      "# Y\n\n@../p.md\n",
 	} {
-		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
-		_ = os.MkdirAll(filepath.Dir(p), 0o777)
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		accessByHand(t, ac, rel, &text)
 	}
 	bob := AsUser("bob")
 	for _, slug := range []string{"spaces/dev/p", "spaces/dev/q", "spaces/dev/A/x", "spaces/dev/A/y"} {
@@ -246,7 +246,7 @@ func TestTheWikisGuideInAnotherCasePullsIn(t *testing.T) {
 		t.Errorf("Wiki-Guide's pull isn't read: %v", ac.ReadGuidePulls(nil))
 	}
 	text := "# Guide\n\n@notes/style.md\n@diary.md\n"
-	if err := ac.GuidePullRefused(AsUser("dana"), ac.SafePath("Wiki-Guide"), text); err == nil {
+	if err := ac.GuidePullRefused(AsUser("dana"), ac.PagePathKey("Wiki-Guide"), text); err == nil {
 		t.Error("dana makes Wiki-Guide pull in the diary")
 	}
 }

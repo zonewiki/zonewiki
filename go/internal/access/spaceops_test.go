@@ -24,9 +24,8 @@ func movedGitOpsAccess(t *testing.T) *Access {
 	if err := ac.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if err := ac.GitCommit("alice", "Save", filepath.Join(ac.Cfg.Data, "spaces/garden/beds.md")); err != nil {
-		t.Fatal(err)
-	}
+	beds := "# P\n" // as opsAccess wrote it
+	accessLandTexts(t, ac, "alice", "Save", map[string]*string{"spaces/garden/beds.md": &beds})
 	return ac
 }
 
@@ -82,6 +81,7 @@ func TestAnEndedSpacesTaskFilesAreClosedInItsPast(t *testing.T) {
 // file, or a link made on the host) isn't passed over as the folder is:
 // the pages after it still count, so the space isn't taken for empty.
 func TestAnEndCountsThePagesPastAnAssetsThatIsNoFolder(t *testing.T) {
+	accessOnDiskOnly(t, "a file or link at _assets' or _tasks' name only a disk has")
 	t.Parallel()
 	for _, name := range []string{"_assets", taskfiles.DirName} {
 		for _, kind := range []string{"file", "link"} {

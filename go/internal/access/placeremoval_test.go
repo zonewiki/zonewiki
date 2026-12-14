@@ -34,6 +34,7 @@ func placeRemovalLinkedUser(t *testing.T, ac *Access) string {
 // reaches; FolderHolds and UploadFiles hold it something, naming no file
 // out there, only the folder they couldn't read.
 func TestAPlaceFolderBehindALinkIsNeitherListedNorRemoved(t *testing.T) {
+	accessOnDiskOnly(t, "a folder behind a link only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	outside := placeRemovalLinkedUser(t, ac)
@@ -57,6 +58,7 @@ func TestAPlaceFolderBehindALinkIsNeitherListedNorRemoved(t *testing.T) {
 // A place's folder that can't be looked at is an error, never "no folder,
 // done" (F9 of the B6.2 design): its end doesn't go on as if it were gone.
 func TestRemovePlaceFolderRefusesAFolderItCantLookAt(t *testing.T) {
+	accessOnDiskOnly(t, "a folder that can't be looked at (chmod) only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	spaces := filepath.Join(ac.Cfg.Data, "spaces")
@@ -90,8 +92,8 @@ func TestAPlaceFolderRemovalRestsOnWhatItListed(t *testing.T) {
 		t.Errorf("a file changed meanwhile: %v; want ErrChanged", err)
 	}
 	for _, rel := range []string{"beds.md", "notes.txt"} {
-		if !pagefiles.Exists(filepath.Join(ac.Cfg.Data, "spaces/garden", rel)) {
-			t.Errorf("%s is gone", rel)
+		if err := accessStat(ac, "spaces/garden/"+rel); err != nil {
+			t.Errorf("%s is gone: %v", rel, err)
 		}
 	}
 }
@@ -102,6 +104,7 @@ func TestAPlaceFolderRemovalRestsOnWhatItListed(t *testing.T) {
 // .zone/aside; an inner repository's .git, which no landing names, makes
 // the store say it didn't see all: refused, nothing deleted.
 func TestRemovePlaceFolderTakesHandFilesInOneCommit(t *testing.T) {
+	accessOnDiskOnly(t, "hand files committed by git add, a link and an inner .git only a disk has")
 	t.Parallel()
 	ac := movedGitOpsAccess(t)
 	target := filepath.Join(t.TempDir(), "kept.txt")

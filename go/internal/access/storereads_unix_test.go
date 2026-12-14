@@ -12,6 +12,7 @@ import (
 // The pages at the top a user doesn't see aren't listed past one the
 // store skips (a pipe in a page's place): its error, not a shorter list.
 func TestUnseenAtTopRefusesPastASkippedPage(t *testing.T) {
+	accessOnDiskOnly(t, "a page that is a pipe only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"index": "# Home\n"})
 	if _, err := ac.UnseenAtTop(AsUser("alice")); err != nil {
@@ -48,6 +49,7 @@ func TestAPageThatCantBeReadIsNoGuideUnread(t *testing.T) {
 // and its place's pages are written only by who writes its guides, as
 // where a guide's text can't be read.
 func TestAPipeByAGuidesNameIsAGuideUnread(t *testing.T) {
+	accessOnDiskOnly(t, "a guide that is a pipe only a disk has")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")

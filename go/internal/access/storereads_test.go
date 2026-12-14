@@ -52,6 +52,7 @@ func accessUnlistable(t *testing.T, dir, rel string) string {
 // A slug whose path the store can't judge (its links can't be followed)
 // opens no file: never the path as asked, as if there were no link.
 func TestSafePathOpensNothingItCantJudge(t *testing.T) {
+	accessOnDiskOnly(t, "SafePath is a path on disk, and a path too long to judge only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"index": "# Home\n"})
 	deep := accessUnlistable(t, ac.Cfg.Data, "notes")
@@ -66,6 +67,7 @@ func TestSafePathOpensNothingItCantJudge(t *testing.T) {
 // A place's folder whose pages can't all be listed doesn't move: where
 // each would land can't be asked.
 func TestFolderMoveRefusedWhereThePagesCantBeListed(t *testing.T) {
+	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/dev/a": "# A\n"})
 	if err := ac.FolderMoveRefused(AsUser("alice"), "spaces/dev", "spaces/ops"); err != nil {
@@ -111,6 +113,7 @@ func unreadGuideLoop(t *testing.T, ac *Access, rel string) {
 // space's folder it might pull in is written only by who writes the
 // guide; who reads it doesn't change.
 func TestAGuideThatCantBeReadGuardsWhatItMayPullIn(t *testing.T) {
+	accessOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
@@ -135,6 +138,7 @@ func TestAGuideThatCantBeReadGuardsWhatItMayPullIn(t *testing.T) {
 // alone, from who doesn't write that guide: a member writes no page of
 // it, its owner still does, and the member's pages elsewhere stay theirs.
 func TestAGuideOfOnePlaceThatCantBeReadGuardsOnlyThatPlace(t *testing.T) {
+	accessOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
@@ -187,6 +191,7 @@ func TestAGuidesPullThatCantBeAPagesFilePullsNothing(t *testing.T) {
 // place it is in, or of a place below it: their pages are guarded, the
 // others' aren't.
 func TestAFolderTheGuidesCantListGuardsOnlyThePlacesThere(t *testing.T) {
+	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("alice", "")+entriesUser("carol", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
@@ -212,6 +217,7 @@ var unreadGuideRefusal = refusal.RefuseAs(refusal.RefusedReadOnly, msgGuideUnrea
 // while what it pulls in can't be read is refused as unread: not taken
 // for a guide that pulls in nothing new.
 func TestAGuidesWriteIsRefusedWhileWhatItPullsCantBeRead(t *testing.T) {
+	accessOnDiskOnly(t, "a pulled page that can't be read (a link to itself) only a disk has")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
@@ -235,6 +241,7 @@ func TestAGuidesWriteIsRefusedWhileWhatItPullsCantBeRead(t *testing.T) {
 // refused to who isn't let pull in anything: what it would pull in can't
 // be asked.
 func TestAMoveOfAPageThatCantBeReadIsRefused(t *testing.T) {
+	accessOnDiskOnly(t, "a page whose file is a folder only a disk has")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("bob", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:reads, admins:owns\n")
@@ -253,6 +260,7 @@ func TestAMoveOfAPageThatCantBeReadIsRefused(t *testing.T) {
 // A new page from a private page isn't offered at a name whose file the
 // store can't tell is free (a folder in its place).
 func TestSharedNewOfferNoneWhereTheStoreCantTell(t *testing.T) {
+	accessOnDiskOnly(t, "a page whose file is a folder only a disk has")
 	t.Parallel()
 	ac, _ := configAccess(t, entriesUser("alice", ""))
 	writeSpace(t, ac, place.MainSpaceFile, "members = everyone:writes, admins:owns\n")
@@ -282,6 +290,7 @@ func TestFolderHoldsWhatTheStoreWontList(t *testing.T) {
 // The folders a user sees aren't listed past one that can't be: its
 // error, not a shorter list (the grep refuses).
 func TestSeenFoldersRefusesPastAnUnlistedPlace(t *testing.T) {
+	accessOnDiskOnly(t, "a folder that can't be listed (a path past PATH_MAX) only a disk has")
 	t.Parallel()
 	for _, under := range []string{"spaces/zz", "spaces/~/zz"} {
 		ac := testAccess(t, map[string]string{"notes/a": "# A\n", "spaces/~/alice/a": "# A\n", "spaces/dev/a": "# A\n"})

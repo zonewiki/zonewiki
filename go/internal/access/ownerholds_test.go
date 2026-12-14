@@ -5,11 +5,16 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
 )
 
 // putTestFile writes text to rel in wk's data, for a test.
 func putTestFile(t *testing.T, ac *Access, rel, text string) {
 	t.Helper()
+	if store.OpenStore != nil { // a file by hand in the wiki's own store
+		accessByHand(t, ac, rel, &text)
+		return
+	}
 	path := filepath.Join(ac.Cfg.Data, rel)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
@@ -31,6 +36,7 @@ func mustDo(t *testing.T, err error) {
 // The removal itself refuses a place's folder that is a link, whoever
 // calls it: nothing of the folder linked to is deleted.
 func TestRemovePlaceFolderNeverReadsThroughALink(t *testing.T) {
+	accessOnDiskOnly(t, "a folder behind a link only a disk has")
 	t.Parallel()
 	ac := opsAccess(t)
 	outside := t.TempDir()

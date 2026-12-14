@@ -2,9 +2,7 @@ package access
 
 import (
 	"fmt"
-	"os"
 	"path"
-	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/place"
@@ -47,10 +45,10 @@ func TestAPrivateSpacesTasksAreKeptInItsFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(ac.Cfg.Data, "spaces/~/alice/journal/_tasks/tasks.json")); err != nil {
+	if err := accessStat(ac, "spaces/~/alice/journal/_tasks/tasks.json"); err != nil {
 		t.Errorf("not written in the journal's folder: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(ac.Cfg.Data, "spaces/~/alice/_tasks/tasks.json")); err == nil {
+	if err := accessStat(ac, "spaces/~/alice/_tasks/tasks.json"); err == nil {
 		t.Error("written into alice's personal _tasks/")
 	}
 }

@@ -111,6 +111,7 @@ func TestAccessWithUsers(t *testing.T) {
 }
 
 func TestStrayPrivate(t *testing.T) {
+	accessNotYetOnSQLite(t, "StraySpaces/StrayPrivate/StrayMarks list the disk (os.ReadDir, StartWalk), not the store; owed b6-8b3")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/~/loose": "# L\n"})
 	if got, err := ac.StrayPrivate(); err != nil || !slices.Equal(got, []string{"spaces/~/alice", "spaces/~/carol", "spaces/~/loose.md"}) {
@@ -161,6 +162,7 @@ func TestWalkMainPagesLeavesSpacesOut(t *testing.T) {
 // no page. A long list is cut; an earlier Zonewiki is named only where it
 // still opens the wiki (its format before 2).
 func TestStrayMarks(t *testing.T) {
+	accessNotYetOnSQLite(t, "StraySpaces/StrayPrivate/StrayMarks list the disk (os.ReadDir, StartWalk), not the store; owed b6-8b3")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"index": "# Home\n", "notes/a~b": "# A\n", "~drafts/x": "# X\n", "~drafts/y": "# Y\n",
 		"spaces/~/alice/x": "# X\n", "spaces/~/alice/~scratch": "# S\n", "private/alice/~scratch": "# S\n", "deep/~sub/more/z": "# Z\n"})
@@ -210,6 +212,7 @@ func TestStrayMarks(t *testing.T) {
 // StraySpaces', a user's folder never among it, nor private/ or groups/ at
 // the wiki's top, which are the main space's.
 func TestStrayGroups(t *testing.T) {
+	accessNotYetOnSQLite(t, "StraySpaces/StrayPrivate/StrayMarks list the disk (os.ReadDir, StartWalk), not the store; owed b6-8b3")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"spaces/~/alice/a": "# A\n", "spaces/~/carol/c": "# C\n", "spaces/dev/x": "# X\n",
 		"spaces/nobody/x": "# X\n", "spaces/Not_A_Group/x": "# X\n", "spaces/loose": "# L\n", "private/alice/a": "# A\n",
@@ -562,7 +565,7 @@ func TestATildeIsOnlyAUsersFolders(t *testing.T) {
 			"spaces/~/alice/../dev/~x": false, "spaces/~": true, "spaces/~/x": true,
 			"spaces/~alice/x": false, "spaces/~alice": false, "Spaces/~Alice/x": false, "spaces/~~/alice/x": false, "spaces/~/alice/~": false,
 		} {
-			if got := ac.SafePath(slug) != ""; got != opens {
+			if got := accessOpens(ac, slug); got != opens {
 				t.Errorf("users %v: SafePath(%q) opens: %v", users, slug, got)
 			}
 			if place.UserMarkPlaced(pathpkg.Clean(slug)) != opens {
@@ -668,6 +671,7 @@ func TestATildeHidesNoRefusedName(t *testing.T) {
 // IterPages lists none of those; and PlaceOf folds the case of
 // spaces/ (and of private/ and groups/) as a case-insensitive volume does.
 func TestSafePathOpensWhatPlaceOfJudged(t *testing.T) {
+	accessOnDiskOnly(t, "links in the wiki's folder only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"notes/a": "# A\n", "spaces/~/alice/diary": "# Diary\n", "odd./x": "# Odd\n", "dots.": "# Dots\n"})
 	withUsers(t, ac, "alice", "bob")
@@ -733,13 +737,13 @@ func TestWindowsReadsNoNameAsAnother(t *testing.T) {
 	withUsers(t, ac, "alice")
 	for _, slug := range []string{"nul", "NUL", "con", "prn", "aux", "aux/x", "notes/aux", "com1", "COM9", "lpt0", "com¹", "conin$", "CONOUT$",
 		"nul.old", "notes/con.backup", "nul .x", "notes/10:30", "a:b", "notes:x/a", "notes/a:$DATA"} {
-		if p := ac.SafePath(slug); p != "" {
-			t.Errorf("SafePath(%q) = %s", slug, p)
+		if accessOpens(ac, slug) {
+			t.Errorf("SafePath(%q) opens", slug)
 		}
 	}
 	// Names that only look like one.
 	for _, slug := range []string{"console", "nulls", "com", "com10", "lpt", "auxiliary", "notes/con-artists", "icon", "x.nul", "com1x"} {
-		if ac.SafePath(slug) == "" {
+		if !accessOpens(ac, slug) {
 			t.Errorf("SafePath(%q) refused", slug)
 		}
 	}

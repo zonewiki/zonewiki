@@ -11,6 +11,7 @@ import (
 // from a folder, and says an error where the store can't see in (a link
 // on the way), never "nothing there".
 func TestFolderUseSaysWhatTheStoreHoldsAtAFolder(t *testing.T) {
+	accessOnDiskOnly(t, "empty folders, and a file or link at a folder's name, only a disk has")
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"index": "# Home\n", "full/deep/page": "# P\n"})
 	data := ac.Cfg.Data
