@@ -22,7 +22,7 @@ func spaceLinksFile(t *testing.T, cn *Content, slug string) string {
 // to a page there and one from the top stay.
 func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	links := "# N\n\n[[idea]] [[x]] [[/new]] [[spaces/dev/x]]\n"
 
@@ -67,7 +67,7 @@ func TestPointIntoSpaceOnEveryWrite(t *testing.T) {
 // as they are until the page is saved.
 func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	p := moveLinkPage(t, cn, "spaces/dev/standup", "plan]] and [[orchard")
 	if _, err := cn.LinkNewOp(access.AsUser("alice"), "spaces/dev/standup", "plan"); err != nil {
 		t.Fatal(err)
@@ -82,8 +82,8 @@ func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
 // an indented block. The text Done wrote is the editor's base.
 func TestPointIntoSpaceResolvesAsThePageViewDoes(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
-	writeTestPage(t, cn, "Meeting Notes.md")
+	cn := movesWiki(t)
+	movesPage(t, cn, "Meeting Notes.md")
 	text := "[[Meeting Notes]] [[idea]]\n\n    [[indented]]\n"
 	s := draftSaveRead(cn, "spaces/dev/notes")
 	if err := cn.WriteDraft(access.AsUser("alice"), s, text, true); err != nil {
@@ -99,7 +99,7 @@ func TestPointIntoSpaceResolvesAsThePageViewDoes(t *testing.T) {
 // page) or moved into its folder (Move to wiki), they point into it.
 func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	body := "[[idea]]\n"
 	note, err := cn.CreateQuicknote(alice, "Idea", &body, "")
@@ -139,7 +139,7 @@ func TestPointIntoSpaceWhereANoteIsFiled(t *testing.T) {
 // Done points its links.
 func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
@@ -184,7 +184,7 @@ func TestPointIntoSpaceNotWhenADraftIsCommittedForItsAuthor(t *testing.T) {
 // first.
 func TestPointIntoSpaceNotTheSameLinkInAnIndentedBlock(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	for text, want := range map[string]string{
 		"[[idea]]\n\n    [[idea]]\n": "[[spaces/dev/idea|idea]]\n\n    [[idea]]\n",
 		"    [[idea]]\n\n[[idea]]\n": "    [[idea]]\n\n[[spaces/dev/idea|idea]]\n",
@@ -200,7 +200,7 @@ func TestPointIntoSpaceNotTheSameLinkInAnIndentedBlock(t *testing.T) {
 // are; only a write of the writer's own text points them.
 func TestPointIntoSpaceNotOnAChangeOfSettings(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	if err := cn.WriteDraft(alice, draftSaveRead(cn, "spaces/dev/list"), "[[idea]]\n\n[[tasks: open]]\n", false); err != nil {
 		t.Fatal(err)
@@ -217,7 +217,7 @@ func TestPointIntoSpaceNotOnAChangeOfSettings(t *testing.T) {
 // the page's links before it stay as they are, its writer's to point.
 func TestPointIntoSpaceOnlyTheAppendedNote(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	if err := cn.CreatePageOp(alice, "spaces/dev/log", "# Log\n", ""); err != nil {
 		t.Fatal(err)

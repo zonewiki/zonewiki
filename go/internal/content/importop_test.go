@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // The files of a vault: a picture with CR LF and NUL in it, which must
@@ -36,6 +38,10 @@ func moveVaultPlan(folder string) *mdimport.Plan {
 
 func moveDataFile(t *testing.T, cn *Content, rel string) (string, bool) {
 	t.Helper()
+	if store.OpenStore != nil && strings.HasSuffix(rel, ".md") {
+		text, _, err := cn.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
+		return text, err == nil
+	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 	return string(b), err == nil
 }

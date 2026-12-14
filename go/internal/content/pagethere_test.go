@@ -77,7 +77,7 @@ func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
 			if _, err := cn.DeletePageOp(alice, "d/memo", ""); err != nil {
 				t.Fatal(err)
 			}
-			gone := headSHA(t, cn)
+			gone := movesHead(t, cn)
 			_ = os.Remove(filepath.Join(cn.Cfg.Data, "d"))
 			pageThereUnsayable(t, cn, how)
 			_, err := cn.RestoreDeletedOp(alice, "d/memo", gone, "")
@@ -280,7 +280,7 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 // page with the links is left as it was (review B4.3a2 r1 L2).
 func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	movesOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	writePages(t, cn, "spaces/dev/plan")
 	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
 	was := fileText(t, own)

@@ -81,7 +81,7 @@ func gitOf(t *testing.T, cn *Content, args ...string) string {
 // sparseFile: a file at rel in the wiki of size bytes that takes no room.
 func sparseFile(t *testing.T, cn *Content, rel string, size int64) {
 	t.Helper()
-	putFile(t, cn, rel, nil)
+	movesPutFile(t, cn, rel, nil)
 	if err := os.Truncate(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), size); err != nil {
 		t.Fatal(err)
 	}
@@ -98,9 +98,9 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	sparseFile(t, cn, "_assets/b.bin", writeLimit+1<<20)
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
+	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -136,14 +136,14 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "spaces/dev/_assets/a.png", []byte("a")) // there already, the same bytes
-	putFile(t, cn, "_assets/b.png", []byte("b"))
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, "spaces/dev/_assets/a.png", []byte("a")) // there already, the same bytes
+	movesPutFile(t, cn, "_assets/b.png", []byte("b"))
 	sparseFile(t, cn, "_assets/c.bin", writeLimit+1<<20)
 	texts := map[string]string{"proj/a.md": "# A\n\n![a](/_assets/a.png)\n", "proj/b.md": "# B\n\n![b](/_assets/b.png)\n",
 		"proj/c.md": "# C\n\n[c](/_assets/c.bin)\n"}
 	for rel, s := range texts {
-		putFile(t, cn, rel, []byte(s))
+		movesPutFile(t, cn, rel, []byte(s))
 	}
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
@@ -182,9 +182,9 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"
-	putFile(t, cn, "x.md", []byte(text))
+	movesPutFile(t, cn, "x.md", []byte(text))
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
@@ -218,12 +218,12 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "_assets/b.png", []byte("b"))
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, "_assets/b.png", []byte("b"))
 	texts := map[string]string{"proj/a.md": "# A\r\n\r\n![a](/_assets/a.png)\r\n",
 		"proj/b.md": "# B\n\n![b](/_assets/b.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"}
 	for rel, s := range texts {
-		putFile(t, cn, rel, []byte(s))
+		movesPutFile(t, cn, rel, []byte(s))
 	}
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
@@ -252,8 +252,8 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}

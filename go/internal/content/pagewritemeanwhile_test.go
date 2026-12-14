@@ -134,7 +134,7 @@ func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
 	t.Parallel()
 	cn, _ := meanwhileContent(t)
 	s := draftSaveRead(cn, "notes")
-	landFilesWrite(t, cn, "notes.md", meanwhileHand)
+	foldersByHand(t, cn, "notes.md", meanwhileHand)
 	err := cn.SetAsideOp(access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current)
 	meanwhileRefused(t, cn, err, meanwhileHand, msgPageChangedMeanwhile)
 }
@@ -151,7 +151,7 @@ func TestARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := headSHA(t, cn)
+	gone := movesHead(t, cn)
 	cn.Store.CommitMu.Lock()
 	unlock := sync.OnceFunc(cn.Store.CommitMu.Unlock)
 	defer unlock()
@@ -192,7 +192,7 @@ func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := headSHA(t, cn)
+	gone := movesHead(t, cn)
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("no git")
@@ -229,7 +229,7 @@ func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := headSHA(t, cn)
+	gone := movesHead(t, cn)
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)

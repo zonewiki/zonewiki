@@ -20,7 +20,7 @@ import (
 // clash.
 func TestFreeUploadNameNeverTakesAFilesName(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	main, dev := cn.PlaceOf("x"), cn.PlaceOf("spaces/dev/x")
 	put := func(dir, name string) {
 		t.Helper()
@@ -80,7 +80,7 @@ func TestDeletedTitleIsReadOnlyForWhoSeesThatVersion(t *testing.T) {
 // or isn't in it, is told why not.
 func TestNoRestoreWhyGoesByWhoWritesThere(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	for _, c := range []struct {
 		user, slug string
 		may        bool
@@ -126,7 +126,7 @@ func TestAllSlugsAreEveryPageSorted(t *testing.T) {
 // page not for sharing.
 func TestFolderChoicesAreWhereTheUserWrites(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	writeSpace(t, cn, "shelf", "members = alice:owns, erin:reads\n")
 	writePages(t, cn, "notes/a", "secret/b", "spaces/dev/sub/c", "spaces/shelf/d")
 	paths := func(user string, sharing bool) []string {

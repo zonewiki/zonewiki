@@ -29,6 +29,7 @@ import (
 // shares): before, ls-files failed ("argument list too long") and none
 // was taken away.
 func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
+	movesOnDiskOnly(t, "git ls-files asked of more temp files than a command line holds")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -74,13 +75,13 @@ func copiesSaid(plan UploadPlan) []string {
 // page's copies) gets a number, and a link in code stays as written.
 func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	for rel, data := range map[string]string{"_assets/a.png": "a", "_assets/b.png": "b", "_assets/b-2.png": "b2",
 		"spaces/dev/_assets/a.png": "a", "spaces/dev/_assets/b.png": "not b"} {
-		putFile(t, cn, rel, []byte(data))
+		movesPutFile(t, cn, rel, []byte(data))
 	}
 	text := "![a](/_assets/a.png) ![again](/_assets/a.png) ![b](/_assets/b.png) ![b2](/_assets/b-2.png) `/_assets/a.png`\n"
-	putFile(t, cn, "x.md", []byte(text))
+	movesPutFile(t, cn, "x.md", []byte(text))
 	plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
 	if err != nil {
 		t.Fatal(err)
@@ -104,14 +105,14 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 // upload of the wiki's: its link stays as written and nothing is copied.
 func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
+	cn := movesWiki(t)
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	for _, text := range []string{
 		"[r](https://example.com/go?to=/_assets/a.png)\n",
 		"[v6](http://[::1]/_assets/a.png)\n",
 		"[h](https://example.com/app#/_assets/a.png)\n",
 	} {
-		putFile(t, cn, "x.md", []byte(text))
+		movesPutFile(t, cn, "x.md", []byte(text))
 		plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
 		if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.Copies) != 0 {
 			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
@@ -123,8 +124,8 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 // the new space's uploads would be is no reason to refuse its move.
 func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "spaces/dev/_assets", []byte("not a folder"))
+	cn := movesWiki(t)
+	movesPutFile(t, cn, "spaces/dev/_assets", []byte("not a folder"))
 	if err := cn.UploadsRefused(map[string]string{"x": "spaces/dev/y"}); err != nil {
 		t.Errorf("a page showing no file refused: %v", err)
 	}
@@ -136,19 +137,19 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 // file.
 func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	movesNotYetOnSQLite(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	big := bytes.Repeat([]byte("x"), 1<<20)
 	var text strings.Builder
 	for i := range 64 {
 		name := fmt.Sprintf("f%02d.bin", i)
-		putFile(t, cn, "_assets/"+name, append([]byte(name), big...))
+		movesPutFile(t, cn, "_assets/"+name, append([]byte(name), big...))
 		text.WriteString("[f](/_assets/" + name + ")\n")
 	}
 	// A file of 16 MiB there already with the same bytes: compared, not read whole.
 	huge := append([]byte("f00.bin"), bytes.Repeat(big, 16)...)
-	putFile(t, cn, "_assets/f00.bin", huge)
-	putFile(t, cn, "spaces/dev/_assets/f00.bin", huge)
-	putFile(t, cn, "x.md", []byte(text.String()))
+	movesPutFile(t, cn, "_assets/f00.bin", huge)
+	movesPutFile(t, cn, "spaces/dev/_assets/f00.bin", huge)
+	movesPutFile(t, cn, "x.md", []byte(text.String()))
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
@@ -179,10 +180,10 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 // address before it (base-url); another site's stays as written.
 func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	cn.Settings().BaseURL = "https://wiki.example.org"
 	for _, f := range []string{"a.png", "b.png", "doc.pdf", "My Deck.pdf"} {
-		putFile(t, cn, "_assets/"+f, []byte(f))
+		movesPutFile(t, cn, "_assets/"+f, []byte(f))
 	}
 	for text, want := range map[string]string{
 		"![a](/_assets/a.png)\n":                                 "![a](/spaces/dev/_assets/a.png)\n",
@@ -204,7 +205,7 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 		"[o](https://example.com/_assets/a.png)\n":               "[o](https://example.com/_assets/a.png)\n",
 		"`/_assets/a.png`\n":                                     "`/_assets/a.png`\n",
 	} {
-		putFile(t, cn, "x.md", []byte(text))
+		movesPutFile(t, cn, "x.md", []byte(text))
 		plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
 		if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
 			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
@@ -217,9 +218,9 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 // folder too.
 func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	cn := movesWiki(t)
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	from := filepath.Join(cn.Cfg.Data, "x.md")
 	to := filepath.Join(cn.Cfg.Data, "spaces/dev/x2.md")
 	_, _, err := cn.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
@@ -256,10 +257,10 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
 	movesNotYetOnSQLite(t, "a file at the uploads folder's name there isn't seen in a move's way; owed b6-8b3b")
 	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	putFile(t, cn, "spaces/dev/_assets", []byte("raw"))
+	cn := movesWiki(t)
+	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
+	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	movesPutFile(t, cn, "spaces/dev/_assets", []byte("raw"))
 	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "is in the way there") {
 		t.Errorf("moved past a file where the uploads go: %v", err)

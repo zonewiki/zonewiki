@@ -12,11 +12,16 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
 // moveHeadCommit: the newest commit's subject and the files it changed.
 func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 	t.Helper()
+	if store.OpenStore != nil {
+		e := movesNewest(t, cn, "alice")
+		return e.Msg, e.Files
+	}
 	r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
@@ -89,8 +94,8 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "a.md", "bob", "Update a")
 	commitPage(t, cn, "spaces/~/bob/b.md", "bob", "Update b")
-	writePageSaying(t, cn, "a.md", "typed, not saved")
-	head := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
+	foldersByHand(t, cn, "a.md", "# P\n\ntyped, not saved\n")
+	head := movesHead(t, cn)
 	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
 	for _, c := range []struct {
 		name string
@@ -109,10 +114,10 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+		if movesText(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(movesText(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
-		if now := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout); now != head {
+		if now := movesHead(t, cn); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
 	}
@@ -125,11 +130,17 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "fresh.md")) || !strings.Contains(fileText(t, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+	if movesText(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(movesText(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
-	if kept, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != 1 {
+	// The hand's text is kept first on git; on SQLite it is a version of
+	// its own already (by hand through the store), none left to keep.
+	wantKept := 1
+	if store.OpenStore != nil {
+		wantKept = 0
+	}
+	if kept, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != wantKept {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }
@@ -143,19 +154,15 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 func TestAnUndosPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	if store.OpenStore != nil { // git's first commit takes the home; the store's landing here
+		movesLand(t, cn, "", "Initial import", map[string]string{"index.md": "# Home\n\nWelcome.\n"})
+	}
 	alice := access.AsUser("alice")
 	home, made := filepath.Join(cn.Cfg.Data, "index.md"), filepath.Join(cn.Cfg.Data, "made.md")
-	for path, text := range map[string]string{home: "# Home\n\nChanged.\n", made: "# Made\n"} {
-		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := cn.GitCommit("alice", "Change the home, make a page", home, made); err != nil {
-		t.Fatal(err)
-	}
-	sha := headSHA(t, cn)
+	movesLand(t, cn, "alice", "Change the home, make a page", map[string]string{movesRel(cn, home): "# Home\n\nChanged.\n", movesRel(cn, made): "# Made\n"})
+	sha := movesHead(t, cn)
 
-	asked, err := cn.UndoAsked(alice, []string{sha, " " + strings.ToUpper(sha[:12])})
+	asked, err := cn.UndoAsked(alice, []string{sha, " " + strings.ToUpper(sha[:min(12, len(sha))])})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,14 +189,14 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if !slices.Equal(plan.Done.Back, []string{"index"}) || !slices.Equal(plan.Done.Gone, []string{"made"}) {
 		t.Errorf("what it will say: %+v", plan.Done)
 	}
-	if want := "Undo " + sha[:7] + ": Change the home, make a page"; plan.Message() != want {
+	if want := "Undo " + sha[:min(7, len(sha))] + ": Change the home, make a page"; plan.Message() != want {
 		t.Errorf("message %q, want %q", plan.Message(), want)
 	}
 	// Nothing is written yet.
 	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nChanged.\n" {
 		t.Errorf("the home after planning: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "made.md"); !there || headSHA(t, cn) != sha || must(cn.IsUncommitted(home)) {
+	if _, there := moveDataFile(t, cn, "made.md"); !there || movesHead(t, cn) != sha || must(cn.IsUncommitted(home)) {
 		t.Error("planning wrote something")
 	}
 
@@ -285,7 +292,7 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 		if err := cn.GitCommit("alice", "Make pages", paths...); err != nil {
 			t.Fatal(err)
 		}
-		asked, err := cn.UndoAsked(access.AsUser("alice"), []string{headSHA(t, cn)})
+		asked, err := cn.UndoAsked(access.AsUser("alice"), []string{movesHead(t, cn)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -320,7 +327,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	asked, err := cn.UndoAsked(alice, []string{headSHA(t, cn)})
+	asked, err := cn.UndoAsked(alice, []string{movesHead(t, cn)})
 	if err != nil {
 		t.Fatal(err)
 	}

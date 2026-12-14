@@ -77,6 +77,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 // a page and a task of one owner make no sync where the task's file is
 // there (a new one is written durably), and git keeps its default.
 func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
+	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	for _, on := range []bool{true, false} {
 		cn, synced := pastContentSyncWiki(t, on)
 		page := filepath.Join(cn.Cfg.Data, "plan.md")
@@ -109,6 +110,7 @@ func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
 // same failure, before git is asked; one the filesystem can't do (EINVAL,
 // ENOTSUP) fails nothing.
 func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
+	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	cn, synced := pastContentSyncWiki(t, true)
 	var steps []store.Step
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -167,6 +169,7 @@ func pastContentSyncedIn(synced []string, dir string) int {
 // a move takes along each have their bytes synced before their name is
 // there; off, none of them is.
 func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
+	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	for _, on := range []bool{true, false} {
 		cn := importOpContent(t)
 		cn.Cfg.Sync = on
@@ -186,10 +189,10 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 			t.Errorf("ZONE_SYNC %v: the import synced %q", on, got)
 		}
 
-		mw := moveWiki(t)
+		mw := movesWiki(t)
 		mw.Cfg.Sync = on
-		putFile(t, mw, "_assets/a.png", []byte("a"))
-		putFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+		movesPutFile(t, mw, "_assets/a.png", []byte("a"))
+		movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 		before = len(synced())
 		if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
 			t.Fatal(err)
@@ -221,10 +224,10 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 	if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", pastContentVaultPlan("my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
-	mw := moveWiki(t)
+	mw := movesWiki(t)
 	mw.Cfg.Sync = true
-	putFile(t, mw, "_assets/a.png", []byte("a"))
-	putFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
+	movesPutFile(t, mw, "_assets/a.png", []byte("a"))
+	movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
@@ -257,6 +260,7 @@ func pastContentVaultPlan(folder string) *mdimport.Plan {
 // first in alice's own list, made before) syncs each folder once: the write's Land
 // syncs the file's folder, the write itself doesn't as well.
 func TestATaskFolderIsSyncedOnceWithZoneSync(t *testing.T) {
+	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	cn, synced := pastContentSyncWiki(t, true)
 	ownList(t, cn, "alice") // its registry is written durably, on its own
 	before := len(synced())

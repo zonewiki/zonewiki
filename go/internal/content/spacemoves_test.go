@@ -2,7 +2,6 @@ package content
 
 import (
 	"errors"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -11,6 +10,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -270,10 +270,10 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		entries := must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
 		return cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[sha].Undo != ""
 	}
-	if offered(headSHA(t, cn)) {
+	if offered(movesHead(t, cn)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{movesHead(t, cn)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "devboard" {
@@ -286,14 +286,14 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 		t.Fatal(err)
 	}
-	edit := headSHA(t, cn)
+	edit := movesHead(t, cn)
 	if err := moveTask(cn, "alice", task.ID, "board", confirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")); err != nil {
 		t.Fatal(err)
 	}
-	if offered(headSHA(t, cn)) {
+	if offered(movesHead(t, cn)) {
 		t.Error("Changes offers to undo the move back, which is refused")
 	}
-	for _, shas := range [][]string{{headSHA(t, cn)}, {edit, headSHA(t, cn)}} {
+	for _, shas := range [][]string{{movesHead(t, cn)}, {edit, movesHead(t, cn)}} {
 		if _, err := cn.UndoChangesOp(access.AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 			t.Errorf("%d undone: %v", len(shas), err)
 		}
@@ -315,7 +315,12 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	cn := taskMoveWiki(t)
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
-	subject := func() string { return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout) }
+	subject := func() string {
+		if store.OpenStore != nil {
+			return movesNewest(t, cn, "alice").Msg
+		}
+		return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout)
+	}
 	moved := func(task *access.Task) int {
 		n := 0
 		for _, e := range task.History {
@@ -355,6 +360,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 // the file lists a thousand entries or can't be read at all, and it is
 // left as it was.
 func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
+	movesNotYetOnSQLite(t, "a space's movedout.json is read back neither on disk nor through the store's Files; owed b6-8b3c (task files)")
 	t.Parallel()
 	entry := `{"id":"e","kind":"task","list":"board","left":"board","by":"bob","at":"2026-01-01T00:00:00","tasks":[{"id":"x","title":"Sow"}]}`
 	full := `{"entries":[` + strings.Repeat(entry+",", 999) + entry + `]}`
@@ -362,9 +368,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cn := taskMoveWiki(t)
 			path := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner), "movedout.json")
-			if err := os.WriteFile(path, []byte(left), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			foldersByHand(t, cn, movesRel(cn, path), left)
 			if _, err := cn.RenameListOp(access.AsUser("alice"), "board", "rows", ""); err != nil {
 				t.Errorf("the rename: %v", err)
 			}
@@ -382,7 +386,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 			if _, err = cn.SetListPlaceOp(access.AsUser("alice"), "rows", "yard", askDigest(t, err), ""); err != nil {
 				t.Errorf("the list's move: %v", err)
 			}
-			if raw, _ := os.ReadFile(path); string(raw) != left {
+			if raw := movesFile(t, cn, path); raw != left {
 				t.Errorf("the file was written: %.80s", raw)
 			}
 		})

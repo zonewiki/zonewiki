@@ -12,6 +12,7 @@ import (
 // which a start writes again in Zonewiki's format in an open space, is
 // left as it is until Restore.
 func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
+	movesNotYetOnSQLite(t, "a start's filing of tasks is read from the task files on disk; owed b6-8b3c")
 	t.Parallel()
 	const rel = "spaces/garden/_tasks/lists/x/tasks.json"
 	for _, c := range []struct {
@@ -23,8 +24,8 @@ func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
 		{"unreadable", "members = alice:owns\n[x\n", false},
 	} {
 		cn := listsContentOpsWiki(t)
-		putFile(t, cn, "spaces/garden/_tasks/lists.json", []byte(`{"lists":[{"name":"x"}]}`))
-		putFile(t, cn, rel, []byte(ownerHoldsOneTask))
+		movesPutFile(t, cn, "spaces/garden/_tasks/lists.json", []byte(`{"lists":[{"name":"x"}]}`))
+		movesPutFile(t, cn, rel, []byte(ownerHoldsOneTask))
 		writeSpace(t, cn, "garden", c.file)
 		cn.TakeSpacesNow()
 		_ = os.Remove(cn.TasksCheckedPath())

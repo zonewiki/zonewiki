@@ -181,6 +181,7 @@ func pageLogUnclocked(entries []history.GitEntry) {
 // merge, a binary file, whole and a few at a time; and each version's
 // files and moves are those CommitsChanges and CommitsRenames gave.
 func TestPageLogListsWhatFileLogListed(t *testing.T) {
+	movesOnDiskOnly(t, "the page log against git's own log of the file, merges among it")
 	cn := pageLogWiki(t)
 	if cn.OnePast("spaces/~/alice/s.md", "c2.md") {
 		t.Fatal("the move in is no move between spaces: the test proves nothing of it")
@@ -234,6 +235,7 @@ func pageLogRows(entries []history.GitEntry) string {
 // left it out (its history simplification): the history's Log chooses its
 // versions as git's log does and reads a merge's files apart.
 func TestPageLogLeavesOutAMergeGitsLogLeftOut(t *testing.T) {
+	movesOnDiskOnly(t, "the page log against git's own log of the file, merges among it")
 	cn := pageLogWiki(t)
 	path := filepath.Join(cn.Cfg.Data, "x", "side.md")
 	want := pageLogOld(t, cn, "x/side.md", 0)

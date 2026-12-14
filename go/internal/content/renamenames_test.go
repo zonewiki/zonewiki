@@ -14,17 +14,14 @@ import (
 func TestARenameOfADirtyNameMovesItsLinks(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
-	putFile(t, cn, "spaces/dev/links.md", []byte("See [[spaces/dev/x]].\n"))
-	if err := cn.GitCommit("alice", "The link", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
+	movesLand(t, cn, "alice", "The link", map[string]string{"spaces/dev/links.md": "See [[spaces/dev/x]].\n"})
 	if _, _, err := cn.RenamePageOp(alice, "spaces/ops/../dev/./x", "spaces/dev/./y2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/dev/links.md")); got != "See [[spaces/dev/y2]].\n" {
+	if got := movesText(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/links.md")); got != "See [[spaces/dev/y2]].\n" {
 		t.Errorf("the link: %q", got)
 	}
-	if log := strings.TrimSpace(gitOf(t, cn, "log", "-1", "--format=%s")); strings.Contains(log, "..") || strings.Contains(log, "/./") {
+	if log := movesLast(t, cn, "spaces/dev/y2.md").Msg; strings.Contains(log, "..") || strings.Contains(log, "/./") {
 		t.Errorf("the commit's message names the dirty name: %s", log)
 	}
 }
@@ -34,17 +31,14 @@ func TestARenameOfADirtyNameMovesItsLinks(t *testing.T) {
 func TestAFolderMoveOfADirtyNameNamesTheCleanOne(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
-	putFile(t, cn, "spaces/dev/f/a.md", []byte("# A\n"))
-	if err := cn.GitCommit("alice", "The folder", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
+	movesLand(t, cn, "alice", "The folder", map[string]string{"spaces/dev/f/a.md": "# A\n"})
 	if _, _, _, err := cn.MoveFolderOp(alice, "spaces/ops/../dev/f/", "spaces/dev/./g", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if fileText(t, filepath.Join(cn.Cfg.Data, "spaces/dev/g/a.md")) != "# A\n" {
+	if movesText(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/g/a.md")) != "# A\n" {
 		t.Error("the page didn't move")
 	}
-	if log := strings.TrimSpace(gitOf(t, cn, "log", "-1", "--format=%s")); strings.Contains(log, "..") || strings.Contains(log, "/./") || log != "Move spaces/dev/f/ to spaces/dev/g/" {
+	if log := movesLast(t, cn, "spaces/dev/g/a.md").Msg; strings.Contains(log, "..") || strings.Contains(log, "/./") || log != "Move spaces/dev/f/ to spaces/dev/g/" {
 		t.Errorf("the commit's message names the dirty name: %s", log)
 	}
 }

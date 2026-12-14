@@ -37,7 +37,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := headSHA(t, cn)
+	gone := movesHead(t, cn)
 	moveCommitText(t, cn, "alice", "draft.md", "# Draft\n", "Create draft")
 	moveRenameAsked(t, cn, alice, "draft", "memo")
 	moveRenameAsked(t, cn, alice, "memo", "memo-two")
@@ -74,10 +74,10 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := headSHA(t, cn)
+	gone := movesHead(t, cn)
 	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
 	moveRenameAsked(t, cn, alice, "memo", "memo-two")
-	renamed := headSHA(t, cn)
+	renamed := movesHead(t, cn)
 	sha, _, _, ok := cn.LastDeletion(alice, "memo")
 	if !ok || sha != gone || moveListedBy(cn, "memo") != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, moveListedBy(cn, "memo"), gone)
@@ -104,7 +104,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
 	moveRenameAsked(t, cn, alice, "spaces/ops/run", "spaces/dev/run")
-	moved := headSHA(t, cn)
+	moved := movesHead(t, cn)
 	if sha, _, _, ok := cn.LastDeletion(alice, "spaces/ops/run"); !ok || sha != moved || moveListedBy(cn, "spaces/ops/run") != moved {
 		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
 	}
@@ -137,7 +137,7 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	if err := cn.GitCommit("alice", "Delete p", p); err != nil {
 		t.Fatal(err)
 	}
-	gone := headSHA(t, cn)
+	gone := movesHead(t, cn)
 	if !cn.CanWrite(carol, "ſpaces/dev/p") || cn.CanSeeInHistory(carol, rel) {
 		t.Fatal("the case isn't one of a page carol writes and whose past is no one's")
 	}
@@ -183,7 +183,7 @@ func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) stri
 	if err := storeCommitA(t, cn, user, msg, p); err != nil {
 		t.Fatal(err)
 	}
-	return headSHA(t, cn)
+	return movesHead(t, cn)
 }
 
 // moveRenameAsked renames slug to newSlug as user, asked and answered

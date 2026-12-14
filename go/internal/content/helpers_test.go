@@ -180,10 +180,6 @@ func importOpContent(t *testing.T) *Content {
 
 func headSHA(t *testing.T, cn *Content) string {
 	t.Helper()
-	if store.OpenStore != nil {
-		sha, _ := cn.Head()
-		return sha
-	}
 	return strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
 }
 
@@ -396,7 +392,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
-	cn := moveWiki(t)
+	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
 	if store.OpenStore != nil {
 		texts := map[string]string{"y.md": "# P\n"}
