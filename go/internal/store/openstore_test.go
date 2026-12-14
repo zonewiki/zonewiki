@@ -3,12 +3,14 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"zonewiki/internal/storage"
 )
@@ -41,6 +43,14 @@ type openStoreFake struct {
 	landings    []storage.Landing
 	unversioned []storage.Unversioned
 	unErr       error
+}
+
+// Stat: no page is there; past a file (ENOTDIR) under "raw/".
+func (f *openStoreFake) Stat(_ context.Context, slug string) (storage.PageInfo, error) {
+	if strings.HasPrefix(slug, "raw/") {
+		return storage.PageInfo{}, fmt.Errorf("%q: %w: %w", slug, storage.ErrNotExist, syscall.ENOTDIR)
+	}
+	return storage.PageInfo{}, storage.ErrNotExist
 }
 
 // Unversioned: unversioned, those of ask.Rel where it names one; unErr.
@@ -110,6 +120,9 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 	}
 	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "p"); err == nil {
 		t.Error("a page handed a file on disk")
+	}
+	if _, err := st.OpenPages(storage.NameRules{}).PagePath(context.Background(), "raw/x"); !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("a page past a file: %v, want the store's ENOTDIR", err)
 	}
 	if err := st.NoteFormat(WikiFormat); err != nil || len(fake.landings) != 2 {
 		t.Errorf("NoteFormat: %v, %d landings", err, len(fake.landings))

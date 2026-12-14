@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -54,8 +55,18 @@ type diskless struct {
 	st *Store
 }
 
-// PagePath: storage.ErrNoFile, no file.
-func (diskless) PagePath(context.Context, string) (string, error) { return "", storage.ErrNoFile }
+// PagePath: storage.ErrNoFile, no file; but the store's error where a
+// file is on the page's way (syscall.ENOTDIR), as the git store's
+// PagePath answers: no page's name (access.PageNamed), so a write there
+// is told a file is in its way. Any other answer of the store, a failed
+// one too, is ErrNoFile as before: what is read or written is judged by
+// the store again (its Land refuses a write through a file).
+func (d diskless) PagePath(ctx context.Context, slug string) (string, error) {
+	if _, err := d.Stat(ctx, slug); errors.Is(err, syscall.ENOTDIR) {
+		return "", err
+	}
+	return "", storage.ErrNoFile
+}
 
 // Land: the store's Land as the git store's is made (under CommitMu, so
 // its version and its hook come in the order of every other commit's;
