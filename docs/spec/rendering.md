@@ -689,7 +689,7 @@ That is asked of all the commit's files in a filtered list too: a commit that ch
 
 #### What a commit says to whom
 
-**A commit that holds a file its reader doesn't see is told to that reader in Zonewiki's words, never its committer's**: no subject, body, source (an assistant's "from …") or assistant ("through …"), which may hold a summary, a folder's name or where a page went (`commitSaid` in `changes.go`); tasks' files count as any other.
+**A commit that holds a file its reader doesn't see is told to that reader in Zonewiki's words, never its committer's**: no subject, body, source (an assistant's "from …") or assistant ("through …"), which may hold a summary, a folder's name or where a page went (`commitSaid` in `pagelog.go`); tasks' files count as any other.
 A commit whose files git doesn't give (a failed call; a merge is asked against each of its parents) is seen whole by no one, so it is told in Zonewiki's words too.
 Who sees every file of it reads it as written, the names of what they don't see taken out all the same (`HideNames`).
 Zonewiki's words are worked out from the files the reader sees alone, so they don't depend on what the commit holds where the reader doesn't see, nor on how it was made (a rename, a folder's move, Share…, Move to wiki, Make this a space…, a commit made in git) (`partSaid`), a phrase for each kind of change, "; " between them:
