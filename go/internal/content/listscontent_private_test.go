@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -106,28 +105,28 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if _, err := cn.RenameListOp(alice, "private/todo", "chores", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath(day)); !strings.Contains(text, "[[tasks: list=todo]]") {
+	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=todo]]") {
 		t.Errorf("a rename of her own list rewrote the journal's page: %s", text)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath("spaces/~/alice/note")); !strings.Contains(text, "[[tasks: list=chores]]") {
+	if text, _ := x1PageText(cn, "spaces/~/alice/note"); !strings.Contains(text, "[[tasks: list=chores]]") {
 		t.Errorf("a rename of her own list left her own page: %s", text)
 	}
 	if _, err := cn.RenameListOp(alice, "private/journal/todo", "days", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath(day)); !strings.Contains(text, "[[tasks: list=days]]") {
+	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=days]]") {
 		t.Errorf("a rename of the journal's list left its page: %s", text)
 	}
 	if _, _, err := cn.RenamePageOp(alice, "spaces/~/alice/note", "spaces/~/alice/journal/note", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath("spaces/~/alice/journal/note")); !strings.Contains(text, "[[tasks: list=private/chores]]") {
+	if text, _ := x1PageText(cn, "spaces/~/alice/journal/note"); !strings.Contains(text, "[[tasks: list=private/chores]]") {
 		t.Errorf("a move into the journal: %s", text)
 	}
 	if _, _, err := cn.RenamePageOp(alice, day, "spaces/~/alice/day", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath("spaces/~/alice/day")); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
+	if text, _ := x1PageText(cn, "spaces/~/alice/day"); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {
 		t.Errorf("a move out of the journal: %s", text)
 	}
 	if err := os.Remove(cn.StatePath(people.SpaceFilesDir, "~alice/journal")); err != nil {
@@ -198,8 +197,8 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	if l, ok := cn.TaskLists(alice)[ref]; !ok || l.Owner != listsContentJournalOwner {
 		t.Errorf("the new list: %+v %v", l, ok)
 	}
-	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "spaces/~/alice/journal/_tasks/lists.json")); err != nil {
-		t.Errorf("not kept in the journal's folder: %v", err)
+	if !storeHas(cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/journal/_tasks/lists.json")) {
+		t.Error("not kept in the journal's folder")
 	}
 	if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "errands") {
 		t.Error("made among alice's personal lists too")
@@ -217,7 +216,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 			t.Errorf("%s: written for %q", why, space)
 		}
 		for _, folder := range []string{"spaces/~/alice/" + space + "/_tasks", "spaces/~/" + who.Name + "/" + space + "/_tasks"} {
-			if _, err := os.Stat(filepath.Join(cn.Cfg.Data, folder)); err == nil && space != "journal" {
+			if x1FolderMade(cn, folder) && space != "journal" {
 				t.Errorf("%s: %s made", why, folder)
 			}
 		}

@@ -345,12 +345,7 @@ func TestInbox(t *testing.T) {
 	// A shared task in no list, from a file by hand: a stray until the
 	// next start, which puts it in #general.
 	loose := &access.Task{ID: "loose", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"}
-	if err := os.MkdirAll(cn.TaskFiles.Dir(""), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := taskfiles.Write(cn.TaskFiles.OpenPath(""), []*access.Task{loose}, false); err != nil {
-		t.Fatal(err)
-	}
+	storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(""), loose)
 	shared := storeFile(t, cn, cn.TaskFiles.OpenPath(""))
 	for _, list := range []any{"-", "", "inbox"} {
 		data := jsonobj.Obj{}
@@ -558,7 +553,9 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 			t.Fatalf("no commit in the mark %q", mark)
 		}
 		gone := strings.Repeat("e", len(sha))
-		storeByHandAt(t, cn, cn.TasksCheckedPath(), strings.Replace(string(mark), sha, gone, 1))
+		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), sha, gone, 1)), 0o666); err != nil {
+			t.Fatal(err)
+		}
 		if cn.TasksChecked() {
 			t.Error("checked though the mark's commit is no longer there")
 		}
@@ -571,7 +568,9 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if mark, err := os.ReadFile(cn.TasksCheckedPath()); err != nil || !strings.HasPrefix(string(mark), "2 users=true head=") {
 		t.Errorf("the mark %q (%v)", mark, err)
 	} else {
-		storeByHandAt(t, cn, cn.TasksCheckedPath(), strings.Replace(string(mark), "users=true", "users=false", 1))
+		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), "users=true", "users=false", 1)), 0o666); err != nil {
+			t.Fatal(err)
+		}
 		if cn.TasksChecked() {
 			t.Error("checked with a mark from before the wiki had users")
 		}

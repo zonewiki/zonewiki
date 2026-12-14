@@ -330,18 +330,11 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"notes":            "# Notes\n\n[[tasks: list=todo]] [[tasks: list=dev/todo]] [go](/tasks?list=todo)\n",
 		"spaces/dev/notes": "# Dev\n\n[[tasks: list=todo]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/todo)\n",
 	}
-	var paths []string
+	texts := map[string]string{}
 	for slug, text := range pages {
-		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug)+".md")
-		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		storeByHandAt(t, cn, path, text)
-		paths = append(paths, path)
+		texts[slug+".md"] = text
 	}
-	if err := cn.GitCommit("alice", "Pages that name the lists", paths...); err != nil {
-		t.Fatal(err)
-	}
+	storeLand(t, cn, "alice", "Pages that name the lists", texts)
 	cn.PagesMu.Lock()
 	done, err := cn.RenameListOp(alice, "dev/todo", "doing", "")
 	cn.PagesMu.Unlock()
@@ -352,7 +345,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"notes":            pages["notes"],
 		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/todo]] [go](/tasks?list=todo) [dev](/tasks?list=dev/doing)\n",
 	} {
-		if text, _ := pagefiles.ReadText(cn.SafePath(slug)); text != want {
+		if text, _ := x1PageText(cn, slug); text != want {
 			t.Errorf("%s after dev's rename:\n%s", slug, text)
 		}
 	}
@@ -373,7 +366,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		"notes":            "# Notes\n\n[[tasks: list=doing]] [[tasks: list=dev/todo]] [go](/tasks?list=doing)\n",
 		"spaces/dev/notes": "# Dev\n\n[[tasks: list=doing]] [[tasks: list=main/doing]] [go](/tasks?list=doing) [dev](/tasks?list=dev/doing)\n",
 	} {
-		if text, _ := pagefiles.ReadText(cn.SafePath(slug)); text != want {
+		if text, _ := x1PageText(cn, slug); text != want {
 			t.Errorf("%s after the main space's rename:\n%s", slug, text)
 		}
 	}

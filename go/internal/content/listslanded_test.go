@@ -3,8 +3,6 @@ package content
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
@@ -29,10 +27,7 @@ func TestListsLandedRefusedBeforeWritingSaysNotSaved(t *testing.T) {
 	reg.Lists = append(reg.Lists, &taskfiles.List{Name: "probe", Settings: map[string]string{}})
 	paths, err := cn.TaskFiles.WriteListsLocked(access.AsUser("alice"), garden, reg)
 	if err == nil {
-		err = os.MkdirAll(filepath.Dir(cn.TaskFiles.ListsPath(garden)), 0o777)
-	}
-	if err == nil {
-		err = os.WriteFile(cn.TaskFiles.ListsPath(garden), []byte("{\"lists\": [{\"name\": \"byhand\"}]}\n"), 0o644)
+		storeByHandAt(t, cn, cn.TaskFiles.ListsPath(garden), "{\"lists\": [{\"name\": \"byhand\"}]}\n")
 	}
 	if err == nil {
 		err = cn.CommitLists(access.AsUser("alice"), "Create list #probe", paths)

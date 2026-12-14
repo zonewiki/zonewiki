@@ -68,14 +68,14 @@ func TestRenameList(t *testing.T) {
 	if got.List != "market" || !slices.Equal(got.Tags, []string{"shop"}) || got.Title != "Milk, see /tasks?list=market" {
 		t.Errorf("its task: %+v", got)
 	}
-	text, _ := pagefiles.ReadText(cn.SafePath("shopping"))
+	text, _ := x1PageText(cn, "shopping")
 	if want := "# Shopping\n\n[[tasks: list=market view=open]]\n\nAlso [here](/tasks?list=market&view=open), `[[tasks: list=shop]]`.\n"; text != want {
 		t.Errorf("the page:\n%s", text)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath("other")); !strings.Contains(text, "list=shopping tag=shop") {
+	if text, _ := x1PageText(cn, "other"); !strings.Contains(text, "list=shopping tag=shop") {
 		t.Errorf("another list's page: %s", text)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath("spaces/~/alice/gifts")); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
+	if text, _ := x1PageText(cn, "spaces/~/alice/gifts"); !strings.Contains(text, "[[tasks: list=gifts]] and [[tasks: list=main/market]] and [[tasks: list=shop]]") {
 		t.Errorf("her page: %s", text)
 	}
 	for _, u := range []string{"alice", "bob"} {
@@ -90,10 +90,10 @@ func TestRenameList(t *testing.T) {
 	if openByID(cn, "alice")[cake.ID].List != "presents" || openByID(cn, "bob")[bobs.ID].List != "gifts" {
 		t.Error("the private rename's tasks")
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath("spaces/~/alice/gifts")); !strings.Contains(text, "list=presents") {
+	if text, _ := x1PageText(cn, "spaces/~/alice/gifts"); !strings.Contains(text, "list=presents") {
 		t.Errorf("her page: %s", text)
 	}
-	if text, _ := pagefiles.ReadText(cn.SafePath("spaces/~/bob/gifts")); !strings.Contains(text, "list=gifts") {
+	if text, _ := x1PageText(cn, "spaces/~/bob/gifts"); !strings.Contains(text, "list=gifts") {
 		t.Errorf("bob's page: %s", text)
 	}
 	if got := listsContentRefsOf(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))); !slices.Equal(got, []string{"market", "private/presents"}) {
@@ -126,7 +126,9 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		storeByHandAt(t, cn, path, text)
+		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
 		paths = append(paths, path)
 	}
 	if err := storeCommit(t, cn, "alice", "Pages that name the list", paths...); err != nil {

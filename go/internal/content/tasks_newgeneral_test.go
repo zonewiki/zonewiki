@@ -1,7 +1,6 @@
 package content
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -76,19 +75,17 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 			cn := newGeneralContent(t)
 			garden := taskmodel.SpaceOwner("garden")
 			path := cn.TaskFiles.ListsPath(garden)
-			if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-				t.Fatal(err)
-			}
 			storeByHandAt(t, cn, path, "{not json")
 			if broken == "unreadable" {
+				storeOnDiskOnly(t, "a registry its mode makes unreadable (not json: the case on every store)")
 				storeByHandAt(t, cn, path, `{"lists": []}`)
 				listsContentUnreadable(t, path)
 			}
-			before := pastContentGitOut(cn, "rev-parse", "HEAD")
+			before := storeHead(t, cn)
 			if _, err := newGeneralTask(cn, access.AsUser("bob"), "Prune", "garden/general"); err == nil {
 				t.Error("the task was made")
 			}
-			if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || pastContentGitOut(cn, "rev-parse", "HEAD") != before {
+			if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || storeHead(t, cn) != before {
 				t.Error("something was written")
 			}
 		})

@@ -2,9 +2,11 @@ package content
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -68,4 +70,31 @@ func x1HeadCommit(t *testing.T, cn *Content) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// x1PageText: the page slug's text as the wiki's store holds it
+// (pagefiles.ReadText of its file on git); an error where it can't be
+// read.
+func x1PageText(cn *Content, slug string) (string, error) {
+	if store.OpenStore == nil {
+		return pagefiles.ReadText(cn.SafePath(slug))
+	}
+	text, _, err := cn.PageStore().Read(context.Background(), slug)
+	return text, err
+}
+
+// x1FolderMade: the folder rel (from the wiki's folder) is there: on git
+// on disk; on the SQLite store, which keeps no folders, where it holds a
+// task registry or task file in it.
+func x1FolderMade(cn *Content, rel string) bool {
+	if store.OpenStore == nil {
+		_, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
+		return err == nil
+	}
+	for _, f := range []string{"lists.json", "tasks.json"} {
+		if _, ok := storeRead(cn, rel+"/"+f); ok {
+			return true
+		}
+	}
+	return false
 }
