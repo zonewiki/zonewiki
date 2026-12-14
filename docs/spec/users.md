@@ -1522,7 +1522,7 @@ In a wiki not named yet `spaces/` is `spaces/` all the same, and what lies there
 `CanWrite(user, slug)` (the same pages: everything shared is editable),
 `CanSeePath(user, rel)` for files as git names them (pages, a user's uploads and tasks in `spaces/~/<user>/_assets/` and `_tasks/`, which the private folder covers, and a group's pages and uploads in `spaces/<group>/`: Group pages, below),
 `CanSeeInHistory(user, rel)` for what the doors that read the past alone read (History from before spaces/, below).
-Names compare in lower case (`spaces/`, `private/` and `groups/` in any case, as a case-insensitive volume folds them), and a path is judged as it is opened, cleaned (`spaces/~/bob/../alice/x` is alice's):
+Names compare in lower case (`spaces/`, `private/` and `groups/` in any case, as a case-insensitive volume folds them; a space's, user's and private space's folder name folded as `EqualFold` folds it, `place.FoldName`, the fold `SpaceNameTaken` and a sign-up's check count a folder by: `spaces/Kiln/` with the Kelvin sign is kiln's, `spaces/lİft/` with the dotted capital I no one's, never lift's), and a path is judged as it is opened, cleaned (`spaces/~/bob/../alice/x` is alice's):
 a page is opened only by the path it was judged by, never through a symlink nor by a name the file system reads as another (A page is the file its name says in `docs/spec/security.md`).
 
 **The users' folders are in `spaces/~/`**: `spaces/~/alice/` is the user alice's, and `spaces/alice/` is the folder of a group alice (Group pages, below), never the user's: no group's name starts with `~`, so the two are never taken for each other.

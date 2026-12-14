@@ -338,6 +338,7 @@ Zonewiki refuses these on every system, not only on Windows (where it doesn't ru
 For a `:` and a device's name, which a person may type (a page called "Aux"), the answer says why and to pick another name (`NameRefused`), in the browser and to an assistant; for a `~` outside the users' folder, where a personal space's pages are, of the name alone.
 
 `spaces/` is judged in any case, as a case-insensitive volume folds it: `SPACES/~/alice/x` and `spaceſ/dev/x` are alice's and dev's.
+The space's or user's name below it is folded the same way (`place.FoldName`), so a folder is a name's exactly where it takes that name: `spaces/lİft/x` (dotted capital I, which lower case makes an i but `EqualFold` doesn't) is no one's, and a space made on lift never reads it.
 A page named `spaces` at the wiki's top, in any case, is no one's; `private/` and `groups/` there, where Zonewiki 0.7 kept a user's and a group's pages, are main-space folders as any other, and so are pages of those names.
 What the history holds in `private/` and `groups/`, from before `spaces/`, is read as any main-space path (The history from before spaces/, below).
 

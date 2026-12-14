@@ -3,7 +3,11 @@
 
 package place
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+	"unicode"
+)
 
 // EveryoneEntry, AdminsEntry: the two words an entry may be besides a name:
 // every user of the wiki, whoever has the admin role.
@@ -30,6 +34,32 @@ var GroupNameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 // UserNameRE: what a user may be called. A user's name is a folder name
 // (spaces/~/<name>/), so letters, digits and inner hyphens.
 var UserNameRE = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+
+// FoldName: name with its case folded as strings.EqualFold folds it, the
+// one fold of a space's and a user's folder name: FoldName(a) ==
+// FoldName(b) exactly where EqualFold(a, b), and a name a user or space
+// may have (lowercase ASCII) is its own fold. Each letter becomes the
+// small ASCII letter EqualFold takes it for (the Kelvin sign k, the long
+// s s), else the smallest of the letters it takes it for: the dotted
+// capital I (U+0130) stays itself, as EqualFold takes it for no i, where
+// strings.ToLower would make it one. So PlaceOf reads a folder as a
+// name's exactly where the store's Taken (EqualFold) counts it as that
+// name's.
+func FoldName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if 'a' <= r && r <= 'z' {
+			return r
+		}
+		low := r
+		for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+			if 'a' <= f && f <= 'z' {
+				return f
+			}
+			low = min(low, f)
+		}
+		return low
+	}, name)
+}
 
 // MainSpaceName: the main space's name in a connection's limit (Less.Spaces,
 // the form's choices), as in .zone/spaces/: no made space is called so.

@@ -100,3 +100,28 @@ func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
 		t.Error("--existing-folder made loft on spaces/Loft's pages")
 	}
 }
+
+// A folder spelt with the dotted capital I (spaces/lİft/), which
+// strings.ToLower makes lift but EqualFold doesn't, doesn't take the name
+// lift (B6.8f): a space made on it, with or without --existing-folder on
+// an empty spaces/lift, never reads its pages, which stay no one's.
+func TestASpaceMadeOnANameReadsNoPageOfALookAlikeFolder(t *testing.T) {
+	for _, existing := range []bool{false, true} {
+		t.Run(map[bool]string{false: "new", true: "existing-folder"}[existing], func(t *testing.T) {
+			foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
+				if existing {
+					if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "lift"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				text := "# Stranger\n"
+				spacesSQLiteLand(t, wk, "alice", "spaces/lİft/p.md", &text)
+				if _, err := wk.MakeSpaceOnHost("lift", entries(t, wk, "alice:owns"), existing); err == nil {
+					if p := wk.PlaceOf("spaces/lİft/p"); p == access.SpacePlace("lift") || wk.CanSee(access.AsUser("alice"), "spaces/lİft/p") {
+						t.Errorf("space lift (existing folder %v) made over spaces/lİft/'s page: %+v", existing, p)
+					}
+				}
+			})
+		})
+	}
+}

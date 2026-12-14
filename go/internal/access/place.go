@@ -223,7 +223,10 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 // opens it, cleaned ("spaces/~/bob/../alice/x" is alice's), and in any
 // case: where file names don't tell case apart, "Spaces/~/Alice" is
 // spaces/~/alice, and so is "SPACES" or "ſpaces" (ſ is an s to a
-// case-insensitive volume, which folds case as EqualFold does).
+// case-insensitive volume, which folds case as EqualFold does). The names
+// below are folded so too (place.FoldName), as the store's Taken compares
+// a name taken: "spaces/Kiln" is kiln's, "spaces/lİft" no one's, never
+// lift's, as strings.ToLower would have it.
 func (ac *Access) PlaceOf(rel string) place.Place { return ac.placeOf(rel, true) }
 
 // placeApart: the place of the page slug as PlaceOf says it but for the
@@ -250,7 +253,7 @@ func (ac *Access) placeOf(rel string, pulls bool) place.Place {
 	case !found:
 		return place.Place{Kind: place.OfNoOne}
 	}
-	name, after, inside := strings.Cut(strings.ToLower(rest), "/")
+	name, after, inside := strings.Cut(place.FoldName(rest), "/")
 	user, below, in := strings.Cut(after, "/")
 	switch {
 	case !inside:
@@ -392,7 +395,7 @@ func (ac *Access) ListsOwnerAt(path string) Owner {
 	if p.Kind != place.OfUser || p.Space != "" {
 		return p.ListsOwner()
 	}
-	below, _ := strings.CutPrefix(strings.ToLower(path), place.UserFolder(p.Name)+"/")
+	below, _ := strings.CutPrefix(place.FoldName(foldTop(path)), place.UserFolder(p.Name)+"/")
 	if space, unread := ac.Settings().Spaces().PrivateUnread(p.Name, below); unread {
 		return taskmodel.PrivateSpaceOwner(p.Name, space)
 	}
@@ -457,7 +460,7 @@ func (ac *Access) StrayPrivate() ([]string, error) {
 	}
 	entries, err = readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(place.UsersDir)))
 	for _, e := range entries {
-		if !e.IsDir() || ac.Settings().Users[strings.ToLower(e.Name())] == nil {
+		if !e.IsDir() || ac.Settings().Users[place.FoldName(e.Name())] == nil {
 			stray = append(stray, place.UserFolder(e.Name()))
 		}
 	}
