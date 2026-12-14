@@ -16,7 +16,6 @@ import (
 // (the place's folder check, in its own words): nothing moves and the
 // space doesn't end.
 func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
-	spacesNotYetOnSQLite(t, "a folder move past a file at a folder's name on its way goes ahead on SQLite (content's MoveFolder: no file-in-the-way check through the store); owed b6-8b3")
 	wk := spacesOpsWiki(t)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")

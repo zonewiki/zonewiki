@@ -14,11 +14,17 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 )
 
-// fileInWayAt puts a file at rel, where a page's folder would be.
+// fileInWayAt puts a file at rel, where a page's folder would be (on a
+// store other than git's, landed in it by hand).
 func fileInWayAt(t *testing.T, cn *Content, rel string) {
 	t.Helper()
+	if store.OpenStore != nil {
+		storeByHand(t, cn, rel, storeText("raw"))
+		return
+	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
@@ -38,7 +44,6 @@ func fileInWayTold(t *testing.T, what, slug string, err error) {
 }
 
 func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
-	storeNotYet(t, "the SQLite store keeps rels as keys, no tree: a file at raw is no ENOTDIR to raw/x's Stat, nor refused by a Land beside raw/ (design in b6-8b3x2's report); owed b6-8b3 (sqlitestore)")
 	alice := access.AsUser("alice")
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	writes := []struct {
@@ -82,7 +87,11 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 			}
 			fileInWayAt(t, cn, file)
 			fileInWayTold(t, w.name, slug, w.run(cn))
-			if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(file))); err != nil || string(b) != "raw" {
+			if store.OpenStore != nil {
+				if text, ok := storeRead(cn, file); !ok || text != "raw" {
+					t.Errorf("the file in the way: %q, %v", text, ok)
+				}
+			} else if b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(file))); err != nil || string(b) != "raw" {
 				t.Errorf("the file in the way: %q, %v", b, err)
 			}
 		})
