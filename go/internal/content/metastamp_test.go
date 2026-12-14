@@ -468,3 +468,19 @@ func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
 		t.Errorf("the pages of %s: %q, want %q", ref, got, want)
 	}
 }
+
+// A [[task:…]] is not a list's embed even when its id's start is a list's
+// name: ListPages takes only the refs of the tasks kind.
+func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	ref := mustList(t, cn, "alice", "cafe", false)
+	moveWriteFiles(t, cn, "Pages", "one.md", "see [[task:cafe]]\n", "two.md", "[[tasks: list=cafe]]\n")
+	var got []string
+	for _, p := range cn.ListPages(&Req{User: access.AsUser("alice")}, ref) {
+		got = append(got, p.Slug)
+	}
+	if want := []string{"two"}; !slices.Equal(got, want) {
+		t.Errorf("the pages of %s: %q, want %q", ref, got, want)
+	}
+}
