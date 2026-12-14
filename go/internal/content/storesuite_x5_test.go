@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -147,4 +148,26 @@ func x5FailingWiki(t *testing.T) (cn *Content, slug, skip *string) {
 	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", ""))
 	writeSpace(t, cn, "garden", "members = alice:owns\n")
 	return cn, slug, skip
+}
+
+// x5Commit: the subject of the version back versions before the wiki's
+// last and the files it changed, in the order of their names (x5Show's).
+func x5Commit(t testing.TB, cn *Content, back int) (string, []string) {
+	t.Helper()
+	subject, rest, _ := strings.Cut(strings.TrimSpace(x5Show(t, cn, back)), "\n")
+	return subject, strings.Fields(rest)
+}
+
+// x5Untouched: a check that nothing was written since it was made: on
+// git no file of the wiki's folder changed (listsContentOnDisk) and HEAD
+// stayed; on another store its newest version stayed and nothing is
+// held that isn't in it (x5Unversioned: no draft).
+func x5Untouched(t *testing.T, cn *Content) func() bool {
+	t.Helper()
+	head := storeHead(t, cn)
+	if store.OpenStore == nil {
+		before := listsContentOnDisk(t, cn)
+		return func() bool { return maps.Equal(listsContentOnDisk(t, cn), before) && storeHead(t, cn) == head }
+	}
+	return func() bool { return storeHead(t, cn) == head && x5Unversioned(t, cn) == "" }
 }

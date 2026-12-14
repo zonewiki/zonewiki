@@ -109,7 +109,6 @@ func TestRenameList(t *testing.T) {
 // ApplyListRename writes, in one commit, and the other user's page in
 // Zonewiki's right after.
 func TestAListRenamesPlanWritesNothing(t *testing.T) {
-	storeOnDiskOnly(t, "nothing committed, read with git show")
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
@@ -134,7 +133,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	if err := storeCommit(t, cn, "alice", "Pages that name the list", paths...); err != nil {
 		t.Fatal(err)
 	}
-	before, sha := listsContentOnDisk(t, cn), headSHA(t, cn)
+	untouched := x5Untouched(t, cn)
 
 	cn.PagesMu.Lock()
 	defer cn.PagesMu.Unlock()
@@ -168,7 +167,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		t.Errorf("what it will say: %+v", plan.Done)
 	}
 	// Nothing is written yet.
-	if after := listsContentOnDisk(t, cn); !maps.Equal(after, before) || headSHA(t, cn) != sha {
+	if !untouched() {
 		t.Error("planning wrote something")
 	}
 	if _, ok := cn.TaskLists(alice)["shop"]; !ok || openByID(cn, "alice")[milk.ID].List != "shop" {
@@ -184,22 +183,21 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		t.Errorf("the rename says something else than its plan: %+v", done)
 	}
 	for slug, want := range texts {
-		if got, _ := listsContentDataFile(t, cn, slug+".md"); got != want {
+		if got, _ := storeRead(cn, slug+".md"); got != want {
 			t.Errorf("%s after the rename: %q", slug, got)
 		}
 	}
-	if got, _ := listsContentDataFile(t, cn, "other.md"); got != pages["other"] {
+	if got, _ := storeRead(cn, "other.md"); got != pages["other"] {
 		t.Errorf("other, which the rename doesn't write: %q", got)
 	}
 	if _, ok := cn.TaskLists(alice)["market"]; !ok || openByID(cn, "alice")[milk.ID].List != "market" {
 		t.Error("the list or its task wasn't renamed")
 	}
-	if subject, files := listsContentHeadCommit(t, cn); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{"spaces/~/bob/notes.md"}) {
+	if subject, files := x5Commit(t, cn, 0); subject != "Re-point links and pins to a renamed list" || !slices.Equal(files, []string{"spaces/~/bob/notes.md"}) {
 		t.Errorf("Zonewiki's commit: %q %v", subject, files)
 	}
-	r := cn.RunGit("show", "--name-only", "--format=%s", "HEAD~1")
-	if !strings.HasPrefix(r.Stdout, "Rename list #shop to #market (test)\n") || !strings.Contains(r.Stdout, "\nshopping.md") || strings.Contains(r.Stdout, "~bob") {
-		t.Errorf("the rename's commit: %q", r.Stdout)
+	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #shop to #market (test)\n") || !strings.Contains(r, "\nshopping.md") || strings.Contains(r, "~bob") {
+		t.Errorf("the rename's commit: %q", r)
 	}
 	if must(cn.IsUncommitted(filepath.Join(cn.Cfg.Data, "shopping.md"))) {
 		t.Error("a page the rename wrote isn't committed")
@@ -210,7 +208,6 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 // tasks go, which registries change (its owner's, and a user's who pinned
 // it), the list gone from them. Applying the plan writes it in one commit.
 func TestAListDeletesPlanWritesNothing(t *testing.T) {
-	storeOnDiskOnly(t, "nothing committed, read with git log")
 	t.Parallel()
 	cn := importOpContent(t)
 	mustList(t, cn, "alice", "shop", false)
@@ -220,7 +217,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	before, sha := listsContentOnDisk(t, cn), headSHA(t, cn)
+	untouched := x5Untouched(t, cn)
 
 	cn.TaskFiles.Lock()
 	if _, _, err := cn.ListDeleteAsked(alice, "shop", "shop"); err == nil {
@@ -246,7 +243,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 	if moved < 0 || plan.Active[moved].List != "market" {
 		t.Errorf("the task in the plan: %d", moved)
 	}
-	if after := listsContentOnDisk(t, cn); !maps.Equal(after, before) || headSHA(t, cn) != sha {
+	if !untouched() {
 		t.Error("planning the delete wrote something")
 	}
 
@@ -262,7 +259,9 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		t.Errorf("bob still pins it: %v", listsContentRefsOf(got))
 	}
 	// bob's pin goes in Zonewiki's commit of his own registry, right after the delete's.
-	if subjects := cn.RunGit("log", "-2", "--format=%s").Stdout; subjects != "Unpin a deleted list\nDelete list #shop (test)\n" {
+	pin, _ := x5Commit(t, cn, 0)
+	deleted, _ := x5Commit(t, cn, 1)
+	if subjects := pin + "\n" + deleted + "\n"; subjects != "Unpin a deleted list\nDelete list #shop (test)\n" {
 		t.Errorf("the delete's commits: %q", subjects)
 	}
 }
