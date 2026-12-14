@@ -111,8 +111,8 @@ func FilesOf(c storage.Change) []FileChange {
 // every commit where the history couldn't say) has none: its files
 // aren't known, and whoever asks what it says is told in Zonewiki's words
 // (PastSeer.split).
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
+// Tests' alone: no code of Zonewiki calls it. Its versions are in the
+// history's own form (storage.VersionForm); others are not asked.
 func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
 	out := map[string][]FileChange{}
 	if !st.changesOf(shas, false, func(c storage.Change) {
@@ -127,7 +127,7 @@ func (st *Store) CommitsChanges(shas []string) map[string][]FileChange {
 
 // CommitsRenames: what each of the commits shas renamed, old → new path,
 // as the history finds moves (of a merge none); none for a commit the
-// history didn't answer for, or that isn't a commit's id (not asked), and
+// history didn't answer for, or that isn't in its form (not asked), and
 // none at all where it couldn't say.
 func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
 	got := map[string]map[string]string{}
@@ -150,18 +150,13 @@ func (st *Store) CommitsRenames(shas []string) map[string]map[string]string {
 	return got
 }
 
-// changesOf: see with each of the commits shas (history.ShaRE's; others
+// changesOf: see with each of the versions shas (in the history's own
+// form, storage.VersionForm: git's sha, the SQLite store's number; others
 // not asked) the history knows, by its whole id, read together (moves
 // found or not); false where the history couldn't say, though some were
 // seen.
 func (st *Store) changesOf(shas []string, moves bool, see func(c storage.Change)) bool {
-	var ids []storage.Version
-	for _, sha := range shas {
-		if history.ShaRE.MatchString(sha) {
-			ids = append(ids, storage.Version(sha))
-		}
-	}
-	if len(ids) == 0 {
+	if len(shas) == 0 {
 		return true
 	}
 	h, ctx, cancel, err := st.history()
@@ -169,23 +164,32 @@ func (st *Store) changesOf(shas []string, moves bool, see func(c storage.Change)
 		return false
 	}
 	defer cancel()
+	var ids []storage.Version
+	for _, sha := range shas {
+		if storage.VersionForm(h, sha) {
+			ids = append(ids, storage.Version(sha))
+		}
+	}
+	if len(ids) == 0 {
+		return true
+	}
 	return h.Changes(ctx, ids, storage.ChangesAsk{Moves: moves}, func(c storage.Change) bool { see(c); return true }) == nil
 }
 
 // RenamedTo: which file commit sha renamed to make rel (the history's
 // moves; "": none), and the lines the rename added and deleted (0 for a
 // binary file); an error where the history couldn't say.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
+// Tests' alone: no code of Zonewiki calls it. Its versions are in the
+// history's own form (storage.VersionForm); others are not asked.
 func (st *Store) RenamedTo(sha, rel string) (added, deleted int, old string, err error) {
-	if !history.ShaRE.MatchString(sha) {
-		return 0, 0, "", errors.New("not a commit: " + sha)
-	}
 	h, ctx, cancel, err := st.history()
 	if err != nil {
 		return 0, 0, "", err
 	}
 	defer cancel()
+	if !storage.VersionForm(h, sha) {
+		return 0, 0, "", errors.New("not a commit: " + sha)
+	}
 	var c storage.Change
 	err = h.Log(ctx, storage.LogAsk{Rel: rel, Upto: storage.Version(sha), Max: 1, Files: true, Moves: true, Lines: true}, func(got storage.Change) bool {
 		c = got
@@ -287,12 +291,17 @@ func (st *Store) HistoryOf(h history.FileHistory, rel string, n int) []string {
 // OldestCommit: of commits on HEAD's line, the one furthest from HEAD
 // (the most versions after it); one the history doesn't know there, or
 // couldn't say of, is passed over.
-// Tests' alone: no code of Zonewiki calls it, and it takes git's ids
-// (history.ShaRE), no other store's.
+// Tests' alone: no code of Zonewiki calls it. Its versions are in the
+// history's own form (storage.VersionForm); others are not asked.
 func (st *Store) OldestCommit(shas []string) string {
+	h, _, cancel, err := st.history()
+	if err != nil {
+		return ""
+	}
+	cancel()
 	oldest, far := "", -1
 	for _, sha := range shas {
-		if !history.ShaRE.MatchString(sha) {
+		if !storage.VersionForm(h, sha) {
 			continue
 		}
 		if ids, err := st.versionsOf(storage.LogAsk{In: storage.Whole(), After: storage.Version(sha)}); err == nil && len(ids) > far {
