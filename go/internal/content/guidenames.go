@@ -8,6 +8,7 @@ package content
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"path"
 	"path/filepath"
@@ -46,7 +47,8 @@ func (cn *Content) GuidesIn(folder string) ([]string, error) {
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the
 // top ("") first, the others in the order a walk of the folders meets
 // them. An error where the store couldn't list every page, with what it
-// found where it is a storage.Skipped (a folder it couldn't read).
+// found where it is a storage.Skipped (a folder it couldn't read: a list
+// shown keeps what it was handed), none with any other.
 func (cn *Content) GuidedFolders() ([]string, error) {
 	seen := map[string]bool{}
 	err := cn.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
@@ -85,4 +87,20 @@ func (cn *Content) GuidePull(file, spec string) (target, slug string, ok bool) {
 	rel, inside := pagefiles.RelInside(root, target)
 	slug, md := strings.CutSuffix(filepath.ToSlash(rel), ".md")
 	return target, slug, inside && md
+}
+
+// GuideText: the text of the guide or page slug a guide pulls in, read
+// through the store; there false where it isn't there or the path can be
+// no page's file (storage.NoPageFile: a folder in its place, a file on
+// the way), never an error, so a line naming one stays as written. An
+// error where the store couldn't read it.
+func (cn *Content) GuideText(slug string) (text string, there bool, err error) {
+	text, _, err = cn.PageStore().Read(context.Background(), slug)
+	switch {
+	case errors.Is(err, storage.ErrNotExist) || storage.NoPageFile(err):
+		return "", false, nil
+	case err != nil:
+		return "", false, err
+	}
+	return text, true, nil
 }

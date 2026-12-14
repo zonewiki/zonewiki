@@ -19,7 +19,6 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -98,22 +97,19 @@ func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, g
 
 // guidePage: the text of the page slug, read through the store,
 // undecodable bytes as U+FFFD; there false where it is no page of the
-// wiki (no name a page may have, not there, a path that can be no page's
-// file: storage.NoPageFile) or one user may not see. An error where the
+// wiki (no name a page may have, not there or no page's file there:
+// GuideText) or one user may not see. An error where the
 // store couldn't say: never "no page", so a guide that can't be read
 // refuses the write it is for (guidesFor).
 func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bool, err error) {
 	if !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
 		return "", false, nil
 	}
-	text, _, err = tl.wk.PageStore().Read(context.Background(), slug)
-	switch {
-	case errors.Is(err, fs.ErrNotExist) || storage.NoPageFile(err):
-		return "", false, nil
-	case err != nil:
+	text, there, err = tl.wk.GuideText(slug)
+	if err != nil {
 		return "", false, fmt.Errorf("the guide %s couldn't be read: %w", slug, err)
 	}
-	return strings.ToValidUTF8(text, "\uFFFD"), true, nil
+	return strings.ToValidUTF8(text, "\uFFFD"), there, nil
 }
 
 // guide: a guide as an assistant is given it: its id, its page, its text
@@ -261,12 +257,9 @@ func guideFolder(g string) string {
 // nothing to name is no gate: the write check reads the guides itself
 // (guidesFor).
 func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
-	folders, err := tl.wk.GuidedFolders()
+	folders, err := tl.wk.GuidedFolders() // those found beside a folder skipped
 	if err != nil {
 		oplog.Logf("the folders with guides couldn't be listed: %v", err)
-		if !storage.OnlySkipped(err) {
-			return nil
-		}
 	}
 	var out [][2]string
 	for _, folder := range folders {

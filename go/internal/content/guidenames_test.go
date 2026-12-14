@@ -4,6 +4,7 @@ package content
 // as on SQLite.
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -41,4 +42,22 @@ func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 			t.Error("a pull out of the wiki pulls something")
 		}
 	})
+}
+
+// GuideText reads a page a guide pulls in through the store; one not
+// there, and a folder where its file would be (no page's file), are no
+// page, never an error.
+func TestAGuidesPageIsReadAndAFolderInItsPlaceIsNone(t *testing.T) {
+	cn := testContent(t, map[string]string{"garden/notes": "# Notes\n"})
+	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "garden", "sub.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if text, there, err := cn.GuideText("garden/notes"); err != nil || !there || text != "# Notes\n" {
+		t.Errorf("a page: %q, %v, %v", text, there, err)
+	}
+	for _, slug := range []string{"garden/sub", "garden/gone"} {
+		if _, there, err := cn.GuideText(slug); err != nil || there {
+			t.Errorf("%s: %v, %v, want no page", slug, there, err)
+		}
+	}
 }
