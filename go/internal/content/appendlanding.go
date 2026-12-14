@@ -31,19 +31,19 @@ import (
 // the append may be made: a refused one commits nothing. Returns the
 // section's anchor, and whether it kept any of the note's (kept) and of
 // the page's (keptPage).
-func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
+func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
 	slug, target = entryName(slug), entryName(target)
-	oldPath, err := cn.NotePath(user, slug)
+	oldPath, err := pg.NotePath(user, slug)
 	if err != nil {
 		return "", false, false, err
 	}
-	a, err := cn.appendAsked(user, slug, oldPath, target, heading)
+	a, err := pg.appendAsked(user, slug, oldPath, target, heading)
 	if err != nil {
 		return "", false, false, err
 	}
 	anchor = mdtext.SectionAnchor(a.heading)
-	into, to := cn.linksInto(user, map[string]string{slug: target}), cn.placesOf(target)
-	refs, at, errs := cn.referenceWrites(user, into, slug, target, a.heading, map[string]*string{a.path: &a.text, oldPath: nil})
+	into, to := pg.linksInto(user, map[string]string{slug: target}), pg.placesOf(target)
+	refs, at, errs := pg.referenceWrites(user, into, slug, target, a.heading, map[string]*string{a.path: &a.text, oldPath: nil})
 	files := []fileLand{{path: a.path, text: &a.text, at: a.at}, {path: oldPath, at: a.noteAt}}
 	var repointed, theirs []pagefiles.FileWrite
 	for _, f := range refs {
@@ -53,7 +53,7 @@ func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suf
 			repointed = append(repointed, f)
 		}
 	}
-	mine, _ := cn.repointedApart(user, to, nil, pathsOf(repointed))
+	mine, _ := pg.repointedApart(user, to, nil, pathsOf(repointed))
 	for _, f := range repointed {
 		if slices.Contains(mine, f.Path) {
 			files = append(files, fileLand{path: f.Path, text: f.Text, at: at[f.Path], mayFail: true})
@@ -66,34 +66,34 @@ func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suf
 	for _, f := range repointed {
 		over[f.Path] = f.Text
 	}
-	if err := cn.GuidePullsRefused(user, over); err != nil {
+	if err := pg.GuidePullsRefused(user, over); err != nil {
 		return "", false, false, err
 	}
-	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
+	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
 	// Once the append may be made: what the page and the note held
 	// uncommitted (another user's draft of the page too), then the other
 	// users' drafts of the pages and task files whose links to the note it
 	// re-points, and of nothing else.
-	rewrite := cn.taskReferences(into, slug, target, a.heading)
-	keep := cn.othersFirst(user, func() (err error) {
-		if keptPage, err = cn.KeepPending(a.path, target); err == nil {
-			kept, err = cn.KeepPending(oldPath, slug)
+	rewrite := pg.taskReferences(into, slug, target, a.heading)
+	keep := pg.othersFirst(user, func() (err error) {
+		if keptPage, err = pg.KeepPending(a.path, target); err == nil {
+			kept, err = pg.KeepPending(oldPath, slug)
 		}
 		return err
-	}, cn.writtenBy(append(slices.Collect(maps.Keys(over)), cn.taskFilesRewritten(rewrite)...)))
-	failed, err := cn.landAppend(user, files, to, rewrite, commitwords.NoteAppended.Say(slug, target)+suffix, keep)
+	}, pg.writtenBy(append(slices.Collect(maps.Keys(over)), pg.taskFilesRewritten(rewrite)...)))
+	failed, err := pg.landAppend(user, files, to, rewrite, commitwords.NoteAppended.Say(slug, target)+suffix, keep)
 	switch {
 	case pagefiles.WrittenAnyway(err):
 		return anchor, kept, keptPage, err
-	case cn.ChangedMeanwhile(err):
+	case pg.ChangedMeanwhile(err):
 		oplog.Logf("an append by %s: %v", user.Name, err)
 		return "", kept, keptPage, refusal.RefuseAs(refusal.RefusedConflict, msgPageChangedMeanwhile, target)
 	case err != nil:
 		return "", kept, keptPage, err
 	}
-	_, theirErr := cn.landTheirs(user, theirLinks{pages: theirs, at: at, rewrite: rewrite,
-		mine: func(o access.Owner) bool { return cn.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(target))
-	return anchor, kept, keptPage, moreLinksLeft(cn.linkErrors(user, append(errs, failed)), theirErr)
+	_, theirErr := pg.landTheirs(user, theirLinks{pages: theirs, at: at, rewrite: rewrite,
+		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(target))
+	return anchor, kept, keptPage, moreLinksLeft(pg.linkErrors(user, append(errs, failed)), theirErr)
 }
 
 // landAppend: the append's own landing (AppendQuicknote): files, and the
@@ -101,11 +101,11 @@ func (cn *Content) AppendQuicknote(user access.Asker, slug, target, heading, suf
 // the task files' lock), with message, first done before it. failed:
 // the MayFail pages that failed and the task files that couldn't be
 // planned (their links left).
-func (cn *Content) landAppend(user access.Asker, files []fileLand, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (failed, err error) {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	tasks, taskErr := cn.moverTasks(user, to, rewrite)
-	_, landed, err := cn.landFiles(user, files, fileWrites{first: first, asked: true, tasks: tasks}, store.Landing{User: user.Name, Message: message})
+func (pg *Pages) landAppend(user access.Asker, files []fileLand, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (failed, err error) {
+	pg.TaskFiles.Lock()
+	defer pg.TaskFiles.Unlock()
+	tasks, taskErr := pg.moverTasks(user, to, rewrite)
+	_, landed, err := pg.landFiles(user, files, fileWrites{first: first, asked: true, tasks: tasks}, store.Landing{User: user.Name, Message: message})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.d, err)
 	}

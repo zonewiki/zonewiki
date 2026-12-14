@@ -31,8 +31,8 @@ type (
 // the main space's and a user's own): what a snapshot of it carries back
 // (PlaceSnapshot). Its JSON is MarshalJSON's (json.Marshaler).
 type APITask struct {
-	*access.Task          // the task as its file has it
-	Cn           *Content // the content of the wiki it is of, whose settings and looks its JSON depends on
+	*access.Task        // the task as its file has it
+	Cn           *Tasks // the content of the wiki it is of, whose settings and looks its JSON depends on
 }
 
 func (a APITask) MarshalJSON() ([]byte, error) {
@@ -63,10 +63,10 @@ func (a APITask) MarshalJSON() ([]byte, error) {
 }
 
 // APITasks: tasks as the API answers them.
-func (cn *Content) APITasks(tasks []*access.Task) []APITask {
+func (tk *Tasks) APITasks(tasks []*access.Task) []APITask {
 	out := make([]APITask, len(tasks))
 	for i, t := range tasks {
-		out[i] = APITask{t, cn}
+		out[i] = APITask{t, tk}
 	}
 	return out
 }

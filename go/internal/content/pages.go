@@ -24,15 +24,15 @@ import (
 )
 
 // IsProtected: the home page, a user's private home and a group's home, never renamed or deleted.
-func (cn *Content) IsProtected(slug string) bool {
-	return slug == "index" || cn.IsPrivateHome(slug) || cn.IsGroupHome(slug)
+func (pg *Pages) IsProtected(slug string) bool {
+	return slug == "index" || pg.IsPrivateHome(slug) || pg.IsGroupHome(slug)
 }
 
 // AllSlugs: every page's slug, sorted, whoever may see the page
 // (SortedPages).
-func (cn *Content) AllSlugs() []string {
+func (pg *Pages) AllSlugs() []string {
 	var out []string
-	for _, p := range cn.SortedPages() {
+	for _, p := range pg.SortedPages() {
 		out = append(out, p.Slug)
 	}
 	return out
@@ -43,11 +43,11 @@ func (cn *Content) AllSlugs() []string {
 // slug may have meant ([[foo]] for journal/foo, [[old/foo]] for new/foo).
 // Links are paths from the root and never resolve by a name alone, so this
 // only helps to fix one (the editor's Did you mean). At most limit, by slug.
-func (cn *Content) SameNamePages(rq *Req, slug string, limit int) []string {
+func (pg *Pages) SameNamePages(rq *Req, slug string, limit int) []string {
 	name := path.Base(slug)
 	var out []string
-	for _, p := range rq.PageFiles(cn) {
-		if p.Slug != slug && path.Base(p.Slug) == name && !cn.HiddenPage(rq, p.Slug) {
+	for _, p := range rq.PageFiles(pg.Shared) {
+		if p.Slug != slug && path.Base(p.Slug) == name && !pg.HiddenPage(rq, p.Slug) {
 			out = append(out, p.Slug)
 		}
 	}
@@ -58,15 +58,15 @@ func (cn *Content) SameNamePages(rq *Req, slug string, limit int) []string {
 // ListQuicknote: every note, newest first (in sharing mode without
 // those not for sharing): the top of the user's private folder
 // (InQuicknote); none for who has none (Zonewiki itself, a visitor).
-func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
-	own := cn.PrivateFolder(rq.User)
+func (pg *Pages) ListQuicknote(rq *Req) []pagefiles.Quicknote {
+	own := pg.PrivateFolder(rq.User)
 	if own == "" {
 		return nil
 	}
 	// The store's pages at the folder's top (a link is none, as it is no
 	// page); a listing that failed lists none, never others'.
 	var slugs []string
-	err := cn.PageStore().Names(context.Background(), storage.In(own), func(slug string) bool {
+	err := pg.PageStore().Names(context.Background(), storage.In(own), func(slug string) bool {
 		slugs = append(slugs, slug)
 		return true
 	})
@@ -79,14 +79,14 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 	var notes []pagefiles.Quicknote
 	for _, slug := range slugs {
 		m := place.QuicknoteRE.FindStringSubmatch(slug)
-		if m == nil || !cn.InQuicknote(rq.User, slug) || cn.HiddenPage(rq, slug) {
+		if m == nil || !pg.InQuicknote(rq.User, slug) || pg.HiddenPage(rq, slug) {
 			continue
 		}
-		ts, err := time.ParseInLocation("2006-01-02_15-04-05", m[1], cn.Zone())
+		ts, err := time.ParseInLocation("2006-01-02_15-04-05", m[1], pg.Zone())
 		if err != nil {
 			continue
 		}
-		title, _ := cn.PageMeta("", slug)
+		title, _ := pg.PageMeta("", slug)
 		notes = append(notes, pagefiles.Quicknote{Slug: slug, Title: title, Date: ts.Format("2006-01-02 15:04"), ModTime: ts})
 	}
 	sort.SliceStable(notes, func(i, j int) bool { return notes[i].ModTime.After(notes[j].ModTime) })
@@ -106,15 +106,15 @@ func (cn *Content) ListQuicknote(rq *Req) []pagefiles.Quicknote {
 // a .git folder), which SafePath may take, is a page the store won't read:
 // true; so is a name the rules take whose file the store can't judge (a
 // link on the way, which the store's Stat reads as no page: PageNamed).
-func (cn *Content) IsNoshare(slug string) bool { return cn.noshareIn(cn.PageStore(), slug) }
+func (pg *Pages) IsNoshare(slug string) bool { return pg.noshareIn(pg.PageStore(), slug) }
 
 // noshareIn: IsNoshare, the page's tags read from pages (the wiki's store;
 // a test's whose reads fail). Outside a test pages must be cn.PageStore():
 // what it reads fills NoshareCache, which every caller of IsNoshare is
 // answered from.
-func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
-	s := cn.Settings()
-	if cn.inNoshareFolder(slug) {
+func (pg *Pages) noshareIn(pages storage.Pages, slug string) bool {
+	s := pg.Settings()
+	if pg.inNoshareFolder(slug) {
 		return true
 	}
 	if len(s.NoshareTags) == 0 {
@@ -124,7 +124,7 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 	if !storage.CleanRel(clean) {
 		return true
 	}
-	if !cn.PageNamed(slug) {
+	if !pg.PageNamed(slug) {
 		// No page's name: no page. A name whose file the store can't
 		// judge (a link on the way, a path it can't follow, a store not
 		// opened): hidden (the store's Stat below takes a link on the way
@@ -138,9 +138,9 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 	if err != nil {
 		return !errors.Is(err, storage.ErrNotExist)
 	}
-	cn.noshareMu.Lock()
-	cached, ok := cn.NoshareCache[clean]
-	cn.noshareMu.Unlock()
+	pg.noshareMu.Lock()
+	cached, ok := pg.NoshareCache[clean]
+	pg.noshareMu.Unlock()
 	if ok && cached.At == pi.At {
 		return cached.Hidden
 	}
@@ -158,11 +158,11 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 	// Kept only under the settings it was judged by: new ones are in place
 	// before ForgetSettingsCaches clears (swapSettings, in the same step),
 	// so an answer of the old ones never stays past the clear.
-	cn.noshareMu.Lock()
-	if cn.Settings() == s {
-		cn.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
+	pg.noshareMu.Lock()
+	if pg.Settings() == s {
+		pg.NoshareCache[clean] = pagefiles.NoshareEntry{At: at, Hidden: hidden}
 	}
-	cn.noshareMu.Unlock()
+	pg.noshareMu.Unlock()
 	return hidden
 }
 
@@ -170,10 +170,10 @@ func (cn *Content) noshareIn(pages storage.Pages, slug string) bool {
 // new ones (the store's hook SettingsSwapped, through the start's
 // settingsSwapped, in the step that swaps them in): the noshare tags of
 // every page, under noshareMu.
-func (cn *Content) ForgetSettingsCaches() {
-	cn.noshareMu.Lock()
-	clear(cn.NoshareCache)
-	cn.noshareMu.Unlock()
+func (pg *Pages) ForgetSettingsCaches() {
+	pg.noshareMu.Lock()
+	clear(pg.NoshareCache)
+	pg.noshareMu.Unlock()
 }
 
 // HiddenPage: a page to leave out of this response: one the user doesn't
@@ -181,8 +181,8 @@ func (cn *Content) ForgetSettingsCaches() {
 // isn't in the main space), or sharing mode is on and the page is not for
 // sharing. A page they open by its name asks CanSee and sharing mode
 // alone (refusePage), as the wiki's guide is every user's to read.
-func (cn *Content) HiddenPage(rq *Req, slug string) bool {
-	return rq != nil && (!cn.CanFind(rq.User, slug) || rq.Sharing && cn.IsNoshare(slug))
+func (pg *Pages) HiddenPage(rq *Req, slug string) bool {
+	return rq != nil && (!pg.CanFind(rq.User, slug) || rq.Sharing && pg.IsNoshare(slug))
 }
 
 // inNoshareFolder: slug is in a folder not for sharing (IsNoshare, its
@@ -190,10 +190,10 @@ func (cn *Content) HiddenPage(rq *Req, slug string) bool {
 // (place.FoldName): spaces/~/ſam/x is sam's, so noshare's spaces/~/sam/
 // hides it. Or lowered as the folders are (strings.ToLower), so the dotted
 // capital I, which only ToLower makes an i, hides a page as it always did.
-func (cn *Content) inNoshareFolder(slug string) bool {
+func (pg *Pages) inNoshareFolder(slug string) bool {
 	in := func(s, f string) bool { return strings.HasPrefix(s, f) || s == f[:len(f)-1] }
 	low, fold := strings.ToLower(slug), place.FoldName(slug)
-	for _, f := range cn.Settings().NoshareFolder {
+	for _, f := range pg.Settings().NoshareFolder {
 		if in(low, f) || in(fold, place.FoldName(f)) {
 			return true
 		}
@@ -207,8 +207,8 @@ func (cn *Content) inNoshareFolder(slug string) bool {
 // Its past asks no more: for a page's name HistoryPlaceOf is PlaceOf's or
 // narrower, and CanSeeInHistory asks no more than CanSee (a task's file,
 // whose past is read apart, is never a page).
-func (cn *Content) SeesPast(rq *Req, slug string) bool {
-	return cn.CanSee(rq.User, slug) && !cn.HiddenPage(rq, slug)
+func (pg *Pages) SeesPast(rq *Req, slug string) bool {
+	return pg.CanSee(rq.User, slug) && !pg.HiddenPage(rq, slug)
 }
 
 // PageMetaEntryOf: the meta entry (title, link targets, embeds' refs, ForReaders)
@@ -217,36 +217,36 @@ func (cn *Content) SeesPast(rq *Req, slug string) bool {
 // stamp can't be read, has the slug's display name as its title and
 // nothing else, and its cache entry goes: a cached entry is never served
 // without a stamp it holds for.
-func (cn *Content) PageMetaEntryOf(slug string) pagefiles.PageMetaEntry {
-	pi, err := cn.PageStore().Stat(context.Background(), slug)
+func (pg *Pages) PageMetaEntryOf(slug string) pagefiles.PageMetaEntry {
+	pi, err := pg.PageStore().Stat(context.Background(), slug)
 	if err != nil {
-		cn.metaMu.Lock()
-		delete(cn.MetaCache, slug)
-		cn.metaMu.Unlock()
+		pg.metaMu.Lock()
+		delete(pg.MetaCache, slug)
+		pg.metaMu.Unlock()
 		return noPageMeta(slug)
 	}
-	return cn.metaAt(context.Background(), slug, pi.At)
+	return pg.metaAt(context.Background(), slug, pi.At)
 }
 
 // metaAt: the meta entry of the page slug, which the store stamped at
 // (just now: its listing or Stat), from MetaCache while the entry is of
 // that stamp, else read and kept with the stamp of the text read. A page
 // that can't be read has its display name alone, kept nowhere.
-func (cn *Content) metaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
-	cn.metaMu.Lock()
-	cached, ok := cn.MetaCache[slug]
-	cn.metaMu.Unlock()
+func (pg *Pages) metaAt(ctx context.Context, slug string, at storage.Stamp) pagefiles.PageMetaEntry {
+	pg.metaMu.Lock()
+	cached, ok := pg.MetaCache[slug]
+	pg.metaMu.Unlock()
 	if ok && cached.At == at {
 		return cached
 	}
-	text, read, err := cn.PageStore().Read(ctx, slug)
+	text, read, err := pg.PageStore().Read(ctx, slug)
 	if err != nil {
 		return noPageMeta(slug)
 	}
-	entry := cn.pageMetaOf(slug, read, text)
-	cn.metaMu.Lock()
-	cn.MetaCache[slug] = entry
-	cn.metaMu.Unlock()
+	entry := pg.pageMetaOf(slug, read, text)
+	pg.metaMu.Lock()
+	pg.MetaCache[slug] = entry
+	pg.metaMu.Unlock()
 	return entry
 }
 
@@ -259,12 +259,12 @@ func noPageMeta(slug string) pagefiles.PageMetaEntry {
 // pageMetaOf: the meta entry of the page slug whose text, stamped at, is
 // text: its embeds read through the kinds (Kinds), what they point to
 // with code masked, whether one depends on the reader on the text as it is.
-func (cn *Content) pageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEntry {
+func (pg *Pages) pageMetaOf(slug string, at storage.Stamp, text string) pagefiles.PageMetaEntry {
 	text = strings.ToValidUTF8(text, "�")
 	// A clone: the title is a piece of the text, and would keep all of it in memory.
 	return pagefiles.PageMetaEntry{At: at, Title: strings.Clone(mdtext.PageTitle(text, slug)),
-		Targets: pagefiles.PageLinkTargets(text, slug), Refs: cn.Kinds.Refs(text),
-		ForReaders: cn.Kinds.ForReaders(text)}
+		Targets: pagefiles.PageLinkTargets(text, slug), Refs: pg.Kinds.Refs(text),
+		ForReaders: pg.Kinds.ForReaders(text)}
 }
 
 // fillPageMeta: MetaCache filled for every page by one read of them all
@@ -276,30 +276,30 @@ func (cn *Content) pageMetaOf(slug string, at storage.Stamp, text string) pagefi
 // maps of every page would be live at once), and the first fill that
 // read pages starts freeOS, so its garbage doesn't set the heap the idle
 // process keeps.
-func (cn *Content) fillPageMeta(ctx context.Context) {
-	cn.metaMu.Lock()
-	empty := len(cn.MetaCache) == 0
-	cn.metaMu.Unlock()
+func (pg *Pages) fillPageMeta(ctx context.Context) {
+	pg.metaMu.Lock()
+	empty := len(pg.MetaCache) == 0
+	pg.metaMu.Unlock()
 	if !empty {
 		return
 	}
 	got := map[string]pagefiles.PageMetaEntry{}
-	if cn.listed(cn.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
-		got[pi.Slug] = cn.pageMetaOf(pi.Slug, pi.At, text)
+	if pg.listed(pg.PageStore().Texts(ctx, storage.Whole(), func(pi storage.PageInfo, text string) bool {
+		got[pi.Slug] = pg.pageMetaOf(pi.Slug, pi.At, text)
 		return true
 	})) != nil {
 		return
 	}
-	cn.metaMu.Lock()
-	for slug, e := range cn.MetaCache {
+	pg.metaMu.Lock()
+	for slug, e := range pg.MetaCache {
 		got[slug] = e
 	}
-	cn.MetaCache = got
-	free := !cn.metaFreed && len(got) > 0
-	cn.metaFreed = cn.metaFreed || free
-	cn.metaMu.Unlock()
+	pg.MetaCache = got
+	free := !pg.metaFreed && len(got) > 0
+	pg.metaFreed = pg.metaFreed || free
+	pg.metaMu.Unlock()
 	if free { // not under metaMu: a GC never holds the cache's lock
-		cn.freeOS()
+		pg.freeOS()
 	}
 }
 
@@ -307,27 +307,27 @@ func (cn *Content) fillPageMeta(ctx context.Context) {
 // (every page, as just listed): without it each deleted or renamed page
 // would stay for as long as Zonewiki runs. At most once a minute: it goes
 // through every page.
-func (cn *Content) prunePageMeta(pages []pagefiles.PageFile) {
-	cn.metaMu.Lock()
-	defer cn.metaMu.Unlock()
-	if since := cn.Now().Sub(cn.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
+func (pg *Pages) prunePageMeta(pages []pagefiles.PageFile) {
+	pg.metaMu.Lock()
+	defer pg.metaMu.Unlock()
+	if since := pg.Now().Sub(pg.metaPruned); since >= 0 && since < time.Minute { // not if the clock went back
 		return
 	}
-	cn.metaPruned = cn.Now()
+	pg.metaPruned = pg.Now()
 	there := make(map[string]bool, len(pages))
 	for _, p := range pages {
 		there[p.Slug] = true
 	}
-	for slug := range cn.MetaCache {
+	for slug := range pg.MetaCache {
 		if !there[slug] {
-			delete(cn.MetaCache, slug)
+			delete(pg.MetaCache, slug)
 		}
 	}
 }
 
 // PageMeta: a page's title and outgoing link targets, cached by mtime.
-func (cn *Content) PageMeta(p, slug string) (string, map[string]bool) {
-	e := cn.PageMetaEntryOf(slug)
+func (pg *Pages) PageMeta(p, slug string) (string, map[string]bool) {
+	e := pg.PageMetaEntryOf(slug)
 	return e.Title, e.Targets
 }
 
@@ -336,24 +336,24 @@ func (cn *Content) PageMeta(p, slug string) (string, map[string]bool) {
 // caller about to ask their meta entries by those stamps (metaAt), so no
 // page is asked again for its own; the cache filled first where it is
 // empty (fillPageMeta).
-func (cn *Content) metaPages(rq *Req) []pagefiles.PageStat {
-	stats, err := rq.ListedStats(cn)
+func (pg *Pages) metaPages(rq *Req) []pagefiles.PageStat {
+	stats, err := rq.ListedStats(pg.Shared)
 	if err != nil {
 		return nil
 	}
-	cn.fillPageMeta(rq.context())
+	pg.fillPageMeta(rq.context())
 	return stats
 }
 
 // AllBacklinkCounts: how many pages link to each slug, of those the
 // request may see (rq nil: all).
-func (cn *Content) AllBacklinkCounts(rq *Req) map[string]int {
+func (pg *Pages) AllBacklinkCounts(rq *Req) map[string]int {
 	counts := map[string]int{}
-	for _, p := range cn.metaPages(rq) {
-		if cn.HiddenPage(rq, p.Slug) {
+	for _, p := range pg.metaPages(rq) {
+		if pg.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		for t := range cn.metaAt(rq.context(), p.Slug, p.At).Targets {
+		for t := range pg.metaAt(rq.context(), p.Slug, p.At).Targets {
 			if t != p.Slug {
 				counts[t]++
 			}
@@ -363,20 +363,20 @@ func (cn *Content) AllBacklinkCounts(rq *Req) map[string]int {
 }
 
 // FindBacklinks: the pages with a link to slug, A–Z by title.
-func (cn *Content) FindBacklinks(slug string) []pagefiles.PageRef {
-	pages := cn.IterPages()
+func (pg *Pages) FindBacklinks(slug string) []pagefiles.PageRef {
+	pages := pg.IterPages()
 	var out []pagefiles.PageRef
-	cn.fillPageMeta(context.Background())
+	pg.fillPageMeta(context.Background())
 	for _, p := range pages {
 		if p.Slug == slug {
 			continue
 		}
-		title, targets := cn.PageMeta(p.Path, p.Slug)
+		title, targets := pg.PageMeta(p.Path, p.Slug)
 		if targets[slug] {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: title})
 		}
 	}
-	cn.prunePageMeta(pages)
+	pg.prunePageMeta(pages)
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out
 }
@@ -385,12 +385,12 @@ func (cn *Content) FindBacklinks(slug string) []pagefiles.PageRef {
 // page's entry by the stamp of that listing (metaPages, metaAt): no page
 // asked again for its own. The error of a listing that failed as a whole
 // (ListedStats), never "no page links here".
-func (cn *Content) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) {
-	stats, err := rq.ListedStats(cn)
+func (pg *Pages) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) {
+	stats, err := rq.ListedStats(pg.Shared)
 	if err != nil {
 		return nil, err
 	}
-	cn.fillPageMeta(rq.context())
+	pg.fillPageMeta(rq.context())
 	var out []pagefiles.PageRef
 	listed := make([]pagefiles.PageFile, 0, len(stats))
 	for _, p := range stats {
@@ -398,11 +398,11 @@ func (cn *Content) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) 
 		if p.Slug == slug {
 			continue
 		}
-		if e := cn.metaAt(rq.context(), p.Slug, p.At); e.Targets[slug] {
+		if e := pg.metaAt(rq.context(), p.Slug, p.At); e.Targets[slug] {
 			out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
 		}
 	}
-	cn.prunePageMeta(listed)
+	pg.prunePageMeta(listed)
 	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
 	return out, nil
 }
@@ -412,8 +412,8 @@ func (cn *Content) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) 
 // itself, where nothing is kept. It tells nothing of whether
 // anything lies there. ok false for any other slug, which is a user's or a
 // group's folder to the refusal.
-func (cn *Content) NoOnesFolder(slug string) (why said, ok bool) {
-	if !cn.KeptNowhere(slug) {
+func (pg *Pages) NoOnesFolder(slug string) (why said, ok bool) {
+	if !pg.KeptNowhere(slug) {
 		return why, false
 	}
 	return msgFolderSpacesItself.With(place.SpacesFolder()), true
@@ -423,8 +423,8 @@ func (cn *Content) NoOnesFolder(slug string) (why said, ok bool) {
 // place isn't the user's: another user's folder, or a group's they aren't in
 // (which says nothing of whether there is such a group); or what is no one's
 // by its name alone, whoever asks (NoOnesFolder).
-func (cn *Content) NotYoursFolder(slug string) said {
-	if why, ok := cn.NoOnesFolder(slug); ok {
+func (pg *Pages) NotYoursFolder(slug string) said {
+	if why, ok := pg.NoOnesFolder(slug); ok {
 		return why
 	}
 	if place.InSpaceFolder(strings.ToLower(path.Clean(slug))) {
@@ -438,14 +438,14 @@ func (cn *Content) NotYoursFolder(slug string) said {
 // their private folder and the folders of their groups, then what is in
 // them, then the wiki's folders, each A–Z. What is typed and saved is the
 // path all the same.
-func (cn *Content) FolderChoices(rq *Req) []pagefiles.FolderChoice {
+func (pg *Pages) FolderChoices(rq *Req) []pagefiles.FolderChoice {
 	var own, wiki []pagefiles.FolderChoice
-	for _, f := range cn.pageFolders(rq) {
-		p := cn.PlaceOf(f + "/x")
+	for _, f := range pg.pageFolders(rq) {
+		p := pg.PlaceOf(f + "/x")
 		switch {
-		case !cn.CanWrite(rq.Who(), f+"/x"):
-		case f == p.Folder() && (cn.Own(p, rq.Who()) || p.ForMembers()):
-			own = append(own, pagefiles.FolderChoice{Path: f, Label: cn.FolderLabel(p, f)})
+		case !pg.CanWrite(rq.Who(), f+"/x"):
+		case f == p.Folder() && (pg.Own(p, rq.Who()) || p.ForMembers()):
+			own = append(own, pagefiles.FolderChoice{Path: f, Label: pg.FolderLabel(p, f)})
 		case p.Shared():
 			wiki = append(wiki, pagefiles.FolderChoice{Path: f})
 		case p.Folder() == "":
@@ -459,10 +459,10 @@ func (cn *Content) FolderChoices(rq *Req) []pagefiles.FolderChoice {
 
 // pageFolders: the folders that hold pages, A–Z, for filing a note
 // (hidden pages don't name theirs in sharing mode).
-func (cn *Content) pageFolders(rq *Req) []string {
+func (pg *Pages) pageFolders(rq *Req) []string {
 	set := map[string]bool{}
-	for _, p := range cn.IterPages() {
-		if cn.HiddenPage(rq, p.Slug) {
+	for _, p := range pg.IterPages() {
+		if pg.HiddenPage(rq, p.Slug) {
 			continue
 		}
 		parts := strings.Split(p.Slug, "/")
@@ -473,7 +473,7 @@ func (cn *Content) pageFolders(rq *Req) []string {
 	}
 	// The folders of the user's groups are there before a page is.
 	if rq != nil && !rq.Sharing {
-		for _, p := range cn.SpacePlaces(rq.User) {
+		for _, p := range pg.SpacePlaces(rq.User) {
 			set[p.Folder()] = true
 		}
 	}
@@ -484,12 +484,12 @@ func (cn *Content) pageFolders(rq *Req) []string {
 
 // PageFromInput: the slug a page field names: a slug, /page/<slug> (an
 // #anchor dropped) or the page's name.
-func (cn *Content) PageFromInput(raw string) string {
+func (pg *Pages) PageFromInput(raw string) string {
 	raw = strings.TrimPrefix(strings.TrimSpace(raw), "/page/")
 	raw, _, _ = strings.Cut(raw, "#")
 	raw = strings.Trim(raw, "/")
-	if raw != "" && cn.PageNamed(raw) {
-		there, err := cn.pageThere(context.Background(), raw)
+	if raw != "" && pg.PageNamed(raw) {
+		there, err := pg.pageThere(context.Background(), raw)
 		if err != nil {
 			oplog.Logf("a page field's %q couldn't be looked up: %v", raw, err)
 		}
@@ -501,4 +501,4 @@ func (cn *Content) PageFromInput(raw string) string {
 }
 
 // FmtDate: the day of t in the wiki's timezone (Zone), as YYYY-MM-DD.
-func (cn *Content) FmtDate(t time.Time) string { return t.In(cn.Zone()).Format("2006-01-02") }
+func (pg *Pages) FmtDate(t time.Time) string { return t.In(pg.Zone()).Format("2006-01-02") }

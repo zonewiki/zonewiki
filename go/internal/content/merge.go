@@ -44,24 +44,24 @@ import (
 // author's Done points them. One person's own drafts stay uncommitted
 // (no commit per pause in typing). A commit that fails stops the write,
 // as keepPending's does.
-func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error {
-	rel, ok := cn.WikiRel(path)
+func (pg *Pages) CommitOthersDraft(user access.Asker, slug, path string) error {
+	rel, ok := pg.WikiRel(path)
 	if !ok {
 		return nil
 	}
-	author, err := cn.Writer(rel)
+	author, err := pg.Writer(rel)
 	if err != nil {
 		return pendingUnknown(err)
 	}
 	if author == "" || author == user.Name {
 		return nil
 	}
-	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
+	if files, err := pg.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return pendingUnknown(err)
 	}
-	if err := cn.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
-		if !cn.CanSeePath(user, rel) {
-			return cn.unseenNotCommitted(err)
+	if err := pg.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
+		if !pg.CanSeePath(user, rel) {
+			return pg.unseenNotCommitted(err)
 		}
 		return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's draft of %s couldn't be committed first", author, slug), err)
 	}
@@ -73,7 +73,7 @@ func (cn *Content) CommitOthersDraft(user access.Asker, slug, path string) error
 // first (commitOthersDraft, CommitOthersDrafts): that nothing was
 // changed, not whose it is nor where (git's error, which names the file,
 // is for the log alone).
-func (cn *Content) unseenNotCommitted(err error) error {
+func (pg *Pages) unseenNotCommitted(err error) error {
 	oplog.Logf("committing another's uncommitted text first: %v", err)
 	return pagefiles.WriteFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
@@ -81,8 +81,8 @@ func (cn *Content) unseenNotCommitted(err error) error {
 // othersDrafts: the files (from the wiki's folder, sorted) of the drafts
 // Zonewiki knows of other users than user, those the function in takes;
 // an error where the store can't say who wrote them.
-func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) ([]string, error) {
-	writers, err := cn.Writers()
+func (pg *Pages) othersDrafts(user access.Asker, in func(rel string) bool) ([]string, error) {
+	writers, err := pg.Writers()
 	if err != nil {
 		return nil, err
 	}
@@ -103,16 +103,16 @@ func (cn *Content) othersDrafts(user access.Asker, in func(rel string) bool) ([]
 // write is left as it is (writtenBy), in a place it writes in too:
 // committing it would be a write where its writer may not write, or of
 // what isn't the write's.
-func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) bool) error {
+func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool) error {
 	if in == nil {
 		in = func(string) bool { return true }
 	}
-	others, err := cn.othersDrafts(user, in)
+	others, err := pg.othersDrafts(user, in)
 	if err != nil {
 		return pendingUnknown(err)
 	}
 	for _, rel := range others {
-		if err := cn.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+		if err := pg.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}
 	}
@@ -123,7 +123,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 	// the group would commit there is committed first, as Zonewiki's (one commit
 	// per group), so no one's commit carries text they don't see.
 	byOwner, byGroup := map[string][]string{}, map[string][]string{}
-	files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
+	files, err := pg.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Under(place.SpacesFolder())})
 	if err != nil {
 		return pendingUnknown(err)
 	}
@@ -131,11 +131,11 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 		if !in(f.Rel) {
 			continue
 		}
-		p := cn.PlaceOf(f.Rel)
+		p := pg.PlaceOf(f.Rel)
 		if owner := p.Author(); owner != "" && owner != user.Name {
 			byOwner[owner] = append(byOwner[owner], f.Rel)
 		}
-		if p.ForMembers() && !cn.Sees(p, user) {
+		if p.ForMembers() && !pg.Sees(p, user) {
 			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Rel)
 		}
 	}
@@ -147,10 +147,10 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
-			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
+			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := cn.commitThere("", msg, paths...); err != nil {
-			return cn.unseenNotCommitted(err)
+		if err := pg.commitThere("", msg, paths...); err != nil {
+			return pg.unseenNotCommitted(err)
 		}
 	}
 	for _, owner := range slices.Sorted(maps.Keys(byOwner)) {
@@ -161,11 +161,11 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 		}
 		paths := make([]string, len(files))
 		for i, fp := range files {
-			paths[i] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(fp))
+			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := cn.commitThere(owner, msg, paths...); err != nil {
-			if !cn.CanSeePath(user, files[0]) {
-				return cn.unseenNotCommitted(err)
+		if err := pg.commitThere(owner, msg, paths...); err != nil {
+			if !pg.CanSeePath(user, files[0]) {
+				return pg.unseenNotCommitted(err)
 			}
 			return pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s's changes in their private folder couldn't be committed first", owner), err)
 		}
@@ -179,19 +179,19 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 // and Commit all. A file user doesn't see is refused as not there
 // (CanSeePath), one they may not commit (mayCommit) as theirs to read
 // only (ReadOnlyWhy), with nothing committed, whatever the caller asked.
-func (cn *Content) CommitFile(user access.Asker, rel string) error {
-	if !cn.CanSeePath(user, rel) {
+func (pg *Pages) CommitFile(user access.Asker, rel string) error {
+	if !pg.CanSeePath(user, rel) {
 		return refusal.ErrNotFound
 	}
-	if !cn.mayCommit(user, rel) {
-		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
+	if !pg.mayCommit(user, rel) {
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
 	}
-	path := filepath.Join(cn.Cfg.Data, rel)
-	author, err := cn.commitAuthorOf(path, user.Name)
+	path := filepath.Join(pg.Cfg.Data, rel)
+	author, err := pg.commitAuthorOf(path, user.Name)
 	if err != nil {
 		return pendingUnknown(err)
 	}
-	return cn.commitThere(author, history.CommitMessage(rel), path)
+	return pg.commitThere(author, history.CommitMessage(rel), path)
 }
 
 // mayCommit: user may commit the uncommitted file at rel: a page they may
@@ -199,11 +199,11 @@ func (cn *Content) CommitFile(user access.Asker, rel string) error {
 // write: not a guide's by an editor, CanWrite), any other file (uploads,
 // task files) one of a place they write (Writes). The web's mayCommit
 // asks the same, for its buttons and its routes' answers.
-func (cn *Content) mayCommit(user access.Asker, rel string) bool {
-	if slug, page := strings.CutSuffix(rel, ".md"); page && cn.PageNamed(slug) {
-		return cn.CanWrite(user, slug)
+func (pg *Pages) mayCommit(user access.Asker, rel string) bool {
+	if slug, page := strings.CutSuffix(rel, ".md"); page && pg.PageNamed(slug) {
+		return pg.CanWrite(user, slug)
 	}
-	return cn.Writes(cn.PlaceOf(rel), user)
+	return pg.Writes(pg.PlaceOf(rel), user)
 }
 
 // Bases: the texts behind recent file hashes (mdtext.ContentHash), so a save that
@@ -258,19 +258,19 @@ func (l *baseList) get(hash string) (string, bool) {
 
 // KeepBase: a text a save wrote; KeepGivenBase: one handed to an editor
 // or an assistant. Both return its hash.
-func (cn *Content) KeepBase(text string) string { return cn.WrittenBases.keep(text) }
+func (pg *Pages) KeepBase(text string) string { return pg.WrittenBases.keep(text) }
 
 // KeepGivenBase: KeepBase for a text handed out to be changed (the editor's,
 // read_page's), so that a save made from it is merged with what was saved
 // since (BaseText).
-func (cn *Content) KeepGivenBase(text string) string { return cn.GivenBases.keep(text) }
+func (pg *Pages) KeepGivenBase(text string) string { return pg.GivenBases.keep(text) }
 
 // BaseText: the text behind hash, if Zonewiki still has it.
-func (cn *Content) BaseText(hash string) (string, bool) {
-	if text, ok := cn.GivenBases.get(hash); ok {
+func (pg *Pages) BaseText(hash string) (string, bool) {
+	if text, ok := pg.GivenBases.get(hash); ok {
 		return text, true
 	}
-	return cn.WrittenBases.get(hash)
+	return pg.WrittenBases.get(hash)
 }
 
 // MergeText merges two texts that both changed base, line by line: mine
@@ -280,9 +280,9 @@ func (cn *Content) BaseText(hash string) (string, bool) {
 // git). clean: no line changed on both sides; otherwise merged has git's
 // conflict markers, mine labelled yours, theirs theirName. An error where
 // git failed or a text is binary.
-func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
-	m, ok := storage.MergerOf(cn.Side())
-	if !ok || !cn.Cfg.Caps.History {
+func (pg *Pages) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
+	m, ok := storage.MergerOf(pg.Side())
+	if !ok || !pg.Cfg.Caps.History {
 		return textmerge.Merge3(mine, base, theirs, theirName)
 	}
 	return m.Merge(context.Background(), mine, base, theirs, theirName)
@@ -309,9 +309,9 @@ type EditorSave struct {
 // now (nil: no file there; line ends as "\n") and the stamp of that read
 // (the zero Stamp for none). A page the store can't read is an error,
 // never "no file".
-func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
-	s := &EditorSave{Slug: slug, path: cn.PagePathKey(slug)}
-	text, at, err := cn.PageStore().Read(context.Background(), path.Clean(slug))
+func (pg *Pages) EditorRead(slug string) (*EditorSave, error) {
+	s := &EditorSave{Slug: slug, path: pg.PagePathKey(slug)}
+	text, at, err := pg.PageStore().Read(context.Background(), path.Clean(slug))
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
 	case err != nil:
@@ -324,8 +324,8 @@ func (cn *Content) EditorRead(slug string) (*EditorSave, error) {
 
 // savesItsPage: s names its page by the path PagePathKey gives its slug
 // (never "": a name no page has).
-func (cn *Content) savesItsPage(s *EditorSave) bool {
-	return s.path != "" && cn.PagePathKey(s.Slug) == s.path
+func (pg *Pages) savesItsPage(s *EditorSave) bool {
+	return s.path != "" && pg.PagePathKey(s.Slug) == s.path
 }
 
 // OwnNewPage: the save s from a new page's editor (new=1, no hash yet)
@@ -335,7 +335,7 @@ func (cn *Content) savesItsPage(s *EditorSave) bool {
 // pagehide save was sent while its first auto-save, which made the page,
 // was on its way. Not a conflict, then: the save goes on from that text.
 // A writer that can't be read is no proof: false (the conflict).
-func (cn *Content) OwnNewPage(s *EditorSave, user string) bool {
+func (pg *Pages) OwnNewPage(s *EditorSave, user string) bool {
 	if s.Current == nil {
 		return false
 	}
@@ -345,7 +345,7 @@ func (cn *Content) OwnNewPage(s *EditorSave, user string) bool {
 	if user == "" || user == store.Visitor {
 		return false
 	}
-	writer, err := cn.pathWriter(s.path)
+	writer, err := pg.pathWriter(s.path)
 	return err == nil && writer == user
 }
 
@@ -353,7 +353,7 @@ func (cn *Content) OwnNewPage(s *EditorSave, user string) bool {
 // rested on (storage.ErrChanged), nothing written: the editor's conflict.
 // A write that is in place all the same (pagefiles.WrittenAnyway) never
 // is one.
-func (cn *Content) ChangedMeanwhile(err error) bool {
+func (pg *Pages) ChangedMeanwhile(err error) bool {
 	return !pagefiles.WrittenAnyway(err) && errors.Is(err, storage.ErrChanged)
 }
 
@@ -383,11 +383,11 @@ type MergeOutcome struct {
 // base no longer kept (an old tab, a restart), a text that won't merge
 // (binary, or git failed), or (clean) the section's heading not there
 // exactly once.
-func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok bool) {
+func (pg *Pages) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok bool) {
 	if s.Current == nil || s.FileHash == "" {
 		return m, false
 	}
-	base, kept := cn.BaseText(s.FileHash)
+	base, kept := pg.BaseText(s.FileHash)
 	if !kept {
 		return m, false
 	}
@@ -398,13 +398,13 @@ func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, 
 			return m, false
 		}
 	}
-	m.By = cn.OtherAuthor(s.path, user.Name)
+	m.By = pg.OtherAuthor(s.path, user.Name)
 	label := m.By
 	if label == "" {
 		label = "theirs"
 	}
 	var err error
-	if m.Content, m.Clean, err = cn.MergeText(base, *s.Current, mine, label); err != nil {
+	if m.Content, m.Clean, err = pg.MergeText(base, *s.Current, mine, label); err != nil {
 		return m, false
 	}
 	if s.Section && m.Clean {
@@ -413,7 +413,7 @@ func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, 
 		}
 	}
 	if m.Clean {
-		m.SentHash = cn.KeepBase(mine)
+		m.SentHash = pg.KeepBase(mine)
 	}
 	return m, true
 }
@@ -422,12 +422,12 @@ func (cn *Content) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, 
 // knows: the draft's author, else the last commit's ("": none, Zonewiki,
 // or the draft's author can't be read: the last commit's author may not
 // have written the text pending).
-func (cn *Content) OtherAuthor(path, user string) string {
+func (pg *Pages) OtherAuthor(path, user string) string {
 	// A public wiki's visitor learns no user's name ("theirs" in a merge).
 	if user == store.Visitor {
 		return ""
 	}
-	a, err := cn.pathWriter(path)
+	a, err := pg.pathWriter(path)
 	if err != nil {
 		oplog.Logf("who wrote %s's text not in a version yet: %v", path, err) // not known: no name
 		return ""
@@ -441,7 +441,7 @@ func (cn *Content) OtherAuthor(path, user string) string {
 		}
 		return a
 	}
-	log, err := cn.GitLog(path, 1)
+	log, err := pg.GitLog(path, 1)
 	if err != nil {
 		oplog.Logf("who changed %s last: %v", path, err) // not known: no name
 	}
@@ -469,11 +469,11 @@ const leftDraftDays = 30
 // LeftDraftsDir: the folder of the drafts users left (one folder a user,
 // a file a page), in Zonewiki's state folder; other packages' tests reach
 // it by this rather than spell out its place.
-func (cn *Content) LeftDraftsDir() string { return cn.StatePath("drafts") }
+func (pg *Pages) LeftDraftsDir() string { return pg.StatePath("drafts") }
 
 // leftDraftPath: the file of user's draft of the page slug; ok false for
 // a name no page has ("" among them): no draft is kept under it.
-func (cn *Content) leftDraftPath(user, slug string) (string, bool) {
+func (pg *Pages) leftDraftPath(user, slug string) (string, bool) {
 	clean, ok := access.SafeSlug(slug)
 	if !ok || slug == "" {
 		return "", false
@@ -481,7 +481,7 @@ func (cn *Content) leftDraftPath(user, slug string) (string, bool) {
 	if user == "" {
 		user = "_"
 	}
-	return filepath.Join(cn.LeftDraftsDir(), user, filepath.FromSlash(clean+".json")), true
+	return filepath.Join(pg.LeftDraftsDir(), user, filepath.FromSlash(clean+".json")), true
 }
 
 // errDraftNotKept: a draft LeaveDraft could not keep (wrapped).
@@ -499,18 +499,18 @@ var errDraftNotKept = errors.New("the text left could not be kept")
 // where it isn't kept (a bad name, an earlier draft that
 // won't merge with it, the write failed): the caller tells the
 // editor, never as if kept.
-func (cn *Content) LeaveDraft(user, slug, content, base string) error {
+func (pg *Pages) LeaveDraft(user, slug, content, base string) error {
 	if user == store.Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for
 		// "them" would be shown to the next, and anyone could fill Zonewiki's
 		// folder with them (it isn't counted by storage-max).
 		return nil
 	}
-	p, ok := cn.leftDraftPath(user, slug)
+	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return fmt.Errorf("%w: no page is named %q", errDraftNotKept, slug)
 	}
-	content, err := cn.withEarlierDraft(user, slug, content, base)
+	content, err := pg.withEarlierDraft(user, slug, content, base)
 	if err == nil {
 		b, _ := json.Marshal(leftDraft{Content: content, Base: base, At: time.Now()})
 		if err = os.MkdirAll(filepath.Dir(p), 0o700); err == nil {
@@ -530,8 +530,8 @@ func (cn *Content) LeaveDraft(user, slug, content, base string) error {
 // too, else from nothing (both whole, every clash marked); an error where they won't merge (binary, git
 // failed), the earlier one then not written over. One that doesn't parse
 // isn't offered (DraftLeft) and is replaced, as before.
-func (cn *Content) withEarlierDraft(user, slug, content, base string) (string, error) {
-	d, ok := cn.DraftLeft(user, slug)
+func (pg *Pages) withEarlierDraft(user, slug, content, base string) (string, error) {
+	d, ok := pg.DraftLeft(user, slug)
 	if !ok || d.Content == base || d.Content == content {
 		return content, nil
 	}
@@ -542,7 +542,7 @@ func (cn *Content) withEarlierDraft(user, slug, content, base string) (string, e
 		// unmarked. From none, every line they don't share is marked.
 		from = ""
 	}
-	merged, _, err := cn.MergeText(from, d.Content, content, "earlier draft")
+	merged, _, err := pg.MergeText(from, d.Content, content, "earlier draft")
 	if err != nil {
 		return "", fmt.Errorf("the earlier draft won't merge, kept: %v", err)
 	}
@@ -554,11 +554,11 @@ func (cn *Content) withEarlierDraft(user, slug, content, base string) (string, e
 // the log says so: the text it holds may be saved by hand, until a new
 // draft left for the page replaces it or CleanLeftDrafts, by its file's
 // age, takes it out.
-func (cn *Content) DraftLeft(user, slug string) (*leftDraft, bool) {
+func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
 	}
-	p, ok := cn.leftDraftPath(user, slug)
+	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return nil, false
 	}
@@ -590,8 +590,8 @@ func (cn *Content) DraftLeft(user, slug string) (*leftDraft, bool) {
 // take its text in. A name no page has drops nothing. Called under the
 // save door (PagesMu), as LeaveDraft is: no draft is left between its
 // read and its removal.
-func (cn *Content) DropDraft(user, slug, held, offered string) {
-	p, ok := cn.leftDraftPath(user, slug)
+func (pg *Pages) DropDraft(user, slug, held, offered string) {
+	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return
 	}
@@ -606,8 +606,8 @@ func (cn *Content) DropDraft(user, slug, held, offered string) {
 }
 
 // CleanLeftDrafts takes out the drafts older than leftDraftDays (at start).
-func (cn *Content) CleanLeftDrafts() {
-	_ = filepath.WalkDir(cn.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
+func (pg *Pages) CleanLeftDrafts() {
+	_ = filepath.WalkDir(pg.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > leftDraftDays*24*time.Hour {
 				os.Remove(p)

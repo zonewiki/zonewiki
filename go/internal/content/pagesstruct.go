@@ -23,7 +23,7 @@ type Pages struct {
 	*Shared
 
 	// Kinds: the kinds of embed a page's text may hold (package embeds),
-	// the tasks' two (taskKinds), made by New: the pages reach them
+	// the tasks' two (TaskKinds), made by New: the pages reach them
 	// through it, as a moved page keeps its lists (Kinds.Rewrite).
 	Kinds *embeds.Kinds
 	// deletions: every page's latest deletion in the history and its

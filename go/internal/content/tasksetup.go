@@ -32,30 +32,30 @@ import (
 // of the wiki's years, so it is done when something may need it, not at
 // every start: when the task files are as a start left them (TasksChecked)
 // only what a month's end leaves to file is done (TaskFiles.Unfiled).
-func (cn *Content) SetUpTasks() {
-	checked := cn.TasksChecked()
+func (tk *Tasks) SetUpTasks() {
+	checked := tk.TasksChecked()
 	ok := true
-	if owners := cn.filedOwners(); !checked || cn.TaskFiles.Unfiled(owners) {
-		if err := cn.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say()); err != nil {
+	if owners := tk.filedOwners(); !checked || tk.TaskFiles.Unfiled(owners) {
+		if err := tk.TaskFiles.ArchiveOldClosed(owners, commitwords.TaskFilesRewritten.Say(), commitwords.TasksArchived.Say()); err != nil {
 			ok = false
 			oplog.Logf("Some task files couldn't be read to file them (the next start tries again): %v", err)
 		}
 	}
 	if !checked {
-		if err := cn.FileInGeneral(); err != nil {
+		if err := tk.FileInGeneral(); err != nil {
 			ok = false
 			oplog.Logf("The shared tasks without a list couldn't be given the list #%s (the next start tries again): %v", tasksyntax.GeneralListName, err)
 		}
 	}
-	cn.markTasksChecked(ok)
+	tk.markTasksChecked(ok)
 }
 
 // filedOwners: the owners whose task files a start files (EveryOwner):
 // not an ended space's, whose lists are closed until it is restored, nor
 // one whose space's file can't be read (TasksClosed).
-func (cn *Content) filedOwners() []access.Owner {
-	s := cn.Settings()
-	return slices.DeleteFunc(cn.TaskFiles.EveryOwner(), func(o access.Owner) bool { return s.TasksClosed(cn.OwnerPlace(o)) })
+func (tk *Tasks) filedOwners() []access.Owner {
+	s := tk.Settings()
+	return slices.DeleteFunc(tk.TaskFiles.EveryOwner(), func(o access.Owner) bool { return s.TasksClosed(tk.OwnerPlace(o)) })
 }
 
 // FileInGeneral: a shared task is always in a list. One in none (a wiki
@@ -65,16 +65,16 @@ func (cn *Content) filedOwners() []access.Owner {
 // commit by Zonewiki. A task file that can't be read stops it before
 // anything is written. Asked at a start whose mark doesn't match
 // (SetUpTasks), and by the naming, before the first users are in effect.
-func (cn *Content) FileInGeneral() error {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	all, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
+func (tk *Tasks) FileInGeneral() error {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	all, err := tk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
 	if err != nil {
 		return unlistedTaskFiles(err)
 	}
 	strays := 0
 	for _, f := range all {
-		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
+		tasks, err := tk.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			return errors.New(f.Path + ": " + err.Error())
 		}
@@ -87,14 +87,14 @@ func (cn *Content) FileInGeneral() error {
 	if strays == 0 {
 		return nil
 	}
-	shared, err := cn.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	shared, err := tk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
 	general, made := tasksyntax.GeneralIn(shared)
 	var written []string
 	if made {
-		if written, err = cn.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared); err != nil {
+		if written, err = tk.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared); err != nil {
 			return err
 		}
 	}
@@ -102,7 +102,7 @@ func (cn *Content) FileInGeneral() error {
 		"shared tasks without a list are"), general)
 	// The strays put in #general as the landing that files them reads them:
 	// the registry, the tasks and their files in one (FileMendedLocked).
-	err = cn.TaskFiles.FileMendedLocked(access.Asker{}, commitwords.GeneralFilled.Say(general),
+	err = tk.TaskFiles.FileMendedLocked(access.Asker{}, commitwords.GeneralFilled.Say(general),
 		[]access.Owner{taskmodel.SharedOwner}, func(t *access.Task) {
 			if t.List == "" {
 				t.List = general
@@ -116,24 +116,24 @@ func (cn *Content) FileInGeneral() error {
 
 // TasksCheckedPath: the mark that the task files are as a start of this
 // Zonewiki leaves them, in Zonewiki's folder of the wiki (out of git).
-func (cn *Content) TasksCheckedPath() string { return cn.StatePath("tasks-checked") }
+func (tk *Tasks) TasksCheckedPath() string { return tk.StatePath("tasks-checked") }
 
 // tasksCheckedMark: what the mark says: the layout a start leaves (2: each
 // list's tasks in its folder), that a shared task is always in a list,
 // which a start sees to ("users=true": what it said when that was so only
 // in a wiki with users, so a mark left before the wiki had them doesn't
 // match), and the commit the repository was at.
-func (cn *Content) tasksCheckedMark(head string) string {
+func (tk *Tasks) tasksCheckedMark(head string) string {
 	return "2 users=true head=" + head + "\n"
 }
 
 // taskDirs: the folders of the task files, as git names them: the wiki's
 // and each user's that is there.
-func (cn *Content) taskDirs() []string {
+func (tk *Tasks) taskDirs() []string {
 	var dirs []string
-	for _, o := range cn.TaskFiles.EveryOwner() {
-		if dir := cn.TaskFiles.Dir(o); pagefiles.IsDir(dir) {
-			if rel, ok := cn.WikiRel(dir); ok {
+	for _, o := range tk.TaskFiles.EveryOwner() {
+		if dir := tk.TaskFiles.Dir(o); pagefiles.IsDir(dir) {
+			if rel, ok := tk.WikiRel(dir); ok {
 				dirs = append(dirs, rel)
 			}
 		}
@@ -151,17 +151,17 @@ func (cn *Content) taskDirs() []string {
 // commit after the mark's touches one (a commit by hand, one pulled from
 // elsewhere). Without git, or without the mark, they are read. What a
 // month's end leaves to file is seen without that (TaskFiles.Unfiled).
-func (cn *Content) TasksChecked() bool {
-	mark, err := os.ReadFile(cn.TasksCheckedPath())
-	if err != nil || !cn.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(cn.Cfg.Data, ".git")) {
+func (tk *Tasks) TasksChecked() bool {
+	mark, err := os.ReadFile(tk.TasksCheckedPath())
+	if err != nil || !tk.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git")) {
 		return false
 	}
-	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(cn.tasksCheckedMark("")))
-	h := cn.HistoryStore()
+	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(tk.tasksCheckedMark("")))
+	h := tk.HistoryStore()
 	if !found || !storage.VersionForm(h, head) {
 		return false
 	}
-	dirs := cn.taskDirs()
+	dirs := tk.taskDirs()
 	if len(dirs) == 0 {
 		return true
 	}
@@ -194,7 +194,7 @@ var TaskMarkDelay = 3 * time.Second
 // to Zonewiki's commit, not to wherever the repository is by then, so a commit
 // by someone else after it is still seen. A Zonewiki that stops before that
 // reads them all once at its next start.
-func (cn *Content) NoteTaskCommit(changed []string, sha string) {
+func (tk *Tasks) NoteTaskCommit(changed []string, sha string) {
 	touches := false
 	for _, f := range changed {
 		touches = touches || f == taskfiles.DirName || strings.HasPrefix(f, taskfiles.DirName+"/") ||
@@ -203,23 +203,23 @@ func (cn *Content) NoteTaskCommit(changed []string, sha string) {
 	if !touches {
 		return
 	}
-	cn.tasksSetUp.Lock()
-	defer cn.tasksSetUp.Unlock()
-	wiki := cn.Cfg.Data
-	if cn.tasksSetUp.wiki != wiki {
+	tk.tasksSetUp.Lock()
+	defer tk.tasksSetUp.Unlock()
+	wiki := tk.Cfg.Data
+	if tk.tasksSetUp.wiki != wiki {
 		return
 	}
-	cn.tasksSetUp.commit = sha
-	if cn.tasksSetUp.timer == nil {
+	tk.tasksSetUp.commit = sha
+	if tk.tasksSetUp.timer == nil {
 		// The mark is written under the lock: once whoever ends the wiki
 		// (a test, when its folder goes) has taken the lock and said that
 		// no task files are set up any more, nothing is written there.
-		cn.tasksSetUp.timer = time.AfterFunc(TaskMarkDelay, func() {
-			cn.tasksSetUp.Lock()
-			defer cn.tasksSetUp.Unlock()
-			cn.tasksSetUp.timer = nil
-			if cn.tasksSetUp.wiki == wiki {
-				cn.writeTasksMark(cn.tasksSetUp.commit)
+		tk.tasksSetUp.timer = time.AfterFunc(TaskMarkDelay, func() {
+			tk.tasksSetUp.Lock()
+			defer tk.tasksSetUp.Unlock()
+			tk.tasksSetUp.timer = nil
+			if tk.tasksSetUp.wiki == wiki {
+				tk.writeTasksMark(tk.tasksSetUp.commit)
 			}
 		})
 	}
@@ -227,34 +227,34 @@ func (cn *Content) NoteTaskCommit(changed []string, sha string) {
 
 // EndTasksMark: no mark of the task files follows a commit from now on
 // (NoteTaskCommit), and one waiting to be written is not (Settle's part).
-func (cn *Content) EndTasksMark() {
-	cn.tasksSetUp.Lock()
-	cn.tasksSetUp.wiki = ""
-	if cn.tasksSetUp.timer != nil {
-		cn.tasksSetUp.timer.Stop()
+func (tk *Tasks) EndTasksMark() {
+	tk.tasksSetUp.Lock()
+	tk.tasksSetUp.wiki = ""
+	if tk.tasksSetUp.timer != nil {
+		tk.tasksSetUp.timer.Stop()
 	}
-	cn.tasksSetUp.Unlock()
+	tk.tasksSetUp.Unlock()
 }
 
 // markTasksChecked notes that this start left the task files as it leaves
 // them (TasksChecked), at the commit the repository is at; not when it
 // couldn't (ok false): the next start reads them again.
-func (cn *Content) markTasksChecked(ok bool) {
+func (tk *Tasks) markTasksChecked(ok bool) {
 	if !ok {
-		_ = os.Remove(cn.TasksCheckedPath())
+		_ = os.Remove(tk.TasksCheckedPath())
 		return
 	}
-	cn.tasksSetUp.Lock()
-	cn.tasksSetUp.wiki = cn.Cfg.Data
-	cn.tasksSetUp.Unlock()
+	tk.tasksSetUp.Lock()
+	tk.tasksSetUp.wiki = tk.Cfg.Data
+	tk.tasksSetUp.Unlock()
 	var head storage.Version
-	if cn.Cfg.Caps.History {
-		head, _ = cn.HistoryStore().Head(context.Background()) // none, or not known: a mark no start takes
+	if tk.Cfg.Caps.History {
+		head, _ = tk.HistoryStore().Head(context.Background()) // none, or not known: a mark no start takes
 	}
-	cn.writeTasksMark(string(head))
+	tk.writeTasksMark(string(head))
 }
 
-func (cn *Content) writeTasksMark(commit string) {
-	_ = os.MkdirAll(filepath.Dir(cn.TasksCheckedPath()), 0o777)
-	_ = os.WriteFile(cn.TasksCheckedPath(), []byte(cn.tasksCheckedMark(commit)), 0o666)
+func (tk *Tasks) writeTasksMark(commit string) {
+	_ = os.MkdirAll(filepath.Dir(tk.TasksCheckedPath()), 0o777)
+	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(tk.tasksCheckedMark(commit)), 0o666)
 }

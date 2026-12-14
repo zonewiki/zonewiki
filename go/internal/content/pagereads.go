@@ -16,22 +16,22 @@ import (
 // read through the store (Pages.Read): storage.ErrNotExist (errors.Is)
 // where it isn't there, a name no page may have, or one reached through a
 // link; any other error where the store couldn't say.
-func (cn *Content) readPage(ctx context.Context, slug string) (string, error) {
-	text, _, err := cn.PageStore().Read(ctx, path.Clean(slug))
+func (sh *Shared) readPage(ctx context.Context, slug string) (string, error) {
+	text, _, err := sh.PageStore().Read(ctx, path.Clean(slug))
 	return text, err
 }
 
 // currentPage: readPage as pagefiles.CurrentText answers: nil and no error
 // where the page isn't there.
-func (cn *Content) currentPage(ctx context.Context, slug string) (*string, error) {
-	text, _, err := cn.currentPageAt(ctx, slug)
+func (sh *Shared) currentPage(ctx context.Context, slug string) (*string, error) {
+	text, _, err := sh.currentPageAt(ctx, slug)
 	return text, err
 }
 
 // currentPageAt: currentPage and the stamp of the read (the zero Stamp
 // where the page isn't there): what a write made from it rests on.
-func (cn *Content) currentPageAt(ctx context.Context, slug string) (*string, storage.Stamp, error) {
-	text, at, err := cn.PageStore().Read(ctx, path.Clean(slug))
+func (sh *Shared) currentPageAt(ctx context.Context, slug string) (*string, storage.Stamp, error) {
+	text, at, err := sh.PageStore().Read(ctx, path.Clean(slug))
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
 		return nil, storage.Stamp{}, nil
@@ -46,8 +46,8 @@ func (cn *Content) currentPageAt(ctx context.Context, slug string) (*string, sto
 // isn't, a name no page may have, or one reached through a link; an error
 // where the store couldn't say (a stat refused, a page's name on a
 // folder), which no caller takes for "not there".
-func (cn *Content) pageThere(ctx context.Context, slug string) (bool, error) {
-	return storage.Exists(ctx, cn.PageStore(), path.Clean(slug))
+func (sh *Shared) pageThere(ctx context.Context, slug string) (bool, error) {
+	return storage.Exists(ctx, sh.PageStore(), path.Clean(slug))
 }
 
 // maxSkipsLogged: how many skipped entries the log names in a run.
@@ -58,8 +58,8 @@ const maxSkipsLogged = 1000
 // named yet: one that lasts (a socket by a page's name) is named once,
 // not on every request that lists the pages; after maxSkipsLogged, none
 // more.
-func (cn *Content) logSkipped(entries ...string) {
-	sl := &cn.skipsLogged
+func (sh *Shared) logSkipped(entries ...string) {
+	sl := &sh.skipsLogged
 	sl.Lock()
 	if sl.seen == nil {
 		sl.seen = map[string]bool{}

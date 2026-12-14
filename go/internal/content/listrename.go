@@ -88,32 +88,32 @@ type listRenamePlan struct {
 // check (a door's own, optional) is asked before anything is written, with
 // the pages the rename will change as far as user sees them: its refusal
 // stops the rename (an assistant's guides, checkGuides).
-func (cn *Content) RenameListOp(user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
-	cn.TaskFiles.Lock() // who manages it asked under the lock its writes take
-	defer cn.TaskFiles.Unlock()
-	l, name, err := cn.ListRenameAsked(user, ref, newName)
+func (tk *Tasks) RenameListOp(user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
+	tk.TaskFiles.Lock() // who manages it asked under the lock its writes take
+	defer tk.TaskFiles.Unlock()
+	l, name, err := tk.ListRenameAsked(user, ref, newName)
 	if err != nil {
 		return nil, err
 	}
-	plan, err := cn.PlanListRename(user, l, name)
+	plan, err := tk.PlanListRename(user, l, name)
 	if err != nil {
 		return nil, err
 	}
 	plan.check = check
-	return cn.ApplyListRename(user, plan, suffix)
+	return tk.ApplyListRename(user, plan, suffix)
 }
 
 // CheckListRename: why RenameListOp of the same list to newName would be
 // refused, nil when it would go on; nothing is written. Rename…'s dialog
 // says its refusal again from it, of the name alone.
-func (cn *Content) CheckListRename(user access.Asker, ref, newName string) error {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	l, name, err := cn.ListRenameAsked(user, ref, newName)
+func (tk *Tasks) CheckListRename(user access.Asker, ref, newName string) error {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	l, name, err := tk.ListRenameAsked(user, ref, newName)
 	if err != nil {
 		return err
 	}
-	_, err = cn.PlanListRename(user, l, name)
+	_, err = tk.PlanListRename(user, l, name)
 	return err
 }
 
@@ -122,9 +122,9 @@ func (cn *Content) CheckListRename(user access.Asker, ref, newName string) error
 // it is the list's name already, general where user doesn't own its place
 // (generalNameRefused), or one of another list of its space.
 // Asked under the task files' lock, which the caller holds.
-func (cn *Content) ListRenameAsked(user access.Asker, ref, newName string) (tasksyntax.ListInfo, string, error) {
-	lists := cn.TaskLists(user)
-	l, err := cn.listForManage(user, ref, lists)
+func (tk *Tasks) ListRenameAsked(user access.Asker, ref, newName string) (tasksyntax.ListInfo, string, error) {
+	lists := tk.TaskLists(user)
+	l, err := tk.listForManage(user, ref, lists)
 	if err != nil {
 		return tasksyntax.ListInfo{}, "", err
 	}
@@ -135,7 +135,7 @@ func (cn *Content) ListRenameAsked(user access.Asker, ref, newName string) (task
 	if name == l.Name {
 		return tasksyntax.ListInfo{}, "", refusal.RefuseAs(refusal.RefusedUnchanged, msgListRenameUnchanged, name)
 	}
-	if err := cn.GeneralNameRefused(user, name, l.Owner, false); err != nil {
+	if err := tk.GeneralNameRefused(user, name, l.Owner, false); err != nil {
 		return tasksyntax.ListInfo{}, "", err
 	}
 	if tasksyntax.NameTaken(name, l.Owner, lists, l.Ref) {
@@ -150,8 +150,8 @@ func (cn *Content) ListRenameAsked(user access.Asker, ref, newName string) (task
 // since they were read or another list of its space has the name; then the
 // tasks and pages whose text names it (scanTasks, scanPages). Nothing is
 // written.
-func (cn *Content) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name string) (*listRenamePlan, error) {
-	plan, err := cn.newListPlan(user, l, l.Owner, name)
+func (tk *Tasks) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name string) (*listRenamePlan, error) {
+	plan, err := tk.newListPlan(user, l, l.Owner, name)
 	if err != nil {
 		return nil, err
 	}
@@ -170,10 +170,10 @@ func (cn *Content) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name
 		entry.SetOwners(nil)
 	}
 	entry.Name = name
-	if err := plan.scanTasks(cn); err != nil {
+	if err := plan.scanTasks(tk); err != nil {
 		return nil, err
 	}
-	if err := plan.scanPages(cn, user); err != nil {
+	if err := plan.scanPages(tk, user); err != nil {
 		return nil, err
 	}
 	return plan, nil
@@ -186,11 +186,11 @@ func (cn *Content) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name
 // tasks' text that is, its own place's always (its tasks say its name, and
 // go where it goes); and the registries of its place, of to, and of who sees it
 // there and is such a place (PinOwners).
-func (cn *Content) newListPlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner, name string) (*listRenamePlan, error) {
-	into := cn.followsInto(user, []place.Place{cn.OwnerPlace(to)})
+func (tk *Tasks) newListPlan(user access.Asker, l tasksyntax.ListInfo, to access.Owner, name string) (*listRenamePlan, error) {
+	into := tk.followsInto(user, []place.Place{tk.OwnerPlace(to)})
 	var owners []access.Owner
-	for _, o := range cn.TaskFiles.EveryOwner() {
-		if o == l.Owner || into(cn.OwnerPlace(o)) {
+	for _, o := range tk.TaskFiles.EveryOwner() {
+		if o == l.Owner || into(tk.OwnerPlace(o)) {
 			owners = append(owners, o)
 		}
 	}
@@ -198,18 +198,18 @@ func (cn *Content) newListPlan(user access.Asker, l tasksyntax.ListInfo, to acce
 	if to != l.Owner {
 		pins = append(pins, to)
 	}
-	for _, o := range cn.PinOwners(tasksyntax.ListInfo{Owner: to}) {
-		if !slices.Contains(pins, o) && into(cn.OwnerPlace(o)) {
+	for _, o := range tk.PinOwners(tasksyntax.ListInfo{Owner: to}) {
+		if !slices.Contains(pins, o) && into(tk.OwnerPlace(o)) {
 			pins = append(pins, o)
 		}
 	}
 	regs, regAt := map[access.Owner]*taskfiles.Registry{}, map[access.Owner]string{}
 	for _, o := range pins {
 		var err error
-		if regAt[o], err = cn.TaskFiles.RegistryStamp(o); err != nil {
+		if regAt[o], err = tk.TaskFiles.RegistryStamp(o); err != nil {
 			return nil, err
 		}
-		if regs[o], err = cn.TaskFiles.ReadListsStrict(o); err != nil {
+		if regs[o], err = tk.TaskFiles.ReadListsStrict(o); err != nil {
 			return nil, err
 		}
 	}
@@ -251,17 +251,17 @@ func pinsRenamed(rename func(ref string, home access.Owner) string) func(string)
 // scanTasks: the tasks in the plan: the list's own (their list renamed;
 // moved, they are the move's own write: ownTextMoved), and the text of
 // every task of a place that names it anew (into).
-func (p *listRenamePlan) scanTasks(cn *Content) error {
-	files, err := cn.TaskFiles.Files(p.owners)
+func (p *listRenamePlan) scanTasks(tk *Tasks) error {
+	files, err := tk.TaskFiles.Files(p.owners)
 	if err != nil {
 		return unlistedTaskFiles(err)
 	}
 	for _, f := range files {
-		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
+		tasks, err := tk.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			return err
 		}
-		changed, follows := false, p.into(cn.OwnerPlace(f.Owner))
+		changed, follows := false, p.into(tk.OwnerPlace(f.Owner))
 		for _, t := range tasks {
 			own, c := p.renameTask(f.Owner, follows, t)
 			if own && c {
@@ -325,25 +325,25 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 // pages that fails refuses it (IterPagesStrict), as a page that can't be
 // read does: never a rename that leaves pages it didn't see naming the
 // old address.
-func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
-	pages, err := cn.IterPagesStrict()
+func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
+	pages, err := tk.IterPagesStrict()
 	if err != nil {
 		oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 		return refusal.Refuse(msgRenamePagesUnlisted)
 	}
 	for _, page := range pages {
-		o := cn.ListsHome(page.Slug)
-		if !p.into(cn.PlaceOf(page.Slug)) || cn.GuideRefused(user, page.Slug) {
+		o := tk.ListsHome(page.Slug)
+		if !p.into(tk.PlaceOf(page.Slug)) || tk.GuideRefused(user, page.Slug) {
 			continue
 		}
-		text, at, err := cn.PageStore().Read(context.Background(), page.Slug)
+		text, at, err := tk.PageStore().Read(context.Background(), page.Slug)
 		if err != nil {
 			oplog.Logf("rename of list #%s: %v", p.l.Name, err)
 			return refusal.Refuse(msgRenamePageUnreadable)
 		}
 		if n := tasksyntax.RenameListInText(text, o, p.renameFor(o)); n != text {
 			p.Pages = append(p.Pages, listRenamePage{page, n, at})
-			if cn.CanSee(user, page.Slug) {
+			if tk.CanSee(user, page.Slug) {
 				p.Done.Pages = append(p.Done.Pages, page.Slug)
 			}
 		}
@@ -360,27 +360,27 @@ func (p *listRenamePlan) scanPages(cn *Content, user access.Asker) error {
 // an address no list has. Once it is placed (committed or not), who
 // followed the list follows it by its new name, whatever the other
 // places' landings do.
-func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
+func (tk *Tasks) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
-	regs, over, err := cn.listPlanAsked(user, plan)
+	regs, over, err := tk.listPlanAsked(user, plan)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
-	own, theirs, err := cn.renameApart(user, plan, regs)
+	defer func() { tk.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
+	own, theirs, err := tk.renameApart(user, plan, regs)
 	if err != nil {
 		return nil, err
 	}
-	follows := plan.into(cn.OwnerPlace(l.Owner))
+	follows := plan.into(tk.OwnerPlace(l.Owner))
 	filed := func([]taskfiles.File) (taskfiles.TaskLanding, error) {
-		return cn.TaskFiles.PlanFiledLocked([]access.Owner{l.Owner}, func(t *taskfiles.Task) { plan.renameTask(l.Owner, follows, t) })
+		return tk.TaskFiles.PlanFiledLocked([]access.Owner{l.Owner}, func(t *taskfiles.Task) { plan.renameTask(l.Owner, follows, t) })
 	}
-	err = listsLanded(cn.landListPlace(user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix, filed))
+	err = listsLanded(tk.landListPlace(user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix, filed))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
-	cn.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
-	return plan.Done, errors.Join(err, cn.landApart(user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(cn)))
+	tk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
+	return plan.Done, errors.Join(err, tk.landApart(user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(tk)))
 }
 
 // listPlanAsked: what a list's rename or move asks and pends before
@@ -389,20 +389,20 @@ func (cn *Content) ApplyListRename(user access.Asker, plan *listRenamePlan, suff
 // the registries pended (pendRegistries: their paths), the guide's pulls
 // asked once of every page of the plan, every place (over: the pages'
 // texts, whose guide readings the caller forgets once it landed).
-func (cn *Content) listPlanAsked(user access.Asker, plan *listRenamePlan) (regs []string, over map[string]*string, err error) {
+func (tk *Tasks) listPlanAsked(user access.Asker, plan *listRenamePlan) (regs []string, over map[string]*string, err error) {
 	for _, ok := range plan.check {
 		if err := ok(plan.Done.Pages); err != nil {
 			return nil, nil, err
 		}
 	}
-	if regs, err = plan.pendRegistries(cn); err != nil {
+	if regs, err = plan.pendRegistries(tk); err != nil {
 		return nil, nil, err
 	}
 	over = map[string]*string{}
 	for i := range plan.Pages {
 		over[plan.Pages[i].Path] = &plan.Pages[i].Text
 	}
-	if err := cn.GuidePullsRefused(user, over); err != nil {
+	if err := tk.GuidePullsRefused(user, over); err != nil {
 		return nil, nil, err
 	}
 	return regs, over, nil
@@ -413,9 +413,9 @@ func (cn *Content) listPlanAsked(user access.Asker, plan *listRenamePlan) (regs 
 // list anew, a renamed list's own filed under its new name), true where
 // it changed it: Zonewiki's landings of the other places (landApart), and
 // a move's of the tasks beside where the list goes.
-func (p *listRenamePlan) follows(cn *Content) func(access.Owner, *taskfiles.Task) bool {
+func (p *listRenamePlan) follows(tk *Tasks) func(access.Owner, *taskfiles.Task) bool {
 	return func(o access.Owner, t *taskfiles.Task) bool {
-		_, changed := p.renameTask(o, p.into(cn.OwnerPlace(o)), t)
+		_, changed := p.renameTask(o, p.into(tk.OwnerPlace(o)), t)
 		return changed
 	}
 }
@@ -427,16 +427,16 @@ func (p *listRenamePlan) follows(cn *Content) func(access.Owner, *taskfiles.Task
 // edit since) refuses the rename or the move as a
 // conflict: its landing expects the file as it is when pended, so what
 // was edited before that would be overwritten.
-func (p *listRenamePlan) pendRegistries(cn *Content) ([]string, error) {
-	changed := p.pinsFollow(cn)
+func (p *listRenamePlan) pendRegistries(tk *Tasks) ([]string, error) {
+	changed := p.pinsFollow(tk)
 	var regs []string
 	for _, o := range p.pins {
 		if o == p.l.Owner || o == p.to || slices.Contains(changed, o) {
-			if at, err := cn.TaskFiles.RegistryStamp(o); err != nil || at != p.regAt[o] {
+			if at, err := tk.TaskFiles.RegistryStamp(o); err != nil || at != p.regAt[o] {
 				oplog.Logf("rename of list #%s: the registry of %s changed since it was read (%v)", p.l.Name, o, err)
 				return nil, refusal.RefuseAs(refusal.RefusedConflict, MsgListsChanged)
 			}
-			path, err := cn.TaskFiles.WriteListsOf(o, p.regs[o])
+			path, err := tk.TaskFiles.WriteListsOf(o, p.regs[o])
 			if err != nil {
 				return nil, err
 			}
@@ -449,10 +449,10 @@ func (p *listRenamePlan) pendRegistries(cn *Content) ([]string, error) {
 // pinsFollow: plan's registries with their pins and own tabs of the list
 // re-pointed (tasksyntax.RenameRefs), not written; the owners of those
 // whose pins or own tabs changed.
-func (p *listRenamePlan) pinsFollow(cn *Content) []access.Owner {
+func (p *listRenamePlan) pinsFollow(tk *Tasks) []access.Owner {
 	var changed []access.Owner
 	for _, o := range p.pins {
-		if tasksyntax.RenameRefs(p.regs[o], pinsRenamed(p.renameFor(o)), cn.TaskFiles.ListsPath(o)) {
+		if tasksyntax.RenameRefs(p.regs[o], pinsRenamed(p.renameFor(o)), tk.TaskFiles.ListsPath(o)) {
 			changed = append(changed, o)
 		}
 	}
@@ -470,9 +470,9 @@ func (p *listRenamePlan) pinsFollow(cn *Content) []access.Owner {
 // users' pins, other places' pages and task files, a move's re-pointed
 // task files of the place it leaves, and the pages of plan.to's place
 // user doesn't write).
-func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own placeLanding, theirs []placeLanding, err error) {
-	ownRegs := []string{cn.TaskFiles.ListsPath(plan.l.Owner), cn.TaskFiles.ListsPath(plan.to)}
-	own = placeLanding{place: cn.OwnerPlace(plan.to), at: map[string]storage.Stamp{}}
+func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []string) (own placeLanding, theirs []placeLanding, err error) {
+	ownRegs := []string{tk.TaskFiles.ListsPath(plan.l.Owner), tk.TaskFiles.ListsPath(plan.to)}
+	own = placeLanding{place: tk.OwnerPlace(plan.to), at: map[string]storage.Stamp{}}
 	pages, tasks := map[string]listRenamePage{}, map[string]taskfiles.File{}
 	var paths []string
 	for _, p := range plan.Pages {
@@ -490,7 +490,7 @@ func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []s
 			paths = append(paths, r)
 		}
 	}
-	mine, apart := cn.listFilesApart(user, plan.to, paths)
+	mine, apart := tk.listFilesApart(user, plan.to, paths)
 	in := func(l *placeLanding, f string) {
 		p, isPage := pages[f]
 		t, isTasks := tasks[f]
@@ -533,10 +533,10 @@ func (cn *Content) renameApart(user access.Asker, plan *listRenamePlan, regs []s
 // its registries (WithPendingLocked), its pages, each expecting its
 // read's stamp; what every page of the plan held uncommitted kept first
 // (KeepPendingPages). It asks no room, as no edit does.
-func (cn *Content) landListPlace(user access.Asker, plan *listRenamePlan, own placeLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own placeLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
 	tl, err := tasks(own.tasks)
 	if err == nil {
-		if tl, err = cn.TaskFiles.WithPendingLocked(tl, own.regs...); err != nil && tl.Settle != nil {
+		if tl, err = tk.TaskFiles.WithPendingLocked(tl, own.regs...); err != nil && tl.Settle != nil {
 			tl.Settle(storage.Landed{}, err)
 		}
 	}
@@ -556,10 +556,10 @@ func (cn *Content) landListPlace(user access.Asker, plan *listRenamePlan, own pl
 		what = "moving" // its name alone: every reader of these pages sees the list by it there
 	}
 	keep := func() error {
-		_, err := cn.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
+		_, err := tk.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
-	_, landed, err := cn.landFiles(user, files, fileWrites{first: keep, asked: true, tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	_, landed, err := tk.landFiles(user, files, fileWrites{first: keep, asked: true, tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tl.Settle != nil {
 		tl.Settle(landed.d, err)
 	}

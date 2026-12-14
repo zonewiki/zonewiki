@@ -149,12 +149,12 @@ func relLines(ctx context.Context, h storage.History, sha, rel string) (added, d
 // commit's shape or on what it holds where they don't see, tasks' files
 // as much as pages. Every door that shows a commit's words asks it
 // (WikiChanges, PageLog).
-func (cn *Content) commitSaid(user access.Asker, sha, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *renames) string {
+func (pg *Pages) commitSaid(user access.Asker, sha, msg string, m *history.CommitMark, split history.CommitSplit, unlisted []string, rn *renames) string {
 	if !split.Told() {
-		return cn.HideCommitNames(user, sha, msg, unlisted)
+		return pg.HideCommitNames(user, sha, msg, unlisted)
 	}
 	*m = history.CommitMark{}
-	return cn.partSaid(sha, split.Seen, rn)
+	return pg.partSaid(sha, split.Seen, rn)
 }
 
 // splitSeen: the commit sha's files (changes) as its reader sees them in the
@@ -194,7 +194,7 @@ func splitSeen(ps *access.PastSeer, sha string, changes []history.FileChange, kn
 // history; a rename's reader of one end alone is told
 // commitwords.PageMovedIn or commitwords.PageMovedOut),
 // each name on one line.
-func (cn *Content) partSaid(sha string, seen []history.FileChange, rn *renames) string {
+func (pg *Pages) partSaid(sha string, seen []history.FileChange, rn *renames) string {
 	seenPaths := make(map[string]bool, len(seen))
 	for _, c := range seen {
 		seenPaths[c.Path] = true
@@ -222,7 +222,7 @@ func (cn *Content) partSaid(sha string, seen []history.FileChange, rn *renames) 
 // (CommitsRenames), asked of git once for all the commits shas, the first
 // time one is asked of (of).
 type renames struct {
-	cn   *Content
+	cn   *Pages
 	shas []string
 	got  map[string]map[string]string
 }
@@ -241,14 +241,14 @@ func (r *renames) of(sha string) map[string]string {
 // where they don't see all of its commit: a move's entry "Moved in from
 // another space", or out of this space at the old name). An error where
 // git couldn't give the log (GitLog).
-func (cn *Content) PageLog(user access.Asker, path string) ([]history.GitEntry, error) {
-	return cn.PageLogSeen(cn.PastSeer(user), path)
+func (pg *Pages) PageLog(user access.Asker, path string) ([]history.GitEntry, error) {
+	return pg.PageLogSeen(pg.PastSeer(user), path)
 }
 
 // pageLogSeen: PageLog, of the reader of past.
-func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
+func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
 	user := past.Seer
-	log, err := cn.pageLog(path, 0)
+	log, err := pg.pageLog(path, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -270,7 +270,7 @@ func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.Gi
 	out := make([]history.GitEntry, len(seen))
 	for i := range seen {
 		e := &seen[i].GitEntry
-		e.Msg = cn.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
+		e.Msg = pg.commitSaid(user, e.Sha, e.Msg, &e.CommitMark, splits[i], nil, rn)
 		if user.Name == store.Visitor && !history.WrittenFor(people.VisitorAuthor, e.Author, e.Email) {
 			e.Author = "" // a public wiki's visitor learns no user's name
 		}
@@ -295,8 +295,8 @@ func (cn *Content) PageLogSeen(past *access.PastSeer, path string) ([]history.Gi
 // there. A page moved away and back reads its stretches in this place.
 // A log the history couldn't give is an error, a missing .git too, not a
 // file without commits: that is a repository with none yet.
-func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
-	log, err := cn.pageLog(path, max)
+func (pg *Pages) GitLog(path string, max int) ([]history.GitEntry, error) {
+	log, err := pg.pageLog(path, max)
 	entries := make([]history.GitEntry, len(log))
 	for i, v := range log {
 		entries[i] = v.GitEntry
@@ -305,15 +305,15 @@ func (cn *Content) GitLog(path string, max int) ([]history.GitEntry, error) {
 }
 
 // pageLog: GitLog, each version with its files and moves (pageVersion).
-func (cn *Content) pageLog(path string, max int) ([]pageVersion, error) {
-	if !cn.Cfg.Caps.History {
+func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
+	if !pg.Cfg.Caps.History {
 		return nil, nil
 	}
-	rel, ok := cn.WikiRel(path)
+	rel, ok := pg.WikiRel(path)
 	if !ok {
 		return nil, nil
 	}
-	h := cn.HistoryStore()
+	h := pg.HistoryStore()
 	ctx := context.Background()
 	var log []pageVersion
 	before, name := "", rel
@@ -322,11 +322,11 @@ func (cn *Content) pageLog(path string, max int) ([]pageVersion, error) {
 		if max > 0 {
 			n = max - len(log)
 		}
-		got, err := pageVersions(ctx, h, before, name, n, cn.Zone(), cn.CommitAuthor)
+		got, err := pageVersions(ctx, h, before, name, n, pg.Zone(), pg.CommitAuthor)
 		if err != nil {
 			return nil, err
 		}
-		cut, err := cn.renameCut(ctx, h, got, name)
+		cut, err := pg.renameCut(ctx, h, got, name)
 		if err != nil {
 			return nil, err
 		}
@@ -347,11 +347,11 @@ func (cn *Content) pageLog(path string, max int) ([]pageVersion, error) {
 // place (movedFrom); the lines of a move to name from another place or
 // from name away counted as a log of name alone counts them (relLines),
 // as before; an error where the history couldn't count them.
-func (cn *Content) renameCut(ctx context.Context, h storage.History, got []pageVersion, name string) (cut int, err error) {
+func (pg *Pages) renameCut(ctx context.Context, h storage.History, got []pageVersion, name string) (cut int, err error) {
 	for i := range got {
 		v := &got[i]
 		switch {
-		case v.Created && v.from != "" && cn.OnePast(v.from, name):
+		case v.Created && v.from != "" && pg.OnePast(v.from, name):
 			return i, nil
 		case v.Created && v.from != "":
 			v.MovedFrom = v.from

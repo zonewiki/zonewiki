@@ -47,3 +47,22 @@ func TestAContentsTaskStoreCatchUpIsItsOwn(t *testing.T) {
 		t.Errorf("the task store's catch-up left %v uncommitted: the hook isn't this content's", left)
 	}
 }
+
+// Its pages and its tasks rest on its one Shared (New): a store swapped on
+// the content (as NewWikiIn swaps it) is the one both of them use, and the
+// tasks' catch-up bound in New (TestAContentsTaskStoreCatchUpIsItsOwn) is
+// of the tasks that rest on it. Two Shareds would each keep their own
+// locks, caches and store.
+func TestAContentsPagesAndTasksRestOnItsShared(t *testing.T) {
+	cn := testContent(t, nil)
+	if cn.Pages.Shared != cn.Shared || cn.Tasks.Shared != cn.Shared {
+		t.Fatalf("the pages rest on %p, the tasks on %p, the content's own is %p: one Shared, or each has its own PagesMu and store", cn.Pages.Shared, cn.Tasks.Shared, cn.Shared)
+	}
+	old := cn.Store
+	t.Cleanup(func() { cn.Store = old })
+	st := &store.Store{}
+	cn.Store = st
+	if cn.Pages.Store != st || cn.Tasks.Store != st {
+		t.Errorf("a store swapped on the content doesn't reach the pages or the tasks: they keep a store of their own")
+	}
+}

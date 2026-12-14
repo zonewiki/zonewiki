@@ -49,8 +49,8 @@ type TaskRecord struct {
 
 // newTaskRecord: the record of the task t (only read here), which is in the
 // task file at path and owner's.
-func (cn *Content) newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
-	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t)), from: cn.TaskFiles}
+func (tk *Tasks) newTaskRecord(t *access.Task, path string, owner access.Owner) *TaskRecord {
+	return &TaskRecord{Task: taskRecord(t, owner), Path: path, Edited: SharedText(LastActivity(t)), Sum: semantic.SHA1Hex(TaskSearchText(t)), from: tk.TaskFiles}
 }
 
 // FullTask: the record's whole task, read from its file (a copy); nil when
@@ -127,11 +127,11 @@ func unlistedTaskFiles(err error) error {
 // lists, TasksEveryReaderSees): a cache key. A folder Files couldn't list
 // puts a word in it that never repeats (Unsaid): a state not read is
 // never taken for unchanged.
-func (cn *Content) TasksMtimes() string {
+func (tk *Tasks) TasksMtimes() string {
 	var b strings.Builder
-	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
+	all, err := tk.TaskFiles.Files(tk.TaskFiles.EveryOwner())
 	if err != nil {
-		b.WriteString(cn.TaskFiles.Unsaid() + "\x00")
+		b.WriteString(tk.TaskFiles.Unsaid() + "\x00")
 	}
 	for _, f := range all {
 		fmt.Fprintf(&b, "%s\x00%s\x00", f.Path, f.At)
@@ -139,14 +139,14 @@ func (cn *Content) TasksMtimes() string {
 	// Zonewiki's own writes by their count too: two within one tick of the file
 	// system's clock are two.
 	var every []taskfiles.Place
-	for _, o := range cn.TaskFiles.EveryOwner() {
+	for _, o := range tk.TaskFiles.EveryOwner() {
 		every = append(every, taskfiles.Place{Owner: o, Every: true})
 	}
 	spaces := ""
-	if s := cn.Settings(); s != nil {
+	if s := tk.Settings(); s != nil {
 		spaces = s.Spaces().Key()
 	}
-	return b.String() + cn.TaskFiles.Word(taskfiles.Everyone, every) + "\x00" + spaces
+	return b.String() + tk.TaskFiles.Word(taskfiles.Everyone, every) + "\x00" + spaces
 }
 
 // taskDocFile: the records of one task file, as it was when they were made
@@ -170,27 +170,27 @@ type taskDocFile struct {
 // is left out (Files; logged), as the views leave it. Only to read. Under its own
 // lock (TaskRecs.Mu), taken under search's TaskDocs.Mu, TaskFiles' lock and
 // seenWrite; it reads the files without the store's lock.
-func (cn *Content) TaskRecords() []*TaskRecord {
-	key := cn.TasksMtimes()
-	cn.TaskRecs.Mu.Lock()
-	defer cn.TaskRecs.Mu.Unlock()
-	if cn.TaskRecs.Done && cn.TaskRecs.key == key {
-		return cn.TaskRecs.All
+func (tk *Tasks) TaskRecords() []*TaskRecord {
+	key := tk.TasksMtimes()
+	tk.TaskRecs.Mu.Lock()
+	defer tk.TaskRecs.Mu.Unlock()
+	if tk.TaskRecs.Done && tk.TaskRecs.key == key {
+		return tk.TaskRecs.All
 	}
 	previous := map[string]*TaskRecord{}
-	for _, r := range cn.TaskRecs.All {
+	for _, r := range tk.TaskRecs.All {
 		previous[r.Task.ID] = r
 	}
 	files := map[string]*taskDocFile{}
 	var open, closed, archived []*TaskRecord
-	every, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
+	every, err := tk.TaskFiles.Files(tk.TaskFiles.EveryOwner())
 	if err != nil {
 		// Without that folder's tasks, as a view goes; logged here alone,
 		// not by TasksMtimes, so a search logs it once.
 		oplog.Logf("task files, left out of search and task chips: %v", err)
 	}
 	for _, f := range every {
-		kept := cn.taskFileRecords(f, previous)
+		kept := tk.taskFileRecords(f, previous)
 		if kept == nil {
 			continue
 		}
@@ -205,7 +205,7 @@ func (cn *Content) TaskRecords() []*TaskRecord {
 		}
 	}
 	all := oneRecordEach(open, closed, archived)
-	cn.TaskRecs.key, cn.TaskRecs.All, cn.TaskRecs.Files, cn.TaskRecs.Done = key, all, files, true
+	tk.TaskRecs.key, tk.TaskRecs.All, tk.TaskRecs.Files, tk.TaskRecs.Done = key, all, files, true
 	return all
 }
 
@@ -213,23 +213,23 @@ func (cn *Content) TaskRecords() []*TaskRecord {
 // file is as it was (its stamp), else made anew, from what was saved for
 // an archive or from the file, each the previous record of its task where
 // that is the same. Nil when the file is gone (Files' walk met none).
-func (cn *Content) taskFileRecords(f taskfiles.File, previous map[string]*TaskRecord) *taskDocFile {
+func (tk *Tasks) taskFileRecords(f taskfiles.File, previous map[string]*TaskRecord) *taskDocFile {
 	stamp := f.At
 	if stamp == "" {
-		cn.forgetArchiveDocs(f.Path)
+		tk.forgetArchiveDocs(f.Path)
 		return nil
 	}
-	if kept := cn.TaskRecs.Files[f.Path]; kept != nil && kept.stamp == stamp {
+	if kept := tk.TaskRecs.Files[f.Path]; kept != nil && kept.stamp == stamp {
 		return kept
 	}
 	kept := &taskDocFile{stamp: stamp}
 	archive := taskfiles.IsArchive(f.Path)
-	if docs, ok := cn.archiveDocs(f.Path, f.Owner, stamp); archive && ok {
+	if docs, ok := tk.archiveDocs(f.Path, f.Owner, stamp); archive && ok {
 		kept.docs = docs
 	} else {
-		cn.TaskFiles.Look(f.Path, f.Owner, func(t *access.Task) { kept.docs = append(kept.docs, cn.newTaskRecord(t, f.Path, f.Owner)) })
+		tk.TaskFiles.Look(f.Path, f.Owner, func(t *access.Task) { kept.docs = append(kept.docs, tk.newTaskRecord(t, f.Path, f.Owner)) })
 		if archive {
-			cn.SaveArchiveDocs(f.Path, stamp, kept.docs)
+			tk.SaveArchiveDocs(f.Path, stamp, kept.docs)
 		}
 	}
 	for i, r := range kept.docs {
@@ -300,19 +300,19 @@ const savedTaskDocsVersion = "4"
 // ArchiveDocsPath: the file the docs of the task archive at path are saved
 // in, .zone/index/tasks/<hash of its path>.gob; "" for a path outside the
 // wiki, or a wiki without a folder.
-func (cn *Content) ArchiveDocsPath(path string) string {
-	rel, ok := cn.WikiRel(path)
-	if !ok || cn.Cfg.Data == "" {
+func (tk *Tasks) ArchiveDocsPath(path string) string {
+	rel, ok := tk.WikiRel(path)
+	if !ok || tk.Cfg.Data == "" {
 		return ""
 	}
 	sum := sha256.Sum256([]byte(rel))
-	return cn.StatePath("index", "tasks", hex.EncodeToString(sum[:12])+".gob")
+	return tk.StatePath("index", "tasks", hex.EncodeToString(sum[:12])+".gob")
 }
 
 // archiveDocs: the records saved for the archive at path, owner's, when they
 // were made from the file as it is now (stamp).
-func (cn *Content) archiveDocs(path string, owner access.Owner, stamp string) ([]*TaskRecord, bool) {
-	file := cn.ArchiveDocsPath(path)
+func (tk *Tasks) archiveDocs(path string, owner access.Owner, stamp string) ([]*TaskRecord, bool) {
+	file := tk.ArchiveDocsPath(path)
 	if file == "" {
 		return nil, false
 	}
@@ -323,7 +323,7 @@ func (cn *Content) archiveDocs(path string, owner access.Owner, stamp string) ([
 	defer f.Close()
 	var saved savedTaskDocs
 	var list []savedTaskDoc
-	rel, _ := cn.WikiRel(path)
+	rel, _ := tk.WikiRel(path)
 	if gob.NewDecoder(bufio.NewReader(f)).Decode(&saved) != nil || saved.Version != savedTaskDocsVersion || saved.Path != rel || saved.Stamp != stamp ||
 		crc32.ChecksumIEEE(saved.Docs) != saved.Sum || gob.NewDecoder(bytes.NewReader(saved.Docs)).Decode(&list) != nil {
 		return nil, false
@@ -334,7 +334,7 @@ func (cn *Content) archiveDocs(path string, owner access.Owner, stamp string) ([
 		if d.Task.ID == "" {
 			return nil, false
 		}
-		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: SharedText(d.Edited), Sum: d.Sum, from: cn.TaskFiles}
+		docs[i] = &TaskRecord{Task: taskRecord(&d.Task, owner), Path: path, Edited: SharedText(d.Edited), Sum: d.Sum, from: tk.TaskFiles}
 	}
 	return docs, true
 }
@@ -342,9 +342,9 @@ func (cn *Content) archiveDocs(path string, owner access.Owner, stamp string) ([
 // SaveArchiveDocs keeps the records made from the archive at path (stamp: the
 // file they were made from). A failure is nothing: the next start reads the
 // archive.
-func (cn *Content) SaveArchiveDocs(path, stamp string, docs []*TaskRecord) {
-	file := cn.ArchiveDocsPath(path)
-	if file == "" || !cn.WriteIndexFiles {
+func (tk *Tasks) SaveArchiveDocs(path, stamp string, docs []*TaskRecord) {
+	file := tk.ArchiveDocsPath(path)
+	if file == "" || !tk.WriteIndexFiles {
 		return
 	}
 	list := make([]savedTaskDoc, len(docs))
@@ -358,7 +358,7 @@ func (cn *Content) SaveArchiveDocs(path, stamp string, docs []*TaskRecord) {
 		return
 	}
 	saved := savedTaskDocs{Version: savedTaskDocsVersion, Stamp: stamp, Sum: crc32.ChecksumIEEE(enc.Bytes()), Docs: enc.Bytes()}
-	saved.Path, _ = cn.WikiRel(path)
+	saved.Path, _ = tk.WikiRel(path)
 	if gob.NewEncoder(&b).Encode(saved) != nil {
 		return
 	}
@@ -368,8 +368,8 @@ func (cn *Content) SaveArchiveDocs(path, stamp string, docs []*TaskRecord) {
 }
 
 // forgetArchiveDocs removes what was saved for an archive that is gone.
-func (cn *Content) forgetArchiveDocs(path string) {
-	if file := cn.ArchiveDocsPath(path); file != "" && taskfiles.IsArchive(path) && cn.WriteIndexFiles {
+func (tk *Tasks) forgetArchiveDocs(path string) {
+	if file := tk.ArchiveDocsPath(path); file != "" && taskfiles.IsArchive(path) && tk.WriteIndexFiles {
 		_ = os.Remove(file)
 	}
 }

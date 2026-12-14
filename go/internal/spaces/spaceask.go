@@ -75,7 +75,7 @@ func (sps *Spaces) listedToBoth(user access.Asker, name string) bool {
 // askStands: a, at an owner's, stops a second ask of the space sp: made
 // within a day under the member list sp has now.
 func (sps *Spaces) askStands(a content.SpaceAsk, sp people.Space) bool {
-	return a.Fresh(sps.Content) && a.Members == membersMark(sp)
+	return a.Fresh(sps.Content.Shared) && a.Members == membersMark(sp)
 }
 
 // asked: asker asked to join sp, of place p, under s: one of its owners
@@ -96,7 +96,7 @@ func (sps *Spaces) asksToday(s *people.Settings, asker string) int {
 		p, ok := managedPlace(name)
 		if ok && slices.ContainsFunc(sps.PlacePeople(s, p).Owners(), func(owner string) bool {
 			a, ok := sps.AskIn(owner, askKey(name, asker))
-			return ok && a.Fresh(sps.Content)
+			return ok && a.Fresh(sps.Content.Shared)
 		}) {
 			n++
 		}
@@ -182,7 +182,7 @@ func (sps *Spaces) AsksFor(user access.Asker) []ShownAsk {
 	var out []ShownAsk
 	for key, a := range sps.WatchesOf(user.Name).Asks {
 		space, asker, _ := strings.Cut(key, "/")
-		if a.Read || !a.Fresh(sps.Content) || !sps.ownsListed(user.Name, space, asker) {
+		if a.Read || !a.Fresh(sps.Content.Shared) || !sps.ownsListed(user.Name, space, asker) {
 			continue
 		}
 		sp, _ := sps.Space(space)

@@ -781,7 +781,7 @@ func (c *tokenCache) of(sr *Search, d *SearchDoc) []string {
 // never as no results; nil where they were listed, kept for rq, so the
 // indexes then take that listing.
 func (sr *Search) PagesListed(rq *content.Req) error {
-	_, err := rq.ListedStats(sr.Content)
+	_, err := rq.ListedStats(sr.Content.Shared)
 	return err
 }
 

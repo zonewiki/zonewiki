@@ -39,19 +39,19 @@ import (
 // fix it. Where the writers can't be read, though, the write is refused
 // (pendingUnknown): it would land another's leftover in its own
 // writer's name.
-func (cn *Content) catchUpTasks(paths []string) error {
+func (tk *Tasks) catchUpTasks(paths []string) error {
 	byAuthor := map[string][]string{}
-	drafts, err := cn.Writers()
+	drafts, err := tk.Writers()
 	if err != nil {
 		return pendingUnknown(err)
 	}
 	for _, path := range paths {
-		rel, ok := cn.WikiRel(path)
+		rel, ok := tk.WikiRel(path)
 		if author, noted := drafts[rel]; ok && noted {
 			byAuthor[author] = append(byAuthor[author], path)
 		}
 	}
-	cn.landTaskDrafts(byAuthor) // its errors logged: the write goes on (above)
+	tk.landTaskDrafts(byAuthor) // its errors logged: the write goes on (above)
 	return nil
 }
 
@@ -65,13 +65,13 @@ func (cn *Content) catchUpTasks(paths []string) error {
 // store's Land (a Landing of Also, under the commit lock, the trailers
 // its own). One writer's error stops no other's: each is
 // logged and all are returned joined.
-func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
+func (tk *Tasks) landTaskDrafts(byAuthor map[string][]string) error {
 	var errs []error
 	for _, author := range tasksyntax.SortedKeys(byAuthor) {
 		var ids []string
 		var read, unread []string
 		for _, path := range byAuthor[author] {
-			changed, err := cn.taskFileChangedIDs(path)
+			changed, err := tk.taskFileChangedIDs(path)
 			if err != nil {
 				oplog.Logf("the change of %s not in git yet is committed without the tasks it changed: %v", path, err)
 				errs = append(errs, err)
@@ -86,14 +86,14 @@ func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
 		land := func(ids, paths []string) {
 			var rels []string
 			for _, path := range paths {
-				if rel, ok := cn.WikiRel(path); ok {
+				if rel, ok := tk.WikiRel(path); ok {
 					rels = append(rels, rel)
 				}
 			}
 			if len(rels) == 0 {
 				return
 			}
-			if _, err := cn.TaskFiles.Land(author, said, ids, storage.Landing{Also: rels}); err != nil { // logged by LandWrites
+			if _, err := tk.TaskFiles.Land(author, said, ids, storage.Landing{Also: rels}); err != nil { // logged by LandWrites
 				errs = append(errs, err)
 			}
 		}
@@ -106,8 +106,8 @@ func (cn *Content) landTaskDrafts(byAuthor map[string][]string) error {
 // taskFileAtHead: the task file rel as the newest version has it, ""
 // where that has none (new since); ok false where the history couldn't
 // say, or has no version yet (as git could show no HEAD).
-func (cn *Content) taskFileAtHead(rel string) (text string, ok bool) {
-	h := cn.HistoryStore()
+func (tk *Tasks) taskFileAtHead(rel string) (text string, ok bool) {
+	h := tk.HistoryStore()
 	ctx := context.Background()
 	head, err := h.Head(ctx)
 	if err != nil || head == "" {
@@ -122,8 +122,8 @@ func (cn *Content) taskFileAtHead(rel string) (text string, ok bool) {
 
 // taskFileNow: the task file rel's text as the task store holds it now,
 // "" where it isn't there; ok false where the store couldn't say.
-func (cn *Content) taskFileNow(rel string) (text string, ok bool) {
-	f, err := cn.TaskFiles.Storage().Open(context.Background(), rel)
+func (tk *Tasks) taskFileNow(rel string) (text string, ok bool) {
+	f, err := tk.TaskFiles.Storage().Open(context.Background(), rel)
 	if errors.Is(err, storage.ErrNotExist) {
 		return "", true
 	} else if err != nil {
@@ -139,7 +139,7 @@ func (cn *Content) taskFileNow(rel string) (text string, ok bool) {
 // moved or gone; all of a file new since HEAD), the file read through the
 // task store (taskFileNow). An error where HEAD's text or the file's
 // can't be read or parsed: what changed isn't known.
-func (cn *Content) taskFileChangedIDs(path string) ([]string, error) {
+func (tk *Tasks) taskFileChangedIDs(path string) ([]string, error) {
 	parse := func(text string, ok bool) (map[string]*access.Task, bool) {
 		tasks := map[string]*access.Task{}
 		if !ok || strings.TrimSpace(text) == "" {
@@ -151,9 +151,9 @@ func (cn *Content) taskFileChangedIDs(path string) ([]string, error) {
 		}
 		return tasks, ok
 	}
-	rel, _ := cn.WikiRel(path)
-	before, okBefore := parse(cn.taskFileAtHead(rel))
-	after, okAfter := parse(cn.taskFileNow(rel))
+	rel, _ := tk.WikiRel(path)
+	before, okBefore := parse(tk.taskFileAtHead(rel))
+	after, okAfter := parse(tk.taskFileNow(rel))
 	if !okBefore || !okAfter {
 		return nil, fmt.Errorf("%s: its tasks in HEAD or in the store couldn't be read", rel)
 	}
@@ -173,9 +173,9 @@ func (cn *Content) taskFileChangedIDs(path string) ([]string, error) {
 
 // ClosedYearsIn: the years with closed tasks in scope (a list, or ""
 // for all) that user sees, newest first; this year always.
-func (cn *Content) ClosedYearsIn(user access.Asker, scope string) []string {
-	lists := cn.TaskLists(user)
-	return cn.TaskFiles.ClosedYears(user, cn.ScopeFilter(user, scope, lists))
+func (tk *Tasks) ClosedYearsIn(user access.Asker, scope string) []string {
+	lists := tk.TaskLists(user)
+	return tk.TaskFiles.ClosedYears(user, tk.ScopeFilter(user, scope, lists))
 }
 
 // TasksWord: the word of the tasks user's views of scopes hold
@@ -184,12 +184,12 @@ func (cn *Content) ClosedYearsIn(user access.Asker, scope string) []string {
 // list none of them shows, nor to another user's own tasks. A scope that
 // is every task ("": All tasks, a tag's view), My tasks or several lists
 // takes every list the user sees; no scope at all is every task.
-func (cn *Content) TasksWord(user access.Asker, scopes ...string) string {
+func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 	every := []taskfiles.Place{}
-	for _, o := range cn.TaskFiles.Owners(user) {
+	for _, o := range tk.TaskFiles.Owners(user) {
 		every = append(every, taskfiles.Place{Owner: o, Every: true})
 	}
-	lists := cn.TaskLists(user)
+	lists := tk.TaskLists(user)
 	var places []taskfiles.Place
 	for _, scope := range scopes {
 		l, ok := tasksyntax.ResolveList(scope, lists)
@@ -197,19 +197,19 @@ func (cn *Content) TasksWord(user access.Asker, scopes ...string) string {
 		case ok:
 			places = append(places, taskfiles.Place{Owner: l.Owner, List: l.Name})
 		case scope != "" && tasksyntax.IsInbox(scope, lists):
-			places = append(places, taskfiles.Place{Owner: cn.InboxOwner(user)})
+			places = append(places, taskfiles.Place{Owner: tk.InboxOwner(user)})
 		default:
-			return cn.TaskFiles.Word(user, every)
+			return tk.TaskFiles.Word(user, every)
 		}
 	}
 	if len(places) == 0 {
-		return cn.TaskFiles.Word(user, every)
+		return tk.TaskFiles.Word(user, every)
 	}
 	// The registries the user reads, whatever the lists: a list made, a pin.
-	for _, o := range cn.TaskFiles.Owners(user) {
+	for _, o := range tk.TaskFiles.Owners(user) {
 		places = append(places, taskfiles.Place{Owner: o})
 	}
-	return cn.TaskFiles.Word(user, places)
+	return tk.TaskFiles.Word(user, places)
 }
 
 // PlaceSnapshot: where a task from a snapshot (an undo's, an export's)
@@ -225,11 +225,11 @@ func (cn *Content) TasksWord(user access.Asker, scopes ...string) string {
 // asks whether user may put it (MayPutAt), and refuses it where not, as for
 // a list it names, so it never goes to another place. So a snapshot never makes a shared task private,
 // nor a private one shared. A private task has no assignee.
-func (cn *Content) PlaceSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool) {
-	private := jsonobj.True(snap["private"]) && cn.PrivateFolder(user) != ""
+func (tk *Tasks) PlaceSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool) {
+	private := jsonobj.True(snap["private"]) && tk.PrivateFolder(user) != ""
 	ref, _ := jsonobj.As[string](snap["list"])
 	space, _ := jsonobj.As[string](snap["space"])
-	home, own := taskmodel.SharedOwner, cn.InboxOwner(user)
+	home, own := taskmodel.SharedOwner, tk.InboxOwner(user)
 	switch {
 	case private:
 		home = own
@@ -302,8 +302,8 @@ func (cn *Content) PlaceSnapshot(user access.Asker, t *access.Task, snap jsonobj
 // look is not lost. A look whose comment is gone goes by the minute. The
 // browser has the same rule
 // (TasksCore.newsFor; go/testdata/news_cases.json runs through both).
-func (cn *Content) NewsFor(t *access.Task, user access.Asker) tasklogic.News {
-	all := cn.NewsAll(t, user)
+func (tk *Tasks) NewsFor(t *access.Task, user access.Asker) tasklogic.News {
+	all := tk.NewsAll(t, user)
 	if len(all) == 0 {
 		return tasklogic.News{}
 	}
@@ -315,28 +315,28 @@ func (cn *Content) NewsFor(t *access.Task, user access.Asker) tasklogic.News {
 // Updates says on a card and search_tasks of a task: all that happened
 // since the user last looked (newsText). The browser has the same
 // (TasksCore.newsAll; the shared cases).
-func (cn *Content) NewsAll(t *access.Task, user access.Asker) []tasklogic.News {
+func (tk *Tasks) NewsAll(t *access.Task, user access.Asker) []tasklogic.News {
 	if user.Name == "" || t.Private() {
 		return nil
 	}
 	// Who they are to it as TaskAsTold says, asked of them alone (toldRoles);
 	// with who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
-	has, made := cn.toldRoles(t, user.Name)
-	return tasklogic.NewsAllAs(t, cn.historyWithSeen(t), user, cn.ListSince(t, user.Name), has, made)
+	has, made := tk.toldRoles(t, user.Name)
+	return tasklogic.NewsAllAs(t, tk.historyWithSeen(t), user, tk.ListSince(t, user.Name), has, made)
 }
 
 // UpdatesFor: the tasks with news for user (NewsFor): of the open tasks
 // they see, whatever list they are in, and of the closed ones of this month
 // and the last (a task they gave away that was done). What the Tasks links
 // count, and what Updates shows (/tasks?updates=1).
-func (cn *Content) UpdatesFor(user access.Asker, open, recentClosed []*access.Task) []*access.Task {
-	if !cn.hasUpdates(user) {
+func (tk *Tasks) UpdatesFor(user access.Asker, open, recentClosed []*access.Task) []*access.Task {
+	if !tk.hasUpdates(user) {
 		return nil
 	}
 	var out []*access.Task
 	for _, t := range slices.Concat(open, recentClosed) {
-		if cn.NewsFor(t, user).Kind != "" {
+		if tk.NewsFor(t, user).Kind != "" {
 			out = append(out, t)
 		}
 	}
@@ -345,22 +345,22 @@ func (cn *Content) UpdatesFor(user access.Asker, open, recentClosed []*access.Ta
 
 // RecentUpdates: the closed tasks of this month and the last that have news
 // for user (TaskFiles.RecentClosed copies those alone).
-func (cn *Content) RecentUpdates(user access.Asker) []*access.Task {
-	if !cn.hasUpdates(user) {
+func (tk *Tasks) RecentUpdates(user access.Asker) []*access.Task {
+	if !tk.hasUpdates(user) {
 		return nil
 	}
-	return cn.TaskFiles.RecentClosed(user, func(t *access.Task) bool { return cn.NewsFor(t, user).Kind != "" })
+	return tk.TaskFiles.RecentClosed(user, func(t *access.Task) bool { return tk.NewsFor(t, user).Kind != "" })
 }
 
 // scopedTasks: those of tasks that a view of any of scopes shows user
 // (ScopeFilter); every task when one of them is "" (every task).
-func (cn *Content) scopedTasks(user access.Asker, tasks []*access.Task, lists map[string]tasksyntax.ListInfo, scopes ...string) []*access.Task {
+func (tk *Tasks) scopedTasks(user access.Asker, tasks []*access.Task, lists map[string]tasksyntax.ListInfo, scopes ...string) []*access.Task {
 	if slices.Contains(scopes, "") {
 		return tasks
 	}
 	in := make([]func(*access.Task) bool, len(scopes))
 	for i, s := range scopes {
-		in[i] = cn.ScopeFilter(user, s, lists)
+		in[i] = tk.ScopeFilter(user, s, lists)
 	}
 	out := []*access.Task{}
 	for _, t := range tasks {
@@ -374,9 +374,9 @@ func (cn *Content) scopedTasks(user access.Asker, tasks []*access.Task, lists ma
 // ViewTasks: the tasks the views of scopes hold for user (scopedTasks of
 // the open ones), and with Updates among them the closed tasks with news
 // (recentClosed: asked for only then).
-func (cn *Content) ViewTasks(user access.Asker, open []*access.Task, lists map[string]tasksyntax.ListInfo, recentClosed func() []*access.Task, scopes ...string) []*access.Task {
-	tasks := cn.scopedTasks(user, open, lists, scopes...)
-	if !slices.Contains(scopes, tasksyntax.UpdatesScope) || !cn.hasUpdates(user) {
+func (tk *Tasks) ViewTasks(user access.Asker, open []*access.Task, lists map[string]tasksyntax.ListInfo, recentClosed func() []*access.Task, scopes ...string) []*access.Task {
+	tasks := tk.scopedTasks(user, open, lists, scopes...)
+	if !slices.Contains(scopes, tasksyntax.UpdatesScope) || !tk.hasUpdates(user) {
 		return tasks
 	}
 	return append(slices.Clone(tasks), recentClosed()...)
@@ -384,8 +384,8 @@ func (cn *Content) ViewTasks(user access.Asker, open []*access.Task, lists map[s
 
 // mentionsOf: the users a comment or a description names with @name, each
 // once, in the text's order: users who can be given tasks, not in code.
-func (cn *Content) mentionsOf(text string) []string {
-	return MentionedNames(text, cn.Settings().Assignable)
+func (tk *Tasks) mentionsOf(text string) []string {
+	return MentionedNames(text, tk.Settings().Assignable)
 }
 
 // MentionedNames: the users text names with @name, each once, in the text's
@@ -409,17 +409,17 @@ func MentionedNames(text string, ok func(name string) bool) []string {
 // (a comment: before is ""; a description: what it was), by user, on a
 // shared task: it is news to them (NewsFor), and whoever turned it on is
 // mailed (TellMentioned). Not for naming oneself. Returns who was named.
-func (cn *Content) logMentions(t *access.Task, user access.Asker, before, text string) []string {
+func (tk *Tasks) logMentions(t *access.Task, user access.Asker, before, text string) []string {
 	if t.Owner.Personal() || user.Name == "" {
 		return nil
 	}
-	had := cn.mentionsOf(before)
+	had := tk.mentionsOf(before)
 	var named []string
-	for _, name := range cn.mentionsOf(text) {
+	for _, name := range tk.mentionsOf(text) {
 		// (In a group's list, a name of someone not in the group is text:
 		// they don't see the task.)
-		if name != user.Name && !slices.Contains(had, name) && cn.Sees(cn.OwnerPlace(t.Owner), access.AsUser(name)) {
-			cn.LogEvent(t, user.Name, "mentioned", "", name)
+		if name != user.Name && !slices.Contains(had, name) && tk.Sees(tk.OwnerPlace(t.Owner), access.AsUser(name)) {
+			tk.LogEvent(t, user.Name, "mentioned", "", name)
 			named = append(named, name)
 		}
 	}
@@ -427,11 +427,11 @@ func (cn *Content) logMentions(t *access.Task, user access.Asker, before, text s
 }
 
 // Timestamp is the current time as tasks store it (created_at, closed_at).
-func (cn *Content) Timestamp() string { return cn.Now().Format("2006-01-02T15:04:05") }
+func (tk *Tasks) Timestamp() string { return tk.Now().Format("2006-01-02T15:04:05") }
 
 // newTask: a new task, created now, every other field at its default.
-func (cn *Content) newTask() *access.Task {
-	return &access.Task{ID: tasklogic.UUID4(), CreatedAt: cn.Timestamp(), Tags: []string{}, History: []HistoryEntry{}, Comments: []Comment{}}
+func (tk *Tasks) newTask() *access.Task {
+	return &access.Task{ID: tasklogic.UUID4(), CreatedAt: tk.Timestamp(), Tags: []string{}, History: []HistoryEntry{}, Comments: []Comment{}}
 }
 
 // ---- recurrence ----
@@ -445,7 +445,7 @@ func (cn *Content) newTask() *access.Task {
 // today is today, and the series then remembers the gap (recurrence.lead).
 // skip catches up past today: a backlog of missed occurrences collapses
 // into the next one after today.
-func (cn *Content) spawnRecurring(user access.Asker, task *access.Task, active []*access.Task, skip bool) *access.Task {
+func (tk *Tasks) spawnRecurring(user access.Asker, task *access.Task, active []*access.Task, skip bool) *access.Task {
 	rec := task.Recurrence
 	if rec == nil {
 		return nil
@@ -455,9 +455,9 @@ func (cn *Content) spawnRecurring(user access.Asker, task *access.Task, active [
 			return nil
 		}
 	}
-	day0 := cn.Today()
-	due, hasDue := cn.parseTaskDate(task.DueDate)
-	start, hasStart := cn.parseTaskDate(task.StartDate)
+	day0 := tk.Today()
+	due, hasDue := tk.parseTaskDate(task.DueDate)
+	start, hasStart := tk.parseTaskDate(task.StartDate)
 	primary, hasPrimary := due, hasDue
 	if !hasDue {
 		primary, hasPrimary = start, hasStart
@@ -491,7 +491,7 @@ func (cn *Content) spawnRecurring(user access.Asker, task *access.Task, active [
 		// No date at all: the series gets a due date (API-created only).
 		newDue = tasksyntax.IsoDay(next)
 	}
-	spawned := cn.newTask()
+	spawned := tk.newTask()
 	spawned.Title, spawned.Description = task.Title, task.Description
 	spawned.Tags = append([]string{}, task.Tags...)
 	spawned.DueDate, spawned.StartDate = newDue, newStart
@@ -513,16 +513,16 @@ func (cn *Content) spawnRecurring(user access.Asker, task *access.Task, active [
 	if when == "" {
 		when = newStart
 	}
-	cn.LogEvent(spawned, user.Name, "repeat", "", when)
+	tk.LogEvent(spawned, user.Name, "repeat", "", when)
 	return spawned
 }
 
 // parseTaskDate reads a YYYY-MM-DD field.
-func (cn *Content) parseTaskDate(s string) (time.Time, bool) {
+func (tk *Tasks) parseTaskDate(s string) (time.Time, bool) {
 	if s == "" {
 		return time.Time{}, false
 	}
-	return cn.parseDay(s)
+	return tk.parseDay(s)
 }
 
 // ---- history ----
@@ -530,8 +530,8 @@ func (cn *Content) parseTaskDate(s string) (time.Time, bool) {
 // LogEvent adds an event to a task's history, by user ("" no one:
 // Zonewiki); from and to are the days a dated event moved between, or the
 // users an assignment went from and to ("" none).
-func (cn *Content) LogEvent(t *access.Task, user, event, from, to string) {
-	entry := HistoryEntry{At: cn.Now().Format("2006-01-02T15:04"), Event: event, By: user}
+func (tk *Tasks) LogEvent(t *access.Task, user, event, from, to string) {
+	entry := HistoryEntry{At: tk.Now().Format("2006-01-02T15:04"), Event: event, By: user}
 	if taskmodel.DatedEvents[event] || taskmodel.NamedEvents[event] {
 		entry.From, entry.To = from, to
 	}
@@ -542,27 +542,27 @@ func (cn *Content) LogEvent(t *access.Task, user, event, from, to string) {
 
 // KeepDone completes a keep task: never archived, it returns to Open
 // without start or due date (it leaves Focus), the day kept in last_done.
-func (cn *Content) KeepDone(user access.Asker, t *access.Task) {
-	cn.LogEvent(t, user.Name, "done", "", "")
-	t.LastDone = tasksyntax.IsoDay(cn.Today())
+func (tk *Tasks) KeepDone(user access.Asker, t *access.Task) {
+	tk.LogEvent(t, user.Name, "done", "", "")
+	t.LastDone = tasksyntax.IsoDay(tk.Today())
 	t.StartDate, t.DueDate = "", ""
 }
 
 // CompleteTask stamps a task done (by user, at at; "" now); returns
 // the spawned recurring instance, if any.
-func (cn *Content) CompleteTask(user access.Asker, t *access.Task, at string, active []*access.Task) *access.Task {
+func (tk *Tasks) CompleteTask(user access.Asker, t *access.Task, at string, active []*access.Task) *access.Task {
 	if at == "" {
-		at = cn.Timestamp()
+		at = tk.Timestamp()
 	}
 	t.ClosedAt, t.WontDo = at, false
-	cn.LogEvent(t, user.Name, "done", "", "")
-	return cn.spawnRecurring(user, t, active, false)
+	tk.LogEvent(t, user.Name, "done", "", "")
+	return tk.spawnRecurring(user, t, active, false)
 }
 
 // UncompleteTask clears the completion and returns active without the
 // open instance spawned when it was closed, unless that was changed
 // since (tasklogic.UntouchedSpawn); protect ids are never removed.
-func (cn *Content) UncompleteTask(user access.Asker, t *access.Task, active []*access.Task, protect map[string]bool) []*access.Task {
+func (tk *Tasks) UncompleteTask(user access.Asker, t *access.Task, active []*access.Task, protect map[string]bool) []*access.Task {
 	if t.Recurrence != nil {
 		kept := active[:0:0]
 		for _, a := range active {
@@ -574,7 +574,7 @@ func (cn *Content) UncompleteTask(user access.Asker, t *access.Task, active []*a
 		active = kept
 	}
 	t.ClosedAt, t.WontDo = "", false
-	cn.LogEvent(t, user.Name, "reopened", "", "")
+	tk.LogEvent(t, user.Name, "reopened", "", "")
 	return active
 }
 
@@ -583,13 +583,13 @@ func (cn *Content) UncompleteTask(user access.Asker, t *access.Task, active []*a
 // closed ones. Only to read: they are kept and shared. What needs a task
 // by its id asks here, so no closed task of the wiki's years is read and
 // copied to show a chip.
-func (cn *Content) taskRecords(user access.Asker) (open, done []*TaskRecord) {
-	return cn.taskRecordsWhere(func(t *access.Task) bool { return cn.CanSeeTask(user, t) })
+func (tk *Tasks) taskRecords(user access.Asker) (open, done []*TaskRecord) {
+	return tk.taskRecordsWhere(func(t *access.Task) bool { return tk.CanSeeTask(user, t) })
 }
 
 // taskRecordsWhere: taskRecords of the tasks sees takes.
-func (cn *Content) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*TaskRecord) {
-	for _, d := range cn.TaskRecords() {
+func (tk *Tasks) taskRecordsWhere(sees func(*access.Task) bool) (open, done []*TaskRecord) {
+	for _, d := range tk.TaskRecords() {
 		switch {
 		case !sees(d.Task):
 		case d.Task.IsOpen():
@@ -607,20 +607,20 @@ func (cn *Content) taskRecordsWhere(sees func(*access.Task) bool) (open, done []
 // recurring task stands for its series: the reference follows
 // spawned_from to the occurrence current now. The tasks are records
 // (taskRecords): what a chip, a link or a line of facts shows, to read only.
-func (cn *Content) ResolveTaskRefs(user access.Asker, refs []string) map[string]*access.Task {
-	return cn.resolveTaskRefsWhere(func(t *access.Task) bool { return cn.CanSeeTask(user, t) }, refs)
+func (tk *Tasks) ResolveTaskRefs(user access.Asker, refs []string) map[string]*access.Task {
+	return tk.resolveTaskRefsWhere(func(t *access.Task) bool { return tk.CanSeeTask(user, t) }, refs)
 }
 
 // PageTaskRefs: the ids of the tasks a page refers to with [[task:…]],
 // those user sees.
-func (cn *Content) PageTaskRefs(user access.Asker, content string) map[string]bool {
+func (tk *Tasks) PageTaskRefs(user access.Asker, content string) map[string]bool {
 	masked, _ := mdtext.MaskCode(content)
 	var refs []string
 	for _, m := range tasksyntax.TaskRefRE.FindAllStringSubmatch(masked, -1) {
 		refs = append(refs, strings.ToLower(m[1]))
 	}
 	out := map[string]bool{}
-	for _, t := range cn.ResolveTaskRefs(user, refs) {
+	for _, t := range tk.ResolveTaskRefs(user, refs) {
 		if t != nil {
 			out[t.ID] = true
 		}
@@ -633,22 +633,22 @@ func (cn *Content) PageTaskRefs(user access.Asker, content string) map[string]bo
 // kept at p sees, asked as EveryReaderAsk says: a personal place's as its
 // user given no space but that one; the main space's and the guide's the
 // main space's tasks, where every reader of p is in it; anywhere else none.
-func (cn *Content) TasksEveryReaderSees(p place.Place, refs []string) map[string]*access.Task {
-	as, main := cn.EveryReaderAsk(p)
+func (tk *Tasks) TasksEveryReaderSees(p place.Place, refs []string) map[string]*access.Task {
+	as, main := tk.EveryReaderAsk(p)
 	if as.Name != "" {
-		return cn.ResolveTaskRefs(as, refs)
+		return tk.ResolveTaskRefs(as, refs)
 	}
 	everyone := place.Everyone()
-	return cn.resolveTaskRefsWhere(func(t *access.Task) bool { return main && cn.OwnerPlace(t.Owner) == everyone }, refs)
+	return tk.resolveTaskRefsWhere(func(t *access.Task) bool { return main && tk.OwnerPlace(t.Owner) == everyone }, refs)
 }
 
 // resolveTaskRefsWhere: ResolveTaskRefs among the tasks sees takes.
-func (cn *Content) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []string) map[string]*access.Task {
+func (tk *Tasks) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []string) map[string]*access.Task {
 	out := map[string]*access.Task{}
 	if len(refs) == 0 {
 		return out
 	}
-	active, done := cn.taskRecordsWhere(sees)
+	active, done := tk.taskRecordsWhere(sees)
 	successor := map[string]*access.Task{}
 	for _, d := range slices.Concat(active, done) {
 		if d.Task.SpawnedFrom != "" {
@@ -683,19 +683,19 @@ func (cn *Content) resolveTaskRefsWhere(sees func(*access.Task) bool, refs []str
 // keep them (TaskRecords: to read only, without a task file read
 // for them), and the ids no task has any more (deleted for good). A task
 // someone else sees is in neither: it is not to be named, nor counted.
-func (cn *Content) tasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {
+func (tk *Tasks) tasksOfIDs(user access.Asker, ids map[string]bool) (seen map[string]*access.Task, gone map[string]bool) {
 	seen, gone = map[string]*access.Task{}, map[string]bool{}
 	if len(ids) == 0 {
 		return seen, gone
 	}
 	found := map[string]bool{}
-	for _, d := range cn.TaskRecords() {
+	for _, d := range tk.TaskRecords() {
 		id := d.Task.ID
 		if !ids[id] {
 			continue
 		}
 		found[id] = true
-		if cn.CanSeeTask(user, d.Task) && (seen[id] == nil || d.Task.IsOpen()) {
+		if tk.CanSeeTask(user, d.Task) && (seen[id] == nil || d.Task.IsOpen()) {
 			seen[id] = d.Task
 		}
 	}
@@ -710,9 +710,9 @@ func (cn *Content) tasksOfIDs(user access.Asker, ids map[string]bool) (seen map[
 // FindTasks: every task user sees whose id starts with prefix (lowercase);
 // only the one with exactly that id when there is one. Each whole, read
 // from its file.
-func (cn *Content) FindTasks(user access.Asker, prefix string) []*access.Task {
+func (tk *Tasks) FindTasks(user access.Asker, prefix string) []*access.Task {
 	var found, exact []*access.Task
-	open, done := cn.taskRecords(user)
+	open, done := tk.taskRecords(user)
 	for _, d := range slices.Concat(open, done) {
 		id := strings.ToLower(d.Task.ID)
 		if strings.HasPrefix(id, prefix) {
@@ -754,18 +754,18 @@ var ymdPrefixRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
 // SanitizeSnapshot rebuilds a task from an untrusted snapshot (undo after
 // delete), known fields only; nil without a usable title. A bad optional
 // value falls back to its default.
-func (cn *Content) SanitizeSnapshot(snap jsonobj.Obj) *access.Task {
+func (tk *Tasks) SanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 	title, _ := jsonobj.As[string](snap["title"])
 	if title = strings.TrimSpace(title); title == "" {
 		return nil
 	}
-	t := cn.newTask()
+	t := tk.newTask()
 	t.Title = title
 	t.Description, _ = jsonobj.As[string](snap["description"])
 	t.Tags = taskmodel.CleanTags(jsonobj.TextList(snap["tags"]))
 	// An assignee only as a write would take it: a snapshot is whatever
 	// its sender made it, and an export may come from another wiki.
-	if s, ok := jsonobj.As[string](snap["assignee"]); ok && cn.Settings().Assignable(taskmodel.CleanAssignee(s)) {
+	if s, ok := jsonobj.As[string](snap["assignee"]); ok && tk.Settings().Assignable(taskmodel.CleanAssignee(s)) {
 		t.Assignee = taskmodel.CleanAssignee(s)
 	}
 	// Dates as a write keeps them (tasklogic.CleanDay): one of one digit, as the API
@@ -796,7 +796,7 @@ func (cn *Content) SanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 	}
 	if s, ok := jsonobj.As[string](snap["closed_at"]); ok && s != "" {
 		if t.ClosedAt = s; !tasklogic.SnapshotTimeRE.MatchString(s) {
-			t.ClosedAt = cn.Timestamp()
+			t.ClosedAt = tk.Timestamp()
 		}
 	}
 	if f, ok := jsonobj.As[float64](snap["sort_order"]); ok {

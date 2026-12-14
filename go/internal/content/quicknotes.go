@@ -45,7 +45,7 @@ func AppendHeading(slug, title string) string { return title + " (" + NoteDate(s
 // second: the second gets the next second's stamp; one made at its name
 // between the look and the write (storage.ErrChanged: it isn't
 // overwritten) too, once (a second time: refused as the name taken).
-func (cn *Content) CreateQuicknote(user access.Asker, title string, content *string, suffix string) (string, error) {
+func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *string, suffix string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
 	}
@@ -56,7 +56,7 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 	if name == "" {
 		name = "untitled"
 	}
-	folder := cn.PrivateFolder(user)
+	folder := pg.PrivateFolder(user)
 	if folder == "" {
 		return "", refusal.Refuse(msgNoPrivate)
 	}
@@ -65,19 +65,19 @@ func (cn *Content) CreateQuicknote(user access.Asker, title string, content *str
 	if content != nil {
 		text = store.TrimNewlines(*content) + "\n"
 	}
-	at := cn.Now()
+	at := pg.Now()
 	for tries := 1; ; tries++ {
-		slug, path, err := cn.freeNoteName(user, folder, name, title, at)
+		slug, path, err := pg.freeNoteName(user, folder, name, title, at)
 		if err != nil {
 			return "", err
 		}
-		if err := cn.CheckRoom(int64(len(text))); err != nil {
+		if err := pg.CheckRoom(int64(len(text))); err != nil {
 			return "", err
 		}
-		written, _, err := cn.landFiles(user, []fileLand{{path: path, text: &text}}, fileWrites{},
+		written, _, err := pg.landFiles(user, []fileLand{{path: path, text: &text}}, fileWrites{},
 			store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix})
 		if len(written) > 0 {
-			cn.Added(int64(len(text)))
+			pg.Added(int64(len(text)))
 		}
 		if retry, err := noteLanded(slug, err, tries); !retry {
 			return slug, err
@@ -102,24 +102,24 @@ func noteLanded(slug string, err error, tries int) (retry bool, _ error) {
 
 // freeNoteName: the first name of a note of name from at on, second by
 // second, that no page has in folder (user's private one), and its file.
-func (cn *Content) freeNoteName(user access.Asker, folder, name, title string, at time.Time) (slug, path string, err error) {
+func (pg *Pages) freeNoteName(user access.Asker, folder, name, title string, at time.Time) (slug, path string, err error) {
 	for {
 		slug = folder + at.Format("2006-01-02_15-04-05") + "_" + name
-		if path = cn.PagePathKey(slug); path == "" {
-			if err := cn.pathUnjudged(user, slug, slug); err != nil {
+		if path = pg.PagePathKey(slug); path == "" {
+			if err := pg.pathUnjudged(user, slug, slug); err != nil {
 				return "", "", err
 			}
 			return "", "", refusal.Refuse(msgNoteNameInvalid, title)
 		}
 		// A note is a page in its user's folder, and made by who may write
 		// there: not a viewer, nor an asker that wasn't given the folder.
-		if !cn.CanWrite(user, slug) {
-			if cn.LacksPrivate(user) {
+		if !pg.CanWrite(user, slug) {
+			if pg.LacksPrivate(user) {
 				return "", "", refusal.Refuse(msgNoPrivate)
 			}
-			return "", "", cn.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
+			return "", "", pg.RefuseNotWritable(user, slug, msgNoteNotMade.With(title))
 		}
-		if there, err := cn.pageThere(context.Background(), slug); err != nil {
+		if there, err := pg.pageThere(context.Background(), slug); err != nil {
 			return "", "", err
 		} else if !there {
 			return slug, path, nil
@@ -129,12 +129,12 @@ func (cn *Content) freeNoteName(user access.Asker, folder, name, title string, a
 }
 
 // NotePath: the file of a note user may change.
-func (cn *Content) NotePath(user access.Asker, slug string) (string, error) {
-	p, err := cn.WritablePage(user, slug)
+func (pg *Pages) NotePath(user access.Asker, slug string) (string, error) {
+	p, err := pg.WritablePage(user, slug)
 	if err != nil {
 		return "", refusal.RefuseAs(refusal.RefusedNotFound, msgNoNote, slug)
 	}
-	if !cn.IsQuicknote(slug) {
+	if !pg.IsQuicknote(slug) {
 		return "", refusal.Refuse(msgNotNote, slug)
 	}
 	return p, nil
@@ -145,9 +145,9 @@ func (cn *Content) NotePath(user access.Asker, slug string) (string, error) {
 // note held uncommitted committed first (keepPending). Out of the personal
 // space it is a move to another space, asked first as any is (yes, as for
 // CheckRename). Returns the new slug, and whether it kept any.
-func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
+func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
 	slug, folder = entryName(slug), entryName(folder)
-	oldPath, err := cn.NotePath(user, slug)
+	oldPath, err := pg.NotePath(user, slug)
 	if err != nil {
 		return "", false, err
 	}
@@ -156,24 +156,24 @@ func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, k
 		date = NoteDate(slug)
 	}
 	newSlug := mdtext.PromotedSlug(folder, name, date)
-	if err := cn.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {
+	if err := pg.CheckQuicknoteMove(user, slug, newSlug, yes); err != nil {
 		return "", false, err
 	}
 	kept := false
 	keep := func() (err error) {
-		kept, err = cn.KeepPending(oldPath, slug)
+		kept, err = pg.KeepPending(oldPath, slug)
 		return err
 	}
-	_, err = cn.movePage(user, oldPath, cn.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
+	_, err = pg.movePage(user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
 	// Filed into a space: its links pointed there, as a save of the page
 	// points them (a commit of its own; a page there changed meanwhile
 	// keeps them as they are, the move made).
-	if text, _ := cn.readPage(context.Background(), newSlug); text != "" {
-		if _, to := cn.pointIntoSpace(newSlug, text); to != nil {
-			if _, _, _, _, perr := cn.ChangePagePointsOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
+	if text, _ := pg.readPage(context.Background(), newSlug); text != "" {
+		if _, to := pg.pointIntoSpace(newSlug, text); to != nil {
+			if _, _, _, _, perr := pg.ChangePagePointsOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
 				oplog.Logf("note %s moved to %s, its links not pointed: %v", slug, newSlug, perr)
 			}
 		}
@@ -187,14 +187,14 @@ func (cn *Content) MoveQuicknote(user access.Asker, slug, folder, name string, k
 // that is still a note's, any reason a rename gives (checkTarget, yes as
 // for CheckRename). The page view puts Move to wiki's refusal and question
 // again from it, of the name alone.
-func (cn *Content) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes string) error {
+func (pg *Pages) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes string) error {
 	switch {
 	case newSlug == "":
 		return refusal.Refuse(msgNotePageNameMissing)
-	case cn.IsQuicknote(newSlug):
+	case pg.IsQuicknote(newSlug):
 		return refusal.Refuse(msgNoteNameStillNote)
 	}
-	return cn.checkTarget(user, slug, newSlug, yes)
+	return pg.checkTarget(user, slug, newSlug, yes)
 }
 
 var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
@@ -213,19 +213,19 @@ type appendPlan struct {
 // where it can't be: no page user may change of that name, the note
 // itself, no heading, one the page has, or a text a guide's pull refuses
 // (GuidePullRefused).
-func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading string) (appendPlan, error) {
+func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading string) (appendPlan, error) {
 	if err := headingRefused(heading); err != nil {
 		return appendPlan{}, err
 	}
 	// [ ] | would break the wikilinks that now point at the section.
 	heading = strings.TrimSpace(mdtext.WikilinkBreakers.ReplaceAllString(heading, ""))
 	targetPath, there := "", false
-	if target != "" && cn.CanWrite(user, target) {
-		targetPath = cn.PagePathKey(target)
+	if target != "" && pg.CanWrite(user, target) {
+		targetPath = pg.PagePathKey(target)
 	}
 	if targetPath != "" {
 		var err error
-		if there, err = cn.pageThere(context.Background(), target); err != nil {
+		if there, err = pg.pageThere(context.Background(), target); err != nil {
 			return appendPlan{}, err
 		}
 	}
@@ -240,7 +240,7 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 	case heading == "":
 		return appendPlan{}, refusal.Refuse(msgNoteHeadingMissing)
 	}
-	pageText, at, err := cn.PageStore().Read(context.Background(), target)
+	pageText, at, err := pg.PageStore().Read(context.Background(), target)
 	if err != nil {
 		return appendPlan{}, err
 	}
@@ -251,17 +251,17 @@ func (cn *Content) appendAsked(user access.Asker, slug, oldPath, target, heading
 			return appendPlan{}, refusal.Refuse(msgNoteSectionExists, target, heading)
 		}
 	}
-	note, noteAt, err := cn.PageStore().Read(context.Background(), slug)
+	note, noteAt, err := pg.PageStore().Read(context.Background(), slug)
 	if err != nil {
 		return appendPlan{}, err
 	}
 	section, tags := mdtext.NoteAsSection(note, heading)
-	section = cn.Kinds.Rewrite(section, embeds.Move{Slug: slug, NewSlug: target}) // read where the page is, it shows the note's lists
+	section = pg.Kinds.Rewrite(section, embeds.Move{Slug: slug, NewSlug: target}) // read where the page is, it shows the note's lists
 	// The note's links, filed into a space, pointed there; the page's own
 	// stay as its writer left them (a section starts a block of its own).
-	section, _ = cn.pointIntoSpace(target, section)
+	section, _ = pg.pointIntoSpace(target, section)
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
-	if err := cn.GuidePullRefused(user, targetPath, pageText); err != nil {
+	if err := pg.GuidePullRefused(user, targetPath, pageText); err != nil {
 		return appendPlan{}, err
 	}
 	return appendPlan{heading: heading, path: targetPath, text: pageText, at: at, noteAt: noteAt}, nil
@@ -282,13 +282,13 @@ func headingRefused(heading string) error {
 // under heading would be refused, nil when it would go on; nothing is
 // written. Append to page's dialog says its refusal again from it, of the
 // page and heading alone.
-func (cn *Content) CheckAppend(user access.Asker, slug, target, heading string) error {
+func (pg *Pages) CheckAppend(user access.Asker, slug, target, heading string) error {
 	slug, target = entryName(slug), entryName(target)
-	oldPath, err := cn.NotePath(user, slug)
+	oldPath, err := pg.NotePath(user, slug)
 	if err != nil {
 		return err
 	}
-	_, err = cn.appendAsked(user, slug, oldPath, target, heading)
+	_, err = pg.appendAsked(user, slug, oldPath, target, heading)
 	return err
 }
 

@@ -68,7 +68,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if storeHas(cn, cn.TaskFiles.OpenPath("bob")) {
 		t.Error("bob got files of his own for no task")
 	}
-	b, _ := json.Marshal(APITask{Task: mine, Cn: cn})
+	b, _ := json.Marshal(APITask{Task: mine, Cn: cn.Tasks})
 	if !strings.Contains(string(b), `"private":true`) {
 		t.Errorf("API JSON %s", b)
 	}

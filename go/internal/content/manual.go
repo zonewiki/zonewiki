@@ -120,7 +120,7 @@ type docHeading struct {
 }
 
 // ManualHeadings: a doc's headings.
-func (cn *Content) ManualHeadings(text string) []docHeading {
+func (sh *Shared) ManualHeadings(text string) []docHeading {
 	var out []docHeading
 	for _, h := range render.PageHeadings(text) {
 		out = append(out, docHeading{h.Level, h.Text})
@@ -129,8 +129,8 @@ func (cn *Content) ManualHeadings(text string) []docHeading {
 }
 
 // ManualTitle: a doc's first heading ("Tasks"), else the topic name.
-func (cn *Content) ManualTitle(topic, text string) string {
-	if h := cn.ManualHeadings(text); len(h) > 0 {
+func (sh *Shared) ManualTitle(topic, text string) string {
+	if h := sh.ManualHeadings(text); len(h) > 0 {
 		return h[0].Text
 	}
 	return topic
@@ -148,7 +148,7 @@ var manualIndex struct {
 
 // ManualFind: the passages most relevant to the query, best first. The
 // BM25 index over every doc's sections is rebuilt when a doc file changes.
-func (cn *Content) ManualFind(query string, limit int) []manualDoc {
+func (sh *Shared) ManualFind(query string, limit int) []manualDoc {
 	topics, root := ManualTopics(), DocsRoot()
 	var key strings.Builder
 	for _, t := range topics {
@@ -166,7 +166,7 @@ func (cn *Content) ManualFind(query string, limit int) []manualDoc {
 			if err != nil {
 				continue
 			}
-			title := cn.ManualTitle(t.Name, text)
+			title := sh.ManualTitle(t.Name, text)
 			for _, s := range semantic.ChunkSections(text, manualChunkChars) {
 				docs = append(docs, manualDoc{t.Name, title, s.Heading, s.Body})
 				tokens = append(tokens, append(textsearch.Tokenize(s.Heading+"\n"+s.Body),

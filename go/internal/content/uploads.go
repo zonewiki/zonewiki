@@ -32,15 +32,15 @@ import (
 // URLs follow the spaces' names: /_assets/<file>, /spaces/~<user>/_assets/<file>,
 // /spaces/<group>/_assets/<file>. "" for no one's, which keeps none
 // (Place.Uploads).
-func (cn *Content) uploadDir(p place.Place) string {
+func (sh *Shared) uploadDir(p place.Place) string {
 	if p.Shared() {
-		return cn.Cfg.Uploads
+		return sh.Cfg.Uploads
 	}
-	folder, ok := cn.KeptFolder(p)
+	folder, ok := sh.KeptFolder(p)
 	if !ok {
 		return "" // no one's: it keeps no uploads
 	}
-	return filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder))
+	return filepath.Join(sh.Cfg.Data, filepath.FromSlash(folder))
 }
 
 // UploadPlace: where a file that user uploads for page is kept: with the
@@ -54,12 +54,12 @@ func (cn *Content) uploadDir(p place.Place) string {
 // kept anywhere else it would be seen by others than whoever sent it for
 // that page meant. Judged by the place alone, so a refusal says nothing of
 // whether the page is there.
-func (cn *Content) UploadPlace(user access.Asker, page string) (place.Place, bool) {
-	p := cn.PlaceOf(strings.Trim(page, "/"))
+func (sh *Shared) UploadPlace(user access.Asker, page string) (place.Place, bool) {
+	p := sh.PlaceOf(strings.Trim(page, "/"))
 	if p.WikiGuide() {
 		p = place.Everyone() // the wiki's guide keeps no uploads: its folder's, the main space's
 	}
-	if _, keeps := p.Uploads(); keeps && cn.Sees(p, user) {
+	if _, keeps := p.Uploads(); keeps && sh.Sees(p, user) {
 		return p, true
 	}
 	return place.Place{}, false
@@ -71,11 +71,11 @@ func (cn *Content) UploadPlace(user access.Asker, page string) (place.Place, boo
 // makes the folder theirs until then, ClaimUnsaved). ok false: not
 // a task's id, or a task they don't see, or a folder that is another's or
 // no one's (a task deleted for good).
-func (cn *Content) TaskUploadPlace(user access.Asker, id string) (p place.Place, ok bool) {
+func (sh *Shared) TaskUploadPlace(user access.Asker, id string) (p place.Place, ok bool) {
 	if !place.TaskFolderRE.MatchString(id) {
 		return place.Place{}, false
 	}
-	if !cn.SeesTaskFiles(user, id) && !cn.ClaimUnsaved(user, id) {
+	if !sh.SeesTaskFiles(user, id) && !sh.ClaimUnsaved(user, id) {
 		return place.Place{}, false
 	}
 	return place.PlaceOfTask(id), true
@@ -94,12 +94,12 @@ func (cn *Content) TaskUploadPlace(user access.Asker, id string) (p place.Place,
 // MendTaskFiles takes it at the next start. A folder whose files can't
 // all be listed refuses the write (never "no files"); what the store
 // names no upload (a link, a file beside _assets) stays, logged.
-func (cn *Content) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, error) {
+func (sh *Shared) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, error) {
 	var writes []storage.Write
-	files := cn.FileStore()
+	files := sh.FileStore()
 	for _, m := range moved {
 		from := m.From
-		if by := cn.UnsavedBy(m.ID); m.New && by != "" {
+		if by := sh.UnsavedBy(m.ID); m.New && by != "" {
 			from = taskmodel.UserOwner(by) // its dialog's files, in their uploader's own space
 		} else if m.New {
 			continue
@@ -129,8 +129,8 @@ func (cn *Content) carryTaskFiles(moved []taskfiles.Moved) ([]storage.Write, err
 
 // keptRel: file in a place's uploads, as its path in the wiki where it is
 // kept (KeptFolder: a task's in its space's folder); "" for no one's.
-func (cn *Content) keptRel(p place.Place, file string) string {
-	folder, ok := cn.KeptFolder(p)
+func (sh *Shared) keptRel(p place.Place, file string) string {
+	folder, ok := sh.KeptFolder(p)
 	if !ok {
 		return ""
 	}
@@ -142,9 +142,9 @@ func (cn *Content) keptRel(p place.Place, file string) string {
 // _assets/, a user's spaces/~/<user>/_assets/ or a group's
 // spaces/<group>/_assets/, by a name an upload can have. ok false for any
 // other file, a task's files among them (_tasks/files/<id>/_assets/).
-func (cn *Content) UploadOf(rel string) (place.Place, string, bool) {
+func (sh *Shared) UploadOf(rel string) (place.Place, string, bool) {
 	name := pagefiles.BaseName(rel)
-	p := cn.PlaceOf(rel)
+	p := sh.PlaceOf(rel)
 	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || pagefiles.UploadRel(p, name) != rel {
 		return place.Place{}, "", false
 	}
@@ -154,12 +154,12 @@ func (cn *Content) UploadOf(rel string) (place.Place, string, bool) {
 // mayUndoUpload: rel is an upload (UploadOf) that user may take away or
 // put back, as Undo does: they see it and may upload there (UploadPlace),
 // and write in its place (Writes).
-func (cn *Content) mayUndoUpload(user access.Asker, rel string) bool {
-	p, _, ok := cn.UploadOf(rel)
-	if !ok || !cn.Writes(p, user) || !cn.CanSeePath(user, rel) {
+func (sh *Shared) mayUndoUpload(user access.Asker, rel string) bool {
+	p, _, ok := sh.UploadOf(rel)
+	if !ok || !sh.Writes(p, user) || !sh.CanSeePath(user, rel) {
 		return false
 	}
-	q, ours := cn.UploadPlace(user, rel)
+	q, ours := sh.UploadPlace(user, rel)
 	return ours && q == p
 }
 
@@ -181,11 +181,11 @@ func (cn *Content) mayUndoUpload(user access.Asker, rel string) bool {
 // place, so a link made on the host, to another user's upload or out of
 // the wiki, is no upload; a writer lands the file as a Write, whose rel
 // the store refuses through a link.
-func (cn *Content) UploadPath(p place.Place, name string) (string, bool) {
-	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || cn.Settings().TasksClosed(p) {
+func (sh *Shared) UploadPath(p place.Place, name string) (string, bool) {
+	if _, keeps := p.Uploads(); !keeps || !pagefiles.UploadNamed(name) || sh.Settings().TasksClosed(p) {
 		return "", false
 	}
-	rel := cn.keptRel(p, name)
+	rel := sh.keptRel(p, name)
 	return rel, rel != ""
 }
 
@@ -201,12 +201,12 @@ var errNoUpload = fmt.Errorf("no upload by that name: %w", fs.ErrNotExist)
 // its name (no upload either: readerError); any other error where the
 // store couldn't open it (unreadable, a link on the way), never read as
 // "not there".
-func (cn *Content) OpenUpload(p place.Place, name string) (fs.File, error) {
-	rel, ok := cn.UploadPath(p, name)
+func (sh *Shared) OpenUpload(p place.Place, name string) (fs.File, error) {
+	rel, ok := sh.UploadPath(p, name)
 	if !ok {
 		return nil, errNoUpload
 	}
-	f, err := cn.FileStore().Open(context.Background(), rel)
+	f, err := sh.FileStore().Open(context.Background(), rel)
 	if err != nil {
 		return nil, readerError(err)
 	}
@@ -215,12 +215,12 @@ func (cn *Content) OpenUpload(p place.Place, name string) (fs.File, error) {
 
 // StatUpload: OpenUpload's file without its bytes: its name, size and
 // time; its errors as OpenUpload's.
-func (cn *Content) StatUpload(p place.Place, name string) (fs.FileInfo, error) {
-	rel, ok := cn.UploadPath(p, name)
+func (sh *Shared) StatUpload(p place.Place, name string) (fs.FileInfo, error) {
+	rel, ok := sh.UploadPath(p, name)
 	if !ok {
 		return nil, errNoUpload
 	}
-	info, err := cn.FileStore().Stat(context.Background(), rel)
+	info, err := sh.FileStore().Stat(context.Background(), rel)
 	if err != nil {
 		return nil, readerError(err)
 	}
@@ -269,9 +269,9 @@ func (i storedInfo) Sys() any { return nil }
 // MayUpload: nil if user may store an upload at owner, a place the caller
 // found theirs (UploadPlace, TaskUploadPlace); else why not (WriteRefused).
 // Asked by StoreUpload, and by upload_file before it hands out a ticket.
-func (cn *Content) MayUpload(user access.Asker, owner place.Place) error {
-	if !cn.Writes(owner, user) {
-		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.WriteRefused(user, owner))
+func (sh *Shared) MayUpload(user access.Asker, owner place.Place) error {
+	if !sh.Writes(owner, user) {
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, sh.WriteRefused(user, owner))
 	}
 	return nil
 }

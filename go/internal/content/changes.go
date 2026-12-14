@@ -187,7 +187,7 @@ func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) 
 // renamesOf: renames of the commits shas (those partSaid asks of:
 // history.AsksRenames).
 func (cn *Content) renamesOf(shas []string) *renames {
-	return &renames{cn: cn, shas: shas}
+	return &renames{cn: cn.Pages, shas: shas}
 }
 
 // UserNames: the wiki's users by name, sorted; none before the naming.

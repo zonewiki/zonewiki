@@ -41,7 +41,7 @@ import (
 // anchor is made from its code as written ([[Page#Run `make` now]]).
 func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
 	if slugs == nil {
-		slugs = rq.SlugSet(sv.wk.Content)
+		slugs = rq.SlugSet(sv.wk.Content.Shared)
 	}
 	return func(inner string) (string, string, string) {
 		page, section, label := mdtext.SplitWikilink(inner)

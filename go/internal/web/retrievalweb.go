@@ -133,7 +133,7 @@ func (sv *Server) relatedSection(rq *wiki.Req, slug, path string, backlinks []wi
 	plain := wiki.SeesNoTask(rq)
 	files := map[string]string{}
 	known := map[string]bool{}
-	for _, p := range rq.PageFiles(sv.wk.Content) { // the request's listing, one that failed refused (viewPage)
+	for _, p := range rq.PageFiles(sv.wk.Content.Shared) { // the request's listing, one that failed refused (viewPage)
 		if !sv.wk.HiddenPage(rq, p.Slug) && !sv.wk.VisitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
 			files[p.Slug], known[p.Slug] = p.Path, true
 		}

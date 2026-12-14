@@ -36,7 +36,7 @@ func (sr *Search) semanticMinScore() *float64 {
 // slugs in the order the store lists them (content.Req.ListedStats); the
 // error of a listing that failed as a whole. It touches no index state.
 func (sr *Search) semanticFiles() (map[string]semantic.File, []string, error) {
-	stats, err := (*content.Req)(nil).ListedStats(sr.Content)
+	stats, err := (*content.Req)(nil).ListedStats(sr.Content.Shared)
 	if err != nil {
 		return nil, nil, err
 	}

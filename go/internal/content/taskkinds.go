@@ -1,6 +1,6 @@
 // The tasks' two kinds of embed in page text, [[tasks: …]] (a list's view)
 // and [[task:…]] (one task), as the registry of package embeds takes them
-// (taskKinds), which New hands to the pages (Content.Kinds): what an
+// (TaskKinds), which New hands to the pages (Pages.Kinds): what an
 // embed names, its words for search, and a moved page's lists (listsKept).
 
 package content
@@ -14,16 +14,16 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// taskKinds: the tasks' kinds of embed, in the order their views run:
+// TaskKinds: the tasks' kinds of embed, in the order their views run:
 // [[tasks: …]], then [[task:…]].
-func (cn *Content) taskKinds() []embeds.Kind {
-	return []embeds.Kind{tasksKind{cn}, taskKind{cn}}
+func (tk *Tasks) TaskKinds() []embeds.Kind {
+	return []embeds.Kind{tasksKind{tk}, taskKind{tk}}
 }
 
 // tasksKind: [[tasks: …]], a list's view. It names the list list= names,
 // as written; a move of a page keeps the lists it showed (listsKept); its
 // words are the text as it is (search keeps the embed as written).
-type tasksKind struct{ cn *Content }
+type tasksKind struct{ cn *Tasks }
 
 // Name: "tasks", what stands before the colon.
 func (tasksKind) Name() string { return "tasks" }
@@ -58,7 +58,7 @@ func (tasksKind) Words(_ embeds.Site, text string) string { return text }
 // taskKind: [[task:…]], one task by its id or its id's start. It names
 // that start; a move leaves it as it is (an id doesn't move); its words
 // are the task's title where every reader of the page sees the task.
-type taskKind struct{ cn *Content }
+type taskKind struct{ cn *Tasks }
 
 // Name: "task", what stands before the colon.
 func (taskKind) Name() string { return "task" }
@@ -117,12 +117,12 @@ func (k taskKind) Words(at embeds.Site, text string) string {
 // reader's own. A name that named no list, an address with its space
 // (read alike in every space) and a link's (read where there is no page)
 // stay, and so does code (tasksyntax.RewriteListRefs).
-func (cn *Content) listsKept(text, slug, newSlug string) string {
-	from, to := cn.ListsHome(slug), cn.ListsHome(newSlug)
-	if from == to || !cn.Within(cn.PlaceOf(newSlug), cn.OwnerPlace(from)) {
+func (tk *Tasks) listsKept(text, slug, newSlug string) string {
+	from, to := tk.ListsHome(slug), tk.ListsHome(newSlug)
+	if from == to || !tk.Within(tk.PlaceOf(newSlug), tk.OwnerPlace(from)) {
 		return text
 	}
-	reg := cn.TaskFiles.ReadLists(from)
+	reg := tk.TaskFiles.ReadLists(from)
 	return tasksyntax.RewriteListRefs(text, from, func(ref string, _ access.Owner, link bool) string {
 		a := tasksyntax.ParseListAddress(ref)
 		if link || a.Space != "" || reg.Find(a.Name) == nil {

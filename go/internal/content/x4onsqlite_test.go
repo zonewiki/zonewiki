@@ -238,7 +238,7 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		},
 		"UncommittedEntries": func(cn *Content) (string, error) { _, err := cn.UncommittedEntries(); return "", err },
 		"undo's file": func(cn *Content) (string, error) {
-			_, err := uncommitted(nil).has(cn, "p.md", at(cn, "p.md"))
+			_, err := uncommitted(nil).has(cn.Pages, "p.md", at(cn, "p.md"))
 			return "", err
 		},
 		"CommitDrafts": func(cn *Content) (string, error) {

@@ -1266,7 +1266,7 @@ func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, 
 // the reader writes, by slug.
 func (sv *Server) notePages(rq *wiki.Req) []wiki.PageRef {
 	var pages []wiki.PageRef
-	for _, p := range rq.PageFiles(sv.wk.Content) {
+	for _, p := range rq.PageFiles(sv.wk.Content.Shared) {
 		if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
 			t, _ := sv.wk.PageMeta(p.Path, p.Slug)
 			pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})

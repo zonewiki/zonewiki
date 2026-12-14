@@ -161,7 +161,7 @@ func metaStampWiki(b *testing.B, n int) *Content {
 func BenchmarkPageMetaByStamp(b *testing.B) {
 	for _, n := range []int{5000, 20000} {
 		cn := metaStampWiki(b, n)
-		stats, err := (*Req)(nil).ListedStats(cn)
+		stats, err := (*Req)(nil).ListedStats(cn.Shared)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -300,7 +300,7 @@ func TestAFolderLeavesOutAPageItCantStamp(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/x": "# X\n", "notes/y": "# Y\n"})
 	rq := &Req{}
-	rq.PageFiles(cn)
+	rq.PageFiles(cn.Shared)
 	metaStampNoFile(t, cn, "notes/x")
 	l, _ := cn.ListFolder(rq, "notes", pagefiles.FolderAsk{})
 	if got := pastContentSlugsOf(l); !slices.Equal(got, []string{"notes/y"}) {

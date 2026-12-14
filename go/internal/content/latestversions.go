@@ -17,11 +17,11 @@ import (
 // that changed no file, as git lists one); none for n < 1. An
 // error where the history couldn't give them, or the wiki's store keeps
 // none: never an empty list for a failure.
-func (cn *Content) latestVersions(ctx context.Context, n int) ([]storage.Change, error) {
+func (sh *Shared) latestVersions(ctx context.Context, n int) ([]storage.Change, error) {
 	if n < 1 {
 		return nil, nil
 	}
-	h := cn.HistoryStore()
+	h := sh.HistoryStore()
 	var out []storage.Change
 	if err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Max: n, Files: true}, func(c storage.Change) bool {
 		out = append(out, c)
@@ -38,9 +38,9 @@ func (cn *Content) latestVersions(ctx context.Context, n int) ([]storage.Change,
 // of them, as git's log without -m listed none; a commit that changed no
 // file isn't among them, so no undo of it is offered. None where the
 // history couldn't give them: nothing is offered then.
-func (cn *Content) recentCommits() history.RecentCommits {
+func (sh *Shared) recentCommits() history.RecentCommits {
 	out := history.RecentCommits{Files: map[string][]string{}, Tasks: map[string]history.TaskMark{}}
-	latest, err := cn.latestVersions(context.Background(), history.UndoWindow)
+	latest, err := sh.latestVersions(context.Background(), history.UndoWindow)
 	if err != nil {
 		return out
 	}
@@ -62,16 +62,16 @@ func (cn *Content) recentCommits() history.RecentCommits {
 // its start of 7 digits, the SQLite store's decimal id): the gate before
 // any such version reaches the history. Whether the store has it, its
 // answer says (ErrNoVersion: none).
-func (cn *Content) VersionForm(version string) bool {
-	return storage.VersionForm(cn.HistoryStore(), version)
+func (sh *Shared) VersionForm(version string) bool {
+	return storage.VersionForm(sh.HistoryStore(), version)
 }
 
 // CommitOf: the commit a version names (in the store's form,
 // VersionForm), whole, and what it says it did (history.CommitWhat: its
 // subject, an assistant's without its mark); false for none, and where
 // the history couldn't say.
-func (cn *Content) CommitOf(version string) (sha, what string, ok bool) {
-	h := cn.HistoryStore()
+func (sh *Shared) CommitOf(version string) (sha, what string, ok bool) {
+	h := sh.HistoryStore()
 	if !storage.VersionForm(h, version) {
 		return "", "", false
 	}

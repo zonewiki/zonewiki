@@ -20,8 +20,8 @@ import (
 // no one's), left out. No folder: the zero Scope, which reads nothing. A
 // listing that failed is the error, never fewer folders or fewer pages
 // left out: the grep is refused.
-func (cn *Content) seenScope(user access.Asker) (storage.Scope, error) {
-	folders, err := cn.SeenFolders(user)
+func (pg *Pages) seenScope(user access.Asker) (storage.Scope, error) {
+	folders, err := pg.SeenFolders(user)
 	if err != nil {
 		return storage.Scope{}, err
 	}
@@ -37,7 +37,7 @@ func (cn *Content) seenScope(user access.Asker) (storage.Scope, error) {
 	if !top {
 		return in, nil
 	}
-	unseen, err := cn.UnseenAtTop(user)
+	unseen, err := pg.UnseenAtTop(user)
 	if err != nil {
 		return storage.Scope{}, err
 	}
@@ -59,16 +59,16 @@ func (cn *Content) seenScope(user access.Asker) (storage.Scope, error) {
 // on a line holding a word (PCRE's match limit, or the timeout) is an
 // error only where that word is, so a search over everything, its hits
 // filtered after, read other users' pages a guess at a time.
-func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]storage.GrepHit, error) {
-	slugs := cn.VisibleSlugs(user)
-	in, err := cn.seenScope(user)
+func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]storage.GrepHit, error) {
+	slugs := pg.VisibleSlugs(user)
+	in, err := pg.seenScope(user)
 	if err != nil {
 		oplog.Logf("the folders to grep couldn't be listed: %v", err)
 		return nil, refusal.Refuse(msgGrepUnlisted)
 	} else if in.Empty() { // no folder seen: nothing read, not even the pattern
 		return nil, nil
 	}
-	found, err := cn.grepStore(storage.GrepAsk{Pattern: pattern, IgnoreCase: ignoreCase, In: in})
+	found, err := pg.grepStore(storage.GrepAsk{Pattern: pattern, IgnoreCase: ignoreCase, In: in})
 	var e *storage.GrepError
 	switch {
 	case errors.As(err, &e) && e.TimedOut:
@@ -102,9 +102,9 @@ func (cn *Content) GrepPages(user access.Asker, pattern string, ignoreCase bool)
 // of its own (a store other than git's: the SQLite store's grep is
 // storage.GrepTexts). grepStore's gate, and what grep_wiki tells the
 // assistant.
-func (cn *Content) GrepsWithGo() bool {
-	_, git := storage.GrepperOf(cn.PageStore())
-	return !cn.Cfg.Caps.History || !git
+func (pg *Pages) GrepsWithGo() bool {
+	_, git := storage.GrepperOf(pg.PageStore())
+	return !pg.Cfg.Caps.History || !git
 }
 
 // grepStore: the page store's grep of ask: git grep where the store is
@@ -113,12 +113,12 @@ func (cn *Content) GrepsWithGo() bool {
 // its name rules), else Go's regexp over its texts (storage.GrepTexts;
 // a store that couldn't be opened fails its reads: an error, never no
 // hits).
-func (cn *Content) grepStore(ask storage.GrepAsk) ([]storage.GrepHit, error) {
-	ps, ctx := cn.PageStore(), context.Background()
-	if g, ok := storage.GrepperOf(ps); ok && !cn.GrepsWithGo() {
+func (pg *Pages) grepStore(ask storage.GrepAsk) ([]storage.GrepHit, error) {
+	ps, ctx := pg.PageStore(), context.Background()
+	if g, ok := storage.GrepperOf(ps); ok && !pg.GrepsWithGo() {
 		return g.Grep(ctx, ask)
 	}
-	if g, ok := storage.GrepperOf(cn.Side()); ok {
+	if g, ok := storage.GrepperOf(pg.Side()); ok {
 		return g.Grep(ctx, ask)
 	}
 	return storage.GrepTexts(ctx, ps, ask)

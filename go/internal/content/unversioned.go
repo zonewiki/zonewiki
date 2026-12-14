@@ -24,11 +24,11 @@ import (
 // nothing to commit). A folder of its own (a repository inside the
 // wiki, "sub/") is left out, as the list never had it. An error where the
 // history couldn't say: never "none".
-func (cn *Content) unversionedFiles(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
-	if !cn.Cfg.Caps.History {
+func (sh *Shared) unversionedFiles(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
+	if !sh.Cfg.Caps.History {
 		return nil, nil
 	}
-	h := cn.HistoryStore()
+	h := sh.HistoryStore()
 	us, err := h.Unversioned(ctx, ask)
 	if err != nil {
 		return nil, err
@@ -46,12 +46,12 @@ func (cn *Content) unversionedFiles(ctx context.Context, ask storage.Unversioned
 // committed: an auto-save left, an edit on disk, never committed. False
 // without git or outside the wiki; an error where the history couldn't
 // say (never "committed").
-func (cn *Content) IsUncommitted(path string) (bool, error) {
-	rel, ok := cn.WikiRel(path)
+func (sh *Shared) IsUncommitted(path string) (bool, error) {
+	rel, ok := sh.WikiRel(path)
 	if !ok {
 		return false, nil
 	}
-	us, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel})
+	us, err := sh.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel})
 	return len(us) > 0, err
 }
 
@@ -62,14 +62,14 @@ func (cn *Content) IsUncommitted(path string) (bool, error) {
 // "git mv" moved is two: its old name (removed) and its new one. An
 // error where the history couldn't say which they are, never an empty
 // list in its place.
-func (cn *Content) UncommittedFiles() ([]history.UncommittedFile, error) {
-	us, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
+func (sh *Shared) UncommittedFiles() ([]history.UncommittedFile, error) {
+	us, err := sh.unversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		return nil, err
 	}
 	var files []history.UncommittedFile
 	for _, u := range us {
-		files = append(files, cn.UncommittedFileOf(u.Rel))
+		files = append(files, sh.UncommittedFileOf(u.Rel))
 	}
 	return files, nil
 }
@@ -78,12 +78,12 @@ func (cn *Content) UncommittedFiles() ([]history.UncommittedFile, error) {
 // commit, as a patch (a file never committed: all of it added); "" for
 // none. An error where the history couldn't say, never "" as if there
 // were none.
-func (cn *Content) UncommittedDiff(ctx context.Context, path string) (string, error) {
-	rel, ok := cn.WikiRel(path)
+func (sh *Shared) UncommittedDiff(ctx context.Context, path string) (string, error) {
+	rel, ok := sh.WikiRel(path)
 	if !ok {
 		return "", fmt.Errorf("not a file of the wiki: %s", path)
 	}
-	h := cn.HistoryStore()
+	h := sh.HistoryStore()
 	return h.Diff(ctx, storage.DiffAsk{FromRel: rel})
 }
 
@@ -92,15 +92,15 @@ func (cn *Content) UncommittedDiff(ctx context.Context, path string) (string, er
 // when the file at path (where the page's slug leads) was last committed
 // under this name (zero where it never was); ok false where the history
 // couldn't say (what it gave then is no answer to keep).
-func (cn *Content) PageChange(rel, path string) (dirty bool, at time.Time, ok bool) {
-	h := cn.HistoryStore()
+func (sh *Shared) PageChange(rel, path string) (dirty bool, at time.Time, ok bool) {
+	h := sh.HistoryStore()
 	ctx := context.Background()
 	us, err := h.Unversioned(ctx, storage.UnversionedAsk{Rel: rel})
 	if err == nil && len(us) > 0 {
 		return true, time.Time{}, true
 	}
 	ok = err == nil
-	if name, in := cn.WikiRel(path); in {
+	if name, in := sh.WikiRel(path); in {
 		// The history's Log of one name, not followed through moves, which
 		// would walk the whole history (0.1 s at 200,000 commits, where the
 		// commit-graph's filters answer in 5 ms).
@@ -116,8 +116,8 @@ func (cn *Content) PageChange(rel, path string) (dirty bool, at time.Time, ok bo
 // HistoryStamp: the history's stamp (storage.History's Stamp), for the
 // page view's cache of what the history says of a page, which also keys
 // by the page's own file; an error where it can't be told.
-func (cn *Content) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
-	h := cn.HistoryStore()
+func (sh *Shared) HistoryStamp(ctx context.Context) (storage.Stamp, error) {
+	h := sh.HistoryStore()
 	return h.Stamp(ctx)
 }
 

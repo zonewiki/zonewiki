@@ -20,17 +20,17 @@ import (
 // pages alone, so no folder's name or count comes from a page hidden from
 // rq. ok false where rq finds nothing there: a folder that isn't, or
 // whose every page is hidden, alike.
-func (cn *Content) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (pagefiles.FolderList, bool) {
+func (pg *Pages) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (pagefiles.FolderList, bool) {
 	out := pagefiles.FolderList{Folder: folder}
 	prefix := folder + "/"
 	if folder == "" {
 		prefix = ""
 	}
-	space := cn.PlaceOf(prefix + "x")
+	space := pg.PlaceOf(prefix + "x")
 	counts := map[string]int{}
-	for _, p := range rq.PageFiles(cn) {
+	for _, p := range rq.PageFiles(pg.Shared) {
 		rest, in := strings.CutPrefix(p.Slug, prefix)
-		if !in || !space.Lists(cn.PlaceOf(p.Slug)) || cn.HiddenPage(rq, p.Slug) {
+		if !in || !space.Lists(pg.PlaceOf(p.Slug)) || pg.HiddenPage(rq, p.Slug) {
 			continue
 		}
 		sub, _, deeper := strings.Cut(rest, "/")
@@ -40,7 +40,7 @@ func (cn *Content) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (
 				continue
 			}
 		}
-		if page, ok := cn.folderPage(rq.context(), p); ok {
+		if page, ok := pg.folderPage(rq.context(), p); ok {
 			out.Pages = append(out.Pages, page)
 		}
 	}
@@ -58,18 +58,18 @@ func (cn *Content) ListFolder(rq *Req, folder string, ask pagefiles.FolderAsk) (
 // the wiki's page list (a new page's editor asks it), up to the first page
 // found. dir "" is the wiki's top: a page of the main space found anywhere,
 // its folder walked without spaces/ (WalkMainPages), where none is.
-func (cn *Content) FoundFolder(rq *Req, dir string) (found string, ok bool) {
+func (pg *Pages) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 	for f := dir; f != "."; f = path.Dir(f) {
-		space := cn.PlaceOf(path.Join(f, "x"))
+		space := pg.PlaceOf(path.Join(f, "x"))
 		find := func(p pagefiles.PageFile) bool {
-			ok = space.Lists(cn.PlaceOf(p.Slug)) && !cn.HiddenPage(rq, p.Slug)
+			ok = space.Lists(pg.PlaceOf(p.Slug)) && !pg.HiddenPage(rq, p.Slug)
 			return !ok
 		}
 		if f == "" {
-			cn.WalkMainPages(find)
+			pg.WalkMainPages(find)
 			return f, ok
 		}
-		if cn.WalkPages(f, find, nil); ok {
+		if pg.WalkPages(f, find, nil); ok {
 			return f, ok
 		}
 	}
@@ -79,13 +79,13 @@ func (cn *Content) FoundFolder(rq *Req, dir string) (found string, ok bool) {
 // folderPage: p as a folder lists it, by one Stat of the store: its time
 // and the stamp its meta entry is asked by (metaAt); ok false for a page
 // gone meanwhile, or one whose stamp can't be read.
-func (cn *Content) folderPage(ctx context.Context, p pagefiles.PageFile) (pagefiles.FolderPage, bool) {
-	pi, err := cn.PageStore().Stat(ctx, p.Slug)
+func (pg *Pages) folderPage(ctx context.Context, p pagefiles.PageFile) (pagefiles.FolderPage, bool) {
+	pi, err := pg.PageStore().Stat(ctx, p.Slug)
 	if err != nil {
 		return pagefiles.FolderPage{}, false
 	}
-	e := cn.metaAt(ctx, p.Slug, pi.At)
-	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: cn.folderSummary(ctx, p.Slug, e), Edited: pi.Modified}, true
+	e := pg.metaAt(ctx, p.Slug, pi.At)
+	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: pg.folderSummary(ctx, p.Slug, e), Edited: pi.Modified}, true
 }
 
 // folderSummary: e's summary, worked out from the page slug's text when e
@@ -93,11 +93,11 @@ func (cn *Content) folderPage(ctx context.Context, p pagefiles.PageFile) (pagefi
 // (the same stamp) and the text read is of that stamp: a summary of older
 // text never goes on a newer entry, nor a newer one on an older. A page
 // that can't be read gives none, kept nowhere.
-func (cn *Content) folderSummary(ctx context.Context, slug string, e pagefiles.PageMetaEntry) string {
+func (pg *Pages) folderSummary(ctx context.Context, slug string, e pagefiles.PageMetaEntry) string {
 	if e.Summarized {
 		return e.Summary
 	}
-	text, at, err := cn.PageStore().Read(ctx, slug)
+	text, at, err := pg.PageStore().Read(ctx, slug)
 	if err != nil {
 		return ""
 	}
@@ -105,11 +105,11 @@ func (cn *Content) folderSummary(ctx context.Context, slug string, e pagefiles.P
 	if e.At.IsZero() || at != e.At {
 		return summary
 	}
-	cn.metaMu.Lock()
-	defer cn.metaMu.Unlock()
-	if cached, ok := cn.MetaCache[slug]; ok && cached.At == e.At {
+	pg.metaMu.Lock()
+	defer pg.metaMu.Unlock()
+	if cached, ok := pg.MetaCache[slug]; ok && cached.At == e.At {
 		cached.Summary, cached.Summarized = summary, true
-		cn.MetaCache[slug] = cached
+		pg.MetaCache[slug] = cached
 	}
 	return summary
 }
@@ -118,8 +118,8 @@ func (cn *Content) folderSummary(ctx context.Context, slug string, e pagefiles.P
 // file somewhere below, by their rels, as the store has them (Folders: a
 // folder holding nothing is none); an error where it couldn't list them,
 // never "none held".
-func (cn *Content) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
-	folders, err := cn.PageStore().Folders(ctx, place.UsersDir)
+func (pg *Pages) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
+	folders, err := pg.PageStore().Folders(ctx, place.UsersDir)
 	if err != nil {
 		return nil, err
 	}

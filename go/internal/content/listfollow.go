@@ -20,13 +20,13 @@ import (
 // ListSince: the minute user began to follow the list task t is in, ""
 // when they don't, or unfollowed t: what the news rule reads (NewsFor). Not
 // for a private task.
-func (cn *Content) ListSince(t *access.Task, user string) string {
+func (tk *Tasks) ListSince(t *access.Task, user string) string {
 	if user == "" || t.List == "" || t.Private() {
 		return ""
 	}
-	cn.WatchStore.Lock()
-	defer cn.WatchStore.Unlock()
-	ix := cn.listFollowsLocked()
+	tk.WatchStore.Lock()
+	defer tk.WatchStore.Unlock()
+	ix := tk.listFollowsLocked()
 	since := ix.byList[ListFollowKey(t.Owner, t.List)][user]
 	if since == "" || slices.Contains(ix.unfollowed[t.ID], user) {
 		return ""
@@ -36,22 +36,22 @@ func (cn *Content) ListSince(t *access.Task, user string) string {
 
 // followsListOf: user follows the list task t is in, whether or not they
 // unfollowed t.
-func (cn *Content) followsListOf(t *access.Task, user string) bool {
+func (tk *Tasks) followsListOf(t *access.Task, user string) bool {
 	if user == "" || t.List == "" || t.Private() {
 		return false
 	}
-	return cn.WatchesOf(user).Lists[ListFollowKey(t.Owner, t.List)] != ""
+	return tk.WatchesOf(user).Lists[ListFollowKey(t.Owner, t.List)] != ""
 }
 
 // ListFollowers: who follows the list task t is in and didn't unfollow t,
 // A–Z: whom a comment's mail tells beside who has, made or follows it.
-func (cn *Content) ListFollowers(t *access.Task) []string {
+func (tk *Tasks) ListFollowers(t *access.Task) []string {
 	if t.List == "" || t.Private() {
 		return nil
 	}
-	cn.WatchStore.Lock()
-	defer cn.WatchStore.Unlock()
-	ix := cn.listFollowsLocked()
+	tk.WatchStore.Lock()
+	defer tk.WatchStore.Unlock()
+	ix := tk.listFollowsLocked()
 	var out []string
 	for user := range ix.byList[ListFollowKey(t.Owner, t.List)] {
 		if !slices.Contains(ix.unfollowed[t.ID], user) {
@@ -65,8 +65,8 @@ func (cn *Content) ListFollowers(t *access.Task) []string {
 // FollowsList: the lists user follows, by how they name them (ListInfo.Ref),
 // with since when: what the browser's news rule is given (data-list-follows),
 // of the lists they see.
-func (cn *Content) FollowsList(user access.Asker, lists map[string]tasksyntax.ListInfo) map[string]string {
-	w := cn.WatchesOf(user.Name)
+func (tk *Tasks) FollowsList(user access.Asker, lists map[string]tasksyntax.ListInfo) map[string]string {
+	w := tk.WatchesOf(user.Name)
 	if len(w.Lists) == 0 {
 		return nil
 	}
@@ -83,15 +83,15 @@ func (cn *Content) FollowsList(user access.Asker, lists map[string]tasksyntax.Li
 // Only a shared or group's list: a private one has nobody
 // else's news. Following again keeps when it began; it clears what of the
 // list's tasks they had unfollowed.
-func (cn *Content) FollowListOp(user access.Asker, ref string, on bool) (tasksyntax.ListInfo, error) {
+func (tk *Tasks) FollowListOp(user access.Asker, ref string, on bool) (tasksyntax.ListInfo, error) {
 	if user.Name == "" || user.Name == store.Visitor {
 		return tasksyntax.ListInfo{}, refusal.Refuse(msgListFollowNameless)
 	}
 	// As a task is followed: by who may change tasks (a viewer is given none).
-	if err := cn.TaskFiles.MayWrite(user); err != nil {
+	if err := tk.TaskFiles.MayWrite(user); err != nil {
 		return tasksyntax.ListInfo{}, err
 	}
-	l, ok := tasksyntax.ResolveList(ref, cn.TaskLists(user))
+	l, ok := tasksyntax.ResolveList(ref, tk.TaskLists(user))
 	if !ok {
 		return tasksyntax.ListInfo{}, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoList, strings.TrimPrefix(ref, "#"))
 	}
@@ -105,22 +105,22 @@ func (cn *Content) FollowListOp(user access.Asker, ref string, on bool) (tasksyn
 	// for all of them. None is dropped while one can't be told (a task file
 	// that can't be read).
 	var drop []string
-	unfollowed := cn.WatchesOf(user.Name).Unfollowed
-	if found, err := cn.TaskFiles.FindEachStrict(unfollowed); err == nil {
+	unfollowed := tk.WatchesOf(user.Name).Unfollowed
+	if found, err := tk.TaskFiles.FindEachStrict(unfollowed); err == nil {
 		for _, id := range unfollowed {
 			if t := found[id]; t == nil || t.Owner == l.Owner && t.List == l.Name {
 				drop = append(drop, id)
 			}
 		}
 	}
-	cn.ChangeWatches(user.Name, func(w *Watched) bool {
+	tk.ChangeWatches(user.Name, func(w *Watched) bool {
 		_, has := w.Lists[key]
 		switch {
 		case on && !has:
 			if w.Lists == nil {
 				w.Lists = map[string]string{}
 			}
-			w.Lists[key] = cn.Now().Format("2006-01-02T15:04")
+			w.Lists[key] = tk.Now().Format("2006-01-02T15:04")
 		case !on && has:
 			delete(w.Lists, key)
 		default:
@@ -138,8 +138,8 @@ func (cn *Content) FollowListOp(user access.Asker, ref string, on bool) (tasksyn
 // setTaskUnfollowed: user, who follows t's list, no longer follows t
 // (unfollow true), or does again. Nothing for a task whose list they don't
 // follow.
-func (cn *Content) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
-	cn.ChangeWatches(user, func(w *Watched) bool {
+func (tk *Tasks) setTaskUnfollowed(user string, t *access.Task, unfollow bool) {
+	tk.ChangeWatches(user, func(w *Watched) bool {
 		has := slices.Contains(w.Unfollowed, t.ID)
 		switch {
 		case unfollow && !has && w.Lists[ListFollowKey(t.Owner, t.List)] != "":
@@ -162,11 +162,11 @@ func (cn *Content) setTaskUnfollowed(user string, t *access.Task, unfollow bool)
 // is followed there only by who sees it there; anyone else lets go of it,
 // as of a page moved where they don't see it: under the old key it would
 // be a list made there later, under the new one of a place they aren't in.
-func (cn *Content) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
+func (tk *Tasks) listFollowsMoved(owner access.Owner, name string, newOwner access.Owner, newName string) {
 	from, to := ListFollowKey(owner, name), ListFollowKey(newOwner, newName)
-	seers := cn.PlaceSeers(cn.OwnerPlace(newOwner))
-	for _, user := range cn.watchers() {
-		cn.ChangeWatches(user, func(w *Watched) bool {
+	seers := tk.PlaceSeers(tk.OwnerPlace(newOwner))
+	for _, user := range tk.watchers() {
+		tk.ChangeWatches(user, func(w *Watched) bool {
 			since, ok := w.Lists[from]
 			if !ok || from == to {
 				return false

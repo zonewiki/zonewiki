@@ -77,15 +77,15 @@ func takesUploads(from, to place.Place) bool {
 // the moves' checks beside MovePullsRefused and by a space's end, so that
 // such a move is refused before its question is asked, and again by the
 // move's write (moveWithLinks) before anything is written, for every door.
-func (cn *Content) UploadsRefused(moved map[string]string) error {
-	_, err := cn.PlanUploads(moved)
+func (pg *Pages) UploadsRefused(moved map[string]string) error {
+	_, err := pg.PlanUploads(moved)
 	return err
 }
 
 // ownHost: the host of the wiki's address as its users' browsers know it
 // (base-url), lower case; "" when it isn't set.
-func (cn *Content) ownHost() string {
-	u, err := url.Parse(cn.Settings().BaseURL)
+func (pg *Pages) ownHost() string {
+	u, err := url.Parse(pg.Settings().BaseURL)
 	if err != nil {
 		return ""
 	}
@@ -104,22 +104,22 @@ func (cn *Content) ownHost() string {
 // refuses the move: what is in the way where a copy goes, or a file of the
 // space it leaves that can't be opened (uploadCopyOf), named in a space
 // whoever moves the page writes in.
-func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
-	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost(), files: cn.FileStore()}
+func (pg *Pages) PlanUploads(moved map[string]string) (UploadPlan, error) {
+	plan := UploadPlan{names: map[string]map[string]string{}, host: pg.ownHost(), files: pg.FileStore()}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
 	for _, slug := range slices.Sorted(maps.Keys(moved)) {
-		from, to := cn.PlaceOf(slug), cn.PlaceOf(moved[slug])
+		from, to := pg.PlaceOf(slug), pg.PlaceOf(moved[slug])
 		if !takesUploads(from, to) {
 			continue
 		}
-		text, err := cn.readPage(context.Background(), slug)
+		text, err := pg.readPage(context.Background(), slug)
 		if errors.Is(err, storage.ErrNotExist) {
 			continue // no page to move: nothing of it to carry
 		} else if err != nil {
 			return UploadPlan{}, err // its links unknown: copies it may need not made
 		}
-		for _, u := range cn.uploadLinks(text, from, plan.host) {
-			src, err := cn.uploadSource(slug, u)
+		for _, u := range pg.uploadLinks(text, from, plan.host) {
+			src, err := pg.uploadSource(slug, u)
 			if err != nil {
 				return UploadPlan{}, err
 			} else if src == nil {
@@ -128,7 +128,7 @@ func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
 			key := copyKey{src.Rel, to}
 			name, done := chosen[key]
 			if !done {
-				c, err := cn.uploadCopyOf(slug, to, u.file, *src, claimed)
+				c, err := pg.uploadCopyOf(slug, to, u.file, *src, claimed)
 				if err != nil {
 					return UploadPlan{}, err
 				}
@@ -151,12 +151,12 @@ func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
 // link on the way, a folder at its name), refuses the move
 // (msgMoveUploadUnreadable): never "not an upload", which would move the
 // page with a link to a file its new readers can't open.
-func (cn *Content) uploadSource(slug string, u shownUpload) (*storage.FileInfo, error) {
-	rel, ok := cn.UploadPath(u.place, u.file)
+func (pg *Pages) uploadSource(slug string, u shownUpload) (*storage.FileInfo, error) {
+	rel, ok := pg.UploadPath(u.place, u.file)
 	if !ok {
 		return nil, nil
 	}
-	st, err := cn.FileStore().Stat(context.Background(), rel)
+	st, err := pg.FileStore().Stat(context.Background(), rel)
 	switch {
 	case errors.Is(err, storage.ErrNotExist):
 		return nil, nil
@@ -180,11 +180,11 @@ type shownUpload struct {
 // the place from or of a place with the same people (Place.SamePeople: a
 // private space's page shows its user's personal uploads, as an adopted
 // folder's pages do, and those of their other private spaces).
-func (cn *Content) uploadLinks(text string, from place.Place, host string) []shownUpload {
+func (pg *Pages) uploadLinks(text string, from place.Place, host string) []shownUpload {
 	masked, _ := mdtext.MaskCode(text)
 	var files []shownUpload
 	for _, r := range UploadRefs(masked, host) {
-		p, _ := cn.AddressedPlace(r.Folder)
+		p, _ := pg.AddressedPlace(r.Folder)
 		u := shownUpload{r.Folder, p, r.File}
 		if p.SamePeople(from) && !slices.Contains(files, u) {
 			files = append(files, u)
@@ -333,8 +333,8 @@ func parseUploadRef(target, host string) (uploadRef, bool) {
 // file under a file's name, a link on the way or at its place, anything
 // the store couldn't look at), or a file that couldn't be compared with
 // src (src unreadable).
-func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src storage.FileInfo, claimed map[string]bool) (uploadCopy, error) {
-	files := cn.FileStore()
+func (pg *Pages) uploadCopyOf(slug string, to place.Place, file string, src storage.FileInfo, claimed map[string]bool) (uploadCopy, error) {
+	files := pg.FileStore()
 	// A file where the uploads' folder goes: in the way. Any other answer
 	// (a folder, nothing, a look that failed) leaves it to the look at
 	// each name below and to the landing, which expects each copy's name
@@ -353,7 +353,7 @@ func (cn *Content) uploadCopyOf(slug string, to place.Place, file string, src st
 		if n > 1 {
 			name = base + "-" + strconv.Itoa(n) + ext
 		}
-		rel, ok := cn.UploadPath(to, name)
+		rel, ok := pg.UploadPath(to, name)
 		if !ok {
 			return uploadCopy{}, refusal.RefuseAs(refusal.RefusedConflict, msgMoveUploadInTheWay, slug, pagefiles.UploadRel(to, name))
 		}
@@ -436,9 +436,9 @@ const StagingPrefix = ".moving-"
 // was made) are taken away from every uploads' folder, each said in the
 // log; they were never served nor committed (the temp files of uploads'
 // writes a kill cut off: SweepAtStart).
-func (cn *Content) DropStagedCopies() {
+func (pg *Pages) DropStagedCopies() {
 	for _, glob := range place.UploadFolderGlobs() {
-		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
+		dirs, _ := filepath.Glob(filepath.Join(pg.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
 			staged, _ := filepath.Glob(filepath.Join(dir, StagingPrefix+"*"))
 			for _, f := range staged {
@@ -455,27 +455,27 @@ func (cn *Content) DropStagedCopies() {
 // the store; all of them where the wiki has no history (no .git, folder
 // or gitdir file: history.HasGitDir), none where it has one that can't
 // be asked (git not on PATH, an error), said in the log (SweepAtStart).
-func (cn *Content) untracked(paths []string) []string {
+func (pg *Pages) untracked(paths []string) []string {
 	if len(paths) == 0 {
 		return paths
 	}
-	has, err := history.HasGitDir(cn.Cfg.Data)
+	has, err := history.HasGitDir(pg.Cfg.Data)
 	if err == nil && !has {
 		return paths
 	}
-	if err == nil && !cn.Cfg.Caps.History {
+	if err == nil && !pg.Cfg.Caps.History {
 		err = errors.New("git isn't on PATH")
 	}
 	rels := make([]string, len(paths))
 	of := make(map[string]string, len(paths))
 	for i, p := range paths {
-		rel, _ := filepath.Rel(cn.Cfg.Data, p)
+		rel, _ := filepath.Rel(pg.Cfg.Data, p)
 		rels[i] = filepath.ToSlash(rel)
 		of[rels[i]] = p
 	}
 	var untracked []string
 	if err == nil {
-		untracked, err = storage.UntrackedOf(context.Background(), cn.HistoryStore(), rels)
+		untracked, err = storage.UntrackedOf(context.Background(), pg.HistoryStore(), rels)
 	}
 	if err != nil {
 		oplog.Logf("the store can't say whether it keeps %d temp-like files (%v): all are left", len(paths), err)

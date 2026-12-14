@@ -84,7 +84,7 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	other := lastCommitsWiki(t)
 	commitPage(t, other, "p.md", "bob", "Update p")
-	data, pages := cn.Cfg.Data, (&Req{User: access.AsUser("alice")}).PageFiles(cn)
+	data, pages := cn.Cfg.Data, (&Req{User: access.AsUser("alice")}).PageFiles(cn.Shared)
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	lc := &cn.LastCommits
 	lc.Lock()

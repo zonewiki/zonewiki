@@ -139,8 +139,8 @@ func TestPageThereSkipIsLoggedOnce(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := testContent(t, map[string]string{"a": "# A\n"})
 	pageThereSocket(t, cn, "pagethere-once.md")
-	first := stderrOf(t, func() { (&Req{}).PageFiles(cn); (&Req{}).ListedStats(cn) })
-	again := stderrOf(t, func() { (&Req{}).PageFiles(cn); (&Req{}).ListedStats(cn) })
+	first := stderrOf(t, func() { (&Req{}).PageFiles(cn.Shared); (&Req{}).ListedStats(cn.Shared) })
+	again := stderrOf(t, func() { (&Req{}).PageFiles(cn.Shared); (&Req{}).ListedStats(cn.Shared) })
 	if strings.Count(first, "pagethere-once.md") != 1 || strings.Contains(again, "pagethere-once.md") {
 		t.Errorf("logged first %q, then %q", first, again)
 	}

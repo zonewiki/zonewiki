@@ -78,9 +78,11 @@ type Shared struct {
 }
 
 // newShared: what pages and tasks rest on, on st, which keeps nothing yet,
-// with its access layer made by New.
-func newShared(st *store.Store) *Shared {
+// with its access layer on st, whose two hooks are catchUp (the tasks'
+// catch-up, which New hands in) and carryTaskFiles.
+func newShared(st *store.Store, catchUp func(paths []string) error) *Shared {
 	sh := &Shared{Store: st}
 	sh.UploadTickets.ByHash = map[string]UploadTicket{}
+	sh.Access = access.NewAccess(st, catchUp, sh.carryTaskFiles)
 	return sh
 }

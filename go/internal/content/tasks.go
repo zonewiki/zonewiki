@@ -30,7 +30,7 @@ import (
 
 // CreateTask: a new open task from the fields in data (as the API takes
 // them); the MCP tools share it.
-func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message string) (*access.Task, error) {
+func (tk *Tasks) CreateTask(user access.Asker, data jsonobj.Obj, message string) (*access.Task, error) {
 	title := ""
 	if data.Has("title") {
 		var err error
@@ -45,9 +45,9 @@ func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message strin
 	if err != nil {
 		return nil, err
 	}
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	t := cn.newTask()
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	t := tk.newTask()
 	// id: the id its dialog made up, so that the files pasted there before
 	// it was saved are its files (TaskUploadPlace). One of Zonewiki's form, that
 	// no task has, and whose folder, if it has one, is user's: the files
@@ -60,23 +60,23 @@ func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message strin
 		if !tasklogic.UUID4RE.MatchString(id) {
 			return nil, refusal.Refuse(msgTaskIdNotNew)
 		}
-		taken, err := cn.TaskFiles.IDsLocked()
+		taken, err := tk.TaskFiles.IDsLocked()
 		if err != nil {
 			return nil, err
 		}
-		if taken[id] || cn.TaskFolderAnywhere(id) && !cn.SeesTaskFiles(user, id) {
+		if taken[id] || tk.TaskFolderAnywhere(id) && !tk.SeesTaskFiles(user, id) {
 			return nil, refusal.RefuseAs(refusal.RefusedExists, msgTaskIdExists)
 		}
 		t.ID = id
 	}
-	if err := cn.applyTaskFields(user, t, data, true); err != nil {
+	if err := tk.applyTaskFields(user, t, data, true); err != nil {
 		return nil, err
 	}
 	t.History = []HistoryEntry{} // its first dates are not changes
-	cn.LogEvent(t, user.Name, "created", "", "")
+	tk.LogEvent(t, user.Name, "created", "", "")
 	t.CreatedBy = user.Name // who gave it, when it is someone else's to do
-	named := cn.logMentions(t, user, "", t.Description)
-	active, err := cn.TaskFiles.ReadOpenStrict(user)
+	named := tk.logMentions(t, user, "", t.Description)
+	active, err := tk.TaskFiles.ReadOpenStrict(user)
 	if err != nil {
 		return nil, err
 	}
@@ -91,11 +91,11 @@ func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message strin
 			return nil, err
 		}
 	}
-	if err := cn.writeNewTaskLocked(user, t, active, message); err != nil {
+	if err := tk.writeNewTaskLocked(user, t, active, message); err != nil {
 		return t, err
 	}
-	cn.DropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
-	cn.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
+	tk.DropUnsaved(t.ID) // its files, if any were pasted before, are its readers' now
+	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named})
 	return t, nil
 }
 
@@ -104,21 +104,21 @@ func (cn *Content) CreateTask(user access.Asker, data jsonobj.Obj, message strin
 // general of t's place where t starts it and it isn't there yet
 // (writtenList). A registry that can't be read refuses the task, before
 // anything is written. The caller holds the task files' lock.
-func (cn *Content) writeNewTaskLocked(user access.Asker, t *access.Task, active []*access.Task, message string) error {
+func (tk *Tasks) writeNewTaskLocked(user access.Asker, t *access.Task, active []*access.Task, message string) error {
 	var made []string
 	if !t.Owner.Personal() && tasksyntax.IsGeneral(t.List) {
-		path, err := cn.EnsureGeneralLocked(t.Owner)
+		path, err := tk.EnsureGeneralLocked(t.Owner)
 		if err != nil {
 			return err
 		}
 		made = tasksyntax.NonEmpty([]string{path})
 	}
-	return cn.TaskFiles.WriteOpenLocked(user, active, message, made...)
+	return tk.TaskFiles.WriteOpenLocked(user, active, message, made...)
 }
 
 // applyTaskFields applies the field changes in data (not completion); fresh:
 // t is a task being created, the only time it may go into a private list.
-func (cn *Content) applyTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) error {
+func (tk *Tasks) applyTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) error {
 	oldDue, oldStart, oldRec, oldDesc := t.DueDate, t.StartDate, t.Recurrence, t.Description
 	if oldRec == nil {
 		oldRec = &Recurrence{}
@@ -126,14 +126,14 @@ func (cn *Content) applyTaskFields(user access.Asker, t *access.Task, data jsono
 	// In this order: the history logs a due date's change before a start
 	// date's, and the recurrence goes by both.
 	steps := []func() error{
-		func() error { return cn.applyText(user, t, data) },
-		func() error { return cn.applyDate(user, t, data, "due_date", "due", &t.DueDate) },
+		func() error { return tk.applyText(user, t, data) },
+		func() error { return tk.applyDate(user, t, data, "due_date", "due", &t.DueDate) },
 		func() error { return tasklogic.ApplyOrder(t, data) },
-		func() error { return cn.applyList(user, t, data, fresh) },
-		func() error { return cn.ApplyAssignee(user, t, data) }, // after its list: a private task has none
-		func() error { return cn.applyFollow(user, t, data) },   // after its list too: only a shared task is followed
-		func() error { return cn.applyDate(user, t, data, "last_done", "", &t.LastDone) },
-		func() error { return cn.applyDate(user, t, data, "start_date", "start", &t.StartDate) },
+		func() error { return tk.applyList(user, t, data, fresh) },
+		func() error { return tk.ApplyAssignee(user, t, data) }, // after its list: a private task has none
+		func() error { return tk.applyFollow(user, t, data) },   // after its list too: only a shared task is followed
+		func() error { return tk.applyDate(user, t, data, "last_done", "", &t.LastDone) },
+		func() error { return tk.applyDate(user, t, data, "start_date", "start", &t.StartDate) },
 		func() error { return tasklogic.ApplyRecurrence(t, data, oldDue, oldStart, oldRec) },
 	}
 	for _, step := range steps {
@@ -145,7 +145,7 @@ func (cn *Content) applyTaskFields(user access.Asker, t *access.Task, data jsono
 	if t.Keep {
 		t.Recurrence = nil
 	}
-	cn.logDescribed(user, t, oldDesc)
+	tk.logDescribed(user, t, oldDesc)
 	return nil
 }
 
@@ -154,20 +154,20 @@ func (cn *Content) applyTaskFields(user access.Asker, t *access.Task, data jsono
 // Several in a row by one user are one entry, at the latest: a description
 // reworked in three saves is one change to tell. A new task's history
 // starts after its fields (CreateTask), so its first description is none.
-func (cn *Content) logDescribed(user access.Asker, t *access.Task, old string) {
+func (tk *Tasks) logDescribed(user access.Asker, t *access.Task, old string) {
 	if t.Description == old || t.Private() {
 		return
 	}
 	if l := len(t.History) - 1; l >= 0 && t.History[l].Event == "described" && t.History[l].By == user.Name {
 		t.History = slices.Clone(t.History)
-		t.History[l].At = cn.Now().Format("2006-01-02T15:04")
+		t.History[l].At = tk.Now().Format("2006-01-02T15:04")
 		return
 	}
-	cn.LogEvent(t, user.Name, "described", "", "")
+	tk.LogEvent(t, user.Name, "described", "", "")
 }
 
 // applyText: a write's title, description, tags and comments.
-func (cn *Content) applyText(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+func (tk *Tasks) applyText(user access.Asker, t *access.Task, data jsonobj.Obj) error {
 	if data.Has("title") {
 		s, err := tasklogic.AsStr(data["title"], "title")
 		if err != nil {
@@ -204,9 +204,9 @@ func (cn *Content) applyText(user access.Asker, t *access.Task, data jsonobj.Obj
 		}
 		old := t.Comments
 		t.Comments = tasklogic.CleanComments(data["comments"])
-		cn.checkBy(user.Name, t)
-		cn.ownNewComments(user.Name, old, t)
-		if err := cn.othersCommentsKept(user, t, old, t.Comments); err != nil {
+		tk.checkBy(user.Name, t)
+		tk.ownNewComments(user.Name, old, t)
+		if err := tk.othersCommentsKept(user, t, old, t.Comments); err != nil {
 			t.Comments = old
 			return err
 		}
@@ -216,7 +216,7 @@ func (cn *Content) applyText(user access.Asker, t *access.Task, data jsonobj.Obj
 
 // applyDate: a write's date key into field; a change is logged as event
 // ("": not logged).
-func (cn *Content) applyDate(user access.Asker, t *access.Task, data jsonobj.Obj, key, event string, field *string) error {
+func (tk *Tasks) applyDate(user access.Asker, t *access.Task, data jsonobj.Obj, key, event string, field *string) error {
 	if !data.Has(key) {
 		return nil
 	}
@@ -227,7 +227,7 @@ func (cn *Content) applyDate(user access.Asker, t *access.Task, data jsonobj.Obj
 	old := *field
 	*field = d
 	if event != "" && d != old {
-		cn.LogEvent(t, user.Name, event, old, d)
+		tk.LogEvent(t, user.Name, event, old, d)
 	}
 	return nil
 }
@@ -242,7 +242,7 @@ func (cn *Content) applyDate(user access.Asker, t *access.Task, data jsonobj.Obj
 // list too) is made only once it was asked and said yes to
 // (taskMoveAsked), by whoever writes in both. Only a change is checked.
 // private is no field of a write: a task is private by its list.
-func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) error {
+func (tk *Tasks) applyList(user access.Asker, t *access.Task, data jsonobj.Obj, fresh bool) error {
 	if data.Has("private") {
 		return refusal.Refuse(msgTaskPrivateNotSet)
 	}
@@ -252,8 +252,8 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 		}
 		// A new task: in its maker's Inbox, which one with none can't
 		// write (inboxRefused); a refused new task is written nowhere.
-		t.List, t.Owner = "", cn.InboxOwner(user)
-		return cn.inboxRefused(user)
+		t.List, t.Owner = "", tk.InboxOwner(user)
+		return tk.inboxRefused(user)
 	}
 	ref := ""
 	if !data.Null("list") {
@@ -263,14 +263,14 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 		}
 		ref = tasksyntax.CleanList(s)
 	}
-	lists := cn.TaskLists(user)
-	name, owner := "", cn.InboxOwner(user)
+	lists := tk.TaskLists(user)
+	name, owner := "", tk.InboxOwner(user)
 	if ref != "" && !tasksyntax.IsInbox(ref, lists) {
-		l, ok := cn.writtenList(user, ref, lists, fresh)
-		if !ok || !cn.CanSeeList(user, l) {
+		l, ok := tk.writtenList(user, ref, lists, fresh)
+		if !ok || !tk.CanSeeList(user, l) {
 			return refusal.Refuse(MsgNoList, ref)
 		}
-		if err := cn.MayWriteTasksAt(user, cn.OwnerPlace(l.Owner)); err != nil {
+		if err := tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner)); err != nil {
 			return err // said as who it refuses: a viewer, one who reads its space alone
 		}
 		name, owner = l.Name, l.Owner
@@ -281,7 +281,7 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 	if name == "" || owner.Personal() {
 		// The Inbox, or a private list: user's own, which they have
 		// (inboxRefused), never the shared owner's no list.
-		if err := cn.inboxRefused(user); err != nil {
+		if err := tk.inboxRefused(user); err != nil {
 			return err
 		}
 	}
@@ -299,19 +299,19 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 		if err != nil {
 			return err
 		}
-		if err := cn.taskMoveAsked(user, t, data, tasksyntax.ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
+		if err := tk.taskMoveAsked(user, t, data, tasksyntax.ListInfo{Ref: tasksyntax.ListRef(owner, name), Name: name, Owner: owner}, given); err != nil {
 			return err
 		}
 	}
 	if !fresh && !toPrivate && fromPrivate {
 		t.Owner = owner
-		cn.sharedBy(t, user.Name, !data.Has("assignee"))
-	} else if !fresh && cn.OtherSpace(t.Owner, owner) {
+		tk.sharedBy(t, user.Name, !data.Has("assignee"))
+	} else if !fresh && tk.OtherSpace(t.Owner, owner) {
 		// Its history says the move, whatever else the write changes; not
 		// where from: who sees it now may not see the space it left.
-		cn.LogEvent(t, user.Name, "moved", "", "")
+		tk.LogEvent(t, user.Name, "moved", "", "")
 	}
-	if err := cn.MayCarryTaskFiles(t, owner, name); err != nil {
+	if err := tk.MayCarryTaskFiles(t, owner, name); err != nil {
 		return err
 	}
 	t.List, t.Owner = name, owner
@@ -327,11 +327,11 @@ func (cn *Content) applyList(user access.Asker, t *access.Task, data jsonobj.Obj
 // Never for a user's own place or private space; false for any other ref,
 // which names no list, as before. Who may put the task there is
 // applyList's to ask, as for any list.
-func (cn *Content) writtenList(user access.Asker, ref string, lists map[string]tasksyntax.ListInfo, fresh bool) (tasksyntax.ListInfo, bool) {
+func (tk *Tasks) writtenList(user access.Asker, ref string, lists map[string]tasksyntax.ListInfo, fresh bool) (tasksyntax.ListInfo, bool) {
 	if l, ok := tasksyntax.ResolveList(ref, lists); ok || !fresh {
 		return l, ok
 	}
-	owner, name, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner, cn.InboxOwner(user))
+	owner, name, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner, tk.InboxOwner(user))
 	if !ok || !tasksyntax.IsGeneral(name) || owner.Personal() {
 		return tasksyntax.ListInfo{}, false
 	}
@@ -345,10 +345,10 @@ func (cn *Content) writtenList(user access.Asker, ref string, lists map[string]t
 // My tasks, whatever door shared it (the dialog, a move, a list made shared
 // or deleted into a shared one, an assistant). A write that names an
 // assignee, or says none, decides for itself (applyAssignee runs next).
-func (cn *Content) sharedBy(t *access.Task, user string, takes bool) {
-	cn.LogEvent(t, user, "shared", "", "")
-	if takes && t.Assignee == "" && cn.Settings().Assignable(user) {
-		cn.LogEvent(t, user, "assigned", "", user)
+func (tk *Tasks) sharedBy(t *access.Task, user string, takes bool) {
+	tk.LogEvent(t, user, "shared", "", "")
+	if takes && t.Assignee == "" && tk.Settings().Assignable(user) {
+		tk.LogEvent(t, user, "assigned", "", user)
 		t.Assignee = user
 	}
 }
@@ -362,7 +362,7 @@ func (cn *Content) sharedBy(t *access.Task, user string, takes bool) {
 // before (its history says so) is taken back as it is, so an undo of the
 // change that replaced a former assignee goes through. An asker with no
 // name gives a task to no one.
-func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+func (tk *Tasks) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj.Obj) error {
 	if !data.Has("assignee") {
 		return nil
 	}
@@ -373,7 +373,7 @@ func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj
 	if name == t.Assignee {
 		return nil
 	}
-	s := cn.Settings()
+	s := tk.Settings()
 	switch {
 	case name == "":
 	case user.Name == "":
@@ -384,17 +384,17 @@ func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj
 		return refusal.Refuse(msgTaskPrivateNotGiven, name)
 	case !s.Assignable(name) && !tasklogic.HadAssignee(t, name):
 		return refusal.RefuseSaid(refusal.RefusedInvalid, s.NotAssignable(name))
-	case !cn.WritesIn(s, cn.OwnerPlace(t.Owner), name) && !tasklogic.HadAssignee(t, name):
+	case !tk.WritesIn(s, tk.OwnerPlace(t.Owner), name) && !tasklogic.HadAssignee(t, name):
 		// A space's list: a task there is given only to one who writes
 		// there (anyone else wouldn't see it, or couldn't change it); the
 		// space by its label, as the user, who sees the list, knows it.
-		p := cn.OwnerPlace(t.Owner)
-		if cn.Sees(p, access.AsUser(name)) {
-			return refusal.Refuse(MsgTaskAssigneeReads, name, cn.SpaceLabel(p), t.List)
+		p := tk.OwnerPlace(t.Owner)
+		if tk.Sees(p, access.AsUser(name)) {
+			return refusal.Refuse(MsgTaskAssigneeReads, name, tk.SpaceLabel(p), t.List)
 		}
-		return refusal.Refuse(MsgTaskAssigneeNotInGroup, name, cn.SpaceLabel(p), t.List)
+		return refusal.Refuse(MsgTaskAssigneeNotInGroup, name, tk.SpaceLabel(p), t.List)
 	}
-	cn.LogEvent(t, user.Name, "assigned", t.Assignee, name)
+	tk.LogEvent(t, user.Name, "assigned", t.Assignee, name)
 	t.Assignee = name
 	return nil
 }
@@ -410,7 +410,7 @@ func (cn *Content) ApplyAssignee(user access.Asker, t *access.Task, data jsonobj
 // Following is a look at the task: what was said before is no news to who
 // starts to follow now, so their look is noted (MarkSeen), which writes no
 // task. Nothing in the history: that someone follows is news to no one.
-func (cn *Content) applyFollow(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+func (tk *Tasks) applyFollow(user access.Asker, t *access.Task, data jsonobj.Obj) error {
 	if !data.Has("follow") {
 		return nil
 	}
@@ -422,8 +422,8 @@ func (cn *Content) applyFollow(user access.Asker, t *access.Task, data jsonobj.O
 	// A task in a list the user follows is followed with it: Unfollow is of
 	// the task alone (setTaskUnfollowed, in their watch file), and Follow
 	// takes that back; the task's followers don't change for it.
-	if cn.followsListOf(t, user.Name) {
-		cn.setTaskUnfollowed(user.Name, t, !follow)
+	if tk.followsListOf(t, user.Name) {
+		tk.setTaskUnfollowed(user.Name, t, !follow)
 		if follow {
 			return nil
 		}
@@ -441,7 +441,7 @@ func (cn *Content) applyFollow(user access.Asker, t *access.Task, data jsonobj.O
 		return refusal.Refuse(msgTaskPrivateNotFollowed)
 	default:
 		t.Followers = append(slices.Clone(t.Followers), user.Name)
-		cn.MarkSeen(user.Name, t)
+		tk.MarkSeen(user.Name, t)
 	}
 	return nil
 }
@@ -452,11 +452,11 @@ func (cn *Content) applyFollow(user access.Asker, t *access.Task, data jsonobj.O
 // space they only read now, where they couldn't let the task go, which
 // writes it) stays in the file and is told nothing until they do again,
 // as an assignee for whom the task counts as no one's (AssigneeGone).
-func (cn *Content) followersTold(t *access.Task) []string {
+func (tk *Tasks) followersTold(t *access.Task) []string {
 	var out []string
-	s := cn.Settings()
+	s := tk.Settings()
 	for _, name := range t.Followers {
-		if cn.followerTold(s, t, name) {
+		if tk.followerTold(s, t, name) {
 			out = append(out, name)
 		}
 	}
@@ -466,27 +466,27 @@ func (cn *Content) followersTold(t *access.Task) []string {
 // followerTold: the follower of that name is told of the task under the
 // settings s (followersTold's rule for one name): a user who writes in its
 // space and sees it.
-func (cn *Content) followerTold(s *people.Settings, t *access.Task, name string) bool {
-	return s.Users[name] != nil && cn.WritesIn(s, cn.OwnerPlace(t.Owner), name) && cn.CanSeeTask(access.AsUser(name), t)
+func (tk *Tasks) followerTold(s *people.Settings, t *access.Task, name string) bool {
+	return s.Users[name] != nil && tk.WritesIn(s, tk.OwnerPlace(t.Owner), name) && tk.CanSeeTask(access.AsUser(name), t)
 }
 
 // FollowedBy: the user of that name follows the task and is told of it
 // (followersTold): what says to them that they follow it.
-func (cn *Content) FollowedBy(t *access.Task, name string) bool {
-	return slices.Contains(t.Followers, name) && cn.followerTold(cn.Settings(), t, name)
+func (tk *Tasks) FollowedBy(t *access.Task, name string) bool {
+	return slices.Contains(t.Followers, name) && tk.followerTold(tk.Settings(), t, name)
 }
 
 // TaskAsTold: the task as its mail reads who has it and who follows it
 // (tellComment): an assignee for whom it counts as no one's is no one, and
 // only the followers who are told (followersTold). The news asks the same
 // of its reader alone (toldRoles).
-func (cn *Content) TaskAsTold(t *access.Task) *access.Task {
+func (tk *Tasks) TaskAsTold(t *access.Task) *access.Task {
 	if t.Private() {
 		return t
 	}
 	told := *t
-	told.Followers = cn.followersTold(t)
-	if cn.AssigneeGone(t) {
+	told.Followers = tk.followersTold(t)
+	if tk.AssigneeGone(t) {
 		told.Assignee = ""
 	}
 	return &told
@@ -496,18 +496,18 @@ func (cn *Content) TaskAsTold(t *access.Task) *access.Task {
 // as who has it and as who made it or follows it: TaskAsTold's answer for one
 // name, asked only where the name is on the task, under one load of the
 // settings (NewsAll reads every open task).
-func (cn *Content) toldRoles(t *access.Task, name string) (has, made bool) {
-	s := cn.Settings()
-	has = t.Assignee == name && !cn.assigneeGoneIn(s, t)
-	made = t.CreatedBy == name || slices.Contains(t.Followers, name) && cn.followerTold(s, t, name)
+func (tk *Tasks) toldRoles(t *access.Task, name string) (has, made bool) {
+	s := tk.Settings()
+	has = t.Assignee == name && !tk.assigneeGoneIn(s, t)
+	made = t.CreatedBy == name || slices.Contains(t.Followers, name) && tk.followerTold(s, t, name)
 	return has, made
 }
 
 // AssignedOpen: how many open shared tasks each name is assigned, read
 // from the file (the user commands have no running Zonewiki).
-func (cn *Content) AssignedOpen() map[string]int {
+func (tk *Tasks) AssignedOpen() map[string]int {
 	n := map[string]int{}
-	for _, t := range cn.TaskFiles.OpenOf(taskmodel.SharedOwner) {
+	for _, t := range tk.TaskFiles.OpenOf(taskmodel.SharedOwner) {
 		if t.Assignee != "" && t.IsOpen() {
 			n[t.Assignee]++
 		}
@@ -517,8 +517,8 @@ func (cn *Content) AssignedOpen() map[string]int {
 
 // HandOnNote: what disabling or removing name says of the open tasks
 // they are assigned; "" when they have none.
-func (cn *Content) HandOnNote(name string) string {
-	n := cn.AssignedOpen()[name]
+func (tk *Tasks) HandOnNote(name string) string {
+	n := tk.AssignedOpen()[name]
 	if n == 0 {
 		return ""
 	}
@@ -534,8 +534,8 @@ func (cn *Content) HandOnNote(name string) string {
 // what a write of it takes: the open tasks user sees and, when it is a
 // closed one, the closed tasks of its file (TaskFiles.ReadTaskForWriteLocked):
 // not every closed task of the wiki.
-func (cn *Content) FindForWriteLocked(user access.Asker, id string) (active, closed []*access.Task, task *access.Task, err error) {
-	if active, closed, err = cn.TaskFiles.ReadTaskForWriteLocked(user, id); err != nil {
+func (tk *Tasks) FindForWriteLocked(user access.Asker, id string) (active, closed []*access.Task, task *access.Task, err error) {
+	if active, closed, err = tk.TaskFiles.ReadTaskForWriteLocked(user, id); err != nil {
 		return
 	}
 	for _, t := range slices.Concat(active, closed) {
@@ -549,10 +549,10 @@ func (cn *Content) FindForWriteLocked(user access.Asker, id string) (active, clo
 // UpdateTask changes a task's fields and status (complete, won't do, skip,
 // reopen) from data as the API takes it; suffix follows the commit message
 // (the MCP tools' summary).
-func (cn *Content) UpdateTask(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	return cn.updateTaskLocked(user, id, data, suffix)
+func (tk *Tasks) UpdateTask(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	return tk.updateTaskLocked(user, id, data, suffix)
 }
 
 // ChangeTaskFields: the fields in data on the task t, as every write that
@@ -561,25 +561,25 @@ func (cn *Content) UpdateTask(user access.Asker, id string, data jsonobj.Obj, su
 // from (tasklogic.TextUnchanged: or it is a conflict), the fields are applied, and
 // who the description names now is logged. Returns them, to be told once
 // the task is written (TellMentioned).
-func (cn *Content) ChangeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, err error) {
-	cn.RememberBy(t) // an undo sends its comments and history back (taskby.go)
+func (tk *Tasks) ChangeTaskFields(user access.Asker, t *access.Task, data jsonobj.Obj) (named []string, err error) {
+	tk.RememberBy(t) // an undo sends its comments and history back (taskby.go)
 	if err := tasklogic.TextUnchanged(t, data); err != nil {
 		return nil, err
 	}
 	described := t.Description
-	if err := cn.applyTaskFields(user, t, data, false); err != nil {
+	if err := tk.applyTaskFields(user, t, data, false); err != nil {
 		return nil, err
 	}
-	return cn.logMentions(t, user, described, t.Description), nil
+	return tk.logMentions(t, user, described, t.Description), nil
 }
 
 // SentBack: an undo sends the old history back with the old fields: of
 // the entries Zonewiki has had for the task (knownHistory). Who made it is
 // the task's created_by, which no history sent changes.
-func (cn *Content) SentBack(user access.Asker, t *access.Task, data jsonobj.Obj) {
+func (tk *Tasks) SentBack(user access.Asker, t *access.Task, data jsonobj.Obj) {
 	if data.Has("history") {
-		t.History = cn.knownHistory(t.ID, sentHistory(tasklogic.CleanHistory(data["history"]), t.History), t.History)
-		cn.checkBy(user.Name, t)
+		t.History = tk.knownHistory(t.ID, sentHistory(tasklogic.CleanHistory(data["history"]), t.History), t.History)
+		tk.checkBy(user.Name, t)
 	}
 }
 
@@ -612,8 +612,8 @@ type Hooks struct {
 }
 
 // tellTaskWritten: the hook TaskWritten told of w (Hooks).
-func (cn *Content) tellTaskWritten(w TaskWrite) {
-	cn.Hooks.TaskWritten(w)
+func (tk *Tasks) tellTaskWritten(w TaskWrite) {
+	tk.Hooks.TaskWritten(w)
 }
 
 // updateTaskLocked: UpdateTask under the task files' lock, which the caller
@@ -622,7 +622,7 @@ func (cn *Content) tellTaskWritten(w TaskWrite) {
 // status moved (MoveStatus) and its place in the order; then it is written
 // in a commit that says what changed (tasklogic.StatusMessage), and who it was given
 // to and who it names are told.
-func (cn *Content) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
+func (tk *Tasks) updateTaskLocked(user access.Asker, id string, data jsonobj.Obj, suffix string) (*access.Task, error) {
 	st, err := tasklogic.StatusAsked(data)
 	if err != nil {
 		return nil, err
@@ -631,15 +631,15 @@ func (cn *Content) updateTaskLocked(user access.Asker, id string, data jsonobj.O
 	if err != nil {
 		return nil, err
 	}
-	active, closed, t, err := cn.FindForWriteLocked(user, id)
+	active, closed, t, err := tk.FindForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
 	before, space := AssignedBefore{t.ID: t.Assignee}, t.Owner
-	if err := cn.applySeen(user, t, data); err != nil {
+	if err := tk.applySeen(user, t, data); err != nil {
 		return nil, err
 	}
-	named, err := cn.ChangeTaskFields(user, t, data)
+	named, err := tk.ChangeTaskFields(user, t, data)
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +648,7 @@ func (cn *Content) updateTaskLocked(user access.Asker, id string, data jsonobj.O
 	for _, x := range active {
 		was[x.ID] = true
 	}
-	active, closed = cn.MoveStatus(user, t, data, st, active, closed)
+	active, closed = tk.MoveStatus(user, t, data, st, active, closed)
 	// position: its place in the manual order, which only an open task has
 	// (still, or reopened by this write); without one, a task that came
 	// into another space goes on top there, as a new one does (tasklogic.PutOnTop).
@@ -672,15 +672,15 @@ func (cn *Content) updateTaskLocked(user access.Asker, id string, data jsonobj.O
 			return nil, err
 		}
 	}
-	cn.SentBack(user, t, data)
+	tk.SentBack(user, t, data)
 	msg := tasklogic.StatusMessage(data, st, didSkip)
-	if cn.OtherSpace(space, t.Owner) {
+	if tk.OtherSpace(space, t.Owner) {
 		msg = tasklogic.MovedMessage(msg, false)
 	}
-	if err := cn.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
+	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, msg+suffix); err != nil {
 		return t, err
 	}
-	cn.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
+	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Before: before, Named: named})
 	return t, nil
 }
 
@@ -689,20 +689,20 @@ func (cn *Content) updateTaskLocked(user access.Asker, id string, data jsonobj.O
 // longer new to them, and whoever gave it reads in its History that it
 // arrived. For any other task it says nothing. Refused where seen is no
 // yes or no.
-func (cn *Content) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj) error {
+func (tk *Tasks) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj) error {
 	seen, err := tasklogic.BoolField(data, "seen")
 	if err != nil {
 		return err
 	}
-	if seen && cn.NewsFor(t, user).Kind != "" {
+	if seen && tk.NewsFor(t, user).Kind != "" {
 		// Their look is theirs: kept beside the tasks (taskseen.go), so this
 		// writes no task and commits nothing.
-		cn.MarkSeen(user.Name, t)
+		tk.MarkSeen(user.Name, t)
 	}
 	// seen false: that look taken back (Mark unread and Undo on Updates):
 	// the task has the news again that it had before it.
 	if !seen && data.Has("seen") && user.Name != "" {
-		cn.unseeTask(user.Name, t.ID)
+		tk.unseeTask(user.Name, t.ID)
 	}
 	return nil
 }
@@ -711,15 +711,15 @@ func (cn *Content) applySeen(user access.Asker, t *access.Task, data jsonobj.Obj
 // the open tasks (active) and the closed ones, which it returns: skipped
 // (the next occurrence spawned), closed as won't do, completed (a keep task
 // back in the pool), or reopened. A status it has already changes nothing.
-func (cn *Content) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj, st tasklogic.StatusChange, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
+func (tk *Tasks) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Obj, st tasklogic.StatusChange, active, closed []*access.Task) ([]*access.Task, []*access.Task) {
 	id := t.ID
 	switch {
 	case st.Skip && t.IsOpen():
 		// Skip this occurrence: archived as won't-do, the next one spawned
 		// (a plain won't-do ends the series).
-		cn.LogEvent(t, user.Name, "skipped", "", "")
-		spawned := cn.spawnRecurring(user, t, active, true)
-		t.ClosedAt = cn.Timestamp()
+		tk.LogEvent(t, user.Name, "skipped", "", "")
+		spawned := tk.spawnRecurring(user, t, active, true)
+		t.ClosedAt = tk.Timestamp()
 		t.WontDo = true
 		active = tasklogic.Without(active, id)
 		closed = append(closed, t)
@@ -729,14 +729,14 @@ func (cn *Content) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Ob
 	case data.Has("wont_do"):
 		if st.WontDo && t.IsOpen() {
 			// Won't do: to closed, abandoned; no next occurrence.
-			t.ClosedAt = cn.Timestamp()
+			t.ClosedAt = tk.Timestamp()
 			t.WontDo = true
-			cn.LogEvent(t, user.Name, "wontdo", "", "")
+			tk.LogEvent(t, user.Name, "wontdo", "", "")
 			active = tasklogic.Without(active, id)
 			closed = append(closed, t)
 		} else if !st.WontDo && !t.IsOpen() {
 			// Reopen (also takes away what a skip spawned).
-			active = cn.UncompleteTask(user, t, active, nil)
+			active = tk.UncompleteTask(user, t, active, nil)
 			closed = tasklogic.Without(closed, id)
 			active = append(active, t)
 			tasklogic.PlaceReopened(active, []*access.Task{t})
@@ -744,16 +744,16 @@ func (cn *Content) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Ob
 	case data.Has("completed"):
 		switch {
 		case st.Done && t.Keep && t.IsOpen():
-			cn.KeepDone(user, t) // stays open, back in the pool
+			tk.KeepDone(user, t) // stays open, back in the pool
 		case st.Done && t.IsOpen():
-			spawned := cn.CompleteTask(user, t, "", active)
+			spawned := tk.CompleteTask(user, t, "", active)
 			active = tasklogic.Without(active, id)
 			closed = append(closed, t)
 			if spawned != nil {
 				active = append(active, spawned)
 			}
 		case !st.Done && !t.IsOpen():
-			active = cn.UncompleteTask(user, t, active, nil)
+			active = tk.UncompleteTask(user, t, active, nil)
 			closed = tasklogic.Without(closed, id)
 			active = append(active, t)
 			tasklogic.PlaceReopened(active, []*access.Task{t})
@@ -763,65 +763,65 @@ func (cn *Content) MoveStatus(user access.Asker, t *access.Task, data jsonobj.Ob
 }
 
 // OtherSpace: a task of from that goes to to changes its space.
-func (cn *Content) OtherSpace(from, to access.Owner) bool {
-	return cn.OwnerPlace(from) != cn.OwnerPlace(to)
+func (tk *Tasks) OtherSpace(from, to access.Owner) bool {
+	return tk.OwnerPlace(from) != tk.OwnerPlace(to)
 }
 
 // ToggleNoteCheck ticks or unticks the Nth checkbox of a task's notes.
-func (cn *Content) ToggleNoteCheck(user access.Asker, id string, idx int) (*access.Task, error) {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	_, _, t, err := cn.FindForWriteLocked(user, id)
+func (tk *Tasks) ToggleNoteCheck(user access.Asker, id string, idx int) (*access.Task, error) {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	_, _, t, err := tk.FindForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
 	text := t.Description
-	toggled := render.ToggleNthCheckbox(text, idx, false, cn.Now(), oplog.Logf)
+	toggled := render.ToggleNthCheckbox(text, idx, false, tk.Now(), oplog.Logf)
 	if toggled == text {
 		return t, nil
 	}
 	data := jsonobj.Obj{}
 	data.Set("description", toggled)
-	return cn.updateTaskLocked(user, id, data, "")
+	return tk.updateTaskLocked(user, id, data, "")
 }
 
 // AddComment adds a comment (a status line) to a task, open or done.
-func (cn *Content) AddComment(user access.Asker, id string, text string, message string) (*access.Task, error) {
+func (tk *Tasks) AddComment(user access.Asker, id string, text string, message string) (*access.Task, error) {
 	s, err := tasklogic.CommentText(text)
 	if err != nil {
 		return nil, err
 	}
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	active, closed, t, err := cn.FindForWriteLocked(user, id)
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, closed, t, err := tk.FindForWriteLocked(user, id)
 	if err != nil {
 		return nil, err
 	}
 	t.Comments = append(tasklogic.CleanCommentList(t.Comments),
-		Comment{ID: tasklogic.NewCommentID(), At: cn.Now().Format("2006-01-02T15:04"), By: user.Name, Text: s})
-	named := cn.logMentions(t, user, "", s)
-	if err := cn.TaskFiles.WriteBothLocked(user, active, closed, message); err != nil {
+		Comment{ID: tasklogic.NewCommentID(), At: tk.Now().Format("2006-01-02T15:04"), By: user.Name, Text: s})
+	named := tk.logMentions(t, user, "", s)
+	if err := tk.TaskFiles.WriteBothLocked(user, active, closed, message); err != nil {
 		return t, err
 	}
-	cn.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: s, Commented: true})
+	tk.tellTaskWritten(TaskWrite{By: user.Name, Task: t, Named: named, Comment: s, Commented: true})
 	return t, nil
 }
 
 // NoteBrought: user imported the tasks ids.
-func (cn *Content) NoteBrought(user string, ids []string) {
-	cn.Brought.Lock()
-	defer cn.Brought.Unlock()
+func (tk *Tasks) NoteBrought(user string, ids []string) {
+	tk.Brought.Lock()
+	defer tk.Brought.Unlock()
 	for _, id := range ids {
-		if _, ok := cn.Brought.By[id]; !ok {
-			cn.Brought.order = append(cn.Brought.order, id)
+		if _, ok := tk.Brought.By[id]; !ok {
+			tk.Brought.order = append(tk.Brought.order, id)
 		}
-		cn.Brought.By[id] = user
+		tk.Brought.By[id] = user
 	}
-	if over := len(cn.Brought.order) - tasklogic.BroughtMax; over > 0 {
-		for _, id := range cn.Brought.order[:over] {
-			delete(cn.Brought.By, id)
+	if over := len(tk.Brought.order) - tasklogic.BroughtMax; over > 0 {
+		for _, id := range tk.Brought.order[:over] {
+			delete(tk.Brought.By, id)
 		}
-		cn.Brought.order = append([]string(nil), cn.Brought.order[over:]...)
+		tk.Brought.order = append([]string(nil), tk.Brought.order[over:]...)
 	}
 }
 
@@ -832,23 +832,23 @@ func (cn *Content) NoteBrought(user string, ids []string) {
 // them); and what they imported, while Zonewiki runs (the import's undo). A
 // task someone else made is closed (Won't do), not deleted: others have
 // seen it. Asked under a change waiting too (UnderBoth).
-func (cn *Content) MayDeleteTask(user access.Asker, t *access.Task) bool {
-	if cn.UnderBoth(user, func(u access.Asker) bool {
-		return t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || cn.OwnsTasksAt(u, cn.OwnerPlace(t.Owner))
+func (tk *Tasks) MayDeleteTask(user access.Asker, t *access.Task) bool {
+	if tk.UnderBoth(user, func(u access.Asker) bool {
+		return t.Owner.Personal() || t.CreatedBy == u.Name || t.CreatedBy == "" || tk.OwnsTasksAt(u, tk.OwnerPlace(t.Owner))
 	}) {
 		return true
 	}
-	cn.Brought.Lock()
-	defer cn.Brought.Unlock()
-	return cn.Brought.By[t.ID] == user.Name
+	tk.Brought.Lock()
+	defer tk.Brought.Unlock()
+	return tk.Brought.By[t.ID] == user.Name
 }
 
 // DeleteTask deletes the task id for good, as user, in a commit with
 // message; it takes TaskFiles' lock (DeleteTasksLocked).
-func (cn *Content) DeleteTask(user access.Asker, id, message string) error {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	return cn.DeleteTasksLocked(user, map[string]bool{id: true}, message)
+func (tk *Tasks) DeleteTask(user access.Asker, id, message string) error {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	return tk.DeleteTasksLocked(user, map[string]bool{id: true}, message)
 }
 
 // DeleteTasksLocked deletes the tasks ids for good, open or closed, in one
@@ -856,34 +856,34 @@ func (cn *Content) DeleteTask(user access.Asker, id, message string) error {
 // one user may not delete (mayDeleteTask: a task someone else made is closed
 // instead), nothing is deleted. Each is remembered, so an undo brings it
 // back (RememberBy).
-func (cn *Content) DeleteTasksLocked(user access.Asker, ids map[string]bool, message string) error {
-	active, closed, err := cn.TaskFiles.ReadTasksForWriteLocked(user, ids)
+func (tk *Tasks) DeleteTasksLocked(user access.Asker, ids map[string]bool, message string) error {
+	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
 		return err
 	}
 	for _, t := range slices.Concat(active, closed) {
 		if ids[t.ID] {
-			if !cn.MayDeleteTask(user, t) {
+			if !tk.MayDeleteTask(user, t) {
 				return tasklogic.ErrNotYours
 			}
-			cn.RememberBy(t) // the undo restores it
+			tk.RememberBy(t) // the undo restores it
 		}
 	}
-	return cn.TaskFiles.WriteBothLocked(user, tasklogic.WithoutIDs(active, ids), tasklogic.WithoutIDs(closed, ids), message)
+	return tk.TaskFiles.WriteBothLocked(user, tasklogic.WithoutIDs(active, ids), tasklogic.WithoutIDs(closed, ids), message)
 }
 
 // TagTasks adds the tags add to the tasks ids and takes remove off them
 // (case ignored; a tag a task has keeps its spelling), open and closed,
 // in one commit; the batch-tag route and the MCP tools share it.
-func (cn *Content) TagTasks(user access.Asker, ids, add, remove []string, message string) ([]*access.Task, error) {
+func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message string) ([]*access.Task, error) {
 	set := tasklogic.IDSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
 		return nil, refusal.Refuse(msgTaskTagsMissing)
 	}
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	active, closed, err := cn.TaskFiles.ReadTasksForWriteLocked(user, set)
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, set)
 	if err != nil {
 		return nil, err
 	}
@@ -895,7 +895,7 @@ func (cn *Content) TagTasks(user access.Asker, ids, add, remove []string, messag
 		t.Tags = tasksyntax.Retag(t.Tags, addTags, removeTags)
 		updated = append(updated, t)
 	}
-	return updated, cn.TaskFiles.WriteBothLocked(user, active, closed, message)
+	return updated, tk.TaskFiles.WriteBothLocked(user, active, closed, message)
 }
 
 // ---- the manual order ----
@@ -904,13 +904,13 @@ func (cn *Content) TagTasks(user access.Asker, ids, add, remove []string, messag
 // order (tasklogic.MoveTo: what a move in a list's view does, POST
 // /api/tasks/reorder's moves), in one commit by user; the MCP tools'
 // update_task. Returns those tasks, as written, in that order.
-func (cn *Content) ReorderTasks(user access.Asker, ids []string, pos tasklogic.OrderPos, message string) ([]*access.Task, error) {
-	if err := cn.MayWriteTasks(user); err != nil {
+func (tk *Tasks) ReorderTasks(user access.Asker, ids []string, pos tasklogic.OrderPos, message string) ([]*access.Task, error) {
+	if err := tk.MayWriteTasks(user); err != nil {
 		return nil, err
 	}
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	active, err := cn.TaskFiles.ReadOpenStrict(user)
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	active, err := tk.TaskFiles.ReadOpenStrict(user)
 	if err != nil {
 		return nil, err
 	}
@@ -927,7 +927,7 @@ func (cn *Content) ReorderTasks(user access.Asker, ids []string, pos tasklogic.O
 			moved = append(moved, t)
 		}
 	}
-	return moved, cn.TaskFiles.WriteOpenLocked(user, active, message)
+	return moved, tk.TaskFiles.WriteOpenLocked(user, active, message)
 }
 
 // ---- undoing changes of tasks (Changes' Undo, undo_changes) ----
@@ -938,8 +938,8 @@ func (cn *Content) ReorderTasks(user access.Asker, ids []string, pos tasklogic.O
 // first parent): only at undo time, never to list Changes. A task that
 // only went into another file unchanged (its month's archive) is none of
 // them. Refused where a text can't be read, never read as no tasks.
-func (cn *Content) tasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
-	r := &taskUndoTexts{cn: cn, h: cn.HistoryStore(), sha: storage.Version(sha)}
+func (tk *Tasks) tasksOfCommit(sha string, files []history.FileChange) (map[string]*tasklogic.TaskUndo, error) {
+	r := &taskUndoTexts{cn: tk, h: tk.HistoryStore(), sha: storage.Version(sha)}
 	before, after := map[string]*access.Task{}, map[string]*access.Task{}
 	for _, f := range files {
 		if f.Kind != 'A' && !r.read(true, f.Path, before) || f.Kind != 'D' && !r.read(false, f.Path, after) {
@@ -963,7 +963,7 @@ func (cn *Content) tasksOfCommit(sha string, files []history.FileChange) (map[st
 // taskUndoTexts: the task files of the change sha as the history has
 // them at it and at its first parent (asked once), for tasksOfCommit.
 type taskUndoTexts struct {
-	cn     *Content
+	cn     *Tasks
 	h      storage.History
 	sha    storage.Version
 	parent storage.Version
@@ -1012,7 +1012,7 @@ func (r *taskUndoTexts) read(before bool, rel string, into map[string]*access.Ta
 // a commit that isn't among them changed one of the tasks in between:
 // what a later one found isn't what an earlier one left, and the undo
 // would take that along.
-func (cn *Content) taskUndoPlan(shas []string, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
+func (tk *Tasks) taskUndoPlan(shas []string, files map[string][]history.FileChange) ([]*tasklogic.TaskUndo, error) {
 	type step struct {
 		sha string
 		u   *tasklogic.TaskUndo
@@ -1020,7 +1020,7 @@ func (cn *Content) taskUndoPlan(shas []string, files map[string][]history.FileCh
 	byTask := map[string][]step{}
 	var ids []string
 	for _, sha := range shas {
-		changed, err := cn.tasksOfCommit(sha, files[sha])
+		changed, err := tk.tasksOfCommit(sha, files[sha])
 		if err != nil {
 			return nil, err
 		}
@@ -1039,7 +1039,7 @@ func (cn *Content) taskUndoPlan(shas []string, files map[string][]history.FileCh
 		if len(steps) > 1 {
 			if at == nil {
 				var err error
-				if at, err = cn.undoOrder(); err != nil {
+				if at, err = tk.undoOrder(); err != nil {
 					return nil, err
 				}
 			}
@@ -1064,8 +1064,8 @@ func (cn *Content) taskUndoPlan(shas []string, files map[string][]history.FileCh
 // stands among them, newest first (latestVersions' order: children before
 // their parents); an error where the history couldn't give them, never an
 // order of none.
-func (cn *Content) undoOrder() (map[string]int, error) {
-	latest, err := cn.latestVersions(context.Background(), history.UndoWindow)
+func (tk *Tasks) undoOrder() (map[string]int, error) {
+	latest, err := tk.latestVersions(context.Background(), history.UndoWindow)
 	if err != nil {
 		return nil, err
 	}
@@ -1079,10 +1079,10 @@ func (cn *Content) undoOrder() (map[string]int, error) {
 // taskUndoBackIDs: every owner's ids (IDsLocked, strict) where plan brings
 // back a task user has none of now (not in current), so that one there
 // again where user doesn't see it is refused; nil where none comes back.
-func (cn *Content) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[string]*access.Task) (map[string]bool, error) {
+func (tk *Tasks) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[string]*access.Task) (map[string]bool, error) {
 	for _, u := range plan {
 		if current[u.ID] == nil && u.Left == nil {
-			return cn.TaskFiles.IDsLocked()
+			return tk.TaskFiles.IDsLocked()
 		}
 	}
 	return nil, nil
@@ -1096,15 +1096,15 @@ func (cn *Content) taskUndoBackIDs(plan []*tasklogic.TaskUndo, current map[strin
 // before the change); one that already is as it was, left. Refused, before
 // anything is written, where a task was changed again since, or isn't the
 // user's to put back (mayUndoTask).
-func (cn *Content) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (*tasklogic.TaskUndoWrite, error) {
-	if err := cn.MayWriteTasks(user); err != nil {
+func (tk *Tasks) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo) (*tasklogic.TaskUndoWrite, error) {
+	if err := tk.MayWriteTasks(user); err != nil {
 		return nil, err
 	}
 	ids := map[string]bool{}
 	for _, u := range plan {
 		ids[u.ID] = true
 	}
-	active, closed, err := cn.TaskFiles.ReadTasksForWriteLocked(user, ids)
+	active, closed, err := tk.TaskFiles.ReadTasksForWriteLocked(user, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -1114,11 +1114,11 @@ func (cn *Content) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo)
 			current[t.ID] = t
 		}
 	}
-	every, err := cn.taskUndoBackIDs(plan, current)
+	every, err := tk.taskUndoBackIDs(plan, current)
 	if err != nil {
 		return nil, err
 	}
-	lists := cn.TaskLists(user)
+	lists := tk.TaskLists(user)
 	tw := &tasklogic.TaskUndoWrite{}
 	put := map[string]bool{}
 	for _, u := range plan {
@@ -1132,7 +1132,7 @@ func (cn *Content) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo)
 		case !tasklogic.SameTask(cur, u.Left):
 			return nil, refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskChangedSince, u.Title())
 		}
-		if err := cn.mayUndoTask(user, u, cur, lists); err != nil {
+		if err := tk.mayUndoTask(user, u, cur, lists); err != nil {
 			return nil, err
 		}
 		put[u.ID] = true
@@ -1168,15 +1168,15 @@ func (cn *Content) taskUndoLocked(user access.Asker, plan []*tasklogic.TaskUndo)
 // is asked first (applyList), which an undo can't, so it is made as a
 // move. Between one user's own lists (personal and private spaces') it
 // goes back: they see it alone either way.
-func (cn *Content) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *access.Task, lists map[string]tasksyntax.ListInfo) error {
+func (tk *Tasks) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *access.Task, lists map[string]tasksyntax.ListInfo) error {
 	if u.To == nil {
-		if !cn.MayDeleteTask(user, cur) {
+		if !tk.MayDeleteTask(user, cur) {
 			return refusal.Refuse(msgUndoTaskWouldDelete, u.Title())
 		}
 		return nil
 	}
 	to := u.To
-	if to.Owner.Personal() && cn.LacksPrivate(user) {
+	if to.Owner.Personal() && tk.LacksPrivate(user) {
 		return refusal.Refuse(msgNoPrivate)
 	}
 	if to.List != "" {
@@ -1184,24 +1184,24 @@ func (cn *Content) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *ac
 		if !ok {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoTaskListGone, u.Title(), to.List)
 		}
-		if err := cn.MayWriteTasksAt(user, cn.OwnerPlace(l.Owner)); err != nil {
+		if err := tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner)); err != nil {
 			return err
 		}
-	} else if !cn.Own(cn.OwnerPlace(to.Owner), user) {
+	} else if !tk.Own(tk.OwnerPlace(to.Owner), user) {
 		return refusal.Refuse(msgUndoTaskNoList, u.Title())
 	}
 	if cur == nil {
 		return nil
 	}
 	if l, ok := lists[tasksyntax.TaskListRef(cur, lists)]; ok && cur.List != "" {
-		if err := cn.MayWriteTasksAt(user, cn.OwnerPlace(l.Owner)); err != nil {
+		if err := tk.MayWriteTasksAt(user, tk.OwnerPlace(l.Owner)); err != nil {
 			return err
 		}
 	}
 	switch fromPrivate, toPrivate := cur.Owner.Personal(), to.Owner.Personal(); {
 	case toPrivate && !fromPrivate:
 		return refusal.Refuse(msgUndoTaskUnshare, u.Title())
-	case cn.undoCrossesSpaces(cur.Owner, to.Owner):
+	case tk.undoCrossesSpaces(cur.Owner, to.Owner):
 		return refusal.Refuse(msgUndoTaskOtherSpace, u.Title())
 	}
 	return nil
@@ -1211,13 +1211,13 @@ func (cn *Content) mayUndoTask(user access.Asker, u *tasklogic.TaskUndo, cur *ac
 // owner to in another space. Between one user's own lists
 // (their personal space's and Inbox, their private spaces'), seen by them
 // alone either way, it doesn't.
-func (cn *Content) undoCrossesSpaces(from, to access.Owner) bool {
+func (tk *Tasks) undoCrossesSpaces(from, to access.Owner) bool {
 	fromUser, _ := from.User()
 	toUser, _ := to.User()
 	if from.Private() && to.Private() && fromUser == toUser {
 		return false
 	}
-	return cn.OwnerPlace(from) != cn.OwnerPlace(to)
+	return tk.OwnerPlace(from) != tk.OwnerPlace(to)
 }
 
 // listsLanded: the error of the landing of a list op's registries,

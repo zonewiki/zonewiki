@@ -51,34 +51,34 @@ import (
 // where user sees it), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were.
-func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error) (changed []string, linkErr, err error) {
-	plan, err := cn.PlanUploads(moves)
+func (pg *Pages) MoveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error) (changed []string, linkErr, err error) {
+	plan, err := pg.PlanUploads(moves)
 	if err != nil {
 		return nil, nil, err // the uploads the pages show can't go along: nothing is written
 	}
 	if err := movesChained(pairs, paths); err != nil {
 		return nil, nil, err
 	}
-	into, to := cn.linksInto(user, moves), cn.placesOf(slices.Collect(maps.Values(moves))...)
-	m, errs, err := cn.movedFiles(user, pairs, moves, paths, into, to, plan)
+	into, to := pg.linksInto(user, moves), pg.placesOf(slices.Collect(maps.Values(moves))...)
+	m, errs, err := pg.movedFiles(user, pairs, moves, paths, into, to, plan)
 	if err != nil {
 		return nil, nil, err
 	}
-	rewrite := cn.taskRewrite(user, moves, into)
-	written := append(m.written(), cn.taskFilesRewritten(rewrite)...)
+	rewrite := pg.taskRewrite(user, moves, into)
+	written := append(m.written(), pg.taskFilesRewritten(rewrite)...)
 	over := m.over()
-	if err := cn.GuidePullsRefused(user, over); err != nil {
+	if err := pg.GuidePullsRefused(user, over); err != nil {
 		return nil, nil, err
 	}
-	defer func() { cn.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
-	others, firstErr := cn.othersFirst(user, first, cn.writtenBy(written)), error(nil)
-	mine, failed, err := cn.landMove(user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr })
+	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
+	others, firstErr := pg.othersFirst(user, first, pg.writtenBy(written)), error(nil)
+	mine, failed, err := pg.landMove(user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr })
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
-			return mine, cn.linkErrors(user, errs), err
+			return mine, pg.linkErrors(user, errs), err
 		}
-		if cn.ChangedMeanwhile(err) {
+		if pg.ChangedMeanwhile(err) {
 			oplog.Logf("a move by %s: %v", user.Name, err)
 			return nil, nil, refusal.RefuseAs(refusal.RefusedConflict, msgMoveChangedMeanwhile)
 		}
@@ -88,9 +88,9 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 		oplog.Logf("a move by %s, nothing moved: %v", user.Name, err)
 		return nil, nil, moveNotWritten(moves)
 	}
-	repointed, theirErr := cn.landTheirs(user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
-		mine: func(o access.Owner) bool { return cn.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(repointTo))
-	return append(mine, repointed...), moreLinksLeft(cn.linkErrors(user, errs), theirErr), nil
+	repointed, theirErr := pg.landTheirs(user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
+		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(repointTo))
+	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr), nil
 }
 
 // moveNotWritten: the failure of a move's landing with nothing moved,
@@ -173,13 +173,13 @@ func (m moveFiles) written() []string {
 // read refuses the move (err): what it shows of uploads and links is not
 // known. Another page that can't be read keeps its links (errs:
 // linkErrors).
-func (cn *Content) movedFiles(user access.Asker, pairs [][2]string, moves, paths map[string]string, into func(place.Place) bool, to []place.Place, plan UploadPlan) (moveFiles, []error, error) {
+func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths map[string]string, into func(place.Place) bool, to []place.Place, plan UploadPlan) (moveFiles, []error, error) {
 	m := moveFiles{at: map[string]storage.Stamp{}, dests: map[string]bool{}, keptText: map[string]*string{}}
 	texts := map[string]pagefiles.FileWrite{} // a moved page's new text by its new file
 	var repointed []pagefiles.FileWrite
-	pages, errs := cn.relinkPages()
+	pages, errs := pg.relinkPages()
 	for _, p := range pages {
-		f, at, ok, err := cn.movedText(user, p, moves, paths, into, plan)
+		f, at, ok, err := pg.movedText(user, p, moves, paths, into, plan)
 		_, moving := moves[p.Slug]
 		switch {
 		case err != nil && moving:
@@ -213,7 +213,7 @@ func (cn *Content) movedFiles(user access.Asker, pairs [][2]string, moves, paths
 	for _, f := range repointed {
 		files = append(files, f.Path)
 	}
-	mine, _ := cn.repointedApart(user, to, nil, files)
+	mine, _ := pg.repointedApart(user, to, nil, files)
 	for _, f := range repointed {
 		if slices.Contains(mine, f.Path) {
 			m.texts = append(m.texts, f)
@@ -231,7 +231,7 @@ func (cn *Content) movedFiles(user access.Asker, pairs [][2]string, moves, paths
 // files' lock, their view held while placed). mine: the files whose
 // links it changed; failed: the MayFail texts that failed and the task
 // files that couldn't be planned (their links left).
-func (cn *Content) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (mine []string, failed, err error) {
+func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (mine []string, failed, err error) {
 	var files []fileLand
 	for _, k := range m.kept {
 		files = append(files, fileLand{path: k[1], from: k[0], fromAt: m.at[k[0]]})
@@ -249,12 +249,12 @@ func (cn *Content) landMove(user access.Asker, m moveFiles, plan UploadPlan, to 
 			l.Expect = append(l.Expect, storage.Expect{Rel: c.Rel, At: c.at})
 			continue
 		}
-		files = append(files, fileLand{path: filepath.Join(cn.WikiRoot(), filepath.FromSlash(c.Rel)), body: c.body(plan.files), size: c.size})
+		files = append(files, fileLand{path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(c.Rel)), body: c.body(plan.files), size: c.size})
 	}
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	tasks, taskErr := cn.moverTasks(user, to, rewrite)
-	written, landed, err := cn.landFiles(user, files, fileWrites{first: first, asked: true, tasks: tasks}, l)
+	pg.TaskFiles.Lock()
+	defer pg.TaskFiles.Unlock()
+	tasks, taskErr := pg.moverTasks(user, to, rewrite)
+	written, landed, err := pg.landFiles(user, files, fileWrites{first: first, asked: true, tasks: tasks}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.d, err)
 	}
@@ -264,7 +264,7 @@ func (cn *Content) landMove(user access.Asker, m moveFiles, plan UploadPlan, to 
 		}
 	}
 	for _, w := range tasks.Writes {
-		if p := filepath.Join(cn.WikiRoot(), filepath.FromSlash(w.Rel)); slices.Contains(written, p) {
+		if p := filepath.Join(pg.WikiRoot(), filepath.FromSlash(w.Rel)); slices.Contains(written, p) {
 			mine = append(mine, p)
 		}
 	}
@@ -275,9 +275,9 @@ func (cn *Content) landMove(user access.Asker, m moveFiles, plan UploadPlan, to 
 // their landing: they see and write them (TaskFiles.Owners,
 // MayWriteTasksAt), where the pages went (a place of to), as
 // repointedApart has a page beside them.
-func (cn *Content) moverWritesTasks(user access.Asker, owner access.Owner, to []place.Place) bool {
-	p := cn.OwnerPlace(owner)
-	return slices.Contains(to, p) && slices.Contains(cn.TaskFiles.Owners(user), owner) && cn.MayWriteTasksAt(user, p) == nil
+func (pg *Pages) moverWritesTasks(user access.Asker, owner access.Owner, to []place.Place) bool {
+	p := pg.OwnerPlace(owner)
+	return slices.Contains(to, p) && slices.Contains(pg.TaskFiles.Owners(user), owner) && pg.MayWriteTasksAt(user, p) == nil
 }
 
 // moverTasks: the write of the tasks whose links rewrite changes, of
@@ -288,17 +288,17 @@ func (cn *Content) moverWritesTasks(user access.Asker, owner access.Owner, to []
 // are written); none where no task changes. Under the task files' lock.
 // An error (a file of those owners' that can't be read) plans none: the
 // move goes on, their links left (linkErrors).
-func (cn *Content) moverTasks(user access.Asker, to []place.Place, rewrite func(access.Owner, string) string) (taskfiles.TaskLanding, error) {
+func (pg *Pages) moverTasks(user access.Asker, to []place.Place, rewrite func(access.Owner, string) string) (taskfiles.TaskLanding, error) {
 	var owners []access.Owner
-	for _, o := range cn.TaskFiles.Owners(user) {
-		if cn.moverWritesTasks(user, o, to) {
+	for _, o := range pg.TaskFiles.Owners(user) {
+		if pg.moverWritesTasks(user, o, to) {
 			owners = append(owners, o)
 		}
 	}
 	if len(owners) == 0 {
 		return taskfiles.TaskLanding{}, nil
 	}
-	return cn.TaskFiles.PlanLocked(user, owners, func(t *taskfiles.Task) bool { return rewriteTask(rewrite, t.Owner, t) })
+	return pg.TaskFiles.PlanLocked(user, owners, func(t *taskfiles.Task) bool { return rewriteTask(rewrite, t.Owner, t) })
 }
 
 // rewriteTask: the task t of owner's files with its title's and
@@ -317,14 +317,14 @@ func rewriteTask(rewrite func(access.Owner, string) string, owner access.Owner, 
 // owner: its links to the pages moved pointed at their new slugs, where
 // every reader of those files sees where they went (into); else as it
 // is.
-func (cn *Content) taskRewrite(user access.Asker, moves map[string]string, into func(place.Place) bool) func(access.Owner, string) string {
+func (pg *Pages) taskRewrite(user access.Asker, moves map[string]string, into func(place.Place) bool) func(access.Owner, string) string {
 	return func(owner access.Owner, text string) string {
-		readers := cn.TaskReaders(owner)
+		readers := pg.TaskReaders(owner)
 		if !into(readers) {
 			return text
 		}
 		for _, o := range slices.Sorted(maps.Keys(moves)) {
-			text = cn.rewriteLinksSeenBy(cn.SettingsUnder(user), text, o, moves[o], "", "", readers)
+			text = pg.rewriteLinksSeenBy(pg.SettingsUnder(user), text, o, moves[o], "", "", readers)
 		}
 		return text
 	}
@@ -356,9 +356,9 @@ type theirLinks struct {
 // couldn't be read, that user sees (each logged; of one they don't,
 // being told would say that a page or a task there linked), nil for
 // none. Under the task files' lock.
-func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (written []string, err error) {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
+func (pg *Pages) landTheirs(user access.Asker, t theirLinks, message string) (written []string, err error) {
+	pg.TaskFiles.Lock()
+	defer pg.TaskFiles.Unlock()
 	var order []place.Place
 	places := map[place.Place]*theirPlace{}
 	in := func(p place.Place) *theirPlace {
@@ -368,28 +368,28 @@ func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (
 		return places[p]
 	}
 	for _, f := range t.pages {
-		rel, _ := cn.WikiRel(f.Path)
-		p, _ := cn.placeOfFile(filepath.ToSlash(rel))
+		rel, _ := pg.WikiRel(f.Path)
+		p, _ := pg.placeOfFile(filepath.ToSlash(rel))
 		in(p).pages = append(in(p).pages, f)
 	}
-	files, listErr := cn.everyTaskFile()
+	files, listErr := pg.everyTaskFile()
 	for _, f := range files {
 		if !t.mine(f.Owner) {
-			p := in(cn.OwnerPlace(f.Owner))
+			p := in(pg.OwnerPlace(f.Owner))
 			p.tasks = append(p.tasks, f)
 		}
 	}
 	left := &LinksLeft{left: listErr != nil}
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
-		w, unread, err := cn.landPlace(places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
+		w, unread, err := pg.landPlace(places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)
 		for _, e := range []error{unread, err} {
 			if e == nil {
 				continue
 			}
 			oplog.Logf("%s: %v", message, e)
-			if cn.Sees(p, user) {
+			if pg.Sees(p, user) {
 				told = append(told, e)
 				left.uncommitted = left.uncommitted || pagefiles.WrittenAnyway(e)
 				left.left = left.left || !pagefiles.WrittenAnyway(e)
@@ -410,26 +410,26 @@ func (cn *Content) landTheirs(user access.Asker, t theirLinks, message string) (
 // listsKept) and its links to the uploads it takes along pointing at
 // their copies (plan, takenText); a moved page is read always (its
 // stamp, which its move expects). ok false: it stays as it is.
-func (cn *Content) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (pagefiles.FileWrite, storage.Stamp, bool, error) {
+func (pg *Pages) movedText(user access.Asker, p pagefiles.PageFile, moves, paths map[string]string, into func(place.Place) bool, plan UploadPlan) (pagefiles.FileWrite, storage.Stamp, bool, error) {
 	newSlug, path := p.Slug, p.Path
 	n, moving := moves[p.Slug]
 	if moving {
 		newSlug, path = n, paths[n]
 	}
-	rebase := into(cn.PlaceOf(newSlug)) && (moving || !cn.GuideRefused(user, p.Slug))
+	rebase := into(pg.PlaceOf(newSlug)) && (moving || !pg.GuideRefused(user, p.Slug))
 	if !rebase && !moving {
 		return pagefiles.FileWrite{}, storage.Stamp{}, false, nil
 	}
-	content, at, err := cn.PageStore().Read(context.Background(), p.Slug)
+	content, at, err := pg.PageStore().Read(context.Background(), p.Slug)
 	if err != nil {
 		return pagefiles.FileWrite{}, at, false, &pagefiles.FileErr{Path: p.Path, Err: err}
 	}
 	text := content
 	if rebase {
-		text = cn.rebaseLinks(cn.SettingsUnder(user), content, p.Slug, newSlug, moves)
+		text = pg.rebaseLinks(pg.SettingsUnder(user), content, p.Slug, newSlug, moves)
 	}
 	if moving {
-		text = TakenText(plan, p.Slug, cn.PlaceOf(newSlug), cn.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
+		text = TakenText(plan, p.Slug, pg.PlaceOf(newSlug), pg.Kinds.Rewrite(text, embeds.Move{Slug: p.Slug, NewSlug: newSlug, Moves: moves, Follows: rebase}))
 	}
 	return pagefiles.FileWrite{Path: path, Text: &text, MayFail: !moving}, at, text != content, nil
 }

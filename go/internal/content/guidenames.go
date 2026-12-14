@@ -25,9 +25,9 @@ import (
 // store lists (a link is none). An error where it couldn't list them all,
 // never "no guide", but for pages it skipped that can be no guide
 // (guidesSkipped); none, and no error, for a folder not there.
-func (cn *Content) GuidesIn(folder string) ([]string, error) {
+func (pg *Pages) GuidesIn(folder string) ([]string, error) {
 	var first, files []string
-	err := cn.PageStore().Names(context.Background(), storage.In(folder), func(slug string) bool {
+	err := pg.PageStore().Names(context.Background(), storage.In(folder), func(slug string) bool {
 		switch guideKind(folder, slug) {
 		case 1:
 			first = append(first, slug)
@@ -76,9 +76,9 @@ func guidesSkipped(folder string, err error) bool {
 // them. An error where the store couldn't list every page, with what it
 // found where it is a storage.Skipped (a folder it couldn't read: a list
 // shown keeps what it was handed), none with any other.
-func (cn *Content) GuidedFolders() ([]string, error) {
+func (pg *Pages) GuidedFolders() ([]string, error) {
 	seen := map[string]bool{}
-	err := cn.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
+	err := pg.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
 		folder, name := "", slug
 		if i := strings.LastIndex(slug, "/"); i >= 0 {
 			folder, name = slug[:i], slug[i+1:]
@@ -98,15 +98,15 @@ func (cn *Content) GuidedFolders() ([]string, error) {
 
 // GuideFile: the name the guide readings (access.GuideReading) give the
 // page slug's file: in the wiki's folder, whether or not a file is there.
-func (cn *Content) GuideFile(slug string) string {
-	return filepath.Join(cn.WikiRoot(), filepath.FromSlash(slug)+".md")
+func (pg *Pages) GuideFile(slug string) string {
+	return filepath.Join(pg.WikiRoot(), filepath.FromSlash(slug)+".md")
 }
 
 // GuidePull: the file a line "@spec" in the guide file pulls in
 // (access.PullTarget), and the page it is (its slug); not ok where the
 // line pulls nothing or nothing that could be a page's file.
-func (cn *Content) GuidePull(file, spec string) (target, slug string, ok bool) {
-	root := cn.WikiRoot()
+func (pg *Pages) GuidePull(file, spec string) (target, slug string, ok bool) {
+	root := pg.WikiRoot()
 	target, ok = access.PullTarget(root, file, spec)
 	if !ok {
 		return "", "", false
@@ -121,8 +121,8 @@ func (cn *Content) GuidePull(file, spec string) (target, slug string, ok bool) {
 // no page's file (storage.NoPageFile: a folder in its place, a file on
 // the way), never an error, so a line naming one stays as written. An
 // error where the store couldn't read it.
-func (cn *Content) GuideText(slug string) (text string, there bool, err error) {
-	text, _, err = cn.PageStore().Read(context.Background(), slug)
+func (pg *Pages) GuideText(slug string) (text string, there bool, err error) {
+	text, _, err = pg.PageStore().Read(context.Background(), slug)
 	switch {
 	case errors.Is(err, storage.ErrNotExist) || storage.NoPageFile(err):
 		return "", false, nil

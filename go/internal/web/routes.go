@@ -220,7 +220,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	// pages go by the request's listing: one that failed is an error, not a
 	// page nothing links to. With each page's stamp, by which the
 	// backlinks take the pages' entries (Content.Backlinks).
-	if _, err := rq.ListedStats(sv.wk.Content); err != nil {
+	if _, err := rq.ListedStats(sv.wk.Content.Shared); err != nil {
 		serverError(w, r, err)
 		return
 	}

@@ -33,13 +33,13 @@ import (
 // the repository (cutPacks). A folder that can't be read is said in the
 // log and left. First .zone/aside is cleared (sweepAsides), but the
 // folders failed take-backs kept.
-func (cn *Content) SweepAtStart(before time.Time) []string {
-	sweepAsides(cn.Cfg.Data)
-	marks, temps := cn.StartWalk()
+func (pg *Pages) SweepAtStart(before time.Time) []string {
+	sweepAsides(pg.Cfg.Data)
+	marks, temps := pg.StartWalk()
 	for _, glob := range place.UploadFolderGlobs() {
-		dirs, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, filepath.FromSlash(glob)))
+		dirs, _ := filepath.Glob(filepath.Join(pg.Cfg.Data, filepath.FromSlash(glob)))
 		for _, dir := range dirs {
-			if !cutTempsRealFolder(cn.Cfg.Data, dir) {
+			if !cutTempsRealFolder(pg.Cfg.Data, dir) {
 				continue // reached through a link: not the wiki's to sweep
 			}
 			found, err := atomicfile.TempsIn(dir)
@@ -51,16 +51,16 @@ func (cn *Content) SweepAtStart(before time.Time) []string {
 	}
 	var old []string
 	for _, f := range temps {
-		if st, err := os.Lstat(f); err == nil && st.Mode().IsRegular() && st.ModTime().Before(before) && !cutTempsInnerRepo(cn.Cfg.Data, f) {
+		if st, err := os.Lstat(f); err == nil && st.Mode().IsRegular() && st.ModTime().Before(before) && !cutTempsInnerRepo(pg.Cfg.Data, f) {
 			old = append(old, f)
 		}
 	}
-	for _, f := range cn.untracked(old) {
+	for _, f := range pg.untracked(old) {
 		if err := os.Remove(f); err == nil {
 			oplog.Logf("took away %s, the temp file of a write cut off", f)
 		}
 	}
-	cutPacks(cn.Cfg.Data, before)
+	cutPacks(pg.Cfg.Data, before)
 	return marks
 }
 

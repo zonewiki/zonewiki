@@ -117,7 +117,7 @@ func (cn *Content) PlanUndo(a *undoAsk) (*undoPlan, error) {
 		return nil, err
 	}
 	for _, rel := range a.Files {
-		if err := plan.file(cn, a, rel, history, dirty); err != nil {
+		if err := plan.file(cn.Pages, a, rel, history, dirty); err != nil {
 			return nil, err
 		}
 	}

@@ -21,11 +21,11 @@ import (
 // that the list moved to since, or one they only read now). The name
 // stays on the task: back among who writes there, it is theirs as before;
 // until then it counts as no one's.
-func (cn *Content) AssigneeGone(t *access.Task) bool { return cn.assigneeGoneIn(cn.Settings(), t) }
+func (tk *Tasks) AssigneeGone(t *access.Task) bool { return tk.assigneeGoneIn(tk.Settings(), t) }
 
 // assigneeGoneIn: AssigneeGone under the settings s.
-func (cn *Content) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
-	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !cn.WritesIn(s, cn.OwnerPlace(t.Owner), t.Assignee))
+func (tk *Tasks) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
+	return t.Assignee != "" && (!s.Assignable(t.Assignee) || !tk.WritesIn(s, tk.OwnerPlace(t.Owner), t.Assignee))
 }
 
 // assigneeIs: t's assignee is what word names, for user: a user's name,
@@ -33,12 +33,12 @@ func (cn *Content) assigneeGoneIn(s *people.Settings, t *access.Task) bool {
 // tasks (TasksCore.assigneeIs). A private task has no assignee and is its
 // user's own, in their personal space or a private space of theirs (its
 // place is theirs: Own): it is "me" to them, and not "none".
-func (cn *Content) assigneeIs(t *access.Task, word string, user access.Asker) bool {
+func (tk *Tasks) assigneeIs(t *access.Task, word string, user access.Asker) bool {
 	switch word {
 	case "none":
-		return !t.Private() && (t.Assignee == "" || cn.AssigneeGone(t))
+		return !t.Private() && (t.Assignee == "" || tk.AssigneeGone(t))
 	case "me":
-		return user.Name != "" && (t.Assignee == user.Name || t.Private() && cn.Own(cn.OwnerPlace(t.Owner), user))
+		return user.Name != "" && (t.Assignee == user.Name || t.Private() && tk.Own(tk.OwnerPlace(t.Owner), user))
 	}
 	return t.Assignee == word
 }
@@ -46,7 +46,7 @@ func (cn *Content) assigneeIs(t *access.Task, word string, user access.Asker) bo
 // AssigneeParamMatches: a task passes an embed's assignee= for user, read
 // as tag= is (TagParamMatches): `a|b` either's, else each word must hold,
 // `-a` not theirs.
-func (cn *Content) AssigneeParamMatches(t *access.Task, raw string, user access.Asker) bool {
+func (tk *Tasks) AssigneeParamMatches(t *access.Task, raw string, user access.Asker) bool {
 	raw = strings.ToLower(strings.TrimSpace(raw))
 	if raw == "" {
 		return true
@@ -54,7 +54,7 @@ func (cn *Content) AssigneeParamMatches(t *access.Task, raw string, user access.
 	word := func(x string) string { return strings.TrimPrefix(strings.TrimSpace(x), "@") }
 	if strings.Contains(raw, "|") {
 		for _, x := range strings.Split(raw, "|") {
-			if word(x) != "" && cn.assigneeIs(t, word(x), user) {
+			if word(x) != "" && tk.assigneeIs(t, word(x), user) {
 				return true
 			}
 		}
@@ -63,10 +63,10 @@ func (cn *Content) AssigneeParamMatches(t *access.Task, raw string, user access.
 	for _, x := range strings.Split(raw, ",") {
 		x = strings.TrimSpace(x)
 		if strings.HasPrefix(x, "-") {
-			if cn.assigneeIs(t, word(x[1:]), user) {
+			if tk.assigneeIs(t, word(x[1:]), user) {
 				return false
 			}
-		} else if word(x) != "" && !cn.assigneeIs(t, word(x), user) {
+		} else if word(x) != "" && !tk.assigneeIs(t, word(x), user) {
 			return false
 		}
 	}
@@ -76,7 +76,7 @@ func (cn *Content) AssigneeParamMatches(t *access.Task, raw string, user access.
 // ParseDateWord: a date as quick-add reads one (TasksCore.parseDateWord),
 // YYYY-MM-DD, "" when it isn't one: today · tomorrow/tmrw · mon…sun (the
 // next one, never today) · +3 / +3d / +2w · 2026-10-03.
-func (cn *Content) ParseDateWord(word string, today time.Time) string {
+func (tk *Tasks) ParseDateWord(word string, today time.Time) string {
 	w := strings.ToLower(strings.TrimSpace(word))
 	switch w {
 	case "today":
@@ -92,7 +92,7 @@ func (cn *Content) ParseDateWord(word string, today time.Time) string {
 		return tasksyntax.IsoDay(today.AddDate(0, 0, n))
 	}
 	if tasksyntax.IsoDateRE.MatchString(w) {
-		if d, ok := cn.parseDay(w); ok {
+		if d, ok := tk.parseDay(w); ok {
 			return tasksyntax.IsoDay(d)
 		}
 		return ""
@@ -109,15 +109,15 @@ func (cn *Content) ParseDateWord(word string, today time.Time) string {
 }
 
 // parseDay reads YYYY-MM-DD (ASCII digits, a real day).
-func (cn *Content) parseDay(s string) (time.Time, bool) {
-	t, err := time.ParseInLocation("2006-01-02", s, cn.Zone())
+func (tk *Tasks) parseDay(s string) (time.Time, bool) {
+	t, err := time.ParseInLocation("2006-01-02", s, tk.Zone())
 	return t, err == nil
 }
 
 // Today is the wiki's date (zone).
-func (cn *Content) Today() time.Time {
-	n := cn.Now().In(cn.Zone())
-	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, cn.Zone())
+func (tk *Tasks) Today() time.Time {
+	n := tk.Now().In(tk.Zone())
+	return time.Date(n.Year(), n.Month(), n.Day(), 0, 0, 0, 0, tk.Zone())
 }
 
 // taskFilter: what the task list's filter field says (TasksCore.parseFilter
@@ -141,10 +141,10 @@ type taskFilter struct {
 // is:updated, is:following, @name and from:name (and their -), the date
 // words by:, start: and due: (takeDateWord, read on the wiki's today),
 // the rest text.
-func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
+func (tk *Tasks) ParseTaskFilter(q string, home access.Owner) taskFilter {
 	var f taskFilter
 	var text []string
-	today := cn.Today()
+	today := tk.Today()
 	parts := func(w, sigil string) []string {
 		var out []string
 		for _, p := range strings.Split(w, "|") {
@@ -191,7 +191,7 @@ func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
 			f.excludeBy = append(f.excludeBy, parts(w[len("-from:"):], "@")...)
 		case has(w, "from:"):
 			f.fromGroups = append(f.fromGroups, parts(w[len("from:"):], "@"))
-		case f.takeDateWord(cn, w, today):
+		case f.takeDateWord(tk, w, today):
 		case strings.HasPrefix(w, "-#"):
 			f.excludeTags = append(f.excludeTags, parts(w[1:], "#")...)
 		case strings.HasPrefix(w, "#"):
@@ -214,14 +214,14 @@ func (cn *Content) ParseTaskFilter(q string, home access.Owner) taskFilter {
 
 // Matches: the task passes the filter, for user (TasksCore.matchesFilter).
 // t is only read.
-func (f taskFilter) Matches(cn *Content, t *access.Task, user access.Asker) bool {
+func (f taskFilter) Matches(tk *Tasks, t *access.Task, user access.Asker) bool {
 	if f.importance != "" && t.Importance != f.importance {
 		return false
 	}
-	if f.updated && cn.NewsFor(t, user).Kind == "" {
+	if f.updated && tk.NewsFor(t, user).Kind == "" {
 		return false
 	}
-	if f.following && !cn.FollowedBy(t, user.Name) && cn.ListSince(t, user.Name) == "" {
+	if f.following && !tk.FollowedBy(t, user.Name) && tk.ListSince(t, user.Name) == "" {
 		return false
 	}
 	if f.text != "" && !strings.Contains(strings.ToLower(t.Title), f.text) && !strings.Contains(strings.ToLower(t.Description), f.text) {
@@ -234,7 +234,7 @@ func (f taskFilter) Matches(cn *Content, t *access.Task, user access.Asker) bool
 		}
 	}
 	any := func(group []string, is func(string) bool) bool { return slices.ContainsFunc(group, is) }
-	assignee := func(w string) bool { return cn.assigneeIs(t, w, user) }
+	assignee := func(w string) bool { return tk.assigneeIs(t, w, user) }
 	if any(f.excludeAssignees, assignee) {
 		return false
 	}
@@ -296,7 +296,7 @@ type dateWord struct{ field, op, day string }
 // D, start:<D (<=, >, >=) compared with D, where a task without the date
 // doesn't match, start:none and due:none without it. The prefix is of
 // any case; a leading - leaves it text.
-func (f *taskFilter) takeDateWord(cn *Content, w string, today time.Time) bool {
+func (f *taskFilter) takeDateWord(tk *Tasks, w string, today time.Time) bool {
 	field, rest, ok := strings.Cut(w, ":")
 	field = strings.ToLower(field)
 	if !ok || field != "by" && field != "start" && field != "due" {
@@ -313,7 +313,7 @@ func (f *taskFilter) takeDateWord(cn *Content, w string, today time.Time) bool {
 		d.op, rest = rest[:1], rest[1:]
 	}
 	if d.op != "none" {
-		d.day = cn.ParseDateWord(rest, today)
+		d.day = tk.ParseDateWord(rest, today)
 	}
 	f.dates = append(f.dates, d)
 	return true
@@ -325,9 +325,9 @@ func (f *taskFilter) takeDateWord(cn *Content, w string, today time.Time) bool {
 // takes them beside the search's own words and can say which word isn't
 // a day. Only the words the search reads as plain ones are offered
 // (TakeWords): one in a "phrase" or after a - stays the search's.
-func (cn *Content) DateWords(q string, today time.Time) (f taskFilter, rest, bad string) {
+func (tk *Tasks) DateWords(q string, today time.Time) (f taskFilter, rest, bad string) {
 	rest = textsearch.TakeWords(q, func(w string) bool {
-		if !f.takeDateWord(cn, w, today) {
+		if !f.takeDateWord(tk, w, today) {
 			return false
 		}
 		if d := f.dates[len(f.dates)-1]; d.day == "" && d.op != "none" && bad == "" {

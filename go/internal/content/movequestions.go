@@ -38,21 +38,21 @@ import (
 // of them who only read where it goes are named, as their tasks count as
 // no one's there (ReadersAmong; who isn't there at all loses it, and is
 // named so).
-func (cn *Content) spaceMoveQuestion(what said, subject, name string, from, to access.Owner, given []string) *AskError {
-	s := cn.Settings()
-	f, t := cn.OwnerPlace(from), cn.OwnerPlace(to)
+func (sh *Shared) spaceMoveQuestion(what said, subject, name string, from, to access.Owner, given []string) *AskError {
+	s := sh.Settings()
+	f, t := sh.OwnerPlace(from), sh.OwnerPlace(to)
 	if f == t {
 		return nil
 	}
-	ask := cn.crossingSaid(f, t, what, false)
-	readers := cn.ReadersAmong(s, t, given)
+	ask := sh.crossingSaid(f, t, what, false)
+	readers := sh.ReadersAmong(s, t, given)
 	if len(readers) > 0 {
-		title, _, _ := cn.SpaceWords(t)
+		title, _, _ := sh.SpaceWords(t)
 		ask = msgMoveAskThen.With(ask, msgSpaceMoveReadsOnly.With(title, PeopleNamed(readers)))
 	}
 	return &AskError{
 		Said:  ask,
-		Facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, cn.crossingFacts(f, t), cn.memberFacts(f, t), readers),
+		Facts: fmt.Sprintf("%s\n%s%sreads only %q\n", subject, sh.crossingFacts(f, t), sh.memberFacts(f, t), readers),
 		name:  name,
 	}
 }
@@ -83,11 +83,11 @@ func confirmedMove(ask *AskError, confirm, to string) error {
 // they only read there (spaceMoveQuestion). Refused first, before any
 // question, where user doesn't write where the task is (MayWriteTasksAt:
 // its space archived, read alone), which the write would be after the yes.
-func (cn *Content) taskMoveAsked(user access.Asker, t *access.Task, data jsonobj.Obj, to tasksyntax.ListInfo, given string) error {
-	if err := cn.MayWriteTasksAt(user, cn.OwnerPlace(t.Owner)); err != nil {
+func (sh *Shared) taskMoveAsked(user access.Asker, t *access.Task, data jsonobj.Obj, to tasksyntax.ListInfo, given string) error {
+	if err := sh.MayWriteTasksAt(user, sh.OwnerPlace(t.Owner)); err != nil {
 		return err
 	}
-	ask := cn.spaceMoveQuestion(tasklogic.MsgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
+	ask := sh.spaceMoveQuestion(tasklogic.MsgQuoted.With(t.Title), "task "+t.ID+" "+tasksyntax.ListRef(t.Owner, t.List)+" "+to.Ref, to.Ref, t.Owner, to.Owner, []string{given})
 	if ask == nil {
 		return nil
 	}
@@ -107,7 +107,7 @@ func (cn *Content) taskMoveAsked(user access.Asker, t *access.Task, data jsonobj
 
 // leavesAsked: a move out of a space that asks ask first (nil: none,
 // within one space): ask until yes is its digest. nil: the move may go on.
-func (cn *Content) leavesAsked(ask *AskError, yes string) error {
+func (sh *Shared) leavesAsked(ask *AskError, yes string) error {
 	if ask == nil {
 		return nil
 	}
@@ -121,15 +121,15 @@ func (cn *Content) leavesAsked(ask *AskError, yes string) error {
 // place of to asks first (spaceMoveQuestion; nil within one place): of the
 // list by its name, its yes to the list, its address there and the tasks
 // it takes along.
-func (cn *Content) listMoveQuestion(l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner) *AskError {
-	return cn.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
+func (sh *Shared) listMoveQuestion(l tasksyntax.ListInfo, tasks []*access.Task, to access.Owner) *AskError {
+	return sh.spaceMoveQuestion(msgListQuoted.With(l.Name), "list "+l.Ref+" "+tasksyntax.ListRef(to, l.Name)+" "+taskIDsOf(tasks, l), tasksyntax.ListRef(to, l.Name), l.Owner, to, assigneesOf(tasks, l))
 }
 
 // listTasksQuestion: what moving the tasks of the list l (of those tasks)
 // into the list target of another place asks first, as Delete… moves
 // them (spaceMoveQuestion; nil within one place).
-func (cn *Content) listTasksQuestion(l, target tasksyntax.ListInfo, tasks []*access.Task) *AskError {
-	return cn.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
+func (sh *Shared) listTasksQuestion(l, target tasksyntax.ListInfo, tasks []*access.Task) *AskError {
+	return sh.spaceMoveQuestion(msgListTasksQuoted.With(l.Name), "tasks of "+l.Ref+" to "+target.Ref+" "+taskIDsOf(tasks, l), target.Ref, l.Owner, target.Owner, assigneesOf(tasks, l))
 }
 
 // taskIDsOf: the ids of the tasks (of tasks) in the list l, A–Z, by
@@ -179,8 +179,8 @@ func tasksIn(tasks []*access.Task, l tasksyntax.ListInfo) []*access.Task {
 // people, an admin's too. So the question names nothing the asker doesn't
 // see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
-func (cn *Content) checkReaders(moves map[string]string, yes string) error {
-	if ask := cn.MoveQuestion(moves); ask != nil && yes != ask.Digest() {
+func (sh *Shared) checkReaders(moves map[string]string, yes string) error {
+	if ask := sh.MoveQuestion(moves); ask != nil && yes != ask.Digest() {
 		return ask
 	}
 	return nil
@@ -229,10 +229,10 @@ func ConfirmedDigest(confirm, to string) string {
 // pages and people. Its words name a few where there are many (the first
 // page, "12 people", "10 entries") and no roles; its facts (moveFacts)
 // name them all, so its yes is to them.
-func (cn *Content) MoveQuestion(moves map[string]string) *AskError {
+func (sh *Shared) MoveQuestion(moves map[string]string) *AskError {
 	var all []*crossing
 	for _, o := range tasksyntax.SortedKeys(moves) {
-		from, to := cn.PlaceOf(o), cn.PlaceOf(moves[o])
+		from, to := sh.PlaceOf(o), sh.PlaceOf(moves[o])
 		if from.SamePeople(to) {
 			continue
 		}
@@ -246,11 +246,11 @@ func (cn *Content) MoveQuestion(moves map[string]string) *AskError {
 	if len(all) == 0 {
 		return nil
 	}
-	ask := cn.crossingQuestion(all[0].from, all[0].to, all[0].pages)
+	ask := sh.crossingQuestion(all[0].from, all[0].to, all[0].pages)
 	for _, c := range all[1:] {
-		ask = msgMoveAskThen.With(ask, cn.crossingQuestion(c.from, c.to, c.pages))
+		ask = msgMoveAskThen.With(ask, sh.crossingQuestion(c.from, c.to, c.pages))
 	}
-	return &AskError{Said: ask, Facts: cn.moveFacts(moves, all)}
+	return &AskError{Said: ask, Facts: sh.moveFacts(moves, all)}
 }
 
 // crossing: the pages (A–Z) of a move that leave the place from for to.
@@ -265,28 +265,28 @@ type crossing struct {
 // of each place pages leave or enter, every entry with its role. The
 // question puts the same in words, short; a change to any of it changes
 // its yes.
-func (cn *Content) moveFacts(moves map[string]string, all []*crossing) string {
+func (sh *Shared) moveFacts(moves map[string]string, all []*crossing) string {
 	var b strings.Builder
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		fmt.Fprintf(&b, "move %q %q\n", o, moves[o])
 	}
 	var places []place.Place
 	for _, c := range all {
-		b.WriteString(cn.crossingFacts(c.from, c.to))
+		b.WriteString(sh.crossingFacts(c.from, c.to))
 		for _, p := range []place.Place{c.from, c.to} {
 			if !slices.Contains(places, p) {
 				places = append(places, p)
 			}
 		}
 	}
-	b.WriteString(cn.memberFacts(places...))
+	b.WriteString(sh.memberFacts(places...))
 	return b.String()
 }
 
 // crossingFacts: who loses what leaves the place from for to and who gains
 // it, every name A–Z, a line: a move's facts (moveFacts, spaceMoveQuestion).
-func (cn *Content) crossingFacts(from, to place.Place) string {
-	lose, gain := cn.Losers(from, to), cn.Losers(to, from)
+func (sh *Shared) crossingFacts(from, to place.Place) string {
+	lose, gain := sh.Losers(from, to), sh.Losers(to, from)
 	slices.Sort(lose)
 	slices.Sort(gain)
 	return fmt.Sprintf("crossing %v %v loses %q gains %q\n", from, to, lose, gain)
@@ -294,10 +294,10 @@ func (cn *Content) crossingFacts(from, to place.Place) string {
 
 // memberFacts: the member list of each of places, every entry with its
 // role, a line each: a move's facts (moveFacts, spaceMoveQuestion).
-func (cn *Content) memberFacts(places ...place.Place) string {
+func (sh *Shared) memberFacts(places ...place.Place) string {
 	var b strings.Builder
 	for _, p := range places {
-		l, ok := cn.Members(p)
+		l, ok := sh.Members(p)
 		fmt.Fprintf(&b, "list %v %t", p, ok)
 		for _, e := range l.Entries() {
 			b.WriteString(" " + e.Fact())
@@ -311,12 +311,12 @@ func (cn *Content) memberFacts(places ...place.Place) string {
 // the space from for the space to. A sentence of who loses them names the
 // space they leave too, so a folder's pages that leave several spaces for
 // one are told apart.
-func (cn *Content) crossingQuestion(from, to place.Place, pages []string) said {
-	left, _, _ := cn.SpaceWords(from)
+func (sh *Shared) crossingQuestion(from, to place.Place, pages []string) said {
+	left, _, _ := sh.SpaceWords(from)
 	if len(pages) > 1 {
-		return MsgMoveAskKeptMany.With(cn.crossingSaid(from, to, MsgMovePages.With(len(pages), pages[0]), true), left)
+		return MsgMoveAskKeptMany.With(sh.crossingSaid(from, to, MsgMovePages.With(len(pages), pages[0]), true), left)
 	}
-	return MsgMoveAskKept.With(cn.crossingSaid(from, to, tasklogic.MsgQuoted.With(pages[0]), true), left)
+	return MsgMoveAskKept.With(sh.crossingSaid(from, to, tasklogic.MsgQuoted.With(pages[0]), true), left)
 }
 
 // crossingSaid: the question of what (said) leaving the space from for the
@@ -327,10 +327,10 @@ func (cn *Content) crossingQuestion(from, to place.Place, pages []string) said {
 // only in what a page's says more to who loses it: that links to it on
 // pages they see lead to no page (crossingQuestion adds, for everyone,
 // that a page's earlier versions stay with the space it leaves).
-func (cn *Content) crossingSaid(from, to place.Place, what said, page bool) said {
-	left, _, now := cn.SpaceWords(from)
-	title, list, sees := cn.SpaceWords(to)
-	losing, gaining := PeopleNamed(cn.Losers(from, to)), PeopleNamed(cn.Losers(to, from))
+func (sh *Shared) crossingSaid(from, to place.Place, what said, page bool) said {
+	left, _, now := sh.SpaceWords(from)
+	title, list, sees := sh.SpaceWords(to)
+	losing, gaining := PeopleNamed(sh.Losers(from, to)), PeopleNamed(sh.Losers(to, from))
 	switch {
 	case losing != nil && gaining != nil:
 		return msgSpaceMoveBoth.With(losing, what, left, gaining, title, sees)

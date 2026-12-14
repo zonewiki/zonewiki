@@ -125,14 +125,14 @@ func slashDir(p string) string {
 // source's folder. Code is left alone. A wikilink that names its page
 // keeps its words where not every reader of source sees newSlug
 // (keepWords).
-func (cn *Content) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
-	return cn.rewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, source, section, cn.PlaceOf(source))
+func (pg *Pages) RewritePageLinks(text, oldSlug, newSlug, source, section string) string {
+	return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, source, section, pg.PlaceOf(source))
 }
 
 // rewriteLinksSeenBy: RewritePageLinks for a text that those who see
 // readers' place read, which needn't be source's: a task's (TaskReaders);
 // who sees which place asked under s (a move's: its mover's, SettingsUnder).
-func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, source, section string, readers place.Place) string {
+func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, source, section string, readers place.Place) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
@@ -144,7 +144,7 @@ func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 		if !l.HasSection && section != "" {
 			l.Section, l.HasSection = section, true
 		}
-		if l = cn.keepWords(s, l, m, readers); top {
+		if l = pg.keepWords(s, l, m, readers); top {
 			l.Page = "/" + l.Page // still from the top (mdtext.TopLink)
 		}
 		return l.String()
@@ -183,13 +183,13 @@ func (cn *Content) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
-func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
+func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
 	var files []pagefiles.FileWrite
 	at := map[string]storage.Stamp{}
-	pages, errs := cn.relinkPages()
+	pages, errs := pg.relinkPages()
 	for _, p := range pages {
 		given, ok := over[p.Path]
-		if !into(cn.PlaceOf(p.Slug)) || !ok && cn.GuideRefused(user, p.Slug) {
+		if !into(pg.PlaceOf(p.Slug)) || !ok && pg.GuideRefused(user, p.Slug) {
 			continue
 		}
 		content := access.Deref(given)
@@ -198,12 +198,12 @@ func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) boo
 		}
 		if !ok {
 			var err error
-			if content, at[p.Path], err = cn.PageStore().Read(context.Background(), p.Slug); err != nil {
+			if content, at[p.Path], err = pg.PageStore().Read(context.Background(), p.Slug); err != nil {
 				errs = append(errs, &pagefiles.FileErr{Path: p.Path, Err: err})
 				continue
 			}
 		}
-		if n := cn.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
+		if n := pg.RewritePageLinks(content, oldSlug, newSlug, p.Slug, section); n != content {
 			files = append(files, pagefiles.FileWrite{Path: p.Path, Text: &n, MayFail: true})
 		}
 	}
@@ -215,11 +215,11 @@ func (cn *Content) referenceWrites(user access.Asker, into func(place.Place) boo
 // skipped an entry or failed (errPagesUnlisted): links there may be left,
 // which the caller tells (linkErrors) without naming the entry, which may
 // be in a place user doesn't see; the log names it.
-func (cn *Content) relinkPages() ([]pagefiles.PageFile, []error) {
-	cn.PageWalks.Add(1)
+func (pg *Pages) relinkPages() ([]pagefiles.PageFile, []error) {
+	pg.PageWalks.Add(1)
 	var out []pagefiles.PageFile
-	err := cn.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
-		out = append(out, cn.pageFile(slug))
+	err := pg.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
+		out = append(out, pg.pageFile(slug))
 		return true
 	})
 	if err != nil {
@@ -236,13 +236,13 @@ var errPagesUnlisted = errors.New("not every page could be listed")
 // taskReferences: how the links to oldSlug are rewritten in the tasks of
 // the places into says yes to (to a section of newSlug, as
 // referenceWrites the pages'; linksInto), for a page's move (taskRewrite).
-func (cn *Content) taskReferences(into func(place.Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
+func (pg *Pages) taskReferences(into func(place.Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
 	return func(owner access.Owner, text string) string {
-		readers := cn.TaskReaders(owner)
+		readers := pg.TaskReaders(owner)
 		if !into(readers) {
 			return text
 		}
-		return cn.rewriteLinksSeenBy(cn.Settings(), text, oldSlug, newSlug, "", section, readers)
+		return pg.rewriteLinksSeenBy(pg.Settings(), text, oldSlug, newSlug, "", section, readers)
 	}
 }
 
@@ -263,14 +263,14 @@ func (cn *Content) taskReferences(into func(place.Place) bool, oldSlug, newSlug,
 // Nothing is written where no one reads (ReadByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
-func (cn *Content) linksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
+func (pg *Pages) linksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
 	var to []place.Place
 	for _, n := range moves {
-		if p := cn.PlaceOf(n); !slices.Contains(to, p) {
+		if p := pg.PlaceOf(n); !slices.Contains(to, p) {
 			to = append(to, p)
 		}
 	}
-	return cn.followsInto(mover, to)
+	return pg.followsInto(mover, to)
 }
 
 // keepWords: l, a wikilink m re-pointed, with the words m showed as its
@@ -279,8 +279,8 @@ func (cn *Content) linksInto(mover access.Asker, moves map[string]string) func(p
 // don't see is plain text (wikilinker), which would otherwise be its new
 // path, a page's name in a place they don't see (a page moved into a
 // group's folder, or renamed there). Asked under s (rewriteLinksSeenBy).
-func (cn *Content) keepWords(s *people.Settings, l mdtext.Wikilink, m string, readers place.Place) mdtext.Wikilink {
-	if l.HasLabel || s.WithinIn(readers, cn.PlaceOf(l.Page)) {
+func (pg *Pages) keepWords(s *people.Settings, l mdtext.Wikilink, m string, readers place.Place) mdtext.Wikilink {
+	if l.HasLabel || s.WithinIn(readers, pg.PlaceOf(l.Page)) {
 		return l
 	}
 	_, _, words := mdtext.SplitWikilink(m[2 : len(m)-2])
@@ -291,13 +291,13 @@ func (cn *Content) keepWords(s *people.Settings, l mdtext.Wikilink, m string, re
 // TaskReaders: the place of those who see the tasks of owner's files: a
 // user's private ones, a group's, or the shared ones (everyone's)
 // (OwnerPlace).
-func (cn *Content) TaskReaders(owner access.Owner) place.Place { return cn.OwnerPlace(owner) }
+func (pg *Pages) TaskReaders(owner access.Owner) place.Place { return pg.OwnerPlace(owner) }
 
 // placesOf: the places of the slugs, each once (repointedApart's to).
-func (cn *Content) placesOf(slugs ...string) []place.Place {
+func (pg *Pages) placesOf(slugs ...string) []place.Place {
 	var out []place.Place
 	for _, s := range slugs {
-		if p := cn.PlaceOf(s); !slices.Contains(out, p) {
+		if p := pg.PlaceOf(s); !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
@@ -325,14 +325,14 @@ func moreLinksLeft(linkErr, more error) error {
 // file of a place they see (pagefiles.FileErr), as of Zonewiki's commits that
 // fail (landTheirs): of one where they don't, their being told would
 // say that a page or a task there linked.
-func (cn *Content) linkErrors(user access.Asker, errs []error) error {
+func (pg *Pages) linkErrors(user access.Asker, errs []error) error {
 	var told []error
 	for _, err := range leafErrors(errs) {
 		oplog.Logf("re-pointing links: %v", err)
 		var f *pagefiles.FileErr
 		if errors.As(err, &f) {
-			if rel, ok := cn.WikiRel(f.Path); ok {
-				if p, _ := cn.placeOfFile(rel); !cn.Sees(p, user) {
+			if rel, ok := pg.WikiRel(f.Path); ok {
+				if p, _ := pg.placeOfFile(rel); !pg.Sees(p, user) {
 					continue
 				}
 			}
@@ -414,13 +414,13 @@ func Partly(err error) (note string, _ error) {
 // space's path names none), which keeps the words
 // it had and leads to no page there, so its text names no space its
 // readers may not see; wikilinks name pages, so only their targets change.
-func (cn *Content) RebaseLinks(text, source, newSource string, moves map[string]string) string {
-	return cn.rebaseLinks(cn.Settings(), text, source, newSource, moves)
+func (pg *Pages) RebaseLinks(text, source, newSource string, moves map[string]string) string {
+	return pg.rebaseLinks(pg.Settings(), text, source, newSource, moves)
 }
 
 // rebaseLinks: RebaseLinks, who sees which place asked under s (a move's:
 // its mover's, SettingsUnder).
-func (cn *Content) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
+func (pg *Pages) rebaseLinks(s *people.Settings, text, source, newSource string, moves map[string]string) string {
 	text, stash := mdtext.MaskCode(text)
 	text = mdtext.WikilinkRE.ReplaceAllStringFunc(text, func(m string) string {
 		l := mdtext.ParseWikilink(m)
@@ -433,7 +433,7 @@ func (cn *Content) rebaseLinks(s *people.Settings, text, source, newSource strin
 			return m
 		}
 		l.Page = moves[old]
-		return cn.keepWords(s, l, m, cn.PlaceOf(newSource)).String()
+		return pg.keepWords(s, l, m, pg.PlaceOf(newSource)).String()
 	})
 	sourceDir := slashDir(newSource)
 	text = replaceMdLinks(text, func(m mdLinkMatch) string {
@@ -454,7 +454,7 @@ func (cn *Content) rebaseLinks(s *people.Settings, text, source, newSource strin
 		if newSource == source && newTarget == target {
 			return text[m.start:m.end]
 		}
-		if readers, to := cn.PlaceOf(newSource), cn.PlaceOf(newTarget); cn.HistoryPlaceOf(source+".md") != cn.HistoryPlaceOf(newSource+".md") &&
+		if readers, to := pg.PlaceOf(newSource), pg.PlaceOf(newTarget); pg.HistoryPlaceOf(source+".md") != pg.HistoryPlaceOf(newSource+".md") &&
 			!to.Shared() && !to.WikiGuide() && !s.WithinIn(readers, to) {
 			// Moved to another place (not the upgrade's move to spaces/,
 			// which keeps a page in its place), re-based it would name a

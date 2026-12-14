@@ -539,7 +539,7 @@ func (sr *Search) PageSearchDocs(rq *content.Req) []*SearchDoc {
 // leaves the caches of the pages' docs and sections as they were: kept
 // for every request, they would lose every page.
 func (sr *Search) pageDocs(rq *content.Req) ([]*SearchDoc, error) {
-	stats, err := rq.ListedStats(sr.Content)
+	stats, err := rq.ListedStats(sr.Content.Shared)
 	if err != nil {
 		return nil, err
 	}
@@ -724,7 +724,7 @@ func (sr *Search) ChunkDocs(rq *content.Req) []*SearchDoc {
 // chunkDocs: ChunkDocs' pages' sections, or the error of a listing of the
 // pages that failed as a whole, the caches left as they were (pageDocs).
 func (sr *Search) chunkDocs(rq *content.Req) ([]*SearchDoc, error) {
-	stats, err := rq.ListedStats(sr.Content)
+	stats, err := rq.ListedStats(sr.Content.Shared)
 	if err != nil {
 		return nil, err
 	}

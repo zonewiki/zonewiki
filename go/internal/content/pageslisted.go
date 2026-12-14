@@ -20,20 +20,20 @@ func IsNoPage(err error) bool { return errors.Is(err, storage.ErrNotExist) }
 // PageText: the text of the page slug for rq (nil: now), read through the
 // store (readPage): IsNoPage where it isn't there, any other error where
 // it couldn't be read.
-func (cn *Content) PageText(rq *Req, slug string) (string, error) {
-	return cn.readPage(rq.context(), slug)
+func (pg *Pages) PageText(rq *Req, slug string) (string, error) {
+	return pg.readPage(rq.context(), slug)
 }
 
 // pageFacts: the page slug's facts (Pages.Stat: its times and size) for rq
 // (nil: now), IsNoPage where it isn't there.
-func (cn *Content) pageFacts(rq *Req, slug string) (storage.PageInfo, error) {
-	return cn.PageStore().Stat(rq.context(), path.Clean(slug))
+func (pg *Pages) pageFacts(rq *Req, slug string) (storage.PageInfo, error) {
+	return pg.PageStore().Stat(rq.context(), path.Clean(slug))
 }
 
 // PageThere: whether the page slug is there for rq (nil: now); an error
 // where that couldn't be told, which is neither answer.
-func (cn *Content) PageThere(rq *Req, slug string) (bool, error) {
-	_, err := cn.pageFacts(rq, slug)
+func (pg *Pages) PageThere(rq *Req, slug string) (bool, error) {
+	_, err := pg.pageFacts(rq, slug)
 	switch {
 	case err == nil:
 		return true, nil
@@ -54,11 +54,11 @@ type PageListed struct {
 // that failed as a whole; an entry the store couldn't read is left out
 // and logged (listed). The request keeps the pages as its listing
 // (PageFiles), where it has none yet, so what else it shows lists the same.
-func (cn *Content) ListedFacts(rq *Req) ([]PageListed, error) {
-	cn.PageWalks.Add(1)
+func (pg *Pages) ListedFacts(rq *Req) ([]PageListed, error) {
+	pg.PageWalks.Add(1)
 	out := []PageListed{}
-	if err := cn.listed(cn.PageStore().List(rq.context(), storage.Whole(), func(pi storage.PageInfo) bool {
-		out = append(out, PageListed{cn.pageFile(pi.Slug), pi})
+	if err := pg.listed(pg.PageStore().List(rq.context(), storage.Whole(), func(pi storage.PageInfo) bool {
+		out = append(out, PageListed{pg.pageFile(pi.Slug), pi})
 		return true
 	})); err != nil {
 		return nil, err

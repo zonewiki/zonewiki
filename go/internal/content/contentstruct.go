@@ -5,7 +5,6 @@
 package content
 
 import (
-	"zonewiki/internal/access"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/store"
 )
@@ -32,10 +31,9 @@ func New(st *store.Store, hooks Hooks) *Content {
 		panic("content.New: Hooks.TaskWritten is nil")
 	}
 	cn := &Content{}
-	cn.Shared = newShared(st)
+	cn.Shared = newShared(st, func(paths []string) error { return cn.Tasks.catchUpTasks(paths) })
 	cn.Tasks = newTasks(cn.Shared, hooks)
-	cn.Pages = newPages(cn.Shared, embeds.Of(cn.taskKinds()...))
-	cn.Access = access.NewAccess(st, func(paths []string) error { return cn.catchUpTasks(paths) }, cn.carryTaskFiles)
+	cn.Pages = newPages(cn.Shared, embeds.Of(cn.Tasks.TaskKinds()...))
 	return cn
 }
 

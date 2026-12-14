@@ -33,13 +33,13 @@ import (
 // it can't list all of, there or here, refuse it too, never "none". Asked
 // before a write moves the task, so that a refusal leaves it all as it
 // was.
-func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
+func (tk *Tasks) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
 	from := place.TaskFilesFolder(t.Owner, t.ID)
 	dest := place.TaskFilesFolder(to, t.ID)
 	if from == dest {
 		return nil
 	}
-	ctx, files := context.Background(), cn.FileStore()
+	ctx, files := context.Background(), tk.FileStore()
 	var carried []string
 	err := files.Entries(ctx, storage.Under(from), func(e storage.Entry) bool {
 		carried = append(carried, strings.TrimPrefix(e.Rel, from+"/"))
@@ -61,7 +61,7 @@ func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name strin
 		// A file there stays (carryTaskFiles); an empty folder, which no
 		// listing shows, lies there where a disk keeps it (FolderLies).
 		kind, listed := there[at]
-		if kind == storage.KindLink || folderListed(there, at) || !listed && cn.FolderLies(at) {
+		if kind == storage.KindLink || folderListed(there, at) || !listed && tk.FolderLies(at) {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, at)
 		}
 		// Each folder on its way: a file or a link there is no folder.
@@ -103,20 +103,20 @@ func folderListed(there map[string]storage.Kind, at string) bool {
 // where it belongs, stays; so do all of them while the task files can't
 // be read (T9 of the B6.3 design: never "no task"), and a folder whose
 // files can't all be listed.
-func (cn *Content) MendTaskFiles() {
-	cn.TaskFiles.Lock()
-	defer cn.TaskFiles.Unlock()
-	m := taskFilesMend{files: cn.FileStore(), taken: map[string]bool{}}
-	for _, h := range cn.taskFilesHomes(cn.taskFilesFound()) {
+func (tk *Tasks) MendTaskFiles() {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	m := taskFilesMend{files: tk.FileStore(), taken: map[string]bool{}}
+	for _, h := range tk.taskFilesHomes(tk.taskFilesFound()) {
 		m.add(h)
 	}
 	if len(m.writes) == 0 {
 		return
 	}
-	d, err := cn.TaskFiles.Land("", commitwords.TaskFilesMended.Say(), nil, storage.Landing{Writes: m.writes, Expect: m.expect,
+	d, err := tk.TaskFiles.Land("", commitwords.TaskFilesMended.Say(), nil, storage.Landing{Writes: m.writes, Expect: m.expect,
 		Placing: func() func() {
-			cn.TaskFiles.Hold()
-			return cn.TaskFiles.Release
+			tk.TaskFiles.Hold()
+			return tk.TaskFiles.Release
 		}})
 	for _, f := range d.Failed {
 		oplog.Logf("a task's file can't go to %s, not in its space's folder: it stays where it lies: %v", f.Rel, f.Err)
@@ -136,8 +136,8 @@ type taskFilesAt struct {
 // taskFilesFound: the folders of tasks' files in every space's folder,
 // each with what lies in it, listed through the store; a folder of tasks'
 // files that can't all be listed is left out, logged (its files stay).
-func (cn *Content) taskFilesFound() []*taskFilesAt {
-	folders, err := cn.TaskFilesFolders()
+func (tk *Tasks) taskFilesFound() []*taskFilesAt {
+	folders, err := tk.TaskFilesFolders()
 	if err != nil { // mended at a later start: what was listed is mended now
 		oplog.Logf("the tasks' files outside their spaces' folders aren't all looked for: %v", err)
 	}
@@ -145,7 +145,7 @@ func (cn *Content) taskFilesFound() []*taskFilesAt {
 	for _, folder := range folders {
 		at := map[string]*taskFilesAt{}
 		var in []*taskFilesAt
-		err := cn.FileStore().Entries(context.Background(), storage.Under(folder), func(e storage.Entry) bool {
+		err := tk.FileStore().Entries(context.Background(), storage.Under(folder), func(e storage.Entry) bool {
 			id, _, _ := strings.Cut(strings.TrimPrefix(e.Rel, folder+"/"), "/")
 			if !place.TaskFolderRE.MatchString(id) {
 				return true
@@ -169,19 +169,19 @@ func (cn *Content) taskFilesFound() []*taskFilesAt {
 // taskFilesHomes: of found, those whose files lie elsewhere than where
 // they belong (taskFilesHome), their to set. None while the task files
 // can't be read: which tasks there are can't be told (T9), logged.
-func (cn *Content) taskFilesHomes(found []*taskFilesAt) []*taskFilesAt {
+func (tk *Tasks) taskFilesHomes(found []*taskFilesAt) []*taskFilesAt {
 	ids := make([]string, len(found))
 	for i, f := range found {
 		ids[i] = f.id
 	}
-	tasks, err := cn.TaskFiles.FindEachStrict(ids)
+	tasks, err := tk.TaskFiles.FindEachStrict(ids)
 	if err != nil {
 		oplog.Logf("the tasks' files outside their spaces' folders stay there: the task files can't be read: %v", err)
 		return nil
 	}
 	var homes []*taskFilesAt
 	for _, f := range found {
-		if to, ok := cn.taskFilesHome(f.id, f.here, tasks[f.id]); ok && to != f.here {
+		if to, ok := tk.taskFilesHome(f.id, f.here, tasks[f.id]); ok && to != f.here {
 			f.to = to
 			homes = append(homes, f)
 		}
@@ -194,11 +194,11 @@ func (cn *Content) taskFilesHomes(found []*taskFilesAt) []*taskFilesAt {
 // task has, its dialog's uploader's own space's where they lie in the
 // main space's folder; ok false for any other (a task deleted for good,
 // an uploader's record gone): it stays.
-func (cn *Content) taskFilesHome(id, here string, t *access.Task) (string, bool) {
+func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
 	if t != nil && t.ID == id {
 		return place.TaskFilesFolder(t.Owner, id), true
 	}
-	if by := cn.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
+	if by := tk.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
 		return place.TaskFilesFolder(taskmodel.UserOwner(by), id), true
 	}
 	return "", false
@@ -274,9 +274,9 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 // owner's space must not take up (it is skipped, as a task whose id is
 // there). Owner's own folder never does; anything the store lists in it
 // does, and so does a folder it can't list all of.
-func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner) bool {
+func (tk *Tasks) TaskFolderElsewhere(id string, owner access.Owner) bool {
 	mine := place.TaskFilesFolder(owner, id)
-	folders, err := cn.TaskFilesFolders()
+	folders, err := tk.TaskFilesFolders()
 	if err != nil {
 		return true // which folders hold it can't be told
 	}
@@ -286,7 +286,7 @@ func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner) bool {
 			continue
 		}
 		held := false
-		err := cn.FileStore().Entries(context.Background(), storage.Under(here), func(storage.Entry) bool {
+		err := tk.FileStore().Entries(context.Background(), storage.Under(here), func(storage.Entry) bool {
 			held = true
 			return false
 		})

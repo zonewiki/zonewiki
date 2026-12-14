@@ -17,18 +17,18 @@ import (
 // files of both. The MCP tool asks it before it asks for the guides. yes:
 // the digest of the question of a move to another space the door put and
 // was told yes to, "" for none (checkReaders).
-func (cn *Content) CheckRename(user access.Asker, slug, newSlug, yes string) (path, newPath string, err error) {
+func (pg *Pages) CheckRename(user access.Asker, slug, newSlug, yes string) (path, newPath string, err error) {
 	slug, newSlug = entryName(slug), entryName(newSlug)
-	if path, err = cn.WritablePage(user, slug); err != nil {
+	if path, err = pg.WritablePage(user, slug); err != nil {
 		return "", "", err
 	}
-	switch newPath = cn.PagePathKey(newSlug); {
-	case cn.IsProtected(slug):
+	switch newPath = pg.PagePathKey(newSlug); {
+	case pg.IsProtected(slug):
 		err = refusal.RefuseAs(refusal.RefusedProtected, msgPageHomeNotRenamed, slug)
 	case newSlug == slug:
 		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyCalled, slug)
 	default:
-		err = cn.checkTarget(user, slug, newSlug, yes)
+		err = pg.checkTarget(user, slug, newSlug, yes)
 	}
 	return path, newPath, err
 }
@@ -40,25 +40,25 @@ func (cn *Content) CheckRename(user access.Asker, slug, newSlug, yes string) (pa
 // space, a guide's name not theirs to write), a page there already, or a
 // move to another space the door hasn't asked about yet (checkReaders: an
 // AskError then).
-func (cn *Content) checkTarget(user access.Asker, slug, newSlug, yes string) error {
+func (pg *Pages) checkTarget(user access.Asker, slug, newSlug, yes string) error {
 	switch {
-	case !cn.PageNamed(newSlug):
-		return cn.unsafeRefusal(user, newSlug)
-	case cn.ReadOnly(user, newSlug):
-		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, newSlug))
-	case !cn.CanWrite(user, newSlug):
-		return refusal.Refuse(msgPageFolderNotYours, newSlug, cn.NotYoursFolder(newSlug))
+	case !pg.PageNamed(newSlug):
+		return pg.unsafeRefusal(user, newSlug)
+	case pg.ReadOnly(user, newSlug):
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, newSlug))
+	case !pg.CanWrite(user, newSlug):
+		return refusal.Refuse(msgPageFolderNotYours, newSlug, pg.NotYoursFolder(newSlug))
 	}
-	if err := cn.pageTaken(newSlug); err != nil {
+	if err := pg.pageTaken(newSlug); err != nil {
 		return err
 	}
-	if err := cn.MovePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
+	if err := pg.MovePullsRefused(user, map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
-	if err := cn.UploadsRefused(map[string]string{slug: newSlug}); err != nil {
+	if err := pg.UploadsRefused(map[string]string{slug: newSlug}); err != nil {
 		return err
 	}
-	return cn.checkReaders(map[string]string{slug: newSlug}, yes)
+	return pg.checkReaders(map[string]string{slug: newSlug}, yes)
 }
 
 // RenamePageOp renames the page, links to it following (movePage); what
@@ -66,35 +66,35 @@ func (cn *Content) checkTarget(user access.Asker, slug, newSlug, yes string) err
 // the rename's commit only moves it and a refused one commits nothing. changed: the files whose links were re-pointed, of those user
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
-func (cn *Content) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
+func (pg *Pages) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
 	slug, newSlug = entryName(slug), entryName(newSlug)
-	path, newPath, err := cn.CheckRename(user, slug, newSlug, yes)
+	path, newPath, err := pg.CheckRename(user, slug, newSlug, yes)
 	if err != nil {
 		return nil, false, err
 	}
 	keep := func() (err error) {
-		kept, err = cn.KeepPending(path, slug)
+		kept, err = pg.KeepPending(path, slug)
 		return err
 	}
-	changed, err = cn.movePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
-	return cn.SeenFiles(user, changed), kept, err
+	changed, err = pg.movePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
+	return pg.SeenFiles(user, changed), kept, err
 }
 
 // CheckFolderMove: why user can't move folder to newFolder, if not; else
 // the files of the pages in it. A space's own folder or one above it
 // (SpaceTop) isn't moved: Move folder… doesn't offer it, and rename_page
 // is refused it here (folderTopRefused). Then CheckFolderPages.
-func (cn *Content) CheckFolderMove(user access.Asker, folder, newFolder, yes string) ([]string, error) {
+func (pg *Pages) CheckFolderMove(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
-	if cn.SpaceTop(user, folder) {
-		return nil, cn.folderTopRefused(user, folder)
+	if pg.SpaceTop(user, folder) {
+		return nil, pg.folderTopRefused(user, folder)
 	}
-	return cn.CheckFolderPages(user, folder, newFolder, yes)
+	return pg.CheckFolderPages(user, folder, newFolder, yes)
 }
 
 // folderTopRefused: why the folder, a space's own or one above it
 // (SpaceTop), isn't moved: user's own private space's says what moves it.
-func (cn *Content) folderTopRefused(user access.Asker, folder string) error {
+func (pg *Pages) folderTopRefused(user access.Asker, folder string) error {
 	if !access.SpaceTopByName(folder) {
 		return refusal.Refuse(msgFolderPrivateTop, folder)
 	}
@@ -109,19 +109,19 @@ func (cn *Content) folderTopRefused(user access.Asker, folder string) error {
 // CheckRename). The pages are listed whole or not moved: a listing that
 // skipped an entry it couldn't read refuses the move (the page would be
 // left behind), and so does a target the store couldn't say is free.
-func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes string) ([]string, error) {
+func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes string) ([]string, error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	switch {
 	case newFolder == folder:
 		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, msgFolderAlreadyCalled, folder)
 	case strings.HasPrefix(newFolder, folder+"/"):
 		return nil, refusal.Refuse(msgFolderIntoItself, folder)
-	case !cn.PageNamed(newFolder + "/page"):
-		return nil, cn.UnsafeRefusal(user, newFolder+"/page", newFolder, true)
-	case !cn.PageNamed(folder + "/page"):
+	case !pg.PageNamed(newFolder + "/page"):
+		return nil, pg.UnsafeRefusal(user, newFolder+"/page", newFolder, true)
+	case !pg.PageNamed(folder + "/page"):
 		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as PageNamed
 	}
-	pages, listErr := cn.folderPages(context.Background(), folder)
+	pages, listErr := pg.folderPages(context.Background(), folder)
 	if listErr != nil && !storage.OnlySkipped(listErr) {
 		return nil, listErr
 	}
@@ -130,12 +130,12 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 	for _, p := range pages {
 		// A page user doesn't see is no page to them: a folder of a space
 		// they aren't in is refused as one that isn't there.
-		if !cn.CanSee(user, p.Slug) {
+		if !pg.CanSee(user, p.Slug) {
 			hidden = true
 			continue
 		}
 		n := newFolder + p.Slug[len(folder):]
-		there, err := cn.folderMoveTarget(user, folder, p.Slug, n)
+		there, err := pg.folderMoveTarget(user, folder, p.Slug, n)
 		if err != nil {
 			return nil, err
 		}
@@ -152,18 +152,18 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 		// spaces/ itself, say: it holds the spaces of others too.
 		return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)
 	case listErr != nil:
-		return nil, cn.folderUnread(folder, listErr)
+		return nil, pg.folderUnread(folder, listErr)
 	}
 	if len(taken) > 0 {
 		return nil, refusal.RefuseAs(refusal.RefusedExists, msgFolderMovePagesExist, strings.Join(taken, ", "))
 	}
-	if err := cn.MovePullsRefused(user, moved); err != nil {
+	if err := pg.MovePullsRefused(user, moved); err != nil {
 		return nil, err
 	}
-	if err := cn.UploadsRefused(moved); err != nil {
+	if err := pg.UploadsRefused(moved); err != nil {
 		return nil, err
 	}
-	if err := cn.checkReaders(moved, yes); err != nil {
+	if err := pg.checkReaders(moved, yes); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
 			return nil, refusal.Refuse(msgFolderNothingMoved, pe)
 		}
@@ -177,24 +177,24 @@ func (cn *Content) CheckFolderPages(user access.Asker, folder, newFolder, yes st
 // either (one they see and may not change says why: a space they read
 // alone; anywhere else the refusal names no place), where n can't be a
 // page, or where the store couldn't say whether one is there.
-func (cn *Content) folderMoveTarget(user access.Asker, folder, slug, n string) (bool, error) {
+func (pg *Pages) folderMoveTarget(user access.Asker, folder, slug, n string) (bool, error) {
 	for _, s := range []string{slug, n} {
-		if cn.ReadOnly(user, s) && cn.PageNamed(s) {
-			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, s))
-		} else if !cn.CanWrite(user, s) {
+		if pg.ReadOnly(user, s) && pg.PageNamed(s) {
+			return false, refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, s))
+		} else if !pg.CanWrite(user, s) {
 			return false, refusal.Refuse(MsgFolderMoveNotYours, folder)
 		}
 	}
-	if !cn.PageNamed(n) {
+	if !pg.PageNamed(n) {
 		return false, refusal.Refuse(msgFolderMoveCantBePage, n)
 	}
-	return cn.pageThere(context.Background(), n)
+	return pg.pageThere(context.Background(), n)
 }
 
 // folderUnread: the refusal of a folder's move whose listing skipped what
 // it couldn't read (err, logged: it names the entries, which the refusal
 // doesn't), so that no page of the folder is left behind.
-func (cn *Content) folderUnread(folder string, err error) error {
+func (pg *Pages) folderUnread(folder string, err error) error {
 	oplog.Logf("the move of %s/ is refused: %v", folder, err)
 	return refusal.Refuse(MsgFolderMoveUnread, folder)
 }
@@ -204,22 +204,22 @@ func (cn *Content) folderUnread(folder string, err error) error {
 // the move may be made.
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
-func (cn *Content) MoveFolderOp(user access.Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
+func (pg *Pages) MoveFolderOp(user access.Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
-	paths, err := cn.CheckFolderMove(user, folder, newFolder, yes)
+	paths, err := pg.CheckFolderMove(user, folder, newFolder, yes)
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	return cn.MoveFolderPages(user, folder, newFolder, suffix, paths)
+	return pg.MoveFolderPages(user, folder, newFolder, suffix, paths)
 }
 
 // MoveFolderPages: MoveFolderOp of the pages' files (paths) its check gave.
-func (cn *Content) MoveFolderPages(user access.Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
+func (pg *Pages) MoveFolderPages(user access.Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	keep := func() (err error) {
-		kept, err = cn.KeepPendingPages(paths, folder+"/")
+		kept, err = pg.KeepPendingPages(paths, folder+"/")
 		return err
 	}
-	moves, changed, err = cn.MoveFolder(user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep)
-	return moves, cn.SeenFiles(user, changed), kept, err
+	moves, changed, err = pg.MoveFolder(user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep)
+	return moves, pg.SeenFiles(user, changed), kept, err
 }

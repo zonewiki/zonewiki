@@ -42,7 +42,7 @@ type ImportInto struct {
 // to (UploadPlace), and not there yet, so nothing an import writes clashes
 // with what is there. One that isn't theirs answers as missing, as
 // RefuseNotWritable does.
-func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportInto, error) {
+func (pg *Pages) checkImportFolder(user access.Asker, folder string) (ImportInto, error) {
 	for _, part := range strings.Split(folder, "/") {
 		if part == "" || part == "." || part == ".." {
 			return ImportInto{}, refusal.Refuse(msgImportFolderBadName, folder)
@@ -51,21 +51,21 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 	// The name judged without a file (PageNamed): on a store that keeps
 	// none a folder is one too; what is in it the store says (FolderUse).
 	probe := folder + "/index"
-	if !cn.PageNamed(probe) {
-		return ImportInto{}, cn.UnsafeRefusal(user, probe, folder, false)
+	if !pg.PageNamed(probe) {
+		return ImportInto{}, pg.UnsafeRefusal(user, probe, folder, false)
 	}
 	// Said first, of the folder's place, whether or not they see it: who
 	// changes nothing is told so wherever they would import (and a member
 	// of an ended space that it has ended).
-	if err := cn.CapRefused(user, cn.PlaceOf(probe)); err != nil {
+	if err := pg.CapRefused(user, pg.PlaceOf(probe)); err != nil {
 		return ImportInto{}, err
 	}
-	if !cn.CanWrite(user, probe) {
-		return ImportInto{}, cn.RefuseNotWritable(user, probe, msgPageFolderNotYours.With(folder, cn.NotYoursFolder(folder)))
+	if !pg.CanWrite(user, probe) {
+		return ImportInto{}, pg.RefuseNotWritable(user, probe, msgPageFolderNotYours.With(folder, pg.NotYoursFolder(folder)))
 	}
-	up, ok := cn.UploadPlace(user, probe)
+	up, ok := pg.UploadPlace(user, probe)
 	if !ok {
-		return ImportInto{}, refusal.RefuseAs(refusal.RefusedNotFound, msgPageFolderNotYours, folder, cn.NotYoursFolder(folder))
+		return ImportInto{}, refusal.RefuseAs(refusal.RefusedNotFound, msgPageFolderNotYours, folder, pg.NotYoursFolder(folder))
 	}
 	to := ImportInto{folder: folder, home: up.Home(), Up: up}
 	if strings.EqualFold(folder, up.Folder()) {
@@ -73,7 +73,7 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 	}
 	// Only a folder the store holds nothing in is new: one it couldn't
 	// see all of is refused as one that is there.
-	if held, _, err := cn.FolderUse(folder); err != nil || held {
+	if held, _, err := pg.FolderUse(folder); err != nil || held {
 		if err != nil {
 			oplog.Logf("%s couldn't all be looked at, so nothing is imported into it: %v", folder, err)
 		}
@@ -89,8 +89,8 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 // upload can have (UploadName) that is free in the place's uploads and not
 // given to another file of this import (freeImportName), and its link the
 // place's (uploadURL).
-func (cn *Content) ImportOptions(user access.Asker, folder string) (mdimport.Options, error) {
-	to, err := cn.checkImportFolder(user, folder)
+func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Options, error) {
+	to, err := pg.checkImportFolder(user, folder)
 	if err != nil {
 		return mdimport.Options{}, err
 	}
@@ -107,7 +107,7 @@ func (cn *Content) ImportOptions(user access.Asker, folder string) (mdimport.Opt
 			return ""
 		},
 		FileName: func(want string) (string, error) {
-			name, err := cn.freeImportName(to.Up, pagefiles.UploadName(want), given)
+			name, err := pg.freeImportName(to.Up, pagefiles.UploadName(want), given)
 			if name != "" {
 				given[strings.ToLower(name)] = true
 			}
@@ -127,7 +127,7 @@ const importNameTries = 1000
 // for name "" or none found; an error where the store can't look at a
 // name (a link there, a folder it can't read): the import is refused with
 // its cause, never the file left out as nameless.
-func (cn *Content) freeImportName(up place.Place, name string, given map[string]bool) (string, error) {
+func (pg *Pages) freeImportName(up place.Place, name string, given map[string]bool) (string, error) {
 	if name == "" {
 		return "", nil
 	}
@@ -141,10 +141,10 @@ func (cn *Content) freeImportName(up place.Place, name string, given map[string]
 		if given[strings.ToLower(try)] {
 			continue
 		}
-		if _, ok := cn.UploadPath(up, try); !ok {
+		if _, ok := pg.UploadPath(up, try); !ok {
 			return "", nil // no upload's name there: left out, as before
 		}
-		_, there, err := cn.SeeUpload(up, try)
+		_, there, err := pg.SeeUpload(up, try)
 		switch {
 		case err != nil: // logged by SeeUpload
 			return "", refusal.Refuse(msgImportUploadUnwritable, try)
@@ -174,8 +174,8 @@ func (cn *Content) freeImportName(up place.Place, name string, given map[string]
 // is no file, and a wiki without room for the files and the pages together
 // (CheckRoom). The files land with the pages, in one landing
 // (WritePagesOp's files): all or none. Returns how many pages had text kept (the home).
-func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
-	to, err := cn.checkImportFolder(user, folder)
+func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
+	to, err := pg.checkImportFolder(user, folder)
 	if err != nil {
 		return 0, err
 	}
@@ -196,12 +196,12 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	var files []fileLand
 	names := map[string]bool{}
 	for _, f := range plan.Files {
-		rel, ok := cn.UploadPath(to.Up, f.Name)
+		rel, ok := pg.UploadPath(to.Up, f.Name)
 		if !ok || names[strings.ToLower(f.Name)] {
 			return 0, refusal.Refuse(msgImportBadUploadName, f.Name)
 		}
 		names[strings.ToLower(f.Name)] = true
-		if _, there, err := cn.SeeUpload(to.Up, f.Name); err != nil { // logged by SeeUpload
+		if _, there, err := pg.SeeUpload(to.Up, f.Name); err != nil { // logged by SeeUpload
 			return 0, refusal.Refuse(msgImportUploadUnwritable, f.Name) // a link there, or what can't be looked at
 		} else if there {
 			return 0, refusal.RefuseAs(refusal.RefusedExists, msgImportUploadedMeanwhile, f.Name)
@@ -213,13 +213,13 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 		if err != nil || !st.Mode().IsRegular() {
 			return 0, refusal.Refuse(msgImportNoSuchFile, f.Src)
 		}
-		files = append(files, fileLand{path: filepath.Join(cn.WikiRoot(), filepath.FromSlash(rel)), body: importBody(src, f.Src), size: st.Size()})
+		files = append(files, fileLand{path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), body: importBody(src, f.Src), size: st.Size()})
 		room += st.Size()
 	}
-	if err := cn.CheckRoom(room); err != nil {
+	if err := pg.CheckRoom(room); err != nil {
 		return 0, err
 	}
-	home, homeAt, err := cn.importHome(user, to)
+	home, homeAt, err := pg.importHome(user, to)
 	if err != nil {
 		return 0, err
 	}
@@ -231,7 +231,7 @@ func (cn *Content) ImportOp(user access.Asker, folder string, plan *mdimport.Pla
 	if len(files) > 0 {
 		message += " and " + history.Counted(len(files), "file", "files")
 	}
-	kept, err = cn.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, files: files, quiet: true, door: doorImport})
+	kept, err = pg.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, files: files, quiet: true, door: doorImport})
 	return kept, err
 }
 
@@ -255,15 +255,15 @@ func importBody(from fs.FS, src string) func(w io.Writer) error {
 // ensureHomePage), in its own commit "Create <slug>"; and the stamp of
 // the read it came from, which the home's write rests on (PageWrite.At):
 // an edit made while the uploads are copied is not written over.
-func (cn *Content) importHome(user access.Asker, to ImportInto) (string, storage.Stamp, error) {
-	file := cn.PagePathKey(to.home)
-	if file == "" || !cn.CanWrite(user, to.home) {
-		return "", storage.Stamp{}, cn.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
+func (pg *Pages) importHome(user access.Asker, to ImportInto) (string, storage.Stamp, error) {
+	file := pg.PagePathKey(to.home)
+	if file == "" || !pg.CanWrite(user, to.home) {
+		return "", storage.Stamp{}, pg.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	if _, err := cn.MakeHomeOp(user, to.home, access.HomeText(to.Up)); err != nil {
+	if _, err := pg.MakeHomeOp(user, to.home, access.HomeText(to.Up)); err != nil {
 		return "", storage.Stamp{}, err
 	}
-	text, at, err := cn.PageStore().Read(context.Background(), path.Clean(to.home))
+	text, at, err := pg.PageStore().Read(context.Background(), path.Clean(to.home))
 	if errors.Is(err, storage.ErrNotExist) {
 		return "", storage.Stamp{}, errors.New(to.home + " is gone")
 	}

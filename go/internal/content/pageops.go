@@ -29,24 +29,24 @@ import (
 // its file on git, its key on a store that keeps none); refused as
 // missing otherwise, as a page user may not see is; the store's error
 // where it couldn't say whether the page is there.
-func (cn *Content) WritablePage(user access.Asker, slug string) (string, error) {
+func (pg *Pages) WritablePage(user access.Asker, slug string) (string, error) {
 	p := ""
-	if cn.CanWrite(user, slug) {
-		p = cn.PagePathKey(slug)
+	if pg.CanWrite(user, slug) {
+		p = pg.PagePathKey(slug)
 	}
 	there := false
 	if p == "" {
-		if err := cn.pathUnjudged(user, slug, slug); err != nil {
+		if err := pg.pathUnjudged(user, slug, slug); err != nil {
 			return "", err
 		}
 	} else {
 		var err error
-		if there, err = cn.pageThere(context.Background(), slug); err != nil {
+		if there, err = pg.pageThere(context.Background(), slug); err != nil {
 			return "", err
 		}
 	}
 	if !there {
-		return "", cn.RefuseNotWritable(user, slug, msgNoPage.With(slug))
+		return "", pg.RefuseNotWritable(user, slug, msgNoPage.With(slug))
 	}
 	return p, nil
 }
@@ -54,9 +54,9 @@ func (cn *Content) WritablePage(user access.Asker, slug string) (string, error) 
 // RefuseNotWritable: the refusal of a change to slug user may not make: a
 // viewer's to a shared page says so (RefusedReadOnly), anything else
 // answers as missing, with msg.
-func (cn *Content) RefuseNotWritable(user access.Asker, slug string, msg said) error {
-	if cn.ReadOnly(user, slug) && cn.PageNamed(slug) {
-		return refusal.RefuseSaid(refusal.RefusedReadOnly, cn.ReadOnlyWhy(user, slug))
+func (pg *Pages) RefuseNotWritable(user access.Asker, slug string, msg said) error {
+	if pg.ReadOnly(user, slug) && pg.PageNamed(slug) {
+		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, slug))
 	}
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
 }
@@ -65,9 +65,9 @@ func (cn *Content) RefuseNotWritable(user access.Asker, slug string, msg said) e
 // asks the history for each (isUnversioned).
 type uncommitted map[string]bool
 
-func (u uncommitted) has(cn *Content, rel, path string) (bool, error) {
+func (u uncommitted) has(pg *Pages, rel, path string) (bool, error) {
 	if u == nil {
-		held, err := cn.IsUncommitted(path)
+		held, err := pg.IsUncommitted(path)
 		if err != nil {
 			return false, pendingUnknown(err)
 		}
@@ -85,25 +85,25 @@ func (u uncommitted) has(cn *Content, rel, path string) (bool, error) {
 // only another user's draft: commitOthersDraft.) A commit that fails
 // stops the write: the text would be lost; so does a page the store
 // couldn't say is there.
-func (cn *Content) KeepPending(path, slug string) (bool, error) {
+func (pg *Pages) KeepPending(path, slug string) (bool, error) {
 	if path == "" {
 		return false, nil
 	}
-	rel, ok := cn.WikiRel(path)
+	rel, ok := pg.WikiRel(path)
 	if !ok || !filepath.IsLocal(rel) {
 		return false, pagefiles.WriteFailed("nothing was changed: "+slug+" couldn't be looked up", errors.New("not a page's path"))
 	}
-	if there, err := cn.pageThere(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
+	if there, err := pg.pageThere(context.Background(), strings.TrimSuffix(rel, ".md")); err != nil || !there {
 		return false, err
 	}
-	if files, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
+	if files, err := pg.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return false, pendingUnknown(err)
 	}
-	author, err := cn.commitAuthorOf(path, "")
+	author, err := pg.commitAuthorOf(path, "")
 	if err != nil {
 		return false, pendingUnknown(err)
 	}
-	if err := cn.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := pg.commitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -139,25 +139,25 @@ func PendingPagesNote(n int, what string) string {
 // EnsurePrivateHome makes the home of user's private space name (their
 // personal space's for "") when it is missing (committed in their name),
 // with PrivateHomeText or PrivateSpaceHomeText; returns its slug, "" where they have no such space.
-func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, error) {
-	slug := cn.PrivateSpaceHome(user, name)
+func (pg *Pages) EnsurePrivateHome(user access.Asker, name string) (string, error) {
+	slug := pg.PrivateSpaceHome(user, name)
 	if slug == "" {
 		return "", nil
 	}
-	p := cn.PagePathKey(slug)
+	p := pg.PagePathKey(slug)
 	if p == "" {
 		// A file where the home's folder would be is no home made: said
 		// (pathUnjudged), not the slug of a page that isn't there.
-		if err := cn.pathUnjudged(user, slug, slug); err != nil {
+		if err := pg.pathUnjudged(user, slug, slug); err != nil {
 			return "", err
 		}
 		return slug, nil
 	}
 	text := access.PrivateHomeText
 	if name != "" {
-		text = access.PrivateSpaceHomeText(cn.PrivateSpaceTitle(user, name))
+		text = access.PrivateSpaceHomeText(pg.PrivateSpaceTitle(user, name))
 	}
-	err := cn.EnsureHomeOp(user, slug, text)
+	err := pg.EnsureHomeOp(user, slug, text)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return "", err
 	}
@@ -172,36 +172,36 @@ func (cn *Content) EnsurePrivateHome(user access.Asker, name string) (string, er
 // there"); a page made after the look is not written over (the write's
 // zero Expect: landPage refuses it as there). made: it was written,
 // also where the error says it is not committed.
-func (cn *Content) MakeHomeOp(user access.Asker, slug, text string) (made bool, err error) {
-	return cn.makeHomeIn(user, slug, text, cn.PageStore(), false)
+func (pg *Pages) MakeHomeOp(user access.Asker, slug, text string) (made bool, err error) {
+	return pg.makeHomeIn(user, slug, text, pg.PageStore(), false)
 }
 
 // EnsureHomeOp: MakeHomeOp for a visit that opens the home after it (a
 // private space's, a made space's): a home made by hand after the look
 // is the home to open, no refusal (it is never written over).
-func (cn *Content) EnsureHomeOp(user access.Asker, slug, text string) error {
-	_, err := cn.makeHomeIn(user, slug, text, cn.PageStore(), true)
+func (pg *Pages) EnsureHomeOp(user access.Asker, slug, text string) error {
+	_, err := pg.makeHomeIn(user, slug, text, pg.PageStore(), true)
 	return err
 }
 
 // makeHomeIn: MakeHomeOp, whether the home is there asked of pages (the
 // wiki's PageStore; another only in a test, to look otherwise); ensure:
 // EnsureHomeOp's.
-func (cn *Content) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
-	file := cn.PagePathKey(slug)
+func (pg *Pages) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
+	file := pg.PagePathKey(slug)
 	if file == "" {
-		return false, cn.unsafeRefusal(user, slug)
+		return false, pg.unsafeRefusal(user, slug)
 	}
 	if there, err := storage.Exists(context.Background(), pages, path.Clean(slug)); err != nil || there {
 		return false, err
 	}
-	_, err = cn.landPage(user, slug, fileLand{path: file, text: &text}, fileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
+	_, err = pg.landPage(user, slug, fileLand{path: file, text: &text}, fileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
 	if r, ok := refusal.RefusalOf(err); ok && ensure && r.Kind == refusal.RefusedExists {
 		return false, nil // made meanwhile: the home to open
 	}
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return false, err
 	}
-	cn.Added(int64(len(text)))
+	pg.Added(int64(len(text)))
 	return true, err
 }

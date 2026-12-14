@@ -452,7 +452,7 @@ func TestDocsReadTheirTextAgain(t *testing.T) {
 		t.Errorf("tokens %v", d.IndexTokens(wk.Search))
 	}
 	var tulips *search.SearchDoc
-	stats, err := (*content.Req)(nil).ListedStats(wk.Content)
+	stats, err := (*content.Req)(nil).ListedStats(wk.Content.Shared)
 	if err != nil {
 		t.Fatal(err)
 	}
