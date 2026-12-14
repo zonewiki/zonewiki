@@ -10,6 +10,7 @@ You see what will come over before anything is written, and one click undoes the
 3. Choose the zip under **Zip file**.
    **Folder** is where the pages go: leave it empty for a new folder named after the zip (`My Vault.zip` becomes `my-vault`).
    **For** says who sees them: everyone, a space you write in, or only you (a space you only read isn't offered).
+   Without spaces, tick **Private** for pages only you see.
 4. Click **Upload**.
 
 The folder must be a new one: a folder that is there already is refused, so nothing an import writes clashes with what you have.
@@ -36,7 +37,7 @@ A note called `AGENTS.md` or `CLAUDE.md` would become a guide for AI assistants 
 ## After the import
 
 Import opens the folder's index page: it lists every imported page and keeps the report.
-Your home page (the private one, or the space's, for pages only you or a space see) gets a line linking it.
+The home page of where the pages went (the wiki's, the space's or your private one) gets a line linking it.
 
 The import is one change in **Changes**: **Undo** there takes all of it back, the pages, the files and the line on the home page.
 

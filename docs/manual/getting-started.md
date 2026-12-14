@@ -12,15 +12,15 @@ You switch between them with the pills at the top left of every page (on a phone
 
 | Module | What it is |
 |--------|------------|
-| **Wiki** | Your pages: Markdown, linked to each other. The logo next to it takes you to the home page. |
+| **Wiki** (or the title your wiki's main space was given) | Your pages: Markdown, linked to each other. The pill, with the logo, takes you to the home page. |
 | **Tasks** | A task manager of its own: what's on today, a board to plan the days ahead, lists, repeating tasks. |
 | **Notes** | Quick notes, written down now and filed into the wiki later. |
 
-In a wiki with several users there are two more:
+Two more appear when they apply:
 
 | Module | What it is |
 |--------|------------|
-| **Private** | Your own pages, which only you see. |
+| **Private** | Your own pages, which only you see. Every user but a viewer has it. |
 | **Spaces** | The pages of a space you're in, which only its members see; with one space it carries that space's title. You see it only when you're in a space. |
 
 Your notes are private too: only you see them until you move one into the wiki.
@@ -109,7 +109,7 @@ Tasks can be all the task app you need: [Tasks](tasks.md) has the rest, such as 
 ## Find things
 
 Press `Ctrl+P` (`⌘P` on a Mac), or click **Search** at the top right.
-With nothing typed, the dialog lists your recently edited pages, so it works as a quick switcher.
+With nothing typed, the dialog lists the pages you visited last, then your recently edited pages, so it works as a quick switcher.
 Type a few letters to narrow the list by title; matches in pages' text and in tasks appear below.
 Use the arrow keys and `Enter` to open one.
 [Search](search.md) explains phrases, tags and dates.
