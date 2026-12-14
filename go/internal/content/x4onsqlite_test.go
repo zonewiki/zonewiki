@@ -572,7 +572,7 @@ func TestOnSQLiteAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 // bob's rename re-points the link on alice's page, so her draft of it is
 // landed first, in her name, then the link re-pointed in Zonewiki's
 // landing; her other draft and carol's in dev stay drafts. (Its task
-// file half: a task file's draft, b6-8b3c's.)
+// file half: TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites.)
 func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	x4OnSQLite(t, "TestARenameCommitsOthersDraftsOnlyOfWhatItWrites")
 	cn := movesWiki(t)
@@ -600,6 +600,60 @@ func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	}
 	if got := x4Uncommitted(t, cn); !slices.Equal(got, []string{"spaces/dev/loose.md", "spaces/~/alice/other.md"}) {
 		t.Errorf("left as drafts: %q; want her other draft and carol's alone", got)
+	}
+}
+
+// TestARenameCommitsOthersDraftsOnlyOfWhatItWrites's task files on
+// SQLite: bob's rename re-points the link in alice's task in the main
+// space's list, so her draft of that task file is landed first, in her
+// name (by its writer: no private folder's owner says whose it is), then
+// the link re-pointed in bob's landing (the main space's list is his to
+// write, as the page); carol's draft of her private task file, which the
+// rename doesn't write, stays her draft.
+func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) {
+	x4OnSQLite(t, "TestARenameCommitsOthersDraftsOnlyOfWhatItWrites")
+	cn := movesWiki(t)
+	cn.Cfg.Caps.History = true
+	cn.PageStore()
+	newTestTask(t, cn, "alice", "See [[x]]", false)
+	newTestTask(t, cn, "carol", "Feed the hens", true)
+	drafts := map[string]string{"See [[x]]": "alice", "Feed the hens": "carol"}
+	files := map[string]string{}
+	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
+		rel := storeRel(cn, f.Path)
+		for title, user := range drafts {
+			if text := storePage(cn, rel); strings.Contains(text, title) {
+				files[user] = rel
+				writersLand(t, cn, user, rel, strings.Replace(text, title, title+" soon", 1), true)
+			}
+		}
+	}
+	if len(files) != 2 || files["alice"] == files["carol"] {
+		t.Fatalf("not one task file of alice's and one of carol's: %v", files)
+	}
+	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := storePage(cn, files["alice"]); !strings.Contains(got, "See [[x2]] soon") {
+		t.Fatalf("her task file: %q; want her draft's text, its link re-pointed", got)
+	}
+	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, files["alice"]), 4)
+	var authors []string
+	for _, v := range log {
+		authors = append(authors, v.Author)
+	}
+	if err != nil || !slices.Equal(authors, []string{"bob", "alice", "alice"}) {
+		t.Errorf("her task file's versions by %q (%v); want bob's rename after her draft, landed as hers, after her task's creation", authors, err)
+	}
+	left, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: files["carol"]})
+	if err != nil || len(left) != 1 {
+		t.Errorf("carol's task draft: %v %v; want left unversioned", left, err)
+	}
+	if w, err := cn.Writer(files["carol"]); w != "carol" || err != nil {
+		t.Errorf("carol's task draft's writer: %q %v", w, err)
+	}
+	if got := storePage(cn, files["carol"]); !strings.Contains(got, "Feed the hens soon") {
+		t.Errorf("carol's task file: %q; want her draft's text", got)
 	}
 }
 

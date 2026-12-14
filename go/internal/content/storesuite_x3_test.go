@@ -145,7 +145,7 @@ func x3RefuseCommits(t *testing.T, cn *Content, refuse func(store.Landing) bool)
 var errX3Failing = errors.New("the store can't be read (x3)")
 
 // x3Failing: a store whose Folders, Names and TextAt of a rel fail while
-// set: fail names the method ("Folders", "Names", "TextAt <rel>"; "TextAt" every rel, "Read <slug>" a page's read, "Open <rel>" a file's open, "Deleted texts" a walk of the deleted with their texts).
+// set: fail names the method ("Folders", "Names", "TextAt <rel>"; "TextAt" every rel, "Read <slug>" a page's read, "Stat <slug>" a page's stat, "Open <rel>" a file's open, "Deleted texts" a walk of the deleted with their texts).
 type x3Failing struct {
 	storage.Store
 	fail *string
@@ -170,6 +170,13 @@ func (f x3Failing) Read(ctx context.Context, slug string) (string, storage.Stamp
 		return "", storage.Stamp{}, errX3Failing
 	}
 	return f.Store.Read(ctx, slug)
+}
+
+func (f x3Failing) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
+	if *f.fail == "Stat "+slug {
+		return storage.PageInfo{}, errX3Failing
+	}
+	return f.Store.Stat(ctx, slug)
 }
 
 func (f x3Failing) TextAt(ctx context.Context, v storage.Version, rel string) (string, error) {
