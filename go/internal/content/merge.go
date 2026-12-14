@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -31,7 +32,6 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textmerge"
 )
 
@@ -139,7 +139,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 			byGroup[p.Folder()] = append(byGroup[p.Folder()], f.Rel)
 		}
 	}
-	for _, folder := range tasksyntax.SortedKeys(byGroup) {
+	for _, folder := range slices.Sorted(maps.Keys(byGroup)) {
 		files := byGroup[folder]
 		msg := history.CommitMessage(files[0])
 		if len(files) > 1 {
@@ -153,7 +153,7 @@ func (cn *Content) CommitOthersDrafts(user access.Asker, in func(rel string) boo
 			return cn.unseenNotCommitted(err)
 		}
 	}
-	for _, owner := range tasksyntax.SortedKeys(byOwner) {
+	for _, owner := range slices.Sorted(maps.Keys(byOwner)) {
 		files := byOwner[owner]
 		msg := history.CommitMessage(files[0])
 		if len(files) > 1 {

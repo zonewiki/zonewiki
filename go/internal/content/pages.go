@@ -9,7 +9,9 @@ package content
 import (
 	"context"
 	"errors"
+	"maps"
 	"path"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -477,7 +479,7 @@ func (cn *Content) pageFolders(rq *Req) []string {
 	}
 	// spaces/ itself is no place for a page: what is put there no one sees.
 	delete(set, place.SpacesFolder())
-	return tasksyntax.SortedKeys(set)
+	return slices.Sorted(maps.Keys(set))
 }
 
 // PageFromInput: the slug a page field names: a slug, /page/<slug> (an

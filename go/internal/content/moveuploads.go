@@ -12,6 +12,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path"
@@ -27,7 +28,6 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/tasksyntax"
 )
 
 // uploadPlan: what the pages of a move take along of the uploads they show
@@ -107,7 +107,7 @@ func (cn *Content) ownHost() string {
 func (cn *Content) PlanUploads(moved map[string]string) (UploadPlan, error) {
 	plan := UploadPlan{names: map[string]map[string]string{}, host: cn.ownHost(), files: cn.FileStore()}
 	chosen, claimed := map[copyKey]string{}, map[string]bool{}
-	for _, slug := range tasksyntax.SortedKeys(moved) {
+	for _, slug := range slices.Sorted(maps.Keys(moved)) {
 		from, to := cn.PlaceOf(slug), cn.PlaceOf(moved[slug])
 		if !takesUploads(from, to) {
 			continue

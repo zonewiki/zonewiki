@@ -23,7 +23,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/tasksyntax"
 )
 
 // MoveWithLinks moves the pages of pairs (their files, from, to; moves:
@@ -99,7 +98,7 @@ func (cn *Content) MoveWithLinks(user access.Asker, pairs [][2]string, moves, pa
 // page (a landing of an empty move that failed).
 func moveNotWritten(moves map[string]string) error {
 	said := msgMoveNotWrittenNoPage.With().String()
-	if keys := tasksyntax.SortedKeys(moves); len(keys) > 0 {
+	if keys := slices.Sorted(maps.Keys(moves)); len(keys) > 0 {
 		said = msgMoveNotWritten.With(moves[keys[0]]).String()
 	}
 	return pagefiles.WriteFailed(said, errors.New("see Zonewiki's log"))
@@ -116,7 +115,7 @@ func movesChained(pairs [][2]string, paths map[string]string) error {
 		from[pr[0]] = true
 	}
 	var taken []string
-	for _, slug := range tasksyntax.SortedKeys(paths) {
+	for _, slug := range slices.Sorted(maps.Keys(paths)) {
 		if from[paths[slug]] {
 			taken = append(taken, slug)
 		}
@@ -324,7 +323,7 @@ func (cn *Content) taskRewrite(user access.Asker, moves map[string]string, into 
 		if !into(readers) {
 			return text
 		}
-		for _, o := range tasksyntax.SortedKeys(moves) {
+		for _, o := range slices.Sorted(maps.Keys(moves)) {
 			text = cn.rewriteLinksSeenBy(cn.SettingsUnder(user), text, o, moves[o], "", "", readers)
 		}
 		return text
