@@ -198,15 +198,21 @@ func isHTTPS(r *http.Request) bool {
 // (signout.go).
 const sessionLifetime = 30 * 24 * time.Hour
 
-// hostCookieName: the name of this host's cookie name (the session, the
-// preference cookies) for r's scheme: over https __Host-<name>, which a
-// browser takes only from a secure origin of this host, with Secure, Path=/
-// and no Domain, so a page on http:// of the host or a sibling subdomain
-// can't plant one of its own; over http name. Each scheme reads only its
-// own name: a fallback to the other would let the planted one in again
-// (sharingOn's, which can only turn sharing on, is the one exception).
+// hostCookieName: what this host's cookie name (the session, the
+// preference cookies) is called for r's scheme: over https __Host-<name>,
+// which a browser takes only from a secure origin of this host, with
+// Secure, Path=/ and no Domain, so a page on http:// of the host or a
+// sibling subdomain can't plant one of its own; over http name. Each scheme
+// reads only its own name: a fallback to the other would let the planted
+// one in again (sharingOn's, which can only turn sharing on, is the one
+// exception).
 func hostCookieName(r *http.Request, name string) string {
-	if isHTTPS(r) {
+	return cookieNameFor(isHTTPS(r), name)
+}
+
+// cookieNameFor: hostCookieName's, for a scheme already read (https).
+func cookieNameFor(https bool, name string) string {
+	if https {
 		return "__Host-" + name
 	}
 	return name

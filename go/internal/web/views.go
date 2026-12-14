@@ -821,10 +821,7 @@ const sharingCookie = "zone-sharing"
 // sharingCookieName: sharingCookie's name (hostCookieName) for the
 // request rq was made of (newReq); the plain name for one made without.
 func sharingCookieName(rq *wiki.Req) string {
-	if rq.Asked != nil && rq.Asked.HTTPS {
-		return "__Host-" + sharingCookie
-	}
-	return sharingCookie
+	return cookieNameFor(rq.Asked != nil && rq.Asked.HTTPS, sharingCookie)
 }
 
 // newReq: the Req of a request r: who asks, its sharing mode and its
