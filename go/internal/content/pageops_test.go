@@ -45,7 +45,9 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "a.md", "bob", "Update a")
-	writePageSaying(t, cn, "a.md", "typed, not saved") // an auto-save never committed
+	// An auto-save never committed; on a store that keeps no text outside
+	// its versions, an edit by hand: none to keep first.
+	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
 	commitPage(t, cn, "b.md", "bob", "Update b")
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
@@ -60,13 +62,13 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 		Message: "Import pages (MCP)",
 		What:    "pages before the import",
 	})
-	if err != nil || kept != 1 {
+	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenStore == nil]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	for rel, want := range map[string]string{
 		"a.md": "# A\n\nnew a\n", "new.md": "# New\n", "b.md": "# B\n\nnew b\n", "spaces/~/alice/deep/mine.md": "# Mine\n",
 	} {
-		if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); got != want {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); got != want {
 			t.Errorf("%s: %q, want %q", rel, got, want)
 		}
 	}
@@ -74,11 +76,13 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	if want := []string{"a.md", "b.md", "new.md", "spaces/~/alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
-		t.Errorf("text kept first: %q", r.Stdout)
-	}
-	if r := cn.RunGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
-		t.Errorf("the kept text: %q", r.Stdout)
+	if store.OpenStore == nil { // text kept first: only git has text outside its versions
+		if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
+			t.Errorf("text kept first: %q", r.Stdout)
+		}
+		if r := cn.RunGit("show", "HEAD~1:a.md"); !strings.Contains(r.Stdout, "typed, not saved") {
+			t.Errorf("the kept text: %q", r.Stdout)
+		}
 	}
 	if got, want := usedKnown(t, cn, false), before+int64(len("# New\n")+len("# Mine\n")); got != want {
 		t.Errorf("usage %d, want %d", got, want)
@@ -257,6 +261,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
+			x2OffDisk(t, cn, "notes/a.md", "diary.md")
 			writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
 			if err := cn.WriteDraft(access.AsUser("dana"), draftSaveRead(cn, "notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
 				t.Fatal(err)
@@ -265,7 +270,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			log := cn.RunGit("log", "--format=%an %s").Stdout
+			log := x2Log(t, cn)
 			if !kept || !strings.Contains(log, "dana Save notes/") {
 				t.Errorf("kept %v; log:\n%s", kept, log)
 			}
@@ -278,6 +283,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 // (IsUncommitted), more than undoBatch asked at once (Unversioned).
 // Never read as "nothing uncommitted", which would write over that text.
 func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
+	storeOnDiskOnly(t, "a broken .git/index")
 	t.Parallel()
 	for _, n := range []int{1, undoBatch + 1} {
 		cn := importOpContent(t)
@@ -314,6 +320,7 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 // can't say then whether one holds uncommitted bytes (its index broken
 // between the plan and the write), the undo is refused, the upload left.
 func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
+	storeOnDiskOnly(t, "a broken .git/index")
 	t.Parallel()
 	cn := importOpContent(t)
 	up := filepath.Join(cn.Cfg.Data, "_assets", "pic.png")

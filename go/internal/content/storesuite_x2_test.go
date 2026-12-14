@@ -76,3 +76,42 @@ func x2Before(t *testing.T, cn *Content) string {
 	}
 	return strings.TrimSpace(c.Message)
 }
+
+// x2Log: the wiki's history as git log --format="%an %s" gives it, newest
+// first, each version's author and subject on a line of its own, followed
+// back by first parents from the last.
+func x2Log(t *testing.T, cn *Content) string {
+	t.Helper()
+	if store.OpenStore == nil {
+		return cn.RunGit("log", "--format=%an %s").Stdout
+	}
+	var out strings.Builder
+	for v := storage.Version(storeHead(t, cn)); v != ""; {
+		c, err := cn.HistoryStore().Change(context.Background(), v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		subject, _, _ := strings.Cut(c.Message, "\n")
+		out.WriteString(c.Author + " " + subject + "\n")
+		v = ""
+		if len(c.Parents) > 0 {
+			v = c.Parents[0]
+		}
+	}
+	return out.String()
+}
+
+// x2OffDisk: the files at rels, which a test wrote on disk and took into
+// the store (storeMirror), taken off the disk where the store isn't git's:
+// that store's wiki has no files there.
+func x2OffDisk(t *testing.T, cn *Content, rels ...string) {
+	t.Helper()
+	if store.OpenStore == nil {
+		return
+	}
+	for _, rel := range rels {
+		if err := os.Remove(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
