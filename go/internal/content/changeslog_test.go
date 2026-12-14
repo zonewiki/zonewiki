@@ -94,7 +94,7 @@ func changesLogWiki(t *testing.T) *Content {
 // folders, a page at the top, since a day, few at a time, with a reader
 // who doesn't see a folder and a keep that refuses some.
 func TestChangesLogListsWhatGitLogAllListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "compares with git log --all")
+	storeOnDiskOnly(t, "compares with git log --all")
 	cn := changesLogWiki(t)
 	hide := func(sha, path string) bool {
 		return !strings.HasPrefix(path, "secret/") && !strings.HasPrefix(path, ".zone/")
@@ -204,7 +204,7 @@ func changesLogEntry(t *testing.T, cn *Content, user string, of history.ChangesO
 // gave it no files), though its side line's commits are; a folder's list
 // names none of a commit's files outside the folder.
 func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
-	storeOnDiskOnlyA(t, "git rm --cached of .zone/state.json")
+	storeOnDiskOnly(t, "git rm --cached of .zone/state.json")
 	t.Parallel()
 	cn := importOpContent(t)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}
@@ -261,7 +261,7 @@ func TestChangesLogHidesWhatItHidBefore(t *testing.T) {
 // the undo offers and what Changes says of an undo are none then, as
 // before.
 func TestChangesLogFailIsAnError(t *testing.T) {
-	storeOnDiskOnlyA(t, "git log and rev-parse failing")
+	storeOnDiskOnly(t, "git log and rev-parse failing")
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
 	pastContentCommitPage(t, cn, "p.md", "# P\n\nfirst\n", "Create p")
@@ -326,7 +326,7 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 // hidden file cut off would be neither hidden nor scrubbed from its
 // message (review b6-4b1b1 F1).
 func TestChangesLogCutShortByGitIsAnError(t *testing.T) {
-	storeOnDiskOnlyA(t, "a git log cut short")
+	storeOnDiskOnly(t, "a git log cut short")
 	cn := importOpContent(t)
 	pastContentWriteRel(t, cn, "a.md", "# A\n")
 	pastContentWriteRel(t, cn, "secret/b.md", "# B\n")

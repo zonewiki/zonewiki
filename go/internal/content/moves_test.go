@@ -7,12 +7,9 @@ package content
 // people, an admin's too.
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
-	"maps"
 
 	"os"
 	"os/exec"
@@ -26,7 +23,6 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
-	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
@@ -410,7 +406,7 @@ func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	cn.Settings().Users["alice"].Role = people.RoleAdmin
-	foldersByHand(t, cn, movesRel(cn, filepath.Join(cn.Cfg.Data, access.GuideSlug+".md")), "# Guide\n\n@docs/rules.md\n")
+	storeByHand(t, cn, storeRel(cn, filepath.Join(cn.Cfg.Data, access.GuideSlug+".md")), storeText("# Guide\n\n@docs/rules.md\n"))
 	movesPage(t, cn, "docs/rules.md")
 	movesPage(t, cn, "docs/other.md")
 	_, err := cn.CheckFolderMove(alice, "docs", "spaces/dev/docs", "")
@@ -542,7 +538,7 @@ func moveLinkContent(t *testing.T) (*Content, map[string]string) {
 			rel = place.AddressedFolder(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		foldersByHand(t, cn, movesRel(cn, files[f]), moveLinkText)
+		storeByHand(t, cn, storeRel(cn, files[f]), storeText(moveLinkText))
 	}
 	return cn, files
 }
@@ -554,7 +550,7 @@ func moveFollowed(t *testing.T, cn *Content, files map[string]string) map[string
 	t.Helper()
 	out := map[string]bool{}
 	for f, p := range files {
-		if movesText(t, cn, p) != moveLinkText {
+		if storeFile(t, cn, p) != moveLinkText {
 			out[f] = true
 		}
 	}
@@ -575,7 +571,7 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	notes, tools := filepath.Join(cn.Cfg.Data, "spaces/cellar/notes.md"), filepath.Join(cn.Cfg.Data, "spaces/shed/tools.md")
 	for _, f := range []string{notes, tools} {
 		_ = os.MkdirAll(filepath.Dir(f), 0o777)
-		foldersByHand(t, cn, movesRel(cn, f), text)
+		storeByHand(t, cn, storeRel(cn, f), storeText(text))
 	}
 	if err := cn.GitCommit("bob", "Save", notes, tools); err != nil {
 		t.Fatal(err)
@@ -585,7 +581,7 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := movesText(t, cn, notes)
+	got := storeFile(t, cn, notes)
 	if got != text {
 		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
 	}
@@ -595,8 +591,8 @@ func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if out, _ := exec.Command("git", "-C", cn.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); strings.TrimSpace(string(out)) != "bob" {
 		t.Errorf("committed into cellar by %s", out)
 	}
-	if !strings.Contains(movesText(t, cn, tools), "[[spaces/shed/beds]]") {
-		t.Errorf("shed's page didn't follow:\n%s", movesText(t, cn, tools))
+	if !strings.Contains(storeFile(t, cn, tools), "[[spaces/shed/beds]]") {
+		t.Errorf("shed's page didn't follow:\n%s", storeFile(t, cn, tools))
 	}
 	if len(changed) != 1 {
 		t.Errorf("changed %v: shed's page alone", changed)
@@ -618,7 +614,7 @@ func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
-	if got := movesText(t, cn, files["ops"]); !strings.Contains(got, "[[spaces/ops/y]]") || !strings.Contains(got, "/page/spaces/ops/y)") {
+	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[spaces/ops/y]]") || !strings.Contains(got, "/page/spaces/ops/y)") {
 		t.Errorf("ops's page:\n%s", got)
 	}
 }
@@ -631,14 +627,14 @@ func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
 	cn, files := moveLinkContent(t)
 	movesPage(t, cn, "spaces/dev/deep/more.md")
 	more := filepath.Join(cn.Cfg.Data, "spaces/dev/deep/more.md")
-	foldersByHand(t, cn, movesRel(cn, more), "[[spaces/dev/x]]\n")
+	storeByHand(t, cn, storeRel(cn, more), storeText("[[spaces/dev/x]]\n"))
 	if _, _, err := cn.RenamePageOp(access.AsUser("alice"), "spaces/dev/x", "spaces/dev/z", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["dev"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: dev, owned and ~alice alone", got)
 	}
-	if got := movesText(t, cn, more); got != "[[spaces/dev/z]]\n" {
+	if got := storeFile(t, cn, more); got != "[[spaces/dev/z]]\n" {
 		t.Errorf("dev's other page: %q", got)
 	}
 }
@@ -656,7 +652,7 @@ func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
 	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
 		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
 	}
-	if got := movesText(t, cn, files["ops"]); !strings.Contains(got, "[[spaces/ops/f/a]]") {
+	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[spaces/ops/f/a]]") {
 		t.Errorf("ops's page:\n%s", got)
 	}
 }
@@ -679,7 +675,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 				rel = place.AddressedFolder(f) + "/links.md"
 			}
 			files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-			foldersByHand(t, cn, movesRel(cn, files[f]), text)
+			storeByHand(t, cn, storeRel(cn, files[f]), storeText(text))
 		}
 		var err error
 		if appendIt {
@@ -691,7 +687,7 @@ func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
 			t.Fatal(err)
 		}
 		for f, p := range files {
-			if got := movesText(t, cn, p); (got != text) != (f == "ops") {
+			if got := storeFile(t, cn, p); (got != text) != (f == "ops") {
 				t.Errorf("append %v: the page of %q:\n%s", appendIt, f, got)
 			}
 		}
@@ -764,12 +760,12 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 	cn := movesWiki(t)
 	alice := access.AsUser("alice")
 	mine := filepath.Join(cn.Cfg.Data, "spaces/~/alice/mine.md")
-	foldersByHand(t, cn, movesRel(cn, mine), "See [[x]].\n")
+	storeByHand(t, cn, storeRel(cn, mine), storeText("See [[x]].\n"))
 	task := newTestTask(t, cn, "alice", "See [[x]]", true)
 	if _, _, err := cn.RenamePageOp(alice, "x", "y", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := movesText(t, cn, mine); !strings.Contains(got, "[[y]]") {
+	if got := storeFile(t, cn, mine); !strings.Contains(got, "[[y]]") {
 		t.Errorf("her personal page: %q", got)
 	}
 	if got := cn.TaskFiles.Find(task.ID); got == nil || got.Title != "See [[y]]" {
@@ -807,7 +803,7 @@ func TestAWatchMoveForADisabledWatcherCopiesTheSettingsOnce(t *testing.T) {
 // a file left uncommitted in cellar, which the rename doesn't touch, stays
 // uncommitted (not committed as Zonewiki's in a space alice isn't in).
 func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
-	movesOnDiskOnly(t, "text left uncommitted on disk and git's status of it")
+	storeOnDiskOnly(t, "text left uncommitted on disk and git's status of it")
 	t.Parallel()
 	cn := moveGitOpsContent(t)
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
@@ -831,7 +827,7 @@ func moveFollowedTo(t *testing.T, cn *Content, files map[string]string, target s
 	t.Helper()
 	var out []string
 	for f, p := range files {
-		if strings.Contains(movesText(t, cn, p), "[["+target+"]]") {
+		if strings.Contains(storeFile(t, cn, p), "[["+target+"]]") {
 			out = append(out, f)
 		}
 	}
@@ -900,7 +896,7 @@ func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
 // no known author in dev, whose links the rename doesn't change, stay as
 // they lay, in no commit, though links follow in both places.
 func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
-	movesOnDiskOnly(t, "text left uncommitted on disk and git's status of it")
+	storeOnDiskOnly(t, "text left uncommitted on disk and git's status of it")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -924,17 +920,17 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	t.Cleanup(func() { cn.ForgetDrafts("spaces/~/alice/links.md", "spaces/~/alice/other.md") })
 	var taskFile string
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
-		if strings.Contains(movesText(t, cn, f.Path), "See [[x]]") {
+		if strings.Contains(storeFile(t, cn, f.Path), "See [[x]]") {
 			taskFile = f.Path
 		}
 	}
-	if err := os.WriteFile(taskFile, []byte(strings.Replace(movesText(t, cn, taskFile), "See [[x]]", "See [[x]] soon", 1)), 0o666); err != nil {
+	if err := os.WriteFile(taskFile, []byte(strings.Replace(storeFile(t, cn, taskFile), "See [[x]]", "See [[x]] soon", 1)), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := movesText(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
+	if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
 		t.Fatalf("her page's link didn't follow: %q", got)
 	}
 	log := cn.RunGit("log", "--format=%an: %s", "--name-only").Stdout
@@ -1030,10 +1026,10 @@ func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 // rename with a sentence that names neither the draft's author nor its
 // page.
 func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
-	movesOnDiskOnly(t, "a git hook that refuses the commit")
+	storeOnDiskOnly(t, "a git hook that refuses the commit")
 	t.Parallel()
 	cn, files := gitMoveWiki(t, "dev")
-	foldersByHand(t, cn, movesRel(cn, files["dev"]), "Secret plan, see [[x]].\n")
+	storeByHand(t, cn, storeRel(cn, files["dev"]), storeText("Secret plan, see [[x]].\n"))
 	cn.NoteDraft(files["dev"], "carol")
 	t.Cleanup(func() { cn.ForgetDrafts("spaces/dev/links.md") })
 	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
@@ -1066,7 +1062,7 @@ func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 		t.Errorf("followed in %q: ~carol alone", got)
 	}
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
-		if strings.Contains(movesText(t, cn, f.Path), "[[x2]]") {
+		if strings.Contains(storeFile(t, cn, f.Path), "[[x2]]") {
 			t.Errorf("task file %s re-pointed", f.Path)
 		}
 	}
@@ -1097,11 +1093,11 @@ func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
 	if cn.Sees(place.Everyone(), carol) {
 		t.Fatal("carol sees the main space")
 	}
-	foldersByHand(t, cn, movesRel(cn, files[""]), "Alice's secret, see [[spaces/~/carol/p]].\n")
+	storeByHand(t, cn, storeRel(cn, files[""]), storeText("Alice's secret, see [[spaces/~/carol/p]].\n"))
 	if _, _, err := cn.RenamePageOp(carol, "spaces/~/carol/p", "spaces/dev/p", "", yesTo(cn, carol, "spaces/~/carol/p", "spaces/dev/p")); err != nil {
 		t.Fatal(err)
 	}
-	if got := movesText(t, cn, files[""]); got != "Alice's secret, see [[spaces/dev/p]].\n" {
+	if got := storeFile(t, cn, files[""]); got != "Alice's secret, see [[spaces/dev/p]].\n" {
 		t.Fatalf("the main space's page: %q", got)
 	}
 	if store.OpenStore != nil {
@@ -1120,21 +1116,21 @@ func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	guide := filepath.Join(cn.Cfg.Data, "wiki-guide.md")
-	foldersByHand(t, cn, movesRel(cn, guide), "See [[x]].\n")
+	storeByHand(t, cn, storeRel(cn, guide), storeText("See [[x]].\n"))
 	if !cn.GuidePage("wiki-guide") {
 		t.Fatal("not the guide")
 	}
 	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := movesText(t, cn, guide); got != "See [[x]].\n" {
+	if got := storeFile(t, cn, guide); got != "See [[x]].\n" {
 		t.Errorf("bob's rename wrote the wiki's guide: %q", got)
 	}
-	foldersByHand(t, cn, movesRel(cn, guide), "See [[x2]].\n")
+	storeByHand(t, cn, storeRel(cn, guide), storeText("See [[x2]].\n"))
 	if _, _, err := cn.RenamePageOp(access.AsUser("dana"), "x2", "x3", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := movesText(t, cn, guide); got != "See [[x3]].\n" {
+	if got := storeFile(t, cn, guide); got != "See [[x3]].\n" {
 		t.Errorf("dana's rename, an admin's, left the guide: %q", got)
 	}
 }
@@ -1150,11 +1146,11 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	cn, files := gitMoveWiki(t, "~alice")
 	dev := filepath.Join(cn.Cfg.Data, "spaces/dev/links.md")
 	ops := filepath.Join(cn.Cfg.Data, "spaces/ops/links.md")
-	foldersByHand(t, cn, movesRel(cn, dev), "See [[y]] and [[x]].\n")
-	foldersByHand(t, cn, movesRel(cn, ops), "See [[x]].\n")
-	foldersByHand(t, cn, movesRel(cn, files["~alice"]), "See [[y]] and [[x]].\n")
+	storeByHand(t, cn, storeRel(cn, dev), storeText("See [[y]] and [[x]].\n"))
+	storeByHand(t, cn, storeRel(cn, ops), storeText("See [[x]].\n"))
+	storeByHand(t, cn, storeRel(cn, files["~alice"]), storeText("See [[y]] and [[x]].\n"))
 	if store.OpenStore != nil {
-		movesLand(t, cn, "alice", "More links", map[string]string{movesRel(cn, dev): "See [[y]] and [[x]].\n", movesRel(cn, ops): "See [[x]].\n", movesRel(cn, files["~alice"]): "See [[y]] and [[x]].\n"})
+		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[y]] and [[x]].\n", storeRel(cn, ops): "See [[x]].\n", storeRel(cn, files["~alice"]): "See [[y]] and [[x]].\n"})
 	} else if err := cn.GitCommit("alice", "More links", dev, ops, files["~alice"]); err != nil {
 		t.Fatal(err)
 	}
@@ -1188,7 +1184,7 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 // bob's own commit of his rename fails: Zonewiki's commits of the links
 // aren't made either, and he is told of his commit.
 func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
-	movesOnDiskOnly(t, "a git hook that refuses the commit")
+	storeOnDiskOnly(t, "a git hook that refuses the commit")
 	t.Parallel()
 	cn, _ := gitMoveWiki(t, "~alice")
 	gitHook(t, cn, "pre-commit", `[ "$GIT_AUTHOR_NAME" = bob ] && exit 1`)
@@ -1206,7 +1202,7 @@ func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
 // personal space that the links there are re-pointed but not committed;
 // the links are on disk either way.
 func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
-	movesOnDiskOnly(t, "a git hook that refuses the commit")
+	storeOnDiskOnly(t, "a git hook that refuses the commit")
 	t.Parallel()
 	said := map[string]string{}
 	for _, place := range []string{"", "~alice", "~bob"} {
@@ -1218,7 +1214,7 @@ func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
 		gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
 		_, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", "")
 		said[place] = fmt.Sprint(err)
-		if place != "" && !strings.Contains(movesText(t, cn, files[place]), "[[x2]]") {
+		if place != "" && !strings.Contains(storeFile(t, cn, files[place]), "[[x2]]") {
 			t.Errorf("the link on %s's page wasn't re-pointed", place)
 		}
 	}
@@ -1247,7 +1243,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 	for _, rel := range []string{"links.md", "spaces/~/alice/links.md", "spaces/dev/links.md"} {
 		path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(path), 0o777)
-		foldersByHand(t, cn, movesRel(cn, path), links)
+		storeByHand(t, cn, storeRel(cn, path), storeText(links))
 	}
 	if store.OpenStore == nil {
 		if err := cn.GitCommit("alice", "More links", cn.Cfg.Data); err != nil {
@@ -1291,7 +1287,7 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 // told would say that a page or a task of hers linked: for a rename, a
 // folder move and an append alike, as for nothing failing at all.
 func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
-	movesOnDiskOnly(t, "a folder made read-only on disk")
+	storeOnDiskOnly(t, "a folder made read-only on disk")
 	t.Parallel()
 	type door struct {
 		name string
@@ -1328,7 +1324,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 					case "page":
 						locked = filepath.Join(dir, "sub")
 						_ = os.MkdirAll(locked, 0o777)
-						foldersByHand(t, cn, movesRel(cn, filepath.Join(locked, "links.md")), "See [[x]], [[f/p]] and [["+note+"]].\n")
+						storeByHand(t, cn, storeRel(cn, filepath.Join(locked, "links.md")), storeText("See [[x]], [[f/p]] and [["+note+"]].\n"))
 					case "task":
 						_ = os.MkdirAll(filepath.Join(dir, "_tasks"), 0o777)
 						if err := os.WriteFile(filepath.Join(dir, "_tasks", "tasks.json"), []byte("{not json"), 0o666); err != nil {
@@ -1350,7 +1346,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 				var tasks string
 				_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, "spaces/~/bob/_tasks"), func(p string, e fs.DirEntry, err error) error {
 					if err == nil && e.Name() == "tasks.json" {
-						tasks += movesText(t, cn, p)
+						tasks += storeFile(t, cn, p)
 					}
 					return nil
 				})
@@ -1407,7 +1403,7 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 		"mine.md":               "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n",
 		"spaces/dev/notes/a.md": "# A\n\n[[tasks: list=main/todo]]\n",
 	} {
-		if got := movesText(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
@@ -1431,7 +1427,7 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 	if _, _, _, err := cn.AppendQuicknote(alice, note, "pantry", "Jam", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := movesText(t, cn, filepath.Join(cn.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
 		t.Errorf("the page reads:\n%s", got)
 	}
 }
@@ -1454,7 +1450,7 @@ func moveGitOpsContent(t *testing.T) *Content {
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
 	if store.OpenStore != nil {
-		movesLand(t, cn, "alice", "Save", map[string]string{"spaces/garden/beds.md": "# P\n"})
+		storeLand(t, cn, "alice", "Save", map[string]string{"spaces/garden/beds.md": "# P\n"})
 		return cn
 	}
 	movesPage(t, cn, "spaces/garden/beds.md")
@@ -1487,7 +1483,7 @@ func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) 
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		foldersByHand(t, cn, movesRel(cn, p), files[i+1])
+		storeByHand(t, cn, storeRel(cn, p), storeText(files[i+1]))
 		paths = append(paths, p)
 	}
 	if message != "" {
@@ -1495,45 +1491,6 @@ func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) 
 			t.Fatal(err)
 		}
 	}
-}
-
-// movesRel: path, a file in cn's wiki, as its name there ("a/b.md").
-func movesRel(cn *Content, path string) string {
-	rel, _ := filepath.Rel(cn.Cfg.Data, path)
-	return filepath.ToSlash(rel)
-}
-
-// movesLand: texts (name in the wiki to text) landed as user's version
-// with message through cn's store, whichever keeps it: on git the files
-// written and committed, on SQLite their rows; returns the version made.
-func movesLand(t *testing.T, cn *Content, user, message string, texts map[string]string) string {
-	t.Helper()
-	rels := slices.Sorted(maps.Keys(texts))
-	writes := make([]storage.Write, 0, len(rels))
-	for _, rel := range rels {
-		text := texts[rel]
-		writes = append(writes, storage.Write{Rel: rel, Text: &text})
-	}
-	cn.PageStore()
-	landed, err := cn.LandWrites(context.Background(), store.Landing{User: user, Message: message, Writes: writes})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(landed.Version)
-}
-
-// movesText: the text of path, a page's file in cn's wiki, as its store
-// keeps it ("" where it has none).
-func movesText(t *testing.T, cn *Content, path string) string {
-	t.Helper()
-	if store.OpenStore == nil || !strings.HasSuffix(path, ".md") {
-		return fileText(t, path)
-	}
-	text, _, err := cn.PageStore().Read(context.Background(), strings.TrimSuffix(movesRel(cn, path), ".md"))
-	if err != nil {
-		return ""
-	}
-	return text
 }
 
 // movesLast: the newest version of rel, a file of cn's wiki, as its
@@ -1547,47 +1504,6 @@ func movesLast(t *testing.T, cn *Content, rel string) history.GitEntry {
 	return log[0]
 }
 
-// movesOnDiskOnly: the test skipped where the wiki is kept in a store
-// other than git's (store.OpenStore), since what it looks at only a disk
-// or git has (why); wikitest.OnDiskOnly's, which content can't import.
-func movesOnDiskOnly(t testing.TB, why string) {
-	t.Helper()
-	if store.OpenStore != nil {
-		t.Skip("only a wiki kept as files on disk has it: " + why)
-	}
-}
-
-// movesNotYetOnSQLite: the test skipped where the wiki is kept in a store
-// other than git's, since Zonewiki doesn't yet do there what it checks
-// (why: the gap, and who owes it); wikitest.NotYetOnSQLite's.
-func movesNotYetOnSQLite(t testing.TB, why string) {
-	t.Helper()
-	if store.OpenStore != nil {
-		t.Skip("not yet on this store: " + why)
-	}
-}
-
-// movesGoneByHand: rel taken away as a hand does it: its file removed, or
-// its row in the SQLite store's database through a handle of its own.
-func movesGoneByHand(t *testing.T, cn *Content, rel string) {
-	t.Helper()
-	if store.OpenStore == nil {
-		if err := os.Remove(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.(io.Closer).Close()
-	if _, err := s.Land(context.Background(), storage.Landing{Message: "By hand", Writes: []storage.Write{{Rel: rel}}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // movesNewest: the newest change of cn's wiki as user's Changes list it
 // (its files those user sees), from the store's history.
 func movesNewest(t *testing.T, cn *Content, user string) history.LogEntry {
@@ -1597,22 +1513,6 @@ func movesNewest(t *testing.T, cn *Content, user string) history.LogEntry {
 		t.Fatalf("%s's newest change: %v, %d listed", user, err, len(entries))
 	}
 	return entries[0]
-}
-
-// movesFile: the bytes of path, a file in cn's wiki, as its store keeps
-// them ("" where it has none).
-func movesFile(t *testing.T, cn *Content, path string) string {
-	t.Helper()
-	if store.OpenStore == nil {
-		return fileText(t, path)
-	}
-	f, err := cn.FileStore().Open(context.Background(), movesRel(cn, path))
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	b, _ := io.ReadAll(f)
-	return string(b)
 }
 
 // movesCommitOf: the newest version user made, and its files (sorted):
@@ -1652,26 +1552,16 @@ func movesRepoints(t *testing.T, cn *Content, n int) int {
 }
 
 // movesPage: a page "# P" at rel in cn's wiki, put there by hand
-// (foldersByHand: on disk, or through the SQLite store's own handle).
+// (storeByHand: on disk, or through the SQLite store's own handle).
 func movesPage(t *testing.T, cn *Content, rel string) {
 	t.Helper()
-	foldersByHand(t, cn, rel, "# P\n")
+	storeByHand(t, cn, rel, storeText("# P\n"))
 }
 
 // movesPutFile: data at rel in cn's wiki, put there by hand.
 func movesPutFile(t *testing.T, cn *Content, rel string, data []byte) {
 	t.Helper()
-	foldersByHand(t, cn, rel, string(data))
-}
-
-// movesHead: the version cn's wiki is at: git's HEAD, or the store's.
-func movesHead(t *testing.T, cn *Content) string {
-	t.Helper()
-	if store.OpenStore != nil {
-		sha, _ := cn.Head()
-		return sha
-	}
-	return headSHA(t, cn)
+	storeByHand(t, cn, rel, storeText(string(data)))
 }
 
 // movesWiki: moveWiki, its pages x put by hand in the wiki's store too
@@ -1707,18 +1597,18 @@ func TestAMoveOfNoPageOnlyRepointsTheLinks(t *testing.T) {
 		t.Errorf("changed %q, want %q", changed, want)
 	}
 	for place, path := range files {
-		if got := movesText(t, cn, path); got != "See [[x2]].\n" {
+		if got := storeFile(t, cn, path); got != "See [[x2]].\n" {
 			t.Errorf("%q's page: %q", place, got)
 		}
 		want := "|Re-point links to x2" // Zonewiki's, in a place apart
 		if place == "" {
 			want = "alice|Rename x to x2" // beside where the page is: the move's own landing
 		}
-		if e := movesLast(t, cn, movesRel(cn, path)); e.Author+"|"+e.Msg != want && "Zonewiki"+want != e.Author+"|"+e.Msg {
+		if e := movesLast(t, cn, storeRel(cn, path)); e.Author+"|"+e.Msg != want && "Zonewiki"+want != e.Author+"|"+e.Msg {
 			t.Errorf("%q's page's newest version: %s|%s, want %s", place, e.Author, e.Msg, want)
 		}
 	}
-	if movesText(t, cn, filepath.Join(cn.Cfg.Data, "x.md")) != "# P\n" || movesText(t, cn, to) != "" {
+	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "x.md")) != "# P\n" || storeFile(t, cn, to) != "" {
 		t.Error("a page moved, or one made, by a move of none")
 	}
 }

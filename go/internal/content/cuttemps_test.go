@@ -34,7 +34,7 @@ func cutTempsOld(t *testing.T, cn *Content, rel string) {
 // form, a file git tracks, a link (and what it points at), a folder, a
 // file in a hidden folder or one reached through a linked folder.
 func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
-	storeOnDiskOnlyA(t, "a temp-like file git tracks, links and hidden folders on disk")
+	storeOnDiskOnly(t, "a temp-like file git tracks, links and hidden folders on disk")
 	cn := importOpContent(t)
 	gone := []string{".x.md.tmp-1", "notes/deep/.p.md.tmp-42", "_assets/.a.png.tmp-7", "notes/.~.tmp-3", "_assets/.~.tmp-9"}
 	kept := []string{"notes/.y.md.tmp-01", "notes/y.md.tmp-3", "notes/.y.md.tmp-x", "notes/.y.md.tmp--1",
@@ -148,7 +148,7 @@ func TestAStartSweepsNoLinkedUploadsFolder(t *testing.T) {
 // can't be asked (not on PATH), or git's folder is named by a file (a
 // worktree), a file git tracks is never taken for a temp file.
 func TestAStartLeavesTrackedTempsWhereGitCantBeAsked(t *testing.T) {
-	storeOnDiskOnlyA(t, "a file git tracks, .git as a gitdir file")
+	storeOnDiskOnly(t, "a file git tracks, .git as a gitdir file")
 	for _, gitdirFile := range []bool{false, true} {
 		cn := importOpContent(t)
 		rel := "notes/.mine.md.tmp-5"

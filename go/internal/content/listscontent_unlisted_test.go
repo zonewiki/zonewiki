@@ -19,7 +19,7 @@ import (
 // reads its owner's tasks is, and nothing is written; they don't go on
 // over the tasks they can find.
 func TestRenamesStopWhereAListsFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	for _, mode := range listsContentUnlistedListsModes {
 		cn, relist := listsContentUnlistedListsWiki(t, mode)
@@ -53,7 +53,7 @@ func TestRenamesStopWhereAListsFolderCantBeListed(t *testing.T) {
 // read are re-pointed, and the rename says links were left, as for a task
 // file that can't be read, rather than nothing.
 func TestAPageRenameSaysLinksWereLeftWhereAListsFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	for _, mode := range listsContentUnlistedListsModes {
 		cn, _ := listsContentUnlistedListsWiki(t, mode)
@@ -67,7 +67,7 @@ func TestAPageRenameSaysLinksWereLeftWhereAListsFolderCantBeListed(t *testing.T)
 // An export where a lists folder can't be listed is the error, not a file
 // without that folder's tasks.
 func TestAnExportStopsWhereAListsFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	for _, mode := range listsContentUnlistedListsModes {
 		cn, _ := listsContentUnlistedListsWiki(t, mode)
@@ -82,7 +82,7 @@ func TestAnExportStopsWhereAListsFolderCantBeListed(t *testing.T) {
 // listed, never an earlier read's: a shared list alice moves into her own
 // space then is hers at once, its tasks no longer found by bob.
 func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
@@ -132,7 +132,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 // rename and an export are refused with the retry, as for the lists
 // folder, and the archive keeps its tag.
 func TestArchivesStopWhereAListsOwnFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	for _, mode := range []os.FileMode{0o111, 0o311} {
 		cn, relist := listsContentUnlistedListsWiki(t, 0o755)
@@ -166,7 +166,7 @@ func TestArchivesStopWhereAListsOwnFolderCantBeListed(t *testing.T) {
 // A month's filing where a list's own folder can't be listed: the archive
 // it can't see is never rewritten without its tasks (refused, retry).
 func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
 	}

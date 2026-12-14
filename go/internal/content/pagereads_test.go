@@ -13,7 +13,7 @@ import (
 // the uploads it shows can't be told, and a page carried without their
 // copies would show the files of the space it left.
 func TestPageReadsRefuseAnUploadPlanTheyCantRead(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
+	storeOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
 	cn := spacesWiki(t)
 	writeSpace(t, cn, "dev", "members = alice:owns\n")
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "p.md"), 0o755); err != nil {
@@ -32,7 +32,7 @@ func TestPageReadsRefuseAnUploadPlanTheyCantRead(t *testing.T) {
 // beside it are listed; a listing that fails as a whole (the request's
 // context ended) is an error, never a list of none.
 func TestPageReadsSkipAnEntryTheyCantRead(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
+	storeOnDiskOnly(t, "an entry the disk can't read as a page (a folder, a socket by its name)")
 	cn := testContent(t, map[string]string{"a": "# A\n", "z": "# Z\n"})
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(cn.Cfg.Data, "m.md"), Net: "unix"})
 	if err != nil {

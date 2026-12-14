@@ -43,7 +43,7 @@ func fillerCommits(t *testing.T, cn *Content, n int) {
 // wiki's latest 1,000 is refused directly too. A commit the asker doesn't
 // see answers as one that isn't there.
 func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
-	b3cOnDiskOnly(t, "rows made with git: fast-imported fillers, a git mv, a .zone/ file tracked then untracked")
+	storeOnDiskOnly(t, "rows made with git: fast-imported fillers, a git mv, a .zone/ file tracked then untracked")
 	t.Parallel()
 	cn := importOpContent(t) // alice in dev, bob, vera a viewer
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }

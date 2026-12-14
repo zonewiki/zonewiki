@@ -16,7 +16,7 @@ import (
 // as a change meanwhile, nothing written: the hand edit kept, the note
 // still there.
 func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
-	storeOnDiskOnlyA(t, "a page's text left uncommitted on disk, committed first")
+	storeOnDiskOnly(t, "a page's text left uncommitted on disk, committed first")
 	t.Parallel()
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
@@ -33,8 +33,8 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit: %v", err)
 	}
-	if got := storeFileA(t, cn, y); got != "by hand\n" || !(storePageA(cn, note+".md") != "") {
-		t.Errorf("the page %q, the note there %v", got, (storePageA(cn, note+".md") != ""))
+	if got := storeFile(t, cn, y); got != "by hand\n" || !(storePage(cn, note+".md") != "") {
+		t.Errorf("the page %q, the note there %v", got, (storePage(cn, note+".md") != ""))
 	}
 }
 
@@ -43,7 +43,7 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 // as a change meanwhile, nothing written: the note's edit kept, the page
 // as it was.
 func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
-	storeOnDiskOnlyA(t, "a page's text left uncommitted on disk, committed first")
+	storeOnDiskOnly(t, "a page's text left uncommitted on disk, committed first")
 	t.Parallel()
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
@@ -60,8 +60,8 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit of the note: %v", err)
 	}
-	if got := storeFileA(t, cn, y); got != "# Y\n\nnot committed\n" || storeFileA(t, cn, filepath.Join(cn.Cfg.Data, note+".md")) != "# Idea\n\nby hand\n" {
-		t.Errorf("the page %q, the note %q", got, storeFileA(t, cn, filepath.Join(cn.Cfg.Data, note+".md")))
+	if got := storeFile(t, cn, y); got != "# Y\n\nnot committed\n" || storeFile(t, cn, filepath.Join(cn.Cfg.Data, note+".md")) != "# Idea\n\nby hand\n" {
+		t.Errorf("the page %q, the note %q", got, storeFile(t, cn, filepath.Join(cn.Cfg.Data, note+".md")))
 	}
 }
 
@@ -79,8 +79,8 @@ func TestAnAppendToAPageNamedThroughDotDotLands(t *testing.T) {
 	if _, _, _, err := cn.AppendQuicknote(alice, note, "spaces/ops/../dev/x", "Idea", ""); err != nil {
 		t.Fatalf("append through ..: %v", err)
 	}
-	if got := storeFileA(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/x.md")); !strings.Contains(got, "## Idea") || (storePageA(cn, note+".md") != "") {
-		t.Errorf("the page %q, the note there %v", got, (storePageA(cn, note+".md") != ""))
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/x.md")); !strings.Contains(got, "## Idea") || (storePage(cn, note+".md") != "") {
+		t.Errorf("the page %q, the note there %v", got, (storePage(cn, note+".md") != ""))
 	}
 }
 
@@ -97,7 +97,7 @@ func appendNamesWiki(t *testing.T) (*Content, string) {
 	for _, f := range []string{"spaces/~/alice/l.md", "spaces/dev/l.md", "spaces/far/l.md"} {
 		putFile(t, cn, f, []byte("# L\n\nsee [["+note+"]]\n"))
 	}
-	if err := storeCommitA(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
+	if err := storeCommit(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	return cn, note
@@ -116,7 +116,7 @@ func TestAnAppendOfANoteToItselfUnderADirtyNameIsRefused(t *testing.T) {
 	} {
 		cn, note := appendNamesWiki(t)
 		alice := access.AsUser("alice")
-		target, before := dirty(note), storeFileA(t, cn, filepath.Join(cn.Cfg.Data, note+".md"))
+		target, before := dirty(note), storeFile(t, cn, filepath.Join(cn.Cfg.Data, note+".md"))
 		if _, ok := refusal.RefusalOf(cn.CheckAppend(alice, note, target, "Elsewhere")); !ok {
 			t.Errorf("%q: the check didn't refuse", target)
 		}
@@ -124,7 +124,7 @@ func TestAnAppendOfANoteToItselfUnderADirtyNameIsRefused(t *testing.T) {
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: not refused: %v", target, err)
 		}
-		if after := storeFileA(t, cn, filepath.Join(cn.Cfg.Data, note+".md")); after != before {
+		if after := storeFile(t, cn, filepath.Join(cn.Cfg.Data, note+".md")); after != before {
 			t.Errorf("%q: the note %q, was %q", target, after, before)
 		}
 	}
@@ -142,7 +142,7 @@ func TestAnAppendThroughDotDotWritesTheCleanNameOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"spaces/far/l.md", "spaces/dev/l.md", "spaces/~/alice/l.md"} {
-		if got := storeFileA(t, cn, filepath.Join(cn.Cfg.Data, f)); got != "# L\n\nsee [[y#Idea]]\n" {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, f)); got != "# L\n\nsee [[y#Idea]]\n" {
 			t.Errorf("%s: %q", f, got)
 		}
 	}
@@ -164,17 +164,17 @@ func TestAnAppendOfANoteNamedThroughDotDotRepointsItsLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 	putFile(t, cn, "spaces/~/alice/l2.md", []byte("# L2\n\nsee [["+note2+"]]\n"))
-	if err := storeCommitA(t, cn, "alice", "The link to note2", cn.Cfg.Data); err != nil {
+	if err := storeCommit(t, cn, "alice", "The link to note2", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	_, _, _, err = cn.AppendQuicknote(alice, note1+"/../"+path.Base(note2), "y", "Other", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := storeFileA(t, cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/l2.md")); got != "# L2\n\nsee [[y#Other]]\n" {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/l2.md")); got != "# L2\n\nsee [[y#Other]]\n" {
 		t.Errorf("the link to note2: %q", got)
 	}
-	if (storePageA(cn, note2+".md") != "") || !(storePageA(cn, note1+".md") != "") {
-		t.Errorf("note2 there %v, note1 there %v", (storePageA(cn, note2+".md") != ""), (storePageA(cn, note1+".md") != ""))
+	if (storePage(cn, note2+".md") != "") || !(storePage(cn, note1+".md") != "") {
+		t.Errorf("note2 there %v, note1 there %v", (storePage(cn, note2+".md") != ""), (storePage(cn, note1+".md") != ""))
 	}
 }

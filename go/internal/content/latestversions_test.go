@@ -29,7 +29,7 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 	cn := importOpContent(t)
 	var shas []string
 	for _, rel := range []string{"a.md", "b.md", "c.md"} {
-		id := storeLandA(t, cn, "alice", "Save "+rel, map[string]*string{rel: storeTextA("# P\n")})
+		id := storeLand(t, cn, "alice", "Save "+rel, map[string]*string{rel: storeText("# P\n")})
 		shas = append([]string{id}, shas...)
 	}
 	if got := latestVersionsOf(t, cn, 2); !slices.Equal(got, shas[:2]) {
@@ -51,7 +51,7 @@ func TestLatestVersionsNewestFirst(t *testing.T) {
 // wiki, or every git failing), latestVersions is an error, never "no
 // versions".
 func TestLatestVersionsFailIsAnError(t *testing.T) {
-	storeOnDiskOnlyA(t, "git log failing, .git taken away")
+	storeOnDiskOnly(t, "git log failing, .git taken away")
 	cn := importOpContent(t)
 	t.Run("git fails", func(t *testing.T) {
 		failingGit(t, "log")

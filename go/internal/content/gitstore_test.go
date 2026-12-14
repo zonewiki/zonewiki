@@ -20,7 +20,7 @@ import (
 // a rename in a page's log, in the latest commits and among the deleted
 // pages (which left such a page out).
 func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
-	storeOnDiskOnlyA(t, "names git quotes")
+	storeOnDiskOnly(t, "names git quotes")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -31,7 +31,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	odd := []string{"notes/Kündigung an Chef.md", "notes/Brief, Kopie (1).md", "_assets/Arztbrief März.pdf"}
 	for _, name := range odd {
 		writeTestPage(t, cn, name)
-		storeCommitA(t, cn, "", "Add "+name, filepath.Join(cn.Cfg.Data, name))
+		storeCommit(t, cn, "", "Add "+name, filepath.Join(cn.Cfg.Data, name))
 	}
 	var files []string
 	for _, e := range must(cn.changesLog("", nil, 10, nil, nil)) {
@@ -49,7 +49,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	if err := os.Rename(old, renamed); err != nil {
 		t.Fatal(err)
 	}
-	storeCommitA(t, cn, "", "Rename", old, renamed)
+	storeCommit(t, cn, "", "Rename", old, renamed)
 	entries := must(cn.GitLog(renamed, 0))
 	if len(entries) != 2 || entries[0].Path != "notes/Größe.md" || entries[1].Path != odd[0] {
 		t.Errorf("GitLog: %+v", entries)
@@ -57,7 +57,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, odd[1])); err != nil {
 		t.Fatal(err)
 	}
-	storeCommitA(t, cn, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
+	storeCommit(t, cn, "", "Delete", filepath.Join(cn.Cfg.Data, odd[1]))
 	if deleted := cn.ListDeletedPages(); len(deleted) != 1 || deleted[0].Slug != "notes/Brief, Kopie (1)" {
 		t.Errorf("ListDeletedPages: %+v", deleted)
 	}
@@ -66,7 +66,7 @@ func TestGitLogsNameFilesAsTheyAre(t *testing.T) {
 // Before Zonewiki exits idle, a draft is committed in the name of who wrote it:
 // only memory knows, and the next Zonewiki couldn't say.
 func TestCommitDrafts(t *testing.T) {
-	storeOnDiskOnlyA(t, "text left uncommitted on disk, read back with git log")
+	storeOnDiskOnly(t, "text left uncommitted on disk, read back with git log")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -95,7 +95,7 @@ func TestCommitDrafts(t *testing.T) {
 // failed, is committed before the exit in its writer's name with the
 // words a file's commit has ("Update uploads/x.png"), not a page's "Save".
 func TestCommitDraftsOfAFile(t *testing.T) {
-	storeOnDiskOnlyA(t, "git commit failing and its file left uncommitted")
+	storeOnDiskOnly(t, "git commit failing and its file left uncommitted")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -111,7 +111,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 	}
 	realPath := os.Getenv("PATH")
 	failingGit(t, "commit")
-	if err := storeCommitA(t, cn, "alice", "Upload x.png", path); err == nil {
+	if err := storeCommit(t, cn, "alice", "Upload x.png", path); err == nil {
 		t.Fatal("the commit didn't fail")
 	}
 	t.Setenv("PATH", realPath)
@@ -130,7 +130,7 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 // name a deleted page had (the deleted page's commits are not), with and
 // without a limit.
 func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
-	storeOnDiskOnlyA(t, "compares with git log --follow")
+	storeOnDiskOnly(t, "compares with git log --follow")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -216,7 +216,7 @@ func TestGitLogFollowsRenamesAsGitDoes(t *testing.T) {
 // rewritten is read anew. Each comes with its deleting commit and its title
 // as its last version has it.
 func TestDeletedPagesReadWhatIsNew(t *testing.T) {
-	storeOnDiskOnlyA(t, "a history rewritten by git reset")
+	storeOnDiskOnly(t, "a history rewritten by git reset")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -277,7 +277,7 @@ func TestDeletedPagesReadWhatIsNew(t *testing.T) {
 // who the users are as the list is asked (without users every page is in
 // one place).
 func TestAPageMovedToAnotherPlaceIsDeletedThere(t *testing.T) {
-	storeOnDiskOnlyA(t, "a move made by renaming files on disk, found by git's rename detection")
+	storeOnDiskOnly(t, "a move made by renaming files on disk, found by git's rename detection")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -340,7 +340,7 @@ func (g pastContentGitWrites) write(cn *Content, rel, text string) {
 	if err := os.WriteFile(g.at(cn, rel), []byte(text), 0o666); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := storeCommitA(g.t, cn, "", "Save "+rel, g.at(cn, rel)); err != nil {
+	if err := storeCommit(g.t, cn, "", "Save "+rel, g.at(cn, rel)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -353,7 +353,7 @@ func (g pastContentGitWrites) move(cn *Content, from, to string) {
 	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := storeCommitA(g.t, cn, "", "Rename "+from, g.at(cn, from), g.at(cn, to)); err != nil {
+	if err := storeCommit(g.t, cn, "", "Rename "+from, g.at(cn, from), g.at(cn, to)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -363,7 +363,7 @@ func (g pastContentGitWrites) remove(cn *Content, rel string) {
 	if err := os.Remove(g.at(cn, rel)); err != nil {
 		g.t.Fatal(err)
 	}
-	if err := storeCommitA(g.t, cn, "", "Delete "+rel, g.at(cn, rel)); err != nil {
+	if err := storeCommit(g.t, cn, "", "Delete "+rel, g.at(cn, rel)); err != nil {
 		g.t.Fatal(err)
 	}
 }
@@ -373,7 +373,7 @@ func (g pastContentGitWrites) remove(cn *Content, rel string) {
 // one in the form the store doesn't have names no commit (CommitOf),
 // never the newest.
 func TestAVersionHandedInIsAskedOfTheStoresForm(t *testing.T) {
-	storeOnDiskOnlyA(t, "git commit ids and refs")
+	storeOnDiskOnly(t, "git commit ids and refs")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

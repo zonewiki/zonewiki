@@ -9,7 +9,7 @@ import (
 // whose rename git couldn't tell fails (it isn't cut short at the rename),
 // and so does the wiki's log; a wiki with no commit yet has an empty one.
 func TestAHistoryGitCantGiveFails(t *testing.T) {
-	storeOnDiskOnlyA(t, "git mv, git diff-tree and git log failing: only git has them")
+	storeOnDiskOnly(t, "git mv, git diff-tree and git log failing: only git has them")
 	cn := testContent(t, nil)
 	cn.Cfg.Caps.History = true
 	if r := cn.RunGit("init", "-q"); r.Code != 0 {
@@ -26,7 +26,7 @@ func TestAHistoryGitCantGiveFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestPage(t, cn, "a.md")
-	storeCommitA(t, cn, "", "Add a", filepath.Join(cn.Cfg.Data, "a.md"))
+	storeCommit(t, cn, "", "Add a", filepath.Join(cn.Cfg.Data, "a.md"))
 	if r := cn.RunGit("mv", "a.md", "b.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

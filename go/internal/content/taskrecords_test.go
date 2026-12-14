@@ -24,11 +24,11 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	}
 	f := cn.TaskFiles.PathIn("", "shop", "closed.json")
 	closed := regexp.MustCompile(`"closed_at": *"[^"]*"`)
-	text := b3cFileOf(t, cn, f)
+	text := storeFile(t, cn, f)
 	if !closed.MatchString(text) {
 		t.Fatalf("no closed_at in %s", text)
 	}
-	b3cByHandAt(t, cn, f, closed.ReplaceAllString(text, `"closed_at": "2001-05-01T10:00:00"`))
+	storeByHandAt(t, cn, f, closed.ReplaceAllString(text, `"closed_at": "2001-05-01T10:00:00"`))
 	if taskRecordsByID(cn)[milk.ID] == nil {
 		t.Fatal("no record before the archive")
 	}

@@ -14,11 +14,11 @@ import (
 func TestARenameOfADirtyNameMovesItsLinks(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
-	movesLand(t, cn, "alice", "The link", map[string]string{"spaces/dev/links.md": "See [[spaces/dev/x]].\n"})
+	storeLand(t, cn, "alice", "The link", map[string]string{"spaces/dev/links.md": "See [[spaces/dev/x]].\n"})
 	if _, _, err := cn.RenamePageOp(alice, "spaces/ops/../dev/./x", "spaces/dev/./y2", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := movesText(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/links.md")); got != "See [[spaces/dev/y2]].\n" {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/links.md")); got != "See [[spaces/dev/y2]].\n" {
 		t.Errorf("the link: %q", got)
 	}
 	if log := movesLast(t, cn, "spaces/dev/y2.md").Msg; strings.Contains(log, "..") || strings.Contains(log, "/./") {
@@ -31,11 +31,11 @@ func TestARenameOfADirtyNameMovesItsLinks(t *testing.T) {
 func TestAFolderMoveOfADirtyNameNamesTheCleanOne(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
-	movesLand(t, cn, "alice", "The folder", map[string]string{"spaces/dev/f/a.md": "# A\n"})
+	storeLand(t, cn, "alice", "The folder", map[string]string{"spaces/dev/f/a.md": "# A\n"})
 	if _, _, _, err := cn.MoveFolderOp(alice, "spaces/ops/../dev/f/", "spaces/dev/./g", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if movesText(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/g/a.md")) != "# A\n" {
+	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/g/a.md")) != "# A\n" {
 		t.Error("the page didn't move")
 	}
 	if log := movesLast(t, cn, "spaces/dev/g/a.md").Msg; strings.Contains(log, "..") || strings.Contains(log, "/./") || log != "Move spaces/dev/f/ to spaces/dev/g/" {

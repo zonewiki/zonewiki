@@ -39,7 +39,7 @@ func sharingChanges(cn *Content) string {
 // page, Changes) that out of sharing mode is read; noshare naming
 // private/ hides it.
 func TestSharingModeJudgesThePastByItsOwnPath(t *testing.T) {
-	b3cOnDiskOnly(t, "the old layout's history (private/, groups/ moved to spaces/), which only a wiki upgraded on disk under git has")
+	storeOnDiskOnly(t, "the old layout's history (private/, groups/ moved to spaces/), which only a wiki upgraded on disk under git has")
 	t.Parallel()
 	cn := oldLayout(t)
 	cn.Settings().NoshareTags = map[string]bool{"noshare": true}

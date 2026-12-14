@@ -12,7 +12,7 @@ import (
 // pastContentCommitPage writes text to rel and commits it as alice.
 func pastContentCommitPage(t *testing.T, cn *Content, rel, text, msg string) string {
 	t.Helper()
-	return b3cLand(t, cn, "alice", msg, map[string]*string{rel: &text})
+	return storeLand(t, cn, "alice", msg, map[string]*string{rel: &text})
 }
 
 // What Changes says of an undo is read again from its commit, for who
@@ -29,7 +29,7 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 	if _, err := cn.UndoChangesOp(alice, []string{edit}, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	undo := b3cHead(t, cn)
+	undo := storeHead(t, cn)
 	said := cn.UndoneSaid(alice, undo)
 	if said == "" || !strings.Contains(said, "diary") {
 		t.Fatalf("alice reads %q", said)
@@ -54,7 +54,7 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 // that isn't a page by its path alone, and a page that is a link to another by
 // its own name, never the title of the page the link leads to.
 func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
-	b3cOnDiskOnly(t, "files on disk git hasn't committed, one a symlink")
+	storeOnDiskOnly(t, "files on disk git hasn't committed, one a symlink")
 	t.Parallel()
 	cn := importOpContent(t)
 	pastContentCommitPage(t, cn, "secret.md", "# Secret plans\n", "Create secret")
@@ -96,7 +96,7 @@ func TestUncommittedEntriesNameThePagesAsTheyAre(t *testing.T) {
 // Where git can't say which files aren't committed (its index broken),
 // UncommittedEntries says so: never an empty list, "all committed".
 func TestUncommittedEntriesSayAGitFailure(t *testing.T) {
-	b3cOnDiskOnly(t, "a broken .git/index")
+	storeOnDiskOnly(t, "a broken .git/index")
 	t.Parallel()
 	cn := importOpContent(t)
 	pastContentCommitPage(t, cn, "p.md", "# P\n", "Create p")

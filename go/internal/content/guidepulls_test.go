@@ -39,7 +39,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Content {
 		}
 		rels = append(rels, rel)
 	}
-	storeMirrorA(t, cn, rels...) // and in the store, where it isn't git
+	storeMirror(t, cn, rels...) // and in the store, where it isn't git
 	if git {
 		if r := cn.RunGit("add", "-A"); r.Code != 0 {
 			t.Fatal(r.Stderr)

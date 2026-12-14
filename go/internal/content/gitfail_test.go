@@ -10,7 +10,7 @@ import (
 // A write to many pages that can't learn which of them hold text not in
 // git yet is refused: its commit would take their text as its author's.
 func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
-	storeOnDiskOnlyA(t, "git status failing: only git has it")
+	storeOnDiskOnly(t, "git status failing: only git has it")
 	cn := testContent(t, nil)
 	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
@@ -34,7 +34,7 @@ func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 // So is a write to one page: its commit would take what the page holds
 // not in git yet as its author's.
 func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
-	storeOnDiskOnlyA(t, "git status failing: only git has it")
+	storeOnDiskOnly(t, "git status failing: only git has it")
 	cn := testContent(t, nil)
 	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
@@ -78,7 +78,7 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 // News's half, no changes since a watcher looked, is news's test of the
 // same name.
 func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
-	storeOnDiskOnlyA(t, "git log failing: only git has it")
+	storeOnDiskOnly(t, "git log failing: only git has it")
 	cn := testContent(t, nil)
 	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
@@ -87,7 +87,7 @@ func TestAHistoryGitCantGiveIsLogged(t *testing.T) {
 	withUsers(t, cn, "alice", "bob")
 	path := filepath.Join(cn.Cfg.Data, "p.md")
 	writeTestPage(t, cn, "p.md")
-	storeCommitA(t, cn, "bob", "Add p", path)
+	storeCommit(t, cn, "bob", "Add p", path)
 	failingGit(t, "log")
 	var author string
 	said := stderrOf(t, func() { author = cn.OtherAuthor(path, "alice") })

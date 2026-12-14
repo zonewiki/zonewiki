@@ -18,9 +18,9 @@ func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 	t.Helper()
 	cn := importOpContent(t)
 	newTestTask(t, cn, "alice", "Do it #old", false, "tags", "old")
-	b3cLand(t, cn, "alice", "The pages", map[string]*string{
-		"a.md": b3cText("# A\n\n[[tasks: tag=old]]\n"),
-		"b.md": b3cText("# B\n\n[[tasks: tag=old]]\n"),
+	storeLand(t, cn, "alice", "The pages", map[string]*string{
+		"a.md": storeText("# A\n\n[[tasks: tag=old]]\n"),
+		"b.md": storeText("# B\n\n[[tasks: tag=old]]\n"),
 	})
 	return cn, filepath.Join(cn.Cfg.Data, "a.md"), filepath.Join(cn.Cfg.Data, "b.md")
 }
@@ -32,7 +32,7 @@ func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 // git, before it writes.)
 func TestAHandEditAfterATagRenamesReadIsKept(t *testing.T) {
 	t.Parallel()
-	b3cOnDiskOnly(t, "a's text on disk not yet in git, and a hand edit on disk while git commits it")
+	storeOnDiskOnly(t, "a's text on disk not yet in git, and a hand edit on disk while git commits it")
 	cn, a, b := tagUndoLandingWiki(t)
 	if err := os.WriteFile(a, []byte("# A, edited\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestATagRenameIsOneLandingWithItsTasks(t *testing.T) {
 	if _, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(b3cHead(t, cn)))
+	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(storeHead(t, cn)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,24 +84,24 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 	if _, err := cn.RenameTagOp(alice, "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
-	sha := b3cHead(t, cn)
+	sha := storeHead(t, cn)
 	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(sha))
 	if err != nil {
 		t.Fatal(err)
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
 	_, err = cn.UndoChangesOp(alice, []string{sha}, "", func([]string) error {
-		foldersByHand(t, cn, "b.md", hand)
+		storeByHand(t, cn, "b.md", storeText(hand))
 		return nil
 	})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("the undo: %v", err)
 	}
-	if got, _ := b3cRead(t, cn, "b.md"); got != hand {
+	if got, _ := storeRead(cn, "b.md"); got != hand {
 		t.Errorf("the undo wrote over the hand edit: %q", got)
 	}
 	for _, f := range c.Files {
-		if text, _ := b3cRead(t, cn, f.Rel); strings.HasSuffix(f.Rel, ".json") && strings.Contains(text, "\"old\"") {
+		if text, _ := storeRead(cn, f.Rel); strings.HasSuffix(f.Rel, ".json") && strings.Contains(text, "\"old\"") {
 			t.Errorf("the tasks were put back, the undo refused: %s", f.Rel)
 		}
 	}

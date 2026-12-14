@@ -77,7 +77,7 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Content, func() []string) {
 // a page and a task of one owner make no sync where the task's file is
 // there (a new one is written durably), and git keeps its default.
 func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
-	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
+	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	for _, on := range []bool{true, false} {
 		cn, synced := pastContentSyncWiki(t, on)
 		page := filepath.Join(cn.Cfg.Data, "plan.md")
@@ -110,7 +110,7 @@ func TestAPageAndATaskAreSyncedWithZoneSync(t *testing.T) {
 // same failure, before git is asked; one the filesystem can't do (EINVAL,
 // ENOTSUP) fails nothing.
 func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
-	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
+	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	cn, synced := pastContentSyncWiki(t, true)
 	var steps []store.Step
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -169,7 +169,7 @@ func pastContentSyncedIn(synced []string, dir string) int {
 // a move takes along each have their bytes synced before their name is
 // there; off, none of them is.
 func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
-	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
+	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	for _, on := range []bool{true, false} {
 		cn := importOpContent(t)
 		cn.Cfg.Sync = on
@@ -260,7 +260,7 @@ func pastContentVaultPlan(folder string) *mdimport.Plan {
 // first in alice's own list, made before) syncs each folder once: the write's Land
 // syncs the file's folder, the write itself doesn't as well.
 func TestATaskFolderIsSyncedOnceWithZoneSync(t *testing.T) {
-	movesOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
+	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	cn, synced := pastContentSyncWiki(t, true)
 	ownList(t, cn, "alice") // its registry is written durably, on its own
 	before := len(synced())

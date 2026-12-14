@@ -23,7 +23,7 @@ func meanwhileContent(t *testing.T) (cn *Content, first string) {
 	cn = importOpContent(t)
 	first = moveCommitText(t, cn, "alice", "notes.md", "# Notes\n\nOne.\n", "Create notes")
 	moveCommitText(t, cn, "alice", "notes.md", "# Notes\n\nTwo.\n", "Update notes")
-	foldersByHand(t, cn, "notes.md", "# Notes\n\nThree.\n")
+	storeByHand(t, cn, "notes.md", storeText("# Notes\n\nThree.\n"))
 	return cn, first
 }
 
@@ -134,7 +134,7 @@ func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
 	t.Parallel()
 	cn, _ := meanwhileContent(t)
 	s := draftSaveRead(cn, "notes")
-	foldersByHand(t, cn, "notes.md", meanwhileHand)
+	storeByHand(t, cn, "notes.md", storeText(meanwhileHand))
 	err := cn.SetAsideOp(access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current)
 	meanwhileRefused(t, cn, err, meanwhileHand, msgPageChangedMeanwhile)
 }
@@ -144,14 +144,14 @@ func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
 // lock (its text staged) is not overwritten, the restore refused as the
 // page existing.
 func TestARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
-	movesOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
+	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
 	t.Parallel()
 	cn, _ := meanwhileContent(t)
 	alice := access.AsUser("alice")
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := movesHead(t, cn)
+	gone := storeHead(t, cn)
 	cn.Store.CommitMu.Lock()
 	unlock := sync.OnceFunc(cn.Store.CommitMu.Unlock)
 	defer unlock()
@@ -186,13 +186,13 @@ func meanwhileRefusedAs(err error, kind refusal.Refusal) bool {
 // the deleted text) is not overwritten, the restore refused as the page
 // existing (review B6.1b2, its test).
 func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
-	movesOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
+	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write")
 	cn, _ := meanwhileContent(t)
 	alice := access.AsUser("alice")
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := movesHead(t, cn)
+	gone := storeHead(t, cn)
 	real, err := exec.LookPath("git")
 	if err != nil {
 		t.Skip("no git")
@@ -229,7 +229,7 @@ func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := movesHead(t, cn)
+	gone := storeHead(t, cn)
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)

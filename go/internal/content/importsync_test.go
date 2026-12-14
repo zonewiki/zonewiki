@@ -45,7 +45,7 @@ func importSyncTargets(cn *Content, plan *mdimport.Plan) map[string]string {
 // time: not a sync's wait per file. Not parallel: it swaps
 // atomicfile.SyncFile.
 func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
-	storeOnDiskOnlyA(t, "fsync of files on disk")
+	storeOnDiskOnly(t, "fsync of files on disk")
 	cn := importOpContent(t)
 	cn.Cfg.Sync = true
 	plan := importSyncPlan(12)
@@ -105,7 +105,7 @@ func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
 // empty, and no temp file: each file there holds all of its text. Not
 // parallel: it swaps atomicfile.SyncFile.
 func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
-	storeOnDiskOnlyA(t, "fsync of files on disk")
+	storeOnDiskOnly(t, "fsync of files on disk")
 	for _, nth := range []int{1, 2, 7, 15} {
 		t.Run(fmt.Sprint(nth), func(t *testing.T) {
 			cn := importOpContent(t)

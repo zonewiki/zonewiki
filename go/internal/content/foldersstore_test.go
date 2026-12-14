@@ -6,8 +6,6 @@ package content
 // space is seen, on git as on SQLite, where no folder is on disk.
 
 import (
-	"context"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -43,32 +41,6 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Content)) {
 	}
 }
 
-// foldersByHand: text put at rel as a hand does it: the file written in
-// the wiki's folder, or landed in the SQLite store's database through a
-// handle of its own (wikitest.ByHand's way).
-func foldersByHand(t *testing.T, cn *Content, rel, text string) {
-	t.Helper()
-	if store.OpenStore == nil {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer s.(io.Closer).Close()
-	if _, err := s.Land(context.Background(), storage.Landing{Message: "By hand", Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // foldersRefused: err is a refusal of the kind k.
 func foldersRefused(err error, k refusal.Refusal) bool {
 	r, ok := refusal.RefusalOf(err)
@@ -83,7 +55,7 @@ const foldersTaskID = "3f2b8c1e-6d4a-4b7e-9c2f-1a5e8d7b6c40"
 func TestAnImportIntoAFolderHoldingAPageIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
 		alice := access.AsUser("alice")
-		foldersByHand(t, cn, "vault/deep/a.md", "# A\n")
+		storeByHand(t, cn, "vault/deep/a.md", storeText("# A\n"))
 		if _, err := cn.checkImportFolder(alice, "vault"); !foldersRefused(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)
 		}
@@ -99,11 +71,11 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
 		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner}
 		garden := taskmodel.SpaceOwner("garden")
-		foldersByHand(t, cn, place.TaskFilesFolder(task.Owner, task.ID)+"/_assets/scan.png", "scan")
+		storeByHand(t, cn, place.TaskFilesFolder(task.Owner, task.ID)+"/_assets/scan.png", storeText("scan"))
 		if err := cn.MayCarryTaskFiles(task, garden, "beds"); err != nil {
 			t.Fatalf("nothing in the way: %v", err)
 		}
-		foldersByHand(t, cn, place.TaskFilesFolder(garden, task.ID)+"/_assets", "in the way")
+		storeByHand(t, cn, place.TaskFilesFolder(garden, task.ID)+"/_assets", storeText("in the way"))
 		if err := cn.MayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a file where their folder goes: %v, want refused", err)
 		}
@@ -116,8 +88,8 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
 		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner}
 		garden := taskmodel.SpaceOwner("garden")
-		foldersByHand(t, cn, place.TaskFilesFolder(task.Owner, task.ID)+"/_assets/scan.png", "scan")
-		foldersByHand(t, cn, place.TaskFilesFolder(garden, task.ID)+"/_assets/scan.png/inner", "in the way")
+		storeByHand(t, cn, place.TaskFilesFolder(task.Owner, task.ID)+"/_assets/scan.png", storeText("scan"))
+		storeByHand(t, cn, place.TaskFilesFolder(garden, task.ID)+"/_assets/scan.png/inner", storeText("in the way"))
 		if err := cn.MayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
 			t.Errorf("a folder where their file goes: %v, want refused", err)
 		}
@@ -130,7 +102,7 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 		if cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner) {
 			t.Fatal("no files anywhere, yet elsewhere")
 		}
-		foldersByHand(t, cn, place.TaskFilesFolder(taskmodel.SpaceOwner("garden"), foldersTaskID)+"/_assets/x.png", "x")
+		storeByHand(t, cn, place.TaskFilesFolder(taskmodel.SpaceOwner("garden"), foldersTaskID)+"/_assets/x.png", storeText("x"))
 		if !cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner) {
 			t.Error("its files in garden's folder aren't seen")
 		}
@@ -146,7 +118,7 @@ func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 // files of every owner alone.
 func TestARemovedPrivateSpacesTasksAreFoundOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
-		foldersByHand(t, cn, place.UserFolder("alice")+"/old/_tasks/tasks.json", "[]\n")
+		storeByHand(t, cn, place.UserFolder("alice")+"/old/_tasks/tasks.json", storeText("[]\n"))
 		got := cn.closedPrivateOwners(cn.TaskFiles.EveryOwner())
 		if !slices.Contains(got, taskmodel.PrivateSpaceOwner("alice", "old")) {
 			t.Errorf("closed owners %v: alice's removed space old isn't among them", got)
@@ -179,9 +151,9 @@ func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 func TestTheNotesAreListedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
 		own := place.UserFolder("alice")
-		foldersByHand(t, cn, own+"/2026-12-01_10-00-00_idea.md", "# Seed list\n")
-		foldersByHand(t, cn, own+"/diary.md", "# Diary\n")
-		foldersByHand(t, cn, own+"/old/2026-11-01_10-00-00_gone.md", "# Gone\n")
+		storeByHand(t, cn, own+"/2026-12-01_10-00-00_idea.md", storeText("# Seed list\n"))
+		storeByHand(t, cn, own+"/diary.md", storeText("# Diary\n"))
+		storeByHand(t, cn, own+"/old/2026-11-01_10-00-00_gone.md", storeText("# Gone\n"))
 		got := cn.ListQuicknote(&Req{User: access.AsUser("alice")})
 		if len(got) != 1 || got[0].Slug != own+"/2026-12-01_10-00-00_idea" || got[0].Title != "Seed list" {
 			t.Errorf("alice's notes: %+v, want the one at her folder's top", got)
@@ -201,7 +173,7 @@ func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 		}
 		path := cn.TaskFiles.OpenPath(taskmodel.SharedOwner)
 		rel, _ := cn.WikiRel(path)
-		foldersByHand(t, cn, rel, `[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n")
+		storeByHand(t, cn, rel, storeText(`[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n"))
 		if store.OpenStore == nil {
 			for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "By hand"}} {
 				if r := cn.RunGit(args...); r.Code != 0 {

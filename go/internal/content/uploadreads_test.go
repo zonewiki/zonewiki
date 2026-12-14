@@ -120,7 +120,7 @@ func TestAMoveRefusesAFileItCantLookAt(t *testing.T) {
 // is a link to alice's file is refused at the plan: only the store's Stat
 // sees it (uploadCopyOf's folder Lstat finds a folder).
 func TestNoMoveCopyGoesOntoALinkAtItsName(t *testing.T) {
-	b3cOnDiskOnly(t, "a symlink at an upload's name")
+	storeOnDiskOnly(t, "a symlink at an upload's name")
 	cn := importOpContent(t)
 	putFile(t, cn, "spaces/~/alice/_assets/a.png", []byte("a"))
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces/~/bob/_assets"), 0o777); err != nil {

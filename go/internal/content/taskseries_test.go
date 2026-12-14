@@ -372,7 +372,7 @@ func TestATaskWritesFields(t *testing.T) {
 	var stored, at string
 	if x := openByID(cn, "alice")[task.ID]; x != nil {
 		at = cn.TaskFiles.PathIn(x.Owner, x.List, "tasks.json")
-		stored = b3cFileOf(t, cn, at)
+		stored = storeFile(t, cn, at)
 	}
 	if !strings.Contains(stored, `"2026-02-09"`) || !strings.Contains(stored, `"2026-02-01"`) || strings.Contains(stored, "2026-2-") || strings.Contains(stored, "2026-1-") {
 		t.Errorf("stored at %q: %s", at, stored)

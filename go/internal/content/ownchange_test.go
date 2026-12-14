@@ -70,7 +70,7 @@ func TestAVisitorIsToldOnlyTheVisitorsAuthor(t *testing.T) {
 // user through that connection: a commit by hand as "alice <other@x>",
 // with the same Assistant trailer, is no part of alice's assistant's run.
 func TestAnAssistantsRunTakesNoHandCommitInItsUsersName(t *testing.T) {
-	movesOnDiskOnly(t, "a commit made by hand with git, under another address")
+	storeOnDiskOnly(t, "a commit made by hand with git, under another address")
 	t.Parallel()
 	cn := moveHistoryContent(t)
 	alice := access.AsUser("alice")
@@ -86,7 +86,7 @@ func TestAnAssistantsRunTakesNoHandCommitInItsUsersName(t *testing.T) {
 	if r := cn.RunGit("commit", "-q", "--author", "alice <other@x>", "-m", "Create c"+trailers, "--", "c.md"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	hand := movesHead(t, cn)
+	hand := storeHead(t, cn)
 	entries, err := cn.WikiChanges(alice, history.ChangesOf{}, 10)
 	if err != nil {
 		t.Fatal(err)

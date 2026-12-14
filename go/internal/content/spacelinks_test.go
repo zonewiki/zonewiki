@@ -15,7 +15,7 @@ import (
 // spaceLinksFile: the text of the page slug in cn's wiki.
 func spaceLinksFile(t *testing.T, cn *Content, slug string) string {
 	t.Helper()
-	return movesText(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md")))
+	return storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md")))
 }
 
 // Every door's write of a page in a space points [[idea]] there; a link
@@ -72,7 +72,7 @@ func TestPointIntoSpaceLeavesALinkNewOpsOtherLinks(t *testing.T) {
 	if _, err := cn.LinkNewOp(access.AsUser("alice"), "spaces/dev/standup", "plan"); err != nil {
 		t.Fatal(err)
 	}
-	if got, want := movesText(t, cn, p), "# Notes\n\nSee [[spaces/dev/plan|plan]] and [[orchard]].\n"; got != want {
+	if got, want := storeFile(t, cn, p), "# Notes\n\nSee [[spaces/dev/plan|plan]] and [[orchard]].\n"; got != want {
 		t.Errorf("%q, want %q", got, want)
 	}
 }

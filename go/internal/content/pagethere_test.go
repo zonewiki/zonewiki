@@ -67,7 +67,7 @@ func pageThereRefused(t *testing.T, what string, err error) {
 // what it holds uncommitted is never taken for nothing; and it is no page
 // to change.
 func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
+	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	for _, how := range []string{"no permission", "a link loop on the way", "a folder in its place"} {
 		t.Run(how, func(t *testing.T) {
 			cn := moveHistoryContent(t)
@@ -77,7 +77,7 @@ func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
 			if _, err := cn.DeletePageOp(alice, "d/memo", ""); err != nil {
 				t.Fatal(err)
 			}
-			gone := movesHead(t, cn)
+			gone := storeHead(t, cn)
 			_ = os.Remove(filepath.Join(cn.Cfg.Data, "d"))
 			pageThereUnsayable(t, cn, how)
 			_, err := cn.RestoreDeletedOp(alice, "d/memo", gone, "")
@@ -109,7 +109,7 @@ func pageThereSocket(t *testing.T, cn *Content, rel string) {
 // the check refuses it (saying nothing of the entry, which the log names),
 // and so does the move itself; its pages stay where they are.
 func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
+	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := moveHistoryContent(t)
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", "f/a.md", "# A\n", "Create a")
@@ -136,7 +136,7 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 // An entry a listing of the pages skips is named in the log once, not on
 // every request that lists the pages (review B4.3a1 r2 L4).
 func TestPageThereSkipIsLoggedOnce(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
+	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := testContent(t, map[string]string{"a": "# A\n"})
 	pageThereSocket(t, cn, "pagethere-once.md")
 	first := stderrOf(t, func() { (&Req{}).PageFiles(cn); (&Req{}).ListedStats(cn) })
@@ -187,7 +187,7 @@ func pageThereBlocked(t *testing.T, cn *Content, how, slug string) func() {
 // stops with the store's error, the obstacle left as it was (review B4.3a2
 // r1 M1).
 func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
+	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	alice := access.AsUser("alice")
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	guards := []struct {
@@ -260,7 +260,7 @@ func pageThereRefusedAs(t *testing.T, err error, k refusal.Refusal, msg message,
 // what couldn't be read tells no outsider that a folder is there (review
 // B4.3a2 r1 M2).
 func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
+	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := moveHistoryContent(t)
 	bob := access.AsUser("bob")
 	moveCommitText(t, cn, "alice", "spaces/~/alice/f/a.md", "# A\n", "Create a")
@@ -279,7 +279,7 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 // be a page the user doesn't see), its error in the log alone, and the
 // page with the links is left as it was (review B4.3a2 r1 L2).
 func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
-	movesOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
+	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := movesWiki(t)
 	writePages(t, cn, "spaces/dev/plan")
 	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
@@ -332,7 +332,7 @@ func TestPageThereCleansTheSlug(t *testing.T) {
 // text not in git is committed first, under a name no page has too
 // (review B4.3a2 r1 L6).
 func TestPageThereKeepPendingLooksAtTheFilesPage(t *testing.T) {
-	movesOnDiskOnly(t, "a hand edit of the page's file on disk, not in git")
+	storeOnDiskOnly(t, "a hand edit of the page's file on disk, not in git")
 	cn := moveHistoryContent(t)
 	moveCommitText(t, cn, "alice", "a.md", "# A\n", "Create a")
 	file := filepath.Join(cn.Cfg.Data, "a.md")

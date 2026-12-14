@@ -37,7 +37,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := movesHead(t, cn)
+	gone := storeHead(t, cn)
 	moveCommitText(t, cn, "alice", "draft.md", "# Draft\n", "Create draft")
 	moveRenameAsked(t, cn, alice, "draft", "memo")
 	moveRenameAsked(t, cn, alice, "memo", "memo-two")
@@ -53,7 +53,7 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if _, err := cn.RestoreDeletedOp(alice, "memo", gone, ""); err != nil {
 		t.Fatalf("Restore of the listed memo: %v", err)
 	}
-	if b := movesText(t, cn, filepath.Join(cn.Cfg.Data, "memo.md")); !strings.Contains(b, "The first memo") {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "memo.md")); !strings.Contains(b, "The first memo") {
 		t.Errorf("memo now: %q", b)
 	}
 	// There now: the door brings back nothing over it.
@@ -74,10 +74,10 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
 		t.Fatal(err)
 	}
-	gone := movesHead(t, cn)
+	gone := storeHead(t, cn)
 	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
 	moveRenameAsked(t, cn, alice, "memo", "memo-two")
-	renamed := movesHead(t, cn)
+	renamed := storeHead(t, cn)
 	sha, _, _, ok := cn.LastDeletion(alice, "memo")
 	if !ok || sha != gone || moveListedBy(cn, "memo") != gone {
 		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, moveListedBy(cn, "memo"), gone)
@@ -104,7 +104,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
 	moveRenameAsked(t, cn, alice, "spaces/ops/run", "spaces/dev/run")
-	moved := movesHead(t, cn)
+	moved := storeHead(t, cn)
 	if sha, _, _, ok := cn.LastDeletion(alice, "spaces/ops/run"); !ok || sha != moved || moveListedBy(cn, "spaces/ops/run") != moved {
 		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
 	}
@@ -137,7 +137,7 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	if err := cn.GitCommit("alice", "Delete p", p); err != nil {
 		t.Fatal(err)
 	}
-	gone := movesHead(t, cn)
+	gone := storeHead(t, cn)
 	if !cn.CanWrite(carol, "ſpaces/dev/p") || cn.CanSeeInHistory(carol, rel) {
 		t.Fatal("the case isn't one of a page carol writes and whose past is no one's")
 	}
@@ -173,17 +173,17 @@ func moveHistoryContent(t *testing.T) *Content {
 func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) string {
 	t.Helper()
 	if store.OpenStore != nil {
-		return movesLand(t, cn, user, msg, map[string]string{rel: text})
+		return storeLand(t, cn, user, msg, map[string]string{rel: text})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	_ = os.MkdirAll(filepath.Dir(p), 0o777)
 	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := storeCommitA(t, cn, user, msg, p); err != nil {
+	if err := storeCommit(t, cn, user, msg, p); err != nil {
 		t.Fatal(err)
 	}
-	return movesHead(t, cn)
+	return storeHead(t, cn)
 }
 
 // moveRenameAsked renames slug to newSlug as user, asked and answered

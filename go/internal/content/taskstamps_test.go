@@ -47,7 +47,7 @@ func taskStampsRewrite(t *testing.T, p, old, new string) {
 // of TasksMtimes, and its records are made anew: the files' stamps carry
 // the change time, which can't be set back.
 func TestTaskRecordsFollowARewriteWithItsMtimeSetBack(t *testing.T) {
-	b3cOnDiskOnly(t, "a task file's mtime set back by hand")
+	storeOnDiskOnly(t, "a task file's mtime set back by hand")
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice")
@@ -77,7 +77,7 @@ func TestTaskRecordsFollowARewriteWithItsMtimeSetBack(t *testing.T) {
 // can't be told): two keys of TasksMtimes are two, never a key that
 // repeats over a state not read.
 func TestTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
-	b3cOnDiskOnly(t, "a task folder whose mode keeps it unlisted")
+	storeOnDiskOnly(t, "a task folder whose mode keeps it unlisted")
 	t.Parallel()
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
@@ -99,7 +99,7 @@ func TestTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
 // saved for its archive are kept, not forgotten as an archive gone, and
 // are read back once it can be listed again.
 func TestTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
-	b3cOnDiskOnly(t, "a list's folder whose mode keeps it unlisted")
+	storeOnDiskOnly(t, "a list's folder whose mode keeps it unlisted")
 	t.Parallel()
 	cn, _ := listsContentUnlistedListsWiki(t, 0o755)
 	archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")

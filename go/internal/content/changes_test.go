@@ -38,7 +38,7 @@ func TestAnAssistantsCommitIsToldByItsTrailer(t *testing.T) {
 		if err := os.WriteFile(p, append(old, rel+": more\n"...), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := storeCommitA(t, cn, "", message, p); err != nil {
+		if err := storeCommit(t, cn, "", message, p); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -138,7 +138,7 @@ func pastContentChangesSay(cn *Content, user string) string {
 // files apart, never the other's (What a commit says to whom in
 // docs/spec/rendering.md).
 func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
-	storeOnDiskOnlyA(t, "a move made by renaming files on disk, found by git's rename detection")
+	storeOnDiskOnly(t, "a move made by renaming files on disk, found by git's rename detection")
 	t.Parallel()
 	user := func(name string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
@@ -158,7 +158,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		}
 		made = append(made, at(rel))
 	}
-	if err := storeCommitA(t, cn, "alice", "Create pages", made...); err != nil {
+	if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
 		t.Fatal(err)
 	}
 	for _, rel := range pages {
@@ -169,7 +169,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		}
 		moved = append(moved, at(rel), to)
 	}
-	if err := storeCommitA(t, cn, "alice", "Move pages", moved...); err != nil {
+	if err := storeCommit(t, cn, "alice", "Move pages", moved...); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]string{"alice": "Move 2 pages and 1 file", "bob": "Move 3 pages"} {
@@ -249,7 +249,7 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 // pin's to her alone. Undo takes neither (a registry is no change it
 // undoes), so no undo leaves a pin without its list or the other way.
 func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
-	storeOnDiskOnlyA(t, "the commit read with git show")
+	storeOnDiskOnly(t, "the commit read with git show")
 	t.Parallel()
 	cn := importOpContent(t)
 	apart := func(op, pin string) {
@@ -286,7 +286,7 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 // the main space's files alone, and bob's pin follows the new name in
 // Zonewiki's commit of his own registry right after (listFilesApart).
 func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
-	storeOnDiskOnlyA(t, "the commit read with git show")
+	storeOnDiskOnly(t, "the commit read with git show")
 	t.Parallel()
 	cn := importOpContent(t)
 	mustList(t, cn, "alice", "board", false)
@@ -473,7 +473,7 @@ func pastContentPastWiki(t *testing.T) *Content {
 			}
 			paths = append(paths, at(rel))
 		}
-		if err := storeCommitA(t, cn, "alice", msg, paths...); err != nil {
+		if err := storeCommit(t, cn, "alice", msg, paths...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -483,7 +483,7 @@ func pastContentPastWiki(t *testing.T) *Content {
 		if err := os.Rename(at(from), at(to)); err != nil {
 			t.Fatal(err)
 		}
-		if err := storeCommitA(t, cn, "alice", "Rename "+strings.TrimSuffix(from, ".md")+" to "+strings.TrimSuffix(to, ".md"), at(from), at(to)); err != nil {
+		if err := storeCommit(t, cn, "alice", "Rename "+strings.TrimSuffix(from, ".md")+" to "+strings.TrimSuffix(to, ".md"), at(from), at(to)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -552,7 +552,7 @@ func pastContentNoRel[T any](entries []T) []T {
 // a space's, sharing) and every page's History exactly as when each file
 // was asked on its own; and a commit's files are listed as before.
 func TestThePastIsToldAlikeAskedOncePerPlace(t *testing.T) {
-	storeOnDiskOnlyA(t, "counts git log and rev-list calls, .gitignore")
+	storeOnDiskOnly(t, "counts git log and rev-list calls, .gitignore")
 	t.Parallel()
 	cn := pastContentPastWiki(t)
 	shas := strings.Fields(cn.RunGit("rev-list", "--all").Stdout)
@@ -624,7 +624,7 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 		paths = append(paths, p)
 	}
 	if message != "" {
-		if err := storeCommitA(t, cn, "", message, paths...); err != nil {
+		if err := storeCommit(t, cn, "", message, paths...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -634,7 +634,7 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 // be read from: a failing git is never read as "no lists there". Not
 // parallel: failingGit changes PATH.
 func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
-	storeOnDiskOnlyA(t, "git show failing")
+	storeOnDiskOnly(t, "git show failing")
 	cn, sha, files, msg := registryFailopenContent(t)
 	hidden := access.MsgListChangedHidden.With().String()
 	if got := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
@@ -660,7 +660,7 @@ func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
 // of its folder, or the commit before) hides the list's name too: git
 // answers each differently, none as "the commit has no registry".
 func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
-	storeOnDiskOnlyA(t, "a registry damaged in git's objects")
+	storeOnDiskOnly(t, "a registry damaged in git's objects")
 	for name, object := range map[string]func(sha, rel string) string{
 		"blob":   func(sha, rel string) string { return sha + "^:" + rel },
 		"tree":   func(sha, rel string) string { return sha + "^:" + path.Dir(rel) },
@@ -730,7 +730,7 @@ func TestTheHistoryHidesWordsOnceTheUsersAreGone(t *testing.T) {
 		}
 		paths = append(paths, p)
 	}
-	if err := storeCommitA(t, cn, "alice", "Write the quokkasecret plan", paths...); err != nil {
+	if err := storeCommit(t, cn, "alice", "Write the quokkasecret plan", paths...); err != nil {
 		t.Fatal(err)
 	}
 	cn.Settings().Users = nil

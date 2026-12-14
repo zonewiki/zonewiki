@@ -69,7 +69,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 		t.Errorf("a cut-off new upload left %q", names)
 	}
 	old := bytes.Repeat([]byte("o"), 4000)
-	foldersByHand(t, cn, "_assets/old.bin", string(old))
+	storeByHand(t, cn, "_assets/old.bin", storeText(string(old)))
 	seen, _, err := cn.SeeUpload(main, "old.bin")
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +77,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", seen); err == nil {
 		t.Fatal("a cut-off overwrite was stored")
 	}
-	if got, _ := b3cRead(t, cn, "_assets/old.bin"); got != string(old) {
+	if got, _ := storeRead(cn, "_assets/old.bin"); got != string(old) {
 		t.Errorf("a cut-off overwrite left %d bytes of %q…", len(got), got[:min(len(got), 8)])
 	}
 	if names := moveAssetNames(t, cn); len(names) != 1 {
@@ -86,7 +86,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), "", seen); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := b3cRead(t, cn, "_assets/old.bin"); got != string(body) {
+	if got, _ := storeRead(cn, "_assets/old.bin"); got != string(body) {
 		t.Errorf("an overwrite wrote %d bytes", len(got))
 	}
 }
@@ -113,7 +113,7 @@ func TestAnUploadsTempFileIsNoUpload(t *testing.T) {
 // A file git tracks is no write's temp file, whatever its name: a start
 // leaves it, and takes away the temp file beside it that git doesn't know.
 func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
-	b3cOnDiskOnly(t, "a temp-like file git tracks, and temp files on disk")
+	storeOnDiskOnly(t, "a temp-like file git tracks, and temp files on disk")
 	cn := importOpContent(t)
 	putFile(t, cn, "_assets/.x.tmp-12", []byte("kept"))
 	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
@@ -131,7 +131,7 @@ func TestAStartLeavesATrackedTempLikeFile(t *testing.T) {
 // A git that can't say what it tracks (a broken index) leaves every
 // temp-like file where it is: none is taken for a temp file unasked.
 func TestAStartLeavesTempLikeFilesGitCantTell(t *testing.T) {
-	b3cOnDiskOnly(t, "a broken .git/index, and temp files on disk")
+	storeOnDiskOnly(t, "a broken .git/index, and temp files on disk")
 	cn := importOpContent(t)
 	putFile(t, cn, "_assets/.a.png.tmp-5", []byte("half"))
 	putFile(t, cn, ".git/index", []byte("broken"))

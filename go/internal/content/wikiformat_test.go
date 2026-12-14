@@ -14,7 +14,7 @@ import (
 // places, its view=focus and a registry's version stay as written. A start
 // that finds the file changes nothing.
 func TestWikiFormatNoted(t *testing.T) {
-	b3cOnDiskOnly(t, "the wiki's files committed by git commands, the format file's git log and git's status")
+	storeOnDiskOnly(t, "the wiki's files committed by git commands, the format file's git log and git's status")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")

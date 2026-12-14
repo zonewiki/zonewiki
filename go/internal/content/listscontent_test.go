@@ -109,7 +109,7 @@ func TestRenameList(t *testing.T) {
 // ApplyListRename writes, in one commit, and the other user's page in
 // Zonewiki's right after.
 func TestAListRenamesPlanWritesNothing(t *testing.T) {
-	storeOnDiskOnlyA(t, "nothing committed, read with git show")
+	storeOnDiskOnly(t, "nothing committed, read with git show")
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
@@ -131,7 +131,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		}
 		paths = append(paths, path)
 	}
-	if err := storeCommitA(t, cn, "alice", "Pages that name the list", paths...); err != nil {
+	if err := storeCommit(t, cn, "alice", "Pages that name the list", paths...); err != nil {
 		t.Fatal(err)
 	}
 	before, sha := listsContentOnDisk(t, cn), headSHA(t, cn)
@@ -210,7 +210,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 // tasks go, which registries change (its owner's, and a user's who pinned
 // it), the list gone from them. Applying the plan writes it in one commit.
 func TestAListDeletesPlanWritesNothing(t *testing.T) {
-	storeOnDiskOnlyA(t, "nothing committed, read with git log")
+	storeOnDiskOnly(t, "nothing committed, read with git log")
 	t.Parallel()
 	cn := importOpContent(t)
 	mustList(t, cn, "alice", "shop", false)
@@ -514,8 +514,8 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	}
 	withUsers(t, cn, "alice", "bob")
 	listsContentWriteTasks(t, cn, "alice", listsContentOldTask("a1", "Hers"))
-	storeMirrorA(t, cn, storeRelA(cn, cn.TaskFiles.ListsPath("")), storeRelA(cn, cn.TaskFiles.OpenPath("")),
-		storeRelA(cn, cn.TaskFiles.ClosedPath("")), storeRelA(cn, cn.TaskFiles.OpenPath("alice")))
+	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath("")), storeRel(cn, cn.TaskFiles.OpenPath("")),
+		storeRel(cn, cn.TaskFiles.ClosedPath("")), storeRel(cn, cn.TaskFiles.OpenPath("alice")))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
@@ -526,13 +526,13 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	general := ""
 	for _, f := range listsContentTaskFilesOf(t, cn, []access.Owner{""}) {
 		if filepath.Dir(f.Path) == filepath.Dir(cn.TaskFiles.PathIn("", tasksyntax.GeneralListName, "tasks.json")) {
-			general += storeFileA(t, cn, f.Path)
+			general += storeFile(t, cn, f.Path)
 		}
 	}
 	if !strings.Contains(general, `"title": "Done"`) || !strings.Contains(general, `"title": "Loose"`) {
 		t.Errorf("the tasks aren't filed in #general's folder:\n%s", general)
 	}
-	if text := storeFileA(t, cn, cn.TaskFiles.OpenPath("")); strings.Contains(text, "Loose") {
+	if text := storeFile(t, cn, cn.TaskFiles.OpenPath("")); strings.Contains(text, "Loose") {
 		t.Errorf("the open task is still in no list's file:\n%s", text)
 	}
 	if l, ok := cn.TaskLists(access.AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() || l.LeftOut() {
@@ -545,7 +545,7 @@ func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	// A stray that turns up later (a file edited by hand) goes there too;
 	// the list is there.
 	listsContentWriteTasks(t, cn, "", listsContentOldTask("9", "Stray"))
-	storeMirrorA(t, cn, storeRelA(cn, cn.TaskFiles.OpenPath("")))
+	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.OpenPath("")))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
@@ -590,7 +590,7 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 // start: the start says so and leaves no mark, so the next one reads the
 // task files again, rather than taking them for filed.
 func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")
@@ -624,7 +624,7 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 // that list's file without the tasks it holds; a task of another place's
 // still goes on.
 func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
-	storeOnDiskOnlyA(t, "a folder its mode makes unreadable")
+	storeOnDiskOnly(t, "a folder its mode makes unreadable")
 	t.Parallel()
 	if !modetest.FolderModeHolds(t) {
 		t.Skip("root lists any folder")

@@ -12,7 +12,7 @@ import (
 // which a start writes again in Zonewiki's format in an open space, is
 // left as it is until Restore.
 func TestAStartFilesNothingOfAClosedSpace(t *testing.T) {
-	movesNotYetOnSQLite(t, "a start's filing of tasks is read from the task files on disk; owed b6-8b3c")
+	storeNotYet(t, "a start's filing of tasks is read from the task files on disk; owed b6-8b3c")
 	t.Parallel()
 	const rel = "spaces/garden/_tasks/lists/x/tasks.json"
 	for _, c := range []struct {

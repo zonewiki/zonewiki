@@ -21,7 +21,7 @@ import (
 func moveLinkPage(t *testing.T, cn *Content, slug, target string) string {
 	t.Helper()
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
-	foldersByHand(t, cn, slug+".md", "# Notes\n\nSee [["+target+"]].\n")
+	storeByHand(t, cn, slug+".md", storeText("# Notes\n\nSee [["+target+"]].\n"))
 	return p
 }
 

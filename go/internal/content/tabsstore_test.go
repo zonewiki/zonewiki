@@ -53,13 +53,13 @@ func TestMyTabsAreTheirOwn(t *testing.T) {
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet(" Next ")); err != nil {
 		t.Fatal(err)
 	}
-	text := b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice"))
+	text := storeFile(t, cn, cn.TaskFiles.ListsPath("alice"))
 	if !strings.Contains(text, "\"mine_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\"},\n    {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n  ]") ||
 		strings.Count(text, `"limit": "5", "labels": "Backlog"`) != 2 {
 		t.Errorf("her registry:\n%s", text)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) ||
-		err.Error() != msgTabsChangedText() || b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice")) != text {
+		err.Error() != msgTabsChangedText() || storeFile(t, cn, cn.TaskFiles.ListsPath("alice")) != text {
 		t.Errorf("a save from a page before: %v", err)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, tabsStoreSet("Next"), tabsStoreSet("Open")); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
@@ -68,8 +68,8 @@ func TestMyTabsAreTheirOwn(t *testing.T) {
 	if err := cn.SetTabs(bob, tasksyntax.MineTabs, tabsStoreNow(cn, "bob", tasksyntax.MineTabs), tabsStoreSet("Bob's")); err != nil {
 		t.Fatal(err)
 	}
-	if b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice")) != text || tabsStoreNow(cn, "bob", tasksyntax.MineTabs)[1].Name != "Bob's" {
-		t.Errorf("bob's tabs reached hers, or not his:\n%s", b3cFileOf(t, cn, cn.TaskFiles.ListsPath("bob")))
+	if storeFile(t, cn, cn.TaskFiles.ListsPath("alice")) != text || tabsStoreNow(cn, "bob", tasksyntax.MineTabs)[1].Name != "Bob's" {
+		t.Errorf("bob's tabs reached hers, or not his:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath("bob")))
 	}
 }
 
@@ -89,9 +89,9 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	tabsStoreOld(t, cn, "dana", taskmodel.SharedOwner)
 	def := tabsStoreNow(cn, taskmodel.SharedOwner, tasksyntax.SharedAllTabs)
 	for who, kind := range map[string]refusal.Refusal{"alice": refusal.RefusedReadOnly, "bob": refusal.RefusedNotFound, "vera": refusal.RefusedNotFound} {
-		before := b3cFileOf(t, cn, shared)
+		before := storeFile(t, cn, shared)
 		err := cn.SetTabs(access.AsUser(who), tasksyntax.SharedAllTabs, def, tabsStoreSet(who))
-		if !listsContentRefusedWith(err, kind) || b3cFileOf(t, cn, shared) != before {
+		if !listsContentRefusedWith(err, kind) || storeFile(t, cn, shared) != before {
 			t.Errorf("%s: %v", who, err)
 		}
 	}
@@ -101,7 +101,7 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	if got := tabsStoreNow(cn, taskmodel.SharedOwner, tasksyntax.SharedAllTabs); got[1].Name != "Team" {
 		t.Errorf("everyone's: %+v", got)
 	}
-	if text := b3cFileOf(t, cn, shared); strings.Count(text, `"limit": "5", "labels": "Backlog"`) != 2 {
+	if text := storeFile(t, cn, shared); strings.Count(text, `"limit": "5", "labels": "Backlog"`) != 2 {
 		t.Errorf("the shared registry:\n%s", text)
 	}
 	if err := cn.SetTabs(access.AsUser("dana"), tasksyntax.SharedAllTabs, tabsStoreSet("Team"), tabsStoreSet("Team")[:1]); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
@@ -117,7 +117,7 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 	cn := narrowedMain(t)
 	alice := access.AsUser("alice")
 	tabsStoreOld(t, cn, "alice", "alice")
-	shared := b3cFileOf(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner))
+	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner))
 	own := tabsStoreSet("Mine")[1:]
 	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, nil, tabsStoreSet("Mine")); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("with Open: %v", err)
@@ -126,8 +126,8 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := tabsStoreNow(cn, "alice", tasksyntax.OwnAllTabs); !slices.Equal(got, own) ||
-		b3cFileOf(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner)) != shared ||
-		strings.Count(b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice")), `"limit": "5", "labels": "Backlog"`) != 2 {
+		storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner)) != shared ||
+		strings.Count(storeFile(t, cn, cn.TaskFiles.ListsPath("alice")), `"limit": "5", "labels": "Backlog"`) != 2 {
 		t.Errorf("hers: %+v", got)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, nil, nil); !listsContentRefusedWith(err, refusal.RefusedConflict) {
@@ -136,7 +136,7 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, own, []tasksyntax.TaskTab{}); err != nil {
 		t.Fatal(err)
 	}
-	if text := b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice")); strings.Contains(text, "all_tabs") {
+	if text := storeFile(t, cn, cn.TaskFiles.ListsPath("alice")); strings.Contains(text, "all_tabs") {
 		t.Errorf("taken out:\n%s", text)
 	}
 }
@@ -147,11 +147,11 @@ func TestNoOwnTabsTakenOutWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	path := cn.TaskFiles.ListsPath("alice")
-	if b3cFileOf(t, cn, path) != "" {
+	if storeFile(t, cn, path) != "" {
 		t.Fatal("alice has a registry already")
 	}
-	if err := cn.SetTabs(access.AsUser("alice"), tasksyntax.OwnAllTabs, []tasksyntax.TaskTab{}, []tasksyntax.TaskTab{}); err != nil || b3cFileOf(t, cn, path) != "" {
-		t.Errorf("none taken out: %v\n%s", err, b3cFileOf(t, cn, path))
+	if err := cn.SetTabs(access.AsUser("alice"), tasksyntax.OwnAllTabs, []tasksyntax.TaskTab{}, []tasksyntax.TaskTab{}); err != nil || storeFile(t, cn, path) != "" {
+		t.Errorf("none taken out: %v\n%s", err, storeFile(t, cn, path))
 	}
 }
 
@@ -164,7 +164,7 @@ func TestTabsWithoutOwnRegistryRefused(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	shared, danas := cn.TaskFiles.ListsPath(taskmodel.SharedOwner), cn.TaskFiles.ListsPath("dana")
-	before, danaBefore := b3cFileOf(t, cn, shared), b3cFileOf(t, cn, danas)
+	before, danaBefore := storeFile(t, cn, shared), storeFile(t, cn, danas)
 	for _, s := range []tasksyntax.TabSet{tasksyntax.MineTabs, tasksyntax.OwnAllTabs} {
 		set := tabsStoreSet("x")
 		if s == tasksyntax.OwnAllTabs {
@@ -186,8 +186,8 @@ func TestTabsWithoutOwnRegistryRefused(t *testing.T) {
 			}
 		}
 	}
-	if b3cFileOf(t, cn, shared) != before || b3cFileOf(t, cn, danas) != danaBefore || b3cFileOf(t, cn, cn.TaskFiles.ListsPath("vera"))+b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice")) != "" {
-		t.Errorf("written:\n%s", b3cFileOf(t, cn, shared))
+	if storeFile(t, cn, shared) != before || storeFile(t, cn, danas) != danaBefore || storeFile(t, cn, cn.TaskFiles.ListsPath("vera"))+storeFile(t, cn, cn.TaskFiles.ListsPath("alice")) != "" {
+		t.Errorf("written:\n%s", storeFile(t, cn, shared))
 	}
 }
 
@@ -199,10 +199,10 @@ func TestTabsOfACorruptRegistryRefused(t *testing.T) {
 	for owner, s := range map[access.Owner]tasksyntax.TabSet{"alice": tasksyntax.MineTabs, taskmodel.SharedOwner: tasksyntax.SharedAllTabs} {
 		path := cn.TaskFiles.ListsPath(owner)
 		def := tabsStoreNow(cn, owner, s)
-		b3cByHandAt(t, cn, path, `{"lists": [`)
+		storeByHandAt(t, cn, path, `{"lists": [`)
 		who := map[access.Owner]string{"alice": "alice", taskmodel.SharedOwner: "dana"}[owner]
-		if err := cn.SetTabs(access.AsUser(who), s, def, tabsStoreSet("x")); err == nil || b3cFileOf(t, cn, path) != `{"lists": [` {
-			t.Errorf("%s: %v\n%s", owner, err, b3cFileOf(t, cn, path))
+		if err := cn.SetTabs(access.AsUser(who), s, def, tabsStoreSet("x")); err == nil || storeFile(t, cn, path) != `{"lists": [` {
+			t.Errorf("%s: %v\n%s", owner, err, storeFile(t, cn, path))
 		}
 	}
 }
@@ -214,7 +214,7 @@ func tabsOfShared(t *testing.T, cn *Content) {
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
 	text := `{"lists": [], "all_tabs": [{"name": "Everything", "open": "1"}, {"name": "Team secret", "filter": "#hush"}],
 "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Stray", "filter": "#stray"}]}`
-	b3cByHandAt(t, cn, path, text)
+	storeByHandAt(t, cn, path, text)
 }
 
 // Which tabs of All tasks each one gets: a member of the main space
@@ -277,14 +277,14 @@ func TestMySettingsKeepTheOldTabNames(t *testing.T) {
 	if err := cn.SetMineParams(alice, was, map[string]string{"view": "today"}); err != nil {
 		t.Fatal(err)
 	}
-	text := b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice"))
+	text := storeFile(t, cn, cn.TaskFiles.ListsPath("alice"))
 	if !strings.Contains(text, `"labels": "Backlog"`) || !strings.Contains(text, `"limit": "5"`) || !strings.Contains(text, `"view": "today"`) {
 		t.Errorf("her registry:\n%s", text)
 	}
 	if err := cn.SetMineParams(alice, was, map[string]string{"view": "open"}); !errors.Is(err, tasksyntax.ErrEmbedChanged) {
 		t.Errorf("a stale save: %v", err)
 	}
-	if b3cFileOf(t, cn, cn.TaskFiles.ListsPath("alice")) != text {
+	if storeFile(t, cn, cn.TaskFiles.ListsPath("alice")) != text {
 		t.Error("a stale save wrote")
 	}
 }

@@ -270,10 +270,10 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		entries := must(cn.WikiChanges(access.AsUser("alice"), history.ChangesOf{}, 50))
 		return cn.UndoOffers(access.AsUser("alice"), entries, cn.TasksOfChanges(access.AsUser("alice"), entries, false))[sha].Undo != ""
 	}
-	if offered(movesHead(t, cn)) {
+	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{movesHead(t, cn)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "devboard" {
@@ -286,14 +286,14 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 		t.Fatal(err)
 	}
-	edit := movesHead(t, cn)
+	edit := storeHead(t, cn)
 	if err := moveTask(cn, "alice", task.ID, "board", confirmOf(t, moveTask(cn, "alice", task.ID, "board", ""), "board")); err != nil {
 		t.Fatal(err)
 	}
-	if offered(movesHead(t, cn)) {
+	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move back, which is refused")
 	}
-	for _, shas := range [][]string{{movesHead(t, cn)}, {edit, movesHead(t, cn)}} {
+	for _, shas := range [][]string{{storeHead(t, cn)}, {edit, storeHead(t, cn)}} {
 		if _, err := cn.UndoChangesOp(access.AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 			t.Errorf("%d undone: %v", len(shas), err)
 		}
@@ -360,7 +360,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 // the file lists a thousand entries or can't be read at all, and it is
 // left as it was.
 func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
-	movesNotYetOnSQLite(t, "a space's movedout.json is read back neither on disk nor through the store's Files; owed b6-8b3c (task files)")
+	storeNotYet(t, "a space's movedout.json is read back neither on disk nor through the store's Files; owed b6-8b3c (task files)")
 	t.Parallel()
 	entry := `{"id":"e","kind":"task","list":"board","left":"board","by":"bob","at":"2026-01-01T00:00:00","tasks":[{"id":"x","title":"Sow"}]}`
 	full := `{"entries":[` + strings.Repeat(entry+",", 999) + entry + `]}`
@@ -368,7 +368,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cn := taskMoveWiki(t)
 			path := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner), "movedout.json")
-			foldersByHand(t, cn, movesRel(cn, path), left)
+			storeByHand(t, cn, storeRel(cn, path), storeText(left))
 			if _, err := cn.RenameListOp(access.AsUser("alice"), "board", "rows", ""); err != nil {
 				t.Errorf("the rename: %v", err)
 			}
@@ -386,7 +386,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 			if _, err = cn.SetListPlaceOp(access.AsUser("alice"), "rows", "yard", askDigest(t, err), ""); err != nil {
 				t.Errorf("the list's move: %v", err)
 			}
-			if raw := movesFile(t, cn, path); raw != left {
+			if raw := storeFile(t, cn, path); raw != left {
 				t.Errorf("the file was written: %.80s", raw)
 			}
 		})

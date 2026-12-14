@@ -18,7 +18,7 @@ func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
 	cn := testContent(t, map[string]string{"index": "# Home\n"})
 	withUsers(t, cn, "alice")
 	cn.PageStore()
-	foldersByHand(t, cn, place.UserFolder("alice")+"/old/_tasks/tasks.json", "[]\n")
+	storeByHand(t, cn, place.UserFolder("alice")+"/old/_tasks/tasks.json", storeText("[]\n"))
 	locked := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.UserFolder("alice")), "locked")
 	if err := os.MkdirAll(filepath.Join(locked, "deep"), 0o755); err != nil {
 		t.Fatal(err)

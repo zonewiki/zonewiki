@@ -19,7 +19,7 @@ import (
 // uploadLandingFile: the bytes at rel in cn's wiki, "" where none.
 func uploadLandingFile(t *testing.T, cn *Content, rel string) string {
 	t.Helper()
-	got, _ := b3cRead(t, cn, rel)
+	got, _ := storeRead(cn, rel)
 	return got
 }
 
@@ -59,7 +59,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	if err != nil || there {
 		t.Fatalf("nothing there yet: %v %v", there, err)
 	}
-	foldersByHand(t, cn, "_assets/a.png", "theirs")
+	storeByHand(t, cn, "_assets/a.png", storeText("theirs"))
 	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file put there since: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
 		t.Fatal(err)
 	}
-	foldersByHand(t, cn, "_assets/a.png", "changed again")
+	storeByHand(t, cn, "_assets/a.png", storeText("changed again"))
 	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file changed since it was seen: %v", err)
 	}
@@ -95,7 +95,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 // and never read as nothing there (no "replace?" question, a free name
 // taken for one): nothing is written.
 func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
-	b3cOnDiskOnly(t, "a folder whose mode keeps it from being looked into")
+	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into")
 	t.Parallel()
 	cn := importOpContent(t)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
@@ -178,7 +178,7 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			if name != "a file unread" {
-				storeOnDiskOnlyA(t, "a write between the landing's reads: SQLite's landing is one transaction, the write waits for it")
+				storeOnDiskOnly(t, "a write between the landing's reads: SQLite's landing is one transaction, the write waits for it")
 			}
 			t.Parallel()
 			cn := importOpContent(t)
@@ -272,7 +272,7 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 // a 16 MiB upload is within 4 MiB of what it does for a 1 KiB one (git
 // compares and streams them).
 func TestUndoLandingHoldsNoCopy(t *testing.T) {
-	b3cNotYet(t, "an undo of an upload holds copies of its bytes (37 MiB for one of 16 MiB); owed b6-8b3 (content's undo or sqlitestore's reads)")
+	storeNotYet(t, "an undo of an upload holds copies of its bytes (37 MiB for one of 16 MiB); owed b6-8b3 (content's undo or sqlitestore's reads)")
 	alloc := func(size int) uint64 {
 		cn := importOpContent(t)
 		sha := uploadLandingUndoable(t, cn, "spaces/~/alice/_assets/x.bin", bytes.Repeat([]byte("o"), size), bytes.Repeat([]byte("n"), size))

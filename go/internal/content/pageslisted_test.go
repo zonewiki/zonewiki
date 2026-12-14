@@ -14,7 +14,7 @@ import (
 // looked at (a folder in its place) apart: the last an error, neither
 // answer. IsNoPage is "not there" alone.
 func TestPageThereKeepsAFailureApart(t *testing.T) {
-	movesOnDiskOnly(t, "a folder named as a page's file")
+	storeOnDiskOnly(t, "a folder named as a page's file")
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a": "# A\n"})
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "b.md"), 0o777); err != nil {

@@ -39,15 +39,15 @@ func writePageSaying(t *testing.T, cn *Content, rel, what string) string {
 }
 
 // commitPage changes a page and commits it, by Zonewiki's GitCommit
-// (storeCommitA: landed through the store where it isn't git).
+// (storeCommit: landed through the store where it isn't git).
 func commitPage(t *testing.T, cn *Content, rel, user, msg string) string {
 	t.Helper()
 	if store.OpenStore != nil {
-		movesLand(t, cn, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
+		storeLand(t, cn, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
 		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	}
 	path := writePageSaying(t, cn, rel, msg)
-	if err := storeCommitA(t, cn, user, msg, path); err != nil {
+	if err := storeCommit(t, cn, user, msg, path); err != nil {
 		t.Fatal(err)
 	}
 	return path

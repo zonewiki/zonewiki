@@ -194,7 +194,7 @@ func listsContentWriteTasks(t *testing.T, cn *Content, owner access.Owner, tasks
 	if err := taskfiles.Write(cn.TaskFiles.OpenPath(owner), tasks, false); err != nil {
 		t.Fatal(err)
 	}
-	storeMirrorA(t, cn, storeRelA(cn, cn.TaskFiles.OpenPath(owner)))
+	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.OpenPath(owner)))
 }
 
 func listsContentOldTask(id, title string, tags ...string) *access.Task {
@@ -324,7 +324,7 @@ func listsContentWriteWikiFiles(t *testing.T, cn *Content, message string, files
 		paths = append(paths, p)
 	}
 	if message != "" {
-		if err := storeCommitA(t, cn, "", message, paths...); err != nil {
+		if err := storeCommit(t, cn, "", message, paths...); err != nil {
 			t.Fatal(err)
 		}
 	}

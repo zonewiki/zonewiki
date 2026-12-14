@@ -94,8 +94,8 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "a.md", "bob", "Update a")
 	commitPage(t, cn, "spaces/~/bob/b.md", "bob", "Update b")
-	foldersByHand(t, cn, "a.md", "# P\n\ntyped, not saved\n")
-	head := movesHead(t, cn)
+	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
+	head := storeHead(t, cn)
 	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
 	for _, c := range []struct {
 		name string
@@ -114,10 +114,10 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if movesText(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(movesText(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+		if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
 			t.Errorf("%s: written", c.name)
 		}
-		if now := movesHead(t, cn); now != head {
+		if now := storeHead(t, cn); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
 	}
@@ -130,7 +130,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
-	if movesText(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(movesText(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
 		t.Error("no room: written")
 	}
 	// Replacing a page's text adds nothing new: it is never refused for room.
@@ -155,12 +155,12 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	if store.OpenStore != nil { // git's first commit takes the home; the store's landing here
-		movesLand(t, cn, "", "Initial import", map[string]string{"index.md": "# Home\n\nWelcome.\n"})
+		storeLand(t, cn, "", "Initial import", map[string]string{"index.md": "# Home\n\nWelcome.\n"})
 	}
 	alice := access.AsUser("alice")
 	home, made := filepath.Join(cn.Cfg.Data, "index.md"), filepath.Join(cn.Cfg.Data, "made.md")
-	movesLand(t, cn, "alice", "Change the home, make a page", map[string]string{movesRel(cn, home): "# Home\n\nChanged.\n", movesRel(cn, made): "# Made\n"})
-	sha := movesHead(t, cn)
+	storeLand(t, cn, "alice", "Change the home, make a page", map[string]string{storeRel(cn, home): "# Home\n\nChanged.\n", storeRel(cn, made): "# Made\n"})
+	sha := storeHead(t, cn)
 
 	asked, err := cn.UndoAsked(alice, []string{sha, " " + strings.ToUpper(sha[:min(12, len(sha))])})
 	if err != nil {
@@ -196,7 +196,7 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nChanged.\n" {
 		t.Errorf("the home after planning: %q", got)
 	}
-	if _, there := moveDataFile(t, cn, "made.md"); !there || movesHead(t, cn) != sha || must(cn.IsUncommitted(home)) {
+	if _, there := moveDataFile(t, cn, "made.md"); !there || storeHead(t, cn) != sha || must(cn.IsUncommitted(home)) {
 		t.Error("planning wrote something")
 	}
 
@@ -292,7 +292,7 @@ func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 		if err := cn.GitCommit("alice", "Make pages", paths...); err != nil {
 			t.Fatal(err)
 		}
-		asked, err := cn.UndoAsked(access.AsUser("alice"), []string{movesHead(t, cn)})
+		asked, err := cn.UndoAsked(access.AsUser("alice"), []string{storeHead(t, cn)})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -327,7 +327,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	alice := access.AsUser("alice")
-	asked, err := cn.UndoAsked(alice, []string{movesHead(t, cn)})
+	asked, err := cn.UndoAsked(alice, []string{storeHead(t, cn)})
 	if err != nil {
 		t.Fatal(err)
 	}

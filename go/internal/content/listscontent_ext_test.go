@@ -469,7 +469,7 @@ func TestInbox(t *testing.T) {
 // archives. A file changed by hand, a mark from before the wiki had users,
 // or no mark, and it reads them again.
 func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
-	storeOnDiskOnlyA(t, "commits by git commit, read with git log and status")
+	storeOnDiskOnly(t, "commits by git commit, read with git log and status")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}

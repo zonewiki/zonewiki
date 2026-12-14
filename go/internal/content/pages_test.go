@@ -24,7 +24,7 @@ func TestReferenceWrites(t *testing.T) {
 	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(cn.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
-	if b := movesText(t, cn, filepath.Join(cn.Cfg.Data, "referencer.md")); b != "# Ref\n\n[[old-page]]\n" {
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "referencer.md")); b != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
 	if got, _, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
@@ -41,10 +41,10 @@ func TestReferenceWrites(t *testing.T) {
 func TestRelinkingReportsWhatFailed(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
-	foldersByHand(t, cn, taskfiles.DirName+"/tasks.json", "{not json")
+	storeByHand(t, cn, taskfiles.DirName+"/tasks.json", storeText("{not json"))
 	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
 	got, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", "new-page", nil)
-	if err != nil || len(got) != 1 || movesText(t, cn, to) == "" {
+	if err != nil || len(got) != 1 || storeFile(t, cn, to) == "" {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
 	var left *LinksLeft
@@ -55,7 +55,7 @@ func TestRelinkingReportsWhatFailed(t *testing.T) {
 
 // A folder move that fails part way moves back what it moved.
 func TestMoveFolderFailingMovesBack(t *testing.T) {
-	movesOnDiskOnly(t, "a folder with something in it where a moved page's file goes")
+	storeOnDiskOnly(t, "a folder with something in it where a moved page's file goes")
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
 	// b/two.md is a folder with something in it: the second rename fails.
@@ -90,7 +90,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 	if got := cn.FindBacklinks("b"); len(got) != 2 || !cached("a") || !cached("c") {
 		t.Fatalf("backlinks %v, cached a %v c %v", got, cached("a"), cached("c"))
 	}
-	movesGoneByHand(t, cn, "c.md")
+	storeByHand(t, cn, "c.md", nil)
 	*at = at.Add(2 * time.Minute) // a look at every page: at most once a minute
 	if got := cn.FindBacklinks("b"); len(got) != 1 || got[0].Slug != "a" {
 		t.Errorf("backlinks after the delete: %v", got)
@@ -99,7 +99,7 @@ func TestPageMetaForgetsPagesThatAreGone(t *testing.T) {
 		t.Errorf("cached: c %v (gone), a %v (there)", cached("c"), cached("a"))
 	}
 	// Asked for by name: gone at once.
-	movesGoneByHand(t, cn, "a.md")
+	storeByHand(t, cn, "a.md", nil)
 	if title, _ := cn.PageMeta(filepath.Join(cn.Cfg.Data, "a.md"), "a"); title != "A" || cached("a") {
 		t.Errorf("a: title %q, cached %v", title, cached("a"))
 	}
@@ -146,7 +146,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	cn := testContent(t, map[string]string{"a": "# A\n\nFirst.\n"})
 	p := pagefiles.PageFile{Slug: "a", Path: filepath.Join(cn.Cfg.Data, "a.md")}
 	e := cn.PageMetaEntryOf(p.Slug)
-	foldersByHand(t, cn, "a.md", "# A\n\nSecond.\n")
+	storeByHand(t, cn, "a.md", storeText("# A\n\nSecond.\n"))
 	if got := cn.folderSummary(context.Background(), p.Slug, e); got != "Second." {
 		t.Errorf("summary %q, want the edited text's", got)
 	}

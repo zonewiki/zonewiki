@@ -40,7 +40,7 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 		t.Errorf("moved in a full wiki: %v", err)
 	}
 	for _, p := range []string{cn.TaskFiles.PathIn("", "shop", "closed.json"), cn.TaskFiles.PathIn("", "hardware", "tasks.json")} {
-		if !b3cHas(t, cn, p) {
+		if !storeHas(cn, p) {
 			t.Errorf("%s: not there", p)
 		}
 	}

@@ -34,7 +34,7 @@ func TestAPageLeavingAPrivateSpaceTakesNoOtherUsersUploads(t *testing.T) {
 	writeSpace(t, cn, "~bob/journal", "title = His\n")
 	writeSpace(t, cn, "dev", "members = alice:owns, bob:writes\n")
 	for _, f := range []string{"spaces/~/bob/_assets/s.png", "spaces/~/bob/journal/_assets/s.png", "spaces/~/alice/journal/_assets/j.png", "spaces/~/alice/journal/p.md"} {
-		foldersByHand(t, cn, f, "# P\n![](/spaces/~bob/_assets/s.png) ![](/spaces/~bob/journal/_assets/s.png) ![](/spaces/~alice/journal/_assets/j.png)\n")
+		storeByHand(t, cn, f, storeText("# P\n![](/spaces/~bob/_assets/s.png) ![](/spaces/~bob/journal/_assets/s.png) ![](/spaces/~alice/journal/_assets/j.png)\n"))
 	}
 	plan, err := cn.PlanUploads(map[string]string{"spaces/~/alice/journal/p": "spaces/dev/p"})
 	if err != nil || len(plan.Copies) != 1 || !strings.HasSuffix(plan.Copies[0].Src, filepath.FromSlash("alice/journal/_assets/j.png")) {

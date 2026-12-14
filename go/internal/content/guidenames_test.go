@@ -17,7 +17,7 @@ import (
 func TestGuidesAreFoundInTheStoreOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
 		for _, rel := range []string{"wiki-guide.md", "CLAUDE.md", "a/b/AGENTS.md", "a-c/claude.md", "a/b/notes.md", "a/guide.md"} {
-			foldersByHand(t, cn, rel, "# Guide\n")
+			storeByHand(t, cn, rel, storeText("# Guide\n"))
 		}
 		if got, err := cn.GuidesIn(""); err != nil || !slices.Equal(got, []string{"wiki-guide", "CLAUDE"}) {
 			t.Errorf("the top's guides: %v, %v", got, err)

@@ -156,7 +156,7 @@ func writeTestPage(t *testing.T, cn *Content, rel string) {
 	if err := os.WriteFile(p, []byte("# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	storeMirrorA(t, cn, rel) // and in the store, where it isn't git
+	storeMirror(t, cn, rel) // and in the store, where it isn't git
 }
 
 // importOpContent: a content with git and users: alice in the group dev,
@@ -379,7 +379,7 @@ func placeLinks(t *testing.T, cn *Content, target string, places ...string) map[
 			rel = place.AddressedFolder(f) + "/links.md"
 		}
 		files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		foldersByHand(t, cn, rel, "See [["+target+"]].\n")
+		storeByHand(t, cn, rel, storeText("See [["+target+"]].\n"))
 	}
 	return files
 }
@@ -399,9 +399,9 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 		files := map[string]string{}
 		for f, path := range placeLinks(t, cn, "x", places...) {
 			files[f] = path
-			texts[movesRel(cn, path)] = "See [[x]].\n"
+			texts[storeRel(cn, path)] = "See [[x]].\n"
 		}
-		movesLand(t, cn, "alice", "The links", texts)
+		storeLand(t, cn, "alice", "The links", texts)
 		return cn, files
 	}
 	if err := cn.GitSetup(); err != nil {
@@ -409,7 +409,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 	}
 	writeTestPage(t, cn, "y.md")
 	files := placeLinks(t, cn, "x", places...)
-	if err := storeCommitA(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
+	if err := storeCommit(t, cn, "alice", "The links", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	return cn, files
@@ -426,7 +426,7 @@ func gitHook(t *testing.T, cn *Content, name, script string) {
 }
 
 // putFile writes data at rel in the wiki, its folders made (by hand in
-// the store too, where it isn't git: storeMirrorA).
+// the store too, where it isn't git: storeMirror).
 func putFile(t *testing.T, cn *Content, rel string, data []byte) {
 	t.Helper()
 	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -436,7 +436,7 @@ func putFile(t *testing.T, cn *Content, rel string, data []byte) {
 	if err := os.WriteFile(path, data, 0o666); err != nil {
 		t.Fatal(err)
 	}
-	storeMirrorA(t, cn, rel) // and in the store, where it isn't git
+	storeMirror(t, cn, rel) // and in the store, where it isn't git
 }
 
 // spacesWiki: membersWiki (alice in dev and ops, so in product; bob in
@@ -541,7 +541,7 @@ func writeRegistry(t *testing.T, cn *Content, owner access.Owner, text string) {
 	if err := os.WriteFile(cn.TaskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	storeMirrorA(t, cn, storeRelA(cn, cn.TaskFiles.ListsPath(owner)))
+	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(owner)))
 }
 
 // entriesUser: a user's section of a settings file, with more lines.

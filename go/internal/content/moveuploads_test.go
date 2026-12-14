@@ -29,7 +29,7 @@ import (
 // shares): before, ls-files failed ("argument list too long") and none
 // was taken away.
 func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
-	movesOnDiskOnly(t, "git ls-files asked of more temp files than a command line holds")
+	storeOnDiskOnly(t, "git ls-files asked of more temp files than a command line holds")
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -136,7 +136,7 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 // is there (compared a piece at a time), and the copies stream file by
 // file.
 func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
-	movesNotYetOnSQLite(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
+	storeNotYet(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
 	cn := movesWiki(t)
 	big := bytes.Repeat([]byte("x"), 1<<20)
 	var text strings.Builder
@@ -255,7 +255,7 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 // stops the move, as in the way, nothing moved, the file as it was:
 // the store's look at where the copy goes says so, never "not there".
 func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
-	movesNotYetOnSQLite(t, "a file at the uploads folder's name there isn't seen in a move's way; owed b6-8b3b")
+	storeNotYet(t, "a file at the uploads folder's name there isn't seen in a move's way; owed b6-8b3b")
 	t.Parallel()
 	cn := movesWiki(t)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))

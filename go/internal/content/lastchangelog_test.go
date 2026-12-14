@@ -25,7 +25,7 @@ func lastChangeLogGit(t *testing.T, cn *Content, who string, args ...string) {
 // the versions since, as git's log without -m gave it no files: a page
 // its side line changed was changed last by that line's author.
 func TestLastCommitsTakeNoMergeAsAPagesLastChange(t *testing.T) {
-	storeOnDiskOnlyA(t, "git branches and merges")
+	storeOnDiskOnly(t, "git branches and merges")
 	cn := lastCommitsWiki(t)
 	alice := access.AsUser("alice")
 	commitPage(t, cn, "p.md", "alice", "Update p")
@@ -56,7 +56,7 @@ func TestLastCommitsTakeNoMergeAsAPagesLastChange(t *testing.T) {
 // known (no "by" line at all), never known as "no one": no page's last
 // change is taken from a history not read.
 func TestLastCommitsScanThatFailsIsNotKnown(t *testing.T) {
-	storeOnDiskOnlyA(t, "git log failing")
+	storeOnDiskOnly(t, "git log failing")
 	cn := lastCommitsWiki(t)
 	commitPage(t, cn, "p.md", "alice", "Update p")
 	failingGit(t, "log")
@@ -69,7 +69,7 @@ func TestLastCommitsScanThatFailsIsNotKnown(t *testing.T) {
 // to be read leave who changed the pages not known, and are read again
 // next time: never the moved history taken as seen with the old answers.
 func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
-	storeOnDiskOnlyA(t, "git log failing")
+	storeOnDiskOnly(t, "git log failing")
 	cn := lastCommitsWiki(t)
 	alice := access.AsUser("alice")
 	commitPage(t, cn, "p.md", "alice", "Update p")
@@ -89,7 +89,7 @@ func TestLastCommitsSinceThatFailsIsNotKnown(t *testing.T) {
 // another space failing, and the wiki's .git gone under a running wiki
 // (which git's own log of the file read as no history: now an error).
 func TestPageLogFailIsAnError(t *testing.T) {
-	storeOnDiskOnlyA(t, "git log failing, .git taken away")
+	storeOnDiskOnly(t, "git log failing, .git taken away")
 	cn := pageLogWiki(t)
 	alice := access.AsUser("alice")
 	c2 := filepath.Join(cn.Cfg.Data, "c2.md")
