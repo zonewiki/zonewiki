@@ -191,7 +191,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
 		Git: sv.wk.Cfg.Caps.History, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
-		TaskLists:      sv.wk.ListRefsOn(slug, rq.TaskLists(sv.wk.Content)),
+		TaskLists:      sv.wk.ListRefsOn(slug, sv.wk.Content.TaskListsFor(rq)),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
 		CanAssign:      sv.canAssign(rq.Who().Name),
 		TasksHTML:      sv.editorTasksHTML(rq, slug)}

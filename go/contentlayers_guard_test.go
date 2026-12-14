@@ -101,30 +101,23 @@ var contentLayerOf = map[string]string{
 	"taskseen.go":       "tasks",
 	"tasksetup.go":      "tasks",
 	"tasksyntax.go":     "tasks",
+	"taskrequest.go":    "tasks",
 	// both
 	"changes.go":      "both",
 	"commitdrafts.go": "both",
 	"pagelog.go":      "pages",
 	"changeslog.go":   "both",
+	"listpages.go":    "both",
 	"namehistory.go":  "both",
 }
 
 // contentAcross: today's uses across, each "from -> to: name": a
 // declaration in a file of layer from uses name, declared in a file of
 // layer to, which contentMayUse doesn't allow. A method is named with its
-// type (Req.OpenTasks), a method of Content as a function (declared says
+// type (Req.ListedStats), a method of Content as a function (declared says
 // why), a field as its struct. The list only gets shorter.
 var contentAcross = []string{
-	"pages -> tasks: Content.CountsKept", // pages.go Req.KeptCounts
-	"pages -> tasks: InboxOwner",         // pages.go Req.HasInbox
-	"pages -> tasks: ListOnPage",         // pages.go Req.ListPages
 	"pages -> tasks: ListsHome",          // pages.go listsKept
-	"pages -> tasks: PinnedLists",        // pages.go Req.PinnedLists
-	"pages -> tasks: RecentUpdates",      // pages.go Req.RecentClosed
-	"pages -> tasks: TaskLists",          // pages.go Req.TaskLists, pages.go Req.PinnedLists
-	"pages -> tasks: Today",              // pages.go Req.KeptCounts
-	"pages -> tasks: hasUpdates",         // pages.go Req.HasUpdates
-	"pages -> tasks: seenVersion",        // pages.go Req.KeptCounts
 	"pages -> tasks: taskUndoLocked",     // pageopsundo.go CheckUndo, pageopsundo.go ApplyUndo
 	"pages -> tasks: taskUndoPlan",       // pageopsundo.go PlanUndo
 	"pages -> tasks: unlistedTaskFiles",  // pageopsrename.go readTagFiles, pageopsrename.go RenameTagOp

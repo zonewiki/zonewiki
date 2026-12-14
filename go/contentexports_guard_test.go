@@ -11,6 +11,12 @@ import (
 	"testing"
 )
 
+// reqTasksSlot: a field of the request (Req, request.go) that the task
+// lookups fill and read (Content.TaskListsFor and the others,
+// taskrequest.go): exported for package tasks, which fills them when
+// content is split into shared, pages and tasks.
+const reqTasksSlot = "the request's slot the task lookups keep their answer in (taskrequest.go), for package tasks"
+
 // storedInfoWhy: why storedInfo's methods stay exported.
 const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and OpenUpload's file's Stat are to the doors"
 
@@ -21,7 +27,8 @@ const storedInfoWhy = "fs.FileInfo's methods, which StatUpload's answer and Open
 // Written out, so that a later rename fails the guard (each name must
 // still be there) instead of emptying it.
 var contentNotUsedAbove = map[string]string{
-	"PageListed":           "the rows Req.ListedFacts hands the doors, which they range over without naming the type",
+	"Req.Lists": reqTasksSlot, "Req.Open": reqTasksSlot, "Req.Pinned": reqTasksSlot, "Req.Recent": reqTasksSlot, "Req.Stamp": reqTasksSlot,
+	"PageListed":           "the rows Content.ListedFacts hands the doors, which they range over without naming the type",
 	"undoBodyWriter.Write": throughAnInterface,
 	"storedFile.Stat":      "fs.File's method, which OpenUpload's file is to the doors (serveOpened, read_file)",
 	"storedInfo.IsDir":     storedInfoWhy, "storedInfo.ModTime": storedInfoWhy, "storedInfo.Mode": storedInfoWhy,

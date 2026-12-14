@@ -126,7 +126,7 @@ func (sv *Server) listFollowAndPin(rq *wiki.Req, v *tasksPageView, list *wiki.Li
 			v.Follow = 1
 		}
 	}
-	for i, p := range rq.PinnedLists(sv.wk.Content) {
+	for i, p := range sv.wk.Content.PinnedListsFor(rq) {
 		if p.Ref == list.Ref {
 			v.Pin = map[bool]string{true: "first", false: "1"}[i == 0]
 		}
@@ -137,7 +137,7 @@ func (sv *Server) listFollowAndPin(rq *wiki.Req, v *tasksPageView, list *wiki.Li
 // them; and of a shared list's, in a team, how many no one has: its backlog.
 func (sv *Server) listOpenCounts(rq *wiki.Req, v *tasksPageView, list *wiki.ListInfo) {
 	assigns := !list.Private() && sv.team(sv.wk.Settings(), rq.Who().Name)
-	for _, t := range rq.OpenTasks(sv.wk.Content) {
+	for _, t := range sv.wk.Content.OpenTasksFor(rq) {
 		if t.List == list.Name && t.Owner == list.Owner {
 			v.OpenInList++
 			if assigns && (t.Assignee == "" || sv.wk.AssigneeGone(t)) {
@@ -160,8 +160,8 @@ func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.L
 	}
 	// Where its tasks can go when it is deleted: the other lists the user
 	// writes, a private list's own kind first, then those of its own place.
-	for _, ref := range tasksyntax.SortedKeys(rq.TaskLists(sv.wk.Content)) {
-		if o := rq.TaskLists(sv.wk.Content)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
+	for _, ref := range tasksyntax.SortedKeys(sv.wk.Content.TaskListsFor(rq)) {
+		if o := sv.wk.Content.TaskListsFor(rq)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
 			!(v.DeleteToGeneral && o.Ref == general.Ref) {
 			v.MoveTo = append(v.MoveTo, o)
 		}
@@ -178,7 +178,7 @@ func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.L
 func (sv *Server) listDeleteBack(rq *wiki.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	to, ok := "", list.Private() || !v.Users || v.DeleteToGeneral || len(v.MoveTo) == 0
 	if tasksyntax.CleanList(q.Get("delete_to")) != "" {
-		l, found := tasksyntax.ResolveList(q.Get("delete_to"), rq.TaskLists(sv.wk.Content))
+		l, found := tasksyntax.ResolveList(q.Get("delete_to"), sv.wk.Content.TaskListsFor(rq))
 		to, ok = l.Ref, found && slices.ContainsFunc(v.MoveTo, func(o wiki.ListInfo) bool { return o.Ref == l.Ref })
 	}
 	if !ok {

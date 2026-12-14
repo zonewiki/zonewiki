@@ -219,7 +219,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	// The view's backlinks, the note's pages to link from and the related
 	// pages go by the request's listing: one that failed is an error, not a
 	// page nothing links to. With each page's stamp, by which the
-	// backlinks take the pages' entries (Req.Backlinks).
+	// backlinks take the pages' entries (Content.Backlinks).
 	if _, err := rq.ListedStats(sv.wk.Content); err != nil {
 		serverError(w, r, err)
 		return
@@ -335,9 +335,9 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the
-// error of a listing that failed as a whole (Req.Backlinks).
+// error of a listing that failed as a whole (Content.Backlinks).
 func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) ([]wiki.PageRef, error) {
-	all, err := rq.Backlinks(sv.wk.Content, slug)
+	all, err := sv.wk.Content.Backlinks(rq, slug)
 	if err != nil {
 		return nil, err
 	}
@@ -363,7 +363,7 @@ func (sv *Server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings [
 		}
 	}
 	var tasks []wiki.TaskLink
-	for _, t := range tasklogic.FindTaskBacklinks(rq.OpenTasks(sv.wk.Content), slug) {
+	for _, t := range tasklogic.FindTaskBacklinks(sv.wk.Content.OpenTasksFor(rq), slug) {
 		if inline[t.ID] {
 			continue
 		}

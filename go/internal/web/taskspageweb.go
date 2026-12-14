@@ -35,7 +35,7 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		// ?mine=1: My tasks, one task app; with no list in the wiki that is
 		// every task, at /tasks, with the rest of what the link asks (the
 		// tab, the grouping, the filter).
-		if len(rq.TaskLists(sv.wk.Content)) == 0 {
+		if len(sv.wk.Content.TaskListsFor(rq)) == 0 {
 			q.Del("mine")
 			to := url.URL{Path: "/tasks", RawQuery: q.Encode()}
 			http.Redirect(w, r, to.String(), http.StatusFound)
@@ -93,15 +93,15 @@ func (sv *Server) mineTasksCase(rq *wiki.Req) tasksCase {
 func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 	c := tasksCase{key: "/tasks?list=" + ref}
 	name := ref
-	if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(sv.wk.Content)); ok {
+	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Content.TaskListsFor(rq)); ok {
 		c.list, c.params, name, c.place = &l, l.Params, sv.listLabel(l), "list:"+l.Ref // the name as the list has it, with its space
 		// Backlinks: the pages that embed the list, as a page's are.
-		if pages := rq.ListPages(sv.wk.Content, l.Ref); len(pages) > 0 {
+		if pages := sv.wk.Content.ListPages(rq, l.Ref); len(pages) > 0 {
 			c.sections = []linkSection{{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(pages)}}
 			c.chip = macro("backlinks_chip", pageLinks(pages))
 		}
 		c.title, c.heading = "List: "+name, "List: "+name
-	} else if tasksyntax.IsInbox(ref, rq.TaskLists(sv.wk.Content)) && rq.HasInbox(sv.wk.Content) {
+	} else if tasksyntax.IsInbox(ref, sv.wk.Content.TaskListsFor(rq)) && sv.wk.Content.HasInboxFor(rq) {
 		c.params, name, c.place, c.title, c.heading = sv.inboxParams(rq.Who()), "Inbox", tasksyntax.InboxRef, "Inbox", "Inbox"
 		c.inbox = true
 	} else {
@@ -132,7 +132,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 	if c.mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)
 		if v.MineAssigns {
-			v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), rq.OpenTasks(sv.wk.Content)), tasklogic.GivenHref
+			v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), sv.wk.Content.OpenTasksFor(rq)), tasklogic.GivenHref
 		}
 	}
 	if c.list != nil {

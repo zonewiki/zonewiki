@@ -57,7 +57,7 @@ func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
 func (sv *Server) updatesCount(rq *wiki.Req) int {
-	if !rq.HasUpdates(sv.wk.Content) {
+	if !sv.wk.Content.HasUpdatesFor(rq) {
 		return 0
 	}
 	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + len(sv.wk.AsksFor(rq.Who())) + sv.wk.WatchCount(rq)
@@ -71,7 +71,7 @@ func (sv *Server) updatesCount(rq *wiki.Req) int {
 // wiki: no commit. What was read is kept for a day, for /updates/unread.
 func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !rq.HasUpdates(sv.wk.Content) || r.ParseForm() != nil {
+	if !sv.wk.Content.HasUpdatesFor(rq) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -95,7 +95,7 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 // what /updates/read took, within a day; anything else is left as it is.
 func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !rq.HasUpdates(sv.wk.Content) || r.ParseForm() != nil {
+	if !sv.wk.Content.HasUpdatesFor(rq) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -115,7 +115,7 @@ func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 // bell's number says they changed (js/updates.js).
 func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !rq.HasUpdates(sv.wk.Content) {
+	if !sv.wk.Content.HasUpdatesFor(rq) {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
 	}

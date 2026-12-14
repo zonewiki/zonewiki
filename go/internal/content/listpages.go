@@ -1,0 +1,34 @@
+// The pages that embed a list (ListPages): read of the pages' meta and of
+// the task lists alike.
+
+package content
+
+import (
+	"sort"
+	"strings"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/tasksyntax"
+)
+
+// ListPages: the pages with an embed of the list the request's user names
+// ref that the request may show, A–Z by title (the Backlinks of
+// /tasks?list=).
+func (cn *Content) ListPages(rq *Req, ref string) []pagefiles.PageRef {
+	lists := cn.TaskListsFor(rq)
+	list, ok := tasksyntax.ResolveList(ref, lists)
+	var out []pagefiles.PageRef
+	for _, p := range cn.metaPages(rq) {
+		if !ok || cn.HiddenPage(rq, p.Slug) {
+			continue
+		}
+		e := cn.metaAt(rq.context(), p.Slug, p.At)
+		for _, l := range pagefiles.EmbedsLists(e.Embeds) {
+			if shown, ok := cn.ListOnPage(l.Name, p.Slug, lists); ok && shown.Ref == list.Ref {
+				out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
+				break
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
+	return out
+}

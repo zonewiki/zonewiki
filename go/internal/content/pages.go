@@ -1,9 +1,8 @@
 // The wiki's pages as files: slugs, listing (SafePath and the walk are
 // pagepaths.go's), sharing mode, the link graph (link targets, backlinks,
 // rewriting links on a rename), the task app's lists and home as pages
-// declare them, url(), and what a request (Req) looks up once: its pages,
-// tasks and lists, the counts kept for its user, whether it has Updates
-// and an Inbox.
+// declare them, url(); the request's listing is request.go's, its task
+// lookups taskrequest.go's.
 
 package content
 
@@ -20,47 +19,8 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
-	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
-
-// RecentClosed: the closed tasks of this month and the last that have news
-// for the request's user (RecentUpdates), read once a request.
-func (rq *Req) RecentClosed(cn *Content) []*access.Task {
-	if rq == nil {
-		return nil
-	}
-	if !rq.recentRead {
-		rq.recent, rq.recentRead = cn.RecentUpdates(rq.User), true
-	}
-	return rq.recent
-}
-
-// OpenTasks: the open tasks the request's user sees, read once per request
-// (rq nil: read now, shared ones only): the Tasks links' counts, the task
-// places and a page's linked tasks all go by them, and reading them is
-// reading and parsing the task files whole.
-func (rq *Req) OpenTasks(cn *Content) []*access.Task {
-	if rq == nil {
-		return cn.TaskFiles.Open(access.Asker{})
-	}
-	if !rq.openRead {
-		rq.open, rq.openRead = cn.TaskFiles.Open(rq.User), true
-	}
-	return rq.open
-}
-
-// TaskLists: TaskLists for the user asking, once per request.
-func (rq *Req) TaskLists(cn *Content) map[string]tasksyntax.ListInfo {
-	if rq == nil {
-		return cn.TaskLists(access.Asker{})
-	}
-	if rq.lists == nil {
-		rq.lists = cn.TaskLists(rq.User)
-	}
-	return rq.lists
-}
 
 // IsProtected: the home page, a user's private home and a group's home, never renamed or deleted.
 func (cn *Content) IsProtected(slug string) bool {
@@ -369,126 +329,12 @@ func (cn *Content) PageMeta(p, slug string) (string, map[string]bool) {
 	return e.Title, e.Targets
 }
 
-// ListPages: the pages with an embed of the list the request's user names
-// ref that the request may show, A–Z by title (the Backlinks of
-// /tasks?list=).
-func (rq *Req) ListPages(cn *Content, ref string) []pagefiles.PageRef {
-	lists := rq.TaskLists(cn)
-	list, ok := tasksyntax.ResolveList(ref, lists)
-	var out []pagefiles.PageRef
-	for _, p := range rq.metaPages(cn) {
-		if !ok || cn.HiddenPage(rq, p.Slug) {
-			continue
-		}
-		e := cn.metaAt(rq.context(), p.Slug, p.At)
-		for _, l := range pagefiles.EmbedsLists(e.Embeds) {
-			if shown, ok := cn.ListOnPage(l.Name, p.Slug, lists); ok && shown.Ref == list.Ref {
-				out = append(out, pagefiles.PageRef{Slug: p.Slug, Title: e.Title})
-				break
-			}
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Title) < strings.ToLower(out[j].Title) })
-	return out
-}
-
-// PinnedLists: the user's pinned lists (PinnedLists), once per request.
-func (rq *Req) PinnedLists(cn *Content) []tasksyntax.ListInfo {
-	if rq == nil {
-		return cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))
-	}
-	if !rq.pinnedDone {
-		rq.pinned, rq.pinnedDone = cn.PinnedLists(rq.User, rq.TaskLists(cn)), true
-	}
-	return rq.pinned
-}
-
-// KeptCounts: the counts of the place key for the request's user, counted
-// by count when what was kept is no longer true.
-func (rq *Req) KeptCounts(cn *Content, key string, count func() tasklogic.TaskCounts) tasklogic.TaskCounts {
-	user := rq.Who()
-	// The stamp before the count: a write between the two gives counts kept
-	// under a stamp that is no longer the files', which are then counted anew.
-	stamp, day, set := rq.tasksStamp(cn)+store.Itoa(int(cn.seenVersion(user.Name))), tasksyntax.IsoDay(cn.Today()), cn.Settings()
-	cn.CountsKept.Lock()
-	kept := cn.CountsKept.Of[user.Name]
-	if kept == nil || kept.Stamp != stamp || kept.Day != day || kept.Set != set {
-		kept = &tasklogic.UserCounts{Stamp: stamp, Day: day, Set: set, Counts: map[string]tasklogic.TaskCounts{}}
-		cn.CountsKept.Of[user.Name] = kept
-	}
-	c, ok := kept.Counts[key]
-	cn.CountsKept.Unlock()
-	if ok {
-		return c
-	}
-	c = count()
-	cn.CountsKept.Lock()
-	kept.Counts[key] = c
-	cn.CountsKept.Unlock()
-	return c
-}
-
-// tasksStamp: TaskFiles.Stamp of the request's user, looked up once a
-// request.
-func (rq *Req) tasksStamp(cn *Content) string {
-	if rq == nil {
-		return cn.TaskFiles.Stamp(access.Asker{})
-	}
-	if rq.stamp == "" {
-		rq.stamp = cn.TaskFiles.Stamp(rq.User) + "."
-	}
-	return rq.stamp
-}
-
-// HasUpdates: the request's user has Updates to show (hasUpdates): not in
-// sharing mode, where what others wrote to them isn't shown.
-func (rq *Req) HasUpdates(cn *Content) bool {
-	return cn.hasUpdates(rq.Who()) && !(rq != nil && rq.Sharing)
-}
-
-// HasInbox: the user has an Inbox to show: who may write tasks (a viewer
-// makes none), and not in sharing mode, where what is private isn't shown;
-// a visitor none, an asker of no name the shared one.
-func (rq *Req) HasInbox(cn *Content) bool {
-	user := rq.Who()
-	if user.Name == store.Visitor {
-		return false
-	}
-	if cn.InboxOwner(user).Shared() {
-		return true
-	}
-	return cn.MayWriteTasksAt(user, cn.OwnerPlace(cn.InboxOwner(user))) == nil && !(rq != nil && rq.Sharing)
-}
-
-// PlaceHref: where a view of the list switcher is, if the user sees it now
-// ("" if not: a list deleted or no longer theirs to see, one left out in
-// sharing mode, the Inbox where they have none).
-func (rq *Req) PlaceHref(cn *Content, place string) string {
-	switch place {
-	case "mine":
-		return tasklogic.MineHref
-	case "all":
-		return "/tasks"
-	case tasksyntax.InboxRef:
-		if rq.HasInbox(cn) {
-			return tasksyntax.ListHref(tasksyntax.InboxRef)
-		}
-		return ""
-	}
-	if ref, ok := strings.CutPrefix(place, "list:"); ok {
-		if l, ok := tasksyntax.ResolveList(ref, rq.TaskLists(cn)); ok && l.Ref == ref && !rq.ListHidden(l) {
-			return tasksyntax.ListHref(l.Ref)
-		}
-	}
-	return ""
-}
-
 // metaPages: every page the request lists, each with its stamp
 // (ListedStats: none where that failed as a whole, as PageFiles), for a
 // caller about to ask their meta entries by those stamps (metaAt), so no
 // page is asked again for its own; the cache filled first where it is
 // empty (fillPageMeta).
-func (rq *Req) metaPages(cn *Content) []pagefiles.PageStat {
+func (cn *Content) metaPages(rq *Req) []pagefiles.PageStat {
 	stats, err := rq.ListedStats(cn)
 	if err != nil {
 		return nil
@@ -501,7 +347,7 @@ func (rq *Req) metaPages(cn *Content) []pagefiles.PageStat {
 // request may see (rq nil: all).
 func (cn *Content) AllBacklinkCounts(rq *Req) map[string]int {
 	counts := map[string]int{}
-	for _, p := range rq.metaPages(cn) {
+	for _, p := range cn.metaPages(rq) {
 		if cn.HiddenPage(rq, p.Slug) {
 			continue
 		}
@@ -537,7 +383,7 @@ func (cn *Content) FindBacklinks(slug string) []pagefiles.PageRef {
 // page's entry by the stamp of that listing (metaPages, metaAt): no page
 // asked again for its own. The error of a listing that failed as a whole
 // (ListedStats), never "no page links here".
-func (rq *Req) Backlinks(cn *Content, slug string) ([]pagefiles.PageRef, error) {
+func (cn *Content) Backlinks(rq *Req, slug string) ([]pagefiles.PageRef, error) {
 	stats, err := rq.ListedStats(cn)
 	if err != nil {
 		return nil, err

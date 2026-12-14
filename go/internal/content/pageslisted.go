@@ -54,7 +54,7 @@ type PageListed struct {
 // that failed as a whole; an entry the store couldn't read is left out
 // and logged (listed). The request keeps the pages as its listing
 // (PageFiles), where it has none yet, so what else it shows lists the same.
-func (rq *Req) ListedFacts(cn *Content) ([]PageListed, error) {
+func (cn *Content) ListedFacts(rq *Req) ([]PageListed, error) {
 	cn.PageWalks.Add(1)
 	out := []PageListed{}
 	if err := cn.listed(cn.PageStore().List(rq.context(), storage.Whole(), func(pi storage.PageInfo) bool {

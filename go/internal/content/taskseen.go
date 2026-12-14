@@ -108,7 +108,7 @@ func (cn *Content) seenOf(id string) map[string]Look {
 }
 
 // seenVersion: a number that is another one after user looked at a task
-// (what their counts are kept by: KeptCounts).
+// (what their counts are kept by: KeptCountsFor).
 func (cn *Content) seenVersion(user string) int64 {
 	cn.seenStore.Lock()
 	defer cn.seenStore.Unlock()

@@ -488,7 +488,7 @@ func RenamedTags(tags []string, old, name string) (out []string, changed bool) {
 	return out, !slices.Equal(out, tags)
 }
 
-// FindTaskBacklinks: those of the open tasks (a user's: rq.OpenTasks)
+// FindTaskBacklinks: those of the open tasks (a user's: Content.OpenTasksFor)
 // whose title or notes link to slug (a wikilink, or a markdown link to
 // /page/<slug>).
 func FindTaskBacklinks(open []*taskmodel.Task, slug string) []tasksyntax.TaskLink {
@@ -552,7 +552,7 @@ type TaskCounts struct {
 	Title string `json:"-"` // the counts in words, the links' tooltip
 }
 
-// UserCounts: a user's TaskCounts as the wiki keeps them (Req.KeptCounts),
+// UserCounts: a user's TaskCounts as the wiki keeps them (Content.KeptCountsFor),
 // with what they were counted under: the tasks' stamp, the day and the
 // settings; Counts by the view's key.
 type UserCounts struct {

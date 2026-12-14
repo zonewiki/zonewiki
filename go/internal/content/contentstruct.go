@@ -185,7 +185,7 @@ type Content struct {
 		dir     string                     // the folder by was read from
 		by      map[string]map[string]Look // user → task id → their look
 		byTask  map[string]map[string]Look // task id → user → the same looks
-		version map[string]int64           // user → their looks since Zonewiki started (KeptCounts)
+		version map[string]int64           // user → their looks since Zonewiki started (KeptCountsFor)
 	}
 	// seenWrite: one write of a user's file at a time.
 	seenWrite sync.Mutex

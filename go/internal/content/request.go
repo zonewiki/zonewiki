@@ -30,19 +30,19 @@ type Req struct {
 	// they end when it does. nil for a Req made without a request.
 	Ctx        context.Context
 	Sharing    bool   // sharing mode: what shows other pages around the page is hidden, pages not for sharing left out
-	stamp      string // TaskFiles.Stamp of the user (tasksStamp)
+	Stamp      string // TaskFiles.Stamp of the user (tasksStampFor)
 	pinnedDone bool
-	pinned     []tasksyntax.ListInfo // the pinned lists (PinnedLists), once
+	Pinned     []tasksyntax.ListInfo // the pinned lists (PinnedListsFor), once
 	Counts     *tasklogic.TaskCounts // the Tasks links' counts, once (the web's taskCountsOnce)
 	WatchNews  *int                  // WatchCount, once
 	files      []pagefiles.PageFile  // the store's listing of the pages, once (PageFiles)
 	stats      []pagefiles.PageStat  // the same with their mtimes, once
 	TasksTimes string                // TasksMtimes, once (tasksKeyFor)
 	slugs      map[string]bool
-	lists      map[string]tasksyntax.ListInfo
-	open       []*access.Task // OpenTasks, once
+	Lists      map[string]tasksyntax.ListInfo
+	Open       []*access.Task // OpenTasksFor, once
 	openRead   bool
-	recent     []*access.Task // recentClosed, once
+	Recent     []*access.Task // RecentClosedFor, once
 	recentRead bool
 	TasksPlace string // the view /tasks shows (tasksPage): where its Tasks links go
 	// Asked: what the views ask of the request (RequestFacts); nil for a

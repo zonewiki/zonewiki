@@ -44,7 +44,7 @@ func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"a": "# A\n", "n/b": "# B\n"})
 	rq := &Req{}
-	got, err := rq.ListedFacts(cn)
+	got, err := cn.ListedFacts(rq)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,13 +63,13 @@ func TestListedFactsSeedsTheRequestsListing(t *testing.T) {
 	}
 	kept := &Req{}
 	kept.files = rq.files[:1]
-	if _, err := kept.ListedFacts(cn); err != nil || len(kept.files) != 1 {
+	if _, err := cn.ListedFacts(kept); err != nil || len(kept.files) != 1 {
 		t.Errorf("a listing the request had: %d files, %v", len(kept.files), err)
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	failed := &Req{Ctx: ended}
-	if got, err := failed.ListedFacts(cn); err == nil || got != nil || failed.files != nil {
+	if got, err := cn.ListedFacts(failed); err == nil || got != nil || failed.files != nil {
 		t.Errorf("a listing that failed: %v, %v, %d files", got, err, len(failed.files))
 	}
 }

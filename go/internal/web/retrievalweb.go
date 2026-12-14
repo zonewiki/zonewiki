@@ -61,7 +61,7 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 		}
 	}
 	sections := sv.wk.BestSections(rq, q, slugs)
-	names := rq.TaskLists(sv.wk.Content)
+	names := sv.wk.Content.TaskListsFor(rq)
 	var by func(string, time.Time) string
 	if len(slugs) > 0 {
 		by = sv.wk.WhoChanged(rq)

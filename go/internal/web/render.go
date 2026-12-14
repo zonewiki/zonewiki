@@ -254,7 +254,7 @@ func (sv *Server) injectTaskRefs(rq *wiki.Req, html string, refs []string) strin
 		}
 		html = html[i+4:]
 	}
-	lists := rq.TaskLists(sv.wk.Content)
+	lists := sv.wk.Content.TaskListsFor(rq)
 	return taskRefTokenRE.ReplaceAllStringFunc(b.String(), func(m string) string {
 		i, err := strconv.Atoi(taskRefTokenRE.FindStringSubmatch(m)[1])
 		if err != nil || i >= len(refs) {
@@ -367,7 +367,7 @@ func (sv *Server) sectionTaskChips(rq *wiki.Req, tasks []wiki.TaskLink) map[stri
 	if len(order) == 0 {
 		return chips
 	}
-	lists := rq.TaskLists(sv.wk.Content)
+	lists := sv.wk.Content.TaskListsFor(rq)
 	for _, anchor := range order {
 		ts := byAnchor[anchor]
 		var items strings.Builder

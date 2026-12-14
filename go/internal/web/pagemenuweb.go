@@ -275,7 +275,7 @@ func (sv *Server) deletePage(w http.ResponseWriter, r *http.Request) {
 // Deleted Pages are pinned to the top of the empty query's list (special).
 func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	listed, err := rq.ListedFacts(sv.wk.Content)
+	listed, err := sv.wk.Content.ListedFacts(rq)
 	if err != nil {
 		serverError(w, r, err) // not a wiki without pages
 		return

@@ -172,7 +172,7 @@ func (sv *Server) taskCountsOnce(rq *wiki.Req) wiki.TaskCounts {
 // the user still sees it there; else My tasks (/tasks?mine=1). With no
 // list in the wiki /tasks, which is the same tasks.
 func (sv *Server) tasksLinkHref(rq *wiki.Req) string {
-	if len(rq.TaskLists(sv.wk.Content)) == 0 {
+	if len(sv.wk.Content.TaskListsFor(rq)) == 0 {
 		return "/tasks"
 	}
 	place := rq.TasksPlace // on /tasks the view it shows, else the cookie's
@@ -181,7 +181,7 @@ func (sv *Server) tasksLinkHref(rq *wiki.Req) string {
 			place, _ = url.QueryUnescape(value)
 		}
 	}
-	if href := rq.PlaceHref(sv.wk.Content, place); href != "" {
+	if href := sv.wk.Content.PlaceHrefFor(rq, place); href != "" {
 		return href
 	}
 	return tasklogic.MineHref
@@ -190,7 +190,7 @@ func (sv *Server) tasksLinkHref(rq *wiki.Req) string {
 // tasksPlaceCookie: the view /tasks showed last (a key of the list
 // switcher: "mine", "inbox", "list:<ref>", "all"), for the Tasks links to
 // go back to. A cookie of the browser's session: it holds nothing but the
-// key, and PlaceHref asks again whether the user sees that view.
+// key, and PlaceHrefFor asks again whether the user sees that view.
 const tasksPlaceCookie = "zone-tasks-place"
 
 // rememberTasksPlace: /tasks shows place; the Tasks links go there from now.
@@ -715,7 +715,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
 		sh.Changes = sv.wk.Cfg.Caps.History
-		if sh.Updates = rq.HasUpdates(sv.wk.Content); sh.Updates {
+		if sh.Updates = sv.wk.Content.HasUpdatesFor(rq); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
 		}
 		sh.Watches = sv.wk.MayWatch(rq.User) && sv.wk.Cfg.Caps.History
@@ -930,7 +930,7 @@ func (sv *Server) linkSections(rq *wiki.Req, backlinks []wiki.PageRef, tasks []w
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
 	}
 	if len(tasks) > 0 {
-		lists := rq.TaskLists(sv.wk.Content)
+		lists := sv.wk.Content.TaskListsFor(rq)
 		var links []pageLink
 		for _, t := range tasks {
 			l := pageLink{Href: tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), ""),
