@@ -278,8 +278,8 @@ var OnSocket bool
 
 // ListenAddr: the address Zonewiki listens on for --addr. A port alone
 // (":5080", the default) is this machine's alone (127.0.0.1), unless
-// ZONE_ALLOW_REMOTE opens Zonewiki to the network: a Zonewiki started by hand has
-// no login, and the Host check wouldn't keep the network out (a client on
+// ZONE_ALLOW_REMOTE opens Zonewiki to the network: before its first user a
+// Zonewiki answers only its first-run page, and the Host check wouldn't keep the network out (a client on
 // the LAN sends Host: localhost). An address with a host, a socket or a
 // handed one (fd:N) is taken as written.
 func ListenAddr(addr string, remote bool) string {

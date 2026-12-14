@@ -39,7 +39,8 @@ Anything that gets past a rule Zonewiki states, for example:
   a response.
 
 Not a vulnerability: what a person who can already read the wiki's folder
-on the server can do.
+on the server can do, or what anyone can read or edit on a wiki that
+`ZONE_PUBLIC` opens on purpose.
 
 ## Supported versions
 

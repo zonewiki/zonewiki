@@ -177,7 +177,8 @@ ZONE_DATA=/path/to/wiki ZONE_ALLOW_REMOTE=1 go/zonewiki    # and open to the net
 
 The commands are `zonewiki user …`, `zonewiki group …`, `zonewiki space …` and `zonewiki config …`, on the same wiki (with the same `ZONE_DATA`).
 `zonewiki --help` lists them all.
-Run by hand, Zonewiki listens only on the machine it runs on; `ZONE_ALLOW_REMOTE=1` opens it to the network; as everywhere, it asks for a login first.
+Run by hand, Zonewiki listens only on the machine it runs on; `ZONE_ALLOW_REMOTE=1` opens it to the network.
+As everywhere, it asks for a first user at its first start and for a sign-in after that, unless `ZONE_PUBLIC` lets people in without one.
 See [From source](../spec/deployment.md#from-source), and for a Unix socket or systemd, [A Unix socket](../spec/deployment.md#a-unix-socket).
 
 ## Where settings live

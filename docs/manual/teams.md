@@ -22,7 +22,7 @@ Open the wiki, type your user name or your confirmed mail address in **Name or m
 A wrong name or password says "Incorrect user name or password.", without saying which one was wrong.
 
 Once signed in, the round button with your initial at the top right opens your **user menu**:
-**Changes**, **Watched pages** (once you watch something), **Settings**, **Admin** (for admins only), **Help** and **Sign out**.
+**Changes**, **Watched pages**, **Settings**, **Admin** (for admins only), **Help** and **Sign out**.
 **Settings** opens pages that are tabs of each other: **Assistant** ([connect an assistant](assistants.md)), **Password**, **Notifications** (where your wiki sends mail), **Groups**, **Spaces**, and **Usage** for admins.
 On a phone the same round button is at the top right, beside the page's breadcrumb, and opens the same menu.
 
