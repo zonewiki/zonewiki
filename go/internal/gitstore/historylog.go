@@ -166,12 +166,14 @@ func (s *Store) failedOn(ctx context.Context, err error, vs ...storage.Version) 
 	return err
 }
 
-// pin: the commit v names, whole: v itself where it is a full id
-// (unchecked: added to *unchecked, for failedOn), else resolve's.
+// pin: the commit v names, whole: where v is a full id, v^{commit}
+// (unchecked: added to *unchecked, for failedOn), which git fails on
+// where v names a tree or a blob (git's log of a tree itself walks no
+// commit, exit 0); else resolve's.
 func (s *Store) pin(ctx context.Context, v storage.Version, unchecked *[]storage.Version) (string, error) {
 	if fullID(v) {
 		*unchecked = append(*unchecked, v)
-		return string(v), nil
+		return string(v) + "^{commit}", nil
 	}
 	return s.resolve(ctx, v)
 }

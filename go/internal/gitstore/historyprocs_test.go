@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 )
 
@@ -91,6 +92,31 @@ func TestGitstoreHistoryReadWhoseLogFailsIsNoMissingVersion(t *testing.T) {
 	for name, read := range reads {
 		if err := read(); err == nil || errors.Is(err, storage.ErrNoVersion) {
 			t.Errorf("%s with git log failing: %v, want git's failure", name, err)
+		}
+	}
+}
+
+// A full id of a tree or a blob, handed git unresolved, is no version
+// (ErrNoVersion) to a log and to Change, never an empty log: git's log of
+// a tree walks no commit and exits 0.
+func TestGitstoreHistoryReadOfANonCommitIdIsNoVersion(t *testing.T) {
+	t.Parallel()
+	dir, h, v := historyLinesRepo(t)
+	for _, of := range []string{"^{tree}", ":b.md"} {
+		id := storage.Version(historyGitRun(t, dir, "x", time.Now(), "rev-parse", string(v)+of))
+		for _, ask := range []storage.LogAsk{
+			{Rel: "b.md", Upto: id},
+			{Rel: "b.md", Upto: id, Max: 1, Lines: true},
+			{In: storage.Whole(), Upto: id},
+			{In: storage.Whole(), Before: id},
+			{In: storage.Whole(), After: id},
+		} {
+			if err := h.Log(t.Context(), ask, func(storage.Change) bool { return true }); !errors.Is(err, storage.ErrNoVersion) {
+				t.Errorf("Log(%+v) of %s: %v, want ErrNoVersion", ask, of, err)
+			}
+		}
+		if c, err := h.Change(t.Context(), id); !errors.Is(err, storage.ErrNoVersion) {
+			t.Errorf("Change of %s: %+v %v, want ErrNoVersion", of, c, err)
 		}
 	}
 }
