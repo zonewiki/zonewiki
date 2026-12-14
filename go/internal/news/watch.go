@@ -141,7 +141,7 @@ func (nw *News) shownTitle(slug string) (title, folder string) {
 // reach it or the page is as new as the news. A history git couldn't give
 // tells none of it: the page's row says its last change, as it is known.
 func changesSince(w content.Watched, nw *News, user access.Asker, slug string) (n int, by, base string) {
-	path := nw.SafePath(slug)
+	path := nw.PagePathKey(slug) // the page's file, or its name's path on a store that keeps none
 	if path == "" {
 		return 0, "", ""
 	}
@@ -376,7 +376,7 @@ func (nw *News) UnreadWatched(rq *content.Req, slugs ...string) {
 // for neither.
 func (nw *News) WatchKey(user access.Asker, page, folder string) string {
 	if page = strings.TrimSuffix(strings.TrimSpace(page), ".md"); page != "" {
-		if nw.SafePath(page) == "" || !nw.CanSee(user, page) {
+		if !nw.PageNamed(page) || !nw.CanSee(user, page) {
 			return ""
 		}
 		// One that can't be looked at is no page to watch (logged).

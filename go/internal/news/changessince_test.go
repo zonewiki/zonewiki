@@ -139,7 +139,7 @@ func newsStderrOf(t *testing.T, f func()) string {
 // to diff from.
 func TestAWatchedPagesNewsStartAtTheMove(t *testing.T) {
 	t.Parallel()
-	newsOnDiskOnly(t, "a watched page's news (changesSince) judges the page by its file's path (SafePath), which a store with no files never gives")
+	newsNotYetOnSQLite(t, "alice's own move is told as another's: the SQLite store's versions carry no author email (history.WrittenFor); owed b6-8b3")
 	wk := newsHistory(t)
 	alice := access.AsUser("alice")
 	seen := newsCommitText(t, wk, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")

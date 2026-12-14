@@ -206,6 +206,7 @@ var newsHelperTwins = map[string]string{
 // newsOwnHelpers: news's helpers named news… that are no copy, and why.
 var newsOwnHelpers = map[string]string{
 	"newsOnDiskOnly":     "wikitest's OnDiskOnly, which the wiki's internal tests don't call: no twin",
+	"newsNotYetOnSQLite": "wikitest's NotYetOnSQLite, which the wiki's internal tests don't call: no twin",
 	"newsAskWiki":        "the wiki's askWiki, opsWiki and membersWiki in one: news has no spaces' ops to make them",
 	"newsChangeByHand":   "the wiki's ownChangeByHand, moved here whole: no twin is left",
 	"newsHistory":        "the wiki's historyWiki without its git set-up: testNews turns git on",
@@ -301,6 +302,11 @@ var spacesOwnHelpers = map[string]string{
 	"spacesRestoreSpaceYes": "asks spaces' unexported restoreAsk: the wiki's tests take the yes from RestoreSpaceOp's question (restoreIt)",
 	"spacesSpaceMembersYes": "asks spaces' unexported membersAsked; no test of the wiki's needs it",
 	"spacesHookBody":        "TestTestSpacesWiresNewWikisHooks' reading of a hook's body: no twin",
+	"spacesByHand":          "wikitest.ByHand for spaces' wiki, which is no wiki.Wiki: a file on disk on git, landed in the store on SQLite",
+	"spacesThere":           "a page or file there, on disk on git, in the store on SQLite; the wiki's tests ask the store through wikitest",
+	"spacesTextOf":          "a page's or file's text, on disk on git, in the store on SQLite; the wiki's tests ask the store through wikitest",
+	"spacesNotYetOnSQLite":  "wikitest.NotYetOnSQLite, which spaces' tests can't import (wikitest imports the wiki, which imports spaces)",
+	"spacesOnDiskOnly":      "wikitest.OnDiskOnly, which spaces' tests can't import (wikitest imports the wiki, which imports spaces)",
 }
 
 // TestSpacesHelpersAreTheWikis: every helper of spaces' tests named

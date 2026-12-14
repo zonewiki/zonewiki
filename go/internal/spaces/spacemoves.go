@@ -65,8 +65,9 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 	for _, t := range append(access.Prefixed(folders, rest), rest) {
 		to := sps.PlaceOf(t)
 		// Not onto a page that is there, nor where they may not write (a guide's
-		// name), nor into a space a page's path inside its folder names.
-		if p := sps.SafePath(t); to == from || p == "" || sps.pageThere(t) || !sps.CanWrite(user, t) ||
+		// name), nor into a space a page's path inside its folder names; the
+		// name judged without a file (PageNamed), on every store.
+		if to == from || !sps.PageNamed(t) || sps.pageThere(t) || !sps.CanWrite(user, t) ||
 			(t == rest) != to.Shared() {
 			continue
 		}

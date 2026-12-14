@@ -289,11 +289,8 @@ func (sps *Spaces) SpaceHomeText(name string) string {
 // write there is refused as for any page.
 func (sps *Spaces) MakeGroupHomeOp(user access.Asker, group string) error {
 	slug := access.GroupHomeSlug(group)
-	file := ""
-	if sps.CanWrite(user, slug) {
-		file = sps.SafePath(slug)
-	}
-	if file == "" {
+	// The name judged without a file (PageNamed), on every store.
+	if !sps.CanWrite(user, slug) || !sps.PageNamed(slug) {
 		return sps.RefuseNotWritable(user, slug, access.MsgNoPage.With(slug))
 	}
 	return sps.EnsureHomeOp(user, slug, sps.SpaceHomeText(group))

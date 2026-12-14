@@ -210,7 +210,6 @@ func TestAMentionFollowsAMove(t *testing.T) {
 // follows only for who sees where it went: alice's of z/dev/ to
 // spaces/dev/; bob's (not in dev) is dropped.
 func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
-	newsOnDiskOnly(t, "a folder's watch (WatchesFolder) judges the folder by a file's path in it (SafePath), which a store with no files never gives")
 	t.Parallel()
 	wk := newsMoveWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
