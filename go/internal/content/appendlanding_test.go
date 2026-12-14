@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 )
 
 // A note's append whose page is edited by hand after the append read it
@@ -17,7 +18,6 @@ import (
 // as a change meanwhile, nothing written: the hand edit kept, the note
 // still there.
 func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
-	storeOnDiskOnly(t, "a page's text left uncommitted on disk, committed first")
 	t.Parallel()
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
@@ -26,10 +26,15 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := filepath.Join(cn.Cfg.Data, "y.md")
-	if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if store.OpenStore != nil { // no text uncommitted: the edit comes at the append's own commit step
+		storeLand(t, cn, "bob", "Edit y", map[string]string{"y.md": "# Y\n\nnot committed\n"})
+		x5EditAtCommit(t, cn, "y.md", "by hand\n")
+	} else {
+		if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		moveLandingEditOnCommit(t, cn, y, "by hand\n")
 	}
-	moveLandingEditOnCommit(t, cn, y, "by hand\n")
 	_, _, _, err = cn.AppendQuicknote(alice, note, "y", "Idea", "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit: %v", err)
@@ -44,7 +49,6 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 // as a change meanwhile, nothing written: the note's edit kept, the page
 // as it was.
 func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
-	storeOnDiskOnly(t, "a page's text left uncommitted on disk, committed first")
 	t.Parallel()
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
@@ -53,10 +57,15 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := filepath.Join(cn.Cfg.Data, "y.md")
-	if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
-		t.Fatal(err)
+	if store.OpenStore != nil { // no text uncommitted: the edit comes at the append's own commit step
+		storeLand(t, cn, "bob", "Edit y", map[string]string{"y.md": "# Y\n\nnot committed\n"})
+		x5EditAtCommit(t, cn, note+".md", "# Idea\n\nby hand\n")
+	} else {
+		if err := os.WriteFile(y, []byte("# Y\n\nnot committed\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, note+".md"), "# Idea\n\nby hand\n")
 	}
-	moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, note+".md"), "# Idea\n\nby hand\n")
 	_, _, _, err = cn.AppendQuicknote(alice, note, "y", "Idea", "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("appended past a hand edit of the note: %v", err)

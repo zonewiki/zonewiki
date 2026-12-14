@@ -171,3 +171,20 @@ func x5Untouched(t *testing.T, cn *Content) func() bool {
 	}
 	return func() bool { return storeHead(t, cn) == head && x5Unversioned(t, cn) == "" }
 }
+
+// x5EditAtCommit: on a store other than git's, text put at rel by hand
+// (storeByHand) at the commit step of the next landing (Store.Steps,
+// before its transaction): a change made meanwhile, after the landing
+// read what it writes over.
+func x5EditAtCommit(t *testing.T, cn *Content, rel, text string) {
+	t.Helper()
+	done := false
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepCommit && !done {
+			done = true
+			storeByHand(t, cn, rel, &text)
+		}
+		return nil
+	}
+	t.Cleanup(func() { cn.Steps = nil })
+}
