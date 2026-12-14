@@ -5,6 +5,8 @@ package spaces
 // pages, on git as on SQLite, where no folder is on disk.
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -69,4 +71,32 @@ func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T)
 			t.Errorf("into a folder of pages: %v, want refused as there", err)
 		}
 	})
+}
+
+// An empty folder spaces/<name> a disk keeps takes the name (the store's
+// Taken counts it), and so it is a folder to make the space on with
+// --existing-folder (docs/spec/users.md), not a dead end; one of another
+// case holding a page is none (its pages would join a space they never
+// were in).
+func TestAnEmptySpaceFolderTakesTheNameAndIsAFolderToTake(t *testing.T) {
+	wk := testSpaces(t, nil)
+	wk.PageStore()
+	wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
+	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "barn"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !wk.SpaceNameTaken("barn") || !wk.FolderFreeToTake("barn") {
+		t.Fatalf("an empty folder: taken %v, free to take %v; want both", wk.SpaceNameTaken("barn"), wk.FolderFreeToTake("barn"))
+	}
+	if _, err := wk.MakeSpaceOnHost("barn", entries(t, wk, "alice:owns"), true); err != nil {
+		t.Errorf("--existing-folder on an empty folder: %v", err)
+	}
+	text := "# Hay\n"
+	spacesSQLiteLand(t, wk, "alice", "spaces/Loft/hay.md", &text)
+	if wk.FolderFreeToTake("loft") {
+		t.Error("spaces/Loft holding a page is free to take as loft")
+	}
+	if _, err := wk.MakeSpaceOnHost("loft", entries(t, wk, "alice:owns"), true); err == nil {
+		t.Error("--existing-folder made loft on spaces/Loft's pages")
+	}
 }

@@ -57,7 +57,7 @@ func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name strin
 	}
 	for _, rest := range carried {
 		at := dest + "/" + rest
-		if there[at] == storage.KindLink { // a file there stays (carryTaskFiles)
+		if there[at] == storage.KindLink || folderListed(there, at) { // a file there stays (carryTaskFiles)
 			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, at)
 		}
 		// Each folder on its way: a file or a link there is no folder.
@@ -70,6 +70,17 @@ func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name strin
 		}
 	}
 	return nil
+}
+
+// folderListed: the listing there holds something below at, so at is a
+// folder, where a carried file can't go (MayCarryTaskFiles).
+func folderListed(there map[string]storage.Kind, at string) bool {
+	for rel := range there {
+		if strings.HasPrefix(rel, at+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // MendTaskFiles: at start, the files of each task that lie in

@@ -607,12 +607,18 @@ func (cn *Content) everyTaskFile() ([]taskfiles.File, error) {
 // Only me of the name to bring back (A private space removed in
 // docs/spec/spaces.md), as an ended space's are, which every holds. Only
 // a folder the store holds a task folder in: one it can't list all of
-// (a link on the way), or a user's folder it can't list, gives none.
+// (a link on the way) gives none, logged; a user's folder it can't list
+// all folders of is looked through for task folders instead
+// (taskFolderParents), so one folder that can't be read hides only its own.
 func (cn *Content) closedPrivateOwners(every []access.Owner) []access.Owner {
 	var out []access.Owner
 	ctx, pages := context.Background(), cn.PageStore()
 	for _, u := range tasksyntax.SortedKeys(cn.Settings().Users) {
-		folders, _ := pages.Folders(ctx, place.UserFolder(u))
+		folders, err := pages.Folders(ctx, place.UserFolder(u))
+		if err != nil {
+			oplog.Logf("the folders of %s can't all be listed: its closed task lists are looked for one by one: %v", place.UserFolder(u), err)
+			folders = cn.taskFolderParents(place.UserFolder(u))
+		}
 		slices.Sort(folders)
 		for _, f := range folders {
 			o, ok := place.FolderOwner(f)
@@ -624,10 +630,36 @@ func (cn *Content) closedPrivateOwners(every []access.Owner) []access.Owner {
 				held = true
 				return false
 			})
+			if err != nil {
+				oplog.Logf("the task folder of %s can't all be listed: its closed lists are left out: %v", f, err)
+			}
 			if held && err == nil {
 				out = append(out, o)
 			}
 		}
+	}
+	return out
+}
+
+// taskFolderParents: the folders directly in the folder under that hold
+// a task folder, as the store lists their files: what it skipped (a
+// folder it can't read) is logged and left out, the rest kept; any other
+// error gives none, logged.
+func (cn *Content) taskFolderParents(under string) []string {
+	var out []string
+	err := cn.FileStore().Entries(context.Background(), storage.Under(under), func(e storage.Entry) bool {
+		name, rest, _ := strings.Cut(strings.TrimPrefix(e.Rel, under+"/"), "/")
+		if f := under + "/" + name; strings.HasPrefix(rest, taskfiles.DirName+"/") && !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+		return true
+	})
+	switch {
+	case err != nil && storage.OnlySkipped(err):
+		oplog.Logf("in %s, folders that can't be read are left out of the closed task lists: %v", under, err)
+	case err != nil:
+		oplog.Logf("the closed task lists in %s can't be looked for: %v", under, err)
+		return nil
 	}
 	return out
 }

@@ -29,6 +29,7 @@
 package spaces
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -40,6 +41,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -681,12 +683,41 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	return name, sps.writeNewSpace("", name, "", entries)
 }
 
-// spaceFolderHolds: the folder spaces/<name> is a folder holding
-// something, as the store tells (FolderUse); one it couldn't see all of
-// is none to take.
+// spaceFolderHolds: the folder spaces/<name> lies there as a folder, as
+// the store tells: holding something (FolderUse), or empty where a disk
+// keeps one, which takes the name (FolderLies, the store's Taken) and so
+// is one to take (docs/spec/users.md). Taken folds case, so an empty one
+// counts only where nothing the store lists lies at another case of its
+// path (spacePathOtherCase). One it couldn't see all of is none to take.
 func (sps *Spaces) spaceFolderHolds(name string) bool {
-	held, notFolder, err := sps.FolderUse(place.SpaceFolder(name))
-	return held && !notFolder && err == nil
+	rel := place.SpaceFolder(name)
+	held, notFolder, err := sps.FolderUse(rel)
+	if err != nil || notFolder {
+		return false
+	}
+	return held || sps.FolderLies(rel) && !sps.spacePathOtherCase(rel)
+}
+
+// spacePathOtherCase: a folder holding something, or a file, lies at a
+// part of the path rel in another case (spaces/Barn for spaces/barn), as
+// the store lists them; a listing that fails is one.
+func (sps *Spaces) spacePathOtherCase(rel string) bool {
+	ctx, parent := context.Background(), ""
+	for _, part := range strings.Split(rel, "/") {
+		at := strings.TrimPrefix(parent+"/"+part, "/")
+		names, err := sps.PageStore().Folders(ctx, parent)
+		if err == nil {
+			err = sps.FileStore().Entries(ctx, storage.In(parent), func(e storage.Entry) bool {
+				names = append(names, e.Rel)
+				return true
+			})
+		}
+		if err != nil || slices.ContainsFunc(names, func(n string) bool { return n != at && strings.EqualFold(n, at) }) {
+			return true
+		}
+		parent = at
+	}
+	return false
 }
 
 // FolderFreeToTake: the folder spaces/<name> lies there, exactly so, and

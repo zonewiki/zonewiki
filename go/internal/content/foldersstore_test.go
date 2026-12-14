@@ -114,6 +114,20 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 	})
 }
 
+// A task's files don't go where a folder lies in the place of a file
+// they carry (docs/spec/tasks.md: no file where a file goes).
+func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, cn *Content) {
+		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner}
+		garden := taskmodel.SpaceOwner("garden")
+		foldersByHand(t, cn, place.TaskFilesFolder(task.Owner, task.ID)+"/_assets/scan.png", "scan")
+		foldersByHand(t, cn, place.TaskFilesFolder(garden, task.ID)+"/_assets/scan.png/inner", "in the way")
+		if err := cn.MayCarryTaskFiles(task, garden, "beds"); !foldersRefused(err, refusal.RefusedConflict) {
+			t.Errorf("a folder where their file goes: %v, want refused", err)
+		}
+	})
+}
+
 // An id whose files lie in another space's folder is taken there.
 func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
