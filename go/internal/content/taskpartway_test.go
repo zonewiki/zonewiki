@@ -57,9 +57,7 @@ func partContent(t *testing.T) (*Content, map[string]string) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, "note.txt"), []byte("a note of "+x.Title), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		storeByHandAt(t, cn, filepath.Join(dir, "note.txt"), "a note of "+x.Title)
 	}
 	return cn, ids
 }

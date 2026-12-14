@@ -80,7 +80,7 @@ func TestTaskInAList(t *testing.T) {
 	if milk.List != "shop" || milk.Owner != "" || cake.List != "gifts" || cake.Owner != "alice" || loose.List != "" || loose.Owner != "alice" {
 		t.Fatalf("milk %+v, cake %+v, loose %+v", milk, cake, loose)
 	}
-	if !strings.Contains(fileText(t, cn.TaskFiles.PathIn("alice", "gifts", "tasks.json")), "Cake") || strings.Contains(fileText(t, cn.TaskFiles.PathIn("", "shop", "tasks.json")), "Cake") {
+	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn("alice", "gifts", "tasks.json")), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn("", "shop", "tasks.json")), "Cake") {
 		t.Error("the private list's task isn't in her files")
 	}
 	set := func(id string, kv ...any) error {
@@ -273,8 +273,8 @@ func TestListSettings(t *testing.T) {
 	if err := cn.SetListSettingsOp(alice, "nope", map[string]string{"limit": "3"}); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	if !strings.Contains(fileText(t, filepath.Join(cn.Cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping", "owners": ["alice"]}`) {
-		t.Errorf("the registry:\n%s", fileText(t, cn.TaskFiles.ListsPath("")))
+	if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping", "owners": ["alice"]}`) {
+		t.Errorf("the registry:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath("")))
 	}
 }
 
@@ -351,7 +351,7 @@ func TestInbox(t *testing.T) {
 	if err := taskfiles.Write(cn.TaskFiles.OpenPath(""), []*access.Task{loose}, false); err != nil {
 		t.Fatal(err)
 	}
-	shared := fileText(t, cn.TaskFiles.OpenPath(""))
+	shared := storeFile(t, cn, cn.TaskFiles.OpenPath(""))
 	for _, list := range []any{"-", "", "inbox"} {
 		data := jsonobj.Obj{}
 		data.Set("title", "Nobody's")
@@ -362,7 +362,7 @@ func TestInbox(t *testing.T) {
 			t.Errorf("a nameless asker's task in no list (%v): %v", list, err)
 		}
 	}
-	if fileText(t, cn.TaskFiles.OpenPath("")) != shared {
+	if storeFile(t, cn, cn.TaskFiles.OpenPath("")) != shared {
 		t.Error("a nameless asker's task was written to the shared tasks")
 	}
 	cn.Settings().Users["vera"].Role = people.RoleViewer
@@ -394,11 +394,11 @@ func TestInbox(t *testing.T) {
 			t.Errorf("list %v: her capture isn't in her My tasks", list)
 		}
 	}
-	if !strings.Contains(fileText(t, cn.TaskFiles.OpenPath("alice")), "Capture a") || strings.Contains(fileText(t, cn.TaskFiles.OpenPath("")), "Capture") {
+	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("alice")), "Capture a") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("")), "Capture") {
 		t.Error("her captures aren't in her files alone")
 	}
 	// No list is made for them, and nothing is pinned.
-	if len(cn.TaskLists(access.AsUser("alice"))) != 0 || len(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))) != 0 || fileText(t, cn.TaskFiles.ListsPath("alice")) != "" {
+	if len(cn.TaskLists(access.AsUser("alice"))) != 0 || len(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath("alice")) != "" {
 		t.Errorf("her lists %v", tasksyntax.SortedKeys(cn.TaskLists(access.AsUser("alice"))))
 	}
 	// An Inbox task is nobody else's, when made or later; its user's own
@@ -547,7 +547,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if !cn.TasksChecked() {
 		mark, _ := os.ReadFile(cn.TasksCheckedPath())
 		t.Errorf("not checked after Zonewiki's own commit of a task file: mark %q, head %q, status %q, log %q", mark,
-			cn.RunGit("rev-parse", "HEAD").Stdout, cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout,
+			storeHead(t, cn), cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout,
 			cn.RunGit("log", "--format=%h %s", "-4").Stdout)
 	}
 	// The mark's commit gone (a history rewritten): git can't say what came
@@ -558,9 +558,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 			t.Fatalf("no commit in the mark %q", mark)
 		}
 		gone := strings.Repeat("e", len(sha))
-		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), sha, gone, 1)), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		storeByHandAt(t, cn, cn.TasksCheckedPath(), strings.Replace(string(mark), sha, gone, 1))
 		if cn.TasksChecked() {
 			t.Error("checked though the mark's commit is no longer there")
 		}
@@ -573,9 +571,7 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	if mark, err := os.ReadFile(cn.TasksCheckedPath()); err != nil || !strings.HasPrefix(string(mark), "2 users=true head=") {
 		t.Errorf("the mark %q (%v)", mark, err)
 	} else {
-		if err := os.WriteFile(cn.TasksCheckedPath(), []byte(strings.Replace(string(mark), "users=true", "users=false", 1)), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		storeByHandAt(t, cn, cn.TasksCheckedPath(), strings.Replace(string(mark), "users=true", "users=false", 1))
 		if cn.TasksChecked() {
 			t.Error("checked with a mark from before the wiki had users")
 		}

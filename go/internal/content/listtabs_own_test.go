@@ -2,7 +2,6 @@ package content
 
 import (
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -26,11 +25,11 @@ func ownListTabsSaveSet(first string) []tasksyntax.TaskTab {
 }
 
 // ownListTabsSaveFiles: the text of each registry of paths.
-func ownListTabsSaveFiles(t *testing.T, paths []string) []string {
+func ownListTabsSaveFiles(t *testing.T, cn *Content, paths []string) []string {
 	t.Helper()
 	var texts []string
 	for _, p := range paths {
-		texts = append(texts, fileText(t, p))
+		texts = append(texts, storeFile(t, cn, p))
 	}
 	return texts
 }
@@ -54,31 +53,31 @@ func TestOwnListTabsSaveByWhoSeesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	others := []string{cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("read")), cn.TaskFiles.ListsPath(taskmodel.SharedOwner)}
-	before := ownListTabsSaveFiles(t, others)
+	before := ownListTabsSaveFiles(t, cn, others)
 	if err := cn.SetOwnListTabs(bob, ref, nil, ownListTabsSaveSet("His")); err != nil {
 		t.Fatalf("bob, who reads its space: %v", err)
 	}
 	path := cn.TaskFiles.ListsPath("bob")
-	text := fileText(t, path)
+	text := storeFile(t, cn, path)
 	if !strings.Contains(text, `"list_tabs": {`) || !slices.Equal(ownListTabsSaveShown(cn, "bob", ref), ownListTabsSaveSet("His")) {
 		t.Errorf("his registry:\n%s", text)
 	}
-	if !slices.Equal(ownListTabsSaveFiles(t, others), before) || !slices.Equal(ownListTabsSaveShown(cn, "alice", ref), ownListTabsSaveSet("Hers")) {
-		t.Errorf("another registry written:\n%s", strings.Join(ownListTabsSaveFiles(t, others), "\n"))
+	if !slices.Equal(ownListTabsSaveFiles(t, cn, others), before) || !slices.Equal(ownListTabsSaveShown(cn, "alice", ref), ownListTabsSaveSet("Hers")) {
+		t.Errorf("another registry written:\n%s", strings.Join(ownListTabsSaveFiles(t, cn, others), "\n"))
 	}
-	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), ownListTabsSaveSet("His")); err != nil || fileText(t, path) != text {
+	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), ownListTabsSaveSet("His")); err != nil || storeFile(t, cn, path) != text {
 		t.Errorf("the same tabs again: %v", err)
 	}
-	if err := cn.SetOwnListTabs(bob, ref, nil, ownListTabsSaveSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) || fileText(t, path) != text {
+	if err := cn.SetOwnListTabs(bob, ref, nil, ownListTabsSaveSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) || storeFile(t, cn, path) != text {
 		t.Errorf("a save from a page before: %v", err)
 	}
-	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), tabsStoreSet("Open")); !listsContentRefusedWith(err, refusal.RefusedInvalid) || fileText(t, path) != text {
+	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), tabsStoreSet("Open")); !listsContentRefusedWith(err, refusal.RefusedInvalid) || storeFile(t, cn, path) != text {
 		t.Errorf("an Open tab: %v", err)
 	}
-	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), nil); err != nil || strings.Contains(fileText(t, path), "list_tabs") {
-		t.Errorf("none: %v\n%s", err, fileText(t, path))
+	if err := cn.SetOwnListTabs(bob, ref, ownListTabsSaveSet("His"), nil); err != nil || strings.Contains(storeFile(t, cn, path), "list_tabs") {
+		t.Errorf("none: %v\n%s", err, storeFile(t, cn, path))
 	}
-	if !slices.Equal(ownListTabsSaveFiles(t, others), before) {
+	if !slices.Equal(ownListTabsSaveFiles(t, cn, others), before) {
 		t.Error("another registry written after")
 	}
 }
@@ -99,7 +98,7 @@ func TestOwnListTabsSaveRefused(t *testing.T) {
 	}
 	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner), cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath("bob"),
 		cn.TaskFiles.ListsPath("dana"), cn.TaskFiles.ListsPath("vera"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
-	before := ownListTabsSaveFiles(t, paths)
+	before := ownListTabsSaveFiles(t, cn, paths)
 	for _, c := range []struct {
 		who  access.Asker
 		ref  string
@@ -120,8 +119,8 @@ func TestOwnListTabsSaveRefused(t *testing.T) {
 			t.Errorf("%+v of %s: %v", c.who, c.ref, err)
 		}
 	}
-	if !slices.Equal(ownListTabsSaveFiles(t, paths), before) {
-		t.Errorf("written:\n%s", strings.Join(ownListTabsSaveFiles(t, paths), "\n"))
+	if !slices.Equal(ownListTabsSaveFiles(t, cn, paths), before) {
+		t.Errorf("written:\n%s", strings.Join(ownListTabsSaveFiles(t, cn, paths), "\n"))
 	}
 }
 
@@ -142,42 +141,36 @@ func TestOwnListTabsSaveKeepsEveryOtherKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := cn.TaskFiles.ListsPath("alice")
-	text := fileText(t, path)
+	text := storeFile(t, cn, path)
 	kept := `"gone": [{"name": "Old", "filter": "#old"}], "SHOP": "garbage", `
 	hand := strings.Replace(text, `"list_tabs": {`, `"list_tabs": {`+kept, 1)
 	if hand == text {
 		t.Fatalf("no list_tabs in:\n%s", text)
 	}
-	if err := os.WriteFile(path, []byte(hand), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, path, hand)
 	devPath := cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))
-	if err := os.WriteFile(devPath, []byte(`{"lists": [`), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, devPath, `{"lists": [`)
 	if _, ok := cn.TaskLists(alice)[dev]; ok {
 		t.Fatal("the dev list still given")
 	}
 	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Shop")); err != nil {
 		t.Fatal(err)
 	}
-	got := fileText(t, path)
+	got := storeFile(t, cn, path)
 	if !strings.Contains(got, `"gone": [{"name": "Old", "filter": "#old"}],`) || !strings.Contains(got, `"SHOP": "garbage",`) || !slices.Equal(ownListTabsSaveShown(cn, "alice", dev), ownListTabsSaveSet("Dev")) ||
 		!slices.Equal(ownListTabsSaveShown(cn, "alice", "shop"), ownListTabsSaveSet("Shop")) {
 		t.Errorf("her registry:\n%s", got)
 	}
-	if fileText(t, devPath) != `{"lists": [` {
+	if storeFile(t, cn, devPath) != `{"lists": [` {
 		t.Error("the dev registry written")
 	}
 	// The key of shop holding no set reads as none; none saved takes it out.
 	hand = strings.Replace(got, `"shop": [`, `"shop": "garbage", "old": [`, 1)
-	if err := os.WriteFile(path, []byte(hand), 0o644); err != nil {
-		t.Fatal(err)
+	storeByHandAt(t, cn, path, hand)
+	if err := cn.SetOwnListTabs(alice, "shop", nil, nil); err != nil || strings.Contains(storeFile(t, cn, path), `"shop"`) {
+		t.Errorf("a malformed key, none saved: %v\n%s", err, storeFile(t, cn, path))
 	}
-	if err := cn.SetOwnListTabs(alice, "shop", nil, nil); err != nil || strings.Contains(fileText(t, path), `"shop"`) {
-		t.Errorf("a malformed key, none saved: %v\n%s", err, fileText(t, path))
-	}
-	got = fileText(t, path)
+	got = storeFile(t, cn, path)
 	for _, kept := range []string{`"SHOP": "garbage",`, `"gone": [`, `"old": [`} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("%s not kept:\n%s", kept, got)
@@ -200,17 +193,15 @@ func TestOwnListTabsSaveOfACorruptRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := cn.TaskFiles.ListsPath("alice")
-	text := fileText(t, path)
+	text := storeFile(t, cn, path)
 	for _, c := range [][2][]tasksyntax.TaskTab{{nil, ownListTabsSaveSet("x")}, {nil, nil}, {ownListTabsSaveSet("x"), nil}} {
-		if err := cn.SetOwnListTabs(alice, "shop", c[0], c[1]); !errors.Is(err, taskfiles.ErrCorrupt) || fileText(t, path) != text {
-			t.Errorf("list_tabs \"x\", from %d tabs to %d: %v\n%s", len(c[0]), len(c[1]), err, fileText(t, path))
+		if err := cn.SetOwnListTabs(alice, "shop", c[0], c[1]); !errors.Is(err, taskfiles.ErrCorrupt) || storeFile(t, cn, path) != text {
+			t.Errorf("list_tabs \"x\", from %d tabs to %d: %v\n%s", len(c[0]), len(c[1]), err, storeFile(t, cn, path))
 		}
 	}
-	if err := os.WriteFile(path, []byte(`{"lists": [`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("x")); err == nil || fileText(t, path) != `{"lists": [` {
-		t.Errorf("a corrupt registry: %v\n%s", err, fileText(t, path))
+	storeByHandAt(t, cn, path, `{"lists": [`)
+	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("x")); err == nil || storeFile(t, cn, path) != `{"lists": [` {
+		t.Errorf("a corrupt registry: %v\n%s", err, storeFile(t, cn, path))
 	}
 }
 
@@ -224,11 +215,11 @@ func TestOwnListTabsSaveCommits(t *testing.T) {
 	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Mine")); err != nil {
 		t.Fatal(err)
 	}
-	head := cn.RunGit("rev-parse", "HEAD").Stdout
-	if got := catchUpCommit(cn, "HEAD"); got != "alice\n"+commitwords.OwnListTabsChanged.Say("shop") {
+	head := storeHead(t, cn)
+	if got := x1HeadCommit(t, cn); got != "alice\n"+commitwords.OwnListTabsChanged.Say("shop") {
 		t.Errorf("the commit: %q", got)
 	}
-	if err := cn.SetOwnListTabs(alice, "shop", ownListTabsSaveSet("Mine"), ownListTabsSaveSet("Mine")); err != nil || cn.RunGit("rev-parse", "HEAD").Stdout != head {
+	if err := cn.SetOwnListTabs(alice, "shop", ownListTabsSaveSet("Mine"), ownListTabsSaveSet("Mine")); err != nil || storeHead(t, cn) != head {
 		t.Errorf("the same tabs again: %v", err)
 	}
 }

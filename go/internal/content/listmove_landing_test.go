@@ -51,9 +51,7 @@ func listMoveLandingMove(t *testing.T, cn *Content, between func()) error {
 // listMoveLandingPut: a hand edit of the wiki's file rel.
 func listMoveLandingPut(t *testing.T, cn *Content, rel, text string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text)
 }
 
 // listMoveLandingNothing: the move left nothing anywhere: the list in the
@@ -70,7 +68,7 @@ func listMoveLandingNothing(t *testing.T, cn *Content) {
 	if log := cn.RunGit("log", "--format=%s").Stdout; strings.Contains(log, "Re-point") || strings.Contains(log, "Move list") {
 		t.Errorf("committed:\n%s", log)
 	}
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); got != "# P\n\n[go](/tasks?list=board)\n" {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); got != "# P\n\n[go](/tasks?list=board)\n" {
 		t.Errorf("alice's page re-pointed: %q", got)
 	}
 }
@@ -88,7 +86,7 @@ func TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 		t.Errorf("told %v, not the lists' refusal", err)
 	}
 	listMoveLandingNothing(t, cn)
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(got, "by hand") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(got, "by hand") {
 		t.Errorf("dev's hand edit overwritten: %q", got)
 	}
 }
@@ -111,7 +109,7 @@ func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 	if _, ok := cn.WatchesOf("alice").Lists[ListFollowKey(taskmodel.SpaceOwner("dev"), "board")]; !ok {
 		t.Errorf("alice follows %v, not the list in dev", cn.WatchesOf("alice").Lists)
 	}
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); !strings.Contains(got, "by hand") {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "~", "alice", "mine.md")); !strings.Contains(got, "by hand") {
 		t.Errorf("alice's hand edit overwritten: %q", got)
 	}
 }

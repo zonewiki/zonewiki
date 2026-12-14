@@ -28,9 +28,7 @@ func carryTaskWiki(t *testing.T) (cn *Content, id string, folder func(owner task
 	if err := os.MkdirAll(filepath.Dir(put), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(put, []byte("scan"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, put, "scan")
 	return cn, id, folder
 }
 
@@ -51,7 +49,7 @@ func TestACarriedTasksFilesGoToItsNewSpaceOnly(t *testing.T) {
 	if err := carryToGarden(t, cn, id); err != nil {
 		t.Fatal(err)
 	}
-	if fileText(t, filepath.Join(folder(garden), "_assets", "scan.png")) != "scan" {
+	if storeFile(t, cn, filepath.Join(folder(garden), "_assets", "scan.png")) != "scan" {
 		t.Error("the file isn't in the new space's folder")
 	}
 	if _, err := os.Lstat(folder(taskmodel.SharedOwner)); !os.IsNotExist(err) {
@@ -73,16 +71,14 @@ func TestACarryOntoAFileThereLeavesItAndMovesTheTask(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(there), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(there, []byte("newer"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, there, "newer")
 	if err := carryToGarden(t, cn, id); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, there); got != "newer" {
+	if got := storeFile(t, cn, there); got != "newer" {
 		t.Errorf("the file there holds %q, want it untouched", got)
 	}
-	if got := fileText(t, filepath.Join(folder(taskmodel.SharedOwner), "_assets", "scan.png")); got != "scan" {
+	if got := storeFile(t, cn, filepath.Join(folder(taskmodel.SharedOwner), "_assets", "scan.png")); got != "scan" {
 		t.Errorf("the carried file holds %q where it was", got)
 	}
 	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != garden {
@@ -107,7 +103,7 @@ func TestACarryWhoseFilesCantBeListedRefusesTheMove(t *testing.T) {
 	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != taskmodel.SharedOwner {
 		t.Errorf("the task: %+v, want it still in the main space", task)
 	}
-	if fileText(t, filepath.Join(assets, "scan.png")) != "scan" {
+	if storeFile(t, cn, filepath.Join(assets, "scan.png")) != "scan" {
 		t.Error("the file left its place")
 	}
 }

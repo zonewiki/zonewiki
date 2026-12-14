@@ -126,9 +126,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		storeByHandAt(t, cn, path, text)
 		paths = append(paths, path)
 	}
 	if err := storeCommit(t, cn, "alice", "Pages that name the list", paths...); err != nil {
@@ -317,7 +315,7 @@ func TestDeleteList(t *testing.T) {
 	if got := openByID(cn, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID(cn, "bob")[cake.ID] != nil {
 		t.Errorf("cake after the delete: %+v", got)
 	}
-	if !strings.Contains(fileText(t, cn.TaskFiles.OpenPath("alice")), "Cake") || strings.Contains(fileText(t, cn.TaskFiles.OpenPath("")), "Cake") {
+	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("alice")), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("")), "Cake") {
 		t.Error("cake left her file")
 	}
 	if _, ok := cn.TaskLists(access.AsUser("alice"))["private/wishes"]; ok {
@@ -386,14 +384,14 @@ func TestPins(t *testing.T) {
 	mustList(t, cn, "alice", "gifts", true)
 	// One with no private folder has no pins: the shared registry holds
 	// no one's, and nothing is written there.
-	shared := fileText(t, cn.TaskFiles.ListsPath(""))
+	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(""))
 	if err := cn.PinListOp(access.Asker{}, "shop", "1"); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin: %v", err)
 	}
 	if err := cn.PinOrderOp(access.Asker{}, []string{"shop"}); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin order: %v", err)
 	}
-	if got := listsContentRefsOf(cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))); len(got) != 0 || fileText(t, cn.TaskFiles.ListsPath("")) != shared {
+	if got := listsContentRefsOf(cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))); len(got) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath("")) != shared {
 		t.Errorf("a nameless asker's pins: %v", got)
 	}
 	// A connection not given alice's private place: her pins and My tasks
@@ -570,14 +568,12 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(broken), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(broken, []byte("[ half"), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	before := fileText(t, cn.TaskFiles.OpenPath(""))
+	storeByHandAt(t, cn, broken, "[ half")
+	before := storeFile(t, cn, cn.TaskFiles.OpenPath(""))
 	if err := cn.FileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
 		t.Errorf("the error: %v", err)
 	}
-	if fileText(t, cn.TaskFiles.OpenPath("")) != before || pagefiles.Exists(cn.TaskFiles.ListsPath("")) {
+	if storeFile(t, cn, cn.TaskFiles.OpenPath("")) != before || pagefiles.Exists(cn.TaskFiles.ListsPath("")) {
 		t.Error("something was written")
 	}
 	cn.SetUpTasks()
@@ -660,7 +656,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 		if err := os.Chmod(lists, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if got := fileText(t, cn.TaskFiles.PathIn("", "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
+		if got := storeFile(t, cn, cn.TaskFiles.PathIn("", "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
 			t.Errorf("%o: the list's file: %s", mode, got)
 		}
 	}
@@ -682,7 +678,7 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	if got := openByID(cn, "alice")["1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
 		t.Errorf("the task: %+v", got)
 	}
-	if text := fileText(t, cn.TaskFiles.ListsPath("")); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
+	if text := storeFile(t, cn, cn.TaskFiles.ListsPath("")); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
 		t.Errorf("the registry:\n%s", text)
 	}
 	listsContentStartAgain(t, cn)

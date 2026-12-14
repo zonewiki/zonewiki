@@ -58,9 +58,7 @@ func listRenameLandingApply(t *testing.T, cn *Content, between func()) error {
 // listRenameLandingPut: a hand edit of the wiki's file rel.
 func listRenameLandingPut(t *testing.T, cn *Content, rel, text string) {
 	t.Helper()
-	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), text)
 }
 
 // listRenameLandingNothing: the rename left nothing anywhere: the list
@@ -143,9 +141,7 @@ func TestARenameRereadsItsPlacesTaskFiles(t *testing.T) {
 			if !strings.Contains(string(b), `"Beans"`) {
 				continue
 			}
-			if err := os.WriteFile(f.Path, []byte(strings.ReplaceAll(string(b), `"Beans"`, `"Beans by hand"`)), 0o666); err != nil {
-				t.Fatal(err)
-			}
+			storeByHandAt(t, cn, f.Path, strings.ReplaceAll(string(b), `"Beans"`, `"Beans by hand"`))
 		}
 	})
 	if err != nil {
@@ -173,9 +169,7 @@ func TestARenameRefusesItsPlacesUnreadableTaskFile(t *testing.T) {
 			t.Fatal(files, err)
 		}
 		for _, f := range files {
-			if err := os.WriteFile(f.Path, []byte("{not json\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
+			storeByHandAt(t, cn, f.Path, "{not json\n")
 		}
 	})
 	if err == nil || pagefiles.WrittenAnyway(err) {
@@ -225,9 +219,7 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 	}
 	err = listRenameLandingApply(t, cn, func() {
 		for _, f := range files {
-			if err := os.WriteFile(f.Path, []byte("{not json\n"), 0o666); err != nil {
-				t.Fatal(err)
-			}
+			storeByHandAt(t, cn, f.Path, "{not json\n")
 		}
 	})
 	if err != nil {

@@ -41,6 +41,7 @@ func taskDraftID(t *testing.T, path, title string) string {
 // draft (CommitMessage); the next writer's commit carries only their own task.
 func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	t.Parallel()
+	storeOnDiskOnly(t, "a task landing whose commit failed leaves its file placed, uncommitted: SQLite's landing is all or nothing")
 	cn := importOpContent(t)
 	fail := true
 	cn.Steps = func(step store.Step, l store.Landing) error {
@@ -108,6 +109,7 @@ func taskDraftsLeft(cn *Content) map[string]string {
 
 func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
 	t.Parallel()
+	storeOnDiskOnly(t, "a task landing whose commit failed leaves its file placed, uncommitted: SQLite's landing is all or nothing")
 	cn := importOpContent(t)
 	fail := true
 	taskDraftFailing(cn, &fail)
@@ -146,6 +148,7 @@ func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
 
 func TestCommitDraftsCommitsZonewikisOwnTaskDraftAsZonewikis(t *testing.T) {
 	t.Parallel()
+	storeOnDiskOnly(t, "a task landing whose commit failed leaves its file placed, uncommitted: SQLite's landing is all or nothing")
 	cn := importOpContent(t)
 	fail := true
 	taskDraftFailing(cn, &fail)

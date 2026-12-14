@@ -336,9 +336,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
+		storeByHandAt(t, cn, path, text)
 		paths = append(paths, path)
 	}
 	if err := cn.GitCommit("alice", "Pages that name the lists", paths...); err != nil {
@@ -449,7 +447,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		"spaces/~/alice/mine.md": "# P\n\n[go](/tasks?list=dev/board)\n",
 		"spaces/~/bob/mine.md":   link,
 	} {
-		if got := fileText(t, filepath.Join(cn.Cfg.Data, slug)); got != want {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, slug)); got != want {
 			t.Errorf("%s reads:\n%s", slug, got)
 		}
 	}
@@ -519,7 +517,7 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 		t.Errorf("committed:\n%s", r.Stdout)
 	}
 	for rel, want := range map[string]string{"spaces/dev/plans.md": "main/board", "spaces/~/alice/mine.md": "list=board)"} {
-		if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); !strings.Contains(got, want) {
 			t.Errorf("%s re-pointed: %q", rel, got)
 		}
 	}
@@ -548,7 +546,7 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 	if r := cn.RunGit("log", "-1", "--skip=1", "--format=%s", "--", "spaces/dev/plans.md"); r.Stdout != "Save pages before moving list #board\n" {
 		t.Errorf("the commit before the move: %q", r.Stdout)
 	}
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(draft, "main/board", "board", 1) {
+	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/plans.md")); got != strings.Replace(draft, "main/board", "board", 1) {
 		t.Errorf("the page reads:\n%s", got)
 	}
 }
@@ -575,7 +573,7 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 		if i == 0 {
 			want = "# P\n\n[[tasks: list=plank]]\n"
 		}
-		if got := fileText(t, filepath.Join(cn.Cfg.Data, pages[i])); got != want {
+		if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, pages[i])); got != want {
 			t.Errorf("%s reads:\n%s", pages[i], got)
 		}
 	}

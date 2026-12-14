@@ -42,7 +42,7 @@ func listTabsFollowWrite(t *testing.T, cn *Content, owner access.Owner, text str
 // listTabsFollowText: owner's registry as the file has it.
 func listTabsFollowText(t *testing.T, cn *Content, owner access.Owner) string {
 	t.Helper()
-	return fileText(t, cn.TaskFiles.ListsPath(owner))
+	return storeFile(t, cn, cn.TaskFiles.ListsPath(owner))
 }
 
 // listTabsFollowOwn: a user's registry of no pins whose list_tabs holds

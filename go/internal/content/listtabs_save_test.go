@@ -1,7 +1,6 @@
 package content
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -39,7 +38,7 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
-	text := fileText(t, path)
+	text := storeFile(t, cn, path)
 	if !strings.Contains(text, "\"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"},\n      {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n    ]") ||
 		!strings.Contains(text, `"limit": "4", "labels": "Basket"`) {
 		t.Errorf("the registry:\n%s", text)
@@ -47,14 +46,14 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 	if got := listTabsSaveShown(cn, "alice", "shop"); !slices.Equal(got, tabsStoreSet("Next")) {
 		t.Errorf("shown after: %+v", got)
 	}
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || fileText(t, path) != text {
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || storeFile(t, cn, path) != text {
 		t.Errorf("the same set again: %v", err)
 	}
 	if err := cn.SetListTabs(alice, "shop", def, tabsStoreSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) ||
-		err.Error() != msgTabsChangedText() || fileText(t, path) != text {
+		err.Error() != msgTabsChangedText() || storeFile(t, cn, path) != text {
 		t.Errorf("a save from a page before: %v", err)
 	}
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")[1:]); !listsContentRefusedWith(err, refusal.RefusedInvalid) || fileText(t, path) != text {
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")[1:]); !listsContentRefusedWith(err, refusal.RefusedInvalid) || storeFile(t, cn, path) != text {
 		t.Errorf("no Open: %v", err)
 	}
 }
@@ -69,11 +68,11 @@ func TestListTabsSaveCommits(t *testing.T) {
 	if err := cn.SetListTabs(alice, "shop", listTabsSaveShown(cn, "alice", "shop"), tabsStoreSet("Next")); err != nil {
 		t.Fatal(err)
 	}
-	head := cn.RunGit("rev-parse", "HEAD").Stdout
-	if got := catchUpCommit(cn, "HEAD"); got != "alice\n"+commitwords.ListTabsChanged.Say("shop") {
+	head := storeHead(t, cn)
+	if got := x1HeadCommit(t, cn); got != "alice\n"+commitwords.ListTabsChanged.Say("shop") {
 		t.Errorf("the commit: %q", got)
 	}
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || cn.RunGit("rev-parse", "HEAD").Stdout != head {
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Next"), tabsStoreSet("Next")); err != nil || storeHead(t, cn) != head {
 		t.Errorf("the same set again: %v, %s", err, cn.RunGit("log", "-1", "--format=%s").Stdout)
 	}
 }
@@ -95,7 +94,7 @@ func TestListTabsSaveOnlyByItsManagers(t *testing.T) {
 	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner), cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
 	var before []string
 	for _, p := range paths {
-		before = append(before, fileText(t, p))
+		before = append(before, storeFile(t, cn, p))
 	}
 	def := tasksyntax.DefaultTabs(tasksyntax.ParseTasksParams(""))
 	for _, c := range []struct {
@@ -114,8 +113,8 @@ func TestListTabsSaveOnlyByItsManagers(t *testing.T) {
 		}
 	}
 	for i, p := range paths {
-		if fileText(t, p) != before[i] {
-			t.Errorf("%s written:\n%s", p, fileText(t, p))
+		if storeFile(t, cn, p) != before[i] {
+			t.Errorf("%s written:\n%s", p, storeFile(t, cn, p))
 		}
 	}
 	if err := cn.SetListTabs(access.AsUser("alice"), dev, listTabsSaveShown(cn, "alice", dev), tabsStoreSet("Dev")); err != nil {
@@ -133,27 +132,23 @@ func TestListTabsSaveOfACorruptRegistry(t *testing.T) {
 	mustList(t, cn, "alice", "shop", false)
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
 	def := listTabsSaveShown(cn, "alice", "shop")
-	text := fileText(t, path)
+	text := storeFile(t, cn, path)
 	bad := strings.Replace(text, `"name": "shop"`, `"name": "shop", "tabs": "garbage"`, 1)
 	if bad == text {
 		t.Fatalf("no shop in:\n%s", text)
 	}
-	if err := os.WriteFile(path, []byte(bad), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	storeByHandAt(t, cn, path, bad)
 	if got := listTabsSaveShown(cn, "alice", "shop"); !slices.Equal(got, def) {
 		t.Errorf("a hand-edited member: %+v", got)
 	}
 	if err := cn.SetListTabs(alice, "shop", def, tabsStoreSet("Fixed")); err != nil {
 		t.Fatal(err)
 	}
-	if got := fileText(t, path); strings.Contains(got, "garbage") || !slices.Equal(listTabsSaveShown(cn, "alice", "shop"), tabsStoreSet("Fixed")) {
+	if got := storeFile(t, cn, path); strings.Contains(got, "garbage") || !slices.Equal(listTabsSaveShown(cn, "alice", "shop"), tabsStoreSet("Fixed")) {
 		t.Errorf("not replaced:\n%s", got)
 	}
-	if err := os.WriteFile(path, []byte(`{"lists": [`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Fixed"), tabsStoreSet("x")); err == nil || fileText(t, path) != `{"lists": [` {
-		t.Errorf("a corrupt registry: %v\n%s", err, fileText(t, path))
+	storeByHandAt(t, cn, path, `{"lists": [`)
+	if err := cn.SetListTabs(alice, "shop", tabsStoreSet("Fixed"), tabsStoreSet("x")); err == nil || storeFile(t, cn, path) != `{"lists": [` {
+		t.Errorf("a corrupt registry: %v\n%s", err, storeFile(t, cn, path))
 	}
 }

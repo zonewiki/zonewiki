@@ -2,7 +2,6 @@ package content
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
@@ -11,8 +10,7 @@ import (
 
 // draftWrittenText: the text of rel in cn's wiki ("" where it can't be read).
 func draftWrittenText(cn *Content, rel string) string {
-	b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
-	return string(b)
+	return storePage(cn, rel)
 }
 
 // An auto-save, a ticked checkbox or Keep mine whose folder sync fails
@@ -45,7 +43,7 @@ func TestADraftWhoseSyncFailsIsWrittenAsTheWritersDraft(t *testing.T) {
 			if got := draftWrittenText(cn, "index.md"); got != text {
 				t.Errorf("the page holds %q, want %q", got, text)
 			}
-			if got := draftWriterOf(cn, cn.SafePath("index")); got != "alice" {
+			if got := draftWriterOf(cn, filepath.Join(cn.Cfg.Data, "index.md")); got != "alice" {
 				t.Errorf("the draft is %q's, want alice's", got)
 			}
 		})
@@ -82,7 +80,7 @@ func TestADraftNotPlacedBehindAnothersFailedCommitFails(t *testing.T) {
 func TestAnUnchangedAutoSaveNotesItsWriterAgain(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	alice, path := access.AsUser("alice"), cn.SafePath("index")
+	alice, path := access.AsUser("alice"), filepath.Join(cn.Cfg.Data, "index.md")
 	text := "# Home\n\nalice's line\n"
 	if err := cn.WriteDraft(alice, draftSaveRead(cn, "index"), text, false); err != nil {
 		t.Fatal(err)

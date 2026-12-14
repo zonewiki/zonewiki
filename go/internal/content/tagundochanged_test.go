@@ -104,17 +104,15 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 			cn, a, b := tagUndoLandingWiki(t)
 			head := headSHA(t, cn)
 			if when == "landing" {
-				if err := os.WriteFile(a, []byte("# A, edited\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				storeByHandAt(t, cn, a, "# A, edited\n\n[[tasks: tag=old]]\n")
 				tf := tagUndoTaskFile(t, cn)
-				moveLandingEditOnCommit(t, cn, tf, fileText(t, tf)+"\n")
+				moveLandingEditOnCommit(t, cn, tf, storeFile(t, cn, tf)+"\n")
 			} else {
 				tagUndoChangeTaskFiles(t, cn, true, 0, "")
 			}
 			_, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, "")
 			tagUndoRefused(t, err)
-			if !strings.Contains(fileText(t, b), "tag=old") {
+			if !strings.Contains(storeFile(t, cn, b), "tag=old") {
 				t.Error("b renamed, the rename refused")
 			}
 			if when == "planning" && headSHA(t, cn) != head {
@@ -153,7 +151,7 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 			tagUndoChangeTaskFiles(t, cn, false, at, tagUndoTaskRel)
 			_, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil)
 			tagUndoRefused(t, err)
-			if headSHA(t, cn) != sha || !strings.Contains(fileText(t, a), "tag=new") {
+			if headSHA(t, cn) != sha || !strings.Contains(storeFile(t, cn, a), "tag=new") {
 				t.Error("undone, the undo refused")
 			}
 		})

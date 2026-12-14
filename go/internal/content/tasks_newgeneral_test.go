@@ -79,13 +79,9 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 			if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.WriteFile(path, []byte("{not json"), 0o666); err != nil {
-				t.Fatal(err)
-			}
+			storeByHandAt(t, cn, path, "{not json")
 			if broken == "unreadable" {
-				if err := os.WriteFile(path, []byte(`{"lists": []}`), 0o666); err != nil {
-					t.Fatal(err)
-				}
+				storeByHandAt(t, cn, path, `{"lists": []}`)
 				listsContentUnreadable(t, path)
 			}
 			before := pastContentGitOut(cn, "rev-parse", "HEAD")

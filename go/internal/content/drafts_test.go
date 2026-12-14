@@ -4,7 +4,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/store"
@@ -19,7 +18,7 @@ func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 	cn.Cfg.Caps.History = true
 	cn.PageStore() // opened before the drafts are noted, as the wiki does
 	for rel, user := range map[string]string{"b.md": "bob", "a.md": "bob", "own.md": "alice", "out.md": "carol"} {
-		cn.NoteDraft(filepath.Join(cn.Cfg.Data, rel), user)
+		x1Draft(t, cn, rel, user)
 	}
 	got, err := cn.othersDrafts(access.Asker{Name: "alice"}, func(rel string) bool { return rel != "out.md" })
 	if want := []string{"a.md", "b.md"}; err != nil || !slices.Equal(got, want) {
@@ -57,12 +56,9 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	t.Cleanup(func() { cn.ForgetDrafts("p.md", "q.md", "r.md") })
 	at := func(rel string) string { return filepath.Join(cn.Cfg.Data, rel) }
 	for _, rel := range []string{"p.md", "q.md", "r.md"} {
-		writeTestPage(t, cn, rel)
-		cn.NoteDraft(at(rel), "bob")
+		x1Draft(t, cn, rel, "bob")
 	}
-	last := func(rel string) string {
-		return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", rel).Stdout)
-	}
+	last := func(rel string) string { return x1Last(t, cn, rel) }
 	alice := access.AsUser("alice")
 	if got := cn.OtherAuthor(at("p.md"), "alice"); got != "bob" {
 		t.Errorf("the other author: %q", got)
