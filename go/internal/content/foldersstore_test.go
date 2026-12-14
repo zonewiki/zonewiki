@@ -77,15 +77,11 @@ func foldersRefused(err error, k refusal.Refusal) bool {
 
 const foldersTaskID = "3f2b8c1e-6d4a-4b7e-9c2f-1a5e8d7b6c40"
 
-// An import goes into a new folder only: one holding a page is there. On
-// SQLite SafePath, asked first, refuses every folder yet (the store has
-// no page paths), so the check behind it isn't reached there: Access's
-// PageNamed (B6.8c1a) is to take its place.
+// An import goes into a new folder only: one holding a page is there.
+// The folder's name is judged without a file (PageNamed), so the check is
+// reached on SQLite too, where no page has a file on disk.
 func TestAnImportIntoAFolderHoldingAPageIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Content) {
-		if cn.SafePath("vault/index") == "" {
-			t.Skip("SafePath refuses the folder before the folder check")
-		}
 		alice := access.AsUser("alice")
 		foldersByHand(t, cn, "vault/deep/a.md", "# A\n")
 		if _, err := cn.checkImportFolder(alice, "vault"); !foldersRefused(err, refusal.RefusedExists) {

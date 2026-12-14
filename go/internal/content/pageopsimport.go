@@ -48,8 +48,10 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 			return ImportInto{}, refusal.Refuse(msgImportFolderBadName, folder)
 		}
 	}
+	// The name judged without a file (PageNamed): on a store that keeps
+	// none a folder is one too; what is in it the store says (FolderUse).
 	probe := folder + "/index"
-	if cn.SafePath(probe) == "" {
+	if !cn.PageNamed(probe) {
 		return ImportInto{}, cn.UnsafeRefusal(user, probe, folder, false)
 	}
 	// Said first, of the folder's place, whether or not they see it: who

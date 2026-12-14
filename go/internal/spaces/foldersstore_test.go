@@ -55,15 +55,11 @@ func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
 	})
 }
 
-// A place's folder never moves into a folder holding a page. On SQLite
-// SafePath, asked first, refuses every folder yet (no file on disk to
-// open), so the folder check behind it isn't reached there: Access's
-// PageNamed (B6.8c1a) is to take its place.
+// A place's folder never moves into a folder holding a page. The
+// folder's name is judged without a file (PageNamed), so the check is
+// reached on SQLite too, where no page has a file on disk.
 func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
-		if wk.SafePath("spaces/~/alice/shed/page") == "" {
-			t.Skip("SafePath refuses the folder before the folder check")
-		}
 		text := "# Old\n"
 		spacesSQLiteLand(t, wk, "alice", "spaces/~/alice/shed/old.md", &text)
 		_, err := wk.moveFolderInto(access.AsUser("alice"), "spaces/shed", "spaces/~/alice/shed", []string{"spaces/shed/plan.md"}, "Move", "Left", "moving")
