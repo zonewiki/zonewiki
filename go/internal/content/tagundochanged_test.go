@@ -118,7 +118,7 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 					x1LandDraft(t, cn, storeRel(cn, a), "bob", "# A, edited\n\n[[tasks: tag=old]]\n")
 				}
 				tf := tagUndoTaskFile(t, cn)
-				x1EditOnCommit(t, cn, tf, storeFile(t, cn, tf)+"\n")
+				moveLandingEditOnCommit(t, cn, tf, storeFile(t, cn, tf)+"\n")
 			} else {
 				tagUndoChangeTaskFiles(t, cn, true, 0, "")
 			}

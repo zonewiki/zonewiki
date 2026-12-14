@@ -33,11 +33,7 @@ func x1Draft(t *testing.T, cn *Content, rel, user string) {
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), user)
 		return
 	}
-	text := "# P\n"
-	cn.PageStore()
-	if _, err := cn.Land(store.Landing{User: user, Message: "Save " + rel, Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
+	x1LandDraft(t, cn, rel, user, "# P\n")
 }
 
 // x1Last: "author: subject" of the last version that changed rel (git
@@ -152,21 +148,6 @@ func x1ReadAll(files storage.Files, rel string) ([]byte, error) {
 	}
 	defer f.Close()
 	return io.ReadAll(f)
-}
-
-// x1EditOnCommit: the file path put with text by hand once, when cn's
-// next commit is made (inside an operation, after its reads):
-// moveLandingEditOnCommit's, its folder made where it isn't there.
-func x1EditOnCommit(t *testing.T, cn *Content, path, text string) {
-	t.Helper()
-	was, done := cn.Committed, false
-	cn.Committed = func(c store.Commit) {
-		was(c)
-		if !done {
-			done = true
-			storeByHandAt(t, cn, path, text)
-		}
-	}
 }
 
 // x1LandDraft: user's draft of rel with text, landed through the wiki's

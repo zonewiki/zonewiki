@@ -319,8 +319,9 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 	}
 }
 
-// moveLandingEditOnCommit: the file path written with text once, when
-// cn's next commit is made (inside an operation, after its reads).
+// moveLandingEditOnCommit: the file path put with text by hand once,
+// when cn's next commit is made (inside an operation, after its reads),
+// its folder made where it isn't there.
 func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 	t.Helper()
 	was, done := cn.Committed, false
@@ -328,10 +329,7 @@ func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 		was(c)
 		if !done {
 			done = true
-			if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-				t.Error(err)
-			}
-			storeMirror(t, cn, storeRel(cn, path))
+			storeByHandAt(t, cn, path, text)
 		}
 	}
 }
