@@ -25,6 +25,7 @@ import (
 func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 	alice := access.AsUser("alice")
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	var note string // the quick note appended, made before the head is read
 	guards := []struct {
 		name string
 		slug func(cn *Content) string
@@ -52,7 +53,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			return err
 		}},
 		{"append a note", func(*Content) string { return "d/memo" }, func(cn *Content) error {
-			_, _, _, err := cn.AppendQuicknote(alice, pageThereNote(t, cn, alice), "d/memo", "Idea", "")
+			_, _, _, err := cn.AppendQuicknote(alice, note, "d/memo", "Idea", "")
 			return err
 		}},
 		{"folder move", func(*Content) string { return "d/x" }, func(cn *Content) error {
@@ -70,6 +71,8 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			cn.Clock = func() time.Time { return at }
 			writersLand(t, cn, "alice", "f/x.md", "# X\n", false)
 			writersLand(t, cn, "alice", "draft.md", "# Draft\n\n![p](_assets/p.png)\n", false)
+			note = pageThereNote(t, cn, alice)
+			noteText := pageWritesText(t, cn, note)
 			head := storeHead(t, cn)
 			*slug = g.slug(cn)
 			err := g.run(cn)
@@ -77,8 +80,11 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			if !errors.Is(err, errX5Failing) {
 				t.Errorf("%s at a page the store couldn't look at: %v; want the store's error", g.name, err)
 			}
-			if now := storeHead(t, cn); now != head && g.name != "append a note" {
+			if now := storeHead(t, cn); now != head {
 				t.Errorf("%s landed version %s", g.name, now)
+			}
+			if got := pageWritesText(t, cn, note); got != noteText || pageWritesText(t, cn, "d/memo") != "" {
+				t.Errorf("%s: the note %q (was %q), d/memo %q", g.name, got, noteText, pageWritesText(t, cn, "d/memo"))
 			}
 		})
 	}
