@@ -83,11 +83,26 @@ func (s *Store) PagePath(ctx context.Context, slug string) (string, error) {
 }
 
 // judge: PagePath's file, and its facts by an lstat (nil where nothing is
-// there).
+// there). A plain way, the parts from the store's root folders with no
+// link among them (judgeWay: one lstat a part, the root's own way resolved
+// at Open), is taken as it is; anything else judgeWay finds (a link, a
+// file on the way, an error) is judged by the whole look (judgeResolved),
+// whose answers it gives.
 func (s *Store) judge(slug string) (string, fs.FileInfo, error) {
 	if !s.rules.PageOK(slug) {
 		return "", nil, fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
 	}
+	if target, st, err := s.judgeWay(slug + ".md"); err == nil {
+		return target, st, nil
+	}
+	return s.judgeResolved(slug)
+}
+
+// judgeResolved: judge by the way's links followed from / (resolveStrictly)
+// and an lstat: a link on the way that leads somewhere or one at the
+// file's place is ErrNotExist, a file on the way too (throughAFile); any
+// other error (a link loop, a folder it can't look into) is the error.
+func (s *Store) judgeResolved(slug string) (string, fs.FileInfo, error) {
 	target := filepath.Join(s.root, filepath.FromSlash(slug+".md"))
 	resolved, err := resolveStrictly(target)
 	if err != nil {

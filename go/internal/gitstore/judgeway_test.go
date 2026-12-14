@@ -1,0 +1,60 @@
+package gitstore
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"syscall"
+	"testing"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/storage/storagetest"
+)
+
+// judge takes a plain way from the root as it is, and judges anything
+// else as the whole look does: a folder on the way it can't look into and
+// a link that leads to itself are errors to Stat, PagePath, Read and
+// Exists, never "not there"; a file on the way is ErrNotExist with the
+// ENOTDIR kept (no page's file can be there); a page under a part not
+// there is there to be made, at its own path.
+func TestGitstoreJudgeWayRefusesAnUnreadablePart(t *testing.T) {
+	t.Parallel()
+	st := gitstoreWith(t, storagetest.Rules(), map[string]string{"index.md": "# Home\n", "notes/a.md": "# A\n", "notes/deep/b.md": "# B\n", "notes/file": "x"})
+	ctx := context.Background()
+	for _, slug := range []string{"notes/file/x", "notes/file/x/y"} {
+		if _, err := st.PagePath(ctx, slug); !errors.Is(err, storage.ErrNotExist) || !errors.Is(err, syscall.ENOTDIR) {
+			t.Errorf("PagePath(%q) through a file: %v", slug, err)
+		}
+	}
+	if p, err := st.PagePath(ctx, "new/deeper/c"); err != nil || p != filepath.Join(st.root, "new", "deeper", "c.md") {
+		t.Errorf("PagePath of a page to be made: %q, %v", p, err)
+	}
+	if err := os.Symlink("loop", filepath.Join(st.root, "loop")); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := st.PagePath(ctx, "loop/c"); err == nil || errors.Is(err, storage.ErrNotExist) {
+		t.Errorf("PagePath through a link loop: %q, %v", p, err)
+	}
+	notes := filepath.Join(st.root, "notes")
+	if err := os.Chmod(notes, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(notes, 0o755) })
+	if _, err := os.Lstat(filepath.Join(notes, "a.md")); err == nil {
+		t.Skip("the folder made unreadable can still be looked into (a user who reads every folder): the test asks nothing")
+	}
+	for _, slug := range []string{"notes/a", "notes/deep/b", "notes/none"} {
+		if _, err := st.Stat(ctx, slug); err == nil || errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("Stat(%q): %v", slug, err)
+		}
+		if p, err := st.PagePath(ctx, slug); err == nil || errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("PagePath(%q): %q, %v", slug, p, err)
+		}
+		if _, _, err := st.Read(ctx, slug); err == nil || errors.Is(err, storage.ErrNotExist) {
+			t.Errorf("Read(%q): %v", slug, err)
+		}
+		if there, err := storage.Exists(ctx, st, slug); there || err == nil {
+			t.Errorf("Exists(%q): %v, %v", slug, there, err)
+		}
+	}
+}
