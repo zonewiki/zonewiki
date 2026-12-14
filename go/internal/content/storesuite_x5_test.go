@@ -2,8 +2,10 @@ package content
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -94,4 +96,55 @@ func x5Unversioned(t testing.TB, cn *Content) string {
 		out = append(out, fmt.Sprintf("%c %s", u.How, u.Rel))
 	}
 	return strings.Join(out, "\n")
+}
+
+// errX5Failing: what x5Failing fails with.
+var errX5Failing = errors.New("the store can't look at it (x5)")
+
+// x5Failing: a store whose Stat and Read of the page *slug fail (a look
+// that can't be told, never "not there"), and whose listings of pages
+// (Names) skip the page *skip as one they couldn't read
+// (storage.Skipped), while each is set.
+type x5Failing struct {
+	storage.Store
+	slug, skip *string
+}
+
+// Stat: errX5Failing for *slug, else the store's.
+func (f x5Failing) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
+	if *f.slug != "" && path.Clean(slug) == *f.slug {
+		return storage.PageInfo{}, errX5Failing
+	}
+	return f.Store.Stat(ctx, slug)
+}
+
+// Read: errX5Failing for *slug, else the store's.
+func (f x5Failing) Read(ctx context.Context, slug string) (string, storage.Stamp, error) {
+	if *f.slug != "" && path.Clean(slug) == *f.slug {
+		return "", storage.Stamp{}, errX5Failing
+	}
+	return f.Store.Read(ctx, slug)
+}
+
+// Names: the store's, then *skip told skipped where it is set.
+func (f x5Failing) Names(ctx context.Context, in storage.Scope, see func(string) bool) error {
+	if err := f.Store.Names(ctx, in, see); err != nil || *f.skip == "" {
+		return err
+	}
+	return &storage.Skipped{Entries: []string{*f.skip + ".md: can't be read (x5)"}, Pages: []string{*f.skip}}
+}
+
+// Close: the store's.
+func (f x5Failing) Close() error { return f.Store.(io.Closer).Close() }
+
+// x5FailingWiki: a wiki on the SQLite store (skipped without it) whose
+// store is x5Failing, with alice and bob, alice owning the space garden;
+// the two switches, "" for off.
+func x5FailingWiki(t *testing.T) (cn *Content, slug, skip *string) {
+	t.Helper()
+	slug, skip = new(string), new(string)
+	cn = writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return x5Failing{Store: s, slug: slug, skip: skip} })
+	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", ""))
+	writeSpace(t, cn, "garden", "members = alice:owns\n")
+	return cn, slug, skip
 }
