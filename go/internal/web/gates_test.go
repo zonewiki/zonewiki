@@ -433,7 +433,7 @@ func TestLoginAccountKeys(t *testing.T) {
 
 // gateSession: a session cookie of user, one of wk's users in effect
 // (a session key set where wk has none).
-func gateSession(t *testing.T, wk *wiki.Wiki, user string) *http.Cookie {
+func gateSession(t testing.TB, wk *wiki.Wiki, user string) *http.Cookie {
 	t.Helper()
 	if len(wk.SessionKey) == 0 {
 		wk.SessionKey = []byte(strings.Repeat("k", 64))
@@ -451,10 +451,9 @@ func gateSession(t *testing.T, wk *wiki.Wiki, user string) *http.Cookie {
 // signed in as alice, an admin, the wiki's one user: for a test of
 // something else that ran on a wiki without users (no-login = yes) before
 // no-login went.
-func gateSignedIn(t *testing.T, wk *wiki.Wiki) http.Handler {
+func gateSignedIn(t testing.TB, wk *wiki.Wiki) http.Handler {
 	t.Helper()
-	wikitest.WithUsers(t, wk, "alice")
-	wk.Settings().Users["alice"].Role = people.RoleAdmin
+	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", Role: people.RoleAdmin}}
 	cookie := gateSession(t, wk, "alice")
 	h := web(wk).NewHandler()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

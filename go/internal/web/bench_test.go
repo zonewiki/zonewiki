@@ -61,7 +61,7 @@ func benchWiki(b *testing.B, pages, open, closed int) (*wiki.Wiki, http.Handler)
 			b.Fatal(err)
 		}
 	}
-	return wk, web(wk).NewHandler()
+	return wk, gateSignedIn(b, wk) // past the first-run gate, signed in
 }
 
 func benchGet(b *testing.B, h http.Handler, path string) {
