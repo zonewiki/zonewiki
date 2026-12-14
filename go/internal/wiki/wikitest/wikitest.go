@@ -189,6 +189,17 @@ func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
 	}
 }
 
+// NotYetOnSQLite: the test skipped where the wiki is kept in a store
+// other than git's (store.OpenStore), since Zonewiki doesn't yet do there
+// what it checks (why: the gap, and the piece or list that owes it). Not
+// for what only a disk has (OnDiskOnly): each of these is a gap to close.
+func NotYetOnSQLite(t testing.TB, why string) {
+	t.Helper()
+	if store.OpenStore != nil {
+		t.Skip("not yet on this store: " + why)
+	}
+}
+
 // LandTexts: texts (rel to text; nil removes) landed as user's version
 // with message through the wiki's store, whichever keeps it (the git
 // store writes the files and commits them, the SQLite store its rows):
