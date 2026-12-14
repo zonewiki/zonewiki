@@ -181,9 +181,6 @@ func importOpContent(t *testing.T) *Content {
 
 func headSHA(t *testing.T, cn *Content) string {
 	t.Helper()
-	if store.OpenStore != nil {
-		return storeHead(t, cn)
-	}
 	return strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
 }
 

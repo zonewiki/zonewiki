@@ -316,7 +316,7 @@ func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	undoHistoryCommit(t, cn, "Upload", map[string]string{upload: "one"})
 	changed := undoHistoryCommit(t, cn, "Upload again", map[string]string{upload: "two"})
 	task := newTestTask(t, cn, "alice", "a task", false)
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn), changed}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn), changed}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := uploadLandingFile(t, cn, upload); got != "one" {

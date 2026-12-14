@@ -96,7 +96,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 
 	// Undo: pages and files gone, the home as before the import.
-	u, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn)}, "", nil)
+	u, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 
 	// And the undo undone: all back.
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := moveDataFile(t, cn, "_assets/pic.png"); got != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
@@ -148,7 +148,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, "spaces/~/alice/index.md"); got != access.PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{headSHA(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
 	if got, _ := moveDataFile(t, cn, "spaces/~/alice/index.md"); got != access.PrivateHomeText {
@@ -179,7 +179,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	if err := storeCommit(t, cn, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, "_assets", "pic.png")); err != nil {
 		t.Fatal(err)
 	}
-	head := headSHA(t, cn)
+	head := storeHead(t, cn)
 	status := cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout
 	pic, _ := moveDataFile(t, cn, "_assets/pic.png")
 
@@ -229,7 +229,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
-		if now := headSHA(t, cn); now != head {
+		if now := storeHead(t, cn); now != head {
 			t.Errorf("%s: committed", c.name)
 		}
 		if now := cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout; now != status {
