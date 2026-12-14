@@ -26,7 +26,7 @@ func makePrivateResumeState(t *testing.T, wk *spacesTestWiki) []string {
 	var out []string
 	for _, dir := range []string{"spaces/~/alice", "spaces/shed"} {
 		root := filepath.Join(wk.Cfg.Data, dir)
-		if access.Missing(root) {
+		if makePrivateMissing(root) {
 			continue
 		}
 		for p, text := range filesUnder(t, root) {
@@ -253,7 +253,7 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 		!strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private again: %v", err)
 	}
-	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !access.Missing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
+	if !maps.Equal(before, filesUnder(t, filepath.Join(wk.Cfg.Data, "spaces"))) || !makePrivateMissing(wk.StatePath(people.SpaceFilesDir, privateSpaceFile("alice", "shed"))) {
 		t.Error("something was written")
 	}
 	if got := shownList(wk, "errands", page); got != "alice:errands" {
@@ -293,4 +293,11 @@ func TestMakePrivateAgainResumesAFolderOfCarriedOrNoLists(t *testing.T) {
 	if got := shownList(wk, "tools", page); got != shedPrivate.String()+":tools" {
 		t.Errorf("tools shows %q", got)
 	}
+}
+
+// makePrivateMissing: nothing is at the path on disk (what can't be
+// looked at is there).
+func makePrivateMissing(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
 }

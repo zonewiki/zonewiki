@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -20,6 +19,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -49,8 +49,7 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 		}
 	}
 	probe := folder + "/index"
-	file := cn.SafePath(probe)
-	if file == "" {
+	if cn.SafePath(probe) == "" {
 		return ImportInto{}, cn.UnsafeRefusal(user, probe, folder, false)
 	}
 	// Said first, of the folder's place, whether or not they see it: who
@@ -70,28 +69,15 @@ func (cn *Content) checkImportFolder(user access.Asker, folder string) (ImportIn
 	if strings.EqualFold(folder, up.Folder()) {
 		return ImportInto{}, refusal.Refuse(msgImportFolderIsPlace, folder)
 	}
-	if _, err := os.Lstat(filepath.Dir(file)); !errors.Is(err, os.ErrNotExist) && !isEmptyFolder(filepath.Dir(file)) {
+	// Only a folder the store holds nothing in is new: one it couldn't
+	// see all of is refused as one that is there.
+	if held, _, err := cn.FolderUse(folder); err != nil || held {
+		if err != nil {
+			oplog.Logf("%s couldn't all be looked at, so nothing is imported into it: %v", folder, err)
+		}
 		return ImportInto{}, refusal.RefuseAs(refusal.RefusedExists, msgImportFolderExists, folder)
 	}
 	return to, nil
-}
-
-// isEmptyFolder: dir is a folder (not a link) that holds no file, only
-// empty folders if any: what an undone import or deleted pages leave,
-// where nothing can clash.
-func isEmptyFolder(dir string) bool {
-	if st, err := os.Lstat(dir); err != nil || !st.IsDir() {
-		return false
-	}
-	empty := true
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil || !d.IsDir() {
-			empty = false
-			return fs.SkipAll
-		}
-		return nil
-	})
-	return empty
 }
 
 // ImportOptions: what the converter needs to plan an import into folder

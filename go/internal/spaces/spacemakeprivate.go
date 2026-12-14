@@ -9,9 +9,6 @@ package spaces
 import (
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -196,11 +193,13 @@ func (sps *Spaces) makePrivateRefused(user access.Asker, sp people.Space, p plac
 // again's (makePrivateAgain), asked before this.
 func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Place) error {
 	to := place.PrivateSpaceFolder(user.Name, sp.Name)
-	dir := filepath.Join(sps.Cfg.Data, filepath.FromSlash(to))
-	if access.Missing(dir) {
+	held, notFolder, err := sps.FolderUse(to)
+	switch {
+	case err != nil:
+		oplog.Logf("%s couldn't all be looked at, so no space is made private into it: %v", to, err)
+	case !held:
 		return nil
-	}
-	if st, err := os.Lstat(dir); err == nil && st.IsDir() && lookedAt(dir) {
+	case !notFolder:
 		if pages, err := sps.folderMoves(to, to); err != nil || len(pages) == 0 {
 			return err
 		}
@@ -213,7 +212,8 @@ func (sps *Spaces) folderInTheWay(user access.Asker, sp people.Space, p place.Pl
 // pages, and user's Private holds the private space of its name, its file
 // there and read (there: its lists, those moved already, are its own), or
 // a folder of its name holding pages and no file at all (the pages moved,
-// the file not yet written). Nothing tells a stop from a private space of
+// the file not yet written); refused where the store can't see all of
+// that folder (FolderUse). Nothing tells a stop from a private space of
 // hers of the name beside an empty made space: the question says the lists
 // go into the private space there (makePrivateAgainAsk). Never where that
 // folder is a link, a file or a folder that can't be looked at to the end,
@@ -232,11 +232,11 @@ func (sps *Spaces) makePrivateAgain(user access.Asker, sp people.Space, p place.
 	if err != nil || len(inFrom) > 0 {
 		return false, false, inFrom, err
 	}
-	dir := filepath.Join(sps.Cfg.Data, filepath.FromSlash(to))
-	if !access.Missing(dir) {
-		if st, err := os.Lstat(dir); err != nil || !st.IsDir() || !lookedAt(dir) {
-			return false, false, inFrom, nil
-		}
+	if _, notFolder, err := sps.FolderUse(to); err != nil {
+		oplog.Logf("%s couldn't all be looked at, so no space is made private into it: %v", to, err)
+		return false, false, nil, refusal.RefuseAs(refusal.RefusedExists, msgMakePrivateFolderThere, to)
+	} else if notFolder {
+		return false, false, inFrom, nil // refused as before (folderInTheWay)
 	}
 	if sps.ownPrivateSpace(user, sp.Name) {
 		return true, true, inFrom, nil
@@ -289,12 +289,6 @@ func (sps *Spaces) makePrivateAgainAsk(user access.Asker, mk makePrivate) said {
 		ask = msgMakePrivateAgainLists.With(ask, hashNames(mk.tasks.lists), history.Counted(len(mk.tasks.ids), "task", "tasks"))
 	}
 	return msgMakePrivateAgainEnd.With(ask)
-}
-
-// lookedAt: every folder in dir, dir too, can be read, so what it holds
-// is known.
-func lookedAt(dir string) bool {
-	return filepath.WalkDir(dir, func(_ string, _ fs.DirEntry, err error) error { return err }) == nil
 }
 
 // soleOwner: the space sp's list, as read, is one entry, the user name by

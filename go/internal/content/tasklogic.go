@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -607,18 +606,25 @@ func (cn *Content) everyTaskFile() ([]taskfiles.File, error) {
 // (removed) or unreadable: their lists are closed, kept as they were for
 // Only me of the name to bring back (A private space removed in
 // docs/spec/spaces.md), as an ended space's are, which every holds. Only
-// a folder as it is: a link, or a user's folder that can't be read,
-// gives none.
+// a folder the store holds a task folder in: one it can't list all of
+// (a link on the way), or a user's folder it can't list, gives none.
 func (cn *Content) closedPrivateOwners(every []access.Owner) []access.Owner {
 	var out []access.Owner
+	ctx, pages := context.Background(), cn.PageStore()
 	for _, u := range tasksyntax.SortedKeys(cn.Settings().Users) {
-		entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.UserFolder(u))))
-		for _, e := range entries {
-			o, ok := place.FolderOwner(place.UserFolder(u) + "/" + e.Name())
-			if !ok || !e.IsDir() || slices.Contains(every, o) {
+		folders, _ := pages.Folders(ctx, place.UserFolder(u))
+		slices.Sort(folders)
+		for _, f := range folders {
+			o, ok := place.FolderOwner(f)
+			if !ok || slices.Contains(every, o) {
 				continue
 			}
-			if st, err := os.Lstat(cn.TaskFiles.Dir(o)); err == nil && st.IsDir() {
+			held := false
+			err := cn.FileStore().Entries(ctx, storage.Under(f+"/"+taskfiles.DirName), func(storage.Entry) bool {
+				held = true
+				return false
+			})
+			if held && err == nil {
 				out = append(out, o)
 			}
 		}

@@ -9,11 +9,7 @@
 package spaces
 
 import (
-	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
@@ -43,12 +39,12 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 	if sps.SafePath(folder+"/page") == "" {
 		return nil, sps.UnsafeRefusal(user, folder+"/page", folder, true)
 	}
-	// A look refused is no folder free: only "not there" is.
-	if _, err := os.Lstat(filepath.Join(sps.Cfg.Data, filepath.FromSlash(folder))); err == nil {
-		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
-	} else if !errors.Is(err, fs.ErrNotExist) {
+	// A look refused is no folder free: only "nothing there" is.
+	if held, _, err := sps.FolderUse(folder); err != nil {
 		oplog.Logf("%s: %v", doing, err)
 		return nil, fmt.Errorf("%s can't be looked at, so nothing is moved there", folder)
+	} else if held {
+		return nil, refusal.RefuseAs(refusal.RefusedExists, msgShareFolderExists, folder)
 	}
 	if err := sps.FolderMoveRefused(user, from, folder); err != nil {
 		return nil, err

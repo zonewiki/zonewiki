@@ -671,7 +671,7 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 		return "", refusal.Refuse(msgSpaceKeepsOwner)
 	}
 	switch {
-	case folderExists && !pagefiles.IsDir(filepath.Join(sps.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))):
+	case folderExists && !sps.spaceFolderHolds(name):
 		return "", refusal.Refuse(msgSpaceNoFolderToTake, place.SpaceFolder(name))
 	case folderExists && !sps.FolderFreeToTake(name):
 		return "", refusal.RefuseAs(refusal.RefusedExists, msgSpaceNameTaken, name)
@@ -681,12 +681,20 @@ func (sps *Spaces) MakeSpaceOnHost(nameText string, entries []people.SpaceEntry,
 	return name, sps.writeNewSpace("", name, "", entries)
 }
 
+// spaceFolderHolds: the folder spaces/<name> is a folder holding
+// something, as the store tells (FolderUse); one it couldn't see all of
+// is none to take.
+func (sps *Spaces) spaceFolderHolds(name string) bool {
+	held, notFolder, err := sps.FolderUse(place.SpaceFolder(name))
+	return held && !notFolder && err == nil
+}
+
 // FolderFreeToTake: the folder spaces/<name> lies there, exactly so, and
 // nothing but it and its history takes the name (SpaceNameTaken): no
 // space's file (an ended one's neither), and no connection's limit nor
 // watch that names it.
 func (sps *Spaces) FolderFreeToTake(name string) bool {
-	if !pagefiles.IsDir(filepath.Join(sps.Cfg.Data, filepath.FromSlash(place.SpaceFolder(name)))) {
+	if !sps.spaceFolderHolds(name) {
 		return false
 	}
 	if _, ok := sps.Space(name); ok {

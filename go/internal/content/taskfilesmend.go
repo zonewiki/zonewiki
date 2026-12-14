@@ -10,10 +10,7 @@ package content
 import (
 	"context"
 	"errors"
-	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
@@ -31,34 +28,46 @@ import (
 // none to move: in the folder they go to, something that is no folder
 // where a folder is needed, or no file where a file goes (a file system
 // that is full can't be told beforehand: MendTaskFiles ends that move at
-// the next start). Asked before a write moves the task, so that a refusal
-// leaves it all as it was.
+// the next start). Both folders as the store lists them (Entries): files
+// it can't list all of, there or here, refuse it too, never "none". Asked
+// before a write moves the task, so that a refusal leaves it all as it
+// was.
 func (cn *Content) MayCarryTaskFiles(t *access.Task, to access.Owner, name string) error {
 	from := place.TaskFilesFolder(t.Owner, t.ID)
 	dest := place.TaskFilesFolder(to, t.ID)
 	if from == dest {
 		return nil
 	}
-	src, root := filepath.Join(cn.Cfg.Data, filepath.FromSlash(from)), filepath.Join(cn.Cfg.Data, filepath.FromSlash(dest))
-	if st, err := os.Lstat(src); err != nil || !st.IsDir() {
-		return nil
-	}
-	in := ""
-	_ = filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || in != "" {
-			return filepath.SkipAll
-		}
-		rel, _ := filepath.Rel(src, p)
-		st, lerr := os.Lstat(filepath.Join(root, rel))
-		switch {
-		case lerr != nil:
-		case d.IsDir() && !st.IsDir(), !d.IsDir() && !st.Mode().IsRegular():
-			in = filepath.ToSlash(filepath.Join(dest, rel))
-		}
-		return nil
+	ctx, files := context.Background(), cn.FileStore()
+	var carried []string
+	err := files.Entries(ctx, storage.Under(from), func(e storage.Entry) bool {
+		carried = append(carried, strings.TrimPrefix(e.Rel, from+"/"))
+		return true
 	})
-	if in != "" {
-		return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, in)
+	there := map[string]storage.Kind{}
+	if err == nil && len(carried) > 0 {
+		err = files.Entries(ctx, storage.Under(dest).And(storage.In(path.Dir(dest))), func(e storage.Entry) bool {
+			there[e.Rel] = e.Kind
+			return true
+		})
+	}
+	if err != nil {
+		oplog.Logf("the files of the task %s can't all be looked at: %v", t.ID, err)
+		return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesUnread, name)
+	}
+	for _, rest := range carried {
+		at := dest + "/" + rest
+		if there[at] == storage.KindLink { // a file there stays (carryTaskFiles)
+			return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, at)
+		}
+		// Each folder on its way: a file or a link there is no folder.
+		f := dest
+		for _, part := range strings.Split(rest, "/") {
+			if _, ok := there[f]; ok {
+				return refusal.RefuseAs(refusal.RefusedConflict, msgTaskFilesStay, name, f)
+			}
+			f += "/" + part
+		}
 	}
 	return nil
 }
@@ -248,8 +257,8 @@ func (m *taskFilesMend) addOne(e storage.Entry, to string) bool {
 // folder of the task id's files: a deleted task's of another space, a
 // dialog's not saved, which a task restored or imported under that id into
 // owner's space must not take up (it is skipped, as a task whose id is
-// there). Owner's own folder never does; a folder that can't be listed
-// counts as holding one.
+// there). Owner's own folder never does; anything the store lists in it
+// does, and so does a folder it can't list all of.
 func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner) bool {
 	mine := place.TaskFilesFolder(owner, id)
 	folders, err := cn.TaskFilesFolders()
@@ -261,7 +270,12 @@ func (cn *Content) TaskFolderElsewhere(id string, owner access.Owner) bool {
 		if here == mine {
 			continue
 		}
-		if _, err := os.Lstat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(here))); !errors.Is(err, fs.ErrNotExist) {
+		held := false
+		err := cn.FileStore().Entries(context.Background(), storage.Under(here), func(storage.Entry) bool {
+			held = true
+			return false
+		})
+		if held || err != nil {
 			return true
 		}
 	}

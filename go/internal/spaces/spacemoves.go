@@ -4,10 +4,11 @@
 package spaces
 
 import (
+	"context"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
 )
 
 // pagesSaid: how many pages, "1 page" for one ("12 pages"), the value of
@@ -65,7 +66,7 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 		to := sps.PlaceOf(t)
 		// Not onto a page that is there, nor where they may not write (a guide's
 		// name), nor into a space a page's path inside its folder names.
-		if p := sps.SafePath(t); to == from || p == "" || pagefiles.Exists(p) || !sps.CanWrite(user, t) ||
+		if p := sps.SafePath(t); to == from || p == "" || sps.pageThere(t) || !sps.CanWrite(user, t) ||
 			(t == rest) != to.Shared() {
 			continue
 		}
@@ -83,4 +84,10 @@ func (sps *Spaces) shareTarget(slug, t string, to place.Place) ShareTarget {
 		target.Ask, target.Confirm = ask.Text(), ask.Confirm(t)
 	}
 	return target
+}
+
+// pageThere: the store holds a page at slug, or couldn't say.
+func (sps *Spaces) pageThere(slug string) bool {
+	there, err := storage.Exists(context.Background(), sps.PageStore(), slug)
+	return there || err != nil
 }

@@ -1,0 +1,72 @@
+package spaces
+
+// A space's folder checks answered by the store (B6.8c2): Make private
+// and a move into another place's folder never go into a folder holding
+// pages, on git as on SQLite, where no folder is on disk.
+
+import (
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/refusal"
+)
+
+// foldersOnStores: run on a wiki kept in git's store and, under the tag
+// sqlitestore, in the SQLite store (spacesOnSQLite), alice a user owning
+// the space shed alone, a page of shed's there.
+func foldersOnStores(t *testing.T, run func(t *testing.T, wk *spacesTestWiki)) {
+	for _, name := range []string{"git", "sqlite"} {
+		t.Run(name, func(t *testing.T) {
+			var wk *spacesTestWiki
+			if name == "sqlite" {
+				wk = spacesOnSQLite(t)
+			} else {
+				wk = testSpaces(t, nil)
+			}
+			wk.PageStore() // opened before the first landing
+			wk.Settings().Users = map[string]*people.User{"alice": {Name: "alice"}}
+			spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
+			text := "# Plan\n"
+			spacesSQLiteLand(t, wk, "alice", "spaces/shed/plan.md", &text)
+			run(t, wk)
+		})
+	}
+}
+
+// A folder of the space's name in alice's Private holding a page is in
+// the way of making the space private; an empty name isn't.
+func TestMakePrivateIsRefusedAFolderOfPagesInPrivateOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
+		alice := access.AsUser("alice")
+		sp, p := privateChecksSpace(t, wk, "shed")
+		if err := wk.folderInTheWay(alice, sp, p); err != nil {
+			t.Fatalf("no folder in Private yet: %v", err)
+		}
+		text := "# Mine\n"
+		spacesSQLiteLand(t, wk, "alice", "spaces/~/alice/shed/mine.md", &text)
+		if err := wk.folderInTheWay(alice, sp, p); !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("a folder of pages in Private: %v, want refused as there", err)
+		}
+		if again, _, _, err := wk.makePrivateAgain(alice, sp, p); again || err != nil {
+			t.Errorf("the space still holds its page: again %v, %v", again, err)
+		}
+	})
+}
+
+// A place's folder never moves into a folder holding a page. On SQLite
+// SafePath, asked first, refuses every folder yet (no file on disk to
+// open), so the folder check behind it isn't reached there: Access's
+// PageNamed (B6.8c1a) is to take its place.
+func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T) {
+	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
+		if wk.SafePath("spaces/~/alice/shed/page") == "" {
+			t.Skip("SafePath refuses the folder before the folder check")
+		}
+		text := "# Old\n"
+		spacesSQLiteLand(t, wk, "alice", "spaces/~/alice/shed/old.md", &text)
+		_, err := wk.moveFolderInto(access.AsUser("alice"), "spaces/shed", "spaces/~/alice/shed", []string{"spaces/shed/plan.md"}, "Move", "Left", "moving")
+		if !spacesRefusedWith(err, refusal.RefusedExists) {
+			t.Errorf("into a folder of pages: %v, want refused as there", err)
+		}
+	})
+}

@@ -85,8 +85,7 @@ func TestMakePrivateAgainsListingOfTheSpaceRefusesWhatItSkipped(t *testing.T) {
 // page), and no page it could read is there, it is an error, never "no
 // folder of pages there", which folderInTheWay would let by as empty. A
 // folder that can't be listed never gets there: makePrivateAgain looks
-// at the folder first and finishes nothing (lookedAt), folderInTheWay
-// refusing it.
+// at the folder first (FolderUse) and refuses it.
 func TestMakePrivateAgainsListingOfTheFolderInPrivateRefusesWhatItSkipped(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")

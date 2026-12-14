@@ -14,7 +14,7 @@ package access
 import (
 	"context"
 	"errors"
-	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -267,9 +267,26 @@ func (ac *Access) placeRemoval(user Asker, folder, message string, keepUploads b
 	return l, nil
 }
 
-// Missing: there is nothing at path, as far as it can be told: a path that
-// can't be looked at is there.
-func Missing(path string) bool {
-	_, err := os.Lstat(path)
-	return errors.Is(err, os.ErrNotExist)
+// FolderUse: what the store holds at the folder rel (a clean rel, not
+// the top) and below it, as its Entries list them: held, something lies
+// there (a page, a file, a link, at its name or in it); notFolder, what
+// lies at its name is no folder (a file, a link). An error where the
+// store couldn't see all of it (a link on the way, a folder it can't
+// list): never "nothing there". A folder holding nothing (an
+// empty one a disk keeps) is none: nothing in it can clash.
+func (ac *Access) FolderUse(rel string) (held, notFolder bool, err error) {
+	parent := path.Dir(rel)
+	if parent == "." {
+		parent = ""
+	}
+	err = ac.FileStore().Entries(context.Background(), storage.Under(rel).And(storage.In(parent)), func(e storage.Entry) bool {
+		switch {
+		case e.Rel == rel:
+			held, notFolder = true, true
+		case strings.HasPrefix(e.Rel, rel+"/"):
+			held = true
+		}
+		return true
+	})
+	return held, notFolder, err
 }

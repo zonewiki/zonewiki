@@ -22,6 +22,7 @@ const (
 	msgTaskPrivateNotSet message = "private is not set on a task: a task is private when its list is. Give list"
 	msgTaskMoveAlone     message = "A move to another space is a change of its own: move the task first, then change its comments"
 	msgTaskFilesStay     message = "The task's files can't go with it to #%s: %s is in the way there. Nothing is moved"
+	msgTaskFilesUnread   message = "The task's files can't all be read, so they can't go with it to #%s. Nothing is moved"
 )
 
 // A task or a list moving to another space, asked first (spaceMoveQuestion),
