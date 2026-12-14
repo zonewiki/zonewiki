@@ -606,7 +606,9 @@ func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 // TestARenameCommitsOthersDraftsOnlyOfWhatItWrites's task files on
 // SQLite: bob's rename re-points the link in alice's task in the main
 // space's list, so her draft of that task file is landed first, in her
-// name (by its writer: no private folder's owner says whose it is), then
+// name (by its writer: no private folder's owner says whose it is; the
+// task store's catch-up does it as the rename plans its task files,
+// before CommitOthersDrafts would), then
 // the link re-pointed in bob's landing (the main space's list is his to
 // write, as the page); carol's draft of her private task file, which the
 // rename doesn't write, stays her draft.
@@ -644,6 +646,9 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	}
 	if err != nil || !slices.Equal(authors, []string{"bob", "alice", "alice"}) {
 		t.Errorf("her task file's versions by %q (%v); want bob's rename after her draft, landed as hers, after her task's creation", authors, err)
+	}
+	if len(log) > 1 && log[1].Msg != commitwords.TasksUncommittedSaved.Say() {
+		t.Errorf("her draft's version: %q; want the task store's catch-up (%q)", log[1].Msg, commitwords.TasksUncommittedSaved.Say())
 	}
 	left, err := cn.unversionedFiles(context.Background(), storage.UnversionedAsk{Rel: files["carol"]})
 	if err != nil || len(left) != 1 {
