@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
@@ -491,15 +492,15 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	if err != nil {
 		return nil, unlistedTaskFiles(err)
 	}
-	if err := cn.catchUpTaskFiles(all); err != nil {
-		return nil, err
-	}
 	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(all, func(_ access.Owner, t *access.Task) bool { return tagChange(t, plan.Old, plan.name) })
 	if err == nil && unread != nil {
 		err = unlistedTaskFiles(unread) // never read as a file without the tag
 	}
 	if err != nil {
 		return nil, tasksChangedMeanwhile(err)
+	}
+	if err := cn.catchUpTaskFiles(tasks); err != nil {
+		return nil, err
 	}
 	err = cn.landTagRename(user, plan, tasks, suffix)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
@@ -509,19 +510,21 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 }
 
 // catchUpTaskFiles: the task store's CatchUp (catchUpTasks) of the task
-// files files, for an operation that plans them itself
-// (TaskFiles.PlanFilesLocked: a tag's rename, the links a move
-// re-points), as every task write does before it writes: another
-// writer's text not yet in a version is committed in their name first,
-// never taken into this operation's commit. Refused where the writers
-// can't be read.
-func (cn *Content) catchUpTaskFiles(files []taskfiles.File) error {
-	if cn.TaskFiles.CatchUp == nil {
-		return nil
+// files tasks writes, planned (TaskFiles.PlanFilesLocked: a tag's
+// rename, the links a move re-points) by an operation under the task
+// files' lock, as every task write does before it writes (writeLocked):
+// another writer's text not yet in a version is committed in their name
+// first, never taken into this operation's commit. Nothing asked where
+// no task file is written; refused where the writers can't be read. The
+// catch-up commits a file as it lies, so the stamp the plan expects
+// stays.
+func (cn *Content) catchUpTaskFiles(tasks taskfiles.TaskLanding) error {
+	var paths []string
+	for _, w := range tasks.Writes {
+		paths = append(paths, filepath.Join(cn.Cfg.Data, filepath.FromSlash(w.Rel))) // as WikiRel reads it
 	}
-	paths := make([]string, len(files))
-	for i, f := range files {
-		paths[i] = f.Path
+	if cn.TaskFiles.CatchUp == nil || len(paths) == 0 {
+		return nil
 	}
 	return cn.TaskFiles.CatchUp(paths)
 }

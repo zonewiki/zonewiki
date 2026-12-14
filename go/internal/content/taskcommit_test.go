@@ -1,6 +1,7 @@
 package content
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -286,5 +287,34 @@ func TestATagRenameCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	}
 	if author := strings.Split(catchUpCommit(cn, "HEAD"), "\n")[0]; author != "bob" || strings.Contains(cn.RunGit("show", "HEAD").Stdout, "second") {
 		t.Errorf("bob's rename (by %s) took alice's leftover in:\n%s", author, cn.RunGit("show", "HEAD").Stdout)
+	}
+}
+
+// A tag's rename catches up only the task files it writes
+// (catchUpTaskFiles): one on pages alone asks no catch-up of the task
+// files beside them, so a catch-up that couldn't read the writers (on
+// SQLite) doesn't refuse it; one on a task catches up that task's file.
+func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	newTestTask(t, cn, "alice", "Water", false)
+	tagged := newTestTask(t, cn, "alice", "Sow #later", false, "tags", "later")
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "notes.md"), []byte("# Notes\n\n[[tasks: tag=old]]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var asked [][]string
+	cn.TaskFiles.CatchUp = func(paths []string) error {
+		asked = append(asked, paths)
+		return errors.New("the writers can't be read")
+	}
+	if _, err := cn.RenameTagOp(access.AsUser("bob"), "old", "new", false, ""); err != nil || len(asked) != 0 {
+		t.Errorf("a rename on pages alone: %v, catch-ups asked %q", err, asked)
+	}
+	cn.TaskFiles.CatchUp = func(paths []string) error { asked = append(asked, paths); return nil }
+	if _, err := cn.RenameTagOp(access.AsUser("bob"), "later", "soon", false, ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || len(asked[0]) != 1 || !strings.Contains(fileText(t, asked[0][0]), tagged.ID) {
+		t.Errorf("a rename on a task: catch-ups asked %q, want the file of %s alone", asked, tagged.ID)
 	}
 }
