@@ -94,7 +94,8 @@ def test_codeql_is_told_of_checks_that_exist():
 
 def go_declares(package: str, typ: str, func: str) -> bool:
     """The Go package declares the function, or the method on the type, or
-    the type embeds one of the package's types (*content.Content) that has
+    the type embeds one of the package's types (*content.Content, or in its
+    own package Content's *Shared) that has
     it, as Wiki has Content's UploadPath; not both: a method of the type's
     own would shadow the promoted one, and a row standing for the check it
     embeds would trust it unread."""
@@ -109,9 +110,9 @@ def go_declares_where(package: str, typ: str, func: str) -> tuple[bool, bool]:
     source = "".join(p.read_text(encoding="utf-8") for p in sorted(folder.glob("*.go")) if not p.name.endswith("_test.go"))
     decl = rf"^func \(\w+ \*?{typ}\) {func}\(" if typ else rf"^func {func}\("
     struct = re.search(rf"^type {typ} struct {{\n(.*?)^}}", source, re.M | re.S) if typ else None
-    embedded = re.findall(r"^\t\*?(\w+)\.(\w+)$", struct.group(1), re.M) if struct else []
+    embedded = re.findall(r"^\t\*?(?:(\w+)\.)?(\w+)$", struct.group(1), re.M) if struct else []
     return (bool(re.search(decl, source, re.M)),
-            any(any(go_declares_where(f"zonewiki/internal/{pkg}", inner, func)) for pkg, inner in embedded))
+            any(any(go_declares_where(f"zonewiki/internal/{pkg}" if pkg else package, inner, func)) for pkg, inner in embedded))
 
 
 def model_data_lines(models: str) -> list[str]:
