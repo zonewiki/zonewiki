@@ -23,8 +23,8 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
-	"zonewiki/internal/tasksyntax"
 )
 
 // UndoMost: how many changes one undo takes.
@@ -226,7 +226,7 @@ func (cn *Content) UndoFileRefusal(user access.Asker, v, short string, c history
 		return false, nil // its A and D are no page moved
 	} else if !isPage || !cn.PageNamed(slug) {
 		what := msgUndoWhatFiles.With()
-		if tasksyntax.IsTaskFile(c.Path) {
+		if taskfiles.IsTaskFile(c.Path) {
 			what = msgUndoWhatTaskFiles.With()
 		}
 		return false, refusal.Refuse(msgUndoOtherFiles, short, what)

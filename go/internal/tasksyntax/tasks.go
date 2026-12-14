@@ -23,9 +23,7 @@ type TaskLink struct {
 
 // IsTaskFile: a file (relative to the wiki) in a tasks folder, the shared
 // one or a user's.
-func IsTaskFile(fp string) bool {
-	return strings.HasPrefix(fp, taskfiles.DirName+"/") || strings.Contains(fp, "/"+taskfiles.DirName+"/")
-}
+func IsTaskFile(fp string) bool { return taskfiles.IsTaskFile(fp) }
 
 // TaskMove: a task given its place in the manual order between two tasks,
 // named by their ids: After, the one now before it ("": none), and Before,

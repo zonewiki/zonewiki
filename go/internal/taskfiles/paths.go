@@ -532,3 +532,9 @@ func pastMonthOf(t *Task, current string) string {
 
 // currentMonth: this month, as the files name it.
 func (s *Store) currentMonth() string { return s.Now().Format("2006-01") }
+
+// IsTaskFile: a file (relative to the wiki) in a tasks folder, the shared
+// one or a user's.
+func IsTaskFile(fp string) bool {
+	return strings.HasPrefix(fp, DirName+"/") || strings.Contains(fp, "/"+DirName+"/")
+}
