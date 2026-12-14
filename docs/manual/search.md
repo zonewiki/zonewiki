@@ -34,7 +34,7 @@ Above the list:
 The other filters are for searching: see [Filter by kind and place](#filter-by-kind-and-place).
 
 **Changes** and **Deleted Pages** are pinned at the top of the list (see [History and undo](history.md)).
-**Tasks** and **Notes** are found by typing their names.
+**Tasks**, **Notes**, **Help** and **Import pages** are found by typing their names.
 
 ## Search as you type
 
@@ -91,6 +91,7 @@ Add these to narrow a search down:
 | `after:` | Edited on or after that date | `after:2026-07-01` |
 | `before:` | Edited before that date | `before:2026-08` (July and earlier) |
 | `-edited:` | Not edited then | `-edited:2026` |
+| `-after:` `-before:` | The same as `before:` and `after:` | `-after:2026-07-01` |
 | `is:` | Only pages, tasks or notes: `is:page`, `is:task`, `is:note` | `roof is:task` |
 | `is:open` `is:done` | Only open tasks, or done ones (won't do counts as done) | `invoice is:open` |
 | `in:` | Only what is the main space's, private (all your private spaces), one private space's or a space's: `in:main`, `in:private`, `in:private/journal`, `in:dev` | `budget in:dev` |
@@ -108,7 +109,7 @@ A search of only dates, such as `edited:2026-09`, lists everything from then, ne
 
 ### Tags in a search
 
-A page's tags are the ones in its frontmatter, the `tags:` line at its top (see [Writing](writing.md)).
+A page's tags are the ones in its frontmatter, the `tags:` line at its top (see [Frontmatter](pages.md#frontmatter)).
 A task's tags are its `#tags`.
 Case doesn't matter: `#Work` and `#work` are the same.
 

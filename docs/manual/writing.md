@@ -74,6 +74,11 @@ With several users the list adapts to where you are writing.
 On a private page it offers **New private page: …**, and on a space's page it starts with **New page for @name: …**; after it comes **New shared page: …**, for a page everyone sees, and the space's own pages are listed before the others.
 On a shared page your private pages aren't offered, since others couldn't follow the link.
 
+### Following links
+
+Press Enter with the cursor in a `[[link]]` to follow it, after your text is saved.
+Select some text and press Enter to make it a `[[link]]`.
+
 ### Emoji
 
 Type `:` and two letters, such as `:smi`, to get a list of emoji; pick one and the emoji itself goes into the text.
@@ -153,7 +158,8 @@ If you both changed the same lines, a banner says "Ben changed the same lines wh
 | **Keep mine** | saves your text over theirs; their version stays in the page's history |
 | **Merge by hand** | puts both into the text, between `<<<<<<<`, `=======` and `>>>>>>>` lines, for you to sort out (whole pages only) |
 
-The same banner comes up when you start a new page and someone else makes a page of that name before your first save: your text never writes over theirs, and it is kept: also when you pressed Done, the editor opens on their page with the banner offering your text.
+The same banner comes up when you start a new page and someone else makes a page of that name before your first save.
+Your text never writes over theirs and is never lost: even after **Done**, the editor opens their page with the banner offering your text.
 
 After **Merge by hand**, Zonewiki waits to save until the marker lines are gone, and asks before Done if any are left.
 
