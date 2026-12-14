@@ -45,7 +45,8 @@ func (cn *Content) GuidesIn(folder string) ([]string, error) {
 
 // GuidedFolders: the folders holding a guide of their own (GuidesIn), the
 // top ("") first, the others in the order a walk of the folders meets
-// them. An error where the store couldn't list every page.
+// them. An error where the store couldn't list every page, with what it
+// found where it is a storage.Skipped (a folder it couldn't read).
 func (cn *Content) GuidedFolders() ([]string, error) {
 	seen := map[string]bool{}
 	err := cn.PageStore().Names(context.Background(), storage.Whole(), func(slug string) bool {
@@ -58,12 +59,12 @@ func (cn *Content) GuidedFolders() ([]string, error) {
 		}
 		return true
 	})
-	if err != nil {
+	if err != nil && !storage.OnlySkipped(err) {
 		return nil, err
 	}
 	return slices.SortedFunc(maps.Keys(seen), func(a, b string) int {
 		return slices.Compare(strings.Split(a, "/"), strings.Split(b, "/"))
-	}), nil
+	}), err
 }
 
 // GuideFile: the name the guide readings (access.GuideReading) give the

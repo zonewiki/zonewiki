@@ -1,0 +1,34 @@
+//go:build unix
+
+package mcp
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// A folder that can't be read hides only itself from read_guides' list of
+// the folders with guides (guidedFolders): the others are still named.
+func TestAnUnreadableFolderHidesNoOtherGuidedFolder(t *testing.T) {
+	wk := wikitest.New(t, mcpGuidesPages)
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	shut := filepath.Join(wk.Cfg.Data, "shut")
+	if err := os.MkdirAll(shut, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(shut, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
+	var folders []string
+	for _, f := range toolsFor(wk).guidedFolders(wiki.AsUser("alice")) {
+		folders = append(folders, f[0])
+	}
+	if !slices.Equal(folders, []string{"", "garden"}) {
+		t.Errorf("guided folders beside an unreadable one: %q, want the top and garden", folders)
+	}
+}

@@ -256,13 +256,17 @@ func guideFolder(g string) string {
 // guidedFolders: the folders with a guide of their own, as (folder, the
 // guide's title), the root ("") first, the others in the order of a walk
 // of the folders; those user may see. Found in the store (GuidedFolders);
-// none where it couldn't list them all, as nothing to name is no
-// gate: the write check reads the guides itself (guidesFor).
+// those it found where it skipped a folder it couldn't read (a list shown
+// keeps what it was handed), none where the listing failed otherwise, as
+// nothing to name is no gate: the write check reads the guides itself
+// (guidesFor).
 func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
 	folders, err := tl.wk.GuidedFolders()
 	if err != nil {
 		oplog.Logf("the folders with guides couldn't be listed: %v", err)
-		return nil
+		if !storage.OnlySkipped(err) {
+			return nil
+		}
 	}
 	var out [][2]string
 	for _, folder := range folders {
