@@ -471,7 +471,9 @@ const (
 // theirs (s, EditorRead; where s has no stamp, the page as WritablePage
 // found it), the second on the page as the first left it: a hand edit
 // before either is not overwritten (landPage); one before the second is
-// told as mine set aside and the page not reloaded.
+// told as mine set aside and the page not reloaded. Then user's draft
+// left is done where it is theirs or the one their editor was offered
+// (DropDraft, s.LeftBase); another stays.
 func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs string) error {
 	slug := s.Slug
 	file, err := cn.WritablePage(user, slug)
@@ -503,7 +505,7 @@ func (cn *Content) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs str
 	case err != nil:
 		return err
 	}
-	cn.DropDraft(user.Name, slug, nil)
+	cn.DropDraft(user.Name, slug, theirs, s.LeftBase)
 	return nil
 }
 

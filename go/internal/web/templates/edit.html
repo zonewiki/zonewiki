@@ -87,6 +87,10 @@
       {{- /* The file's hash, for conflict detection (whole page and section edits). */}}
       <input type="hidden" name="file_hash" id="section-file-hash" value="{{.FileHash}}">
       {{- /* A new page's editor: a save before its first one made the page is a conflict where someone else made it meanwhile. */}}
+      {{- /* The draft left offered here (LeftDraft): its base's hash, so a save from this editor drops it and not one left since (DropDraft). */}}
+      {{- with .LeftDraft}}
+      <input type="hidden" name="left_base" id="left-draft-base" value="{{.Base}}">
+      {{- end}}
       {{- if .IsNew}}
       <input type="hidden" name="new" id="editor-new" value="1">
       {{- end}}

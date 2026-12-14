@@ -201,6 +201,24 @@ def test_leaving_in_a_conflict_keeps_the_text(clash, wiki, state):
     expect(alice.locator(".conflict-banner")).to_contain_text("You left changes here")
 
 
+def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
+    """The draft offered, merged by hand into other words: the auto-save
+    names it (left_base), so it goes though the page doesn't hold its text."""
+    alice, _, _ = clash
+    kept = wiki.root / ".zone/drafts/alice/plans.json"
+    alice.goto("/page/index")
+    assert wait_for(alice, kept)
+    alice.goto("/edit/plans")
+    banner = alice.locator(".conflict-banner")
+    banner.get_by_role("button", name="Merge by hand").click()
+    expect(banner).to_have_count(0)
+    alice.locator("#editor-textarea").fill(PAGE.replace("First.", "First. By Bob and Alice."))   # an input event
+    saved(alice)
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob and Alice.")
+    assert not kept.exists()
+    expect(alice.locator("#left-draft-base")).to_have_count(0)
+
+
 def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     """The merged answer comes while the search dialog is open (the textarea
     can't take focus): the textarea still gets the merged text, and the

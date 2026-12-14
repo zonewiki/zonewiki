@@ -329,6 +329,7 @@ func (cn *Content) MergeText(base, theirs, mine, theirName string) (merged strin
 // base an editor goes on from.
 type EditorSave struct {
 	Slug, Text, FileHash string
+	LeftBase             string // the base hash of the draft left the editor was offered (DropDraft's offered; "": none)
 	path                 string // the page's file, or the path its name has on a store that keeps none (PagePathKey)
 	Written              string
 	Start, End           int
@@ -609,22 +610,28 @@ func (cn *Content) DraftLeft(user, slug string) (*leftDraft, bool) {
 	return &d, true
 }
 
-// DropDraft: user saved the page slug, or it holds their draft held
-// (nil: whatever it is); a draft they left is done. A draft other than
-// held stays (left since it was read: a second tab's, merged in). One
-// that doesn't parse or can't be read stays: DraftLeft never offered it,
-// so the save didn't take its text in. A name no page has drops nothing.
-func (cn *Content) DropDraft(user, slug string, held *string) {
+// DropDraft: user saved the page slug; their draft left is done where
+// the page now holds its text (held) or it is the draft their editor was
+// offered (offered: the hash of its base, as editPage handed it out; ""
+// for none) and still has that base. Any other draft stays (a second
+// tab's, left since: offered on the next visit). One that doesn't parse
+// or can't be read stays: DraftLeft never offered it, so the save didn't
+// take its text in. A name no page has drops nothing. Called under the
+// save door (PagesMu), as LeaveDraft is: no draft is left between its
+// read and its removal.
+func (cn *Content) DropDraft(user, slug, held, offered string) {
 	p, ok := cn.leftDraftPath(user, slug)
 	if !ok {
 		return
 	}
 	var d leftDraft
 	b, err := os.ReadFile(p)
-	if err != nil || json.Unmarshal(b, &d) != nil || held != nil && d.Content != *held {
+	if err != nil || json.Unmarshal(b, &d) != nil {
 		return
 	}
-	os.Remove(p)
+	if d.Content == held || offered != "" && mdtext.ContentHash(d.Base) == offered {
+		os.Remove(p)
+	}
 }
 
 // CleanLeftDrafts takes out the drafts older than leftDraftDays (at start).

@@ -50,7 +50,7 @@ type editView struct {
 }
 
 // leftDraftView: changes the user left here in conflict, offered again.
-type leftDraftView struct{ Content, At, Conflict string }
+type leftDraftView struct{ Content, At, Conflict, Base string }
 
 var onlyTitleRE = regexp.MustCompile(`^# [^\n]*\n*$`)
 
@@ -68,13 +68,24 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 	var left *leftDraftView
 	d, ok := sv.wk.DraftLeft(rq.User.Name, a.slug)
 	if ok && !a.isNew && d.Content == a.content {
-		sv.wk.DropDraft(rq.User.Name, a.slug, &d.Content) // the page holds it now: nothing to offer (one left since stays)
-	} else if ok && !a.isNew {
+		// The page holds it now: nothing to offer. Read again and dropped
+		// under the save door, where drafts are left (LeaveDraft): one left
+		// since stays, and is offered.
+		sv.wk.PagesMu.Lock()
+		if d, ok = sv.wk.DraftLeft(rq.User.Name, a.slug); ok && d.Content == a.content {
+			sv.wk.DropDraft(rq.User.Name, a.slug, d.Content, "")
+			ok = false
+		}
+		sv.wk.PagesMu.Unlock()
+	}
+	if ok && !a.isNew {
 		if a.hasSection {
 			http.Redirect(w, r, mdtext.PathURL("edit", a.slug), http.StatusFound)
 			return
 		}
-		left = &leftDraftView{Content: d.Content, At: d.At.Format("2006-01-02 15:04")}
+		// Its base's hash, sent back by the editor's saves (left_base): a
+		// save from this editor drops this draft, not one left since.
+		left = &leftDraftView{Content: d.Content, At: d.At.Format("2006-01-02 15:04"), Base: sv.wk.KeepGivenBase(d.Base)}
 		if d.Base != "" {
 			if merged, _, err := sv.wk.MergeText(d.Base, a.content, d.Content, "theirs"); err == nil {
 				left.Conflict = merged
@@ -279,7 +290,7 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.
 		serverError(w, r, err)
 		return nil, false
 	}
-	s.Text, s.FileHash = postedContent(r), r.PostFormValue("file_hash")
+	s.Text, s.FileHash, s.LeftBase = postedContent(r), r.PostFormValue("file_hash"), r.PostFormValue("left_base")
 	start, okS := formInt(r, "start_char")
 	end, okE := formInt(r, "end_char")
 	s.Start, s.End, s.Section = start, end, s.FileHash != "" && okS && okE
@@ -367,7 +378,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.wk.KeepBase(s.Written) // its links pointed into the space, as written
-	sv.wk.DropDraft(userOf(r).Name, s.Slug, nil)
+	sv.wk.DropDraft(userOf(r).Name, s.Slug, s.Written, s.LeftBase)
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }
 
@@ -418,7 +429,7 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	sv.wk.DropDraft(userOf(r).Name, s.Slug, nil)
+	sv.wk.DropDraft(userOf(r).Name, s.Slug, t.content, s.LeftBase) // the text written (Keep mine's too)
 	sv.wk.KeepBase(t.content)
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
 }

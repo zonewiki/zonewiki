@@ -185,7 +185,16 @@ if (textarea && previewPane) {
   let formSubmitting = false;
   let sectionConflict = false;
 
+  // The draft left offered here: a save from this editor drops it, and
+  // not one left since (the server's DropDraft); the first save that
+  // succeeds has.
+  function appendLeftBase(data) {
+    const el = document.getElementById('left-draft-base');
+    if (el) data.append(el.name, el.value);
+  }
+
   function appendSaveFields(data) {
+    appendLeftBase(data);
     if (sectionHashEl?.value) data.append('file_hash', sectionHashEl.value);
     // A new page's editor: until a save gives it a hash, a page made by
     // someone else meanwhile is a conflict, not written over.
@@ -254,6 +263,7 @@ if (textarea && previewPane) {
   // Take a successful save's answer: the new hash and section range, and the
   // content it wrote (not what the textarea holds by now).
   async function saved(res, content) {
+    document.getElementById('left-draft-base')?.remove();
     const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
     if (json?.merged) return takeMerged(json, content);
     noteSavedHeading(content);
@@ -365,6 +375,7 @@ if (textarea && previewPane) {
       const data = new FormData();
       data.append('content', info.left ? info.left.content : textarea.value);
       data.append('set_aside', '1');
+      appendLeftBase(data);
       appendSectionFields(data, 'force_section');
       try {
         const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
@@ -395,6 +406,7 @@ if (textarea && previewPane) {
       const data = new FormData();
       data.append('content', textarea.value);
       data.append('overwrite', '1');   // what the page holds and was never in git is committed first
+      appendLeftBase(data);
       appendSectionFields(data, 'force_section');   // a whole page: no fields, a plain overwrite
       try {
         const content = textarea.value;

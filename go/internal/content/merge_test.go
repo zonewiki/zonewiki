@@ -164,7 +164,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if d, ok := cn.DraftLeft("", path); !ok || d.Content != "no one's" {
 		t.Errorf("an asker of no name: %+v %v", d, ok)
 	}
-	cn.DropDraft("alice", path, nil)
+	cn.DropDraft("alice", path, "# P\n\nother words\n", mdtext.ContentHash("# P\n"))
 	if _, ok := cn.DraftLeft("alice", path); ok {
 		t.Error("the draft is still offered after the save")
 	}
@@ -222,7 +222,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	}
 	// Saving the page leaves it too: it was never offered, so the save
 	// didn't take its text in.
-	cn.DropDraft("alice", path, nil)
+	cn.DropDraft("alice", path, "", "")
 	if b, err := os.ReadFile(draft); err != nil || string(b) != string(cut) {
 		t.Errorf("a draft that doesn't parse is gone at the save: %q %v", b, err)
 	}
@@ -390,7 +390,7 @@ func TestALeftDraftKeepsTheEarlierOne(t *testing.T) {
 	if err := cn.LeaveDraft("alice", "", "no page's", ""); err == nil {
 		t.Error("a draft of no name said kept")
 	}
-	cn.DropDraft("alice", "", nil)
+	cn.DropDraft("alice", "", "no page's", "")
 	if _, ok := cn.DraftLeft("alice", "p"); !ok {
 		t.Error("DropDraft of no name dropped a draft")
 	}
@@ -437,6 +437,27 @@ func TestALeftDraftOfAnotherBaseRevertsNothing(t *testing.T) {
 	}
 }
 
+// DropDraft of the draft an editor was offered (its base's hash) drops it
+// while it has that base; a draft of another base, or with none offered,
+// stays.
+func TestDropDraftOfTheOfferedBaseAlone(t *testing.T) {
+	t.Parallel()
+	cn := testContent(t, nil)
+	if err := cn.LeaveDraft("alice", "p", "tab B's", "base B"); err != nil {
+		t.Fatal(err)
+	}
+	for _, offered := range []string{"", mdtext.ContentHash("base A"), mdtext.ContentHash("")} {
+		cn.DropDraft("alice", "p", "tab A's", offered)
+		if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "tab B's" {
+			t.Fatalf("offered %q: tab B's draft dropped: %v %+v", offered, ok, d)
+		}
+	}
+	cn.DropDraft("alice", "p", "tab A's", mdtext.ContentHash("base B"))
+	if _, ok := cn.DraftLeft("alice", "p"); ok {
+		t.Error("the offered draft is still there")
+	}
+}
+
 // DropDraft with the text it was read with drops only that draft: one
 // left (merged) since stays.
 func TestDropDraftOfATextLeavesANewerOne(t *testing.T) {
@@ -446,12 +467,12 @@ func TestDropDraftOfATextLeavesANewerOne(t *testing.T) {
 		t.Fatal(err)
 	}
 	older := "older"
-	cn.DropDraft("alice", "p", &older)
+	cn.DropDraft("alice", "p", older, "")
 	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "newer" {
 		t.Errorf("a draft not the one read, dropped: %v %+v", ok, d)
 	}
 	newer := "newer"
-	cn.DropDraft("alice", "p", &newer)
+	cn.DropDraft("alice", "p", newer, "")
 	if _, ok := cn.DraftLeft("alice", "p"); ok {
 		t.Error("the draft read is still there")
 	}
@@ -472,7 +493,7 @@ func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	older := "older"
-	cn.DropDraft("alice", "p", &older)
+	cn.DropDraft("alice", "p", older, "")
 	if _, err := os.Lstat(p); err != nil {
 		t.Errorf("a draft that couldn't be read, dropped: %v", err)
 	}
