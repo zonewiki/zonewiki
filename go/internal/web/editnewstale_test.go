@@ -1,0 +1,106 @@
+package web
+
+// A new page's editor whose page someone else made meanwhile: its save
+// is a conflict, never a write over their page.
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// editNewStaleForm: the hidden field name's value in the editor's form
+// body ("" where there is none).
+func editNewStaleForm(body, name string) string {
+	_, after, ok := strings.Cut(body, `name="`+name+`"`)
+	if !ok {
+		return ""
+	}
+	_, after, ok = strings.Cut(after, `value="`)
+	if !ok {
+		return ""
+	}
+	v, _, _ := strings.Cut(after, `"`)
+	return v
+}
+
+// editNewStalePost: alice's form posted to h for the page fresh.
+func editNewStalePost(form url.Values, h func(http.ResponseWriter, *http.Request), target string) *httptest.ResponseRecorder {
+	r := withUser(httptest.NewRequest("POST", target, strings.NewReader(form.Encode())), "alice")
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("slug", "fresh")
+	w := httptest.NewRecorder()
+	h(w, r)
+	return w
+}
+
+// editNewStaleWiki: a wiki with git and alice and bob, alice's editor
+// opened on the page fresh while it isn't there (its form's fields), and
+// bob's fresh made and committed since, with his text.
+func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
+	t.Helper()
+	wk := wikitest.New(t, nil)
+	wk.Cfg.Caps.History = true
+	if err := wk.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	sv := web(wk)
+	r := withUser(httptest.NewRequest("GET", "/edit/fresh", nil), "alice")
+	r.SetPathValue("slug", "fresh")
+	w := httptest.NewRecorder()
+	sv.editPage(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("the new page's editor: %d", w.Code)
+	}
+	body := w.Body.String()
+	form := url.Values{"content": {"# Fresh\n\nAlice's words.\n"}, "file_hash": {editNewStaleForm(body, "file_hash")}}
+	if v := editNewStaleForm(body, "new"); v != "" {
+		form.Set("new", v)
+	}
+	bobs := "# Fresh\n\nBob's words.\n"
+	path := filepath.Join(wk.Cfg.Data, "fresh.md")
+	if err := os.WriteFile(path, []byte(bobs), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := wikitest.LandFiles(wk, "bob", "Add fresh", path); err != nil {
+		t.Fatal(err)
+	}
+	return wk, sv, form, bobs
+}
+
+// The auto-save of a new page's editor, opened before bob made the page,
+// is refused as a conflict (409 file_changed, the page's hash to merge
+// from by hand), bob's text kept (before: written over it, as a save
+// with no hash was taken for a page's first).
+func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
+	t.Parallel()
+	wk, sv, form, bobs := editNewStaleWiki(t)
+	w := editNewStalePost(form, sv.apiSave, "/api/save/fresh")
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "file_changed") {
+		t.Errorf("the save: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.PageText(nil, "fresh"); err != nil || got != bobs {
+		t.Errorf("fresh after the save: %q, %v", got, err)
+	}
+}
+
+// Done in a new page's editor, opened before bob made the page, goes to
+// the conflict (?conflict=1), bob's text kept.
+func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
+	t.Parallel()
+	wk, sv, form, bobs := editNewStaleWiki(t)
+	w := editNewStalePost(form, sv.savePage, "/edit/fresh")
+	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "conflict=1") {
+		t.Errorf("Done: %d %q", w.Code, w.Header().Get("Location"))
+	}
+	if got, err := wk.PageText(nil, "fresh"); err != nil || got != bobs {
+		t.Errorf("fresh after Done: %q, %v", got, err)
+	}
+}

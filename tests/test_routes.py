@@ -1008,6 +1008,22 @@ class TestCreatePage:
         assert resp.status_code in (301, 302)
         assert "existing-page" in resp.headers["Location"]
 
+    def test_a_new_pages_editor_saving_onto_a_page_made_since_is_a_conflict(self, client, git_wiki_dir):
+        # The editor opened while the page isn't there marks its saves new=1
+        # until one gives it a hash; the page made by someone else since, its
+        # save is the conflict a stale hash gets, their text kept.
+        editor = client.get("/edit/fresh", headers=HOST).get_data(as_text=True)
+        assert 'name="new"' in editor
+        theirs = "# Fresh\n\nTheirs.\n"
+        write_page(git_wiki_dir, "fresh", theirs)
+        resp = client.post("/api/save/fresh", data={"content": "# Fresh\n\nMine.\n", "new": "1"}, headers=HOST)
+        assert resp.status_code == 409 and resp.get_json()["error"] == "file_changed"
+        assert resp.get_json()["file_hash"] == content_hash(theirs)
+        assert (git_wiki_dir / "fresh.md").read_text() == theirs
+        # Not the editor's (no new=1): a save with no hash writes, as before.
+        resp = client.post("/api/save/fresh", data={"content": "# Fresh\n\nMine.\n"}, headers=HOST)
+        assert resp.status_code == 200 and (git_wiki_dir / "fresh.md").read_text() == "# Fresh\n\nMine.\n"
+
 
 # ===========================================================================
 # delete_page POST (/delete/<slug>)

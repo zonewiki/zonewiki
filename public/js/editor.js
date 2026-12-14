@@ -187,6 +187,9 @@ if (textarea && previewPane) {
 
   function appendSaveFields(data) {
     if (sectionHashEl?.value) data.append('file_hash', sectionHashEl.value);
+    // A new page's editor: until a save gives it a hash, a page made by
+    // someone else meanwhile is a conflict, not written over.
+    else if (document.getElementById('editor-new')) data.append('new', '1');
     // A page from a missing link, made in its space: the save that makes it
     // points that link here (the server's pointMadeLink).
     for (const id of ['space-new-on', 'space-new-slug']) {

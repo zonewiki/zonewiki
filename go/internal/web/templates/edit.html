@@ -86,6 +86,10 @@
     <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
       {{- /* The file's hash, for conflict detection (whole page and section edits). */}}
       <input type="hidden" name="file_hash" id="section-file-hash" value="{{.FileHash}}">
+      {{- /* A new page's editor: a save before its first one made the page is a conflict where someone else made it meanwhile. */}}
+      {{- if .IsNew}}
+      <input type="hidden" name="new" id="editor-new" value="1">
+      {{- end}}
       {{- if .SpaceNew}}
       <input type="hidden" name="link_on" id="space-new-on" value="{{.LinkOn}}">
       <input type="hidden" name="link_slug" id="space-new-slug" value="{{.SpaceNew}}">

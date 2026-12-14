@@ -28,6 +28,7 @@ type editView struct {
 	Section, StartChar, EndChar int
 	SectionHeading              string
 	FileHash                    string // the file's hash for conflict detection, whole page or section
+	IsNew                       bool   // opened on a page not there: its saves until the first sends new=1 (madeMeanwhile)
 	CanRename, CanDelete        bool
 	CanAssign                   bool // the Task list dialog's Filter by person (canAssign)
 	Git                         bool
@@ -173,7 +174,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 	}
 	v := &editView{Slug: slug,
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.PlaceOf(slug).LinkedFolder(),
-		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash,
+		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
 		Git: sv.wk.Cfg.Caps.History, LeftDraft: left,
@@ -348,7 +349,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		}
 		changed = !ok
 	} else {
-		changed = s.ChangedSince()
+		changed = s.ChangedSince() || madeMeanwhile(r, s)
 	}
 	if changed {
 		// Changed since the editor loaded it: merged, if it merges cleanly.
@@ -434,6 +435,16 @@ func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *wiki.EditorSave) {
 	writeJSON(w, http.StatusConflict, answer)
 }
 
+// madeMeanwhile: the save s comes from a new page's editor (new=1, and
+// no hash yet: none of its saves has made the page) and the page is
+// there by now, made by someone else since the editor opened: a conflict,
+// as a page changed since a hash, never a write over it. Only the
+// editor sends new=1: a save with no hash from anything else (a script,
+// Keep mine's overwrite=1) writes the page as it did.
+func madeMeanwhile(r *http.Request, s *wiki.EditorSave) bool {
+	return s.FileHash == "" && s.Current != nil && r.PostFormValue("new") == "1"
+}
+
 // savedText: what an auto-save writes: the page's whole text, its hash
 // and, for a section, the section's range in it; merged when the save was
 // merged with a change made since (saveConflict).
@@ -472,7 +483,7 @@ func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.Edit
 	default:
 		// The whole page: a hash checks for a conflict.
 		t.content = s.Text
-		if s.ChangedSince() && sv.saveConflict(w, r, s, t) {
+		if (s.ChangedSince() || madeMeanwhile(r, s)) && sv.saveConflict(w, r, s, t) {
 			return nil, false
 		}
 	}
