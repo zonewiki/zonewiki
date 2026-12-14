@@ -623,3 +623,64 @@ func InFolder(slug, folder string) bool {
 	slug, folder = strings.ToLower(slug), strings.ToLower(folder)
 	return slug == folder || strings.HasPrefix(slug, folder+"/")
 }
+
+// signedIn: the settings s as they would be once the user of that name
+// can sign in again: s itself for an account that can, else a copy in
+// which theirs is disabled or waits for approval no more, their other
+// facts (their groups, their role) as they are; nil for a name that is no
+// account. Who a member list takes in under them (UserIn, as a place's
+// people are: PlaceSeers) is whom a watch follows to the place
+// (WatchesMoved): so no more than they see once back, and nothing to who
+// isn't on a space's list (an admin too), and a watch doesn't stay on a
+// page that is gone, which a page made under that name later would take
+// up.
+func (cn *Content) SignedIn(s *people.Settings, name string) *people.Settings {
+	u := s.Users[name]
+	switch {
+	case u == nil:
+		return nil
+	case !u.Disabled && !u.Pending: // as the settings file has it, pending is disabled too
+		return s
+	}
+	cn.SignedInCopies.Add(1)
+	them := *u
+	them.Disabled, them.Pending = false, false
+	back := s.WithUsers(maps.Clone(s.Users))
+	back.Users[name] = &them
+	return back
+}
+
+// ListFollowKey: a list as a watch file names it: its owner as text
+// (Owner.String: "" everyone's, "@<group>" a group's) and its name,
+// "#team", "@sales#leads".
+func ListFollowKey(owner access.Owner, name string) string { return owner.String() + "#" + name }
+
+// listFollowIndex: who follows which list, since when, and which tasks each
+// unfollowed: the watch files turned around, for the rule's lookups per task.
+type listFollowIndex struct {
+	byList     map[string]map[string]string // ListFollowKey → user → since
+	unfollowed map[string][]string          // task id → users
+}
+
+// listFollowsLocked: the index, built from the watch files when one changed
+// since (watchStore locked).
+func (cn *Content) listFollowsLocked() *listFollowIndex {
+	cn.loadWatches()
+	if cn.WatchStore.follows != nil {
+		return cn.WatchStore.follows
+	}
+	ix := &listFollowIndex{byList: map[string]map[string]string{}, unfollowed: map[string][]string{}}
+	for user, w := range cn.WatchStore.By {
+		for key, since := range w.Lists {
+			if ix.byList[key] == nil {
+				ix.byList[key] = map[string]string{}
+			}
+			ix.byList[key][user] = since
+		}
+		for _, id := range w.Unfollowed {
+			ix.unfollowed[id] = append(ix.unfollowed[id], user)
+		}
+	}
+	cn.WatchStore.follows = ix
+	return ix
+}

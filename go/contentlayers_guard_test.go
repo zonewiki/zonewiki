@@ -134,10 +134,8 @@ var contentAcross = []string{
 	"shared -> pages: baseList",          // contentstruct.go Content, contentstruct.go New
 	"shared -> tasks: Hooks",             // contentstruct.go Content, contentstruct.go New, contentstruct.go NewIn
 	"shared -> tasks: Look",              // contentstruct.go Content
-	"shared -> tasks: SignedIn",          // watchfile.go watcherMoveTo
 	"shared -> tasks: TaskRecord",        // contentstruct.go Content
 	"shared -> tasks: catchUpTasks",      // contentstruct.go New
-	"shared -> tasks: listFollowIndex",   // contentstruct.go Content
 	"shared -> tasks: taskDocFile",       // contentstruct.go Content
 	"tasks -> both: ConfirmValue",        // tasklists.go AskError.Confirm
 	"tasks -> both: leavesAsked",         // tasklists.go listDeleteTarget, tasklists.go listShareAsked, tasklists.go listPlaceAsked

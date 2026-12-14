@@ -966,14 +966,14 @@ func TestSettingsAreNotChangedOnceMade(t *testing.T) {
 		"internal/people/configfile.go Settings.WithUsers":     1, // a copy with other users and its own memo
 		"internal/people/membership.go Settings.People":        1, // the memo itself: what is worked out, kept
 		"internal/people/users.go Settings.JoinGroups":         3, // each user's groups and the groups of groups, worked out as the settings are read (LoadSettings)
-		"internal/content/tasksetup.go SignedIn":               2, // a copy (WithUsers) with a user who may sign in, in its own users map
+		"internal/content/watchfile.go SignedIn":               2, // a copy (WithUsers) with a user who may sign in, in its own users map
 	}
 	copiesToday := map[string]int{
 		"internal/store/config.go Store.LoadConfig":        1, // WithSpaceBook: the spaces' files read with the settings, before Zonewiki starts on them
 		"internal/store/configfile.go Store.StartSettings": 1, // WithSpaceBook: the spaces' files read again with the settings Zonewiki starts on, before they are in effect
 		"internal/access/spacefileread.go WithSpaceFiles":  1, // WithSpaceBook: the spaces' files read with settings just read (reloadSettings), before BetweenRequests
 		"internal/access/spacefile.go TakeSpaces":          1, // WithSpaceBook: a copy with the spaces' files read again
-		"internal/content/tasksetup.go SignedIn":           1, // WithUsers: a copy with a user who may sign in
+		"internal/content/watchfile.go SignedIn":           1, // WithUsers: a copy with a user who may sign in
 		"internal/people/configfile.go LoadSettings":       1, // Settings{…}: the settings a file makes, with their own memo
 		"internal/spaces/settingsedit.go SettingsOf":       1, // Settings{}: empty settings, where the text has an error
 	}

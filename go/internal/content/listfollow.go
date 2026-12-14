@@ -17,41 +17,6 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// ListFollowKey: a list as a watch file names it: its owner as text
-// (Owner.String: "" everyone's, "@<group>" a group's) and its name,
-// "#team", "@sales#leads".
-func ListFollowKey(owner access.Owner, name string) string { return owner.String() + "#" + name }
-
-// listFollowIndex: who follows which list, since when, and which tasks each
-// unfollowed: the watch files turned around, for the rule's lookups per task.
-type listFollowIndex struct {
-	byList     map[string]map[string]string // ListFollowKey → user → since
-	unfollowed map[string][]string          // task id → users
-}
-
-// listFollowsLocked: the index, built from the watch files when one changed
-// since (watchStore locked).
-func (cn *Content) listFollowsLocked() *listFollowIndex {
-	cn.loadWatches()
-	if cn.WatchStore.follows != nil {
-		return cn.WatchStore.follows
-	}
-	ix := &listFollowIndex{byList: map[string]map[string]string{}, unfollowed: map[string][]string{}}
-	for user, w := range cn.WatchStore.By {
-		for key, since := range w.Lists {
-			if ix.byList[key] == nil {
-				ix.byList[key] = map[string]string{}
-			}
-			ix.byList[key][user] = since
-		}
-		for _, id := range w.Unfollowed {
-			ix.unfollowed[id] = append(ix.unfollowed[id], user)
-		}
-	}
-	cn.WatchStore.follows = ix
-	return ix
-}
-
 // ListSince: the minute user began to follow the list task t is in, ""
 // when they don't, or unfollowed t: what the news rule reads (NewsFor). Not
 // for a private task.
