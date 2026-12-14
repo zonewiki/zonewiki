@@ -199,8 +199,10 @@ func (s *Store) logRevs(ctx context.Context, upto, after, before storage.Version
 	}
 	revs = []string{head}
 	if before != "" {
-		if revs, err = s.parentsOf(ctx, head); err != nil || len(revs) == 0 {
+		if revs, err = s.parentsOf(ctx, head); err != nil {
 			return nil, nil, s.failedOn(ctx, err, unchecked...)
+		} else if len(revs) == 0 {
+			return nil, nil, nil // before the first
 		}
 		unchecked = nil // git found before's parents: a commit
 	}
@@ -532,8 +534,9 @@ var errNoneRead = errors.New("gitstore: git log gave no commit")
 
 // logStream: git log with args, each commit read (logParse) handed to
 // keep until it answers false; an error where git failed, though some
-// were handed (errNoneRead in it where none was read) (the last commit, read at git's end, is handed only once
-// git exited 0: git may have died within it, its files cut short).
+// were handed, errNoneRead in it where none was read. The last commit,
+// read at git's end, is handed only once git exited 0: git may have died
+// within it, its files cut short.
 func (s *Store) logStream(ctx context.Context, env []string, keep func(storage.Change) bool, args ...string) error {
 	return s.logStreamIn(ctx, "", env, keep, args...)
 }
