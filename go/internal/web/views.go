@@ -26,7 +26,6 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -539,7 +538,9 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
 	dir := path.Dir(slug)
 	crumbs := sv.folderCrumbs(rq, dir)
-	if len(crumbs) > 0 && (!pagefiles.Exists(sv.wk.SafePath(slug)) || sv.wk.HiddenPage(rq, slug)) {
+	// A page the store couldn't tell is there is shown as one not there:
+	// its crumbs those of the folders found, no more.
+	if there, err := sv.wk.PageThere(rq, slug); len(crumbs) > 0 && (err != nil || !there || sv.wk.HiddenPage(rq, slug)) {
 		found := map[string]bool{}
 		f, ok := sv.wk.FoundFolder(rq, dir)
 		found[folderURL("")] = ok // a folder of the main space found: the top lists it
@@ -958,8 +959,12 @@ func (sv *Server) outlinks(rq *wiki.Req, slug, path string) []pageLink {
 		if t == slug || sv.wk.HiddenPage(rq, t) {
 			continue
 		}
-		if p := sv.wk.SafePath(t); p != "" && pagefiles.Exists(p) {
-			title, _ := sv.wk.PageMeta(p, t)
+		if !sv.wk.PageNamed(t) {
+			continue
+		}
+		// A page the store couldn't tell is there is left out.
+		if there, err := sv.wk.PageThere(rq, t); err == nil && there {
+			title, _ := sv.wk.PageMeta("", t)
 			pages = append(pages, wiki.PageRef{Slug: t, Title: title})
 		}
 	}
@@ -1057,11 +1062,13 @@ func (sv *Server) pasteHint(rq *wiki.Req, slug string, copied bool) *pasteHintVi
 	if slug == "" {
 		return nil
 	}
-	p := sv.wk.SafePath(slug)
-	if p == "" || !pagefiles.Exists(p) || sv.wk.HiddenPage(rq, slug) {
+	if !sv.wk.PageNamed(slug) || sv.wk.HiddenPage(rq, slug) {
 		return nil
 	}
-	text, _ := pagefiles.ReadText(p)
+	text, err := sv.wk.PageText(rq, slug) // not there, or not read: no hint
+	if err != nil {
+		return nil
+	}
 	return &pasteHintView{Link: mdtext.PageWikilink(slug, mdtext.PageTitle(text, slug)), Copied: copied}
 }
 

@@ -1,0 +1,152 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"zonewiki/internal/people"
+	"zonewiki/internal/wiki"
+)
+
+// The web's reads of a page's being there and its text, on the SQLite
+// store, whose pages are no files (storage plan B6.8c1b1): each answers as
+// the store has the page, not as a page gone for having no file.
+
+// webRowsNotes: the page notes, its title not its name's.
+const webRowsNotes = "# Kept Title\n\nKept words.\n\n- [ ] a box\n"
+
+// webRowsSha: the newest version of the page slug's history as alice
+// sees it.
+func webRowsSha(t *testing.T, sv *Server, slug string) string {
+	t.Helper()
+	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/history/"+slug, nil), "alice"))
+	entries, err := sv.wk.PageLog(rq.User, sv.historyPath(slug))
+	if err != nil || len(entries) == 0 {
+		t.Fatalf("the history of %s: %v, %v", slug, entries, err)
+	}
+	return entries[0].Sha
+}
+
+// webRowsPost: what alice is answered for a form posted to target,
+// handled by h with the route's slug.
+func webRowsPost(sv *Server, h func(http.ResponseWriter, *http.Request), target, slug string, form url.Values) *httptest.ResponseRecorder {
+	r := withUser(httptest.NewRequest("POST", target, strings.NewReader(form.Encode())), "alice")
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("slug", slug)
+	w := httptest.NewRecorder()
+	h(w, r)
+	return w
+}
+
+// A page's history, a version of it and its changes show the page as
+// there, with its title and its current version marked, not as a page
+// deleted (under Deleted Pages, restored as one gone).
+func TestOnSQLiteAPagesHistoryShowsItThere(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": webRowsNotes})
+	sv := web(wk)
+	w := pageReadsGet(sv, sv.historyView, "/history/notes", "notes")
+	if b := w.Body.String(); w.Code != http.StatusOK || !strings.Contains(b, "Kept Title") || !strings.Contains(b, "hist-badge") || strings.Contains(b, "Deleted Pages") {
+		t.Errorf("history: %d %.400s", w.Code, b)
+	}
+	sha := webRowsSha(t, sv, "notes")
+	for name, h := range map[string]func(http.ResponseWriter, *http.Request){"revision": sv.revisionView, "diff": sv.diffView} {
+		r := withUser(httptest.NewRequest("GET", "/"+name+"/notes/"+sha, nil), "alice")
+		r.SetPathValue("rest", "notes/"+sha)
+		w := httptest.NewRecorder()
+		h(w, r)
+		if b := w.Body.String(); w.Code != http.StatusOK || strings.Contains(b, "Deleted Pages") || strings.Contains(b, "restore-deleted") {
+			t.Errorf("%s: %d %.400s", name, w.Code, b)
+		}
+	}
+}
+
+// A page's changes not committed: none on a store that keeps no file
+// apart from its history (404), as before.
+func TestOnSQLiteAPageHasNoUncommittedDiff(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": webRowsNotes})
+	sv := web(wk)
+	if w := pageReadsGet(sv, sv.diffUncommitted, "/diff-uncommitted/notes", "notes"); w.Code != http.StatusNotFound {
+		t.Errorf("uncommitted diff: %d %.300s", w.Code, w.Body.String())
+	}
+}
+
+// A box ticked on a page there is not refused as on a page not there:
+// a tick that names no box is a bad request; one on a page not there is
+// not found. (Its write goes through the landing, which a store that
+// keeps no file takes with storage plan B6.8b1.)
+func TestOnSQLiteATickIsOnAPageThere(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": webRowsNotes})
+	sv := web(wk)
+	if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
+		t.Errorf("tick of no box: %d %.300s", w.Code, w.Body.String())
+	}
+	if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/gone", "gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
+		t.Errorf("tick on a page not there: %d %.300s", w.Code, w.Body.String())
+	}
+}
+
+// A page told of is there: told, not answered as a page not found.
+func TestOnSQLiteAPageIsToldOf(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": webRowsNotes})
+	sv := web(wk)
+	w := webRowsPost(sv, sv.tellRoute, "/tell/notes", "notes", url.Values{"user": {"bob"}})
+	if w.Code != http.StatusSeeOther {
+		t.Errorf("tell: %d %.300s", w.Code, w.Body.String())
+	}
+}
+
+// A page's view lists the pages it links to, its paste hint names a page
+// with its title, and when it last changed is said.
+func TestOnSQLiteAPagesViewHasItsLinksAndChange(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": webRowsNotes + "\n[[other]]\n", "other": "# Other Title\n"})
+	sv := web(wk)
+	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/notes", nil), "alice"))
+	if got := sv.outlinks(rq, "notes", ""); len(got) != 1 || got[0].Title != "Other Title" {
+		t.Errorf("links to: %+v", got)
+	}
+	if got := sv.pasteHint(rq, "other", false); got == nil || !strings.Contains(got.Link, "Other Title") {
+		t.Errorf("paste hint: %+v", got)
+	}
+	if changed, _ := sv.lastChanged("notes", sv.historyPath("notes"), "Kept Title"); changed == nil {
+		t.Errorf("no last change said")
+	}
+}
+
+// Example pages there already are not offered again, and Add example
+// pages opens them as they are.
+func TestOnSQLiteExamplePagesThereAreNotAddedAgain(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"index": "# Home\n", wiki.ExamplesIndex: "# Tour\n\nMine now.\n"})
+	sv := web(wk)
+	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/page/index", nil), "alice"))
+	if v := sv.gettingStarted(rq, "index", "# Home\n"); v == nil || v.Examples {
+		t.Errorf("getting started: %+v", v)
+	}
+	w := webRowsPost(sv, sv.examplePagesRoute, "/examples", "", url.Values{})
+	if got, err := wk.PageText(nil, wiki.ExamplesIndex); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
+		t.Errorf("add examples: %d %.300s; the index %q, %v", w.Code, w.Body.String(), got, err)
+	}
+}
+
+// A user with private pages is listed with them, and their removal says
+// those stay.
+func TestOnSQLiteAUsersPrivatePagesAreSeen(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"spaces/~/bob/diary": "# Diary\n"})
+	wk.Settings().Users["alice"].Role = people.RoleAdmin
+	sv := web(wk)
+	v := sv.usersData(withUser(httptest.NewRequest("GET", "/admin/users", nil), "alice"))
+	for _, u := range v.Users {
+		if u.Private != (u.Name == "bob") {
+			t.Errorf("%s listed with private pages %v", u.Name, u.Private)
+		}
+	}
+	delete(wk.Settings().Users, "bob") // removed
+	r := withUser(httptest.NewRequest("GET", "/admin/users?done=remove&user=bob", nil), "alice")
+	w := httptest.NewRecorder()
+	sv.usersPage(w, r)
+	if b := w.Body.String(); !strings.Contains(b, "Their private pages and tasks stay") {
+		_, done, _ := strings.Cut(b, "users-done")
+		t.Errorf("removed: %d %.300s", w.Code, done)
+	}
+}

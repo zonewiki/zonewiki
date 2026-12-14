@@ -542,7 +542,6 @@ var complexFuncs = map[string]int{
 	"internal/web/oauth.go Server.oauthAuthorize":           16,
 	"internal/web/render.go Server.taskRefHTML":             17,
 	"internal/web/retrievalweb.go Server.doSearch":          27,
-	"internal/web/routes.go Server.apiToggleCheckbox":       17,
 	"internal/web/pagemenuweb.go Server.createPage":         16,
 	"internal/web/editweb.go Server.editViewOf":             17,
 	"internal/web/server.go Server.checks":                  25,

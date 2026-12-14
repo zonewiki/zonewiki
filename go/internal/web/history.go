@@ -6,6 +6,8 @@ package web
 import (
 	"html/template"
 	"net/http"
+	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"zonewiki/internal/asker"
@@ -13,7 +15,6 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -147,16 +148,14 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	path := sv.wk.SafePath(slug)
+	path := sv.historyPath(slug)
 	if path == "" {
 		badRequestPage(w)
 		return
 	}
-	pageExists := pagefiles.Exists(path)
-	title := mdtext.SlugDisplayName(slug)
-	if pageExists {
-		text, _ := pagefiles.ReadText(path)
-		title = mdtext.PageTitle(text, slug)
+	title, pageExists, ok := sv.historyTitle(w, r, rq, slug)
+	if !ok {
+		return
 	}
 	entries, ok := sv.historyOf(w, r, rq.User, path, pageExists)
 	if !ok {
@@ -178,6 +177,21 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	sv.page(w, rq, http.StatusOK, "history/history.html", "History — "+title, shell{}, &historyListView{Slug: slug,
 		PageTitle: title, PageExists: pageExists, Rows: rows, Uncommitted: pageExists && !current,
 		BreadcrumbHTML: bc})
+}
+
+// historyTitle: the page's title as the store has its text, and whether
+// it is there: not there, its name's; answered (500) where it couldn't be
+// read, never taken for a page deleted.
+func (sv *Server) historyTitle(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (title string, there, ok bool) {
+	text, err := sv.wk.PageText(rq, slug)
+	switch {
+	case wiki.IsNoPage(err):
+		return mdtext.SlugDisplayName(slug), false, true
+	case err != nil:
+		serverError(w, r, err)
+		return "", false, false
+	}
+	return mdtext.PageTitle(text, slug), true, true
 }
 
 // historyOf: the page's versions as user sees them (PageLog); answered
@@ -213,7 +227,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	case !sv.wk.Cfg.Caps.History:
 		http.NotFound(w, r)
 	default:
-		if path = sv.wk.SafePath(slug); !sv.wk.VersionForm(sha) || path == "" {
+		if path = sv.historyPath(slug); !sv.wk.VersionForm(sha) || path == "" {
 			badRequestPage(w)
 			return "", "", "", nil, false
 		}
@@ -240,8 +254,12 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
+	pageExists, ok := sv.pageThere(w, r, rq, slug)
+	if !ok {
+		return
+	}
 	gone := false
-	if !found && !pagefiles.Exists(path) {
+	if !found && !pageExists {
 		// Deleted Pages' line of a page gone that the history of its name no
 		// longer reaches (a page renamed to the name since follows its own
 		// past): the page as it was last, which its Restore brings back.
@@ -258,7 +276,6 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		restoreSha = entries[i+1].Sha
 	}
 	title := mdtext.PageTitle(content, slug)
-	pageExists := pagefiles.Exists(path)
 	current := pageExists && sv.wk.IsCurrent(r.Context(), slug, entries)
 	when := mdtext.RunePrefix(sha, 7)
 	if i >= 0 {
@@ -310,7 +327,10 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	title := mdtext.SlugDisplayName(slug)
-	pageExists := pagefiles.Exists(path)
+	pageExists, ok := sv.pageThere(w, r, rq, slug)
+	if !ok {
+		return
+	}
 	// What the page's last change did is a look at the page as it is.
 	if sv.wk.LastCommitIs(slug, sha) {
 		sv.wk.LookedAt(rq, slug)
@@ -402,9 +422,20 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	// A store that keeps no page as a file keeps no change apart from its
+	// history: nothing not committed (404).
 	path := sv.wk.SafePath(slug)
-	if path == "" || !pagefiles.Exists(path) {
+	if path == "" {
 		http.NotFound(w, r)
+		return
+	}
+	content, err := sv.wk.PageText(rq, slug)
+	switch {
+	case wiki.IsNoPage(err):
+		http.NotFound(w, r)
+		return
+	case err != nil:
+		serverError(w, r, err)
 		return
 	}
 	rel, _ := sv.wk.WikiRel(path)
@@ -416,7 +447,6 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 	if text == "" {
 		text = "(no changes)"
 	}
-	content, _ := pagefiles.ReadText(path)
 	title := mdtext.PageTitle(content, slug)
 	sv.page(w, rq, http.StatusOK, "history/diff_uncommitted.html", "Diff — "+title, shell{}, &uncommittedDiffView{PageTitle: title,
 		Filepath: rel, Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: rel}), DiffLines: diffLines(text),
@@ -539,4 +569,30 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"success": true})
+}
+
+// historyPath: the path the history names the page slug's file by (its
+// WikiRel is slug.md), asked of no disk: SafePath's file on git, the name
+// in the wiki's folder where the store keeps no page as a file (a SQLite
+// wiki's history keeps its pages by that name all the same); "" for a
+// name no page may have (PageNamed).
+func (sv *Server) historyPath(slug string) string {
+	if p := sv.wk.SafePath(slug); p != "" {
+		return p
+	}
+	if !sv.wk.PageNamed(slug) {
+		return ""
+	}
+	return filepath.Join(sv.wk.Cfg.Data, filepath.FromSlash(path.Clean(slug))+".md")
+}
+
+// pageThere: whether the page slug is there for rq (PageThere); answered
+// (500) where the store couldn't tell, which is neither answer.
+func (sv *Server) pageThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (there, ok bool) {
+	there, err := sv.wk.PageThere(rq, slug)
+	if err != nil {
+		serverError(w, r, err)
+		return false, false
+	}
+	return there, true
 }

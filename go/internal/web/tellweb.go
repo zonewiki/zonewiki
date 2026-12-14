@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strings"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/wiki"
 )
 
@@ -24,8 +23,14 @@ import (
 func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
-	if p := sv.wk.SafePath(slug); p == "" || !pagefiles.Exists(p) || rq.Sharing || !sv.wk.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
+	if !sv.wk.PageNamed(slug) || rq.Sharing || !sv.wk.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
 		http.NotFound(w, r)
+		return
+	}
+	if there, ok := sv.pageThere(w, r, rq, slug); !ok || !there {
+		if ok {
+			http.NotFound(w, r)
+		}
 		return
 	}
 	q := url.Values{}

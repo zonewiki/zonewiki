@@ -203,7 +203,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 		badPageName(w, slug)
 		return
 	}
-	path := sv.wk.SafePath(slug) // "" where the store keeps no file
+	path := sv.historyPath(slug) // the history's name for it, a file or not
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
@@ -405,11 +405,7 @@ func formInt(r *http.Request, name string) (int, bool) {
 }
 
 func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
-	path := sv.wk.SafePath(r.PathValue("slug"))
-	if path == "" || !pagefiles.Exists(path) || sv.refuseWrite(w, r, r.PathValue("slug")) {
-		if path == "" || !pagefiles.Exists(path) {
-			http.NotFound(w, r)
-		}
+	if !sv.tickedThere(w, r, r.PathValue("slug")) || sv.refuseWrite(w, r, r.PathValue("slug")) {
 		return
 	}
 	idx, ok := formInt(r, "idx")
@@ -451,6 +447,21 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, M{"file_hash": mdtext.ContentHash(toggled)})
+}
+
+// tickedThere: the page a box is ticked on is there (PageThere); answered
+// where not (404, a name no page may have too) or where the store couldn't
+// tell (500).
+func (sv *Server) tickedThere(w http.ResponseWriter, r *http.Request, slug string) bool {
+	if !sv.wk.PageNamed(slug) {
+		http.NotFound(w, r)
+		return false
+	}
+	there, ok := sv.pageThere(w, r, nil, slug)
+	if ok && !there {
+		http.NotFound(w, r)
+	}
+	return ok && there
 }
 
 // tickFailed: the answer to a tick not written: the page changed since

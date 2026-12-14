@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -146,7 +145,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 		}
 	} else if r.URL.Query().Get("done") == "remove" && place.UserNameRE.MatchString(name) {
 		done = "Removed " + name + "."
-		if folder := place.UserFolder(name); pagefiles.IsDir(filepath.Join(sv.wk.Cfg.Data, folder)) {
+		if folder := place.UserFolder(name); sv.privateFolders(r)[folder] {
 			done += " Their private pages and tasks stay in the wiki, in " + folder + "/, seen by no one."
 		}
 	}
@@ -171,13 +170,13 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	var err error
 	v.Stray, err = sv.wk.StrayPrivate()
 	logUnlisted("the Users tab", err)
-	assigned := sv.wk.AssignedOpen()
+	assigned, private := sv.wk.AssignedOpen(), sv.privateFolders(r)
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
 			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.NeedsEmail(s, u),
-			Me: name == me.Name, Private: pagefiles.IsDir(filepath.Join(sv.wk.Cfg.Data, place.UserFolder(name)))}
+			Me: name == me.Name, Private: private[place.UserFolder(name)]}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
 		}
@@ -442,4 +441,15 @@ func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=listed-spaces", http.StatusSeeOther)
+}
+
+// privateFolders: the users' folders that hold something
+// (UserFoldersHeld); none, logged, where the store couldn't list them
+// (Private only says what of a user stays).
+func (sv *Server) privateFolders(r *http.Request) map[string]bool {
+	held, err := sv.wk.UserFoldersHeld(r.Context())
+	if err != nil {
+		oplog.Logf("the users' private folders couldn't be listed: %v", err)
+	}
+	return held
 }

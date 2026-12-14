@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 )
 
 // ListFolder: the folder's pages that rq finds (HiddenPage: sharing mode
@@ -111,4 +112,20 @@ func (cn *Content) folderSummary(ctx context.Context, slug string, e pagefiles.P
 		cn.MetaCache[slug] = cached
 	}
 	return summary
+}
+
+// UserFoldersHeld: the users' folders (UserFolder) that hold a page or a
+// file somewhere below, by their rels, as the store has them (Folders: a
+// folder holding nothing is none); an error where it couldn't list them,
+// never "none held".
+func (cn *Content) UserFoldersHeld(ctx context.Context) (map[string]bool, error) {
+	folders, err := cn.PageStore().Folders(ctx, place.UsersDir)
+	if err != nil {
+		return nil, err
+	}
+	held := make(map[string]bool, len(folders))
+	for _, f := range folders {
+		held[f] = true
+	}
+	return held, nil
 }
