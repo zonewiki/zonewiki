@@ -61,9 +61,13 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 	if !a.isNew {
 		sv.wk.KeepGivenBase(a.content) // what a later save from this editor is merged from
 	}
-	// Changes the user left here in conflict: offered on the whole page.
+	// Changes the user left here in conflict: offered on the whole page;
+	// none where the page has no file (a store that keeps none): kept by
+	// its file, a draft under none would be any page's.
 	var left *leftDraftView
-	if d, ok := sv.wk.DraftLeft(rq.User.Name, a.path); ok && !a.isNew && d.Content == a.content {
+	d, ok := sv.wk.DraftLeft(rq.User.Name, a.path)
+	ok = ok && a.path != ""
+	if ok && !a.isNew && d.Content == a.content {
 		sv.wk.DropDraft(rq.User.Name, a.path) // the page holds it now: nothing to offer
 	} else if ok && !a.isNew {
 		if a.hasSection {
@@ -96,14 +100,20 @@ type editAsked struct {
 // error).
 func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (*editAsked, bool) {
 	a := &editAsked{slug: r.PathValue("slug")}
-	if a.path = sv.wk.SafePath(a.slug); a.path == "" {
+	if !sv.wk.PageNamed(a.slug) {
 		badPageName(w, a.slug)
 		return nil, false
 	}
+	a.path = sv.wk.SafePath(a.slug) // "" where the store keeps no file
 	if sv.refusePage(w, r, rq, a.slug) || sv.refuseWrite(w, r, a.slug) {
 		return nil, false // a viewer's editor on a shared page: 403 before anything is typed
 	}
-	if a.isNew = !pagefiles.Exists(a.path); a.isNew {
+	// The page's text as the store has it: a new page only where it says
+	// the page isn't there, a read that failed an error (never an empty
+	// new page, whose save would write over the text).
+	text, err := sv.wk.PageText(rq, a.slug)
+	switch a.isNew = wiki.IsNoPage(err); {
+	case a.isNew:
 		a.title = mdtext.SlugDisplayName(a.slug)
 		a.content = "# " + a.title + "\n\n"
 		// Full: refused before anything is typed, not at its first save.
@@ -111,12 +121,11 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki
 			pageFailed(w, r, err)
 			return nil, false
 		}
-	} else {
-		var err error
-		if a.content, err = pagefiles.ReadText(a.path); err != nil {
-			serverError(w, r, err)
-			return nil, false
-		}
+	case err != nil:
+		serverError(w, r, err)
+		return nil, false
+	default:
+		a.content = pagefiles.Newlines(text)
 		a.title = mdtext.PageTitle(a.content, a.slug)
 	}
 	a.q = r.URL.Query()
@@ -260,7 +269,7 @@ func postedContent(r *http.Request) string {
 // readEditorSave reads the editor's post, or answers it (bad slug, error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
 	slug := r.PathValue("slug")
-	if sv.wk.SafePath(slug) == "" {
+	if !sv.wk.PageNamed(slug) {
 		badPageName(w, slug)
 		return nil, false
 	}
@@ -571,5 +580,7 @@ func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) {
 			return
 		}
 	}
-	sv.wk.LeaveDraft(userOf(r).Name, s.Path, whole, base)
+	if s.Path != "" { // drafts are kept by the page's file: none under no file
+		sv.wk.LeaveDraft(userOf(r).Name, s.Path, whole, base)
+	}
 }

@@ -12,7 +12,7 @@ With `require-email = yes` a user signed in without a confirmed mail address rea
 
 ### Slugs that name no page
 
-A `<slug>` in a folder starting with `_` or `.` (`_assets/`, `_tasks/`, `.zone/`, `.git/`, `a/_drafts/` …) names no page: `SafePath()` refuses it (also after `..`), so no route reads or writes a `.md` file there, even by direct URL (400, or 404 for the page preview).
+A `<slug>` in a folder starting with `_` or `.` (`_assets/`, `_tasks/`, `.zone/`, `.git/`, `a/_drafts/` …) names no page: `PageNamed()` (`SafePath()`'s name rules) refuses it (also after `..`), so no route reads or writes a `.md` file there, even by direct URL (400, or 404 for the page preview).
 These are the folders `IterPages()` skips.
 Nor does a slug name a page through a symlink (a linked file or folder: 400), or with a `\`, a `:`, a folder or page name ending in `.` or a space, or one of Windows' device names (`aux`, `nul` …), which some file systems read as another name (A page is the file its name says in `docs/spec/security.md`); `IterPages()` lists none of them.
 For a `:`, a device's name or a `~` outside the users' folder (`spaces/~alice/x`, as the users' folders were spelled before `spaces/~/`) the 400 says why (`NameRefused`), `/history/`, `/revision/` and `/diff/` as `/page/` does.

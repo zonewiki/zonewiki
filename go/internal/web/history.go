@@ -357,7 +357,7 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	if !sv.wk.VersionForm(sha) || sv.wk.SafePath(slug) == "" {
+	if !sv.wk.VersionForm(sha) || !sv.wk.PageNamed(slug) {
 		badRequestPage(w)
 		return "", "", false
 	}
@@ -469,7 +469,7 @@ func (sv *Server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile)
 // (visibleUncommitted) may read it alone. Content's CommitFile asks the
 // same itself (its mayCommit).
 func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
-	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && sv.wk.SafePath(slug) != "" {
+	if slug, page := strings.CutSuffix(f.Filepath, ".md"); page && sv.wk.PageNamed(slug) {
 		return sv.wk.CanWrite(user, slug)
 	}
 	return sv.wk.Writes(sv.wk.PlaceOf(f.Filepath), user)

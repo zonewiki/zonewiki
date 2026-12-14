@@ -88,6 +88,11 @@ var (
 	// ErrBadScope: a scope no caller may build (Under(""), a folder the
 	// name rules refuse): a mistake in the code, to be logged.
 	ErrBadScope = errors.New("a scope no store reads")
+	// ErrNoFile: the store keeps no page as a file on disk (the SQLite
+	// store): the answer where a page's file is asked for (PagePath), a
+	// read or write by a file refused, nothing read or written. It says
+	// nothing of the page's name or whether the page is there.
+	ErrNoFile = errors.New("this wiki's store keeps no page as a file on disk: refused, nothing read or written")
 )
 
 // Skipped: the error of a listing that went past entries it couldn't read

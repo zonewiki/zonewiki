@@ -177,7 +177,7 @@ type notesView struct {
 // embeds are left out.
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if sv.wk.SafePath(slug) == "" || sv.wk.HiddenPage(rq, slug) {
+	if !sv.wk.PageNamed(slug) || sv.wk.HiddenPage(rq, slug) {
 		http.NotFound(w, r)
 		return
 	}
@@ -199,11 +199,11 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := strings.TrimSuffix(r.PathValue("slug"), ".md")
-	path := sv.wk.SafePath(slug)
-	if path == "" {
+	if !sv.wk.PageNamed(slug) {
 		badPageName(w, slug)
 		return
 	}
+	path := sv.wk.SafePath(slug) // "" where the store keeps no file
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
@@ -494,7 +494,7 @@ func (sv *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	// (a private folder, or shared); only pages the user may see count.
 	rq := sv.newReq(r)
 	page := r.URL.Query().Get("page")
-	if sv.wk.SafePath(page) == "" || !sv.wk.CanSee(rq.Who(), page) {
+	if !sv.wk.PageNamed(page) || !sv.wk.CanSee(rq.Who(), page) {
 		page = ""
 	}
 	_, _ = io.WriteString(w, sv.renderMd(rq, string(body), RenderOpts{Page: page}))

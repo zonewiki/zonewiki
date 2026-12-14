@@ -1018,7 +1018,8 @@ func TestAccessImportsOnlyThoseBelow(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := accessImports[path] != "" || path == "zonewiki/internal/access" ||
-				strings.HasSuffix(name, "_test.go") && accessTestImports[path] != ""
+				strings.HasSuffix(name, "_test.go") && accessTestImports[path] != "" ||
+				sqliteTaggedTestMayImport(t, "internal/access", name, path) // access's tests on SQLite (OpenStore)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: the access layer imports of Zonewiki only the store and the leaves accessImports names, "+
@@ -1571,7 +1572,8 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 		ofTests := strings.HasSuffix(name, "_test.go")
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := webImports[path] != "" || ofTests && webTestImports[path] != "" && !(f.Name.Name == "web" && path == "zonewiki/internal/web")
+			allowed := webImports[path] != "" || ofTests && webTestImports[path] != "" && !(f.Name.Name == "web" && path == "zonewiki/internal/web") ||
+				sqliteTaggedTestMayImport(t, "internal/web", name, path) // the web's tests on SQLite (OpenStore)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
 				t.Errorf("%s imports %s: the web imports of Zonewiki only the packages below it that webImports names, "+
 					"its tests also those of webTestImports (layers_guard_test.go). "+

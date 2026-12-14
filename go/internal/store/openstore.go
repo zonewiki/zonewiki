@@ -45,7 +45,7 @@ type Opener struct {
 var OpenStore *Opener
 
 // diskless: a store other than git's as Pages, in the wiki's store st:
-// its pages are no files on disk, so PagePath refuses (errNotOnDisk): a
+// its pages are no files on disk, so PagePath refuses (storage.ErrNoFile): a
 // read or write by a page's file (SafePath) is refused, never handed a
 // path outside the store; and each version it lands does what the git
 // store's do (Land: landed).
@@ -54,11 +54,8 @@ type diskless struct {
 	st *Store
 }
 
-// errNotOnDisk: PagePath's answer on a store whose pages are no files.
-var errNotOnDisk = errors.New("this wiki's store keeps no page as a file on disk: refused, nothing read or written")
-
-// PagePath: errNotOnDisk, no file.
-func (diskless) PagePath(context.Context, string) (string, error) { return "", errNotOnDisk }
+// PagePath: storage.ErrNoFile, no file.
+func (diskless) PagePath(context.Context, string) (string, error) { return "", storage.ErrNoFile }
 
 // Land: the store's Land as the git store's is made (under CommitMu, so
 // its version and its hook come in the order of every other commit's;

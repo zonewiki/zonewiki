@@ -116,7 +116,7 @@ func (sv *Server) changesWatchView(rq *wiki.Req, of wiki.ChangesOf, v *changesPa
 	if of.Watched {
 		v.Watching = sv.wk.WatchedItems(rq.User)
 	}
-	if of.Under != "" && sv.wk.SafePath(of.Under+"/page") != "" {
+	if of.Under != "" && sv.wk.PageNamed(of.Under+"/page") {
 		_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[wiki.FolderKey(of.Under)]
 		v.WatchFolder = of.Under
 	}

@@ -1,0 +1,127 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/wiki"
+	"zonewiki/internal/wiki/wikitest"
+)
+
+// pageReadsSQLiteUse: the test's wikis kept in the SQLite store until it
+// ends, set in the build with the tag sqlitestore
+// (pagereadssqlite_sqlite_test.go); nil: the tests on it are skipped.
+var pageReadsSQLiteUse func(t *testing.T)
+
+// pageReadsOnSQLite: wikitest.New on the SQLite store, which can keep a
+// history and nothing more of git's, with alice and bob as its users;
+// skipped in a build without the tag. Not parallel: the store a wiki is
+// kept in is the process's (OpenStore).
+func pageReadsOnSQLite(t *testing.T, pages map[string]string) *wiki.Wiki {
+	t.Helper()
+	if pageReadsSQLiteUse == nil {
+		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
+	}
+	pageReadsSQLiteUse(t)
+	wk := wikitest.New(t, pages)
+	c := &wk.Cfg.Caps
+	c.History, c.Remote, c.Transfer, c.Upkeep = true, false, false, false
+	wikitest.WithUsers(t, wk, "alice", "bob")
+	return wk
+}
+
+// pageReadsGet: what alice is answered for target, handled by h with the
+// route's slug.
+func pageReadsGet(sv *Server, h func(http.ResponseWriter, *http.Request), target, slug string) *httptest.ResponseRecorder {
+	r := withUser(httptest.NewRequest("GET", target, nil), "alice")
+	r.SetPathValue("slug", slug)
+	w := httptest.NewRecorder()
+	h(w, r)
+	return w
+}
+
+// On a SQLite wiki an existing page opens in the editor with its text,
+// not as a new page (whose save over it would be the page's text lost),
+// nor refused as a bad name for having no file.
+func TestOnSQLiteAPageOpensInTheEditorWithItsText(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	sv := web(wk)
+	w := pageReadsGet(sv, sv.viewPage, "/page/notes", "notes")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Kept words.") {
+		t.Errorf("view: %d %.300s", w.Code, w.Body.String())
+	}
+	w = pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Kept words.") {
+		t.Errorf("editor: %d %.300s", w.Code, w.Body.String())
+	}
+}
+
+// pageReadsSQLiteHash: the file_hash the editor's form carries in body
+// ("" where it carries none or an empty one: a new page's).
+func pageReadsSQLiteHash(body string) string {
+	_, after, ok := strings.Cut(body, `name="file_hash" id="section-file-hash" value="`)
+	if !ok {
+		return ""
+	}
+	hash, _, _ := strings.Cut(after, `"`)
+	return hash
+}
+
+// On a SQLite wiki the editor of an existing page is never a new page's:
+// it carries the text's hash (a save from it is checked against the page
+// as it is then), not a new page's empty editor with no hash, whose save
+// would write over the page's text.
+func TestOnSQLiteTheEditorOfAPageIsNeverANewOnes(t *testing.T) {
+	text := "# Notes\n\nKept words.\n"
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
+	sv := web(wk)
+	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	if w.Code != http.StatusOK {
+		t.Fatalf("editor: %d %.300s", w.Code, w.Body.String())
+	}
+	if got := pageReadsSQLiteHash(w.Body.String()); got != mdtext.ContentHash(text) {
+		t.Errorf("the editor's hash %q, not its text's %q: opened as a new page", got, mdtext.ContentHash(text))
+	}
+	if strings.Contains(w.Body.String(), "<textarea") && !strings.Contains(w.Body.String(), "Kept words.") {
+		t.Errorf("the editor without the page's text: %.300s", w.Body.String())
+	}
+}
+
+// On a SQLite wiki a save from the editor over a page changed since it
+// was opened (by hand) is refused as a conflict, the hand's text kept.
+func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	sv := web(wk)
+	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	hash := pageReadsSQLiteHash(w.Body.String())
+	bobs := "# Notes\n\nBob's words.\n"
+	wikitest.ByHand(t, wk, "notes.md", &bobs)
+	form := url.Values{"content": {"# Notes\n\nAlice's words.\n"}, "file_hash": {hash}}
+	r := withUser(httptest.NewRequest("POST", "/api/save/notes", strings.NewReader(form.Encode())), "alice")
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("slug", "notes")
+	w = httptest.NewRecorder()
+	sv.apiSave(w, r)
+	if w.Code != http.StatusConflict {
+		t.Errorf("the save over the hand's change: %d %.300s", w.Code, w.Body.String())
+	}
+	if got, err := wk.PageText(nil, "notes"); err != nil || got != bobs {
+		t.Errorf("notes after the save: %q, %v", got, err)
+	}
+}
+
+// On a SQLite wiki, where no page has a file, a draft left by no page's
+// file (kept under "") is never offered on a page's editor: it would be
+// any page's, and Keep it would write it over this one.
+func TestOnSQLiteTheEditorOffersNoDraftOfNoPagesFile(t *testing.T) {
+	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
+	wk.LeaveDraft("alice", "", "# Other\n\nDraft of another page.\n", "")
+	sv := web(wk)
+	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
+	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "Draft of another page.") {
+		t.Errorf("editor: %d, offers the draft kept under no file: %v", w.Code, strings.Contains(w.Body.String(), "Draft of another page."))
+	}
+}

@@ -7,6 +7,7 @@ package access
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"path"
 	"path/filepath"
@@ -54,6 +55,23 @@ func (ac *Access) SafePath(slug string) string {
 		return ""
 	}
 	return p
+}
+
+// PageNamed: slug is a name a page may have here, asked of no file: the
+// gate of a route by a page's name, which then reads the page through the
+// store. SafeSlug accepts it and the store gives its file (SafePath's
+// answer on git, there or not) or keeps no file for any page
+// (storage.ErrNoFile: SafePath is "" on such a store for every page). Any
+// other refusal of the store (a link on the way, a path it can't judge,
+// a store not opened) is no page's name: the gate stays closed, never
+// opened by a file that isn't there.
+func (ac *Access) PageNamed(slug string) bool {
+	clean, ok := SafeSlug(slug)
+	if !ok {
+		return false
+	}
+	_, err := ac.wikiPages().PagePath(context.Background(), clean)
+	return err == nil || errors.Is(err, storage.ErrNoFile)
 }
 
 // SafeSlug: SafePath's name rules, which ask nothing of the disk: slug

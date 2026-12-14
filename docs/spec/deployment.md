@@ -931,7 +931,7 @@ The commands (`user`, `space`, `group`, `config`, `export`, `import`) refuse it 
 What a start or a naming reads of the SQLite store before the server opened it makes no database where none is: no `wiki.db` yet is a wiki with no version and no folder (`openedStore`), which only a folder the check passed reaches.
 It keeps a history, but no remote (`git-remote` is said in the log to be ignored, once at each start and change) and no `export`/`import` of a repository.
 The server and the commands start on it, and the access checks ask its history as they ask git's: a removed user's or space's name its versions hold stays taken (`HistoryHas`), and a `wiki.db` copied without `.zone` and `.zone-format` is no one's to set up where a user's or a visitor's version, or a page in `spaces/`, `private/` or `groups/`, says it had users (Settings that name no user in `docs/spec/users.md`).
-It isn't finished: many reads still go by a page's file on disk (`PagePath`), which it refuses (an error, never "nothing there"), until the storage design's B6.8b3 moves them to the store.
+It isn't finished: a page opens in its view and its editor, but many reads still go by a page's file on disk (`PagePath`), which it refuses (an error, or the closed answer, never "nothing there"), until the storage design's B6.8b3 moves them to the store; an editor's save is refused with an error there for now.
 
 ### The data format
 
