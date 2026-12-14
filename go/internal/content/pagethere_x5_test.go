@@ -52,7 +52,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			_, err := cn.CreateQuicknote(alice, "Idea", nil, "")
 			return err
 		}},
-		{"append a note", func(*Content) string { return "d/memo" }, func(cn *Content) error {
+		{"append a note", func(*Content) string { return x5LookOnly + "d/memo" }, func(cn *Content) error {
 			_, _, _, err := cn.AppendQuicknote(alice, note, "d/memo", "Idea", "")
 			return err
 		}},

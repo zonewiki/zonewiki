@@ -80,7 +80,8 @@ func x5Unversioned(t testing.TB, cn *Content) string {
 var errX5Failing = errors.New("the store can't look at it (x5)")
 
 // x5Failing: a store whose Stat and Read of the page *slug fail (a look
-// that can't be told, never "not there"), and whose listings of pages
+// that can't be told, never "not there"; its Stat alone where *slug is
+// x5LookOnly before the page's name), and whose listings of pages
 // (Names) skip the page *skip as one they couldn't read
 // (storage.Skipped), while each is set.
 type x5Failing struct {
@@ -88,9 +89,14 @@ type x5Failing struct {
 	slug, skip *string
 }
 
+// x5LookOnly: before the name in x5Failing's *slug, its Stat fails but
+// its Read is the store's: a guard's look fails, a read after it would
+// not hide a look taken as "there".
+const x5LookOnly = "look only:"
+
 // Stat: errX5Failing for *slug, else the store's.
 func (f x5Failing) Stat(ctx context.Context, slug string) (storage.PageInfo, error) {
-	if *f.slug != "" && path.Clean(slug) == *f.slug {
+	if *f.slug != "" && path.Clean(slug) == strings.TrimPrefix(*f.slug, x5LookOnly) {
 		return storage.PageInfo{}, errX5Failing
 	}
 	return f.Store.Stat(ctx, slug)
