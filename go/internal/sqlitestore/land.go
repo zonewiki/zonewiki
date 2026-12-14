@@ -398,20 +398,10 @@ func (s *Store) move(ctx context.Context, ld *landing, w storage.Write) (storage
 // a folder holding entries (fs.ErrExist: a file never takes a folder's
 // place), as the entries are now in the transaction.
 func clashes(ctx context.Context, tx *sql.Tx, rel string) error {
-	var above []any
-	for i := range len(rel) {
-		if rel[i] == '/' {
-			above = append(above, rel[:i])
-		}
-	}
-	if len(above) > 0 {
-		var file string
-		err := tx.QueryRowContext(ctx, "SELECT rel FROM entries WHERE rel IN (?"+strings.Repeat(", ?", len(above)-1)+") LIMIT 1", above...).Scan(&file)
-		if err == nil {
-			return fmt.Errorf("%q leads through a file, %q: %w", rel, file, storage.ErrBadName)
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return err
-		}
+	if file, err := fileAbove(ctx, tx, rel); err != nil {
+		return err
+	} else if file != "" {
+		return fmt.Errorf("%q leads through a file, %q: %w", rel, file, storage.ErrBadName)
 	}
 	var folder bool
 	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM entries WHERE rel >= ? AND rel < ?)", rel+"/", past(rel+"/")).Scan(&folder); err != nil {
@@ -420,6 +410,27 @@ func clashes(ctx context.Context, tx *sql.Tx, rel string) error {
 		return fmt.Errorf("%q is a folder: %w", rel, fs.ErrExist)
 	}
 	return nil
+}
+
+// fileAbove: the entry (a file) at a folder on rel's way, by one lookup
+// of the key of each; "" where none is. A failed lookup is the error,
+// never "nothing in the way".
+func fileAbove(ctx context.Context, q querier, rel string) (string, error) {
+	var above []any
+	for i := range len(rel) {
+		if rel[i] == '/' {
+			above = append(above, rel[:i])
+		}
+	}
+	if len(above) == 0 {
+		return "", nil
+	}
+	var file string
+	err := q.QueryRowContext(ctx, "SELECT rel FROM entries WHERE rel IN (?"+strings.Repeat(", ?", len(above)-1)+") LIMIT 1", above...).Scan(&file)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return file, err
 }
 
 // putWrite: the blob of w's Text or Body (putBody); its id and size.

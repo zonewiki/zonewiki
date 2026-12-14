@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"path"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 	"zonewiki/internal/pagefiles"
@@ -155,7 +156,8 @@ func bytesOf(ctx context.Context, q querier, sc scanned, e entry) ([]byte, error
 }
 
 // page: the page slug's entry, and its text where withText; ErrNotExist
-// for a slug the rules refuse and one with no entry.
+// for a slug the rules refuse and one with no entry (with ENOTDIR where a
+// file is on its way: throughAFile).
 func (s *Store) page(ctx context.Context, slug string, withText bool) (entry, string, error) {
 	if err := ctx.Err(); err != nil {
 		return entry{}, "", err
@@ -170,7 +172,7 @@ func (s *Store) page(ctx context.Context, slug string, withText bool) (entry, st
 	row := s.read.QueryRowContext(ctx, "SELECT "+entryCols+", "+data+entryFrom+" WHERE e.rel = ?", slug+".md")
 	sc, err := scanEntry(row)
 	if errors.Is(err, sql.ErrNoRows) {
-		return entry{}, "", fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
+		return entry{}, "", s.throughAFile(ctx, slug)
 	} else if err != nil {
 		return entry{}, "", err
 	}
@@ -180,6 +182,20 @@ func (s *Store) page(ctx context.Context, slug string, withText bool) (entry, st
 	}
 	b, err := bytesOf(ctx, s.read, sc, e)
 	return e, pagefiles.Newlines(string(b)), err
+}
+
+// throughAFile: the error for the page slug, which no entry has:
+// ErrNotExist, and syscall.ENOTDIR beside it where a file is at a folder
+// on its way (as the disk answers: no page is there, and none can be
+// written); a failed lookup the error.
+func (s *Store) throughAFile(ctx context.Context, slug string) error {
+	file, err := fileAbove(ctx, s.read, slug)
+	if err != nil {
+		return err
+	} else if file != "" {
+		return fmt.Errorf("%q leads through a file, %q: %w: %w", slug, file, storage.ErrNotExist, syscall.ENOTDIR)
+	}
+	return fmt.Errorf("%q: %w", slug, storage.ErrNotExist)
 }
 
 // Read: the page's text, its line ends as "\n", and its stamp.
