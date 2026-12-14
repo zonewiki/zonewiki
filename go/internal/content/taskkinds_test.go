@@ -45,12 +45,16 @@ func TestTheTaskKindsNameTheirListsAndGiveTitles(t *testing.T) {
 // task is read inside a task's notes (Inline).
 func TestTheTaskKindsSayWhoReadsAndWhere(t *testing.T) {
 	t.Parallel()
-	cn := testContent(t, nil)
-	in := "a [[tasks: list=todo]] b [[task:abcd1234]]"
-	if got := cn.Kinds.Strip(in, func(k embeds.Kind) bool { return k.ForReaders() }); got != "a [[tasks: list=todo]] b " {
-		t.Errorf("Strip of the reader-dependent kinds: %q", got)
-	}
-	if got := cn.Kinds.Strip(in, func(k embeds.Kind) bool { return k.Inline() }); got != "a [[tasks: list=todo]] b " {
-		t.Errorf("Strip of the inline kinds: %q", got)
+	for _, c := range []struct {
+		name            string
+		k               embeds.Kind
+		readers, inline bool
+	}{
+		{"tasks", tasksKind{}, false, false},
+		{"task", taskKind{}, true, true},
+	} {
+		if c.k.ForReaders() != c.readers || c.k.Inline() != c.inline {
+			t.Errorf("%s: ForReaders %v, Inline %v; want %v, %v", c.name, c.k.ForReaders(), c.k.Inline(), c.readers, c.inline)
+		}
 	}
 }
