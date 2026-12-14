@@ -1647,56 +1647,14 @@ func builtStructOf(typ types.Type, built map[types.Object]string) types.Object {
 	return nil
 }
 
-// pagefilesWikiOnly: the functions of package pagefiles that change files
-// past the wiki's door: moving or mending a folder of files into another
-// (MoveInto, MendInto, which uploads and task files take) writes and takes
-// away files without asking who may, and without the commit the wiki makes
-// of it. The wiki asks first (pagefiles itself asks no one), so a use
-// anywhere but in the wiki and in pagefiles (the web, the tools, package
-// main, any other package of go/internal/, tests aside) fails. A page's own
-// write, WriteText, is held where it is called (TestAPageIsWrittenInOnePlace);
-// the rest of pagefiles reads files or works on paths and text, as the
-// doors did through the wiki before.
-var pagefilesWikiOnly = []string{"MoveInto", "MendInto"}
-
-// TestOnlyTheWikiMovesFilesOfPagefiles: the functions pagefilesWikiOnly
-// names are used in go/internal/wiki and go/internal/pagefiles alone, a
-// call or a value alike; each is looked up in package pagefiles, so one
-// renamed or moved fails rather than pass whatever the source says.
-func TestOnlyTheWikiMovesFilesOfPagefiles(t *testing.T) {
-	s, _ := readTypedSource(t)
-	only := map[types.Object]string{}
-	for _, name := range pagefilesWikiOnly {
-		obj, ok := s.pagefiles.Scope().Lookup(name).(*types.Func)
-		if !ok || !obj.Exported() {
-			t.Fatalf("pagefilesWikiOnly names %s, which package pagefiles doesn't have or doesn't export: the guard would pass whatever "+
-				"the source says. Name what it is now.", name)
-		}
-		only[obj] = name
-	}
-	for id, obj := range s.info.Uses {
-		what, ok := only[obj]
-		if !ok {
-			continue
-		}
-		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/pagefiles" {
-			t.Errorf("%s: pagefiles.%s, which only the wiki calls: it moves files without asking who may, and without the wiki's "+
-				"commit. Call the wiki's operation that asks first (ClaimUnsaved, a page's or a task's move …).", at, what)
-		}
-	}
-}
-
 // pagefilesWriters: the functions of package pagefiles that write, move or
 // take away files (os's writers, package atomicfile), each with how many
-// uses: WriteText, a page, plain or synced (ZONE_SYNC; held where it is called by
-// TestAPageIsWrittenInOnePlace), and what MoveInto and MendInto (on
-// pagefilesWikiOnly) run. Any other function of pagefiles that does is a
-// new door past both, and fails until it is held as these are.
+// uses: WriteText, a page, plain or synced (ZONE_SYNC; held where it is
+// called by TestAPageIsWrittenInOnePlace). Any other function of pagefiles
+// that does is a new door past the wiki, and fails until it is held as
+// WriteText is.
 var pagefilesWriters = map[string]int{
-	"internal/pagefiles/pages.go WriteText":       2,
-	"internal/pagefiles/uploads.go moveFilesInto": 3,
-	"internal/pagefiles/uploads.go copyFile":      2,
+	"internal/pagefiles/pages.go WriteText": 2,
 }
 
 // osWriters: the functions of package os that change files.
@@ -1723,8 +1681,8 @@ func TestOnlyTheListedPagefilesWrite(t *testing.T) {
 		}
 	}
 	holdTo(t, nil, found, pagefilesWriters, "a file written, moved or taken away in package pagefiles",
-		"Write through the wiki, which asks who may first; a new writer in pagefiles is held like WriteText or MoveInto "+
-			"(TestAPageIsWrittenInOnePlace, pagefilesWikiOnly) before it goes on pagefilesWriters.")
+		"Write through the wiki, which asks who may first; a new writer in pagefiles is held like WriteText "+
+			"(TestAPageIsWrittenInOnePlace) before it goes on pagefilesWriters.")
 }
 
 // peopleWikiOnlyInterfaces: an interface declared outside the wiki, its

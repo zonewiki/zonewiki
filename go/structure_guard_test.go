@@ -597,7 +597,6 @@ var complexFuncs = map[string]int{
 	"internal/content/tasksyntax.go ParseTaskFilter":        29,
 	"internal/content/tasksyntax.go taskFilter.Matches":     31,
 	"internal/news/tell.go TellPage":                        16,
-	"internal/pagefiles/uploads.go moveFilesInto":           17,
 	"internal/content/watchfile.go ChangeWatches":           17,
 	"internal/wikiarchive/unpack.go Unpack":                 19,
 	"internal/wikiarchive/wikiarchive.go Read":              22,
