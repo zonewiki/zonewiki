@@ -50,6 +50,7 @@ var contentLayerOf = map[string]string{
 	"files.go":          "shared",
 	"latestversions.go": "shared",
 	"manual.go":         "shared",
+	"movequestions.go":  "shared",
 	"pagereads.go":      "shared",
 	"messages.go":       "shared",
 	"uploads.go":        "shared",
@@ -98,12 +99,11 @@ var contentLayerOf = map[string]string{
 	"tasksetup.go":      "tasks",
 	"tasksyntax.go":     "tasks",
 	// both
-	"changes.go":       "both",
-	"commitdrafts.go":  "both",
-	"pagelog.go":       "pages",
-	"changeslog.go":    "both",
-	"movequestions.go": "both",
-	"namehistory.go":   "both",
+	"changes.go":      "both",
+	"commitdrafts.go": "both",
+	"pagelog.go":      "pages",
+	"changeslog.go":   "both",
+	"namehistory.go":  "both",
 }
 
 // contentAcross: today's uses across, each "from -> to: name": a
@@ -112,7 +112,6 @@ var contentLayerOf = map[string]string{
 // type (Req.OpenTasks), a method of Content as a function (declared says
 // why), a field as its struct. The list only gets shorter.
 var contentAcross = []string{
-	"pages -> both: checkReaders",        // pageopsrename.go checkTarget, pageopsrename.go CheckFolderPages
 	"pages -> tasks: Content.CountsKept", // pages.go Req.KeptCounts
 	"pages -> tasks: InboxOwner",         // pages.go Req.HasInbox
 	"pages -> tasks: ListOnPage",         // pages.go Req.ListPages
@@ -135,16 +134,10 @@ var contentAcross = []string{
 	"shared -> tasks: TaskRecord",        // contentstruct.go Content
 	"shared -> tasks: catchUpTasks",      // contentstruct.go New
 	"shared -> tasks: taskDocFile",       // contentstruct.go Content
-	"tasks -> both: ConfirmValue",        // tasklists.go AskError.Confirm
-	"tasks -> both: leavesAsked",         // tasklists.go listDeleteTarget, tasklists.go listShareAsked, tasklists.go listPlaceAsked
-	"tasks -> both: listMoveQuestion",    // tasklists.go listShareAsked, tasklists.go listPlaceAsked
-	"tasks -> both: listTasksQuestion",   // tasklists.go listDeleteTarget
 	"tasks -> both: landApart",           // tasklists.go CreateListOp, tasklists.go ApplyListDelete, tasklists.go MoveListTo, listrename.go ApplyListRename: Zonewiki's landing of each other place (B6.1d2b)
 	"tasks -> both: landListPlace",       // listrename.go ApplyListRename, tasklists.go MoveListTo: the list's own landing, pages and tasks (B6.1d2b)
 	"tasks -> both: pinsApart",           // tasklists.go CreateListOp, tasklists.go ApplyListDelete
 	"tasks -> both: renameApart",         // listrename.go ApplyListRename, tasklists.go MoveListTo
-	"tasks -> both: questionDigest",      // tasklists.go AskError.Digest
-	"tasks -> both: taskMoveAsked",       // tasks.go applyList
 	"tasks -> pages: followsInto",        // listrename.go newListPlan
 	"tasks -> pages: placeFiles",         // tasklists.go listFilesApart
 	"tasks -> pages: repointedApart",     // tasklists.go listFilesApart
