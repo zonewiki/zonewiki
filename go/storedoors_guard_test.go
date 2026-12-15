@@ -3,8 +3,12 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/build"
+	"go/parser"
+	"go/token"
 	"go/types"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -74,9 +78,17 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Open
 // store beside storeForDoors: UseStore and the Opener it takes, as main
 // sets the store a build keeps the wiki in once at its start (useStore,
 // pickStore), as it did through wiki.UseStore; not the web's or the
-// tools' code. Their sqlitestore-tagged tests call UseStore too (e.g.
-// pagereadssqlite_sqlite_test.go), unseen by this guard (see above).
+// tools' code. Their sqlitestore-tagged tests call UseStore too
+// (storeForSQLiteTests).
 var storeForMain = []string{"UseStore", "Opener"}
+
+// storeForSQLiteTests: what a door's test built only with the tag
+// sqlitestore (a *_sqlite_test.go of the web, the tools or main) may name
+// of store beside storeForDoors: such a test runs its package on the
+// SQLite store, so it sets the opener (UseStore, Opener), asks which is in
+// use (OpenerInUse) and finds the database's file (DBName). Its package's
+// code may not, nor a test every build runs.
+var storeForSQLiteTests = []string{"UseStore", "Opener", "OpenerInUse", "DBName"}
 
 // storeLayerFolders: the store and the layers above it, which hold the
 // one store and may name all of package store.
@@ -87,16 +99,15 @@ var storeLayerFolders = []string{"internal/store", "internal/access", "internal/
 // layers above it up to the wiki (storeLayerFolders), tests included, names
 // a name declared at package store's top that storeForDoors doesn't list;
 // wikitest storeForWikitest's names too, main storeForMain's, and main's
-// tests OpenerInUse. Each
-// package is type-checked with its tests and a use is matched by the
+// tests OpenerInUse, a door's sqlitestore-tagged tests storeForSQLiteTests'.
+// Each package is type-checked with its tests and a use is matched by the
 // object it names, so a name of a door's own spelled the same doesn't
-// count. What it doesn't see: every file built only with the tag
-// sqlitestore, which isn't type-checked (today nine: main's sqlitestore.go,
-// otherstorecommands_sqlite_test.go and pickstore_sqlite_test.go, the web's
-// ownchange_sqlite_test.go, pagereadssqlite_sqlite_test.go,
-// suiteonsqlite_sqlite_test.go and suitestore_sqlite_test.go, the tools'
-// mcpsqlite_sqlite_test.go and suiteonsqlite_sqlite_test.go; they name
-// UseStore, Opener, and in tests OpenerInUse and DBName);
+// count. The files built only with a tag (today the sqlitestore ones:
+// main's sqlitestore.go, otherstorecommands_sqlite_test.go and
+// pickstore_sqlite_test.go, the web's and the tools' *_sqlite_test.go)
+// aren't type-checked: their store.X is read as written, an identifier
+// store (or the import's own name) that the file doesn't declare, so a
+// name reached another way there (a value of a store type) isn't seen.
 // TestEveryStoreNameIsOnAList holds the lists themselves.
 func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 	readTypedSource(t)
@@ -114,10 +125,24 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 		}
 		return objs
 	}
-	allowed, forWikitest, forMain := lookup(storeForDoors), lookup(storeForWikitest), lookup(storeForMain)
+	allowed, forWikitest, forMain, forSQLite := lookup(storeForDoors), lookup(storeForWikitest), lookup(storeForMain),
+		lookup(storeForSQLiteTests)
 	inUse := st.Scope().Lookup("OpenerInUse")
 	found, uses := map[string][]string{}, 0 // uses: of package store's names, so a store read apart from the doors' fails
 	var checked []string
+	tagged := 0 // files built only with a tag, read as written
+	// check: obj, of package store, named at pos in dir, found unless a list lets dir name it.
+	check := func(dir string, obj types.Object, pos token.Pos, sqliteTest bool) {
+		if obj.Parent() != st.Scope() || !obj.Exported() || allowed[obj] {
+			return
+		}
+		at := im.s.fset.Position(pos)
+		if dir == "internal/wiki/wikitest" && forWikitest[obj] || dir == "." && forMain[obj] ||
+			dir == "." && obj == inUse && strings.HasSuffix(at.Filename, "_test.go") || sqliteTest && forSQLite[obj] {
+			return
+		}
+		found[obj.Name()] = append(found[obj.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
+	}
 	for _, dir := range goFolders(t) {
 		if slices.Contains(storeLayerFolders, dir) {
 			continue
@@ -130,17 +155,47 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 			}
 			if obj.Pkg() == st {
 				uses++
+				check(dir, obj, id.Pos(), false)
 			}
-			if obj.Pkg() != st || obj.Parent() != st.Scope() || !obj.Exported() || allowed[obj] {
-				continue
-			}
-			at := im.s.fset.Position(id.Pos())
-			if dir == "internal/wiki/wikitest" && forWikitest[obj] || dir == "." && forMain[obj] ||
-				dir == "." && obj == inUse && strings.HasSuffix(at.Filename, "_test.go") {
-				continue
-			}
-			found[obj.Name()] = append(found[obj.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
 		}
+		// The files built only with a tag (sqlitestore), which no check
+		// here type-checks: their store.X read as written.
+		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, name := range names {
+			if match, err := build.Default.MatchFile(dir, filepath.Base(name)); err != nil || match {
+				continue // read above (an error failed checkLayerFolderWithTests)
+			}
+			f, err := parser.ParseFile(im.s.fset, name, nil, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tagged++
+			for _, spec := range f.Imports {
+				local := "store"
+				if spec.Name != nil {
+					local = spec.Name.Name
+				}
+				if strings.Trim(spec.Path.Value, `"`) != "zonewiki/internal/store" {
+					continue
+				}
+				ast.Inspect(f, func(n ast.Node) bool {
+					if sel, ok := n.(*ast.SelectorExpr); ok {
+						if id, ok := sel.X.(*ast.Ident); ok && id.Name == local && id.Obj == nil {
+							if obj := st.Scope().Lookup(sel.Sel.Name); obj != nil {
+								check(dir, obj, sel.Pos(), strings.HasSuffix(name, "_sqlite_test.go"))
+							} else {
+								t.Errorf("%s names store.%s, which package store doesn't declare", name, sel.Sel.Name)
+							}
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+	if tagged == 0 {
+		t.Fatal("no file built only with a tag was read in the packages checked (the web's sqlitestore tests are): the " +
+			"guard would pass whatever they name of store")
 	}
 	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"} {
 		if !slices.Contains(checked, dir) {
@@ -185,7 +240,8 @@ func TestEveryStoreNameIsOnAList(t *testing.T) {
 			listed[name] = list
 		}
 	}
-	for list, names := range map[string][]string{"storeForWikitest": storeForWikitest, "storeForMain": storeForMain} {
+	for list, names := range map[string][]string{"storeForWikitest": storeForWikitest, "storeForMain": storeForMain,
+		"storeForSQLiteTests": storeForSQLiteTests} {
 		for _, name := range names {
 			if listed[name] != "storeNotForDoors" {
 				t.Errorf("%s lists %s, which isn't on storeNotForDoors: list it there too, or take it out.", list, name)
