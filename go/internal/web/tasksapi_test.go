@@ -21,7 +21,7 @@ import (
 func TestTaskRouteRefusesItsRequest(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	task, err := wk.CreateTask(wiki.AsUser("alice"), jsonobj.Obj{
+	task, err := wk.Tasks.CreateTask(wiki.AsUser("alice"), jsonobj.Obj{
 		"title":       json.RawMessage(`"Pack"`),
 		"description": json.RawMessage(`"- [x] tent"`),
 		"tags":        json.RawMessage(`["trip"]`),

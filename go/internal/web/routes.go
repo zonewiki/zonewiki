@@ -355,7 +355,7 @@ func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) ([]wiki.PageRef, e
 // content, its headings), for Linked tasks and its sections' tasks.
 func (sv *Server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings []render.PageHeading) []wiki.TaskLink {
 	// Tasks the page shows inline already aren't repeated under Linked tasks.
-	inline := sv.wk.PageTaskRefs(rq.User, content)
+	inline := sv.wk.Tasks.PageTaskRefs(rq.User, content)
 	// A section a task links to is named as the page's heading says it.
 	headingNames := map[string]string{}
 	for _, h := range headings {

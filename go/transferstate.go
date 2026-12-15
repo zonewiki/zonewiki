@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
 )
@@ -208,11 +209,11 @@ func importedWatch(raw []byte) string {
 // importedSeen: a seen file as an import writes it, from an archive's
 // bytes: the looks at what could be a task, each as Zonewiki writes one.
 func importedSeen(raw []byte) string {
-	var in map[string]wiki.Look
+	var in map[string]tasks.Look
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := map[string]wiki.Look{}
+	out := map[string]tasks.Look{}
 	for _, id := range slices.Sorted(maps.Keys(in)) {
 		at := in[id]
 		if _, err := time.Parse("2006-01-02T15:04", at.At); err != nil || !mcp.TaskIDRE.MatchString(id) || len(out) >= importedLooks ||

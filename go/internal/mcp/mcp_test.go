@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -271,7 +272,7 @@ func TestAnswersIsWhatHandleMCPAnswers(t *testing.T) {
 // is every 1 from the due date, and a repeat_from the tool doesn't know
 // is refused.
 func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
-	task := &wiki.Task{Recurrence: &wiki.Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
+	task := &wiki.Task{Recurrence: &tasks.Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
 	data := jsonobj.Obj{}
 	if err := repeatFields(jsonobj.Obj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
 		t.Fatal(err)
@@ -330,7 +331,7 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 // that names no day is refused, saying which, rather than finding nothing.
 func TestSearchTasksTakesDateWords(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	day := func(n int) string { return wk.Today().AddDate(0, 0, n).Format("2006-01-02") }
+	day := func(n int) string { return wk.Tasks.Today().AddDate(0, 0, n).Format("2006-01-02") }
 	list := wikitest.TeamList(t, wk, "")
 	task := func(title string, dates ...string) {
 		wikitest.NewTask(t, wk, "", title, false, append(dates, "list", list)...)

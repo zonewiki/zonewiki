@@ -84,7 +84,7 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a full disk under a temporary file's sync")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.CreateListOp(wiki.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(wiki.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)

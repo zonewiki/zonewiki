@@ -149,7 +149,7 @@ func TestGolden(t *testing.T) {
 		check("note_slug_shape", text, place.QuicknoteRE.MatchString(text), c["is_note"]) // recorded before users: the shape alone; IsQuicknote has its own tests
 		check("clean_tags", text, taskmodel.CleanTags([]string{text, "#" + text}), c["clean_tags"])
 		check("clean_list", text, nilIfEmpty(tasksyntax.CleanList(text)), c["clean_list"])
-		check("parse_date_word", text, nilIfEmpty(wk.ParseDateWord(text, day)), c["parse_date_word"])
+		check("parse_date_word", text, nilIfEmpty(wk.Tasks.ParseDateWord(text, day)), c["parse_date_word"])
 		params := [][]string{}
 		for _, m := range tasksyntax.TasksRE.FindAllStringSubmatch(text, -1) {
 			p := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(m))

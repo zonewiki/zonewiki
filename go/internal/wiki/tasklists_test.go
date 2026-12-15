@@ -55,7 +55,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	writeSpace(t, wk, "dev", "members = @dev:writes, owner:owns\n")
 	writeSpace(t, wk, "lone", "members = owner:owns\n")
 	owner, outsider := access.AsUser("owner"), access.AsUser("outsider")
-	if _, err := wk.CreateListOp(owner, "secretplan", false, false, "dev", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(owner, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	lists := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "lonelist", Settings: map[string]string{}}}}
@@ -78,7 +78,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	}
 	// A name is one list's in its space only: the main space's may have it
 	// too, and its refusal would tell the outsider of dev's.
-	if _, err := wk.CreateListOp(outsider, "SecretPlan", false, false, "", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(outsider, "SecretPlan", false, false, "", ""); err != nil {
 		t.Errorf("the name of the space dev's list refused in the main space: %v", err)
 	}
 	// The space lone's file gone: no one's.

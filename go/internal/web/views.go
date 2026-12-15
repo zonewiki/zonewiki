@@ -1205,7 +1205,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	_, group, _ := wiki.MarkedAs(at)
 	m.Discuss, m.Group = sv.mayDiscuss(rq, slug), group
 	if m.Discuss {
-		m.ListHome = sv.wk.ListHomeOf(slug)
+		m.ListHome = sv.wk.Tasks.ListHomeOf(slug)
 		if group != "" {
 			m.GroupTitle = sv.wk.SpaceTitle(at)
 		}

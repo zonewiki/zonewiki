@@ -22,20 +22,20 @@ func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n"
 	}
 	wk, _ := configWiki(t, user("alice")+user("bob"))
-	if wk.Hooks.TaskWritten == nil || reflect.ValueOf(wk.Hooks.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
+	if wk.Tasks.Hooks.TaskWritten == nil || reflect.ValueOf(wk.Tasks.Hooks.TaskWritten).Pointer() != reflect.ValueOf(wk.taskWritten).Pointer() {
 		t.Fatal("NewWiki's TaskWritten is not start's taskWritten, which hands it to news: a task write would tell no one")
 	}
 	smtp := startSMTP(t, false)
 	set(t, &wk.Cfg.Mail, smtp.config("none"))
 	wk.News.SetMails(wk.Settings(), "bob", []string{"assigned"})
-	if _, err := wk.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	data := JSONObj{}
 	data.Set("title", "Offer for Acme")
 	data.Set("list", "team")
 	data.Set("assignee", "bob")
-	if _, err := wk.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
+	if _, err := wk.Tasks.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
 		t.Fatal(err)
 	}
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {

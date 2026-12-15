@@ -202,7 +202,7 @@ func (wk *Wiki) Settle() {
 		}
 	}
 	wk.Draining.Wait()
-	wk.EndTasksMark()
+	wk.Tasks.EndTasksMark()
 	wk.ClosePages()
 }
 

@@ -644,7 +644,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 // mcpListsText: the task lists user sees, for list_tags: a list is where a
 // task is (create_task's and update_task's list), not a tag.
 func (tl *Tools) mcpListsText(user asker.Asker) string {
-	lists := tl.wk.TaskLists(user)
+	lists := tl.wk.Tasks.TaskLists(user)
 	if len(lists) == 0 {
 		return ""
 	}
@@ -658,13 +658,13 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 		if said := tl.wk.ListSpaceSaid(lists[ref].Owner); said != "" {
 			facts = append(facts, said)
 		}
-		if lists[ref].LeftOut() && (lists[ref].Private() || !tl.wk.MineAssigns(user)) {
+		if lists[ref].LeftOut() && (lists[ref].Private() || !tl.wk.Tasks.MineAssigns(user)) {
 			facts = append(facts, "left out of My tasks")
 		}
 		lines = append(lines, "- "+ref+" ("+strings.Join(facts, "; ")+")")
 	}
 	inbox := "a new task names its list: only a signed-in user has an Inbox"
-	if !tl.wk.InboxOwner(user).Shared() {
+	if !tl.wk.Tasks.InboxOwner(user).Shared() {
 		inbox = "a new task without a list is in the user's Inbox, which only they see; a list's tasks are seen by who is in its space"
 	}
 	return "\n\nTask lists (a task is in one list, its list, not a tag; " + inbox + "):\n" + strings.Join(lines, "\n")
@@ -795,7 +795,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	for i, d := range hits {
 		if d.IsTask() {
 			if lists == nil {
-				lists = tl.wk.TaskLists(user)
+				lists = tl.wk.Tasks.TaskLists(user)
 			}
 			out = append(out, fmt.Sprintf("[%d] ", i+1)+tl.mcpTaskText(d.WholeTask(), base, user, lists))
 			continue

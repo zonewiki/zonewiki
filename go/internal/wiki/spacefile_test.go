@@ -103,7 +103,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
 	owner, label := taskmodel.SpaceOwner("x"), wk.SpaceLabel(access.SpacePlace("x"))
 	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
-		if got := wk.AssigneeGone(&Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
+		if got := wk.Tasks.AssigneeGone(&Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
 			t.Errorf("a task of x given to %s counts as no one's: %v, want %v", who, got, gone)
 		}
 	}
@@ -113,7 +113,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 		"bob":   "",
 	} {
 		task := &Task{Owner: owner, List: "todo"}
-		err := wk.ApplyAssignee(AsUser("frank"), task, JSONObj{"assignee": json.RawMessage(`"` + who + `"`)})
+		err := wk.Tasks.ApplyAssignee(AsUser("frank"), task, JSONObj{"assignee": json.RawMessage(`"` + who + `"`)})
 		if got := fmt.Sprint(err); want == "" && err != nil || want != "" && got != want {
 			t.Errorf("giving a task of x to %s: %v, want %q", who, err, want)
 		}
@@ -128,7 +128,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	if got := fmt.Sprint(wk.WritersSaid(AsUser("frank"))); got != "map[main:{[alice frank] false} x:{[alice] true}]" {
 		t.Errorf("who writes, by space: %s", got)
 	}
-	if !wk.AssigneeGone(&Task{Owner: main.Owner, List: "todo", Assignee: "bob"}) || wk.AssigneeGone(&Task{Owner: main.Owner, List: "todo", Assignee: "alice"}) {
+	if !wk.Tasks.AssigneeGone(&Task{Owner: main.Owner, List: "todo", Assignee: "bob"}) || wk.Tasks.AssigneeGone(&Task{Owner: main.Owner, List: "todo", Assignee: "alice"}) {
 		t.Error("a task of the main space given to bob, who reads it alone, is his")
 	}
 }

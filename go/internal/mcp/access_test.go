@@ -57,10 +57,10 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	if _, _, _, err := wk.ChangePageOp(reading, "plans", "Update", "", func(string) (string, error) { return "# Changed\n", nil }); err == nil {
 		t.Error("a page changed by an asker that only reads")
 	}
-	if _, err := wk.CreateTask(reading, jsonobj.Obj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
+	if _, err := wk.Tasks.CreateTask(reading, jsonobj.Obj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
 		t.Error("a task made by an asker that only reads")
 	}
-	if _, err := wk.ReorderTasks(reading, nil, wiki.OrderPos{At: "top"}, "Reorder tasks"); !wikitest.RefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := wk.Tasks.ReorderTasks(reading, nil, wiki.OrderPos{At: "top"}, "Reorder tasks"); !wikitest.RefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("tasks moved in the manual order by an asker that only reads: %v", err)
 	}
 	for _, tool := range toolsFor(wk).toolList(reading) {

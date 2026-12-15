@@ -173,7 +173,7 @@ func openByID(wk *Wiki, user string) map[string]*access.Task {
 // mustList makes a list, unpinned (as an assistant's create_task_list does).
 func mustList(t *testing.T, wk *Wiki, user, name string, private bool) string {
 	t.Helper()
-	ref, err := wk.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	ref, err := wk.Tasks.CreateListOp(access.AsUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,8 +200,8 @@ func refusedWith(err error, kind Refusal) bool {
 // ownList: user's private list "own", made when it isn't there.
 func ownList(t *testing.T, wk *Wiki, user string) string {
 	t.Helper()
-	if _, ok := wk.TaskLists(access.AsUser(user))["private/own"]; !ok {
-		if _, err := wk.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+	if _, ok := wk.Tasks.TaskLists(access.AsUser(user))["private/own"]; !ok {
+		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -211,8 +211,8 @@ func ownList(t *testing.T, wk *Wiki, user string) string {
 // teamList: the shared list "team", made when it isn't there.
 func teamList(t *testing.T, wk *Wiki, user string) string {
 	t.Helper()
-	if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(access.AsUser(user))); !ok {
-		if _, err := wk.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+	if _, ok := tasksyntax.ResolveList("team", wk.Tasks.TaskLists(access.AsUser(user))); !ok {
+		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -230,13 +230,13 @@ func newTestTask(t *testing.T, wk *Wiki, user, title string, private bool, more 
 	data.Set("title", title)
 	if private {
 		data.Set("list", ownList(t, wk, user))
-	} else if wk.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
+	} else if wk.Tasks.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
 		data.Set("list", teamList(t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
 	}
-	task, err := wk.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say())
+	task, err := wk.Tasks.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say())
 	if err != nil {
 		t.Fatal(err)
 	}

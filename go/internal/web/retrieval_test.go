@@ -202,7 +202,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		sharedTasks = append(sharedTasks, wikitest.NewTask(t, wk, "alice", fmt.Sprintf("Beta %d", i), false))
 	}
 	own := wikitest.NewTask(t, wk, "alice", "Quokkax secret", true)
-	devList, err := wk.CreateListOp(alice, "devwork", false, false, "dev", "")
+	devList, err := wk.Tasks.CreateListOp(alice, "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,7 +400,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	for i, st := range sharedTasks {
 		data := jsonobj.Obj{}
 		data.Set("title", fmt.Sprintf("Zebrinxa plan beta %d", i))
-		if _, err := wk.UpdateTask(alice, st.ID, data, ""); err != nil {
+		if _, err := wk.Tasks.UpdateTask(alice, st.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -595,7 +595,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 		t.Helper()
 		data := jsonobj.Obj{}
 		data.Set("title", title)
-		if _, err := wk.UpdateTask(wiki.AsUser("alice"), task.ID, data, ""); err != nil {
+		if _, err := wk.Tasks.UpdateTask(wiki.AsUser("alice"), task.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -639,7 +639,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	found("renamed while down", "tapirterrace", "okapipath")
 
 	// The task deleted: the section says nothing of it.
-	if err := wk.DeleteTask(wiki.AsUser("alice"), task.ID, ""); err != nil {
+	if err := wk.Tasks.DeleteTask(wiki.AsUser("alice"), task.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := sections("tapirterrace"); len(got) != 0 {

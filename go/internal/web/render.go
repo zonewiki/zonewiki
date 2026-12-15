@@ -162,7 +162,7 @@ func (sv *Server) tocTaskRefs(rq *wiki.Req, toc []render.TOCEntry, refs []string
 			if strings.HasPrefix(ref, "\ue002") {
 				return html.EscapeString(ref)
 			}
-			if t := sv.wk.ResolveTaskRefs(rq.Who(), []string{ref})[ref]; t != nil {
+			if t := sv.wk.Tasks.ResolveTaskRefs(rq.Who(), []string{ref})[ref]; t != nil {
 				return html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 			}
 			return "task " + html.EscapeString(ref)
@@ -233,8 +233,8 @@ func (sv *Server) injectTaskRefs(rq *wiki.Req, html string, refs []string) strin
 			ids = append(ids, r)
 		}
 	}
-	tasks := sv.wk.ResolveTaskRefs(rq.Who(), ids)
-	day := tasksyntax.IsoDay(sv.wk.Today())
+	tasks := sv.wk.Tasks.ResolveTaskRefs(rq.Who(), ids)
+	day := tasksyntax.IsoDay(sv.wk.Tasks.Today())
 	// <li> before a reference alone in its item: <li class="task-ref-item">.
 	var b strings.Builder
 	for {
@@ -291,7 +291,7 @@ func (sv *Server) taskRefHTML(ref string, t *wiki.Task, day string, lists map[st
 	title := html.EscapeString(mdtext.PlainTaskTitle(t.Title))
 	done, wont := !t.IsOpen(), t.WontDo
 	list := tasksyntax.TaskListRef(t, lists) // a link to a task opens it in its list
-	href := html.EscapeString(sv.wk.TaskLink(t, list))
+	href := html.EscapeString(sv.wk.Tasks.TaskLink(t, list))
 	cls := "task-ref"
 	var badges []string
 	if done {

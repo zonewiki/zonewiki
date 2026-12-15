@@ -14,11 +14,11 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 	wk := wikitest.ImportOpWiki(t)
 	alice := wiki.AsUser("alice")
 	wikitest.MustList(t, wk, "alice", "todo", false)
-	if _, err := wk.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	var got []listChoice
-	if err := json.Unmarshal([]byte(web(wk).listChoicesJSON(alice, wk.TaskLists(alice))), &got); err != nil {
+	if err := json.Unmarshal([]byte(web(wk).listChoicesJSON(alice, wk.Tasks.TaskLists(alice))), &got); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]listChoice{
@@ -40,7 +40,7 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 		t.Errorf("choices %+v, want both todos", got)
 	}
 	task := wikitest.NewTask(t, wk, "alice", "In dev", false, "list", "dev/todo")
-	b, err := json.Marshal(wk.APITasks([]*wiki.Task{task})[0])
+	b, err := json.Marshal(wk.Tasks.APITasks([]*wiki.Task{task})[0])
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -600,7 +600,7 @@ func (c *userCommand) setDisabled(wk *wiki.Wiki) int {
 	if disable {
 		fmt.Fprintf(c.stdout, "Disabled %s: they can't sign in, and their MCP token no longer works. "+
 			"Their files stay. Undo it with: zonewiki user enable %s\n", c.name, c.name)
-		if note := wk.HandOnNote(c.name); note != "" {
+		if note := wk.Tasks.HandOnNote(c.name); note != "" {
 			fmt.Fprintln(c.stdout, note+".")
 		}
 	} else {
@@ -626,7 +626,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		return 1
 	}
 	fmt.Fprintf(c.stdout, "Removed %s from %s.\n", c.name, people.ConfigName())
-	if note := wk.HandOnNote(c.name); note != "" {
+	if note := wk.Tasks.HandOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
 	}
 	wk.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)

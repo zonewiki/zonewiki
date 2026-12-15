@@ -42,7 +42,7 @@ func (sv *Server) newListDialog(rq *wiki.Req, q url.Values, v *tasksPageView, li
 			v.NewListFor = place
 			if q.Has("newlist_name") {
 				private, group, _ := newListPlace(place)
-				v.NewListError, _ = listAsk(sv.wk.CheckNewList(rq.Who(), v.NewListName, private, group), "")
+				v.NewListError, _ = listAsk(sv.wk.Tasks.CheckNewList(rq.Who(), v.NewListName, private, group), "")
 			}
 		}
 	}
@@ -86,7 +86,7 @@ func (sv *Server) listMenuOf(rq *wiki.Req, q url.Values, v *tasksPageView, list 
 	sv.listPlaceDialogs(rq, q, v, list)
 	sv.listFollowAndPin(rq, v, list)
 	sv.listOpenCounts(rq, v, list)
-	v.LeftOut = list.LeftOut() && (list.Private() || !sv.wk.MineAssigns(rq.Who()))
+	v.LeftOut = list.LeftOut() && (list.Private() || !sv.wk.Tasks.MineAssigns(rq.Who()))
 	sv.listDeleteChoices(rq, v, list)
 	if q.Has("delete_to") {
 		sv.listDeleteBack(rq, q, v, list)
@@ -102,18 +102,18 @@ func (sv *Server) listPlaceDialogs(rq *wiki.Req, q url.Values, v *tasksPageView,
 	} else if q.Has("for_to") {
 		v.ForValue = place
 		_, group := placeField(place)
-		v.ForError, v.ForConfirm = listAsk(sv.wk.CheckListPlace(rq.Who(), list.Ref, group), placeName(group))
+		v.ForError, v.ForConfirm = listAsk(sv.wk.Tasks.CheckListPlace(rq.Who(), list.Ref, group), placeName(group))
 	}
 	v.ListRenameName = tasklogic.FirstNonEmpty(q.Get("rename_name"), list.Name)
 	if q.Has("rename_name") {
-		v.ListRenameError, _ = listAsk(sv.wk.CheckListRename(rq.Who(), list.Ref, q.Get("rename_name")), "")
+		v.ListRenameError, _ = listAsk(sv.wk.Tasks.CheckListRename(rq.Who(), list.Ref, q.Get("rename_name")), "")
 	}
 	if place, ok := offeredFor(q.Get("share_for"), v.Groups, false); !ok {
 		v.ShareError = msgPlaceNotOffered
 	} else if q.Has("share_for") {
 		v.ShareFor = place
 		_, group := placeField(place)
-		v.ShareError, v.ShareConfirm = listAsk(sv.wk.CheckShareList(rq.Who(), list.Ref, group), placeName(group))
+		v.ShareError, v.ShareConfirm = listAsk(sv.wk.Tasks.CheckShareList(rq.Who(), list.Ref, group), placeName(group))
 	}
 }
 
@@ -140,7 +140,7 @@ func (sv *Server) listOpenCounts(rq *wiki.Req, v *tasksPageView, list *wiki.List
 	for _, t := range sv.wk.Content.OpenTasksFor(rq) {
 		if t.List == list.Name && t.Owner == list.Owner {
 			v.OpenInList++
-			if assigns && (t.Assignee == "" || sv.wk.AssigneeGone(t)) {
+			if assigns && (t.Assignee == "" || sv.wk.Tasks.AssigneeGone(t)) {
 				v.Unassigned++
 			}
 		}
@@ -154,7 +154,7 @@ func (sv *Server) listDeleteChoices(rq *wiki.Req, v *tasksPageView, list *wiki.L
 	// place, where that can be (GeneralFor): none when it is that list.
 	var general wiki.ListInfo
 	if !list.Private() {
-		general, v.DeleteToGeneral = sv.wk.GeneralFor(list.Owner)
+		general, v.DeleteToGeneral = sv.wk.Tasks.GeneralFor(list.Owner)
 		v.DeleteToGeneral = v.DeleteToGeneral && general.Ref != list.Ref
 		v.DeleteGeneral = general.Ref
 	}
@@ -185,7 +185,7 @@ func (sv *Server) listDeleteBack(rq *wiki.Req, q url.Values, v *tasksPageView, l
 		v.DeleteError = msgListNotOffered
 	} else {
 		v.DeleteTo, v.DeleteClose = to, q.Get("delete_close") != ""
-		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), to)
+		v.DeleteError, v.DeleteConfirm = listAsk(sv.wk.Tasks.CheckListDelete(rq.Who(), list.Ref, to, v.DeleteClose), to)
 	}
 }
 
@@ -251,7 +251,7 @@ func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 	for _, g := range groups {
 		out = append(out, listPlace{"group:" + g, labels[g] + ": its members see it"})
 	}
-	if sv.wk.PrivateFolder(user) != "" && !sv.wk.LacksPrivate(user) && sv.wk.MayPutAt(user, sv.wk.InboxOwner(user)) == nil {
+	if sv.wk.PrivateFolder(user) != "" && !sv.wk.LacksPrivate(user) && sv.wk.MayPutAt(user, sv.wk.Tasks.InboxOwner(user)) == nil {
 		out = append(out, listPlace{"private", "Only you"})
 	}
 	return append(out, sv.privateListPlaces(user)...)
@@ -263,7 +263,7 @@ func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 // ("🔒 Journal: only you").
 func (sv *Server) privateListPlaces(user asker.Asker) []listPlace {
 	var out []listPlace
-	for _, sp := range sv.wk.NewListPrivateSpaces(user) {
+	for _, sp := range sv.wk.Tasks.NewListPrivateSpaces(user) {
 		out = append(out, listPlace{privateFor + sp.Value, "🔒 " + sp.Label + ": only you"})
 	}
 	return out
@@ -426,7 +426,7 @@ func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
 		place = "private"
 	}
 	private, group, known := newListPlace(place)
-	ref, err := sv.wk.CreateListOp(user, name, private, r.PostFormValue("pin") != "0", group, "")
+	ref, err := sv.wk.Tasks.CreateListOp(user, name, private, r.PostFormValue("pin") != "0", group, "")
 	if err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok && (pe.Kind == refusal.RefusedInvalid || pe.Kind == refusal.RefusedExists) {
 			if known {
@@ -448,7 +448,7 @@ func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	if err := sv.wk.PinOrderOp(userOf(r), r.PostForm["list"]); err != nil {
+	if err := sv.wk.Tasks.PinOrderOp(userOf(r), r.PostForm["list"]); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
@@ -458,7 +458,7 @@ func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 // renameListRoute: a list's Rename… dialog (/tasks?list=<ref>).
 func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
 	ref, name := tasksyntax.CleanList(r.PostFormValue("list")), strings.TrimSpace(r.PostFormValue("new_name"))
-	done, err := sv.wk.RenameListOp(userOf(r), ref, name, "")
+	done, err := sv.wk.Tasks.RenameListOp(userOf(r), ref, name, "")
 	if err != nil {
 		listRefused(w, r, err, ref, "rename_name", name)
 		return
@@ -477,7 +477,7 @@ func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
 	// digest with it: a yes to another list is none, and one to a question
 	// changed since asks again. With no list named nothing is asked.
 	yes := wiki.ConfirmedDigest(r.PostFormValue("confirm"), to)
-	_, err := sv.wk.DeleteListOp(userOf(r), ref, to, wontDo, yes, "")
+	_, err := sv.wk.Tasks.DeleteListOp(userOf(r), ref, to, wontDo, yes, "")
 	if err != nil {
 		// Back with the list chosen and the boxes alone: the dialog says the
 		// refusal or the question again from them (listMenuOf).
@@ -561,7 +561,7 @@ func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (what
 	// it would take out of others' sight), its digest with it.
-	moved, err := sv.wk.SetListPlaceOp(userOf(r), ref, group, wiki.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
+	moved, err := sv.wk.Tasks.SetListPlaceOp(userOf(r), ref, group, wiki.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
 	if err != nil {
 		// Back with the place alone: the dialog says the refusal or the
 		// question again from it (listMenuOf).
@@ -578,7 +578,7 @@ func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (who
 	// will see the list, who no longer will), its digest with it.
-	name, err := sv.wk.ShareListOp(userOf(r), ref, group, wiki.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
+	name, err := sv.wk.Tasks.ShareListOp(userOf(r), ref, group, wiki.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
 	if err != nil {
 		listRefused(w, r, err, ref, "share_for", forValue(r.PostFormValue("for")))
 		return
@@ -592,7 +592,7 @@ func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
 // (list), or with follow=0 no longer (FollowListOp); back to the list.
 func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
-	if _, err := sv.wk.FollowListOp(userOf(r), ref, r.PostFormValue("follow") != "0"); err != nil {
+	if _, err := sv.wk.Tasks.FollowListOp(userOf(r), ref, r.PostFormValue("follow") != "0"); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
@@ -601,7 +601,7 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
-	if err := sv.wk.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
+	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
 		pageFailed(w, r, err)
 		return
 	}

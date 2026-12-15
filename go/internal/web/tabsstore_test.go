@@ -22,7 +22,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	sv := web(wk)
 	alice := wiki.AsUser("alice")
 	path := wk.TaskFiles.ListsPath("alice")
-	if _, err := wk.CreateListOp(alice, "work", false, false, "", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(alice, "work", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	shared := wk.TaskFiles.ListsPath("")
@@ -78,7 +78,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	if err := sv.setTabsOp(alice, body); err != nil || !strings.Contains(suiteStoreText(t, wk, path), `{"name": "Soon", "filter": "by:+2"}`) {
 		t.Errorf("saved: %v\n%s", err, suiteStoreText(t, wk, path))
 	}
-	listWas := string(tasksyntax.EncodeTabs(tasksyntax.ListTabsOf(wk.TaskLists(alice)["work"]), 4))
+	listWas := string(tasksyntax.EncodeTabs(tasksyntax.ListTabsOf(wk.Tasks.TaskLists(alice)["work"]), 4))
 	body = tasksSettingsBody{}
 	if err := json.Unmarshal([]byte(`{"list": "work", "tabs": `+set+`, "was_tabs": `+listWas+`}`), &body); err != nil {
 		t.Fatal(err)
@@ -103,7 +103,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.CreateListOp(wiki.AsUser("alice"), "work", false, false, "", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(wiki.AsUser("alice"), "work", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	shared := wk.TaskFiles.ListsPath("")

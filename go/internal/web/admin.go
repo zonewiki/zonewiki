@@ -171,7 +171,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	var err error
 	v.Stray, err = sv.wk.StrayPrivate()
 	logUnlisted("the Users tab", err)
-	assigned, private := sv.wk.AssignedOpen(), sv.privateFolders(r)
+	assigned, private := sv.wk.Tasks.AssignedOpen(), sv.privateFolders(r)
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",

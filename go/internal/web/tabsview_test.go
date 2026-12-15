@@ -53,12 +53,12 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 		name, filter, _ := strings.Cut(tab, "=")
 		set = append(set, tasksyntax.TaskTab{Name: name, Filter: filter, Open: i == 0 && s != tasksyntax.OwnAllTabs})
 	}
-	owner := wk.MineOwner(who)
+	owner := wk.Tasks.MineOwner(who)
 	if s == tasksyntax.SharedAllTabs {
 		owner = taskmodel.SharedOwner
 	}
 	was := tasksyntax.TabsIn(wk.TaskFiles.ReadLists(owner), s, "")
-	if err := wk.SetTabs(who, s, was, set); err != nil {
+	if err := wk.Tasks.SetTabs(who, s, was, set); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,7 +72,7 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	alice := wiki.AsUser("alice")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today", "Next 2 days=by:+1 #work")
 	sv := web(wk)
-	h := sv.buildTasksEmbed(&wiki.Req{User: alice}, wk.MineParams(alice), 0, false, "", "", "")
+	h := sv.buildTasksEmbed(&wiki.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")
 	if got := tabsViewButtons(h); strings.Join(got, ",") != "Backlog|open,Now|by:today,Next 2 days|by:+1 #work" {
 		t.Errorf("tabs: %q", got)
 	}
@@ -82,7 +82,7 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != "mine" {
 		t.Errorf("whose: %q", whose)
 	}
-	if raw, _ := tabsViewAttr(h, "data-tabs-mine"); raw != string(tasksyntax.EncodeTabs(wk.TabsOf(alice, tasksyntax.MineTabs), 4)) || !strings.Contains(raw, `"Next 2 days"`) {
+	if raw, _ := tabsViewAttr(h, "data-tabs-mine"); raw != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(alice, tasksyntax.MineTabs), 4)) || !strings.Contains(raw, `"Next 2 days"`) {
 		t.Errorf("mine's text: %q", raw)
 	}
 	list := tasksyntax.ParseTasksParams("list=x labels=All,Soon")
@@ -183,7 +183,7 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 		{asker.Asker{Name: "bob", ReadOnly: true}, "", ""},
 		{asker.User(wiki.Visitor), "", ""},
 	} {
-		mine, all := render(c.who, wk.MineParams(c.who)), render(c.who, sv.allTasksParams(c.who))
+		mine, all := render(c.who, wk.Tasks.MineParams(c.who)), render(c.who, sv.allTasksParams(c.who))
 		gotMine, _ := tabsViewAttr(mine, "data-tabs-whose")
 		gotAll, _ := tabsViewAttr(all, "data-tabs-whose")
 		if gotMine != c.mine || gotAll != c.all {
@@ -208,9 +208,9 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	tabsViewSave(t, wk, bob, tasksyntax.MineTabs, "Inbox zero", "Calls=#call", "Soon=by:+2")
 	// dave has no saved set, only My tasks' old labels: his default takes them.
 	dave := wiki.AsUser("dave")
-	reg := wk.TaskFiles.ReadLists(wk.MineOwner(dave))
+	reg := wk.TaskFiles.ReadLists(wk.Tasks.MineOwner(dave))
 	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
-	if _, err := pendingListsLanded(wk.TaskFiles, wk.MineOwner(dave), reg); err != nil {
+	if _, err := pendingListsLanded(wk.TaskFiles, wk.Tasks.MineOwner(dave), reg); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -232,7 +232,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 		if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != c.whose {
 			t.Errorf("%+v: whose %q", c.who, whose)
 		}
-		if mine, ok := tabsViewAttr(h, "data-tabs-mine"); ok != (c.whose != "") || ok && mine != string(tasksyntax.EncodeTabs(wk.TabsOf(c.who, tasksyntax.MineTabs), 4)) {
+		if mine, ok := tabsViewAttr(h, "data-tabs-mine"); ok != (c.whose != "") || ok && mine != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(c.who, tasksyntax.MineTabs), 4)) {
 			t.Errorf("%+v: data-tabs-mine %v %q", c.who, ok, mine)
 		}
 		if view, _ := tabsViewAttr(h, "data-init-view"); (view == "Soon") != (c.who.Name == "bob" && c.whose != "") {
@@ -249,7 +249,7 @@ func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Settings().Users["bob"].Role = people.RoleAdmin
 	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
-	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner, wk.MineOwner(alice)} {
+	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner, wk.Tasks.MineOwner(alice)} {
 		reg := wk.TaskFiles.ReadLists(owner)
 		reg.All, reg.Mine = map[string]string{"labels": "Backlog,Now", "limit": "5"}, map[string]string{"labels": "Backlog,Now", "limit": "5"}
 		if _, err := pendingListsLanded(wk.TaskFiles, owner, reg); err != nil {

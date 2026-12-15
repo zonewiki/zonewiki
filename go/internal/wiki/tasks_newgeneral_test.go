@@ -29,7 +29,7 @@ func newGeneralTask(wk *Wiki, user access.Asker, title, ref string) (*access.Tas
 	data := JSONObj{}
 	data.Set("title", title)
 	data.Set("list", ref)
-	return wk.CreateTask(user, data, "Add task "+title)
+	return wk.Tasks.CreateTask(user, data, "Add task "+title)
 }
 
 // newGeneralNoList: err is the answer to a list no list has, ref.

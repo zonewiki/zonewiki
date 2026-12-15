@@ -136,7 +136,7 @@ func (wk *Wiki) settingsTaken(old, s *Settings) {
 // didn't, is told (news's TellCommit).
 func (wk *Wiki) committed(c store.Commit) {
 	if c.Sha != "" {
-		wk.NoteTaskCommit(c.Changed, c.Sha)
+		wk.Tasks.NoteTaskCommit(c.Changed, c.Sha)
 	}
 	wk.News.TellCommit(c)
 }
@@ -179,7 +179,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	if err := wk.Spaces.NameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
-	wk.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
+	wk.Tasks.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
 	if up != nil {
 		wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill
@@ -191,8 +191,8 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	}
 	wk.ensureHomePage()
 	wk.CleanLeftDrafts()
-	wk.clearImports() // what waited when Zonewiki stopped (imports.go)
-	wk.SetUpTasks()   // the task files as this Zonewiki keeps them (tasksetup.go)
+	wk.clearImports()     // what waited when Zonewiki stopped (imports.go)
+	wk.Tasks.SetUpTasks() // the task files as this Zonewiki keeps them (tasksetup.go)
 	if up != nil {
 		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
 	}

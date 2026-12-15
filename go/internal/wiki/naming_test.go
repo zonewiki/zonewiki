@@ -142,7 +142,7 @@ func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
 	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil {
 		t.Fatalf("%v %v", kind, err)
 	}
-	wk.SetUpTasks()
+	wk.Tasks.SetUpTasks()
 	var stray *access.Task
 	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
 		tasks, err := wk.TaskFiles.ReadStrict(f.Path)
@@ -213,7 +213,7 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	namingNamed(t, wk)
 
 	wk = namingWiki(t, 1, true)
-	if err := wk.FileInGeneral(); err != nil {
+	if err := wk.Tasks.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
