@@ -283,3 +283,33 @@ func TestARenameRefusesAnUnreadablePage(t *testing.T) {
 	}
 	listRenameLandingNothing(t, cn)
 }
+
+// A folder of the wiki the listing can't go into refuses the rename
+// (IterPagesStrict), nothing written: never the tasks renamed and the
+// pages there left naming the old address.
+func TestARenameRefusesAFolderItCantList(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "a folder its mode makes unlistable")
+	cn := listRenameLandingWiki(t)
+	listsContentWriteWikiFiles(t, cn, "Notes", "notes/n.md", "# N\n\n[[tasks: list=board]]\n")
+	plans := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md"))
+	notes := filepath.Join(cn.Cfg.Data, "notes")
+	if err := os.Chmod(notes, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(notes, 0o755) })
+	_, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", "")
+	if err := os.Chmod(notes, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err == nil || !strings.Contains(err.Error(), "can't be listed") {
+		t.Errorf("told %v", err)
+	}
+	listRenameLandingNothing(t, cn)
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md")); b != plans {
+		t.Errorf("plans re-pointed: %q", b)
+	}
+	if b := storeFile(t, cn, filepath.Join(notes, "n.md")); !strings.Contains(b, "list=board") {
+		t.Errorf("notes re-pointed: %q", b)
+	}
+}

@@ -98,9 +98,9 @@ func TestTheFileRuleTakesTaskFiles(t *testing.T) {
 	}
 }
 
-// IterPagesStrict lists what IterPages does, a folder it can't go into
-// left out (as IterPages leaves it out); a listing that fails as a whole
-// is its error, never no pages.
+// IterPagesStrict refuses a listing that skipped a folder it can't go
+// into (its pages never seen, as IterPages leaves them out) and one that
+// fails as a whole: its error, never fewer pages or none.
 func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 	accessOnDiskOnly(t, "a folder that can't be listed (chmod) only a disk has")
 	t.Parallel()
@@ -109,14 +109,11 @@ func TestIterPagesStrictRefusesAFailedListing(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(ac.Cfg.Data, "c"), 0o755) })
-	pages, err := ac.IterPagesStrict()
-	var slugs []string
-	for _, p := range pages {
-		slugs = append(slugs, p.Slug)
+	if pages, err := ac.IterPagesStrict(); err == nil || len(pages) != 0 {
+		t.Errorf("a folder unlisted: %d pages, %v", len(pages), err)
 	}
-	sort.Strings(slugs)
-	if err != nil || !reflect.DeepEqual(slugs, []string{"a/b", "index"}) {
-		t.Errorf("listed %v, %v", slugs, err)
+	if got := len(ac.IterPages()); got != 2 {
+		t.Errorf("IterPages listed %d pages past the folder, not 2", got)
 	}
 	if err := os.Chmod(ac.Cfg.Data, 0o311); err != nil {
 		t.Fatal(err)

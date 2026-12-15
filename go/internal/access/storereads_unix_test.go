@@ -4,6 +4,7 @@ package access
 
 import (
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 	"zonewiki/internal/place"
@@ -71,5 +72,25 @@ func TestAPipeByAGuidesNameIsAGuideUnread(t *testing.T) {
 	}
 	if !ac.GuideRefused(carol, "notes/z") {
 		t.Error("a pipe by the wiki's guide's name: a writer of the main space writes its pages")
+	}
+}
+
+// IterPagesStrict lists past a page the store skips for being no file (a
+// pipe in its place: no text a rename would rewrite), as IterPages does.
+func TestIterPagesStrictListsPastAPipe(t *testing.T) {
+	accessOnDiskOnly(t, "a page that is a pipe only a disk has")
+	t.Parallel()
+	ac := testAccess(t, map[string]string{"index": "# Home\n", "a/b": "# B\n"})
+	if err := syscall.Mkfifo(filepath.Join(ac.Cfg.Data, "a", "pipe.md"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pages, err := ac.IterPagesStrict()
+	var slugs []string
+	for _, p := range pages {
+		slugs = append(slugs, p.Slug)
+	}
+	slices.Sort(slugs)
+	if err != nil || !slices.Equal(slugs, []string{"a/b", "index"}) {
+		t.Errorf("listed %v, %v", slugs, err)
 	}
 }

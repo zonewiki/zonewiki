@@ -222,14 +222,24 @@ func (ac *Access) WalkMainPages(page func(pagefiles.PageFile) bool) {
 }
 
 // IterPagesStrict: IterPages, or the error of a listing that failed as
-// a whole, never read as no more pages: for what rewrites every page that
-// names something (a list's rename or move), which would otherwise go on
-// past those it never saw. A page the store skipped (storage.Skipped) is
-// left out and logged, as IterPages leaves it out.
+// a whole or skipped a folder it couldn't go into (storage.Skipped's
+// Folders: its pages never handed out), never read as no more pages: for
+// what rewrites every page that names something (a tag's rename, a
+// list's rename or move), which would otherwise go on past those it never
+// saw. A Skipped naming only pages (a page's name on something that is no
+// file: no text, nothing in it to rewrite) is left out and logged, as
+// IterPages leaves it out; one with an entry it doesn't name is the error.
 func (ac *Access) IterPagesStrict() ([]pagefiles.PageFile, error) {
 	ac.PageWalks.Add(1)
 	var out []pagefiles.PageFile
-	err := ac.listStore(storage.Whole(), func(p pagefiles.PageFile) bool { out = append(out, p); return true })
+	err := ac.wikiPages().Names(context.Background(), storage.Whole(), func(slug string) bool {
+		out = append(out, ac.pageFile(slug))
+		return true
+	})
+	if sk, ok := err.(*storage.Skipped); ok && len(sk.Folders) == 0 && len(sk.Pages) == len(sk.Entries) {
+		oplog.Logf("the pages were listed without some: %v", err)
+		return out, nil
+	}
 	if err != nil {
 		return nil, err
 	}
