@@ -175,7 +175,7 @@ func wikiName(e ast.Expr) string {
 // importedName: the name e is where it is a name of the package imported
 // in f from path, written with the package's name (asker.Asker: Asker; ""
 // for anything else). The packages above the wiki name the asker's type
-// so, the wiki by its own name for it (wiki.Asker, Asker).
+// so, or as access.Asker (wikiName), the access layer's name for it.
 func importedName(f *ast.File, e ast.Expr, path string) string {
 	sel, ok := e.(*ast.SelectorExpr)
 	if !ok {

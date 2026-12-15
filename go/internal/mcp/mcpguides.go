@@ -46,7 +46,7 @@ var (
 )
 
 // guideText: a guide file's text with what it pulls in in place, as the
-// write check reads it (r, a wiki.GuideReading: the wiki's guide read from
+// write check reads it (r, an access.GuideReading: the wiki's guide read from
 // all its files at the top at once, the spaces' from all their guides):
 // a file pulled in is put in at the first line that pulls it in where it
 // isn't given yet (given: those given already, in this guide or one

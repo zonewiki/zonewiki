@@ -3,8 +3,9 @@
 // imports' lock) and embeds its Content (package content: the page writes'
 // locks, the page and task caches, the watches, on the store's config,
 // settings and usage and the access layer's task store and connections;
-// its Shared, package shared's, and its Pages, package pages', held as
-// Wiki's fields Shared and Pages too),
+// its Shared, package shared's, its Access, package access's, and its
+// Pages, package pages', held as Wiki's fields Shared, Access and Pages
+// too),
 // its Search on the same Content (package search: the semantic index, the
 // search caches), its News on it too (package news: the morning mail's
 // state) and its Spaces on it and the News (package spaces: the links'
@@ -122,8 +123,9 @@ import (
 type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with
 	// the store and the access layer it embeds. Embedded, so its fields and
-	// methods are the wiki's, and the store's and access's through it
-	// (wk.PagesMu, wk.Cfg, wk.TaskFiles, wk.CanSee(…)); made by NewWiki.
+	// methods are the wiki's, and the store's through it (wk.Cfg); its
+	// layers' are spelled through Wiki's named fields (wk.Shared.PagesMu,
+	// wk.Access.TaskFiles, wk.Access.CanSee(…)); made by NewWiki.
 	*content.Content
 
 	// Shared: what the wiki's pages and tasks rest on (package shared: the
