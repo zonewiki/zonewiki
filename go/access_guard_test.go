@@ -2004,7 +2004,7 @@ func (s *source) lookup(name string) types.Object {
 func (s *source) function(name string) types.Object {
 	top, _ := s.lookup(name).(*types.Func)
 	if _, forward := s.lookup(name).(*types.Var); forward {
-		// A forward (wiki's contentnames.go: var AppendHeading = pages.AppendHeading)
+		// A forward (a var of the wiki's *names.go, as contentnames.go had: var AppendHeading = pages.AppendHeading)
 		// is held by its function, of the same name in a package below.
 		for _, p := range s.held() {
 			if f, ok := p.Scope().Lookup(name).(*types.Func); ok {

@@ -1940,17 +1940,18 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 }
 
 // TestTheWikisForwardedNamesAreUsedAbove: each name a file
-// go/internal/wiki/*names.go (storenames.go, accessnames.go,
-// contentnames.go, and every one added) declares (the store's, the access layer's and content's names the web,
-// the tools and main read through the wiki, since web and mcp import none
-// of them but content, for PublicDir and DocsDir) is named wiki.X by a
-// file of the web, the tools or main, their tests too. One no longer used
-// there fails: the wiki's own code names package store, access or
-// content, so the lists hold only what the layers above need.
+// go/internal/wiki/*names.go (storenames.go, accessnames.go) declares (the
+// store's and the access layer's names the web, the tools and main read
+// through the wiki, since they import neither) is named wiki.X by a file
+// of the web, the tools or main, their tests too. One no longer used there
+// fails: the wiki's own code names package store or access, so the lists
+// hold only what the layers above need. Each piece of boundary step 2
+// takes one file away (contentnames.go went when Wiki held its Shared as
+// a field); the guard goes with the last.
 func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
 	used := namedWikiXAbove(t)
 	files, _ := filepath.Glob("internal/wiki/*names.go")
-	if len(files) < 3 {
+	if len(files) < 2 {
 		t.Fatalf("only %d files of forwards (internal/wiki/*names.go): the guard would pass whatever the others declare", len(files))
 	}
 	for _, file := range files {
@@ -1993,7 +1994,7 @@ func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
 // namedWikiXAbove: the names the files of the web, the tools (mcp) and
 // main, their tests too, write as wiki.X (the package, not a local of that
 // name). For the guards that hold what the wiki forwards to the layers
-// above (storenames.go, accessnames.go, contentnames.go, the catalog's
+// above (storenames.go, accessnames.go, the catalog's
 // forwards) to what they read.
 func namedWikiXAbove(t *testing.T) map[string]bool {
 	t.Helper()

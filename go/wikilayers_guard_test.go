@@ -31,8 +31,9 @@ import (
 //     users and groups: package access, go/internal/access, on the store);
 //     neither can import the wiki, so neither names Wiki. Below it too is
 //     content (pages and tasks: package content, go/internal/content, on
-//     the access layer, which Wiki embeds; contentnames.go forwards its
-//     names), which imports what layers_guard_test.go's contentImports says,
+//     the access layer, which Wiki embeds; Wiki holds its parts Shared,
+//     Pages and Tasks as fields, and the doors name their packages as
+//     shared.X, pages.X and tasks.X), which imports what layers_guard_test.go's contentImports says,
 //     and search (the indexes, the ranking, semantic search: package search,
 //     go/internal/search, on content, which Wiki holds as its field Search;
 //     the doors name its package as search.X), which imports what searchImports
@@ -70,7 +71,6 @@ var wikiLayerOf = map[string]string{
 	"placealias.go":      "base",
 	"peoplealias.go":     "base",
 	"accessnames.go":     "base",
-	"contentnames.go":    "base",
 	// start
 	"gettingstarted.go": "start",
 	"imports.go":        "start",
