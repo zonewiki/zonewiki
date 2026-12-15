@@ -1903,7 +1903,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/settingsfile": "the settings file a command edits a line at a time",
 	"zonewiki/internal/spaces":       "spaces' types, constants and pure functions of the settings, which the wiki forwarded as wiki.X before it held its Spaces as a field: only those on spacesForDoors (TestOnlyTheWikiMakesSpaces)",
 	"zonewiki/internal/sqlitestore":  "the SQLite store, linked into the build with the tag sqlitestore alone (sqlitestore.go; TestOnlyTheTaggedBuildHasTheDriver)",
-	"zonewiki/internal/store":        "the store's types, constants and pure functions (Config, Throttle, Environ, LockFolder …), which the wiki forwarded as wiki.X before it held its Store as a field: only those on storeForDoors (TestOnlyTheWikiMakesTheStore, TestEveryStoreNameIsOnAList), and UseStore, which main calls once at its start",
+	"zonewiki/internal/store":        "the store's types, constants and pure functions (Config, Throttle, Environ, LockFolder …), which the wiki forwarded as wiki.X before it held its Store as a field: only those on storeForDoors (TestOnlyTheWikiMakesTheStore, TestEveryStoreNameIsOnAList), and UseStore with its Opener (storeForMain), which main calls once at its start",
 	"zonewiki/internal/storage":      "the storage interface: the caps and name rules of the SQLite store's opener (sqlitestore.go), which the wiki opens it with",
 	"zonewiki/internal/tasksyntax":   "the task syntax: list names and scopes a command and the eval spell",
 	"zonewiki/internal/web":          "the web, the server main makes and serves",

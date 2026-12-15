@@ -14,16 +14,14 @@ import (
 // (web, mcp, main, wikitest, and every other package not a layer of the
 // wiki) may name as store.X. They are the 36 names the wiki forwarded to
 // them as wiki.X (storenames.go, gone since Wiki holds its Store as a
-// named field), and UseStore, which wiki.UseStore was. The store's methods
-// and fields aren't listed: a door reaches them on the wiki's own Store
-// (wk.Store.X), as it reached them as wk.X before. The package exports no
-// variable (TestEveryStoreNameIsOnAList), so a door can't write the store's
-// state through a name of this list; UseStore sets the store a build keeps
-// the wiki in, which main does once at its start, as it did through
-// wiki.UseStore.
+// named field) but Opener, which is main's (storeForMain). The store's
+// methods and fields aren't listed: a door reaches them on the wiki's own
+// Store (wk.Store.X), as it reached them as wk.X before. The package
+// exports no variable (TestEveryStoreNameIsOnAList), so a door can't write
+// the store's state through a name of this list.
 var storeForDoors = []string{
 	// Types a door is handed by the wiki's store, or fills.
-	"Config", "GitResult", "MailConfig", "Opener", "SpooledMail", "Throttle", "TryOutcome", "UsageDay",
+	"Config", "GitResult", "MailConfig", "SpooledMail", "Throttle", "TryOutcome", "UsageDay",
 	// Constants: roles, names of files and folders, a try's outcomes, the usage's form, the version.
 	"AppName", "FormatFileName", "ImportDirName", "ImportedName", "PublicEdit", "PublicView", "SourceURL",
 	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",
@@ -32,13 +30,11 @@ var storeForDoors = []string{
 	"ServerZone", "StateDirIn", "TrimNewlines",
 	// Locks of a file and of the wiki's folder, which main and a transfer take.
 	"LockFile", "LockFolder",
-	// The store a build keeps the wiki in (main, before anything opens it).
-	"UseStore",
 }
 
 // storeNotForDoors: the rest of package store's exported top-level names,
-// which only the wiki and its layers (and store's own code and tests, and
-// wikitest as storeForWikitest says) may name.
+// which only the wiki and its layers (and store's own code and tests,
+// wikitest as storeForWikitest says, main as storeForMain) may name.
 var storeNotForDoors = []string{
 	// The constructors and the type: a door that made a Store of its own
 	// (store.New, store.NewIn, or &store.Store{}) would have a second store
@@ -50,6 +46,11 @@ var storeNotForDoors = []string{
 	// a second time (OpenerInUse().Open): data loss. wikitest and main's
 	// tests ask it which store they run on.
 	"OpenerInUse",
+	// The store a build keeps the wiki in and its opener: main's alone
+	// (storeForMain). A web handler that set it while the server runs
+	// would flip the store under the open wiki (drafts, landings, the
+	// other store's checks): data loss.
+	"UseStore", "Opener",
 	// The session key's file (access), the mail's credentials (privacy), a
 	// throttle's key.
 	"SecretKey", "LoadMail", "PairKey",
@@ -69,6 +70,12 @@ var storeNotForDoors = []string{
 // which checks what main's useStore set).
 var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "OpenerInUse"}
 
+// storeForMain: what package main (go/), its tests included, may name of
+// store beside storeForDoors: UseStore and the Opener it takes, as main
+// sets the store a build keeps the wiki in once at its start (useStore,
+// pickStore), as it did through wiki.UseStore; not the web or the tools.
+var storeForMain = []string{"UseStore", "Opener"}
+
 // storeLayerFolders: the store and the layers above it, which hold the
 // one store and may name all of package store.
 var storeLayerFolders = []string{"internal/store", "internal/access", "internal/shared", "internal/pages", "internal/tasks",
@@ -77,15 +84,17 @@ var storeLayerFolders = []string{"internal/store", "internal/access", "internal/
 // TestOnlyTheWikiMakesTheStore: no package of go/ but the store and the
 // layers above it up to the wiki (storeLayerFolders), tests included, names
 // a name declared at package store's top that storeForDoors doesn't list;
-// wikitest storeForWikitest's names too, and main's tests OpenerInUse. Each
+// wikitest storeForWikitest's names too, main storeForMain's, and main's
+// tests OpenerInUse. Each
 // package is type-checked with its tests and a use is matched by the
 // object it names, so a name of a door's own spelled the same doesn't
-// count. What it doesn't see: files built only with the tag sqlitestore,
-// which aren't type-checked: main's sqlitestore.go and
-// otherstorecommands_sqlite_test.go, the web's ownchange_sqlite_test.go,
-// pagereadssqlite_sqlite_test.go and suiteonsqlite_sqlite_test.go, the
-// tools' mcpsqlite_sqlite_test.go and suiteonsqlite_sqlite_test.go (they
-// name UseStore, Opener, and in tests OpenerInUse and DBName);
+// count. What it doesn't see: every file built only with the tag
+// sqlitestore, which isn't type-checked (today nine: main's sqlitestore.go,
+// otherstorecommands_sqlite_test.go and pickstore_sqlite_test.go, the web's
+// ownchange_sqlite_test.go, pagereadssqlite_sqlite_test.go,
+// suiteonsqlite_sqlite_test.go and suitestore_sqlite_test.go, the tools'
+// mcpsqlite_sqlite_test.go and suiteonsqlite_sqlite_test.go; they name
+// UseStore, Opener, and in tests OpenerInUse and DBName);
 // TestEveryStoreNameIsOnAList holds the lists themselves.
 func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 	readTypedSource(t)
@@ -103,24 +112,29 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 		}
 		return objs
 	}
-	allowed, forWikitest, inUse := lookup(storeForDoors), lookup(storeForWikitest), st.Scope().Lookup("OpenerInUse")
-	found, uses := map[string][]string{}, 0
+	allowed, forWikitest, forMain := lookup(storeForDoors), lookup(storeForWikitest), lookup(storeForMain)
+	inUse := st.Scope().Lookup("OpenerInUse")
+	found, uses := map[string][]string{}, 0 // uses: of package store's names, so a store read apart from the doors' fails
 	var checked []string
 	for _, dir := range goFolders(t) {
 		if slices.Contains(storeLayerFolders, dir) {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
-		checked, uses = append(checked, dir), uses+len(info.Uses)
+		checked = append(checked, dir)
 		for id, obj := range info.Uses {
 			if f, ok := obj.(*types.Func); ok {
 				obj = f.Origin()
+			}
+			if obj.Pkg() == st {
+				uses++
 			}
 			if obj.Pkg() != st || obj.Parent() != st.Scope() || !obj.Exported() || allowed[obj] {
 				continue
 			}
 			at := im.s.fset.Position(id.Pos())
-			if dir == "internal/wiki/wikitest" && forWikitest[obj] || dir == "." && obj == inUse && strings.HasSuffix(at.Filename, "_test.go") {
+			if dir == "internal/wiki/wikitest" && forWikitest[obj] || dir == "." && forMain[obj] ||
+				dir == "." && obj == inUse && strings.HasSuffix(at.Filename, "_test.go") {
 				continue
 			}
 			found[obj.Name()] = append(found[obj.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
@@ -132,7 +146,8 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 		}
 	}
 	if uses == 0 {
-		t.Fatal("no name was found used in the packages checked: the guard would pass whatever the source says")
+		t.Fatal("no name of package store was found used in the packages checked (main's store.UseStore is one): the " +
+			"store read isn't the one they import, so the guard would pass whatever the source says")
 	}
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[name])
@@ -168,9 +183,11 @@ func TestEveryStoreNameIsOnAList(t *testing.T) {
 			listed[name] = list
 		}
 	}
-	for _, name := range storeForWikitest {
-		if listed[name] != "storeNotForDoors" {
-			t.Errorf("storeForWikitest lists %s, which isn't on storeNotForDoors: list it there too, or take it out.", name)
+	for list, names := range map[string][]string{"storeForWikitest": storeForWikitest, "storeForMain": storeForMain} {
+		for _, name := range names {
+			if listed[name] != "storeNotForDoors" {
+				t.Errorf("%s lists %s, which isn't on storeNotForDoors: list it there too, or take it out.", list, name)
+			}
 		}
 	}
 	for _, name := range st.Scope().Names() {
