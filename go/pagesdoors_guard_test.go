@@ -9,6 +9,7 @@ import (
 	"maps"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -131,8 +132,8 @@ func TestOnlyTheWikiMakesPages(t *testing.T) {
 		if dir == "internal/pages" {
 			continue
 		}
-		if dir == "internal/wiki" { // its tests import wikitest, which imports it: read apart (pagesNamedInTheWiki)
-			checked, uses = append(checked, dir), uses+pagesNamedInTheWiki(t, pg, found, func(o types.Object) bool { return allowed[o] || forLayer[dir][o] })
+		if dir == "internal/wiki" { // its tests import wikitest, which imports it: read apart (layerNamedInTheWiki)
+			checked, uses = append(checked, dir), uses+layerNamedInTheWiki(t, pg, found, func(o types.Object) bool { return allowed[o] || forLayer[dir][o] })
 			continue
 		}
 		if below["zonewiki/"+dir] {
@@ -185,15 +186,15 @@ func TestOnlyTheWikiMakesPages(t *testing.T) {
 	}
 }
 
-// pagesNamedInTheWiki: TestOnlyTheWikiMakesPages for the wiki
-// (go/internal/wiki), whose tests can't be type-checked beside the
-// packages read once (they import wikitest, which imports the wiki): its
-// code by the objects readTypedSource found, its tests by each selector
-// pages.X on their import of package pages (which may not be a dot
-// import: its names would be bare). Each name of pages that ok
-// doesn't allow goes into found with its place; it answers how many uses
-// it read.
-func pagesNamedInTheWiki(t *testing.T, pg *types.Package, found map[string][]string, ok func(types.Object) bool) int {
+// layerNamedInTheWiki: TestOnlyTheWikiMakesPages (and
+// TestOnlyTheWikiMakesShared) for the wiki (go/internal/wiki), whose tests
+// can't be type-checked beside the packages read once (they import
+// wikitest, which imports the wiki): its code by the objects
+// readTypedSource found, its tests by each selector X on their import of
+// the layer's package pg (pages.X, shared.X; which may not be a dot
+// import: its names would be bare). Each name of pg that ok doesn't
+// allow goes into found with its place; it answers how many uses it read.
+func layerNamedInTheWiki(t *testing.T, pg *types.Package, found map[string][]string, ok func(types.Object) bool) int {
 	t.Helper()
 	s, _ := readTypedSource(t)
 	uses := 0
@@ -214,15 +215,15 @@ func pagesNamedInTheWiki(t *testing.T, pg *types.Package, found map[string][]str
 	for _, file := range tests {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
-			t.Fatalf("%s: %v: the guard can't tell what it names of pages", file, err)
+			t.Fatalf("%s: %v: the guard can't tell what it names of %s", file, err, pg.Name())
 		}
 		name := ""
 		for _, imp := range f.Imports {
-			if imp.Path.Value != `"zonewiki/internal/pages"` {
+			if imp.Path.Value != strconv.Quote(pg.Path()) {
 				continue
 			}
-			if name = "pages"; imp.Name != nil && imp.Name.Name == "." {
-				t.Errorf("%s imports package pages with a dot, so the guard can't tell its names from the wiki's: import it by a name.", file)
+			if name = pg.Name(); imp.Name != nil && imp.Name.Name == "." {
+				t.Errorf("%s imports package %s with a dot, so the guard can't tell its names from the wiki's: import it by a name.", file, name)
 			} else if imp.Name != nil {
 				name = imp.Name.Name
 			}
