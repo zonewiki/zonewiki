@@ -109,7 +109,7 @@ func (sr *Search) DocHider(rq *shared.Req) func(*SearchDoc) bool {
 // VisitorSkips: search leaves the page slug out for rq, a public wiki's
 // visitor: it holds an embed whose words depend on the reader (ForReaders:
 // a [[task:…]], code included), and search reads such a page with the
-// tasks' titles in their place (taskRefsAsTitles), which a match
+// tasks' titles in their place (pageWords), which a match
 // or an excerpt would give away to someone who sees no task. The page
 // itself they read, its references naming nothing. Its docs are in no index
 // a visitor's search reads (PlaceOfDoc: with the place's tasks), so they

@@ -22,6 +22,7 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/embeds"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
@@ -147,7 +148,7 @@ func (d *SearchDoc) Body(sr *Search) (string, bool) {
 // when it is still a file for the index the doc is in. What a doc is
 // indexed and shown with is read here, after the doc was made, and the file
 // may have been saved in between; the text read says a task's title only
-// where the file read has a [[task:…]] (taskRefsAsTitles), and the doc is
+// where the file read has a [[task:…]] (pageWords), and the doc is
 // with the docs that say tasks' titles only if the file it was made from
 // had one (TaskRefs, PlaceOfDoc). So the read tells whether its file has
 // one, and a doc that says otherwise gets nothing of it: no text, token,
@@ -364,33 +365,22 @@ func (c *TextCache) squashed(sr *Search, d *SearchDoc) string {
 	return sq
 }
 
-// taskRefsAsTitles: the text of the page slug with each [[task:…]]
-// replaced by its task's title, what the reader sees there and what search
-// should match; only tasks everyone who finds the page sees
-// (TasksEveryReaderSees: a private page's owner's own, a page of the main
-// space or the wiki's guide the main space's while every reader is in it),
-// so the index can't carry a task's title to a reader that doesn't see it.
-// Not by way of another space: a connection of the owner's may be given
-// their private pages, or one space, and not the space of a task's list
-// (Asker.OnlySpaces), and the text is made once for all its readers, and
-// kept while the task files and the spaces' files are the same
-// (TasksMtimes), whoever joins or leaves a space meanwhile.
-func (sr *Search) taskRefsAsTitles(slug, content string) string {
-	ms := tasksyntax.TaskRefRE.FindAllStringSubmatch(content, -1)
-	if ms == nil {
-		return content
-	}
-	refs := make([]string, len(ms))
-	for i, m := range ms {
-		refs[i] = strings.ToLower(m[1])
-	}
-	tasks := sr.TasksEveryReaderSees(sr.PlaceOf(slug), refs)
-	return tasksyntax.TaskRefRE.ReplaceAllStringFunc(content, func(s string) string {
-		if t := tasks[strings.ToLower(tasksyntax.TaskRefRE.FindStringSubmatch(s)[1])]; t != nil {
-			return mdtext.PlainTaskTitle(t.Title)
-		}
-		return ""
-	})
+// pageWords: the text of the page slug with each embed as the words every
+// reader of the page sees in its place (embeds.Kinds.Words): a [[task:…]]
+// as its task's title, what the reader sees there and what search should
+// match, and only where everyone who finds the page sees the task
+// (TasksEveryReaderSees, the task kind's: a private page's owner's own, a
+// page of the main space or the wiki's guide the main space's while every
+// reader is in it), so the index can't carry a task's title to a reader
+// that doesn't see it; a [[tasks: …]] as written. Not by way of another
+// space: a connection of the owner's may be given their private pages, or
+// one space, and not the space of a task's list (Asker.OnlySpaces), and the
+// text is made once for all its readers, and kept while the task files and
+// the spaces' files are the same (TasksMtimes), whoever joins or leaves a
+// space meanwhile. Called after the page was read, never inside a walk of
+// the store: the task kind reads the tasks.
+func (sr *Search) pageWords(slug, content string) string {
+	return sr.Kinds.Words(embeds.Site{Slug: slug}, content)
 }
 
 // indexKeyVersion: changes when what a doc's tokens are made of, or how
@@ -500,10 +490,10 @@ func (c *PageCache[T]) take(made []pageMade[T], key string, fresh func(T, string
 	}
 }
 
-// SearchText: a page's text as search sees it: [[task:…]] as the tasks'
-// titles, without link targets.
+// SearchText: a page's text as search sees it: its embeds as their words
+// (pageWords: [[task:…]] as the tasks' titles), without link targets.
 func (sr *Search) SearchText(slug, content string) string {
-	return textsearch.StripLinkTargets(sr.taskRefsAsTitles(slug, content))
+	return textsearch.StripLinkTargets(sr.pageWords(slug, content))
 }
 
 // pageSearchDoc: a page as a BM25 document, its text, its title
@@ -640,18 +630,19 @@ func (sr *Search) SearchDocs(rq *shared.Req) []*SearchDoc {
 
 // SemanticText: a page as (title, body) for embedding and the section
 // index: the tldr and tags lead, the frontmatter block and the H1 (the
-// title already) are dropped, and so are [[tasks: …]] directives (markup, not
-// content: pages holding nothing but a task list embed came out as each other's
-// closest match).
+// title already) are dropped, and so are the embeds whose words don't depend
+// on the reader, [[tasks: …]] (markup, not content: pages holding nothing
+// but a task list embed came out as each other's closest match), code
+// included; a [[task:…]] is its task's title there (pageWords).
 func (sr *Search) SemanticText(content, slug string) (string, string) {
-	meta, body := mdtext.ParseFrontmatter(sr.taskRefsAsTitles(slug, content))
+	meta, body := mdtext.ParseFrontmatter(sr.pageWords(slug, content))
 	var lead []string
 	for _, s := range []string{meta.Tldr, strings.Join(meta.Tags, " ")} {
 		if s != "" {
 			lead = append(lead, s)
 		}
 	}
-	body = tasksyntax.TasksRE.ReplaceAllString(mdtext.StripH1(body), "")
+	body = sr.Kinds.Strip(mdtext.StripH1(body), func(k embeds.Kind) bool { return !k.ForReaders() })
 	if len(lead) > 0 {
 		body = strings.Join(lead, "\n") + "\n\n" + body
 	}

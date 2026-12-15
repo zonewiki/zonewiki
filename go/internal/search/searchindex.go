@@ -243,7 +243,7 @@ type DocSet struct {
 // tasks have an index beside its pages' (tasks), every place's, and with
 // them are the place's pages that say tasks' titles (a page with
 // [[task:…]], indexed with the titles in the references' place,
-// taskRefsAsTitles): what has a task's words is read by who sees tasks
+// pageWords): what has a task's words is read by who sees tasks
 // there, so a public wiki's visitor, who sees no task, searches an index
 // that has nothing of one: no word, count or length of a task or of such a
 // page takes part in what they find.

@@ -84,7 +84,7 @@ func (taskKind) Rewrite(text string, _ embeds.Move) string { return text }
 // Words: text with each [[task:…]] replaced by its task's title
 // (mdtext.PlainTaskTitle), code included, where every reader of the page
 // at sees the task (TasksEveryReaderSees), else by ""; with no page, by ""
-// for every task. As search's taskRefsAsTitles, which takes it in E3.
+// for every task. Search reads a page's text through it (SearchText, SemanticText).
 func (k taskKind) Words(at embeds.Site, text string) string {
 	ms := tasksyntax.TaskRefRE.FindAllStringSubmatch(text, -1)
 	if ms == nil {
