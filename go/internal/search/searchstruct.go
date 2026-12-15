@@ -14,8 +14,8 @@ import (
 )
 
 // Search is a wiki's search: what the process keeps for it beside the
-// files, on the wiki's content. Made by New, embedded in Wiki beside
-// the same Content, and handed on as a pointer, never copied: its locks
+// files, on the wiki's content. Made by New, held in Wiki's field Search
+// beside the same Content, and handed on as a pointer, never copied: its locks
 // are its own. Its methods' receiver is sr; a method of another type that
 // reaches it takes sr *Search first (p.SeenBy(sr, user); a caller above
 // hands it wk.Search).
@@ -24,7 +24,7 @@ type Search struct {
 	// Wiki embeds. Embedded, so its fields and methods are search's, and
 	// the store's and access's through it (sr.Cfg, sr.CanSee(…)). None of
 	// Search's own names is one of theirs (TestSearchShadowsNothingOfContent),
-	// so from Wiki each is reached as it was.
+	// so sr.X reaches each as it was.
 	*content.Content
 
 	// Semantic is the index ZONE_SEMANTIC_SEARCH turns on, nil when it is

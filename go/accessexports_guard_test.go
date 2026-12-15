@@ -173,7 +173,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	var checked []string
 	for _, dir := range goFolders(t) {
 		// internal/search: a layer of the wiki's own, as content is (Wiki
-		// embeds both): which places' docs an asker finds is its index's.
+		// holds it as a field): which places' docs an asker finds is its index's.
 		// internal/news: the same (Wiki holds it as a field): who reads a page,
 		// asked for each person it tells. internal/spaces: the same (Wiki
 		// holds it as a field): it asks the access layer for every operation.

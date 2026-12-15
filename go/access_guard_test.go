@@ -1883,8 +1883,8 @@ type source struct {
 	// names are the wiki's to the guards, as content's are.
 	tasks *types.Package
 	// search: package search (the indexes, the ranking, semantic search),
-	// which Wiki holds beside content; its names are the wiki's to the
-	// guards, as they were in package wiki.
+	// which Wiki holds as its Search field; its names are the wiki's to
+	// the guards, as they were in package wiki.
 	search *types.Package
 	// news: package news (watching, mentions, what is told and mailed),
 	// which Wiki holds as its News field; its names are the wiki's to
@@ -1892,8 +1892,8 @@ type source struct {
 	news *types.Package
 	// spaces: package spaces (spaces made, moved and given away, groups,
 	// sign-up, links, the settings' edits, the naming of a wiki), which
-	// Wiki embeds beside content, search and news; its names are the
-	// wiki's to the guards, as they were in package wiki.
+	// Wiki holds as its Spaces field; its names are the wiki's to the
+	// guards, as they were in package wiki.
 	spaces *types.Package
 	mcp    *types.Package
 	web    *types.Package
@@ -1996,7 +1996,7 @@ func (s *source) lookup(name string) types.Object {
 // (server.go), or a method of Tools, which is what one of the tools is
 // (mcp.go). nil when there is none. A name that is a method of two of
 // them (not the one promoted into another) fails the test: Wiki's would
-// hide Search's from every wk.X, and the guards would match only one. So
+// hide Content's from every wk.X, and the guards would match only one. So
 // does a name that is both a function at the top of a package (lookup's,
 // or the one a forward of the wiki's stands for) and one of their methods:
 // the guards would match the function alone,
@@ -2004,7 +2004,7 @@ func (s *source) lookup(name string) types.Object {
 func (s *source) function(name string) types.Object {
 	top, _ := s.lookup(name).(*types.Func)
 	if _, forward := s.lookup(name).(*types.Var); forward {
-		// A forward (wiki's searchnames.go: var DocMeta = search.DocMeta)
+		// A forward (wiki's contentnames.go: var AppendHeading = pages.AppendHeading)
 		// is held by its function, of the same name in a package below.
 		for _, p := range s.held() {
 			if f, ok := p.Scope().Lookup(name).(*types.Func); ok {
@@ -2444,7 +2444,7 @@ var reachedThroughLayer = []struct {
 	inside   []string
 }{
 	// internal/search: a layer of the wiki's own, as content is (Wiki
-	// embeds both); it reads the settings, the state folder and the clock.
+	// holds it as a field); it reads the settings, the state folder and the clock.
 	// internal/news: the same (Wiki holds it as a field); it reads the settings,
 	// the state folder, the clock and git's answers, and sends mail.
 	// internal/spaces: the same (Wiki holds it as a field); it reads and takes

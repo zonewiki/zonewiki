@@ -1384,7 +1384,7 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 }
 
 // searchImports: the packages of Zonewiki search (go/internal/search: the
-// indexes, the ranking, semantic search, which Wiki embeds beside content)
+// indexes, the ranking, semantic search, which Wiki holds as its field Search)
 // imports, each with why: content, the access layer, the store and leaves,
 // what the wiki imports itself. Not the wiki (Go refuses that anyway: the
 // wiki imports search), nor the tools or the web.
