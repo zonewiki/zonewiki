@@ -495,7 +495,7 @@ const prunedFileName = "pruned"
 // most once in that time: when its mark (prunedFileName) is older, or
 // absent, unreadable or in the future. First in PackAtStart's PackNow, so
 // no Pack or Join runs beside it, and under CommitMu all of it: a save,
-// and the requests queued behind its PagesMu or TaskFiles, waits (seconds;
+// and the requests queued behind its page lock or TaskFiles, waits (seconds;
 // minutes in a repository of GBs of uploads; history.PruneTimeout at
 // most), reads go on. Only where this Zonewiki holds the wiki folder's
 // lock (TakeFolderLock): needed, though no proof that no other runs (a

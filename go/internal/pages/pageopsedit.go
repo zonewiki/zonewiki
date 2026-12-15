@@ -476,8 +476,8 @@ const (
 // left is done where it is theirs, the one their editor was offered
 // (DropDraft, s.LeftBase) or mine as just set aside (its words are in the
 // history now: a draft of no base, which no offered hash names, goes
-// too); another stays, as one a second tab left since. Called under the
-// save door (PagesMu), each compare against the draft as stored then.
+// too); another stays, as one a second tab left since. Under the page
+// lock (ph), each compare against the draft as stored then.
 func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSave, mine, theirs string) error {
 	slug := s.Slug
 	file, err := pg.WritablePage(user, slug)

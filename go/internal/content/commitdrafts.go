@@ -23,7 +23,7 @@ import (
 // A task file (a task write placed and not committed) is committed as a
 // task write's catch-up commits it (LandTaskDrafts: its writer's name,
 // Zonewiki's for its own, the tasks it changed named), under the task
-// files' lock, taken after PagesMu as every write takes it; a task's
+// files' lock, taken after the page lock as every write takes it; a task's
 // upload or a registry is committed as any other draft.
 func (cn *Content) CommitDrafts(ph shared.PagesHeld) error {
 	cn.TaskFiles.Lock()

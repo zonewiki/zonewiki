@@ -41,7 +41,7 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 func TestAContentsPagesAndTasksRestOnItsShared(t *testing.T) {
 	cn := testContent(t, nil)
 	if cn.Pages.Shared != cn.Shared || cn.Tasks.Shared != cn.Shared {
-		t.Fatalf("the pages rest on %p, the tasks on %p, the content's own is %p: one Shared, or each has its own PagesMu and store", cn.Pages.Shared, cn.Tasks.Shared, cn.Shared)
+		t.Fatalf("the pages rest on %p, the tasks on %p, the content's own is %p: one Shared, or each has its own page lock and store", cn.Pages.Shared, cn.Tasks.Shared, cn.Shared)
 	}
 	old := cn.Store
 	t.Cleanup(func() { cn.Store = old })

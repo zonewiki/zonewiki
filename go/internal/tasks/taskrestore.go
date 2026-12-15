@@ -41,8 +41,8 @@ func (tk *Tasks) readWithIDsLocked(user access.Asker) (active, closed []*access.
 // list, else its place's general); ids that exist already are skipped, and
 // a snapshot that isn't an object or a task is left out. Refused, nothing
 // written, when user may not put one where it would go, or a task file
-// can't be read. The restored tasks, written in one commit. ph: the caller
-// holds PagesMu, as every one that makes a list does (a place's general
+// can't be read. The restored tasks, written in one commit. Under the page
+// lock (ph), as every one that makes a list does (a place's general
 // here), so no task lands in a space while it ends.
 func (tk *Tasks) RestoreTasksOp(ph shared.PagesHeld, user access.Asker, snaps []json.RawMessage) ([]*access.Task, error) {
 	if err := tk.CheckHeld(ph, "RestoreTasksOp"); err != nil {
@@ -136,7 +136,7 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // one commit, and noted as user's to delete again (noteBrought): their ids,
 // in the file's order, for the notice's Undo (batch-delete); skipped, how
 // many it skipped (their id is here already); unassigned, how many lost
-// their assignee. ph: the caller holds PagesMu, as every one that makes a
+// their assignee. Under the page lock (ph), as every one that makes a
 // list does (a place's general here), so no task lands in a space while it
 // ends.
 func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json.RawMessage, list, tag, newTags, also string) (ids []string, skipped, unassigned int, err error) {

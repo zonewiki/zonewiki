@@ -226,8 +226,8 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	}
 }
 
-// endFilesWordsAsked: End's question of the shed to alice, under PagesMu
-// as the route holds it.
+// endFilesWordsAsked: End's question of the shed to alice, under the page
+// lock as the route holds it.
 func endFilesWordsAsked(t *testing.T, wk *spacesTestWiki, pages string, sharing bool) string {
 	t.Helper()
 	var ask *shared.AskError

@@ -130,7 +130,7 @@ func TestUploadTicketsWayIn(t *testing.T) {
 }
 
 // A list made by an assistant in a space that is being ended waits for the
-// end (PagesMu, as the route that makes a list does) and is refused after
+// end (the page lock, as the route that makes a list does) and is refused after
 // it: no list goes into an ended space.
 func TestCreateTaskListWaitsForTheEndOfItsSpace(t *testing.T) {
 	wk := gardenWiki(t)

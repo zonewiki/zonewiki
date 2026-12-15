@@ -35,7 +35,7 @@ func makePrivateWiki(t *testing.T) *spacesTestWiki {
 }
 
 // makePrivate: the space name made private by user, asked and said yes
-// to, under PagesMu as the route holds it.
+// to, under the page lock as the route holds it.
 func makePrivateNow(t *testing.T, wk *spacesTestWiki, user access.Asker, name string) (err error) {
 	t.Helper()
 	wk.WithPagesLocked(func(ph shared.PagesHeld) {

@@ -285,8 +285,8 @@ func (sps *Spaces) SpaceHomeText(name string) string {
 
 // MakeGroupHomeOp makes the home of group (GroupHomeSlug), SpaceHomeText
 // written as any page and committed in user's name, when it isn't there
-// yet; one there is left as it is (EnsureHomeOp). The caller holds PagesMu,
-// as for every page write, so two first visits make it once. Who may not
+// yet; one there is left as it is (EnsureHomeOp). Under the page lock
+// (ph), as every page write, so two first visits make it once. Who may not
 // write there is refused as for any page.
 func (sps *Spaces) MakeGroupHomeOp(ph shared.PagesHeld, user access.Asker, group string) error {
 	slug := access.GroupHomeSlug(group)

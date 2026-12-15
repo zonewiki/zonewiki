@@ -837,8 +837,8 @@ const (
 	// ToolWritesNothing: a tool that only reads, which a viewer and a
 	// connection that only reads may call.
 	ToolWritesNothing toolWrites = iota
-	toolWritesTasks              // tasks only: no pages, so not under PagesMu
-	ToolWritesPages              // pages (and maybe tasks): run under PagesMu, as the routes that do are (writesPages)
+	toolWritesTasks              // tasks only: no pages, so not under the page lock
+	ToolWritesPages              // pages (and maybe tasks): run under the page lock (WithPagesLocked), as the routes that do are (writesPages)
 	toolWritesOwn                // what is the user's alone beside the wiki (what they watch): no page, no task, no lock
 )
 

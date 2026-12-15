@@ -19,7 +19,7 @@ import (
 // /private/{space} the home of their private space of that name; 404 to
 // who is no user (nothing is private to them), and for a name they have
 // no private space of, another user's too. Only a visit that makes the
-// home takes PagesMu, as a page write: the others don't wait for one.
+// home takes the page lock, as a page write: the others don't wait for one.
 // Just made (?made, after Make the space), a private space's file may not
 // be taken up yet, with another request still running: Spaces then says
 // it was made once it is (spacesDone).
@@ -66,7 +66,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 // index, and makes it on the first visit of someone in the group who may
 // write (committed in their name); 404 to anyone who isn't in the group,
 // as for a group that isn't, and to who is no user. Only a visit that makes
-// the home takes PagesMu, as a page write.
+// the home takes the page lock, as a page write.
 func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
 	slug := access.GroupHomeSlug(group)

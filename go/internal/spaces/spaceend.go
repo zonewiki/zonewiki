@@ -82,7 +82,7 @@ type spaceEnd struct {
 // is closed, read by its members as its list stands. Returns the folder its pages are in now ("" when none moved).
 // sharing: the browser is in sharing mode, where the question to one alone
 // in the space names no Make private, which isn't offered there.
-// The caller holds PagesMu; the space's file is locked from the plan,
+// The space's file is locked from the plan,
 // whose lists and tasks are counted under the task lock, to ended
 // written, so the yes is checked against what closes as counted; the
 // task lock isn't held on to ended (spaceTasks).

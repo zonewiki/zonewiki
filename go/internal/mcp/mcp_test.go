@@ -126,7 +126,7 @@ func TestMCPToolDefinitions(t *testing.T) {
 		}
 		// What the definition tells the client and what Zonewiki does with the
 		// tool agree: a tool that isn't read-only says what it writes (so it
-		// takes PagesMu for pages, and a viewer doesn't get it).
+		// takes the page lock for pages, and a viewer doesn't get it).
 		ann, _ := tool["annotations"].(map[string]any)
 		readOnly, declared := ann["readOnlyHint"].(bool)
 		if !declared {

@@ -77,7 +77,7 @@ type listRenamePlan struct {
 // registry, on its tasks (open, closed, archived), in the users' pins, and
 // where pages and tasks' text name it ([[tasks: list=…]], /tasks?list=),
 // in one commit, and Zonewiki's of each other place right after
-// (ApplyListRename). The door holds PagesMu (it writes pages). A name of
+// (ApplyListRename). A name of
 // another list of its space is refused: two lists are made one by deleting
 // one into the other. Text names it anew only where every reader sees the
 // list, and in user's own personal space (FollowsInto, as a moved page's

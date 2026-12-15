@@ -79,8 +79,8 @@ func (sps *Spaces) NamingRefused() error {
 // every connection and admin link from a time the wiki had users ends
 // (EndFormerAdminsLinks, EndGoneUsersGrants against old), and a sweep that
 // fails stops the naming: once named, every later sweep looks only at who
-// went since. Called by the reload, ReloadMu held (never PagesMu: a page
-// write takes ReloadMu under it).
+// went since. Called by the reload, ReloadMu held (never the page lock:
+// a page write takes ReloadMu under it).
 func (sps *Spaces) nameAtReload(old, s *people.Settings, f *settingsfile.File) (*people.Settings, error) {
 	if old == nil || old.Users != nil || s.Users == nil {
 		return s, nil

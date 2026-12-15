@@ -50,7 +50,7 @@ func editDraftKept(t *testing.T, wk *wiki.Wiki, want string) {
 }
 
 // The editor opened on a page that holds the user's draft drops it under
-// the save door (PagesMu): a draft left by a save route meanwhile is not
+// the page lock (WithPagesLocked): a draft left by a save route meanwhile is not
 // removed between the read and the drop (before: the GET didn't wait).
 func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": editDraftText})

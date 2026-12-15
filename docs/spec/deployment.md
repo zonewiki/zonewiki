@@ -1031,7 +1031,7 @@ A wiki 0.8 moved still starts: nothing refuses it, though this release isn't mea
 A new wiki not named yet is noted as format 1.
 It is named (format 2) at the first user, whichever way they come; no restart is needed, and nothing moves.
 
-When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), the reload names the wiki before the change is in effect (`nameAtReload`, ReloadMu held, never PagesMu), as a start names one (`nameWiki`):
+When the first users come with a change of the settings file while Zonewiki runs (`zonewiki user add`, the first-run page, a hand edit; sign-up needs a user first), the reload names the wiki before the change is in effect (`nameAtReload`, ReloadMu held, never the page lock), as a start names one (`nameWiki`):
 
 - It asks what a start asks (`HadUsersBefore`): a user's commit in the history, or a folder in `private/` or `groups/` that holds a file outside a dot-named part (as a wiki with users kept its pages before spaces), is refused, nothing written, saying both ways out: if the wiki had users, start it once with Zonewiki 0.8, which moves them; if not, rename `private/` and `groups/`. A history that can't be read is refused too. So /setup and `zonewiki user add` followed by a start answer a wiki alike.
 - Then the main space's first list (`.zone/spaces/main`, which `zonewiki user add` and the first-run page write before the settings name the first user), the Inbox's shared tasks in `general` (`FileInGeneral`), every connection and admin link from a time the wiki had users ended (`EndGoneUsersGrants`, `EndFormerAdminsLinks`: a sweep that fails stops the naming, as at a start, else a later user of the same name inherited them), `noshare`'s folders in `spaces/` (Sharing mode, below), and last format 2 in a commit of its own (`NoteFormat`; a commit that fails leaves the file written, in the Uncommitted list).
@@ -1448,7 +1448,7 @@ An upgraded wiki's older commits keep the shape they were made in, so what this 
 Zonewiki 0.8's move into `spaces/` is one commit that names every file it moves (85,447 on that wiki): until 500 commits have come after it, the newest 500 take some 70 ms where they would take 33 ms without it.
 
 A page's history, a link to a deleted page and the deleted pages in a long history (100,000 commits) are measured by the bench's `test_a_long_history` (The bench in `docs/spec/testing.md`), against the budgets in `tests/bench_tasks.py`: a page's history in some 0.1 s, as it is in a short one, with the commit-graph (above).
-Page writes run one at a time (`PagesMu`), each with its git commit (a few git processes), so a wiki is not for many people saving at once.
+Page writes run one at a time (the page lock, `WithPagesLocked`), each with its git commit (a few git processes), so a wiki is not for many people saving at once.
 Closed tasks cost nothing until they are looked at: a page view doesn't read their files.
 What would lift the ceiling, when it is needed: the pages' mtimes taken from the walk instead of a `stat` each (`ListedStats`).
 The task files are already parsed once and kept until a file's time, size or inode changes (`parsedFile` in `go/internal/taskfiles`).

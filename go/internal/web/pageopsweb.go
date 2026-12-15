@@ -1,5 +1,5 @@
 // The page operations' door in the browser: a route that writes pages runs
-// under PagesMu with its body read first (writesPages), and a refusal of
+// under the page lock with its body read first (writesPages), and a refusal of
 // an operation (package refusal) is answered with the HTTP status that says
 // its kind (pageFailed, refusalStatus), which every route that answers a
 // refusal shares.
@@ -15,8 +15,8 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// writesPages runs a route that writes pages under PagesMu and hands it
-// the lock's value (ph), which the operations it calls ask for. Its body
+// writesPages runs a route that writes pages under the page lock
+// (WithPagesLocked) and hands it the lock's value (PagesHeld), which the operations it calls ask for. Its body
 // is read first, so a slow client doesn't hold every other write up.
 func (sv *Server) writesPages(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

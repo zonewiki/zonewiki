@@ -151,7 +151,7 @@ func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages
 	done, message := plan.Done, plan.Message()
 	var tw *tasklogic.TaskUndoWrite
 	if len(plan.Tasks) > 0 {
-		// The task files' lock before the first page is written (PagesMu,
+		// The task files' lock before the first page is written (the page lock,
 		// then TaskFiles.Lock, then CommitMu): the tasks are checked
 		// exactly, and the pages go into the tasks' commit.
 		cn.TaskFiles.Lock()

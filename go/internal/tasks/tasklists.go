@@ -1169,8 +1169,7 @@ func (tk *Tasks) CheckShareList(user access.Asker, ref, group string) error {
 // it: everyone who uses the wiki then sees them, or the members of group
 // (cleanGroup: one user is in; "": everyone), once asked and said yes to
 // (yes: the digest of its question, listShareAsked). Never the other way.
-// What names it follows where every reader sees it there (MoveListTo); the
-// door holds PagesMu (it writes pages).
+// What names it follows where every reader sees it there (MoveListTo).
 func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
@@ -1397,7 +1396,7 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 // (AskError.Digest; a question changed since asks again); tasks given to
 // someone who no longer sees them keep their names and count as no one's
 // (AssigneeGone). What names it follows where every reader sees it there
-// (MoveListTo); the door holds PagesMu (it writes pages). Returns the
+// (MoveListTo). Returns the
 // list's address there (ListRef).
 func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	tk.TaskFiles.Lock()

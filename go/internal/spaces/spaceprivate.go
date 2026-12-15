@@ -58,7 +58,6 @@ func (sps *Spaces) ownPrivateSpace(user access.Asker, name string) bool {
 // (EnsurePrivateHome); only its pages' plain list names that named
 // user's personal lists are first written as addresses (keepPlainLists).
 // No line in .zone/spaces.log: the file is its user's. Returns the name.
-// The caller holds PagesMu.
 func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, nameText, title string) (string, error) {
 	if !sps.MayMakePrivateSpace(user) {
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
@@ -262,8 +261,8 @@ func (sps *Spaces) PrivateSpaceTitleOp(user access.Asker, name, title string) er
 // with confirmed the yes to that question (its Digest, of the space's
 // name too, so a yes to another space of the same title is none), which
 // names the lists and counts their open tasks, read strictly under the
-// task files' lock and the file removed under it: the door holds PagesMu,
-// as every one that makes a list does, so none is made in between, and
+// task files' lock and the file removed under it: the door holds the page
+// lock, as every one that makes a list does, so none is made in between, and
 // none after (MayWriteTasksAt asks the book waiting too). Another user's
 // is a space that isn't there (ErrNotFound).
 func (sps *Spaces) RemovePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, name, confirmed string) error {

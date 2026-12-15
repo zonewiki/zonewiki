@@ -44,7 +44,7 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 			t.Errorf("%d", code)
 		}
 	case <-time.After(2 * time.Second):
-		t.Fatal("waited for PagesMu")
+		t.Fatal("waited for the page lock")
 	}
 }
 
@@ -222,8 +222,8 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 	}
 }
 
-// An upload into a space that is being ended waits for the end (PagesMu,
-// which the end holds) and is refused after it: no file of it lands in
+// An upload into a space that is being ended waits for the end (the
+// page lock, which the end holds) and is refused after it: no file of it lands in
 // the ended space, as no page does.
 func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 	wk := gardenWiki(t)
@@ -255,7 +255,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 }
 
 // endsDuring: write, started while alice ends the space garden (under
-// PagesMu, as its route holds it), its pages deleted: it waits for the
+// the page lock, as its route holds it), its pages deleted: it waits for the
 // end; what it answered after.
 func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	t.Helper()
@@ -279,7 +279,7 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 }
 
 // A restore or an import into a space that is being ended waits for the
-// end (PagesMu, as an upload does) and is refused after it: no task file
+// end (the page lock, as an upload does) and is refused after it: no task file
 // of it lands in the ended space.
 func TestATaskRestoreOrImportWaitsForTheEndOfItsSpace(t *testing.T) {
 	for path, body := range map[string]string{

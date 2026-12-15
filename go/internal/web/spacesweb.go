@@ -310,7 +310,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 // not read; then its home, which the first visit makes. Its name is
 // checked against the asker's own private spaces alone, so no try tells
 // anything of anyone else's and none is counted. Not in sharing mode.
-// Holds PagesMu (writesPages): it may rewrite the folder's pages.
+// Under the page lock (writesPages): it may rewrite the folder's pages.
 func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.newReq(r).Sharing {
 		http.NotFound(w, r)
@@ -514,7 +514,8 @@ func (sv *Server) spaceLeaveRoute(w http.ResponseWriter, r *http.Request) {
 
 // spaceEndRoute: POST /spaces/{space}/end: the space ends, its pages
 // deleted or moved as the form says (EndSpaceOp), asked first; confirmed
-// is what the question was about. Holds PagesMu (writesPages).
+// is what the question was about. Under the page lock
+// (writesPages).
 func (sv *Server) spaceEndRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
@@ -537,8 +538,8 @@ func (sv *Server) spaceEndRoute(ph shared.PagesHeld, w http.ResponseWriter, r *h
 // spaceMakePrivateRoute: POST /spaces/{space}/make-private: the made
 // space becomes a private space of the asker's (MakePrivateOp), asked
 // first; confirmed is the yes to that question (its Digest). Not in
-// sharing mode: 404, as for a space that isn't there. Holds PagesMu
-// (writesPages).
+// sharing mode: 404, as for a space that isn't there. Under the page
+// lock (writesPages).
 func (sv *Server) spaceMakePrivateRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return

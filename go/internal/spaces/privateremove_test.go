@@ -201,7 +201,7 @@ func TestRemoveRefusesWhereItsListsCantBeRead(t *testing.T) {
 	}
 }
 
-// Remove's door holds PagesMu, as every door that makes a list does, so a
+// Remove's door holds the page lock, as every door that makes a list does, so a
 // list is made before it (and counted in its question) or after it; and
 // after it none is made in the removed space, even by a request that runs
 // before the change is in effect, nor does an undo write its task file.

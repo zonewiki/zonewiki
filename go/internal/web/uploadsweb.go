@@ -222,7 +222,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 // gets a free name (set in *filename once stored), and never replaces one
 // (mcpfiles.go, StoreFreeUpload). A person's goes over the file this
 // request's look saw, or where none was: one put there since (the look is
-// outside PagesMu) asks "replace?" again (saveUpload). The overwrite=1
+// outside the page lock) asks "replace?" again (saveUpload). The overwrite=1
 // request after the dialog looks again; it carries nothing the dialog saw. ok false:
 // answered (the question, or why it can't be asked).
 func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(ph shared.PagesHeld, via string) error, ok bool) {
@@ -260,7 +260,7 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 // file put at filename since the "replace?" question was asked
 // (UploadedMeanwhile) as the question again (409, the conflict the page's
 // dialog answers). An assistant's upload with its token is marked as an
-// assistant's, as upload_file's is (mcpMark). Under PagesMu, as
+// assistant's, as upload_file's is (mcpMark). Under the page lock, as
 // upload_file is and as the end of a space is (spaceEndRoute): an upload
 // into a space being ended lands before the end, or is refused after it
 // (StoreUpload asks Writes).
