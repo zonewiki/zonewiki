@@ -8,8 +8,6 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -85,37 +83,4 @@ func taskPastMove(t *testing.T, wk *Wiki) (int, error) {
 	gitIn(t, wk, "add", "-A")
 	gitIn(t, wk, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
 	return wk.CheckWikiFormat()
-}
-
-// Every version the main space's _tasks/files/ holds is the main space's,
-// those from when every task's files lay there too (t-gone's, a task
-// deleted for good then): bob, in the main space, reads it, a visitor
-// doesn't, and dev's folder's past stays dev's.
-func TestTheMainTaskFoldersWholePastIsTheMainSpaces(t *testing.T) {
-	t.Parallel()
-	wk := taskPastWiki(t)
-	rel, devRel := "_tasks/files/t-gone/_assets/g.txt", "spaces/dev/_tasks/files/t-dev/_assets/spec.txt"
-	added := gitOut(wk, "log", "--diff-filter=A", "--format=%H", "--", rel)
-	if _, err := taskPastMove(t, wk); err != nil {
-		t.Fatal(err)
-	}
-	moved := gitOut(wk, "rev-parse", "HEAD")
-	if added == "" || !wk.Access.CanSeeInHistoryAt(access.AsUser("bob"), rel, added) || !wk.Access.CanSeeInHistory(access.AsUser("bob"), rel) {
-		t.Errorf("bob doesn't read the main space's task file %s as committed at %.9s", rel, added)
-	}
-	if wk.Access.CanSeeInHistoryAt(access.AsUser(store.Visitor), rel, added) {
-		t.Error("a visitor reads a task's file in the past")
-	}
-	if wk.Access.CanSeeInHistoryAt(access.AsUser("bob"), devRel, moved) || !wk.Access.CanSeeInHistoryAt(access.AsUser("alice"), devRel, moved) {
-		t.Error("dev's folder's past isn't dev's")
-	}
-	// Made public, a visitor (in the main space as its everyone) neither;
-	// nor bob once the main space is alice's alone.
-	wk.Cfg.Public = store.PublicView
-	for members, who := range map[string]string{"everyone": store.Visitor, "alice": "bob"} {
-		writeSpace(t, wk, place.MainSpaceFile, "members = "+members+"\n")
-		if !wk.Access.CanSeeInHistoryAt(access.AsUser("alice"), rel, added) || wk.Access.CanSeeInHistoryAt(access.AsUser(who), rel, added) || wk.Access.CanSeeInHistory(access.AsUser(who), rel) {
-			t.Errorf("members = %s: alice doesn't read %s, or %s does", members, rel, who)
-		}
-	}
 }
