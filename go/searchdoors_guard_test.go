@@ -3,8 +3,11 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
+	"go/token"
 	"go/types"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -50,11 +53,12 @@ var searchNotForDoors = []string{
 // TestOnlyTheWikiMakesSearch: no package of go/ but the wiki
 // (go/internal/wiki) and search itself (go/internal/search), tests
 // included, names a name declared at package search's top that
-// searchForDoors doesn't list (or, in wikitest, searchForTestWikis). Nor
-// is it checked in the packages search imports, itself or through others
-// (found from its imports, not a list): they can't import it back, and
-// their import guards hold their tests to that too. Each package is type-checked with its tests and a use is matched by
-// the object it names, so a name of a door's own spelled the same doesn't
+// searchForDoors doesn't list (or, in wikitest, searchForTestWikis). The
+// packages search imports, itself or through others (found from its
+// imports, not a list), can't import it back, but their external tests
+// (package x_test) could, and not every one of them has an import guard:
+// there no test file may import search at all. Every other package is
+// type-checked with its tests and a use is matched by the object it names, so a name of a door's own spelled the same doesn't
 // count. What it doesn't see: a forwarder the wiki might declare again
 // (var X = search.New), which the doors would name as wiki.X;
 // TestEverySearchNameIsOnAList holds the lists themselves.
@@ -88,7 +92,26 @@ func TestOnlyTheWikiMakesSearch(t *testing.T) {
 	found, uses := map[string][]string{}, 0
 	var checked []string
 	for _, dir := range goFolders(t) {
-		if dir == "internal/wiki" || dir == "internal/search" || below["zonewiki/"+dir] {
+		if dir == "internal/wiki" || dir == "internal/search" {
+			continue
+		}
+		if below["zonewiki/"+dir] {
+			tests, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, file := range tests {
+				f, err := parser.ParseFile(token.NewFileSet(), file, nil, parser.ImportsOnly)
+				if err != nil {
+					t.Fatalf("%s: %v: the guard can't tell whether it imports search", file, err)
+				}
+				for _, imp := range f.Imports {
+					if imp.Path.Value == `"zonewiki/internal/search"` {
+						t.Errorf("%s imports package search, which its package lies below: test it from search's tests, or from the wiki's.", file)
+					}
+				}
+			}
+			checked = append(checked, dir)
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
@@ -105,7 +128,7 @@ func TestOnlyTheWikiMakesSearch(t *testing.T) {
 			found[obj.Name()] = append(found[obj.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
 		}
 	}
-	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/spaces", "internal/news"} {
+	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/spaces", "internal/news", "internal/textsearch", "internal/content"} {
 		if !slices.Contains(checked, dir) {
 			t.Fatalf("%s wasn't checked: the guard would pass whatever it says", dir)
 		}
