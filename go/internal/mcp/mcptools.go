@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
@@ -52,16 +53,16 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	if missing := tl.missingLinks(content, tl.wk.SlugSet(), slug, user); len(missing) > 0 {
 		out += "\nBroken links (no such page): " + strings.Join(tasksyntax.SortedKeys(missing), ", ")
 	}
-	if tl.wk.Semantic != nil {
+	if tl.wk.Search.Semantic != nil {
 		// As the page view's Related: pages close in meaning that aren't
 		// linked either way, the connections not written down yet.
-		tl.wk.Semantic.Poke()
+		tl.wk.Search.Semantic.Poke()
 		_, targets := tl.wk.PageMeta(tl.wk.PagePathKey(slug), slug)
 		linked := maps.Clone(targets)
 		for _, s := range linking {
 			linked[s] = true
 		}
-		if related := tl.wk.Semantic.Related(slug, tl.wk.VisibleSlugs(user), linked, 5); len(related) > 0 {
+		if related := tl.wk.Search.Semantic.Related(slug, tl.wk.VisibleSlugs(user), linked, 5); len(related) > 0 {
 			out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
 		}
 	}
@@ -618,7 +619,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 	}
 	for _, t := range tl.wk.TaskFiles.All(user) {
 		column := 2
-		if wiki.TaskStatus(t) == "open" {
+		if search.TaskStatus(t) == "open" {
 			column = 1
 		}
 		for tag := range tasksyntax.TaskTagsLower(t) {
@@ -776,17 +777,17 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 		return "", err
 	}
 	rq := &wiki.Req{User: user}
-	if err := tl.wk.PagesListed(rq); err != nil {
+	if err := tl.wk.Search.PagesListed(rq); err != nil {
 		return "", fmt.Errorf("the pages couldn't be listed, so nothing was searched: %w", err) // not "no matching sections"
 	}
 	tl.wk.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
-	hits := tl.wk.Retrieve(rq, query, limit, under, quicknote)
-	tl.wk.LogQuery(query, under, hits)
+	hits := tl.wk.Search.Retrieve(rq, query, limit, under, quicknote)
+	tl.wk.Search.LogQuery(query, under, hits)
 	if len(hits) == 0 {
 		return "No matching sections or tasks. Try other words, or list_pages to browse.", nil
 	}
 	var by func(string, time.Time) string
-	if slices.ContainsFunc(hits, func(d *wiki.SearchDoc) bool { return !d.IsTask() }) {
+	if slices.ContainsFunc(hits, func(d *search.SearchDoc) bool { return !d.IsTask() }) {
 		by = tl.wk.WhoChanged(rq)
 	}
 	var out []string
@@ -808,7 +809,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 			where += " › " + path
 		}
 		out = append(out, fmt.Sprintf("[%d] %s\nslug: %s\nedited: %s\nurl: %s%s%s\nfile: %s\n\n%s", i+1, where, d.Slug,
-			tl.wk.LastEdit(d, by), base, mdtext.PathURL("page", d.Slug), d.Anchor(tl.wk.Search), tl.hostFile(d.Slug), body))
+			tl.wk.Search.LastEdit(d, by), base, mdtext.PathURL("page", d.Slug), d.Anchor(tl.wk.Search), tl.hostFile(d.Slug), body))
 	}
 	return strings.Join(out, "\n\n---\n\n"), nil
 }

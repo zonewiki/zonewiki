@@ -35,6 +35,7 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -116,10 +117,10 @@ func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 	}
 	modes := []string{"keyword"}
 	byMode := map[string][]int{}
-	wk.Semantic = nil
+	wk.Search.Semantic = nil
 	byMode["keyword"] = evalRun(wk, questions, *k)
 	if x := evalSemanticIndex(wk); x != nil {
-		wk.Semantic = x
+		wk.Search.Semantic = x
 		modes = append(modes, "hybrid")
 		byMode["hybrid"] = evalRun(wk, questions, *k)
 	}
@@ -152,7 +153,7 @@ func evalMain(wk *wiki.Wiki, args []string, stdout, stderr io.Writer) int {
 // doesn't have yet, as stubs on stdout; its exit code: 1 when a file can't
 // be read, 0 also when there are none.
 func evalNewQueries(wk *wiki.Wiki, path string, stdout, stderr io.Writer) int {
-	log := wk.QueryLogPath()
+	log := wk.Search.QueryLogPath()
 	stubs, err := newQueries(path, []string{strings.TrimSuffix(log, ".jsonl") + ".1.jsonl", log})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -356,7 +357,7 @@ func newQueries(path string, logs []string) ([]queryStub, error) {
 
 // matchesTarget: a result is the target: the task, the section, or a
 // section of the page.
-func matchesTarget(wk *wiki.Wiki, d *wiki.SearchDoc, target string) bool {
+func matchesTarget(wk *wiki.Wiki, d *search.SearchDoc, target string) bool {
 	if id, ok := strings.CutPrefix(target, "task:"); ok {
 		return d.IsTask() && d.TaskID() == id
 	}
@@ -365,7 +366,7 @@ func matchesTarget(wk *wiki.Wiki, d *wiki.SearchDoc, target string) bool {
 }
 
 // rankOf: the 1-based rank of the first result matching a target, 0 if none does.
-func rankOf(wk *wiki.Wiki, results []*wiki.SearchDoc, expect []string) int {
+func rankOf(wk *wiki.Wiki, results []*search.SearchDoc, expect []string) int {
 	for i, d := range results {
 		for _, t := range expect {
 			if matchesTarget(wk, d, t) {
@@ -380,7 +381,7 @@ func rankOf(wk *wiki.Wiki, results []*wiki.SearchDoc, expect []string) int {
 // (typos, renames): such a question could never be found.
 func unknownTargets(wk *wiki.Wiki, questions []question) []string {
 	sections, slugs, tasks := map[string]bool{}, map[string]bool{}, map[string]bool{}
-	for _, d := range wk.ChunkIndex(nil).All() {
+	for _, d := range wk.Search.ChunkIndex(nil).All() {
 		if d.IsTask() {
 			tasks[d.TaskID()] = true
 		} else {
@@ -410,7 +411,7 @@ func unknownTargets(wk *wiki.Wiki, questions []question) []string {
 func evalRun(wk *wiki.Wiki, questions []question, k int) []int {
 	ranks := make([]int, len(questions))
 	for i, q := range questions {
-		ranks[i] = rankOf(wk, wk.Retrieve(nil, q.Q, k, "", false), q.Expect)
+		ranks[i] = rankOf(wk, wk.Search.Retrieve(nil, q.Q, k, "", false), q.Expect)
 	}
 	return ranks
 }
@@ -447,7 +448,7 @@ func evalSummary(ranks []int, k int) [][2]string {
 // temporary cache; nil without ZONE_SEMANTIC_SEARCH or its model (the log
 // says why).
 func evalSemanticIndex(wk *wiki.Wiki) *semantic.Index {
-	x := wk.SemanticFromEnv(wiki.Environ)
+	x := wk.Search.SemanticFromEnv(wiki.Environ)
 	if x == nil {
 		return nil
 	}

@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
+	"zonewiki/internal/search"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -35,7 +36,7 @@ func shortID(id string) string { return mdtext.RunePrefix(id, tasksyntax.ShortID
 // sees, TaskLists, read once for all the tasks of an answer), its link in
 // the tasks, its notes and comments.
 func (tl *Tools) mcpTaskText(t *wiki.Task, base string, user asker.Asker, lists map[string]wiki.ListInfo) string {
-	status := wiki.TaskStatus(t)
+	status := search.TaskStatus(t)
 	fact := "status: " + status
 	if status != "open" {
 		fact += " " + mdtext.RunePrefix(t.ClosedAt, 10)
@@ -167,7 +168,7 @@ func (tl *Tools) mcpTaskRefs(content, base string, user asker.Asker) string {
 			lines = append(lines, "- [[task:"+ref+"]]: no such task (deleted)")
 			continue
 		}
-		facts := []string{wiki.TaskStatus(t)}
+		facts := []string{search.TaskStatus(t)}
 		if t.StartDate != "" {
 			facts = append(facts, "start "+t.StartDate)
 		}
@@ -334,7 +335,7 @@ func (s *taskSearch) holds(t *wiki.Task) bool {
 
 // matchingTasks: the tasks user sees that s matches, as the wiki's search
 // documents, in their order there.
-func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*wiki.SearchDoc {
+func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*search.SearchDoc {
 	q := s.q
 	// updated: the tasks the user's Tasks links count (UpdatesFor): of the
 	// open ones and those closed this month or last. A doc keeps a task's
@@ -345,12 +346,12 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*wiki.SearchDo
 			news[t.ID] = true
 		}
 	}
-	var docs []*wiki.SearchDoc
-	for _, d := range tl.wk.TaskSearchDocs() {
+	var docs []*search.SearchDoc
+	for _, d := range tl.wk.Search.TaskSearchDocs() {
 		if !tl.wk.CanSeeTask(user, d.Task) || s.status != "all" && (s.status == "open") != d.Task.IsOpen() || s.updated && !news[d.TaskID()] {
 			continue
 		}
-		if s.holds(d.Task) && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
+		if s.holds(d.Task) && tasksyntax.InScope(d.Task, s.scope, s.lists, tl.wk.InboxOwner(user)) && tl.wk.AssigneeParamMatches(d.Task, s.assignee, user) && (!q.HasFilters() || tl.wk.Search.AcceptsWhere(q, d) && q.Accepts(d.Text(tl.wk.Search), d.Tags, d.Date(tl.wk.Search)) && !q.HoldsExcluded(d.IndexTokens(tl.wk.Search))) {
 			docs = append(docs, d)
 		}
 	}
@@ -361,32 +362,32 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*wiki.SearchDo
 // these tasks: it has every task's words in its file, so none is read to
 // rank them. The error where the pages couldn't be listed, whose index
 // would hold no task either: never "no matching tasks".
-func (tl *Tools) rankTasks(q *textsearch.Query, docs []*wiki.SearchDoc, user asker.Asker) ([]*wiki.SearchDoc, error) {
+func (tl *Tools) rankTasks(q *textsearch.Query, docs []*search.SearchDoc, user asker.Asker) ([]*search.SearchDoc, error) {
 	rq := &wiki.Req{User: user}
-	if err := tl.wk.PagesListed(rq); err != nil {
+	if err := tl.wk.Search.PagesListed(rq); err != nil {
 		return nil, fmt.Errorf("the pages couldn't be listed, so no task was searched: %w", err)
 	}
-	x := tl.wk.SearchIndex(rq)
-	among := make(map[*wiki.SearchDoc]bool, len(docs))
+	x := tl.wk.Search.SearchIndex(rq)
+	among := make(map[*search.SearchDoc]bool, len(docs))
 	for _, d := range docs {
 		among[d] = true
 	}
-	ranked := x.SearchWhere(q.Text, max(len(docs), 1), func(d *wiki.SearchDoc) bool { return among[d] })
-	if tl.wk.Semantic != nil {
-		tl.wk.Semantic.Poke()
-		byID := map[string]*wiki.SearchDoc{}
+	ranked := x.SearchWhere(q.Text, max(len(docs), 1), func(d *search.SearchDoc) bool { return among[d] })
+	if tl.wk.Search.Semantic != nil {
+		tl.wk.Search.Semantic.Poke()
+		byID := map[string]*search.SearchDoc{}
 		for _, d := range docs {
 			byID[d.TaskID()] = d
 		}
-		ranked = tl.wk.Hybrid(ranked, wiki.BySimilarity(tl.wk.TaskHits(q.Text, byID, max(len(byID), 1))), q, x)
+		ranked = tl.wk.Search.Hybrid(ranked, search.BySimilarity(tl.wk.Search.TaskHits(q.Text, byID, max(len(byID), 1))), q, x)
 	}
 	return ranked, nil
 }
 
 // sortTasks: docs without words to rank them by: the open ones in s's
 // order, then the closed ones, the last closed first.
-func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Asker) []*wiki.SearchDoc {
-	var open, done []*wiki.SearchDoc
+func (tl *Tools) sortTasks(s *taskSearch, docs []*search.SearchDoc, user asker.Asker) []*search.SearchDoc {
+	var open, done []*search.SearchDoc
 	for _, d := range docs {
 		if d.Task.IsOpen() {
 			open = append(open, d)
@@ -436,7 +437,7 @@ func (tl *Tools) sortTasks(s *taskSearch, docs []*wiki.SearchDoc, user asker.Ask
 
 // taskSearchText: search_tasks' answer: today, how many tasks match, and
 // the first of them, as many as s asks.
-func (tl *Tools) taskSearchText(docs []*wiki.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
+func (tl *Tools) taskSearchText(docs []*search.SearchDoc, s *taskSearch, base string, user asker.Asker) string {
 	limit := s.limit
 	day := tasksyntax.IsoDay(s.today)
 	if len(docs) == 0 {
@@ -669,7 +670,7 @@ const (
 func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 	// The other tasks the user sees, by the wiki's search index (no task is
 	// read to find the ones like this one).
-	other := func(d *wiki.SearchDoc) bool {
+	other := func(d *search.SearchDoc) bool {
 		return d.IsTask() && d.TaskID() != task.ID && tl.wk.CanSeeTask(user, d.Task)
 	}
 	have := tasksyntax.TaskTagsLower(task)
@@ -677,7 +678,7 @@ func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 	counts := map[string]int{}
 	var order []string
 	if strings.TrimSpace(text) != "" {
-		for _, d := range tl.wk.SearchIndex(&wiki.Req{User: user}).SearchWhere(text, similarTasks, other) {
+		for _, d := range tl.wk.Search.SearchIndex(&wiki.Req{User: user}).SearchWhere(text, similarTasks, other) {
 			for _, tag := range d.Task.Tags {
 				tag = strings.ToLower(tag)
 				if have[tag] {
@@ -704,7 +705,7 @@ func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 			strings.Join(hints, ", ")
 	}
 	used := map[string]bool{}
-	for _, d := range tl.wk.TaskSearchDocs() {
+	for _, d := range tl.wk.Search.TaskSearchDocs() {
 		if !other(d) {
 			continue
 		}

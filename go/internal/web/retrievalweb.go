@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/search"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -27,7 +28,7 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 	q := textsearch.ParseQuery(raw)
 	text := q.RankingText()   // what excerpts mark: the words, without operators
 	sv.wk.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
-	var tests []func(*wiki.SearchDoc) bool
+	var tests []func(*search.SearchDoc) bool
 	if unlinked {
 		linked := map[string]bool{}
 		for slug, n := range sv.wk.AllBacklinkCounts(rq) {
@@ -35,16 +36,16 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 				linked[slug] = true
 			}
 		}
-		tests = append(tests, func(d *wiki.SearchDoc) bool { return !d.IsTask() && !linked[d.Slug] })
+		tests = append(tests, func(d *search.SearchDoc) bool { return !d.IsTask() && !linked[d.Slug] })
 	}
 	if quicknote {
-		tests = append(tests, func(d *wiki.SearchDoc) bool { return !d.IsTask() && sv.wk.InQuicknote(rq.User, d.Slug) })
+		tests = append(tests, func(d *search.SearchDoc) bool { return !d.IsTask() && sv.wk.InQuicknote(rq.User, d.Slug) })
 	}
-	hidden := sv.wk.DocHider(rq)
-	tests = append(tests, func(d *wiki.SearchDoc) bool { return !hidden(d) })
-	var keep func(*wiki.SearchDoc) bool
+	hidden := sv.wk.Search.DocHider(rq)
+	tests = append(tests, func(d *search.SearchDoc) bool { return !hidden(d) })
+	var keep func(*search.SearchDoc) bool
 	if tests != nil {
-		keep = func(d *wiki.SearchDoc) bool {
+		keep = func(d *search.SearchDoc) bool {
 			for _, t := range tests {
 				if !t(d) {
 					return false
@@ -53,21 +54,21 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 			return true
 		}
 	}
-	docs := sv.wk.RankedDocs(q, sv.wk.SearchIndex(rq), keep, limit)
+	docs := sv.wk.Search.RankedDocs(q, sv.wk.Search.SearchIndex(rq), keep, limit)
 	slugs := map[string]bool{}
 	for _, d := range docs {
 		if !d.IsTask() {
 			slugs[d.Slug] = true
 		}
 	}
-	sections := sv.wk.BestSections(rq, q, slugs)
+	sections := sv.wk.Search.BestSections(rq, q, slugs)
 	names := sv.wk.Content.TaskListsFor(rq)
 	var by func(string, time.Time) string
 	if len(slugs) > 0 {
 		by = sv.wk.WhoChanged(rq)
 	}
 	for _, d := range docs {
-		var section *wiki.SearchDoc
+		var section *search.SearchDoc
 		body, ok := d.Body(sv.wk.Search)
 		if !ok {
 			continue // the page is gone
@@ -80,7 +81,7 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 			}
 		}
 		r := M{"slug": d.Slug, "title": d.Title, "excerpt": htmlOf(textsearch.Excerpt(excerptOf, text)),
-			"meta": sv.wk.ResultMeta(d, names, by)}
+			"meta": sv.wk.Search.ResultMeta(d, names, by)}
 		if d.IsTask() {
 			r["type"], r["task_id"], r["status"] = "task", d.TaskID(), d.TaskStatus()
 			if d.TaskYear(sv.wk.Search) != "" {
@@ -123,18 +124,18 @@ func (sv *Server) relatedSection(rq *wiki.Req, slug, path string, backlinks []wi
 	// (SemanticText): to a visitor, who sees no task, it is related to
 	// nothing and nothing to it (VisitorSkips), or what is next to what would
 	// tell of a title.
-	if sv.wk.Semantic == nil || sv.wk.VisitorSkips(rq, slug) {
+	if sv.wk.Search.Semantic == nil || sv.wk.Search.VisitorSkips(rq, slug) {
 		return nil
 	}
-	sv.wk.Semantic.Poke()
+	sv.wk.Search.Semantic.Poke()
 	// And a page's vector may be of an earlier text than the page's now, so
 	// the vectors are asked too: none of a text that says tasks' titles is
 	// compared for a visitor, whatever the page says now.
-	plain := wiki.SeesNoTask(rq)
+	plain := search.SeesNoTask(rq)
 	files := map[string]string{}
 	known := map[string]bool{}
 	for _, p := range rq.PageFiles(sv.wk.Content.Shared) { // the request's listing, one that failed refused (viewPage)
-		if !sv.wk.HiddenPage(rq, p.Slug) && !sv.wk.VisitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
+		if !sv.wk.HiddenPage(rq, p.Slug) && !sv.wk.Search.VisitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
 			files[p.Slug], known[p.Slug] = p.Path, true
 		}
 	}
@@ -144,7 +145,7 @@ func (sv *Server) relatedSection(rq *wiki.Req, slug, path string, backlinks []wi
 		exclude[b.Slug] = true
 	}
 	var related []wiki.PageRef
-	for _, r := range sv.wk.Semantic.RelatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
+	for _, r := range sv.wk.Search.Semantic.RelatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
 		title, _ := sv.wk.PageMeta(files[r.ID], r.ID)
 		related = append(related, wiki.PageRef{Slug: r.ID, Title: title})
 	}

@@ -231,11 +231,11 @@ func upkeepOf(caps storage.Caps, side any) (storage.Upkeep, error) {
 func (wk *Wiki) StartSemantic(spec string) {
 	var err error
 	if spec != "" {
-		if wk.Semantic, err = wk.SemanticForTest(spec); err != nil {
+		if wk.Search.Semantic, err = wk.Search.SemanticForTest(spec); err != nil {
 			Fatal(fmt.Errorf("--semantic-test: %w", err))
 		}
-	} else if wk.Semantic = wk.SemanticFromEnv(store.Environ); wk.Semantic != nil {
-		wk.Semantic.Start()
+	} else if wk.Search.Semantic = wk.Search.SemanticFromEnv(store.Environ); wk.Search.Semantic != nil {
+		wk.Search.Semantic.Start()
 	}
 }
 

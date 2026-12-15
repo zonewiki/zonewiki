@@ -400,11 +400,11 @@ func ExpectIn(t *testing.T, html string, want ...string) {
 // RestartSearch: search's caches as a start finds them, empty, but for the
 // index files in .zone/index.
 func RestartSearch(wk *wiki.Wiki) {
-	wk.SearchDocCache = search.PageCache[*search.SearchDoc]{}
-	wk.ChunkDocCache = search.PageCache[[]*search.SearchDoc]{}
-	wk.SearchIndexCache = search.IndexCache{File: "pages.idx"}
-	wk.ChunkIndexCache = search.IndexCache{File: "sections.idx"}
-	wk.DocTexts = search.TextCache{}
+	wk.Search.SearchDocCache = search.PageCache[*search.SearchDoc]{}
+	wk.Search.ChunkDocCache = search.PageCache[[]*search.SearchDoc]{}
+	wk.Search.SearchIndexCache = search.IndexCache{File: "pages.idx"}
+	wk.Search.ChunkIndexCache = search.IndexCache{File: "sections.idx"}
+	wk.Search.DocTexts = search.TextCache{}
 }
 
 // SharedDocs: the shared place's pages (those that say no task's title).
@@ -438,7 +438,7 @@ func WritePageNow(t *testing.T, wk *wiki.Wiki, slug, content string) {
 	if err := os.WriteFile(path, []byte(content), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	at := time.Now().Add(time.Duration(wk.PageReads.Add(1)) * time.Second)
+	at := time.Now().Add(time.Duration(wk.Search.PageReads.Add(1)) * time.Second)
 	if err := os.Chtimes(path, at, at); err != nil {
 		t.Fatal(err)
 	}
@@ -472,7 +472,7 @@ func SemanticIndex(t *testing.T, wk *wiki.Wiki) *semantic.Index {
 	t.Helper()
 	spec, _ := json.Marshal(map[string]any{"name": "fake:concepts", "model_name": "fake", "concepts": Concepts, "dim": 4,
 		"min_score": 0.5, "related_min_score": 0.5, "task_min_score": 0.5})
-	src := wk.SemanticSource()
+	src := wk.Search.SemanticSource()
 	src.Tasks = nil
 	x, err := semantic.ForTest(string(spec), CachePath(wk), src)
 	if err != nil {

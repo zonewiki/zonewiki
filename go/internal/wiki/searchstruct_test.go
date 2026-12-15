@@ -13,8 +13,8 @@ func TestAWikisSearchIsOnItsContent(t *testing.T) {
 			"made":                    wk.Search == nil,
 			"on the wiki's Content":   wk.Search.Content != wk.Content,
 			"on the wiki's Store":     wk.Search.Store != wk.Content.Store,
-			"SearchIndexCache's File": wk.SearchIndexCache.File != "pages.idx",
-			"ChunkIndexCache's File":  wk.ChunkIndexCache.File != "sections.idx",
+			"SearchIndexCache's File": wk.Search.SearchIndexCache.File != "pages.idx",
+			"ChunkIndexCache's File":  wk.Search.ChunkIndexCache.File != "sections.idx",
 		} {
 			if wrong {
 				t.Errorf("%s: the wiki's search isn't %s", when, what)

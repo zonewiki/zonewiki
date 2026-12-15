@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/search"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -20,13 +21,13 @@ import (
 // A page target matches any of its sections, a section target only its own.
 func TestEvalRank(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
-	byHeading := map[string]*wiki.SearchDoc{}
-	for _, d := range wikitest.DocsOf(wk.ChunkIndex(nil)) {
+	byHeading := map[string]*search.SearchDoc{}
+	for _, d := range wikitest.DocsOf(wk.Search.ChunkIndex(nil)) {
 		if d.Slug == "golf" {
 			byHeading[d.Heading(wk.Search)] = d
 		}
 	}
-	results := []*wiki.SearchDoc{byHeading["Reifen"], byHeading["Werkstatt"]}
+	results := []*search.SearchDoc{byHeading["Reifen"], byHeading["Werkstatt"]}
 	if results[0] == nil || results[1] == nil || results[0].Anchor(wk.Search) != "#reifen" {
 		t.Fatalf("golf's sections: %v", byHeading)
 	}
@@ -38,8 +39,8 @@ func TestEvalRank(t *testing.T) {
 			t.Errorf("%q: rank %d, want %d", c.expect, got, c.want)
 		}
 	}
-	task := &wiki.SearchDoc{Slug: "_tasks", Task: &wiki.Task{ID: "t1"}}
-	if rankOf(wk, []*wiki.SearchDoc{task}, []string{"task:t1"}) != 1 {
+	task := &search.SearchDoc{Slug: "_tasks", Task: &wiki.Task{ID: "t1"}}
+	if rankOf(wk, []*search.SearchDoc{task}, []string{"task:t1"}) != 1 {
 		t.Error("task target")
 	}
 }
@@ -124,7 +125,7 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 		!strings.HasPrefix(errOut.String(), "No new queries in the log") {
 		t.Errorf("no log: %d %q %q", code, out.String(), errOut.String())
 	}
-	log := wk.QueryLogPath()
+	log := wk.Search.QueryLogPath()
 	_ = os.MkdirAll(filepath.Dir(log), 0o755)
 	_ = os.WriteFile(log, []byte(`{"at": "2026-10-02T09:00:00", "q": "winter tyres", "results": ["golf#reifen"]}
 {"at": "2026-10-03T09:00:00", "q": "git push", "results": []}

@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/search"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -580,20 +581,20 @@ func (sv *Server) apiSearch(w http.ResponseWriter, r *http.Request) {
 	quicknote := args.Get("notes") == "1"
 	limit, ok := intArg(args.Get("limit"), args.Has("limit"))
 	if !ok {
-		limit = wiki.SearchLimit
+		limit = search.SearchLimit
 	}
-	most := wiki.SearchMaxLimit
+	most := search.SearchMaxLimit
 	if quicknote {
-		most = wiki.NotesFilterLimit
+		most = search.NotesFilterLimit
 	}
 	rq := sv.newReq(r)
-	if err := sv.wk.PagesListed(rq); err != nil {
+	if err := sv.wk.Search.PagesListed(rq); err != nil {
 		serverError(w, r, err) // not "no results"
 		return
 	}
 	results := sv.doSearch(rq, q, args.Get("unlinked") == "1", max(1, min(limit, most)), quicknote)
 	// The search dialog's indicator (js/search.js) follows it: indexing → on.
-	w.Header().Set("X-Zone-Semantic", sv.wk.SemanticStatus())
+	w.Header().Set("X-Zone-Semantic", sv.wk.Search.SemanticStatus())
 	writeJSON(w, http.StatusOK, results)
 }
 
@@ -605,14 +606,14 @@ func (sv *Server) searchPage(w http.ResponseWriter, r *http.Request) {
 	unlinked := r.URL.Query().Get("unlinked") == "1"
 	var results []M
 	if q != "" {
-		if err := sv.wk.PagesListed(rq); err != nil {
+		if err := sv.wk.Search.PagesListed(rq); err != nil {
 			serverError(w, r, err) // not "no results"
 			return
 		}
-		results = sv.doSearch(rq, q, unlinked, wiki.SearchPageLimit, false)
+		results = sv.doSearch(rq, q, unlinked, search.SearchPageLimit, false)
 	}
 	sv.page(w, rq, http.StatusOK, "search.html", "Search: "+q, shell{}, &searchView{Q: q, Results: results,
-		Unlinked: unlinked, Limit: wiki.SearchPageLimit})
+		Unlinked: unlinked, Limit: search.SearchPageLimit})
 }
 
 // searchView: /search (search.html); Results as /api/search answers them.

@@ -322,8 +322,8 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	}
 	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "private", "groups", "private/alice/diary", "groups/dev/x"} {
 		everyones("not named yet, "+slug, wk.PlaceOf(slug))
-		everyones("not named yet, the doc "+slug, wk.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
-		if !wk.CanSee(wiki.Asker{}, slug) || !wk.CanWrite(wiki.Asker{}, slug) || !wk.CanSeePath(wiki.Asker{}, slug+".md") || !wk.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Shared() {
+		everyones("not named yet, the doc "+slug, wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
+		if !wk.CanSee(wiki.Asker{}, slug) || !wk.CanWrite(wiki.Asker{}, slug) || !wk.CanSeePath(wiki.Asker{}, slug+".md") || !wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Shared() {
 			t.Errorf("not named yet, %s isn't everyone's", slug)
 		}
 	}
@@ -363,7 +363,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	for _, slug := range []string{"spaces/~/x", "spaces/~/carol/x", "spaces/~/alice", "spaces/~/spaces/dev/x", "spaces/~/x/y", "spaces/dev",
 		"spaces/Not_A_Group/x", "spaces/~/alice/../../bob/../x", "spaces", "spaces/x.md"} {
 		noOnes(slug, wk.PlaceOf(slug))
-		noOnes("the doc "+slug, wk.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
+		noOnes("the doc "+slug, wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {
 			if wk.CanSee(user, slug) || wk.CanWrite(user, slug) || wk.CanSeePath(user, slug+".md") {
 				t.Errorf("%s: seen by %+v", slug, user)
@@ -381,13 +381,13 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	for _, slug := range []string{"index", "notes/x", "notes/deep/down/x", "notes/spaces/~/alice/x", "notes/private/alice/x", "privately/x", "spacesx/~alice/x",
 		"private", "groups", "private/x", "private/alice/diary", "private/groups/dev/x", "groups/x", "groups/dev/x", "groups/Not_A_Group/x"} {
 		everyones(slug, wk.PlaceOf(slug))
-		everyones("the doc "+slug, wk.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
+		everyones("the doc "+slug, wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Place)
 		for _, user := range askers() {
 			if !wk.CanSee(user, slug) || !wk.CanSeePath(user, slug+".md") {
 				t.Errorf("%s: not seen by %+v", slug, user)
 			}
 		}
-		if !wk.CanWrite(wiki.AsUser("alice"), slug) || !wk.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Shared() {
+		if !wk.CanWrite(wiki.AsUser("alice"), slug) || !wk.Search.PlaceOfDoc(&search.SearchDoc{Slug: slug}).Shared() {
 			t.Errorf("%s: not alice's to write, or not among the shared docs", slug)
 		}
 	}

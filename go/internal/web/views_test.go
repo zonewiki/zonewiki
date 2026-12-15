@@ -146,7 +146,7 @@ func TestSearchWalksOnce(t *testing.T) {
 		t.Errorf("%d walks for one search", n)
 	}
 	before = wk.PageWalks.Load()
-	if hits := wk.Retrieve(&wiki.Req{}, "apples", 8, "", false); len(hits) == 0 {
+	if hits := wk.Search.Retrieve(&wiki.Req{}, "apples", 8, "", false); len(hits) == 0 {
 		t.Error("search_wiki found nothing")
 	}
 	if n := wk.PageWalks.Load() - before; n != 1 {

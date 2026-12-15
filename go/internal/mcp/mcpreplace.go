@@ -425,7 +425,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 // analysis written up anew when the ticket's page already covers it).
 // Pages it links to, or already named for a similar name, are left out.
 func (tl *Tools) closeInContent(slug, content string, named map[string]bool, user asker.Asker) string {
-	if tl.wk.Semantic == nil {
+	if tl.wk.Search.Semantic == nil {
 		return ""
 	}
 	known := tl.wk.VisibleSlugs(user)
@@ -434,7 +434,7 @@ func (tl *Tools) closeInContent(slug, content string, named map[string]bool, use
 	for s := range pagefiles.PageLinkTargets(content, slug) {
 		exclude[s] = true
 	}
-	close := tl.wk.Semantic.RelatedToText(slug, content, known, exclude, 3)
+	close := tl.wk.Search.Semantic.RelatedToText(slug, content, known, exclude, 3)
 	if len(close) == 0 {
 		return ""
 	}

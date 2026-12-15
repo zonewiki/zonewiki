@@ -687,7 +687,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 	s := sv.wk.Settings()
 	sh := &pageShell{
 		Title: title, Editor: o.editor, Wide: o.wide, ShowActions: !o.noActions && !o.editor,
-		BadgeInForm: o.badgeInForm, Sharing: rq.Sharing, Semantic: sv.wk.SemanticStatus(),
+		BadgeInForm: o.badgeInForm, Sharing: rq.Sharing, Semantic: sv.wk.Search.SemanticStatus(),
 		AppName: wiki.AppName, Version: wiki.Version, Build: sv.wk.Cfg.Build, SourceURL: wiki.SourceURL, AllowRemote: sv.wk.Cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
