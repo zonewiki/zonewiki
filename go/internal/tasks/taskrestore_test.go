@@ -234,3 +234,37 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 		t.Errorf("bob's import into garden: %v, %v", ids, err)
 	}
 }
+
+// Every task of an import is asked where it goes, not only the first: a
+// file of a task frank may put and one of the space garden is refused as a
+// whole, and nothing is written. A garden task whose id is there already is
+// refused the same, not skipped: frank learns nothing of garden's ids.
+func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
+	cn := newGeneralContent(t)
+	frank := access.AsUser("frank")
+	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
+	if want == nil {
+		t.Fatal("frank may put a task in garden")
+	}
+	refused := func(what string, file json.RawMessage) {
+		t.Helper()
+		sha := headSHA(t, cn)
+		ids, skipped, _, err := cn.ImportTasksOp(frank, file, "", "", "", "")
+		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want.Error() || ids != nil || skipped != 0 {
+			t.Errorf("%s: %v, %d skipped, %v (want %v)", what, ids, skipped, err, want)
+		}
+		if headSHA(t, cn) != sha {
+			t.Errorf("%s: a refused import committed", what)
+		}
+	}
+	refused("his task, then garden's", json.RawMessage(`[{"title": "Mine"}, {"title": "Weed", "space": "garden"}]`))
+	weed := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Weed", "space": "garden"}]`)
+	if ids, _, _, err := cn.ImportTasksOp(access.AsUser("bob"), weed, "", "", "", ""); err != nil || len(ids) != 1 {
+		t.Fatalf("bob's import into garden: %v, %v", ids, err)
+	}
+	refused("garden's task already there", weed)
+	// His own task alone he may import: the first refusal was garden's.
+	if ids, _, _, err := cn.ImportTasksOp(frank, json.RawMessage(`[{"title": "Mine"}]`), "", "", "", ""); err != nil || len(ids) != 1 {
+		t.Errorf("frank's own task: %v, %v", ids, err)
+	}
+}
