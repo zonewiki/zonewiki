@@ -5,7 +5,7 @@
 // tasks) go to its space (MendTaskFiles). Who reads their past is
 // access/taskfilespast.go's.
 
-package content
+package tasks
 
 import (
 	"context"

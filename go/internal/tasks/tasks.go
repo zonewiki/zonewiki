@@ -3,7 +3,7 @@
 // (tasksapi.go) and the MCP tools (mcptasks.go) share, and the reading of
 // the values a write is given.
 
-package content
+package tasks
 
 import (
 	"cmp"

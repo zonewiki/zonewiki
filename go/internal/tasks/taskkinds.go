@@ -3,7 +3,7 @@
 // (TaskKinds), which New hands to the pages (Pages.Kinds): what an
 // embed names, its words for search, and a moved page's lists (listsKept).
 
-package content
+package tasks
 
 import (
 	"regexp"

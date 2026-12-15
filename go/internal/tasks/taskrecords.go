@@ -5,7 +5,7 @@
 // (taskRecords, FindTasks) and search's task docs (TaskSearchDocs) are made
 // of them.
 
-package content
+package tasks
 
 import (
 	"bufio"

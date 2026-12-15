@@ -5,7 +5,7 @@
 // the pages they watch, not in the list's registry; following makes no
 // commit. A task of a followed list can be unfollowed on its own.
 
-package content
+package tasks
 
 import (
 	"slices"

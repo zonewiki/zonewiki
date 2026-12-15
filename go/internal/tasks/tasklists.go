@@ -8,7 +8,7 @@
 // (make, rename, delete, share, pin, settings, tabs), which the routes and the
 // MCP tools share.
 
-package content
+package tasks
 
 import (
 	"encoding/json"

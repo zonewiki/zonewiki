@@ -4,7 +4,7 @@
 // references). A task is a *Task (package taskmodel); its files, their lock
 // and their writes are package taskfiles' (TaskFiles, below).
 
-package content
+package tasks
 
 import (
 	"context"

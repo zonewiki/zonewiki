@@ -6,7 +6,7 @@
 // changes and the MCP tools' answers all give. A TaskLink is turned into a
 // task (TaskLinkObj) for the list its address names.
 
-package content
+package tasks
 
 import (
 	"zonewiki/internal/access"

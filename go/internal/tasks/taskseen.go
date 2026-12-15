@@ -1,7 +1,7 @@
 // What a user has seen of the tasks' news (Updates in docs/spec/tasks.md):
 // kept beside the tasks, in Zonewiki's folder, not in them.
 
-package content
+package tasks
 
 import (
 	"cmp"

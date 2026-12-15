@@ -4,7 +4,7 @@
 // is. Each keeps its answer in the request's fields (Lists, Pinned, Open,
 // Recent, Stamp).
 
-package content
+package tasks
 
 import (
 	"strings"

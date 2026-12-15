@@ -1,7 +1,7 @@
 // Messages of the tasks (tasks.go, tasksapi.go, taskby.go, tasksyntax.go,
 // tasksembed.go), in the order of their calls.
 
-package content
+package tasks
 
 // Making a task (CreateTask).
 const (

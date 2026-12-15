@@ -3,7 +3,7 @@
 // records, who saw and brought in which tasks, the counts shown, the task
 // files' setup), and NewTasks, which makes it.
 
-package content
+package tasks
 
 import (
 	"sync"

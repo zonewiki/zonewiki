@@ -6,7 +6,7 @@
 // written in one commit, and Zonewiki's of each other place right after
 // (ApplyListRename, landListPlace, LandApart), with the pins that follow it.
 
-package content
+package tasks
 
 import (
 	"context"

@@ -1,7 +1,7 @@
 // Messages of the task lists (tasklists.go, listfollow.go), in the order of
 // their calls.
 
-package content
+package tasks
 
 import "zonewiki/internal/access"
 

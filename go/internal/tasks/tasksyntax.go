@@ -1,7 +1,7 @@
 // The tasks' syntax in page text: [[tasks: …]] embeds and
 // their params, [[task:<id>]] references, and how tags are written.
 
-package content
+package tasks
 
 import (
 	"slices"
