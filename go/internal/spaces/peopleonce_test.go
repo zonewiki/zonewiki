@@ -473,9 +473,9 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			}
 		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("fresh"), "zed") }},
 		{"a space ended", nil, func(t *testing.T, wk *spacesTestWiki) {
-			wk.WithPagesLocked(func(shared.PagesHeld) {
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
 				yes := spacesEndSpaceYes(wk, access.AsUser("root"), "s2", "", "", "")
-				if _, err := wk.EndSpaceOp(access.AsUser("root"), "s2", "", "", "", yes, false); err != nil {
+				if _, err := wk.EndSpaceOp(ph, access.AsUser("root"), "s2", "", "", "", yes, false); err != nil {
 					t.Fatal(err)
 				}
 			})

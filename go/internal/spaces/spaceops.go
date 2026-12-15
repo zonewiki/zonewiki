@@ -288,13 +288,13 @@ func (sps *Spaces) SpaceHomeText(name string) string {
 // yet; one there is left as it is (EnsureHomeOp). The caller holds PagesMu,
 // as for every page write, so two first visits make it once. Who may not
 // write there is refused as for any page.
-func (sps *Spaces) MakeGroupHomeOp(user access.Asker, group string) error {
+func (sps *Spaces) MakeGroupHomeOp(ph shared.PagesHeld, user access.Asker, group string) error {
 	slug := access.GroupHomeSlug(group)
 	// The name judged without a file (PageNamed), on every store.
 	if !sps.CanWrite(user, slug) || !sps.PageNamed(slug) {
 		return sps.RefuseNotWritable(user, slug, access.MsgNoPage.With(slug))
 	}
-	return sps.EnsureHomeOp(user, slug, sps.SpaceHomeText(group))
+	return sps.EnsureHomeOp(ph, user, slug, sps.SpaceHomeText(group))
 }
 
 // spaceHomeText: SpaceHomeText of a space titled title.

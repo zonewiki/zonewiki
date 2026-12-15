@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A task archived (from closed.json to closed-<month>.json) gets a new
@@ -15,8 +16,9 @@ import (
 func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
-	mustList(t, cn, "alice", "shop", false)
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop", "description", "Oat, the barista kind")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop", "description", "Oat, the barista kind")
 	closeIt := jsonobj.Obj{}
 	closeIt.Set("completed", true)
 	if _, err := cn.UpdateTask(access.AsUser("alice"), milk.ID, closeIt, ""); err != nil {

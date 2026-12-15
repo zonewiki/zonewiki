@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -73,7 +74,8 @@ func TestListsLandedNotCommittedKeepsTheCreatorsPin(t *testing.T) {
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	refuseCommits(t, cn)
-	ref, err := cn.CreateListOp(access.AsUser("alice"), "board", false, true, "garden", "")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, true, "garden", "")
 	if err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the write: %v", err)
 	}

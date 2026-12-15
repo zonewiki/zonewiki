@@ -45,13 +45,13 @@ var subjectTakers = map[string][]int{
 	"GitCommit": {1},
 	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3},
-	"MovePage":        {5}, "MoveFolder": {3}, "MoveWithLinks": {4}, "landMove": {5}, "landTheirs": {2}, "LandPlace": {2}, "landAppend": {4}, "MoveListTo": {3},
-	"deletePlaceFolder": {3}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {4, 5},
-	"LandApart": {1}, "landListPlace": {3}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
+	"MovePage":        {6}, "MoveFolder": {4}, "MoveWithLinks": {5}, "landMove": {6}, "landTheirs": {3}, "LandPlace": {3}, "landAppend": {5}, "MoveListTo": {4},
+	"deletePlaceFolder": {4}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {5, 6},
+	"LandApart": {2}, "landListPlace": {4}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {3},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
-	"CommitThere": {1}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
-	"landUndo": {3},
+	"CommitThere": {2}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {5},
+	"landUndo": {4},
 }
 
 // subjectLiterals: the types whose literals take a commit message, by

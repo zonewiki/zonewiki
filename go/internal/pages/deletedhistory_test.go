@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -39,6 +40,7 @@ func TestDeletedPagesListNoneWhileTheHistoryFails(t *testing.T) {
 func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 	storeOnDiskOnly(t, "git log failing")
 	cn := lastCommitsWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	gone := deletedB6Gone(t, cn, "p.md", "# P\n\nlast\n")
 	if _, text, ok := cn.DeletedVersion(alice, "p", gone); !ok || text != "# P\n\nlast\n" {
@@ -50,7 +52,7 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 			if version, text, ok := cn.DeletedVersion(alice, "p", gone); ok {
 				t.Errorf("given %s: %q", version, text)
 			}
-			if _, err := cn.RestoreDeletedOp(alice, "p", gone, ""); err == nil {
+			if _, err := cn.RestoreDeletedOp(ph, alice, "p", gone, ""); err == nil {
 				t.Error("restored")
 			}
 		})

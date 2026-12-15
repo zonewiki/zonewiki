@@ -3,6 +3,7 @@ package tasks
 import (
 	"testing"
 	"time"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // The task files are taken as checked only where the history says that
@@ -13,8 +14,9 @@ func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 	cn := lastCommitsWiki(t)
 	TaskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
-	mustList(t, cn, "alice", "shop", false)
-	newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	cn.SetUpTasks()
 	if !cn.TasksChecked() {
 		t.Fatal("not checked after a start")

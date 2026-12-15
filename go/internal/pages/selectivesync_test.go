@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // With ZONE_SYNC on, an upload, the files of an md import and the copies
@@ -18,17 +19,18 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	for _, on := range []bool{true, false} {
 		cn := importOpContent(t)
+		ph := sharedtest.HoldPages(t, cn)
 		cn.Cfg.Sync = on
 		synced := pastContentSelectiveSyncs(t, nil)
 		assets := filepath.Join(cn.Cfg.Data, "_assets")
-		if err := cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "new.bin", strings.NewReader("bytes"), "", shared.UploadSeen{}); err != nil {
+		if err := cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("index"), "new.bin", strings.NewReader("bytes"), "", shared.UploadSeen{}); err != nil {
 			t.Fatal(err)
 		}
 		if got := synced(); on != pastContentSyncedWrite(got, filepath.Join(assets, "new.bin")) || !on && len(got) != 0 {
 			t.Errorf("ZONE_SYNC %v: the upload synced %q", on, got)
 		}
 		before := len(synced())
-		if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", pastContentVaultPlan("my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
+		if _, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", pastContentVaultPlan("my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
 			t.Fatal(err)
 		}
 		if got := synced()[before:]; pastContentSyncedIn(got, assets) != map[bool]int{true: 2, false: 0}[on] {
@@ -36,11 +38,12 @@ func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
 		}
 
 		mw := movesWiki(t)
+		mwph := sharedtest.HoldPages(t, mw)
 		mw.Cfg.Sync = on
 		movesPutFile(t, mw, "_assets/a.png", []byte("a"))
 		movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 		before = len(synced())
-		if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
+		if err := moveLandingPage(mwph, mw, "x", "spaces/dev/x2", func() {}); err != nil {
 			t.Fatal(err)
 		}
 		if got := synced()[before:]; pastContentSyncedIn(got, filepath.Join(mw.Cfg.Data, "spaces/dev/_assets")) != map[bool]int{true: 1, false: 0}[on] {
@@ -65,16 +68,18 @@ func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
 		}
 	}
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Sync = true
 	pastContentSelectiveSyncs(t, at)
-	if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", pastContentVaultPlan("my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", pastContentVaultPlan("my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
 	mw := movesWiki(t)
+	mwph := sharedtest.HoldPages(t, mw)
 	mw.Cfg.Sync = true
 	movesPutFile(t, mw, "_assets/a.png", []byte("a"))
 	movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
+	if err := moveLandingPage(mwph, mw, "x", "spaces/dev/x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
 	if len(named) != 0 {

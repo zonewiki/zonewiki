@@ -86,7 +86,7 @@ type spaceEnd struct {
 // whose lists and tasks are counted under the task lock, to ended
 // written, so the yes is checked against what closes as counted; the
 // task lock isn't held on to ended (spaceTasks).
-func (sps *Spaces) EndSpaceOp(user access.Asker, name, pages, to, folderText, confirmed string, sharing bool) (string, error) {
+func (sps *Spaces) EndSpaceOp(ph shared.PagesHeld, user access.Asker, name, pages, to, folderText, confirmed string, sharing bool) (string, error) {
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return "", err // no lock taken for a space that isn't there to manage
 	}
@@ -104,20 +104,20 @@ func (sps *Spaces) EndSpaceOp(user access.Asker, name, pages, to, folderText, co
 	if asked := sps.endAsked(end, to); confirmed != asked.Digest() {
 		return "", asked
 	}
-	return sps.endSpace(user, end, func(edit people.SpaceEdit) error { return sps.EditHeldSpaceFile(path, user.Name, name, edit) })
+	return sps.endSpace(ph, user, end, func(edit people.SpaceEdit) error { return sps.EditHeldSpaceFile(path, user.Name, name, edit) })
 }
 
 // endSpace makes the end of the space end.name said yes to (EndSpaceOp):
 // its pages deleted or moved, its name out of every connection's limit,
 // then ended written to its file by markEnded (from edit).
-func (sps *Spaces) endSpace(user access.Asker, end spaceEnd, markEnded func(edit people.SpaceEdit) error) (string, error) {
+func (sps *Spaces) endSpace(ph shared.PagesHeld, user access.Asker, end spaceEnd, markEnded func(edit people.SpaceEdit) error) (string, error) {
 	name := end.name
 	var err, uncommitted error
 	switch end.pages {
 	case SpacePagesDelete:
-		uncommitted, err = sps.deletePlaceFolder(user, end.from, end.paths, commitwords.SpacePagesDeleted.Say(name), true)
+		uncommitted, err = sps.deletePlaceFolder(ph, user, end.from, end.paths, commitwords.SpacePagesDeleted.Say(name), true)
 	case SpacePagesMove:
-		uncommitted, err = sps.moveFolderInto(user, end.from, end.folder, end.paths, commitwords.SpacePagesMovedIn.Say(),
+		uncommitted, err = sps.moveFolderInto(ph, user, end.from, end.folder, end.paths, commitwords.SpacePagesMovedIn.Say(),
 			commitwords.SpaceLeftRemoved.Say(name), "removing the space "+name)
 	}
 	if err != nil {

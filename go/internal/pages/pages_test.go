@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -42,9 +43,10 @@ func TestReferenceWrites(t *testing.T) {
 func TestRelinkingReportsWhatFailed(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"old-page": "# Old\n", "referencer": "# Ref\n\n[[old-page]]\n"})
+	ph := sharedtest.HoldPages(t, cn)
 	storeByHand(t, cn, taskfiles.DirName+"/tasks.json", storeText("{not json"))
 	from, to := filepath.Join(cn.Cfg.Data, "old-page.md"), filepath.Join(cn.Cfg.Data, "new-page.md")
-	got, linkErr, err := cn.MoveWithLinks(access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", "new-page", nil)
+	got, linkErr, err := cn.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old-page": "new-page"}, map[string]string{"new-page": to}, "Move", "new-page", nil)
 	if err != nil || len(got) != 1 || storeFile(t, cn, to) == "" {
 		t.Errorf("the move and the page's link: %q, %v", got, err)
 	}
@@ -59,11 +61,12 @@ func TestMoveFolderFailingMovesBack(t *testing.T) {
 	storeOnDiskOnly(t, "a folder with something in it where a moved page's file goes")
 	t.Parallel()
 	cn := testPages(t, map[string]string{"a/one": "# One\n", "a/two": "# Two\n"})
+	ph := sharedtest.HoldPages(t, cn)
 	// b/two.md is a folder with something in it: the second rename fails.
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "b", "two.md", "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cn.MoveFolder(access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
+	if _, _, err := cn.MoveFolder(ph, access.AsUser(""), "a", "b", "Move a/ to b/", nil); err == nil {
 		t.Fatal("no error")
 	}
 	for _, slug := range []string{"a/one", "a/two"} {

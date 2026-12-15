@@ -231,7 +231,7 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 		web(wk).saveUpload(w, r, "a.png", func(ph shared.PagesHeld, via string) error {
-			return wk.Pages.StoreUpload(userOf(r), wk.Access.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
+			return wk.Pages.StoreUpload(ph, userOf(r), wk.Access.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
 		})
 		return w.Code
 	})
@@ -262,15 +262,15 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	alice := access.AsUser("alice")
 	done := make(chan int)
 	var err error
-	wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		go func() { done <- write() }()
 		select {
 		case <-done:
 			t.Fatal("the write didn't wait for the end")
 		case <-time.After(300 * time.Millisecond):
 		}
-		_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
-		_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
+		_, err = wk.Spaces.EndSpaceOp(ph, alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
+		_, err = wk.Spaces.EndSpaceOp(ph, alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
 	})
 	if err != nil {
 		t.Fatal(err)

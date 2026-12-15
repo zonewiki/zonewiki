@@ -9,6 +9,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -92,9 +94,9 @@ func tagUndoRefused(t *testing.T, err error) {
 
 // tagUndoRenamed: the tag's rename in tagUndoLandingWiki, by alice, and
 // its commit.
-func tagUndoRenamed(t *testing.T, cn *Content) string {
+func tagUndoRenamed(t *testing.T, ph shared.PagesHeld, cn *Content) string {
 	t.Helper()
-	if _, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, ""); err != nil {
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
 	return storeHead(t, cn)
@@ -122,7 +124,8 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 			} else {
 				tagUndoChangeTaskFiles(t, cn, true, 0, "")
 			}
-			_, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, "")
+			ph := sharedtest.HoldPages(t, cn)
+			_, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, "")
 			tagUndoRefused(t, err)
 			if !strings.Contains(storeFile(t, cn, b), "tag=old") {
 				t.Error("b renamed, the rename refused")
@@ -146,7 +149,8 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 			var at int32
 			if when == "landing" {
 				twin, _, _ := tagUndoLandingWiki(t)
-				sha := tagUndoRenamed(t, twin)
+				ph := sharedtest.HoldPages(t, twin)
+				sha := tagUndoRenamed(t, ph, twin)
 				opens := tagUndoChangeTaskFiles(t, twin, false, -1, tagUndoTaskRel)
 				twin.Steps = func(step store.Step, l store.Landing) error {
 					if at == 0 && len(l.Writes) > 0 {
@@ -154,14 +158,15 @@ func TestAnUndoOverAChangedTaskFileIsAConflict(t *testing.T) {
 					}
 					return nil
 				}
-				if _, err := twin.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err != nil || at == 0 {
+				if _, err := twin.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil || at == 0 {
 					t.Fatalf("the twin's undo: %v, %d opens", err, at)
 				}
 			}
 			cn, a, _ := tagUndoLandingWiki(t)
-			sha := tagUndoRenamed(t, cn)
+			ph := sharedtest.HoldPages(t, cn)
+			sha := tagUndoRenamed(t, ph, cn)
 			tagUndoChangeTaskFiles(t, cn, false, at, tagUndoTaskRel)
-			_, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil)
+			_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil)
 			tagUndoRefused(t, err)
 			if !x1NothingAfter(t, cn, sha) || !strings.Contains(storeFile(t, cn, a), "tag=new") {
 				t.Error("undone, the undo refused")

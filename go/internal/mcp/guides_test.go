@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -141,11 +142,13 @@ func TestAGuideWrittenCountsWhatItPullsInAtOnce(t *testing.T) {
 	if wk.Access.ReadOnly(alice, "y") {
 		t.Fatal("y counted before")
 	}
-	if _, _, _, err := wk.Pages.ChangePageOp(access.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
-		return old + "\n@y.md\n", nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, _, _, err := wk.Pages.ChangePageOp(ph, access.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
+			return old + "\n@y.md\n", nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	if !wk.Access.ReadOnly(alice, "y") || !strings.Contains(guidesText(wk, "zz", alice), "Rule-Y-end") {
 		t.Errorf("y counted %v; given:\n%s", wk.Access.ReadOnly(alice, "y"), guidesText(wk, "zz", alice))
 	}

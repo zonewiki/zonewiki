@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -17,16 +18,17 @@ import (
 func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	newTestTask(t, cn, "alice", "In the space", false, "list", "dev/devboard")
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "dev/devboard", "", false, "", ""); err != nil {
+	newTestTask(t, ph, cn, "alice", "In the space", false, "list", "dev/devboard")
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/devboard", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	mustList(t, cn, "bob", "board", false)
-	newTestTask(t, cn, "bob", "In the main space", false, "list", "board")
-	if _, err := cn.DeleteListOp(access.AsUser("bob"), "board", "", false, "", ""); err != nil {
+	mustList(t, ph, cn, "bob", "board", false)
+	newTestTask(t, ph, cn, "bob", "In the main space", false, "list", "board")
+	if _, err := cn.DeleteListOp(ph, access.AsUser("bob"), "board", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, owner := range []access.Owner{taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")} {

@@ -258,7 +258,7 @@ func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r
 		return
 	}
 	back := changesBack(r)
-	done, err := sv.wk.Content.UndoChangesOp(userOf(r), r.Form["sha"], "", nil)
+	done, err := sv.wk.Content.UndoChangesOp(ph, userOf(r), r.Form["sha"], "", nil)
 	if rf, refused := refusal.RefusalOf(err); refused {
 		if rf.Kind == refusal.RefusedNotFound || rf.Kind == refusal.RefusedReadOnly {
 			pageFailed(w, r, err)

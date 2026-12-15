@@ -127,8 +127,8 @@ func TestMakePrivatesMoveRefusesWhatItsListingSkipped(t *testing.T) {
 			t.Fatal(err)
 		}
 		skip(t, wk, "spaces/shed/deep/odd.md")
-		wk.WithPagesLocked(func(shared.PagesHeld) {
-			err = wk.moveIntoPrivate(alice, mk)
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			err = wk.moveIntoPrivate(ph, alice, mk)
 		})
 		if err == nil {
 			t.Error("moved past the entry skipped")
@@ -166,9 +166,14 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 		for _, at := range []string{"journal/deep", "Journal/deep", "journal/aaa"} {
 			folder, _, _ := strings.Cut(at, "/")
 			wk := listNamesWiki(t, map[string]string{"spaces/~/alice/" + folder + "/day": "# Day\n\n[[tasks: list=todo]]\n"})
-			spacesMustList(t, wk, "alice", "todo", true)
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				spacesMustList(ph, t, wk, "alice", "todo", true)
+			})
 			skip(t, wk, "spaces/~/alice/"+at+"/odd.md")
-			_, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", "")
+			var err error
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				_, err = wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
+			})
 			if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), "spaces/~/alice/journal") || strings.Contains(err.Error(), wk.Cfg.Data) {
 				t.Errorf("%s: %v", folder, err)
 			}
@@ -191,7 +196,10 @@ func TestOnlyMeRefusesAFolderWhosePagesCantAllBeListed(t *testing.T) {
 		if err := os.Chmod(dir, 0o311); err != nil {
 			t.Fatal(err)
 		}
-		_, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", "")
+		var err error
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err = wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", "")
+		})
 		_ = os.Chmod(dir, 0o755)
 		if _, refused := refusal.RefusalOf(err); !refused || strings.Contains(err.Error(), wk.Cfg.Data) {
 			t.Errorf("%s not listed: %v", top, err)
@@ -212,11 +220,15 @@ func TestOnlyMeIsntStoppedByAnotherFolderOfPrivate(t *testing.T) {
 	}
 	for _, locked := range []string{"aaa", "other", "other/deep"} {
 		wk := listNamesWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
-		spacesMustList(t, wk, "alice", "todo", true)
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			spacesMustList(ph, t, wk, "alice", "todo", true)
+		})
 		spacesS3Skips["locked folder"](t, wk, "spaces/~/alice/"+locked+"/odd.md")
-		if _, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "journal", ""); err != nil {
-			t.Errorf("%s locked: %v", locked, err)
-		}
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "journal", ""); err != nil {
+				t.Errorf("%s locked: %v", locked, err)
+			}
+		})
 		if !spacesExists(t, wk, wk.StatePath(people.SpaceFilesDir, "~alice", "journal")) {
 			t.Errorf("%s locked: no space's file", locked)
 		}

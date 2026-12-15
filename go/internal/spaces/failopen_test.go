@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // An archived space is read alone by its owner too: alice, its one entry,
@@ -16,13 +17,14 @@ import (
 // refused too), and of an empty one, where no move refuses it.
 func TestMakePrivateIsRefusedForAnArchivedSpace(t *testing.T) {
 	wk := makePrivateWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	spacesWriteSpace(t, wk, "attic", "title = The attic\nmembers = alice:owns\n")
 	alice := access.AsUser("alice")
 	for _, name := range []string{"shed", "attic"} {
 		if err := wk.SpaceArchiveOp(alice, name, true); err != nil {
 			t.Fatal(err)
 		}
-		if err := wk.MakePrivateOp(alice, name, ""); !spacesRefusedWith(err, refusal.RefusedReadOnly) || wk.MakePrivateYes(alice, name) != "" {
+		if err := wk.MakePrivateOp(ph, alice, name, ""); !spacesRefusedWith(err, refusal.RefusedReadOnly) || wk.MakePrivateYes(alice, name) != "" {
 			t.Errorf("%s, archived: %v", name, err)
 		}
 	}
@@ -32,12 +34,13 @@ func TestMakePrivateIsRefusedForAnArchivedSpace(t *testing.T) {
 // alice, the one entry read, owning, isn't alone in it for Make private.
 func TestMakePrivateIsRefusedWhereAnEntryCantBeRead(t *testing.T) {
 	wk := makePrivateWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns, bob:frobs\n")
 	if sp, _ := wk.Space("shed"); len(sp.Unread) != 1 || len(sp.Entries) != 1 {
 		t.Fatalf("the list as read: %+v", sp)
 	}
 	alice := access.AsUser("alice")
-	if err := wk.MakePrivateOp(alice, "shed", ""); !spacesRefusedWith(err, refusal.RefusedConflict) || wk.MakePrivateYes(alice, "shed") != "" {
+	if err := wk.MakePrivateOp(ph, alice, "shed", ""); !spacesRefusedWith(err, refusal.RefusedConflict) || wk.MakePrivateYes(alice, "shed") != "" {
 		t.Errorf("an unread entry beside alice: %v", err)
 	}
 }
@@ -47,7 +50,8 @@ func TestMakePrivateIsRefusedWhereAnEntryCantBeRead(t *testing.T) {
 // finds no such space, and the title stays.
 func TestAPrivateSpaceIsRetitledOnlyWhereItsUserMayMakeOne(t *testing.T) {
 	wk := spacesSpacesWiki(t)
-	if _, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "papers", "Papers"); err != nil {
+	ph := sharedtest.HoldPages(t, wk)
+	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "papers", "Papers"); err != nil {
 		t.Fatal(err)
 	}
 	for _, who := range []access.Asker{spacesReadOnly("alice"), {Name: "alice", NoPrivate: true}} {

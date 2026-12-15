@@ -226,9 +226,9 @@ func spacesOpenByID(wk *spacesTestWiki, user string) map[string]*access.Task {
 
 // spacesMustList makes a list, unpinned (as an assistant's
 // create_task_list does).
-func spacesMustList(t *testing.T, wk *spacesTestWiki, user, name string, private bool) string {
+func spacesMustList(ph shared.PagesHeld, t *testing.T, wk *spacesTestWiki, user, name string, private bool) string {
 	t.Helper()
-	ref, err := wk.Tasks.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	ref, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,10 +253,10 @@ func spacesRefusedWith(err error, kind refusal.Refusal) bool {
 }
 
 // spacesOwnList: user's private list "own", made when it isn't there.
-func spacesOwnList(t *testing.T, wk *spacesTestWiki, user string) string {
+func spacesOwnList(ph shared.PagesHeld, t *testing.T, wk *spacesTestWiki, user string) string {
 	t.Helper()
 	if _, ok := wk.Tasks.TaskLists(access.AsUser(user))["private/own"]; !ok {
-		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -264,10 +264,10 @@ func spacesOwnList(t *testing.T, wk *spacesTestWiki, user string) string {
 }
 
 // spacesTeamList: the shared list "team", made when it isn't there.
-func spacesTeamList(t *testing.T, wk *spacesTestWiki, user string) string {
+func spacesTeamList(ph shared.PagesHeld, t *testing.T, wk *spacesTestWiki, user string) string {
 	t.Helper()
 	if _, ok := tasksyntax.ResolveList("team", wk.Tasks.TaskLists(access.AsUser(user))); !ok {
-		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -277,14 +277,14 @@ func spacesTeamList(t *testing.T, wk *spacesTestWiki, user string) string {
 // spacesNewTestTask creates a task as user through the API's path, as the
 // wiki's newTestTask: private in their list "own"; a shared one, with
 // users, in the shared list "team" unless more names "list".
-func spacesNewTestTask(t *testing.T, wk *spacesTestWiki, user, title string, private bool, more ...string) *access.Task {
+func spacesNewTestTask(ph shared.PagesHeld, t *testing.T, wk *spacesTestWiki, user, title string, private bool, more ...string) *access.Task {
 	t.Helper()
 	data := jsonobj.Obj{}
 	data.Set("title", title)
 	if private {
-		data.Set("list", spacesOwnList(t, wk, user))
+		data.Set("list", spacesOwnList(ph, t, wk, user))
 	} else if wk.Tasks.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
-		data.Set("list", spacesTeamList(t, wk, user))
+		data.Set("list", spacesTeamList(ph, t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
@@ -346,12 +346,12 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		if err := wk.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
-		spacesNewTestTask(t, wk, "alice", "Milk", false)
+		wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesNewTestTask(ph, t, wk, "alice", "Milk", false) })
 		wk.SetUpTasks() // the mark, at the commit the repository is at
 		if !wk.TasksChecked() {
 			t.Fatal("the task files aren't checked after a start")
 		}
-		spacesNewTestTask(t, wk, "alice", "Eggs", false)
+		wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesNewTestTask(ph, t, wk, "alice", "Eggs", false) })
 		for end := time.Now().Add(5 * time.Second); !wk.TasksChecked() && time.Now().Before(end); {
 			time.Sleep(10 * time.Millisecond)
 		}
@@ -418,7 +418,9 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 		wk, _ := spacesConfig(t, user("alice", "")+user("bob", ""))
 		spacesSet(t, &wk.Cfg.Mail, store.MailConfig{Spool: true})
 		wk.SetMails(wk.Settings(), "bob", []string{"assigned"})
-		spacesNewTestTask(t, wk, "alice", "Offer for Acme", false, "assignee", "bob")
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			spacesNewTestTask(ph, t, wk, "alice", "Offer for Acme", false, "assignee", "bob")
+		})
 		for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
 			mails, _ := filepath.Glob(filepath.Join(wk.StatePath("outbox"), "*"))
 			var text strings.Builder

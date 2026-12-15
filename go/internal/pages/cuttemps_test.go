@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -79,10 +80,11 @@ func TestAStartDropsCutTempsAndNothingElse(t *testing.T) {
 func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	name := strings.Repeat("n", 246) + ".png"
 	plan := moveVaultPlan("vault")
 	plan.Files = append(plan.Files, mdimport.File{Src: "My Vault/deck.pdf", Name: name})
-	if _, err := cn.ImportOp(access.AsUser("alice"), "vault", plan, moveVaultFiles, "My Vault", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", plan, moveVaultFiles, "My Vault", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, ok := storeRead(cn, "_assets/"+name); !ok || got != "%PDF-1.4\n" {

@@ -80,7 +80,7 @@ type FileLand struct {
 // isn't as it was read) leaves none written. landed: each file written's
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
 // version made.
-func (sh *Shared) LandFiles(user access.Asker, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
+func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
 	over := map[string]*string{} // the texts the pages will hold, nil for one taken away
 	for _, f := range files {
 		if f.Body == nil && f.From == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
@@ -201,7 +201,7 @@ type TheirPlace struct {
 // written: the files placed, also where the error says
 // they are uncommitted (pagefiles.WrittenAnyway); unread: the task files
 // that couldn't be read, left as they lie.
-func (sh *Shared) LandPlace(p *TheirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
+func (sh *Shared) LandPlace(ph PagesHeld, p *TheirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
 	tasks, unread, err := sh.TaskFiles.PlanFilesLocked(p.Tasks, change)
 	if err == nil {
 		err = sh.CatchUpTaskFiles(tasks)
@@ -219,7 +219,7 @@ func (sh *Shared) LandPlace(p *TheirPlace, at map[string]storage.Stamp, message 
 	for _, f := range p.Pages {
 		files = append(files, FileLand{Path: f.Path, Text: f.Text, At: at[f.Path]})
 	}
-	written, landed, err := sh.LandFiles(access.Asker{}, files, FileWrites{Asked: true, Tasks: tasks}, store.Landing{Message: message, Quiet: true, AsksNoRoom: true})
+	written, landed, err := sh.LandFiles(ph, access.Asker{}, files, FileWrites{Asked: true, Tasks: tasks}, store.Landing{Message: message, Quiet: true, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
@@ -257,11 +257,11 @@ func PinsApart(theirs []PlaceFiles) []PlaceLanding {
 // returned only where user sees its place: nil for none, MadeInPart where
 // one was not saved (the actor's change is made, never said as "not
 // committed"), else NotCommitted.
-func (sh *Shared) LandApart(user access.Asker, message string, theirs []PlaceLanding, change func(access.Owner, *taskfiles.Task) bool) error {
+func (sh *Shared) LandApart(ph PagesHeld, user access.Asker, message string, theirs []PlaceLanding, change func(access.Owner, *taskfiles.Task) bool) error {
 	var told []error
 	notSaved := false
 	for _, t := range theirs {
-		_, unread, err := sh.LandPlace(&t.TheirPlace, t.At, message, change)
+		_, unread, err := sh.LandPlace(ph, &t.TheirPlace, t.At, message, change)
 		for _, e := range []error{unread, err} {
 			if e == nil {
 				continue
@@ -382,7 +382,7 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // "Save <what>". Returns how many were; a commit that fails stops the
 // write, and so does a git that can't say which are pending: the write's
 // own commit would take their text as its author's.
-func (sh *Shared) KeepPendingPages(paths []string, what string) (int, error) {
+func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (int, error) {
 	files, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		return 0, PendingUnknown(err)
@@ -409,7 +409,7 @@ func (sh *Shared) KeepPendingPages(paths []string, what string) (int, error) {
 		}
 	}
 	for _, a := range authors {
-		if err := sh.CommitThere(a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
+		if err := sh.CommitThere(ph, a, commitwords.PageSaved.Say(what), byAuthor[a]...); err != nil {
 			return 0, pagefiles.WriteFailed("nothing was changed: pages with text not in git yet couldn't be committed first", err)
 		}
 	}
@@ -423,7 +423,7 @@ func (sh *Shared) KeepPendingPages(paths []string, what string) (int, error) {
 // what may go into one commit, its callers decide (a draft's author, a
 // private folder's owner, Zonewiki for a group's place the writer
 // doesn't see).
-func (sh *Shared) CommitThere(user, message string, paths ...string) error {
+func (sh *Shared) CommitThere(ph PagesHeld, user, message string, paths ...string) error {
 	sh.PageStore()
 	_, err := sh.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
 	return err

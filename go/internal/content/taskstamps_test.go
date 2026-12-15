@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -33,7 +34,8 @@ func TestTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
 	}
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice")
-	newTestTask(t, cn, "alice", "Own", true)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "Own", true)
 	dir := cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))
 	if err := os.Chmod(dir, 0); err != nil {
 		t.Fatal(err)

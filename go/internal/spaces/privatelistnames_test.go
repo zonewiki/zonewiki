@@ -12,6 +12,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -59,14 +60,15 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 		"spaces/~/alice/journal/sub/two": "# Two\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/note":            "# Note\n\n[[tasks: list=todo]]\n",
 	})
+	ph := sharedtest.HoldPages(t, wk)
 	alice, day, two := access.AsUser("alice"), "spaces/~/alice/journal/day", "spaces/~/alice/journal/sub/two"
-	spacesMustList(t, wk, "alice", "todo", true)
+	spacesMustList(ph, t, wk, "alice", "todo", true)
 	spacesWriteTasks(t, wk, taskmodel.UserOwner("alice"), &access.Task{ID: "t-todo", Title: "mine", List: "todo", Owner: taskmodel.UserOwner("alice")})
 	before := shownList(wk, "todo", day)
 	if before != "alice:todo" {
 		t.Fatalf("before: the embed shows %q", before)
 	}
-	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
 	text, _ := spacesPageText(t, wk, day)
@@ -93,11 +95,11 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 			t.Errorf("committed by %q", r.Stdout)
 		}
 	}
-	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != nil {
+	if err := wk.RemovePrivateSpaceOp(ph, alice, "journal", removeYes(ph, wk, alice, "journal")); err != nil {
 		t.Fatal(err)
 	}
 	head := wk.RunGit("rev-parse", "HEAD").Stdout
-	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
 	if again := wk.RunGit("rev-parse", "HEAD").Stdout; again != head {
@@ -116,16 +118,17 @@ func TestOnlyMeLeavesTheFoldersOwnListsAndWritesNothingWithoutPages(t *testing.T
 		"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/plain/day":   "# Day\n\n[[tasks: list=x]]\n",
 	})
+	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
-	spacesMustList(t, wk, "alice", "todo", true)
+	spacesMustList(ph, t, wk, "alice", "todo", true)
 	spacesWriteSpace(t, wk, "~alice/journal", "title = Journal\n")
 	journalList(t, wk, "todo")
-	if err := wk.RemovePrivateSpaceOp(alice, "journal", removeYes(wk, alice, "journal")); err != nil {
+	if err := wk.RemovePrivateSpaceOp(ph, alice, "journal", removeYes(ph, wk, alice, "journal")); err != nil {
 		t.Fatal(err)
 	}
 	head := wk.RunGit("rev-parse", "HEAD").Stdout
 	for _, name := range []string{"journal", "fresh", "plain"} {
-		if _, err := wk.MakePrivateSpaceOp(alice, name, ""); err != nil {
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, name, ""); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
@@ -150,8 +153,9 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 		"spaces/~/alice/journal/shut": "# Shut\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/notes/day":    "# Day\n\n[[tasks: list=todo]]\n",
 	})
+	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
-	spacesMustList(t, wk, "alice", "todo", true)
+	spacesMustList(ph, t, wk, "alice", "todo", true)
 	nothingMade := func(name, page, says string, err error) {
 		t.Helper()
 		if _, refused := refusal.RefusalOf(err); !refused || !strings.Contains(err.Error(), says) {
@@ -171,14 +175,14 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 	if _, err := spacesReadFile(t, wk, shut); err == nil {
 		t.Log("the page is readable here (root): only the registry is tried")
 	} else {
-		_, err := wk.MakePrivateSpaceOp(alice, "journal", "")
+		_, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "")
 		nothingMade("journal", "spaces/~/alice/journal/day", "spaces/~/alice/journal/shut.md can't be read", err)
 	}
 	if err := os.Chmod(shut, 0o644); err != nil {
 		t.Fatal(err)
 	}
 	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/_tasks/lists.json"), "[[[", 0o644)
-	_, err := wk.MakePrivateSpaceOp(alice, "notes", "")
+	_, err := wk.MakePrivateSpaceOp(ph, alice, "notes", "")
 	nothingMade("notes", "spaces/~/alice/notes/day", "spaces/~/alice/_tasks/lists.json can't be read", err)
 }
 
@@ -190,8 +194,9 @@ func TestOnlyMeRefusesWhatItCantRead(t *testing.T) {
 func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 	t.Parallel()
 	wk := listNamesWiki(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
+	ph := sharedtest.HoldPages(t, wk)
 	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
-	spacesMustList(t, wk, "alice", "todo", true)
+	spacesMustList(ph, t, wk, "alice", "todo", true)
 	head := wk.RunGit("rev-parse", "HEAD").Stdout
 	unchanged := func(when string, err error) {
 		t.Helper()
@@ -205,7 +210,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 			t.Errorf("%s: a commit", when)
 		}
 	}
-	_, err := wk.MakePrivateSpaceOp(alice, "journal", "two\nlines")
+	_, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "two\nlines")
 	unchanged("a bad title", err)
 	file := wk.StatePath(people.SpaceFilesDir, "~alice", "journal")
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
@@ -219,7 +224,7 @@ func TestOnlyMeRefusesWhatTheFileWouldBeforeAnyPage(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := wk.setPrivateTitle("alice", "journal", "", func(f *settingsfile.File) bool { return false })
-		_, err := wk.MakePrivateSpaceOp(alice, "journal", "")
+		_, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "")
 		unchanged(when, err)
 		if err == nil || want == nil || err.Error() != want.Error() {
 			t.Errorf("%s: %v, not as writing the file says: %v", when, err, want)
@@ -239,8 +244,9 @@ func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
 		"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/journal/two": "# Two\n\n[[tasks: list=todo]]\n",
 	})
+	ph := sharedtest.HoldPages(t, wk)
 	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
-	spacesMustList(t, wk, "alice", "todo", true)
+	spacesMustList(ph, t, wk, "alice", "todo", true)
 	spacesByHand(t, wk, "spaces/~/alice/journal/two"+".md", "# Two, edited\n\n[[tasks: list=todo]]\n")
 	const hand = "# Day by hand\n\n[[tasks: list=todo]]\n"
 	was, done := wk.Committed, false
@@ -253,7 +259,7 @@ func TestOnlyMeKeepsAHandEditAfterItsRead(t *testing.T) {
 			}
 		}
 	}
-	_, err := wk.MakePrivateSpaceOp(alice, "journal", "")
+	_, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("Only me: %v", err)
 	}

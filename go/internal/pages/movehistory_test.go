@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -33,11 +34,12 @@ func hasSha(entries []history.GitEntry, sha string) bool {
 func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
 	first := moveCommitText(t, cn, "alice", "spaces/dev/p.md", "# P\n\nfirst dev words\n", "Create spaces/dev/p")
 	moveCommitText(t, cn, "carol", "spaces/dev/p.md", "# P\n\nsecond dev words\n", "Update spaces/dev/p")
 	never := moveCommitText(t, cn, "alice", "other.md", "# Other\n", "Create other")
-	moveRenameAsked(t, cn, alice, "spaces/dev/p", "spaces/ops/p")
+	moveRenameAsked(t, ph, cn, alice, "spaces/dev/p", "spaces/ops/p")
 	for _, u := range []access.Asker{alice, bob} {
 		log := logOf(cn, u, "spaces/ops/p.md")
 		if len(log) != 1 || log[0].Path != "spaces/ops/p.md" {
@@ -60,8 +62,8 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 	if log := logOf(cn, bob, "spaces/dev/p.md"); len(log) != 0 {
 		t.Errorf("bob reads the old name's versions in dev: %+v", log)
 	}
-	_, _, before := cn.RestorePageOp(alice, "spaces/ops/p", first, "")
-	_, _, unknown := cn.RestorePageOp(alice, "spaces/ops/p", never, "")
+	_, _, before := cn.RestorePageOp(ph, alice, "spaces/ops/p", first, "")
+	_, _, unknown := cn.RestorePageOp(ph, alice, "spaces/ops/p", never, "")
 	if before == nil || unknown == nil ||
 		strings.ReplaceAll(before.Error(), storage.ShortVersion(storage.Version(first)), "?") !=
 			strings.ReplaceAll(unknown.Error(), storage.ShortVersion(storage.Version(never)), "?") {
@@ -81,11 +83,12 @@ func TestAMovedPagesHistoryStartsAtTheMove(t *testing.T) {
 func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, bob, carol := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("carol")
 	one := moveCommitText(t, cn, "carol", "spaces/dev/p.md", "# P\n\ndev one\n", "Create spaces/dev/p")
-	moveRenameAsked(t, cn, alice, "spaces/dev/p", "spaces/ops/p")
+	moveRenameAsked(t, ph, cn, alice, "spaces/dev/p", "spaces/ops/p")
 	secret := moveCommitText(t, cn, "bob", "spaces/ops/p.md", "# P\n\nops secret\n", "Update spaces/ops/p")
-	moveRenameAsked(t, cn, alice, "spaces/ops/p", "spaces/dev/p")
+	moveRenameAsked(t, ph, cn, alice, "spaces/ops/p", "spaces/dev/p")
 	moveCommitText(t, cn, "carol", "spaces/dev/p.md", "# P\n\ndev two\n", "Update spaces/dev/p")
 	for _, u := range []access.Asker{alice, carol} {
 		log := logOf(cn, u, "spaces/dev/p.md")
@@ -115,9 +118,10 @@ func TestAPageMovedAwayAndBackReadsOnlyItsSpacesStretches(t *testing.T) {
 func TestARenameInsideASpaceKeepsItsHistory(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	one := moveCommitText(t, cn, "alice", "spaces/dev/p.md", "# P\n\none\n", "Create spaces/dev/p")
-	moveRenameAsked(t, cn, alice, "spaces/dev/p", "spaces/dev/q")
+	moveRenameAsked(t, ph, cn, alice, "spaces/dev/p", "spaces/dev/q")
 	if log := logOf(cn, alice, "spaces/dev/q.md"); len(log) != 2 || !hasSha(log, one) || log[1].Path != "spaces/dev/p.md" {
 		t.Errorf("the renamed page's versions: %+v", log)
 	}

@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -46,7 +47,8 @@ func TestOwnListTabsSaveByWhoSeesIt(t *testing.T) {
 	cn := spacesWiki(t)
 	writeSpace(t, cn, "read", "members = alice:owns, bob:reads\n")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	ref, err := cn.CreateListOp(alice, "readlist", false, false, "read", "")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, alice, "readlist", false, false, "read", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,9 +93,10 @@ func TestOwnListTabsSaveByWhoSeesIt(t *testing.T) {
 func TestOwnListTabsSaveRefused(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "journal", true)
-	dev, err := cn.CreateListOp(access.AsUser("alice"), "devwork", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "journal", true)
+	dev, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,8 +136,9 @@ func TestOwnListTabsSaveKeepsEveryOtherKey(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
-	dev, err := cn.CreateListOp(alice, "devwork", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	dev, err := cn.CreateListOp(ph, alice, "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +190,8 @@ func TestOwnListTabsSaveOfACorruptRegistry(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	if err := cn.changeRegistry(alice, "alice", "Hand edit", func(reg *taskfiles.Registry) error {
 		reg.SetRaw("list_tabs", []byte(`"x"`))
 		return nil
@@ -212,7 +217,8 @@ func TestOwnListTabsSaveCommits(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Mine")); err != nil {
 		t.Fatal(err)
 	}

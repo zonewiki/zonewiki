@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -137,7 +138,8 @@ func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	}
 	data := jsonobj.Obj{}
 	data.Set("title", "Water the plants")
-	data.Set("list", ownList(t, cn, "alice"))
+	ph := sharedtest.HoldPages(t, cn)
+	data.Set("list", ownList(t, ph, cn, "alice"))
 	data.Set("id", "0a1b2c3d-0000-4000-8000-00000000cccc")
 	if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
 		t.Error("a task is created under an id while _tasks/files can't be looked into")

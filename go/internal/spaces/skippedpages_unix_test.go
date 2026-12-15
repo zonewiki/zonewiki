@@ -83,12 +83,17 @@ func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := spacesSpacesWiki(t)
 		alice := access.AsUser("alice")
-		if _, err := wk.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
-			t.Fatal(err)
-		}
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", "Journal"); err != nil {
+				t.Fatal(err)
+			}
+		})
 		spacesPutFile(t, wk, "spaces/~/alice/journal/day.md", []byte("# Day\n"))
 		skip(t, wk, "spaces/~/alice/journal/deep/odd.md")
-		_, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, "")
+		var err error
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err = wk.SharePrivateOp(ph, alice, "journal", "journal", "", nil, "")
+		})
 		spacesS3Refused(t, "Share…", err)
 		want := pages.MsgFolderMoveUnread.With("spaces/~/alice/journal").String()
 		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != want {
@@ -106,7 +111,9 @@ func TestMakePrivateStopsWhereAPageCantBeListed(t *testing.T) {
 		wk := makePrivateWiki(t)
 		skip(t, wk, "spaces/shed/deep/odd.md")
 		alice := access.AsUser("alice")
-		spacesS3Refused(t, "Make private", wk.MakePrivateOp(alice, "shed", ""))
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			spacesS3Refused(t, "Make private", wk.MakePrivateOp(ph, alice, "shed", ""))
+		})
 		if wk.MakePrivateYes(alice, "shed") != "" {
 			t.Error("Make private has a yes")
 		}
@@ -123,7 +130,9 @@ func TestMakePrivateAgainStopsWhereThePagesLeftCantBeListed(t *testing.T) {
 		spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 		skip(t, wk, "spaces/shed/deep/odd.md")
 		spacesPutFile(t, wk, "spaces/~/alice/shed/beds.md", []byte("# Beds\n"))
-		spacesS3Refused(t, "Make private again", wk.MakePrivateOp(access.AsUser("alice"), "shed", ""))
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			spacesS3Refused(t, "Make private again", wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""))
+		})
 	})
 }
 
@@ -135,7 +144,9 @@ func TestMakePrivateFindsAFolderInTheWayWhereItCantBeListed(t *testing.T) {
 	spacesS3Each(t, func(t *testing.T, skip func(*testing.T, *spacesTestWiki, string)) {
 		wk := makePrivateWiki(t)
 		skip(t, wk, "spaces/~/alice/shed/deep/odd.md")
-		spacesS3Refused(t, "Make private", wk.MakePrivateOp(access.AsUser("alice"), "shed", ""))
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			spacesS3Refused(t, "Make private", wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""))
+		})
 		spacesS3Still(t, wk, "spaces/shed/beds.md")
 	})
 }

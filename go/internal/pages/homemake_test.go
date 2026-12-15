@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -30,10 +31,11 @@ func (h homeMakeLooks) Stat(ctx context.Context, slug string) (storage.PageInfo,
 func TestAHomeIsNotMadeWhereItsLookFails(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	refused := homeMakeLooks{cn.PageStore(), func(context.Context, string) (storage.PageInfo, error) {
 		return storage.PageInfo{}, &fs.PathError{Op: "lstat", Path: "notes.md", Err: syscall.EACCES}
 	}}
-	made, err := cn.makeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", refused, false)
+	made, err := cn.makeHomeIn(ph, access.AsUser("alice"), "notes", "# Notes\n", refused, false)
 	if made || !errors.Is(err, syscall.EACCES) {
 		t.Errorf("made %v, %v: want the look's error, nothing made", made, err)
 	}
@@ -48,20 +50,21 @@ func TestAHomeIsNotMadeWhereItsLookFails(t *testing.T) {
 func TestAHomeMadeByHandAfterItsLookIsLeft(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	const hand = "# Notes\n\nMine, by hand.\n"
 	late := homeMakeLooks{cn.PageStore(), func(ctx context.Context, slug string) (storage.PageInfo, error) {
 		pi, err := cn.PageStore().Stat(ctx, slug)
 		landFilesWrite(t, cn, "notes.md", hand)
 		return pi, err
 	}}
-	made, err := cn.makeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", late, false)
+	made, err := cn.makeHomeIn(ph, access.AsUser("alice"), "notes", "# Notes\n", late, false)
 	if r, ok := refusal.RefusalOf(err); made || !ok || r.Kind != refusal.RefusedExists || pagefiles.WrittenAnyway(err) {
 		t.Errorf("made %v, %v: want notes refused as there", made, err)
 	}
 	if got, _ := moveDataFile(t, cn, "notes.md"); got != hand {
 		t.Errorf("notes.md holds %q, want the hand's %q", got, hand)
 	}
-	if made, err := cn.MakeHomeOp(access.AsUser("alice"), "notes", "# Notes\n"); made || err != nil {
+	if made, err := cn.MakeHomeOp(ph, access.AsUser("alice"), "notes", "# Notes\n"); made || err != nil {
 		t.Errorf("a home there: made %v, %v", made, err)
 	}
 	if got, _ := moveDataFile(t, cn, "notes.md"); got != hand {
@@ -74,13 +77,14 @@ func TestAHomeMadeByHandAfterItsLookIsLeft(t *testing.T) {
 func TestAnEnsuredHomeMadeByHandAfterItsLookIsOpened(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	const hand = "# Notes\n\nMine, by hand.\n"
 	late := homeMakeLooks{cn.PageStore(), func(ctx context.Context, slug string) (storage.PageInfo, error) {
 		pi, err := cn.PageStore().Stat(ctx, slug)
 		landFilesWrite(t, cn, "notes.md", hand)
 		return pi, err
 	}}
-	if made, err := cn.makeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", late, true); made || err != nil {
+	if made, err := cn.makeHomeIn(ph, access.AsUser("alice"), "notes", "# Notes\n", late, true); made || err != nil {
 		t.Errorf("made %v, %v: want the home there, no refusal", made, err)
 	}
 	if got, _ := moveDataFile(t, cn, "notes.md"); got != hand {

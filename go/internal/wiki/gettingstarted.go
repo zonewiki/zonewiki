@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/access"
 	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 
 	"zonewiki/internal/commitwords"
@@ -58,14 +59,14 @@ func examplePages() ([]pagespkg.PageWrite, error) {
 // them is there already or user may not write it or the home page
 // (WritePagesOp), or when the home page changed after it was read (its
 // read's stamp: PageWrite.At).
-func (wk *Wiki) ExamplePagesOp(user access.Asker) error {
-	return wk.examplePagesIn(user, wk.Access.PageStore())
+func (wk *Wiki) ExamplePagesOp(ph shared.PagesHeld, user access.Asker) error {
+	return wk.examplePagesIn(ph, user, wk.Access.PageStore())
 }
 
 // examplePagesIn: ExamplePagesOp, the home page read from home (the
 // wiki's PageStore; another only in a test, to change the page after
 // the read).
-func (wk *Wiki) examplePagesIn(user access.Asker, home storage.Pages) error {
+func (wk *Wiki) examplePagesIn(ph shared.PagesHeld, user access.Asker, home storage.Pages) error {
 	pages, err := examplePages()
 	if err != nil {
 		return err
@@ -81,6 +82,6 @@ func (wk *Wiki) examplePagesIn(user access.Asker, home storage.Pages) error {
 		return err
 	}
 	pages = append(pages, pagespkg.PageWrite{Slug: "index", Text: pagespkg.WithLineAdded(text, examplesLine), At: at})
-	_, err = wk.Pages.WritePagesOp(user, pagespkg.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
+	_, err = wk.Pages.WritePagesOp(ph, user, pagespkg.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
 	return err
 }

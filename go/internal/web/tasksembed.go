@@ -586,12 +586,12 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 
 // setEmbedParamsOp changes the params of the index-th [[tasks: …]] of the
 // page slug (SetEmbedParams), in a commit by user.
-func (sv *Server) setEmbedParamsOp(user asker.Asker, slug string, index int, was string, set map[string]string) error {
+func (sv *Server) setEmbedParamsOp(ph shared.PagesHeld, user asker.Asker, slug string, index int, was string, set map[string]string) error {
 	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.EmbedSettingKeys)
 	if err != nil {
 		return err
 	}
-	_, _, _, err = sv.wk.Pages.ChangePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
+	_, _, _, err = sv.wk.Pages.ChangePageOp(ph, user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
 		text, err := tasksyntax.SetEmbedParams(old, index, was, set)
 		if err == nil && text == old {
 			return "", refusal.RefuseAs(refusal.RefusedUnchanged, wiki.MsgTaskEmbedNothingToChange)
@@ -686,7 +686,7 @@ func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter,
 	} else if body.All {
 		err = sv.setAllTasksParams(user, body.Was, body.Set)
 	} else {
-		err = sv.setEmbedParamsOp(user, body.Page, body.Index, body.Was, body.Set)
+		err = sv.setEmbedParamsOp(ph, user, body.Page, body.Index, body.Was, body.Set)
 	}
 	rf, refused := refusal.RefusalOf(err)
 	switch {

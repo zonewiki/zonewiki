@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
 )
@@ -144,7 +145,8 @@ func metaEntryWas(text string) (lists []string, taskRefs bool) {
 func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	ref := mustList(t, cn, "alice", "jam", false)
+	ph := sharedtest.HoldPages(t, cn)
+	ref := mustList(t, ph, cn, "alice", "jam", false)
 	var files []string
 	for name, text := range metaEntryTexts {
 		files = append(files, name+".md", text)
@@ -164,7 +166,8 @@ func TestListPagesReadsTheListsOfTheEntrysRefs(t *testing.T) {
 func TestListPagesTakesOnlyTheListKindOfTheRefs(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	ref := mustList(t, cn, "alice", "cafe", false)
+	ph := sharedtest.HoldPages(t, cn)
+	ref := mustList(t, ph, cn, "alice", "cafe", false)
 	moveWriteFiles(t, cn, "Pages", "one.md", "see [[task:cafe]]\n", "two.md", "[[tasks: list=cafe]]\n")
 	var got []string
 	for _, p := range cn.ListPages(&shared.Req{User: access.AsUser("alice")}, ref) {

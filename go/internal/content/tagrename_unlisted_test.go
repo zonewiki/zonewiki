@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // tagRenameUnlistedTexts: every task file's text and the pages a and b,
@@ -39,7 +40,8 @@ func TestATagRenameRefusesPagesItCantList(t *testing.T) {
 	if plan, err := cn.CheckTagRename(alice, "old", "new", false); err == nil || !strings.Contains(err.Error(), "can't be listed") {
 		t.Errorf("the check: %v, %+v", err, plan)
 	}
-	_, err := cn.RenameTagOp(alice, "old", "new", false, "")
+	ph := sharedtest.HoldPages(t, cn)
+	_, err := cn.RenameTagOp(ph, alice, "old", "new", false, "")
 	if err := os.Chmod(cn.Cfg.Data, 0o755); err != nil {
 		t.Fatal(err)
 	}

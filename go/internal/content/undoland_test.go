@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // undoLandPages: a wiki whose last commit changed a/one, b/two and
@@ -48,7 +49,8 @@ func TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 		f.Close()
 		t.Skip("the folder's mode keeps nobody out here (root?)")
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the write's error, nothing written", err)
 	}
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "b/two.md", "c/three.md")
@@ -75,7 +77,8 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 	const hand = "# N\n\nTyped by hand meanwhile.\n"
 	storeByHand(t, cn, "b/two.md", storeText(hand))
 	sha = storeHead(t, cn) // the hand edit's, where the store keeps it as a version
-	_, err = cn.ApplyUndo(alice, plan, "")
+	ph := sharedtest.HoldPages(t, cn)
+	_, err = cn.ApplyUndo(ph, alice, plan, "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != pages.MsgUndoChangedSince.With("b/two").String() {
 		t.Errorf("%v: want %q", err, pages.MsgUndoChangedSince.With("b/two"))
 	}
@@ -93,13 +96,14 @@ func TestAnUndoBringingBackADeletedPageAsksNoRoom(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	storeLand(t, cn, "alice", "Create gone", map[string]*string{"gone.md": storeText("# Gone\n\nA page that was deleted.\n")})
-	if _, err := cn.DeletePageOp(access.AsUser("alice"), "gone", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.DeletePageOp(ph, access.AsUser("alice"), "gone", ""); err != nil {
 		t.Fatal(err)
 	}
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
 		t.Errorf("the undo in a full wiki: %v", err)
 	}
 	undoLandHolds(t, cn, "# Gone\n\nA page that was deleted.\n", "gone.md")

@@ -353,9 +353,12 @@ func TestTaskSearchIsAskedBeforeItSearches(t *testing.T) {
 func TestSearchTasksTakesDateWords(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	day := func(n int) string { return wk.Tasks.Today().AddDate(0, 0, n).Format("2006-01-02") }
-	list := wikitest.TeamList(t, wk, "")
+	var list string
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { list = wikitest.TeamList(ph, t, wk, "") })
 	task := func(title string, dates ...string) {
-		wikitest.NewTask(t, wk, "", title, false, append(dates, "list", list)...)
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			wikitest.NewTask(ph, t, wk, "", title, false, append(dates, "list", list)...)
+		})
 	}
 	task("alpha overdue", "due_date", day(-2))
 	task("bravo today", "due_date", day(0))
@@ -445,7 +448,9 @@ func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	}
 	byHand := "# B\n\nBUG-2, typed by hand meanwhile.\n"
 	wikitest.ByHand(t, wk, "b.md", &byHand)
-	_, _, err = wk.Pages.ReplacePagesOp(asker.Asker{}, replaceWrites(hits), "Replace", "pages before replacing")
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, _, err = wk.Pages.ReplacePagesOp(ph, asker.Asker{}, replaceWrites(hits), "Replace", "pages before replacing")
+	})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "“b” was changed meanwhile. Read it again and call again.") {
 		t.Errorf("%v: want b refused as changed meanwhile, the assistant told to call again", err)
 	}

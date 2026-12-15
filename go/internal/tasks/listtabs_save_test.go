@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -26,7 +27,8 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"labels": "Basket", "limit": "4"}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +66,8 @@ func TestListTabsSaveCommits(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	if err := cn.SetListTabs(alice, "shop", listTabsSaveShown(cn, "alice", "shop"), tabsStoreSet("Next")); err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +88,10 @@ func TestListTabsSaveCommits(t *testing.T) {
 func TestListTabsSaveOnlyByItsManagers(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "journal", true)
-	dev, err := cn.CreateListOp(access.AsUser("alice"), "devwork", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "journal", true)
+	dev, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +133,8 @@ func TestListTabsSaveOfACorruptRegistry(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
 	def := listTabsSaveShown(cn, "alice", "shop")
 	text := storeFile(t, cn, path)

@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -19,6 +20,7 @@ import (
 func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestUploadLandingRefusesWhatItCantLookAt")
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
 	putFile(t, cn, "_assets/a.png", []byte("kept"))
 	*fault = x4Unreadable("_assets")
@@ -26,10 +28,10 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
 	}
-	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", shared.UploadSeen{}); err == nil || err.Error() != want {
+	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", shared.UploadSeen{}); err == nil || err.Error() != want {
 		t.Errorf("an upload over a file it can't look at: %v, want %q", err, want)
 	}
-	if name, err := cn.StoreFreeUpload(alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {
+	if name, err := cn.StoreFreeUpload(ph, alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {
 		t.Errorf("a free name beside a file it can't look at: %q %v, want %q", name, err, want)
 	}
 	if _, err := cn.freeUploadName(main, "a.png"); err == nil {
@@ -77,6 +79,7 @@ func TestOnSQLiteAVersionThatCantBeReadIsAnError(t *testing.T) {
 func TestOnSQLiteAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestAVersionsParentThatCantBeReadIsAnError")
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	gone := storeLand(t, cn, "", "Delete a", map[string]*string{"a.md": nil})
 	now := filepath.Join(cn.Cfg.Data, "a.md")
@@ -92,7 +95,7 @@ func TestOnSQLiteAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	versionsTestWrite(t, cn, "b.md", "# B\none\n", "Create b")
 	b := versionsTestWrite(t, cn, "b.md", "# B\ntwo\n", "Update b")
 	*fault = x4Failing("At", "Log", "Change", "Changes", "Head")
-	if _, _, err := cn.RestorePageOp(access.AsUser("alice"), "b", b, ""); err == nil {
+	if _, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "b", b, ""); err == nil {
 		t.Error("the history failing: restored")
 	} else if _, refused := refusal.RefusalOf(err); refused {
 		t.Errorf("the history failing: refused, %v", err)
@@ -124,8 +127,9 @@ func TestOnSQLiteTextBeforeTellsNoneFromCouldntRead(t *testing.T) {
 func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 	_, inner := x4OnSQLite(t, "TestARestoredDeletedPageLeavesAPageMadeMeanwhile")
 	cn, _ := meanwhileContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
@@ -137,7 +141,7 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 		}
 		return nil
 	}
-	_, err := cn.RestoreDeletedOp(alice, "notes", gone, "")
+	_, err := cn.RestoreDeletedOp(ph, alice, "notes", gone, "")
 	cn.Steps = nil
 	if !made {
 		t.Fatal("the restore never landed")
@@ -152,8 +156,9 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
 func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 	fault, inner := x4OnSQLite(t, "TestARestoredDeletedPageLeavesAPageMadeAfterItsLook")
 	cn, _ := meanwhileContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
@@ -165,7 +170,7 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 		}
 		return nil
 	}
-	_, err := cn.RestoreDeletedOp(alice, "notes", gone, "")
+	_, err := cn.RestoreDeletedOp(ph, alice, "notes", gone, "")
 	*fault = nil
 	if !made {
 		t.Fatal("the deleted text never read")
@@ -180,12 +185,13 @@ func TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
 func TestOnSQLiteAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 	x4OnSQLite(t, "TestAMoveCommitsOthersWorkOnlyWhereItWrites")
 	cn := moveGitOpsContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	cn.PageStore()
 	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
 	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
 	writersLand(t, cn, "bob", "spaces/cellar/draft.md", "# P\n", true)
 	alice := access.AsUser("alice")
-	if _, _, err := cn.RenamePageOp(alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds")); err != nil {
 		t.Fatal(err)
 	}
 	if got := x4Uncommitted(t, cn); !slices.Equal(got, []string{"spaces/cellar/draft.md"}) {
@@ -204,6 +210,7 @@ func TestOnSQLiteAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
 func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	x4OnSQLite(t, "TestARenameCommitsOthersDraftsOnlyOfWhatItWrites")
 	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Caps.History = true
 	cn.PageStore()
 	files := placeLinks(t, cn, "x", "~alice")
@@ -212,7 +219,7 @@ func TestOnSQLiteARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	writersLand(t, cn, "alice", "spaces/~/alice/links.md", "See [[x]].\n\nHers.\n", true)
 	writersLand(t, cn, "alice", "spaces/~/alice/other.md", "# P\n\nHers.\n", true)
 	writersLand(t, cn, "carol", "spaces/dev/loose.md", "# P\n\nCarol's.\n", true)
-	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, files["~alice"]); got != "See [[x2]].\n\nHers.\n" {

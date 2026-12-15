@@ -31,8 +31,8 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	spacesPutFile(t, wk, "spaces/garden/_assets/a.png", []byte("a"))
 	spacesPutFile(t, wk, "spaces/garden/beds.md", []byte("# Beds\n\n![a](/spaces/garden/_assets/a.png)\n"))
 	spacesPutFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
-	sharedtest.HoldPages(t, wk)
-	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
+	ph := sharedtest.HoldPages(t, wk)
+	_, err := wk.EndSpaceOp(ph, access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
 	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		t.Errorf("asked first, refused only after the yes: %s", ask.Text())

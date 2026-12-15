@@ -79,9 +79,11 @@ func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content,
 	}
 	cn = testContent(t, map[string]string{"notes/a": "# A\n"})
 	withUsers(t, cn, "alice")
-	mustList(t, cn, "alice", "work", false)
-	newTestTask(t, cn, "alice", "Report", false, "list", "work", "tags", "urgent", "description", "See [[notes/a]]")
-	newTestTask(t, cn, "alice", "Own", true, "tags", "urgent")
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		mustList(t, ph, cn, "alice", "work", false)
+		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work", "tags", "urgent", "description", "See [[notes/a]]")
+		newTestTask(t, ph, cn, "alice", "Own", true, "tags", "urgent")
+	})
 	lists := filepath.Join(cn.TaskFiles.Dir(""), taskfiles.ListsDirName)
 	if err := os.Chmod(lists, mode); err != nil {
 		t.Fatal(err)

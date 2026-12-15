@@ -5,6 +5,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A series whose start and due date span the night the clocks go forward
@@ -21,7 +22,8 @@ func TestSeriesLeadOverTheSpringClockChange(t *testing.T) {
 	s.Zone = vienna
 	cn.Current.Store(&s)
 	clock(t, cn, time.Date(2026, 3, 20, 9, 0, 0, 0, time.UTC))
-	task := newTestTask(t, cn, "alice", "Bins out", false, "start_date", "2026-03-29", "due_date", "2026-03-30", "rec_type", "weekly")
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "Bins out", false, "start_date", "2026-03-29", "due_date", "2026-03-30", "rec_type", "weekly")
 	done := jsonobj.Obj{}
 	done.Set("completed", true)
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, done, ""); err != nil {

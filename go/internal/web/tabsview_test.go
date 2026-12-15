@@ -323,8 +323,10 @@ func listTabsViewSetup(t *testing.T) (*wiki.Wiki, *Server) {
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
 	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
-	wikitest.TeamList(t, wk, "bob")
-	wikitest.MustList(t, wk, "alice", "journal", true)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.TeamList(ph, t, wk, "bob")
+		wikitest.MustList(ph, t, wk, "alice", "journal", true)
+	})
 	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", `[{"name": "Open", "open": "1"}, {"name": "Due soon", "filter": "due:<+3"}, {"name": "Team secret", "filter": "#hush"}]`, nil)
 	listTabsViewSet(t, wk, taskmodel.UserOwner("alice"), "journal", `[{"name": "Open", "open": "1"}, {"name": "Diary", "filter": "#diary"}]`, nil)
 	listTabsViewOwn(t, wk, "alice", "team", "Mine first=@me", "due soon=#alicedue")

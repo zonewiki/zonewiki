@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -55,7 +56,8 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
 
-	kept, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", " (test)")
+	ph := sharedtest.HoldPages(t, cn)
+	kept, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", " (test)")
 	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenerInUse() == nil]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
@@ -93,7 +95,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 
 	// Undo: pages and files gone, the home as before the import.
-	u, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil)
+	u, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +112,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	}
 
 	// And the undo undone: all back.
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := moveDataFile(t, cn, "_assets/pic.png"); got != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
@@ -132,7 +134,8 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	plan := moveVaultPlan("spaces/~/alice/vault")
-	if _, err := cn.ImportOp(access.AsUser("alice"), "spaces/~/alice/vault", plan, moveVaultFiles, "", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "spaces/~/alice/vault", plan, moveVaultFiles, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	msg, files := moveHeadCommit(t, cn)
@@ -145,7 +148,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 	if got, _ := moveDataFile(t, cn, "spaces/~/alice/index.md"); got != access.PrivateHomeText+"- [[spaces/~/alice/vault/index|vault]]\n" {
 		t.Errorf("the private home: %q", got)
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err != nil {
 		t.Errorf("the import's undo: %v", err)
 	}
 	if got, _ := moveDataFile(t, cn, "spaces/~/alice/index.md"); got != access.PrivateHomeText {
@@ -154,7 +157,7 @@ func TestImportOpIntoAPlace(t *testing.T) {
 
 	plan = moveVaultPlan("spaces/dev/notes")
 	plan.Files = nil
-	if _, err := cn.ImportOp(access.AsUser("alice"), "spaces/dev/notes", plan, moveVaultFiles, "Notes", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "spaces/dev/notes", plan, moveVaultFiles, "Notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	if msg, _ := moveHeadCommit(t, cn); msg != "Import 2 pages from Notes" {

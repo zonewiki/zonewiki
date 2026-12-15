@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A link to a new shared page, on one of alice's private pages or on a
@@ -18,6 +19,7 @@ import (
 func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, bob, vera := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("vera")
 	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
 	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
@@ -40,7 +42,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		{alice, "spaces/~/alice/other", "there", 0, "", "spaces/~/alice/there is there already"},
 		{alice, "spaces/~/alice/missing", "plan", refusal.RefusedNotFound, "", "no page on"},
 	} {
-		target, err := cn.LinkNewOp(c.who, c.on, c.slug)
+		target, err := cn.LinkNewOp(ph, c.who, c.on, c.slug)
 		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
 			t.Errorf("%s: %q, %v; want refused (%s)", c.who.Name, target, err, c.whyRefuse)
 		}
@@ -57,7 +59,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		{alice, "spaces/~/alice/notes", "spaces/~/alice/plan", own},
 		{alice, "spaces/dev/notes", "spaces/dev/plan", dev},
 	} {
-		target, err := cn.LinkNewOp(c.who, c.on, "plan")
+		target, err := cn.LinkNewOp(ph, c.who, c.on, "plan")
 		if err != nil || target != c.want {
 			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.on, target, err, c.want)
 		}
@@ -69,25 +71,25 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 		}
 	}
 	// A page with no link to the slug is refused, unwritten.
-	if _, err := cn.LinkNewOp(alice, "spaces/~/alice/there", "plan"); err == nil {
+	if _, err := cn.LinkNewOp(ph, alice, "spaces/~/alice/there", "plan"); err == nil {
 		t.Error("a page without a link to plan: not refused")
 	}
 	// Nor is a page of no space of its own, every user's guide that dana
 	// writes as an admin: her private page would be one its readers miss.
 	guide := moveLinkPage(t, cn, "wiki-guide", "plan")
-	if target, err := cn.LinkNewOp(access.AsUser("dana"), "wiki-guide", "plan"); err == nil || storeFile(t, cn, guide) != "# Notes\n\nSee [[plan]].\n" {
+	if target, err := cn.LinkNewOp(ph, access.AsUser("dana"), "wiki-guide", "plan"); err == nil || storeFile(t, cn, guide) != "# Notes\n\nSee [[plan]].\n" {
 		t.Errorf("dana on the guide: %q, %v, %q; want refused, unchanged", target, err, storeFile(t, cn, guide))
 	}
 	// Nor is one whose only link is from the top, with code in its words:
 	// the page as it was, not a word of it masked (mdtext.MaskTopLinks).
 	top := moveLinkPage(t, cn, "spaces/dev/top", "/plan|`p`")
-	if _, err := cn.LinkNewOp(alice, "spaces/dev/top", "plan"); err == nil || storeFile(t, cn, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
+	if _, err := cn.LinkNewOp(ph, alice, "spaces/dev/top", "plan"); err == nil || storeFile(t, cn, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
 		t.Errorf("a page linking [[/plan]] alone: %v, %q; want refused, unchanged", err, storeFile(t, cn, top))
 	}
 	// Nor one whose "[[plan|" is words before a link from the top, no link
 	// itself (mdtext.WikilinkRE takes the inner one): left as it was.
 	nest := moveLinkPage(t, cn, "spaces/dev/nest", "plan|[[/x]]")
-	if _, err := cn.LinkNewOp(alice, "spaces/dev/nest", "plan"); err == nil || storeFile(t, cn, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
+	if _, err := cn.LinkNewOp(ph, alice, "spaces/dev/nest", "plan"); err == nil || storeFile(t, cn, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
 		t.Errorf("a page whose [[plan| is words: %v, %q; want refused, unchanged", err, storeFile(t, cn, nest))
 	}
 }
@@ -99,6 +101,7 @@ func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
 func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	writePages(t, cn, "spaces/dev/plan", "spaces/far/plan")
 	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
 	was := storeFile(t, cn, own)
@@ -116,7 +119,7 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 		{&shared.Req{User: access.AsUser("bob")}, "spaces/~/alice/notes", "plan", "spaces/far/plan", refusal.RefusedNotFound, "bob doesn't see alice's page"},
 		{alice, "spaces/~/alice/gone", "plan", "spaces/dev/plan", refusal.RefusedNotFound, "no page on"},
 	} {
-		err := cn.RelinkOp(c.rq, c.on, c.slug, c.to)
+		err := cn.RelinkOp(ph, c.rq, c.on, c.slug, c.to)
 		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
 			t.Errorf("%s → %s: %v; want refused (%s)", c.slug, c.to, err, c.why)
 		}
@@ -127,8 +130,8 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	// A page in a space alice isn't in is refused as a page that isn't
 	// there is, in words and in kind (its status): the answer doesn't tell
 	// her it's there.
-	far := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/far/plan")
-	none := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/nothere")
+	far := cn.RelinkOp(ph, alice, "spaces/~/alice/notes", "plan", "spaces/far/plan")
+	none := cn.RelinkOp(ph, alice, "spaces/~/alice/notes", "plan", "spaces/dev/nothere")
 	farRf, farOk := refusal.RefusalOf(far)
 	noneRf, noneOk := refusal.RefusalOf(none)
 	if !farOk || !noneOk || farRf.Kind != noneRf.Kind || strings.ReplaceAll(far.Error(), "spaces/far/plan", "T") != strings.ReplaceAll(none.Error(), "spaces/dev/nothere", "T") {
@@ -138,10 +141,10 @@ func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
 	// as read-only at the write, not before it, and the page unwritten.
 	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
 	devWas := storeFile(t, cn, dev)
-	if err := cn.RelinkOp(&shared.Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
+	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
 		t.Errorf("vera, who reads dev alone: %v, %q", err, storeFile(t, cn, dev))
 	}
-	if err := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/plan"); err != nil {
+	if err := cn.RelinkOp(ph, alice, "spaces/~/alice/notes", "plan", "spaces/dev/plan"); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, own); !strings.Contains(got, "[[spaces/dev/plan|plan]]") {

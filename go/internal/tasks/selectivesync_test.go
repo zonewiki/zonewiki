@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // With ZONE_SYNC on, a task that makes its file new (a private one, the
@@ -12,9 +13,10 @@ import (
 func TestATaskFolderIsSyncedOnceWithZoneSync(t *testing.T) {
 	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
 	cn, synced := pastContentSyncWiki(t, true)
-	ownList(t, cn, "alice") // its registry is written durably, on its own
+	ph := sharedtest.HoldPages(t, cn)
+	ownList(t, ph, cn, "alice") // its registry is written durably, on its own
 	before := len(synced())
-	newTestTask(t, cn, "alice", "Mine", true)
+	newTestTask(t, ph, cn, "alice", "Mine", true)
 	seen := map[string]int{}
 	for _, s := range synced()[before:] {
 		if !strings.Contains(filepath.Base(s), ".tmp-") {

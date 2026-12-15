@@ -88,7 +88,7 @@ func (u Uncommitted) Has(pg *Pages, rel, path string) (bool, error) {
 // only another user's draft: commitOthersDraft.) A commit that fails
 // stops the write: the text would be lost; so does a page the store
 // couldn't say is there.
-func (pg *Pages) KeepPending(path, slug string) (bool, error) {
+func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, error) {
 	if path == "" {
 		return false, nil
 	}
@@ -106,7 +106,7 @@ func (pg *Pages) KeepPending(path, slug string) (bool, error) {
 	if err != nil {
 		return false, shared.PendingUnknown(err)
 	}
-	if err := pg.CommitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), path); err != nil {
 		return false, pagefiles.WriteFailed(fmt.Sprintf("nothing was changed: %s has text not in git yet, which couldn't be committed first", slug), err)
 	}
 	return true, nil
@@ -142,7 +142,7 @@ func PendingPagesNote(n int, what string) string {
 // EnsurePrivateHome makes the home of user's private space name (their
 // personal space's for "") when it is missing (committed in their name),
 // with PrivateHomeText or PrivateSpaceHomeText; returns its slug, "" where they have no such space.
-func (pg *Pages) EnsurePrivateHome(user access.Asker, name string) (string, error) {
+func (pg *Pages) EnsurePrivateHome(ph shared.PagesHeld, user access.Asker, name string) (string, error) {
 	slug := pg.PrivateSpaceHome(user, name)
 	if slug == "" {
 		return "", nil
@@ -160,7 +160,7 @@ func (pg *Pages) EnsurePrivateHome(user access.Asker, name string) (string, erro
 	if name != "" {
 		text = access.PrivateSpaceHomeText(pg.PrivateSpaceTitle(user, name))
 	}
-	err := pg.EnsureHomeOp(user, slug, text)
+	err := pg.EnsureHomeOp(ph, user, slug, text)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return "", err
 	}
@@ -175,22 +175,22 @@ func (pg *Pages) EnsurePrivateHome(user access.Asker, name string) (string, erro
 // there"); a page made after the look is not written over (the write's
 // zero Expect: landPage refuses it as there). made: it was written,
 // also where the error says it is not committed.
-func (pg *Pages) MakeHomeOp(user access.Asker, slug, text string) (made bool, err error) {
-	return pg.makeHomeIn(user, slug, text, pg.PageStore(), false)
+func (pg *Pages) MakeHomeOp(ph shared.PagesHeld, user access.Asker, slug, text string) (made bool, err error) {
+	return pg.makeHomeIn(ph, user, slug, text, pg.PageStore(), false)
 }
 
 // EnsureHomeOp: MakeHomeOp for a visit that opens the home after it (a
 // private space's, a made space's): a home made by hand after the look
 // is the home to open, no refusal (it is never written over).
-func (pg *Pages) EnsureHomeOp(user access.Asker, slug, text string) error {
-	_, err := pg.makeHomeIn(user, slug, text, pg.PageStore(), true)
+func (pg *Pages) EnsureHomeOp(ph shared.PagesHeld, user access.Asker, slug, text string) error {
+	_, err := pg.makeHomeIn(ph, user, slug, text, pg.PageStore(), true)
 	return err
 }
 
 // makeHomeIn: MakeHomeOp, whether the home is there asked of pages (the
 // wiki's PageStore; another only in a test, to look otherwise); ensure:
 // EnsureHomeOp's.
-func (pg *Pages) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
+func (pg *Pages) makeHomeIn(ph shared.PagesHeld, user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
 	file := pg.PagePathKey(slug)
 	if file == "" {
 		return false, pg.unsafeRefusal(user, slug)
@@ -198,7 +198,7 @@ func (pg *Pages) makeHomeIn(user access.Asker, slug, text string, pages storage.
 	if there, err := storage.Exists(context.Background(), pages, path.Clean(slug)); err != nil || there {
 		return false, err
 	}
-	_, err = pg.landPage(user, slug, shared.FileLand{Path: file, Text: &text}, shared.FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
+	_, err = pg.landPage(ph, user, slug, shared.FileLand{Path: file, Text: &text}, shared.FileWrites{}, commitwords.PageCreated.Say(slug), doorBrowser, false)
 	if r, ok := refusal.RefusalOf(err); ok && ensure && r.Kind == refusal.RefusedExists {
 		return false, nil // made meanwhile: the home to open
 	}

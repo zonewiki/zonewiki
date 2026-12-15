@@ -17,6 +17,8 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -27,7 +29,8 @@ func TestOnSQLiteAnUndoOfPagesLeavesNoneWhereItsLandingFails(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestAnUndoOfPagesLeavesNoneWhereOneCantBeWritten")
 	cn, sha := undoLandPages(t)
 	*fault = x4Failing("Land")
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the landing's error, nothing written", err)
 	}
 	*fault = nil
@@ -45,7 +48,8 @@ func TestOnSQLiteATaskWriteWhoseLandingFailsLosesNoTask(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestTaskWriteSaysItsCommitWasRefused")
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	first := newTestTask(t, cn, "alice", "first", false)
+	ph := sharedtest.HoldPages(t, cn)
+	first := newTestTask(t, ph, cn, "alice", "first", false)
 	head := storeHead(t, cn)
 	*fault = x4Failing("Land")
 	data := jsonobj.Obj{}
@@ -58,7 +62,7 @@ func TestOnSQLiteATaskWriteWhoseLandingFailsLosesNoTask(t *testing.T) {
 	if task != nil && openByID(cn, "alice")[task.ID] != nil {
 		t.Error("the task is there")
 	}
-	if _, err := cn.UndoChangesOp(alice, []string{head}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, alice, []string{head}, "", nil); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("the undo: %v; want its landing's error, not written", err)
 	}
 	*fault = nil
@@ -88,25 +92,33 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestUnversionedFailedIsNeverAllCommitted")
 	at := func(cn *Content, rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	alice := access.AsUser("alice")
-	for name, read := range map[string]func(cn *Content) (said string, err error){
-		"CommitOthersDraft": func(cn *Content) (string, error) { return "", cn.CommitOthersDraft(alice, "q", at(cn, "q.md")) },
-		"CommitOthersDrafts": func(cn *Content) (string, error) {
-			cn.ForgetDrafts("q.md")
-			return "", cn.CommitOthersDrafts(alice, nil)
+	for name, read := range map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error){
+		"CommitOthersDraft": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			return "", cn.CommitOthersDraft(ph, alice, "q", at(cn, "q.md"))
 		},
-		"KeepPending": func(cn *Content) (string, error) { _, err := cn.KeepPending(at(cn, "p.md"), "p"); return "", err },
-		"KeepPendingPages": func(cn *Content) (string, error) {
-			_, err := cn.KeepPendingPages([]string{at(cn, "p.md")}, "p")
+		"CommitOthersDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			cn.ForgetDrafts("q.md")
+			return "", cn.CommitOthersDrafts(ph, alice, nil)
+		},
+		"KeepPending": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			_, err := cn.KeepPending(ph, at(cn, "p.md"), "p")
 			return "", err
 		},
-		"UncommittedEntries": func(cn *Content) (string, error) { _, err := cn.UncommittedEntries(); return "", err },
-		"undo's file": func(cn *Content) (string, error) {
+		"KeepPendingPages": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			_, err := cn.KeepPendingPages(ph, []string{at(cn, "p.md")}, "p")
+			return "", err
+		},
+		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			_, err := cn.UncommittedEntries()
+			return "", err
+		},
+		"undo's file": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			_, err := pages.Uncommitted(nil).Has(cn.Pages, "p.md", at(cn, "p.md"))
 			return "", err
 		},
-		"CommitDrafts": func(cn *Content) (string, error) {
+		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			var err error
-			said := stderrOf(t, func() { err = cn.CommitDrafts() })
+			said := stderrOf(t, func() { err = cn.CommitDrafts(ph) })
 			if !strings.Contains(said, "aren't committed") {
 				return said, nil // the exit didn't say why it left the drafts
 			}
@@ -118,7 +130,8 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			cn := x4UnversionedWiki(t)
 			head := storeHead(t, cn)
 			*fault = x4Failing("Unversioned")
-			if said, err := read(cn); err == nil {
+			ph := sharedtest.HoldPages(t, cn)
+			if said, err := read(ph, cn); err == nil {
 				t.Errorf("the history failed, and %s went on as if nothing were uncommitted (said %q)", name, said)
 			}
 			*fault = nil
@@ -147,7 +160,8 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		*fault = nil
 		cn, sha, rels := undoHistoryMany(t)
 		*fault = x4Failing("Unversioned")
-		undoHistoryRefused(t, cn, 0, []string{sha}, rels...)
+		ph := sharedtest.HoldPages(t, cn)
+		undoHistoryRefused(t, ph, cn, 0, []string{sha}, rels...)
 	})
 	t.Run("batch log", func(t *testing.T) {
 		*fault = nil
@@ -163,7 +177,8 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		undoHistoryCommit(t, cn, "Create", map[string]string{"p.md": "# P\n"})
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"p.md": "# P\n\ntwo\n"})
 		*fault = x4FailingOn("Log", "")
-		undoHistoryRefused(t, cn, 0, []string{sha}, "p.md")
+		ph := sharedtest.HoldPages(t, cn)
+		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md")
 	})
 	t.Run("page log", func(t *testing.T) {
 		*fault = nil
@@ -171,7 +186,8 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		undoHistoryCommit(t, cn, "Create", map[string]string{"p.md": "# P\n"})
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"p.md": "# P\n\ntwo\n"})
 		*fault = x4FailingOn("Log", "p.md")
-		undoHistoryRefused(t, cn, 0, []string{sha}, "p.md")
+		ph := sharedtest.HoldPages(t, cn)
+		undoHistoryRefused(t, ph, cn, 0, []string{sha}, "p.md")
 	})
 	for name, rel := range map[string]string{"page text": "p.md", "upload": "spaces/~/alice/_assets/x.bin"} {
 		t.Run(name, func(t *testing.T) {
@@ -180,17 +196,19 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 			undoHistoryCommit(t, cn, "Create", map[string]string{rel: "one\r\n"})
 			sha := undoHistoryCommit(t, cn, "Save", map[string]string{rel: "two\r\n"})
 			*fault = x4FailingAtRel(rel)
-			undoHistoryRefused(t, cn, refusal.RefusedConflict, []string{sha}, rel)
+			ph := sharedtest.HoldPages(t, cn)
+			undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
 		})
 	}
 	t.Run("task file", func(t *testing.T) {
 		*fault = nil
 		cn := importOpContent(t)
-		first := newTestTask(t, cn, "alice", "first", false)
-		second := newTestTask(t, cn, "alice", "second", false)
+		ph := sharedtest.HoldPages(t, cn)
+		first := newTestTask(t, ph, cn, "alice", "first", false)
+		second := newTestTask(t, ph, cn, "alice", "second", false)
 		sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "second")
 		*fault = x4FailingAtRel(rel)
-		undoHistoryRefused(t, cn, refusal.RefusedConflict, []string{sha}, rel)
+		undoHistoryRefused(t, ph, cn, refusal.RefusedConflict, []string{sha}, rel)
 		*fault = nil
 		if open := openByID(cn, "alice"); open[first.ID] == nil || open[second.ID] == nil {
 			t.Errorf("first open %v, second open %v", open[first.ID] != nil, open[second.ID] != nil)
@@ -225,8 +243,9 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
 	cn.PageStore()
-	newTestTask(t, cn, "alice", "See [[x]]", false)
-	newTestTask(t, cn, "carol", "Feed the hens", true)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "See [[x]]", false)
+	newTestTask(t, ph, cn, "carol", "Feed the hens", true)
 	drafts := map[string]string{"See [[x]]": "alice", "Feed the hens": "carol"}
 	files := map[string]string{}
 	for _, f := range moveTaskFilesOf(t, cn, cn.TaskFiles.EveryOwner()) {
@@ -241,7 +260,7 @@ func TestOnSQLiteARenameCommitsOthersTaskDraftsOnlyOfWhatItWrites(t *testing.T) 
 	if len(files) != 2 || files["alice"] == files["carol"] {
 		t.Fatalf("not one task file of alice's and one of carol's: %v", files)
 	}
-	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storePage(cn, files["alice"]); !strings.Contains(got, "See [[x2]] soon") {

@@ -316,7 +316,7 @@ func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r 
 		http.NotFound(w, r)
 		return
 	}
-	name, err := sv.wk.Spaces.MakePrivateSpaceOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("title"))
+	name, err := sv.wk.Spaces.MakePrivateSpaceOp(ph, userOf(r), r.PostFormValue("name"), r.PostFormValue("title"))
 	if err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
@@ -353,7 +353,7 @@ func (sv *Server) privateRemoveRoute(ph shared.PagesHeld, w http.ResponseWriter,
 	}
 	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
-		err = sv.wk.Spaces.RemovePrivateSpaceOp(userOf(r), name, r.PostFormValue("confirmed"))
+		err = sv.wk.Spaces.RemovePrivateSpaceOp(ph, userOf(r), name, r.PostFormValue("confirmed"))
 	}
 	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(name) + "/remove",
@@ -387,7 +387,7 @@ func (sv *Server) privateShareRoute(ph shared.PagesHeld, w http.ResponseWriter, 
 	_, wait := sv.spaceNameThrottle.TryTold(sv.wk.Store, sv.clientKey(r), "spaces "+user.Name, func() store.TryOutcome {
 		var entries []wiki.SpaceEntry
 		if entries, err = spaces.ParseSpaceEntries(sv.wk.Store.Settings(), text); err == nil {
-			name, err = sv.wk.Spaces.SharePrivateOp(user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))
+			name, err = sv.wk.Spaces.SharePrivateOp(ph, user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))
 		}
 		if ref, refused := refusal.RefusalOf(err); refused && ref.Kind == refusal.RefusedExists {
 			return store.TryWrong
@@ -520,7 +520,7 @@ func (sv *Server) spaceEndRoute(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		return
 	}
 	name, pageFate, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
-	_, err := sv.wk.Spaces.EndSpaceOp(userOf(r), name, pageFate, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
+	_, err := sv.wk.Spaces.EndSpaceOp(ph, userOf(r), name, pageFate, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
 	if _, err = pages.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
@@ -545,7 +545,7 @@ func (sv *Server) spaceMakePrivateRoute(ph shared.PagesHeld, w http.ResponseWrit
 	}
 	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
-		err = sv.wk.Spaces.MakePrivateOp(userOf(r), name, r.PostFormValue("confirmed"))
+		err = sv.wk.Spaces.MakePrivateOp(ph, userOf(r), name, r.PostFormValue("confirmed"))
 	}
 	if _, err = pages.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted

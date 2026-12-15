@@ -200,7 +200,7 @@ func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 		return
 	}
 	to := path.Join(r.PostFormValue("space"), mdtext.ToSlug(strings.Trim(r.PostFormValue("path"), " /")))
-	_, _, _, err := sv.wk.Pages.MoveFolderOp(userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	_, _, _, err := sv.wk.Pages.MoveFolderOp(ph, userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	back := folderURL(folder) + "?move_to=" + quote(to)
 	if errors.As(err, new(*shared.AskError)) {
 		http.Redirect(w, r, back, http.StatusFound)

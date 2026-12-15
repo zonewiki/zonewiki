@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A rename given a page's name through "." and ".." moves that page and
@@ -13,9 +14,10 @@ import (
 // the door to have.
 func TestARenameOfADirtyNameMovesItsLinks(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	storeLand(t, cn, "alice", "The link", map[string]string{"spaces/dev/links.md": "See [[spaces/dev/x]].\n"})
-	if _, _, err := cn.RenamePageOp(alice, "spaces/ops/../dev/./x", "spaces/dev/./y2", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/ops/../dev/./x", "spaces/dev/./y2", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/links.md")); got != "See [[spaces/dev/y2]].\n" {
@@ -30,9 +32,10 @@ func TestARenameOfADirtyNameMovesItsLinks(t *testing.T) {
 // commit naming only the clean names.
 func TestAFolderMoveOfADirtyNameNamesTheCleanOne(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	storeLand(t, cn, "alice", "The folder", map[string]string{"spaces/dev/f/a.md": "# A\n"})
-	if _, _, _, err := cn.MoveFolderOp(alice, "spaces/ops/../dev/f/", "spaces/dev/./g", "", ""); err != nil {
+	if _, _, _, err := cn.MoveFolderOp(ph, alice, "spaces/ops/../dev/f/", "spaces/dev/./g", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/dev/g/a.md")) != "# A\n" {

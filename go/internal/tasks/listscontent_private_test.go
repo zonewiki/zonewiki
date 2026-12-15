@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -22,7 +23,8 @@ func TestAPrivateSpacesListIsAddressedByItsUserAlone(t *testing.T) {
 	cn := spacesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	listsContentJournalList(t, cn, "todo")
-	mustList(t, cn, "alice", "todo", true)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "todo", true)
 	alice := access.AsUser("alice")
 	if l, ok := tasksyntax.ResolveList("private/journal/todo", cn.TaskLists(alice)); !ok || l.Owner != listsContentJournalOwner || l.Ref != "private/journal/todo" {
 		t.Fatalf("alice doesn't reach her journal's list: %+v %v", l, ok)
@@ -82,7 +84,8 @@ func TestAPrivateSpacesFolderReadableAgainGivesBackPlainNames(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
 	withUsers(t, cn, "alice", "bob")
-	mustList(t, cn, "alice", "todo", true)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "todo", true)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	file := cn.StatePath(people.SpaceFilesDir, "~alice/journal")
 	if err := os.Remove(file); err != nil {
@@ -115,7 +118,8 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 	cn := spacesWiki(t)
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 	alice := access.AsUser("alice")
-	ref, err := cn.CreateListOp(alice, "errands", true, false, "journal", "")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, alice, "errands", true, false, "journal", "")
 	if err != nil || ref != "private/journal/errands" {
 		t.Fatalf("CreateListOp: %q %v", ref, err)
 	}
@@ -134,7 +138,7 @@ func TestAListIsMadeInAPrivateSpaceByItsUserAlone(t *testing.T) {
 		if err := cn.CheckNewList(who, "stolen", true, space); err == nil {
 			t.Errorf("%s: CheckNewList(%q) passes", why, space)
 		}
-		if _, err := cn.CreateListOp(who, "stolen", true, false, space, ""); err == nil {
+		if _, err := cn.CreateListOp(ph, who, "stolen", true, false, space, ""); err == nil {
 			t.Errorf("%s: CreateListOp(%q) made a list", why, space)
 		}
 		if tasksyntax.RegTaken(cn.TaskFiles.ReadLists(listsContentJournalOwner), "stolen") || len(cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Lists) != len(before.Lists) {

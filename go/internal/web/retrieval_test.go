@@ -199,17 +199,21 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// Shared tasks with a word that starts as the typo does, and with one
 	// of the two words; a private one and a group's: nothing changes for the
 	// visitor.
-	task := wikitest.NewTask(t, wk, "alice", "Zebrinxa plan", false)
-	sharedTasks := []*access.Task{task}
-	for i := range 3 {
-		sharedTasks = append(sharedTasks, wikitest.NewTask(t, wk, "alice", fmt.Sprintf("Beta %d", i), false))
-	}
-	own := wikitest.NewTask(t, wk, "alice", "Quokkax secret", true)
-	devList, err := wk.Tasks.CreateListOp(alice, "devwork", false, false, "dev", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wikitest.NewTask(t, wk, "alice", "Alphaq groupthing", false, "list", devList)
+	var task, own *access.Task
+	var sharedTasks []*access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "alice", "Zebrinxa plan", false)
+		sharedTasks = []*access.Task{task}
+		for i := range 3 {
+			sharedTasks = append(sharedTasks, wikitest.NewTask(ph, t, wk, "alice", fmt.Sprintf("Beta %d", i), false))
+		}
+		own = wikitest.NewTask(ph, t, wk, "alice", "Quokkax secret", true)
+		devList, err := wk.Tasks.CreateListOp(ph, alice, "devwork", false, false, "dev", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		wikitest.NewTask(ph, t, wk, "alice", "Alphaq groupthing", false, "list", devList)
+	})
 	if got := answers(guest); got != alone {
 		t.Errorf("with tasks a visitor finds\n%s\nwithout them\n%s", got, alone)
 	}
@@ -372,9 +376,11 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// tasks again, new ones too, and left the tasks' files as they were.
 	// The pages' files are written anew as before, and the tasks' files,
 	// behind by those tasks, take them as changes.
-	for i := range 5 {
-		sharedTasks = append(sharedTasks, wikitest.NewTask(t, wk, "alice", fmt.Sprintf("Lorem zebrinxq %d", i), false))
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		for i := range 5 {
+			sharedTasks = append(sharedTasks, wikitest.NewTask(ph, t, wk, "alice", fmt.Sprintf("Lorem zebrinxq %d", i), false))
+		}
+	})
 	aliceFinds = answers(alice)
 	notShown = earlier()
 	wikitest.RestartSearch(wk)
@@ -444,7 +450,10 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	wk.Store.Cfg.Public = store.PublicEdit
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
-	task := wikitest.NewTask(t, wk, "alice", "Zebrinxa plan", false)
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "alice", "Zebrinxa plan", false)
+	})
 	guest := func() *shared.Req { return &shared.Req{User: access.AsUser(store.Visitor)} } // a request each time: one lists the pages once
 	alice := func() *shared.Req { return &shared.Req{User: access.AsUser("alice")} }
 	plain, withRef := "# Elk\n\nplain words again\n", "# Elk\n\nplain words, see [[task:"+task.ID[:8]+"]]\n\n## [[task:"+task.ID[:8]+"]]\n\nmore\n"
@@ -560,7 +569,10 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	alice := func() *shared.Req { return &shared.Req{User: access.AsUser("alice")} } // a request each time: one lists the pages once
-	task := wikitest.NewTask(t, wk, "alice", "Mow the quokkalawn", false)
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "alice", "Mow the quokkalawn", false)
+	})
 	suitePageNow(t, wk, "plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
 	sections := func(q string) []string {
 		var out []string
@@ -662,7 +674,9 @@ func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
-	wikitest.NewTask(t, wk, "alice", "Quokkaprivate task", true)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.NewTask(ph, t, wk, "alice", "Quokkaprivate task", true)
+	})
 	suitePageNow(t, wk, "spaces/~/alice/diary", "# Diary\n\nquokkadiary\n")
 	wk.Store.Settings().Users = nil
 	for _, rq := range []func() *shared.Req{

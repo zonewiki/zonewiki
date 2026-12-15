@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // uploadLandingFaultCases: each landing of an upload, an import and an
@@ -16,24 +18,24 @@ import (
 // after it (as before: the take-back).
 var uploadLandingFaultCases = map[string]struct {
 	fault string
-	run   func(t *testing.T, cn *Content) (err error, want map[string]string)
+	run   func(t *testing.T, ph shared.PagesHeld, cn *Content) (err error, want map[string]string)
 }{
-	"an upload over a file": {"write:1:fail", func(t *testing.T, cn *Content) (error, map[string]string) {
+	"an upload over a file": {"write:1:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
 		putFile(t, cn, "_assets/a.png", []byte("old"))
 		seen, _, err := cn.SeeUpload(cn.PlaceOf("index"), "a.png")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "a.png", strings.NewReader("new"), "", seen),
+		return cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("index"), "a.png", strings.NewReader("new"), "", seen),
 			map[string]string{"_assets/a.png": "old"}
 	}},
-	"an import": {"write:6:fail", func(t *testing.T, cn *Content) (error, map[string]string) {
-		_, err := cn.ImportOp(access.AsUser("alice"), "vault", moveVaultPlan("vault"), moveVaultFiles, "", "")
+	"an import": {"write:6:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
+		_, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", moveVaultPlan("vault"), moveVaultFiles, "", "")
 		return err, map[string]string{"_assets/pic.png": "", "_assets/deck.pdf": "", "vault/index.md": "", "vault/garden.md": "", "index.md": "# Home\n\nWelcome.\n"}
 	}},
-	"an undo of a page and an upload": {"write:2:fail", func(t *testing.T, cn *Content) (error, map[string]string) {
+	"an undo of a page and an upload": {"write:2:fail", func(t *testing.T, ph shared.PagesHeld, cn *Content) (error, map[string]string) {
 		sha := uploadLandingUndoable(t, cn, "spaces/~/alice/_assets/x.bin", []byte("one"), []byte("two"))
-		_, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil)
+		_, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil)
 		return err, map[string]string{"spaces/~/alice/Notes.md": "# Notes\n\ntwo\n", "spaces/~/alice/_assets/x.bin": "two"}
 	}},
 }
@@ -45,7 +47,8 @@ func TestUploadLandingFailedPartwayLeavesWhatWasThere(t *testing.T) {
 	if name := os.Getenv("UPLOAD_LANDING_CASE"); name != "" {
 		c := uploadLandingFaultCases[name]
 		cn := importOpContent(t)
-		err, want := c.run(t, cn)
+		ph := sharedtest.HoldPages(t, cn)
+		err, want := c.run(t, ph, cn)
 		if err == nil {
 			t.Fatal("landed under the fault")
 		}

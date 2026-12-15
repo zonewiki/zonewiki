@@ -501,9 +501,9 @@ func OpenByID(wk *wiki.Wiki, user string) map[string]*access.Task {
 }
 
 // MustList makes a list, unpinned (as an assistant's create_task_list does).
-func MustList(t *testing.T, wk *wiki.Wiki, user, name string, private bool) string {
+func MustList(ph shared.PagesHeld, t *testing.T, wk *wiki.Wiki, user, name string, private bool) string {
 	t.Helper()
-	ref, err := wk.Tasks.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	ref, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,10 +540,10 @@ func AskDigest(t *testing.T, err error) string {
 }
 
 // OwnList: the address of user's private list "own", made when it isn't there.
-func OwnList(t *testing.T, wk *wiki.Wiki, user string) string {
+func OwnList(ph shared.PagesHeld, t *testing.T, wk *wiki.Wiki, user string) string {
 	t.Helper()
 	if _, ok := wk.Tasks.TaskLists(access.AsUser(user))["private/own"]; !ok {
-		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -551,10 +551,10 @@ func OwnList(t *testing.T, wk *wiki.Wiki, user string) string {
 }
 
 // TeamList: the shared list "team", made when it isn't there.
-func TeamList(t *testing.T, wk *wiki.Wiki, user string) string {
+func TeamList(ph shared.PagesHeld, t *testing.T, wk *wiki.Wiki, user string) string {
 	t.Helper()
 	if _, ok := tasksyntax.ResolveList("team", wk.Tasks.TaskLists(access.AsUser(user))); !ok {
-		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -566,14 +566,14 @@ func TeamList(t *testing.T, wk *wiki.Wiki, user string) string {
 // shared task is always in a list: one that isn't private and names none
 // (more: "list") is in the shared list "team"; pass "list", "" for the
 // user's Inbox. Without users it is in no list.
-func NewTask(t *testing.T, wk *wiki.Wiki, user, title string, private bool, more ...string) *access.Task {
+func NewTask(ph shared.PagesHeld, t *testing.T, wk *wiki.Wiki, user, title string, private bool, more ...string) *access.Task {
 	t.Helper()
 	data := jsonobj.Obj{}
 	data.Set("title", title)
 	if private {
-		data.Set("list", OwnList(t, wk, user))
+		data.Set("list", OwnList(ph, t, wk, user))
 	} else if wk.Tasks.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
-		data.Set("list", TeamList(t, wk, user))
+		data.Set("list", TeamList(ph, t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])

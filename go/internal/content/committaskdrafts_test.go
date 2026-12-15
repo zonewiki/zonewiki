@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -65,7 +66,8 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	}
 	beans := taskDraftID(t, path, "Sow the beans")
 	fail = false
-	cn.CommitDrafts()
+	ph := sharedtest.HoldPages(t, cn)
+	cn.CommitDrafts(ph)
 	if must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "" {
 		t.Fatalf("CommitDrafts left %s uncommitted, or still notes it", rel)
 	}
@@ -128,7 +130,8 @@ func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
 		t.Fatal(err)
 	}
 	fail = false
-	if err := cn.CommitDrafts(); err == nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.CommitDrafts(ph); err == nil {
 		t.Error("CommitDrafts said nothing of alice's unreadable task draft")
 	}
 	for user, path := range map[string]string{"alice": alicePath, "bob": bobPath} {
@@ -160,7 +163,8 @@ func TestCommitDraftsCommitsZonewikisOwnTaskDraftAsZonewikis(t *testing.T) {
 		t.Fatal("Zonewiki's task landing's commit didn't fail")
 	}
 	fail = false
-	if err := cn.CommitDrafts(); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.CommitDrafts(ph); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))

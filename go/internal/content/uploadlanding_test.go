@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -102,7 +103,8 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 	} else {
 		uploadLandingLocked(t, cn, "spaces/~/alice/_assets", 0o555)
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err == nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil {
 		t.Fatal("undone")
 	}
 	if got := uploadLandingFile(t, cn, "spaces/~/alice/Notes.md"); got != "# Notes\n\ntwo\n" {
@@ -132,7 +134,8 @@ func TestUndoLandingRefusesALinkOnTheWay(t *testing.T) {
 	if err := os.Symlink(elsewhere, dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err == nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err == nil {
 		t.Error("undone through a link")
 	}
 	if got := uploadLandingFile(t, cn, "spaces/~/bob/_assets/x.bin"); got != "two" {
@@ -151,7 +154,8 @@ func TestUndoLandingHoldsNoCopy(t *testing.T) {
 		var before, after runtime.MemStats
 		runtime.GC()
 		runtime.ReadMemStats(&before)
-		if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err != nil {
+		ph := sharedtest.HoldPages(t, cn)
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil {
 			t.Fatal(err)
 		}
 		runtime.ReadMemStats(&after)
@@ -175,8 +179,9 @@ func TestUndoLandingWithATaskWritesTheUploadBack(t *testing.T) {
 	upload := "spaces/~/alice/_assets/x.bin"
 	undoHistoryCommit(t, cn, "Upload", map[string]string{upload: "one"})
 	changed := undoHistoryCommit(t, cn, "Upload again", map[string]string{upload: "two"})
-	task := newTestTask(t, cn, "alice", "a task", false)
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn), changed}, "", nil); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "a task", false)
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn), changed}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := uploadLandingFile(t, cn, upload); got != "one" {
@@ -205,7 +210,8 @@ func TestUndoLandingWriteFailureIsNoUnreadFile(t *testing.T) {
 		}
 	}
 	unread := pages.MsgUndoFileUnreadable.With("spaces/~/alice/_assets/x.bin").String()
-	if _, err := cn.landUndo(alice, plan, nil, plan.Message()); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.landUndo(ph, alice, plan, nil, plan.Message()); err == nil || err.Error() == unread || !errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("a write failure answered %v", err)
 	}
 	if got := uploadLandingFile(t, cn, "spaces/~/alice/_assets/x.bin"); got != "dos" {

@@ -18,7 +18,10 @@ import (
 func TestAVisitorsPageShowsNoList(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
 	wikitest.WithUsers(t, wk, "alice")
-	task := wikitest.NewTask(t, wk, "alice", "Zzvisible title", false)
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "alice", "Zzvisible title", false)
+	})
 	text := "# P\n\n[[tasks: list=team]]\n\nText [[tasks:]] and [[task:" + task.ID[:8] + "]].\n\n## [[task:" + task.ID[:8] + "]]\n"
 	for _, o := range []RenderOpts{{}, {Page: "notes/x"}, {Page: "notes/x", EditSlug: "notes/x"}} {
 		got := web(wk).renderMd(&shared.Req{User: access.AsUser(store.Visitor)}, text, o)

@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -28,11 +29,12 @@ func membersWiki(t *testing.T) *Tasks {
 func TestWhoSeesATaskIsInItsFilesPlace(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
-	devList, err := cn.CreateListOp(access.AsUser("alice"), "devwork", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	devList, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	shared, private, devs := newTestTask(t, cn, "alice", "Shared", false), newTestTask(t, cn, "alice", "Hers", true), newTestTask(t, cn, "alice", "Dev's", false, "list", devList)
+	shared, private, devs := newTestTask(t, ph, cn, "alice", "Shared", false), newTestTask(t, ph, cn, "alice", "Hers", true), newTestTask(t, ph, cn, "alice", "Dev's", false, "list", devList)
 	const unsaved = "0a1b2c3d-0000-4000-8000-00000000abcd"
 	if !cn.ClaimUnsaved(access.AsUser("alice"), unsaved) {
 		t.Fatal("no claim")

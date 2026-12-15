@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -16,11 +17,12 @@ import (
 func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	mustList(t, cn, "alice", "board", false)
-	task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
+	mustList(t, ph, cn, "alice", "board", false)
+	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 	yes := confirmOf(t, moveTask(cn, "alice", task.ID, "dev/devboard", ""), "dev/devboard")
 	if err := moveTask(cn, "alice", task.ID, "dev/devboard", yes); err != nil {
 		t.Fatal(err)
@@ -32,7 +34,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 	if offered(storeHead(t, cn)) {
 		t.Error("Changes offers to undo the move, which is refused")
 	}
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{storeHead(t, cn)}, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 		t.Errorf("the move undone: %v", err)
 	}
 	if got := openByID(cn, "alice")[task.ID]; got.List != "devboard" {
@@ -53,7 +55,7 @@ func TestAnUndoMovesNoTaskBetweenSpaces(t *testing.T) {
 		t.Error("Changes offers to undo the move back, which is refused")
 	}
 	for _, shas := range [][]string{{storeHead(t, cn)}, {edit, storeHead(t, cn)}} {
-		if _, err := cn.UndoChangesOp(access.AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), shas, "", nil); err == nil || !strings.Contains(err.Error(), "another space") {
 			t.Errorf("%d undone: %v", len(shas), err)
 		}
 		if got := openByID(cn, "alice")[task.ID]; got.List != "board" || got.Title != "Sow in dev" {
@@ -89,7 +91,8 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 		}
 		return n
 	}
-	task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 	data := jsonobj.Obj{}
 	data.Set("list", "garden/beds")
 	data.Set("completed", true)
@@ -104,7 +107,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	if moved(done) != 1 {
 		t.Errorf("its history has %d moves", moved(done))
 	}
-	other := newTestTask(t, cn, "alice", "Rake", false, "list", "board")
+	other := newTestTask(t, ph, cn, "alice", "Rake", false, "list", "board")
 	if err := moveTask(cn, "alice", other.ID, "later", ""); err != nil {
 		t.Fatal(err)
 	}

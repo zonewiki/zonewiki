@@ -46,7 +46,7 @@ func AppendHeading(slug, title string) string { return title + " (" + NoteDate(s
 // second: the second gets the next second's stamp; one made at its name
 // between the look and the write (storage.ErrChanged: it isn't
 // overwritten) too, once (a second time: refused as the name taken).
-func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *string, suffix string) (string, error) {
+func (pg *Pages) CreateQuicknote(ph shared.PagesHeld, user access.Asker, title string, content *string, suffix string) (string, error) {
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
 	}
@@ -75,7 +75,7 @@ func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *strin
 		if err := pg.CheckRoom(int64(len(text))); err != nil {
 			return "", err
 		}
-		written, _, err := pg.LandFiles(user, []shared.FileLand{{Path: path, Text: &text}}, shared.FileWrites{},
+		written, _, err := pg.LandFiles(ph, user, []shared.FileLand{{Path: path, Text: &text}}, shared.FileWrites{},
 			store.Landing{User: user.Name, Message: commitwords.PageCreated.Say(slug) + suffix})
 		if len(written) > 0 {
 			pg.Added(int64(len(text)))
@@ -146,7 +146,7 @@ func (pg *Pages) NotePath(user access.Asker, slug string) (string, error) {
 // note held uncommitted committed first (keepPending). Out of the personal
 // space it is a move to another space, asked first as any is (yes, as for
 // CheckRename). Returns the new slug, and whether it kept any.
-func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
+func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
 	slug, folder = entryName(slug), entryName(folder)
 	oldPath, err := pg.NotePath(user, slug)
 	if err != nil {
@@ -162,10 +162,10 @@ func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, kee
 	}
 	kept := false
 	keep := func() (err error) {
-		kept, err = pg.KeepPending(oldPath, slug)
+		kept, err = pg.KeepPending(ph, oldPath, slug)
 		return err
 	}
-	_, err = pg.MovePage(user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
+	_, err = pg.MovePage(ph, user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -174,7 +174,7 @@ func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, kee
 	// keeps them as they are, the move made).
 	if text, _ := pg.ReadPage(context.Background(), newSlug); text != "" {
 		if _, to := pg.pointIntoSpace(newSlug, text); to != nil {
-			if _, _, _, _, perr := pg.ChangePagePointsOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
+			if _, _, _, _, perr := pg.ChangePagePointsOp(ph, user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
 				oplog.Logf("note %s moved to %s, its links not pointed: %v", slug, newSlug, perr)
 			}
 		}

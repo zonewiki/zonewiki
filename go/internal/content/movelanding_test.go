@@ -9,6 +9,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -27,15 +29,15 @@ func moveLandingFile(cn *Content, rel string) string {
 
 // moveLandingPage: MovePage of the page slug to newSlug by alice, then
 // done once the move may be made.
-func moveLandingPage(cn *Content, slug, newSlug string, then func()) error {
-	return moveLandingPageAs(cn, "alice", slug, newSlug, then)
+func moveLandingPage(ph shared.PagesHeld, cn *Content, slug, newSlug string, then func()) error {
+	return moveLandingPageAs(ph, cn, "alice", slug, newSlug, then)
 }
 
 // moveLandingPageAs: moveLandingPage by user.
-func moveLandingPageAs(cn *Content, user, slug, newSlug string, then func()) error {
+func moveLandingPageAs(ph shared.PagesHeld, cn *Content, user, slug, newSlug string, then func()) error {
 	from := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
 	to := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
-	_, err := cn.MovePage(access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
+	_, err := cn.MovePage(ph, access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
 	return err
 }
 
@@ -44,9 +46,10 @@ func moveLandingPageAs(cn *Content, user, slug, newSlug string, then func()) err
 // those of a place the mover doesn't write in a commit of Zonewiki's.
 func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
-	newTestTask(t, cn, "alice", "See [[x]]", false)
-	newTestTask(t, cn, "alice", "Mine, see [[x]]", true)
-	if err := moveLandingPage(cn, "x", "x2", func() {}); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "See [[x]]", false)
+	newTestTask(t, ph, cn, "alice", "Mine, see [[x]]", true)
+	if err := moveLandingPage(ph, cn, "x", "x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
 	if got := x5Show(t, cn, 1); !strings.HasPrefix(got, "Move\n") || !strings.Contains(got, "_tasks/lists/team/tasks.json") || strings.Contains(got, "spaces/~/alice") {
@@ -66,9 +69,9 @@ func TestAMovesTaskLinksLandInTheMoversCommit(t *testing.T) {
 // moveLandingDevTask: a dev list of alice's with a task linking the page
 // spaces/dev/x, and a task "Other" in the main space's team list, all
 // committed; the team list's open file.
-func moveLandingDevTask(t *testing.T, cn *Content) string {
+func moveLandingDevTask(t *testing.T, ph shared.PagesHeld, cn *Content) string {
 	t.Helper()
-	ref, err := cn.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", "")
+	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "devboard", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +81,7 @@ func moveLandingDevTask(t *testing.T, cn *Content) string {
 	if _, err := cn.CreateTask(access.AsUser("alice"), data, "Create task"); err != nil {
 		t.Fatal(err)
 	}
-	newTestTask(t, cn, "alice", "Other", false)
+	newTestTask(t, ph, cn, "alice", "Other", false)
 	return filepath.Join(cn.Cfg.Data, "_tasks/lists/team/tasks.json")
 }
 
@@ -88,7 +91,8 @@ func moveLandingDevTask(t *testing.T, cn *Content) string {
 // outside dev, is told of nothing.
 func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
-	team := moveLandingDevTask(t, cn)
+	ph := sharedtest.HoldPages(t, cn)
+	team := moveLandingDevTask(t, ph, cn)
 	raw := storeFile(t, cn, team)
 	var tasks []map[string]any
 	if err := json.Unmarshal([]byte(raw), &tasks); err != nil {
@@ -111,7 +115,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := pastContentChangesSay(cn, "bob")
-	if err := moveLandingPage(cn, "spaces/dev/x", "spaces/dev/x9", func() {}); err != nil {
+	if err := moveLandingPage(ph, cn, "spaces/dev/x", "spaces/dev/x9", func() {}); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.Join(storeHeadFiles(t, cn, ""), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
@@ -149,14 +153,15 @@ func moveLandingDevList(t *testing.T, cn *Content) string {
 // (never read as "no tasks").
 func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
-	team := moveLandingDevTask(t, cn)
+	ph := sharedtest.HoldPages(t, cn)
+	team := moveLandingDevTask(t, ph, cn)
 	storeByHandAt(t, cn, team, "{not json\n")
 	if err := storeCommit(t, cn, "carol", "Break", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
 	// The bad file's own links can't be looked at: said (linkErrors), the
 	// move made.
-	if err := moveLandingPage(cn, "spaces/dev/x", "spaces/dev/x9", func() {}); moveLandingFile(cn, "spaces/dev/x9.md") == "" || (err != nil && !strings.Contains(err.Error(), "re-pointed")) {
+	if err := moveLandingPage(ph, cn, "spaces/dev/x", "spaces/dev/x9", func() {}); moveLandingFile(cn, "spaces/dev/x9.md") == "" || (err != nil && !strings.Contains(err.Error(), "re-pointed")) {
 		t.Fatalf("moved past another place's bad file: %v", err)
 	}
 	if got := moveLandingDevList(t, cn); !strings.Contains(got, "[[spaces/dev/x9]]") {
@@ -173,7 +178,7 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	if err := storeCommit(t, cn, "carol", "Break dev", cn.Cfg.Data); err != nil {
 		t.Fatal(err)
 	}
-	if err := moveLandingPage(cn, "spaces/dev/x9", "spaces/dev/x8", func() {}); err == nil || moveLandingFile(cn, "spaces/dev/x8.md") == "" {
+	if err := moveLandingPage(ph, cn, "spaces/dev/x9", "spaces/dev/x8", func() {}); err == nil || moveLandingFile(cn, "spaces/dev/x8.md") == "" {
 		t.Errorf("a bad file where the pages went: %v, page moved %v", err, moveLandingFile(cn, "spaces/dev/x8.md") != "")
 	}
 	if got := moveLandingFile(cn, strings.TrimPrefix(devs[0], cn.Cfg.Data+"/")); got != "{not json\n" {
@@ -202,7 +207,8 @@ func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
-	ref, err := cn.CreateListOp(alice, "devboard", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, alice, "devboard", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -223,7 +229,7 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")); err != nil {
 		t.Fatal(err)
 	}
-	if err := moveLandingPage(cn, "x", "x9", func() {}); err != nil {
+	if err := moveLandingPage(ph, cn, "x", "x9", func() {}); err != nil {
 		t.Fatal(err)
 	}
 	if got := strings.TrimSpace(gitOf(t, cn, "log", "--format=%an", "-S", "Leftover of alice")); got != "alice" {

@@ -618,15 +618,15 @@ func moveLandingFile(cn *Pages, rel string) string {
 
 // moveLandingPage: MovePage of the page slug to newSlug by alice, then
 // done once the move may be made.
-func moveLandingPage(cn *Pages, slug, newSlug string, then func()) error {
-	return moveLandingPageAs(cn, "alice", slug, newSlug, then)
+func moveLandingPage(ph shared.PagesHeld, cn *Pages, slug, newSlug string, then func()) error {
+	return moveLandingPageAs(ph, cn, "alice", slug, newSlug, then)
 }
 
 // moveLandingPageAs: moveLandingPage by user.
-func moveLandingPageAs(cn *Pages, user, slug, newSlug string, then func()) error {
+func moveLandingPageAs(ph shared.PagesHeld, cn *Pages, user, slug, newSlug string, then func()) error {
 	from := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
 	to := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
-	_, err := cn.MovePage(access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
+	_, err := cn.MovePage(ph, access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
 	return err
 }
 
@@ -819,12 +819,12 @@ func pageThereBlocked(t *testing.T, cn *Pages, how, slug string) func() {
 }
 
 // pageThereNote: the slug of a quick note user made an hour before the clock.
-func pageThereNote(t *testing.T, cn *Pages, user access.Asker) string {
+func pageThereNote(t *testing.T, ph shared.PagesHeld, cn *Pages, user access.Asker) string {
 	t.Helper()
 	clock := cn.Clock
 	cn.Clock = func() time.Time { return clock().Add(-time.Hour) }
 	defer func() { cn.Clock = clock }()
-	note, err := cn.CreateQuicknote(user, "Idea", nil, "")
+	note, err := cn.CreateQuicknote(ph, user, "Idea", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

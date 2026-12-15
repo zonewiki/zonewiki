@@ -68,8 +68,8 @@ func makePrivateResumeStopAt(t *testing.T, wk *spacesTestWiki, k int) error {
 	}
 	defer func() { listCarrying = nil }()
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		err = wk.MakePrivateOp(alice, "shed", yes)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, alice, "shed", yes)
 	})
 	open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
 	spacesWriteTasks(t, wk, shedOwner, slices.DeleteFunc(open, func(task *access.Task) bool { return task.ID == "s5" })...)
@@ -100,8 +100,8 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 			}
 			defer os.Remove(lock)
 			var err error
-			wk.WithPagesLocked(func(shared.PagesHeld) {
-				err = wk.MakePrivateOp(access.AsUser("alice"), "shed", wk.MakePrivateYes(access.AsUser("alice"), "shed"))
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				err = wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", wk.MakePrivateYes(access.AsUser("alice"), "shed"))
 			})
 			return err
 		}, "#general, #later, #todo"},
@@ -116,13 +116,15 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 				t.Fatalf("the stop: %v", err)
 			}
 			var ask *shared.AskError
-			if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
-				!strings.Contains(ask.Text(), "already") || !strings.Contains(ask.Text(), "Its task lists "+c.left+" go into it") {
-				t.Fatalf("asked again: %v", err)
-			}
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) ||
+					!strings.Contains(ask.Text(), "already") || !strings.Contains(ask.Text(), "Its task lists "+c.left+" go into it") {
+					t.Fatalf("asked again: %v", err)
+				}
+			})
 			var err error
-			wk.WithPagesLocked(func(shared.PagesHeld) {
-				err = wk.MakePrivateOp(alice, "shed", first)
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				err = wk.MakePrivateOp(ph, alice, "shed", first)
 			})
 			if !errors.As(err, &ask) {
 				t.Fatalf("the first yes answered it: %v", err)
@@ -146,11 +148,16 @@ func TestMakePrivateAgainRefusesAListOnBothSides(t *testing.T) {
 	if err := makePrivateResumeStopAt(t, wk, 1); err == nil {
 		t.Fatal("didn't stop")
 	}
-	if _, err := wk.CreateListOp(alice, "todo", true, false, "shed", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.CreateListOp(ph, alice, "todo", true, false, "shed", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	made, private := filesUnder(t, wk, wk.TaskFiles.Dir(shedOwner)), filesUnder(t, wk, wk.TaskFiles.Dir(shedPrivate))
-	err := wk.MakePrivateOp(alice, "shed", "")
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, alice, "shed", "")
+	})
 	var ask *shared.AskError
 	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "has a list #todo, and so has the space.") {
 		t.Fatalf("made private again: %v", err)
@@ -176,7 +183,10 @@ func TestMakePrivateAgainNamesAListFolderThereAsAFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	spacesPathByHand(t, wk, filepath.Join(dir, "tasks.json"), "[]\n", 0o600)
-	err := wk.MakePrivateOp(access.AsUser("alice"), "shed", "")
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", "")
+	})
 	if err == nil || !strings.Contains(err.Error(), "a list folder later that no list of it names") {
 		t.Fatalf("made private again: %v", err)
 	}
@@ -190,19 +200,25 @@ func TestMakePrivateIntoTheOwnersPrivateSpaceOfItsName(t *testing.T) {
 	wk := spacesSpacesWiki(t)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	if _, err := wk.CreateListOp(alice, "tools", false, false, "shed", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.CreateListOp(ph, alice, "tools", false, false, "shed", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	spacesWriteTasks(t, wk, shedOwner, &access.Task{ID: "t1", Title: "rake", List: "tools", Owner: shedOwner})
-	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "My shed"); err != nil {
-		t.Fatal(err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", "My shed"); err != nil {
+			t.Fatal(err)
+		}
+	})
 	spacesWriteTestPage(t, wk, "spaces/~/alice/shed/hay.md")
 	var ask *shared.AskError
-	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) ||
-		!strings.Contains(ask.Text(), "your private space My shed is in your Private already") || !strings.Contains(ask.Text(), "#tools go into it") {
-		t.Fatalf("the question: %v", err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) ||
+			!strings.Contains(ask.Text(), "your private space My shed is in your Private already") || !strings.Contains(ask.Text(), "#tools go into it") {
+			t.Fatalf("the question: %v", err)
+		}
+	})
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
@@ -225,11 +241,13 @@ func makePrivateResumeOwnFolder(t *testing.T, text string) *spacesTestWiki {
 	wk := spacesSpacesWiki(t)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
-	if _, err := wk.CreateListOp(alice, "tools", false, false, "shed", ""); err != nil {
-		t.Fatal(err)
-	}
-	spacesMustList(t, wk, "alice", "errands", true)
-	spacesMustList(t, wk, "alice", "tools", true)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.CreateListOp(ph, alice, "tools", false, false, "shed", ""); err != nil {
+			t.Fatal(err)
+		}
+		spacesMustList(ph, t, wk, "alice", "errands", true)
+		spacesMustList(ph, t, wk, "alice", "tools", true)
+	})
 	spacesWriteTestPage(t, wk, "spaces/~/alice/shed/mine.md")
 	spacesPathByHand(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/mine.md"), text, 0o666)
 	return wk
@@ -246,7 +264,10 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	wk := makePrivateResumeOwnFolder(t, "# Mine\n\n[[tasks: list=errands]]\n")
 	alice, page := access.AsUser("alice"), "spaces/~/alice/shed/mine"
 	before := filesUnder(t, wk, filepath.Join(wk.Cfg.Data, "spaces"))
-	err := wk.MakePrivateOp(alice, "shed", "")
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, alice, "shed", "")
+	})
 	var ask *shared.AskError
 	if err == nil || errors.As(err, &ask) || !strings.Contains(err.Error(), "#errands") || !strings.Contains(err.Error(), "private/errands") ||
 		!strings.Contains(err.Error(), "Only me") {
@@ -258,12 +279,16 @@ func TestMakePrivateAgainRefusesAFolderWhosePlainNamesAreHers(t *testing.T) {
 	if got := shownList(wk, "errands", page); got != "alice:errands" {
 		t.Errorf("the embed shows %q", got)
 	}
-	if _, err := wk.MakePrivateSpaceOp(alice, "shed", ""); err != nil {
-		t.Fatalf("Only me: %v", err)
-	}
-	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "your private space shed is in your Private already") {
-		t.Fatalf("the question after Only me: %v", err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", ""); err != nil {
+			t.Fatalf("Only me: %v", err)
+		}
+	})
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "your private space shed is in your Private already") {
+			t.Fatalf("the question after Only me: %v", err)
+		}
+	})
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}

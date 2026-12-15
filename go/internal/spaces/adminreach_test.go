@@ -74,8 +74,8 @@ func TestANarrowedAdminConnectionManagesNoSpaceItDoesntReach(t *testing.T) {
 		t.Error("the connection given garden doesn't manage it")
 	}
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		_, err = wk.EndSpaceOp(n, "shed", SpacePagesDelete, "", "", "", false)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(ph, n, "shed", SpacePagesDelete, "", "", "", false)
 	})
 	if !errors.Is(err, refusal.ErrNotFound) {
 		t.Errorf("end shed: the narrowed connection is told %v", err)

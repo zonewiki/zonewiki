@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -80,13 +81,14 @@ func TestATagsRenameMakesTheGuidePullNothingNew(t *testing.T) {
 	cn := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
 	dana := access.AsUser("dana")
 	line := "@spaces/[/tasks?tag=old,a/..&z=/../../../diary.md"
-	if err := cn.CreatePageOp(dana, "wiki-guide", "# Guide\n\n"+line+"\n", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.CreatePageOp(ph, dana, "wiki-guide", "# Guide\n\n"+line+"\n", ""); err != nil {
 		t.Fatalf("dana writes the guide's line: %v", err)
 	}
 	if pullsDiary(cn) {
 		t.Fatal("the line pulls in the diary as written")
 	}
-	_, _ = cn.RenameTagOp(dana, "old", "new", false, "")
+	_, _ = cn.RenameTagOp(ph, dana, "old", "new", false, "")
 	if pullsDiary(cn) {
 		t.Errorf("a tag's rename made the wiki's guide pull in the main space's diary: %q", wikiFile(cn, "wiki-guide.md"))
 	}

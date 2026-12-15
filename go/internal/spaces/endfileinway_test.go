@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // An end's move into a folder past a file (spaces/shed/raw a file, the
@@ -22,7 +24,10 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 	spacesByHand(t, wk, "spaces/garden/beds.md", "# P\n") // spacesOpsWiki's, in the store that keeps the wiki
 	spacesByHand(t, wk, "spaces/shed/raw", "raw")
 	_, err := spacesEndIt(t, wk, alice, "garden", SpacePagesMove, "shed", "raw/beds")
-	_, direct := wk.moveFolderInto(alice, "spaces/garden", "spaces/shed/raw/beds", nil, "moved", "left", "ending")
+	var direct error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, direct = wk.moveFolderInto(ph, alice, "spaces/garden", "spaces/shed/raw/beds", nil, "moved", "left", "ending")
+	})
 	if err == nil {
 		t.Error("the end went ahead")
 	}
@@ -47,12 +52,13 @@ func TestAnEndIntoAFolderPastAFileSaysTheFileIsInTheWay(t *testing.T) {
 func TestAnEndsMoveSaysTheRestIsLeftWhereItCantGoWhole(t *testing.T) {
 	spacesOnDiskOnly(t, "an inner repository's .git, which only a disk holds")
 	wk := spacesOpsWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	spacesPutFile(t, wk, "spaces/garden/inner/.git/HEAD", []byte("ref"))
 	spacesPutFile(t, wk, "spaces/garden/notes.txt", []byte("notes"))
 	paths, _, _ := wk.FolderHolds("spaces/garden")
-	uncommitted, err := wk.moveFolderInto(alice, "spaces/garden", "spaces/shed/beds", paths, "moved", "left", "ending")
+	uncommitted, err := wk.moveFolderInto(ph, alice, "spaces/garden", "spaces/shed/beds", paths, "moved", "left", "ending")
 	if err != nil || !strings.HasPrefix(fmt.Sprint(uncommitted), "The pages moved, but nothing else of spaces/garden was deleted") {
 		t.Errorf("the move: %v, %v", uncommitted, err)
 	}

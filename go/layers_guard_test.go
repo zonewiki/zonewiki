@@ -1270,8 +1270,9 @@ var pagesImports = map[string]string{
 // import besides pagesImports, each with why: only packages below the wiki
 // that don't import pages.
 var pagesTestImports = map[string]string{
-	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
-	"zonewiki/internal/taskmodel":    "a user's task-file folder a move's landing finds in its way (movelanding_test.go), named as the task store names it",
+	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
+	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
+	"zonewiki/internal/taskmodel":         "a user's task-file folder a move's landing finds in its way (movelanding_test.go), named as the task store names it",
 }
 
 // TestPagesImportsOnlyThoseBelow: the files of package pages import of

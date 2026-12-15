@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -18,9 +19,12 @@ import (
 func TestTheSearchToolsSayThePagesCouldntBeListed(t *testing.T) {
 	wikitest.OnDiskOnly(t, "the wiki's folder moved away under the files it lists")
 	wk := wikitest.New(t, map[string]string{"a": "---\ntags: [rosecare]\n---\n# A\n\nalpha roses\n"})
-	list := wikitest.TeamList(t, wk, "")
-	wikitest.NewTask(t, wk, "", "water the roses", false, "list", list, "tags", "garden")
-	task := wikitest.NewTask(t, wk, "", "prune the roses", false, "list", list, "tags", "rosecare")
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		list := wikitest.TeamList(ph, t, wk, "")
+		wikitest.NewTask(ph, t, wk, "", "water the roses", false, "list", list, "tags", "garden")
+		task = wikitest.NewTask(ph, t, wk, "", "prune the roses", false, "list", list, "tags", "rosecare")
+	})
 	tl, user := toolsFor(wk), access.AsUser("")
 	query := func(q string) jsonobj.Obj {
 		o := jsonobj.Obj{}

@@ -54,7 +54,7 @@ import (
 // (UnmakeSpace); a stop after it leaves the private space its lists, and
 // the file, with its user alone (Make shared… of each list, then Remove).
 // Returns the made space's name.
-func (sps *Spaces) SharePrivateOp(user access.Asker, space, nameText, title string, entries []people.SpaceEntry, yes string) (string, error) {
+func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space, nameText, title string, entries []people.SpaceEntry, yes string) (string, error) {
 	sp, err := sps.shareSpace(user, space, nameText, title, entries)
 	if err != nil {
 		return "", err
@@ -82,15 +82,15 @@ func (sps *Spaces) SharePrivateOp(user access.Asker, space, nameText, title stri
 	if err := sps.writeNewSpace(user.Name, sp.Name, sp.Title, sp.Entries); err != nil {
 		return "", err
 	}
-	if err := sps.shareMove(user, folder, to, moves); err != nil {
+	if err := sps.shareMove(ph, user, folder, to, moves); err != nil {
 		if !pagefiles.WrittenAnyway(err) {
 			err = errors.Join(err, sps.UnmakeSpace(user.Name, sp.Name))
 		}
 		return "", err
 	}
-	sps.shareHome(user, sps.PageStore(), moves[home], was, sp.Title)
+	sps.shareHome(ph, user, sps.PageStore(), moves[home], was, sp.Title)
 	defer sps.TakeSpacesNow() // after shareEnd's task lock (R5: ReloadMu without it)
-	stop := sps.shareLists(user, space, sp.Name, held)
+	stop := sps.shareLists(ph, user, space, sp.Name, held)
 	return sp.Name, sps.shareEnd(user, space, sp, stop)
 }
 
@@ -188,17 +188,17 @@ type carriedTasks struct {
 // asked under the settings with the made space in (R3), so it is among
 // their owners. The first that stops stops the rest, the private space's
 // file kept (shareEnd isn't reached).
-func (sps *Spaces) shareLists(user access.Asker, space, name string, held carriedTasks) error {
+func (sps *Spaces) shareLists(ph shared.PagesHeld, user access.Asker, space, name string, held carriedTasks) error {
 	user.Under = sps.LatestSettings()
-	return sps.carryLists(user, taskmodel.PrivateSpaceOwner(user.Name, space), taskmodel.SpaceOwner(name), held)
+	return sps.carryLists(ph, user, taskmodel.PrivateSpaceOwner(user.Name, space), taskmodel.SpaceOwner(name), held)
 }
 
 // carryLists: each of held's lists of from moved to to (carryList), in
 // order; the first that stops stops the rest: each list is wholly on one
 // side.
-func (sps *Spaces) carryLists(user access.Asker, from, to access.Owner, held carriedTasks) error {
+func (sps *Spaces) carryLists(ph shared.PagesHeld, user access.Asker, from, to access.Owner, held carriedTasks) error {
 	for _, n := range held.lists {
-		if err := sps.carryList(user, from, to, n, held.byList[n]); err != nil {
+		if err := sps.carryList(ph, user, from, to, n, held.byList[n]); err != nil {
 			return err
 		}
 	}
@@ -221,7 +221,7 @@ var listCarrying func(list string)
 // is let go between lists). A list called general goes as any other, its
 // name not asked (generalNameRefused): the sharer owns the space Share…
 // makes, and Make private carries into user's own.
-func (sps *Spaces) carryList(user access.Asker, from, to access.Owner, n string, asked []string) error {
+func (sps *Spaces) carryList(ph shared.PagesHeld, user access.Asker, from, to access.Owner, n string, asked []string) error {
 	sps.TaskFiles.Lock()
 	defer sps.TaskFiles.Unlock()
 	if listCarrying != nil {
@@ -246,9 +246,9 @@ func (sps *Spaces) carryList(user access.Asker, from, to access.Owner, n string,
 		return refusal.RefuseAs(refusal.RefusedConflict, msgListChangedSinceYes, n)
 	}
 	if g, made := to.Group(); made {
-		return sps.MoveListTo(user, l, to, commitwords.ListSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
+		return sps.MoveListTo(ph, user, l, to, commitwords.ListSharedWith.Say(n, g), func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, nil)
 	}
-	return sps.MoveListTo(user, l, to, commitwords.ListMovedTo.Say(n, tasksyntax.PlaceWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
+	return sps.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(n, tasksyntax.PlaceWords(to).String()), func(e *taskfiles.List) { e.SetOwners(nil) }, nil)
 }
 
 // shareEnd: the file of user's private space space taken away (its lock
@@ -430,13 +430,13 @@ func (sps *Spaces) shareAsk(user access.Asker, from place.Place, sp people.Space
 // under the settings with the made space in (LatestSettings, put in
 // effect only once the request ends), so its links follow as they would
 // into that space made before.
-func (sps *Spaces) shareMove(user access.Asker, folder, to string, moves map[string]string) error {
+func (sps *Spaces) shareMove(ph shared.PagesHeld, user access.Asker, folder, to string, moves map[string]string) error {
 	if len(moves) == 0 {
 		return nil
 	}
 	user.Under = sps.LatestSettings()
 	paths, _, _ := sps.FolderHolds(folder)
-	_, _, _, err := sps.MoveFolderPages(user, folder, to, "", paths)
+	_, _, _, err := sps.MoveFolderPages(ph, user, folder, to, "", paths)
 	_, err = pagespkg.Partly(err)
 	return err
 }
@@ -448,7 +448,7 @@ func (sps *Spaces) shareMove(user access.Asker, folder, to string, moves map[str
 // test) and written resting on that read (PageWrite.At): one changed by
 // hand since is left as it is. user is asked under the settings with the
 // made space in, as shareMove asks.
-func (sps *Spaces) shareHome(user access.Asker, pages storage.Pages, slug, was, title string) {
+func (sps *Spaces) shareHome(ph shared.PagesHeld, user access.Asker, pages storage.Pages, slug, was, title string) {
 	user.Under = sps.LatestSettings()
 	text, at, err := pages.Read(context.Background(), path.Clean(slug))
 	if err != nil {
@@ -458,7 +458,7 @@ func (sps *Spaces) shareHome(user access.Asker, pages storage.Pages, slug, was, 
 	if text != was {
 		return
 	}
-	_, err = sps.WritePagesOp(user, pagespkg.PagesWrite{Message: commitwords.PageUpdated.Say(slug), What: slug,
+	_, err = sps.WritePagesOp(ph, user, pagespkg.PagesWrite{Message: commitwords.PageUpdated.Say(slug), What: slug,
 		Pages: []pagespkg.PageWrite{{Slug: slug, Text: spaceHomeText(title), At: at}}})
 	if err != nil {
 		oplog.Logf("Share… left the home %s as it was: %v", slug, err)

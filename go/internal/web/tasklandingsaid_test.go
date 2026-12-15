@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -85,9 +86,11 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a full disk under a temporary file's sync")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.Tasks.CreateListOp(access.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	sv := web(wk)
 	call := func(tool string, args jsonobj.Obj) error {
 		_, err := sv.callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), tool, args)

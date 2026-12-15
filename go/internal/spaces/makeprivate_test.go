@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -37,12 +38,12 @@ func makePrivateWiki(t *testing.T) *spacesTestWiki {
 // to, under PagesMu as the route holds it.
 func makePrivateNow(t *testing.T, wk *spacesTestWiki, user access.Asker, name string) (err error) {
 	t.Helper()
-	wk.WithPagesLocked(func(shared.PagesHeld) {
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		var ask *shared.AskError
-		if err = wk.MakePrivateOp(user, name, ""); !errors.As(err, &ask) {
+		if err = wk.MakePrivateOp(ph, user, name, ""); !errors.As(err, &ask) {
 			return
 		}
-		err = wk.MakePrivateOp(user, name, wk.MakePrivateYes(user, name))
+		err = wk.MakePrivateOp(ph, user, name, wk.MakePrivateYes(user, name))
 	})
 	return err
 }
@@ -57,19 +58,20 @@ func makePrivateNow(t *testing.T, wk *spacesTestWiki, user access.Asker, name st
 // the space finds none.
 func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 	wk := makePrivateWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
 	if !wk.OffersMakePrivate(alice, "shed") || wk.OffersMakePrivate(access.AsUser("dana"), "shed") || wk.OffersMakePrivate(access.AsUser("bob"), "shed") {
 		t.Fatal("offered to alice alone")
 	}
-	if err := wk.MakePrivateOp(access.AsUser("bob"), "shed", ""); !errors.Is(err, refusal.ErrNotFound) {
+	if err := wk.MakePrivateOp(ph, access.AsUser("bob"), "shed", ""); !errors.Is(err, refusal.ErrNotFound) {
 		t.Errorf("bob, not in it: %v", err)
 	}
-	if err := wk.MakePrivateOp(access.AsUser("dana"), "shed", ""); !errors.Is(err, refusal.ErrNotFound) {
+	if err := wk.MakePrivateOp(ph, access.AsUser("dana"), "shed", ""); !errors.Is(err, refusal.ErrNotFound) {
 		t.Errorf("an admin who isn't its entry: %v", err)
 	}
 	for _, members := range []string{"alice:owns, bob:reads", "@dev:owns", "alice:owns, everyone:reads", "alice:owns, admins:reads", "alice:writes, bob:owns"} {
 		spacesWriteSpace(t, wk, "shed", "members = "+members+"\n")
-		err := wk.MakePrivateOp(alice, "shed", "")
+		err := wk.MakePrivateOp(ph, alice, "shed", "")
 		if wk.MakePrivateYes(alice, "shed") != "" || err == nil || errors.As(err, new(*shared.AskError)) {
 			t.Errorf("%s: asked, or %v", members, err)
 		}
@@ -81,7 +83,7 @@ func TestMakePrivateIsDoneOnlyForTheOneOwningEntry(t *testing.T) {
 	if wk.OffersMakePrivate(alice, "main") {
 		t.Error("offered for the main space")
 	}
-	if err := wk.MakePrivateOp(alice, "main", ""); err == nil || !strings.Contains(err.Error(), "main space") {
+	if err := wk.MakePrivateOp(ph, alice, "main", ""); err == nil || !strings.Contains(err.Error(), "main space") {
 		t.Errorf("the main space: %v", err)
 	}
 	if !spacesThere(t, wk, "spaces/shed/beds.md") {
@@ -97,9 +99,11 @@ func TestMakePrivateMovesThePagesIntoPrivateAndEndsTheSpace(t *testing.T) {
 	wk := makePrivateWiki(t)
 	alice := access.AsUser("alice")
 	var ask *shared.AskError
-	if err := wk.MakePrivateOp(alice, "shed", "nope"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed") {
-		t.Fatalf("asked first: %v", err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.MakePrivateOp(ph, alice, "shed", "nope"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed") {
+			t.Fatalf("asked first: %v", err)
+		}
+	})
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
@@ -139,8 +143,8 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 		t.Fatal(err)
 	}
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		err = wk.MakePrivateOp(alice, "shed", yes)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, alice, "shed", yes)
 	})
 	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Fatalf("made private: %v", err)
@@ -164,9 +168,11 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 		put        func(t *testing.T, wk *spacesTestWiki)
 	}{
 		{"private space", "You have a private space shed", false, func(t *testing.T, wk *spacesTestWiki) {
-			if _, err := wk.MakePrivateSpaceOp(alice, "shed", ""); err != nil {
-				t.Fatal(err)
-			}
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", ""); err != nil {
+					t.Fatal(err)
+				}
+			})
 		}},
 		{"folder", "folder spaces/~/alice/shed", false, func(t *testing.T, wk *spacesTestWiki) { spacesByHand(t, wk, "spaces/~/alice/shed/x.md", "# P\n") }},
 		{"link", "folder spaces/~/alice/shed", true, func(t *testing.T, wk *spacesTestWiki) {
@@ -184,9 +190,11 @@ func TestMakePrivateIsRefusedByWhatIsInTheWay(t *testing.T) {
 			}
 			wk := makePrivateWiki(t)
 			c.put(t, wk)
-			if err := wk.MakePrivateOp(alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.MakePrivateYes(alice, "shed") != "" {
-				t.Errorf("%s: %v", c.name, err)
-			}
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				if err := wk.MakePrivateOp(ph, alice, "shed", ""); err == nil || !strings.Contains(err.Error(), c.want) || wk.MakePrivateYes(alice, "shed") != "" {
+					t.Errorf("%s: %v", c.name, err)
+				}
+			})
 			if sp, _ := wk.Space("shed"); sp.Ended || !spacesThere(t, wk, "spaces/shed/beds.md") {
 				t.Errorf("%s: something moved or ended", c.name)
 			}
@@ -215,8 +223,8 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		err = wk.MakePrivateOp(alice, "shed", yes)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakePrivateOp(ph, alice, "shed", yes)
 	})
 	if err == nil || !strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private: %v", err)
@@ -230,9 +238,11 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.MakePrivateSpaceOp(alice, "shed", "The shed"); err != nil || wk.PlaceOf("spaces/~/alice/shed/beds").Space != "shed" {
-		t.Errorf("Only me after: %v", err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.MakePrivateSpaceOp(ph, alice, "shed", "The shed"); err != nil || wk.PlaceOf("spaces/~/alice/shed/beds").Space != "shed" {
+			t.Errorf("Only me after: %v", err)
+		}
+	})
 }
 
 // A new page from a link on a page of alice's private space is offered in
@@ -240,8 +250,9 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 // have is offered nowhere.
 func TestANewPageFromAPrivateSpaceIsOfferedInIt(t *testing.T) {
 	wk := spacesSpacesWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
-	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+	if _, err := wk.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
 	from := access.NewFrom(wk.PlaceOf("spaces/~/alice/journal/day"))
@@ -263,6 +274,7 @@ func TestANewPageFromAPrivateSpaceIsOfferedInIt(t *testing.T) {
 func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 	spacesOnDiskOnly(t, "a file where her folder in Private would be")
 	wk := makePrivateWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	dir := filepath.Join(wk.Cfg.Data, "spaces/~/alice")
 	if err := os.RemoveAll(dir); err != nil {
 		t.Fatal(err)
@@ -270,7 +282,7 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 	if err := os.WriteFile(dir, []byte("x"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	err := wk.MakePrivateOp(access.AsUser("alice"), "shed", "")
+	err := wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", "")
 	if err == nil || errors.As(err, new(*shared.AskError)) || wk.MakePrivateYes(access.AsUser("alice"), "shed") != "" {
 		t.Fatalf("asked: %v", err)
 	}
@@ -287,6 +299,7 @@ func TestMakePrivateRefusesWhereHerFolderCantBeLookedAt(t *testing.T) {
 func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
 	spacesOnDiskOnly(t, "a folder whose mode keeps it from being read")
 	wk := makePrivateWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	shut := filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed/_assets")
 	if err := os.MkdirAll(shut, 0o777); err != nil {
 		t.Fatal(err)
@@ -298,7 +311,7 @@ func TestMakePrivateRefusesAFolderInTheWayThatCantBeRead(t *testing.T) {
 	if _, err := os.ReadDir(shut); err == nil {
 		t.Skip("this user reads every folder (root)")
 	}
-	if err := wk.MakePrivateOp(access.AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder spaces/~/alice/shed") {
+	if err := wk.MakePrivateOp(ph, access.AsUser("alice"), "shed", ""); err == nil || !strings.Contains(err.Error(), "folder spaces/~/alice/shed") {
 		t.Errorf("made private: %v", err)
 	}
 	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/shed/beds.md")) {
@@ -351,19 +364,21 @@ func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T
 	alice := access.AsUser("alice")
 	var mk makePrivate
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
 		mk, err = wk.planMakePrivate(alice, "shed", true)
 		if err == nil {
-			_, _, _, err = wk.MoveFolderPages(alice, mk.from, mk.to, "", mk.paths)
+			_, _, _, err = wk.MoveFolderPages(ph, alice, mk.from, mk.to, "", mk.paths)
 		}
 	})
 	if _, linksOnly := err.(*pages.LinksLeft); err != nil && !linksOnly {
 		t.Fatal(err)
 	}
 	var ask *shared.AskError
-	if err := wk.MakePrivateOp(alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed is in your Private already") {
-		t.Fatalf("said: %v", err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.MakePrivateOp(ph, alice, "shed", ""); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "spaces/~/alice/shed is in your Private already") {
+			t.Fatalf("said: %v", err)
+		}
+	})
 	if err := makePrivateNow(t, wk, alice, "shed"); err != nil {
 		t.Fatal(err)
 	}
@@ -456,7 +471,10 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 		c.put(t, wk)
 		for _, pages := range []string{SpacePagesDelete, SpacePagesMove} {
 			var ask *shared.AskError
-			_, err := wk.EndSpaceOp(alice, "shed", pages, place.MainSpaceFile, "old-shed", "", c.sharing)
+			var err error
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				_, err = wk.EndSpaceOp(ph, alice, "shed", pages, place.MainSpaceFile, "old-shed", "", c.sharing)
+			})
 			if !errors.As(err, &ask) {
 				t.Fatalf("%s %s: %v", c.name, pages, err)
 			}
@@ -473,12 +491,16 @@ func TestEndAloneSaysARestoreShowsThePast(t *testing.T) {
 		}
 		if c.sharing {
 			var ask *shared.AskError
-			if _, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", "", true); !errors.As(err, &ask) {
-				t.Fatalf("not asked in sharing mode: %v", err)
-			}
-			if _, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", ask.Digest(), true); err != nil {
-				t.Errorf("a yes in sharing mode: %v", err)
-			}
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				if _, err := wk.EndSpaceOp(ph, alice, "shed", SpacePagesDelete, "", "", "", true); !errors.As(err, &ask) {
+					t.Fatalf("not asked in sharing mode: %v", err)
+				}
+			})
+			wk.WithPagesLocked(func(ph shared.PagesHeld) {
+				if _, err := wk.EndSpaceOp(ph, alice, "shed", SpacePagesDelete, "", "", ask.Digest(), true); err != nil {
+					t.Errorf("a yes in sharing mode: %v", err)
+				}
+			})
 		}
 	}
 }
@@ -538,12 +560,16 @@ func TestMakePrivateAfterShareWithUploads(t *testing.T) {
 		spacesByHand(t, wk, rel, text)
 	}
 	var ask *shared.AskError
-	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
-		t.Fatalf("not asked: %v", err)
-	}
-	if _, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, ask.Digest()); err != nil {
-		t.Fatal(err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ""); !errors.As(err, &ask) {
+			t.Fatalf("not asked: %v", err)
+		}
+	})
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.SharePrivateOp(ph, alice, "journal", "journal", "", nil, ask.Digest()); err != nil {
+			t.Fatal(err)
+		}
+	})
 	if !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/journal/_assets/a.png")) || !spacesExists(t, wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/journal/_assets/b.pdf")) {
 		t.Fatal("Share… didn't copy a.png or took b.pdf")
 	}

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -118,12 +119,14 @@ func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
 // another page's, never to another user; none is kept under no name.
 func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
 	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n", "other": "# Other\n"})
-	if err := wk.Pages.LeaveDraft("alice", "", "# Other\n\nDraft of no page.\n", ""); err == nil {
-		t.Error("a draft of no page's name said kept")
-	}
-	if err := wk.Pages.LeaveDraft("alice", "notes", "# Notes\n\nAlice's draft.\n", "# Notes\n\nKept words.\n"); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.Pages.LeaveDraft(ph, "alice", "", "# Other\n\nDraft of no page.\n", ""); err == nil {
+			t.Error("a draft of no page's name said kept")
+		}
+		if err := wk.Pages.LeaveDraft(ph, "alice", "notes", "# Notes\n\nAlice's draft.\n", "# Notes\n\nKept words.\n"); err != nil {
+			t.Fatal(err)
+		}
+	})
 	sv := web(wk)
 	w := pageReadsGet(sv, sv.editPage, "/edit/notes", "notes")
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Alice&#39;s draft.") {

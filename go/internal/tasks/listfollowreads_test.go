@@ -4,6 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // Following a list looks up what alice unfollowed in one read of the task
@@ -12,7 +13,8 @@ import (
 func TestFollowingAListReadsTheTaskFilesOnce(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
-	teamList(t, cn, "alice")
+	ph := sharedtest.HoldPages(t, cn)
+	teamList(t, ph, cn, "alice")
 	alice := access.AsUser("alice")
 	ids := []string{
 		"0a1b2c3d-0000-4000-8000-0000000f0001", "0a1b2c3d-0000-4000-8000-0000000f0002",
@@ -41,7 +43,8 @@ func TestFollowingAListReadsTheTaskFilesOnce(t *testing.T) {
 func TestFollowingAListWithNothingUnfollowedReadsNoTaskFile(t *testing.T) {
 	t.Parallel()
 	cn := membersWiki(t)
-	teamList(t, cn, "alice")
+	ph := sharedtest.HoldPages(t, cn)
+	teamList(t, ph, cn, "alice")
 	cn.ChangeWatches("alice", func(w *shared.Watched) bool { w.Unfollowed = nil; return true })
 	before := cn.TaskFiles.Looked()
 	if _, err := cn.FollowListOp(access.AsUser("alice"), "team", true); err != nil {

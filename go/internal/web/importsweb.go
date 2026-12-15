@@ -304,7 +304,7 @@ func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	if _, err := sv.wk.Pages.ImportOp(user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
+	if _, err := sv.wk.Pages.ImportOp(ph, user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
 			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.Text()
 			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)

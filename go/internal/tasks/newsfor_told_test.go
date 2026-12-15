@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 )
@@ -124,7 +125,8 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 			follower()(task)
 		}, wiki: func(t *testing.T, cn *Tasks) {
 			clock(t, cn, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC))
-			mustList(t, cn, "frank", "board", false)
+			ph := sharedtest.HoldPages(t, cn)
+			mustList(t, ph, cn, "frank", "board", false)
 			if _, err := cn.FollowListOp(access.AsUser("alice"), "board", true); err != nil {
 				t.Fatal(err)
 			}

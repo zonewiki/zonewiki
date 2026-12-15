@@ -44,17 +44,20 @@ func TestMyTasks(t *testing.T) {
 	// A shared task is in My tasks of whom it is assigned to, wherever it
 	// is (in a list left out too), and in nobody else's; one given to no
 	// one is its list's. One's own tasks are, but those of a list left out.
-	wikitest.MustList(t, wk, "alice", "work", false)
-	wikitest.MustList(t, wk, "alice", "shop", false)
-	wikitest.MustList(t, wk, "alice", "diary", true)
-	wikitest.MustList(t, wk, "alice", "someday", true)
-	wikitest.NewTask(t, wk, "alice", "Report", false, "list", "work")
-	wikitest.NewTask(t, wk, "alice", "Milk", false, "list", "shop", "due_date", day)
-	wikitest.NewTask(t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
-	wikitest.NewTask(t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice", "due_date", day)
-	capture := wikitest.NewTask(t, wk, "alice", "Capture", false, "list", "", "due_date", day)
-	wikitest.NewTask(t, wk, "alice", "Entry", false, "list", "private/diary")
-	wikitest.NewTask(t, wk, "alice", "Maybe", false, "list", "private/someday", "due_date", day)
+	var capture *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.MustList(ph, t, wk, "alice", "work", false)
+		wikitest.MustList(ph, t, wk, "alice", "shop", false)
+		wikitest.MustList(ph, t, wk, "alice", "diary", true)
+		wikitest.MustList(ph, t, wk, "alice", "someday", true)
+		wikitest.NewTask(ph, t, wk, "alice", "Report", false, "list", "work")
+		wikitest.NewTask(ph, t, wk, "alice", "Milk", false, "list", "shop", "due_date", day)
+		wikitest.NewTask(ph, t, wk, "alice", "Bob's report", false, "list", "work", "assignee", "bob")
+		wikitest.NewTask(ph, t, wk, "alice", "Alice's milk", false, "list", "shop", "assignee", "alice", "due_date", day)
+		capture = wikitest.NewTask(ph, t, wk, "alice", "Capture", false, "list", "", "due_date", day)
+		wikitest.NewTask(ph, t, wk, "alice", "Entry", false, "list", "private/diary")
+		wikitest.NewTask(ph, t, wk, "alice", "Maybe", false, "list", "private/someday", "due_date", day)
+	})
 	if capture.Owner != "alice" || capture.List != "" {
 		t.Fatalf("a capture: %+v", capture)
 	}
@@ -117,7 +120,9 @@ func TestMyTasks(t *testing.T) {
 func TestMyTasksSettings(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wikitest.MustList(t, wk, "alice", "work", false)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.MustList(ph, t, wk, "alice", "work", false)
+	})
 	if p := wk.Tasks.MineParams(access.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("mine") != "1" {
 		t.Fatalf("unset: %v %+v", p.M, p.Src)
 	}
@@ -156,7 +161,9 @@ func TestMyTasksSettings(t *testing.T) {
 // list called so, from before the name was kept, it is that list.
 func TestInboxScope(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wikitest.MustList(t, wk, "", "shop", false)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.MustList(ph, t, wk, "", "shop", false)
+	})
 	lists := wk.Tasks.TaskLists(asker.Asker{})
 	filed, loose := &access.Task{ID: "1", Title: "Filed", List: "shop"}, &access.Task{ID: "2", Title: "Loose"}
 	if !tasksyntax.IsInbox(" Inbox ", lists) || !tasksyntax.IsInbox(" None ", lists) || tasksyntax.IsInbox("shop", lists) || tasksyntax.IsInbox("", lists) {
@@ -205,7 +212,10 @@ func TestMyTasksWithoutListsKeepsTheQuery(t *testing.T) {
 // titled by the name it gave.
 func TestTasksPageCaseOfAList(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"plan": "# Plan\n\n[[tasks: list=team]]\n"})
-	ref := wikitest.TeamList(t, wk, "")
+	var ref string
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		ref = wikitest.TeamList(ph, t, wk, "")
+	})
 	rq := web(wk).newReq(httptest.NewRequest("GET", "/tasks", nil))
 	c := web(wk).listTasksCase(rq, ref)
 	if c.list == nil || c.list.Name != "team" || c.place != "list:"+c.list.Ref || c.title != "List: team" || c.missing != "" {
@@ -262,10 +272,14 @@ func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	alice := access.AsUser("alice")
-	if _, err := wk.Spaces.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
-		t.Fatal(err)
-	}
-	ref, err := wk.Tasks.CreateListOp(alice, "todo", true, true, "journal", "")
+	var ref string
+	var err error
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, alice, "journal", "Journal"); err != nil {
+			t.Fatal(err)
+		}
+		ref, err = wk.Tasks.CreateListOp(ph, alice, "todo", true, true, "journal", "")
+	})
 	if err != nil || ref != "private/journal/todo" {
 		t.Fatalf("made %q: %v", ref, err)
 	}

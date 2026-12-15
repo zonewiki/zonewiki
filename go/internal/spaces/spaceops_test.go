@@ -442,14 +442,14 @@ func TestAYesToAnEndHoldsOnlyForThePeopleItNamed(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	alice := access.AsUser("alice")
-	sharedtest.HoldPages(t, wk)
+	ph := sharedtest.HoldPages(t, wk)
 	var ask *shared.AskError
-	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", "", false); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "where alice sees") {
+	if _, err := wk.EndSpaceOp(ph, alice, "garden", SpacePagesMove, "shed", "beds", "", false); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "where alice sees") {
 		t.Fatalf("the question: %v", err)
 	}
 	yes := spacesEndSpaceYes(wk, alice, "garden", SpacePagesMove, "shed", "beds")
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns, frank\n")
-	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", yes, false); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "frank") {
+	if _, err := wk.EndSpaceOp(ph, alice, "garden", SpacePagesMove, "shed", "beds", yes, false); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "frank") {
 		t.Fatalf("moved to frank by a yes that named alice alone: %v", err)
 	}
 }
@@ -508,13 +508,13 @@ func TestWhoTheListNamesLeavesButItsLastOwner(t *testing.T) {
 // spacesEndIt: the space name ended by user as asked, with the yes.
 func spacesEndIt(t *testing.T, wk *spacesTestWiki, user access.Asker, name, pages, to, folder string) (ended string, err error) {
 	t.Helper()
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		_, err = wk.EndSpaceOp(user, name, pages, to, folder, "", false)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(ph, user, name, pages, to, folder, "", false)
 		var ask *shared.AskError
 		if !errors.As(err, &ask) {
 			return
 		}
-		ended, err = wk.EndSpaceOp(user, name, pages, to, folder, spacesEndSpaceYes(wk, user, name, pages, to, folder), false)
+		ended, err = wk.EndSpaceOp(ph, user, name, pages, to, folder, spacesEndSpaceYes(wk, user, name, pages, to, folder), false)
 	})
 	return ended, err
 }
@@ -578,8 +578,8 @@ func TestAnEmptySpacesEndIsAskedFirst(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		_, err = wk.EndSpaceOp(access.AsUser("alice"), "shed", SpacePagesDelete, "", "", "", false)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(ph, access.AsUser("alice"), "shed", SpacePagesDelete, "", "", "", false)
 	})
 	var ask *shared.AskError
 	if sp, _ := wk.Space("shed"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "It holds nothing") || sp.Ended {
@@ -675,10 +675,15 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	alice, dana := access.AsUser("alice"), access.AsUser("dana")
-	if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
-		t.Fatal(err)
-	}
-	task := spacesNewTestTask(t, wk, "bob", "Rake the zebrawombat leaves", false, "list", "garden/chores")
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.CreateListOp(ph, alice, "chores", false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var task *access.Task
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = spacesNewTestTask(ph, t, wk, "bob", "Rake the zebrawombat leaves", false, "list", "garden/chores")
+	})
 	file := "spaces/garden/_tasks/lists/chores/tasks.json"
 	before, _ := spacesReadFile(t, wk, filepath.Join(wk.Cfg.Data, file))
 	if !wk.CanSeeInHistoryAt(alice, file, "") || !wk.CanSeeTask(alice, task) {
@@ -686,8 +691,8 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 	}
 	asked := func(user access.Asker) string {
 		var err error
-		wk.WithPagesLocked(func(shared.PagesHeld) {
-			_, err = wk.EndSpaceOp(user, "garden", SpacePagesDelete, "", "", "", false)
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err = wk.EndSpaceOp(ph, user, "garden", SpacePagesDelete, "", "", "", false)
 		})
 		return fmt.Sprint(err)
 	}
@@ -872,8 +877,8 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 		}
 	}
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		_, err = wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-stuff", "", false)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(ph, access.AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-stuff", "", false)
 	})
 	var ask *shared.AskError
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "see them and the folder's name") {
@@ -1045,7 +1050,8 @@ func TestASpacesMembersSeeTheChangesToItsList(t *testing.T) {
 func TestAnEndedSpacesTaskFilesAreWrittenByNoOne(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
-	ref, err := wk.CreateListOp(access.AsUser("alice"), "beds", false, false, "garden", "")
+	ph := sharedtest.HoldPages(t, wk)
+	ref, err := wk.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1165,7 +1171,11 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 	alice := access.AsUser("alice")
 	spacesPutTestFile(t, wk, "notes.md", "# Notes\n")
 	mustDo(t, spacesCommitAs(t, wk, "alice", "Save", filepath.Join(wk.Cfg.Data, "notes.md")))
-	ref, err := wk.CreateListOp(alice, "beds", false, false, "garden", "")
+	var ref string
+	var err error
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		ref, err = wk.CreateListOp(ph, alice, "beds", false, false, "garden", "")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1180,7 +1190,10 @@ func TestARenameRepointsClosedTasksUnseen(t *testing.T) {
 		t.Fatal(err)
 	}
 	file := filepath.Join(wk.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
-	changed, _, err := wk.RenamePageOp(alice, "notes", "notes2", "", spacesYesTo(wk, alice, "notes", "notes2"))
+	var changed []string
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		changed, _, err = wk.RenamePageOp(ph, alice, "notes", "notes2", "", spacesYesTo(wk, alice, "notes", "notes2"))
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

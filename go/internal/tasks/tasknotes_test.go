@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
 )
 
@@ -16,7 +17,8 @@ func TestToggleNoteCheckTicksTheNthBoxAlone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	made := newTestTask(t, cn, "alice", "Errand", true, "description", "Before the boxes.\n- [ ] one\n- [ ] two\nAfter them.\n")
+	ph := sharedtest.HoldPages(t, cn)
+	made := newTestTask(t, ph, cn, "alice", "Errand", true, "description", "Before the boxes.\n- [ ] one\n- [ ] two\nAfter them.\n")
 	id, notes := made.ID, made.Description
 	task, err := cn.ToggleNoteCheck(alice, id, 1)
 	if err != nil {
@@ -52,8 +54,9 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	a := newTestTask(t, cn, "alice", "A", true).ID
-	b := newTestTask(t, cn, "alice", "B", false).ID
+	ph := sharedtest.HoldPages(t, cn)
+	a := newTestTask(t, ph, cn, "alice", "A", true).ID
+	b := newTestTask(t, ph, cn, "alice", "B", false).ID
 	if _, err := cn.TagTasks(alice, []string{a}, []string{"Home"}, nil, "Tag tasks"); err != nil {
 		t.Fatal(err)
 	}
@@ -101,8 +104,9 @@ func TestNoteBroughtLetsItsImporterDeleteAlone(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	task := newTestTask(t, cn, "bob", "Bob's shared", false)
-	other := newTestTask(t, cn, "bob", "Another", false)
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "bob", "Bob's shared", false)
+	other := newTestTask(t, ph, cn, "bob", "Another", false)
 	if cn.MayDeleteTask(alice, task) {
 		t.Fatal("alice may delete bob's shared task before any import")
 	}

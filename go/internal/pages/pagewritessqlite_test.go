@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -19,6 +20,7 @@ import (
 // deleted one; alice, who owns the space, may change it.
 func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	writersLand(t, cn, "alice", "spaces/garden/notes.md", "# Notes\n\nOne.\n", false)
 	writersLand(t, cn, "alice", "spaces/garden/notes.md", "# Notes\n\nKept.\n", false)
 	writersLand(t, cn, "alice", "spaces/garden/gone.md", "# Gone\n", false)
@@ -38,16 +40,16 @@ func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
 	if cn.CanWrite(access.AsUser("bob"), "spaces/garden/notes") || !cn.CanWrite(access.AsUser("alice"), "spaces/garden/notes") {
 		t.Error("bob may write the guide's page, or alice may not")
 	}
-	_, _, _, err := cn.ChangePageOp(access.AsUser("bob"), "spaces/garden/notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nBob's.\n", nil })
+	_, _, _, err := cn.ChangePageOp(ph, access.AsUser("bob"), "spaces/garden/notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nBob's.\n", nil })
 	if err == nil || pageWritesText(t, cn, "spaces/garden/notes") != "# Notes\n\nKept.\n" {
 		t.Errorf("bob's change of the guide's page: %v, %q", err, pageWritesText(t, cn, "spaces/garden/notes"))
 	}
 	bob := access.AsUser("bob")
 	for what, err := range map[string]error{
-		"create":         cn.CreatePageOp(bob, "spaces/garden/new", "# New\n", ""),
-		"restore":        pageWritesErr(cn.RestorePageOp(bob, "spaces/garden/notes", notes[1].Sha, "")),
-		"delete":         pageWritesErr(cn.DeletePageOp(bob, "spaces/garden/notes", "")),
-		"restore delete": pageWritesErr(cn.RestoreDeletedOp(bob, "spaces/garden/gone", gone[0].Sha, "")),
+		"create":         cn.CreatePageOp(ph, bob, "spaces/garden/new", "# New\n", ""),
+		"restore":        pageWritesErr(cn.RestorePageOp(ph, bob, "spaces/garden/notes", notes[1].Sha, "")),
+		"delete":         pageWritesErr(cn.DeletePageOp(ph, bob, "spaces/garden/notes", "")),
+		"restore delete": pageWritesErr(cn.RestoreDeletedOp(ph, bob, "spaces/garden/gone", gone[0].Sha, "")),
 	} {
 		if err == nil {
 			t.Errorf("bob's %s of a page the guide pulls in: not refused", what)
@@ -64,27 +66,28 @@ func TestOnSQLiteAGuidesPulledPageIsAGuidePage(t *testing.T) {
 // no "No page" for having no file.
 func TestOnSQLiteAPageIsChangedByItsName(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.ChangePageOp(alice, "notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nTwo.\n" {
+	if _, _, _, err := cn.ChangePageOp(ph, alice, "notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nTwo.\n" {
 		t.Errorf("replace: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
-	if err := cn.CreatePageOp(alice, "fresh", "# Fresh\n", ""); err != nil || pageWritesText(t, cn, "fresh") != "# Fresh\n" {
+	if err := cn.CreatePageOp(ph, alice, "fresh", "# Fresh\n", ""); err != nil || pageWritesText(t, cn, "fresh") != "# Fresh\n" {
 		t.Errorf("create: %v, %q", err, pageWritesText(t, cn, "fresh"))
 	}
-	if err := cn.CreatePageOp(alice, "fresh", "# Over\n", ""); !pageWritesRefused(err, refusal.RefusedExists) || pageWritesText(t, cn, "fresh") != "# Fresh\n" {
+	if err := cn.CreatePageOp(ph, alice, "fresh", "# Over\n", ""); !pageWritesRefused(err, refusal.RefusedExists) || pageWritesText(t, cn, "fresh") != "# Fresh\n" {
 		t.Errorf("create over a page: %v, %q; want refused as there, kept", err, pageWritesText(t, cn, "fresh"))
 	}
 	s, err := cn.EditorRead("notes")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.SetAsideOp(alice, s, "# Notes\n\nMine.\n", "# Notes\n\nTwo.\n"); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nTwo.\n" {
+	if err := cn.SetAsideOp(ph, alice, s, "# Notes\n\nMine.\n", "# Notes\n\nTwo.\n"); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nTwo.\n" {
 		t.Errorf("set aside: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 	if log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "notes.md"), 10); err != nil || len(log) != 4 {
 		t.Errorf("notes' versions after the set aside: %d (%v), want 4", len(log), err)
 	}
-	if _, err := cn.DeletePageOp(alice, "fresh", ""); err != nil || pageWritesText(t, cn, "fresh") != "" {
+	if _, err := cn.DeletePageOp(ph, alice, "fresh", ""); err != nil || pageWritesText(t, cn, "fresh") != "" {
 		t.Errorf("delete: %v, %q", err, pageWritesText(t, cn, "fresh"))
 	}
 }
@@ -93,6 +96,7 @@ func TestOnSQLiteAPageIsChangedByItsName(t *testing.T) {
 // written over: refused as there, its text kept.
 func TestOnSQLiteANewPageIsNotWrittenOverAPageMadeMeanwhile(t *testing.T) {
 	cn, _, inner := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	hand := "# Fresh\n\nMade meanwhile.\n"
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepCommit && strings.HasPrefix(l.Message, "Create fresh") {
@@ -101,7 +105,7 @@ func TestOnSQLiteANewPageIsNotWrittenOverAPageMadeMeanwhile(t *testing.T) {
 		}
 		return nil
 	}
-	err := cn.CreatePageOp(access.AsUser("alice"), "fresh", "# Fresh\n\nAlice's.\n", "")
+	err := cn.CreatePageOp(ph, access.AsUser("alice"), "fresh", "# Fresh\n\nAlice's.\n", "")
 	cn.Steps = nil
 	if !pageWritesRefused(err, refusal.RefusedExists) || pageWritesText(t, cn, "fresh") != hand {
 		t.Errorf("%v, %q; want refused as there, the page made meanwhile kept", err, pageWritesText(t, cn, "fresh"))
@@ -112,23 +116,24 @@ func TestOnSQLiteANewPageIsNotWrittenOverAPageMadeMeanwhile(t *testing.T) {
 // comes back.
 func TestOnSQLiteAPageIsRestored(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nTwo.\n", false)
 	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "notes.md"), 10)
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	if _, _, err := cn.RestorePageOp(alice, "notes", log[1].Sha, ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+	if _, _, err := cn.RestorePageOp(ph, alice, "notes", log[1].Sha, ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Errorf("restore: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
-	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, alice, "notes", ""); err != nil {
 		t.Fatal(err)
 	}
 	log, err = cn.GitLog(filepath.Join(cn.Cfg.Data, "notes.md"), 1)
 	if err != nil || len(log) != 1 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	if _, err := cn.RestoreDeletedOp(alice, "notes", log[0].Sha, ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+	if _, err := cn.RestoreDeletedOp(ph, alice, "notes", log[0].Sha, ""); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Errorf("restore deleted: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 }
@@ -140,6 +145,7 @@ func TestOnSQLiteAPageIsRestored(t *testing.T) {
 // restore rests on).
 func TestOnSQLiteARestoreCommitsThePendingTextFirst(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nTwo.\n", false)
 	writersLand(t, cn, "bob", "notes.md", "# Notes\n\nBob's, not yet in a version.\n", true)
 	path := filepath.Join(cn.Cfg.Data, "notes.md")
@@ -147,7 +153,7 @@ func TestOnSQLiteARestoreCommitsThePendingTextFirst(t *testing.T) {
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	_, kept, err := cn.RestorePageOp(access.AsUser("alice"), "notes", log[1].Sha, "")
+	_, kept, err := cn.RestorePageOp(ph, access.AsUser("alice"), "notes", log[1].Sha, "")
 	if err != nil || !kept || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Fatalf("restore: %v, kept %v, %q", err, kept, pageWritesText(t, cn, "notes"))
 	}
@@ -164,11 +170,12 @@ func TestOnSQLiteARestoreCommitsThePendingTextFirst(t *testing.T) {
 // viewer is told a shared page is read-only to them, as on git.
 func TestOnSQLiteAHomeIsMadeAndAViewerToldReadOnly(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
-	slug, err := cn.EnsurePrivateHome(access.AsUser("alice"), "")
+	ph := sharedtest.HoldPages(t, cn)
+	slug, err := cn.EnsurePrivateHome(ph, access.AsUser("alice"), "")
 	if err != nil || slug == "" || pageWritesText(t, cn, slug) == "" {
 		t.Errorf("alice's home %q: %v, not made", slug, err)
 	}
-	_, _, _, err = cn.ChangePageOp(access.AsUser("vera"), "notes", "Replace", "", func(string) (string, error) { return "x", nil })
+	_, _, _, err = cn.ChangePageOp(ph, access.AsUser("vera"), "notes", "Replace", "", func(string) (string, error) { return "x", nil })
 	if !pageWritesRefused(err, refusal.RefusedReadOnly) {
 		t.Errorf("vera's change: %v; want refused as read-only", err)
 	}
@@ -179,9 +186,10 @@ func TestOnSQLiteAHomeIsMadeAndAViewerToldReadOnly(t *testing.T) {
 // into the space.
 func TestOnSQLiteLinksArePointed(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	writersLand(t, cn, "alice", "spaces/garden/plan.md", "# Plan\n", false)
 	writersLand(t, cn, "alice", "notes.md", "# Notes\n\nSee [[plan]].\n", false)
-	if err := cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "notes", "plan", "spaces/garden/plan"); err != nil || !strings.Contains(pageWritesText(t, cn, "notes"), "spaces/garden/plan") {
+	if err := cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "notes", "plan", "spaces/garden/plan"); err != nil || !strings.Contains(pageWritesText(t, cn, "notes"), "spaces/garden/plan") {
 		t.Errorf("relink: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 	if text, _ := cn.pointIntoSpace("spaces/garden/notes", "# Notes\n\nSee [[idea]].\n"); !strings.Contains(text, "[[spaces/garden/idea|idea]]") {
@@ -194,16 +202,17 @@ func TestOnSQLiteLinksArePointed(t *testing.T) {
 // its own mayCommit before: a second guard); alice may.
 func TestOnSQLiteAGuidesPendingTextIsCommittedByItsWriterAlone(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	writersLand(t, cn, "alice", "spaces/garden/AGENTS.md", "# Guide\n", false)
 	writersLand(t, cn, "alice", "spaces/garden/AGENTS.md", "# Guide\n\nMore.\n", true)
 	path := filepath.Join(cn.Cfg.Data, "spaces/garden/AGENTS.md")
-	if err := cn.CommitFile(access.AsUser("bob"), "spaces/garden/AGENTS.md"); err == nil {
+	if err := cn.CommitFile(ph, access.AsUser("bob"), "spaces/garden/AGENTS.md"); err == nil {
 		t.Error("bob committed the guide's pending text")
 	}
 	if log, _ := cn.GitLog(path, 10); len(log) != 1 {
 		t.Errorf("%d versions after bob's commit, want 1", len(log))
 	}
-	if err := cn.CommitFile(access.AsUser("alice"), "spaces/garden/AGENTS.md"); err != nil {
+	if err := cn.CommitFile(ph, access.AsUser("alice"), "spaces/garden/AGENTS.md"); err != nil {
 		t.Errorf("alice's commit: %v", err)
 	}
 }
@@ -212,6 +221,7 @@ func TestOnSQLiteAGuidesPendingTextIsCommittedByItsWriterAlone(t *testing.T) {
 // returns its error, nothing landed: never "not there".
 func TestOnSQLiteAPageThatCantBeLookedAtIsNoWrite(t *testing.T) {
 	cn, fail, _ := pageWritesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	writersLand(t, cn, "alice", "gone.md", "# Gone\n", false)
 	if _, err := cn.LandWrites(context.Background(), store.Landing{User: "alice", Message: "Delete gone", Writes: []storage.Write{{Rel: "gone.md"}}}); err != nil {
@@ -228,8 +238,11 @@ func TestOnSQLiteAPageThatCantBeLookedAtIsNoWrite(t *testing.T) {
 			_, err := cn.pageToWrite(alice, PageWrite{Slug: "fresh", Text: "# Fresh\n", IsNew: true})
 			return err
 		},
-		"a home":         func() error { _, err := cn.makeHomeIn(alice, "fresh", "# Fresh\n", cn.PageStore(), false); return err },
-		"a deleted page": func() error { _, err := cn.RestoreDeletedOp(alice, "gone", log[0].Sha, ""); return err },
+		"a home": func() error {
+			_, err := cn.makeHomeIn(ph, alice, "fresh", "# Fresh\n", cn.PageStore(), false)
+			return err
+		},
+		"a deleted page": func() error { _, err := cn.RestoreDeletedOp(ph, alice, "gone", log[0].Sha, ""); return err },
 	} {
 		if err := op(); !errors.Is(err, errPageWritesFailing) {
 			t.Errorf("%s: %v; want the store's error", what, err)

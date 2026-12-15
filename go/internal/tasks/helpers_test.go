@@ -31,6 +31,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
@@ -135,7 +136,7 @@ func carryTaskWiki(t *testing.T) (cn *Tasks, id string, folder func(owner taskmo
 	cn = taskMoveWiki(t)
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
-	id = newTestTask(t, cn, "alice", "Sow", false, "list", "board").ID
+	cn.WithPagesLocked(func(ph shared.PagesHeld) { id = newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board").ID })
 	folder = func(owner taskmodel.Owner) string {
 		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(owner, id)))
 	}
@@ -158,9 +159,9 @@ func catchUpCommit(cn *Tasks, rev string) string {
 // catchUpLeftover: alice's create of "second" in the team list is written
 // but its commit refused (the file holds it uncommitted, her draft); commits
 // are allowed again after. The task, and the team list's file.
-func catchUpLeftover(t *testing.T, cn *Tasks) (*access.Task, string) {
+func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Tasks) (*access.Task, string) {
 	t.Helper()
-	newTestTask(t, cn, "alice", "first", false)
+	newTestTask(t, ph, cn, "alice", "first", false)
 	refuseCommits(t, cn)
 	data := jsonobj.Obj{}
 	data.Set("title", "second")
@@ -429,7 +430,8 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 	{
 		cn := testTasks(t, map[string]string{"spaces/~/alice/journal/day": "# Day\n\n[[tasks: list=todo]]\n"})
 		withUsers(t, cn, "alice", "bob")
-		mustList(t, cn, "alice", "todo", true)
+		ph := sharedtest.HoldPages(t, cn)
+		mustList(t, ph, cn, "alice", "todo", true)
 		writeSpace(t, cn, "~alice/journal", "title = Journal\n")
 		file := cn.StatePath(people.SpaceFilesDir, "~alice/journal")
 		switch how {
@@ -459,7 +461,7 @@ func listsContentPlainNameUnderABrokenFile(t *testing.T, how string) {
 		if _, _, _, ok := cn.NewListAt(alice, "errands", day); ok {
 			t.Errorf("%s: a plain name makes a list", how)
 		}
-		if _, err := cn.CreateListOp(alice, "errands", true, false, "journal", ""); err == nil {
+		if _, err := cn.CreateListOp(ph, alice, "errands", true, false, "journal", ""); err == nil {
 			t.Errorf("%s: a list is made in the space", how)
 		}
 		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "spaces/~/alice/journal/_tasks")); err == nil {
@@ -613,9 +615,9 @@ func must[T any](v T, err error) T {
 }
 
 // mustList makes a list, unpinned (as an assistant's create_task_list does).
-func mustList(t *testing.T, cn *Tasks, user, name string, private bool) string {
+func mustList(t *testing.T, ph shared.PagesHeld, cn *Tasks, user, name string, private bool) string {
 	t.Helper()
-	ref, err := cn.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	ref, err := cn.CreateListOp(ph, access.AsUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -662,14 +664,14 @@ func newGeneralTask(cn *Tasks, user access.Asker, title, ref string) (*access.Ta
 // shared task is always in a list: one that isn't private and names none
 // (more: "list") is in the shared list "team"; pass "list", "" for the
 // user's Inbox. Without users it is in no list.
-func newTestTask(t *testing.T, cn *Tasks, user, title string, private bool, more ...string) *access.Task {
+func newTestTask(t *testing.T, ph shared.PagesHeld, cn *Tasks, user, title string, private bool, more ...string) *access.Task {
 	t.Helper()
 	data := jsonobj.Obj{}
 	data.Set("title", title)
 	if private {
-		data.Set("list", ownList(t, cn, user))
+		data.Set("list", ownList(t, ph, cn, user))
 	} else if cn.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
-		data.Set("list", teamList(t, cn, user))
+		data.Set("list", teamList(t, ph, cn, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
@@ -691,10 +693,10 @@ func openByID(cn *Tasks, user string) map[string]*access.Task {
 }
 
 // ownList: user's private list "own", made when it isn't there.
-func ownList(t *testing.T, cn *Tasks, user string) string {
+func ownList(t *testing.T, ph shared.PagesHeld, cn *Tasks, user string) string {
 	t.Helper()
 	if _, ok := cn.TaskLists(access.AsUser(user))["private/own"]; !ok {
-		if _, err := cn.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -752,8 +754,10 @@ func pastContentSyncWiki(t *testing.T, on bool) (*Tasks, func() []string) {
 	withUsers(t, cn, "alice")
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
-	teamList(t, cn, "alice")
-	newTestTask(t, cn, "alice", "First", false)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		teamList(t, ph, cn, "alice")
+		newTestTask(t, ph, cn, "alice", "First", false)
+	})
 	cn.Cfg.Sync = on
 	return cn, pastContentSelectiveSyncs(t, nil)
 }
@@ -864,17 +868,19 @@ func refuseCommits(t *testing.T, cn *Tasks) {
 func registryFailopenContent(t *testing.T) (*Tasks, string, []string, string) {
 	t.Helper()
 	cn := importOpContent(t)
-	ref, err := cn.CreateListOp(access.AsUser("alice"), "secretboard", false, false, "dev", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustList(t, cn, "alice", "board", false)
-	newTestTask(t, cn, "alice", "Secret one", false, "list", ref)
-	if _, asked := cn.DeleteListOp(access.AsUser("alice"), ref, "board", false, "", ""); asked != nil {
-		if _, err := cn.DeleteListOp(access.AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretboard", false, false, "dev", "")
+		if err != nil {
 			t.Fatal(err)
 		}
-	}
+		mustList(t, ph, cn, "alice", "board", false)
+		newTestTask(t, ph, cn, "alice", "Secret one", false, "list", ref)
+		if _, asked := cn.DeleteListOp(ph, access.AsUser("alice"), ref, "board", false, "", ""); asked != nil {
+			if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
 	sha := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%H").Stdout)
 	files := strings.Fields(cn.RunGit("diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout)
 	msg := "Delete list #secretboard"
@@ -1186,12 +1192,14 @@ func taskMoveWiki(t *testing.T) *Tasks {
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes\n")
 	writeSpace(t, cn, "yard", "members = alice:writes, carol:writes\n")
 	writeSpace(t, cn, "wide", "members = everyone:writes\n")
-	for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"all", "wide"}} {
-		if _, err := cn.CreateListOp(access.AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
-			t.Fatal(err)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"all", "wide"}} {
+			if _, err := cn.CreateListOp(ph, access.AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	ownList(t, cn, "alice")
+		ownList(t, ph, cn, "alice")
+	})
 	return cn
 }
 
@@ -1246,19 +1254,21 @@ func taskWrittenContent(t *testing.T) (*Tasks, *[]TaskWrite) {
 		config += "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}
 	cn, _ := configContent(t, config)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "team", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	var got []TaskWrite
 	cn.Hooks.TaskWritten = func(w TaskWrite) { got = append(got, w) }
 	return cn, &got
 }
 
 // teamList: the shared list "team", made when it isn't there.
-func teamList(t *testing.T, cn *Tasks, user string) string {
+func teamList(t *testing.T, ph shared.PagesHeld, cn *Tasks, user string) string {
 	t.Helper()
 	if _, ok := tasksyntax.ResolveList("team", cn.TaskLists(access.AsUser(user))); !ok {
-		if _, err := cn.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}

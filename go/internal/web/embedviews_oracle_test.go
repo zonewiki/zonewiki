@@ -114,9 +114,14 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 	if sv.tasksRE != tasksyntax.TasksRE || sv.taskRefMaskedRE.String() != oracleTaskRefMaskedRE.String() {
 		t.Fatalf("the views' patterns: %q, %q", sv.tasksRE, sv.taskRefMaskedRE)
 	}
-	own := wikitest.NewTask(t, wk, "alice", "Alice's **own** <b>", true)
-	team := wikitest.NewTask(t, wk, "alice", "Team task ZONETASKSPLACEHOLDER_0", false, "due_date", "2026-03-01")
-	done := wikitest.NewTask(t, wk, "bob", "Bob's", false)
+	var own *access.Task
+	var team *access.Task
+	var done *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		own = wikitest.NewTask(ph, t, wk, "alice", "Alice's **own** <b>", true)
+		team = wikitest.NewTask(ph, t, wk, "alice", "Team task ZONETASKSPLACEHOLDER_0", false, "due_date", "2026-03-01")
+		done = wikitest.NewTask(ph, t, wk, "bob", "Bob's", false)
+	})
 	_ = done
 	ids := []string{own.ID, team.ID, done.ID}
 	frags := []string{"# Title\n\n", "---\ntldr: The gist\ntags: [a, b]\nsources: [\"[s](http://x)\"]\n---\n", "## Heading\n", "## About [[task:%s]]\n",

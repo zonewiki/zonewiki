@@ -31,13 +31,14 @@ func TestRenameList(t *testing.T) {
 		"spaces/~/bob/gifts":   "# Bob's\n\n[[tasks: list=gifts]]\n",
 	})
 	withUsers(t, cn, "alice", "bob")
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "gifts", true)
-	mustList(t, cn, "bob", "gifts", true)
-	mustList(t, cn, "alice", "fair", false)
-	milk := newTestTask(t, cn, "alice", "Milk, see /tasks?list=shop", false, "list", "shop", "tags", "shop")
-	cake := newTestTask(t, cn, "alice", "Cake", false, "list", "private/gifts")
-	bobs := newTestTask(t, cn, "bob", "Bob's", false, "list", "private/gifts")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "gifts", true)
+	mustList(t, ph, cn, "bob", "gifts", true)
+	mustList(t, ph, cn, "alice", "fair", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk, see /tasks?list=shop", false, "list", "shop", "tags", "shop")
+	cake := newTestTask(t, ph, cn, "alice", "Cake", false, "list", "private/gifts")
+	bobs := newTestTask(t, ph, cn, "bob", "Bob's", false, "list", "private/gifts")
 	for _, u := range []string{"alice", "bob"} {
 		if err := cn.PinListOp(access.AsUser(u), "shop", "first"); err != nil {
 			t.Fatal(err)
@@ -46,14 +47,13 @@ func TestRenameList(t *testing.T) {
 	if err := cn.PinListOp(access.AsUser("alice"), "private/gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
-	sharedtest.HoldPages(t, cn)
-	if _, err := cn.RenameListOp(access.AsUser("alice"), "shop", "fair", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
+	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "shop", "fair", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("renamed onto a list of its space: %v", err)
 	}
-	if _, err := cn.RenameListOp(access.AsUser("bob"), "nope", "x", ""); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
+	if _, err := cn.RenameListOp(ph, access.AsUser("bob"), "nope", "x", ""); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	done, err := cn.RenameListOp(access.AsUser("alice"), "shop", "Market", "")
+	done, err := cn.RenameListOp(ph, access.AsUser("alice"), "shop", "Market", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestRenameList(t *testing.T) {
 		}
 	}
 	// Her private list: only hers, her pages, her pin.
-	if _, err := cn.RenameListOp(access.AsUser("alice"), "private/gifts", "presents", ""); err != nil {
+	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "private/gifts", "presents", ""); err != nil {
 		t.Fatal(err)
 	}
 	if openByID(cn, "alice")[cake.ID].List != "presents" || openByID(cn, "bob")[bobs.ID].List != "gifts" {
@@ -108,8 +108,9 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	pages := map[string]string{
 		"shopping":           "# Shopping\n\n[[tasks: list=shop view=open]]\n",
 		"spaces/~/bob/notes": "# Notes\n\nSee [the shop](/tasks?list=shop&view=open).\n",
@@ -131,7 +132,6 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	}
 	untouched := x5Untouched(t, cn)
 
-	sharedtest.HoldPages(t, cn)
 	l, name, err := cn.ListRenameAsked(alice, "shop", "Market")
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 		t.Error("the list was renamed by planning")
 	}
 
-	done, err := cn.ApplyListRename(alice, plan, " (test)")
+	done, err := cn.ApplyListRename(ph, alice, plan, " (test)")
 	cn.TaskFiles.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -205,9 +205,10 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 func TestAListDeletesPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "market", false)
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "market", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	if err := cn.PinListOp(access.AsUser("bob"), "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +243,7 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		t.Error("planning the delete wrote something")
 	}
 
-	n, err := cn.ApplyListDelete(alice, plan, " (test)")
+	n, err := cn.ApplyListDelete(ph, alice, plan, " (test)")
 	cn.TaskFiles.Unlock()
 	if err != nil || n != 1 {
 		t.Fatalf("apply: %d, %v", n, err)
@@ -268,27 +269,28 @@ func TestDeleteList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
+	ph := sharedtest.HoldPages(t, cn)
 	for _, l := range []struct {
 		name    string
 		private bool
 	}{{"shop", false}, {"market", false}, {"gifts", true}, {"wishes", true}} {
-		mustList(t, cn, "alice", l.name, l.private)
+		mustList(t, ph, cn, "alice", l.name, l.private)
 	}
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
-	cake := newTestTask(t, cn, "alice", "Cake", false, "list", "private/gifts")
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
+	cake := newTestTask(t, ph, cn, "alice", "Cake", false, "list", "private/gifts")
 	if err := cn.PinListOp(access.AsUser("bob"), "shop", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "shop", "private/gifts", false, "", ""); err == nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "shop", "private/gifts", false, "", ""); err == nil {
 		t.Error("shared tasks moved into a private list")
 	}
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "shop", "shop", false, "", ""); err == nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "shop", "shop", false, "", ""); err == nil {
 		t.Error("moved into itself")
 	}
-	if _, err := cn.DeleteListOp(access.AsUser("bob"), "private/gifts", "", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("bob"), "private/gifts", "", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("bob deleted alice's list: %v", err)
 	}
-	if n, err := cn.DeleteListOp(access.AsUser("alice"), "shop", "market", false, "", ""); err != nil || n != 1 {
+	if n, err := cn.DeleteListOp(ph, access.AsUser("alice"), "shop", "market", false, "", ""); err != nil || n != 1 {
 		t.Fatalf("delete: %d, %v", n, err)
 	}
 	if _, ok := cn.TaskLists(access.AsUser("alice"))["shop"]; ok || openByID(cn, "bob")[milk.ID].List != "market" {
@@ -298,14 +300,14 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("bob still pins it: %v", listsContentRefsOf(got))
 	}
 	// Her private list: to another of hers, no listsContentQuestion.
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "private/gifts", "private/wishes", false, "", ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/gifts", "private/wishes", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "alice")[cake.ID]; got.List != "wishes" || got.Owner != "alice" {
 		t.Errorf("cake %+v", got)
 	}
 	// To no list: her Inbox. Its tasks stay hers alone, share or not.
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "private/wishes", "", false, "", ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/wishes", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID(cn, "bob")[cake.ID] != nil {
@@ -319,13 +321,13 @@ func TestDeleteList(t *testing.T) {
 	}
 	// A private list's tasks into a shared one: asked first, as a move to
 	// another space is, and made with the yes to the listsContentQuestion.
-	mustList(t, cn, "alice", "plans", true)
-	plan := newTestTask(t, cn, "alice", "Plan", false, "list", "private/plans")
-	_, asked := cn.DeleteListOp(access.AsUser("alice"), "private/plans", "market", false, "", "")
+	mustList(t, ph, cn, "alice", "plans", true)
+	plan := newTestTask(t, ph, cn, "alice", "Plan", false, "list", "private/plans")
+	_, asked := cn.DeleteListOp(ph, access.AsUser("alice"), "private/plans", "market", false, "", "")
 	if asked == nil {
 		t.Fatal("private tasks shared without asking")
 	}
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "private/plans", "market", false, askDigest(t, asked), ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/plans", "market", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != "" || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
@@ -334,7 +336,7 @@ func TestDeleteList(t *testing.T) {
 	// A shared list with no list named, by who made it (bob, who didn't,
 	// manages none of the main space's lists in a wiki without an admin):
 	// its tasks go to #general, made for them.
-	if n, err := cn.DeleteListOp(access.AsUser("alice"), "market", "", false, "", ""); err != nil || n != 2 {
+	if n, err := cn.DeleteListOp(ph, access.AsUser("alice"), "market", "", false, "", ""); err != nil || n != 2 {
 		t.Fatalf("delete market: %d, %v", n, err)
 	}
 	if l, ok := cn.TaskLists(access.AsUser("alice"))[tasksyntax.GeneralListName]; !ok || l.Private() {
@@ -348,15 +350,15 @@ func TestDeleteList(t *testing.T) {
 	// #general itself, while it has tasks, needs a list named; another takes
 	// them. It has no owners of its own: it is the main space's owners',
 	// whose first list makes the admins so (admins:owns).
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), tasksyntax.GeneralListName, "team", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), tasksyntax.GeneralListName, "team", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("#general deleted by who owns no space: %v", err)
 	}
 	cn.Settings().Users["alice"].Role = people.RoleAdmin
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), tasksyntax.GeneralListName, "", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), tasksyntax.GeneralListName, "", false, "", ""); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("#general deleted into itself: %v", err)
 	}
-	mustList(t, cn, "alice", "team", false)
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), tasksyntax.GeneralListName, "team", false, "", ""); err != nil {
+	mustList(t, ph, cn, "alice", "team", false)
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), tasksyntax.GeneralListName, "team", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")[milk.ID]; got.List != "team" {
@@ -364,7 +366,7 @@ func TestDeleteList(t *testing.T) {
 	}
 	// An empty #general goes without a list named.
 	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner)
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), tasksyntax.GeneralListName, "", false, "", ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), tasksyntax.GeneralListName, "", false, "", ""); err != nil {
 		t.Errorf("an empty #general: %v", err)
 	}
 }
@@ -375,9 +377,10 @@ func TestPins(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "work", false)
-	mustList(t, cn, "alice", "gifts", true)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "work", false)
+	mustList(t, ph, cn, "alice", "gifts", true)
 	// One with no private folder has no pins: the shared registry holds
 	// no one's, and nothing is written there.
 	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(""))
@@ -450,16 +453,17 @@ func TestANewListIsPinnedForWhoMadeIt(t *testing.T) {
 	pins := func(u string) []string {
 		return listsContentRefsOf(cn.PinnedLists(access.AsUser(u), cn.TaskLists(access.AsUser(u))))
 	}
+	ph := sharedtest.HoldPages(t, cn)
 	make := func(user, name string, private bool) {
 		t.Helper()
-		if _, err := cn.CreateListOp(access.AsUser(user), name, private, true, "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser(user), name, private, true, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	withUsers(t, cn, "alice", "bob")
 	make("alice", "team", false)
 	make("alice", "gifts", true)
-	mustList(t, cn, "alice", "quiet", false)
+	mustList(t, ph, cn, "alice", "quiet", false)
 	if got := pins("alice"); !slices.Equal(got, []string{"team", "private/gifts"}) {
 		t.Errorf("alice: %v", got)
 	}
@@ -474,8 +478,9 @@ func TestPinOrder(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob", "vera")
+	ph := sharedtest.HoldPages(t, cn)
 	for _, n := range []string{"a", "b", "c", "d"} {
-		if _, err := cn.CreateListOp(access.AsUser("alice"), n, false, n != "d", "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), n, false, n != "d", "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -609,8 +614,9 @@ func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	cn, _ := configContent(t, entriesUser("owner", "")+entriesUser("outsider", ""))
 	writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns\n")
 	owner, outsider := access.AsUser("owner"), access.AsUser("outsider")
+	ph := sharedtest.HoldPages(t, cn)
 	for i, name := range []string{"secretplan", "laterplan"} {
-		if _, err := cn.CreateListOp(owner, name, false, false, "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, owner, name, false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 		msg := "Rename #" + name + " to x"

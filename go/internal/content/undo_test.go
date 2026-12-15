@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // fillerCommits: n commits after HEAD, each changing filler.md (one
@@ -66,9 +67,10 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["past the 1,000"] = commit("alice", "Update notes/old", "notes/old.md", "# Old\n\nedited\n")
 	commit("alice", "Create groups/dev/x", "groups/dev/x.md", "# X\n")
 	fillerCommits(t, cn, history.UndoWindow)
-	mow := newTestTask(t, cn, "alice", "Mow", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mow := newTestTask(t, ph, cn, "alice", "Mow", false)
 	rows["a task changed again since"] = headSHA(t, cn)
-	newTestTask(t, cn, "alice", "Water", true)
+	newTestTask(t, ph, cn, "alice", "Water", true)
 	rows["a task change"] = headSHA(t, cn)
 	var team string
 	var b []byte
@@ -141,7 +143,7 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	if err := cn.CheckUndo(alice, []string{rows["past the 1,000"]}); err == nil || !strings.Contains(err.Error(), "latest 1000 changes") {
 		t.Errorf("an undo of a change past the 1,000: %v", err)
 	}
-	if _, err := cn.UndoChangesOp(alice, []string{rows["a task file changed by hand"]}, "", nil); err != nil || !strings.Contains(fileText(t, at(team)), `"Mow"`) {
+	if _, err := cn.UndoChangesOp(ph, alice, []string{rows["a task file changed by hand"]}, "", nil); err != nil || !strings.Contains(fileText(t, at(team)), `"Mow"`) {
 		t.Errorf("the undo of the task file changed by hand: %v", err)
 	}
 }

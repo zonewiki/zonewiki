@@ -52,7 +52,7 @@ import (
 // where user sees it), the move made. err: a refusal or a failure with
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were.
-func (pg *Pages) MoveWithLinks(user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error) (changed []string, linkErr, err error) {
+func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error) (changed []string, linkErr, err error) {
 	plan, err := pg.PlanUploads(moves)
 	if err != nil {
 		return nil, nil, err // the uploads the pages show can't go along: nothing is written
@@ -72,8 +72,8 @@ func (pg *Pages) MoveWithLinks(user access.Asker, pairs [][2]string, moves, path
 		return nil, nil, err
 	}
 	defer func() { pg.ForgetGuideReadings(slices.Collect(maps.Keys(over))) }()
-	others, firstErr := pg.othersFirst(user, first, pg.writtenBy(written)), error(nil)
-	mine, failed, err := pg.landMove(user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr })
+	others, firstErr := pg.othersFirst(ph, user, first, pg.writtenBy(written)), error(nil)
+	mine, failed, err := pg.landMove(ph, user, m, plan, to, rewrite, message, func() error { firstErr = others(); return firstErr })
 	errs = append(errs, failed)
 	if err != nil {
 		if pagefiles.WrittenAnyway(err) {
@@ -89,7 +89,7 @@ func (pg *Pages) MoveWithLinks(user access.Asker, pairs [][2]string, moves, path
 		oplog.Logf("a move by %s, nothing moved: %v", user.Name, err)
 		return nil, nil, moveNotWritten(moves)
 	}
-	repointed, theirErr := pg.landTheirs(user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
+	repointed, theirErr := pg.landTheirs(ph, user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
 		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(repointTo))
 	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr), nil
 }
@@ -232,7 +232,7 @@ func (pg *Pages) movedFiles(user access.Asker, pairs [][2]string, moves, paths m
 // files' lock, their view held while placed). mine: the files whose
 // links it changed; failed: the MayFail texts that failed and the task
 // files that couldn't be planned (their links left).
-func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (mine []string, failed, err error) {
+func (pg *Pages) landMove(ph shared.PagesHeld, user access.Asker, m moveFiles, plan UploadPlan, to []place.Place, rewrite func(access.Owner, string) string, message string, first func() error) (mine []string, failed, err error) {
 	var files []shared.FileLand
 	for _, k := range m.kept {
 		files = append(files, shared.FileLand{Path: k[1], From: k[0], FromAt: m.at[k[0]]})
@@ -255,7 +255,7 @@ func (pg *Pages) landMove(user access.Asker, m moveFiles, plan UploadPlan, to []
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	tasks, taskErr := pg.moverTasks(user, to, rewrite)
-	written, landed, err := pg.LandFiles(user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks}, l)
+	written, landed, err := pg.LandFiles(ph, user, files, shared.FileWrites{First: first, Asked: true, Tasks: tasks}, l)
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}
@@ -357,7 +357,7 @@ type theirLinks struct {
 // couldn't be read, that user sees (each logged; of one they don't,
 // being told would say that a page or a task there linked), nil for
 // none. Under the task files' lock.
-func (pg *Pages) landTheirs(user access.Asker, t theirLinks, message string) (written []string, err error) {
+func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks, message string) (written []string, err error) {
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	var order []place.Place
@@ -383,7 +383,7 @@ func (pg *Pages) landTheirs(user access.Asker, t theirLinks, message string) (wr
 	left := &LinksLeft{left: listErr != nil}
 	told := []error{listErr} // a folder that can't be listed: its tasks' links left
 	for _, p := range order {
-		w, unread, err := pg.LandPlace(places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
+		w, unread, err := pg.LandPlace(ph, places[p], t.at, message, func(o access.Owner, task *taskfiles.Task) bool { return rewriteTask(t.rewrite, o, task) })
 		written = append(written, w...)
 		for _, e := range []error{unread, err} {
 			if e == nil {

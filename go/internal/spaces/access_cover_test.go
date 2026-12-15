@@ -15,6 +15,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -52,17 +54,18 @@ func accessCoverSays(t *testing.T, wk *spacesTestWiki, sha, msg string, hidden [
 func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
 	dev := accessCoverRegistry(t, wk, taskmodel.SpaceOwner("dev"))
 	hiddenMsg := spacesMsgListChangedHidden.With().String()
-	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
+	if _, err := wk.CreateListOp(ph, alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	made := spacesHeadSHA(t, wk)
 	msg := "Make list #secretplan"
 	accessCoverSays(t, wk, made, msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 
-	if _, err := wk.RenameListOp(alice, "dev/secretplan", "plainname", ""); err != nil {
+	if _, err := wk.RenameListOp(ph, alice, "dev/secretplan", "plainname", ""); err != nil {
 		t.Fatal(err)
 	}
 	renamed := spacesHeadSHA(t, wk)
@@ -75,7 +78,7 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 	other := "Rename list #nothere to #elsewhere"
 	accessCoverSays(t, wk, renamed, other, []string{dev}, map[string]string{"bob": other, "alice": other})
 
-	if _, err := wk.DeleteListOp(alice, "dev/plainname", "", false, "", ""); err != nil { // empty: asks nothing
+	if _, err := wk.DeleteListOp(ph, alice, "dev/plainname", "", false, "", ""); err != nil { // empty: asks nothing
 		t.Fatal(err)
 	}
 	deleted := spacesHeadSHA(t, wk)
@@ -96,13 +99,14 @@ func TestHistoryHidesTheNameOfAListOfASpaceUnseen(t *testing.T) {
 func TestHistoryHidesAListNameByTheFilesWithoutACommit(t *testing.T) {
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	dev := accessCoverRegistry(t, wk, taskmodel.SpaceOwner("dev"))
 	main := accessCoverRegistry(t, wk, access.Owner(""))
 	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	msg := "Rename list #anything to #else"
 	accessCoverSays(t, wk, "", msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
 	accessCoverSays(t, wk, "", msg, []string{main}, map[string]string{"bob": msg, "alice": msg})
-	spacesMustList(t, wk, "alice", "board", false)
+	spacesMustList(ph, t, wk, "alice", "board", false)
 	made := spacesHeadSHA(t, wk)
 	board := "Make list #board"
 	accessCoverSays(t, wk, made, board, []string{main}, map[string]string{"bob": board, "vera": board})
@@ -116,14 +120,15 @@ func TestHistoryHidesAListNameByTheFilesWithoutACommit(t *testing.T) {
 func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice := access.AsUser("alice")
 	dev := accessCoverRegistry(t, wk, taskmodel.SpaceOwner("dev"))
 	hiddenMsg := spacesMsgListChangedHidden.With().String()
-	if _, err := wk.CreateListOp(alice, "moving", false, false, "dev", ""); err != nil {
+	if _, err := wk.CreateListOp(ph, alice, "moving", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, asked := wk.SetListPlaceOp(alice, "dev/moving", "", "", "")
-	if _, err := wk.SetListPlaceOp(alice, "dev/moving", "", spacesAskDigest(t, asked), ""); err != nil {
+	_, asked := wk.SetListPlaceOp(ph, alice, "dev/moving", "", "", "")
+	if _, err := wk.SetListPlaceOp(ph, alice, "dev/moving", "", spacesAskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	out := spacesHeadSHA(t, wk)
@@ -132,13 +137,13 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 	revert := `Revert "` + msg + `"`
 	accessCoverSays(t, wk, out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})
 
-	spacesMustList(t, wk, "alice", "beds", false)
-	_, asked = wk.SetListPlaceOp(alice, "beds", "dev", "", "")
-	if _, err := wk.SetListPlaceOp(alice, "beds", "dev", spacesAskDigest(t, asked), ""); err != nil {
+	spacesMustList(ph, t, wk, "alice", "beds", false)
+	_, asked = wk.SetListPlaceOp(ph, alice, "beds", "dev", "", "")
+	if _, err := wk.SetListPlaceOp(ph, alice, "beds", "dev", spacesAskDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	in := spacesHeadSHA(t, wk)
-	if _, err := wk.RenameListOp(alice, "dev/beds", "plots", ""); err != nil { // no list is called beds today
+	if _, err := wk.RenameListOp(ph, alice, "dev/beds", "plots", ""); err != nil { // no list is called beds today
 		t.Fatal(err)
 	}
 	msg = commitwords.ListMovedTo.Say("beds", tasksyntax.PlaceWords(taskmodel.SpaceOwner("dev")).String())
@@ -155,9 +160,10 @@ func TestHistoryHidesAListNameWhenSpacesCantBeListed(t *testing.T) {
 	spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	hiddenMsg := spacesMsgListChangedHidden.With().String()
-	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
+	if _, err := wk.CreateListOp(ph, alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	msg, other := "Make list #secretplan", "Make list #nothere"
@@ -201,9 +207,10 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 	spacesOnDiskOnly(t, "a file or folder whose mode keeps it from being read")
 	t.Parallel()
 	wk := spacesImportOpWiki(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	hiddenMsg := spacesMsgListChangedHidden.With().String()
-	if _, err := wk.CreateListOp(alice, "secretplan", false, false, "dev", ""); err != nil {
+	if _, err := wk.CreateListOp(ph, alice, "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	msg := "Make list #secretplan"
@@ -244,7 +251,7 @@ func TestHistoryHidesAListNameWhenASpacesRegistryCantBeRead(t *testing.T) {
 func accessCoverWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk, _ := spacesConfig(t, spacesEntriesUser("alice", "groups = dev\n")+spacesEntriesUser("bob", "")+spacesEntriesUser("vera", "role = viewer\ngroups = dev\n"))
-	spacesMustList(t, wk, "alice", "board", false)
+	wk.WithPagesLocked(func(ph shared.PagesHeld) { spacesMustList(ph, t, wk, "alice", "board", false) })
 	return wk
 }
 
@@ -278,7 +285,8 @@ func TestCanManageListNeedsWrite(t *testing.T) {
 func TestListSpacesReached(t *testing.T) {
 	t.Parallel()
 	wk := accessCoverWiki(t)
-	if _, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "shed", ""); err != nil {
+	ph := sharedtest.HoldPages(t, wk)
+	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "shed", ""); err != nil {
 		t.Fatal(err)
 	}
 	for user, want := range map[string][]string{
@@ -302,7 +310,8 @@ func TestListSpacesReached(t *testing.T) {
 func TestPrivateWhereOnlyOwn(t *testing.T) {
 	t.Parallel()
 	wk := accessCoverWiki(t)
-	if _, err := wk.MakePrivateSpaceOp(access.AsUser("alice"), "shed", "The shed"); err != nil {
+	ph := sharedtest.HoldPages(t, wk)
+	if _, err := wk.MakePrivateSpaceOp(ph, access.AsUser("alice"), "shed", "The shed"); err != nil {
 		t.Fatal(err)
 	}
 	got := wk.PrivateWhere(access.AsUser("alice"))

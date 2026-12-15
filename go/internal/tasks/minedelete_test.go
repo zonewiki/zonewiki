@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 )
@@ -29,10 +30,11 @@ func TestPositionMinePlacesWhatIsInMyTasksOnly(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	a := newTestTask(t, cn, "alice", "A", true).ID
-	b := newTestTask(t, cn, "alice", "B", true).ID
-	c := newTestTask(t, cn, "alice", "C", true).ID
-	bobs := newTestTask(t, cn, "bob", "Bob's", true).ID
+	ph := sharedtest.HoldPages(t, cn)
+	a := newTestTask(t, ph, cn, "alice", "A", true).ID
+	b := newTestTask(t, ph, cn, "alice", "B", true).ID
+	c := newTestTask(t, ph, cn, "alice", "C", true).ID
+	bobs := newTestTask(t, ph, cn, "bob", "Bob's", true).ID
 	order := func() []string { return cn.MineOrder(alice) }
 	if got := order(); len(got) != 3 || !slices.Contains(got, a) || !slices.Contains(got, b) || !slices.Contains(got, c) {
 		t.Fatalf("alice's My tasks: %q", got)
@@ -94,10 +96,11 @@ func TestReorderMineWritesNothingTheMovesRefuse(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	a := newTestTask(t, cn, "alice", "A", true).ID
-	b := newTestTask(t, cn, "alice", "B", true).ID
-	x := newTestTask(t, cn, "bob", "X", true).ID
-	y := newTestTask(t, cn, "bob", "Y", true).ID
+	ph := sharedtest.HoldPages(t, cn)
+	a := newTestTask(t, ph, cn, "alice", "A", true).ID
+	b := newTestTask(t, ph, cn, "alice", "B", true).ID
+	x := newTestTask(t, ph, cn, "bob", "X", true).ID
+	y := newTestTask(t, ph, cn, "bob", "Y", true).ID
 	head, aliceOrder := headSHA(t, cn), cn.MineOrder(alice)
 	stop := errors.New("no such move")
 	var given []string
@@ -138,14 +141,15 @@ func TestCheckListDeleteSaysWhatTheDeleteWould(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "board", false)
-	mustList(t, cn, "alice", "full", false)
-	newTestTask(t, cn, "alice", "In full", false, "list", "full")
-	ownList(t, cn, "alice")
-	if _, err := cn.CreateListOp(alice, "devboard", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
+	mustList(t, ph, cn, "alice", "full", false)
+	newTestTask(t, ph, cn, "alice", "In full", false, "list", "full")
+	ownList(t, ph, cn, "alice")
+	if _, err := cn.CreateListOp(ph, alice, "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	newTestTask(t, cn, "alice", "In dev", false, "list", "dev/devboard")
+	newTestTask(t, ph, cn, "alice", "In dev", false, "list", "dev/devboard")
 	head, lists := headSHA(t, cn), len(cn.TaskLists(alice))
 	if err := cn.CheckListDelete(alice, "board", "", false); err != nil {
 		t.Errorf("alice's empty list: %v", err)

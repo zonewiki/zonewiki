@@ -3,6 +3,7 @@ package tasks
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // The task undo's order of the latest versions, and a task file as the
@@ -12,7 +13,8 @@ import (
 func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	storeOnDiskOnly(t, "the task file at git's HEAD, and git's reads failing; SQLite's case: TestOnSQLiteUndoHistoryTaskReadsFailClosed")
 	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "first", false)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "first", false)
 	sha := headSHA(t, cn)
 	rel := undoHistoryTaskFile(t, cn, sha, "first")
 	if at, err := cn.undoOrder(); err != nil || at[sha] != 0 {

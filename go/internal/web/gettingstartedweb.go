@@ -53,7 +53,7 @@ func (sv *Server) examplePagesRoute(ph shared.PagesHeld, w http.ResponseWriter, 
 		return
 	}
 	if !there {
-		if err := sv.wk.ExamplePagesOp(userOf(r)); err != nil {
+		if err := sv.wk.ExamplePagesOp(ph, userOf(r)); err != nil {
 			pageFailed(w, r, err)
 			return
 		}

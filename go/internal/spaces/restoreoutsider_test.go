@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // Restore of an ended space, one Make private ended (ended = private)
@@ -43,10 +44,14 @@ func TestRestoreOfAnEndedSpaceIsNoSpaceToAnOutsider(t *testing.T) {
 func TestRestoreCountsTheListsToAnAdminOutside(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	alice, dana := access.AsUser("alice"), access.AsUser("dana")
-	if _, err := wk.CreateListOp(alice, "chores", false, false, "garden", ""); err != nil {
-		t.Fatal(err)
-	}
-	spacesNewTestTask(t, wk, "bob", "Rake the leaves", false, "list", "garden/chores")
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.CreateListOp(ph, alice, "chores", false, false, "garden", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		spacesNewTestTask(ph, t, wk, "bob", "Rake the leaves", false, "list", "garden/chores")
+	})
 	if _, err := spacesEndIt(t, wk, alice, "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}

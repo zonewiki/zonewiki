@@ -37,7 +37,11 @@ func digestWiki(t *testing.T) (*newsWiki, *newsSMTP, time.Time) {
 	}
 	clock := morning
 	newsSet(t, &wk.Clock, func() time.Time { return clock })
-	if _, err := wk.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
+	var err error
+	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = wk.CreateListOp(ph, access.AsUser("alice"), "team", false, false, "", "")
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	newsMailOn(t, wk, "alice", "digest")

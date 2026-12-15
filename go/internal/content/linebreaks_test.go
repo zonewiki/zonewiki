@@ -4,6 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // lineBreaks: the line breaks a heading or a name may hold, each of which
@@ -17,8 +18,9 @@ var lineBreaks = []string{"\n", "\r", "\r\n", "\v", "\f", "\x1c", "\x1d", "\x1e"
 func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
 	cn := pullsWiki(t, false, map[string]string{"spaces/ops/p.md": "# P\n\n[[tasks: tag=old]]\n"})
+	ph := sharedtest.HoldPages(t, cn)
 	for _, br := range lineBreaks {
-		_, err := cn.RenameTagOp(access.AsUser("dana"), "old", "new"+br+"@other.md", false, "")
+		_, err := cn.RenameTagOp(ph, access.AsUser("dana"), "old", "new"+br+"@other.md", false, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the rename isn't refused: %v", br, err)
 		}

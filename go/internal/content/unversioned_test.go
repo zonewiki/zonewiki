@@ -11,6 +11,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -139,25 +141,33 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 	storeOnDiskOnly(t, "a broken .git/index; SQLite's case: TestOnSQLiteUnversionedFailedIsNeverAllCommitted")
 	at := func(cn *Content, rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 	alice := access.AsUser("alice")
-	for name, read := range map[string]func(cn *Content) (said string, err error){
-		"CommitOthersDraft": func(cn *Content) (string, error) { return "", cn.CommitOthersDraft(alice, "q", at(cn, "q.md")) },
-		"CommitOthersDrafts": func(cn *Content) (string, error) {
-			cn.ForgetDrafts("q.md")
-			return "", cn.CommitOthersDrafts(alice, nil)
+	for name, read := range map[string]func(ph shared.PagesHeld, cn *Content) (said string, err error){
+		"CommitOthersDraft": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			return "", cn.CommitOthersDraft(ph, alice, "q", at(cn, "q.md"))
 		},
-		"KeepPending": func(cn *Content) (string, error) { _, err := cn.KeepPending(at(cn, "p.md"), "p"); return "", err },
-		"KeepPendingPages": func(cn *Content) (string, error) {
-			_, err := cn.KeepPendingPages([]string{at(cn, "p.md")}, "p")
+		"CommitOthersDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			cn.ForgetDrafts("q.md")
+			return "", cn.CommitOthersDrafts(ph, alice, nil)
+		},
+		"KeepPending": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			_, err := cn.KeepPending(ph, at(cn, "p.md"), "p")
 			return "", err
 		},
-		"UncommittedEntries": func(cn *Content) (string, error) { _, err := cn.UncommittedEntries(); return "", err },
-		"undo's file": func(cn *Content) (string, error) {
+		"KeepPendingPages": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			_, err := cn.KeepPendingPages(ph, []string{at(cn, "p.md")}, "p")
+			return "", err
+		},
+		"UncommittedEntries": func(ph shared.PagesHeld, cn *Content) (string, error) {
+			_, err := cn.UncommittedEntries()
+			return "", err
+		},
+		"undo's file": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			_, err := pages.Uncommitted(nil).Has(cn.Pages, "p.md", at(cn, "p.md"))
 			return "", err
 		},
-		"CommitDrafts": func(cn *Content) (string, error) {
+		"CommitDrafts": func(ph shared.PagesHeld, cn *Content) (string, error) {
 			var err error
-			said := stderrOf(t, func() { err = cn.CommitDrafts() })
+			said := stderrOf(t, func() { err = cn.CommitDrafts(ph) })
 			if !strings.Contains(said, "alice's draft of p.md") {
 				return said, nil
 			}
@@ -169,7 +179,8 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
 				t.Fatal(err)
 			}
-			if said, err := read(cn); err == nil {
+			ph := sharedtest.HoldPages(t, cn)
+			if said, err := read(ph, cn); err == nil {
 				t.Errorf("the history failed, and %s went on as if nothing were uncommitted (said %q)", name, said)
 			}
 		})

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -13,10 +14,12 @@ import (
 func TestListChoicesCarryTheirAddress(t *testing.T) {
 	wk := wikitest.ImportOpWiki(t)
 	alice := access.AsUser("alice")
-	wikitest.MustList(t, wk, "alice", "todo", false)
-	if _, err := wk.Tasks.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.MustList(ph, t, wk, "alice", "todo", false)
+		if _, err := wk.Tasks.CreateListOp(ph, alice, "todo", false, false, "dev", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	var got []listChoice
 	if err := json.Unmarshal([]byte(web(wk).listChoicesJSON(alice, wk.Tasks.TaskLists(alice))), &got); err != nil {
 		t.Fatal(err)
@@ -39,7 +42,10 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 	if n != 2 {
 		t.Errorf("choices %+v, want both todos", got)
 	}
-	task := wikitest.NewTask(t, wk, "alice", "In dev", false, "list", "dev/todo")
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "alice", "In dev", false, "list", "dev/todo")
+	})
 	b, err := json.Marshal(wk.Tasks.APITasks([]*access.Task{task})[0])
 	if err != nil {
 		t.Fatal(err)

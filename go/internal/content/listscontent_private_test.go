@@ -28,7 +28,8 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	})
 	withUsers(t, cn, "alice", "bob")
 	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	mustList(t, cn, "alice", "todo", true)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "todo", true)
 	listsContentJournalList(t, cn, "todo")
 	alice, day := access.AsUser("alice"), "spaces/~/alice/journal/day"
 	lists := cn.TaskLists(alice)
@@ -47,8 +48,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if name, private, space, ok := cn.NewListAt(alice, "errands", day); !ok || name != "errands" || !private || space != "journal" {
 		t.Errorf("a plain name on a private space's page makes %q %v %q %v, not the space's list", name, private, space, ok)
 	}
-	sharedtest.HoldPages(t, cn)
-	if _, err := cn.RenameListOp(alice, "private/todo", "chores", ""); err != nil {
+	if _, err := cn.RenameListOp(ph, alice, "private/todo", "chores", ""); err != nil {
 		t.Fatal(err)
 	}
 	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=todo]]") {
@@ -57,19 +57,19 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if text, _ := x1PageText(cn, "spaces/~/alice/note"); !strings.Contains(text, "[[tasks: list=chores]]") {
 		t.Errorf("a rename of her own list left her own page: %s", text)
 	}
-	if _, err := cn.RenameListOp(alice, "private/journal/todo", "days", ""); err != nil {
+	if _, err := cn.RenameListOp(ph, alice, "private/journal/todo", "days", ""); err != nil {
 		t.Fatal(err)
 	}
 	if text, _ := x1PageText(cn, day); !strings.Contains(text, "[[tasks: list=days]]") {
 		t.Errorf("a rename of the journal's list left its page: %s", text)
 	}
-	if _, _, err := cn.RenamePageOp(alice, "spaces/~/alice/note", "spaces/~/alice/journal/note", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/~/alice/note", "spaces/~/alice/journal/note", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if text, _ := x1PageText(cn, "spaces/~/alice/journal/note"); !strings.Contains(text, "[[tasks: list=private/chores]]") {
 		t.Errorf("a move into the journal: %s", text)
 	}
-	if _, _, err := cn.RenamePageOp(alice, day, "spaces/~/alice/day", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, day, "spaces/~/alice/day", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if text, _ := x1PageText(cn, "spaces/~/alice/day"); !strings.Contains(text, "[[tasks: list=private/journal/days]]") {

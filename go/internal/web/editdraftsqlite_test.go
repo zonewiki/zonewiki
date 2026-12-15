@@ -55,11 +55,13 @@ func editDraftKept(t *testing.T, wk *wiki.Wiki, want string) {
 func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": editDraftText})
 	sv := web(wk)
-	if err := wk.Pages.LeaveDraft("alice", "notes", editDraftText, ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.Pages.LeaveDraft(ph, "alice", "notes", editDraftText, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	done := make(chan int)
-	wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		go func() { done <- pageReadsGet(sv, sv.editPage, "/edit/notes", "notes").Code }()
 		select {
 		case code := <-done:
@@ -67,7 +69,7 @@ func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 		case <-time.After(200 * time.Millisecond):
 		}
 		// A save route, holding the door, leaves a draft from another tab.
-		if err := wk.Pages.LeaveDraft("alice", "notes", editDraftB, editDraftText); err != nil {
+		if err := wk.Pages.LeaveDraft(ph, "alice", "notes", editDraftB, editDraftText); err != nil {
 			t.Fatal(err)
 		}
 	})

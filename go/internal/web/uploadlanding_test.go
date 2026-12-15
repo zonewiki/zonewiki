@@ -64,7 +64,7 @@ func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 	ok := web(wk).saveUpload(w, r, "a.png", func(ph shared.PagesHeld, via string) error {
-		return wk.Pages.StoreUpload(userOf(r), beds, "a.png", strings.NewReader("mine"), via, seen)
+		return wk.Pages.StoreUpload(ph, userOf(r), beds, "a.png", strings.NewReader("mine"), via, seen)
 	})
 	if ok || w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"conflict":true`) {
 		t.Errorf("an upload over a file put there since: %v %d %s", ok, w.Code, w.Body)

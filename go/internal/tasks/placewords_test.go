@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // What every reader of a place sees of the tasks a page there names
@@ -36,7 +37,8 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 
 	t.Run("not named yet", func(t *testing.T) {
 		cn := testTasks(t, nil)
-		tasks := []*access.Task{newTestTask(t, cn, "alice", "A task", false), newTestTask(t, cn, "bob", "Another", false)}
+		ph := sharedtest.HoldPages(t, cn)
+		tasks := []*access.Task{newTestTask(t, ph, cn, "alice", "A task", false), newTestTask(t, ph, cn, "bob", "Another", false)}
 		for _, slug := range slugs[1:] {
 			if got, want := seen(cn, slug, tasks), []string{}; !slices.Equal(got, want) {
 				t.Errorf("%s: %v, want %v", slug, got, want)
@@ -46,17 +48,18 @@ func TestWhatEveryReaderOfAPlaceSees(t *testing.T) {
 	t.Run("with users", func(t *testing.T) {
 		cn := testTasks(t, nil)
 		withGroups(t, cn, nil, "alice:dev", "bob:ops", "carol:dev")
-		devList, err := cn.CreateListOp(access.AsUser("alice"), "devwork", false, false, "dev", "")
+		ph := sharedtest.HoldPages(t, cn)
+		devList, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		opsList, err := cn.CreateListOp(access.AsUser("bob"), "opswork", false, false, "ops", "")
+		opsList, err := cn.CreateListOp(ph, access.AsUser("bob"), "opswork", false, false, "ops", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks := []*access.Task{newTestTask(t, cn, "alice", "Shared", false), newTestTask(t, cn, "alice", "Alice's", true),
-			newTestTask(t, cn, "bob", "Bob's", true), newTestTask(t, cn, "alice", "Dev's", false, "list", devList),
-			newTestTask(t, cn, "bob", "Ops's", false, "list", opsList)}
+		tasks := []*access.Task{newTestTask(t, ph, cn, "alice", "Shared", false), newTestTask(t, ph, cn, "alice", "Alice's", true),
+			newTestTask(t, ph, cn, "bob", "Bob's", true), newTestTask(t, ph, cn, "alice", "Dev's", false, "list", devList),
+			newTestTask(t, ph, cn, "bob", "Ops's", false, "list", opsList)}
 		alices := []string{"Alice's by id", "Alice's by start"}
 		want := map[string][]string{"notes/x": {"Shared by id", "Shared by start"}, "spaces/~/alice/x": alices, "Spaces/~/Alice/x": alices,
 			"spaces/~/bob/x": {"Bob's by id", "Bob's by start"}}
@@ -89,12 +92,13 @@ func TestTasksEveryReaderSeesByPlaceKind(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withGroups(t, cn, nil, "alice:dev", "bob:ops", "dana:admins")
-	devList, err := cn.CreateListOp(access.AsUser("alice"), "devwork", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	devList, err := cn.CreateListOp(ph, access.AsUser("alice"), "devwork", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tasks := []*access.Task{newTestTask(t, cn, "alice", "Shared", false), newTestTask(t, cn, "alice", "Alice's", true),
-		newTestTask(t, cn, "bob", "Bob's", true), newTestTask(t, cn, "alice", "Dev's", false, "list", devList)}
+	tasks := []*access.Task{newTestTask(t, ph, cn, "alice", "Shared", false), newTestTask(t, ph, cn, "alice", "Alice's", true),
+		newTestTask(t, ph, cn, "bob", "Bob's", true), newTestTask(t, ph, cn, "alice", "Dev's", false, "list", devList)}
 	refs := []string{}
 	for _, task := range tasks {
 		refs = append(refs, task.ID)

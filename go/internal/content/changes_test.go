@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -194,12 +195,13 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "hideout", true)
-	mustList(t, cn, "bob", "hideout", true)
-	mustList(t, cn, "alice", "board", false)
-	newTestTask(t, cn, "alice", "Private one", false, "list", "private/hideout")
-	_, asked := cn.DeleteListOp(access.AsUser("alice"), "private/hideout", "board", false, "", "")
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "private/hideout", "board", false, askDigest(t, asked), ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "hideout", true)
+	mustList(t, ph, cn, "bob", "hideout", true)
+	mustList(t, ph, cn, "alice", "board", false)
+	newTestTask(t, ph, cn, "alice", "Private one", false, "list", "private/hideout")
+	_, asked := cn.DeleteListOp(ph, access.AsUser("alice"), "private/hideout", "board", false, "", "")
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/hideout", "board", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if said := pastContentChangesSay(cn, "bob"); strings.Contains(said, "Delete") || !strings.Contains(said, "Change tasks") {
@@ -216,11 +218,12 @@ func TestChangesHideAPrivateListDeletedIntoAShared(t *testing.T) {
 func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	_, asked := cn.SetListPlaceOp(access.AsUser("alice"), "dev/devboard", "", "", "")
-	if _, err := cn.SetListPlaceOp(access.AsUser("alice"), "dev/devboard", "", askDigest(t, asked), ""); err != nil {
+	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/devboard", "", "", "")
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "dev/devboard", "", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	said := pastContentChangesSay(cn, "bob")
@@ -235,15 +238,16 @@ func TestChangesNameAListMovedOutOfASpace(t *testing.T) {
 func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "beds", false)
-	_, asked := cn.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", "", "")
-	if _, err := cn.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "beds", false)
+	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", "", "")
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.RenameListOp(access.AsUser("alice"), "dev/beds", "plots", ""); err != nil {
+	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "dev/beds", "plots", ""); err != nil {
 		t.Fatal(err)
 	}
-	mustList(t, cn, "bob", "beds", false)
+	mustList(t, ph, cn, "bob", "beds", false)
 	said := pastContentChangesSay(cn, "bob")
 	if strings.Contains(said, "Move") || strings.Contains(said, "dev") || strings.Contains(said, "plots") || !strings.Contains(said, "Change tasks") {
 		t.Errorf("bob's Changes:\n%s", said)
@@ -259,6 +263,7 @@ func TestChangesHideAMoveIntoASpaceWhoseNameIsTakenAgain(t *testing.T) {
 func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	apart := func(op, pin string) {
 		t.Helper()
 		if r := x5Show(t, cn, 1); !strings.HasPrefix(r, op+"\n") || strings.Contains(r, "spaces/") {
@@ -268,16 +273,16 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 			t.Errorf("the pin's commit:\n%s", r)
 		}
 		for _, back := range []int{1, 0} {
-			if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{x5Back(t, cn, back)}, "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
+			if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{x5Back(t, cn, back)}, "", nil); err == nil || !strings.Contains(err.Error(), "a list or a task's files") {
 				t.Errorf("the undo of %s's version %d back: %v, want refused as a registry's", op, back, err)
 			}
 		}
 	}
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "board", false, true, "", ""); err != nil {
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, true, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	apart("Create list #board", "Pin a new list")
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	apart("Delete list #board", "Unpin a deleted list")
@@ -295,11 +300,12 @@ func TestChangesNameAListMadeAndDeletedApartFromItsOwnersPin(t *testing.T) {
 func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "board", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
 	if err := cn.PinListOp(access.AsUser("bob"), "board", "1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", ""); err != nil {
+	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", ""); err != nil {
 		t.Fatal(err)
 	}
 	if r := x5Show(t, cn, 1); !strings.HasPrefix(r, "Rename list #board to #plank\n") || strings.Contains(r, "spaces/") {
@@ -321,9 +327,10 @@ func TestChangesNameARenamedListApartFromOthersPins(t *testing.T) {
 func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "beds", false)
-	_, asked := cn.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", "", "")
-	if _, err := cn.SetListPlaceOp(access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "beds", false)
+	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", "", "")
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "beds", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	sha := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD").Stdout)
@@ -342,7 +349,8 @@ func TestChangesHideARevertedMoveIntoASpace(t *testing.T) {
 func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	ref, err := cn.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "devboard", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,14 +379,15 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 func TestARenamedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	ref, err := cn.CreateListOp(access.AsUser("alice"), "board", false, false, "dev", "")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "board", false, false, "dev", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	link := "# Plans\n\nSee [it](/tasks?list=" + ref + ").\n"
 	pastContentWriteWikiFiles(t, cn, "Plans", "plans.md", link, "spaces/dev/plans.md", link)
 	before := pastContentChangesSay(cn, "bob")
-	if _, err := cn.RenameListOp(access.AsUser("alice"), ref, "plank", ""); err != nil {
+	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), ref, "plank", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md")); got != link {
@@ -573,7 +582,8 @@ func TestSharingNamesNoListlessTaskOnceTheUsersAreGone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice")
-	loose := newTestTask(t, cn, "alice", "Loose one", false, "list", "") // alice's Inbox: in no list
+	ph := sharedtest.HoldPages(t, cn)
+	loose := newTestTask(t, ph, cn, "alice", "Loose one", false, "list", "") // alice's Inbox: in no list
 	cn.Settings().Users = nil
 	entries := []history.LogEntry{{Tasks: []string{loose.ID}}}
 	for _, a := range []access.Asker{{}, access.AsUser("alice")} {

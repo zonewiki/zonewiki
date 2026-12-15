@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -60,11 +60,12 @@ func listTabsFollowOwn(key string) string {
 func TestARenameKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "board", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
 	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
 	bob := taskmodel.UserOwner("bob")
 	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
-	if _, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", ""); err != nil {
+	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", ""); err != nil {
 		t.Fatal(err)
 	}
 	if l, ok := tasksyntax.ResolveList("plank", cn.TaskLists(access.AsUser("alice"))); !ok || string(l.Tabs) != listTabsFollowShared ||
@@ -87,17 +88,16 @@ func TestAMoveKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice, bob := access.AsUser("alice"), taskmodel.UserOwner("bob")
-	mustList(t, cn, "alice", "board", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
 	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
 	listTabsFollowWrite(t, cn, taskmodel.UserOwner("alice"), listTabsFollowOwn("board"))
 	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
 	bobWas := listTabsFollowText(t, cn, bob)
-	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
+	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
 	var err error
-	cn.WithPagesLocked(func(shared.PagesHeld) {
-		ref, err = cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
-	})
+	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "")
 	if err != nil || ref != "dev/board" {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}
@@ -119,10 +119,11 @@ func TestAMoveKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 func TestADeleteDropsOwnTabs(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "board", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
 	bob := taskmodel.UserOwner("bob")
 	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	want := "\"list_tabs\": {\n    \"zz/hand\": {\"a\" :1,  \"b\":[ ]}\n  }"
@@ -142,7 +143,8 @@ func TestADeleteInAPrivateSpaceReachesItsUsersRegistry(t *testing.T) {
 	alice := taskmodel.UserOwner("alice")
 	listTabsFollowWrite(t, cn, alice, "{\n  \"lists\": [],\n  \"pinned\": [\"private/journal/todo\", \"x\"],\n"+
 		"  \"list_tabs\": {\n    \"private/journal/todo\": [{\"name\": \"A\"}],\n    \"x\": [{\"name\": \"B\"}]\n  }\n}\n")
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "private/journal/todo", "", false, "", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/journal/todo", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	reg := cn.TaskFiles.ReadLists(alice)
@@ -157,7 +159,8 @@ func TestADeleteInAPrivateSpaceReachesItsUsersRegistry(t *testing.T) {
 func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "board", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
 	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
 	owners := []access.Owner{taskmodel.UserOwner("alice"), taskmodel.UserOwner("bob")}
 	var was []string
@@ -167,9 +170,7 @@ func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 	}
 	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})
 	var err error
-	cn.WithPagesLocked(func(shared.PagesHeld) {
-		_, err = cn.RenameListOp(narrowed, "board", "plank", "")
-	})
+	_, err = cn.RenameListOp(ph, narrowed, "board", "plank", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +192,8 @@ func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 func TestListTabsDrawnAreOnesOwn(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "board", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
 	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
 	listTabsFollowWrite(t, cn, taskmodel.UserOwner("bob"), listTabsFollowOwn("board"))
 	l, ok := tasksyntax.ResolveList("board", cn.TaskLists(access.AsUser("bob")))

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // On SQLite, the other writer a merge names is the draft's writer; where
@@ -60,8 +61,9 @@ func TestOnSQLiteNameGatesTakeAPagesName(t *testing.T) {
 // conflict, even for the page's own writer.
 func TestOwnNewPageWithAnUnreadableWriterIsNotOwn(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
+	ph := sharedtest.HoldPages(t, cn)
 	text := "# P\n\nalice's\n"
-	if err := cn.WriteDraft(access.AsUser("alice"), draftSaveRead(cn, "p"), text, false); err != nil {
+	if err := cn.WriteDraft(ph, access.AsUser("alice"), draftSaveRead(cn, "p"), text, false); err != nil {
 		t.Fatal(err)
 	}
 	s := draftSaveRead(cn, "p")

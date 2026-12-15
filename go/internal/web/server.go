@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
@@ -458,7 +459,7 @@ func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		srv.Shutdown(ctx)
 		cancel()
-		sv.wk.Content.CommitDrafts()
+		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { sv.wk.Content.CommitDrafts(ph) })
 		sv.wk.Store.FlushUsage()
 		sv.wk.Settle() // a pack waited for, a store's database closed
 		os.Exit(0)

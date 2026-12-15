@@ -121,7 +121,7 @@ func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if limit := min(int64(toolUploadMax), tl.wk.Store.Settings().UploadLimit()); int64(len(data)) > limit {
 		return "", ToolErr("Too large to pass in a tool call: at most " + store.FormatSize(limit) + ". " + ticketHint)
 	}
-	name, err = tl.wk.Pages.StoreFreeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args))
+	name, err = tl.wk.Pages.StoreFreeUpload(ph, user, owner, name, bytes.NewReader(data), mcpMark(args))
 	if err != nil {
 		return "", err
 	}

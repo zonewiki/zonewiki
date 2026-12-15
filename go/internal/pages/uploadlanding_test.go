@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -19,13 +20,14 @@ import (
 func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
 	seen, there, err := cn.SeeUpload(main, "a.png")
 	if err != nil || there {
 		t.Fatalf("nothing there yet: %v %v", there, err)
 	}
 	storeByHand(t, cn, "_assets/a.png", storeText("theirs"))
-	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
+	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file put there since: %v", err)
 	}
 	if got := uploadLandingFile(t, cn, "_assets/a.png"); got != "theirs" {
@@ -35,7 +37,7 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 		t.Fatal(err)
 	}
 	storeByHand(t, cn, "_assets/a.png", storeText("changed again"))
-	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
+	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); !UploadedMeanwhile(err) {
 		t.Errorf("an upload over a file changed since it was seen: %v", err)
 	}
 	if got := uploadLandingFile(t, cn, "_assets/a.png"); got != "changed again" {
@@ -44,13 +46,13 @@ func TestUploadLandingRestsOnWhatWasSeen(t *testing.T) {
 	if seen, _, err = cn.SeeUpload(main, "a.png"); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", seen); err != nil {
+	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", seen); err != nil {
 		t.Fatal(err)
 	}
 	if got := uploadLandingFile(t, cn, "_assets/a.png"); got != "mine" {
 		t.Errorf("over the file seen: %q", got)
 	}
-	if name, err := cn.StoreFreeUpload(alice, main, "a.png", strings.NewReader("free"), ""); err != nil || name != "a-2.png" {
+	if name, err := cn.StoreFreeUpload(ph, alice, main, "a.png", strings.NewReader("free"), ""); err != nil || name != "a-2.png" {
 		t.Errorf("a free name: %q %v", name, err)
 	}
 }
@@ -63,6 +65,7 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	storeOnDiskOnly(t, "a folder whose mode keeps it from being looked into; SQLite's case: TestOnSQLiteUploadLandingRefusesWhatItCantLookAt")
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
 	putFile(t, cn, "_assets/a.png", []byte("kept"))
 	uploadLandingLocked(t, cn, "_assets", 0)
@@ -70,10 +73,10 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
 	}
-	if err := cn.StoreUpload(alice, main, "a.png", strings.NewReader("mine"), "", shared.UploadSeen{}); err == nil || err.Error() != want {
+	if err := cn.StoreUpload(ph, alice, main, "a.png", strings.NewReader("mine"), "", shared.UploadSeen{}); err == nil || err.Error() != want {
 		t.Errorf("an upload into a folder it can't look at: %v, want %q", err, want)
 	}
-	if name, err := cn.StoreFreeUpload(alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {
+	if name, err := cn.StoreFreeUpload(ph, alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {
 		t.Errorf("a free name in a folder it can't look at: %q %v, want %q", name, err, want)
 	}
 	if _, err := cn.freeUploadName(main, "a.png"); err == nil {
@@ -90,7 +93,8 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 func TestUploadLandingSizeUntoldRefuses(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if err := cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "a.png", uploadLandingNoSeek{strings.NewReader("x")}, "", shared.UploadSeen{}); err == nil || errors.Is(err, storage.ErrBodySize) {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.StoreUpload(ph, access.AsUser("alice"), cn.PlaceOf("index"), "a.png", uploadLandingNoSeek{strings.NewReader("x")}, "", shared.UploadSeen{}); err == nil || errors.Is(err, storage.ErrBodySize) {
 		t.Errorf("an upload whose size can't be told: %v", err)
 	}
 	if names := moveAssetNames(t, cn); len(names) != 0 {
@@ -118,8 +122,9 @@ func TestImportLandingIsAllOrNone(t *testing.T) {
 			}
 			t.Parallel()
 			cn := importOpContent(t)
+			ph := sharedtest.HoldPages(t, cn)
 			src := uploadLandingFS{MapFS: moveVaultFiles, at: "My Vault/deck.pdf", then: then(t, cn)}
-			if _, err := cn.ImportOp(access.AsUser("alice"), "vault", moveVaultPlan("vault"), src, "", ""); err == nil {
+			if _, err := cn.ImportOp(ph, access.AsUser("alice"), "vault", moveVaultPlan("vault"), src, "", ""); err == nil {
 				t.Fatal("imported")
 			}
 			if got := uploadLandingFile(t, cn, "_assets/pic.png"); got != "" {

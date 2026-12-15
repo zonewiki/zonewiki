@@ -55,9 +55,11 @@ func headOf(t *testing.T, wk *Wiki) string {
 // movePageTo renames slug to newSlug as user, asked and answered.
 func movePageTo(t *testing.T, wk *Wiki, user access.Asker, slug, newSlug string) {
 	t.Helper()
-	if _, _, err := wk.Pages.RenamePageOp(user, slug, newSlug, "", yesTo(wk, user, slug, newSlug)); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, _, err := wk.Pages.RenamePageOp(ph, user, slug, newSlug, "", yesTo(wk, user, slug, newSlug)); err != nil {
+			t.Fatal(err)
+		}
+	})
 }
 
 // logOf: the page rel's versions as user reads them.
@@ -74,9 +76,11 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	commitText(t, wk, "alice", "spaces/dev/f/a.md", "# A\n\none\n", "Create spaces/dev/f/a")
 	commitText(t, wk, "alice", "spaces/dev/f/a.md", "# A\n\ntwo\n", "Update spaces/dev/f/a")
-	if _, _, _, err := wk.Pages.MoveFolderOp(alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(wk, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, _, _, err := wk.Pages.MoveFolderOp(ph, alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(wk, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
+			t.Fatal(err)
+		}
+	})
 	commitText(t, wk, "alice", "m.md", "# M\n\none\n", "Create m")
 	commitText(t, wk, "alice", "m.md", "# M\n\ntwo\n", "Update m")
 	movePageTo(t, wk, alice, "m", "spaces/dev/m")
@@ -120,13 +124,13 @@ func opsWiki(t *testing.T) *Wiki {
 // endIt: the space name ended by user as asked, with the yes.
 func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder string) (ended string, err error) {
 	t.Helper()
-	wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
-		_, err = wk.Spaces.EndSpaceOp(user, name, pages, to, folder, "", false)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		_, err = wk.Spaces.EndSpaceOp(ph, user, name, pages, to, folder, "", false)
 		var ask *shared.AskError
 		if !errors.As(err, &ask) {
 			return
 		}
-		ended, err = wk.Spaces.EndSpaceOp(user, name, pages, to, folder, ask.Digest(), false)
+		ended, err = wk.Spaces.EndSpaceOp(ph, user, name, pages, to, folder, ask.Digest(), false)
 	})
 	return ended, err
 }

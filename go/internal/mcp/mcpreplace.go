@@ -403,7 +403,7 @@ func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	what := "pages before replacing " + find
-	keptPages, pointed, err := tl.wk.Pages.ReplacePagesOp(user, replaceWrites(hits), msg, what)
+	keptPages, pointed, err := tl.wk.Pages.ReplacePagesOp(ph, user, replaceWrites(hits), msg, what)
 	if err != nil {
 		return "", err
 	}

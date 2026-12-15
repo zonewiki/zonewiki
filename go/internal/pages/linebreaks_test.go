@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A note's heading is one line: one with any line break would end up in
@@ -15,13 +16,14 @@ import (
 func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
 	cn := pullsWiki(t, true, map[string]string{"spaces/ops/t.md": "# T\n"})
+	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
 	for i, br := range lineBreaks {
-		note, err := cn.CreateQuicknote(dana, "idea", nil, "")
+		note, err := cn.CreateQuicknote(ph, dana, "idea", nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := cn.CreatePageOp(dana, "spaces/ops/hub", "# Hub\n\nSee [["+note+"]].\n", ""); err != nil {
+		if err := cn.CreatePageOp(ph, dana, "spaces/ops/hub", "# Hub\n\nSee [["+note+"]].\n", ""); err != nil {
 			t.Fatal(err)
 		}
 		hub, page := wikiFile(cn, "spaces/ops/hub.md"), wikiFile(cn, "spaces/ops/t.md")
@@ -29,14 +31,14 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 		if _, ok := refusal.RefusalOf(cn.CheckAppend(dana, note, "spaces/ops/t", heading)); !ok {
 			t.Errorf("%q: Append to page's check doesn't refuse the heading", br)
 		}
-		_, _, _, err = cn.AppendQuicknote(dana, note, "spaces/ops/t", heading, "")
+		_, _, _, err = cn.AppendQuicknote(ph, dana, note, "spaces/ops/t", heading, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the append isn't refused: %v", br, err)
 		}
 		if wikiFile(cn, "spaces/ops/hub.md") != hub || wikiFile(cn, "spaces/ops/t.md") != page || !x3PageThere(t, cn, note) {
 			t.Errorf("%q: the append wrote: %q", br, wikiFile(cn, "spaces/ops/hub.md"))
 		}
-		if _, err := cn.DeletePageOp(dana, "spaces/ops/hub", ""); err != nil {
+		if _, err := cn.DeletePageOp(ph, dana, "spaces/ops/hub", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -47,8 +49,9 @@ func TestANotesHeadingWithALineBreakIsRefused(t *testing.T) {
 func TestANotesTitleWithALineBreakIsRefused(t *testing.T) {
 	t.Parallel()
 	cn := pullsWiki(t, false, map[string]string{})
+	ph := sharedtest.HoldPages(t, cn)
 	for _, br := range lineBreaks {
-		slug, err := cn.CreateQuicknote(access.AsUser("dana"), "Idea"+br+"@other.md", nil, "")
+		slug, err := cn.CreateQuicknote(ph, access.AsUser("dana"), "Idea"+br+"@other.md", nil, "")
 		if _, ok := refusal.RefusalOf(err); !ok {
 			t.Errorf("%q: the note is made: %v %q", br, err, wikiFile(cn, slug+".md"))
 		}

@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -24,8 +25,10 @@ func listMoveLandingWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "board", false)
-	newTestTask(t, cn, "alice", "Beans", false, "list", "board")
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		mustList(t, ph, cn, "alice", "board", false)
+		newTestTask(t, ph, cn, "alice", "Beans", false, "list", "board")
+	})
 	if err := cn.PinListOp(alice, "board", "1"); err != nil {
 		t.Fatal(err)
 	}
@@ -40,14 +43,12 @@ func listMoveLandingWiki(t *testing.T) *Tasks {
 // listMoveLandingMove: alice moves #board into dev as SetListPlaceOp
 // does, between run once it is planned and its pages read, before
 // anything lands (a hand edit there).
-func listMoveLandingMove(t *testing.T, cn *Tasks, between func()) error {
+func listMoveLandingMove(t *testing.T, ph shared.PagesHeld, cn *Tasks, between func()) error {
 	t.Helper()
 	alice := access.AsUser("alice")
-	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
+	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var err error
-	cn.WithPagesLocked(func(shared.PagesHeld) {
-		_, err = cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "", func([]string) error { between(); return nil })
-	})
+	_, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "", func([]string) error { between(); return nil })
 	return err
 }
 
@@ -82,7 +83,8 @@ func listMoveLandingNothing(t *testing.T, cn *Tasks) {
 func TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 	t.Parallel()
 	cn := listMoveLandingWiki(t)
-	err := listMoveLandingMove(t, cn, func() {
+	ph := sharedtest.HoldPages(t, cn)
+	err := listMoveLandingMove(t, ph, cn, func() {
 		listMoveLandingPut(t, cn, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]] by hand\n")
 	})
 	if pagefiles.WrittenAnyway(err) || !listsContentRefusedWith(err, refusal.RefusedConflict) {
@@ -100,7 +102,8 @@ func TestAMoveRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 	t.Parallel()
 	cn := listMoveLandingWiki(t)
-	err := listMoveLandingMove(t, cn, func() {
+	ph := sharedtest.HoldPages(t, cn)
+	err := listMoveLandingMove(t, ph, cn, func() {
 		listMoveLandingPut(t, cn, "spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board) by hand\n")
 	})
 	if !pagefiles.WrittenAnyway(err) || err == nil || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), shared.MsgListsMadeInPart.With().String()) {
@@ -123,7 +126,8 @@ func TestAMoveWithAnotherPlaceRefusedFollowsTheList(t *testing.T) {
 func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 	t.Parallel()
 	cn := listMoveLandingWiki(t)
-	err := listMoveLandingMove(t, cn, func() {
+	ph := sharedtest.HoldPages(t, cn)
+	err := listMoveLandingMove(t, ph, cn, func() {
 		x1InTheWay(t, cn, "spaces/dev/_tasks/lists/board/tasks.json")
 	})
 	var said *pagefiles.WriteError
@@ -150,7 +154,8 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed
 	registry := cn.TaskFiles.ListsPath("alice")
 	before := storeFile(t, cn, registry)
-	_, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", "")
+	ph := sharedtest.HoldPages(t, cn)
+	_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "", false, "", "")
 	if err == nil || store.OpenerInUse() == nil && !pagefiles.WrittenAnyway(err) {
 		t.Errorf("alice is told %v", err)
 	}

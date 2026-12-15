@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -270,7 +271,8 @@ func TestChangesLogFailIsAnError(t *testing.T) {
 	if _, offered := cn.UndoOffers(alice, listed, history.ChangedTasks{})[edit]; !offered {
 		t.Fatalf("no undo offered of %s: %+v", edit, listed)
 	}
-	if _, err := cn.UndoChangesOp(alice, []string{edit}, "", nil); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, alice, []string{edit}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undo := headSHA(t, cn)
@@ -323,7 +325,8 @@ func TestChangesLogOffersNoUndoOfACommitOfNoFile(t *testing.T) {
 	if latest := cn.RecentCommits(); latest.Has(empty) || !latest.Has(must(cn.WikiChanges(alice, history.ChangesOf{}, 1))[0].Sha) {
 		t.Errorf("the latest: %+v", latest)
 	}
-	if _, err := cn.UndoChangesOp(alice, []string{empty}, "", nil); err == nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, alice, []string{empty}, "", nil); err == nil {
 		t.Error("the commit of no file undone")
 	}
 }

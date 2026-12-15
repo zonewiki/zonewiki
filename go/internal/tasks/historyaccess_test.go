@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -41,7 +42,8 @@ func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	hidden := access.MsgListChangedHidden.With().String()
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	made := headSHA(t, cn)
@@ -69,7 +71,8 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 	dev, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
 	main, _ := cn.WikiRel(cn.TaskFiles.ListsPath(access.Owner("")))
 	hidden := access.MsgListChangedHidden.With().String()
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	branch := pastContentGitIn(t, cn, "rev-parse", "--abbrev-ref", "HEAD")
@@ -106,7 +109,8 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 func x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t *testing.T) {
 	cn, fail := x3FailingWiki(t, entriesUser("alice", "")+entriesUser("bob", ""), map[string]string{"dev": "members = alice:owns\n"})
 	hidden := access.MsgListChangedHidden.With().String()
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	made := storeHead(t, cn)

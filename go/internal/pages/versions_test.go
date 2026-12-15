@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // versionsTestWrite writes rel's text and, with a message, commits it; the
@@ -167,6 +168,7 @@ func TestIsCurrentOnlyWhileThePageHoldsTheNewestVersion(t *testing.T) {
 func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	storeOnDiskOnly(t, "git's log failing, and .git moved away; SQLite's case: TestOnSQLiteAVersionsParentThatCantBeReadIsAnError")
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	versionsTestWrite(t, cn, "a.md", "# A\none\n", "Create a")
 	versionsTestGit(t, cn, "rm", "-q", "a.md")
 	gone := versionsTestGit(t, cn, "commit", "-q", "-m", "Delete a")
@@ -186,7 +188,7 @@ func TestAVersionsParentThatCantBeReadIsAnError(t *testing.T) {
 	if err := os.Rename(filepath.Join(cn.Cfg.Data, ".git"), filepath.Join(cn.Cfg.Data, ".git-away")); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cn.RestorePageOp(access.AsUser("alice"), "b", b, ""); err == nil {
+	if _, _, err := cn.RestorePageOp(ph, access.AsUser("alice"), "b", b, ""); err == nil {
 		t.Error(".git gone: restored")
 	} else if _, refused := refusal.RefusalOf(err); refused {
 		t.Errorf(".git gone: refused, %v", err)

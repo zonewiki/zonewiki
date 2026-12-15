@@ -150,7 +150,7 @@ func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	const pin = true
 	private, group, _ := newListPlace(place)
 	if err == nil {
-		ref, err = sv.wk.Tasks.CreateListOp(user, name, private, pin, group, "")
+		ref, err = sv.wk.Tasks.CreateListOp(ph, user, name, private, pin, group, "")
 	}
 	rf, refused := refusal.RefusalOf(err)
 	switch {

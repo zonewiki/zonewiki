@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -21,9 +22,11 @@ import (
 func listRenameLandingWiki(t *testing.T) *Tasks {
 	t.Helper()
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "board", false)
-	newTestTask(t, cn, "alice", "Beans", false, "list", "board")
-	newTestTask(t, cn, "bob", "Mine", true, "description", "see [[tasks: list=main/board]]")
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		mustList(t, ph, cn, "alice", "board", false)
+		newTestTask(t, ph, cn, "alice", "Beans", false, "list", "board")
+		newTestTask(t, ph, cn, "bob", "Mine", true, "description", "see [[tasks: list=main/board]]")
+	})
 	bob := access.AsUser("bob")
 	if err := cn.PinListOp(bob, "board", "1"); err != nil {
 		t.Fatal(err)
@@ -38,7 +41,7 @@ func listRenameLandingWiki(t *testing.T) *Tasks {
 // listRenameLandingApply: alice renames #board to plank as RenameListOp
 // does, between run once it is planned, before anything lands (a hand
 // edit there).
-func listRenameLandingApply(t *testing.T, cn *Tasks, between func()) error {
+func listRenameLandingApply(t *testing.T, ph shared.PagesHeld, cn *Tasks, between func()) error {
 	t.Helper()
 	alice := access.AsUser("alice")
 	cn.TaskFiles.Lock()
@@ -52,7 +55,7 @@ func listRenameLandingApply(t *testing.T, cn *Tasks, between func()) error {
 		return err
 	}
 	between()
-	_, err = cn.ApplyListRename(alice, plan, "")
+	_, err = cn.ApplyListRename(ph, alice, plan, "")
 	return err
 }
 
@@ -113,7 +116,8 @@ func TestARenameRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 		t.Run(rel, func(t *testing.T) {
 			t.Parallel()
 			cn := listRenameLandingWiki(t)
-			err := listRenameLandingApply(t, cn, func() {
+			ph := sharedtest.HoldPages(t, cn)
+			err := listRenameLandingApply(t, ph, cn, func() {
 				b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
 				listRenameLandingPut(t, cn, rel, b+"\n")
 			})
@@ -131,7 +135,8 @@ func TestARenameRefusedAtItsOwnLandingLandsNoOtherPlace(t *testing.T) {
 func TestARenameRereadsItsPlacesTaskFiles(t *testing.T) {
 	t.Parallel()
 	cn := listRenameLandingWiki(t)
-	err := listRenameLandingApply(t, cn, func() {
+	ph := sharedtest.HoldPages(t, cn)
+	err := listRenameLandingApply(t, ph, cn, func() {
 		files, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
 		if err != nil {
 			t.Fatal(err)
@@ -163,7 +168,8 @@ func TestARenameRereadsItsPlacesTaskFiles(t *testing.T) {
 func TestARenameRefusesItsPlacesUnreadableTaskFile(t *testing.T) {
 	t.Parallel()
 	cn := listRenameLandingWiki(t)
-	err := listRenameLandingApply(t, cn, func() {
+	ph := sharedtest.HoldPages(t, cn)
+	err := listRenameLandingApply(t, ph, cn, func() {
 		files, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
 		if err != nil || len(files) == 0 {
 			t.Fatal(files, err)
@@ -185,7 +191,8 @@ func TestARenameRefusesItsPlacesUnreadableTaskFile(t *testing.T) {
 func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	t.Parallel()
 	cn := listRenameLandingWiki(t)
-	err := listRenameLandingApply(t, cn, func() {
+	ph := sharedtest.HoldPages(t, cn)
+	err := listRenameLandingApply(t, ph, cn, func() {
 		listRenameLandingPut(t, cn, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]] by hand\n")
 	})
 	if !pagefiles.WrittenAnyway(err) || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), shared.MsgListsMadeInPart.With().String()) {
@@ -217,7 +224,8 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatal(files, err)
 	}
-	err = listRenameLandingApply(t, cn, func() {
+	ph := sharedtest.HoldPages(t, cn)
+	err = listRenameLandingApply(t, ph, cn, func() {
 		for _, f := range files {
 			storeByHandAt(t, cn, f.Path, "{not json\n")
 		}
@@ -274,7 +282,8 @@ func TestARenameRefusesAnUnreadablePage(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(path, 0o644) })
-	_, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", "")
+	ph := sharedtest.HoldPages(t, cn)
+	_, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", "")
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +307,8 @@ func TestARenameRefusesAFolderItCantList(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(notes, 0o755) })
-	_, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", "")
+	ph := sharedtest.HoldPages(t, cn)
+	_, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", "")
 	if err := os.Chmod(notes, 0o755); err != nil {
 		t.Fatal(err)
 	}

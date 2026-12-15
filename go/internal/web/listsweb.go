@@ -361,7 +361,7 @@ func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 		_, offer := sv.tagRenameAsk(userOf(r), tag, name)
 		merge = offer != "" && yes == offer
 	}
-	_, err := sv.wk.Content.RenameTagOp(userOf(r), tag, name, merge, "")
+	_, err := sv.wk.Content.RenameTagOp(ph, userOf(r), tag, name, merge, "")
 	if err != nil {
 		pe, ok := refusal.RefusalOf(err)
 		switch {
@@ -428,7 +428,7 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		place = "private"
 	}
 	private, group, known := newListPlace(place)
-	ref, err := sv.wk.Tasks.CreateListOp(user, name, private, r.PostFormValue("pin") != "0", group, "")
+	ref, err := sv.wk.Tasks.CreateListOp(ph, user, name, private, r.PostFormValue("pin") != "0", group, "")
 	if err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok && (pe.Kind == refusal.RefusedInvalid || pe.Kind == refusal.RefusedExists) {
 			if known {
@@ -459,7 +459,7 @@ func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 // renameListRoute: a list's Rename… dialog (/tasks?list=<ref>).
 func (sv *Server) renameListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	ref, name := tasksyntax.CleanList(r.PostFormValue("list")), strings.TrimSpace(r.PostFormValue("new_name"))
-	done, err := sv.wk.Tasks.RenameListOp(userOf(r), ref, name, "")
+	done, err := sv.wk.Tasks.RenameListOp(ph, userOf(r), ref, name, "")
 	if err != nil {
 		listRefused(w, r, err, ref, "rename_name", name)
 		return
@@ -478,7 +478,7 @@ func (sv *Server) deleteListRoute(ph shared.PagesHeld, w http.ResponseWriter, r 
 	// digest with it: a yes to another list is none, and one to a question
 	// changed since asks again. With no list named nothing is asked.
 	yes := shared.ConfirmedDigest(r.PostFormValue("confirm"), to)
-	_, err := sv.wk.Tasks.DeleteListOp(userOf(r), ref, to, wontDo, yes, "")
+	_, err := sv.wk.Tasks.DeleteListOp(ph, userOf(r), ref, to, wontDo, yes, "")
 	if err != nil {
 		// Back with the list chosen and the boxes alone: the dialog says the
 		// refusal or the question again from them (listMenuOf).
@@ -562,7 +562,7 @@ func (sv *Server) listForRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (what
 	// it would take out of others' sight), its digest with it.
-	moved, err := sv.wk.Tasks.SetListPlaceOp(userOf(r), ref, group, shared.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
+	moved, err := sv.wk.Tasks.SetListPlaceOp(ph, userOf(r), ref, group, shared.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
 	if err != nil {
 		// Back with the place alone: the dialog says the refusal or the
 		// question again from it (listMenuOf).
@@ -579,7 +579,7 @@ func (sv *Server) shareListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (who
 	// will see the list, who no longer will), its digest with it.
-	name, err := sv.wk.Tasks.ShareListOp(userOf(r), ref, group, shared.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
+	name, err := sv.wk.Tasks.ShareListOp(ph, userOf(r), ref, group, shared.ConfirmedDigest(r.PostFormValue("confirm"), placeName(group)), "")
 	if err != nil {
 		listRefused(w, r, err, ref, "share_for", forValue(r.PostFormValue("for")))
 		return

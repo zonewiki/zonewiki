@@ -8,6 +8,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -17,7 +19,9 @@ import (
 func tagUndoLandingWiki(t *testing.T) (*Content, string, string) {
 	t.Helper()
 	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "Do it #old", false, "tags", "old")
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		newTestTask(t, ph, cn, "alice", "Do it #old", false, "tags", "old")
+	})
 	storeLand(t, cn, "alice", "The pages", map[string]*string{
 		"a.md": storeText("# A\n\n[[tasks: tag=old]]\n"),
 		"b.md": storeText("# B\n\n[[tasks: tag=old]]\n"),
@@ -39,7 +43,8 @@ func TestAHandEditAfterATagRenamesReadIsKept(t *testing.T) {
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=old]]\n"
 	moveLandingEditOnCommit(t, cn, b, hand)
-	_, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, "")
+	ph := sharedtest.HoldPages(t, cn)
+	_, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "b") {
 		t.Errorf("the rename: %v", err)
 	}
@@ -56,7 +61,8 @@ func TestAHandEditAfterATagRenamesReadIsKept(t *testing.T) {
 func TestATagRenameIsOneLandingWithItsTasks(t *testing.T) {
 	t.Parallel()
 	cn, _, _ := tagUndoLandingWiki(t)
-	if _, err := cn.RenameTagOp(access.AsUser("alice"), "old", "new", false, ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
 	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(storeHead(t, cn)))
@@ -81,7 +87,8 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 	t.Parallel()
 	cn, _, _ := tagUndoLandingWiki(t)
 	alice := access.AsUser("alice")
-	if _, err := cn.RenameTagOp(alice, "old", "new", false, ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.RenameTagOp(ph, alice, "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
 	sha := storeHead(t, cn)
@@ -90,7 +97,7 @@ func TestAnUndoWithTasksKeepsAHandEditAfterItsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	const hand = "# B by hand\n\n[[tasks: tag=new]]\n"
-	_, err = cn.UndoChangesOp(alice, []string{sha}, "", func([]string) error {
+	_, err = cn.UndoChangesOp(ph, alice, []string{sha}, "", func([]string) error {
 		storeByHand(t, cn, "b.md", storeText(hand))
 		return nil
 	})

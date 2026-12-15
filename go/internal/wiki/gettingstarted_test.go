@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -32,11 +33,14 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	wk := testWiki(t, map[string]string{"index": "# Home\n\nWelcome.\n"})
 	home := filepath.Join(wk.Store.Cfg.Data, "index.md")
 	const typed = "# Home\n\nTyped by hand meanwhile.\n"
-	err := wk.examplePagesIn(access.Asker{}, gettingStartedEditAfterRead{wk.Access.PageStore(), func() {
-		if err := os.WriteFile(home, []byte(typed), 0o666); err != nil {
-			t.Fatal(err)
-		}
-	}})
+	var err error
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.examplePagesIn(ph, access.Asker{}, gettingStartedEditAfterRead{wk.Access.PageStore(), func() {
+			if err := os.WriteFile(home, []byte(typed), 0o666); err != nil {
+				t.Fatal(err)
+			}
+		}})
+	})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict {
 		t.Errorf("%v: want the home refused as changed meanwhile", err)
 	}

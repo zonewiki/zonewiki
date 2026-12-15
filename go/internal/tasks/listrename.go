@@ -89,7 +89,7 @@ type listRenamePlan struct {
 // check (a door's own, optional) is asked before anything is written, with
 // the pages the rename will change as far as user sees them: its refusal
 // stops the rename (an assistant's guides, checkGuides).
-func (tk *Tasks) RenameListOp(user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
+func (tk *Tasks) RenameListOp(ph shared.PagesHeld, user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
 	tk.TaskFiles.Lock() // who manages it asked under the lock its writes take
 	defer tk.TaskFiles.Unlock()
 	l, name, err := tk.ListRenameAsked(user, ref, newName)
@@ -101,7 +101,7 @@ func (tk *Tasks) RenameListOp(user access.Asker, ref, newName, suffix string, ch
 		return nil, err
 	}
 	plan.check = check
-	return tk.ApplyListRename(user, plan, suffix)
+	return tk.ApplyListRename(ph, user, plan, suffix)
 }
 
 // CheckListRename: why RenameListOp of the same list to newName would be
@@ -361,7 +361,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 // an address no list has. Once it is placed (committed or not), who
 // followed the list follows it by its new name, whatever the other
 // places' landings do.
-func (tk *Tasks) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
+func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
 	l, name := plan.l, plan.name
 	regs, over, err := tk.listPlanAsked(user, plan)
 	if err != nil {
@@ -376,12 +376,12 @@ func (tk *Tasks) ApplyListRename(user access.Asker, plan *listRenamePlan, suffix
 	filed := func([]taskfiles.File) (taskfiles.TaskLanding, error) {
 		return tk.TaskFiles.PlanFiledLocked([]access.Owner{l.Owner}, func(t *taskfiles.Task) { plan.renameTask(l.Owner, follows, t) })
 	}
-	err = listsLanded(tk.landListPlace(user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix, filed))
+	err = listsLanded(tk.landListPlace(ph, user, plan, own, commitwords.ListRenamed.Say(l.Name, name)+suffix, filed))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
 	tk.listFollowsMoved(l.Owner, l.Name, l.Owner, name) // who followed it follows it by its new name
-	return plan.Done, errors.Join(err, tk.LandApart(user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(tk)))
+	return plan.Done, errors.Join(err, tk.LandApart(ph, user, commitwords.RenamedListPointed.Say(), theirs, plan.follows(tk)))
 }
 
 // listPlanAsked: what a list's rename or move asks and pends before
@@ -534,7 +534,7 @@ func (tk *Tasks) renameApart(user access.Asker, plan *listRenamePlan, regs []str
 // its registries (WithPendingLocked), its pages, each expecting its
 // read's stamp; what every page of the plan held uncommitted kept first
 // (KeepPendingPages). It asks no room, as no edit does.
-func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
+func (tk *Tasks) landListPlace(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, own shared.PlaceLanding, message string, tasks func(beside []taskfiles.File) (taskfiles.TaskLanding, error)) error {
 	tl, err := tasks(own.Tasks)
 	if err == nil {
 		if tl, err = tk.TaskFiles.WithPendingLocked(tl, own.Regs...); err != nil && tl.Settle != nil {
@@ -557,10 +557,10 @@ func (tk *Tasks) landListPlace(user access.Asker, plan *listRenamePlan, own shar
 		what = "moving" // its name alone: every reader of these pages sees the list by it there
 	}
 	keep := func() error {
-		_, err := tk.KeepPendingPages(paths, "pages before "+what+" list #"+plan.l.Name)
+		_, err := tk.KeepPendingPages(ph, paths, "pages before "+what+" list #"+plan.l.Name)
 		return err
 	}
-	_, landed, err := tk.LandFiles(user, files, shared.FileWrites{First: keep, Asked: true, Tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	_, landed, err := tk.LandFiles(ph, user, files, shared.FileWrites{First: keep, Asked: true, Tasks: tl}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tl.Settle != nil {
 		tl.Settle(landed.D, err)
 	}

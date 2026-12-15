@@ -52,7 +52,7 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 	if err != nil {
 		return "", err
 	} else if quicknote {
-		return tl.writeQuicknote(args, content, base, user)
+		return tl.writeQuicknote(ph, args, content, base, user)
 	}
 	overwrite := jsonobj.True(args["overwrite"])
 	raw, err := strArg(args, "slug", true)
@@ -81,12 +81,12 @@ func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, u
 	pending, old, merged := "", "", ""
 	var pointed []string
 	if existing == "" {
-		if pointed, err = tl.wk.Pages.CreatePagePointsOp(user, slug, content, suffix); err != nil {
+		if pointed, err = tl.wk.Pages.CreatePagePointsOp(ph, user, slug, content, suffix); err != nil {
 			return "", err
 		}
 	} else {
 		var kept bool
-		old, content, pointed, kept, err = tl.wk.Pages.ChangePagePointsOp(user, slug, "Update", suffix, func(old string) (string, error) {
+		old, content, pointed, kept, err = tl.wk.Pages.ChangePagePointsOp(ph, user, slug, "Update", suffix, func(old string) (string, error) {
 			merged = "" // made again of a page changed meanwhile (ChangePageOp)
 			if baseHash, _ := jsonobj.As[string](args["base_hash"]); baseHash != "" && baseHash != mdtext.ContentHash(old) {
 				merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
@@ -157,7 +157,7 @@ func (tl *Tools) mergeWrite(slug, path, current, content, baseHash string, user 
 
 // writeQuicknote: write_page with quicknote, a new note, named by slug
 // (any words; Zonewiki puts the time in front) or else by the content's title.
-func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user asker.Asker) (string, error) {
+func (tl *Tools) writeQuicknote(ph shared.PagesHeld, args jsonobj.Obj, content, base string, user asker.Asker) (string, error) {
 	if jsonobj.True(args["overwrite"]) {
 		return "", ToolErr("A note is always a new one: overwrite doesn't apply. " +
 			"Change an existing note with edit_page.")
@@ -191,7 +191,7 @@ func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user ask
 	if name == "" {
 		name = title
 	}
-	slug, err := tl.wk.Pages.CreateQuicknote(user, name, &content, suffix)
+	slug, err := tl.wk.Pages.CreateQuicknote(ph, user, name, &content, suffix)
 	if err != nil {
 		return "", err
 	}
@@ -245,7 +245,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 		if err := tl.checkGuides(args, []string{target}, user); err != nil {
 			return "", err
 		}
-		anchor, kept, keptTarget, err := tl.wk.Pages.AppendQuicknote(user, slug, target, heading, suffix)
+		anchor, kept, keptTarget, err := tl.wk.Pages.AppendQuicknote(ph, user, slug, target, heading, suffix)
 		left, err := pages.Partly(err)
 		if err != nil {
 			return "", err
@@ -277,7 +277,7 @@ func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, us
 			return "", err
 		}
 	}
-	moved, kept, err := tl.wk.Pages.MoveQuicknote(user, slug, folder, name, keepDate, suffix, yes)
+	moved, kept, err := tl.wk.Pages.MoveQuicknote(ph, user, slug, folder, name, keepDate, suffix, yes)
 	if err != nil {
 		err = confirmHint(err, to)
 	}
@@ -351,7 +351,7 @@ func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string
 	// All or nothing: each edit applies to the text the ones before it left,
 	// and the page is written only when every one of them matched.
 	total := 0
-	content, text, pointed, kept, err := tl.wk.Pages.ChangePagePointsOp(user, slug, "Update", suffix, func(text string) (string, error) {
+	content, text, pointed, kept, err := tl.wk.Pages.ChangePagePointsOp(ph, user, slug, "Update", suffix, func(text string) (string, error) {
 		total = 0 // made again of a page changed meanwhile (ChangePageOp)
 		for i, e := range edits {
 			which := ""
@@ -421,7 +421,7 @@ func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string
 		return "", err
 	}
 	where := ""
-	content, text, pointed, kept, err := tl.wk.Pages.ChangePagePointsOp(user, slug, "Append to", suffix, func(content string) (string, error) {
+	content, text, pointed, kept, err := tl.wk.Pages.ChangePagePointsOp(ph, user, slug, "Append to", suffix, func(content string) (string, error) {
 		text, ok := store.TrimNewlines(content)+"\n\n"+addition+"\n", true
 		if heading != "" {
 			if text, ok = tl.appendAt(content, addition, heading); !ok {
@@ -464,7 +464,7 @@ func (tl *Tools) folderArg(raw string, user asker.Asker) string {
 // A list of moved pages in rename_page's result stops after this many.
 const movesShown = 20
 
-func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) renameFolder(ph shared.PagesHeld, folder string, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, "new_slug", true)
 	if err != nil {
 		return "", err
@@ -494,7 +494,7 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	moves, changed, kept, err := tl.wk.Pages.MoveFolderOp(user, folder, newFolder, suffix, yes)
+	moves, changed, kept, err := tl.wk.Pages.MoveFolderOp(ph, user, folder, newFolder, suffix, yes)
 	left, err := pages.Partly(err)
 	if err != nil {
 		return "", err
@@ -538,7 +538,7 @@ func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base strin
 	if err != nil {
 		return "", err
 	}
-	done, err := tl.wk.Content.RenameTagOp(user, tag, name, merge, suffix)
+	done, err := tl.wk.Content.RenameTagOp(ph, user, tag, name, merge, suffix)
 	if err != nil {
 		return "", err
 	}
@@ -603,7 +603,7 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 		return "", err
 	}
 	if folder := tl.folderArg(raw, user); folder != "" {
-		return tl.renameFolder(folder, args, base, user)
+		return tl.renameFolder(ph, folder, args, base, user)
 	}
 	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
@@ -634,7 +634,7 @@ func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 	if err != nil {
 		return "", err
 	}
-	changed, kept, err := tl.wk.Pages.RenamePageOp(user, slug, newS, suffix, yes)
+	changed, kept, err := tl.wk.Pages.RenamePageOp(ph, user, slug, newS, suffix, yes)
 	left, err := pages.Partly(err)
 	if err != nil {
 		return "", err
@@ -667,7 +667,7 @@ func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base stri
 			linking = append(linking, b)
 		}
 	}
-	kept, err := tl.wk.Pages.DeletePageOp(user, slug, suffix)
+	kept, err := tl.wk.Pages.DeletePageOp(ph, user, slug, suffix)
 	if err != nil {
 		return "", err
 	}
@@ -722,7 +722,7 @@ func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string,
 		return "", err
 	}
 	sha := entries[i].Sha
-	old, kept, err := tl.wk.Pages.RestorePageOp(user, slug, sha, suffix)
+	old, kept, err := tl.wk.Pages.RestorePageOp(ph, user, slug, sha, suffix)
 	if err != nil {
 		return "", err
 	}
@@ -760,7 +760,7 @@ func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base str
 	if err != nil {
 		return "", err
 	}
-	done, err := tl.wk.Content.UndoChangesOp(user, versions, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
+	done, err := tl.wk.Content.UndoChangesOp(ph, user, versions, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
 	if err != nil {
 		return "", err
 	}

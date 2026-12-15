@@ -34,7 +34,7 @@ import (
 // it as uploaded meanwhile (UploadedMeanwhile), nothing written. What the
 // store can't look at at its name refuses it too (MsgUploadUnwritable),
 // never read as nothing there.
-func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
+func (pg *Pages) StoreUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
 	if err := pg.MayUpload(user, owner); err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename stri
 		return err
 	}
 	file := shared.FileLand{Path: filepath.Join(pg.WikiRoot(), filepath.FromSlash(rel)), Body: body, Size: size, At: seen.At}
-	written, _, err := pg.LandFiles(user, []shared.FileLand{file}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
+	written, _, err := pg.LandFiles(ph, user, []shared.FileLand{file}, shared.FileWrites{}, store.Landing{User: user.Name, Message: commitwords.FileUploaded.Say(name) + via})
 	if len(written) > 0 {
 		pg.Added(added)
 	}
@@ -125,13 +125,13 @@ func uploadRefusal(rel, filename string, err error) error {
 // assistant's, by its token or upload_file) at a free name
 // (FreeUploadName), never over a file: one put at that name meanwhile
 // gets the next free name once, then refuses. The name it was stored as.
-func (pg *Pages) StoreFreeUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) (string, error) {
+func (pg *Pages) StoreFreeUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) (string, error) {
 	for try := 1; ; try++ {
 		name, err := pg.freeUploadName(owner, filename)
 		if err != nil {
 			return "", err // SeeUpload's refusal
 		}
-		err = pg.StoreUpload(user, owner, name, src, via, shared.UploadSeen{})
+		err = pg.StoreUpload(ph, user, owner, name, src, via, shared.UploadSeen{})
 		if try == 2 || !UploadedMeanwhile(err) {
 			return name, err
 		}

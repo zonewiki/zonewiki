@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A full wiki (storage-max reached) still saves task writes, which are
@@ -19,10 +20,11 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	withUsers(t, cn, "alice")
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "hardware", false)
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
-	eggs := newTestTask(t, cn, "alice", "Eggs", false, "list", "shop")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "hardware", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
+	eggs := newTestTask(t, ph, cn, "alice", "Eggs", false, "list", "shop")
 	freshUsage(t, cn)
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5

@@ -351,7 +351,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) restoreRevision(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if slug, sha, ok := sv.restoreArg(w, r); ok {
-		sv.restoreTo(w, r, slug, sha)
+		sv.restoreTo(ph, w, r, slug, sha)
 	}
 }
 
@@ -363,7 +363,7 @@ func (sv *Server) restoreDeleted(ph shared.PagesHeld, w http.ResponseWriter, r *
 	if !ok {
 		return
 	}
-	if _, err := sv.wk.Pages.RestoreDeletedOp(userOf(r), slug, sha, ""); err != nil {
+	if _, err := sv.wk.Pages.RestoreDeletedOp(ph, userOf(r), slug, sha, ""); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
@@ -386,9 +386,9 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 }
 
 // restoreTo restores the page slug to the version sha and shows it.
-func (sv *Server) restoreTo(w http.ResponseWriter, r *http.Request, slug, sha string) {
+func (sv *Server) restoreTo(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request, slug, sha string) {
 	// A page that already reads as the version: nothing to do but show it.
-	if _, _, err := sv.wk.Pages.RestorePageOp(userOf(r), slug, sha, ""); err != nil {
+	if _, _, err := sv.wk.Pages.RestorePageOp(ph, userOf(r), slug, sha, ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedUnchanged {
 			pageFailed(w, r, err)
 			return
@@ -525,7 +525,7 @@ func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 		if !sv.mayCommit(userOf(r), f) {
 			continue
 		}
-		if err := sv.wk.Pages.CommitFile(userOf(r), f.Filepath); err != nil {
+		if err := sv.wk.Pages.CommitFile(ph, userOf(r), f.Filepath); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err), "committed": len(committed), "files": committed})
 			return
 		}
@@ -566,7 +566,7 @@ func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *h
 		writeJSON(w, http.StatusBadRequest, M{"error": "File is not uncommitted"})
 		return
 	}
-	if err := sv.wk.Pages.CommitFile(userOf(r), fp); err != nil {
+	if err := sv.wk.Pages.CommitFile(ph, userOf(r), fp); err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err)})
 		return
 	}

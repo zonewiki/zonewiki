@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // An import refused leaves the wiki and git as they were: no page, no
@@ -16,6 +17,7 @@ import (
 func TestImportOpIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	commitPage(t, cn, "taken/a.md", "bob", "Update taken/a")
 	writePageSaying(t, cn, "_assets/pic.png", "an upload of bob's")
 	if err := storeCommit(t, cn, "bob", "Upload pic.png", filepath.Join(cn.Cfg.Data, "_assets", "pic.png")); err != nil {
@@ -66,7 +68,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 		{"a page named twice", "alice", "fresh", vault(func(p *mdimport.Plan) { p.Pages[1].Slug = "fresh/garden" }), false, refusal.RefusedInvalid},
 	} {
 		full(c.full)
-		_, err := cn.ImportOp(access.AsUser(c.user), c.folder, c.plan, moveVaultFiles, "", "")
+		_, err := cn.ImportOp(ph, access.AsUser(c.user), c.folder, c.plan, moveVaultFiles, "", "")
 		full(false)
 		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
@@ -93,7 +95,7 @@ func TestImportOpIsRefusedWhole(t *testing.T) {
 	// goes too (the group's home, made first as a visit makes it, stays).
 	p := moveVaultPlan("spaces/dev/x")
 	p.Pages[1].Slug = "spaces/dev/x/_y/notes"
-	if _, err := cn.ImportOp(access.AsUser("alice"), "spaces/dev/x", p, moveVaultFiles, "", ""); err == nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "spaces/dev/x", p, moveVaultFiles, "", ""); err == nil {
 		t.Error("a page in a hidden folder of a group's: imported")
 	}
 	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, "spaces", "dev", "_assets")) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // So is a write to one page: its commit would take what the page holds
@@ -12,6 +13,7 @@ import (
 func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	storeOnDiskOnly(t, "git status failing: only git has it")
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -20,7 +22,7 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 	writeTestPage(t, cn, "p.md")
 	failingGit(t, "status")
 	var err error
-	said := stderrOf(t, func() { _, err = cn.KeepPending(path, "p") })
+	said := stderrOf(t, func() { _, err = cn.KeepPending(ph, path, "p") })
 	if err == nil || strings.Contains(err.Error(), "purpose") || !strings.Contains(said, "purpose") {
 		t.Errorf("told %v, logged %q", err, said)
 	}
@@ -31,6 +33,7 @@ func TestPendingPageGitCantNameRefusesTheWrite(t *testing.T) {
 // go into its commit as its author's.
 func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Caps.History = true
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -40,11 +43,11 @@ func TestOthersDraftGitCantNameRefusesTheWrite(t *testing.T) {
 	writeTestPage(t, cn, "p.md")
 	cn.NoteDraft(path, "bob")
 	failingGit(t, "status")
-	if err := cn.CommitOthersDraft(access.AsUser("alice"), "p", path); err == nil {
+	if err := cn.CommitOthersDraft(ph, access.AsUser("alice"), "p", path); err == nil {
 		t.Error("a draft git couldn't say is pending: written on")
 	}
 	cn.NoteDraft(path, "alice")
-	if err := cn.CommitOthersDrafts(access.AsUser("bob"), nil); err == nil {
+	if err := cn.CommitOthersDrafts(ph, access.AsUser("bob"), nil); err == nil {
 		t.Error("drafts git couldn't say are pending: written on")
 	}
 }

@@ -40,16 +40,16 @@ func TestAGroupsHomeIsMadeOnEveryStore(t *testing.T) {
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns, frank:reads\n")
 	for _, who := range []string{"frank", "bob"} {
 		var err error
-		wk.WithPagesLocked(func(shared.PagesHeld) {
-			err = wk.MakeGroupHomeOp(access.AsUser(who), "shed")
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			err = wk.MakeGroupHomeOp(ph, access.AsUser(who), "shed")
 		})
 		if err == nil || spacesThere(t, wk, "spaces/shed/index.md") {
 			t.Fatalf("%s made the home: %v", who, err)
 		}
 	}
 	var err error
-	wk.WithPagesLocked(func(shared.PagesHeld) {
-		err = wk.MakeGroupHomeOp(access.AsUser("alice"), "shed")
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		err = wk.MakeGroupHomeOp(ph, access.AsUser("alice"), "shed")
 	})
 	if err != nil {
 		t.Fatal(err)

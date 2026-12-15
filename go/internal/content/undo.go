@@ -49,7 +49,7 @@ import (
 //
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
-func (cn *Content) UndoChangesOp(user access.Asker, versions []string, suffix string, check func(slugs []string) error) (*history.Undone, error) {
+func (cn *Content) UndoChangesOp(ph shared.PagesHeld, user access.Asker, versions []string, suffix string, check func(slugs []string) error) (*history.Undone, error) {
 	plan, err := cn.undoPlanOf(user, versions)
 	if err != nil {
 		return nil, err
@@ -62,7 +62,7 @@ func (cn *Content) UndoChangesOp(user access.Asker, versions []string, suffix st
 	if err := cn.CheckRoom(plan.Grows); err != nil {
 		return nil, err
 	}
-	return cn.ApplyUndo(user, plan, suffix)
+	return cn.ApplyUndo(ph, user, plan, suffix)
 }
 
 // undoPlanOf: what undoing the changes versions name takes, as user asks
@@ -147,7 +147,7 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 // applyUndo does what plan says, in one commit: the tasks checked and put
 // back under the task files' lock, the uploads checked once more under
 // theirs, then every page and upload written.
-func (cn *Content) ApplyUndo(user access.Asker, plan *pages.UndoPlan, suffix string) (*history.Undone, error) {
+func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, suffix string) (*history.Undone, error) {
 	done, message := plan.Done, plan.Message()
 	var tw *tasklogic.TaskUndoWrite
 	if len(plan.Tasks) > 0 {
@@ -176,7 +176,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *pages.UndoPlan, suffix str
 	}
 	// The undo's commit as git named it when it made it, under CommitMu:
 	// HEAD by now may be another's commit, made right after.
-	sha, err := cn.landUndo(user, plan, tw, message+suffix)
+	sha, err := cn.landUndo(ph, user, plan, tw, message+suffix)
 	if err == nil && sha != "" {
 		done.Sha, _, _ = cn.CommitOf(sha)
 	}
@@ -190,7 +190,7 @@ func (cn *Content) ApplyUndo(user access.Asker, plan *pages.UndoPlan, suffix str
 // not written over (refused as changed since, nothing written); an
 // upload's bytes streamed from the history (its body). Nothing is
 // written outside the store. The version made.
-func (cn *Content) landUndo(user access.Asker, plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
+func (cn *Content) landUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, tw *tasklogic.TaskUndoWrite, message string) (string, error) {
 	files := make([]shared.FileLand, len(plan.Steps))
 	for i, s := range plan.Steps {
 		files[i] = shared.FileLand{Path: s.Path, Text: s.Text, Body: s.Body, Size: s.Size, At: s.At}
@@ -205,7 +205,7 @@ func (cn *Content) landUndo(user access.Asker, plan *pages.UndoPlan, tw *tasklog
 			return "", nil
 		}
 	}
-	written, landed, err := cn.LandFiles(user, files, shared.FileWrites{Tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
+	written, landed, err := cn.LandFiles(ph, user, files, shared.FileWrites{Tasks: tasks}, store.Landing{User: user.Name, Message: message, AsksNoRoom: true})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

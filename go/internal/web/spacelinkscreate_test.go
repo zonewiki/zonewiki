@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -44,9 +45,11 @@ func TestSpaceLinksCreateTheFirstSavePointsTheLinkOnce(t *testing.T) {
 			t.Parallel()
 			wk, diary := spaceLinksCreateWiki(t)
 			if racing {
-				if _, err := wk.Pages.LinkNewOp(access.AsUser("alice"), "spaces/~/alice/diary", "garden"); err != nil {
-					t.Fatal(err)
-				}
+				wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+					if _, err := wk.Pages.LinkNewOp(ph, access.AsUser("alice"), "spaces/~/alice/diary", "garden"); err != nil {
+						t.Fatal(err)
+					}
+				})
 			}
 			if w := spaceLinksCreateSave(wk); w.Code != 200 {
 				t.Fatalf("save: %d %s", w.Code, w.Body)

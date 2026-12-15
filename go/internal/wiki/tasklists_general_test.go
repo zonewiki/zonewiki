@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
@@ -25,15 +26,21 @@ func TestAGeneralIsMadeByItsPlacesOwnersAlone(t *testing.T) {
 	t.Parallel()
 	wk := opsWiki(t)
 	alice := access.AsUser("alice")
-	if _, err := wk.Tasks.CreateListOp(alice, tasksyntax.GeneralListName, false, false, "", ""); !generalNameRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner) {
-		t.Errorf("alice made the main space's general: %v", err)
-	}
-	if _, err := wk.Tasks.CreateListOp(access.AsUser("dana"), tasksyntax.GeneralListName, false, false, "", ""); err != nil {
-		t.Errorf("dana's general in the main space: %v", err)
-	}
-	if _, err := wk.Tasks.CreateListOp(access.AsUser("bob"), tasksyntax.GeneralListName, true, false, "", ""); err != nil {
-		t.Errorf("bob's own list called general: %v", err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, alice, tasksyntax.GeneralListName, false, false, "", ""); !generalNameRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner) {
+			t.Errorf("alice made the main space's general: %v", err)
+		}
+	})
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("dana"), tasksyntax.GeneralListName, false, false, "", ""); err != nil {
+			t.Errorf("dana's general in the main space: %v", err)
+		}
+	})
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("bob"), tasksyntax.GeneralListName, true, false, "", ""); err != nil {
+			t.Errorf("bob's own list called general: %v", err)
+		}
+	})
 	garden := taskmodel.SpaceOwner("garden")
 	if err := wk.Tasks.GeneralNameRefused(alice, tasksyntax.GeneralListName, garden, false); err != nil {
 		t.Fatalf("alice, garden's owner: %v", err)

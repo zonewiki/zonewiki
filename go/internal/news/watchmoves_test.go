@@ -116,9 +116,11 @@ func TestAWatchFollowsAMoveOnlyForWhoSeesTheNewPlace(t *testing.T) {
 		w.Mentions["x"] = shared.PageMention{}
 		return true
 	})
-	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
-		t.Fatal(err)
-	}
+	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+			t.Fatal(err)
+		}
+	})
 	w := wk.WatchesOf("bob")
 	if len(w.Watch) != 0 || len(w.Seen) != 0 || len(w.Mentions) != 0 {
 		t.Errorf("bob keeps watches %v, seen %v, mentions %v", w.Watch, w.Seen, w.Mentions)
@@ -141,9 +143,11 @@ func TestAWatchFollowsAMoveForWhoIsDisabledMeanwhile(t *testing.T) {
 		wk.SetWatch(access.AsUser(name), "x", true)
 		wk.Settings().Users[name].Disabled = true
 	}
-	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
-		t.Fatal(err)
-	}
+	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+			t.Fatal(err)
+		}
+	})
 	for _, name := range []string{"carol", "bob", "dana"} {
 		wk.Settings().Users[name].Disabled = false
 	}
@@ -172,9 +176,11 @@ func TestAWatchFollowsAMoveForWhoAwaitsApproval(t *testing.T) {
 		wk.SetWatch(access.AsUser("carol"), "x", true)
 		u := wk.Settings().Users["carol"]
 		u.Pending, u.Disabled = true, disabled
-		if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
-			t.Fatal(err)
-		}
+		wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+			if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+				t.Fatal(err)
+			}
+		})
 		u.Pending, u.Disabled = false, false
 		if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("carol").Watch)), " "); got != "spaces/dev/x2" {
 			t.Errorf("disabled too %v: carol's watches: %s", disabled, got)
@@ -193,9 +199,11 @@ func TestAMentionFollowsAMove(t *testing.T) {
 		w.Mentions = map[string]shared.PageMention{"x": {At: wk.Now().Unix(), By: "alice"}}
 		return true
 	})
-	if _, _, err := wk.RenamePageOp(alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
-		t.Fatal(err)
-	}
+	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, _, err := wk.RenamePageOp(ph, alice, "x", "spaces/dev/x2", "", newsYesTo(wk, alice, "x", "spaces/dev/x2")); err != nil {
+			t.Fatal(err)
+		}
+	})
 	newsWriteTestPage(t, wk, "x.md")
 	var got []string
 	for _, m := range wk.MentionsFor(carol) {

@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
@@ -349,7 +350,11 @@ var searchSemanticPages = map[string]string{
 // create_task_list does).
 func searchMustList(t *testing.T, wk *searchWiki, user, name string, private bool) string {
 	t.Helper()
-	ref, err := wk.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	var ref string
+	var err error
+	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+		ref, err = wk.CreateListOp(ph, access.AsUser(user), name, private, false, "", "")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,14 +372,22 @@ func searchNewTask(t *testing.T, wk *searchWiki, user, title string, private boo
 	data.Set("title", title)
 	if private {
 		if _, ok := wk.TaskLists(access.AsUser(user))["private/own"]; !ok {
-			if _, err := wk.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+			var err error
+			wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+				_, err = wk.CreateListOp(ph, access.AsUser(user), "own", true, false, "", "")
+			})
+			if err != nil {
 				t.Fatal(err)
 			}
 		}
 		data.Set("list", "private/own")
 	} else if wk.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
 		if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(access.AsUser(user))); !ok {
-			if _, err := wk.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+			var err error
+			wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
+				_, err = wk.CreateListOp(ph, access.AsUser(user), "team", false, false, "", "")
+			})
+			if err != nil {
 				t.Fatal(err)
 			}
 		}

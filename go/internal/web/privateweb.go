@@ -44,8 +44,8 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	var slug string
 	var err error
-	sv.wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
-		slug, err = sv.wk.Pages.EnsurePrivateHome(user, space)
+	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		slug, err = sv.wk.Pages.EnsurePrivateHome(ph, user, space)
 	})
 	if slug == "" && err == nil {
 		http.NotFound(w, r)
@@ -92,8 +92,8 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
-		sv.wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
-			err = sv.wk.Spaces.MakeGroupHomeOp(user, group)
+		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			err = sv.wk.Spaces.MakeGroupHomeOp(ph, user, group)
 		})
 		if pe, refused := refusal.RefusalOf(err); refused {
 			if pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly {

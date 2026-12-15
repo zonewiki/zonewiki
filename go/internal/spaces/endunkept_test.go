@@ -176,13 +176,13 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 		}
 		var mk makePrivate
 		var err error
-		wk.WithPagesLocked(func(shared.PagesHeld) {
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			mk, err = wk.planMakePrivate(alice, "solo", true)
 			if err != nil {
 				t.Fatal(err)
 			}
 			spacesPutFile(t, wk, "spaces/solo/_assets/b.png", []byte("not in git\n"))
-			err = wk.moveIntoPrivate(alice, mk)
+			err = wk.moveIntoPrivate(ph, alice, mk)
 		})
 		wk.TakeSpacesNow()
 		re, ok := refusal.RefusalOf(err)
@@ -210,7 +210,7 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := endUnkeptWiki(t, true, true, "notes.txt")
-	sharedtest.HoldPages(t, wk)
+	ph := sharedtest.HoldPages(t, wk)
 	mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo", true)
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer unlock()
-	err = wk.endMadePrivate(access.AsUser("bob"), mk, path, nil, false)
+	err = wk.endMadePrivate(ph, access.AsUser("bob"), mk, path, nil, false)
 	want := msgStoppedWhy.With(msgMakePrivateEmptyNotEnded.With(mk.to, mk.space.Title), refusal.ErrNotFound.Error()).String()
 	if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedConflict || re.Text() != want {
 		t.Errorf("told %v, not a conflict %q", err, want)
@@ -290,7 +290,7 @@ func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
 		var err error
 		var path string
 		var unlock func()
-		wk.WithPagesLocked(func(shared.PagesHeld) {
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			mk, err = wk.planMakePrivate(access.AsUser("alice"), "solo", true)
 			if err != nil {
 				t.Fatal(err)
@@ -300,7 +300,7 @@ func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			err = wk.endMadePrivate(access.AsUser("alice"), mk, path, stop, stop == failed)
+			err = wk.endMadePrivate(ph, access.AsUser("alice"), mk, path, stop, stop == failed)
 			unlock()
 		})
 		said := msgMakePrivateUnkept.With(mk.to, mk.from)

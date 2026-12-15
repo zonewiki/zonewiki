@@ -60,7 +60,7 @@ func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		return
 	}
 	// A page by that name is there already: it opens in the editor.
-	if err := sv.wk.Pages.CreatePageOp(userOf(r), slug, "# "+mdtext.TitleWords(strings.TrimSpace(raw))+"\n\n", ""); err != nil {
+	if err := sv.wk.Pages.CreatePageOp(ph, userOf(r), slug, "# "+mdtext.TitleWords(strings.TrimSpace(raw))+"\n\n", ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 			pageFailed(w, r, err)
 			return
@@ -100,7 +100,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 			confirm = shareTo
 		}
 	}
-	_, _, err := sv.wk.Pages.RenamePageOp(userOf(r), slug, newSlug, "", shared.ConfirmedDigest(confirm, newSlug))
+	_, _, err := sv.wk.Pages.RenamePageOp(ph, userOf(r), slug, newSlug, "", shared.ConfirmedDigest(confirm, newSlug))
 	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		// The name alone: the dialog puts the question again (renameAsk).
 		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
@@ -158,7 +158,7 @@ func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *htt
 	}
 	// confirmed: the yes to the question the dialog put of that name, its
 	// digest with it (asked again below, the dialog filled in with it).
-	newSlug, _, err := sv.wk.Pages.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	newSlug, _, err := sv.wk.Pages.MoveQuicknote(ph, userOf(r), slug, folder, name, keepDate, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	if _, err = pages.Partly(err); err != nil {
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
 			http.Redirect(w, r, back, http.StatusFound)
@@ -224,7 +224,7 @@ func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	anchor, _, _, err := sv.wk.Pages.AppendQuicknote(userOf(r), slug, target, heading, "")
+	anchor, _, _, err := sv.wk.Pages.AppendQuicknote(ph, userOf(r), slug, target, heading, "")
 	if _, err = pages.Partly(err); err != nil {
 		if _, refused := refusal.RefusalOf(err); refused {
 			http.Redirect(w, r, back, http.StatusFound)
@@ -263,7 +263,7 @@ func (sv *Server) appendAsk(user access.Asker, slug, raw, heading string) string
 
 func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
-	if _, err := sv.wk.Pages.DeletePageOp(userOf(r), slug, ""); err != nil {
+	if _, err := sv.wk.Pages.DeletePageOp(ph, userOf(r), slug, ""); err != nil {
 		pageFailed(w, r, err)
 		return
 	}

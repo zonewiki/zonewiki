@@ -10,6 +10,8 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // refuseCommits: the wiki's git refuses every commit from here on, as a
@@ -30,10 +32,11 @@ func refuseCommits(t *testing.T, cn *Content) {
 func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	task := newTestTask(t, cn, "alice", "first", false)
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "first", false)
 	head := headSHA(t, cn)
 	refuseCommits(t, cn)
-	if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{head}, "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
+	if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{head}, "", nil); err == nil || !pagefiles.WrittenAnyway(err) {
 		t.Fatalf("the undo: %v", err)
 	}
 	if openByID(cn, "alice")[task.ID] != nil || headSHA(t, cn) != head {
@@ -44,9 +47,9 @@ func TestTaskUndoSaysItsCommitWasRefused(t *testing.T) {
 // catchUpLeftover: alice's create of "second" in the team list is written
 // but its commit refused (the file holds it uncommitted, her draft); commits
 // are allowed again after. The task, and the team list's file.
-func catchUpLeftover(t *testing.T, cn *Content) (*access.Task, string) {
+func catchUpLeftover(t *testing.T, ph shared.PagesHeld, cn *Content) (*access.Task, string) {
 	t.Helper()
-	newTestTask(t, cn, "alice", "first", false)
+	newTestTask(t, ph, cn, "alice", "first", false)
 	refuseCommits(t, cn)
 	data := jsonobj.Obj{}
 	data.Set("title", "second")
@@ -83,8 +86,9 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 	}
 	for _, kind := range []string{"delete", "complete"} {
 		cn := importOpContent(t)
-		first := newTestTask(t, cn, "alice", "first", false)
-		second := newTestTask(t, cn, "alice", "second", false)
+		ph := sharedtest.HoldPages(t, cn)
+		first := newTestTask(t, ph, cn, "alice", "first", false)
+		second := newTestTask(t, ph, cn, "alice", "second", false)
 		refuseCommits(t, cn)
 		var err error
 		if kind == "delete" {
@@ -105,7 +109,7 @@ func TestACatchUpOfACompletionOrADeleteNamesItsTask(t *testing.T) {
 			t.Errorf("%s: the catch-up %q, want %q", kind, got, want)
 		}
 		sha := strings.TrimSpace(cn.RunGit("rev-parse", "HEAD~1").Stdout)
-		if _, err := cn.UndoChangesOp(access.AsUser("alice"), []string{sha}, "", nil); err != nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser("alice"), []string{sha}, "", nil); err != nil {
 			t.Fatalf("%s: undo: %v", kind, err)
 		}
 		if open := openByID(cn, "alice"); open[second.ID] == nil || open[first.ID] != nil {
@@ -121,10 +125,11 @@ func TestUndoOfACatchUpOrTheNextWriteTakesOutItsOwnTask(t *testing.T) {
 	t.Parallel()
 	for rev, user := range map[string]string{"HEAD~1": "alice", "HEAD": "bob"} {
 		cn := importOpContent(t)
-		second, _ := catchUpLeftover(t, cn)
-		third := newTestTask(t, cn, "bob", "third", false)
+		ph := sharedtest.HoldPages(t, cn)
+		second, _ := catchUpLeftover(t, ph, cn)
+		third := newTestTask(t, ph, cn, "bob", "third", false)
 		sha := strings.TrimSpace(cn.RunGit("rev-parse", rev).Stdout)
-		if _, err := cn.UndoChangesOp(access.AsUser(user), []string{sha}, "", nil); err != nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser(user), []string{sha}, "", nil); err != nil {
 			t.Fatalf("undo of %s: %v", rev, err)
 		}
 		open := openByID(cn, "alice")
@@ -140,9 +145,10 @@ func TestUndoOfACatchUpOrTheNextWriteTakesOutItsOwnTask(t *testing.T) {
 func TestATagRenameCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "Water #old", false, "tags", "old")
-	second, _ := catchUpLeftover(t, cn)
-	if _, err := cn.RenameTagOp(access.AsUser("bob"), "old", "new", false, ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "Water #old", false, "tags", "old")
+	second, _ := catchUpLeftover(t, ph, cn)
+	if _, err := cn.RenameTagOp(ph, access.AsUser("bob"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
@@ -160,19 +166,20 @@ func TestATagRenameCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 func TestATagRenameCatchesUpOnlyTheTaskFilesItWrites(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "Water", false)
-	tagged := newTestTask(t, cn, "alice", "Sow #later", false, "tags", "later")
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "Water", false)
+	tagged := newTestTask(t, ph, cn, "alice", "Sow #later", false, "tags", "later")
 	storeByHand(t, cn, "notes.md", storeText("# Notes\n\n[[tasks: tag=old]]\n"))
 	var asked [][]string
 	cn.TaskFiles.CatchUp = func(paths []string) error {
 		asked = append(asked, paths)
 		return errors.New("the writers can't be read")
 	}
-	if _, err := cn.RenameTagOp(access.AsUser("bob"), "old", "new", false, ""); err != nil || len(asked) != 0 {
+	if _, err := cn.RenameTagOp(ph, access.AsUser("bob"), "old", "new", false, ""); err != nil || len(asked) != 0 {
 		t.Errorf("a rename on pages alone: %v, catch-ups asked %q", err, asked)
 	}
 	cn.TaskFiles.CatchUp = func(paths []string) error { asked = append(asked, paths); return nil }
-	if _, err := cn.RenameTagOp(access.AsUser("bob"), "later", "soon", false, ""); err != nil {
+	if _, err := cn.RenameTagOp(ph, access.AsUser("bob"), "later", "soon", false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(asked) != 1 || len(asked[0]) != 1 || !strings.Contains(storeFile(t, cn, asked[0][0]), tagged.ID) {

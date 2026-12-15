@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
@@ -28,17 +29,18 @@ func TestCreateList(t *testing.T) {
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob", "vera")
 	cn.Settings().Users["vera"].Role = people.RoleViewer
-	if ref := mustList(t, cn, "alice", " #Shop List ", false); ref != "shop-list" {
+	ph := sharedtest.HoldPages(t, cn)
+	if ref := mustList(t, ph, cn, "alice", " #Shop List ", false); ref != "shop-list" {
 		t.Errorf("made %q", ref)
 	}
-	if ref := mustList(t, cn, "alice", "gifts", true); ref != "private/gifts" || !cn.TaskLists(access.AsUser("alice"))["private/gifts"].Private() {
+	if ref := mustList(t, ph, cn, "alice", "gifts", true); ref != "private/gifts" || !cn.TaskLists(access.AsUser("alice"))["private/gifts"].Private() {
 		t.Errorf("private list %q", ref)
 	}
 	if _, ok := cn.TaskLists(access.AsUser("bob"))["private/gifts"]; ok {
 		t.Error("bob sees alice's list")
 	}
 	for _, bad := range []string{"", "  ", "a,b", "a|b", "a=b", "a[b", `a"b`, "a/b", "none", " #None ", "inbox", " #Inbox "} {
-		if _, err := cn.CreateListOp(access.AsUser("alice"), bad, false, false, "", ""); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), bad, false, false, "", ""); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%q: %v", bad, err)
 		}
 	}
@@ -47,20 +49,20 @@ func TestCreateList(t *testing.T) {
 		name    string
 		private bool
 	}{{"Shop-List", false}, {"gifts", true}} {
-		if _, err := cn.CreateListOp(access.AsUser("alice"), c.name, c.private, false, "", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
+		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), c.name, c.private, false, "", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("%+v: %v", c, err)
 		}
 	}
 	// In another space the name is free: her own shop-list, bob's gifts of
 	// the main space beside her own.
-	if ref := mustList(t, cn, "alice", "shop-list", true); ref != "private/shop-list" {
+	if ref := mustList(t, ph, cn, "alice", "shop-list", true); ref != "private/shop-list" {
 		t.Errorf("made %q", ref)
 	}
-	mustList(t, cn, "bob", "gifts", false)
+	mustList(t, ph, cn, "bob", "gifts", false)
 	if got := tasksyntax.SortedKeys(cn.TaskLists(access.AsUser("alice"))); !slices.Equal(got, []string{"gifts", "private/gifts", "private/shop-list", "shop-list"}) {
 		t.Errorf("alice's lists %v", got)
 	}
-	if _, err := cn.CreateListOp(access.AsUser("vera"), "x", false, false, "", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := cn.CreateListOp(ph, access.AsUser("vera"), "x", false, false, "", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("a viewer made a list: %v", err)
 	}
 }
@@ -72,11 +74,12 @@ func TestTaskInAList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "gifts", true)
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "Shop")
-	cake := newTestTask(t, cn, "alice", "Cake", false, "list", "private/gifts")
-	loose := newTestTask(t, cn, "alice", "Loose", false, "list", "", "tags", "shop") // a tag is a tag
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "gifts", true)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "Shop")
+	cake := newTestTask(t, ph, cn, "alice", "Cake", false, "list", "private/gifts")
+	loose := newTestTask(t, ph, cn, "alice", "Loose", false, "list", "", "tags", "shop") // a tag is a tag
 	if milk.List != "shop" || milk.Owner != "" || cake.List != "gifts" || cake.Owner != "alice" || loose.List != "" || loose.Owner != "alice" {
 		t.Fatalf("milk %+v, cake %+v, loose %+v", milk, cake, loose)
 	}
@@ -119,7 +122,7 @@ func TestTaskInAList(t *testing.T) {
 	}
 	// A private one does: into her Inbox, still hers alone, no share needed;
 	// and back into a private list.
-	extra := newTestTask(t, cn, "alice", "Extra", false, "list", "private/gifts")
+	extra := newTestTask(t, ph, cn, "alice", "Extra", false, "list", "private/gifts")
 	if err := set(extra.ID, "list", ""); err != nil {
 		t.Errorf("a private task into the Inbox: %v", err)
 	}
@@ -155,17 +158,18 @@ func TestShareList(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
-	mustList(t, cn, "alice", "gifts", true)
-	mustList(t, cn, "alice", "shop", false)
-	cake := newTestTask(t, cn, "alice", "Cake", false, "list", "private/gifts")
-	if _, err := cn.ShareListOp(access.AsUser("alice"), "shop", "", "", ""); !listsContentRefusedWith(err, refusal.RefusedUnchanged) {
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "gifts", true)
+	mustList(t, ph, cn, "alice", "shop", false)
+	cake := newTestTask(t, ph, cn, "alice", "Cake", false, "list", "private/gifts")
+	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "shop", "", "", ""); !listsContentRefusedWith(err, refusal.RefusedUnchanged) {
 		t.Errorf("a shared list shared: %v", err)
 	}
-	if _, err := cn.ShareListOp(access.AsUser("bob"), "private/gifts", "", "", ""); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
+	if _, err := cn.ShareListOp(ph, access.AsUser("bob"), "private/gifts", "", "", ""); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("bob shared alice's list: %v", err)
 	}
-	_, asked := cn.ShareListOp(access.AsUser("alice"), "private/gifts", "", "", "")
-	if _, err := cn.ShareListOp(access.AsUser("alice"), "private/gifts", "", askDigest(t, asked), ""); err != nil {
+	_, asked := cn.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "", "", "")
+	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/gifts", "", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if l, ok := cn.TaskLists(access.AsUser("bob"))["gifts"]; !ok || l.Private() {
@@ -175,9 +179,9 @@ func TestShareList(t *testing.T) {
 		t.Errorf("its task: %+v", got)
 	}
 	// A name a list of the main space has already: hers stays hers.
-	mustList(t, cn, "alice", "wishes", true)
-	mustList(t, cn, "bob", "wishes", false)
-	if _, err := cn.ShareListOp(access.AsUser("alice"), "private/wishes", "", "", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
+	mustList(t, ph, cn, "alice", "wishes", true)
+	mustList(t, ph, cn, "bob", "wishes", false)
+	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/wishes", "", "", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("shared onto a shared list's name: %v", err)
 	}
 }
@@ -251,7 +255,8 @@ func TestListSettings(t *testing.T) {
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"limit": "8", "keep": "yes", "labels": "Catalogue,Shopping", "noshare": "1"}); err != nil {
 		t.Fatal(err)
 	}
@@ -310,8 +315,9 @@ func TestPlaceSnapshot(t *testing.T) {
 		}
 	}
 	withUsers(t, cn, "alice", "bob")
-	mustList(t, cn, "alice", "shop", false)
-	mustList(t, cn, "alice", "gifts", true)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "gifts", true)
 	check("alice", []place{
 		{"shop", false, "shop", "", false},
 		{"gifts", true, "gifts", "alice", false},
@@ -413,7 +419,8 @@ func TestInbox(t *testing.T) {
 		t.Errorf("an Inbox task assigned: %v", err)
 	}
 	// Filed into a shared list with share, it can be, in the same write.
-	mustList(t, cn, "alice", "team", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "team", false)
 	set.Set("list", "team")
 	_, asked := cn.UpdateTask(access.AsUser("alice"), capture.ID, set, "")
 	if asked == nil {
@@ -441,7 +448,7 @@ func TestInbox(t *testing.T) {
 		if inbox(loose) {
 			t.Errorf("the stray shared task is in %s's Inbox", who)
 		}
-		if mine := newTestTask(t, cn, "alice", "Inbox of alice "+who, false, "list", ""); inbox(mine) != (who == "alice") {
+		if mine := newTestTask(t, ph, cn, "alice", "Inbox of alice "+who, false, "list", ""); inbox(mine) != (who == "alice") {
 			t.Errorf("alice's capture in %s's Inbox: %v", who, inbox(mine))
 		}
 		// One in no list in a private space of hers (a file by hand) is
@@ -474,9 +481,10 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	TaskMarkDelay = 10 * time.Millisecond
 	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
 	withUsers(t, cn, "alice", "bob")
-	mustList(t, cn, "alice", "shop", false)
-	done := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
-	newTestTask(t, cn, "alice", "Eggs", false, "list", "shop")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	done := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
+	newTestTask(t, ph, cn, "alice", "Eggs", false, "list", "shop")
 	closeIt := jsonobj.Obj{}
 	closeIt.Set("completed", true)
 	if _, err := cn.UpdateTask(access.AsUser("alice"), done.ID, closeIt, ""); err != nil {

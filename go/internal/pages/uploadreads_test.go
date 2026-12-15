@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // bob's uploads' folder a link to alice's: an upload (the browser's and
@@ -18,6 +19,7 @@ func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 	storeOnDiskOnly(t, "an uploads' folder made a symlink on disk")
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, "spaces/~/alice/_assets/keep.png", []byte("hers"))
 	if err := os.MkdirAll(filepath.Join(cn.Cfg.Data, "spaces/~/bob"), 0o777); err != nil {
 		t.Fatal(err)
@@ -26,10 +28,10 @@ func TestNoWriterGoesThroughALinkedUploadsFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	bob, bobs := access.AsUser("bob"), cn.PlaceOf("spaces/~/bob/x")
-	if err := cn.StoreUpload(bob, bobs, "x.png", bytes.NewReader([]byte("his")), "", shared.UploadSeen{}); err == nil {
+	if err := cn.StoreUpload(ph, bob, bobs, "x.png", bytes.NewReader([]byte("his")), "", shared.UploadSeen{}); err == nil {
 		t.Error("an upload into a linked uploads' folder was stored")
 	}
-	if _, err := cn.ImportOp(bob, "spaces/~/bob/vault", moveVaultPlan("spaces/~/bob/vault"), moveVaultFiles, "", ""); err == nil {
+	if _, err := cn.ImportOp(ph, bob, "spaces/~/bob/vault", moveVaultPlan("spaces/~/bob/vault"), moveVaultFiles, "", ""); err == nil {
 		t.Error("an import's files went into a linked uploads' folder")
 	}
 	putFile(t, cn, "_assets/a.png", []byte("a"))

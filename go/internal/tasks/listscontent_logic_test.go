@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -46,8 +47,9 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
-	newTestTask(t, cn, "alice", "Shared one", false)
-	mine := newTestTask(t, cn, "alice", "Alice's own", true)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "Shared one", false)
+	mine := newTestTask(t, ph, cn, "alice", "Alice's own", true)
 	if mine.Owner != "alice" {
 		t.Fatalf("owner %q", mine.Owner)
 	}
@@ -60,7 +62,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if got := listsContentTitles(cn.TaskFiles.Open(access.Asker{})); !reflect.DeepEqual(got, []string{"Shared one"}) {
 		t.Errorf("Zonewiki sees %v", got)
 	}
-	shared, own := storeFile(t, cn, cn.TaskFiles.PathIn("", teamList(t, cn, "alice"), "tasks.json")), storeFile(t, cn, cn.TaskFiles.PathIn("alice", "own", "tasks.json"))
+	shared, own := storeFile(t, cn, cn.TaskFiles.PathIn("", teamList(t, ph, cn, "alice"), "tasks.json")), storeFile(t, cn, cn.TaskFiles.PathIn("alice", "own", "tasks.json"))
 	if strings.Contains(shared, "Alice's own") || !strings.Contains(own, "Alice's own") ||
 		strings.Contains(own, "Shared one") || strings.Contains(own+shared, `"private"`) {
 		t.Errorf("files:\n%s\n%s", shared, own)
@@ -103,7 +105,8 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice", "bob")
-	task := newTestTask(t, cn, "alice", "Water plants", true, "due_date", tasksyntax.IsoDay(cn.Today()), "rec_type", "weekly")
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "Water plants", true, "due_date", tasksyntax.IsoDay(cn.Today()), "rec_type", "weekly")
 	if listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))); len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || len(cn.TaskFiles.Open(access.AsUser("alice"))) != 1 {
 		t.Fatalf("after private: bob %v, alice %v", listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))), listsContentTitles(cn.TaskFiles.Open(access.AsUser("alice"))))
 	}
@@ -134,7 +137,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 		t.Error("a task in her Inbox left her files")
 	}
 	shared := jsonobj.Obj{}
-	shared.Set("list", teamList(t, cn, "alice"))
+	shared.Set("list", teamList(t, ph, cn, "alice"))
 	_, asked := cn.UpdateTask(access.AsUser("alice"), open[0].ID, shared, "")
 	if asked == nil {
 		t.Fatal("shared without asking")
@@ -158,10 +161,11 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 		cn := testTasks(t, nil)
 		withUsers(t, cn, "alice")
 		var ids []string
+		ph := sharedtest.HoldPages(t, cn)
 		for i := range n {
-			ids = append(ids, newTestTask(t, cn, "alice", "Scarf "+strconv.Itoa(i), true).ID)
+			ids = append(ids, newTestTask(t, ph, cn, "alice", "Scarf "+strconv.Itoa(i), true).ID)
 		}
-		teamList(t, cn, "alice")
+		teamList(t, ph, cn, "alice")
 		stop := make(chan struct{})
 		go func() {
 			defer close(stop)
@@ -196,7 +200,8 @@ func TestReadsSeeAMovingTask(t *testing.T) {
 func TestNoPrivateTasksWithoutUsers(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	if _, err := cn.CreateListOp(access.Asker{}, "mine", true, false, "", ""); err == nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.Asker{}, "mine", true, false, "", ""); err == nil {
 		t.Error("a private list without users")
 	}
 	data := jsonobj.Obj{}
@@ -213,16 +218,17 @@ func TestASharedTaskStaysShared(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, map[string]string{})
 	withUsers(t, cn, "alice", "bob")
-	task := newTestTask(t, cn, "bob", "Errand", false)
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "bob", "Errand", false)
 	private := jsonobj.Obj{}
-	private.Set("list", ownList(t, cn, "alice"))
+	private.Set("list", ownList(t, ph, cn, "alice"))
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, private, ""); err == nil {
 		t.Fatal("alice made bob's shared task private")
 	}
 	if got := listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))); !reflect.DeepEqual(got, []string{"Errand"}) || len(cn.TaskFiles.Open(access.AsUser("alice"))) != 1 {
 		t.Errorf("bob sees %v", got)
 	}
-	mine := newTestTask(t, cn, "alice", "Mine", true)
+	mine := newTestTask(t, ph, cn, "alice", "Mine", true)
 	// Into no list is into her Inbox: that shares nothing, share or not.
 	inbox := jsonobj.Obj{}
 	inbox.Set("list", nil)
@@ -356,7 +362,8 @@ func TestATasksStatusIsWorkedOutBeforeTheWrite(t *testing.T) {
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
 	alice := access.AsUser("alice")
-	mow := newTestTask(t, cn, "alice", "Mow", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mow := newTestTask(t, ph, cn, "alice", "Mow", false)
 	path := cn.TaskFiles.OpenPath(cn.InboxOwner(alice))
 	before := storeFile(t, cn, path)
 	cn.TaskFiles.Lock()

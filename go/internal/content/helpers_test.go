@@ -203,9 +203,9 @@ func openByID(cn *Content, user string) map[string]*access.Task {
 }
 
 // mustList makes a list, unpinned (as an assistant's create_task_list does).
-func mustList(t *testing.T, cn *Content, user, name string, private bool) string {
+func mustList(t *testing.T, ph shared.PagesHeld, cn *Content, user, name string, private bool) string {
 	t.Helper()
-	ref, err := cn.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	ref, err := cn.CreateListOp(ph, access.AsUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,10 +236,10 @@ func askDigest(t *testing.T, err error) string {
 }
 
 // ownList: user's private list "own", made when it isn't there.
-func ownList(t *testing.T, cn *Content, user string) string {
+func ownList(t *testing.T, ph shared.PagesHeld, cn *Content, user string) string {
 	t.Helper()
 	if _, ok := cn.TaskLists(access.AsUser(user))["private/own"]; !ok {
-		if _, err := cn.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -247,10 +247,10 @@ func ownList(t *testing.T, cn *Content, user string) string {
 }
 
 // teamList: the shared list "team", made when it isn't there.
-func teamList(t *testing.T, cn *Content, user string) string {
+func teamList(t *testing.T, ph shared.PagesHeld, cn *Content, user string) string {
 	t.Helper()
 	if _, ok := tasksyntax.ResolveList("team", cn.TaskLists(access.AsUser(user))); !ok {
-		if _, err := cn.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, access.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -262,14 +262,14 @@ func teamList(t *testing.T, cn *Content, user string) string {
 // shared task is always in a list: one that isn't private and names none
 // (more: "list") is in the shared list "team"; pass "list", "" for the
 // user's Inbox. Without users it is in no list.
-func newTestTask(t *testing.T, cn *Content, user, title string, private bool, more ...string) *access.Task {
+func newTestTask(t *testing.T, ph shared.PagesHeld, cn *Content, user, title string, private bool, more ...string) *access.Task {
 	t.Helper()
 	data := jsonobj.Obj{}
 	data.Set("title", title)
 	if private {
-		data.Set("list", ownList(t, cn, user))
+		data.Set("list", ownList(t, ph, cn, user))
 	} else if cn.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
-		data.Set("list", teamList(t, cn, user))
+		data.Set("list", teamList(t, ph, cn, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
@@ -496,12 +496,14 @@ func taskMoveWiki(t *testing.T) *Content {
 	writeSpace(t, cn, "garden", "members = alice:owns, bob:writes\n")
 	writeSpace(t, cn, "yard", "members = alice:writes, carol:writes\n")
 	writeSpace(t, cn, "wide", "members = everyone:writes\n")
-	for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"all", "wide"}} {
-		if _, err := cn.CreateListOp(access.AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
-			t.Fatal(err)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"all", "wide"}} {
+			if _, err := cn.CreateListOp(ph, access.AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
-	ownList(t, cn, "alice")
+		ownList(t, ph, cn, "alice")
+	})
 	return cn
 }
 

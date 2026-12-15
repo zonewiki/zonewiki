@@ -5,13 +5,15 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 )
 
 func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
 	t.Parallel()
 	cn := listsContentOpsWiki(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
 	data := jsonobj.Obj{}
@@ -22,13 +24,13 @@ func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := whileTasksHeld(t, cn, "members = bob:owns, alice:reads\n", func() error {
-		_, err := cn.RenameListOp(access.AsUser("alice"), "garden/beds", "rows", "")
+		_, err := cn.RenameListOp(ph, access.AsUser("alice"), "garden/beds", "rows", "")
 		return err
 	}); err == nil {
 		t.Error("alice renamed garden's list after she was made to only read")
 	}
 	if err := whileTasksHeld(t, cn, "members = alice:owns, bob:reads\n", func() error {
-		_, err := cn.RenameTagOp(access.AsUser("bob"), "seed", "sprout", false, "")
+		_, err := cn.RenameTagOp(ph, access.AsUser("bob"), "seed", "sprout", false, "")
 		return err
 	}); err == nil {
 		t.Error("bob renamed a tag of garden's after he was made to only read")
@@ -45,7 +47,8 @@ func TestARenameAsksWhoWritesUnderTheTaskFilesLock(t *testing.T) {
 func TestATagOfAClosedTaskIsNoneInUse(t *testing.T) {
 	t.Parallel()
 	cn := listsContentOpsWiki(t)
-	ref, err := cn.CreateListOp(access.AsUser("alice"), "beds", false, false, "garden", "")
+	ph := sharedtest.HoldPages(t, cn)
+	ref, err := cn.CreateListOp(ph, access.AsUser("alice"), "beds", false, false, "garden", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +67,7 @@ func TestATagOfAClosedTaskIsNoneInUse(t *testing.T) {
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nended = true\n")
 	file := filepath.Join(cn.TaskFiles.Dir(taskmodel.SpaceOwner("garden")), "lists", "beds", "tasks.json")
 	before := storeFile(t, cn, file)
-	if _, err := cn.RenameTagOp(access.AsUser("alice"), "foo", "zebra", false, ""); err != nil {
+	if _, err := cn.RenameTagOp(ph, access.AsUser("alice"), "foo", "zebra", false, ""); err != nil {
 		t.Errorf("alice's rename: %v", err)
 	}
 	if after := storeFile(t, cn, file); len(before) == 0 || after != before {

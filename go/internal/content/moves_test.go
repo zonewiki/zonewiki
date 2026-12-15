@@ -23,6 +23,8 @@ import (
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 )
@@ -35,17 +37,18 @@ func TestATasksLinkFollowsAMoveOnlyInTheSpaceThePageEnters(t *testing.T) {
 	cn := movesWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tasks := map[string]*access.Task{}
+	ph := sharedtest.HoldPages(t, cn)
 	for _, c := range []struct {
 		user  access.Asker
 		space string
 	}{{alice, "ops"}, {bob, "far"}, {alice, "dev"}} {
-		list, err := cn.CreateListOp(c.user, c.space+"work", false, false, c.space, "")
+		list, err := cn.CreateListOp(ph, c.user, c.space+"work", false, false, c.space, "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks[c.space] = newTestTask(t, cn, c.user.Name, "See [[spaces/dev/x]]", false, "list", list)
+		tasks[c.space] = newTestTask(t, ph, cn, c.user.Name, "See [[spaces/dev/x]]", false, "list", list)
 	}
-	if _, _, err := cn.RenamePageOp(alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(cn, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(cn, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
 		t.Fatal(err)
 	}
 	for space, task := range tasks {
@@ -68,20 +71,21 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 	t.Parallel()
 	for _, how := range []string{"append", "move to wiki"} {
 		cn := movesWiki(t)
+		ph := sharedtest.HoldPages(t, cn)
 		alice := access.AsUser("alice")
-		note, err := cn.CreateQuicknote(alice, "idea", nil, "")
+		note, err := cn.CreateQuicknote(ph, alice, "idea", nil, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		text := "See [[" + note + "]].\n"
-		other, err := cn.CreateQuicknote(alice, "other", &text, "")
+		other, err := cn.CreateQuicknote(ph, alice, "other", &text, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if how == "append" {
-			_, _, _, err = cn.AppendQuicknote(alice, note, "x", "Idea", "")
+			_, _, _, err = cn.AppendQuicknote(ph, alice, note, "x", "Idea", "")
 		} else {
-			_, _, err = cn.MoveQuicknote(alice, note, "notes", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "notes/idea", "")))
+			_, _, err = cn.MoveQuicknote(ph, alice, note, "notes", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "notes/idea", "")))
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -94,8 +98,9 @@ func TestAMoveRepointsTheMoversOwnLinks(t *testing.T) {
 	alice := access.AsUser("alice")
 	mine := filepath.Join(cn.Cfg.Data, "spaces/~/alice/mine.md")
 	storeByHand(t, cn, storeRel(cn, mine), storeText("See [[x]].\n"))
-	task := newTestTask(t, cn, "alice", "See [[x]]", true)
-	if _, _, err := cn.RenamePageOp(alice, "x", "y", "", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "See [[x]]", true)
+	if _, _, err := cn.RenamePageOp(ph, alice, "x", "y", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, mine); !strings.Contains(got, "[[y]]") {
@@ -127,8 +132,9 @@ func TestAMainSpaceRenameRepointsHerPrivateLink(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
 	files := placeLinks(t, cn, "x", "~alice", "dev", "")
-	task := newTestTask(t, cn, "alice", "See [[x]]", true)
-	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "See [[x]]", true)
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := moveFollowedTo(t, cn, files, "x2"); !slices.Equal(got, []string{"", "dev", "~alice"}) {
@@ -157,7 +163,8 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	if err := cn.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	newTestTask(t, cn, "alice", "See [[x]]", true)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "See [[x]]", true)
 	if r := cn.RunGit("status", "--porcelain"); r.Stdout != "" {
 		t.Fatalf("not all committed: %s", r.Stdout)
 	}
@@ -178,7 +185,7 @@ func TestARenameCommitsOthersDraftsOnlyOfWhatItWrites(t *testing.T) {
 	if err := os.WriteFile(taskFile, []byte(strings.Replace(storeFile(t, cn, taskFile), "See [[x]]", "See [[x]] soon", 1)), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
@@ -208,9 +215,10 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	t.Parallel()
 	cn, _ := gitMoveWiki(t, "~alice")
 	bob := access.AsUser("bob")
+	ph := sharedtest.HoldPages(t, cn)
 	undo := func(sha string) string {
 		short := sha[:min(7, len(sha))]
-		_, err := cn.UndoChangesOp(bob, []string{short}, "", nil)
+		_, err := cn.UndoChangesOp(ph, bob, []string{short}, "", nil)
 		if err == nil {
 			t.Fatalf("the undo of %s went through", sha)
 		}
@@ -218,7 +226,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	}
 	var said []string
 	for _, slug := range []string{"y", "x"} {
-		if _, _, err := cn.RenamePageOp(bob, slug, slug+"2", "", ""); err != nil {
+		if _, _, err := cn.RenamePageOp(ph, bob, slug, slug+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
 		said = append(said, undo(movesLast(t, cn, slug+"2.md").Sha))
@@ -250,8 +258,9 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 func TestChangesTellNothingOfHiddenLinks(t *testing.T) {
 	t.Parallel()
 	cn, _ := gitMoveWiki(t, "~alice")
+	ph := sharedtest.HoldPages(t, cn)
 	for _, s := range []string{"y", "x"} {
-		if _, _, err := cn.RenamePageOp(access.AsUser("bob"), s, s+"2", "", ""); err != nil {
+		if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), s, s+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -281,8 +290,9 @@ func TestANarrowedMainSpaceKeepsOutsidersLinks(t *testing.T) {
 	cn := movesWiki(t)
 	writeSpace(t, cn, "main", "members = @dev:writes\n")
 	files := placeLinks(t, cn, "x", "~erin", "~carol", "~ghost", "far")
-	newTestTask(t, cn, "erin", "See [[x]]", true)
-	if _, _, err := cn.RenamePageOp(access.AsUser("alice"), "x", "x2", "", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "erin", "See [[x]]", true)
+	if _, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "x", "x2", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := moveFollowedTo(t, cn, files, "x2"); !slices.Equal(got, []string{"~carol"}) {
@@ -316,8 +326,9 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	}
 	alice, carol := access.AsUser("alice"), access.AsUser("carol")
 	var said []string
+	ph := sharedtest.HoldPages(t, cn)
 	for _, s := range []string{"y", "x"} {
-		if _, _, err := cn.RenamePageOp(alice, s, s+"2", "", ""); err != nil {
+		if _, _, err := cn.RenamePageOp(ph, alice, s, s+"2", "", ""); err != nil {
 			t.Fatal(err)
 		}
 		sha, got := movesCommitOf(t, cn, "alice")
@@ -349,7 +360,8 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 	t.Parallel()
 	cn, _ := gitMoveWiki(t)
 	alice := access.AsUser("alice")
-	note, err := cn.CreateQuicknote(alice, "idea", nil, "")
+	ph := sharedtest.HoldPages(t, cn)
+	note, err := cn.CreateQuicknote(ph, alice, "idea", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,11 +386,11 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 		do   func() error
 		want []string
 	}{
-		{"rename", func() error { _, _, err := cn.RenamePageOp(alice, "x", "x2", "", ""); return err },
+		{"rename", func() error { _, _, err := cn.RenamePageOp(ph, alice, "x", "x2", "", ""); return err },
 			[]string{"links.md", "x.md", "x2.md"}},
-		{"folder move", func() error { _, _, _, err := cn.MoveFolderOp(alice, "f", "g", "", ""); return err },
+		{"folder move", func() error { _, _, _, err := cn.MoveFolderOp(ph, alice, "f", "g", "", ""); return err },
 			[]string{"f/p.md", "g/p.md", "links.md"}},
-		{"append", func() error { _, _, _, err := cn.AppendQuicknote(alice, note, "y", "Idea", ""); return err },
+		{"append", func() error { _, _, _, err := cn.AppendQuicknote(ph, alice, note, "y", "Idea", ""); return err },
 			[]string{"links.md", notePath, "y.md"}},
 	}
 	for _, s := range steps {
@@ -406,14 +418,20 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 	t.Parallel()
 	type door struct {
 		name string
-		do   func(cn *Content, note string) error
+		do   func(ph shared.PagesHeld, cn *Content, note string) error
 	}
 	bob := access.AsUser("bob")
 	doors := []door{
-		{"rename", func(cn *Content, _ string) error { _, _, err := cn.RenamePageOp(bob, "x", "x2", "", ""); return err }},
-		{"folder move", func(cn *Content, _ string) error { _, _, _, err := cn.MoveFolderOp(bob, "f", "g", "", ""); return err }},
-		{"append", func(cn *Content, note string) error {
-			_, _, _, err := cn.AppendQuicknote(bob, note, "y", "Idea", "")
+		{"rename", func(ph shared.PagesHeld, cn *Content, _ string) error {
+			_, _, err := cn.RenamePageOp(ph, bob, "x", "x2", "", "")
+			return err
+		}},
+		{"folder move", func(ph shared.PagesHeld, cn *Content, _ string) error {
+			_, _, _, err := cn.MoveFolderOp(ph, bob, "f", "g", "", "")
+			return err
+		}},
+		{"append", func(ph shared.PagesHeld, cn *Content, note string) error {
+			_, _, _, err := cn.AppendQuicknote(ph, bob, note, "y", "Idea", "")
 			return err
 		}},
 	}
@@ -426,12 +444,13 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 			said := map[string]string{}
 			for _, where := range []string{"", "~alice", "~bob"} {
 				cn, _ := gitMoveWiki(t)
-				note, err := cn.CreateQuicknote(bob, "idea", nil, "")
+				ph := sharedtest.HoldPages(t, cn)
+				note, err := cn.CreateQuicknote(ph, bob, "idea", nil, "")
 				if err != nil {
 					t.Fatal(err)
 				}
 				movesPage(t, cn, "f/p.md")
-				newTestTask(t, cn, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
+				newTestTask(t, ph, cn, "bob", "See [[x]], [[f/p]] and [["+note+"]]", true)
 				var locked string
 				if where != "" {
 					dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.AddressedFolder(where)))
@@ -456,7 +475,7 @@ func TestALinkThatCantBeRepointedIsToldOnlyWhereTheMoverSees(t *testing.T) {
 					}
 					t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
 				}
-				said[where] = fmt.Sprint(d.do(cn, note))
+				said[where] = fmt.Sprint(d.do(ph, cn, note))
 				old := map[string]string{"rename": "[[x]]", "folder move": "[[f/p]]", "append": "[[" + note + "]]"}[d.name]
 				var tasks string
 				_ = filepath.WalkDir(filepath.Join(cn.Cfg.Data, "spaces/~/bob/_tasks"), func(p string, e fs.DirEntry, err error) error {
@@ -492,10 +511,11 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "todo", false)
-	mustList(t, cn, "alice", "jam", true)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "todo", false)
+	mustList(t, ph, cn, "alice", "jam", true)
 	for _, name := range []string{"todo", "board"} {
-		if _, err := cn.CreateListOp(alice, name, false, false, "dev", ""); err != nil {
+		if _, err := cn.CreateListOp(ph, alice, name, false, false, "dev", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -504,11 +524,11 @@ func TestAMovedPageKeepsItsLists(t *testing.T) {
 	moveWriteFiles(t, cn, "Pages", "spaces/dev/plan.md", plan, "spaces/dev/out.md", plan, "notes/a.md", "# A\n\n[[tasks: list=todo]]\n",
 		"spaces/~/alice/mine.md", "# Mine\n\n[[tasks: list=jam]] [[tasks: list=todo]]\n")
 	for _, m := range [][2]string{{"spaces/dev/plan", "spaces/~/alice/plan"}, {"spaces/dev/out", "out"}, {"spaces/~/alice/mine", "mine"}} {
-		if _, _, err := cn.RenamePageOp(alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
+		if _, _, err := cn.RenamePageOp(ph, alice, m[0], m[1], "", yesTo(cn, alice, m[0], m[1])); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, _, _, err := cn.MoveFolderOp(alice, "notes", "spaces/dev/notes", "", folderYes(cn, alice, "notes", "spaces/dev/notes")); err != nil {
+	if _, _, _, err := cn.MoveFolderOp(ph, alice, "notes", "spaces/dev/notes", "", folderYes(cn, alice, "notes", "spaces/dev/notes")); err != nil {
 		t.Fatal(err)
 	}
 	for slug, want := range map[string]string{
@@ -532,14 +552,15 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice := access.AsUser("alice")
-	mustList(t, cn, "alice", "jam", true)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "jam", true)
 	content := "[[tasks: list=jam]] [[tasks: list=gone]]\n"
-	note, err := cn.CreateQuicknote(alice, "Idea", &content, "")
+	note, err := cn.CreateQuicknote(ph, alice, "Idea", &content, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	moveWriteFiles(t, cn, "Page", "pantry.md", "# Pantry\n")
-	if _, _, _, err := cn.AppendQuicknote(alice, note, "pantry", "Jam", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "pantry.md")); !strings.Contains(got, "[[tasks: list=jam]] [[tasks: list=gone]]") {
@@ -561,7 +582,8 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	if got := cn.Kinds.Has("[[tasks: list=todo]] [[task:abcd1234]]"); !slices.Equal(got, []string{"tasks", "task"}) {
 		t.Fatalf("New's kinds: %v", got)
 	}
-	if _, err := cn.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, alice, "todo", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
 	text := "# Plan\n\n[[tasks: list=todo]] [Plan](/page/spaces/dev/plan)\n"
@@ -569,15 +591,15 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 	tasksKinds := cn.Kinds
 	rec := &kindsRecorder{}
 	cn.Kinds = embeds.Of(rec)
-	if _, _, err := cn.RenamePageOp(alice, "spaces/dev/plan", "spaces/~/alice/plan", "", yesTo(cn, alice, "spaces/dev/plan", "spaces/~/alice/plan")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/dev/plan", "spaces/~/alice/plan", "", yesTo(cn, alice, "spaces/dev/plan", "spaces/~/alice/plan")); err != nil {
 		t.Fatal(err)
 	}
 	content := "[[tasks: list=jam]]\n"
-	note, err := cn.CreateQuicknote(alice, "Idea", &content, "")
+	note, err := cn.CreateQuicknote(ph, alice, "Idea", &content, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := cn.AppendQuicknote(alice, note, "pantry", "Jam", ""); err != nil {
+	if _, _, _, err := cn.AppendQuicknote(ph, alice, note, "pantry", "Jam", ""); err != nil {
 		t.Fatal(err)
 	}
 	want := []embeds.Move{{Slug: "spaces/dev/plan", NewSlug: "spaces/~/alice/plan", Moves: map[string]string{"spaces/dev/plan": "spaces/~/alice/plan"}, Follows: true},
@@ -592,7 +614,7 @@ func TestAMovedPageAndANoteKeepTheirListsThroughTheKinds(t *testing.T) {
 		}
 	}
 	cn.Kinds = tasksKinds
-	if _, _, err := cn.RenamePageOp(alice, "spaces/dev/other", "spaces/~/alice/other", "", yesTo(cn, alice, "spaces/dev/other", "spaces/~/alice/other")); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, alice, "spaces/dev/other", "spaces/~/alice/other", "", yesTo(cn, alice, "spaces/dev/other", "spaces/~/alice/other")); err != nil {
 		t.Fatal(err)
 	}
 	if got := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces/~/alice/other.md")); !strings.Contains(got, "[[tasks: list=dev/todo]]") || strings.Contains(got, kindsRecorderMark) {

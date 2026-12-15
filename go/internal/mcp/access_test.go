@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -52,12 +53,16 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 		t.Error("ChangesNothing")
 	}
 	// The operations refuse, not only the doors.
-	if err := wk.Pages.CreatePageOp(reading, "new", "# New\n", ""); err == nil {
-		t.Error("a page made by an asker that only reads")
-	}
-	if _, _, _, err := wk.Pages.ChangePageOp(reading, "plans", "Update", "", func(string) (string, error) { return "# Changed\n", nil }); err == nil {
-		t.Error("a page changed by an asker that only reads")
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.Pages.CreatePageOp(ph, reading, "new", "# New\n", ""); err == nil {
+			t.Error("a page made by an asker that only reads")
+		}
+	})
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, _, _, err := wk.Pages.ChangePageOp(ph, reading, "plans", "Update", "", func(string) (string, error) { return "# Changed\n", nil }); err == nil {
+			t.Error("a page changed by an asker that only reads")
+		}
+	})
 	if _, err := wk.Tasks.CreateTask(reading, jsonobj.Obj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
 		t.Error("a task made by an asker that only reads")
 	}
@@ -116,9 +121,11 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	tl := toolsFor(wk)
 	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
 	for _, slug := range []string{"x/dev/a", "y/a", "z/a"} {
-		if err := wk.Pages.CreatePageOp(access.AsUser("alice"), slug, "# A\n", ""); err != nil {
-			t.Fatal(err)
-		}
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			if err := wk.Pages.CreatePageOp(ph, access.AsUser("alice"), slug, "# A\n", ""); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 	there := func(rel string) bool {
 		_, err := wk.Access.PageStore().Stat(context.Background(), strings.TrimSuffix(rel, ".md"))
@@ -202,9 +209,11 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	tl := toolsFor(wk)
-	if err := wk.Pages.CreatePageOp(access.AsUser("alice"), "plans", "# Plans\n", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := wk.Pages.CreatePageOp(ph, access.AsUser("alice"), "plans", "# Plans\n", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	given := func(private bool, spaces ...string) asker.Asker {
 		if spaces == nil {
 			spaces = []string{}
@@ -392,13 +401,17 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 	tl := toolsFor(wk)
 	alice := access.AsUser("alice")
 	for _, slug := range []string{"spaces/dev/a", "spaces/~/alice/journal/day"} {
-		if err := wk.Pages.CreatePageOp(alice, slug, "# A\n", ""); err != nil {
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			if err := wk.Pages.CreatePageOp(ph, alice, slug, "# A\n", ""); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Spaces.MakePrivateSpaceOp(ph, alice, "journal", ""); err != nil {
 			t.Fatal(err)
 		}
-	}
-	if _, err := wk.Spaces.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
-		t.Fatal(err)
-	}
+	})
 	for folder, want := range map[string]string{
 		"spaces/dev/":             "is a space's own folder",
 		"spaces/~/alice/journal/": "Share… or Remove on Spaces moves a private space",
@@ -425,9 +438,11 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 	tl := toolsFor(wk)
 	alice := access.AsUser("alice")
 	for slug, text := range map[string]string{"spaces/dev/a": "# A\n", "spaces/dev/l": "# L\n\nsee [[spaces/dev/a]]\n"} {
-		if err := wk.Pages.CreatePageOp(alice, slug, text, ""); err != nil {
-			t.Fatal(err)
-		}
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			if err := wk.Pages.CreatePageOp(ph, alice, slug, text, ""); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 	if _, err := writeHeld(tl, (*Tools).renamePageTool, jsonobj.Obj{"slug": json.RawMessage(`"spaces/ops/../dev/./a"`),
 		"new_slug": json.RawMessage(`"spaces/dev/b"`)}, "", alice); err != nil {

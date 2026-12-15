@@ -152,7 +152,7 @@ func quote(s string) string { return mdtext.PathURL(s)[1:] }
 
 // apiNewNote: a new note titled by the form's title; answers its slug.
 func (sv *Server) apiNewNote(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
-	slug, err := sv.wk.Pages.CreateQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
+	slug, err := sv.wk.Pages.CreateQuicknote(ph, userOf(r), r.PostFormValue("title"), nil, "")
 	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return
@@ -466,7 +466,7 @@ func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, 
 		}
 	}
 	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Store.Now(), oplog.Logf)
-	if err := sv.wk.Pages.WriteDraft(userOf(r), s, toggled, false); err != nil {
+	if err := sv.wk.Pages.WriteDraft(ph, userOf(r), s, toggled, false); err != nil {
 		sv.tickFailed(w, r, err)
 		return
 	}

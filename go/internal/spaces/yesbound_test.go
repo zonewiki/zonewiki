@@ -19,9 +19,11 @@ func yesBoundSpaces(t *testing.T, lists bool) *spacesTestWiki {
 		if !lists {
 			continue
 		}
-		if _, err := wk.CreateListOp(access.AsUser("alice"), "todo", false, false, name, ""); err != nil {
-			t.Fatal(err)
-		}
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			if _, err := wk.CreateListOp(ph, access.AsUser("alice"), "todo", false, false, name, ""); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 	return wk
 }
@@ -34,13 +36,13 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 	for _, lists := range []bool{false, true} {
 		wk := yesBoundSpaces(t, lists)
 		alice := access.AsUser("alice")
-		wk.WithPagesLocked(func(shared.PagesHeld) {
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
 			yes := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
 			var ask *shared.AskError
-			if _, err := wk.EndSpaceOp(alice, "barn", "", "", "", yes, false); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
+			if _, err := wk.EndSpaceOp(ph, alice, "barn", "", "", "", yes, false); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
 				t.Errorf("lists %v: the shed's yes for the barn: %v", lists, err)
 			}
-			if _, err := wk.EndSpaceOp(alice, "shed", "", "", "", yes, false); err != nil || !mustSpace(t, wk, "shed").Ended {
+			if _, err := wk.EndSpaceOp(ph, alice, "shed", "", "", "", yes, false); err != nil || !mustSpace(t, wk, "shed").Ended {
 				t.Errorf("lists %v: the shed's own yes: %v", lists, err)
 			}
 		})
@@ -77,13 +79,13 @@ func TestAMakePrivateAgainsYesIsToItsOwnSpace(t *testing.T) {
 	spacesWriteSpace(t, wk, "~alice/shed", "title = Store\n")
 	spacesWriteSpace(t, wk, "~alice/barn", "title = Store\n")
 	alice := access.AsUser("alice")
-	sharedtest.HoldPages(t, wk)
+	ph := sharedtest.HoldPages(t, wk)
 	yes := wk.MakePrivateYes(alice, "shed")
 	var ask *shared.AskError
-	if err := wk.MakePrivateOp(alice, "barn", yes); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
+	if err := wk.MakePrivateOp(ph, alice, "barn", yes); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
 		t.Errorf("the shed's yes for the barn: %v", err)
 	}
-	if err := wk.MakePrivateOp(alice, "shed", yes); err != nil || !mustSpace(t, wk, "shed").EndedPrivate {
+	if err := wk.MakePrivateOp(ph, alice, "shed", yes); err != nil || !mustSpace(t, wk, "shed").EndedPrivate {
 		t.Errorf("the shed's own yes: %v", err)
 	}
 }

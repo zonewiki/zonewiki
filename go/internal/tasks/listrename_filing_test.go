@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -20,7 +21,8 @@ func TestAListRenameNotCommittedStillLandsOtherPlaces(t *testing.T) {
 		t.Run(string(step), func(t *testing.T) {
 			t.Parallel()
 			cn := importOpContent(t)
-			mustList(t, cn, "alice", "board", false)
+			ph := sharedtest.HoldPages(t, cn)
+			mustList(t, ph, cn, "alice", "board", false)
 			if err := cn.PinListOp(access.AsUser("bob"), "board", "1"); err != nil {
 				t.Fatal(err)
 			}
@@ -30,7 +32,7 @@ func TestAListRenameNotCommittedStillLandsOtherPlaces(t *testing.T) {
 				}
 				return nil
 			}
-			if _, err := cn.RenameListOp(access.AsUser("alice"), "board", "plank", ""); err == nil {
+			if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", ""); err == nil {
 				t.Fatal("the rename's filing didn't fail")
 			}
 			if st := cn.RunGit("status", "--porcelain", "-uall").Stdout; strings.Contains(st, "spaces/~/bob/") {

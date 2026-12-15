@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -20,11 +21,12 @@ import (
 func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	task := newTestTask(t, cn, "alice", "Buy the quokkazeph company", false, "list", "dev/devplans")
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "dev/devplans", "", false, "", ""); err != nil {
+	task := newTestTask(t, ph, cn, "alice", "Buy the quokkazeph company", false, "list", "dev/devplans")
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/devplans", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	dev := taskmodel.SpaceOwner("dev")
@@ -54,13 +56,14 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 func TestASpacesListDeletedIntoTheMainSpaceKeepsItsNameInTheSpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	mustList(t, cn, "alice", "board", false)
-	task := newTestTask(t, cn, "alice", "Plan the year", false, "list", "dev/devplans")
-	_, asked := cn.DeleteListOp(access.AsUser("alice"), "dev/devplans", "board", false, "", "")
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "dev/devplans", "board", false, askDigest(t, asked), ""); err != nil {
+	mustList(t, ph, cn, "alice", "board", false)
+	task := newTestTask(t, ph, cn, "alice", "Plan the year", false, "list", "dev/devplans")
+	_, asked := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/devplans", "board", false, "", "")
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "dev/devplans", "board", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")[task.ID]; got == nil || got.List != "board" {
@@ -97,10 +100,11 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	mustList(t, cn, "alice", "board", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "board", false)
 	text := "[go](/tasks?list=board) [[tasks: list=board]]"
-	own := newTestTask(t, cn, "alice", "Own", false, "list", "board", "description", text)
-	other := newTestTask(t, cn, "alice", "Other", false, "description", text)
+	own := newTestTask(t, ph, cn, "alice", "Own", false, "list", "board", "description", text)
+	other := newTestTask(t, ph, cn, "alice", "Other", false, "description", text)
 	for _, who := range []access.Asker{alice, bob} {
 		if err := cn.PinListOp(who, "board", "1"); err != nil {
 			t.Fatal(err)
@@ -113,12 +117,10 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", embed, "spaces/dev/plans.md", "# P\n\n[[tasks: list=main/board]]\n",
 		"spaces/~/alice/mine.md", link, "spaces/~/bob/mine.md", link)
 	before := listsContentChangesSay(cn, "bob")
-	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
+	_, asked := cn.SetListPlaceOp(ph, alice, "board", "dev", "", "")
 	var ref string
 	var err error
-	cn.WithPagesLocked(func(shared.PagesHeld) {
-		ref, err = cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
-	})
+	ref, err = cn.SetListPlaceOp(ph, alice, "board", "dev", askDigest(t, asked), "")
 	if err != nil || ref != "dev/board" {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}

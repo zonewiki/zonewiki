@@ -34,7 +34,9 @@ func TestTeam15bDiscussIsATeams(t *testing.T) {
 func TestTeam15bListPageDoors(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	wikitest.NewTask(t, wk, "alice", "Sweep", false)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.NewTask(ph, t, wk, "alice", "Sweep", false)
+	})
 	doors := []string{`id="list-follow-btn"`, `id="task-edit-assignee"`, `class="tasks-unassigned"`}
 	alone := team15aGet(t, wk, "alice", "/tasks?list=team").Body.String()
 	for _, d := range doors {

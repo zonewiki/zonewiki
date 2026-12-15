@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/embeds"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // What a visitor's index must not learn: a [[task:…]]'s words depend on
@@ -30,7 +31,8 @@ func TestTheTaskKindsNameTheirListsAndGiveTitles(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withGroups(t, cn, nil, "alice:dev")
-	task := newTestTask(t, cn, "alice", "Alice's own", true)
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "Alice's own", true)
 	id := task.ID[:8]
 	kinds := embeds.Of(cn.TaskKinds()...) // as content.New hands them to the pages
 	text := "[[tasks: list=Todo view=open]] [[tasks: view=open]] `[[tasks: list=code]]` [[task:" + id + "]]"

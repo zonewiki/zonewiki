@@ -277,7 +277,7 @@ type tagRename struct {
 // rename, nothing written (renameTagChanged), never written over; text
 // not yet in git is committed first. Not the tags in pages' frontmatter:
 // those sort pages.
-func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge bool, suffix string) (*tagRename, error) {
+func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, newName string, merge bool, suffix string) (*tagRename, error) {
 	if err := cn.MayWriteTasks(user); err != nil { // a tag's rename writes tasks: whoever may write them
 		return nil, err
 	}
@@ -302,7 +302,7 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	if err := cn.CatchUpTaskFiles(tasks); err != nil {
 		return nil, err
 	}
-	err = cn.landTagRename(user, plan, tasks, suffix)
+	err = cn.landTagRename(ph, user, plan, tasks, suffix)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
@@ -313,21 +313,21 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 // stamp, and its task files (tasks, planned under the task files' lock
 // the caller holds), by user, what the pages held uncommitted kept first;
 // the view of the tasks held while they are placed (tasks.Placing).
-func (cn *Content) landTagRename(user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, suffix string) error {
+func (cn *Content) landTagRename(ph sharedpkg.PagesHeld, user access.Asker, plan *tagPlan, tasks taskfiles.TaskLanding, suffix string) error {
 	files := make([]sharedpkg.FileLand, len(plan.pages))
 	paths := make([]string, len(plan.pages))
 	for i, p := range plan.pages {
 		files[i], paths[i] = sharedpkg.FileLand{Path: p.Path, Text: &plan.pages[i].text, At: p.at}, p.Path
 	}
 	keep := func() error {
-		_, err := cn.KeepPendingPages(paths, "pages before renaming #"+plan.Old)
+		_, err := cn.KeepPendingPages(ph, paths, "pages before renaming #"+plan.Old)
 		return err
 	}
 	msg := commitwords.TagRenamed.Say(plan.Old, plan.name) + suffix
 	if plan.merges {
 		msg = commitwords.TagMerged.Say(plan.Old, plan.name) + suffix
 	}
-	_, landed, err := cn.LandFiles(user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks}, store.Landing{User: user.Name, Message: msg})
+	_, landed, err := cn.LandFiles(ph, user, files, sharedpkg.FileWrites{First: keep, Tasks: tasks}, store.Landing{User: user.Name, Message: msg})
 	if tasks.Settle != nil {
 		tasks.Settle(landed.D, err)
 	}

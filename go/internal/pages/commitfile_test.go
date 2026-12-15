@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // CommitFile asks itself whether the user may commit the file, as the
@@ -14,6 +15,7 @@ import (
 func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	for _, rel := range []string{"index.md", "spaces/~/bob/notes.md"} {
 		x3Draft(t, cn, rel, "# Changed\n")
 	}
@@ -22,7 +24,7 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 		user, rel string
 		kind      refusal.Refusal
 	}{{"vera", "index.md", refusal.RefusedReadOnly}, {"alice", "spaces/~/bob/notes.md", refusal.RefusedNotFound}} {
-		err := cn.CommitFile(access.AsUser(c.user), c.rel)
+		err := cn.CommitFile(ph, access.AsUser(c.user), c.rel)
 		if rf, refused := refusal.RefusalOf(err); !refused || rf.Kind != c.kind {
 			t.Errorf("%s committing %s: %v, want a refusal of kind %d", c.user, c.rel, err, c.kind)
 		}
@@ -30,7 +32,7 @@ func TestCommitFileRefusesWhoMayNotCommit(t *testing.T) {
 			t.Fatalf("%s's refused commit of %s committed (HEAD %s, was %s)", c.user, c.rel, got, head)
 		}
 	}
-	if err := cn.CommitFile(access.AsUser("alice"), "index.md"); err != nil || storeHead(t, cn) == head {
+	if err := cn.CommitFile(ph, access.AsUser("alice"), "index.md"); err != nil || storeHead(t, cn) == head {
 		t.Errorf("alice's commit of index.md: %v, HEAD moved: %v", err, storeHead(t, cn) != head)
 	}
 	if v := x3Version(t, cn, storeHead(t, cn)); v.Author != "alice" || !slices.Equal(x3Files(t, cn, string(v.ID)), []string{"index.md"}) {

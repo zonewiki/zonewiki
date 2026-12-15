@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -17,7 +18,8 @@ import (
 func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead")
 	cn := membersWiki(t)
-	teamList(t, cn, "alice")
+	ph := sharedtest.HoldPages(t, cn)
+	teamList(t, ph, cn, "alice")
 	bob := cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
 	storeTasksByHand(t, cn, bob, &access.Task{ID: strictFindID, Title: "Bob's", CreatedAt: "2026-01-01T00:00:00Z"})
 	cn.ChangeWatches("alice", func(w *shared.Watched) bool {
@@ -39,7 +41,8 @@ func TestOnSQLiteTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestTasksMtimesNeverRepeatsOverAFolderItCantRead")
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
-	newTestTask(t, cn, "alice", "Own", true)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "Own", true)
 	if a, b := cn.TasksMtimes(), cn.TasksMtimes(); a != b {
 		t.Fatalf("two keys over one state: %q, %q", a, b)
 	}
@@ -55,8 +58,9 @@ func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestTaskRecordsKeepAnUnlistedListsSavedArchive")
 	cn := testTasks(t, map[string]string{"notes/a": "# A\n"})
 	withUsers(t, cn, "alice")
-	mustList(t, cn, "alice", "work", false)
-	newTestTask(t, cn, "alice", "Report", false, "list", "work")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "work", false)
+	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
 	archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")
 	storeTasksByHand(t, cn, archive, &access.Task{ID: "a1", Title: "Archived", List: "work", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"})
 	if got := taskStampsTitles(cn); !strings.Contains(got, "Archived") {
@@ -111,7 +115,8 @@ func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) 
 	}
 	data := jsonobj.Obj{}
 	data.Set("title", "Water the plants")
-	data.Set("list", ownList(t, cn, "alice"))
+	ph := sharedtest.HoldPages(t, cn)
+	data.Set("list", ownList(t, ph, cn, "alice"))
 	data.Set("id", "0a1b2c3d-0000-4000-8000-00000000cccc")
 	if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
 		t.Error("a task is created under an id while _tasks/files can't be looked into")
@@ -123,7 +128,8 @@ func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) 
 func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	fault, _ := x4OnSQLite(t, "TestUndoHistoryTaskReadsFailClosed")
 	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "first", false)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "first", false)
 	sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "first")
 	if at, err := cn.undoOrder(); err != nil || at[sha] != 0 {
 		t.Fatalf("%v %v", at, err)

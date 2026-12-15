@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // While Zonewiki runs, its own task landing whose commit failed (as
@@ -13,7 +14,8 @@ import (
 func TestTheNextTaskWriteCatchesUpZonewikisOwnFailedLanding(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	second, path := catchUpLeftover(t, cn)
+	ph := sharedtest.HoldPages(t, cn)
+	second, path := catchUpLeftover(t, ph, cn)
 	cn.NoteDraft(path, "") // as ArchiveOldClosed's landing at start notes it: Zonewiki's
 	data := jsonobj.Obj{}
 	data.Set("title", "third")

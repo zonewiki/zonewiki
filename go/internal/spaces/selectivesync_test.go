@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -54,6 +55,7 @@ func durablyWritten(synced []string, path string) bool {
 func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 	spacesOnDiskOnly(t, "the files' syncs to a disk")
 	wk, _ := spacesConfig(t, "[user alice]\npassword = "+people.HashPassword("a")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("b")+"\n")
+	ph := sharedtest.HoldPages(t, wk)
 	synced := selectiveSyncs(t, nil)
 	writeUnsaved := func() error {
 		wk.UnsavedFiles.Lock()
@@ -70,7 +72,7 @@ func TestTheFilesOfWhoSeesWhatAreWrittenDurably(t *testing.T) {
 			return wk.SetSpaceMembers("", "dev", []people.SpaceEntry{{Who: "bob", Role: people.SpaceOwns}, {Who: "alice", Role: people.SpaceWrites}})
 		}},
 		{dev, func() error { return wk.rewriteSpaceMembers("", "dev", map[string]string{"bob": ""}) }},
-		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner), func() error { spacesMustList(t, wk, "alice", "shop", false); return nil }},
+		{wk.TaskFiles.ListsPath(taskmodel.SharedOwner), func() error { spacesMustList(ph, t, wk, "alice", "shop", false); return nil }},
 		{wk.FormatPath(), func() error { _, err := wk.WriteWikiFormat(store.WikiFormat); return err }},
 		{wk.StatePath("unsaved-files.json"), writeUnsaved},
 	} {

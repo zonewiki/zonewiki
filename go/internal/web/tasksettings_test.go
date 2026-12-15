@@ -5,6 +5,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -17,7 +18,9 @@ import (
 func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wikitest.MustList(t, wk, "alice", "gifts", true)
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.MustList(ph, t, wk, "alice", "gifts", true)
+	})
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	embed := func(raw string, index int) wiki.TasksParams {
 		p := tasksyntax.ParseTasksParams(raw)

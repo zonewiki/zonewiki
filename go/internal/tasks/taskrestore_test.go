@@ -22,8 +22,9 @@ import (
 // skipped.
 func TestAnImportsPlanWritesNothing(t *testing.T) {
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "shop", false)
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	alice := access.AsUser("alice")
 	file := json.RawMessage(`{"zone_tasks": 1, "tasks": [
 		{"id": "` + milk.ID + `", "title": "Milk"},
@@ -98,13 +99,13 @@ func TestANamelessImportHasNoInbox(t *testing.T) {
 // id is there already is skipped, and nothing is written either.
 func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "shop", false)
-	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "shop")
 	snap := func(id string) []json.RawMessage {
 		return []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
 	}
 	sha := headSHA(t, cn)
-	ph := sharedtest.HoldPages(t, cn)
 	there, errThere := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(milk.ID))
 	fresh, errFresh := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(tasklogic.UUID4()))
 	if _, ok := refusal.RefusalOf(errThere); !ok || errFresh == nil || errThere.Error() != errFresh.Error() || there != nil || fresh != nil {
@@ -167,10 +168,10 @@ func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 // left out.
 func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	bread, eggs := tasklogic.UUID4(), tasklogic.UUID4()
 	sha := headSHA(t, cn)
-	ph := sharedtest.HoldPages(t, cn)
 	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), []json.RawMessage{
 		json.RawMessage(`5`), json.RawMessage(`{"title": " "}`),
 		json.RawMessage(`{"id": "` + bread + `", "title": "Bread", "list": "shop"}`),
@@ -192,11 +193,11 @@ func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
 // the same file a second time adds nothing.
 func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	cn := importOpContent(t)
-	mustList(t, cn, "alice", "shop", false)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
 	alice := access.AsUser("alice")
 	file := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Bread"}, {"title": "Jam", "assignee": "nobody-here"}]`)
 	sha := headSHA(t, cn)
-	ph := sharedtest.HoldPages(t, cn)
 	ids, skipped, unassigned, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
 	if err != nil || len(ids) != 2 || skipped != 0 || unassigned != 1 {
 		t.Fatalf("import: %v, %d skipped, %d unassigned, %v", ids, skipped, unassigned, err)
@@ -250,10 +251,10 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	cn := newGeneralContent(t)
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
-	ph := sharedtest.HoldPages(t, cn)
 	if want == nil {
 		t.Fatal("frank may put a task in garden")
 	}
+	ph := sharedtest.HoldPages(t, cn)
 	refused := func(what string, file json.RawMessage) {
 		t.Helper()
 		sha := headSHA(t, cn)

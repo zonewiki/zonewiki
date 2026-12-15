@@ -59,7 +59,7 @@ func (sps *Spaces) ownPrivateSpace(user access.Asker, name string) bool {
 // user's personal lists are first written as addresses (keepPlainLists).
 // No line in .zone/spaces.log: the file is its user's. Returns the name.
 // The caller holds PagesMu.
-func (sps *Spaces) MakePrivateSpaceOp(user access.Asker, nameText, title string) (string, error) {
+func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, nameText, title string) (string, error) {
 	if !sps.MayMakePrivateSpace(user) {
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 	}
@@ -79,7 +79,7 @@ func (sps *Spaces) MakePrivateSpaceOp(user access.Asker, nameText, title string)
 	// title, a file in the way), then the pages, then the file.
 	err = sps.setPrivateTitle(user.Name, name, title, func(f *settingsfile.File) bool { write(f); return false })
 	if err == nil && !have {
-		err = sps.keepPlainLists(user, name)
+		err = sps.keepPlainLists(ph, user, name)
 	}
 	if err == nil && !have {
 		err = sps.setPrivateTitle(user.Name, name, title, write)
@@ -103,14 +103,14 @@ func (sps *Spaces) MakePrivateSpaceOp(user access.Asker, nameText, title string)
 // refuses, naming it, with nothing written; a page changed after its read
 // refuses it too (its write expects the read's stamp), never written
 // over, and the space isn't made.
-func (sps *Spaces) keepPlainLists(user access.Asker, name string) error {
+func (sps *Spaces) keepPlainLists(ph shared.PagesHeld, user access.Asker, name string) error {
 	sps.TaskFiles.Lock()
 	defer sps.TaskFiles.Unlock()
 	pages, err := sps.keepPlainListsFind(user, name, func(string) {})
 	if err != nil || len(pages) == 0 {
 		return err
 	}
-	_, err = sps.WritePagesOp(user, pagespkg.PagesWrite{Pages: pages, AsIs: true,
+	_, err = sps.WritePagesOp(ph, user, pagespkg.PagesWrite{Pages: pages, AsIs: true,
 		Message: commitwords.PrivateListsPointed.Say(name), What: "pages before making the private space " + name})
 	return err
 }
@@ -266,7 +266,7 @@ func (sps *Spaces) PrivateSpaceTitleOp(user access.Asker, name, title string) er
 // as every one that makes a list does, so none is made in between, and
 // none after (MayWriteTasksAt asks the book waiting too). Another user's
 // is a space that isn't there (ErrNotFound).
-func (sps *Spaces) RemovePrivateSpaceOp(user access.Asker, name, confirmed string) error {
+func (sps *Spaces) RemovePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, name, confirmed string) error {
 	if !sps.ownPrivateSpace(user, name) {
 		return refusal.ErrNotFound
 	}

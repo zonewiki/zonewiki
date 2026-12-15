@@ -9,6 +9,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -20,7 +22,8 @@ func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
 	storeOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
-	task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 	if err := os.MkdirAll(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -43,11 +46,12 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	t.Parallel()
 	cn := taskMoveWiki(t)
 	garden := taskmodel.SpaceOwner("garden")
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
-	a := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
-	b := newTestTask(t, cn, "alice", "Reap", false, "list", "garden/rows")
+	a := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
+	b := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "garden/rows")
 	src := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner, a.ID)))
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		t.Fatal(err)
@@ -100,7 +104,8 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 	t.Parallel()
 	for _, closedNewer := range []bool{true, false} {
 		cn := taskMoveWiki(t)
-		task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
+		ph := sharedtest.HoldPages(t, cn)
+		task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 		open := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
 		closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
 		tasks, err := cn.TaskFiles.ReadStrict(open)
@@ -156,7 +161,8 @@ func TestAMoveThatFailsLeavesTheTask(t *testing.T) {
 	storeOnDiskOnly(t, "a write made to fail part way by a file or folder in its way on disk")
 	t.Parallel()
 	cn := taskMoveWiki(t)
-	task := newTestTask(t, cn, "alice", "Sow", false, "list", "garden/beds")
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
 	later := filepath.Dir(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))
 	if err := os.MkdirAll(filepath.Dir(later), 0o755); err != nil {
 		t.Fatal(err)
@@ -201,17 +207,17 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 	for _, c := range []struct {
 		name   string
 		closed bool
-		move   func(t *testing.T, cn *Tasks, id string) error
+		move   func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error
 	}{
-		{"an open task", false, func(t *testing.T, cn *Tasks, id string) error {
+		{"an open task", false, func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error {
 			return moveTask(cn, "alice", id, "garden/beds", confirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
 		}},
-		{"a closed task", true, func(t *testing.T, cn *Tasks, id string) error {
+		{"a closed task", true, func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error {
 			return moveTask(cn, "alice", id, "garden/beds", confirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
 		}},
-		{"a list moved whole", false, func(t *testing.T, cn *Tasks, id string) error {
-			_, err := cn.SetListPlaceOp(access.AsUser("alice"), "board", "garden", "", "")
-			_, err = cn.SetListPlaceOp(access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
+		{"a list moved whole", false, func(t *testing.T, ph shared.PagesHeld, cn *Tasks, id string) error {
+			_, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", "", "")
+			_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
 			return err
 		}},
 	} {
@@ -219,7 +225,8 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 			cn := taskMoveWiki(t)
 			cn.Cfg.Caps.History = true
 			cn.GitSetup()
-			task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
+			ph := sharedtest.HoldPages(t, cn)
+			task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 			if c.closed {
 				data := jsonobj.Obj{}
 				data.Set("completed", true)
@@ -232,7 +239,7 @@ func TestAMoveWhoseTargetFailsLosesNoTask(t *testing.T) {
 				to = "board"
 			}
 			blockList(t, cn, garden, to)
-			if err := c.move(t, cn, task.ID); err == nil {
+			if err := c.move(t, ph, cn, task.ID); err == nil {
 				t.Fatal("the move went through")
 			}
 			cn.TaskFiles.Lock()
@@ -266,7 +273,8 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 	garden := taskmodel.SpaceOwner("garden")
 	t.Run("an archived task", func(t *testing.T) {
 		cn := taskMoveWiki(t)
-		task := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
+		ph := sharedtest.HoldPages(t, cn)
+		task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 		data := jsonobj.Obj{}
 		data.Set("completed", true)
 		if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
@@ -294,11 +302,12 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 	})
 	t.Run("two tasks swap spaces", func(t *testing.T) {
 		cn := taskMoveWiki(t)
-		if _, err := cn.CreateListOp(access.AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
+		ph := sharedtest.HoldPages(t, cn)
+		if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "rows", false, false, "garden", ""); err != nil {
 			t.Fatal(err)
 		}
-		a := newTestTask(t, cn, "alice", "Sow", false, "list", "board")
-		b := newTestTask(t, cn, "alice", "Reap", false, "list", "garden/beds")
+		a := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
+		b := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "garden/beds")
 		blockList(t, cn, garden, "rows")
 		cn.TaskFiles.Lock()
 		active, closed, err := cn.TaskFiles.ReadForWriteLocked(access.AsUser("alice"))

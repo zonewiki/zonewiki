@@ -9,6 +9,7 @@ import (
 	"slices"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -23,9 +24,9 @@ import (
 // other users' drafts of the pages and task files whose links it
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
-func (pg *Pages) MovePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
+func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
-	changed, linkErr, err := pg.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, newSlug, first)
+	changed, linkErr, err := pg.MoveWithLinks(ph, user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, newSlug, first)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, err
 	}
@@ -43,14 +44,14 @@ func (pg *Pages) MovePage(user access.Asker, oldPath, newPath, slug, newSlug, me
 // writes alone (in: writtenBy). first comes first so
 // that it commits another user's draft of such a page too and says so
 // (kept): committed by CommitOthersDrafts, it would find nothing left.
-func (pg *Pages) othersFirst(user access.Asker, first func() error, in func(rel string) bool) func() error {
+func (pg *Pages) othersFirst(ph shared.PagesHeld, user access.Asker, first func() error, in func(rel string) bool) func() error {
 	return func() error {
 		if first != nil {
 			if err := first(); err != nil {
 				return err
 			}
 		}
-		return pg.CommitOthersDrafts(user, in)
+		return pg.CommitOthersDrafts(ph, user, in)
 	}
 }
 
@@ -77,7 +78,7 @@ func (pg *Pages) writtenBy(files []string) func(rel string) bool {
 // folders the move left empty go (the store's landing). Nothing moves where the listing
 // of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
 // drafts, as for MovePage.
-func (pg *Pages) MoveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
+func (pg *Pages) MoveFolder(ph shared.PagesHeld, user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
 	var moves, pairs [][2]string
 	moved, paths := map[string]string{}, map[string]string{}
 	pages, err := pg.folderPages(context.Background(), folder)
@@ -95,7 +96,7 @@ func (pg *Pages) MoveFolder(user access.Asker, folder, newFolder, message string
 		moved[p.Slug], paths[newSlug] = newSlug, newPath
 	}
 	// Nothing moved when one can't be, as the refusals promise.
-	changed, linkErr, err := pg.MoveWithLinks(user, pairs, moved, paths, message, newFolder+"/", first)
+	changed, linkErr, err := pg.MoveWithLinks(ph, user, pairs, moved, paths, message, newFolder+"/", first)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return nil, nil, err
 	}

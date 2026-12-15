@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -55,7 +56,8 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 func TestANewTaskGoesToItsSpacesLookalikeGeneral(t *testing.T) {
 	t.Parallel()
 	cn := newGeneralContent(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), listsContentGeneralLookalike, false, false, "garden", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), listsContentGeneralLookalike, false, false, "garden", ""); err != nil {
 		t.Fatal(err)
 	}
 	task, err := newGeneralTask(cn, access.AsUser("bob"), "Rake", "garden/general")

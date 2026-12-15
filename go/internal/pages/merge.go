@@ -45,7 +45,7 @@ import (
 // author's Done points them. One person's own drafts stay uncommitted
 // (no commit per pause in typing). A commit that fails stops the write,
 // as keepPending's does.
-func (pg *Pages) CommitOthersDraft(user access.Asker, slug, path string) error {
+func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug, path string) error {
 	rel, ok := pg.WikiRel(path)
 	if !ok {
 		return nil
@@ -60,7 +60,7 @@ func (pg *Pages) CommitOthersDraft(user access.Asker, slug, path string) error {
 	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return shared.PendingUnknown(err)
 	}
-	if err := pg.CommitThere(author, commitwords.PageSaved.Say(slug), path); err != nil {
+	if err := pg.CommitThere(ph, author, commitwords.PageSaved.Say(slug), path); err != nil {
 		if !pg.CanSeePath(user, rel) {
 			return pg.unseenNotCommitted(err)
 		}
@@ -104,7 +104,7 @@ func (pg *Pages) othersDrafts(user access.Asker, in func(rel string) bool) ([]st
 // write is left as it is (writtenBy), in a place it writes in too:
 // committing it would be a write where its writer may not write, or of
 // what isn't the write's.
-func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool) error {
+func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in func(rel string) bool) error {
 	if in == nil {
 		in = func(string) bool { return true }
 	}
@@ -113,7 +113,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 		return shared.PendingUnknown(err)
 	}
 	for _, rel := range others {
-		if err := pg.CommitOthersDraft(user, strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil {
+		if err := pg.CommitOthersDraft(ph, user, strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, filepath.FromSlash(rel))); err != nil {
 			return err
 		}
 	}
@@ -150,7 +150,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 		for i, fp := range files {
 			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := pg.CommitThere("", msg, paths...); err != nil {
+		if err := pg.CommitThere(ph, "", msg, paths...); err != nil {
 			return pg.unseenNotCommitted(err)
 		}
 	}
@@ -164,7 +164,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 		for i, fp := range files {
 			paths[i] = filepath.Join(pg.Cfg.Data, filepath.FromSlash(fp))
 		}
-		if err := pg.CommitThere(owner, msg, paths...); err != nil {
+		if err := pg.CommitThere(ph, owner, msg, paths...); err != nil {
 			if !pg.CanSeePath(user, files[0]) {
 				return pg.unseenNotCommitted(err)
 			}
@@ -180,7 +180,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 // and Commit all. A file user doesn't see is refused as not there
 // (CanSeePath), one they may not commit (mayCommit) as theirs to read
 // only (ReadOnlyWhy), with nothing committed, whatever the caller asked.
-func (pg *Pages) CommitFile(user access.Asker, rel string) error {
+func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) error {
 	if !pg.CanSeePath(user, rel) {
 		return refusal.ErrNotFound
 	}
@@ -192,7 +192,7 @@ func (pg *Pages) CommitFile(user access.Asker, rel string) error {
 	if err != nil {
 		return shared.PendingUnknown(err)
 	}
-	return pg.CommitThere(author, history.CommitMessage(rel), path)
+	return pg.CommitThere(ph, author, history.CommitMessage(rel), path)
 }
 
 // mayCommit: user may commit the uncommitted file at rel: a page they may
@@ -502,7 +502,7 @@ var errDraftNotKept = errors.New("the text left could not be kept")
 // where it isn't kept (a bad name, an earlier draft that
 // won't merge with it, the write failed): the caller tells the
 // editor, never as if kept.
-func (pg *Pages) LeaveDraft(user, slug, content, base string) error {
+func (pg *Pages) LeaveDraft(ph shared.PagesHeld, user, slug, content, base string) error {
 	if user == store.Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for
 		// "them" would be shown to the next, and anyone could fill Zonewiki's
@@ -593,7 +593,7 @@ func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 // take its text in. A name no page has drops nothing. Called under the
 // save door (PagesMu), as LeaveDraft is: no draft is left between its
 // read and its removal.
-func (pg *Pages) DropDraft(user, slug, held, offered string) {
+func (pg *Pages) DropDraft(ph shared.PagesHeld, user, slug, held, offered string) {
 	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return

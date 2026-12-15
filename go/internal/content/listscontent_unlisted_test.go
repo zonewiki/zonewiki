@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -25,10 +26,11 @@ func TestRenamesStopWhereAListsFolderCantBeListed(t *testing.T) {
 	for _, mode := range listsContentUnlistedListsModes {
 		cn, relist := listsContentUnlistedListsWiki(t, mode)
 		alice := access.AsUser("alice")
-		if _, err := cn.RenameListOp(alice, "work", "job", ""); !errors.Is(err, taskfiles.ErrCorrupt) {
+		ph := sharedtest.HoldPages(t, cn)
+		if _, err := cn.RenameListOp(ph, alice, "work", "job", ""); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("%o: a list's rename: %v", mode, err)
 		}
-		if _, err := cn.RenameTagOp(alice, "urgent", "soon", false, ""); !errors.Is(err, taskfiles.ErrCorrupt) {
+		if _, err := cn.RenameTagOp(ph, alice, "urgent", "soon", false, ""); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("%o: a tag's rename: %v", mode, err)
 		}
 		if err := cn.FileInGeneral(); !errors.Is(err, taskfiles.ErrCorrupt) {
@@ -58,7 +60,8 @@ func TestAPageRenameSaysLinksWereLeftWhereAListsFolderCantBeListed(t *testing.T)
 	t.Parallel()
 	for _, mode := range listsContentUnlistedListsModes {
 		cn, _ := listsContentUnlistedListsWiki(t, mode)
-		_, _, err := cn.RenamePageOp(access.AsUser("alice"), "notes/a", "notes/b", "", "")
+		ph := sharedtest.HoldPages(t, cn)
+		_, _, err := cn.RenamePageOp(ph, access.AsUser("alice"), "notes/a", "notes/b", "", "")
 		if _, left := err.(*pages.LinksLeft); !left {
 			t.Errorf("%o: the rename: %v", mode, err)
 		}
@@ -91,9 +94,10 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 	for _, mode := range listsContentUnlistedListsModes {
 		cn := testContent(t, nil)
 		withUsers(t, cn, "alice", "bob")
-		newTestTask(t, cn, "bob", "Bobs", true)
-		mustList(t, cn, "alice", "chores", false)
-		secret := newTestTask(t, cn, "alice", "Chore secret", false, "list", "chores")
+		ph := sharedtest.HoldPages(t, cn)
+		newTestTask(t, ph, cn, "bob", "Bobs", true)
+		mustList(t, ph, cn, "alice", "chores", false)
+		secret := newTestTask(t, ph, cn, "alice", "Chore secret", false, "list", "chores")
 		bob := access.AsUser("bob")
 		sees := func() bool {
 			for _, r := range cn.TaskRecords() {
@@ -112,7 +116,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
 		cn.TaskFiles.Lock()
-		err := cn.MoveListTo(access.AsUser("alice"), tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SharedOwner}, taskmodel.UserOwner("alice"), "Move", nil, nil)
+		err := cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SharedOwner}, taskmodel.UserOwner("alice"), "Move", nil, nil)
 		cn.TaskFiles.Unlock()
 		if err != nil {
 			t.Fatalf("%o: the move: %v", mode, err)
@@ -148,7 +152,8 @@ func TestArchivesStopWhereAListsOwnFolderCantBeListed(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(work, 0o755) })
 		alice := access.AsUser("alice")
-		if _, err := cn.RenameTagOp(alice, "urgent", "soon", false, ""); !errors.Is(err, taskfiles.ErrCorrupt) {
+		ph := sharedtest.HoldPages(t, cn)
+		if _, err := cn.RenameTagOp(ph, alice, "urgent", "soon", false, ""); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("%o: a tag's rename: %v", mode, err)
 		}
 		if _, _, err := cn.TaskFiles.ReadAllStrict(alice); !errors.Is(err, taskfiles.ErrCorrupt) {
@@ -173,8 +178,9 @@ func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
 	}
 	cn := testContent(t, map[string]string{"notes/a": "# A\n"})
 	withUsers(t, cn, "alice")
-	mustList(t, cn, "alice", "work", false)
-	newTestTask(t, cn, "alice", "Report", false, "list", "work")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "work", false)
+	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
 	archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")
 	closed := cn.TaskFiles.PathIn("", "work", "closed.json")
 	a := &access.Task{ID: "a1", Title: "Archived one", List: "work", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}

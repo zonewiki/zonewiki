@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -55,9 +56,11 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	writeSpace(t, wk, "dev", "members = @dev:writes, owner:owns\n")
 	writeSpace(t, wk, "lone", "members = owner:owns\n")
 	owner, outsider := access.AsUser("owner"), access.AsUser("outsider")
-	if _, err := wk.Tasks.CreateListOp(owner, "secretplan", false, false, "dev", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, owner, "secretplan", false, false, "dev", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	lists := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "lonelist", Settings: map[string]string{}}}}
 	if _, err := pendingListsLanded(wk.Access.TaskFiles, taskmodel.SpaceOwner("lone"), lists); err != nil {
 		t.Fatal(err)
@@ -78,9 +81,11 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	}
 	// A name is one list's in its space only: the main space's may have it
 	// too, and its refusal would tell the outsider of dev's.
-	if _, err := wk.Tasks.CreateListOp(outsider, "SecretPlan", false, false, "", ""); err != nil {
-		t.Errorf("the name of the space dev's list refused in the main space: %v", err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, outsider, "SecretPlan", false, false, "", ""); err != nil {
+			t.Errorf("the name of the space dev's list refused in the main space: %v", err)
+		}
+	})
 	// The space lone's file gone: no one's.
 	lone := "Rename #lonelist to x"
 	if got := wk.Access.HideNames(owner, lone, nil); got != lone {

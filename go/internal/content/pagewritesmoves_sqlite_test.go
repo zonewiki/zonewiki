@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -17,14 +18,15 @@ import (
 func TestOnSQLiteAPagesChangeIsUndone(t *testing.T) {
 	cn, _, _ := pageWritesWiki(t)
 	alice := access.AsUser("alice")
-	if _, _, _, err := cn.ChangePageOp(alice, "notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, _, _, err := cn.ChangePageOp(ph, alice, "notes", "Replace", "", func(string) (string, error) { return "# Notes\n\nTwo.\n", nil }); err != nil {
 		t.Fatal(err)
 	}
 	log, err := cn.GitLog(filepath.Join(cn.Cfg.Data, "notes.md"), 1)
 	if err != nil || len(log) != 1 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	if _, err := cn.UndoChangesOp(alice, []string{log[0].Sha}, "", nil); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
+	if _, err := cn.UndoChangesOp(ph, alice, []string{log[0].Sha}, "", nil); err != nil || pageWritesText(t, cn, "notes") != "# Notes\n\nOne.\n" {
 		t.Errorf("undo: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
 }
@@ -69,8 +71,9 @@ func TestOnSQLiteAnUndoByWhoCantWriteThePageIsRefused(t *testing.T) {
 	if err != nil || len(log) != 1 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
+	ph := sharedtest.HoldPages(t, cn)
 	for _, who := range []string{"vera", "bob"} {
-		if _, err := cn.UndoChangesOp(access.AsUser(who), []string{log[0].Sha}, "", nil); err == nil {
+		if _, err := cn.UndoChangesOp(ph, access.AsUser(who), []string{log[0].Sha}, "", nil); err == nil {
 			t.Errorf("%s's undo: not refused", who)
 		}
 	}

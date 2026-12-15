@@ -772,7 +772,7 @@ func (tk *Tasks) NewListPrivateSpaces(user access.Asker) []access.Choice {
 // under More): in the same commit where the pin is in the list's own
 // registry, else in Zonewiki's commit right after (listFilesApart). group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
-func (tk *Tasks) CreateListOp(user access.Asker, name string, private, pin bool, group, suffix string) (string, error) {
+func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name string, private, pin bool, group, suffix string) (string, error) {
 	list, owner, err := tk.newListAsked(user, name, private, group)
 	if err != nil {
 		return "", err
@@ -821,7 +821,7 @@ func (tk *Tasks) CreateListOp(user access.Asker, name string, private, pin bool,
 		return ref, err // refused, nothing saved: the pin goes with the list
 	}
 	// The list is made (its commit may have failed): so is its pin.
-	return ref, errors.Join(err, tk.LandApart(user, commitwords.NewListPinned.Say(), shared.PinsApart(theirs), nil))
+	return ref, errors.Join(err, tk.LandApart(ph, user, commitwords.NewListPinned.Say(), shared.PinsApart(theirs), nil))
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -922,7 +922,7 @@ func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tas
 // its tasks go as a task moves there: it asks first (AskError,
 // ListTasksQuestion), until yes is the digest of that question
 // (AskError.Digest): a yes to a question changed since asks again.
-func (tk *Tasks) DeleteListOp(user access.Asker, ref, to string, wontDo bool, yes, suffix string) (int, error) {
+func (tk *Tasks) DeleteListOp(ph shared.PagesHeld, user access.Asker, ref, to string, wontDo bool, yes, suffix string) (int, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, target, err := tk.ListDeleteAsked(user, ref, to)
@@ -933,7 +933,7 @@ func (tk *Tasks) DeleteListOp(user access.Asker, ref, to string, wontDo bool, ye
 	if err != nil {
 		return 0, err
 	}
-	return tk.ApplyListDelete(user, plan, suffix)
+	return tk.ApplyListDelete(ph, user, plan, suffix)
 }
 
 // CheckListDelete: why DeleteListOp of the same list, target and choices
@@ -1094,7 +1094,7 @@ func (tk *Tasks) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.List
 // once the delete is placed (committed or not), nobody follows the list
 // any more, whatever the unpins' landings do. Its landing's errors as
 // listsLanded says them. Returns how many tasks moved.
-func (tk *Tasks) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
+func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
 	l, n := plan.List, plan.Moved
 	var paths []string
 	for _, o := range plan.Writes {
@@ -1109,7 +1109,7 @@ func (tk *Tasks) ApplyListDelete(user access.Asker, plan *tasksyntax.ListDeleteP
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return n, err
 	}
-	err = errors.Join(err, tk.LandApart(user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil))
+	err = errors.Join(err, tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil))
 	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
 	return n, err
 }
@@ -1171,7 +1171,7 @@ func (tk *Tasks) CheckShareList(user access.Asker, ref, group string) error {
 // (yes: the digest of its question, listShareAsked). Never the other way.
 // What names it follows where every reader sees it there (MoveListTo); the
 // door holds PagesMu (it writes pages).
-func (tk *Tasks) ShareListOp(user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
+func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, g, to, _, _, err := tk.listShareAsked(user, ref, group, yes)
@@ -1183,7 +1183,7 @@ func (tk *Tasks) ShareListOp(user access.Asker, ref, group, yes, suffix string, 
 		msg = commitwords.ListSharedWith.Say(l.Name, g)
 	}
 	// Shared now, and theirs to manage.
-	err = tk.MoveListTo(user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
+	err = tk.MoveListTo(ph, user, l, to, msg+suffix, func(e *taskfiles.List) { e.SetOwners([]string{user.Name}) }, check)
 	return tasksyntax.ListRef(to, l.Name), err
 }
 
@@ -1202,7 +1202,7 @@ func (tk *Tasks) ShareListOp(user access.Asker, ref, group, yes, suffix string, 
 // that is placed, who followed it and sees it there follows it there
 // (listFollowsMoved), whatever the other places' landings do. check (a
 // door's own) is asked as a rename asks it (RenameListOp).
-func (tk *Tasks) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
+func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
 	plan, err := tk.newMovePlan(user, l, to)
 	if err != nil {
 		return err
@@ -1238,12 +1238,12 @@ func (tk *Tasks) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to access.
 		plan.movedInMemory(tk, user, beside, slices.Concat(active, closed))
 		return tk.TaskFiles.PlanBothLocked(user, active, closed)
 	}
-	err = listsLanded(tk.landListPlace(user, plan, own, message, both))
+	err = listsLanded(tk.landListPlace(ph, user, plan, own, message, both))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		return err
 	}
 	tk.listFollowsMoved(l.Owner, l.Name, to, l.Name) // followed there by who sees it there
-	return errors.Join(err, tk.LandApart(user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
+	return errors.Join(err, tk.LandApart(ph, user, commitwords.MovedListPointed.Say(), theirs, plan.follows(tk)))
 }
 
 // entryMoved: the moving list's entry taken from its place's registry
@@ -1399,14 +1399,14 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 // (AssigneeGone). What names it follows where every reader sees it there
 // (MoveListTo); the door holds PagesMu (it writes pages). Returns the
 // list's address there (ListRef).
-func (tk *Tasks) SetListPlaceOp(user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
+func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, to, _, _, err := tk.listPlaceAsked(user, ref, group, yes)
 	if err != nil {
 		return "", err
 	}
-	return tasksyntax.ListRef(to, l.Name), tk.MoveListTo(user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String())+suffix, nil, check)
+	return tasksyntax.ListRef(to, l.Name), tk.MoveListTo(ph, user, l, to, commitwords.ListMovedTo.Say(l.Name, tasksyntax.PlaceWords(to).String())+suffix, nil, check)
 }
 
 // CheckListPlace: why SetListPlaceOp of the same list and group would be

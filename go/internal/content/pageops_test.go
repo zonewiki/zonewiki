@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -51,7 +52,8 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
 
-	kept, err := cn.WritePagesOp(access.AsUser("alice"), pagespkg.PagesWrite{
+	ph := sharedtest.HoldPages(t, cn)
+	kept, err := cn.WritePagesOp(ph, access.AsUser("alice"), pagespkg.PagesWrite{
 		Pages: []pagespkg.PageWrite{
 			{Slug: "a", Text: "# A\n\nnew a\n"},
 			{Slug: "new", Text: "# New\n", IsNew: true},
@@ -143,7 +145,8 @@ func TestAnUndosPlanWritesNothing(t *testing.T) {
 		t.Error("planning wrote something")
 	}
 
-	done, err := cn.ApplyUndo(alice, plan, " (test)")
+	ph := sharedtest.HoldPages(t, cn)
+	done, err := cn.ApplyUndo(ph, alice, plan, " (test)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +244,8 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cn.ApplyUndo(alice, plan, " (test)"); err == nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.ApplyUndo(ph, alice, plan, " (test)"); err == nil {
 		t.Error("git failed, and the upload's undo was written")
 	} else if strings.Contains(err.Error(), "fatal") {
 		t.Errorf("git's words said to the user: %v", err) // they may name any file

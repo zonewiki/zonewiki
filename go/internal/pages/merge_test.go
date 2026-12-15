@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -146,9 +147,10 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	withUsers(t, cn, "alice", "bob")
 	path := "notes/p"
-	cn.LeaveDraft("alice", path, "# P\n\nalice's unsaved words\n", "# P\n")
+	cn.LeaveDraft(ph, "alice", path, "# P\n\nalice's unsaved words\n", "# P\n")
 	d, ok := cn.DraftLeft("alice", path)
 	if !ok || d.Content != "# P\n\nalice's unsaved words\n" || d.Base != "# P\n" || time.Since(d.At) > time.Minute {
 		t.Fatalf("alice's draft: %+v %v", d, ok)
@@ -159,7 +161,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), "alice", "notes", "p.json")); err != nil {
 		t.Errorf("the draft's file: %v", err)
 	}
-	if err := cn.LeaveDraft(store.Visitor, path, "a visitor's", ""); err != nil {
+	if err := cn.LeaveDraft(ph, store.Visitor, path, "a visitor's", ""); err != nil {
 		t.Errorf("a visitor's draft, none kept as before, an error: %v", err)
 	}
 	if _, ok := cn.DraftLeft(store.Visitor, path); ok {
@@ -168,11 +170,11 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(cn.LeftDraftsDir(), store.Visitor)); !os.IsNotExist(err) {
 		t.Errorf("a visitor's draft folder: %v", err)
 	}
-	cn.LeaveDraft("", path, "no one's", "")
+	cn.LeaveDraft(ph, "", path, "no one's", "")
 	if d, ok := cn.DraftLeft("", path); !ok || d.Content != "no one's" {
 		t.Errorf("an asker of no name: %+v %v", d, ok)
 	}
-	cn.DropDraft("alice", path, "# P\n\nother words\n", mdtext.ContentHash("# P\n"))
+	cn.DropDraft(ph, "alice", path, "# P\n\nother words\n", mdtext.ContentHash("# P\n"))
 	if _, ok := cn.DraftLeft("alice", path); ok {
 		t.Error("the draft is still offered after the save")
 	}
@@ -187,6 +189,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 // its file's age.
 func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	path := "p"
 	draft := filepath.Join(cn.LeftDraftsDir(), "alice", "p.json")
 	if err := os.MkdirAll(filepath.Dir(draft), 0o700); err != nil {
@@ -197,7 +200,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 		t.Fatal(err)
 	}
 	var err error
-	said := stderrOf(t, func() { err = cn.LeaveDraft("alice", path, "# P\n\nunsaved\n", "") })
+	said := stderrOf(t, func() { err = cn.LeaveDraft(ph, "alice", path, "# P\n\nunsaved\n", "") })
 	if err == nil {
 		t.Error("a draft not kept said kept")
 	}
@@ -230,7 +233,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	}
 	// Saving the page leaves it too: it was never offered, so the save
 	// didn't take its text in.
-	cn.DropDraft("alice", path, "", "")
+	cn.DropDraft(ph, "alice", path, "", "")
 	if b, err := os.ReadFile(draft); err != nil || string(b) != string(cut) {
 		t.Errorf("a draft that doesn't parse is gone at the save: %q %v", b, err)
 	}
@@ -259,15 +262,16 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 // that has the old file open (here: a second name of it) has it whole.
 func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	path := "p"
 	draft := filepath.Join(cn.LeftDraftsDir(), "alice", "p.json")
 	long := "# P\n\n" + strings.Repeat("a long unsaved text ", 50)
-	cn.LeaveDraft("alice", path, long, "")
+	cn.LeaveDraft(ph, "alice", path, long, "")
 	held := filepath.Join(filepath.Dir(draft), "held")
 	if err := os.Link(draft, held); err != nil {
 		t.Skip("no hard links here:", err)
 	}
-	cn.LeaveDraft("alice", path, "# P\n\nshort\n", long) // made from the first: no earlier text to keep
+	cn.LeaveDraft(ph, "alice", path, "# P\n\nshort\n", long) // made from the first: no earlier text to keep
 	if d, ok := cn.DraftLeft("alice", path); !ok || d.Content != "# P\n\nshort\n" {
 		t.Errorf("the new draft: %+v %v", d, ok)
 	}
@@ -285,9 +289,10 @@ func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	old, fresh := "old", "deep/fresh"
-	cn.LeaveDraft("alice", old, "old words", "")
-	cn.LeaveDraft("bob", fresh, "fresh words", "")
+	cn.LeaveDraft(ph, "alice", old, "old words", "")
+	cn.LeaveDraft(ph, "bob", fresh, "fresh words", "")
 	long := time.Now().AddDate(0, 0, -leftDraftDays-1)
 	if err := os.Chtimes(filepath.Join(cn.LeftDraftsDir(), "alice", "old.json"), long, long); err != nil {
 		t.Fatal(err)
@@ -376,13 +381,14 @@ func TestMergeTextWithoutAGitThatRuns(t *testing.T) {
 func TestALeftDraftKeepsTheEarlierOne(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	base := "# P\n\none\n\ntwo\n\nthree\n"
 	first := "# P\n\none, first tab\n\ntwo\n\nthree\n"
-	if err := cn.LeaveDraft("alice", "p", first, base); err != nil {
+	if err := cn.LeaveDraft(ph, "alice", "p", first, base); err != nil {
 		t.Fatal(err)
 	}
 	second := "# P\n\none\n\ntwo\n\nthree, second tab\n"
-	if err := cn.LeaveDraft("alice", "p", second, base); err != nil {
+	if err := cn.LeaveDraft(ph, "alice", "p", second, base); err != nil {
 		t.Fatal(err)
 	}
 	d, ok := cn.DraftLeft("alice", "p")
@@ -390,16 +396,16 @@ func TestALeftDraftKeepsTheEarlierOne(t *testing.T) {
 		t.Errorf("the draft after the second tab: %v %+v", ok, d)
 	}
 	third := d.Content + "\nfour\n"
-	if err := cn.LeaveDraft("alice", "p", third, d.Content); err != nil {
+	if err := cn.LeaveDraft(ph, "alice", "p", third, d.Content); err != nil {
 		t.Fatal(err)
 	}
 	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != third {
 		t.Errorf("a draft made from the earlier one: %v %+v", ok, d)
 	}
-	if err := cn.LeaveDraft("alice", "", "no page's", ""); err == nil {
+	if err := cn.LeaveDraft(ph, "alice", "", "no page's", ""); err == nil {
 		t.Error("a draft of no name said kept")
 	}
-	cn.DropDraft("alice", "", "no page's", "")
+	cn.DropDraft(ph, "alice", "", "no page's", "")
 	if _, ok := cn.DraftLeft("alice", "p"); !ok {
 		t.Error("DropDraft of no name dropped a draft")
 	}
@@ -433,11 +439,12 @@ func TestOwnNewPageIsTheUsersOwnSaveAlone(t *testing.T) {
 func TestALeftDraftOfAnotherBaseRevertsNothing(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
 	base0, base1 := "a\n\nx\n\nb\n\ny\n\nc\n", "A by bob\n\nx\n\nb\n\ny\n\nc\n"
-	if err := cn.LeaveDraft("alice", "p", "a\n\nx\n\nb, tab1\n\ny\n\nc\n", base0); err != nil {
+	if err := cn.LeaveDraft(ph, "alice", "p", "a\n\nx\n\nb, tab1\n\ny\n\nc\n", base0); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.LeaveDraft("alice", "p", "A by bob\n\nx\n\nb\n\ny\n\nc, tab2\n", base1); err != nil {
+	if err := cn.LeaveDraft(ph, "alice", "p", "A by bob\n\nx\n\nb\n\ny\n\nc, tab2\n", base1); err != nil {
 		t.Fatal(err)
 	}
 	d, ok := cn.DraftLeft("alice", "p")
@@ -452,16 +459,17 @@ func TestALeftDraftOfAnotherBaseRevertsNothing(t *testing.T) {
 func TestDropDraftOfTheOfferedBaseAlone(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
-	if err := cn.LeaveDraft("alice", "p", "tab B's", "base B"); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.LeaveDraft(ph, "alice", "p", "tab B's", "base B"); err != nil {
 		t.Fatal(err)
 	}
 	for _, offered := range []string{"", mdtext.ContentHash("base A"), mdtext.ContentHash("")} {
-		cn.DropDraft("alice", "p", "tab A's", offered)
+		cn.DropDraft(ph, "alice", "p", "tab A's", offered)
 		if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "tab B's" {
 			t.Fatalf("offered %q: tab B's draft dropped: %v %+v", offered, ok, d)
 		}
 	}
-	cn.DropDraft("alice", "p", "tab A's", mdtext.ContentHash("base B"))
+	cn.DropDraft(ph, "alice", "p", "tab A's", mdtext.ContentHash("base B"))
 	if _, ok := cn.DraftLeft("alice", "p"); ok {
 		t.Error("the offered draft is still there")
 	}
@@ -473,14 +481,15 @@ func TestDropDraftOfTheOfferedBaseAlone(t *testing.T) {
 func TestDropDraftOfNoBaseByItsTextAlone(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
-	if err := cn.LeaveDraft("alice", "p", "tab B's", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.LeaveDraft(ph, "alice", "p", "tab B's", ""); err != nil {
 		t.Fatal(err)
 	}
-	cn.DropDraft("alice", "p", "tab A's", mdtext.ContentHash(""))
+	cn.DropDraft(ph, "alice", "p", "tab A's", mdtext.ContentHash(""))
 	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "tab B's" {
 		t.Fatalf("a draft of no base dropped by the empty base's hash: %v %+v", ok, d)
 	}
-	cn.DropDraft("alice", "p", "tab B's", "")
+	cn.DropDraft(ph, "alice", "p", "tab B's", "")
 	if _, ok := cn.DraftLeft("alice", "p"); ok {
 		t.Error("the draft the page holds is still there")
 	}
@@ -491,16 +500,17 @@ func TestDropDraftOfNoBaseByItsTextAlone(t *testing.T) {
 func TestDropDraftOfATextLeavesANewerOne(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
-	if err := cn.LeaveDraft("alice", "p", "newer", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.LeaveDraft(ph, "alice", "p", "newer", ""); err != nil {
 		t.Fatal(err)
 	}
 	older := "older"
-	cn.DropDraft("alice", "p", older, "")
+	cn.DropDraft(ph, "alice", "p", older, "")
 	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "newer" {
 		t.Errorf("a draft not the one read, dropped: %v %+v", ok, d)
 	}
 	newer := "newer"
-	cn.DropDraft("alice", "p", newer, "")
+	cn.DropDraft(ph, "alice", "p", newer, "")
 	if _, ok := cn.DraftLeft("alice", "p"); ok {
 		t.Error("the draft read is still there")
 	}
@@ -510,7 +520,8 @@ func TestDropDraftOfATextLeavesANewerOne(t *testing.T) {
 func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, nil)
-	if err := cn.LeaveDraft("alice", "p", "newer", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.LeaveDraft(ph, "alice", "p", "newer", ""); err != nil {
 		t.Fatal(err)
 	}
 	p, ok := cn.leftDraftPath("alice", "p")
@@ -521,7 +532,7 @@ func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	older := "older"
-	cn.DropDraft("alice", "p", older, "")
+	cn.DropDraft(ph, "alice", "p", older, "")
 	if _, err := os.Lstat(p); err != nil {
 		t.Errorf("a draft that couldn't be read, dropped: %v", err)
 	}
@@ -533,8 +544,9 @@ func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
 func TestOwnNewPageByItsWriter(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	bobs := "# Home\n\nbob's line\n"
-	if err := cn.WriteDraft(access.AsUser("bob"), draftSaveRead(cn, "index"), bobs, false); err != nil {
+	if err := cn.WriteDraft(ph, access.AsUser("bob"), draftSaveRead(cn, "index"), bobs, false); err != nil {
 		t.Fatal(err)
 	}
 	s := draftSaveRead(cn, "index")

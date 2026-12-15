@@ -60,24 +60,24 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		space, path string
 		form        url.Values
 		route       func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)
-		op          func() error
+		op          func(ph shared.PagesHeld) error
 	}{
-		{"garden", "members", url.Values{"members": {"alice:owns"}}, plain(sv.spaceMembersRoute), func() error {
+		{"garden", "members", url.Values{"members": {"alice:owns"}}, plain(sv.spaceMembersRoute), func(shared.PagesHeld) error {
 			return wk.Spaces.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
 		}},
-		{"yard", "end", url.Values{}, sv.spaceEndRoute, func() error {
-			_, err := wk.Spaces.EndSpaceOp(alice, "yard", "", "", "", "", false)
+		{"yard", "end", url.Values{}, sv.spaceEndRoute, func(ph shared.PagesHeld) error {
+			_, err := wk.Spaces.EndSpaceOp(ph, alice, "yard", "", "", "", "", false)
 			return err
 		}},
-		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func() error { return wk.Spaces.MakePrivateOp(alice, "shed", "") }},
-		{"barn", "restore", url.Values{}, plain(sv.spaceRestoreRoute), func() error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
+		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func(ph shared.PagesHeld) error { return wk.Spaces.MakePrivateOp(ph, alice, "shed", "") }},
+		{"barn", "restore", url.Values{}, plain(sv.spaceRestoreRoute), func(shared.PagesHeld) error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
 	} {
 		var w *httptest.ResponseRecorder
 		var ask *shared.AskError
 		var err error
 		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 			w = post(ph, c.route, c.space, c.path, c.form)
-			err = c.op()
+			err = c.op(ph)
 		})
 		if !errors.As(err, &ask) {
 			t.Fatalf("%s asks nothing: %v", c.path, err)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // pastContentCommitPage writes text to rel and commits it as alice.
@@ -26,7 +27,8 @@ func TestUndoneSaidTellsWhoSeesTheUndoAlone(t *testing.T) {
 	alice := access.AsUser("alice")
 	pastContentCommitPage(t, cn, "spaces/~/alice/diary.md", "# Diary\n\nfirst\n", "Create spaces/~/alice/diary")
 	edit := pastContentCommitPage(t, cn, "spaces/~/alice/diary.md", "# Diary\n\nsecond\n", "Save spaces/~/alice/diary")
-	if _, err := cn.UndoChangesOp(alice, []string{edit}, "", nil); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.UndoChangesOp(ph, alice, []string{edit}, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	undo := storeHead(t, cn)

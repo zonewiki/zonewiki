@@ -87,7 +87,8 @@ func newsMovePageTo(t *testing.T, wk *newsWiki, user access.Asker, slug, newSlug
 	if errors.As(err, &ask) {
 		yes = ask.Digest()
 	}
-	if _, _, err := wk.RenamePageOp(user, slug, newSlug, "", yes); err != nil {
+	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) { _, _, err = wk.RenamePageOp(ph, user, slug, newSlug, "", yes) })
+	if err != nil {
 		t.Fatal(err)
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -18,6 +20,7 @@ import (
 func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := lastCommitsWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	commitPage(t, cn, "a.md", "bob", "Update a")
 	commitPage(t, cn, "spaces/~/bob/b.md", "bob", "Update b")
 	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
@@ -36,7 +39,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 		{"a page named twice", PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
-		_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: pages, Message: "Write", What: "pages"})
+		_, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Pages: pages, Message: "Write", What: "pages"})
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
@@ -52,7 +55,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
-	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok, Message: "Write", What: "pages"})
+	_, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Pages: ok, Message: "Write", What: "pages"})
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
@@ -66,7 +69,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	if store.OpenerInUse() != nil {
 		wantKept = 0
 	}
-	if kept, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != wantKept {
+	if kept, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != wantKept {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }
@@ -76,33 +79,34 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 // git yet: a rename, a folder's move and a note appended to the page.
 func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 	t.Parallel()
-	for name, move := range map[string]func(cn *Pages) (bool, error){
-		"a rename": func(cn *Pages) (bool, error) {
-			_, kept, err := cn.RenamePageOp(access.AsUser("owner"), "notes/a", "notes/b", "", "")
+	for name, move := range map[string]func(ph shared.PagesHeld, cn *Pages) (bool, error){
+		"a rename": func(ph shared.PagesHeld, cn *Pages) (bool, error) {
+			_, kept, err := cn.RenamePageOp(ph, access.AsUser("owner"), "notes/a", "notes/b", "", "")
 			return kept, err
 		},
-		"a folder's move": func(cn *Pages) (bool, error) {
-			_, _, kept, err := cn.MoveFolderOp(access.AsUser("owner"), "notes", "kept", "", "")
+		"a folder's move": func(ph shared.PagesHeld, cn *Pages) (bool, error) {
+			_, _, kept, err := cn.MoveFolderOp(ph, access.AsUser("owner"), "notes", "kept", "", "")
 			return kept == 1, err
 		},
-		"a note appended": func(cn *Pages) (bool, error) {
+		"a note appended": func(ph shared.PagesHeld, cn *Pages) (bool, error) {
 			text := "An idea.\n"
-			note, err := cn.CreateQuicknote(access.AsUser("owner"), "idea", &text, "")
+			note, err := cn.CreateQuicknote(ph, access.AsUser("owner"), "idea", &text, "")
 			if err != nil {
 				return false, err
 			}
-			_, _, keptPage, err := cn.AppendQuicknote(access.AsUser("owner"), note, "notes/a", "Idea", "")
+			_, _, keptPage, err := cn.AppendQuicknote(ph, access.AsUser("owner"), note, "notes/a", "Idea", "")
 			return keptPage, err
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cn := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
+			ph := sharedtest.HoldPages(t, cn)
 			x2OffDisk(t, cn, "notes/a.md", "diary.md")
 			writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
-			if err := cn.WriteDraft(access.AsUser("dana"), draftSaveRead(cn, "notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
+			if err := cn.WriteDraft(ph, access.AsUser("dana"), draftSaveRead(cn, "notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
 				t.Fatal(err)
 			}
-			kept, err := move(cn)
+			kept, err := move(ph, cn)
 			if err != nil {
 				t.Fatal(err)
 			}

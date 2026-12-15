@@ -192,7 +192,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	}
 	// The one page the start writes, under the page writes' lock as
 	// every other page write is.
-	wk.Shared.WithPagesLocked(func(shared.PagesHeld) { wk.ensureHomePage() })
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.ensureHomePage(ph) })
 	wk.Pages.CleanLeftDrafts()
 	wk.clearImports()     // what waited when Zonewiki stopped (imports.go)
 	wk.Tasks.SetUpTasks() // the task files as this Zonewiki keeps them (tasksetup.go)
@@ -253,8 +253,8 @@ func Fatal(err error) {
 // any home (MakeHomeOp, by no one): whole or not at all, so a crash
 // halfway leaves no cut-off home, which, being there, would never be
 // written again; a look that fails makes none, said in the log.
-func (wk *Wiki) ensureHomePage() {
-	if _, err := wk.Pages.MakeHomeOp(access.Asker{}, "index", "# Home\n\n"); err != nil {
+func (wk *Wiki) ensureHomePage(ph shared.PagesHeld) {
+	if _, err := wk.Pages.MakeHomeOp(ph, access.Asker{}, "index", "# Home\n\n"); err != nil {
 		oplog.Logf("the wiki's home page index.md: %v", err)
 	}
 }

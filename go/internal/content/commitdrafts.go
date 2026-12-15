@@ -25,13 +25,7 @@ import (
 // Zonewiki's for its own, the tasks it changed named), under the task
 // files' lock, taken after PagesMu as every write takes it; a task's
 // upload or a registry is committed as any other draft.
-func (cn *Content) CommitDrafts() (err error) {
-	cn.WithPagesLocked(func(shared.PagesHeld) { err = cn.commitDrafts() })
-	return err
-}
-
-// commitDrafts: CommitDrafts' work, under the page writes' lock.
-func (cn *Content) commitDrafts() error {
+func (cn *Content) CommitDrafts(ph shared.PagesHeld) error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	authors, err := cn.Writers()
@@ -57,7 +51,7 @@ func (cn *Content) commitDrafts() error {
 		} else if !held {
 			continue
 		}
-		if err := cn.CommitThere(authors[rel], history.CommitMessage(rel), path); err != nil {
+		if err := cn.CommitThere(ph, authors[rel], history.CommitMessage(rel), path); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 			errs = append(errs, err)
 		}

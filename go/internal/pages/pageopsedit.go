@@ -30,7 +30,7 @@ import (
 // (keepPending: Deleted Pages brings back its last text). kept: it did.
 // The removal rests on the page as WritablePage found it: one changed by
 // hand since is not taken away (landPage).
-func (pg *Pages) DeletePageOp(user access.Asker, slug, suffix string) (kept bool, err error) {
+func (pg *Pages) DeletePageOp(ph shared.PagesHeld, user access.Asker, slug, suffix string) (kept bool, err error) {
 	file, err := pg.WritablePage(user, slug)
 	if err != nil {
 		return false, err
@@ -43,10 +43,10 @@ func (pg *Pages) DeletePageOp(user access.Asker, slug, suffix string) (kept bool
 		return false, err
 	}
 	keep := func() (err error) {
-		kept, err = pg.KeepPending(file, slug)
+		kept, err = pg.KeepPending(ph, file, slug)
 		return err
 	}
-	_, err = pg.landPage(user, slug, shared.FileLand{Path: file, At: at}, shared.FileWrites{First: keep}, commitwords.PageDeleted.Say(slug)+suffix, doorOf(suffix), false)
+	_, err = pg.landPage(ph, user, slug, shared.FileLand{Path: file, At: at}, shared.FileWrites{First: keep}, commitwords.PageDeleted.Say(slug)+suffix, doorOf(suffix), false)
 	pg.ForgetUsage()
 	return kept, err
 }
@@ -58,8 +58,8 @@ func (pg *Pages) DeletePageOp(user access.Asker, slug, suffix string) (kept bool
 // (changedRefusal, in door's words). placed: the page's stamp as
 // written, what a write after it rests on. restores: it brings back a
 // version (store.Landing's AsksNoRoom: no room asked, as no restore is).
-func (pg *Pages) landPage(user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, message string, door writeDoor, restores bool) (placed storage.Stamp, err error) {
-	_, landed, err := pg.LandFiles(user, []shared.FileLand{page}, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores})
+func (pg *Pages) landPage(ph shared.PagesHeld, user access.Asker, slug string, page shared.FileLand, before shared.FileWrites, message string, door writeDoor, restores bool) (placed storage.Stamp, err error) {
+	_, landed, err := pg.LandFiles(ph, user, []shared.FileLand{page}, before, store.Landing{User: user.Name, Message: message, AsksNoRoom: restores})
 	if pg.ChangedMeanwhile(err) {
 		return placed, pg.changedRefusal([]PageWrite{{Slug: slug, IsNew: page.At.IsZero()}}, []shared.FileLand{page}, door)
 	}
@@ -81,7 +81,7 @@ func doorOf(suffix string) writeDoor {
 // space answers as one it never had; a deleted page comes back from the
 // version before its deletion), what it held uncommitted committed
 // first. old: its text before, nil when it was deleted.
-func (pg *Pages) RestorePageOp(user access.Asker, slug, sha, suffix string) (old *string, kept bool, err error) {
+func (pg *Pages) RestorePageOp(ph shared.PagesHeld, user access.Asker, slug, sha, suffix string) (old *string, kept bool, err error) {
 	if !pg.Cfg.Caps.History {
 		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, MsgPageNoHistory)
 	}
@@ -104,7 +104,7 @@ func (pg *Pages) RestorePageOp(user access.Asker, slug, sha, suffix string) (old
 	if !ok || deleted {
 		return nil, false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, short, slug)
 	}
-	return pg.restoreText(user, path, slug, content, short, suffix, false)
+	return pg.restoreText(ph, user, path, slug, content, short, suffix, false)
 }
 
 // RestoreDeletedOp brings back the page slug that the commit sha took out
@@ -114,7 +114,7 @@ func (pg *Pages) RestorePageOp(user access.Asker, slug, sha, suffix string) (old
 // RestorePageOp refuses, for who may not write there, for a commit that
 // took no page of that name away, and while a page is at the name (its
 // History restores a version of it).
-func (pg *Pages) RestoreDeletedOp(user access.Asker, slug, sha, suffix string) (kept bool, err error) {
+func (pg *Pages) RestoreDeletedOp(ph shared.PagesHeld, user access.Asker, slug, sha, suffix string) (kept bool, err error) {
 	if !pg.Cfg.Caps.History {
 		return false, refusal.RefuseAs(refusal.RefusedNotFound, MsgPageNoHistory)
 	}
@@ -135,7 +135,7 @@ func (pg *Pages) RestoreDeletedOp(user access.Asker, slug, sha, suffix string) (
 	if !ok {
 		return false, refusal.RefuseAs(refusal.RefusedNotFound, msgPageVersionHasNoText, mdtext.RunePrefix(sha, 7), slug)
 	}
-	_, kept, err = pg.restoreText(user, path, slug, content, mdtext.RunePrefix(version, 7), suffix, true)
+	_, kept, err = pg.restoreText(ph, user, path, slug, content, mdtext.RunePrefix(version, 7), suffix, true)
 	return kept, err
 }
 
@@ -204,7 +204,7 @@ func (pg *Pages) pageTaken(slug string) error {
 // what the page holds; a deleted page's (gone: RestoreDeletedOp) on no page
 // being there, as pageTaken found it (a page made or changed by hand since
 // is not overwritten: landPage).
-func (pg *Pages) restoreText(user access.Asker, file, slug, content, short, suffix string, gone bool) (old *string, kept bool, err error) {
+func (pg *Pages) restoreText(ph shared.PagesHeld, user access.Asker, file, slug, content, short, suffix string, gone bool) (old *string, kept bool, err error) {
 	old, at, err := pg.CurrentPageAt(context.Background(), slug)
 	if err != nil {
 		return nil, false, err
@@ -216,25 +216,25 @@ func (pg *Pages) restoreText(user access.Asker, file, slug, content, short, suff
 		return old, false, refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyVersion, slug, short)
 	}
 	keep := func() (err error) {
-		kept, err = pg.KeepPending(file, slug)
+		kept, err = pg.KeepPending(ph, file, slug)
 		return err
 	}
-	_, err = pg.landPage(user, slug, shared.FileLand{Path: file, Text: &content, At: at}, shared.FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix, doorOf(suffix), true)
+	_, err = pg.landPage(ph, user, slug, shared.FileLand{Path: file, Text: &content, At: at}, shared.FileWrites{First: keep}, commitwords.PageRestored.Say(slug, short)+suffix, doorOf(suffix), true)
 	return old, kept, err
 }
 
 // CreatePageOp makes the page slug with content; refused when it
 // exists, or can't be made there by user (another user's folder answers
 // as missing): WritePagesOp with one new page.
-func (pg *Pages) CreatePageOp(user access.Asker, slug, content, suffix string) error {
-	_, err := pg.CreatePagePointsOp(user, slug, content, suffix)
+func (pg *Pages) CreatePageOp(ph shared.PagesHeld, user access.Asker, slug, content, suffix string) error {
+	_, err := pg.CreatePagePointsOp(ph, user, slug, content, suffix)
 	return err
 }
 
 // CreatePagePointsOp: CreatePageOp, which also says which pages its links
 // were pointed at (PointIntoSpace): an assistant's write tells it.
-func (pg *Pages) CreatePagePointsOp(user access.Asker, slug, content, suffix string) (pointed []string, err error) {
-	_, err = pg.WritePagesOp(user, PagesWrite{
+func (pg *Pages) CreatePagePointsOp(ph shared.PagesHeld, user access.Asker, slug, content, suffix string) (pointed []string, err error) {
+	_, err = pg.WritePagesOp(ph, user, PagesWrite{
 		Pages:   []PageWrite{{Slug: slug, Text: content, IsNew: true}},
 		Message: commitwords.PageCreated.Say(slug) + suffix,
 		pointed: &pointed,
@@ -255,12 +255,12 @@ type PageNewText struct {
 // assistant told to read it and call again). what names the
 // pages in the note about text kept first (KeepPendingPages). Returns how
 // many pages had text kept, and the pages their links were pointed at.
-func (pg *Pages) ReplacePagesOp(user access.Asker, pages []PageNewText, message, what string) (kept int, pointed []string, err error) {
+func (pg *Pages) ReplacePagesOp(ph shared.PagesHeld, user access.Asker, pages []PageNewText, message, what string) (kept int, pointed []string, err error) {
 	w := PagesWrite{Message: message, What: what, door: doorAssistant, pointed: &pointed}
 	for _, p := range pages {
 		w.Pages = append(w.Pages, PageWrite{Slug: p.Slug, Text: p.Text, At: p.At})
 	}
-	kept, err = pg.WritePagesOp(user, w)
+	kept, err = pg.WritePagesOp(ph, user, w)
 	return kept, pointed, err
 }
 
@@ -303,7 +303,7 @@ type PagesWrite struct {
 // Each page's links are pointed into its space (PointIntoSpace), but an
 // import's, which keep what the import wrote. Returns how many pages had
 // text kept.
-func (pg *Pages) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err error) {
+func (pg *Pages) WritePagesOp(ph shared.PagesHeld, user access.Asker, w PagesWrite) (kept int, err error) {
 	files := make([]shared.FileLand, len(w.Pages))
 	paths := make([]string, len(w.Pages))
 	var there []string
@@ -330,11 +330,11 @@ func (pg *Pages) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err er
 	}
 	keep := func() (err error) {
 		if len(there) > 0 {
-			kept, err = pg.KeepPendingPages(there, w.What)
+			kept, err = pg.KeepPendingPages(ph, there, w.What)
 		}
 		return err
 	}
-	written, _, err := pg.LandFiles(user, append(slices.Clip(files), w.files...), shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: w.Message, Quiet: w.quiet})
+	written, _, err := pg.LandFiles(ph, user, append(slices.Clip(files), w.files...), shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: w.Message, Quiet: w.quiet})
 	for i, p := range w.Pages {
 		if p.IsNew && slices.Contains(written, paths[i]) {
 			pg.Added(int64(len(p.Text)))
@@ -478,7 +478,7 @@ const (
 // history now: a draft of no base, which no offered hash names, goes
 // too); another stays, as one a second tab left since. Called under the
 // save door (PagesMu), each compare against the draft as stored then.
-func (pg *Pages) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs string) error {
+func (pg *Pages) SetAsideOp(ph shared.PagesHeld, user access.Asker, s *EditorSave, mine, theirs string) error {
 	slug := s.Slug
 	file, err := pg.WritablePage(user, slug)
 	if err != nil {
@@ -496,21 +496,21 @@ func (pg *Pages) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs strin
 		}
 	}
 	keep := func() error {
-		_, err := pg.KeepPending(file, slug)
+		_, err := pg.KeepPending(ph, file, slug)
 		return err
 	}
-	if at, err = pg.landPage(user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep, Asked: true}, commitwords.PageSetAside.Say(slug), doorBrowser, false); err != nil {
+	if at, err = pg.landPage(ph, user, slug, shared.FileLand{Path: file, Text: &mine, At: at}, shared.FileWrites{First: keep, Asked: true}, commitwords.PageSetAside.Say(slug), doorBrowser, false); err != nil {
 		return err
 	}
-	_, _, err = pg.LandFiles(user, []shared.FileLand{{Path: file, Text: &theirs, At: at}}, shared.FileWrites{Asked: true}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})
+	_, _, err = pg.LandFiles(ph, user, []shared.FileLand{{Path: file, Text: &theirs, At: at}}, shared.FileWrites{Asked: true}, store.Landing{User: user.Name, Message: commitwords.PageReloaded.Say(slug)})
 	switch {
 	case pg.ChangedMeanwhile(err):
 		return refusal.RefuseAs(refusal.RefusedConflict, msgPageSetAsideNotReloaded, slug)
 	case err != nil:
 		return err
 	}
-	pg.DropDraft(user.Name, slug, theirs, s.LeftBase)
-	pg.DropDraft(user.Name, slug, mine, "")
+	pg.DropDraft(ph, user.Name, slug, theirs, s.LeftBase)
+	pg.DropDraft(ph, user.Name, slug, mine, "")
 	return nil
 }
 
@@ -518,12 +518,12 @@ func (pg *Pages) SetAsideOp(user access.Asker, s *EditorSave, mine, theirs strin
 // holds is replaced, but never what was never in git, which is committed
 // first (keepPending), once the write may be made; then the text is the
 // user's draft, as any save (WriteDraft).
-func (pg *Pages) KeepMineOp(user access.Asker, s *EditorSave, text string) error {
+func (pg *Pages) KeepMineOp(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string) error {
 	keep := func() error {
-		_, err := pg.KeepPending(s.Path, s.Slug)
+		_, err := pg.KeepPending(ph, s.Path, s.Slug)
 		return err
 	}
-	return pg.writeDraft(user, s, text, false, keep)
+	return pg.writeDraft(ph, user, s, text, false, keep)
 }
 
 // LinkNewOp: the page slug, which isn't there yet and would be a shared one,
@@ -531,11 +531,11 @@ func (pg *Pages) KeepMineOp(user access.Asker, s *EditorSave, text string) error
 // link to slug on that page points at the page in the folder from now (one
 // commit); the page itself is made when its editor first saves. Returns
 // that page's slug.
-func (pg *Pages) LinkNewOp(user access.Asker, on, slug string) (target string, err error) {
+func (pg *Pages) LinkNewOp(ph shared.PagesHeld, user access.Asker, on, slug string) (target string, err error) {
 	if target, _, err = pg.LinkNewTarget(user, on, slug); err != nil {
 		return "", err
 	}
-	return target, pg.pointLinksOp(user, mdtext.ToSlug(on), mdtext.ToSlug(slug), target)
+	return target, pg.pointLinksOp(ph, user, mdtext.ToSlug(on), mdtext.ToSlug(slug), target)
 }
 
 // LinkNewTarget: the page in the folder of the page on that a link there to
@@ -572,7 +572,7 @@ func (pg *Pages) LinkNewTarget(user access.Asker, on, slug string) (target, grou
 // meant to be target, a page of the same name user sees elsewhere
 // (SameNamePages: the editor's Did you mean). Every link to slug on that
 // page points at target from now (one commit).
-func (pg *Pages) RelinkOp(rq *shared.Req, on, slug, target string) error {
+func (pg *Pages) RelinkOp(ph shared.PagesHeld, rq *shared.Req, on, slug, target string) error {
 	on, slug, target = mdtext.ToSlug(on), mdtext.ToSlug(slug), mdtext.ToSlug(target)
 	if on == "" || slug == "" || !pg.CanSee(rq.User, on) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, msgNoPage, on)
@@ -589,7 +589,7 @@ func (pg *Pages) RelinkOp(rq *shared.Req, on, slug, target string) error {
 		}
 		return refusal.Refuse(msgPageNotLookedFor, target, slug)
 	}
-	return pg.pointLinksOp(rq.User, on, slug, target)
+	return pg.pointLinksOp(ph, rq.User, on, slug, target)
 }
 
 // MaxSameName: how many pages of a missing page's name the editor offers.
@@ -600,8 +600,8 @@ const MaxSameName = 5
 // [[Garden]] reads Garden, not the new path. Refused when on has no link
 // to slug. A link from the wiki's top ([[/idea]]) is to that page on
 // purpose, and stays (mdtext.TopLink).
-func (pg *Pages) pointLinksOp(user access.Asker, on, slug, target string) error {
-	_, _, _, err := pg.ChangePageOp(user, on, "Link to "+target+" on", "", func(old string) (string, error) {
+func (pg *Pages) pointLinksOp(ph shared.PagesHeld, user access.Asker, on, slug, target string) error {
+	_, _, _, err := pg.ChangePageOp(ph, user, on, "Link to "+target+" on", "", func(old string) (string, error) {
 		masked, stash := mdtext.MaskTopLinks(mdtext.MaskCode(old))
 		masked = mdtext.WikilinkRE.ReplaceAllStringFunc(masked, func(m string) string {
 			l := mdtext.ParseWikilink(m)
@@ -669,17 +669,17 @@ func (pg *Pages) pointIntoSpace(slug, text string) (string, []string) {
 // first save makes it, so it needs room (CheckRoom); an edit never does.
 // The write rests on that stamp: a page changed since (by hand, between the
 // read and the write) refuses it, nothing written (ChangedMeanwhile).
-func (pg *Pages) WriteDraft(user access.Asker, s *EditorSave, text string, commit bool) error {
+func (pg *Pages) WriteDraft(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string, commit bool) error {
 	if commit {
 		text, _ = pg.pointIntoSpace(s.Slug, text)
 	}
 	s.Written = text
-	return pg.writeDraft(user, s, text, commit, nil)
+	return pg.writeDraft(ph, user, s, text, commit, nil)
 }
 
 // writeDraft: WriteDraft, first done (where not nil) once the write may be
 // made, before another user's draft is committed.
-func (pg *Pages) writeDraft(user access.Asker, s *EditorSave, text string, commit bool, first func() error) error {
+func (pg *Pages) writeDraft(ph shared.PagesHeld, user access.Asker, s *EditorSave, text string, commit bool, first func() error) error {
 	slug, path, current := s.Slug, s.Path, s.Current
 	if !pg.CanWrite(user, slug) || !pg.savesItsPage(s) {
 		return pg.RefuseNotWritable(user, slug, msgNoPage.With(slug))
@@ -695,13 +695,13 @@ func (pg *Pages) writeDraft(user access.Asker, s *EditorSave, text string, commi
 				return err
 			}
 		}
-		return pg.CommitOthersDraft(user, slug, path)
+		return pg.CommitOthersDraft(ph, user, slug, path)
 	}
 	l := store.Landing{User: user.Name, Message: commitwords.PageUpdated.Say(slug), Draft: !commit}
 	if current != nil && *current == text {
-		return pg.sameTextDraft(path, l, others)
+		return pg.sameTextDraft(ph, path, l, others)
 	}
-	written, _, err := pg.LandFiles(user, []shared.FileLand{{Path: path, Text: &text, At: s.at}}, shared.FileWrites{First: others}, l)
+	written, _, err := pg.LandFiles(ph, user, []shared.FileLand{{Path: path, Text: &text, At: s.at}}, shared.FileWrites{First: others}, l)
 	if current == nil && (err == nil || pagefiles.WrittenAnyway(err)) {
 		pg.Added(int64(len(text)))
 	}
@@ -717,7 +717,7 @@ func (pg *Pages) writeDraft(user access.Asker, s *EditorSave, text string, commi
 // sameTextDraft: writeDraft l of the text path holds, nothing written:
 // others first; a draft notes its writer where nobody is noted (forgotten
 // by a crash; never another's taken over), Done commits the writer's own.
-func (pg *Pages) sameTextDraft(path string, l store.Landing, others func() error) error {
+func (pg *Pages) sameTextDraft(ph shared.PagesHeld, path string, l store.Landing, others func() error) error {
 	if err := others(); err != nil {
 		return err
 	}
@@ -731,7 +731,7 @@ func (pg *Pages) sameTextDraft(path string, l store.Landing, others func() error
 		}
 		return nil
 	}
-	return pagefiles.NotCommitted(pg.CommitThere(l.User, l.Message, path)) // the writer's own draft
+	return pagefiles.NotCommitted(pg.CommitThere(ph, l.User, l.Message, path)) // the writer's own draft
 }
 
 // ChangePageOp writes the page's text as change makes it from the text it
@@ -745,27 +745,27 @@ func (pg *Pages) sameTextDraft(path string, l store.Landing, others func() error
 // change that isn't the writer's own text (a task list's settings) leaves
 // them, so an editor open on the page meets no change it didn't make
 // (ChangePagePointsOp points them). Returns the text before and after.
-func (pg *Pages) ChangePageOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
-	return pg.changePage(user, slug, action, suffix, nil, change)
+func (pg *Pages) ChangePageOp(ph shared.PagesHeld, user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
+	return pg.changePage(ph, user, slug, action, suffix, nil, change)
 }
 
 // ChangePagePointsOp: ChangePageOp of the writer's own text (an
 // assistant's write, a note filed), its links pointed into the page's
 // space (PointIntoSpace); it says which pages they were pointed at.
-func (pg *Pages) ChangePagePointsOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, pointed []string, kept bool, err error) {
-	old, text, kept, err = pg.changePage(user, slug, action, suffix, &pointed, change)
+func (pg *Pages) ChangePagePointsOp(ph shared.PagesHeld, user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, pointed []string, kept bool, err error) {
+	old, text, kept, err = pg.changePage(ph, user, slug, action, suffix, &pointed, change)
 	return old, text, pointed, kept, err
 }
 
 // changePage: ChangePageOp, the links pointed into the space where pointed
 // isn't nil, the pages pointed at put there.
-func (pg *Pages) changePage(user access.Asker, slug, action, suffix string, pointed *[]string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
+func (pg *Pages) changePage(ph shared.PagesHeld, user access.Asker, slug, action, suffix string, pointed *[]string, change func(old string) (string, error)) (old, text string, kept bool, err error) {
 	file, err := pg.WritablePage(user, slug)
 	if err != nil {
 		return "", "", false, err
 	}
 	keep := func() error {
-		k, err := pg.KeepPending(file, slug)
+		k, err := pg.KeepPending(ph, file, slug)
 		kept = kept || k
 		return err
 	}
@@ -781,7 +781,7 @@ func (pg *Pages) changePage(user access.Asker, slug, action, suffix string, poin
 			text, *pointed = pg.pointIntoSpace(slug, text)
 		}
 		page := shared.FileLand{Path: file, Text: &text, At: at}
-		_, _, err = pg.LandFiles(user, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: action + " " + slug + suffix})
+		_, _, err = pg.LandFiles(ph, user, []shared.FileLand{page}, shared.FileWrites{First: keep}, store.Landing{User: user.Name, Message: action + " " + slug + suffix})
 		switch {
 		case !pg.ChangedMeanwhile(err):
 			return old, text, kept, err

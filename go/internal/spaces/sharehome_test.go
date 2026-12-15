@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 )
 
@@ -28,17 +29,18 @@ func (r shareHomeEditAfterRead) Read(ctx context.Context, slug string) (string, 
 // becomes the made space's.
 func TestShareHomeLeavesAHomeChangedAfterItsRead(t *testing.T) {
 	wk := sharedJournal(t)
+	ph := sharedtest.HoldPages(t, wk)
 	alice, slug := access.AsUser("alice"), "spaces/~/alice/journal/index"
 	file := filepath.Join(wk.Cfg.Data, slug+".md")
 	was := spacesFileText(t, wk, file)
 	const hand = "# Journal\n\nTyped by hand meanwhile.\n"
-	wk.shareHome(alice, shareHomeEditAfterRead{wk.PageStore(), func() {
+	wk.shareHome(ph, alice, shareHomeEditAfterRead{wk.PageStore(), func() {
 		spacesPathByHand(t, wk, file, hand, 0o666)
 	}}, slug, was, "Journal")
 	if got := spacesFileText(t, wk, file); got != hand {
 		t.Errorf("the home: %q, want the hand's", got)
 	}
-	wk.shareHome(alice, wk.PageStore(), slug, hand, "Journal")
+	wk.shareHome(ph, alice, wk.PageStore(), slug, hand, "Journal")
 	if got := spacesFileText(t, wk, file); got != spaceHomeText("Journal") {
 		t.Errorf("the home unchanged since its read: %q", got)
 	}
@@ -55,9 +57,12 @@ func (shareHomeReadFails) Read(context.Context, string) (string, storage.Stamp, 
 // parallel: it reads the process's standard error.
 func TestShareHomeSaysAReadThatFails(t *testing.T) {
 	wk := sharedJournal(t)
+	ph := sharedtest.HoldPages(t, wk)
 	slug := "spaces/~/alice/journal/index"
 	was := spacesFileText(t, wk, filepath.Join(wk.Cfg.Data, slug+".md"))
-	log := spacesStderrOf(t, func() { wk.shareHome(access.AsUser("alice"), shareHomeReadFails{wk.PageStore()}, slug, was, "Journal") })
+	log := spacesStderrOf(t, func() {
+		wk.shareHome(ph, access.AsUser("alice"), shareHomeReadFails{wk.PageStore()}, slug, was, "Journal")
+	})
 	if !strings.Contains(log, slug) || !strings.Contains(log, "the disk refused") {
 		t.Errorf("the log: %q", log)
 	}

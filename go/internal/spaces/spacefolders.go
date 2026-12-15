@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // moveFolderInto moves the pages of a place's folder from (paths, their
@@ -35,7 +36,7 @@ import (
 // touches from alone, doing a log line's. Returns why nothing moved (err),
 // or that it moved but not all of it is committed, or the rest of from
 // is left there (uncommitted).
-func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
+func (sps *Spaces) moveFolderInto(ph shared.PagesHeld, user access.Asker, from, folder string, paths []string, moved, left, doing string) (uncommitted, err error) {
 	// The name judged without a file (PageNamed): what is in the folder
 	// the store says (FolderUse), on every store.
 	if !sps.PageNamed(folder + "/page") {
@@ -53,10 +54,10 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 	}
 	if len(paths) > 0 {
 		keep := func() error {
-			_, err := sps.KeepPendingPages(paths, from+"/")
+			_, err := sps.KeepPendingPages(ph, paths, from+"/")
 			return err
 		}
-		if _, _, err := sps.MoveFolder(user, from, folder, moved, keep); err != nil {
+		if _, _, err := sps.MoveFolder(ph, user, from, folder, moved, keep); err != nil {
 			if _, linksOnly := err.(*pages.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}
@@ -85,8 +86,8 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 // message given; what it deletes stays in git where its caller asked
 // (endUnkeptRefused; Make private's end deletes its uploads unasked). Returns why nothing was
 // deleted (err), or that it was but isn't committed (uncommitted).
-func (sps *Spaces) deletePlaceFolder(user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
-	if _, err := sps.KeepPendingPages(paths, folder+"/"); err != nil {
+func (sps *Spaces) deletePlaceFolder(ph shared.PagesHeld, user access.Asker, folder string, paths []string, message string, keepUploads bool) (uncommitted, err error) {
+	if _, err := sps.KeepPendingPages(ph, paths, folder+"/"); err != nil {
 		return nil, err
 	}
 	if err := sps.RemovePlaceFolder(user, folder, message, keepUploads); err != nil {

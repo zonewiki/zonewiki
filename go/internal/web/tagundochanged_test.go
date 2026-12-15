@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -24,7 +25,9 @@ func tagUndoChangedWiki(t *testing.T) *wiki.Wiki {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wikitest.NewTask(t, wk, "alice", "Do it #old", false, "tags", "old")
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.NewTask(ph, t, wk, "alice", "Do it #old", false, "tags", "old")
+	})
 	return wk
 }
 
@@ -96,9 +99,11 @@ func TestATagRenameOverAChangedTaskFileGoesBackToItsDialog(t *testing.T) {
 func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 	t.Parallel()
 	wk := tagUndoChangedWiki(t)
-	if _, err := wk.Content.RenameTagOp(access.AsUser("alice"), "old", "new", false, ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Content.RenameTagOp(ph, access.AsUser("alice"), "old", "new", false, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	sha := tagUndoChangedTop(t, wk)
 	tagUndoChangeTaskFiles(t, wk)
 	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, underPagesLock(web(wk), web(wk).undoChangesRoute))

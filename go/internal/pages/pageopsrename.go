@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
 
@@ -66,17 +67,17 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 // the rename's commit only moves it and a refused one commits nothing. changed: the files whose links were re-pointed, of those user
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
-func (pg *Pages) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
+func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
 	slug, newSlug = entryName(slug), entryName(newSlug)
 	path, newPath, err := pg.CheckRename(user, slug, newSlug, yes)
 	if err != nil {
 		return nil, false, err
 	}
 	keep := func() (err error) {
-		kept, err = pg.KeepPending(path, slug)
+		kept, err = pg.KeepPending(ph, path, slug)
 		return err
 	}
-	changed, err = pg.MovePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
+	changed, err = pg.MovePage(ph, user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
 	return pg.SeenFiles(user, changed), kept, err
 }
 
@@ -204,22 +205,22 @@ func (pg *Pages) folderUnread(folder string, err error) error {
 // the move may be made.
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
-func (pg *Pages) MoveFolderOp(user access.Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
+func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	paths, err := pg.CheckFolderMove(user, folder, newFolder, yes)
 	if err != nil {
 		return nil, nil, 0, err
 	}
-	return pg.MoveFolderPages(user, folder, newFolder, suffix, paths)
+	return pg.MoveFolderPages(ph, user, folder, newFolder, suffix, paths)
 }
 
 // MoveFolderPages: MoveFolderOp of the pages' files (paths) its check gave.
-func (pg *Pages) MoveFolderPages(user access.Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
+func (pg *Pages) MoveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	keep := func() (err error) {
-		kept, err = pg.KeepPendingPages(paths, folder+"/")
+		kept, err = pg.KeepPendingPages(ph, paths, folder+"/")
 		return err
 	}
-	moves, changed, err = pg.MoveFolder(user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep)
+	moves, changed, err = pg.MoveFolder(ph, user, folder, newFolder, commitwords.FolderMoved.Say(folder, newFolder)+suffix, keep)
 	return moves, pg.SeenFiles(user, changed), kept, err
 }

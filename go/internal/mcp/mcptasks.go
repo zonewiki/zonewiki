@@ -1289,11 +1289,11 @@ func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 		owner, found := tl.wk.Tasks.ListSpaceOwner(user, to.Space)
 		l, ok := tasksyntax.ResolveList(tasksyntax.CleanList(ref), tl.wk.Tasks.TaskLists(user))
 		if !found || !ok || l.Owner != owner {
-			return tl.moveTaskList(args, ref, to, base, suffix, user)
+			return tl.moveTaskList(ph, args, ref, to, base, suffix, user)
 		}
 		name = to.Name
 	}
-	done, err := tl.wk.Tasks.RenameListOp(user, ref, name, suffix, func(pages []string) error { return tl.checkGuides(args, pages, user) })
+	done, err := tl.wk.Tasks.RenameListOp(ph, user, ref, name, suffix, func(pages []string) error { return tl.checkGuides(args, pages, user) })
 	if err != nil {
 		return "", err
 	}
@@ -1311,7 +1311,7 @@ func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 // question the first try was refused with (moveHint), of the list's
 // address there. Moved and renamed in one call it isn't, nor into a
 // personal space.
-func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress, base, suffix string, user asker.Asker) (string, error) {
+func (tl *Tools) moveTaskList(ph shared.PagesHeld, args jsonobj.Obj, ref string, to wiki.ListAddress, base, suffix string, user asker.Asker) (string, error) {
 	if err := tl.listReached(to.String(), user); err != nil {
 		return "", err
 	}
@@ -1332,9 +1332,9 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 	var moved string
 	guides := func(pages []string) error { return tl.checkGuides(args, pages, user) }
 	if ok && l.Private() {
-		moved, err = tl.wk.Tasks.ShareListOp(user, ref, group, yes, suffix, guides)
+		moved, err = tl.wk.Tasks.ShareListOp(ph, user, ref, group, yes, suffix, guides)
 	} else {
-		moved, err = tl.wk.Tasks.SetListPlaceOp(user, ref, group, yes, suffix, guides)
+		moved, err = tl.wk.Tasks.SetListPlaceOp(ph, user, ref, group, yes, suffix, guides)
 	}
 	if err != nil {
 		return "", moveHint(err)
@@ -1363,7 +1363,7 @@ func (tl *Tools) createTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base 
 		return "", err
 	}
 	private, group := tasksyntax.NewListPlace(owner)
-	ref, err := tl.wk.Tasks.CreateListOp(user, name, private, true, group, suffix)
+	ref, err := tl.wk.Tasks.CreateListOp(ph, user, name, private, true, group, suffix)
 	if err != nil {
 		return "", err
 	}

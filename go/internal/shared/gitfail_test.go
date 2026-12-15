@@ -19,7 +19,9 @@ func TestPendingPagesGitCantNameRefuseTheWrite(t *testing.T) {
 	writeTestPage(t, cn, "p.md")
 	failingGit(t, "status")
 	var err error
-	said := stderrOf(t, func() { _, err = cn.KeepPendingPages([]string{path}, "p") })
+	said := stderrOf(t, func() {
+		cn.WithPagesLocked(func(ph PagesHeld) { _, err = cn.KeepPendingPages(ph, []string{path}, "p") })
+	})
 	if err == nil {
 		t.Fatal("kept nothing, said nothing")
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -22,9 +23,11 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	sv := web(wk)
 	alice := access.AsUser("alice")
 	path := wk.Access.TaskFiles.ListsPath("alice")
-	if _, err := wk.Tasks.CreateListOp(alice, "work", false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, alice, "work", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	shared := wk.Access.TaskFiles.ListsPath("")
 	sharedBefore := suiteStoreText(t, wk, shared)
 	set := `[{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2"}]`
@@ -103,9 +106,11 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.Tasks.CreateListOp(access.AsUser("alice"), "work", false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "work", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	shared := wk.Access.TaskFiles.ListsPath("")
 	before := suiteStoreText(t, wk, shared)
 	w := httptest.NewRecorder()

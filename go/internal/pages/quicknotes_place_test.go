@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -16,14 +17,15 @@ import (
 func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 	t.Parallel()
 	cn := pullsWiki(t, false, map[string]string{"2026-01-01_10-00-00_old.md": "# Old\n"})
+	ph := sharedtest.HoldPages(t, cn)
 	dana := access.AsUser("dana")
-	mine, err := cn.CreateQuicknote(dana, "idea", nil, "")
+	mine, err := cn.CreateQuicknote(ph, dana, "idea", nil, "")
 	if err != nil || mine != "spaces/~/dana/"+filepath.Base(mine) {
 		t.Fatalf("dana's note: %q %v", mine, err)
 	}
 	want := refusal.Refuse(access.MsgNoPrivate).Error()
 	for _, nameless := range []access.Asker{{}, access.AsUser(store.Visitor)} {
-		slug, err := cn.CreateQuicknote(nameless, "stray", nil, "")
+		slug, err := cn.CreateQuicknote(ph, nameless, "stray", nil, "")
 		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want || slug != "" {
 			t.Errorf("%q: %q %v, want the refusal for no private folder", nameless.Name, slug, err)
 		}

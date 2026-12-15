@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -77,7 +78,8 @@ func TestCommitDrafts(t *testing.T) {
 		writeTestPage(t, cn, rel)
 	}
 	cn.NoteDraft(filepath.Join(cn.Cfg.Data, "p.md"), "alice")
-	cn.CommitDrafts()
+	ph := sharedtest.HoldPages(t, cn)
+	cn.CommitDrafts(ph)
 	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", "p.md").Stdout); got != "alice: Save p" {
 		t.Errorf("alice's draft: %q", got)
 	}
@@ -113,7 +115,8 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 		t.Fatal("the commit didn't fail")
 	}
 	t.Setenv("PATH", realPath)
-	cn.CommitDrafts()
+	ph := sharedtest.HoldPages(t, cn)
+	cn.CommitDrafts(ph)
 	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", "uploads/x.png").Stdout); got != "alice: Update uploads/x.png" {
 		t.Errorf("alice's upload: %q", got)
 	}

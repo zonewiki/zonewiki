@@ -7,6 +7,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 )
 
 // A wiki's hook is start's taskWritten, which hands the write to news's
@@ -28,9 +29,11 @@ func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 	smtp := startSMTP(t, false)
 	set(t, &wk.Store.Cfg.Mail, smtp.config("none"))
 	wk.News.SetMails(wk.Store.Settings(), "bob", []string{"assigned"})
-	if _, err := wk.Tasks.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "team", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
 	data := JSONObj{}
 	data.Set("title", "Offer for Acme")
 	data.Set("list", "team")

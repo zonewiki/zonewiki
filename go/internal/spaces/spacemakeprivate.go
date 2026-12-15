@@ -80,7 +80,7 @@ func (sps *Spaces) OffersMakePrivate(user access.Asker, name string) bool {
 // user alone sees it, as before, and never ends a space with lists in it;
 // Make private again then takes the steps not yet taken (makePrivateAgain:
 // what is on disk tells which), asked anew. The caller holds PagesMu.
-func (sps *Spaces) MakePrivateOp(user access.Asker, name, confirmed string) error {
+func (sps *Spaces) MakePrivateOp(ph shared.PagesHeld, user access.Asker, name, confirmed string) error {
 	mk, err := sps.planMakePrivate(user, name, true)
 	if err != nil {
 		return err
@@ -88,7 +88,7 @@ func (sps *Spaces) MakePrivateOp(user access.Asker, name, confirmed string) erro
 	if confirmed != mk.asked.Digest() {
 		return mk.asked
 	}
-	return sps.moveIntoPrivate(user, mk)
+	return sps.moveIntoPrivate(ph, user, mk)
 }
 
 // MakePrivateYes: what a yes to making the made space name private is
@@ -329,7 +329,7 @@ func (sps *Spaces) moveYes(moved map[string]string) string {
 // otherwise, nothing moved; nobody added in between. Moved but not all
 // committed goes on (it shows in Uncommitted). A file that can't be
 // written moves no list: the space ends where it holds none, as before.
-func (sps *Spaces) moveIntoPrivate(user access.Asker, mk makePrivate) error {
+func (sps *Spaces) moveIntoPrivate(ph shared.PagesHeld, user access.Asker, mk makePrivate) error {
 	path, unlock, err := sps.LockSpaceFile(mk.space.Name)
 	if err != nil {
 		return err
@@ -349,7 +349,7 @@ func (sps *Spaces) moveIntoPrivate(user access.Asker, mk makePrivate) error {
 		if err != nil {
 			return err
 		}
-		_, _, _, err = sps.MoveFolderPages(user, mk.from, mk.to, "", paths)
+		_, _, _, err = sps.MoveFolderPages(ph, user, mk.from, mk.to, "", paths)
 		if _, linksOnly := err.(*pages.LinksLeft); err != nil && !linksOnly && !pagefiles.WrittenAnyway(err) {
 			return err
 		}
@@ -362,9 +362,9 @@ func (sps *Spaces) moveIntoPrivate(user access.Asker, mk makePrivate) error {
 	stop := noFile
 	if noFile == nil {
 		user.Under = sps.LatestSettings() // its private space among user's owners (R3)
-		stop = sps.movePrivateLists(user, mk)
+		stop = sps.movePrivateLists(ph, user, mk)
 	}
-	return sps.endMadePrivate(user, mk, path, stop, noFile != nil)
+	return sps.endMadePrivate(ph, user, mk, path, stop, noFile != nil)
 }
 
 // makePrivateTasks: what the task folder of the space sp holds, for Make
@@ -415,8 +415,8 @@ func (sps *Spaces) makePrivateTasks(user access.Asker, sp people.Space, there bo
 // settings with the private space in (R3, set by the caller): no one is
 // assigned to their tasks or follows them there (moveListTasks), and a
 // list of a private space has no owners.
-func (sps *Spaces) movePrivateLists(user access.Asker, mk makePrivate) error {
-	return sps.carryLists(user, taskmodel.SpaceOwner(mk.space.Name), taskmodel.PrivateSpaceOwner(user.Name, mk.space.Name), mk.tasks)
+func (sps *Spaces) movePrivateLists(ph shared.PagesHeld, user access.Asker, mk makePrivate) error {
+	return sps.carryLists(ph, user, taskmodel.SpaceOwner(mk.space.Name), taskmodel.PrivateSpaceOwner(user.Name, mk.space.Name), mk.tasks)
 }
 
 // endMadePrivate: mk's made space ended as one with nothing in it
@@ -426,7 +426,7 @@ func (sps *Spaces) movePrivateLists(user access.Asker, mk makePrivate) error {
 // said with the lists left and with why the lists' moves stopped (stop)
 // where that is a refusal; every stop is in the log too. noFile: the
 // private space's file wasn't written (stop says why).
-func (sps *Spaces) endMadePrivate(user access.Asker, mk makePrivate, path string, stop error, noFile bool) error {
+func (sps *Spaces) endMadePrivate(ph shared.PagesHeld, user access.Asker, mk makePrivate, path string, stop error, noFile bool) error {
 	if stop != nil {
 		oplog.Logf("Make private of %s stopped after its pages moved: %v", mk.space.Title, stop)
 	}
@@ -442,7 +442,7 @@ func (sps *Spaces) endMadePrivate(user access.Asker, mk makePrivate, path string
 	case held.Any():
 		return madePrivateLeft(mk, held, stop)
 	}
-	left, err := sps.endEmptyMadePrivate(user, mk, path, stop)
+	left, err := sps.endEmptyMadePrivate(ph, user, mk, path, stop)
 	re, refused := refusal.RefusalOf(err)
 	switch {
 	case left != nil:
@@ -475,7 +475,7 @@ func (sps *Spaces) endMadePrivate(user access.Asker, mk makePrivate, path string
 // upload too, that the wiki's history doesn't keep as it is (makePrivateUnkept); err:
 // the end's refusal or failure. The checks and that count come before
 // the sweep: a refusal deletes nothing.
-func (sps *Spaces) endEmptyMadePrivate(user access.Asker, mk makePrivate, path string, stop error) (left, err error) {
+func (sps *Spaces) endEmptyMadePrivate(ph shared.PagesHeld, user access.Asker, mk makePrivate, path string, stop error) (left, err error) {
 	_, _, others := sps.FolderHolds(mk.from)
 	if unkept := sps.makePrivateUnkept(user, mk, others, true); unkept != nil {
 		return unkeptStopped(unkept, stop), nil
@@ -487,12 +487,12 @@ func (sps *Spaces) endEmptyMadePrivate(user access.Asker, mk makePrivate, path s
 	if end.held.Any() {
 		return madePrivateLeft(mk, end.held, stop), nil
 	}
-	swept, err := sps.deletePlaceFolder(user, mk.from, end.paths, commitwords.SpacePagesDeleted.Say(mk.space.Name), false)
+	swept, err := sps.deletePlaceFolder(ph, user, mk.from, end.paths, commitwords.SpacePagesDeleted.Say(mk.space.Name), false)
 	if err != nil {
 		return nil, err
 	}
 	end.pages = "" // deleted above
-	_, err = sps.endSpace(user, end, func(edit people.SpaceEdit) error {
+	_, err = sps.endSpace(ph, user, end, func(edit people.SpaceEdit) error {
 		return sps.EditHeldSpaceFile(path, user.Name, mk.space.Name, func(f *settingsfile.File, was people.Space, line *people.SpaceLogLine) {
 			edit(f, was, line)
 			f.Set("", "ended", people.EndedPrivate) // never restored: its past stays user's (EndedPrivate)

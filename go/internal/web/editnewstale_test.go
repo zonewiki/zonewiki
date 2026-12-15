@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -125,7 +126,9 @@ func TestAVisitorsUnplacedSectionLeftIsNoError(t *testing.T) {
 	t.Parallel()
 	_, sv, _, _ := editNewStaleWiki(t)
 	r := withUser(httptest.NewRequest("POST", "/api/save/fresh", nil), store.Visitor)
-	if err := sv.keepLeftDraft(r, &pages.EditorSave{Slug: "fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
-		t.Errorf("a visitor's section left: %v", err)
-	}
+	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if err := sv.keepLeftDraft(ph, r, &pages.EditorSave{Slug: "fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
+			t.Errorf("a visitor's section left: %v", err)
+		}
+	})
 }

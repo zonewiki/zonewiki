@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // foldersOnStores: run on a wiki kept in git's store and, under the tag
@@ -62,7 +63,10 @@ func TestAMoveIntoAPlacesFolderIsRefusedAFolderOfPagesOnEveryStore(t *testing.T)
 	foldersOnStores(t, func(t *testing.T, wk *spacesTestWiki) {
 		text := "# Old\n"
 		spacesSQLiteLand(t, wk, "alice", "spaces/~/alice/shed/old.md", &text)
-		_, err := wk.moveFolderInto(access.AsUser("alice"), "spaces/shed", "spaces/~/alice/shed", []string{"spaces/shed/plan.md"}, "Move", "Left", "moving")
+		var err error
+		wk.WithPagesLocked(func(ph shared.PagesHeld) {
+			_, err = wk.moveFolderInto(ph, access.AsUser("alice"), "spaces/shed", "spaces/~/alice/shed", []string{"spaces/shed/plan.md"}, "Move", "Left", "moving")
+		})
 		if !spacesRefusedWith(err, refusal.RefusedExists) {
 			t.Errorf("into a folder of pages: %v, want refused as there", err)
 		}

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -32,15 +34,16 @@ func moveListedBy(cn *Pages, slug string) string {
 func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
-	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, alice, "memo", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
 	moveCommitText(t, cn, "alice", "draft.md", "# Draft\n", "Create draft")
-	moveRenameAsked(t, cn, alice, "draft", "memo")
-	moveRenameAsked(t, cn, alice, "memo", "memo-two")
+	moveRenameAsked(t, ph, cn, alice, "draft", "memo")
+	moveRenameAsked(t, ph, cn, alice, "memo", "memo-two")
 	if got := moveListedBy(cn, "memo"); got != gone {
 		t.Fatalf("memo listed by %q, want its deletion %q", got, gone)
 	}
@@ -50,14 +53,14 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 	if _, text, ok := cn.DeletedVersion(alice, "memo", gone); !ok || !strings.Contains(text, "The first memo") {
 		t.Errorf("the listed memo reads %q (%v)", text, ok)
 	}
-	if _, err := cn.RestoreDeletedOp(alice, "memo", gone, ""); err != nil {
+	if _, err := cn.RestoreDeletedOp(ph, alice, "memo", gone, ""); err != nil {
 		t.Fatalf("Restore of the listed memo: %v", err)
 	}
 	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "memo.md")); !strings.Contains(b, "The first memo") {
 		t.Errorf("memo now: %q", b)
 	}
 	// There now: the door brings back nothing over it.
-	if _, err := cn.RestoreDeletedOp(alice, "memo", gone, ""); err == nil {
+	if _, err := cn.RestoreDeletedOp(ph, alice, "memo", gone, ""); err == nil {
 		t.Error("restored over the page at the name")
 	}
 }
@@ -69,14 +72,15 @@ func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
 func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
-	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
+	if _, err := cn.DeletePageOp(ph, alice, "memo", ""); err != nil {
 		t.Fatal(err)
 	}
 	gone := storeHead(t, cn)
 	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
-	moveRenameAsked(t, cn, alice, "memo", "memo-two")
+	moveRenameAsked(t, ph, cn, alice, "memo", "memo-two")
 	renamed := storeHead(t, cn)
 	sha, _, _, ok := cn.LastDeletion(alice, "memo")
 	if !ok || sha != gone || moveListedBy(cn, "memo") != gone {
@@ -89,7 +93,7 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 		t.Error("the rename inside its space read as taking memo away")
 	}
 	moveCommitText(t, cn, "alice", "plan.md", "# Plan\n", "Create plan")
-	moveRenameAsked(t, cn, alice, "plan", "plan-two")
+	moveRenameAsked(t, ph, cn, alice, "plan", "plan-two")
 	if sha, _, _, ok := cn.LastDeletion(alice, "plan"); ok || moveListedBy(cn, "plan") != "" {
 		t.Errorf("a name only renamed offers %q", sha)
 	}
@@ -101,17 +105,18 @@ func TestThePromptOffersWhatTheListOffers(t *testing.T) {
 func TestThePromptOffersAPageMovedOut(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
-	moveRenameAsked(t, cn, alice, "spaces/ops/run", "spaces/dev/run")
+	moveRenameAsked(t, ph, cn, alice, "spaces/ops/run", "spaces/dev/run")
 	moved := storeHead(t, cn)
 	if sha, _, _, ok := cn.LastDeletion(alice, "spaces/ops/run"); !ok || sha != moved || moveListedBy(cn, "spaces/ops/run") != moved {
 		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
 	}
-	if _, err := cn.RestoreDeletedOp(access.AsUser("carol"), "spaces/ops/run", moved, ""); err == nil {
+	if _, err := cn.RestoreDeletedOp(ph, access.AsUser("carol"), "spaces/ops/run", moved, ""); err == nil {
 		t.Error("carol restored a page of ops")
 	}
-	if _, err := cn.RestoreDeletedOp(access.AsUser("bob"), "spaces/ops/run", moved, ""); err != nil {
+	if _, err := cn.RestoreDeletedOp(ph, access.AsUser("bob"), "spaces/ops/run", moved, ""); err != nil {
 		t.Fatal(err)
 	}
 	if b := storePage(cn, "spaces/ops/run.md"); b != "# Run\n" {
@@ -127,6 +132,7 @@ func TestThePromptOffersAPageMovedOut(t *testing.T) {
 func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	t.Parallel()
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	carol := access.AsUser("carol")
 	rel := "ſpaces/dev/p.md"
 	moveCommitText(t, cn, "alice", rel, "# P\n\nKept from everyone.\n", "Create p")
@@ -138,8 +144,8 @@ func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
 	if _, text, ok := cn.DeletedVersion(carol, "ſpaces/dev/p", gone); ok {
 		t.Errorf("carol reads %q", text)
 	}
-	_, err := cn.RestoreDeletedOp(carol, "ſpaces/dev/p", gone, "")
-	_, errNone := cn.RestoreDeletedOp(carol, "ſpaces/dev/p", strings.Repeat("0", 40), "")
+	_, err := cn.RestoreDeletedOp(ph, carol, "ſpaces/dev/p", gone, "")
+	_, errNone := cn.RestoreDeletedOp(ph, carol, "ſpaces/dev/p", strings.Repeat("0", 40), "")
 	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", storeShort(gone, 7), 1) {
 		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
 	}
@@ -182,9 +188,9 @@ func moveCommitText(t *testing.T, cn *Pages, user, rel, text, msg string) string
 
 // moveRenameAsked renames slug to newSlug as user, asked and answered
 // (wiki's movePageTo, movehistory_test.go).
-func moveRenameAsked(t *testing.T, cn *Pages, user access.Asker, slug, newSlug string) {
+func moveRenameAsked(t *testing.T, ph shared.PagesHeld, cn *Pages, user access.Asker, slug, newSlug string) {
 	t.Helper()
-	if _, _, err := cn.RenamePageOp(user, slug, newSlug, "", yesTo(cn, user, slug, newSlug)); err != nil {
+	if _, _, err := cn.RenamePageOp(ph, user, slug, newSlug, "", yesTo(cn, user, slug, newSlug)); err != nil {
 		t.Fatal(err)
 	}
 }

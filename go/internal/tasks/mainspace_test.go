@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // What reads the files itself, or keeps them, asks the main space's list:
@@ -38,7 +39,8 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 			t.Errorf("%s: the store reads the shared tasks %v", who, got)
 		}
 	}
-	task := newTestTask(t, cn, "alice", "Shared word", false)
+	ph := sharedtest.HoldPages(t, cn)
+	task := newTestTask(t, ph, cn, "alice", "Shared word", false)
 	writeSpace(t, cn, "everyone", "members = everyone\n") // no space's name: never read
 	writeSpace(t, cn, "all", "members = everyone\n")
 	writeSpace(t, cn, "devs", "members = @dev\n")

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -26,14 +27,16 @@ func partContent(t *testing.T) (*Tasks, map[string]string) {
 	t.Helper()
 	cn := taskMoveWiki(t)
 	ids := map[string]string{}
-	for _, c := range []struct{ title, list string }{
-		{"Sow", "board"}, {"Reap", "board"}, {"Weed", "board"}, {"Rake", "board"}, {"Dig", "garden/beds"}, {"Mend", ownList(t, cn, "alice")},
-	} {
-		ids[c.title] = newTestTask(t, cn, "alice", c.title, false, "list", c.list).ID
-		if _, err := cn.AddComment(access.AsUser("alice"), ids[c.title], "About "+c.title, "Comment"); err != nil {
-			t.Fatal(err)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) {
+		for _, c := range []struct{ title, list string }{
+			{"Sow", "board"}, {"Reap", "board"}, {"Weed", "board"}, {"Rake", "board"}, {"Dig", "garden/beds"}, {"Mend", ownList(t, ph, cn, "alice")},
+		} {
+			ids[c.title] = newTestTask(t, ph, cn, "alice", c.title, false, "list", c.list).ID
+			if _, err := cn.AddComment(access.AsUser("alice"), ids[c.title], "About "+c.title, "Comment"); err != nil {
+				t.Fatal(err)
+			}
 		}
-	}
+	})
 	partComplete(t, cn, ids["Rake"], true)
 	// Rake into its month's archive, as a write files a task closed then.
 	closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
@@ -136,51 +139,51 @@ func lookAtTasks(t *testing.T, cn *Tasks) taskDisk {
 // (ids), as alice makes it.
 type partDoor struct {
 	name  string
-	write func(t *testing.T, cn *Tasks, ids map[string]string) error
+	write func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error
 }
 
 var partDoors = []partDoor{
-	{"main to a made space", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"main to a made space", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		return partMoveAsked(t, cn, ids["Sow"], "garden/beds")
 	}},
-	{"a made space to main", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"a made space to main", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		return partMoveAsked(t, cn, ids["Dig"], "board")
 	}},
-	{"space to space", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"space to space", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		return partMoveAsked(t, cn, ids["Dig"], "yard/plots")
 	}},
-	{"personal to a made space", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"personal to a made space", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		return partMoveAsked(t, cn, ids["Mend"], "garden/beds")
 	}},
-	{"closed this month, moved to a space", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"closed this month, moved to a space", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		return partMoveAsked(t, cn, ids["Weed"], "garden/beds")
 	}},
-	{"closed in an earlier month, moved to a space", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"closed in an earlier month, moved to a space", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		return partMoveAsked(t, cn, ids["Rake"], "garden/beds")
 	}},
-	{"closed", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"closed", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		data := jsonobj.Obj{}
 		data.Set("completed", true)
 		_, err := cn.UpdateTask(access.AsUser("alice"), ids["Sow"], data, "")
 		return err
 	}},
-	{"reopened", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"reopened", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		data := jsonobj.Obj{}
 		data.Set("completed", false)
 		_, err := cn.UpdateTask(access.AsUser("alice"), ids["Rake"], data, "")
 		return err
 	}},
-	{"a list moved whole", func(t *testing.T, cn *Tasks, ids map[string]string) error {
-		_, err := cn.SetListPlaceOp(access.AsUser("alice"), "board", "garden", "", "")
-		_, err = cn.SetListPlaceOp(access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
+	{"a list moved whole", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
+		_, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", "", "")
+		_, err = cn.SetListPlaceOp(ph, access.AsUser("alice"), "board", "garden", askDigest(t, err), "")
 		return err
 	}},
-	{"a list deleted into another space", func(t *testing.T, cn *Tasks, ids map[string]string) error {
-		_, err := cn.DeleteListOp(access.AsUser("alice"), "board", "garden/beds", false, "", "")
-		_, err = cn.DeleteListOp(access.AsUser("alice"), "board", "garden/beds", false, askDigest(t, err), "")
+	{"a list deleted into another space", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
+		_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "garden/beds", false, "", "")
+		_, err = cn.DeleteListOp(ph, access.AsUser("alice"), "board", "garden/beds", false, askDigest(t, err), "")
 		return err
 	}},
-	{"an ordinary edit", func(t *testing.T, cn *Tasks, ids map[string]string) error {
+	{"an ordinary edit", func(t *testing.T, ph shared.PagesHeld, cn *Tasks, ids map[string]string) error {
 		data := jsonobj.Obj{}
 		data.Set("title", "Sow again")
 		_, err := cn.UpdateTask(access.AsUser("alice"), ids["Sow"], data, "")
@@ -213,7 +216,7 @@ func (door partDoor) run(t *testing.T, k int) partWikiRun {
 	}
 	cn.TaskFiles.StopEach(stop)
 	r.before = lookAtTasks(t, cn)
-	r.err = door.write(t, cn, ids)
+	cn.WithPagesLocked(func(ph shared.PagesHeld) { r.err = door.write(t, ph, cn, ids) })
 	cn.TaskFiles.StopEach(nil)
 	r.after = lookAtTasks(t, cn)
 	return r

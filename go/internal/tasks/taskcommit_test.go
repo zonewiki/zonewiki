@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A task write whose commit git refuses says so, as a page save does: the
@@ -15,7 +16,8 @@ import (
 func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "first", false)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "first", false)
 	head := headSHA(t, cn)
 	refuseCommits(t, cn)
 	data := jsonobj.Obj{}
@@ -40,8 +42,9 @@ func TestTaskWriteSaysItsCommitWasRefused(t *testing.T) {
 func TestTaskWriteCommitsAnEarlierUncommittedChangeFirst(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	second, _ := catchUpLeftover(t, cn)
-	third := newTestTask(t, cn, "bob", "third", false)
+	ph := sharedtest.HoldPages(t, cn)
+	second, _ := catchUpLeftover(t, ph, cn)
+	third := newTestTask(t, ph, cn, "bob", "third", false)
 	if got, want := catchUpCommit(cn, "HEAD~1"), "alice\n"+commitwords.TasksUncommittedSaved.Say()+"\n"+second.ID; got != want {
 		t.Errorf("the catch-up commit: %q, want %q", got, want)
 	}
@@ -63,7 +66,8 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 	storeOnDiskOnly(t, "a commit git's pre-commit hook refuses, the write left uncommitted")
 	t.Parallel()
 	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "first", false)
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "first", false)
 	gitHook(t, cn, "pre-commit", `git diff --cached | grep -q SECRET && exit 1`)
 	data := jsonobj.Obj{}
 	data.Set("title", "SECRET")
@@ -92,7 +96,8 @@ func TestACatchUpRefusedLetsTheWriterFixTheLeftover(t *testing.T) {
 func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	_, file := catchUpLeftover(t, cn)
+	ph := sharedtest.HoldPages(t, cn)
+	_, file := catchUpLeftover(t, ph, cn)
 	refuseCommits(t, cn)
 	head := headSHA(t, cn)
 	data := jsonobj.Obj{}
@@ -112,12 +117,13 @@ func TestACatchUpGitRefusesLeavesTheWriteAsItWas(t *testing.T) {
 func TestACatchUpOfAStaleDraftCommitsNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	_, file := catchUpLeftover(t, cn)
+	ph := sharedtest.HoldPages(t, cn)
+	_, file := catchUpLeftover(t, ph, cn)
 	if r := cn.RunGit("commit", "-qam", "by hand"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
 	head := headSHA(t, cn)
-	newTestTask(t, cn, "bob", "third", false)
+	newTestTask(t, ph, cn, "bob", "third", false)
 	if got := catchUpCommit(cn, "HEAD~1"); strings.TrimSpace(cn.RunGit("rev-parse", "HEAD~1").Stdout) != head {
 		t.Errorf("a commit before the write's own: %q", got)
 	}
@@ -132,10 +138,11 @@ func TestACatchUpOfAStaleDraftCommitsNothing(t *testing.T) {
 func TestAListsMoveCatchesUpBeforeItsTasks(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	catchUpLeftover(t, cn)
+	ph := sharedtest.HoldPages(t, cn)
+	catchUpLeftover(t, ph, cn)
 	head := headSHA(t, cn)
-	_, asked := cn.SetListPlaceOp(access.AsUser("alice"), "team", "dev", "", "")
-	if _, err := cn.SetListPlaceOp(access.AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
+	_, asked := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", "", "")
+	if _, err := cn.SetListPlaceOp(ph, access.AsUser("alice"), "team", "dev", askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
 	log := strings.Split(strings.TrimSpace(cn.RunGit("log", "--format=%s", head+"..HEAD").Stdout), "\n")

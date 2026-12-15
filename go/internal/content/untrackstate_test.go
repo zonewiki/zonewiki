@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A commit by hand in those words of files hidden from everyone but
@@ -39,6 +40,7 @@ func TestUntrackStateInChanges(t *testing.T) {
 		moveGitIn(t, cn, "commit", "-q", "-m", "Save the staged page")
 		cn.UntrackState()
 		sha := moveGitIn(t, cn, "rev-parse", "HEAD")
+		ph := sharedtest.HoldPages(t, cn)
 		for _, user := range []access.Asker{access.AsUser("alice"), access.AsUser("")} {
 			entries := must(cn.WikiChanges(user, history.ChangesOf{}, 10))
 			if len(entries) == 0 || entries[0].Sha != sha {
@@ -51,13 +53,13 @@ func TestUntrackStateInChanges(t *testing.T) {
 			if _, offered := cn.UndoOffers(user, entries, history.ChangedTasks{})[sha]; offered {
 				t.Errorf("users %v, %v: undo offered", users, user)
 			}
-			if _, err := cn.UndoChangesOp(user, []string{sha}, "", nil); err == nil || moveGitIn(t, cn, "ls-files", "--", ".zone/") != "" {
+			if _, err := cn.UndoChangesOp(ph, user, []string{sha}, "", nil); err == nil || moveGitIn(t, cn, "ls-files", "--", ".zone/") != "" {
 				t.Errorf("users %v, %v: undone: %v", users, user, err)
 			}
 			// Refused as a change there isn't, in a batch too.
 			missing := strings.Repeat("0", 40)
-			_, none := cn.UndoChangesOp(user, []string{missing}, "", nil)
-			if _, err := cn.UndoChangesOp(user, []string{moveGitIn(t, cn, "rev-parse", "HEAD~"), sha}, "", nil); err == nil || none == nil ||
+			_, none := cn.UndoChangesOp(ph, user, []string{missing}, "", nil)
+			if _, err := cn.UndoChangesOp(ph, user, []string{moveGitIn(t, cn, "rev-parse", "HEAD~"), sha}, "", nil); err == nil || none == nil ||
 				err.Error() != strings.Replace(none.Error(), missing, sha, 1) {
 				t.Errorf("users %v, %v: refused as %v, a missing change as %v", users, user, err, none)
 			}

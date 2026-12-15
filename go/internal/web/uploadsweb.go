@@ -186,7 +186,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		_, _ = rand.Read(raw)
 		filename := hex.EncodeToString(raw) + ext
 		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, via string) error {
-			return sv.wk.Pages.StoreUpload(userOf(r), owner, filename, f, via, shared.UploadSeen{})
+			return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, filename, f, via, shared.UploadSeen{})
 		}) {
 			return
 		}
@@ -228,7 +228,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(ph shared.PagesHeld, via string) error, ok bool) {
 	if byToken(r) {
 		return func(ph shared.PagesHeld, via string) (err error) {
-			*filename, err = sv.wk.Pages.StoreFreeUpload(userOf(r), owner, *filename, f, via)
+			*filename, err = sv.wk.Pages.StoreFreeUpload(ph, userOf(r), owner, *filename, f, via)
 			return err
 		}, true
 	}
@@ -251,7 +251,7 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 		return nil, false
 	}
 	return func(ph shared.PagesHeld, via string) error {
-		return sv.wk.Pages.StoreUpload(userOf(r), owner, *filename, f, via, seen)
+		return sv.wk.Pages.StoreUpload(ph, userOf(r), owner, *filename, f, via, seen)
 	}, true
 }
 

@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A folder whose listing skipped an entry it couldn't read is not moved:
@@ -17,6 +18,7 @@ import (
 func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice := access.AsUser("alice")
 	moveCommitText(t, cn, "alice", "f/a.md", "# A\n", "Create a")
 	pageThereSocket(t, cn, "f/m.md")
@@ -25,7 +27,7 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	if _, ok := refusal.RefusalOf(err); !ok || strings.Contains(err.Error(), "m.md") || !strings.Contains(said, "m.md") {
 		t.Errorf("the check of a folder that skipped one: told %v, logged %q", err, said)
 	}
-	if _, _, err := cn.MoveFolder(alice, "f", "g", "Move f", func() error { return nil }); err == nil {
+	if _, _, err := cn.MoveFolder(ph, alice, "f", "g", "Move f", func() error { return nil }); err == nil {
 		t.Error("a folder that skipped one moved")
 	}
 	if _, err := os.Stat(filepath.Join(cn.Cfg.Data, "f", "a.md")); err != nil {
@@ -52,27 +54,27 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 	guards := []struct {
 		name string
 		slug func(cn *Pages) string
-		run  func(cn *Pages) error
+		run  func(ph shared.PagesHeld, cn *Pages) error
 	}{
-		{"import home", func(*Pages) string { return "d/memo" }, func(cn *Pages) error {
-			_, _, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
+		{"import home", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, err := cn.importHome(ph, alice, ImportInto{folder: "d/vault", home: "d/memo"})
 			return err
 		}},
-		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(cn *Pages) error {
-			_, err := cn.EnsurePrivateHome(alice, "")
+		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.EnsurePrivateHome(ph, alice, "")
 			return err
 		}},
 		{"quick note", func(cn *Pages) string {
 			return cn.PrivateFolder(alice) + "/" + at.Format("2006-01-02_15-04-05") + "_idea"
-		}, func(cn *Pages) error {
-			_, err := cn.CreateQuicknote(alice, "Idea", nil, "")
+		}, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.CreateQuicknote(ph, alice, "Idea", nil, "")
 			return err
 		}},
-		{"append a note", func(*Pages) string { return "d/memo" }, func(cn *Pages) error {
-			_, _, _, err := cn.AppendQuicknote(alice, pageThereNote(t, cn, alice), "d/memo", "Idea", "")
+		{"append a note", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, _, err := cn.AppendQuicknote(ph, alice, pageThereNote(t, ph, cn, alice), "d/memo", "Idea", "")
 			return err
 		}},
-		{"folder move", func(*Pages) string { return "d/x" }, func(cn *Pages) error {
+		{"folder move", func(*Pages) string { return "d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
 			_, err := cn.CheckFolderPages(alice, "f", "d", "")
 			return err
 		}},
@@ -81,10 +83,11 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 		for _, g := range guards {
 			t.Run(how+"/"+g.name, func(t *testing.T) {
 				cn := moveHistoryContent(t)
+				ph := sharedtest.HoldPages(t, cn)
 				moveCommitText(t, cn, "alice", "f/x.md", "# X\n", "Create x")
 				cn.Clock = func() time.Time { return at }
 				unchanged := pageThereBlocked(t, cn, how, g.slug(cn))
-				pageThereRefused(t, g.name, g.run(cn))
+				pageThereRefused(t, g.name, g.run(ph, cn))
 				unchanged()
 			})
 		}
@@ -118,13 +121,14 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
 	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	writePages(t, cn, "spaces/dev/plan")
 	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
 	was := fileText(t, own)
 	pageThereBlocked(t, cn, "a socket by its name", "plan")
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/dev/plan")
+		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/dev/plan")
 	})
 	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/dev/plan", "plan").String() || strings.Contains(err.Error(), "no file") {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
@@ -144,12 +148,13 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 func TestPageThereKeepPendingLooksAtTheFilesPage(t *testing.T) {
 	storeOnDiskOnly(t, "a hand edit of the page's file on disk, not in git")
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	moveCommitText(t, cn, "alice", "a.md", "# A\n", "Create a")
 	file := filepath.Join(cn.Cfg.Data, "a.md")
 	if err := os.WriteFile(file, []byte("# A\n\nmore\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if kept, err := cn.KeepPending(file, "nowhere"); !kept || err != nil {
+	if kept, err := cn.KeepPending(ph, file, "nowhere"); !kept || err != nil {
 		t.Errorf("a's text not in git: kept %v, %v", kept, err)
 	}
 }
@@ -160,8 +165,9 @@ func TestPageThereKeepPendingLooksAtTheFilesPage(t *testing.T) {
 // (review B4.3a2 r2 L-a).
 func TestKeepPendingStopsAtAPathNoPageHas(t *testing.T) {
 	cn := testPages(t, map[string]string{"a": "# A\n"})
+	ph := sharedtest.HoldPages(t, cn)
 	outside := filepath.Join(filepath.Dir(cn.Cfg.Data), "elsewhere", "a.md")
-	if kept, err := cn.KeepPending(outside, "a"); kept || err == nil {
+	if kept, err := cn.KeepPending(ph, outside, "a"); kept || err == nil {
 		t.Errorf("a path outside the wiki: kept %v, %v; want an error", kept, err)
 	}
 }

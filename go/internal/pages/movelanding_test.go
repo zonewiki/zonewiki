@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -18,8 +19,9 @@ import (
 func TestAMovesDestinationMadeMeanwhileIsNotOverwritten(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, "x.md", []byte("# X\n"))
-	err := moveLandingPage(cn, "x", "y", func() { putFile(t, cn, "y.md", []byte("by hand\n")) })
+	err := moveLandingPage(ph, cn, "x", "y", func() { putFile(t, cn, "y.md", []byte("by hand\n")) })
 	if err == nil || moveLandingFile(cn, "y.md") != "by hand\n" || moveLandingFile(cn, "x.md") != "# X\n" {
 		t.Errorf("moved onto a page made meanwhile: %v; y %q, x %q", err, moveLandingFile(cn, "y.md"), moveLandingFile(cn, "x.md"))
 	}
@@ -31,9 +33,10 @@ func TestAMovesDestinationMadeMeanwhileIsNotOverwritten(t *testing.T) {
 func TestAFileThatComesWhereACopyGoesAfterThePlanStopsTheMove(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, "_assets/a.png", []byte("a"))
 	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() { putFile(t, cn, "spaces/dev/_assets/a.png", []byte("bob's")) })
+	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() { putFile(t, cn, "spaces/dev/_assets/a.png", []byte("bob's")) })
 	if err == nil || moveLandingFile(cn, "spaces/dev/_assets/a.png") != "bob's" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
 		t.Errorf("moved past a file that came where its copy goes: %v; the file %q", err, moveLandingFile(cn, "spaces/dev/_assets/a.png"))
 	}
@@ -45,11 +48,12 @@ func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
 	storeOnDiskOnly(t, "an upload its mode makes unreadable")
 	t.Parallel()
 	cn := moveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, "_assets/a.png", []byte("a"))
 	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	src := filepath.Join(cn.Cfg.Data, "_assets", "a.png")
 	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() { _ = os.Chmod(src, 0) })
+	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() { _ = os.Chmod(src, 0) })
 	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
 		t.Errorf("moved with an upload it couldn't copy: %v", err)
 	}
@@ -65,10 +69,11 @@ func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
 func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 	t.Parallel()
 	cn := moveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, "a/b/x.md", []byte("# X\n"))
 	putFile(t, cn, "a/b/b/x.md", []byte("# BX\n"))
 	storeMirror(t, cn, "a/b/x.md", "a/b/b/x.md")
-	_, _, err := cn.MoveFolder(access.AsUser("alice"), "a/b", "a", "Move", nil)
+	_, _, err := cn.MoveFolder(ph, access.AsUser("alice"), "a/b", "a", "Move", nil)
 	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 		t.Errorf("a chain: %v", err)
 	}
@@ -81,6 +86,7 @@ func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
 // has no room for them refuses the move, nothing moved.
 func TestAMovesCopiesAskForRoom(t *testing.T) {
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	putFile(t, cn, "_assets/big.bin", make([]byte, 4096))
 	putFile(t, cn, "x.md", []byte("# X\n\n[b](/_assets/big.bin)\n"))
 	if err := storeCommit(t, cn, "alice", "Big", cn.Cfg.Data); err != nil {
@@ -90,7 +96,7 @@ func TestAMovesCopiesAskForRoom(t *testing.T) {
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 100
 	cn.Current.Store(&s)
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {})
+	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() {})
 	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/_assets/big.bin") != "" {
 		t.Errorf("copies past the room: %v", err)
 	}
@@ -103,11 +109,12 @@ func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"# X\n", "# X\n\n[[a/y]]\n"} {
 		cn := moveWiki(t)
+		ph := sharedtest.HoldPages(t, cn)
 		putFile(t, cn, "a/x.md", []byte(text))
 		putFile(t, cn, "a/y.md", []byte("# Y\n"))
 		putFile(t, cn, "b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
 		storeMirror(t, cn, "a/x.md", "a/y.md", "b/x.md")
-		_, _, err := cn.MoveFolder(access.AsUser("alice"), "a", "b", "Move", nil)
+		_, _, err := cn.MoveFolder(ph, access.AsUser("alice"), "a", "b", "Move", nil)
 		if err == nil || moveLandingFile(cn, "b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "a/x.md") != text {
 			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "b/x.md"), moveLandingFile(cn, "a/x.md"))
 		}
@@ -123,8 +130,9 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 	t.Parallel()
 	for _, mover := range []string{"alice", "bob"} {
 		cn, files := gitMoveWiki(t, "~alice")
+		ph := sharedtest.HoldPages(t, cn)
 		const hand = "by hand [[x]]\n"
-		err := moveLandingPageAs(cn, mover, "x", "x2", func() {
+		err := moveLandingPageAs(ph, cn, mover, "x", "x2", func() {
 			storeByHandAt(t, cn, files["~alice"], hand)
 		})
 		if got := storeFile(t, cn, files["~alice"]); got != hand {
@@ -160,6 +168,7 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 					storeOnDiskOnly(t, "a commit failing after its files were written, which only git writes first")
 				}
 				cn, files := gitMoveWiki(t, "~alice")
+				ph := sharedtest.HoldPages(t, cn)
 				bad := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
 				if failure == "unread" {
 					storeByHandAt(t, cn, bad, "{not json [[x]]\n")
@@ -169,7 +178,7 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				} else {
 					gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
 				}
-				err := moveLandingPageAs(cn, mover, "x", "x2", func() {})
+				err := moveLandingPageAs(ph, cn, mover, "x", "x2", func() {})
 				l := (*LinksLeft)(nil)
 				if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 					t.Errorf("%s, %s: told %v", failure, mover, err)

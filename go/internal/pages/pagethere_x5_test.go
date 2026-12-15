@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // Each guard that takes a page's name for free, missing or its target
@@ -30,38 +31,38 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 	guards := []struct {
 		name string
 		slug func(cn *Pages) string
-		run  func(cn *Pages) error
+		run  func(ph shared.PagesHeld, cn *Pages) error
 	}{
-		{"rename onto it", func(*Pages) string { return "d/memo" }, func(cn *Pages) error {
+		{"rename onto it", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
 			return cn.CheckTarget(alice, "draft", "d/memo", "")
 		}},
-		{"keep pending", func(*Pages) string { return "d/memo" }, func(cn *Pages) error {
-			_, err := cn.KeepPending(filepath.Join(cn.Cfg.Data, "d", "memo.md"), "d/memo")
+		{"keep pending", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.KeepPending(ph, filepath.Join(cn.Cfg.Data, "d", "memo.md"), "d/memo")
 			return err
 		}},
-		{"import home", func(*Pages) string { return "d/memo" }, func(cn *Pages) error {
-			_, _, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
+		{"import home", func(*Pages) string { return "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, err := cn.importHome(ph, alice, ImportInto{folder: "d/vault", home: "d/memo"})
 			return err
 		}},
-		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(cn *Pages) error {
-			_, err := cn.EnsurePrivateHome(alice, "")
+		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.EnsurePrivateHome(ph, alice, "")
 			return err
 		}},
 		{"quick note", func(cn *Pages) string {
 			return cn.PrivateFolder(alice) + "/" + at.Format("2006-01-02_15-04-05") + "_idea"
-		}, func(cn *Pages) error {
-			_, err := cn.CreateQuicknote(alice, "Idea", nil, "")
+		}, func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.CreateQuicknote(ph, alice, "Idea", nil, "")
 			return err
 		}},
-		{"append a note", func(*Pages) string { return x5LookOnly + "d/memo" }, func(cn *Pages) error {
-			_, _, _, err := cn.AppendQuicknote(alice, note, "d/memo", "Idea", "")
+		{"append a note", func(*Pages) string { return x5LookOnly + "d/memo" }, func(ph shared.PagesHeld, cn *Pages) error {
+			_, _, _, err := cn.AppendQuicknote(ph, alice, note, "d/memo", "Idea", "")
 			return err
 		}},
-		{"folder move", func(*Pages) string { return "d/x" }, func(cn *Pages) error {
+		{"folder move", func(*Pages) string { return "d/x" }, func(ph shared.PagesHeld, cn *Pages) error {
 			_, err := cn.CheckFolderPages(alice, "f", "d", "")
 			return err
 		}},
-		{"upload plan", func(*Pages) string { return "draft" }, func(cn *Pages) error {
+		{"upload plan", func(*Pages) string { return "draft" }, func(ph shared.PagesHeld, cn *Pages) error {
 			_, err := cn.PlanUploads(map[string]string{"draft": "spaces/garden/draft"})
 			return err
 		}},
@@ -69,14 +70,15 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 	for _, g := range guards {
 		t.Run(g.name, func(t *testing.T) {
 			cn, slug, _ := x5FailingWiki(t)
+			ph := sharedtest.HoldPages(t, cn)
 			cn.Clock = func() time.Time { return at }
 			writersLand(t, cn, "alice", "f/x.md", "# X\n", false)
 			writersLand(t, cn, "alice", "draft.md", "# Draft\n\n![p](_assets/p.png)\n", false)
-			note = pageThereNote(t, cn, alice)
+			note = pageThereNote(t, ph, cn, alice)
 			noteText := pageWritesText(t, cn, note)
 			head := storeHead(t, cn)
 			*slug = g.slug(cn)
-			err := g.run(cn)
+			err := g.run(ph, cn)
 			*slug = ""
 			if !errors.Is(err, errX5Failing) {
 				t.Errorf("%s at a page the store couldn't look at: %v; want the store's error", g.name, err)
@@ -102,6 +104,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 // spaces/~ he sees not all; listed whole, the folder moves.
 func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	cn, _, skip := x5FailingWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	writersLand(t, cn, "alice", "f/a.md", "# A\n", false)
 	writersLand(t, cn, "alice", "spaces/~/alice/f/a.md", "# A\n", false)
@@ -111,7 +114,7 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgFolderMoveUnread.With("f").String() {
 		t.Errorf("the check of a folder that skipped one: %v", err)
 	}
-	if _, _, err := cn.MoveFolder(alice, "f", "g", "Move f", func() error { return nil }); err == nil {
+	if _, _, err := cn.MoveFolder(ph, alice, "f", "g", "Move f", func() error { return nil }); err == nil {
 		t.Error("a folder that skipped one moved")
 	}
 	if pageWritesText(t, cn, "f/a") != "# A\n" || pageWritesText(t, cn, "g/a") != "" {
@@ -135,12 +138,13 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 // error in the log alone, and the page with the links is left as it was.
 func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	cn, slug, _ := x5FailingWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	writersLand(t, cn, "alice", "spaces/garden/plan.md", "# Plan\n", false)
 	writersLand(t, cn, "alice", "spaces/~/alice/notes.md", "# Notes\n\nSee [[plan]].\n", false)
 	*slug = "plan"
 	var err error
 	said := stderrOf(t, func() {
-		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/garden/plan")
+		err = cn.RelinkOp(ph, &shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/garden/plan")
 	})
 	*slug = ""
 	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/garden/plan", "plan").String() || errors.Is(err, errX5Failing) {

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 )
@@ -24,17 +26,17 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 	alice := access.AsUser("alice")
 	for _, c := range []struct {
 		name    string
-		rename  func(cn *Content, ref string) error
+		rename  func(ph shared.PagesHeld, cn *Content, ref string) error
 		renamed func(task *access.Task, ref string) bool
 	}{
-		{"tag", func(cn *Content, _ string) error {
-			_, err := cn.RenameTagOp(alice, "foo", "zebra", false, "")
+		{"tag", func(ph shared.PagesHeld, cn *Content, _ string) error {
+			_, err := cn.RenameTagOp(ph, alice, "foo", "zebra", false, "")
 			return err
 		}, func(task *access.Task, _ string) bool {
 			return slices.Equal(task.Tags, []string{"zebra"})
 		}},
-		{"list", func(cn *Content, ref string) error {
-			_, err := cn.RenameListOp(alice, ref, "flowers", "")
+		{"list", func(ph shared.PagesHeld, cn *Content, ref string) error {
+			_, err := cn.RenameListOp(ph, alice, ref, "flowers", "")
 			return err
 		}, func(task *access.Task, ref string) bool {
 			return task.List == "" || task.List != ref && strings.Contains(task.List, "flowers")
@@ -43,7 +45,8 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			cn := moveGitOpsContent(t)
-			ref, err := cn.CreateListOp(alice, "beds", false, false, "garden", "")
+			ph := sharedtest.HoldPages(t, cn)
+			ref, err := cn.CreateListOp(ph, alice, "beds", false, false, "garden", "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -72,7 +75,7 @@ func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
 			goOnce := sync.OnceFunc(func() { close(goOn) })
 			defer goOnce()
 			renamed := make(chan error, 1)
-			go func() { renamed <- c.rename(cn, ref) }()
+			go func() { renamed <- c.rename(ph, cn, ref) }()
 			viewBackWait(t, reached, "the rename's commit")
 			read := make(chan []*access.Task, 1)
 			go func() { read <- cn.TaskFiles.All(alice) }()

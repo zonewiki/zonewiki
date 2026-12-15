@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -60,9 +61,10 @@ func moveAssetNames(t *testing.T, cn *Pages) []string {
 // temp file beside them.
 func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	main := cn.PlaceOf("index")
 	body := bytes.Repeat([]byte("n"), 64<<10)
-	err := cn.StoreUpload(access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", shared.UploadSeen{})
+	err := cn.StoreUpload(ph, access.AsUser("alice"), main, "new.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", shared.UploadSeen{})
 	if err == nil {
 		t.Fatal("a cut-off upload was stored")
 	}
@@ -75,7 +77,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", seen); err == nil {
+	if err := cn.StoreUpload(ph, access.AsUser("alice"), main, "old.bin", &moveCutReader{bytes.NewReader(body), 4096}, "", seen); err == nil {
 		t.Fatal("a cut-off overwrite was stored")
 	}
 	if got, _ := storeRead(cn, "_assets/old.bin"); got != string(old) {
@@ -84,7 +86,7 @@ func TestAnUploadCutOffLeavesWhatWasThere(t *testing.T) {
 	if names := moveAssetNames(t, cn); len(names) != 1 {
 		t.Errorf("a cut-off overwrite left %q", names)
 	}
-	if err := cn.StoreUpload(access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), "", seen); err != nil {
+	if err := cn.StoreUpload(ph, access.AsUser("alice"), main, "old.bin", bytes.NewReader(body), "", seen); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := storeRead(cn, "_assets/old.bin"); got != string(body) {

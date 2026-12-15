@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -44,6 +45,7 @@ func TestAWriteOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 	storeOnDiskOnly(t, "a folder whose mode refuses a write")
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	locked := filepath.Join(cn.Cfg.Data, "b")
 	if err := os.Mkdir(locked, 0o555); err != nil {
 		t.Fatal(err)
@@ -53,7 +55,7 @@ func TestAWriteOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 		f.Close()
 		t.Skip("the folder's mode keeps nobody out here (root?)")
 	}
-	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Create three", Pages: []PageWrite{
+	_, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Message: "Create three", Pages: []PageWrite{
 		{Slug: "a/one", Text: "# One\n", IsNew: true}, {Slug: "b/two", Text: "# Two\n", IsNew: true}, {Slug: "c/three", Text: "# Three\n", IsNew: true},
 	}})
 	if err == nil || pagefiles.WrittenAnyway(err) {
@@ -72,12 +74,13 @@ func TestAWriteOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 func TestAWriteOfPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	_, at, err := cn.PageStore().Read(context.Background(), "index")
 	if err != nil {
 		t.Fatal(err)
 	}
 	landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand meanwhile.\n")
-	_, err = cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Change index", What: "index",
+	_, err = cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Message: "Change index", What: "index",
 		Pages: []PageWrite{{Slug: "index", Text: "# Home\n\nWelcome, again.\n", At: at}}})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != MsgPageChangedMeanwhile.With("index").String() {
 		t.Errorf("%v: want %q", err, MsgPageChangedMeanwhile.With("index"))
@@ -94,9 +97,10 @@ func TestAWriteOfPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	landFilesWrite(t, cn, "index.md", "# Home\n\nAn auto-save.\n")
 	landFilesStopAtKeep(cn, func() { landFilesWrite(t, cn, "n.md", "# Mine\n") })
-	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Two", What: "index", Pages: []PageWrite{
+	_, err := cn.WritePagesOp(ph, access.AsUser("alice"), PagesWrite{Message: "Two", What: "index", Pages: []PageWrite{
 		{Slug: "index", Text: "# Home\n\nNew.\n"}, {Slug: "n", Text: "# Theirs\n", IsNew: true},
 	}})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedExists {
@@ -110,7 +114,7 @@ func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 
 	landFilesWrite(t, cn, "index.md", "# Home\n\nAnother auto-save.\n")
 	landFilesStopAtKeep(cn, func() { landFilesWrite(t, cn, "my-vault/garden.md", "# Mine\n") })
-	if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", ""); err == nil || pagefiles.WrittenAnyway(err) {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", ""); err == nil || pagefiles.WrittenAnyway(err) {
 		t.Errorf("%v: want the import refused, nothing written", err)
 	}
 	if got, _ := moveDataFile(t, cn, "my-vault/garden.md"); got != "# Mine\n" {
@@ -127,13 +131,14 @@ func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepCommit && len(l.Writes) > 0 {
 			return errors.New("stopped at commit")
 		}
 		return nil
 	}
-	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", "")
+	_, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", "")
 	if store.OpenerInUse() != nil { // a landing whole: stopped at its commit, nothing of it written
 		if err == nil || pagefiles.WrittenAnyway(err) {
 			t.Errorf("%v: want refused, nothing written", err)
@@ -185,6 +190,7 @@ func (e *landFilesEditOnOpen) Open(name string) (fs.File, error) {
 func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	edit := func(string) { landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand during the copy.\n") }
 	src := &landFilesEditOnOpen{FS: moveVaultFiles, name: "My Vault/attachments/pic.png", open: edit}
 	if store.OpenerInUse() != nil {
@@ -195,7 +201,7 @@ func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 		src.name = ""
 		landFilesStopAtKeep(cn, func() { edit("") })
 	}
-	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), src, "My Vault", "")
+	_, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), src, "My Vault", "")
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgImportChangedMeanwhile.With("index").String() {
 		t.Errorf("%v: want %q", err, msgImportChangedMeanwhile.With("index"))
 	}

@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -72,7 +73,8 @@ func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
 		strictFindHidden(t, cn)
 		data := jsonobj.Obj{}
 		data.Set("title", "Water the plants")
-		data.Set("list", ownList(t, cn, "alice"))
+		ph := sharedtest.HoldPages(t, cn)
+		data.Set("list", ownList(t, ph, cn, "alice"))
 		data.Set("id", strictFindID)
 		if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("created under an id a file that can't be read may hold: %v", err)
@@ -99,7 +101,8 @@ func TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
 	storeOnDiskOnly(t, "a task file whose mode keeps it unreadable; SQLite's case: TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead")
 	t.Parallel()
 	cn := membersWiki(t)
-	teamList(t, cn, "alice")
+	ph := sharedtest.HoldPages(t, cn)
+	teamList(t, ph, cn, "alice")
 	strictFindHidden(t, cn)
 	cn.ChangeWatches("alice", func(w *shared.Watched) bool {
 		w.Unfollowed = append(w.Unfollowed, strictFindID)

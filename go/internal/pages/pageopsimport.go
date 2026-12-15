@@ -175,7 +175,7 @@ func (pg *Pages) freeImportName(up place.Place, name string, given map[string]bo
 // is no file, and a wiki without room for the files and the pages together
 // (CheckRoom). The files land with the pages, in one landing
 // (WritePagesOp's files): all or none. Returns how many pages had text kept (the home).
-func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
+func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
 	to, err := pg.checkImportFolder(user, folder)
 	if err != nil {
 		return 0, err
@@ -220,7 +220,7 @@ func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan,
 	if err := pg.CheckRoom(room); err != nil {
 		return 0, err
 	}
-	home, homeAt, err := pg.importHome(user, to)
+	home, homeAt, err := pg.importHome(ph, user, to)
 	if err != nil {
 		return 0, err
 	}
@@ -232,7 +232,7 @@ func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan,
 	if len(files) > 0 {
 		message += " and " + history.Counted(len(files), "file", "files")
 	}
-	kept, err = pg.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, files: files, quiet: true, door: doorImport})
+	kept, err = pg.WritePagesOp(ph, user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, files: files, quiet: true, door: doorImport})
 	return kept, err
 }
 
@@ -256,12 +256,12 @@ func importBody(from fs.FS, src string) func(w io.Writer) error {
 // ensureHomePage), in its own commit "Create <slug>"; and the stamp of
 // the read it came from, which the home's write rests on (PageWrite.At):
 // an edit made while the uploads are copied is not written over.
-func (pg *Pages) importHome(user access.Asker, to ImportInto) (string, storage.Stamp, error) {
+func (pg *Pages) importHome(ph shared.PagesHeld, user access.Asker, to ImportInto) (string, storage.Stamp, error) {
 	file := pg.PagePathKey(to.home)
 	if file == "" || !pg.CanWrite(user, to.home) {
 		return "", storage.Stamp{}, pg.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	if _, err := pg.MakeHomeOp(user, to.home, access.HomeText(to.Up)); err != nil {
+	if _, err := pg.MakeHomeOp(ph, user, to.home, access.HomeText(to.Up)); err != nil {
 		return "", storage.Stamp{}, err
 	}
 	text, at, err := pg.PageStore().Read(context.Background(), path.Clean(to.home))

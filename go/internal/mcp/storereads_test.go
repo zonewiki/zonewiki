@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -130,7 +131,10 @@ func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
-	task := wikitest.NewTask(t, wk, "", "water the roses", false, "list", wikitest.TeamList(t, wk, ""))
+	var task *access.Task
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = wikitest.NewTask(ph, t, wk, "", "water the roses", false, "list", wikitest.TeamList(ph, t, wk, ""))
+	})
 	short := task.ID[:8]
 	tl := toolsFor(wk)
 	if id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short); err != nil || !isTask || id != task.ID {

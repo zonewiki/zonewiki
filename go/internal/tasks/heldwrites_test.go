@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // heldWiki: alice owns the space recipes and bob writes there, dana is an
@@ -39,11 +40,12 @@ func TestATaskFileUploadIsRefusedAtOnceToAMemberRemoved(t *testing.T) {
 	t.Parallel()
 	cn, _ := heldWiki(t)
 	bob := access.AsUser("bob")
-	list, err := cn.CreateListOp(access.AsUser("alice"), "soups", false, false, "recipes", "")
+	ph := sharedtest.HoldPages(t, cn)
+	list, err := cn.CreateListOp(ph, access.AsUser("alice"), "soups", false, false, "recipes", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := place.PlaceOfTask(newTestTask(t, cn, "alice", "Soup", false, "list", list).ID)
+	files := place.PlaceOfTask(newTestTask(t, ph, cn, "alice", "Soup", false, "list", list).ID)
 	if cn.MayUpload(bob, files) != nil {
 		t.Fatal("bob doesn't upload to the task's files before the change")
 	}

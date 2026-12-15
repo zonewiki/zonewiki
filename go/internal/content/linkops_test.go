@@ -11,19 +11,21 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // moveTaggedTask: a task of user's tagged tags, in their private list own
 // (private) or in the shared list team.
-func moveTaggedTask(t *testing.T, cn *Content, user, title string, private bool, tags ...string) {
+func moveTaggedTask(t *testing.T, ph shared.PagesHeld, cn *Content, user, title string, private bool, tags ...string) {
 	t.Helper()
 	data := jsonobj.Obj{}
 	data.Set("title", title)
 	data.Set("tags", tags)
 	if private {
-		data.Set("list", ownList(t, cn, user))
+		data.Set("list", ownList(t, ph, cn, user))
 	} else {
-		data.Set("list", teamList(t, cn, user))
+		data.Set("list", teamList(t, ph, cn, user))
 	}
 	if _, err := cn.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say()); err != nil {
 		t.Fatal(err)
@@ -38,9 +40,10 @@ func TestCheckTagRenameGoesByWhatTheUserSees(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice", "bob")
-	moveTaggedTask(t, cn, "alice", "Mine", true, "urgent")
-	moveTaggedTask(t, cn, "alice", "Later", true, "soon")
-	moveTaggedTask(t, cn, "bob", "Ours", false, "shared")
+	ph := sharedtest.HoldPages(t, cn)
+	moveTaggedTask(t, ph, cn, "alice", "Mine", true, "urgent")
+	moveTaggedTask(t, ph, cn, "alice", "Later", true, "soon")
+	moveTaggedTask(t, ph, cn, "bob", "Ours", false, "shared")
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 
 	for _, c := range []struct {

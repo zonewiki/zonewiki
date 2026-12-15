@@ -14,6 +14,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // writeLimit: a size no file may grow past while limitWrites holds.
@@ -98,6 +99,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	sparseFile(t, cn, "_assets/b.bin", writeLimit+1<<20)
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png) [b](/_assets/b.bin)\n"))
@@ -108,7 +110,7 @@ func TestACopyThatFailsStopsTheMoveWithNothingWritten(t *testing.T) {
 	alice := access.AsUser("alice")
 	yes := yesTo(cn, alice, "x", "spaces/dev/moved")
 	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", "spaces/dev/moved", "", yes) })
 	var we *pagefiles.WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") ||
 		strings.Contains(err.Error(), cn.Cfg.Data) {
@@ -136,6 +138,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	movesPutFile(t, cn, "spaces/dev/_assets/a.png", []byte("a")) // there already, the same bytes
 	movesPutFile(t, cn, "_assets/b.png", []byte("b"))
@@ -152,7 +155,7 @@ func TestAFolderMoveWhoseLastCopyFailsLeavesAllAsItWas(t *testing.T) {
 	alice := access.AsUser("alice")
 	yes := folderYes(cn, alice, "proj", "spaces/dev/proj")
 	var err error
-	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
+	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(ph, alice, "proj", "spaces/dev/proj", "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}
@@ -182,6 +185,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	text := "# X\n\n![a](/_assets/a.png)\n\n" + strings.Repeat("x", int(writeLimit+1<<20)) + "\n"
 	movesPutFile(t, cn, "x.md", []byte(text))
@@ -192,7 +196,7 @@ func TestAMovedPageThatCantBeWrittenTakesTheMoveBack(t *testing.T) {
 	alice := access.AsUser("alice")
 	yes := yesTo(cn, alice, "x", "spaces/dev/moved")
 	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(alice, "x", "spaces/dev/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", "spaces/dev/moved", "", yes) })
 	var we *pagefiles.WriteError
 	if !errors.As(err, &we) || !strings.Contains(err.Error(), "“spaces/dev/moved” can't be written where it goes") {
 		t.Errorf("the mover is told %v", err)
@@ -218,6 +222,7 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	movesPutFile(t, cn, "_assets/b.png", []byte("b"))
 	texts := map[string]string{"proj/a.md": "# A\r\n\r\n![a](/_assets/a.png)\r\n",
@@ -231,7 +236,7 @@ func TestAMoveTakenBackGivesAPageBackByteForByte(t *testing.T) {
 	alice := access.AsUser("alice")
 	yes := folderYes(cn, alice, "proj", "spaces/dev/proj")
 	var err error
-	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(alice, "proj", "spaces/dev/proj", "", yes) })
+	limitWrites(t, func() { _, _, _, err = cn.MoveFolderOp(ph, alice, "proj", "spaces/dev/proj", "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}
@@ -252,6 +257,7 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 		return
 	}
 	cn, _ := gitMoveWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n\n"+strings.Repeat("x", int(writeLimit+1<<20))+"\n"))
 	if err := cn.GitCommit("alice", "Files", cn.Cfg.Data); err != nil {
@@ -260,7 +266,7 @@ func TestAMoveTakenBackLeavesNoFolderItMade(t *testing.T) {
 	alice := access.AsUser("alice")
 	yes := yesTo(cn, alice, "x", "spaces/dev/new/deep/moved")
 	var err error
-	limitWrites(t, func() { _, _, err = cn.RenamePageOp(alice, "x", "spaces/dev/new/deep/moved", "", yes) })
+	limitWrites(t, func() { _, _, err = cn.RenamePageOp(ph, alice, "x", "spaces/dev/new/deep/moved", "", yes) })
 	if err == nil {
 		t.Fatal("moved")
 	}

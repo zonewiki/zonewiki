@@ -3,6 +3,7 @@ package pages
 import (
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // setAsideDraftStores: the wikis a set aside's draft is tried on, each
@@ -30,14 +31,15 @@ func TestASetAsideDropsTheDraftOfNoBaseItSetAside(t *testing.T) {
 				kept  bool
 			}{{"# Notes\n\nMine.\n", false}, {"# Notes\n\nTab 2's.\n", true}} {
 				cn := open(t)
-				if err := cn.LeaveDraft("alice", "notes", c.draft, ""); err != nil {
+				ph := sharedtest.HoldPages(t, cn)
+				if err := cn.LeaveDraft(ph, "alice", "notes", c.draft, ""); err != nil {
 					t.Fatal(err)
 				}
 				s, err := cn.EditorRead("notes")
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := cn.SetAsideOp(access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current); err != nil {
+				if err := cn.SetAsideOp(ph, access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current); err != nil {
 					t.Fatal(err)
 				}
 				if d, ok := cn.DraftLeft("alice", "notes"); ok != c.kept || ok && d.Content != c.draft {

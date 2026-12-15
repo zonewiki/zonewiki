@@ -4,6 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -15,16 +16,25 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "dev", "members = alice:owns, @dev:writes\n")
 	alice := access.AsUser("alice")
-	if _, err := wk.CreateListOp(alice, "beds", false, false, "dev", ""); err != nil {
-		t.Fatal(err)
-	}
-	task := spacesNewTestTask(t, wk, "alice", "Dig the zebrawombat bed", false, "list", "dev/beds")
-	if _, err := wk.DeleteListOp(alice, "dev/beds", "", false, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, "", ""); !spacesRefusedWith(err, refusal.RefusedInvalid) {
-		t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
-	}
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.CreateListOp(ph, alice, "beds", false, false, "dev", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var task *access.Task
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		task = spacesNewTestTask(ph, t, wk, "alice", "Dig the zebrawombat bed", false, "list", "dev/beds")
+	})
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.DeleteListOp(ph, alice, "dev/beds", "", false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	wk.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.DeleteListOp(ph, alice, "dev/general", "", false, "", ""); !spacesRefusedWith(err, refusal.RefusedInvalid) {
+			t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
+		}
+	})
 	if _, err := spacesEndIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err != nil {
 		t.Fatalf("not ended: %v", err)
 	}

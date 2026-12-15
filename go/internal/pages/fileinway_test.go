@@ -14,6 +14,8 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -48,33 +50,34 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	writes := []struct {
 		name, file, slug string
-		run              func(cn *Pages) error
+		run              func(ph shared.PagesHeld, cn *Pages) error
 	}{
-		{"create", "raw", "raw/x", func(cn *Pages) error {
-			_, err := cn.WritePagesOp(alice, PagesWrite{Pages: []PageWrite{{Slug: "raw/x", Text: "# X\n", IsNew: true}}, Message: "Create x"})
+		{"create", "raw", "raw/x", func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.WritePagesOp(ph, alice, PagesWrite{Pages: []PageWrite{{Slug: "raw/x", Text: "# X\n", IsNew: true}}, Message: "Create x"})
 			return err
 		}},
-		{"rename", "raw", "raw/x", func(cn *Pages) error { return cn.CheckTarget(alice, "f/x", "raw/x", "") }},
-		{"folder move", "raw", "raw/g", func(cn *Pages) error {
+		{"rename", "raw", "raw/x", func(ph shared.PagesHeld, cn *Pages) error { return cn.CheckTarget(alice, "f/x", "raw/x", "") }},
+		{"folder move", "raw", "raw/g", func(ph shared.PagesHeld, cn *Pages) error {
 			_, err := cn.CheckFolderPages(alice, "f", "raw/g", "")
 			return err
 		}},
-		{"import", "raw", "raw/vault", func(cn *Pages) error {
+		{"import", "raw", "raw/vault", func(ph shared.PagesHeld, cn *Pages) error {
 			_, err := cn.checkImportFolder(alice, "raw/vault")
 			return err
 		}},
-		{"private home", "", "", func(cn *Pages) error {
-			_, err := cn.EnsurePrivateHome(alice, "")
+		{"private home", "", "", func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.EnsurePrivateHome(ph, alice, "")
 			return err
 		}},
-		{"quick note", "", "", func(cn *Pages) error {
-			_, err := cn.CreateQuicknote(alice, "Idea", nil, "")
+		{"quick note", "", "", func(ph shared.PagesHeld, cn *Pages) error {
+			_, err := cn.CreateQuicknote(ph, alice, "Idea", nil, "")
 			return err
 		}},
 	}
 	for _, w := range writes {
 		t.Run(w.name, func(t *testing.T) {
 			cn := moveHistoryContent(t)
+			ph := sharedtest.HoldPages(t, cn)
 			moveCommitText(t, cn, "alice", "f/x.md", "# X\n", "Create x")
 			cn.Clock = func() time.Time { return at }
 			file, slug := w.file, w.slug
@@ -86,7 +89,7 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 				}
 			}
 			fileInWayAt(t, cn, file)
-			fileInWayTold(t, w.name, slug, w.run(cn))
+			fileInWayTold(t, w.name, slug, w.run(ph, cn))
 			if store.OpenerInUse() != nil {
 				if text, ok := storeRead(cn, file); !ok || text != "raw" {
 					t.Errorf("the file in the way: %q, %v", text, ok)
@@ -102,12 +105,13 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 // can't write: nothing of the file.
 func TestFileInWayIsNotSaidToWhoMayNotWrite(t *testing.T) {
 	cn := moveHistoryContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	moveCommitText(t, cn, "bob", "b.md", "# B\n", "Create b")
 	folder := cn.PrivateFolder(alice)
 	fileInWayAt(t, cn, folder)
 	slug := path.Join(folder, "x")
-	_, err := cn.WritePagesOp(bob, PagesWrite{Pages: []PageWrite{{Slug: slug, Text: "# X\n", IsNew: true}}, Message: "Create x"})
+	_, err := cn.WritePagesOp(ph, bob, PagesWrite{Pages: []PageWrite{{Slug: slug, Text: "# X\n", IsNew: true}}, Message: "Create x"})
 	if err == nil || strings.Contains(err.Error(), "a file is where") {
 		t.Errorf("create in another's folder past a file: told %v", err)
 	}

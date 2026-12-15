@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // importSyncPlan: vaultPlan with n more pages, the import that
@@ -47,6 +48,7 @@ func importSyncTargets(cn *Pages, plan *mdimport.Plan) map[string]string {
 func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
 	storeOnDiskOnly(t, "fsync of files on disk")
 	cn := importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
 	cn.Cfg.Sync = true
 	plan := importSyncPlan(12)
 	targets := importSyncTargets(cn, plan)
@@ -84,7 +86,7 @@ func TestAnImportSyncsItsFilesAsOneBatch(t *testing.T) {
 		defer func() { mu.Lock(); inFlight--; mu.Unlock() }()
 		return was(f)
 	})
-	if _, err := cn.ImportOp(access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err != nil {
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err != nil {
 		t.Fatal(err)
 	}
 	for p := range targets {
@@ -109,6 +111,7 @@ func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
 	for _, nth := range []int{1, 2, 7, 15} {
 		t.Run(fmt.Sprint(nth), func(t *testing.T) {
 			cn := importOpContent(t)
+			ph := sharedtest.HoldPages(t, cn)
 			cn.Cfg.Sync = true
 			plan := importSyncPlan(12)
 			targets := importSyncTargets(cn, plan)
@@ -127,7 +130,7 @@ func TestAFailedSyncInAnImportLeavesNoFileCutOff(t *testing.T) {
 				}
 				return was(f)
 			})
-			if _, err := cn.ImportOp(access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err == nil {
+			if _, err := cn.ImportOp(ph, access.AsUser("alice"), "bulk", plan, moveVaultFiles, "Bulk", ""); err == nil {
 				t.Fatal("the import didn't fail")
 			}
 			for p, text := range targets {

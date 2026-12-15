@@ -7,6 +7,8 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -25,22 +27,22 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name string
-		do   func(t *testing.T, cn *Content) (sha string)
+		do   func(t *testing.T, ph shared.PagesHeld, cn *Content) (sha string)
 	}{
-		{"a rename", func(t *testing.T, cn *Content) string {
-			if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
+		{"a rename", func(t *testing.T, ph shared.PagesHeld, cn *Content) string {
+			if _, _, err := cn.RenamePageOp(ph, access.AsUser("bob"), "notes/shared", "notes/shared2", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			return storeHead(t, cn)
 		}},
-		{"a folder's move", func(t *testing.T, cn *Content) string {
-			if _, _, _, err := cn.MoveFolderOp(access.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
+		{"a folder's move", func(t *testing.T, ph shared.PagesHeld, cn *Content) string {
+			if _, _, _, err := cn.MoveFolderOp(ph, access.AsUser("bob"), "notes", "notes2", "", ""); err != nil {
 				t.Fatal(err)
 			}
 			return storeHead(t, cn)
 		}},
-		{"a note appended", func(t *testing.T, cn *Content) string {
-			note, err := cn.CreateQuicknote(access.AsUser("bob"), "Idea", nil, "")
+		{"a note appended", func(t *testing.T, ph shared.PagesHeld, cn *Content) string {
+			note, err := cn.CreateQuicknote(ph, access.AsUser("bob"), "Idea", nil, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -48,23 +50,23 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 				p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 				storeByHandAt(t, cn, p, storeFile(t, cn, p)+" [["+note+"]]\n")
 			}
-			if _, _, _, err := cn.AppendQuicknote(access.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
+			if _, _, _, err := cn.AppendQuicknote(ph, access.AsUser("bob"), note, "notes/shared", "Idea", ""); err != nil {
 				t.Fatal(err)
 			}
 			return storeHead(t, cn)
 		}},
-		{"a tag renamed", func(t *testing.T, cn *Content) string {
-			if _, err := cn.RenameTagOp(access.AsUser("bob"), "foo", "bar", false, ""); err != nil {
+		{"a tag renamed", func(t *testing.T, ph shared.PagesHeld, cn *Content) string {
+			if _, err := cn.RenameTagOp(ph, access.AsUser("bob"), "foo", "bar", false, ""); err != nil {
 				t.Fatal(err)
 			}
 			sha := storeHead(t, cn)
-			if _, err := cn.UndoChangesOp(access.AsUser("bob"), []string{sha}, "", nil); err != nil {
+			if _, err := cn.UndoChangesOp(ph, access.AsUser("bob"), []string{sha}, "", nil); err != nil {
 				t.Errorf("bob can't undo his tag's rename: %v", err)
 			}
 			return sha
 		}},
-		{"a list renamed", func(t *testing.T, cn *Content) string {
-			if _, err := cn.RenameListOp(access.AsUser("bob"), "team", "crew", ""); err != nil {
+		{"a list renamed", func(t *testing.T, ph shared.PagesHeld, cn *Content) string {
+			if _, err := cn.RenameListOp(ph, access.AsUser("bob"), "team", "crew", ""); err != nil {
 				t.Fatal(err)
 			}
 			return storeHead(t, cn)
@@ -72,7 +74,8 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			cn := oldLayout(t)
-			teamList(t, cn, "bob")
+			ph := sharedtest.HoldPages(t, cn)
+			teamList(t, ph, cn, "bob")
 			at := func(rel string) string { return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)) }
 			embeds := " [[notes/shared]] [[tasks: tag=foo]] [[tasks: list=team]]\n"
 			left := map[string]string{
@@ -99,7 +102,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			}
 			setup := storeHead(t, cn)
 			ghost := storeFile(t, cn, at("spaces/~/ghost/g.md"))
-			sha := c.do(t, cn)
+			sha := c.do(t, ph, cn)
 			// Nothing of them left uncommitted on git; on the SQLite store
 			// they were versions already, so only the change below says it.
 			for _, f := range must(cn.UncommittedFiles()) {

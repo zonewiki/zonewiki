@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 )
 
@@ -39,13 +40,14 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	if got, err := cn.CommitAuthorOf(at("p.md"), "alice"); got != "bob" || err != nil {
 		t.Errorf("a commit of p names %q, %v", got, err)
 	}
-	if err := cn.CommitOthersDraft(alice, "p", at("p.md")); err != nil || last("p.md") != "bob: Save p" {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.CommitOthersDraft(ph, alice, "p", at("p.md")); err != nil || last("p.md") != "bob: Save p" {
 		t.Errorf("bob's draft of p before alice's write: %v, %q", err, last("p.md"))
 	}
-	if err := cn.CommitOthersDrafts(alice, func(rel string) bool { return rel == "q.md" }); err != nil || last("q.md") != "bob: Save q" {
+	if err := cn.CommitOthersDrafts(ph, alice, func(rel string) bool { return rel == "q.md" }); err != nil || last("q.md") != "bob: Save q" {
 		t.Errorf("bob's draft of q before alice's write: %v, %q", err, last("q.md"))
 	}
-	cn.CommitDrafts()
+	cn.CommitDrafts(ph)
 	if got := last("r.md"); got != "bob: Save r" {
 		t.Errorf("bob's draft of r before the exit: %q", got)
 	}

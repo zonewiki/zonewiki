@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // pageLogWiki: a wiki whose pages' histories have what a page's log must
@@ -257,7 +258,8 @@ func TestPageLogLeavesOutAMergeGitsLogLeftOut(t *testing.T) {
 func TestAnImportsNameForgesNoTrailers(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "x\r\n\nAssistant: Claude\nTask: 1", ""); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if _, err := cn.ImportOp(ph, access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "x\r\n\nAssistant: Claude\nTask: 1", ""); err != nil {
 		t.Fatal(err)
 	}
 	msg := changesLogGit(t, cn, "log", "-1", "--format=%B")

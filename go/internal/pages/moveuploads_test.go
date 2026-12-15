@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // A start that finds more temp-like files in the uploads folders than fit
@@ -138,6 +139,7 @@ func TestAPageShowingNoFileMovesWhateverLiesWhereUploadsGo(t *testing.T) {
 func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	storeNotYet(t, "a move's copies of big uploads are measured in the copies' folder on disk, not in the store; owed b6-8b3b")
 	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	big := bytes.Repeat([]byte("x"), 1<<20)
 	var text strings.Builder
 	for i := range 64 {
@@ -153,7 +155,7 @@ func TestAMovesCopiesAreStreamedNotHeld(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.GC()
 	runtime.ReadMemStats(&before)
-	if err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {}); err != nil {
+	if err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() {}); err != nil {
 		t.Fatal(err)
 	}
 	runtime.ReadMemStats(&after)
@@ -219,11 +221,12 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 func TestAMoveStoppedAfterItsCopiesLeavesNoFolder(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	from := filepath.Join(cn.Cfg.Data, "x.md")
 	to := filepath.Join(cn.Cfg.Data, "spaces/dev/x2.md")
-	_, _, err := cn.MoveWithLinks(access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
+	_, _, err := cn.MoveWithLinks(ph, access.AsUser("alice"), [][2]string{{from, to}}, map[string]string{"x": "spaces/dev/x2"},
 		map[string]string{"spaces/dev/x2": to}, "Move", "spaces/dev/x2", func() error { return errors.New("stop") })
 	if err == nil {
 		t.Fatal("not stopped")
@@ -257,10 +260,11 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 func TestAFileWhereTheUploadsFolderGoesStopsTheMove(t *testing.T) {
 	t.Parallel()
 	cn := movesWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
 	movesPutFile(t, cn, "_assets/a.png", []byte("a"))
 	movesPutFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
 	movesPutFile(t, cn, "spaces/dev/_assets", []byte("raw"))
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {})
+	err := moveLandingPage(ph, cn, "x", "spaces/dev/x2", func() {})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || !strings.Contains(err.Error(), "is in the way there") {
 		t.Errorf("moved past a file where the uploads go: %v", err)
 	}

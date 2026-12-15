@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -19,7 +20,8 @@ func TestTaskRecordsFollowARewriteWithItsMtimeSetBack(t *testing.T) {
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
 	alice := taskmodel.UserOwner("alice")
-	newTestTask(t, cn, "alice", "Alpha", false, "list", "")
+	ph := sharedtest.HoldPages(t, cn)
+	newTestTask(t, ph, cn, "alice", "Alpha", false, "list", "")
 	archive := cn.TaskFiles.ArchivePath(alice, "2025-01")
 	old := &access.Task{ID: "a1", Title: "Gamma", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
 	if err := taskfiles.Write(archive, []*access.Task{old}, false); err != nil {

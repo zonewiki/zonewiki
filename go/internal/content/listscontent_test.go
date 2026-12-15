@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 )
 
@@ -25,8 +26,9 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	}
 	cn := testContent(t, nil)
 	withUsers(t, cn, "alice")
-	mustList(t, cn, "alice", "work", false)
-	newTestTask(t, cn, "alice", "Report", false, "list", "work")
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "work", false)
+	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
 	lists := filepath.Join(cn.TaskFiles.Dir(""), taskfiles.ListsDirName)
 	if err := os.Chmod(lists, 0o000); err != nil {
 		t.Fatal(err)
@@ -60,9 +62,10 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 	for _, mode := range []os.FileMode{0o000, 0o111, 0o311} {
 		cn := testContent(t, nil)
 		withUsers(t, cn, "alice")
-		mustList(t, cn, "alice", "work", false)
-		newTestTask(t, cn, "alice", "Report", false, "list", "work")
-		own := newTestTask(t, cn, "alice", "Own", true)
+		ph := sharedtest.HoldPages(t, cn)
+		mustList(t, ph, cn, "alice", "work", false)
+		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
+		own := newTestTask(t, ph, cn, "alice", "Own", true)
 		lists := filepath.Join(cn.TaskFiles.Dir(""), taskfiles.ListsDirName)
 		if err := os.Chmod(lists, mode); err != nil {
 			t.Fatal(err)
@@ -84,7 +87,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 		if !errors.Is(err, taskfiles.ErrCorrupt) {
 			t.Errorf("%o: a task moved into the list: %v", mode, err)
 		}
-		newTestTask(t, cn, "alice", "Mine", true)
+		newTestTask(t, ph, cn, "alice", "Mine", true)
 		if err := os.Chmod(lists, 0o755); err != nil {
 			t.Fatal(err)
 		}

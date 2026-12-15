@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"testing"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // The other hook, the catch-up, is this content's too: called by the task
@@ -10,7 +11,8 @@ import (
 // draft there and commit nothing.
 func TestAContentsTaskStoreCatchUpIsItsOwn(t *testing.T) {
 	cn := importOpContent(t)
-	_, file := catchUpLeftover(t, cn)
+	ph := sharedtest.HoldPages(t, cn)
+	_, file := catchUpLeftover(t, ph, cn)
 	if err := cn.TaskFiles.CatchUp([]string{file}); err != nil {
 		t.Fatal(err)
 	}

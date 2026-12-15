@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -98,7 +99,8 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 		t.Fatalf("p's writer: %q, %v; want alice", got, err)
 	}
 	bob := access.AsUser("bob")
-	if err := cn.CommitOthersDraft(bob, "p", filepath.Join(cn.Cfg.Data, "p.md")); err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "p.md")); err != nil {
 		t.Fatal(err)
 	}
 	if got := writersLastAuthor(t, cn, "p.md"); got != "alice" {
@@ -110,7 +112,7 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	if err != nil || len(ws) != 2 || ws["q.md"] != "alice" || ws["p.md"] != "bob" {
 		t.Fatalf("writers %v, %v; want q alice's, p bob's", ws, err)
 	}
-	if err := cn.CommitDrafts(); err != nil {
+	if err := cn.CommitDrafts(ph); err != nil {
 		t.Fatal(err)
 	}
 	if a, b := writersLastAuthor(t, cn, "q.md"), writersLastAuthor(t, cn, "p.md"); a != "alice" || b != "bob" {
@@ -121,10 +123,10 @@ func TestASQLiteDraftIsCommittedInItsWritersName(t *testing.T) {
 	}
 	writersLand(t, cn, "alice", "p.md", "# P\n\nalice's again\n", true)
 	cn.Side().(interface{ Close() error }).Close()
-	if err := cn.CommitOthersDraft(bob, "p", filepath.Join(cn.Cfg.Data, "p.md")); err == nil {
+	if err := cn.CommitOthersDraft(ph, bob, "p", filepath.Join(cn.Cfg.Data, "p.md")); err == nil {
 		t.Error("bob's write went on where alice's draft's writer couldn't be read")
 	}
-	if err := cn.CommitDrafts(); err == nil {
+	if err := cn.CommitDrafts(ph); err == nil {
 		t.Error("the drafts' commit before the exit answered done where their writers couldn't be read")
 	}
 }
@@ -145,7 +147,8 @@ func draftWriterOf(cn *Content, path string) string {
 // committed in its writer's name first.
 func TestASQLiteTaskWriteRefusesWhereTheLeftoversWritersCantBeRead(t *testing.T) {
 	cn, fail := writersOnSQLiteUnreadable(t)
-	first := newTestTask(t, cn, "carol", "first", false)
+	ph := sharedtest.HoldPages(t, cn)
+	first := newTestTask(t, ph, cn, "carol", "first", false)
 	rel, ok := cn.WikiRel(cn.TaskFiles.OpenPath(""))
 	if !ok {
 		t.Fatal("the task file isn't in the wiki")
