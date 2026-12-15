@@ -76,8 +76,9 @@ func TestTestsLiveInTheLowestPackage(t *testing.T) {
 // moves: wiki 267, content 315, store 125, search 43, news 30; after
 // spaces' move, wiki 80 and spaces 192; 2026-12-15, after content's
 // tests of one layer moved to it: content 143, shared 23, pages 286,
-// tasks 177), with room for the wiki's and the store's to move down.
-var testHomeLeast = map[string]int{"internal/search": 38, "internal/news": 26, "internal/spaces": 180, "internal/wiki": 75, "internal/content": 130, "internal/shared": 20, "internal/pages": 270, "internal/tasks": 165, "internal/store": 110}
+// tasks 177; after the access piece's moves out of the wiki, wiki 73),
+// with room for the wiki's and the store's to move down.
+var testHomeLeast = map[string]int{"internal/search": 38, "internal/news": 26, "internal/spaces": 180, "internal/wiki": 67, "internal/content": 130, "internal/shared": 20, "internal/pages": 270, "internal/tasks": 165, "internal/store": 110}
 
 // testHomeFixtures: what makes a test's wiki, store, access, content,
 // search, tools or web, by folder and name; reaching it says nothing about
@@ -141,6 +142,7 @@ var testHomeToday = map[string]string{
 	"internal/wiki TestACommitsHookDoesNotWaitForTheTaskView":                        "reaches the wiki's commit hook",
 	"internal/wiki TestAGeneralIsMadeByItsPlacesOwnersAlone":                         "moves to internal/spaces (T1)",
 	"internal/wiki TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem":                    "moves to internal/spaces (T1)",
+	"internal/wiki TestAPlaceNobodyNamedIsNoOnes":                                    "reaches search's PlaceOfDoc, and names pages.ImportInto, which search's tests may not import (searchTestImports, TestOnlyTheWikiMakesPages)",
 	"internal/wiki TestAMentionIsToldOnceWhenAPageGainsIt":                           "reaches the wiki's commit hook",
 	"internal/wiki TestAReloadThatDropsTheLoginKeepsIt":                              "moves to internal/spaces (T1)",
 	"internal/wiki TestASignupLinkSpentMeanwhileMakesNoSecondUser":                   "moves to internal/spaces (T1)",
