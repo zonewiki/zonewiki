@@ -88,11 +88,3 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 	slices.Sort(out)
 	return strings.Join(out, " ")
 }
-
-// writePages: pages "# P" at these slugs.
-func writePages(t *testing.T, wk *Wiki, slugs ...string) {
-	t.Helper()
-	for _, s := range slugs {
-		writeTestPage(t, wk, s+".md")
-	}
-}
