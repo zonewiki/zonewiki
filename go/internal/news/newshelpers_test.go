@@ -94,7 +94,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 // files' mark to it (NoteTaskCommit); a change of the settings ends a gone
 // user's connections (EndGoneUsersGrants), forgets the pages' noshare tags
 // (ForgetSettingsCaches) and kicks the morning's mail (KickDigests). Not
-// in parallel: it shortens content.TaskMarkDelay, which every commit reads.
+// in parallel: it shortens tasks.TaskMarkDelay, which every commit reads.
 func TestTestNewsHasNewWikisHooks(t *testing.T) {
 	newsSet(t, &tasks.TaskMarkDelay, 10*time.Millisecond)
 	t.Run("commit", func(t *testing.T) {

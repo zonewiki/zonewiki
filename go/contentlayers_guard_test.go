@@ -209,9 +209,18 @@ func contentLayerKey(path string) (string, bool) {
 // function; a field by its struct's, as fields says, a field of one of
 // those as its own, in its layer in contentFieldLayer), and the layer of
 // the file it is declared in.
+// An object of package tasks is in the layer tasks, named with "tasks.".
 // Anything else (a local, another package's object) is "".
 func contentObjectLayer(s *source, fields map[types.Object]string, obj types.Object) (name, layer string) {
-	if obj == nil || obj.Pkg() != s.content {
+	if obj == nil {
+		return "", ""
+	}
+	if obj.Pkg() == s.tasks && s.tasks != nil {
+		// What package tasks declares is the tasks layer, wherever it is
+		// reached from (a function, a type, a method promoted onto Content).
+		return "tasks." + obj.Name(), "tasks"
+	}
+	if obj.Pkg() != s.content {
 		return "", ""
 	}
 	name = obj.Name()

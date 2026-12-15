@@ -16,11 +16,11 @@ import (
 
 // Content's types (package content).
 type (
-	// APITask: package content's APITask.
+	// APITask: package tasks' APITask.
 	APITask = tasks.APITask
 	// AskError: package shared's AskError.
 	AskError = shared.AskError
-	// AssignedBefore: package content's AssignedBefore.
+	// AssignedBefore: package tasks' AssignedBefore.
 	AssignedBefore = tasks.AssignedBefore
 	// DeletedPageShown: package content's DeletedPageShown.
 	DeletedPageShown = content.DeletedPageShown
@@ -30,7 +30,7 @@ type (
 	Handed = shared.Handed
 	// HelpDoc: package shared's HelpDoc.
 	HelpDoc = shared.HelpDoc
-	// Look: package content's Look.
+	// Look: package tasks' Look.
 	Look = tasks.Look
 	// MergeOutcome: package content's MergeOutcome.
 	MergeOutcome = content.MergeOutcome
@@ -38,7 +38,7 @@ type (
 	PageMention = shared.PageMention
 	// PageNewText: package content's PageNewText.
 	PageNewText = content.PageNewText
-	// Recurrence: package content's Recurrence.
+	// Recurrence: package tasks' Recurrence.
 	Recurrence = tasks.Recurrence
 	// Req: package shared's Req.
 	Req = shared.Req
@@ -78,7 +78,7 @@ var (
 	ConflictBlocks = content.ConflictBlocks
 	// DocsRoot: package shared's DocsRoot.
 	DocsRoot = shared.DocsRoot
-	// ErrNotYourComment: package content's ErrNotYourComment.
+	// ErrNotYourComment: package tasks' ErrNotYourComment.
 	ErrNotYourComment = tasks.ErrNotYourComment
 	// FindPublic: package shared's FindPublic.
 	FindPublic = shared.FindPublic

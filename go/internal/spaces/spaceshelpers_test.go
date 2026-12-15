@@ -331,7 +331,7 @@ func spacesFailingGit(t *testing.T, sub string) {
 // noshare tags (ForgetSettingsCaches), ends the links of an admin no
 // longer one (EndFormerAdminsLinks) and kicks the morning's mail
 // (KickDigests); a task given to someone tells them (TaskWritten). Not in
-// parallel: it shortens content.TaskMarkDelay, which every commit reads.
+// parallel: it shortens tasks.TaskMarkDelay, which every commit reads.
 func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 	spacesSet(t, &taskspkg.TaskMarkDelay, 10*time.Millisecond)
 	user := func(name, more string) string {
@@ -717,9 +717,9 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 	}
 	newWiki, mine := decl("../wiki/wiki.go", "NewWiki"), decl("spaceshelpers_test.go", "testSpaces")
 	// NewWiki: store.New(wk.committed, wk.settingsSwapped,
-	// wk.settingsTaken), then content.New(st, content.Hooks{…});
+	// wk.settingsTaken), then content.New(st, tasks.Hooks{…});
 	// testSpaces: content.NewIn(dir, pages, settings, committed,
-	// settingsSwapped, settingsTaken, content.Hooks{…}).
+	// settingsSwapped, settingsTaken, tasks.Hooks{…}).
 	storeNew, newIn := callOf(newWiki, "store", "New"), callOf(mine, "content", "NewIn")
 	type pair struct {
 		what       string

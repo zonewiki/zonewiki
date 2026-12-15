@@ -523,7 +523,7 @@ func wikiStoreFiles(fn *types.Func) bool {
 	return fn.Name() == "Files" && res.Len() == 1 && res.At(0).Type().String() == "zonewiki/internal/storage.Files"
 }
 
-// buildsTaskRecord: n makes a content.TaskRecord (a literal of it, also
+// buildsTaskRecord: n makes a tasks.TaskRecord (a literal of it, also
 // by an alias, or a conversion to it or to its pointer, from a struct of
 // its shape or through unsafe.Pointer), sets or takes the address of a
 // record's Path (also promoted, through a struct embedding a record), or
