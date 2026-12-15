@@ -2445,7 +2445,7 @@ var reachedThroughLayer = []struct {
 }{
 	// internal/search: a layer of the wiki's own, as content is (Wiki
 	// embeds both); it reads the settings, the state folder and the clock.
-	// internal/news: the same (Wiki embeds it too); it reads the settings,
+	// internal/news: the same (Wiki holds it as a field); it reads the settings,
 	// the state folder, the clock and git's answers, and sends mail.
 	// internal/spaces: the same (Wiki holds it as a field); it reads and takes
 	// the settings, the state folder and the clock, and lands its writes.

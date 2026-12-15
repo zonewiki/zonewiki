@@ -35,15 +35,14 @@ var newsNotUsedAbove = map[string]string{
 // Why an export of newsNotUsedAbove stays one.
 const (
 	forWikisNewsTests   = "the wiki's tests use it (settingstaken_test, newsstruct_test): a change of the settings kicks the morning's mail, seen without running its loop"
-	forTheNewsTemplates = "the web's templates read it by its name (updates.html, changes.html, partials/page.html), of the type the wiki forwards"
+	forTheNewsTemplates = "the web's templates read it by its name (updates.html, changes.html, partials/page.html), of a type the doors name as news.X"
 	movedAsTheyAre      = "a field news's own files alone read (the morning's mail, a mention's note in it, the refusal's Error), exported as it was in package wiki and moved as it was: unexporting it is a change of its own"
 )
 
 // TestEveryNewsExportIsUsedAbove: TestEveryContentExportIsUsedAbove for
 // package news: each name it exports is used by a file outside
-// go/internal/news that go build takes (the wiki's forwards in
-// newsnames.go, its start and spaces, web, mcp, main), or is on
-// newsNotUsedAbove with why. The wiki counts as above: TellCommit,
+// go/internal/news that go build takes (the wiki's start and spaces,
+// web, mcp, main), or is on newsNotUsedAbove with why. The wiki counts as above: TellCommit,
 // KickDigests, TaskWritten and Mails, which only the wiki calls, pass here;
 // who may call them is TestNewsHooksAreTheWikisAlone's.
 func TestEveryNewsExportIsUsedAbove(t *testing.T) {

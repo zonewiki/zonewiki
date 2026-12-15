@@ -13,8 +13,8 @@ import (
 )
 
 // News is a wiki's news: what the process keeps for it beside the files,
-// on the wiki's content. Made by New, embedded in Wiki beside the same
-// Content, and handed on as a pointer, never copied: its locks are its
+// on the wiki's content. Made by New, held by Wiki in its field News
+// beside the same Content, and handed on as a pointer, never copied: its locks are its
 // own. Its methods' receiver is nw; a method of another type that reaches
 // it takes nw *News first (changesSince(w, nw, user, slug); a caller above
 // hands it wk.News).
@@ -23,7 +23,7 @@ type News struct {
 	// Wiki embeds. Embedded, so its fields and methods are news's, and the
 	// store's and access's through it (nw.Cfg, nw.CanSee(…)). None of
 	// News's own names is one of theirs (TestNewsShadowsNothingBelow), so
-	// from Wiki each is reached as it was.
+	// no nw.X of News's own hides one of theirs.
 	*content.Content
 
 	// digestState: .zone/digest.json, user → digestSent. Lost with Zonewiki's

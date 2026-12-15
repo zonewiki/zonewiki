@@ -33,8 +33,8 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// newsWiki: a content and the news on it, side by side as a Wiki embeds
-// them, so that a test reaches both as it did on a wiki.
+// newsWiki: a content and the news on it, side by side, embedded, so that
+// a test reaches both as wk.X, as it did on a wiki.
 type newsWiki struct {
 	*content.Content
 	*News

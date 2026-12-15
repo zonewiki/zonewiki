@@ -25,7 +25,7 @@ type Spaces struct {
 	// so no sps.X of Spaces' own hides one of theirs.
 	*content.Content
 
-	// news: the wiki's news, the same one Wiki embeds; a field, not
+	// news: the wiki's news, the same one Wiki holds; a field, not
 	// embedded, so that none of its names is promoted through Spaces. Its
 	// one use: whether an owner gets an ask's mail (sps.news.Mails in
 	// AskToJoin).
