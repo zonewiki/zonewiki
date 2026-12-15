@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
@@ -86,8 +87,8 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/pages", func(w http.ResponseWriter, r *http.Request) {
 		rq := sv.newReq(r)
 		out := []string{}
-		for _, s := range sv.wk.AllSlugs() {
-			if !sv.wk.HiddenPage(rq, s) {
+		for _, s := range sv.wk.Pages.AllSlugs() {
+			if !sv.wk.Pages.HiddenPage(rq, s) {
 				out = append(out, s)
 			}
 		}
@@ -144,7 +145,7 @@ func quote(s string) string { return mdtext.PathURL(s)[1:] }
 
 // apiNewNote: a new note titled by the form's title; answers its slug.
 func (sv *Server) apiNewNote(w http.ResponseWriter, r *http.Request) {
-	slug, err := sv.wk.CreateQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
+	slug, err := sv.wk.Pages.CreateQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
 	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return
@@ -160,7 +161,7 @@ func (sv *Server) apiNewNote(w http.ResponseWriter, r *http.Request) {
 // (js/search.js initNotesFilter); ?q= keeps the query.
 func (sv *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	sv.page(w, rq, http.StatusOK, "notes.html", "Notes", shell{}, &notesView{Notes: sv.wk.ListQuicknote(rq),
+	sv.page(w, rq, http.StatusOK, "notes.html", "Notes", shell{}, &notesView{Notes: sv.wk.Pages.ListQuicknote(rq),
 		Private: sv.wk.PrivateFolder(rq.User) != "", Q: r.URL.Query().Get("q"), BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Notes", Href: ""}}, "/notes", true, "Notes", "")})
 }
 
@@ -178,13 +179,13 @@ type notesView struct {
 // embeds are left out.
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if !sv.wk.PageNamed(slug) || sv.wk.HiddenPage(rq, slug) {
+	if !sv.wk.PageNamed(slug) || sv.wk.Pages.HiddenPage(rq, slug) {
 		http.NotFound(w, r)
 		return
 	}
-	content, err := sv.wk.PageText(rq, slug)
+	content, err := sv.wk.Pages.PageText(rq, slug)
 	switch {
-	case wiki.IsNoPage(err):
+	case pages.IsNoPage(err):
 		http.NotFound(w, r)
 		return
 	case err != nil:
@@ -208,9 +209,9 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
-	content, err := sv.wk.PageText(rq, slug)
+	content, err := sv.wk.Pages.PageText(rq, slug)
 	switch {
-	case wiki.IsNoPage(err):
+	case pages.IsNoPage(err):
 		sv.pageNotThere(w, r, rq, slug)
 		return
 	case err != nil:
@@ -238,10 +239,10 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 // git history offers to come back; any other opens its editor, which makes
 // it.
 func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) {
-	if sha, parent, date, ok := sv.wk.LastDeletion(rq.User, slug); ok {
-		title := sv.wk.DeletedTitle(rq.User, parent, slug)
+	if sha, parent, date, ok := sv.wk.Pages.LastDeletion(rq.User, slug); ok {
+		title := sv.wk.Pages.DeletedTitle(rq.User, parent, slug)
 		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: sha,
-			Date: date, NoRestore: sv.wk.NoRestoreWhy(rq.User, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
+			Date: date, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, title, "", "")})
 		return
 	}
 	// The page the link was on (wikilinker): its editor offers pages of the
@@ -344,7 +345,7 @@ func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) ([]wiki.PageRef, e
 	}
 	var backlinks []wiki.PageRef
 	for _, b := range all {
-		if !sv.wk.HiddenPage(rq, b.Slug) {
+		if !sv.wk.Pages.HiddenPage(rq, b.Slug) {
 			backlinks = append(backlinks, b)
 		}
 	}
@@ -458,7 +459,7 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Now(), oplog.Logf)
-	if err := sv.wk.WriteDraft(userOf(r), s, toggled, false); err != nil {
+	if err := sv.wk.Pages.WriteDraft(userOf(r), s, toggled, false); err != nil {
 		sv.tickFailed(w, r, err)
 		return
 	}
@@ -484,7 +485,7 @@ func (sv *Server) tickedThere(w http.ResponseWriter, r *http.Request, slug strin
 // it was read (by hand, before the write) as one changed since the view
 // (409 page_changed, the answer the page handles), else pageFailed's.
 func (sv *Server) tickFailed(w http.ResponseWriter, r *http.Request, err error) {
-	if sv.wk.ChangedMeanwhile(err) {
+	if sv.wk.Pages.ChangedMeanwhile(err) {
 		writeJSON(w, http.StatusConflict, M{"error": "page_changed"})
 		return
 	}
@@ -494,8 +495,8 @@ func (sv *Server) tickFailed(w http.ResponseWriter, r *http.Request, err error) 
 // readToTick: the page a checkbox is ticked on, its text and the stamp
 // the tick rests on (EditorRead); ok false where it was answered (it
 // couldn't be read, or went away since the look before).
-func (sv *Server) readToTick(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
-	s, err := sv.wk.EditorRead(r.PathValue("slug"))
+func (sv *Server) readToTick(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
+	s, err := sv.wk.Pages.EditorRead(r.PathValue("slug"))
 	if err == nil && s.Current == nil {
 		err = errors.New("the page went away while it was read")
 	}

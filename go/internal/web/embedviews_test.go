@@ -60,5 +60,5 @@ func TestEveryKindOfEmbedHasAView(t *testing.T) {
 			t.Errorf("a kind with no view: %v", r)
 		}
 	}()
-	sv.viewsOf(embeds.Of(append(wk.Kinds.All(), embedViewsKind{})...))
+	sv.viewsOf(embeds.Of(append(wk.Pages.Kinds.All(), embedViewsKind{})...))
 }

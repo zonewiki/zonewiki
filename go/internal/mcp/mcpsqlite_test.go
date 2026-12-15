@@ -159,7 +159,7 @@ func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
 	if _, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", alice); err != nil {
 		t.Fatal(err)
 	}
-	log, err := wk.GitLog(wk.PagePathKey("notes"), 10)
+	log, err := wk.Pages.GitLog(wk.PagePathKey("notes"), 10)
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}

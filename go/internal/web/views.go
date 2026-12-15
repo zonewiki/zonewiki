@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -548,13 +549,13 @@ func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right templa
 	crumbs := sv.folderCrumbs(rq, dir)
 	// A page the store couldn't tell is there is shown as one not there:
 	// its crumbs those of the folders found, no more.
-	if there, err := sv.wk.PageThere(rq, slug); len(crumbs) > 0 && (err != nil || !there || sv.wk.HiddenPage(rq, slug)) {
+	if there, err := sv.wk.Pages.PageThere(rq, slug); len(crumbs) > 0 && (err != nil || !there || sv.wk.Pages.HiddenPage(rq, slug)) {
 		found := map[string]bool{}
-		f, ok := sv.wk.FoundFolder(rq, dir)
+		f, ok := sv.wk.Pages.FoundFolder(rq, dir)
 		found[folderURL("")] = ok // a folder of the main space found: the top lists it
 		if !ok && crumbs[0].Href == folderURL("") {
 			// or any page of it, as its view would list
-			_, found[folderURL("")] = sv.wk.FoundFolder(rq, "")
+			_, found[folderURL("")] = sv.wk.Pages.FoundFolder(rq, "")
 		}
 		for ; ok && f != "."; f = path.Dir(f) {
 			found[folderURL(f)] = true
@@ -995,18 +996,18 @@ func railToc(toc []render.TOCEntry) template.HTML {
 // outlinks: the right column's "Links to": the existing pages this page
 // links to, A–Z by title.
 func (sv *Server) outlinks(rq *wiki.Req, slug, path string) []pageLink {
-	_, targets := sv.wk.PageMeta(path, slug)
+	_, targets := sv.wk.Pages.PageMeta(path, slug)
 	var pages []wiki.PageRef
 	for t := range targets {
-		if t == slug || sv.wk.HiddenPage(rq, t) {
+		if t == slug || sv.wk.Pages.HiddenPage(rq, t) {
 			continue
 		}
 		if !sv.wk.PageNamed(t) {
 			continue
 		}
 		// A page the store couldn't tell is there is left out.
-		if there, err := sv.wk.PageThere(rq, t); err == nil && there {
-			title, _ := sv.wk.PageMeta("", t)
+		if there, err := sv.wk.Pages.PageThere(rq, t); err == nil && there {
+			title, _ := sv.wk.Pages.PageMeta("", t)
 			pages = append(pages, wiki.PageRef{Slug: t, Title: title})
 		}
 	}
@@ -1104,10 +1105,10 @@ func (sv *Server) pasteHint(rq *wiki.Req, slug string, copied bool) *pasteHintVi
 	if slug == "" {
 		return nil
 	}
-	if !sv.wk.PageNamed(slug) || sv.wk.HiddenPage(rq, slug) {
+	if !sv.wk.PageNamed(slug) || sv.wk.Pages.HiddenPage(rq, slug) {
 		return nil
 	}
-	text, err := sv.wk.PageText(rq, slug) // not there, or not read: no hint
+	text, err := sv.wk.Pages.PageText(rq, slug) // not there, or not read: no hint
 	if err != nil {
 		return nil
 	}
@@ -1116,7 +1117,7 @@ func (sv *Server) pasteHint(rq *wiki.Req, slug string, copied bool) *pasteHintVi
 
 // buildDeleteDialog: the page view's delete confirmation; none for the home page.
 func (sv *Server) buildDeleteDialog(slug, title string) template.HTML {
-	if sv.wk.IsProtected(slug) {
+	if sv.wk.Pages.IsProtected(slug) {
 		return ""
 	}
 	return macro("delete_dialog", struct {
@@ -1196,7 +1197,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.Who().Name == wiki.Visitor
 	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.Caps.History, Quicknote: sv.wk.IsQuicknote(slug) && !visits,
-		Renamable: !sv.wk.IsProtected(slug) && sv.wk.CanWrite(rq.Who(), slug) && !visits}
+		Renamable: !sv.wk.Pages.IsProtected(slug) && sv.wk.CanWrite(rq.Who(), slug) && !visits}
 	if m.Renamable {
 		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
 	}
@@ -1235,8 +1236,8 @@ func (sv *Server) menuWatches(rq *wiki.Req, slug string, m *pageMenuView) {
 // Append to page…, back from a refusal or a question as q says.
 func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, m *pageMenuView) {
 	pages := sv.notePages(rq)
-	m.Date = wiki.NoteDate(slug)
-	m.Folders = sv.wk.FolderChoices(rq)
+	m.Date = pages.NoteDate(slug)
+	m.Folders = sv.wk.Pages.FolderChoices(rq)
 	// Append to page back from a refusal, with the page and the heading
 	// typed alone: the refusal is said again from them.
 	if q.Has("append_page") {
@@ -1257,7 +1258,7 @@ func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, 
 			m.PromoteFolder = ""
 		}
 	}
-	m.AppendHeading = wiki.AppendHeading(slug, title)
+	m.AppendHeading = pages.AppendHeading(slug, title)
 	if m.AppendError != "" {
 		m.AppendHeading = q.Get("append_heading")
 	}
@@ -1269,8 +1270,8 @@ func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, 
 func (sv *Server) notePages(rq *wiki.Req) []wiki.PageRef {
 	var pages []wiki.PageRef
 	for _, p := range rq.PageFiles(sv.wk.Content.Shared) {
-		if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
-			t, _ := sv.wk.PageMeta(p.Path, p.Slug)
+		if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.Pages.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
+			t, _ := sv.wk.Pages.PageMeta(p.Path, p.Slug)
 			pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})
 		}
 	}
@@ -1295,7 +1296,7 @@ func (sv *Server) renameAsk(user wiki.Asker, slug, name string) (shown, ask, con
 	if newSlug == "" || newSlug == slug {
 		return name, "", "", ""
 	}
-	_, _, err := sv.wk.CheckRename(user, slug, newSlug, "")
+	_, _, err := sv.wk.Pages.CheckRename(user, slug, newSlug, "")
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
 		return newSlug, a.Text(), a.Confirm(newSlug), ""
 	}
@@ -1313,7 +1314,7 @@ func (sv *Server) promoteAsk(user wiki.Asker, slug, to, link string) (refused, a
 	if _, ok := sv.linkFrom(user, slug, link); !ok {
 		return "There is no page of that name to link from", "", ""
 	}
-	err := sv.wk.CheckQuicknoteMove(user, slug, to, "")
+	err := sv.wk.Pages.CheckQuicknoteMove(user, slug, to, "")
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
 		return "", a.Text(), a.Confirm(to)
 	}

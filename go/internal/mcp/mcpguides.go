@@ -71,7 +71,7 @@ func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, g
 		for _, line := range mdtext.SplitLines(text) {
 			line = mdtext.LineBody(line)
 			if m := wiki.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && reads {
-				if target, pulled, ok := tl.wk.GuidePull(file, m[1]); ok && r.Pulls(file, target) && r.Counts(target) {
+				if target, pulled, ok := tl.wk.Pages.GuidePull(file, m[1]); ok && r.Pulls(file, target) && r.Counts(target) {
 					if given[target] {
 						if _, there, err := tl.guidePage(pulled, user); err != nil || there {
 							if err != nil {
@@ -91,7 +91,7 @@ func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, g
 		}
 		return strings.TrimSpace(strings.Join(out, "\n")), true, nil
 	}
-	text, _, err := inline(tl.wk.GuideFile(slug), slug)
+	text, _, err := inline(tl.wk.Pages.GuideFile(slug), slug)
 	return text, err
 }
 
@@ -105,7 +105,7 @@ func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bo
 	if !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
 		return "", false, nil
 	}
-	text, there, err = tl.wk.GuideText(slug)
+	text, there, err = tl.wk.Pages.GuideText(slug)
 	if err != nil {
 		return "", false, fmt.Errorf("the guide %s couldn't be read: %w", slug, err)
 	}
@@ -156,12 +156,12 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 		// A folder's guide; at the top also the page wiki-guide, first, in
 		// any case as the write check reads it (GuidesIn). A folder
 		// the write creates holds none; a link is no page, so no guide.
-		guides, err := tl.wk.GuidesIn(folder)
+		guides, err := tl.wk.Pages.GuidesIn(folder)
 		if err != nil {
 			return nil, fmt.Errorf("the guides in %q couldn't be listed: %w", folder, err)
 		}
 		for _, g := range guides {
-			if given[tl.wk.GuideFile(g)] {
+			if given[tl.wk.Pages.GuideFile(g)] {
 				continue
 			}
 			r := wikiReading
@@ -257,7 +257,7 @@ func guideFolder(g string) string {
 // nothing to name is no gate: the write check reads the guides itself
 // (guidesFor).
 func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
-	folders, err := tl.wk.GuidedFolders() // those found beside a folder skipped
+	folders, err := tl.wk.Pages.GuidedFolders() // those found beside a folder skipped
 	if err != nil {
 		oplog.Logf("the folders with guides couldn't be listed: %v", err)
 	}

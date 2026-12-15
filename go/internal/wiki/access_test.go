@@ -24,13 +24,13 @@ func TestHiddenPageAndSharing(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testWiki)
 	wikitest.WithUsers(t, wk, "alice")
 	alice, aliceSharing := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}
-	if wk.HiddenPage(alice, "spaces/~/alice/x") || !wk.HiddenPage(&wiki.Req{User: wiki.AsUser("bob")}, "spaces/~/alice/x") {
+	if wk.Pages.HiddenPage(alice, "spaces/~/alice/x") || !wk.Pages.HiddenPage(&wiki.Req{User: wiki.AsUser("bob")}, "spaces/~/alice/x") {
 		t.Error("private")
 	}
-	if wk.HiddenPage(alice, "secret/x") || !wk.HiddenPage(aliceSharing, "secret/x") || !wk.HiddenPage(aliceSharing, "spaces/~/bob/x") {
+	if wk.Pages.HiddenPage(alice, "secret/x") || !wk.Pages.HiddenPage(aliceSharing, "secret/x") || !wk.Pages.HiddenPage(aliceSharing, "spaces/~/bob/x") {
 		t.Error("sharing")
 	}
-	if wk.HiddenPage(nil, "spaces/~/bob/x") {
+	if wk.Pages.HiddenPage(nil, "spaces/~/bob/x") {
 		t.Error("no request (Zonewiki itself) sees everything")
 	}
 }
@@ -47,7 +47,7 @@ func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
 		wk.IsQuicknote("spaces/~/alice/x/2026-10-27_12-00-00_idea") || wk.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
 		t.Error("with users: at the top of a user's folder")
 	}
-	if wiki.NoteDate(note) != "2026-10-27" || wk.PrivateFolder(wiki.AsUser("alice")) != "spaces/~/alice" || wk.PrivateFolder(wiki.Asker{}) != "" {
+	if pages.NoteDate(note) != "2026-10-27" || wk.PrivateFolder(wiki.AsUser("alice")) != "spaces/~/alice" || wk.PrivateFolder(wiki.Asker{}) != "" {
 		t.Error("NoteDate, PrivateFolder")
 	}
 }
@@ -392,7 +392,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		}
 	}
 	everyones("a shared list's tasks", wk.OwnerPlace(""))
-	everyones("the readers of a shared list's tasks", wk.TaskReaders(""))
+	everyones("the readers of a shared list's tasks", wk.Pages.TaskReaders(""))
 	for _, name := range []string{"alice", "bob", "dana", "vera"} {
 		if user := wiki.AsUser(name); !wk.CanSeeTask(user, &wiki.Task{ID: "t1"}) || !wk.CanSeeList(user, wiki.ListInfo{Name: "l"}) {
 			t.Errorf("a shared list's tasks: not seen by %s", name)

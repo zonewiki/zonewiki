@@ -23,6 +23,7 @@ import (
 	"net/url"
 	"slices"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/spaces"
@@ -399,7 +400,7 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 			Fields: map[string]string{"name": r.PostFormValue("name"), "title": r.PostFormValue("title"), "members": text, "confirmed": ask.Digest()}})
 		return
 	}
-	if _, err = wiki.Partly(err); err != nil {
+	if _, err = pages.Partly(err); err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
@@ -517,7 +518,7 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	name, pages, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
 	_, err := sv.wk.Spaces.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
-	if _, err = wiki.Partly(err); pagefiles.WrittenAnyway(err) {
+	if _, err = pages.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {
@@ -543,7 +544,7 @@ func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) 
 	if !sv.newReq(r).Sharing {
 		err = sv.wk.Spaces.MakePrivateOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}
-	if _, err = wiki.Partly(err); pagefiles.WrittenAnyway(err) {
+	if _, err = pages.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {

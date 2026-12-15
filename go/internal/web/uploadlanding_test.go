@@ -25,7 +25,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 		}
 		return refusalStatus(pe.Kind)
 	}
-	if _, _, err := wk.SeeUpload(beds, ".git"); status(err) != http.StatusBadRequest {
+	if _, _, err := wk.Pages.SeeUpload(beds, ".git"); status(err) != http.StatusBadRequest {
 		t.Errorf("a name no upload can have: %v", err)
 	}
 	wikitest.OnDiskOnly(t, "a folder whose mode refuses its listing")
@@ -43,7 +43,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 	if _, err := os.ReadDir(dir); err == nil {
 		t.Skip("the folder can still be read (root without the cap drop)")
 	}
-	if _, taken, err := wk.SeeUpload(beds, "a.png"); status(err) != http.StatusBadRequest || !strings.Contains(err.Error(), "can't be written now") {
+	if _, taken, err := wk.Pages.SeeUpload(beds, "a.png"); status(err) != http.StatusBadRequest || !strings.Contains(err.Error(), "can't be written now") {
 		t.Errorf("a folder the store can't look at: taken %v, %v", taken, err)
 	}
 }
@@ -54,7 +54,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	wk := gardenWiki(t)
 	beds := wk.PlaceOf("spaces/garden/beds")
-	seen, taken, err := wk.SeeUpload(beds, "a.png")
+	seen, taken, err := wk.Pages.SeeUpload(beds, "a.png")
 	if taken || err != nil {
 		t.Fatalf("nothing there yet: %v %v", taken, err)
 	}
@@ -63,7 +63,7 @@ func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	w := httptest.NewRecorder()
 	r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 	ok := web(wk).saveUpload(w, r, "a.png", func(via string) error {
-		return wk.StoreUpload(userOf(r), beds, "a.png", strings.NewReader("mine"), via, seen)
+		return wk.Pages.StoreUpload(userOf(r), beds, "a.png", strings.NewReader("mine"), via, seen)
 	})
 	if ok || w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"conflict":true`) {
 		t.Errorf("an upload over a file put there since: %v %d %s", ok, w.Code, w.Body)

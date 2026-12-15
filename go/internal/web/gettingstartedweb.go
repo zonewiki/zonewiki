@@ -36,7 +36,7 @@ func (sv *Server) gettingStarted(rq *wiki.Req, slug, content string) *gettingSta
 	s := sv.wk.Settings()
 	// Offered where the store says the examples' index isn't there; not
 	// where it couldn't tell (a second set would go over the first).
-	there, err := sv.wk.PageThere(rq, wiki.ExamplesIndex)
+	there, err := sv.wk.Pages.PageThere(rq, wiki.ExamplesIndex)
 	return &gettingStartedView{
 		Examples: err == nil && !there && sv.wk.CanWrite(rq.User, wiki.ExamplesIndex),
 		Invite:   s.IsAdmin(rq.User.Name),

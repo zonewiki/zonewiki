@@ -70,7 +70,7 @@ func (wk *Wiki) examplePagesIn(user access.Asker, home storage.Pages) error {
 	if err != nil {
 		return err
 	}
-	if _, err := wk.WritablePage(user, "index"); err != nil {
+	if _, err := wk.Pages.WritablePage(user, "index"); err != nil {
 		return err
 	}
 	text, at, err := home.Read(context.Background(), "index")
@@ -81,6 +81,6 @@ func (wk *Wiki) examplePagesIn(user access.Asker, home storage.Pages) error {
 		return err
 	}
 	pages = append(pages, pagespkg.PageWrite{Slug: "index", Text: pagespkg.WithLineAdded(text, examplesLine), At: at})
-	_, err = wk.WritePagesOp(user, pagespkg.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
+	_, err = wk.Pages.WritePagesOp(user, pagespkg.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
 	return err
 }

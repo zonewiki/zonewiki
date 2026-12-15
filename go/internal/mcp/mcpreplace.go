@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -202,9 +203,9 @@ func pyPattern(p string) string {
 }
 
 type replaceHit struct {
-	wiki.PageNewText // the page, its new text and the stamp of the read it was made from
-	path, old        string
-	changed          []changedLine
+	pages.PageNewText // the page, its new text and the stamp of the read it was made from
+	path, old         string
+	changed           []changedLine
 }
 
 // replaceSpec: replace_in_pages' arguments, read.
@@ -312,7 +313,7 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 			return nil, 0, err
 		}
 		if len(changed) > 0 {
-			hits = append(hits, replaceHit{wiki.PageNewText{Slug: p.Slug, Text: text, At: at}, p.Path, content, changed})
+			hits = append(hits, replaceHit{pages.PageNewText{Slug: p.Slug, Text: text, At: at}, p.Path, content, changed})
 			for _, c := range changed {
 				total += c.matches
 			}
@@ -323,8 +324,8 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 
 // replaceWrites: the pages of hits as ReplacePagesOp writes them, each
 // with its new text and the stamp of the read it was made from.
-func replaceWrites(hits []replaceHit) []wiki.PageNewText {
-	pages := make([]wiki.PageNewText, len(hits))
+func replaceWrites(hits []replaceHit) []pages.PageNewText {
+	pages := make([]pages.PageNewText, len(hits))
 	for i, h := range hits {
 		pages[i] = h.PageNewText
 	}
@@ -401,11 +402,11 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 		return "", err
 	}
 	what := "pages before replacing " + find
-	keptPages, pointed, err := tl.wk.ReplacePagesOp(user, replaceWrites(hits), msg, what)
+	keptPages, pointed, err := tl.wk.Pages.ReplacePagesOp(user, replaceWrites(hits), msg, what)
 	if err != nil {
 		return "", err
 	}
-	pending := wiki.PendingPagesNote(keptPages, what) + pointedNote(pointed)
+	pending := pages.PendingPagesNote(keptPages, what) + pointedNote(pointed)
 	all := tl.wk.SlugSet()
 	brokenSet := map[string]bool{}
 	for _, h := range hits {

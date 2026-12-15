@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -78,12 +79,12 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 	pending, old, merged := "", "", ""
 	var pointed []string
 	if existing == "" {
-		if pointed, err = tl.wk.CreatePagePointsOp(user, slug, content, suffix); err != nil {
+		if pointed, err = tl.wk.Pages.CreatePagePointsOp(user, slug, content, suffix); err != nil {
 			return "", err
 		}
 	} else {
 		var kept bool
-		old, content, pointed, kept, err = tl.wk.ChangePagePointsOp(user, slug, "Update", suffix, func(old string) (string, error) {
+		old, content, pointed, kept, err = tl.wk.Pages.ChangePagePointsOp(user, slug, "Update", suffix, func(old string) (string, error) {
 			merged = "" // made again of a page changed meanwhile (ChangePageOp)
 			if baseHash, _ := jsonobj.As[string](args["base_hash"]); baseHash != "" && baseHash != mdtext.ContentHash(old) {
 				merged = "\nThe page had changed since you read it; your changes were merged with the others (they touched different lines)."
@@ -94,7 +95,7 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 		if err != nil {
 			return "", err
 		}
-		pending = wiki.PendingNote(slug, kept)
+		pending = pages.PendingNote(slug, kept)
 	}
 	out := "Created page " + slug + ".\n" + tl.pageInfo(slug, base)
 	if existing != "" {
@@ -131,23 +132,23 @@ func pointedNote(pointed []string) string {
 // is nothing to merge from.
 func (tl *Tools) mergeWrite(slug, path, current, content, baseHash string, user asker.Asker) (string, error) {
 	again := " Read it again with read_page and write from that, or change the lines you mean with edit_page."
-	base, kept := tl.wk.BaseText(baseHash)
+	base, kept := tl.wk.Pages.BaseText(baseHash)
 	if !kept {
 		return "", ToolErr("Nothing written: " + slug + " changed since you read it (hash " + baseHash +
 			"), and Zonewiki no longer has that version to merge from." + again)
 	}
-	label := tl.wk.OtherAuthor(path, user.Name)
+	label := tl.wk.Pages.OtherAuthor(path, user.Name)
 	if label == "" {
 		label = "theirs"
 	}
-	merged, clean, err := tl.wk.MergeText(base, current, content, label)
+	merged, clean, err := tl.wk.Pages.MergeText(base, current, content, label)
 	if err != nil {
 		return "", ToolErr("Nothing written: " + slug + " changed since you read it, and Zonewiki can't merge (" +
 			err.Error() + ")." + again)
 	}
 	if !clean {
 		return "", ToolErr("Nothing written: " + slug + " changed since you read it, in lines you changed too. " +
-			"Where they clash (yours, then the page's now):\n\n" + wiki.ConflictBlocks(merged) + "\n" + again)
+			"Where they clash (yours, then the page's now):\n\n" + pages.ConflictBlocks(merged) + "\n" + again)
 	}
 	return merged, nil
 }
@@ -188,7 +189,7 @@ func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user ask
 	if name == "" {
 		name = title
 	}
-	slug, err := tl.wk.CreateQuicknote(user, name, &content, suffix)
+	slug, err := tl.wk.Pages.CreateQuicknote(user, name, &content, suffix)
 	if err != nil {
 		return "", err
 	}
@@ -237,17 +238,17 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 			if err != nil {
 				return "", err
 			}
-			heading = wiki.AppendHeading(slug, mdtext.PageTitle(text, slug))
+			heading = pages.AppendHeading(slug, mdtext.PageTitle(text, slug))
 		}
 		if err := tl.checkGuides(args, []string{target}, user); err != nil {
 			return "", err
 		}
-		anchor, kept, keptTarget, err := tl.wk.AppendQuicknote(user, slug, target, heading, suffix)
-		left, err := wiki.Partly(err)
+		anchor, kept, keptTarget, err := tl.wk.Pages.AppendQuicknote(user, slug, target, heading, suffix)
+		left, err := pages.Partly(err)
 		if err != nil {
 			return "", err
 		}
-		pending := wiki.PendingNote(slug, kept) + wiki.PendingNote(target, keptTarget)
+		pending := pages.PendingNote(slug, kept) + pages.PendingNote(target, keptTarget)
 		return "Appended note " + slug + " to " + target + " as the section “" + heading + "”, and deleted " +
 			"the note; links to it now point at that section.\nurl: " + base + mdtext.PathURL("page", target) + "#" + anchor +
 			"\nfile: " + tl.hostFile(target) + pending + left, nil
@@ -262,7 +263,7 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 	}
 	date := ""
 	if keepDate {
-		date = wiki.NoteDate(slug)
+		date = pages.NoteDate(slug)
 	}
 	to := mdtext.PromotedSlug(folder, name, date)
 	yes, err := tl.confirmArg(args, to)
@@ -274,15 +275,15 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 			return "", err
 		}
 	}
-	moved, kept, err := tl.wk.MoveQuicknote(user, slug, folder, name, keepDate, suffix, yes)
+	moved, kept, err := tl.wk.Pages.MoveQuicknote(user, slug, folder, name, keepDate, suffix, yes)
 	if err != nil {
 		err = confirmHint(err, to)
 	}
-	left, err := wiki.Partly(err)
+	left, err := pages.Partly(err)
 	if err != nil {
 		return "", err
 	}
-	pending := wiki.PendingNote(slug, kept) + left
+	pending := pages.PendingNote(slug, kept) + left
 	return "Moved note " + slug + " into the wiki as " + moved + "; links to it were updated. " +
 		"No page links to it yet: add a link where it belongs (edit_page).\n" + tl.pageInfo(moved, base) + pending, nil
 }
@@ -348,7 +349,7 @@ func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (
 	// All or nothing: each edit applies to the text the ones before it left,
 	// and the page is written only when every one of them matched.
 	total := 0
-	content, text, pointed, kept, err := tl.wk.ChangePagePointsOp(user, slug, "Update", suffix, func(text string) (string, error) {
+	content, text, pointed, kept, err := tl.wk.Pages.ChangePagePointsOp(user, slug, "Update", suffix, func(text string) (string, error) {
 		total = 0 // made again of a page changed meanwhile (ChangePageOp)
 		for i, e := range edits {
 			which := ""
@@ -367,7 +368,7 @@ func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return "", err
 	}
-	pending := wiki.PendingNote(slug, kept)
+	pending := pages.PendingNote(slug, kept)
 	what := "1 occurrence"
 	if total > 1 {
 		what = fmt.Sprintf("%d occurrences", total)
@@ -418,7 +419,7 @@ func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (
 		return "", err
 	}
 	where := ""
-	content, text, pointed, kept, err := tl.wk.ChangePagePointsOp(user, slug, "Append to", suffix, func(content string) (string, error) {
+	content, text, pointed, kept, err := tl.wk.Pages.ChangePagePointsOp(user, slug, "Append to", suffix, func(content string) (string, error) {
 		text, ok := wiki.TrimNewlines(content)+"\n\n"+addition+"\n", true
 		if heading != "" {
 			if text, ok = tl.appendAt(content, addition, heading); !ok {
@@ -432,7 +433,7 @@ func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (
 	if err != nil {
 		return "", err
 	}
-	pending := wiki.PendingNote(slug, kept)
+	pending := pages.PendingNote(slug, kept)
 	return "Appended to page " + slug + where + ".\n" + tl.pageInfo(slug, base) + pending + pointedNote(pointed) +
 		tl.linkWarning(slug, content, text, user) + tl.guideNote(slug, user), nil
 }
@@ -481,7 +482,7 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	if _, err := tl.wk.CheckFolderMove(user, folder, newFolder, yes); err != nil {
+	if _, err := tl.wk.Pages.CheckFolderMove(user, folder, newFolder, yes); err != nil {
 		return "", confirmHint(err, newFolder)
 	}
 	if err := tl.checkGuides(args, []string{folder + "/page", newFolder + "/page"}, user); err != nil {
@@ -491,8 +492,8 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	moves, changed, kept, err := tl.wk.MoveFolderOp(user, folder, newFolder, suffix, yes)
-	left, err := wiki.Partly(err)
+	moves, changed, kept, err := tl.wk.Pages.MoveFolderOp(user, folder, newFolder, suffix, yes)
+	left, err := pages.Partly(err)
 	if err != nil {
 		return "", err
 	}
@@ -507,7 +508,7 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if len(moves) > movesShown {
 		out = append(out, fmt.Sprintf("… and %d more", len(moves)-movesShown))
 	}
-	return strings.Join(out, "\n") + wiki.PendingPagesNote(kept, folder+"/") + left, nil
+	return strings.Join(out, "\n") + pages.PendingPagesNote(kept, folder+"/") + left, nil
 }
 
 // renameTaskTag: the Rename… of /tasks?list=<name>, a list or a plain tag.
@@ -618,7 +619,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	if _, _, err := tl.wk.CheckRename(user, slug, newS, yes); err != nil {
+	if _, _, err := tl.wk.Pages.CheckRename(user, slug, newS, yes); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
 			return "", ToolErr("Not renamed: " + pe.Text())
 		}
@@ -631,8 +632,8 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	changed, kept, err := tl.wk.RenamePageOp(user, slug, newS, suffix, yes)
-	left, err := wiki.Partly(err)
+	changed, kept, err := tl.wk.Pages.RenamePageOp(user, slug, newS, suffix, yes)
+	left, err := pages.Partly(err)
 	if err != nil {
 		return "", err
 	}
@@ -640,7 +641,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	if len(changed) > 0 {
 		refs = " Links to it were updated in " + history.Counted(len(changed), "file", "files") + "."
 	}
-	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + wiki.PendingNote(slug, kept) + left, nil
+	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + pages.PendingNote(slug, kept) + left, nil
 }
 
 func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -648,7 +649,7 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	if tl.wk.IsProtected(slug) { // before the guides: they'd be asked for in vain
+	if tl.wk.Pages.IsProtected(slug) { // before the guides: they'd be asked for in vain
 		return "", ToolErr(slug + " is the home page; it can't be deleted")
 	}
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
@@ -659,16 +660,16 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 		return "", err
 	}
 	var linking []wiki.PageRef
-	for _, b := range tl.wk.FindBacklinks(slug) {
+	for _, b := range tl.wk.Pages.FindBacklinks(slug) {
 		if tl.wk.CanFind(user, b.Slug) {
 			linking = append(linking, b)
 		}
 	}
-	kept, err := tl.wk.DeletePageOp(user, slug, suffix)
+	kept, err := tl.wk.Pages.DeletePageOp(user, slug, suffix)
 	if err != nil {
 		return "", err
 	}
-	pending := wiki.PendingNote(slug, kept)
+	pending := pages.PendingNote(slug, kept)
 	out := "Deleted page " + slug + "."
 	if tl.wk.Cfg.Caps.History {
 		out += " It can be restored from Deleted Pages (the wiki's history)."
@@ -703,7 +704,7 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	if err != nil {
 		return "", err
 	}
-	entries, err := tl.wk.PageLog(user, tl.wk.PagePathKey(slug))
+	entries, err := tl.wk.Pages.PageLog(user, tl.wk.PagePathKey(slug))
 	if err != nil {
 		return "", historyErr(err)
 	}
@@ -719,7 +720,7 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 		return "", err
 	}
 	sha := entries[i].Sha
-	old, kept, err := tl.wk.RestorePageOp(user, slug, sha, suffix)
+	old, kept, err := tl.wk.Pages.RestorePageOp(user, slug, sha, suffix)
 	if err != nil {
 		return "", err
 	}
@@ -732,7 +733,7 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 		oplog.Logf("restore_page: the restored %s couldn't be read: %v", slug, err)
 	}
 	return what + " " + slug + " as of version " + mdtext.RunePrefix(sha, 7) + " (" + entries[i].Time + ").\n" +
-		tl.pageInfo(slug, base) + wiki.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
+		tl.pageInfo(slug, base) + pages.PendingNote(slug, kept) + tl.linkWarning(slug, before, content, user) + tl.guideNote(slug, user), nil
 }
 
 // undoPageLines: how many pages put back undo_changes describes, a line

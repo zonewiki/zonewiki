@@ -51,10 +51,10 @@ func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 		t.Error("ChangesNothing")
 	}
 	// The operations refuse, not only the doors.
-	if err := wk.CreatePageOp(reading, "new", "# New\n", ""); err == nil {
+	if err := wk.Pages.CreatePageOp(reading, "new", "# New\n", ""); err == nil {
 		t.Error("a page made by an asker that only reads")
 	}
-	if _, _, _, err := wk.ChangePageOp(reading, "plans", "Update", "", func(string) (string, error) { return "# Changed\n", nil }); err == nil {
+	if _, _, _, err := wk.Pages.ChangePageOp(reading, "plans", "Update", "", func(string) (string, error) { return "# Changed\n", nil }); err == nil {
 		t.Error("a page changed by an asker that only reads")
 	}
 	if _, err := wk.Tasks.CreateTask(reading, jsonobj.Obj{"title": json.RawMessage(`"x"`)}, "Create task"); err == nil {
@@ -115,7 +115,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	tl := toolsFor(wk)
 	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
 	for _, slug := range []string{"x/dev/a", "y/a", "z/a"} {
-		if err := wk.CreatePageOp(wiki.AsUser("alice"), slug, "# A\n", ""); err != nil {
+		if err := wk.Pages.CreatePageOp(wiki.AsUser("alice"), slug, "# A\n", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -180,7 +180,7 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 			if strings.Contains(got, "private folder") || strings.Contains(got, "another user") || strings.Contains(got, "spaces you are in") || strings.Contains(got, "wasn't given") {
 				t.Errorf("%s, %s: %q", who.Name, slug, got)
 			}
-			if said := wk.NotYoursFolder(slug).String(); strings.Contains(said, "another user") || strings.Contains(said, "a space's you aren't in") {
+			if said := wk.Pages.NotYoursFolder(slug).String(); strings.Contains(said, "another user") || strings.Contains(said, "a space's you aren't in") {
 				t.Errorf("%s: %q", slug, said)
 			}
 		}
@@ -201,7 +201,7 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	tl := toolsFor(wk)
-	if err := wk.CreatePageOp(wiki.AsUser("alice"), "plans", "# Plans\n", ""); err != nil {
+	if err := wk.Pages.CreatePageOp(wiki.AsUser("alice"), "plans", "# Plans\n", ""); err != nil {
 		t.Fatal(err)
 	}
 	given := func(private bool, spaces ...string) asker.Asker {
@@ -391,7 +391,7 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 	tl := toolsFor(wk)
 	alice := wiki.AsUser("alice")
 	for _, slug := range []string{"spaces/dev/a", "spaces/~/alice/journal/day"} {
-		if err := wk.CreatePageOp(alice, slug, "# A\n", ""); err != nil {
+		if err := wk.Pages.CreatePageOp(alice, slug, "# A\n", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -424,7 +424,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 	tl := toolsFor(wk)
 	alice := wiki.AsUser("alice")
 	for slug, text := range map[string]string{"spaces/dev/a": "# A\n", "spaces/dev/l": "# L\n\nsee [[spaces/dev/a]]\n"} {
-		if err := wk.CreatePageOp(alice, slug, text, ""); err != nil {
+		if err := wk.Pages.CreatePageOp(alice, slug, text, ""); err != nil {
 			t.Fatal(err)
 		}
 	}

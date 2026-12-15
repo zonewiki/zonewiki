@@ -229,7 +229,7 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 		web(wk).saveUpload(w, r, "a.png", func(via string) error {
-			return wk.StoreUpload(userOf(r), wk.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, wiki.UploadSeen{})
+			return wk.Pages.StoreUpload(userOf(r), wk.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, wiki.UploadSeen{})
 		})
 		return w.Code
 	})

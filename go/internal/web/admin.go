@@ -448,7 +448,7 @@ func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
 // (UserFoldersHeld); none, logged, where the store couldn't list them
 // (Private only says what of a user stays).
 func (sv *Server) privateFolders(r *http.Request) map[string]bool {
-	held, err := sv.wk.UserFoldersHeld(r.Context())
+	held, err := sv.wk.Pages.UserFoldersHeld(r.Context())
 	if err != nil {
 		oplog.Logf("the users' private folders couldn't be listed: %v", err)
 	}

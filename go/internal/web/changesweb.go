@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/news"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -262,7 +263,7 @@ func (sv *Server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 		}
 		// Each by a prefix that names it, at most one past what an undo
 		// takes (which says so): the address stays short.
-		for _, sha := range r.Form["sha"][:min(len(r.Form["sha"]), wiki.UndoMost+1)] {
+		for _, sha := range r.Form["sha"][:min(len(r.Form["sha"]), pages.UndoMost+1)] {
 			back.Add("undo_refused", mdtext.RunePrefix(strings.TrimSpace(sha), 12))
 		}
 	} else if err != nil {

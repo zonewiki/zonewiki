@@ -37,7 +37,7 @@ import (
 // Of the pages user finds (CanFind); a link to one they don't isn't broken.
 func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	var linking []string
-	for _, b := range tl.wk.FindBacklinks(slug) {
+	for _, b := range tl.wk.Pages.FindBacklinks(slug) {
 		if tl.wk.CanFind(user, b.Slug) {
 			linking = append(linking, b.Slug)
 		}
@@ -57,7 +57,7 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 		// As the page view's Related: pages close in meaning that aren't
 		// linked either way, the connections not written down yet.
 		tl.wk.Search.Semantic.Poke()
-		_, targets := tl.wk.PageMeta(tl.wk.PagePathKey(slug), slug)
+		_, targets := tl.wk.Pages.PageMeta(tl.wk.PagePathKey(slug), slug)
 		linked := maps.Clone(targets)
 		for _, s := range linking {
 			linked[s] = true
@@ -84,7 +84,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 	}
 	whole := content
 	// The whole page's hash, whatever part is read: write_page's base_hash.
-	head := "slug: " + slug + "\n" + tl.pageInfo(slug, base) + "\nhash: " + tl.wk.KeepGivenBase(content) + "\n"
+	head := "slug: " + slug + "\n" + tl.pageInfo(slug, base) + "\nhash: " + tl.wk.Pages.KeepGivenBase(content) + "\n"
 	heading, err := strArg(args, "heading", false)
 	if err != nil {
 		return "", err
@@ -108,7 +108,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 // otherwise (the module switcher), and the guide is read by the assistant,
 // so they never are.
 func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
-	return counts[slug] == 0 && !tl.wk.IsProtected(slug) && !strings.EqualFold(slug, wiki.GuideSlug) && !tl.wk.IsQuicknote(slug)
+	return counts[slug] == 0 && !tl.wk.Pages.IsProtected(slug) && !strings.EqualFold(slug, wiki.GuideSlug) && !tl.wk.IsQuicknote(slug)
 }
 
 // listsPage: list_pages lists the page slug to user: one they may find,
@@ -143,7 +143,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	if err != nil {
 		return "", err
 	}
-	counts := tl.wk.AllBacklinkCounts(rq)
+	counts := tl.wk.Pages.AllBacklinkCounts(rq)
 	type row struct {
 		mtime       int64
 		slug, title string
@@ -153,7 +153,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 		if !tl.listsPage(user, p.Slug, under, orphans, onlyQuicknote, counts) {
 			continue
 		}
-		title, _ := tl.wk.PageMeta(p.Path, p.Slug)
+		title, _ := tl.wk.Pages.PageMeta(p.Path, p.Slug)
 		rows = append(rows, row{p.Info.Modified.UnixNano(), p.Slug, title})
 	}
 	sort.Slice(rows, func(i, j int) bool {
@@ -181,7 +181,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	var lines []string
 	for _, r := range rows[:min(limit, len(rows))] {
 		lines = append(lines, fmt.Sprintf("%s | %s | edited %s | %d", r.slug, r.title,
-			tl.wk.FmtDate(unixNano(r.mtime)), counts[r.slug]))
+			tl.wk.Pages.FmtDate(unixNano(r.mtime)), counts[r.slug]))
 	}
 	shown := fmt.Sprintf("all %d", len(rows))
 	if len(lines) < len(rows) {
@@ -206,7 +206,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	slugs := tl.wk.SlugSet()
 	var all []string
 	byBase := map[string][]string{} // a page's last path part → the pages that have it
-	for _, s := range tl.wk.AllSlugs() {
+	for _, s := range tl.wk.Pages.AllSlugs() {
 		if tl.wk.CanFind(user, s) {
 			all = append(all, s)
 			byBase[path.Base(s)] = append(byBase[path.Base(s)], s)
@@ -283,7 +283,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if err != nil {
 		return "", err
 	}
-	found, err := tl.wk.GrepPages(user, pattern, ignoreCase)
+	found, err := tl.wk.Pages.GrepPages(user, pattern, ignoreCase)
 	if rf, ok := refusal.RefusalOf(err); ok {
 		return "", ToolErr("grep_wiki: " + rf.Text())
 	}
@@ -315,7 +315,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if len(hits) > limit {
 		head += fmt.Sprintf(", the first %d shown (raise limit, or narrow the pattern or folder)", limit)
 	}
-	if tl.wk.GrepsWithGo() {
+	if tl.wk.Pages.GrepsWithGo() {
 		head += "; the pattern was matched as a Go regexp (RE2)"
 	}
 	return head + ":\n" + strings.Join(out, "\n"), nil
@@ -417,7 +417,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		shown = fmt.Sprintf("%d of %d", len(rows), len(entries))
 	}
 	state := ""
-	if there, err := tl.wk.PageThere(nil, slug); err != nil {
+	if there, err := tl.wk.Pages.PageThere(nil, slug); err != nil {
 		return "", err
 	} else if !there {
 		state = " (deleted: restore_page brings back a version)"
@@ -464,7 +464,7 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 		return "", ToolErr(strconv.Quote(version) + " is not a version of " + slug + "; history lists them.")
 	}
 	e := entries[i]
-	diff, _ := tl.wk.VersionDiff(context.Background(), path, entries, e.Sha)
+	diff, _ := tl.wk.Pages.VersionDiff(context.Background(), path, entries, e.Sha)
 	if diff == "" {
 		diff = "(no changes)"
 	}
@@ -475,7 +475,7 @@ func (tl *Tools) pageChange(slug, path string, entries []wiki.GitEntry, version 
 // at least one; a tool error where git couldn't give them or there are
 // none (raw: the page as the model named it).
 func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, error) {
-	entries, err := tl.wk.PageLog(user, path)
+	entries, err := tl.wk.Pages.PageLog(user, path)
 	switch {
 	case err != nil:
 		return nil, historyErr(err)
@@ -780,7 +780,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	if err := tl.wk.Search.PagesListed(rq); err != nil {
 		return "", fmt.Errorf("the pages couldn't be listed, so nothing was searched: %w", err) // not "no matching sections"
 	}
-	tl.wk.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
+	tl.wk.Pages.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
 	hits := tl.wk.Search.Retrieve(rq, query, limit, under, quicknote)
 	tl.wk.Search.LogQuery(query, under, hits)
 	if len(hits) == 0 {
@@ -788,7 +788,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	}
 	var by func(string, time.Time) string
 	if slices.ContainsFunc(hits, func(d *search.SearchDoc) bool { return !d.IsTask() }) {
-		by = tl.wk.WhoChanged(rq)
+		by = tl.wk.Pages.WhoChanged(rq)
 	}
 	var out []string
 	var lists map[string]wiki.ListInfo // the lists user sees, read once for the tasks found

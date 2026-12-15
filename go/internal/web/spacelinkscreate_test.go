@@ -42,7 +42,7 @@ func TestSpaceLinksCreateTheFirstSavePointsTheLinkOnce(t *testing.T) {
 			t.Parallel()
 			wk, diary := spaceLinksCreateWiki(t)
 			if racing {
-				if _, err := wk.LinkNewOp(wiki.AsUser("alice"), "spaces/~/alice/diary", "garden"); err != nil {
+				if _, err := wk.Pages.LinkNewOp(wiki.AsUser("alice"), "spaces/~/alice/diary", "garden"); err != nil {
 					t.Fatal(err)
 				}
 			}

@@ -39,14 +39,14 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if wk.IsNoshare("p") { // judged by the old tags, and kept
+	if wk.Pages.IsNoshare("p") { // judged by the old tags, and kept
 		t.Fatal("p noshare under the old tags")
 	}
 	asked, shown := 0, 0
 	set(t, &wk.Clock, func() time.Time {
 		if wk.Settings().NoshareTags["hush"] {
 			asked++
-			if !wk.IsNoshare("p") {
+			if !wk.Pages.IsNoshare("p") {
 				shown++
 			}
 		}
@@ -61,7 +61,7 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	if shown != 0 {
 		t.Errorf("p was for sharing %d of %d times under the new tags", shown, asked)
 	}
-	if !wk.IsNoshare("p") {
+	if !wk.Pages.IsNoshare("p") {
 		t.Error("p for sharing after the change")
 	}
 }
@@ -76,14 +76,14 @@ func TestANewNoshareTagHidesItsPageBeforeSettingsTaken(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if wk.IsNoshare("p") { // judged by the old tags, and kept
+	if wk.Pages.IsNoshare("p") { // judged by the old tags, and kept
 		t.Fatal("p noshare under the old tags")
 	}
 	taken, asked, shown := wk.SettingsTaken, 0, 0
 	set(t, &wk.SettingsTaken, func(old, s *Settings) {
 		if s.NoshareTags["hush"] {
 			asked++
-			if !wk.IsNoshare("p") {
+			if !wk.Pages.IsNoshare("p") {
 				shown++
 			}
 		}

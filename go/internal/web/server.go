@@ -102,7 +102,7 @@ type Server struct {
 // newServer: a server of wk, with what it keeps made.
 func newServer(wk *wiki.Wiki) *Server {
 	sv := &Server{wk: wk}
-	sv.views = sv.viewsOf(wk.Kinds)
+	sv.views = sv.viewsOf(wk.Pages.Kinds)
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 	sv.forwarders.seen = map[netip.Addr]bool{}
 	sv.refusedHosts.seen = map[string]bool{}

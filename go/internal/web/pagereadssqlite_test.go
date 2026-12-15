@@ -108,7 +108,7 @@ func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
 	if w.Code != http.StatusConflict {
 		t.Errorf("the save over the hand's change: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.PageText(nil, "notes"); err != nil || got != bobs {
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != bobs {
 		t.Errorf("notes after the save: %q, %v", got, err)
 	}
 }
@@ -118,10 +118,10 @@ func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
 // another page's, never to another user; none is kept under no name.
 func TestOnSQLiteTheEditorOffersItsUsersDraftOfThatPage(t *testing.T) {
 	wk := pageReadsOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n", "other": "# Other\n"})
-	if err := wk.LeaveDraft("alice", "", "# Other\n\nDraft of no page.\n", ""); err == nil {
+	if err := wk.Pages.LeaveDraft("alice", "", "# Other\n\nDraft of no page.\n", ""); err == nil {
 		t.Error("a draft of no page's name said kept")
 	}
-	if err := wk.LeaveDraft("alice", "notes", "# Notes\n\nAlice's draft.\n", "# Notes\n\nKept words.\n"); err != nil {
+	if err := wk.Pages.LeaveDraft("alice", "notes", "# Notes\n\nAlice's draft.\n", "# Notes\n\nKept words.\n"); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)

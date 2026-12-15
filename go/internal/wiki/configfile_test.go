@@ -136,12 +136,12 @@ func TestReloadClearsNoshare(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "noshare = #secret\n")
 	p := filepath.Join(wk.Cfg.Data, "a.md")
 	_ = os.WriteFile(p, []byte("---\ntags: [diary]\n---\n# A\n"), 0o666)
-	if wk.IsNoshare("a") {
+	if wk.Pages.IsNoshare("a") {
 		t.Fatal("hidden before")
 	}
 	wikitest.Rewrite(t, path, "noshare = #diary\n")
 	wk.Spaces.ReloadSettings()
-	if !wk.IsNoshare("a") {
+	if !wk.Pages.IsNoshare("a") {
 		t.Error("the noshare cache kept the old answer")
 	}
 }

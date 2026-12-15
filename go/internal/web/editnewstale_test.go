@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -78,7 +79,7 @@ func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "file_changed") {
 		t.Errorf("the save: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.PageText(nil, "fresh"); err != nil || got != bobs {
+	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != bobs {
 		t.Errorf("fresh after the save: %q, %v", got, err)
 	}
 }
@@ -92,7 +93,7 @@ func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "conflict=1") {
 		t.Errorf("Done: %d %q", w.Code, w.Header().Get("Location"))
 	}
-	if got, err := wk.PageText(nil, "fresh"); err != nil || got != bobs {
+	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != bobs {
 		t.Errorf("fresh after Done: %q, %v", got, err)
 	}
 }
@@ -105,7 +106,7 @@ func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, _ := editNewStaleWiki(t)
 	editNewStalePost(form, sv.savePage, "/edit/fresh")
-	if d, ok := wk.DraftLeft("alice", "fresh"); !ok || d.Content != form.Get("content") {
+	if d, ok := wk.Pages.DraftLeft("alice", "fresh"); !ok || d.Content != form.Get("content") {
 		t.Errorf("alice's left draft after Done: %v %+v", ok, d)
 	}
 	r := withUser(httptest.NewRequest("GET", "/edit/fresh?conflict=1", nil), "alice")
@@ -123,7 +124,7 @@ func TestAVisitorsUnplacedSectionLeftIsNoError(t *testing.T) {
 	t.Parallel()
 	_, sv, _, _ := editNewStaleWiki(t)
 	r := withUser(httptest.NewRequest("POST", "/api/save/fresh", nil), wiki.Visitor)
-	if err := sv.keepLeftDraft(r, &wiki.EditorSave{Slug: "fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
+	if err := sv.keepLeftDraft(r, &pages.EditorSave{Slug: "fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
 		t.Errorf("a visitor's section left: %v", err)
 	}
 }

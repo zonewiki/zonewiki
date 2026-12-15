@@ -23,7 +23,7 @@ const webRowsNotes = "# Kept Title\n\nKept words.\n\n- [ ] a box\n"
 func webRowsSha(t *testing.T, sv *Server, slug string) string {
 	t.Helper()
 	rq := sv.newReq(withUser(httptest.NewRequest("GET", "/history/"+slug, nil), "alice"))
-	entries, err := sv.wk.PageLog(rq.User, sv.wk.PagePathKey(slug))
+	entries, err := sv.wk.Pages.PageLog(rq.User, sv.wk.PagePathKey(slug))
 	if err != nil || len(entries) == 0 {
 		t.Fatalf("the history of %s: %v, %v", slug, entries, err)
 	}
@@ -105,7 +105,7 @@ func TestOnBothStoresATickIsWritten(t *testing.T) {
 		if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
 			t.Errorf("the tick: %d %.300s", w.Code, w.Body.String())
 		}
-		if text, err := wk.PageText(nil, "notes"); err != nil || !strings.Contains(text, "- [x] a box") {
+		if text, err := wk.Pages.PageText(nil, "notes"); err != nil || !strings.Contains(text, "- [x] a box") {
 			t.Errorf("notes after the tick: %q, %v", text, err)
 		}
 	})
@@ -150,7 +150,7 @@ func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
 			t.Errorf("getting started: %+v", v)
 		}
 		w := webRowsPost(sv, sv.examplePagesRoute, "/examples", "", url.Values{})
-		if got, err := wk.PageText(nil, wiki.ExamplesIndex); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
+		if got, err := wk.Pages.PageText(nil, wiki.ExamplesIndex); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
 			t.Errorf("add examples: %d %.300s; the index %q, %v", w.Code, w.Body.String(), got, err)
 		}
 	})

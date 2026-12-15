@@ -11,6 +11,7 @@ import (
 	"path"
 	"strings"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -56,7 +57,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	folder := r.PathValue("path")
 	byEdit := r.URL.Query().Get("sort") == "edited"
-	list, ok := sv.wk.ListFolder(rq, folder, wiki.FolderAsk{ByEdit: byEdit})
+	list, ok := sv.wk.Pages.ListFolder(rq, folder, wiki.FolderAsk{ByEdit: byEdit})
 	if !ok {
 		http.NotFound(w, r)
 		return
@@ -64,7 +65,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.PlaceOf(folder+"/x")) // the place of what is in it, as PlaceAt asks
 	v := &folderView{Folder: folder, ByEdit: byEdit}
 	for _, p := range list.Pages {
-		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.FmtDate(p.Edited)})
+		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.Pages.FmtDate(p.Edited)})
 	}
 	if byEdit {
 		v.Sort = "?sort=edited"
@@ -134,7 +135,7 @@ func (sv *Server) newPageFolder(rq *wiki.Req, in string) string {
 	if in == "" || mdtext.ToSlug(in) != in || path.Clean(in) != in || !sv.wk.MayMakePageIn(rq.User, in) {
 		return ""
 	}
-	if _, ok := sv.wk.ListFolder(rq, in, wiki.FolderAsk{}); !ok {
+	if _, ok := sv.wk.Pages.ListFolder(rq, in, wiki.FolderAsk{}); !ok {
 		return ""
 	}
 	return in
@@ -165,7 +166,7 @@ func (sv *Server) folderMoveAsk(user wiki.Asker, folder string, tos []string) *f
 			m.Space, m.Path = t.Folder, rest
 		}
 	}
-	_, err := sv.wk.CheckFolderMove(user, folder, to, "")
+	_, err := sv.wk.Pages.CheckFolderMove(user, folder, to, "")
 	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
 		m.Ask, m.Confirm = a.Text(), a.Confirm(to)
 	} else if pe, ok := refusal.RefusalOf(err); ok {
@@ -196,13 +197,13 @@ func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := path.Join(r.PostFormValue("space"), mdtext.ToSlug(strings.Trim(r.PostFormValue("path"), " /")))
-	_, _, _, err := sv.wk.MoveFolderOp(userOf(r), folder, to, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	_, _, _, err := sv.wk.Pages.MoveFolderOp(userOf(r), folder, to, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	back := folderURL(folder) + "?move_to=" + quote(to)
 	if errors.As(err, new(*wiki.AskError)) {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	if _, err = wiki.Partly(err); err != nil {
+	if _, err = pages.Partly(err); err != nil {
 		switch pe, ok := refusal.RefusalOf(err); {
 		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly:
 			pageFailed(w, r, err)

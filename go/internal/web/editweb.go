@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/render"
 	"zonewiki/internal/wiki"
 )
@@ -61,19 +62,19 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !a.isNew {
-		sv.wk.KeepGivenBase(a.content) // what a later save from this editor is merged from
+		sv.wk.Pages.KeepGivenBase(a.content) // what a later save from this editor is merged from
 	}
 	// Changes the user left here in conflict: offered on the whole page,
 	// to them alone (kept by their name and the page's).
 	var left *leftDraftView
-	d, ok := sv.wk.DraftLeft(rq.User.Name, a.slug)
+	d, ok := sv.wk.Pages.DraftLeft(rq.User.Name, a.slug)
 	if ok && !a.isNew && d.Content == a.content {
 		// The page holds it now: nothing to offer. Read again and dropped
 		// under the save door, where drafts are left (LeaveDraft): one left
 		// since stays, and is offered.
 		sv.wk.PagesMu.Lock()
-		if d, ok = sv.wk.DraftLeft(rq.User.Name, a.slug); ok && d.Content == a.content {
-			sv.wk.DropDraft(rq.User.Name, a.slug, d.Content, "")
+		if d, ok = sv.wk.Pages.DraftLeft(rq.User.Name, a.slug); ok && d.Content == a.content {
+			sv.wk.Pages.DropDraft(rq.User.Name, a.slug, d.Content, "")
 			ok = false
 		}
 		sv.wk.PagesMu.Unlock()
@@ -88,10 +89,10 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 		// for a draft of no base, which no hash tells apart (DropDraft).
 		left = &leftDraftView{Content: d.Content, At: d.At.Format("2006-01-02 15:04")}
 		if d.Base != "" {
-			left.Base = sv.wk.KeepGivenBase(d.Base)
+			left.Base = sv.wk.Pages.KeepGivenBase(d.Base)
 		}
 		if d.Base != "" {
-			if merged, _, err := sv.wk.MergeText(d.Base, a.content, d.Content, "theirs"); err == nil {
+			if merged, _, err := sv.wk.Pages.MergeText(d.Base, a.content, d.Content, "theirs"); err == nil {
 				left.Conflict = merged
 			}
 		}
@@ -124,8 +125,8 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki
 	// The page's text as the store has it: a new page only where it says
 	// the page isn't there, a read that failed an error (never an empty
 	// new page, whose save would write over the text).
-	text, err := sv.wk.PageText(rq, a.slug)
-	switch a.isNew = wiki.IsNoPage(err); {
+	text, err := sv.wk.Pages.PageText(rq, a.slug)
+	switch a.isNew = pages.IsNoPage(err); {
 	case a.isNew:
 		a.title = mdtext.SlugDisplayName(a.slug)
 		a.content = "# " + a.title + "\n\n"
@@ -188,7 +189,7 @@ func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *e
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.PlaceOf(slug).LinkedFolder(),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
-		CanRename: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.IsProtected(slug) && rq.User.Name != wiki.Visitor,
+		CanRename: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != wiki.Visitor,
 		Git: sv.wk.Cfg.Caps.History, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists:      sv.wk.Tasks.ListRefsOn(slug, sv.wk.Content.TaskListsFor(rq)),
@@ -217,7 +218,7 @@ func (sv *Server) spaceNewOf(rq *wiki.Req, slug, on string) (target, group strin
 	if on == "" || on != mdtext.ToSlug(on) {
 		return "", ""
 	}
-	target, group, _ = sv.wk.LinkNewTarget(rq.User, on, slug)
+	target, group, _ = sv.wk.Pages.LinkNewTarget(rq.User, on, slug)
 	return target, group
 }
 
@@ -227,8 +228,8 @@ func (sv *Server) sameNameOf(rq *wiki.Req, slug, on string) []string {
 	if on == "" || on != mdtext.ToSlug(on) || !sv.wk.CanWrite(rq.User, on) {
 		return nil
 	}
-	if s, err := sv.wk.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, on)[slug] {
-		return sv.wk.SameNamePages(rq, slug, wiki.MaxSameName)
+	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, on)[slug] {
+		return sv.wk.Pages.SameNamePages(rq, slug, pages.MaxSameName)
 	}
 	return nil
 }
@@ -280,7 +281,7 @@ func postedContent(r *http.Request) string {
 }
 
 // readEditorSave reads the editor's post, or answers it (bad slug, error).
-func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.EditorSave, bool) {
+func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
 	slug := r.PathValue("slug")
 	if !sv.wk.PageNamed(slug) {
 		badPageName(w, slug)
@@ -289,7 +290,7 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.
 	if sv.refuseWrite(w, r, slug) {
 		return nil, false
 	}
-	s, err := sv.wk.EditorRead(slug) // the text now and the stamp the save rests on
+	s, err := sv.wk.Pages.EditorRead(slug) // the text now and the stamp the save rests on
 	if err != nil {
 		serverError(w, r, err)
 		return nil, false
@@ -306,7 +307,7 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*wiki.
 // folder instead of shared: the link on on points there, and the editor
 // opens for the page in that folder (LinkNewOp).
 func (sv *Server) linkNew(w http.ResponseWriter, r *http.Request) {
-	target, err := sv.wk.LinkNewOp(userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
+	target, err := sv.wk.Pages.LinkNewOp(userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)
 		return
@@ -321,7 +322,7 @@ func (sv *Server) linkNew(w http.ResponseWriter, r *http.Request) {
 // link misses. A save of a page there, or of another page than the
 // link's, points nothing; a refusal (the link gone, or pointed already by
 // an auto-save racing this one) is logged and the save goes on.
-func (sv *Server) pointMadeLink(r *http.Request, s *wiki.EditorSave) {
+func (sv *Server) pointMadeLink(r *http.Request, s *pages.EditorSave) {
 	on, link := r.PostFormValue("link_on"), r.PostFormValue("link_slug")
 	if s.Current != nil || on == "" || link == "" {
 		return
@@ -329,7 +330,7 @@ func (sv *Server) pointMadeLink(r *http.Request, s *wiki.EditorSave) {
 	if target, _ := sv.spaceNewOf(sv.newReq(r), link, on); target == "" || target != s.Slug {
 		return
 	}
-	if _, err := sv.wk.LinkNewOp(userOf(r), on, link); err != nil && !pagefiles.WrittenAnyway(err) {
+	if _, err := sv.wk.Pages.LinkNewOp(userOf(r), on, link); err != nil && !pagefiles.WrittenAnyway(err) {
 		oplog.Logf("save %s: the link on %s not pointed here: %v", s.Slug, on, err)
 	}
 }
@@ -339,7 +340,7 @@ func (sv *Server) pointMadeLink(r *http.Request, s *wiki.EditorSave) {
 // you mean): the link on on points there (RelinkOp), and target is shown.
 func (sv *Server) relink(w http.ResponseWriter, r *http.Request) {
 	target := r.PostFormValue("target")
-	if err := sv.wk.RelinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !pagefiles.WrittenAnyway(err) {
+	if err := sv.wk.Pages.RelinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)
 		return
 	}
@@ -365,7 +366,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 	}
 	if changed {
 		// Changed since the editor loaded it: merged, if it merges cleanly.
-		m, ok := sv.wk.MergeSave(s, userOf(r))
+		m, ok := sv.wk.Pages.MergeSave(s, userOf(r))
 		if !ok || !m.Clean {
 			sv.newPagesConflict(w, r, s, conflict)
 			return
@@ -373,16 +374,16 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 		content = m.Content
 	}
 	sv.pointMadeLink(r, s)
-	if err := sv.wk.WriteDraft(userOf(r), s, content, true); err != nil {
-		if sv.wk.ChangedMeanwhile(err) { // changed by hand since it was read: as one changed since the editor's load
+	if err := sv.wk.Pages.WriteDraft(userOf(r), s, content, true); err != nil {
+		if sv.wk.Pages.ChangedMeanwhile(err) { // changed by hand since it was read: as one changed since the editor's load
 			sv.newPagesConflict(w, r, s, conflict)
 			return
 		}
 		pageFailed(w, r, err)
 		return
 	}
-	sv.wk.KeepBase(s.Written) // its links pointed into the space, as written
-	sv.wk.DropDraft(userOf(r).Name, s.Slug, s.Written, s.LeftBase)
+	sv.wk.Pages.KeepBase(s.Written) // its links pointed into the space, as written
+	sv.wk.Pages.DropDraft(userOf(r).Name, s.Slug, s.Written, s.LeftBase)
 	http.Redirect(w, r, mdtext.PathURL("page", s.Slug), http.StatusFound)
 }
 
@@ -421,11 +422,11 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if isForce || r.PostFormValue("overwrite") == "1" {
 		// Keep mine: whatever the page holds, but never what was never in git.
-		err = sv.wk.KeepMineOp(userOf(r), s, t.content)
+		err = sv.wk.Pages.KeepMineOp(userOf(r), s, t.content)
 	} else {
-		err = sv.wk.WriteDraft(userOf(r), s, t.content, false)
+		err = sv.wk.Pages.WriteDraft(userOf(r), s, t.content, false)
 	}
-	if sv.wk.ChangedMeanwhile(err) {
+	if sv.wk.Pages.ChangedMeanwhile(err) {
 		sv.changedMeanwhile(w, s)
 		return
 	}
@@ -433,8 +434,8 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 		pageFailed(w, r, err)
 		return
 	}
-	sv.wk.DropDraft(userOf(r).Name, s.Slug, t.content, s.LeftBase) // the text written (Keep mine's too)
-	sv.wk.KeepBase(t.content)
+	sv.wk.Pages.DropDraft(userOf(r).Name, s.Slug, t.content, s.LeftBase) // the text written (Keep mine's too)
+	sv.wk.Pages.KeepBase(t.content)
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
 }
 
@@ -442,10 +443,10 @@ func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
 // between the read and the write: the editor's conflict, as saveConflict
 // answers one changed since it loaded (409 file_changed), with the hash
 // of the text the page holds now to merge by hand from.
-func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *wiki.EditorSave) {
+func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *pages.EditorSave) {
 	answer := M{"error": "file_changed"}
-	if now, err := sv.wk.EditorRead(s.Slug); err == nil && now.Current != nil {
-		answer["file_hash"] = sv.wk.KeepGivenBase(*now.Current)
+	if now, err := sv.wk.Pages.EditorRead(s.Slug); err == nil && now.Current != nil {
+		answer["file_hash"] = sv.wk.Pages.KeepGivenBase(*now.Current)
 	}
 	writeJSON(w, http.StatusConflict, answer)
 }
@@ -458,8 +459,8 @@ func (sv *Server) changedMeanwhile(w http.ResponseWriter, s *wiki.EditorSave) {
 // first auto-save was on its way). Only the editor sends new=1: a save
 // with no hash from anything else (a script, Keep mine's overwrite=1)
 // writes the page as it did.
-func (sv *Server) madeMeanwhile(r *http.Request, s *wiki.EditorSave) bool {
-	return s.FileHash == "" && s.Current != nil && r.PostFormValue("new") == "1" && !sv.wk.OwnNewPage(s, userOf(r).Name)
+func (sv *Server) madeMeanwhile(r *http.Request, s *pages.EditorSave) bool {
+	return s.FileHash == "" && s.Current != nil && r.PostFormValue("new") == "1" && !sv.wk.Pages.OwnNewPage(s, userOf(r).Name)
 }
 
 // newPagesConflict: Done refused as a conflict, answered with the editor
@@ -468,7 +469,7 @@ func (sv *Server) madeMeanwhile(r *http.Request, s *wiki.EditorSave) bool {
 // ?conflict=1 has nothing of its text but its left draft, offered there
 // with the conflict banner's choices: kept first, and where it can't be,
 // an error, never the conflict's editor as if kept.
-func (sv *Server) newPagesConflict(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, conflict string) {
+func (sv *Server) newPagesConflict(w http.ResponseWriter, r *http.Request, s *pages.EditorSave, conflict string) {
 	if s.FileHash == "" && r.PostFormValue("new") == "1" {
 		if err := sv.keepLeftDraft(r, s); err != nil {
 			serverError(w, r, err)
@@ -484,7 +485,7 @@ func (sv *Server) newPagesConflict(w http.ResponseWriter, r *http.Request, s *wi
 type savedText struct {
 	content, hash string
 	start, end    int
-	merged        *wiki.MergeOutcome
+	merged        *pages.MergeOutcome
 }
 
 // checkSave: what the auto-save s writes, after its checks: force (>= 1:
@@ -492,7 +493,7 @@ type savedText struct {
 // the file's hash, or the whole page; a change made since merged when it
 // can be. ok false when it was answered (the file or section gone, a
 // conflict).
-func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, force int, isForce bool) (*savedText, bool) {
+func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *pages.EditorSave, force int, isForce bool) (*savedText, bool) {
 	t := &savedText{}
 	switch {
 	case isForce:
@@ -504,7 +505,7 @@ func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.Edit
 		}
 		_, start, end, ok := render.FindSection(*s.Current, force, render.HeadingKey(r.PostFormValue("section_heading")))
 		if !ok {
-			writeJSON(w, http.StatusConflict, M{"error": "section_gone", "file_hash": sv.wk.KeepGivenBase(*s.Current)})
+			writeJSON(w, http.StatusConflict, M{"error": "section_gone", "file_hash": sv.wk.Pages.KeepGivenBase(*s.Current)})
 			return nil, false
 		}
 		t.content, t.hash, t.start, t.end, _ = mdtext.SpliceSection(s.Current, mdtext.ContentHash(*s.Current), start, end, s.Text)
@@ -526,8 +527,8 @@ func (sv *Server) checkSave(w http.ResponseWriter, r *http.Request, s *wiki.Edit
 // saveConflict: the file changed since the editor loaded it. Merged into
 // t if it can be and the editor takes a merged answer (false), else a 409
 // (true).
-func (sv *Server) saveConflict(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, t *savedText) bool {
-	m, ok := sv.wk.MergeSave(s, userOf(r))
+func (sv *Server) saveConflict(w http.ResponseWriter, r *http.Request, s *pages.EditorSave, t *savedText) bool {
+	m, ok := sv.wk.Pages.MergeSave(s, userOf(r))
 	if ok && m.Clean && r.PostFormValue("merge") == "1" {
 		t.merged, t.content = &m, m.Content
 		t.hash, t.start, t.end = mdtext.ContentHash(t.content), m.Start, m.End
@@ -535,7 +536,7 @@ func (sv *Server) saveConflict(w http.ResponseWriter, r *http.Request, s *wiki.E
 	}
 	answer := M{"error": "file_changed"}
 	if s.Current != nil {
-		answer["file_hash"] = sv.wk.KeepGivenBase(*s.Current) // Merge by hand saves from it
+		answer["file_hash"] = sv.wk.Pages.KeepGivenBase(*s.Current) // Merge by hand saves from it
 	}
 	if ok {
 		answer["by"] = m.By
@@ -556,7 +557,7 @@ func (sv *Server) saveConflict(w http.ResponseWriter, r *http.Request, s *wiki.E
 
 // answer: the auto-save's answer once t is written (s the save, isForce
 // a force_section).
-func (t *savedText) answer(s *wiki.EditorSave, isForce bool) M {
+func (t *savedText) answer(s *pages.EditorSave, isForce bool) M {
 	switch {
 	case t.merged != nil:
 		// The merged text, for the editor's textarea: the section's, as /edit
@@ -584,7 +585,7 @@ func (t *savedText) answer(s *wiki.EditorSave, isForce bool) M {
 // page, or a section by index) committed as the user's first, then the
 // page back as it is now, so what was typed is in the page's history, not
 // lost. {set_aside: false}: without git there is no history to keep it in.
-func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.EditorSave, section int) {
+func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *pages.EditorSave, section int) {
 	if s.Current == nil {
 		http.NotFound(w, r)
 		return
@@ -599,7 +600,7 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.Edito
 		writeJSON(w, http.StatusOK, M{"set_aside": false})
 		return
 	}
-	if err := sv.wk.SetAsideOp(userOf(r), s, mine, theirs); err != nil {
+	if err := sv.wk.Pages.SetAsideOp(userOf(r), s, mine, theirs); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
@@ -612,11 +613,11 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *wiki.Edito
 // page as it is now at its index (section_idx). An error where it isn't
 // kept (a section that can't be placed in either, LeaveDraft's). A
 // visitor's is kept nowhere (LeaveDraft), so it's no error either.
-func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) error {
+func (sv *Server) keepLeftDraft(r *http.Request, s *pages.EditorSave) error {
 	if userOf(r).Name == wiki.Visitor {
 		return nil
 	}
-	base, _ := sv.wk.BaseText(s.FileHash)
+	base, _ := sv.wk.Pages.BaseText(s.FileHash)
 	whole := s.Text
 	if s.Section {
 		var ok bool
@@ -632,5 +633,5 @@ func (sv *Server) keepLeftDraft(r *http.Request, s *wiki.EditorSave) error {
 			return errors.New("the section left can't be placed in its page: not kept")
 		}
 	}
-	return sv.wk.LeaveDraft(userOf(r).Name, s.Slug, whole, base)
+	return sv.wk.Pages.LeaveDraft(userOf(r).Name, s.Slug, whole, base)
 }

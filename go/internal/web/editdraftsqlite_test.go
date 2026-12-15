@@ -27,7 +27,7 @@ func editDraftLeftByB(t *testing.T) (*wiki.Wiki, *Server) {
 	t.Helper()
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": editDraftText})
 	sv := web(wk)
-	hash := wk.KeepGivenBase(editDraftText)
+	hash := wk.Pages.KeepGivenBase(editDraftText)
 	w := editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/notes", "notes", url.Values{"content": {editDraftB}, "file_hash": {hash}, "keep_left": {"1"}})
 	if w.Code != http.StatusNoContent {
 		t.Fatalf("tab B's draft left: %d %.300s", w.Code, w.Body.String())
@@ -39,7 +39,7 @@ func editDraftLeftByB(t *testing.T) (*wiki.Wiki, *Server) {
 // editDraftKept: alice's draft of notes is want ("": none).
 func editDraftKept(t *testing.T, wk *wiki.Wiki, want string) {
 	t.Helper()
-	d, ok := wk.DraftLeft("alice", "notes")
+	d, ok := wk.Pages.DraftLeft("alice", "notes")
 	switch {
 	case want == "" && ok:
 		t.Errorf("alice's draft still kept: %q", d.Content)
@@ -54,7 +54,7 @@ func editDraftKept(t *testing.T, wk *wiki.Wiki, want string) {
 func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, map[string]string{"notes": editDraftText})
 	sv := web(wk)
-	if err := wk.LeaveDraft("alice", "notes", editDraftText, ""); err != nil {
+	if err := wk.Pages.LeaveDraft("alice", "notes", editDraftText, ""); err != nil {
 		t.Fatal(err)
 	}
 	wk.PagesMu.Lock()
@@ -67,7 +67,7 @@ func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 	// A save route, holding the door, leaves a draft from another tab.
-	if err := wk.LeaveDraft("alice", "notes", editDraftB, editDraftText); err != nil {
+	if err := wk.Pages.LeaveDraft("alice", "notes", editDraftB, editDraftText); err != nil {
 		wk.PagesMu.Unlock()
 		t.Fatal(err)
 	}
@@ -160,7 +160,7 @@ func TestADraftOfNoBaseGoesOnlyWhenThePageHoldsIt(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("tab A's save: %d %.300s", w.Code, w.Body.String())
 	}
-	if d, ok := wk.DraftLeft("alice", "notes"); !ok || !strings.Contains(d.Content, "Tab B's words.") {
+	if d, ok := wk.Pages.DraftLeft("alice", "notes"); !ok || !strings.Contains(d.Content, "Tab B's words.") {
 		t.Errorf("tab 2's words gone at tab A's save: %v %+v", ok, d)
 	}
 }

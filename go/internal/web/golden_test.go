@@ -12,6 +12,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/render"
 	"zonewiki/internal/taskmodel"
@@ -134,10 +135,10 @@ func TestGolden(t *testing.T) {
 		}
 		sort.Strings(targets)
 		check("page_link_targets", text, targets, c["page_link_targets"])
-		check("md_link_misses", text, wiki.MdLinkMisses(text, slug, map[string]bool{"folder/a": true, "x": true}), c["md_link_misses"])
-		check("rewrite_page_links", text, wk.RewritePageLinks(text, "folder/a", "other/b", slug, ""), c["rewrite_page_links"])
-		check("rewrite_to_section", text, wk.RewritePageLinks(text, "x", "y", slug, "New Heading"), c["rewrite_to_section"])
-		check("rebase_links", text, wk.RebaseLinks(text, slug, "moved/page", map[string]string{"folder/a": "z/a"}), c["rebase_links"])
+		check("md_link_misses", text, pages.MdLinkMisses(text, slug, map[string]bool{"folder/a": true, "x": true}), c["md_link_misses"])
+		check("rewrite_page_links", text, wk.Pages.RewritePageLinks(text, "folder/a", "other/b", slug, ""), c["rewrite_page_links"])
+		check("rewrite_to_section", text, wk.Pages.RewritePageLinks(text, "x", "y", slug, "New Heading"), c["rewrite_to_section"])
+		check("rebase_links", text, wk.Pages.RebaseLinks(text, slug, "moved/page", map[string]string{"folder/a": "z/a"}), c["rebase_links"])
 		check("add_frontmatter_tags", text, mdtext.AddFrontmatterTags(text, []string{"new", "A"}), c["add_frontmatter_tags"])
 		section, tags := mdtext.NoteAsSection(text, "Heading")
 		if tags == nil {

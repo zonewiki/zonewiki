@@ -34,7 +34,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A home that can't be looked at is neither there nor made anew.
-	if there, err := sv.wk.PageThere(sv.newReq(r), home); err != nil {
+	if there, err := sv.wk.Pages.PageThere(sv.newReq(r), home); err != nil {
 		serverError(w, r, err)
 		return
 	} else if there {
@@ -42,7 +42,7 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sv.wk.PagesMu.Lock()
-	slug, err := sv.wk.EnsurePrivateHome(user, space)
+	slug, err := sv.wk.Pages.EnsurePrivateHome(user, space)
 	sv.wk.PagesMu.Unlock()
 	if slug == "" && err == nil {
 		http.NotFound(w, r)
@@ -79,7 +79,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	there, err := sv.wk.PageThere(sv.newReq(r), slug)
+	there, err := sv.wk.Pages.PageThere(sv.newReq(r), slug)
 	if err != nil {
 		serverError(w, r, err) // neither there nor made anew
 		return

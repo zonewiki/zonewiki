@@ -35,12 +35,12 @@ func BenchmarkWhoChanged(b *testing.B) {
 			b.Run("scan", func(b *testing.B) {
 				var before, after runtime.MemStats
 				for range b.N {
-					wk.LastCommits.Lock()
-					wk.LastCommits.Wiki, wk.LastCommits.Pages = "", nil
-					wk.LastCommits.Unlock()
+					wk.Pages.LastCommits.Lock()
+					wk.Pages.LastCommits.Wiki, wk.Pages.LastCommits.Pages = "", nil
+					wk.Pages.LastCommits.Unlock()
 					runtime.GC()
 					runtime.ReadMemStats(&before)
-					if wk.WhoChanged(rq()) == nil {
+					if wk.Pages.WhoChanged(rq()) == nil {
 						b.Fatal("not known")
 					}
 					runtime.GC()
@@ -62,14 +62,14 @@ func BenchmarkWhoChanged(b *testing.B) {
 						b.Fatal(err)
 					}
 					b.StartTimer()
-					if wk.WhoChanged(rq()) == nil {
+					if wk.Pages.WhoChanged(rq()) == nil {
 						b.Fatal("not known")
 					}
 				}
 			})
 			b.Run("nothing-moved", func(b *testing.B) {
 				for range b.N {
-					if wk.WhoChanged(rq()) == nil {
+					if wk.Pages.WhoChanged(rq()) == nil {
 						b.Fatal("not known")
 					}
 				}

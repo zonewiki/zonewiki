@@ -140,7 +140,7 @@ func TestAGuideWrittenCountsWhatItPullsInAtOnce(t *testing.T) {
 	if wk.ReadOnly(alice, "y") {
 		t.Fatal("y counted before")
 	}
-	if _, _, _, err := wk.ChangePageOp(wiki.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
+	if _, _, _, err := wk.Pages.ChangePageOp(wiki.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
 		return old + "\n@y.md\n", nil
 	}); err != nil {
 		t.Fatal(err)

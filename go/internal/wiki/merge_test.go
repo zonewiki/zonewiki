@@ -13,30 +13,30 @@ func TestBases(t *testing.T) {
 	oldCount, oldBytes := pages.BaseCount, pages.BaseBytes
 	t.Cleanup(func() { pages.BaseCount, pages.BaseBytes = oldCount, oldBytes })
 	pages.BaseCount, pages.BaseBytes = 3, 100
-	a := wk.KeepBase("a")
-	if got, ok := wk.BaseText(a); !ok || got != "a" || a != mdtext.ContentHash("a") {
+	a := wk.Pages.KeepBase("a")
+	if got, ok := wk.Pages.BaseText(a); !ok || got != "a" || a != mdtext.ContentHash("a") {
 		t.Fatal("kept")
 	}
-	wk.KeepBase("b")
-	wk.KeepBase("c")
-	wk.KeepBase("a") // the most recent again
-	wk.KeepBase("d") // b goes, the oldest
-	if _, ok := wk.BaseText(mdtext.ContentHash("b")); ok {
+	wk.Pages.KeepBase("b")
+	wk.Pages.KeepBase("c")
+	wk.Pages.KeepBase("a") // the most recent again
+	wk.Pages.KeepBase("d") // b goes, the oldest
+	if _, ok := wk.Pages.BaseText(mdtext.ContentHash("b")); ok {
 		t.Error("b kept past the count")
 	}
 	for _, s := range []string{"a", "c", "d"} {
-		if _, ok := wk.BaseText(mdtext.ContentHash(s)); !ok {
+		if _, ok := wk.Pages.BaseText(mdtext.ContentHash(s)); !ok {
 			t.Errorf("%s gone", s)
 		}
 	}
-	wk.KeepBase(strings.Repeat("x", 100)) // past the bytes: all but it go
-	if _, ok := wk.BaseText(mdtext.ContentHash("d")); ok {
+	wk.Pages.KeepBase(strings.Repeat("x", 100)) // past the bytes: all but it go
+	if _, ok := wk.Pages.BaseText(mdtext.ContentHash("d")); ok {
 		t.Error("kept past the bytes")
 	}
-	if _, ok := wk.BaseText(mdtext.ContentHash(strings.Repeat("x", 100))); !ok {
+	if _, ok := wk.Pages.BaseText(mdtext.ContentHash(strings.Repeat("x", 100))); !ok {
 		t.Error("the newest gone")
 	}
-	if _, ok := wk.BaseText("0123456789abcdef"); ok {
+	if _, ok := wk.Pages.BaseText("0123456789abcdef"); ok {
 		t.Error("an unknown hash")
 	}
 }
@@ -45,11 +45,11 @@ func TestBases(t *testing.T) {
 func TestGivenBasesOutlastSaves(t *testing.T) {
 	t.Parallel()
 	wk := NewWiki()
-	given := wk.KeepGivenBase("the text an idle editor started from")
+	given := wk.Pages.KeepGivenBase("the text an idle editor started from")
 	for i := range 2 * pages.BaseCount {
-		wk.KeepBase(strings.Repeat("x", i))
+		wk.Pages.KeepBase(strings.Repeat("x", i))
 	}
-	if _, ok := wk.BaseText(given); !ok {
+	if _, ok := wk.Pages.BaseText(given); !ok {
 		t.Error("given base pushed out by saves")
 	}
 }

@@ -26,12 +26,12 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 		return results
 	}
 	q := textsearch.ParseQuery(raw)
-	text := q.RankingText()   // what excerpts mark: the words, without operators
-	sv.wk.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
+	text := q.RankingText()         // what excerpts mark: the words, without operators
+	sv.wk.Pages.LastCommitsSoon(rq) // who changed the pages last, while the search ranks (WhoChanged)
 	var tests []func(*search.SearchDoc) bool
 	if unlinked {
 		linked := map[string]bool{}
-		for slug, n := range sv.wk.AllBacklinkCounts(rq) {
+		for slug, n := range sv.wk.Pages.AllBacklinkCounts(rq) {
 			if n > 0 {
 				linked[slug] = true
 			}
@@ -65,7 +65,7 @@ func (sv *Server) doSearch(rq *wiki.Req, raw string, unlinked bool, limit int, q
 	names := sv.wk.Content.TaskListsFor(rq)
 	var by func(string, time.Time) string
 	if len(slugs) > 0 {
-		by = sv.wk.WhoChanged(rq)
+		by = sv.wk.Pages.WhoChanged(rq)
 	}
 	for _, d := range docs {
 		var section *search.SearchDoc
@@ -135,18 +135,18 @@ func (sv *Server) relatedSection(rq *wiki.Req, slug, path string, backlinks []wi
 	files := map[string]string{}
 	known := map[string]bool{}
 	for _, p := range rq.PageFiles(sv.wk.Content.Shared) { // the request's listing, one that failed refused (viewPage)
-		if !sv.wk.HiddenPage(rq, p.Slug) && !sv.wk.Search.VisitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
+		if !sv.wk.Pages.HiddenPage(rq, p.Slug) && !sv.wk.Search.VisitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
 			files[p.Slug], known[p.Slug] = p.Path, true
 		}
 	}
-	_, exclude := sv.wk.PageMeta(path, slug)
+	_, exclude := sv.wk.Pages.PageMeta(path, slug)
 	exclude = maps.Clone(exclude)
 	for _, b := range backlinks {
 		exclude[b.Slug] = true
 	}
 	var related []wiki.PageRef
 	for _, r := range sv.wk.Search.Semantic.RelatedWhere(slug, func(other string, tasks bool) bool { return known[other] && !(plain && tasks) }, exclude, 5) {
-		title, _ := sv.wk.PageMeta(files[r.ID], r.ID)
+		title, _ := sv.wk.Pages.PageMeta(files[r.ID], r.ID)
 		related = append(related, wiki.PageRef{Slug: r.ID, Title: title})
 	}
 	if related == nil {

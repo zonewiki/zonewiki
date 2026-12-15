@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 )
@@ -50,7 +51,7 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	pages := sv.wk.DeletedPagesFor(rq)
+	pages := sv.wk.Pages.DeletedPagesFor(rq)
 	sv.page(w, rq, http.StatusOK, "history/deleted.html", "Deleted Pages", shell{}, &deletedListView{Pages: pages,
 		BreadcrumbHTML: sv.builtInBreadcrumb(rq, "_deleted", "Deleted Pages", "/page/_deleted", "")})
 }
@@ -58,7 +59,7 @@ func (sv *Server) deletedPagesView(w http.ResponseWriter, r *http.Request) {
 // deletedListView: the pages deleted in git history (history/deleted.html).
 type deletedListView struct {
 	view
-	Pages          []wiki.DeletedPageShown
+	Pages          []pages.DeletedPageShown
 	BreadcrumbHTML template.HTML
 }
 
@@ -131,7 +132,7 @@ type uncommittedDiffView struct {
 // versions, a version, a diff), those SeesPast refuses. True: answered
 // (404, the hidden page).
 func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) bool {
-	return !sv.wk.SeesPast(rq, slug) && sv.refuseFound(w, r, rq, slug)
+	return !sv.wk.Pages.SeesPast(rq, slug) && sv.refuseFound(w, r, rq, slug)
 }
 
 func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
@@ -159,7 +160,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	current := pageExists && sv.wk.IsCurrent(r.Context(), slug, entries)
+	current := pageExists && sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
 	var rows []historyRow
 	for i, e := range entries {
 		href := mdtext.PathURL("revision", slug) + "/" + e.Sha
@@ -181,9 +182,9 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 // it is there: not there, its name's; answered (500) where it couldn't be
 // read, never taken for a page deleted.
 func (sv *Server) historyTitle(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (title string, there, ok bool) {
-	text, err := sv.wk.PageText(rq, slug)
+	text, err := sv.wk.Pages.PageText(rq, slug)
 	switch {
-	case wiki.IsNoPage(err):
+	case pages.IsNoPage(err):
 		return mdtext.SlugDisplayName(slug), false, true
 	case err != nil:
 		serverError(w, r, err)
@@ -195,7 +196,7 @@ func (sv *Server) historyTitle(w http.ResponseWriter, r *http.Request, rq *wiki.
 // historyOf: the page's versions as user sees them (PageLog); answered
 // (500 where git couldn't give them, 404 for none of a page not there).
 func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, user wiki.Asker, path string, pageExists bool) ([]wiki.GitEntry, bool) {
-	entries, err := sv.wk.PageLog(user, path)
+	entries, err := sv.wk.Pages.PageLog(user, path)
 	switch {
 	case err != nil:
 		serverError(w, r, err)
@@ -229,7 +230,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 			badRequestPage(w)
 			return "", "", "", nil, false
 		}
-		entries, err := sv.wk.PageLog(rq.User, path)
+		entries, err := sv.wk.Pages.PageLog(rq.User, path)
 		if err == nil {
 			return slug, sha, path, entries, true
 		}
@@ -247,7 +248,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i := history.VersionIndex(entries, sha)
-	content, deleted, found, err := sv.wk.VersionText(r.Context(), path, entries, sha)
+	content, deleted, found, err := sv.wk.Pages.VersionText(r.Context(), path, entries, sha)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -261,7 +262,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		// Deleted Pages' line of a page gone that the history of its name no
 		// longer reaches (a page renamed to the name since follows its own
 		// past): the page as it was last, which its Restore brings back.
-		_, content, gone = sv.wk.DeletedVersion(rq.User, slug, sha)
+		_, content, gone = sv.wk.Pages.DeletedVersion(rq.User, slug, sha)
 		found = gone
 	}
 	if !found {
@@ -274,7 +275,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		restoreSha = entries[i+1].Sha
 	}
 	title := mdtext.PageTitle(content, slug)
-	current := pageExists && sv.wk.IsCurrent(r.Context(), slug, entries)
+	current := pageExists && sv.wk.Pages.IsCurrent(r.Context(), slug, entries)
 	when := mdtext.RunePrefix(sha, 7)
 	if i >= 0 {
 		when = entries[i].Time
@@ -292,7 +293,7 @@ func (sv *Server) revisionView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	sv.page(w, rq, http.StatusOK, "history/revision.html", when+" — "+title, shell{}, &revisionPageView{Slug: slug, Sha: sha,
-		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.NoRestoreWhy(rq.User, slug), Entries: entries,
+		RestoreSha: restoreSha, Gone: gone, PageTitle: title, PageExists: pageExists, NoRestore: sv.wk.Pages.NoRestoreWhy(rq.User, slug), Entries: entries,
 		I: max(i, 0), HasI: i >= 0, Current: current, When: when, Back: back,
 		ArticleHTML: htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{})), BreadcrumbHTML: bc})
 }
@@ -308,14 +309,14 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	diff, found := sv.wk.VersionDiff(r.Context(), path, entries, sha)
+	diff, found := sv.wk.Pages.VersionDiff(r.Context(), path, entries, sha)
 	// ?since=<sha>: everything from that version of the page to this one
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
 	if base := r.URL.Query().Get("since"); base != "" && sv.wk.VersionForm(base) && i >= 0 {
 		if j := history.VersionIndex(entries, base); j > i+1 {
-			if d, ok := sv.wk.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.VersionPath(path, entries, base), sv.wk.VersionPath(path, entries, sha)); ok {
+			if d, ok := sv.wk.Pages.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
 			}
 		}
@@ -360,7 +361,7 @@ func (sv *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := sv.wk.RestoreDeletedOp(userOf(r), slug, sha, ""); err != nil {
+	if _, err := sv.wk.Pages.RestoreDeletedOp(userOf(r), slug, sha, ""); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
@@ -385,7 +386,7 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 // restoreTo restores the page slug to the version sha and shows it.
 func (sv *Server) restoreTo(w http.ResponseWriter, r *http.Request, slug, sha string) {
 	// A page that already reads as the version: nothing to do but show it.
-	if _, _, err := sv.wk.RestorePageOp(userOf(r), slug, sha, ""); err != nil {
+	if _, _, err := sv.wk.Pages.RestorePageOp(userOf(r), slug, sha, ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedUnchanged {
 			pageFailed(w, r, err)
 			return
@@ -428,9 +429,9 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	content, err := sv.wk.PageText(rq, slug)
+	content, err := sv.wk.Pages.PageText(rq, slug)
 	switch {
-	case wiki.IsNoPage(err):
+	case pages.IsNoPage(err):
 		http.NotFound(w, r)
 		return
 	case err != nil:
@@ -484,7 +485,7 @@ func uncommittedUnknown(r *http.Request, err error) string {
 func (sv *Server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile) []wiki.UncommittedFile {
 	var out []wiki.UncommittedFile
 	for _, f := range files {
-		if sv.wk.CanSeePath(rq.User, f.Filepath) && (f.Slug == "" || !sv.wk.HiddenPage(rq, f.Slug)) {
+		if sv.wk.CanSeePath(rq.User, f.Filepath) && (f.Slug == "" || !sv.wk.Pages.HiddenPage(rq, f.Slug)) {
 			out = append(out, f)
 		}
 	}
@@ -522,7 +523,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 		if !sv.mayCommit(userOf(r), f) {
 			continue
 		}
-		if err := sv.wk.CommitFile(userOf(r), f.Filepath); err != nil {
+		if err := sv.wk.Pages.CommitFile(userOf(r), f.Filepath); err != nil {
 			writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err), "committed": len(committed), "files": committed})
 			return
 		}
@@ -563,7 +564,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "File is not uncommitted"})
 		return
 	}
-	if err := sv.wk.CommitFile(userOf(r), fp); err != nil {
+	if err := sv.wk.Pages.CommitFile(userOf(r), fp); err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": sv.withoutDataPath(err)})
 		return
 	}
@@ -573,7 +574,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 // pageThere: whether the page slug is there for rq (PageThere); answered
 // (500) where the store couldn't tell, which is neither answer.
 func (sv *Server) pageThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (there, ok bool) {
-	there, err := sv.wk.PageThere(rq, slug)
+	there, err := sv.wk.Pages.PageThere(rq, slug)
 	if err != nil {
 		serverError(w, r, err)
 		return false, false

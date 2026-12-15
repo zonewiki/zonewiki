@@ -38,13 +38,13 @@ func moveWiki(t *testing.T) *Wiki {
 // yesTo: the door's yes to what moving the page slug to newSlug asks of
 // user now (AskError.Digest; "" where it asks none).
 func yesTo(wk *Wiki, user access.Asker, slug, newSlug string) string {
-	_, _, err := wk.CheckRename(user, slug, newSlug, "")
+	_, _, err := wk.Pages.CheckRename(user, slug, newSlug, "")
 	return digestOf(err)
 }
 
 // folderYes: the same of moving folder to newFolder.
 func folderYes(wk *Wiki, user access.Asker, folder, newFolder string) string {
-	_, err := wk.CheckFolderMove(user, folder, newFolder, "")
+	_, err := wk.Pages.CheckFolderMove(user, folder, newFolder, "")
 	return digestOf(err)
 }
 

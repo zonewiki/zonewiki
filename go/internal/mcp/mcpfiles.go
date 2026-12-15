@@ -119,7 +119,7 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	if limit := min(int64(toolUploadMax), tl.wk.Settings().UploadLimit()); int64(len(data)) > limit {
 		return "", ToolErr("Too large to pass in a tool call: at most " + wiki.FormatSize(limit) + ". " + ticketHint)
 	}
-	name, err = tl.wk.StoreFreeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args))
+	name, err = tl.wk.Pages.StoreFreeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args))
 	if err != nil {
 		return "", err
 	}
@@ -157,7 +157,7 @@ func (tl *Tools) uploadTaskRef(user asker.Asker, page string) (id string, isTask
 	// A page by that name: the file is for it. One that can't be looked at
 	// (an unreadable folder) refuses: never a task's then, whose readers
 	// may not be the page's.
-	if there, err := tl.wk.PageThere(nil, strings.Trim(page, "/")); err != nil {
+	if there, err := tl.wk.Pages.PageThere(nil, strings.Trim(page, "/")); err != nil {
 		return "", false, err
 	} else if there {
 		return "", false, nil

@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
@@ -57,7 +58,7 @@ func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A page by that name is there already: it opens in the editor.
-	if err := sv.wk.CreatePageOp(userOf(r), slug, "# "+mdtext.TitleWords(strings.TrimSpace(raw))+"\n\n", ""); err != nil {
+	if err := sv.wk.Pages.CreatePageOp(userOf(r), slug, "# "+mdtext.TitleWords(strings.TrimSpace(raw))+"\n\n", ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
 			pageFailed(w, r, err)
 			return
@@ -97,13 +98,13 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 			confirm = shared
 		}
 	}
-	_, _, err := sv.wk.RenamePageOp(userOf(r), slug, newSlug, "", wiki.ConfirmedDigest(confirm, newSlug))
+	_, _, err := sv.wk.Pages.RenamePageOp(userOf(r), slug, newSlug, "", wiki.ConfirmedDigest(confirm, newSlug))
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
 		// The name alone: the dialog puts the question again (renameAsk).
 		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
 		return
 	}
-	if _, err = wiki.Partly(err); err != nil {
+	if _, err = pages.Partly(err); err != nil {
 		switch pe, ok := refusal.RefusalOf(err); {
 		case !ok || pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedProtected || pe.Kind == refusal.RefusedReadOnly:
 			pageFailed(w, r, err)
@@ -123,7 +124,7 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 // (400 for another page, 404 for none).
 func (sv *Server) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, bool) {
 	slug := r.PathValue("slug")
-	if _, err := sv.wk.NotePath(userOf(r), slug); err != nil {
+	if _, err := sv.wk.Pages.NotePath(userOf(r), slug); err != nil {
 		pageFailed(w, r, err)
 		return "", false
 	}
@@ -141,7 +142,7 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	folder, name, keepDate := r.PostFormValue("folder"), r.PostFormValue("name"), r.PostFormValue("keep_date") != ""
 	date := ""
 	if keepDate {
-		date = wiki.NoteDate(slug)
+		date = pages.NoteDate(slug)
 	}
 	to := mdtext.PromotedSlug(folder, name, date)
 	// A refusal and a question both go back with the name alone (and the
@@ -155,8 +156,8 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	}
 	// confirmed: the yes to the question the dialog put of that name, its
 	// digest with it (asked again below, the dialog filled in with it).
-	newSlug, _, err := sv.wk.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
-	if _, err = wiki.Partly(err); err != nil {
+	newSlug, _, err := sv.wk.Pages.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	if _, err = pages.Partly(err); err != nil {
 		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*wiki.AskError)) {
 			http.Redirect(w, r, back, http.StatusFound)
 			return
@@ -170,7 +171,7 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	// A text that can't be read is taken for one without the link: the
 	// editor opens, which says so itself.
 	if linkSlug != "" {
-		text, _ := sv.wk.PageText(sv.newReq(r), linkSlug)
+		text, _ := sv.wk.Pages.PageText(sv.newReq(r), linkSlug)
 		if !pagefiles.PageLinkTargets(text, linkSlug)[newSlug] {
 			copied := ""
 			if r.PostFormValue("copied") == "1" {
@@ -191,11 +192,11 @@ func (sv *Server) linkFrom(user wiki.Asker, slug, raw string) (linkSlug string, 
 	if raw == "" {
 		return "", true
 	}
-	linkSlug = sv.wk.PageFromInput(raw)
+	linkSlug = sv.wk.Pages.PageFromInput(raw)
 	if linkSlug == "" || linkSlug == slug || !sv.wk.CanWrite(user, linkSlug) {
 		return "", false
 	}
-	if there, err := sv.wk.PageThere(nil, linkSlug); !there {
+	if there, err := sv.wk.Pages.PageThere(nil, linkSlug); !there {
 		if err != nil {
 			oplog.Logf("whether %s is there to link from couldn't be told: %v", linkSlug, err)
 		}
@@ -216,13 +217,13 @@ func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
 	// page view says it again from them (appendAsk), so no words of a
 	// request are shown in the dialog.
 	back := mdtext.PathURL("page", slug) + "?append_page=" + url.QueryEscape(raw) + "&append_heading=" + url.QueryEscape(heading)
-	target := sv.wk.PageFromInput(raw)
+	target := sv.wk.Pages.PageFromInput(raw)
 	if sv.appendAsk(userOf(r), slug, raw, heading) != "" {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}
-	anchor, _, _, err := sv.wk.AppendQuicknote(userOf(r), slug, target, heading, "")
-	if _, err = wiki.Partly(err); err != nil {
+	anchor, _, _, err := sv.wk.Pages.AppendQuicknote(userOf(r), slug, target, heading, "")
+	if _, err = pages.Partly(err); err != nil {
 		if _, refused := refusal.RefusalOf(err); refused {
 			http.Redirect(w, r, back, http.StatusFound)
 			return
@@ -237,7 +238,7 @@ func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
 // page typed (raw) under heading, said; "" when it can. The page typed is
 // in no sentence: it stays in its field.
 func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
-	target := sv.wk.PageFromInput(raw)
+	target := sv.wk.Pages.PageFromInput(raw)
 	if target != "" && sv.wk.ReadOnly(user, target) {
 		return sv.wk.ReadOnlyWhy(user, target).String()
 	}
@@ -245,14 +246,14 @@ func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
 		if target == "" || !sv.wk.CanWrite(user, target) {
 			return "There is no page of that name"
 		}
-		if there, err := sv.wk.PageThere(nil, target); err != nil {
+		if there, err := sv.wk.Pages.PageThere(nil, target); err != nil {
 			oplog.Logf("whether %s is there to append to couldn't be told: %v", target, err)
 			return "That page couldn't be read just now"
 		} else if !there {
 			return "There is no page of that name"
 		}
 	}
-	if pe, ok := refusal.RefusalOf(sv.wk.CheckAppend(user, slug, target, heading)); ok {
+	if pe, ok := refusal.RefusalOf(sv.wk.Pages.CheckAppend(user, slug, target, heading)); ok {
 		return pe.Text()
 	}
 	return ""
@@ -260,7 +261,7 @@ func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
 
 func (sv *Server) deletePage(w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
-	if _, err := sv.wk.DeletePageOp(userOf(r), slug, ""); err != nil {
+	if _, err := sv.wk.Pages.DeletePageOp(userOf(r), slug, ""); err != nil {
 		pageFailed(w, r, err)
 		return
 	}
@@ -281,13 +282,13 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err) // not a wiki without pages
 		return
 	}
-	counts := sv.wk.AllBacklinkCounts(rq)
+	counts := sv.wk.Pages.AllBacklinkCounts(rq)
 	pages := []M{}
 	for _, p := range listed {
-		if sv.wk.HiddenPage(rq, p.Slug) {
+		if sv.wk.Pages.HiddenPage(rq, p.Slug) {
 			continue
 		}
-		title, _ := sv.wk.PageMeta(p.Path, p.Slug)
+		title, _ := sv.wk.Pages.PageMeta(p.Path, p.Slug)
 		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
 		private, group, in := wiki.MarkedAs(sv.wk.PlaceOf(p.Slug))
 		space := ""
@@ -297,7 +298,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
 			"group": group, "space": space, "in": in, // the search modal's Where
 			"note":  sv.wk.IsQuicknote(p.Slug), // the search modal's Notes filter
-			"mtime": p.Info.Modified.Unix(), "created": sv.wk.FmtDate(p.Info.Created), "edited": sv.wk.FmtDate(p.Info.Modified)})
+			"mtime": p.Info.Modified.Unix(), "created": sv.wk.Pages.FmtDate(p.Info.Created), "edited": sv.wk.Pages.FmtDate(p.Info.Modified)})
 	}
 	sort.SliceStable(pages, func(i, j int) bool {
 		return strings.ToLower(pages[i]["title"].(string)) < strings.ToLower(pages[j]["title"].(string))

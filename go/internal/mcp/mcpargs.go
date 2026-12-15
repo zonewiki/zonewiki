@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
@@ -139,7 +140,7 @@ func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 		if slug == "" || !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
 			continue
 		}
-		there, err := tl.wk.PageThere(nil, slug)
+		there, err := tl.wk.Pages.PageThere(nil, slug)
 		if err != nil {
 			return "", fmt.Errorf("whether %s is there couldn't be told: %w", slug, err)
 		}
@@ -201,7 +202,7 @@ func (tl *Tools) pageInfo(slug, base string) string {
 // pageText: the text of the page slug, read through the store, undecodable
 // bytes as U+FFFD; wiki.IsNoPage where it isn't there.
 func (tl *Tools) pageText(slug string) (string, error) {
-	text, err := tl.wk.PageText(nil, slug)
+	text, err := tl.wk.Pages.PageText(nil, slug)
 	return strings.ToValidUTF8(text, "�"), err
 }
 
@@ -225,7 +226,7 @@ func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
 		return "", ToolErr(strconv.Quote(raw) + " is not a usable page name")
 	}
 	if !tl.wk.PageNamed(slug) {
-		err := tl.wk.UnsafeRefusal(user, slug, slug, true)
+		err := tl.wk.Pages.UnsafeRefusal(user, slug, slug, true)
 		if _, ok := refusal.RefusalOf(err); ok {
 			return "", ToolErr(err.Error())
 		}
@@ -257,7 +258,7 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 // written → the name or slug it was meant for, to suggest a near match.
 func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string, user asker.Asker) map[string]string {
 	masked, _ := mdtext.MaskCode(content)
-	masked = tl.wk.Kinds.Strip(masked, nil) // an embed is no wikilink: [[tasks: …]], [[task:…]]
+	masked = tl.wk.Pages.Kinds.Strip(masked, nil) // an embed is no wikilink: [[tasks: …]], [[task:…]]
 	missing := map[string]string{}
 	for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(masked, -1) {
 		name, _, _ := mdtext.SplitWikilink(m[1])
@@ -265,7 +266,7 @@ func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string
 			missing["[["+name+"]]"] = name
 		}
 	}
-	for k, v := range wiki.MdLinkMisses(content, slug, slugs) {
+	for k, v := range pages.MdLinkMisses(content, slug, slugs) {
 		missing[k] = v
 	}
 	// A link into a private folder that isn't user's is never reported, whether
@@ -341,7 +342,7 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 // nothing of whether the page exists; or of what no one may write whoever
 // asks (wiki.NoOnesFolder: the name of spaces/ itself).
 func (tl *Tools) NotYours(slug string, user asker.Asker) string {
-	if why, ok := tl.wk.NoOnesFolder(slug); ok {
+	if why, ok := tl.wk.Pages.NoOnesFolder(slug); ok {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
 	clean, spaces := strings.ToLower(path.Clean(slug)), place.SpacesFolder()
@@ -476,7 +477,7 @@ func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageR
 		if p.Slug == slug {
 			continue
 		}
-		otherTitle, _ := tl.wk.PageMeta(p.Path, p.Slug)
+		otherTitle, _ := tl.wk.Pages.PageMeta(p.Path, p.Slug)
 		close := false
 		for _, b := range norm(otherTitle, lastPart(p.Slug)) {
 			similar := textsearch.SimilarTo(b)

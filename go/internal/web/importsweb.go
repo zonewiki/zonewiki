@@ -144,7 +144,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wi.Folder = sv.wk.ImportFolder(user, v.For, v.Folder, zipName)
-	opts, err := sv.wk.ImportOptions(user, wi.Folder)
+	opts, err := sv.wk.Pages.ImportOptions(user, wi.Folder)
 	if err != nil {
 		sv.importFailed(w, r, v, err)
 		return
@@ -291,7 +291,7 @@ func (sv *Server) importApply(w http.ResponseWriter, r *http.Request) {
 		sv.wk.ImportsMu.Unlock()
 	}()
 	v := &importView{For: "", Folder: wi.Folder}
-	opts, err := sv.wk.ImportOptions(user, wi.Folder)
+	opts, err := sv.wk.Pages.ImportOptions(user, wi.Folder)
 	if err != nil {
 		sv.importFailed(w, r, v, err)
 		return
@@ -301,7 +301,7 @@ func (sv *Server) importApply(w http.ResponseWriter, r *http.Request) {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	if _, err := sv.wk.ImportOp(user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
+	if _, err := sv.wk.Pages.ImportOp(user, wi.Folder, plan, os.DirFS(wi.Notes(sv.wk)), wi.Name, ""); err != nil {
 		if pe, ok := refusal.RefusalOf(err); ok {
 			v.Report, v.Error = sv.reportOf(sv.newReq(r), wi, plan), pe.Text()
 			sv.showImport(w, sv.newReq(r), refusalStatus(pe.Kind), v)

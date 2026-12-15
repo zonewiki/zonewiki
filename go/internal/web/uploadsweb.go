@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -184,7 +185,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		_, _ = rand.Read(raw)
 		filename := hex.EncodeToString(raw) + ext
 		if !sv.saveUpload(w, r, filename, func(via string) error {
-			return sv.wk.StoreUpload(userOf(r), owner, filename, f, via, wiki.UploadSeen{})
+			return sv.wk.Pages.StoreUpload(userOf(r), owner, filename, f, via, wiki.UploadSeen{})
 		}) {
 			return
 		}
@@ -226,7 +227,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(via string) error, ok bool) {
 	if byToken(r) {
 		return func(via string) (err error) {
-			*filename, err = sv.wk.StoreFreeUpload(userOf(r), owner, *filename, f, via)
+			*filename, err = sv.wk.Pages.StoreFreeUpload(userOf(r), owner, *filename, f, via)
 			return err
 		}, true
 	}
@@ -235,7 +236,7 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 	// refusal is StoreUpload's (a name no upload can have; a link there or
 	// what can't be looked at, "can't be written now", logged), answered
 	// as saveUpload answers it: nothing written, never "not taken".
-	seen, taken, err := sv.wk.SeeUpload(owner, *filename)
+	seen, taken, err := sv.wk.Pages.SeeUpload(owner, *filename)
 	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
 		return nil, false
@@ -248,7 +249,7 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": *filename})
 		return nil, false
 	}
-	return func(via string) error { return sv.wk.StoreUpload(userOf(r), owner, *filename, f, via, seen) }, true
+	return func(via string) error { return sv.wk.Pages.StoreUpload(userOf(r), owner, *filename, f, via, seen) }, true
 }
 
 // saveUpload: store (StoreUpload or StoreFreeUpload, handed via) for
@@ -267,7 +268,7 @@ func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename st
 	sv.wk.PagesMu.Lock()
 	err := store(via)
 	sv.wk.PagesMu.Unlock()
-	if wiki.UploadedMeanwhile(err) {
+	if pages.UploadedMeanwhile(err) {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
 		return false
 	}

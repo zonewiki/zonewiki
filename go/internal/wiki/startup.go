@@ -115,7 +115,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 // the store's FlightMu): content's caches (ForgetSettingsCaches), else a
 // page asked before settingsTaken ran (while git is told of a new remote)
 // was answered by the old noshare tags.
-func (wk *Wiki) settingsSwapped() { wk.ForgetSettingsCaches() }
+func (wk *Wiki) settingsSwapped() { wk.Pages.ForgetSettingsCaches() }
 
 // settingsTaken: what changes with the settings beyond reading them and
 // the git remote (SettingsTaken, from tookSettings): the connections of who is no user any
@@ -181,16 +181,16 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	}
 	wk.Tasks.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
 	if up != nil {
-		wk.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
+		wk.Pages.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill
 		// cut off, and the pages with a "~" where none may be; before it the
 		// old files the landings a stop cut off set aside (cuttemps.go).
-		if line := wk.StrayMarksLine(wk.SweepAtStart(processStart)); line != "" {
+		if line := wk.StrayMarksLine(wk.Pages.SweepAtStart(processStart)); line != "" {
 			oplog.Logf("%s", line)
 		}
 	}
 	wk.ensureHomePage()
-	wk.CleanLeftDrafts()
+	wk.Pages.CleanLeftDrafts()
 	wk.clearImports()     // what waited when Zonewiki stopped (imports.go)
 	wk.Tasks.SetUpTasks() // the task files as this Zonewiki keeps them (tasksetup.go)
 	if up != nil {
@@ -251,7 +251,7 @@ func Fatal(err error) {
 // halfway leaves no cut-off home, which, being there, would never be
 // written again; a look that fails makes none, said in the log.
 func (wk *Wiki) ensureHomePage() {
-	if _, err := wk.MakeHomeOp(access.Asker{}, "index", "# Home\n\n"); err != nil {
+	if _, err := wk.Pages.MakeHomeOp(access.Asker{}, "index", "# Home\n\n"); err != nil {
 		oplog.Logf("the wiki's home page index.md: %v", err)
 	}
 }

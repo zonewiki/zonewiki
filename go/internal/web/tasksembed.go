@@ -588,7 +588,7 @@ func (sv *Server) setEmbedParamsOp(user asker.Asker, slug string, index int, was
 	if err != nil {
 		return err
 	}
-	_, _, _, err = sv.wk.ChangePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
+	_, _, _, err = sv.wk.Pages.ChangePageOp(user, slug, "Change the task list's settings on", "", func(old string) (string, error) {
 		text, err := tasksyntax.SetEmbedParams(old, index, was, set)
 		if err == nil && text == old {
 			return "", refusal.RefuseAs(refusal.RefusedUnchanged, wiki.MsgTaskEmbedNothingToChange)

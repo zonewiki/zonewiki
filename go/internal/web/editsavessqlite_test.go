@@ -36,7 +36,7 @@ func TestOnSQLiteTheEditorsAutoSaveWrites(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("auto-save: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.PageText(nil, "notes"); err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
 		t.Errorf("notes after the auto-save: %q, %v", got, err)
 	}
 }
@@ -53,7 +53,7 @@ func TestOnSQLiteASectionsAutoSaveWrites(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("section's auto-save: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.PageText(nil, "notes"); err != nil || !strings.Contains(got, "changed") || !strings.Contains(got, "first") {
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || !strings.Contains(got, "changed") || !strings.Contains(got, "first") {
 		t.Errorf("notes after the section's save: %q, %v", got, err)
 	}
 }
@@ -69,7 +69,7 @@ func TestOnSQLiteDoneSavesAndMakesPages(t *testing.T) {
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/notes" {
 		t.Errorf("Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
-	if got, err := wk.PageText(nil, "notes"); err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != mine {
 		t.Errorf("notes after Done: %q, %v", got, err)
 	}
 	fresh := "# Fresh\n\nNew words.\n"
@@ -77,7 +77,7 @@ func TestOnSQLiteDoneSavesAndMakesPages(t *testing.T) {
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/fresh" {
 		t.Errorf("a new page's Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
-	if got, err := wk.PageText(nil, "fresh"); err != nil || got != fresh {
+	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != fresh {
 		t.Errorf("fresh after Done: %q, %v", got, err)
 	}
 }
@@ -96,14 +96,14 @@ func TestOnSQLiteARefusedLeavingSaveKeepsItsDraft(t *testing.T) {
 	if w.Code != http.StatusConflict {
 		t.Errorf("the leaving save: %d %.300s", w.Code, w.Body.String())
 	}
-	if d, ok := wk.DraftLeft("alice", "notes"); !ok || d.Content != mine {
+	if d, ok := wk.Pages.DraftLeft("alice", "notes"); !ok || d.Content != mine {
 		t.Fatalf("alice's left draft: %v %+v", ok, d)
 	}
 	w = editSavesSQLitePost(sv, sv.savePage, "alice", "/edit/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(bobs)}})
-	if got, err := wk.PageText(nil, "notes"); w.Code != http.StatusFound || err != nil || got != mine {
+	if got, err := wk.Pages.PageText(nil, "notes"); w.Code != http.StatusFound || err != nil || got != mine {
 		t.Errorf("alice's Done over bob's draft: %d, %q, %v", w.Code, got, err)
 	}
-	if _, ok := wk.DraftLeft("alice", "notes"); ok {
+	if _, ok := wk.Pages.DraftLeft("alice", "notes"); ok {
 		t.Error("alice's draft still kept after her save")
 	}
 }
@@ -112,7 +112,7 @@ func TestOnSQLiteARefusedLeavingSaveKeepsItsDraft(t *testing.T) {
 // drafts' folder a file).
 func editSavesKeptNowhere(t *testing.T, wk *wiki.Wiki) {
 	t.Helper()
-	dir := wk.LeftDraftsDir()
+	dir := wk.Pages.LeftDraftsDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestARefusedSaveWhoseDraftCantBeKeptIsAnError(t *testing.T) {
 			t.Errorf("%s: %d %q", what, w.Code, w.Header().Get("Location"))
 		}
 	}
-	if got, err := wk.PageText(nil, "notes"); err != nil || got != text {
+	if got, err := wk.Pages.PageText(nil, "notes"); err != nil || got != text {
 		t.Errorf("notes after the refused saves: %q, %v", got, err)
 	}
 }
@@ -164,7 +164,7 @@ func TestANewPagesSaveAfterItsOwnFirstAutoSaveIsNoConflict(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Errorf("the pagehide save after it: %d %.300s", w.Code, w.Body.String())
 	}
-	if got, err := wk.PageText(nil, "fresh"); err != nil || got != more {
+	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != more {
 		t.Errorf("fresh: %q, %v", got, err)
 	}
 	if w := editSavesSQLitePost(sv, sv.apiSave, "bob", "/api/save/fresh", "fresh", url.Values{"content": {"# Fresh\n\nbob's\n"}, "new": {"1"}}); w.Code != http.StatusConflict {
