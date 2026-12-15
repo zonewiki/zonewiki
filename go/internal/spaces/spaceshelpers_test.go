@@ -593,7 +593,7 @@ func spacesGitIn(t *testing.T, wk *spacesTestWiki, args ...string) string {
 // spacesChangesSay: the messages of user's Changes, one per line.
 func spacesChangesSay(wk *spacesTestWiki, user string) string {
 	var out []string
-	for _, e := range spacesMust(wk.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
+	for _, e := range spacesMust(wk.Content.WikiChanges(access.AsUser(user), history.ChangesOf{}, 100)) {
 		out = append(out, e.Msg)
 	}
 	return strings.Join(out, "\n")
