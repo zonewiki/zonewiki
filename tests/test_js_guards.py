@@ -247,42 +247,59 @@ def test_no_reader_of_data_users():
 # added to ('task-edit-desc' + sfx). Not their neighbours'
 # (task-edit-comment-box).
 SURFACE_FIELD_IDS = re.compile(r"(?<![\w-])(editor-textarea|task-edit-desc|task-edit-comment)(?![\w-])")
-# The surface and the element helpers it calls with the textarea.
-SURFACE_FIELD_OWNERS = {"js/surface-markdown.js", "js/mdedit.js", "js/completion.js", "js/util.js",
-                        "js/tasklist.js"}
+# The files that may name an id: the surface, and the helpers it hands
+# the textarea to.
+SURFACE_FIELD_ID_OWNERS = {"js/surface-markdown.js", "js/mdedit.js", "js/completion.js"}
+# The files that may use the textarea as one: those, and the element
+# helpers they call with it (named by none of the field variables).
+SURFACE_FIELD_OWNERS = SURFACE_FIELD_ID_OWNERS | {"js/util.js", "js/tasklist.js"}
 # The files that look a field up to hand it to markdownSurface (tasks.js
 # hands the notes on as app.descTextarea), and taskmodal.js, which has
-# the notes as app.notesSurface.
+# the notes as app.notesSurface: no execCommand there at all.
 SURFACE_FIELD_CALLERS = {"tasks.js", "js/editor.js", "js/tasknotes.js", "js/taskcomments.js",
                          "js/taskmodal.js"}
-# The lines of a caller that may name an id: the lookup alone. An entry
-# that matches no line fails, so the list keeps to today's.
+# The lines that may name an id, each whole (stripped): the lookup alone.
+# An entry that matches no line fails, so the list keeps to today's.
 SURFACE_FIELD_IDS_ALLOWED = {
     ("js/editor.js", "const editorTextarea = document.getElementById('editor-textarea');"),
     ("tasks.js", "const descTextarea = document.getElementById('task-edit-desc' + sfx);"),
     ("js/taskcomments.js",
-     "const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), "),
+     "const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), "
+     "{ tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', "
+     "task: app.uploadTask, opening: () => app.opening() });"),
 }
-# In a caller, the field read or changed as a textarea: through the
-# variable that holds it (editorTextarea, descTextarea, app.descTextarea)
-# or a surface's element; and execCommand, whatever it is called on.
+# The field as a textarea, outside its owners: the variable that holds it
+# (editorTextarea, descTextarea, app.descTextarea) or a surface's element,
+# then (across a line break too) a textarea's property, by its name or in
+# brackets; that value handed to another name (=, =>), so no alias can
+# start, or the element destructured from a surface.
+FIELD_HOLDER = r"(?:\b(?:editorTextarea|descTextarea)\b|\.\s*element\b)"
+FIELD_PROPERTY = r"(?:value|selectionStart|selectionEnd|setSelectionRange|setRangeText|readOnly|disabled)"
 SURFACE_FIELD_AS_TEXTAREA = re.compile(
-    r"\b(?:editorTextarea|descTextarea|element)\s*\??\.\s*"
-    r"(?:value|selectionStart|selectionEnd|setSelectionRange|setRangeText|readOnly|disabled)\b"
-    r"|\bexecCommand\b")
+    FIELD_HOLDER + r"\s*\??\.?\s*(?:\.\s*" + FIELD_PROPERTY + r"\b|\[\s*['\"`]" + FIELD_PROPERTY + r"['\"`]\s*\])"
+    r"|(?<![=!<>])=>?\s*[\w$.?]*?" + FIELD_HOLDER + r"(?!\s*(?:\??\.|\[|\())"
+    r"|\{[^{}]*\belement\b[^{}]*\}\s*=(?![=>])")
+EXEC_COMMAND = re.compile(r"\bexecCommand\b")
 
 
 def _surface_field_reaches(name: str, text: str) -> list[str]:
-    found = []
-    for n, line in enumerate(text.splitlines(), 1):
-        if re.match(r"\s*//", line):
-            continue
-        if name not in SURFACE_FIELD_OWNERS and SURFACE_FIELD_IDS.search(line) and not any(
-                name == f and part in line for f, part in SURFACE_FIELD_IDS_ALLOWED):
-            found.append(f"{name}:{n}: {line.strip()}")
-        elif name in SURFACE_FIELD_CALLERS and SURFACE_FIELD_AS_TEXTAREA.search(line):
-            found.append(f"{name}:{n}: {line.strip()}")
-    return found
+    code = _code(text)   # comment lines blanked, the line numbers kept
+    lines = code.splitlines()
+    allowed = {part for f, part in SURFACE_FIELD_IDS_ALLOWED if f == name}
+    hits = []
+    if name not in SURFACE_FIELD_ID_OWNERS:
+        hits += [m.start() for m in SURFACE_FIELD_IDS.finditer(code)]
+    if name not in SURFACE_FIELD_OWNERS:
+        hits += [m.start() for m in SURFACE_FIELD_AS_TEXTAREA.finditer(code)]
+    if name in SURFACE_FIELD_CALLERS:
+        hits += [m.start() for m in EXEC_COMMAND.finditer(code)]
+    found = {}
+    for at in hits:
+        n = code.count("\n", 0, at)
+        line = lines[n].strip()
+        if not (SURFACE_FIELD_IDS.search(line) and line in allowed and not SURFACE_FIELD_AS_TEXTAREA.search(line)):
+            found[n] = f"{name}:{n + 1}: {line}"
+    return [found[n] for n in sorted(found)]
 
 
 def test_the_markdown_fields_are_reached_through_the_surface():
@@ -300,7 +317,7 @@ def test_the_markdown_fields_are_reached_through_the_surface():
         "setText, applyText, setReadOnly, disabled …; add a member there if one is missing:\n"
         + "\n".join(found))
     stale = [(f, part) for f, part in SURFACE_FIELD_IDS_ALLOWED
-             if not any(part in line and SURFACE_FIELD_IDS.search(line) for line in texts[f].splitlines())]
+             if not any(line.strip() == part for line in texts[f].splitlines())]
     assert not stale, f"SURFACE_FIELD_IDS_ALLOWED names lines that are gone; take them out: {stale}"
 
 
@@ -319,3 +336,17 @@ def test_the_surface_guard_tells_a_reach_from_its_neighbours():
         assert reach("js/taskmodal.js", line), line
     assert not reach("js/taskmodal.js", "commentSurface.disabled = true; app.notesSurface.setReadOnly(r);")
     assert not reach("js/page.js", "input.value = x; document.execCommand('copy');")
+    # Any file but the surface's own, an alias, brackets, a line break.
+    for line in ("app.descTextarea.value = '';", "const ta = notesSurface.element;", "let ta; ta = app.descTextarea;",
+                 "const { element } = app.notesSurface;", "const { element: ta } = s;", "x.element['value']",
+                 'editorTextarea["selectionStart"]', "app.descTextarea\n  .value", "f = () => s.element;"):
+        assert reach("js/taskkeys.js", line), line
+    assert reach("js/util.js", "q('#editor-textarea');")
+    assert not reach("js/util.js", "textarea.value = x; ta.setSelectionRange(0, 0);")
+    # An allowed line is allowed whole, nothing added to it.
+    assert reach("js/editor.js", "const editorTextarea = document.getElementById('editor-textarea'); q('#task-edit-desc');")
+    assert not reach("js/editor.js", "  const editorTextarea = document.getElementById('editor-textarea');")
+    for line in ("isCommentField = node => commentSurface.element.contains(node);", "if (a === editorTextarea) b();",
+                 "notesSurface = markdownSurface(app.descTextarea, {", "get descTextarea() { return descTextarea; },",
+                 "notesSurface.element.hidden = show;"):
+        assert not reach("js/tasknotes.js", line), line
