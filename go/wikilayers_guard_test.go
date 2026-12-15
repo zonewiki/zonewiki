@@ -34,8 +34,8 @@ import (
 //     the access layer, which Wiki embeds; contentnames.go forwards its
 //     names), which imports what layers_guard_test.go's contentImports says,
 //     and search (the indexes, the ranking, semantic search: package search,
-//     go/internal/search, on content, which Wiki embeds beside it;
-//     searchnames.go forwards its names), which imports what searchImports
+//     go/internal/search, on content, which Wiki holds as its field Search;
+//     the doors name its package as search.X), which imports what searchImports
 //     says, and news (watching, mentions, what is told and mailed: package
 //     news, go/internal/news, on content, which Wiki holds as its field
 //     News; the doors name its package as news.X), which imports what
@@ -71,7 +71,6 @@ var wikiLayerOf = map[string]string{
 	"peoplealias.go":     "base",
 	"accessnames.go":     "base",
 	"contentnames.go":    "base",
-	"searchnames.go":     "base",
 	// start
 	"gettingstarted.go": "start",
 	"imports.go":        "start",
@@ -331,12 +330,13 @@ func wikiFields(s *source) map[types.Object]string {
 
 // TestSearchShadowsNothingOfContent: no name of Search's own (its fields,
 // its methods, and Search itself) is a field or method of content.Content,
-// of the store's or of the access layer's, which Content embeds. Wiki
-// embeds Search beside Content, so Search's names sit one level deeper than
-// Content's own but above the store's and access's: a Search method named
-// like one of theirs (CanSee, Finds, Settings) would take its place for
-// every wk.X and sr.X without a word from the compiler, and a door would
-// ask search's where it asked access's.
+// of the store's or of the access layer's, which Content embeds. Search
+// embeds Content, so its names sit one level above theirs: a Search method
+// named like one of theirs (CanSee, Finds, Settings) would take its place
+// for every sr.X in search's code, and for a door's wk.Search.X, without a
+// word from the compiler. The wiki holds Search as a named field, so from
+// Wiki the compiler keeps it apart from Content (wk.Retrieve doesn't
+// compile).
 func TestSearchShadowsNothingOfContent(t *testing.T) {
 	s, _ := readTypedSource(t)
 	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
@@ -354,7 +354,7 @@ func TestSearchShadowsNothingOfContent(t *testing.T) {
 	}
 	for _, name := range names {
 		if obj, index, _ := types.LookupFieldOrMethod(in, true, s.wiki, name); obj != nil || index != nil {
-			t.Errorf("Search.%s: content.Content has a field or method of that name (%v), so one shadows the other for the wiki's callers. Rename Search's.", name, obj)
+			t.Errorf("Search.%s: content.Content has a field or method of that name (%v), so one shadows the other in search's code. Rename Search's.", name, obj)
 		}
 	}
 }
