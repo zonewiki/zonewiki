@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list
+from editor_driver import task_notes
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -58,7 +59,7 @@ def test_discuss_makes_a_task_that_links_to_the_page(alice):
     expect(alice.locator("#task-backlinks")).to_have_count(0)
     modal = discuss(alice)
     # The link to the page is there; the point is the title.
-    expect(modal.locator("#task-edit-desc")).to_have_value("[[garden]]\n")
+    task_notes(modal).expect_text("[[garden]]\n")
     title = modal.locator("#task-edit-title")
     expect(title).to_be_focused()
     expect(title).to_have_attribute("placeholder", "Your point, e.g. Is this still right?")
@@ -102,7 +103,7 @@ def test_a_headings_bubble_discusses_its_section_and_quotes_the_selection(alice)
     bubble.click()
     modal = alice.locator("#task-edit-modal")
     expect(modal).to_be_visible()
-    expect(modal.locator("#task-edit-desc")).to_have_value("[[garden#Beds]]\n\n> Soil from the old heap.\n")
+    task_notes(modal).expect_text("[[garden#Beds]]\n\n> Soil from the old heap.\n")
     modal.locator("#task-edit-title").fill("Which heap?")
     modal.locator("#task-edit-list").select_option("team")
     modal.get_by_role("button", name="Save", exact=True).click()
@@ -117,19 +118,19 @@ def test_a_headings_bubble_discusses_its_section_and_quotes_the_selection(alice)
     paths = alice.locator("article h2#paths")
     paths.hover()
     paths.locator(".heading-discuss").click()
-    expect(modal.locator("#task-edit-desc")).to_have_value("[[garden#Paths]]\n")
+    task_notes(modal).expect_text("[[garden#Paths]]\n")
     alice.keyboard.press("Escape")
     expect(modal).to_be_hidden()
     # Discuss… from the menu takes the selection and its section.
     select_soil(alice)
     modal = discuss(alice)
-    expect(modal.locator("#task-edit-desc")).to_have_value("[[garden#Beds]]\n\n> Soil from the old heap.\n")
+    task_notes(modal).expect_text("[[garden#Beds]]\n\n> Soil from the old heap.\n")
 
 
 def test_a_point_on_a_groups_page_says_when_more_people_see_the_list(alice):
     alice.goto("/page/spaces/dev/plan")
     modal = discuss(alice)
-    expect(modal.locator("#task-edit-desc")).to_have_value("[[spaces/dev/plan]]\n")
+    task_notes(modal).expect_text("[[spaces/dev/plan]]\n")
     modal.locator("#task-edit-list").select_option("team")
     expect(modal.locator("#task-edit-target")).to_have_text(
         say.adds_to(say.MAIN_SEES, "team") + " That is more people than see the page (the space dev).")

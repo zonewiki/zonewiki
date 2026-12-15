@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import SCREENSHOT_DIR, TABLET, TOUCH_PHONE, box_of, list_page, make_list, open_tab, still, wait_until
+from editor_driver import page_editor
 from test_touch import touch_drag
 from tests import layout, settings
 
@@ -164,11 +165,11 @@ def test_note_creates_a_quicknote(new_page, wiki):
     phone.locator("#new-note-title").press("Enter")
     expect(phone).to_have_url(re.compile(rf"/edit/{re.escape(OWN)}/\d{{4}}-\d{{2}}-\d{{2}}_\d{{2}}-\d{{2}}-\d{{2}}_shopping-idea$"))
     # The cursor waits under the title, so typing starts the body.
-    ta = phone.locator("#editor-textarea")
-    expect(ta).to_be_focused()
-    assert ta.evaluate("t => [t.selectionStart, t.value.length]") == [len("# Shopping idea\n\n")] * 2
+    editor = page_editor(phone)
+    expect(editor.locator).to_be_focused()
+    assert [editor.caret(), len(editor.text())] == [len("# Shopping idea\n\n")] * 2
     phone.keyboard.type("milk")
-    expect(ta).to_have_value("# Shopping idea\n\nmilk")
+    editor.expect_text("# Shopping idea\n\nmilk")
 
 
 def test_task_adds_a_task_to_your_inbox_from_the_wiki(new_page, wiki):
@@ -527,7 +528,7 @@ def test_c_t_in_the_editor_goes_to_the_inbox(team15b_mate, page, wiki):
     # in the Inbox.
     _home(page, wiki, "[[tasks: list=work pin=1]]")
     page.goto("/edit/garden")
-    page.locator("#editor-textarea").evaluate("el => el.blur()")
+    page_editor(page).blur()
     page.keyboard.press("c")
     page.keyboard.press("t")
     modal = page.locator(".task-edit-modal[open]")

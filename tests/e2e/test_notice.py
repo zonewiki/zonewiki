@@ -6,6 +6,7 @@ from playwright.sync_api import expect
 
 from tests import settings
 from tests.e2e.conftest import box_of
+from tests.e2e.editor_driver import page_editor
 
 NOTICE = "This demo is put back at every full hour"
 
@@ -30,7 +31,7 @@ def test_it_covers_nothing_on_a_page_or_in_the_editor(page, wiki, monkeypatch):
     wrap = box_of(page.locator(".editor-wrap"))
     assert abs(wrap["y"] - bottom(page.locator(".wiki-notice"))) < 1
     assert wrap["y"] + wrap["height"] <= page.viewport_size["height"] + 1   # still fills the screen, no more
-    assert box_of(page.locator("#editor-textarea"))["y"] >= bottom(page.locator(".wiki-notice"))
+    assert box_of(page_editor(page).locator)["y"] >= bottom(page.locator(".wiki-notice"))
 
 
 def test_the_badges_sit_under_it(page, wiki, monkeypatch):

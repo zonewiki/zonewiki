@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, make_list, more_menu, say_yes, wait_until
+from editor_driver import page_editor, task_comment
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -1804,8 +1805,8 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     a mail address's @, nor in code; on a private page nobody is offered."""
     wiki.write("roadmap", "# Roadmap\n\n")
     alice.goto("/edit/roadmap")
-    textarea = alice.locator("#editor-textarea")
-    textarea.click()
+    editor = page_editor(alice)
+    editor.click()
     alice.keyboard.press("Control+End")
     items = alice.locator(".wikilink-ac-item")
     alice.keyboard.type("Ask @")
@@ -1813,12 +1814,12 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     alice.keyboard.type("c")
     expect(items).to_have_text(["@carol"])
     alice.keyboard.press("Enter")
-    expect(textarea).to_have_value("# Roadmap\n\nAsk @carol ")
+    editor.expect_text("# Roadmap\n\nAsk @carol ")
     expect(items).to_have_count(0)
     alice.keyboard.type("and @bo")
     expect(items).to_have_text(["@bob"])
     alice.keyboard.press("Tab")
-    expect(textarea).to_have_value("# Roadmap\n\nAsk @carol and @bob ")
+    editor.expect_text("# Roadmap\n\nAsk @carol and @bob ")
     alice.keyboard.type("or mail bob@")                      # a mail address: no list
     expect(items).to_have_count(0)
     alice.keyboard.type("example.org, `@b")                  # in code: none
@@ -1835,7 +1836,7 @@ def test_the_editor_completes_a_name_and_the_page_shows_it_as_a_chip(alice, wiki
     expect(alice.locator("article code")).to_have_text("@b")
     # On her private page nobody would be told: nothing is offered.
     alice.goto("/edit/spaces/~/alice/diary")
-    textarea.click()
+    editor.click()
     alice.keyboard.type("Dear @")
     alice.wait_for_timeout(300)
     expect(items).to_have_count(0)
@@ -1944,9 +1945,9 @@ def test_tell_on_a_task_starts_a_comment_naming_someone(alice):
     alice.goto("/tasks?view=open&group=none")
     card(alice, "Shared work").locator(".task-title").click(button="right")
     alice.get_by_role("menuitem", name="Tell…").click()
-    field = alice.locator("#task-edit-comment")
-    expect(field).to_be_focused()
-    expect(field).to_have_value("@")
+    field = task_comment(alice)
+    expect(field.locator).to_be_focused()
+    field.expect_text("@")
     items = alice.locator(".wikilink-ac-item")
     expect(items.first).to_be_visible()
     alice.keyboard.type("bo")

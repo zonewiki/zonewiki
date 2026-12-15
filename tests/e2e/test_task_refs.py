@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list, pick_date
+from editor_driver import END, page_editor, task_notes
 from tests import settings
 from tests.conftest import own_tasks_file
 from test_usability import wait_until
@@ -92,7 +93,7 @@ def test_editor_completes_task_references(page, wiki):
     expect(item).to_contain_text("Renew passport")
     expect(item).to_contain_text("⏰ 2030-01-02")
     page.keyboard.press("Enter")
-    expect(page.locator("#editor-textarea")).to_have_value(f"# Notes\n\n[[task:{t['id'][:8]}]]")
+    page_editor(page).expect_text(f"# Notes\n\n[[task:{t['id'][:8]}]]")
 
 
 def test_format_bar_button_starts_a_task_reference(page, wiki):
@@ -103,7 +104,7 @@ def test_format_bar_button_starts_a_task_reference(page, wiki):
     page.locator('#format-bar .fmt-btn[data-fmt="taskref"]').click()
     expect(page.locator(".wikilink-ac-item")).to_contain_text("Water plants")
     page.locator(".wikilink-ac-item", has_text="Water plants").click()
-    expect(page.locator("#editor-textarea")).to_have_value(f"# Notes\n\n[[task:{t['id'][:8]}]]")
+    page_editor(page).expect_text(f"# Notes\n\n[[task:{t['id'][:8]}]]")
 
 
 # ── Make task (from the editor) ──────────────────────────────────────────────
@@ -117,8 +118,7 @@ def _edit_with_cursor(page, wiki, text, at, end=None):
     wiki.write("notes", "# Notes\n\n" + text)
     page.goto("/edit/notes")
     off = len("# Notes\n\n")
-    page.locator("#editor-textarea").evaluate(
-        f"ta => ta.setSelectionRange({off + at}, {off + (at if end is None else end)})")
+    page_editor(page).select(off + at, None if end is None else off + end)
     page.locator(".tasks-app[data-ready]").wait_for(state="attached")   # the hidden tasks has started
 
 
@@ -133,7 +133,7 @@ def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
     expect(modal).to_be_visible()
     expect(page.locator("#task-edit-title")).to_have_value("Call Bob tomorrow #work")
     expect(page.locator("#task-edit-title")).to_be_focused()
-    expect(page.locator("#task-edit-desc")).to_have_value("From [[notes]]")
+    task_notes(page).expect_text("From [[notes]]")
     # The modal's quick-add preview reads the shorthand, as in the tasks.
     expect(page.locator("#task-edit-quick")).to_be_visible()
     page.keyboard.press("Enter")                     # Enter saves, as in the tasks
@@ -143,7 +143,7 @@ def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
     assert t["title"] == "Call Bob" and t["tags"] == ["work"]
     assert t["start_date"] == (date.today() + timedelta(days=1)).isoformat()
     assert t["description"] == "From [[notes]]"
-    expect(page.locator("#editor-textarea")).to_have_value(
+    page_editor(page).expect_text(
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
@@ -167,7 +167,7 @@ def test_make_task_refused_comes_back_and_still_writes_the_ref(page, wiki):
     wait_until(page, lambda: len(_open_tasks(wiki)) == 1)
     [t] = _open_tasks(wiki)
     assert t["title"] == "Call Bob back"
-    expect(page.locator("#editor-textarea")).to_have_value(
+    page_editor(page).expect_text(
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
@@ -192,7 +192,7 @@ def test_make_task_made_but_unanswered_still_writes_the_ref_once(page, wiki):
     _save_modal(page)
     expect(modal).to_be_hidden()
     [t] = _open_tasks(wiki)
-    expect(page.locator("#editor-textarea")).to_have_value(
+    page_editor(page).expect_text(
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
@@ -222,7 +222,7 @@ def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     assert by_title["First thing"]["start_date"] is None
     assert all(by_title[t]["description"] == "From [[notes]]" for t in ("First thing", "Plain line"))
     ref = lambda title: f"[[task:{by_title[title]['id'][:8]}]]"
-    expect(page.locator("#editor-textarea")).to_have_value(
+    page_editor(page).expect_text(
         f"# Notes\n\n## Action items\n- {ref('First thing')}\n\n1. {ref('Second thing')}\n"
         f"- [[task:{existing['id'][:8]}]]\n{ref('Plain line')}")
 
@@ -276,7 +276,7 @@ def test_the_lines_of_several_tasks_are_read_by_the_list_shown(page, wiki, monke
         expect(line).to_have_text(text_only)
         page.keyboard.press("Escape")
         expect(page.locator("#task-edit-modal")).to_be_hidden()
-        page.locator("#editor-textarea").evaluate("ta => ta.setSelectionRange(9, ta.value.length)")
+        page_editor(page).select(9, END)
     page.locator('.fmt-btn[data-fmt="maketask"]').click()
     lists.select_option("team")
     expect(line).to_have_text(named)
@@ -388,7 +388,7 @@ def test_several_tasks_are_read_by_their_own_dialog_while_they_are_made(page, wi
     wait_until(page, lambda: len(held) == 1, settled=False)
     expect(modal).to_be_hidden()
     off = len("# Notes\n\n") + len("One @bob\nTwo @bob\n")
-    page.locator("#editor-textarea").evaluate(f"ta => {{ ta.focus(); ta.setSelectionRange({off}, {off}); }}")
+    page_editor(page).select(off, focus=True)
     page.locator('.fmt-btn[data-fmt="maketask"]').click()
     expect(page.locator("#task-edit-title")).to_have_value("Three")
     lists.select_option(lists.locator("option", has_text="diary").get_attribute("value"))
@@ -423,7 +423,7 @@ def test_a_line_that_cant_be_made_a_task_stops_the_rest(page, wiki):
     expect(page.locator(".task-undo-toast", has_text="Could not create the tasks")).to_be_visible()
     assert tried == ["one", "two"]
     wait_until(page, lambda: _open_tasks(wiki) == [])
-    expect(page.locator("#editor-textarea")).to_have_value("# Notes\n\none\ntwo\nthree")
+    page_editor(page).expect_text("# Notes\n\none\ntwo\nthree")
 
 
 def test_batch_modal_then_single_modal_shows_the_title_again(page, wiki):
@@ -433,8 +433,8 @@ def test_batch_modal_then_single_modal_shows_the_title_again(page, wiki):
     expect(page.locator("#task-edit-batch")).to_be_visible()
     page.keyboard.press("Escape")
     assert _open_tasks(wiki) == []
-    expect(page.locator("#editor-textarea")).to_have_value("# Notes\n\none\ntwo")
-    page.locator("#editor-textarea").evaluate("ta => ta.setSelectionRange(ta.value.length, ta.value.length)")
+    page_editor(page).expect_text("# Notes\n\none\ntwo")
+    page_editor(page).select(END)
     page.locator('.fmt-btn[data-fmt="maketask"]').click()
     expect(page.locator("#task-edit-batch")).to_be_hidden()
     expect(page.locator("#task-edit-title")).to_have_value("two")
@@ -448,7 +448,7 @@ def test_make_task_from_a_selection_inside_a_sentence(page, wiki):
     expect(page.locator(".task-undo-toast")).to_be_visible()
     [t] = _open_tasks(wiki)
     assert t["title"] == "send the slides."
-    expect(page.locator("#editor-textarea")).to_have_value(
+    page_editor(page).expect_text(
         f"# Notes\n\nWe agreed: [[task:{t['id'][:8]}]] Done.")
 
 
@@ -459,7 +459,7 @@ def test_make_task_undo_deletes_the_task_and_restores_the_text(page, wiki):
     expect(page.locator(".task-undo-toast")).to_be_visible()
     assert len(_open_tasks(wiki)) == 1
     page.locator(".task-undo-toast").get_by_role("button", name="Undo").click()
-    expect(page.locator("#editor-textarea")).to_have_value("# Notes\n\n- [ ] Water plants")
+    page_editor(page).expect_text("# Notes\n\n- [ ] Water plants")
     wait_until(page, lambda: _open_tasks(wiki) == [])
 
 
@@ -479,7 +479,7 @@ def test_make_task_modal_takes_more_fields_and_cancel_changes_nothing(page, wiki
     page.locator('.fmt-btn[data-fmt="maketask"]').click()
     page.keyboard.press("Escape")
     expect(page.locator("#task-edit-modal")).to_be_hidden()
-    expect(page.locator("#editor-textarea")).to_have_value("# Notes\n\n- [ ] Water plants")
+    page_editor(page).expect_text("# Notes\n\n- [ ] Water plants")
     assert _open_tasks(wiki) == []
     # Again, this time with a field only the modal has.
     page.locator('.fmt-btn[data-fmt="maketask"]').click()
@@ -491,7 +491,7 @@ def test_make_task_modal_takes_more_fields_and_cancel_changes_nothing(page, wiki
     [t] = _open_tasks(wiki)
     assert t["title"] == "Water plants" and t["keep"] is True
     assert t["start_date"] == date.today().isoformat()
-    expect(page.locator("#editor-textarea")).to_have_value(f"# Notes\n\n- [[task:{t['id'][:8]}]]")
+    page_editor(page).expect_text(f"# Notes\n\n- [[task:{t['id'][:8]}]]")
 
 
 def test_hidden_tasks_does_not_take_the_editors_keys(page, wiki):
@@ -501,5 +501,5 @@ def test_hidden_tasks_does_not_take_the_editors_keys(page, wiki):
     page.keyboard.press("Control+End")
     page.keyboard.type("n/#")   # the task app's new task / filter keys
     expect(page.locator("#task-edit-modal")).to_be_hidden()
-    expect(page.locator("#editor-textarea")).to_have_value("# Notes\n\nn/#")
+    page_editor(page).expect_text("# Notes\n\nn/#")
     expect(page.locator(".tasks-app")).to_be_hidden()

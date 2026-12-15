@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_until
+from editor_driver import page_editor
 from tests import settings
 
 PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
@@ -30,12 +31,7 @@ def editors(page, new_page, wiki, monkeypatch):
 
 def type_after(pg, text, anchor):
     """Types text at the end of the line that holds anchor."""
-    pg.evaluate("""([anchor]) => {
-        const t = document.getElementById('editor-textarea');
-        const at = t.value.indexOf(anchor) + anchor.length;
-        t.focus();
-        t.setSelectionRange(at, at);
-    }""", [anchor])
+    page_editor(pg).caret_after(anchor)
     pg.keyboard.type(text)
 
 
@@ -49,21 +45,21 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki):
     saved(bob)
     type_after(alice, " By Alice.", "First.")
     saved(alice)
-    textarea = alice.locator("#editor-textarea")
-    expect(textarea).to_have_value(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
+    editor = page_editor(alice)
+    editor.expect_text(PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob."))
     expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
     expect(alice.locator(".conflict-banner")).to_have_count(0)
-    assert wiki.read("plans") == textarea.input_value()
+    assert wiki.read("plans") == editor.text()
     # Her cursor stayed where she typed.
-    assert alice.evaluate("document.getElementById('editor-textarea').selectionStart") == \
-        textarea.input_value().index("By Alice.") + len("By Alice.")
+    assert editor.caret() == \
+        editor.text().index("By Alice.") + len("By Alice.")
     # bob's next save takes alice's line in the same way.
     type_after(bob, "!", "By Bob.")
     saved(bob)
-    expect(bob.locator("#editor-textarea")).to_have_value(re.compile("First. By Alice."))
+    page_editor(bob).expect_text(re.compile("First. By Alice."))
     # The merge came in as one undoable step.
     bob.keyboard.press("Control+z")
-    expect(bob.locator("#editor-textarea")).to_have_value(PAGE.replace("Second.", "Second. By Bob.!"))
+    page_editor(bob).expect_text(PAGE.replace("Second.", "Second. By Bob.!"))
 
 
 def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
@@ -85,7 +81,7 @@ def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
     alice.keyboard.type("B")
     saved(alice)
     want = PAGE.replace("First.", "First. AB").replace("Second.", "Second. By Bob.")
-    expect(alice.locator("#editor-textarea")).to_have_value(want, timeout=10000)
+    page_editor(alice).expect_text(want, timeout=10000)
     assert wiki.read("plans") == want
 
 
@@ -105,17 +101,13 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki):
     alice, _, banner = clash
     banner.get_by_role("button", name="Merge by hand").click()
     expect(banner).to_have_count(0)
-    textarea = alice.locator("#editor-textarea")
-    expect(textarea).to_have_value(re.compile(r"<<<<<<< yours\nFirst\. By Alice\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
+    editor = page_editor(alice)
+    editor.expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
     alice.wait_for_timeout(2500)
     assert "By Alice" not in wiki.read("plans")      # not saved with the markers in
     resolved = PAGE.replace("First.", "First. By Bob and Alice.")
-    alice.evaluate("""([text]) => {
-        const t = document.getElementById('editor-textarea');
-        t.focus();
-        t.select();
-        document.execCommand('insertText', false, text);
-    }""", [resolved])
+    editor.select_all()
+    editor.insert(resolved)
     saved(alice)
     assert wiki.read("plans") == resolved
     expect(alice.locator(".conflict-banner")).to_have_count(0)
@@ -124,7 +116,7 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki):
 def test_reload_theirs_keeps_mine_in_the_history(clash, wiki):
     alice, _, banner = clash
     banner.get_by_role("button", name="Reload theirs").click()
-    expect(alice.locator("#editor-textarea")).to_have_value(PAGE.replace("First.", "First. By Bob."))
+    page_editor(alice).expect_text(PAGE.replace("First.", "First. By Bob."))
     log = wiki.git("log", "--format=%an %s").splitlines()
     assert log[:3] == ["alice Reload plans", "alice Set aside an edit of plans", "bob Save plans"]
     assert "First. By Alice." in wiki.git("show", "HEAD~1:plans.md")
@@ -212,7 +204,7 @@ def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     banner = alice.locator(".conflict-banner")
     banner.get_by_role("button", name="Merge by hand").click()
     expect(banner).to_have_count(0)
-    alice.locator("#editor-textarea").fill(PAGE.replace("First.", "First. By Bob and Alice."))   # an input event
+    page_editor(alice).set_text(PAGE.replace("First.", "First. By Bob and Alice."))   # an input event
     saved(alice)
     assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob and Alice.")
     assert not kept.exists()
@@ -233,7 +225,7 @@ def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     saved(alice)
     assert search.input_value() == ""
     want = PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob.")
-    expect(alice.locator("#editor-textarea")).to_have_value(want)
+    page_editor(alice).expect_text(want)
     assert wiki.read("plans") == want
 
 

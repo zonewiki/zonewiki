@@ -31,6 +31,21 @@ def test_browser_tests_measure_with_box_of():
         "(box_of(locator, moving=True) to measure while something moves):\n" + "\n".join(raw))
 
 
+def test_browser_tests_reach_the_markdown_fields_through_the_driver():
+    """The page editor, a task's notes and its comment field are textareas
+    now; a visual editor surface is to take their place, and the same
+    tests are to run against both. So a test asks editor_driver for the
+    field (page_editor, task_notes, task_comment) and doesn't name the
+    textarea's id, in a selector or in a script."""
+    raw = [f"{path.name}:{n}: {line.strip()}"
+           for path in sorted(E2E.glob("*.py")) if path.name != "editor_driver.py"
+           for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+           if re.search(r"editor-textarea|#task-edit-(desc|comment)\b(?!-)", line)]
+    assert not raw, (
+        "reach the markdown fields through tests/e2e/editor_driver.py (page_editor(page), "
+        "task_notes(modal), task_comment(modal); .locator for the element itself):\n" + "\n".join(raw))
+
+
 def test_a_workers_port_is_its_own_and_never_one_for_port_0(monkeypatch):
     """Each worker's browser tests start and stop their servers on one port
     (session_port): free between two tests, so one the kernel hands out

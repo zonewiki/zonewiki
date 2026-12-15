@@ -9,6 +9,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TABLET, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from editor_driver import END, task_comment, task_notes
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -1734,11 +1735,11 @@ def test_save_writes_only_what_was_changed_in_the_dialog(page, wiki):
     card(page, "Shared work, renamed").locator(".task-title").click(button="right")
     page.get_by_role("menuitem", name="Edit…").click()
     page.request.put(f"/api/tasks/{task['id']}", data={"description": "theirs"})
-    modal.locator("#task-edit-desc").fill("mine")
+    task_notes(modal).set_text("mine")
     modal.get_by_role("button", name="Save").click()
     expect(page.get_by_text("Someone changed this task's description")).to_be_visible()
     expect(modal).to_be_visible()
-    expect(modal.locator("#task-edit-desc")).to_have_value("mine")
+    task_notes(modal).expect_text("mine")
     assert page.request.get("/api/tasks").json()[0]["description"] == "theirs"
 
 
@@ -4547,45 +4548,45 @@ def test_notes_editor_has_the_bar_and_a_preview(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
     modal = page.locator("#task-edit-modal")
-    notes = page.locator("#task-edit-desc")
+    notes = task_notes(page)
     bar = modal.locator("#task-edit-format")
     expect(bar.locator('[data-fmt="maketask"]')).to_have_count(0)     # the editor's own
     expect(bar.locator('[data-fmt="tasklist"]')).to_have_count(0)     # notes show no embed
     notes.click()
     page.keyboard.type("make it loud")
-    notes.evaluate("ta => ta.setSelectionRange(8, 12)")
+    notes.select(8, 12)
     bar.locator('[data-fmt="bold"]').click()
-    expect(notes).to_have_value("make it **loud**")
-    expect(notes).to_be_focused()
+    notes.expect_text("make it **loud**")
+    expect(notes.locator).to_be_focused()
     # Snippets expand on Tab; otherwise Tab moves on to the next field.
-    notes.evaluate("ta => ta.setSelectionRange(ta.value.length, ta.value.length)")
+    notes.select(END)
     page.keyboard.type("\n/date")
     page.keyboard.press("Tab")
-    expect(notes).to_have_value(re.compile(r"make it \*\*loud\*\*\n\d{4}-\d\d-\d\d$"))
-    expect(notes).to_be_focused()
+    notes.expect_text(re.compile(r"make it \*\*loud\*\*\n\d{4}-\d\d-\d\d$"))
+    expect(notes.locator).to_be_focused()
     page.keyboard.press("Tab")
-    expect(notes).not_to_be_focused()
+    expect(notes.locator).not_to_be_focused()
     # Preview takes the field's place, no shorter than it: the notes as the
     # card will show them; Edit (or F2) goes back.
     preview = modal.locator("#task-edit-preview")
     expect(preview).to_be_hidden()
-    field_height = box_of(notes)["height"]
+    field_height = box_of(notes.locator)["height"]
     modal.locator("#task-edit-preview-btn").click()
     expect(preview.locator("strong")).to_have_text("loud")
-    expect(notes).to_be_hidden()
+    expect(notes.locator).to_be_hidden()
     expect(bar).to_be_hidden()
     assert box_of(preview)["height"] >= field_height - 1
     # Labelled, so it is never taken for the text field.
     assert preview.evaluate("el => getComputedStyle(el, '::before').content") == '"Preview"'
     modal.locator("#task-edit-notes-edit-btn").click()
-    expect(notes).to_be_focused()
+    expect(notes.locator).to_be_focused()
     page.keyboard.press("Control+End")
     page.keyboard.type("\n\n- [ ] eggs")
     page.keyboard.press("F2")
-    expect(notes).to_be_hidden()
+    expect(notes.locator).to_be_hidden()
     expect(preview).to_be_focused()                     # so F2 and Esc still reach the modal
     page.keyboard.press("F2")
-    expect(notes).to_be_focused()
+    expect(notes.locator).to_be_focused()
     page.keyboard.press("F2")
     expect(preview.locator(".task-list-item-checkbox")).to_have_count(1)
     # Ticking a box in the preview ticks it in the text with the date, as
@@ -4598,13 +4599,13 @@ def test_notes_editor_has_the_bar_and_a_preview(page, wiki):
     preview.locator(".task-list-item-checkbox").check()
     expect(preview.locator(".task-date-done")).to_have_count(1)
     page.keyboard.press("F2")
-    expect(notes).to_be_visible()
-    expect(notes).to_have_value(re.compile(r"- \[x\] eggs <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->$"))
+    expect(notes.locator).to_be_visible()
+    notes.expect_text(re.compile(r"- \[x\] eggs <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->$"))
     # The modal always opens in Edit.
     page.keyboard.press("F2")
     page.keyboard.press("Escape")
     page.locator("#task-add-btn").click()
-    expect(notes).to_be_visible()
+    expect(notes.locator).to_be_visible()
     expect(preview).to_be_hidden()
 
 
@@ -4619,7 +4620,7 @@ def test_notes_preview_ticks_the_box_the_server_rendered(page, wiki):
     expect(preview.locator(".task-list-item-checkbox")).to_have_count(1)
     preview.locator(".task-list-item-checkbox").check()
     expect(preview.locator(".task-date-done")).to_have_count(1)
-    value = page.locator("#task-edit-desc").input_value()
+    value = task_notes(page).text()
     assert "- [ ] hidden" in value and re.search(r"- \[x\] tent <!--d:", value)
 
 
@@ -4653,15 +4654,15 @@ def test_notes_continue_checkbox_list_on_enter(page, wiki):
     # Enter on an empty item ends the list.
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
-    notes = page.locator("#task-edit-desc")
+    notes = task_notes(page)
     notes.click()
     page.keyboard.type("- [x] eggs")
     page.keyboard.press("Enter")
-    expect(notes).to_have_value("- [x] eggs\n- [ ] ")
+    notes.expect_text("- [x] eggs\n- [ ] ")
     page.keyboard.type("flour")
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")
-    expect(notes).to_have_value("- [x] eggs\n- [ ] flour\n\n")
+    notes.expect_text("- [x] eggs\n- [ ] flour\n\n")
     expect(page.locator("#task-edit-modal")).to_be_visible()   # Enter never submits from the notes
 
 
@@ -5076,14 +5077,14 @@ def test_comment_paste_of_a_url_asks_for_its_name(page, wiki):
     page.request.post("/api/tasks", data={"title": "Link in comment"})
     page.goto("/tasks?view=open&group=none")
     modal = open_edit(page, "Link in comment")
-    field = modal.locator("#task-edit-comment")
+    field = task_comment(modal)
     modal.get_by_role("button", name="Write a comment…").click()
-    field.press_sequentially("See ")
+    field.type("See ")
     page.evaluate(PASTE, "https://example.com/rfc")
     page.locator("#url-name-input").fill("the RFC")
     page.locator("#url-name-input").press("Enter")
-    expect(field).to_have_value("See [the RFC](https://example.com/rfc)")
-    expect(field).to_be_focused()
+    field.expect_text("See [the RFC](https://example.com/rfc)")
+    expect(field.locator).to_be_focused()
     field.press("Control+Enter")               # saves it
     expect(modal.locator(".task-comment-list li .task-comment-text a")).to_have_text(["the RFC"])
 
@@ -5092,35 +5093,35 @@ def test_comments_in_edit_modal(page, wiki):
     page.request.post("/api/tasks", data={"title": "Plan on-call"})
     page.goto("/tasks?view=open&group=none")
     modal = open_edit(page, "Plan on-call")
-    field = modal.locator("#task-edit-comment")
+    field = task_comment(modal)
     add = modal.get_by_role("button", name="Write a comment…")
     # The field shows only once it is asked for.
-    expect(field).to_be_hidden()
+    expect(field.locator).to_be_hidden()
     add.click()
-    expect(field).to_be_focused()
+    expect(field.locator).to_be_focused()
     expect(add).to_be_hidden()
-    field.fill("asked Alex")
+    field.set_text("asked Alex")
     field.press("Control+Enter")               # saves the comment, doesn't submit the form
     expect(modal).to_be_visible()
     items = modal.locator(".task-comment-list li")
     expect(items.locator(".task-comment-text")).to_have_text(["asked Alex"])
-    expect(field).to_be_hidden()               # put away again
+    expect(field.locator).to_be_hidden()               # put away again
     expect(add).to_be_focused()
     add.click()
-    expect(field).to_have_value("")
-    field.fill("6 people")
+    field.expect_text("")
+    field.set_text("6 people")
     modal.get_by_role("button", name="Add", exact=True).click()
     expect(items.locator(".task-comment-text")).to_have_text(["6 people", "asked Alex"])   # newest first
     # Esc (or its Cancel) puts the field away with what it held, not the modal.
     add.click()
-    field.fill("never mind")
+    field.set_text("never mind")
     field.press("Escape")
-    expect(field).to_be_hidden()
+    expect(field.locator).to_be_hidden()
     expect(modal).to_be_visible()
     add.click()
-    expect(field).to_have_value("")
+    field.expect_text("")
     modal.locator("#task-edit-comment-cancel").click()
-    expect(field).to_be_hidden()
+    expect(field.locator).to_be_hidden()
     expect(items).to_have_count(2)
     # Saved at once: Cancel keeps them, and the card shows the count.
     modal.locator(".task-edit-actions").get_by_role("button", name="Cancel").click()
@@ -5141,29 +5142,29 @@ def test_comments_in_edit_modal(page, wiki):
     # Esc cancels without closing the modal, Ctrl+Enter (or Save) saves.
     items.first.hover()
     items.first.get_by_role("button", name="Edit comment").click()
-    edit = items.first.locator("#task-edit-comment")
-    expect(edit).to_have_value("6 people")
-    expect(edit).to_be_focused()
+    edit = task_comment(items.first)
+    edit.expect_text("6 people")
+    expect(edit.locator).to_be_focused()
     expect(items.first.locator(".task-comment-text")).to_be_hidden()
-    edit.fill("nope")
+    edit.set_text("nope")
     edit.press("Escape")
     expect(modal).to_be_visible()
     expect(items.first.locator(".task-comment-text")).to_have_text("6 people")
     items.first.hover()
     items.first.get_by_role("button", name="Edit comment").click()
-    edit.fill("6 people, maybe 7")
+    edit.set_text("6 people, maybe 7")
     edit.press("Control+Enter")
     expect(items.first.locator(".task-comment-text")).to_have_text("6 people, maybe 7")
     items.last.hover()
     items.last.get_by_role("button", name="Edit comment").click()
-    items.last.locator("#task-edit-comment").fill("asked Alex twice")
+    task_comment(items.last).set_text("asked Alex twice")
     expect(modal.locator("#task-edit-comment-add")).to_have_text("Save")
     modal.locator("#task-edit-comment-add").click()
     expect(items.last.locator(".task-comment-text")).to_have_text("asked Alex twice")
     items.last.hover()
     items.last.get_by_role("button", name="Edit comment").click()
-    items.last.locator("#task-edit-comment").fill("asked Alex")
-    items.last.locator("#task-edit-comment").press("Control+Enter")
+    task_comment(items.last).set_text("asked Alex")
+    task_comment(items.last).press("Control+Enter")
     expect(items.last.locator(".task-comment-text")).to_have_text("asked Alex")
     # Delete, then undo.
     items.first.hover()
@@ -5189,14 +5190,14 @@ def test_comment_of_several_lines(page, wiki):
     page.goto("/tasks?view=open&group=none")
     modal = open_edit(page, "Paint the fence")
     modal.get_by_role("button", name="Write a comment…").click()
-    field = modal.locator("#task-edit-comment")
-    field.press_sequentially("Bought:")
+    field = task_comment(modal)
+    field.type("Bought:")
     field.press("Enter")                       # a new line, not a save
     field.press("Enter")
-    field.press_sequentially("- **two** brushes")
+    field.type("- **two** brushes")
     field.press("Enter")                       # the list goes on, as in the editor
-    field.press_sequentially("primer")
-    expect(field).to_have_value("Bought:\n\n- **two** brushes\n- primer")
+    field.type("primer")
+    field.expect_text("Bought:\n\n- **two** brushes\n- primer")
     expect(modal.locator(".task-comment-list li")).to_have_count(0)
     field.press("Control+Enter")
     body = modal.locator(".task-comment-list li .task-comment-text")
@@ -5207,7 +5208,7 @@ def test_comment_of_several_lines(page, wiki):
     # The card: its time on a line, the text under it; a one-line comment
     # stays on the line of its time.
     modal.get_by_role("button", name="Write a comment…").click()
-    field.fill("done")
+    field.set_text("done")
     modal.get_by_role("button", name="Add", exact=True).click()
     expect(modal.locator(".task-comment-list > li")).to_have_count(2)
     # A line between two comments, none above the first.
@@ -5236,7 +5237,7 @@ def test_comment_in_its_field_is_saved_with_the_task(page, wiki):
     page.goto("/tasks?view=open&group=none")
     modal = open_edit(page, "Call Bob")
     modal.get_by_role("button", name="Write a comment…").click()
-    modal.locator("#task-edit-comment").fill("left a voicemail")
+    task_comment(modal).set_text("left a voicemail")
     modal.locator("#task-edit-title").fill("Call Bob again")
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     expect(modal).to_be_hidden()
@@ -5249,19 +5250,19 @@ def test_a_refused_comment_keeps_the_dialog_open(page, wiki):
     page.request.post("/api/tasks", data={"title": "Call Bob"})
     page.goto("/tasks?view=open&group=none")
     modal = open_edit(page, "Call Bob")
-    title, field = modal.locator("#task-edit-title"), modal.locator("#task-edit-comment")
+    title, field = modal.locator("#task-edit-title"), task_comment(modal)
     title.press("Alt+c")
-    field.fill("left a voicemail")
+    field.set_text("left a voicemail")
     title.fill("Call Bob again")
     title.press("Alt+c")                       # already open: goes to it, with its text
-    expect(field).to_be_focused()
-    expect(field).to_have_value("left a voicemail")
+    expect(field.locator).to_be_focused()
+    field.expect_text("left a voicemail")
     page.route("**/api/tasks/*/comments", lambda route: route.fulfill(status=500, json={"error": "No room left"}))
     save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
     save.click()
     expect(page.get_by_text("No room left")).to_be_visible()
-    expect(field).to_be_focused()
-    expect(field).to_have_value("left a voicemail")
+    expect(field.locator).to_be_focused()
+    field.expect_text("left a voicemail")
     expect(modal).to_be_visible()
     assert task_by_title(page, "Call Bob")["comments"] == []
     page.unroute("**/api/tasks/*/comments")
@@ -5283,16 +5284,16 @@ def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by, answer
     page.route("**/api/tasks/*/comments", lambda route: route.abort() if answer == "none" else
                route.fulfill(status=200, content_type="text/html", body="<p>Sign in to the hotel's wifi</p>"))
     modal = open_edit(page, "Call Bob")
-    title, field = modal.locator("#task-edit-title"), modal.locator("#task-edit-comment")
+    title, field = modal.locator("#task-edit-title"), task_comment(modal)
     title.fill("Call Bob again")
     title.press("Alt+c")
-    field.fill("Called")
+    field.set_text("Called")
     button = modal.locator(".task-edit-actions" if by == "Save" else "#task-edit-comments").get_by_role("button", name=by)
     button.click()
     expect(page.get_by_text("Comment not saved: no answer from Zonewiki")).to_be_visible()
-    expect(field).to_be_enabled()
-    expect(field).to_be_focused()
-    expect(field).to_have_value("Called")
+    expect(field.locator).to_be_enabled()
+    expect(field.locator).to_be_focused()
+    field.expect_text("Called")
     expect(modal).to_be_visible()
     assert task_by_title(page, "Call Bob")["comments"] == []
 
@@ -5302,7 +5303,7 @@ def test_a_comment_with_no_answer_comes_back_to_its_field(page, wiki, by, answer
         expect(modal).to_be_hidden()
         wait_for_field(page, "Call Bob again", "title", "Call Bob again")
     else:
-        expect(field).to_be_hidden()
+        expect(field.locator).to_be_hidden()
     assert [c["text"] for c in task_by_title(page, "Call Bob again" if by == "Save" else "Call Bob")["comments"]] == ["Called"]
 
 
@@ -5339,10 +5340,10 @@ def test_a_comment_while_signed_out_says_so_and_stays(page, wiki, what):
     page.request.post(f"/api/tasks/{task['id']}/comments", data={"text": "left a voicemail"})
     page.goto("/tasks?view=open&group=none")
     modal = open_edit(page, "Call Bob")
-    field, items = modal.locator("#task-edit-comment"), modal.locator(".task-comment-list li")
+    field, items = task_comment(modal), modal.locator(".task-comment-list li")
     if what == "Add":
         modal.locator("#task-edit-title").press("Alt+c")
-        field.fill("Called")
+        field.set_text("Called")
     signed_in = page.context.cookies()
     page.context.clear_cookies()
 
@@ -5356,9 +5357,9 @@ def test_a_comment_while_signed_out_says_so_and_stays(page, wiki, what):
     expect(page.get_by_text("You are signed out. Sign in in another tab, then try again here.")).to_be_visible()
     expect(items.locator(".task-comment-text")).to_have_text(["left a voicemail"])
     if what == "Add":
-        expect(field).to_be_enabled()
-        expect(field).to_be_focused()
-        expect(field).to_have_value("Called")
+        expect(field.locator).to_be_enabled()
+        expect(field.locator).to_be_focused()
+        field.expect_text("Called")
 
     page.context.add_cookies(signed_in)
     click()
@@ -5400,17 +5401,17 @@ def test_tab_in_the_task_dialog_goes_from_field_to_field(team15b_mate, page, wik
     # And back the same way.
     modal.locator("#task-edit-tags").focus()
     page.keyboard.press("Shift+Tab")
-    expect(modal.locator("#task-edit-desc")).to_be_focused()
+    expect(task_notes(modal).locator).to_be_focused()
     # The comment field, once asked for (Alt+C), is a field: the last one, before Save.
-    modal.locator("#task-edit-desc").focus()
+    task_notes(modal).focus()
     page.keyboard.press("Alt+c")
-    comment = modal.locator("#task-edit-comment")
+    comment = task_comment(modal)
     save = modal.get_by_role("button", name="Save", exact=True)
-    expect(comment).to_be_focused()
+    expect(comment.locator).to_be_focused()
     page.keyboard.press("Tab")
     expect(save).to_be_focused()                                     # nothing written: Add is no stop
     page.keyboard.press("Shift+Tab")
-    expect(comment).to_be_focused()
+    expect(comment.locator).to_be_focused()
     page.keyboard.press("Shift+Tab")
     expect(modal.locator("#task-edit-more-keep")).to_be_focused()
     comment.focus()
@@ -5429,7 +5430,7 @@ def test_tab_in_the_task_dialog_goes_from_field_to_field(team15b_mate, page, wik
     off = ("task-edit-more-lead", "task-edit-wontdo")
     assert stops == [f for f in fields if f not in off], stops
     page.keyboard.press("Alt+c")                                     # no comments on a task not yet made
-    expect(comment).to_be_hidden()
+    expect(comment.locator).to_be_hidden()
 
 
 def test_repeat_stays_where_it_is_when_a_repeat_is_chosen(page, wiki):
@@ -5463,7 +5464,8 @@ def test_description_is_close_to_the_title(page, wiki):
     bottom = lambda sel: (lambda b: b["y"] + b["height"])(box_of(modal.locator(sel)))
     top = lambda sel: box_of(modal.locator(sel))["y"]
     expect(modal.locator("#task-edit-target")).to_be_visible()
-    tags_gap = top("label[for=task-edit-tags]") - bottom("#task-edit-desc")
+    notes = box_of(task_notes(modal).locator)
+    tags_gap = top("label[for=task-edit-tags]") - (notes["y"] + notes["height"])
     assert 0 < top("label[for=task-edit-desc]") - bottom("#task-edit-target") <= tags_gap + 6
     modal.locator("#task-edit-cancel").click()
     page.request.post("/api/tasks", data={"title": "Plain"})
@@ -5572,12 +5574,12 @@ def test_the_description_grows_and_has_its_bar_while_written_in(page, wiki):
     page.goto("/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
     modal = page.locator("#task-edit-modal")
-    notes, bar = modal.locator("#task-edit-desc"), modal.locator("#task-edit-format")
+    notes, bar = task_notes(modal), modal.locator("#task-edit-format")
     label, mode = modal.locator("label[for=task-edit-desc]"), modal.locator(".task-notes-mode")
     # Empty and not written in: its label, no bar, nothing to preview.
     expect(bar).to_be_hidden()
     expect(mode).to_be_hidden()
-    empty = box_of(notes)
+    empty = box_of(notes.locator)
     assert empty["height"] < 70, empty
     # With the focus the bar takes the label's place, whole, and nothing moves.
     notes.click()
@@ -5585,22 +5587,22 @@ def test_the_description_grows_and_has_its_bar_while_written_in(page, wiki):
     expect(mode).to_be_visible()
     assert box_of(label)["width"] <= 1                          # there for screen readers
     assert bar.evaluate("b => b.scrollWidth <= b.clientWidth")
-    assert box_of(notes) == empty
+    assert box_of(notes.locator) == empty
     # As tall as its text, without a scrollbar of its own.
     page.keyboard.type("one\ntwo\nthree\nfour\nfive\nsix")
-    grown = box_of(notes)["height"]
+    grown = box_of(notes.locator)["height"]
     assert grown > empty["height"] + 50, grown
-    assert notes.evaluate("ta => ta.scrollHeight <= ta.clientHeight")
+    assert notes.locator.evaluate("ta => ta.scrollHeight <= ta.clientHeight")
     # Up to a point: then it scrolls, and the dialog's buttons stay in reach.
-    notes.fill("\n".join(f"line {i}" for i in range(80)))
-    tall = box_of(notes)["height"]
+    notes.set_text("\n".join(f"line {i}" for i in range(80)))
+    tall = box_of(notes.locator)["height"]
     assert grown < tall <= page.viewport_size["height"] * 0.45 + 1, tall
-    assert notes.evaluate("ta => ta.scrollHeight > ta.clientHeight")
+    assert notes.locator.evaluate("ta => ta.scrollHeight > ta.clientHeight")
     # Text taken out again: as small as it was.
-    notes.fill("")
-    assert box_of(notes)["height"] == empty["height"]
+    notes.set_text("")
+    assert box_of(notes.locator)["height"] == empty["height"]
     # Left with text in it: the label is back, and Preview stays.
-    notes.fill("**done**")
+    notes.set_text("**done**")
     modal.locator("#task-edit-title").focus()
     expect(bar).to_be_hidden()
     expect(mode).to_be_visible()
@@ -5610,8 +5612,8 @@ def test_the_description_grows_and_has_its_bar_while_written_in(page, wiki):
     page.request.post("/api/tasks", data={"title": "Long", "description": "a\n\nb\n\nc\n\nd"})
     page.reload()
     modal = open_edit(page, "Long")
-    assert notes.evaluate("ta => ta.scrollHeight <= ta.clientHeight")
-    assert box_of(notes)["height"] > empty["height"] + 50
+    assert notes.locator.evaluate("ta => ta.scrollHeight <= ta.clientHeight")
+    assert box_of(notes.locator)["height"] > empty["height"] + 50
 
 
 def test_importance_shows_before_the_title_and_is_set_four_ways(page, wiki):
@@ -6408,8 +6410,8 @@ def test_comments_are_the_edit_modals_last_section(page, wiki):
     box, desc = box_of(line), box_of(modal.locator("[name=description]"))
     assert abs(box["width"] - desc["width"]) < 2
     line.click()
-    expect(modal.locator("#task-edit-comment")).to_be_focused()
-    modal.locator("#task-edit-comment").press("Escape")
+    expect(task_comment(modal).locator).to_be_focused()
+    task_comment(modal).press("Escape")
     # Every comment is in the dialog's own scroll, and Save stays in sight.
     expect(modal.locator(".task-comment-list > li")).to_have_count(30)
     assert modal.locator(".task-comment-list").evaluate("ul => ul.scrollHeight <= ul.clientHeight + 1")
@@ -6434,7 +6436,7 @@ def test_expanded_task_shows_its_latest_comments(page, wiki):
     expect(comments.first).to_contain_text("Paid the fee")
     expect(comments.last).to_contain_text("Form printed")
     passport.get_by_role("button", name="1 earlier…").click()       # the rest: in the modal
-    expect(page.locator(".task-edit-modal[open] #task-edit-comment")).to_be_focused()
+    expect(task_comment(page.locator(".task-edit-modal[open]")).locator).to_be_focused()
 
 
 def test_line_on_a_phone_is_two_lines(new_page, wiki):

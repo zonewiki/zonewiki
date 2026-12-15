@@ -4,6 +4,8 @@ another host or a Content-Security-Policy violation."""
 
 from playwright.sync_api import expect
 
+from editor_driver import page_editor
+
 FIGURES = """# Figures
 
 Euler: $e^{i\\pi} + 1 = 0$, and it costs $5 or $10.
@@ -104,7 +106,7 @@ def test_display_math_is_no_checkbox_or_heading(page, wiki):
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
     boxes.nth(1).click()
-    expect(page.locator("#editor-textarea")).to_have_value(MATH_BOXES.replace("- [ ] second", "- [x] second"))
+    page_editor(page).expect_text(MATH_BOXES.replace("- [ ] second", "- [x] second"))
     # The page view's (the server counts them).
     wiki.write("boxes2", MATH_BOXES)
     page.goto("/page/boxes2")
@@ -122,9 +124,8 @@ def test_preview_marks_the_block_after_display_math(page, wiki):
     page.goto("/edit/doc")
     preview = page.locator("#editor-preview")
     expect(preview.locator(".mermaid-diagram svg")).to_have_count(1)
-    page.locator("#editor-textarea").evaluate(
-        "(t, at) => { t.focus(); t.setSelectionRange(at, at); document.dispatchEvent(new Event('selectionchange')); }",
-        text.index("After para"))
+    page_editor(page).select(text.index("After para"), focus=True)
+    page.evaluate("document.dispatchEvent(new Event('selectionchange'))")
     expect(preview.locator(".preview-hl")).to_have_text("After para")
 
 

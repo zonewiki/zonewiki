@@ -5,6 +5,7 @@ import re
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, make_list
+from editor_driver import END, page_editor
 from tests import layout
 from tests import settings
 
@@ -21,15 +22,15 @@ def _edit(page, wiki, text, sel_start, sel_end=None):
     slug = "fmt" if page.fmt_editors == 1 else f"fmt-{page.fmt_editors}"
     wiki.write(slug, "# Fmt\n\n" + text)
     page.goto(f"/edit/{slug}")
-    textarea = page.locator("#editor-textarea")
+    editor = page_editor(page)
     off = len("# Fmt\n\n")
     end = sel_start if sel_end is None else sel_end
-    textarea.evaluate(f"ta => ta.setSelectionRange({off + sel_start}, {off + end})")
-    return textarea
+    editor.select(off + sel_start, off + end)
+    return editor
 
 
-def _body(textarea) -> str:
-    return textarea.input_value().removeprefix("# Fmt\n\n")
+def _body(editor) -> str:
+    return editor.text().removeprefix("# Fmt\n\n")
 
 
 def _click(page, fmt):
@@ -37,27 +38,27 @@ def _click(page, fmt):
 
 
 def test_bold_wraps_unwraps_and_undoes(page, wiki):
-    textarea = _edit(page, wiki, "make this loud", 10, 14)
+    editor = _edit(page, wiki, "make this loud", 10, 14)
     _click(page, "bold")
-    assert _body(textarea) == "make this **loud**"
+    assert _body(editor) == "make this **loud**"
     # The word stays selected and the textarea keeps the focus.
-    expect(textarea).to_be_focused()
-    assert textarea.evaluate("ta => ta.value.slice(ta.selectionStart, ta.selectionEnd)") == "loud"
+    expect(editor.locator).to_be_focused()
+    assert editor.selected_text() == "loud"
     _click(page, "bold")
-    assert _body(textarea) == "make this loud"
+    assert _body(editor) == "make this loud"
     _click(page, "bold")
     page.keyboard.press("Control+z")
-    assert _body(textarea) == "make this loud"
+    assert _body(editor) == "make this loud"
 
 
 def test_wrap_leaves_surrounding_spaces_outside(page, wiki):
-    textarea = _edit(page, wiki, "a word here", 1, 7)   # " word "
+    editor = _edit(page, wiki, "a word here", 1, 7)   # " word "
     _click(page, "italic")
-    assert _body(textarea) == "a _word_ here"
+    assert _body(editor) == "a _word_ here"
 
 
 def test_shortcuts_without_selection_put_the_cursor_inside(page, wiki):
-    textarea = _edit(page, wiki, "", 0)
+    editor = _edit(page, wiki, "", 0)
     page.keyboard.press("Control+b")
     page.keyboard.type("bold")
     page.keyboard.press("End")
@@ -68,23 +69,23 @@ def test_shortcuts_without_selection_put_the_cursor_inside(page, wiki):
     page.keyboard.type(" ")
     page.keyboard.press("Control+k")
     page.keyboard.type("label")
-    assert _body(textarea) == "**bold** _it_ [label]()"
+    assert _body(editor) == "**bold** _it_ [label]()"
 
 
 def test_strike_and_inline_code(page, wiki):
-    textarea = _edit(page, wiki, "old cmd", 0, 3)
+    editor = _edit(page, wiki, "old cmd", 0, 3)
     _click(page, "strike")
-    textarea.evaluate("ta => ta.setSelectionRange(ta.value.length - 3, ta.value.length)")
+    editor.select(-3, END)
     _click(page, "code")
-    assert _body(textarea) == "~~old~~ `cmd`"
+    assert _body(editor) == "~~old~~ `cmd`"
 
 
 def test_code_toggles_off_span_content(page, wiki):
     # Selecting the content inside a code span (marks just outside the selection)
     # and clicking Code must remove the wrapping backticks.
-    textarea = _edit(page, wiki, "`hello`", 1, 6)   # select 'hello' inside the span
+    editor = _edit(page, wiki, "`hello`", 1, 6)   # select 'hello' inside the span
     _click(page, "code")
-    assert _body(textarea) == "hello"
+    assert _body(editor) == "hello"
 
 
 def test_code_wraps_between_adjacent_spans(page, wiki):
@@ -92,124 +93,124 @@ def test_code_wraps_between_adjacent_spans(page, wiki):
     # not eat the neighbouring spans' backtick markers.
     # Regression: check 1 in toggleWrap fired whenever both neighbours were
     # backticks, even when they belonged to two different spans.
-    textarea = _edit(page, wiki, "`foo`bar`baz`", 5, 8)   # select 'bar'
+    editor = _edit(page, wiki, "`foo`bar`baz`", 5, 8)   # select 'bar'
     _click(page, "code")
-    assert _body(textarea) == "`foo``bar``baz`"
+    assert _body(editor) == "`foo``bar``baz`"
 
 
 def test_lists_switch_kind_number_and_toggle_off(page, wiki):
     text = "eggs\nmilk\n\nbread"
-    textarea = _edit(page, wiki, text, 0, len(text))
+    editor = _edit(page, wiki, text, 0, len(text))
     _click(page, "ul")
-    assert _body(textarea) == "- eggs\n- milk\n\n- bread"
+    assert _body(editor) == "- eggs\n- milk\n\n- bread"
     _click(page, "ol")
-    assert _body(textarea) == "1. eggs\n2. milk\n\n3. bread"
+    assert _body(editor) == "1. eggs\n2. milk\n\n3. bread"
     _click(page, "task")
-    assert _body(textarea) == "- [ ] eggs\n- [ ] milk\n\n- [ ] bread"
+    assert _body(editor) == "- [ ] eggs\n- [ ] milk\n\n- [ ] bread"
     _click(page, "task")
-    assert _body(textarea) == text
+    assert _body(editor) == text
 
 
 def test_list_on_an_empty_line_continues_on_enter(page, wiki):
-    textarea = _edit(page, wiki, "", 0)
+    editor = _edit(page, wiki, "", 0)
     _click(page, "task")
     page.keyboard.type("first")
     page.keyboard.press("Enter")
     page.keyboard.type("second")
-    assert _body(textarea) == "- [ ] first\n- [ ] second"
+    assert _body(editor) == "- [ ] first\n- [ ] second"
 
 
 def test_heading_cycles(page, wiki):
-    textarea = _edit(page, wiki, "Intro\nbody", 2)
+    editor = _edit(page, wiki, "Intro\nbody", 2)
     _click(page, "heading")
-    assert _body(textarea) == "## Intro\nbody"
+    assert _body(editor) == "## Intro\nbody"
     _click(page, "heading")
-    assert _body(textarea) == "### Intro\nbody"
+    assert _body(editor) == "### Intro\nbody"
     _click(page, "heading")
-    assert _body(textarea) == "Intro\nbody"
+    assert _body(editor) == "Intro\nbody"
 
 
 def test_quote_toggles(page, wiki):
     text = "said this\n\nand that"
-    textarea = _edit(page, wiki, text, 0, len(text))
+    editor = _edit(page, wiki, text, 0, len(text))
     _click(page, "quote")
-    assert _body(textarea) == "> said this\n>\n> and that"
+    assert _body(editor) == "> said this\n>\n> and that"
     _click(page, "quote")
-    assert _body(textarea) == text
+    assert _body(editor) == text
 
 
 def test_link_from_text_offers_pages(page, wiki):
     wiki.write("target-page", "# Target\n")
-    textarea = _edit(page, wiki, "see the docs", 8, 12)
+    editor = _edit(page, wiki, "see the docs", 8, 12)
     _click(page, "link")
-    assert _body(textarea) == "see the [docs]()"
+    assert _body(editor) == "see the [docs]()"
     item = page.locator(".wikilink-ac-item", has_text="target-page")
     expect(item).to_be_visible()
     item.click()
-    assert _body(textarea) == "see the [docs](/page/target-page)"
+    assert _body(editor) == "see the [docs](/page/target-page)"
 
 
 def test_link_from_url_asks_for_the_text(page, wiki):
     text = "https://example.com/x"
-    textarea = _edit(page, wiki, text, 0, len(text))
+    editor = _edit(page, wiki, text, 0, len(text))
     _click(page, "link")
     page.keyboard.type("Example")
-    assert _body(textarea) == "[Example](https://example.com/x)"
+    assert _body(editor) == "[Example](https://example.com/x)"
 
 
 def test_wikilink_button(page, wiki):
     wiki.write("target-page", "# Target\n")
-    textarea = _edit(page, wiki, "Target Page", 0, 11)
+    editor = _edit(page, wiki, "Target Page", 0, 11)
     _click(page, "wikilink")
-    assert _body(textarea) == "[[Target Page]]"
+    assert _body(editor) == "[[Target Page]]"
     page.keyboard.press("Enter")
     _click(page, "wikilink")
     page.keyboard.type("targ")   # narrows the autocomplete to the one page
     expect(page.locator(".wikilink-ac-item")).to_have_text(["target-page"])
     page.keyboard.press("Enter")
-    assert _body(textarea) == "[[Target Page]]\n[[target-page]]"
+    assert _body(editor) == "[[Target Page]]\n[[target-page]]"
 
 
 def test_code_block_and_table(page, wiki):
-    textarea = _edit(page, wiki, "ls -l\nText", 0, 5)
+    editor = _edit(page, wiki, "ls -l\nText", 0, 5)
     _click(page, "codeblock")
-    assert _body(textarea) == "```\nls -l\n```\nText"
+    assert _body(editor) == "```\nls -l\n```\nText"
     page.keyboard.press("Control+End")
     _click(page, "table")
     page.keyboard.type("Name")
-    assert _body(textarea) == ("```\nls -l\n```\nText\n\n"
+    assert _body(editor) == ("```\nls -l\n```\nText\n\n"
                                "| Name | Column 2 |\n| --- | --- |\n|  |  |")
 
 
 def test_math_inline_in_text_and_a_block_on_lines(page, wiki):
-    textarea = _edit(page, wiki, "Area x^2 here", 5, 8)
+    editor = _edit(page, wiki, "Area x^2 here", 5, 8)
     _click(page, "math")
-    assert _body(textarea) == "Area $x^2$ here"
+    assert _body(editor) == "Area $x^2$ here"
     _click(page, "math")   # a second click unwraps
-    assert _body(textarea) == "Area x^2 here"
-    textarea = _edit(page, wiki, "Text ", 5)
+    assert _body(editor) == "Area x^2 here"
+    editor = _edit(page, wiki, "Text ", 5)
     _click(page, "math")
     page.keyboard.type("a+b")
-    assert _body(textarea) == "Text $a+b$"
-    textarea = _edit(page, wiki, "a = b\\\\\nc = d\nText", 0, 13)
+    assert _body(editor) == "Text $a+b$"
+    editor = _edit(page, wiki, "a = b\\\\\nc = d\nText", 0, 13)
     _click(page, "math")
-    assert _body(textarea) == "$$\na = b\\\\\nc = d\n$$\nText"
-    textarea = _edit(page, wiki, "Text\n\nMore", 5)
+    assert _body(editor) == "$$\na = b\\\\\nc = d\n$$\nText"
+    editor = _edit(page, wiki, "Text\n\nMore", 5)
     _click(page, "math")
     page.keyboard.type("E = mc^2")
-    assert _body(textarea) == "Text\n$$\nE = mc^2\n$$\nMore"
+    assert _body(editor) == "Text\n$$\nE = mc^2\n$$\nMore"
     expect(page.locator("#editor-preview .math-display .katex")).to_have_count(1)
 
 
 def test_diagram_starts_a_flowchart_or_fences_the_selection(page, wiki):
-    textarea = _edit(page, wiki, "Text", 4)
+    editor = _edit(page, wiki, "Text", 4)
     _click(page, "diagram")
     page.keyboard.type("X --> Y")   # the example's edge is selected
-    assert _body(textarea) == "Text\n\n```mermaid\nflowchart LR\n    X --> Y\n```"
+    assert _body(editor) == "Text\n\n```mermaid\nflowchart LR\n    X --> Y\n```"
     expect(page.locator("#editor-preview .mermaid-diagram svg")).to_have_count(1)
-    textarea = _edit(page, wiki, "graph TD\n  A --> B\nText", 0, 18)
+    editor = _edit(page, wiki, "graph TD\n  A --> B\nText", 0, 18)
     _click(page, "diagram")
-    assert _body(textarea) == "```mermaid\ngraph TD\n  A --> B\n```\nText"
+    assert _body(editor) == "```mermaid\ngraph TD\n  A --> B\n```\nText"
 
 
 def _list_dialog(page):
@@ -223,7 +224,7 @@ def test_task_list_asks_what_the_list_shows_and_writes_the_embed(page, wiki):
     # list the embed shows, and writes the line it makes. (A pin is no
     # param: a list is pinned on the Tasks page, by whoever pins it.)
     make_list(page, "shop")
-    textarea = _edit(page, wiki, "Shopping", 8)
+    editor = _edit(page, wiki, "Shopping", 8)
     _click(page, "tasklist")
     dialog, field = _list_dialog(page)
     expect(dialog).to_be_visible()
@@ -257,29 +258,29 @@ def test_task_list_asks_what_the_list_shows_and_writes_the_embed(page, wiki):
     expect(field("where")).to_have_text(line)
     dialog.get_by_role("button", name="Insert").click()
     expect(dialog).to_be_hidden()
-    assert _body(textarea) == "Shopping\n\n" + line
-    expect(textarea).to_be_focused()
+    assert _body(editor) == "Shopping\n\n" + line
+    expect(editor.locator).to_be_focused()
     page.keyboard.press("Control+z")                                  # one step back
-    assert _body(textarea) == "Shopping"
+    assert _body(editor) == "Shopping"
 
 
 def test_task_list_dialog_cancelled_writes_nothing(page, wiki):
-    textarea = _edit(page, wiki, "Shopping", 8)
+    editor = _edit(page, wiki, "Shopping", 8)
     _click(page, "tasklist")
     dialog, field = _list_dialog(page)
     field("list").fill("shop")
     page.keyboard.press("Escape")
     expect(dialog).to_be_hidden()
-    assert _body(textarea) == "Shopping"
-    expect(textarea).to_be_focused()
+    assert _body(editor) == "Shopping"
+    expect(editor.locator).to_be_focused()
     _click(page, "tasklist")
     expect(field("list")).to_have_value("")                           # a fresh dialog
     dialog.get_by_role("button", name="Cancel").click()
-    assert _body(textarea) == "Shopping"
+    assert _body(editor) == "Shopping"
     # All tasks: the bare embed, on a line of its own under the text.
     _click(page, "tasklist")
     field("list").press("Enter")
-    assert _body(textarea) == "Shopping\n\n[[tasks:]]"
+    assert _body(editor) == "Shopping\n\n[[tasks:]]"
     page.keyboard.press("Control+s")   # Done: to the page
     page.wait_for_url("**/page/fmt")
     expect(page.locator(".tasks-app")).to_have_count(1)
@@ -291,7 +292,7 @@ def test_task_list_on_an_embeds_line_changes_that_embed(page, wiki):
     # the dialog has no field for (pin=, labels=, keep=, new= from before:
     # what the tasks are is set where they are).
     text = "Intro\n\n  [[Tasks: labels=Catalogue,Shopping view=closed pin=default keep=1 new=food]]\n\nOutro"
-    textarea = _edit(page, wiki, text, 20)
+    editor = _edit(page, wiki, text, 20)
     _click(page, "tasklist")
     dialog, field = _list_dialog(page)
     expect(dialog.locator(".modal-label")).to_have_text("Change the task list")
@@ -302,14 +303,14 @@ def test_task_list_on_an_embeds_line_changes_that_embed(page, wiki):
     dialog.locator(".task-add-field", has_text="Filter by tag").click()
     field("tag").fill("weekly")
     dialog.get_by_role("button", name="Change").click()
-    assert _body(textarea) == ("Intro\n\n  [[tasks: labels=Catalogue,Shopping view=closed pin=default"
+    assert _body(editor) == ("Intro\n\n  [[tasks: labels=Catalogue,Shopping view=closed pin=default"
                                " keep=1 new=food tag=weekly]]\n\nOutro")
     # Emptied, a param goes.
     _click(page, "tasklist")
     field("tag").fill("")
     field("view").select_option("open")
     field("save").click()
-    assert _body(textarea) == ("Intro\n\n  [[tasks: labels=Catalogue,Shopping view=open pin=default"
+    assert _body(editor) == ("Intro\n\n  [[tasks: labels=Catalogue,Shopping view=open pin=default"
                                " keep=1 new=food]]\n\nOutro")
 
 
@@ -318,7 +319,7 @@ def test_task_list_on_a_lists_embed_changes_what_is_the_pages(page, wiki):
     # What the line says of the list's own settings (from before they were
     # the list's) has no field, and stays as written.
     text = "[[tasks: list=shop labels=Catalogue,Shopping view=today keep=1 new=food limit=3]]"
-    textarea = _edit(page, wiki, text, 5)
+    editor = _edit(page, wiki, text, 5)
     _click(page, "tasklist")
     dialog, field = _list_dialog(page)
     expect(field("list")).to_have_value("shop")
@@ -330,20 +331,20 @@ def test_task_list_on_a_lists_embed_changes_what_is_the_pages(page, wiki):
     dialog.locator(".task-add-field", has_text="Filter by tag").click()
     field("tag").fill("weekly")
     dialog.get_by_role("button", name="Change").click()
-    assert _body(textarea) == "[[tasks: list=shop labels=Catalogue,Shopping view=open keep=1 new=food limit=3 group=none tag=weekly]]"
+    assert _body(editor) == "[[tasks: list=shop labels=Catalogue,Shopping view=open keep=1 new=food limit=3 group=none tag=weekly]]"
 
 
 def test_task_list_keeps_a_tab_named_by_view(page, wiki):
     # view= naming a tab: the editor's dialog knows no tabs, so it offers
     # the name as written and keeps it when something else changes.
-    textarea = _edit(page, wiki, "[[tasks: list=shop view=Next_2_days]]", 5)
+    editor = _edit(page, wiki, "[[tasks: list=shop view=Next_2_days]]", 5)
     _click(page, "tasklist")
     dialog, field = _list_dialog(page)
     expect(field("view")).to_have_value("Next_2_days")
     expect(field("view").locator("option:checked")).to_have_text("Next 2 days")
     field("group").select_option("none")
     dialog.get_by_role("button", name="Change").click()
-    assert _body(textarea) == "[[tasks: list=shop view=Next_2_days group=none]]"
+    assert _body(editor) == "[[tasks: list=shop view=Next_2_days group=none]]"
     # The views' old name is no tab: not offered, the default shown.
     _edit(page, wiki, "[[tasks: list=shop view=focus]]", 5)
     _click(page, "tasklist")
@@ -353,25 +354,25 @@ def test_task_list_keeps_a_tab_named_by_view(page, wiki):
 
 def test_inserted_block_keeps_a_blank_line_to_the_text_above(page, wiki):
     # On an empty line right under text the block would join the text's paragraph.
-    textarea = _edit(page, wiki, "Text\n", 5)
+    editor = _edit(page, wiki, "Text\n", 5)
     _click(page, "table")
-    assert _body(textarea).startswith("Text\n\n| Column 1 |")
+    assert _body(editor).startswith("Text\n\n| Column 1 |")
 
 
 def test_button_edit_is_auto_saved(page, wiki):
-    textarea = _edit(page, wiki, "word", 0, 4)
+    editor = _edit(page, wiki, "word", 0, 4)
     _click(page, "bold")
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=5000)
     assert wiki.read("fmt") == "# Fmt\n\n**word**"
-    assert _body(textarea) == "**word**"
+    assert _body(editor) == "**word**"
 
 
 def test_attach_uploads_and_inserts_a_link(page, wiki):
-    textarea = _edit(page, wiki, "File: ", 6)
+    editor = _edit(page, wiki, "File: ", 6)
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
-    expect(textarea).to_have_value("# Fmt\n\nFile: [notes.txt](/_assets/notes.txt)")
+    editor.expect_text("# Fmt\n\nFile: [notes.txt](/_assets/notes.txt)")
     assert (wiki.root / "_assets" / "notes.txt").read_bytes() == b"hello"
 
 
@@ -379,13 +380,13 @@ def test_a_refused_upload_says_why(page, wiki, monkeypatch):
     """Over upload-max (413) or with the wiki full (507): the placeholder
     goes and an alert gives the server's message."""
     monkeypatch.setattr(settings, "CONFIG_FILE", "upload-max = 1KB\n")
-    textarea = _edit(page, wiki, "File: ", 6)
+    editor = _edit(page, wiki, "File: ", 6)
     with page.expect_event("dialog") as dialog:
         page.locator("#fmt-attach-input").set_input_files(
             {"name": "big.bin", "mimeType": "application/octet-stream", "buffer": b"x" * 2000})
     assert "Too large: at most 1 KB" in dialog.value.message
     dialog.value.accept()
-    expect(textarea).to_have_value("# Fmt\n\nFile: ")
+    editor.expect_text("# Fmt\n\nFile: ")
     assert not (wiki.root / "_assets" / "big.bin").exists()
 
 
@@ -396,7 +397,7 @@ def test_attach_to_a_private_page_keeps_the_file_private(page, wiki, monkeypatch
     page.goto("/edit/spaces/~/alice/fmt")
     page.locator("#fmt-attach-input").set_input_files(
         {"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
-    expect(page.locator("#editor-textarea")).to_have_value(
+    page_editor(page).expect_text(
         "# Fmt\n\n[notes.txt](/spaces/~alice/_assets/notes.txt)")
     assert (wiki.root / layout.uploads(layout.own("alice"), "notes.txt")).read_bytes() == b"hello"
 
@@ -411,10 +412,10 @@ def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):
     # One line that scrolls inside itself, never widening the page.
     assert bar.evaluate("b => b.scrollWidth > b.clientWidth")
     assert phone.evaluate("document.documentElement.scrollWidth") <= 390
-    textarea = phone.locator("#editor-textarea")
-    textarea.evaluate("ta => ta.setSelectionRange(2, 5)")   # "Fmt"
+    editor = page_editor(phone)
+    editor.select(2, 5)   # "Fmt"
     phone.locator('#format-bar .fmt-btn[data-fmt="bold"]').tap()
-    expect(textarea).to_have_value("# **Fmt**\n")
+    editor.expect_text("# **Fmt**\n")
 
 
 def test_bar_sits_close_above_the_textarea(page, wiki):
@@ -422,7 +423,7 @@ def test_bar_sits_close_above_the_textarea(page, wiki):
     wiki.write("fmt", "# Fmt\n")
     page.goto("/edit/fmt")
     bar = box_of(page.locator("#format-bar .fmt-btn").first)
-    ta = box_of(page.locator("#editor-textarea"))
+    ta = box_of(page_editor(page).locator)
     assert 0 <= ta["y"] - (bar["y"] + bar["height"]) <= 6
 
 

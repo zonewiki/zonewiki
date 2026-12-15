@@ -4,6 +4,8 @@ around the one on screen is hidden; the page itself stays."""
 
 from playwright.sync_api import expect
 
+from editor_driver import page_editor
+
 
 def sharing_on(page):
     """Switch sharing mode on (S) and wait for the page, reloaded for it.
@@ -94,7 +96,7 @@ def test_sharing_mode_editor_page_list_waits_for_letters(new_page, wiki):
     page.goto("/page/release")
     sharing_on(page)
     page.goto("/edit/release")
-    page.locator("#editor-textarea").press("Control+End")
+    page_editor(page).press("Control+End")
     page.keyboard.type("\n[[")
     expect(page.locator(".wikilink-ac")).to_be_hidden()
     page.keyboard.type("ro")

@@ -16,6 +16,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list, more_menu, say_yes, wait_until
+from editor_driver import task_comment, task_notes
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -443,9 +444,9 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     expect(modal).to_be_visible()
     modal.locator("#task-edit-title").fill("With a file")
     modal.locator("#task-edit-attach").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
-    notes = modal.locator("#task-edit-desc")
-    expect(notes).to_have_value(re.compile(r"^\[notes\.txt\]\(/_tasks/files/[0-9a-f-]{36}/_assets/notes\.txt\)$"))
-    id = re.search(r"files/([0-9a-f-]{36})/", notes.input_value()).group(1)
+    notes = task_notes(modal)
+    notes.expect_text(re.compile(r"^\[notes\.txt\]\(/_tasks/files/[0-9a-f-]{36}/_assets/notes\.txt\)$"))
+    id = re.search(r"files/([0-9a-f-]{36})/", notes.text()).group(1)
     modal.get_by_role("button", name="Save").click()
     wait_for(alice, "With a file", id=id)
     assert (wiki.root / layout.tasks(layout.own("alice"), "files") / id / "_assets/notes.txt").read_bytes() == b"hello"
@@ -454,7 +455,7 @@ def test_a_file_attached_in_the_dialog_is_the_tasks(alice, wiki):
     alice.goto("/tasks?view=open&group=none")
     modal = open_edit(alice, "With a file")
     modal.locator("#task-edit-attach").set_input_files({"name": "more.txt", "mimeType": "text/plain", "buffer": b"more"})
-    expect(modal.locator("#task-edit-desc")).to_have_value(re.compile(rf"/_tasks/files/{id}/_assets/more\.txt"))
+    task_notes(modal).expect_text(re.compile(rf"/_tasks/files/{id}/_assets/more\.txt"))
 
 
 def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
@@ -470,9 +471,9 @@ def test_a_file_of_a_new_task_without_random_uuid(alice, wiki):
         expect(modal).to_be_visible()
         modal.locator("#task-edit-title").fill(title)
         modal.locator("#task-edit-attach").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
-        notes = modal.locator("#task-edit-desc")
-        expect(notes).to_have_value(re.compile(r"/_tasks/files/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/_assets/notes\.txt\)$"))
-        ids.append(re.search(r"files/([0-9a-f-]{36})/", notes.input_value()).group(1))
+        notes = task_notes(modal)
+        notes.expect_text(re.compile(r"/_tasks/files/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/_assets/notes\.txt\)$"))
+        ids.append(re.search(r"files/([0-9a-f-]{36})/", notes.text()).group(1))
         modal.get_by_role("button", name="Save").click()
         wait_for(alice, title, id=ids[-1])
         expect(modal).to_be_hidden()
@@ -485,11 +486,11 @@ def test_a_file_pasted_into_a_comment_is_the_tasks(alice, wiki):
     alice.goto("/tasks?view=open&group=none")
     modal = open_edit(alice, "Talked about")
     modal.locator("#task-edit-comment-open").click()
-    comment = modal.locator("#task-edit-comment")
-    comment.evaluate("""ta => { const data = new DataTransfer();
+    comment = task_comment(modal)
+    comment.locator.evaluate("""ta => { const data = new DataTransfer();
         data.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
         ta.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }""")
-    expect(comment).to_have_value(re.compile(rf"\(/_tasks/files/{id}/_assets/notes\.txt\)"))
+    comment.expect_text(re.compile(rf"\(/_tasks/files/{id}/_assets/notes\.txt\)"))
 
 
 def held_route(page, url):
@@ -512,14 +513,14 @@ def test_an_upload_still_running_leaves_the_next_task_alone(alice, first, then, 
         new(alice, title, description="As it was")
     alice.goto("/tasks?view=open&group=none")
     modal = alice.locator("#task-edit-modal")
-    notes = modal.locator("#task-edit-desc")
+    notes = task_notes(modal)
 
     def open_dialog(title):
         if title:
             return open_edit(alice, title)
         alice.locator("#task-add-btn").click()
         expect(modal).to_be_visible()
-        notes.fill("As it was")
+        notes.set_text("As it was")
 
     held = held_route(alice, "**/api/upload")
     open_dialog(first)
@@ -537,7 +538,7 @@ def test_an_upload_still_running_leaves_the_next_task_alone(alice, first, then, 
         held[0].fulfill(status=409, json={"conflict": True, "filename": "one.txt"})
     for name in ("one.txt", "two.txt"):
         expect(alice.get_by_text(f"“{name}” wasn’t attached: the dialog shows another task now.")).to_be_visible()
-    expect(notes).to_have_value("As it was")
+    notes.expect_text("As it was")
     expect(modal.locator("#task-edit-title")).to_be_focused()
     expect(alice.locator("#upload-conflict-modal")).to_be_hidden()
     assert len(held) == 1
@@ -560,8 +561,8 @@ def start_upload(page, modal, field):
     held = held_route(page, "**/api/upload")
     if field == "comment":
         modal.locator("#task-edit-title").press("Alt+c")
-        modal.locator("#task-edit-comment").fill("See ")
-        drop_upload(page, modal.locator("#task-edit-comment"), "one.txt")
+        task_comment(modal).set_text("See ")
+        drop_upload(page, task_comment(modal).locator, "one.txt")
     else:
         modal.locator("#task-edit-attach").set_input_files(ATTACHED[:1])
     wait_until(page, lambda: held, settled=False)
@@ -637,9 +638,9 @@ def test_an_upload_still_running_when_its_dialog_closes_is_linked_nowhere(alice,
     expect(alice.get_by_text(f"“one.txt” wasn’t attached: {why}.")).to_be_visible()
     if then == "closed":
         open_edit(alice, "First")
-    expect(modal.locator("#task-edit-desc")).to_have_value("As it was")
+    task_notes(modal).expect_text("As it was")
     modal.locator("#task-edit-title").press("Alt+c")
-    expect(modal.locator("#task-edit-comment")).to_have_value("")
+    task_comment(modal).expect_text("")
     assert task(alice, "First")["description"] == "As it was"
     assert not task(alice, "First").get("comments")
 
@@ -673,7 +674,7 @@ def test_a_comment_added_while_its_file_uploads_is_saved_after_cancel(alice, the
     if then == "reopened":
         expect(modal.locator(".task-comment-text")).to_have_count(1)
         modal.locator("#task-edit-title").press("Alt+c")
-        expect(modal.locator("#task-edit-comment")).to_have_value("")
+        task_comment(modal).expect_text("")
     assert task(alice, "First")["description"] == "As it was"
 
 
@@ -686,9 +687,9 @@ def test_a_second_save_while_a_file_uploads_saves_without_it(alice, field, by):
     new(alice, "First", description="As it was")
     alice.goto("/tasks?view=open&group=none")
     modal = open_edit(alice, "First")
-    notes = modal.locator("#task-edit-desc")
+    notes = task_notes(modal)
     if field == "description":
-        notes.fill("Blue ")
+        notes.set_text("Blue ")
     held = start_upload(alice, modal, field)
     button = modal.locator(".task-edit-actions" if by == "Save" else "#task-edit-comments").get_by_role("button", name=by)
     button.click()
@@ -698,7 +699,7 @@ def test_a_second_save_while_a_file_uploads_saves_without_it(alice, field, by):
     if by == "Save":
         expect(modal).to_be_hidden()
     else:
-        expect(modal.locator("#task-edit-comment")).to_be_hidden()
+        expect(task_comment(modal).locator).to_be_hidden()
     if field == "description":
         wait_until(alice, lambda: task(alice, "First")["description"] != "As it was", settled=False)   # the upload still held
         assert task(alice, "First")["description"].strip() == "Blue"
@@ -708,8 +709,8 @@ def test_a_second_save_while_a_file_uploads_saves_without_it(alice, field, by):
     with alice.expect_response("**/api/upload"):
         held[0].continue_()
     if by == "Add":
-        expect(modal.locator("#task-edit-comment")).to_be_hidden()
-        expect(notes).to_have_value("As it was")
+        expect(task_comment(modal).locator).to_be_hidden()
+        notes.expect_text("As it was")
     saved = task(alice, "First")
     assert "one.txt" not in saved["description"] + "".join(c["text"] for c in saved.get("comments", []))
 
@@ -726,10 +727,10 @@ def test_a_comment_still_being_saved_leaves_the_next_dialog_alone(alice, by, the
     alice.goto("/tasks?list=team&view=open&group=none")
     held = held_route(alice, "**/api/tasks/*/comments")
     modal = open_edit(alice, "First")
-    title, field = modal.locator("#task-edit-title"), modal.locator("#task-edit-comment")
+    title, field = modal.locator("#task-edit-title"), task_comment(modal)
     title.fill("First, renamed")
     title.press("Alt+c")
-    field.fill("Called")
+    field.set_text("Called")
     modal.locator(".task-edit-actions" if by == "Save" else "#task-edit-comments").get_by_role("button", name=by).click()
     wait_until(alice, lambda: held, settled=False)
     modal.get_by_role("button", name="Cancel").last.click()
@@ -738,8 +739,8 @@ def test_a_comment_still_being_saved_leaves_the_next_dialog_alone(alice, by, the
     open_edit(alice, then)
     title.fill("Another title")
     title.press("Alt+c")
-    expect(field).to_be_enabled()
-    field.fill("A draft")
+    expect(field.locator).to_be_enabled()
+    field.set_text("A draft")
     title.focus()
     if refused:
         held[0].fulfill(status=500, json={"error": "No room left"})
@@ -749,7 +750,7 @@ def test_a_comment_still_being_saved_leaves_the_next_dialog_alone(alice, by, the
         expect(alice.locator(".task-item", has_text="First").locator(".task-comments-btn")).to_contain_text("1")
     expect(title).to_be_focused()
     expect(title).to_have_value("Another title")
-    expect(field).to_have_value("A draft")
+    field.expect_text("A draft")
     assert {t["title"]: t.get("assignee") for t in alice.request.get("/api/tasks").json()} == {"First": "bob", "Second": None}
 
     # And the dialog saves as ever, its comment too.
@@ -771,7 +772,7 @@ def test_cancel_while_the_comment_is_being_saved_drops_the_rest(alice):
     title = modal.locator("#task-edit-title")
     title.fill("First, renamed")
     title.press("Alt+c")
-    modal.locator("#task-edit-comment").fill("Called")
+    task_comment(modal).set_text("Called")
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     wait_until(alice, lambda: held, settled=False)
     modal.get_by_role("button", name="Cancel").last.click()
@@ -804,8 +805,8 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     alice.goto("/tasks?view=open&group=none")
     held = held_writes(alice, "**/api/tasks/*", "PUT")
     modal = open_edit(alice, "First")
-    title, notes = modal.locator("#task-edit-title"), modal.locator("#task-edit-desc")
-    notes.fill("Typed in First")
+    title, notes = modal.locator("#task-edit-title"), task_notes(modal)
+    notes.set_text("Typed in First")
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     wait_until(alice, lambda: held, settled=False)
     expect(modal).to_be_hidden()
@@ -824,13 +825,13 @@ def test_a_save_refused_after_another_dialog_opened_keeps_what_was_typed(alice, 
     else:
         expect(title).to_be_focused()
         expect(title).to_have_value("Second, renamed")
-        expect(notes).to_have_value("As it was")
+        notes.expect_text("As it was")
         modal.get_by_role("button", name="Cancel").last.click()
     alice.unroute("**/api/tasks/*")
     assert task(alice, "First")["description"] == "As it was"
 
     open_edit(alice, "First")
-    expect(notes).to_have_value("Typed in First")
+    notes.expect_text("Typed in First")
     expect(alice.get_by_text("What you typed in “First” is back: it wasn’t saved yet.")).to_be_visible()
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     expect(modal).to_be_hidden()
@@ -849,11 +850,11 @@ def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, th
     alice.goto("/tasks?view=open&group=none")
     held = held_writes(alice, "**/api/tasks", "POST")
     modal = alice.locator("#task-edit-modal")
-    title, notes = modal.locator("#task-edit-title"), modal.locator("#task-edit-desc")
+    title, notes = modal.locator("#task-edit-title"), task_notes(modal)
     save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
     alice.locator("#task-add-btn").click()
     title.fill("Paint the door #home")
-    notes.fill("Blue")
+    notes.set_text("Blue")
     save.click()
     wait_until(alice, lambda: held, settled=False)
     expect(modal).to_be_hidden()
@@ -870,12 +871,12 @@ def test_a_new_tasks_refused_create_brings_back_what_was_typed(alice, answer, th
     if then:
         expect(alice.get_by_text("“Paint the door #home” wasn’t saved: what you typed comes back when you open it again.")).to_be_visible()
         expect(title).to_have_value(then)
-        expect(notes).to_have_value("As it was")
+        notes.expect_text("As it was")
         modal.get_by_role("button", name="Cancel").last.click()
         alice.locator("#task-add-btn").click()
     expect(modal).to_be_visible()
     expect(title).to_have_value("Paint the door #home")
-    expect(notes).to_have_value("Blue")
+    notes.expect_text("Blue")
     save.click()
     expect(modal).to_be_hidden()
     wait_for(alice, "Paint the door", description="Blue")
@@ -892,20 +893,20 @@ def test_a_save_while_signed_out_says_so_and_keeps_what_was_typed(alice, which):
     new(alice, "First", description="As it was")
     alice.goto("/tasks?view=open&group=none")
     modal = alice.locator("#task-edit-modal")
-    title, notes = modal.locator("#task-edit-title"), modal.locator("#task-edit-desc")
+    title, notes = modal.locator("#task-edit-title"), task_notes(modal)
     if which == "existing":
         open_edit(alice, "First")
     else:
         alice.locator("#task-add-btn").click()
         title.fill("Paint the door")
-    notes.fill("Typed")
+    notes.set_text("Typed")
     signed_in = alice.context.cookies()
     alice.context.clear_cookies()
     save = modal.locator(".task-edit-actions").get_by_role("button", name="Save")
     save.click()
     expect(alice.get_by_text("You are signed out. Sign in in another tab, then try again here.")).to_be_visible()
     expect(modal).to_be_visible()
-    expect(notes).to_have_value("Typed")
+    notes.expect_text("Typed")
 
     alice.context.add_cookies(signed_in)
     save.click()
@@ -982,7 +983,7 @@ def test_a_save_answered_by_a_page_not_the_task_is_not_saved(alice, which):
     new(alice, "First", description="As it was")
     alice.goto("/tasks?view=open&group=none")
     modal = alice.locator("#task-edit-modal")
-    notes = modal.locator("#task-edit-desc")
+    notes = task_notes(modal)
     method = "PUT" if which == "existing" else "POST"
     alice.route("**/api/tasks**", lambda route: route.fulfill(status=200, content_type="text/html", body="<p>Hello</p>")
                 if route.request.method == method else route.fallback())
@@ -991,8 +992,8 @@ def test_a_save_answered_by_a_page_not_the_task_is_not_saved(alice, which):
     else:
         alice.locator("#task-add-btn").click()
         modal.locator("#task-edit-title").fill("Paint the door")
-    notes.fill("Typed")
+    notes.set_text("Typed")
     modal.locator(".task-edit-actions").get_by_role("button", name="Save").click()
     expect(alice.get_by_text("Not saved: no answer from Zonewiki")).to_be_visible()
     expect(modal).to_be_visible()
-    expect(notes).to_have_value("Typed")
+    notes.expect_text("Typed")

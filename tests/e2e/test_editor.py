@@ -10,6 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import _new_page, box_of, wait_until
+from editor_driver import END, page_editor, task_notes
 
 
 def test_autosave_writes_file_without_commit(page, wiki):
@@ -19,8 +20,8 @@ def test_autosave_writes_file_without_commit(page, wiki):
     head = wiki.head()
 
     page.goto("/edit/notes")
-    textarea = page.locator("#editor-textarea")
-    expect(textarea).to_be_focused()
+    editor = page_editor(page)
+    expect(editor.locator).to_be_focused()
     dot = page.locator("#save-dot")
     expect(dot).not_to_have_class("save-dot unsaved")
 
@@ -154,7 +155,7 @@ def test_list_continuation(page, wiki):
     page.keyboard.press("Enter")
     page.keyboard.press("Enter")  # empty item exits the list
     page.keyboard.type("after")
-    expect(page.locator("#editor-textarea")).to_have_value("# Lists\n\n- one\n- two\n\nafter")
+    page_editor(page).expect_text("# Lists\n\n- one\n- two\n\nafter")
 
 
 # Prose brackets, a fenced example and a second bracket on a task line: the
@@ -175,15 +176,15 @@ def test_preview_checkbox_toggles_matching_line(page, wiki):
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
     boxes.nth(1).click()
-    textarea = page.locator("#editor-textarea")
-    expect(textarea).to_have_value(TRICKY_TASKS.replace("- [ ] second", "- [x] second"))
+    editor = page_editor(page)
+    editor.expect_text(TRICKY_TASKS.replace("- [ ] second", "- [x] second"))
     # A real edit: marks unsaved, auto-saves, and is undoable.
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=5000)
     assert "- [x] second" in wiki.read("tasks")
-    textarea.focus()
+    editor.focus()
     page.keyboard.press("Control+z")
-    expect(textarea).to_have_value(TRICKY_TASKS)
+    editor.expect_text(TRICKY_TASKS)
 
 
 def test_page_checkbox_click_persists_matching_line(page, wiki):
@@ -201,7 +202,7 @@ def test_page_checkbox_click_persists_matching_line(page, wiki):
 
 
 # Pasting a URL makes a markdown link, and Ctrl+Z undoes it (regression: the
-# insert assigned textarea.value, which wiped the browser's undo history).
+# insert assigned editor.value, which wiped the browser's undo history).
 
 PASTE = """(url) => {
     const dt = new DataTransfer();
@@ -213,51 +214,51 @@ PASTE = """(url) => {
 def test_url_paste_over_selection_wraps_it_and_undoes(page, wiki):
     wiki.write("links", "# Links\n\n")
     page.goto("/edit/links")
-    textarea = page.locator("#editor-textarea")
+    editor = page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("see docs")
-    before = textarea.input_value()
-    textarea.evaluate("ta => ta.setSelectionRange(ta.value.length - 4, ta.value.length)")
+    before = editor.text()
+    editor.select(-4, END)
     page.evaluate(PASTE, "https://example.com/d")
-    expect(textarea).to_have_value(before[:-4] + "[docs](https://example.com/d)")
+    editor.expect_text(before[:-4] + "[docs](https://example.com/d)")
     page.keyboard.press("Control+z")
-    expect(textarea).to_have_value(before)
+    editor.expect_text(before)
     # The typing before the paste is still on the undo stack too.
     page.keyboard.press("Control+z")
-    expect(textarea).not_to_have_value(before)
+    editor.expect_not_text(before)
 
 
 def test_url_paste_asks_for_a_name_and_undoes(page, wiki):
     wiki.write("links", "# Links\n\n")
     page.goto("/edit/links")
-    textarea = page.locator("#editor-textarea")
+    editor = page_editor(page)
     page.keyboard.press("Control+End")
-    before = textarea.input_value()
+    before = editor.text()
     page.evaluate(PASTE, "https://example.com")
     name = page.locator("#url-name-input")
     expect(name).to_be_focused()
     name.fill("Example")
     name.press("Enter")
-    expect(textarea).to_have_value(before + "[Example](https://example.com)")
-    expect(textarea).to_be_focused()
+    editor.expect_text(before + "[Example](https://example.com)")
+    expect(editor.locator).to_be_focused()
     page.keyboard.press("Control+z")
-    expect(textarea).to_have_value(before)
+    editor.expect_text(before)
 
 
 def test_url_paste_in_task_notes_undoes(page, wiki):
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/tasks?view=open&group=none")
     page.locator("#task-add-btn").click()
-    notes = page.locator("#task-edit-desc")
+    notes = task_notes(page)
     notes.click()
-    notes.press_sequentially("read ")
+    notes.type("read ")
     page.evaluate(PASTE, "https://example.com")
     page.locator("#url-name-input").fill("this")
     page.locator("#url-name-input").press("Enter")
-    expect(notes).to_have_value("read [this](https://example.com)")
+    notes.expect_text("read [this](https://example.com)")
     expect(page.locator("#task-edit-modal")).to_be_visible()
     page.keyboard.press("Control+z")
-    expect(notes).to_have_value("read ")
+    notes.expect_text("read ")
 
 
 PASTE_FILE = """(name) => {
@@ -267,12 +268,12 @@ PASTE_FILE = """(name) => {
 }"""
 
 
-def undo_until(page, textarea, value, tries=5):
-    """Ctrl+Z until the textarea holds value (an upload is two steps: its
+def undo_until(page, editor, value, tries=5):
+    """Ctrl+Z until the editor holds value (an upload is two steps: its
     link, then the placeholder before it); whether it got there."""
     for _ in range(tries):
         page.keyboard.press("Control+z")
-        if textarea.input_value() == value:
+        if editor.text() == value:
             return True
     return False
 
@@ -283,19 +284,19 @@ def test_an_upload_keeps_the_undo_history(page, wiki, how):
     # in, and Ctrl+Z had nothing left to undo, the typing before it neither.
     wiki.write("files", "# Files\n\n")
     page.goto("/edit/files")
-    textarea = page.locator("#editor-textarea")
+    editor = page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("see")
-    typed = textarea.input_value()
+    typed = editor.text()
     if how == "paste":
         page.evaluate(PASTE_FILE, "notes.txt")
     else:
         page.locator("#fmt-attach-input").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
-    expect(textarea).to_have_value(typed + "[notes.txt](/_assets/notes.txt)")
-    expect(textarea).to_be_focused()
-    assert undo_until(page, textarea, typed)
+    editor.expect_text(typed + "[notes.txt](/_assets/notes.txt)")
+    expect(editor.locator).to_be_focused()
+    assert undo_until(page, editor, typed)
     page.keyboard.press("Control+z")                 # the typing before it, too
-    expect(textarea).not_to_have_value(typed)
+    editor.expect_not_text(typed)
 
 
 def test_preview_grows_on_very_wide_screens(new_page, wiki):
@@ -325,12 +326,12 @@ def test_date_snippets_use_local_time(new_page, wiki):
     page = new_page(timezone_id="Pacific/Kiritimati")   # UTC+14
     page.clock.set_fixed_time("2026-03-22T23:30:00Z")  # there: 2026-03-23 13:30
     page.goto("/edit/notes")
-    textarea = page.locator("#editor-textarea")
-    textarea.press("Control+End")
+    editor = page_editor(page)
+    editor.press("Control+End")
     for snippet in ("/date", " /datetime", " /time"):
         page.keyboard.type(snippet)
         page.keyboard.press("Tab")
-    expect(textarea).to_have_value("# Notes\n\n2026-03-23 2026-03-23 13:30 13:30")
+    editor.expect_text("# Notes\n\n2026-03-23 2026-03-23 13:30 13:30")
 
 
 def test_task_notes_complete_page_links(page, wiki):
@@ -341,7 +342,7 @@ def test_task_notes_complete_page_links(page, wiki):
     wiki.write("tangent", "# Tangent\n")
     page.goto("/page/todo?view=open&group=none")
     page.locator("#task-add-btn").click()
-    notes = page.locator("#task-edit-desc")
+    notes = task_notes(page)
     notes.click()
     page.keyboard.type("see [[ta")
     items = page.locator("#task-edit-modal .wikilink-ac-item")
@@ -350,11 +351,11 @@ def test_task_notes_complete_page_links(page, wiki):
     page.keyboard.type("r")          # the list shrinks under the highlight
     expect(items).to_have_text(["target-page"])
     page.keyboard.press("Enter")     # still picks it, no new line
-    expect(notes).to_have_value("see [[target-page]]")
+    notes.expect_text("see [[target-page]]")
     page.keyboard.type(" or [docs](tan")
     expect(items).to_have_text(["tangent"])
     page.keyboard.press("Tab")
-    expect(notes).to_have_value("see [[target-page]] or [docs](/page/tangent")
+    notes.expect_text("see [[target-page]] or [docs](/page/tangent")
     expect(page.locator("#task-edit-modal")).to_be_visible()
 
 
@@ -364,25 +365,25 @@ def test_emoji_completion_in_the_editor(page, wiki):
     # emoji. Not after a letter or digit (Note:, 10:30), nor in code.
     wiki.write("notes", "# Notes\n\n")
     page.goto("/edit/notes")
-    textarea = page.locator("#editor-textarea")
-    textarea.click()
+    editor = page_editor(page)
+    editor.click()
     page.keyboard.press("Control+End")
     items = page.locator(".wikilink-ac-item")
     page.keyboard.type("Done :smile")
     expect(items.first).to_have_text("😄  smile" + "grinning face with smiling eyes")
     page.keyboard.press("Enter")
-    expect(textarea).to_have_value("# Notes\n\nDone 😄")
+    editor.expect_text("# Notes\n\nDone 😄")
     expect(items).to_have_count(0)
     page.keyboard.type(" :happ")              # a tag finds it too
     expect(items.first).to_contain_text("😀")
     page.keyboard.press("Escape")
     page.keyboard.type(" :tada:")             # typed out: replaced at once
-    expect(textarea).to_have_value("# Notes\n\nDone 😄 :happ 🎉")
+    editor.expect_text("# Notes\n\nDone 😄 :happ 🎉")
     page.keyboard.type(" :nosuchemoji:")      # unknown names stay as typed
     page.keyboard.type(" Note:ab 10:30 `x :tada:`")
     expect(items).to_have_count(0)
     page.keyboard.type("\n```\n:tada:\n```\n:+1:")
-    expect(textarea).to_have_value(
+    editor.expect_text(
         "# Notes\n\nDone 😄 :happ 🎉 :nosuchemoji: Note:ab 10:30 `x :tada:`\n```\n:tada:\n```\n👍")
 
 
@@ -397,9 +398,9 @@ def test_emoji_completion_in_task_title(page, wiki):
     page.keyboard.press("Enter")           # picks the emoji, doesn't save yet
     expect(title).to_have_value("Ship it 🚀")
     expect(page.locator("#task-edit-modal")).to_be_visible()
-    page.locator("#task-edit-desc").click()
+    task_notes(page).click()
     page.keyboard.type("yay :tada:")
-    expect(page.locator("#task-edit-desc")).to_have_value("yay 🎉")
+    task_notes(page).expect_text("yay 🎉")
     page.keyboard.press("Control+Enter")
     expect(page.locator(".task-item .task-title", has_text="Ship it 🚀")).to_be_visible()
 
@@ -424,17 +425,16 @@ def test_preview_ticks_the_box_the_server_rendered(page, wiki):
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
     boxes.nth(0).click()
-    textarea = page.locator("#editor-textarea")
-    expect(textarea).to_have_value(HIDDEN_TASKS.replace("- [ ] first", "- [x] first"))
+    editor = page_editor(page)
+    editor.expect_text(HIDDEN_TASKS.replace("- [ ] first", "- [x] first"))
     expect(boxes.nth(0)).to_be_checked()            # the preview that follows the text
     boxes.nth(1).click()
-    expect(textarea).to_have_value(HIDDEN_TASKS.replace("- [ ] first", "- [x] first").replace("- [ ] second", "- [x] second"))
+    editor.expect_text(HIDDEN_TASKS.replace("- [ ] first", "- [x] first").replace("- [ ] second", "- [x] second"))
     # A text changed since the preview: the click changes nothing until it follows.
-    page.evaluate("""() => { const ta = document.getElementById('editor-textarea');
-        ta.value = ta.value + 'x'; }""")
+    editor.set_text_without_input(editor.text() + "x")
     boxes.nth(0).click()
     expect(boxes.nth(0)).to_be_checked()
-    assert "- [x] first" in textarea.input_value()
+    assert "- [x] first" in editor.text()
 
 
 def test_checkbox_after_inline_code_at_a_lines_start(page, wiki):
@@ -445,7 +445,7 @@ def test_checkbox_after_inline_code_at_a_lines_start(page, wiki):
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(1)
     boxes.first.click()
-    expect(page.locator("#editor-textarea")).to_have_value(text.replace("- [ ]", "- [x]"))
+    page_editor(page).expect_text(text.replace("- [ ]", "- [x]"))
 
 
 def test_did_you_mean_points_the_link_at_the_page_of_that_name(page, wiki):
@@ -489,7 +489,7 @@ def test_done_that_git_fails_says_so(page, wiki, url):
     expect(page.locator("#save-failed")).to_have_text(
         "\u26a0 Not saved: Zonewiki couldn\u2019t write the page (its log says why). Your text is still here.")
     assert page.url.endswith(url)
-    expect(page.locator("#editor-textarea")).to_have_value(re.compile(r"old line\n\nnew line$"))
+    page_editor(page).expect_text(re.compile(r"old line\n\nnew line$"))
     assert wiki.head() == head
     hook.unlink()
     page.get_by_role("button", name="Done").click()
@@ -546,20 +546,20 @@ def _ac_mobile_editor(new_page, wiki, height=520):
         wiki.write(f"idea-{i}", f"# Idea {i}\n")
     page = new_page(viewport={"width": 390, "height": height}, has_touch=True, is_mobile=True)
     page.goto("/edit/notes")
-    textarea = page.locator("#editor-textarea")
-    textarea.click()
+    editor = page_editor(page)
+    editor.click()
     page.keyboard.press("Control+End")
-    return page, textarea
+    return page, editor
 
 
 def test_completion_never_covers_the_caret_line_on_a_phone(new_page, wiki):
     # The caret low in a short window (a phone with its keyboard up): the
     # list goes above the line being typed, not over it, and stays on screen.
-    page, textarea = _ac_mobile_editor(new_page, wiki)
+    page, editor = _ac_mobile_editor(new_page, wiki)
     page.keyboard.type("see [[idea")
     ac = page.locator(".wikilink-ac")
     expect(page.locator(".wikilink-ac-item")).to_have_count(8)
-    line = textarea.evaluate(_AC_MOBILE_CARET_LINE)
+    line = editor.locator.evaluate(_AC_MOBILE_CARET_LINE)
     box = box_of(ac)
     assert line["bottom"] > 520 - 220, line      # low enough to have been covered
     assert box["y"] + box["height"] <= line["top"] + 1 or box["y"] >= line["bottom"] - 1, (box, line)
@@ -570,23 +570,23 @@ def test_completion_closes_on_a_tap_in_the_text(new_page, wiki):
     # A phone has no Escape: a tap in the text closes the list, typing on in
     # the same link leaves it closed, a new `[[` opens it again, and its
     # items can still be tapped.
-    page, textarea = _ac_mobile_editor(new_page, wiki)
+    page, editor = _ac_mobile_editor(new_page, wiki)
     ac = page.locator(".wikilink-ac")
     page.keyboard.type("see [[")
     expect(ac).to_be_visible()
-    box = box_of(textarea)
+    box = box_of(editor.locator)
     page.touchscreen.tap(box["x"] + box["width"] - 20, box["y"] + 10)
     expect(ac).to_have_count(0)
     page.keyboard.press("Control+End")
     page.keyboard.type("id")
-    expect(textarea).to_have_value(re.compile(r"see \[\[id$"))
+    editor.expect_text(re.compile(r"see \[\[id$"))
     expect(ac).to_have_count(0)
     page.keyboard.type("]] and [[ideas")
     expect(ac).to_be_visible()
     page.locator(".wikilink-ac-item", has_text="ideas").tap()
-    expect(textarea).to_have_value(re.compile(r"see \[\[id\]\] and \[\[ideas\]\]$"))
+    editor.expect_text(re.compile(r"see \[\[id\]\] and \[\[ideas\]\]$"))
     expect(ac).to_have_count(0)
-    expect(textarea).to_be_focused()
+    expect(editor.locator).to_be_focused()
     page.keyboard.type(" :smil")
     expect(ac).to_be_visible()
     page.keyboard.press("Escape")
@@ -595,18 +595,18 @@ def test_completion_closes_on_a_tap_in_the_text(new_page, wiki):
 
 def test_completion_stays_off_the_caret_line_when_the_text_scrolls(new_page, wiki):
     # The field scrolled under an open list: the list follows its line.
-    page, textarea = _ac_mobile_editor(new_page, wiki)
+    page, editor = _ac_mobile_editor(new_page, wiki)
     for _ in range(30):                       # the caret high up: the list below it
         page.keyboard.press("ArrowUp")
     page.keyboard.type("see [[idea")
     ac = page.locator(".wikilink-ac")
     expect(page.locator(".wikilink-ac-item")).to_have_count(8)
-    line, box = textarea.evaluate(_AC_MOBILE_CARET_LINE), box_of(ac)
+    line, box = editor.locator.evaluate(_AC_MOBILE_CARET_LINE), box_of(ac)
     assert box["y"] >= line["bottom"] - 1, (box, line)
-    textarea.evaluate("ta => { ta.scrollTop -= 60; }")   # the line moves down into it
+    editor.locator.evaluate("ta => { ta.scrollTop -= 60; }")   # the line moves down into it
 
     def off_the_line():
-        line = textarea.evaluate(_AC_MOBILE_CARET_LINE)
+        line = editor.locator.evaluate(_AC_MOBILE_CARET_LINE)
         box = box_of(ac, moving=True)
         return box["y"] + box["height"] <= line["top"] + 1 or box["y"] >= line["bottom"] - 1
     wait_until(page, off_the_line)
@@ -615,11 +615,11 @@ def test_completion_stays_off_the_caret_line_when_the_text_scrolls(new_page, wik
 def test_completion_survives_a_finger_scroll_in_the_text(new_page, wiki):
     # A scroll is no tap: the list isn't closed for good by it, typing on
     # in the link shows it.
-    page, textarea = _ac_mobile_editor(new_page, wiki)
+    page, editor = _ac_mobile_editor(new_page, wiki)
     ac = page.locator(".wikilink-ac")
     page.keyboard.type("see [[")
     expect(ac).to_be_visible()
-    box = box_of(textarea)
+    box = box_of(editor.locator)
     x, y = box["x"] + box["width"] / 2, box["y"] + 60
     cdp = page.context.new_cdp_session(page)
     cdp.send("Input.synthesizeScrollGesture", {"x": x, "y": y, "yDistance": 120,
@@ -632,14 +632,14 @@ def test_completion_survives_a_finger_scroll_in_the_text(new_page, wiki):
 def test_completion_closed_by_a_tap_opens_again_after_leaving_the_field(new_page, wiki):
     # The mark a tap leaves ends with the field's focus: back in the same
     # link, the list shows again.
-    page, textarea = _ac_mobile_editor(new_page, wiki)
+    page, editor = _ac_mobile_editor(new_page, wiki)
     ac = page.locator(".wikilink-ac")
     page.keyboard.type("see [[")
-    box = box_of(textarea)
+    box = box_of(editor.locator)
     page.touchscreen.tap(box["x"] + box["width"] - 20, box["y"] + 10)
     expect(ac).to_have_count(0)
-    textarea.evaluate("ta => ta.blur()")
-    textarea.focus()
+    editor.blur()
+    editor.focus()
     page.keyboard.press("Control+End")
     page.keyboard.type("id")
     expect(ac).to_be_visible()

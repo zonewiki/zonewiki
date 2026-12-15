@@ -6,6 +6,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, list_page
+from editor_driver import page_editor
 from tests import settings
 
 
@@ -108,15 +109,15 @@ def test_a_visitor_edits_a_page(visitor, wiki, monkeypatch):
     page = visitor
     page.goto("/page/garden")
     page.get_by_role("link", name="Edit", exact=True).click()
-    box = page.locator("#editor-textarea")
-    expect(box).to_have_value("# Garden\n\nBeds.\n")
+    editor = page_editor(page)
+    editor.expect_text("# Garden\n\nBeds.\n")
     # The bar has nothing of tasks or uploads; no Rename or Delete.
     for fmt in ("taskref", "tasklist", "maketask", "attach"):
         expect(page.locator(f'#format-bar .fmt-btn[data-fmt="{fmt}"]')).to_be_hidden()
     expect(page.locator('#format-bar .fmt-btn[data-fmt="bold"]')).to_be_visible()
     expect(page.locator("#rename-toggle, #delete-btn")).to_have_count(0)
-    box.press("Control+End")
-    box.press_sequentially("\nAnd a pond.")
+    editor.press("Control+End")
+    editor.type("\nAnd a pond.")
     expect(page.locator("#editor-preview")).to_contain_text("And a pond.")
     page.get_by_role("button", name="Done").click()
     page.wait_for_url("**/page/garden")

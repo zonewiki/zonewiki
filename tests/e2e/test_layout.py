@@ -13,6 +13,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still
+from editor_driver import page_editor
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -597,8 +598,9 @@ def test_editor_badges_clear_of_the_breadcrumb(page, wiki):
     badge = page.locator("#uncommitted-badge")
     expect(badge).to_be_visible()
     b = box_of(badge)
-    for sel in (".editor-pane .breadcrumb > *", ".editor-toolbar button, .editor-toolbar a", "#editor-textarea"):
-        for el in page.locator(sel).all():
+    for sel in (page.locator(".editor-pane .breadcrumb > *"), page.locator(".editor-toolbar button, .editor-toolbar a"),
+                page_editor(page).locator):
+        for el in sel.all():
             if el.is_visible():      # a button the toolbar hides has no box
                 box = box_of(el)
                 assert(b["x"] + b["width"] <= box["x"] or box["x"] + box["width"] <= b["x"] or
@@ -898,11 +900,11 @@ def test_move_quicknote_to_wiki(page, wiki):
     expect(hint).to_contain_text("Link copied.")
     expect(hint.locator("code")).to_have_text(link)
     assert page.evaluate("navigator.clipboard.readText()") == link
-    textarea = page.locator("#editor-textarea")
-    textarea.focus()
+    editor = page_editor(page)
+    editor.focus()
     page.keyboard.press("Control+End")
     page.keyboard.press("Control+v")
-    expect(textarea).to_have_value(f"# Conversations\n{link}")
+    editor.expect_text(f"# Conversations\n{link}")
     hint.get_by_role("button", name="Close").click()
     expect(hint).to_have_count(0)
     assert not (wiki.root / f"{note}.md").exists()

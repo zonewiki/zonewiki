@@ -8,6 +8,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of
+from editor_driver import page_editor
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -450,7 +451,7 @@ def test_completion_offers_a_new_private_page_on_a_private_page(alice, wiki):
     item = alice.locator(".wikilink-ac-item").first
     expect(item).to_have_text(re.compile(r"New private page: Garden beds"))
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"See \[\[spaces/~/alice/garden-beds\|Garden beds\]\]"))
+    page_editor(alice).expect_text(re.compile(r"See \[\[spaces/~/alice/garden-beds\|Garden beds\]\]"))
 
 
 def test_completion_offers_a_new_page_in_the_private_space_the_page_is_in(page, wiki, monkeypatch):
@@ -467,7 +468,7 @@ def test_completion_offers_a_new_page_in_the_private_space_the_page_is_in(page, 
     alice.keyboard.type("See [[Garden beds")
     expect(alice.locator(".wikilink-ac-item").first).to_have_text(re.compile(r"New private page: Garden beds"))
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"See \[\[spaces/~/alice/journal/garden-beds\|Garden beds\]\]"))
+    page_editor(alice).expect_text(re.compile(r"See \[\[spaces/~/alice/journal/garden-beds\|Garden beds\]\]"))
 
 
 def test_the_offer_comes_first_unless_the_name_is_an_existing_page(alice, wiki):
@@ -483,12 +484,12 @@ def test_the_offer_comes_first_unless_the_name_is_an_existing_page(alice, wiki):
     alice.keyboard.type("[[gard")
     expect(items).to_have_text([re.compile("^New private page: gard"), re.compile("^New shared page: gard"), "garden", "gardening"])
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[spaces/~/alice/gard\|gard\]\]"))
+    page_editor(alice).expect_text(re.compile(r"\[\[spaces/~/alice/gard\|gard\]\]"))
     # A whole page name: that page first (even when others sort before it), the offer second.
     alice.keyboard.type(" [[plans")
     expect(items).to_have_text(["plans", re.compile("^New private page: plans"), "old-plans"])
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[plans\]\]"))
+    page_editor(alice).expect_text(re.compile(r"\[\[plans\]\]"))
 
 
 def test_a_shared_page_gets_no_offer(alice, wiki):

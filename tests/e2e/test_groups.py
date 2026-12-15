@@ -7,6 +7,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import box_of, wait_ready
+from editor_driver import page_editor
 from tests import layout
 from tests import said as say
 from tests import settings
@@ -160,7 +161,7 @@ def test_completion_offers_what_every_reader_of_the_page_sees(alice, wiki):
     expect(items).to_have_text([re.compile("^New page for @dev: secret"), re.compile("^New shared page: secret"),
                                 "👥 spaces/dev/secretroadmap", "secretplans"])
     alice.keyboard.press("Enter")
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[spaces/dev/secret\|secret\]\]"))
+    page_editor(alice).expect_text(re.compile(r"\[\[spaces/dev/secret\|secret\]\]"))
     alice.goto("/edit/notes")
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[secret")
@@ -181,7 +182,7 @@ def test_completion_offers_a_new_shared_page_from_the_wikis_top(alice, wiki):
     alice.keyboard.press("Control+End")
     alice.keyboard.type("[[idea")
     alice.locator(".wikilink-ac-item", has_text="New shared page: idea").click()
-    expect(alice.locator("#editor-textarea")).to_have_value(re.compile(r"\[\[/idea\|idea\]\]"))
+    page_editor(alice).expect_text(re.compile(r"\[\[/idea\|idea\]\]"))
     expect(alice.locator('#editor-preview a.wikilink-missing[href^="/page/idea?"]')).to_have_count(1)
     alice.get_by_role("button", name="Done").click()
     alice.wait_for_url("**/page/spaces/dev/standup")
