@@ -246,7 +246,7 @@ A search finds what its user may see and nothing else, and what they may not see
   (its files are in the index folder itself).
 - **What says a task's words is with the tasks**: a place's tasks have an index beside its pages', the shared place's as a user's and a group's,
   and a page with `[[task:…]]` is in it too, with its sections (`PlaceOfDoc`, `SearchDoc.TaskRefs`):
-  such a page is indexed with the tasks' titles in the references' place (`taskRefsAsTitles`), so its words are a task's.
+  such a page is indexed with the tasks' titles in the references' place (`pageWords`: the registry's `Words`, the `task` kind's), so its words are a task's.
   Who sees the place's tasks reads that index, and who doesn't reads nothing of it.
   That is a public wiki's visitor (Public wikis in `docs/spec/security.md`): their search is over the shared pages without a task reference and nothing else,
   so what they find, in which order, and which prefix or typo matches, is what a wiki holding only those pages gives, whatever the tasks say.
@@ -502,7 +502,7 @@ The BM25 section index (`PageChunks`) keeps the section's own heading
 (with the path in its tokens too, every parent word repeated across sibling sections cost keyword ranking on a test set: `./run.sh eval`),
 and `search_wiki` shows the path (`Page › Problems › Windows`);
 the anchor stays the section's own heading's.
-`SemanticText` drops the frontmatter block, the H1 and the `[[tasks: …]]` directives (markup, not content: pages holding only a task list embed came out as each other's closest match) and puts tldr and tags first.
+`SemanticText` drops the frontmatter block, the H1 and the embeds whose words don't depend on the reader, the `[[tasks: …]]` directives (`Kinds.Strip` of the kinds not `ForReaders`; markup, not content: pages holding only a task list embed came out as each other's closest match) and puts tldr and tags first.
 
 **Tasks** are embedded too, one vector each, from their search text (title, description, comments, `#tags` and list; `semanticTasks`, the index's tasks function, started in `main` once the task files are set up),
 keyed by a hash of it in the same cache (`"tasks"`: id → hash), so only new or edited tasks are embedded.

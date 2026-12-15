@@ -59,7 +59,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   the browser's files (static.go), the HTTP door of /mcp (mcpweb.go), all
   through its Server (server.go), which main makes (New) and serves. A
   route's file is named after its page or area, `<area>web.go`; request
-  checks and the session in security.go; the [[tasks:]] embed in tasksembed.go and the
+  checks and the session in security.go; a view per kind of embed in
+  embedviews.go, [[tasks:]]'s in tasksembed.go and the
   /api/tasks routes in tasksapi.go; the render's door (Server.markdown) in
   render.go.
 - **internal/mcp**: the assistants' tools under the web, which names them
@@ -103,9 +104,9 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   spaceentries.go, spacemoves.go, spacetransfer.go, spacefolders.go,
   spaceask.go, groupops.go), the settings' edits (settingsedit.go; keys
   and users are internal/people), links.go, signup.go, forgot.go (reset
-  mail), the naming (naming.go); texts: messages_spaces.go.
+  mail), naming.go; texts: messages_spaces.go.
 - **internal/storage**, **gitstore**: the storage interface, the git store
-  (its pages; its Land: placing, take-back and commit; its grep).
+  (its pages; its Land: placing, take-back, commit; its grep).
 - **internal/store**: land.go, openstore.go, gitstore.go, pagehistory.go,
   deletedhistory.go, commits.go, textgit.go, historyreader.go,
   configfile.go, config.go, mail.go, spool.go,
@@ -168,11 +169,11 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     it needing a wiki is the wiki's), internal/refusal (an operation's
     refusal: its kind and catalog text, Refuse, RefuseAs, RefuseSaid,
     RefusalOf, ErrNotFound; texts in messages.go; imports internal/said
-    alone), internal/tasksyntax (task syntax in page text: embeds, their
-    settings, references, tags; a list's name, address, place in words) and internal/tasklogic (pure task logic), texts in messages.go,
+    alone), internal/tasksyntax (task syntax in page text: embeds and
+    settings, references, tags; a list's name, address, place) and internal/tasklogic (pure task logic), texts in messages.go,
     internal/history (log entries, commit marks), internal/pagefiles (a
     page's path, name, links, uploads): the four ask no wiki.
-    internal/embeds: the kinds of embed in page text, their registry.
+    internal/embeds: the kinds of embed in page text, a registry.
     internal/sqlitestore: SQLite, tag sqlitestore only.
 
 ## public/: the browser code

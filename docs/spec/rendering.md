@@ -238,6 +238,7 @@ The missing page `[[old/foo]]` is offered `new/foo` alike, since only the last p
 
 Code is exempt: wikilinks in code (and math, and raw HTML) are the parser's, so they stay as written.
 `renderMd()` masks fenced code blocks and inline code spans (`mdtext.MaskCode`, private-use-character tokens) before running the `[[tasks:]]` and `[[task:…]]` pre-processors and restores them (`mdtext.UnmaskCode`) before markdown, so directives inside code render literally.
+The pre-processors are the web's views of the kinds of embed in the wiki's registry (`embedView` in `go/internal/web/embedviews.go`, one per kind of `embeds.Kinds`, their patterns the kinds'): each masks its embeds in the kinds' order (`[[tasks:]]`, then `[[task:…]]`) and injects their HTML after markdown, the last kind's first; `renderNotes` runs only the views of kinds read in notes (`Inline`: `[[task:…]]`), and a kind with no view stops the server (`viewsOf`).
 A page's own text that looks like such a token (`\ue000N\ue001`, or `\ue002N\ue003` for task references) is masked too and comes back as written, so it can't fail a render or swap in another code span, nor be written into a page by a rename's link rewrite.
 
 ### How wikilinks are parsed
@@ -305,13 +306,13 @@ Should the task app be missing, the editor creates them right away with `TasksCo
 ### References in search, Linked tasks and MCP
 
 - **Linked tasks** leaves out tasks the page shows inline (`PageTaskRefs`).
-- **Search** indexes a reference as its task's title (`taskRefsAsTitles`, also in `SemanticText`); a page with references is re-indexed when the task files change, its sections with it (the page doc caches keep the task files' stamps, `TasksMtimes`; What is indexed in `docs/spec/search.md`).
+- **Search** indexes a reference as its task's title (the `task` kind's `Words`, through the registry: `pageWords`, in `SearchText` and `SemanticText`); a page with references is re-indexed when the task files change, its sections with it (the page doc caches keep the task files' stamps, `TasksMtimes`; What is indexed in `docs/spec/search.md`).
   Embeddings are cached by page mtime, so they catch up with a renamed task when the page changes.
 - **MCP `read_page`** keeps the raw markdown and appends what each reference stands for (title, status, dates, link; `mcpTaskRefs`).
 
 ### How references are rendered and resolved
 
-- **Rendering** (`maskTaskRefs`/`injectTaskRefs`, chip from `taskRefHTML`): masked with private-use tokens (`\ue002N\ue003`) after code masking, so code keeps them literal and markdown never touches the chip, then replaced after markdown.
+- **Rendering** (the `task` kind's view, `taskView`: `maskTaskRefs`/`injectTaskRefs`, chip from `taskRefHTML`): masked with private-use tokens (`\ue002N\ue003`) after code masking, so code keeps them literal and markdown never touches the chip, then replaced after markdown.
 - **Resolving** (`ResolveTaskRefs`): open tasks win over closed ones with the same prefix; archives count.
   The tasks are looked up among the search's records (`taskRecords`: a task without its description, comments and history, which is what a chip shows; Indexing in `docs/spec/search.md`), so a page with a reference doesn't read and copy every closed task of the wiki's years;
   an assistant's `update_task` finds its task the same way and reads that one whole (`FindTasks`).

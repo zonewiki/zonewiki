@@ -2456,7 +2456,7 @@ Outside that file nothing compares an owner with a string, converts one, or take
 ### The embed's HTML
 
 `go/internal/tasks/tasksyntax.go` holds the syntax, `go/internal/web/tasksembed.go` the HTML: `TasksRE` finds the directive and `ParseTasksParams()` parses its `key=value` pairs.
-`processTasksEmbeds()` swaps each one for a numbered placeholder before rendering, and `injectTasksEmbeds()` replaces each `<p>PLACEHOLDER</p>` with `buildTasksEmbed()`'s HTML (`templates/tasks_embed.html`) afterwards.
+`processTasksEmbeds()` (the `tasks` kind's view, `tasksView`) swaps each one for a numbered placeholder before rendering, and `injectTasksEmbeds()` replaces each `<p>PLACEHOLDER</p>` with `buildTasksEmbed()`'s HTML (`templates/tasks_embed.html`) afterwards.
 The embed passes its params as `data-init-*` attributes; it carries no script: `tasks.js` (an ES module `zonewiki.js` imports on every page) starts every `.tasks-app` on load (`initTaskApps`, marking each `data-ready`).
 Element ids get a `-<n>` suffix after the first embed, so a page can hold several.
 
