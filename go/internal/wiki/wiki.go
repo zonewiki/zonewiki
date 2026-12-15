@@ -30,6 +30,7 @@ import (
 	"time"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/search"
 	"zonewiki/internal/spaces"
@@ -121,6 +122,12 @@ type Wiki struct {
 	// (wk.PagesMu, wk.Cfg, wk.TaskFiles, wk.CanSee(…)); made by NewWiki.
 	*content.Content
 
+	// Pages: the wiki's pages (package pages: the page caches, the bases
+	// of an edit), Content's own. A named field: its fields and methods
+	// are reached through it (wk.Pages.PageText(…)), and a door names its
+	// package's types and functions as pages.X; set by assemble.
+	Pages *pages.Pages
+
 	// Search: the wiki's search (package search: the semantic index, the
 	// docs' and indexes' caches) on the same Content. A named field, not
 	// embedded: its fields and methods are reached through it
@@ -132,7 +139,7 @@ type Wiki struct {
 	// Content embeds, held here by name too: its fields and methods are
 	// reached through it (wk.Tasks.CreateTask(…), wk.Tasks.CheckListRename(…)), and a
 	// door names its package's types and functions as tasks.X; set by
-	// NewWiki.
+	// assemble.
 	Tasks *tasks.Tasks
 
 	// News: the wiki's news (package news: the morning mail's state, its
@@ -165,32 +172,37 @@ type Wiki struct {
 // NewWiki: a wiki that keeps nothing yet.
 func NewWiki() *Wiki {
 	wk := &Wiki{}
-	st := store.New(wk.committed, wk.settingsSwapped, wk.settingsTaken)
+	wk.assemble(store.New(wk.committed, wk.settingsSwapped, wk.settingsTaken))
+	return wk
+}
+
+// assemble: wk's layers made around st, the one store every layer holds
+// (TestEveryLayerHoldsTheOneStore); NewWiki's and NewWikiIn's.
+func (wk *Wiki) assemble(st *store.Store) {
 	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
+	wk.Pages = wk.Content.Pages
 	wk.Tasks = wk.Content.Tasks
 	wk.Search = search.New(wk.Content)
 	wk.News = news.New(wk.Content)
 	wk.Spaces = spaces.New(wk.Content, wk.News)
-	return wk
 }
 
 // NewWikiIn: a new Wiki of the empty folder dir, which it fills first: each
 // of pages (slug → text) as a page's file, and settings as the wiki's
 // settings file. The wiki is opened as eval opens one (LoadConfig, its
 // settings taken), with ZONE_DATA set to dir and nothing else of the
-// environment, and without git (store.NewIn, with NewWiki's hooks; its
-// store takes the place of NewWiki's, in the wiki and in its access
-// layer, before anything uses it: nothing NewWiki makes may hold its own
-// store). The tests of every package make their wikis with it (testWiki,
+// environment, and without git (store.NewIn, with NewWiki's hooks, which
+// it fires none of: the layers are assembled around its store after).
+// The tests of every package make their wikis with it (testWiki,
 // wikitest.New), so each makes its wiki the same way; Settle ends what
 // such a wiki still has running.
 func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, error) {
-	wk := NewWiki()
-	st, err := store.NewIn(dir, pages, settings, wk.Store.Committed, wk.Store.SettingsSwapped, wk.Store.SettingsTaken)
+	wk := &Wiki{}
+	st, err := store.NewIn(dir, pages, settings, wk.committed, wk.settingsSwapped, wk.settingsTaken)
 	if err != nil {
 		return nil, err
 	}
-	wk.Content.Store, wk.Access.Store = st, st
+	wk.assemble(st)
 	return wk, nil
 }
 
