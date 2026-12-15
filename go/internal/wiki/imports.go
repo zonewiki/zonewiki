@@ -72,7 +72,7 @@ type WaitingImport struct {
 
 var waitingIDRE = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
-func (wk *Wiki) importsDir() string { return wk.StatePath(importsDirName) }
+func (wk *Wiki) importsDir() string { return wk.Store.StatePath(importsDirName) }
 
 // Dir: the import's folder in Zonewiki's, .zone/imports/<id>, which holds
 // import.json and what was unpacked.
@@ -109,7 +109,7 @@ func (wk *Wiki) readWaiting(id string) (WaitingImport, bool, error) {
 		return WaitingImport{}, false, err
 	}
 	var wi WaitingImport
-	if json.Unmarshal(b, &wi) != nil || wk.Now().Sub(wi.At) > importWait {
+	if json.Unmarshal(b, &wi) != nil || wk.Store.Now().Sub(wi.At) > importWait {
 		return WaitingImport{}, false, nil
 	}
 	wi.ID = id
@@ -140,7 +140,7 @@ func (wk *Wiki) SweepImports() {
 		dir := filepath.Join(wk.importsDir(), id)
 		_, err := os.Stat(filepath.Join(dir, "import.json"))
 		info, ierr := e.Info()
-		switch young := ierr == nil && wk.Now().Sub(info.ModTime()) <= importWait; {
+		switch young := ierr == nil && wk.Store.Now().Sub(info.ModTime()) <= importWait; {
 		case young && errors.Is(err, os.ErrNotExist):
 			continue // an upload being unpacked
 		case young && (rerr != nil || err != nil):
@@ -243,7 +243,7 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	}
 	defer f.Close()
 	max, full := wk.importRoom()
-	if err := noImportRoom(max, wk.CheckRoom); err != nil {
+	if err := noImportRoom(max, wk.Store.CheckRoom); err != nil {
 		return err
 	}
 	obsidian := map[string]bool{}
@@ -324,12 +324,12 @@ func noImportRoom(max int64, check func(int64) error) error {
 // none where the wiki's size can't be told (UsedBytes' error), so
 // CheckRoom gives its words and no figure.
 func (wk *Wiki) importRoom() (max int64, full bool) {
-	max = wk.Settings().UploadLimit() * importUnpackRate
-	s := wk.Settings()
+	max = wk.Store.Settings().UploadLimit() * importUnpackRate
+	s := wk.Store.Settings()
 	if s.StorageMax <= 0 {
 		return max, false
 	}
-	used, err := wk.UsedBytes(true)
+	used, err := wk.Store.UsedBytes(true)
 	if err != nil {
 		return 0, true
 	}

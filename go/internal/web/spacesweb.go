@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -166,7 +167,7 @@ func privateDone(done, title string) string {
 // showSpaces renders /spaces, with what was done, refused or asked.
 func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int, done, refused string, ask *spaceAsk) {
 	user, rq := userOf(r), sv.newReq(r)
-	admin := sv.wk.Settings().IsAdmin(user.Name)
+	admin := sv.wk.Store.Settings().IsAdmin(user.Name)
 	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
 		MayMake: sv.wk.Spaces.MayMakeSpace(user), Names: sv.wk.Spaces.MemberChoices(rq), Admin: admin, Listed: sv.wk.Spaces.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.Spaces.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
@@ -280,18 +281,18 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	var name string
 	var err error
-	_, wait := sv.spaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
+	_, wait := sv.spaceNameThrottle.TryTold(sv.wk.Store, sv.clientKey(r), "spaces "+user.Name, func() store.TryOutcome {
 		var entries []wiki.SpaceEntry
-		if entries, err = spaces.ParseSpaceEntries(sv.wk.Settings(), r.PostFormValue("members")); err == nil {
+		if entries, err = spaces.ParseSpaceEntries(sv.wk.Store.Settings(), r.PostFormValue("members")); err == nil {
 			name, err = sv.wk.Spaces.MakeSpaceOp(user, r.PostFormValue("name"), r.PostFormValue("title"), entries)
 		}
 		if err == nil {
-			return wiki.TryRight
+			return store.TryRight
 		}
 		if ref, refused := refusal.RefusalOf(err); refused && ref.Kind == refusal.RefusedExists {
-			return wiki.TryWrong
+			return store.TryWrong
 		}
-		return wiki.TryNeither
+		return store.TryNeither
 	})
 	if wait > 0 {
 		sv.showSpaces(w, r, http.StatusTooManyRequests, "", waitMessage(wait), nil)
@@ -383,15 +384,15 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	var name string
 	var err error
-	_, wait := sv.spaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
+	_, wait := sv.spaceNameThrottle.TryTold(sv.wk.Store, sv.clientKey(r), "spaces "+user.Name, func() store.TryOutcome {
 		var entries []wiki.SpaceEntry
-		if entries, err = spaces.ParseSpaceEntries(sv.wk.Settings(), text); err == nil {
+		if entries, err = spaces.ParseSpaceEntries(sv.wk.Store.Settings(), text); err == nil {
 			name, err = sv.wk.Spaces.SharePrivateOp(user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))
 		}
 		if ref, refused := refusal.RefusalOf(err); refused && ref.Kind == refusal.RefusedExists {
-			return wiki.TryWrong
+			return store.TryWrong
 		}
-		return wiki.TryNeither
+		return store.TryNeither
 	})
 	if wait > 0 {
 		sv.showSpaces(w, r, http.StatusTooManyRequests, "", waitMessage(wait), nil)
@@ -423,7 +424,7 @@ func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 		sv.spaceAnswer(w, r, sv.wk.Spaces.SpaceMembersOp(userOf(r), name, nil, ""), nil)
 		return
 	}
-	entries, err := spaces.ParseSpaceEntries(sv.wk.Settings(), text)
+	entries, err := spaces.ParseSpaceEntries(sv.wk.Store.Settings(), text)
 	if err == nil {
 		err = sv.wk.Spaces.SpaceMembersOp(userOf(r), name, entries, r.PostFormValue("confirmed"))
 	}

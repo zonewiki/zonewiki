@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -220,7 +221,7 @@ func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool f
 		if v, _ := jsonobj.As[string](params["protocolVersion"]); slices.Contains(ProtocolVersions, v) {
 			res.ProtocolVersion = v
 		}
-		res.ServerInfo.Name, res.ServerInfo.Title, res.ServerInfo.Version = "zonewiki", "Zonewiki", wiki.Version
+		res.ServerInfo.Name, res.ServerInfo.Title, res.ServerInfo.Version = "zonewiki", "Zonewiki", store.Version
 		res.Instructions = tl.instructionsWithGuide(user)
 		return rpcResult(id, res), nil
 	case "ping":
@@ -241,8 +242,8 @@ func (tl *Tools) HandleMCP(message json.RawMessage, user asker.Asker, callTool f
 				return RPCError(id, -32602, "arguments must be an object"), nil
 			}
 		}
-		tl.wk.CountUsage(func(d *wiki.UsageDay) { d.MCPCalls++ })
-		tl.wk.UsageActive(user.Name)
+		tl.wk.Store.CountUsage(func(d *store.UsageDay) { d.MCPCalls++ })
+		tl.wk.Store.UsageActive(user.Name)
 		content, err := callTool(name, args)
 		isError := false
 		if err != nil {

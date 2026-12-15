@@ -51,15 +51,15 @@ func BenchmarkWhoChanged(b *testing.B) {
 			})
 			b.Run("git-log-alone", func(b *testing.B) { // what of the scan is git's
 				for range b.N {
-					wk.RunGit("log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, "HEAD", "--")
+					wk.Store.RunGit("log", "-z", "--name-status", "--no-renames", history.LastCommitFormat, "HEAD", "--")
 				}
 			})
 			b.Run("after-a-commit", func(b *testing.B) {
 				for i := range b.N {
 					b.StopTimer()
-					path := filepath.Join(wk.Cfg.Data, fmt.Sprintf("f%d/page-%d.md", i%50, i))
+					path := filepath.Join(wk.Store.Cfg.Data, fmt.Sprintf("f%d/page-%d.md", i%50, i))
 					_ = os.WriteFile(path, []byte(fmt.Sprintf("# Page\n\nChange %d\n", i)), 0o666)
-					if err := wk.GitCommit("alice", "Update", path); err != nil {
+					if err := wk.Store.GitCommit("alice", "Update", path); err != nil {
 						b.Fatal(err)
 					}
 					b.StartTimer()
@@ -89,16 +89,16 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 		b.Skip("no git")
 	}
 	wk := wikitest.New(b, nil)
-	if err := settingsfile.Write(wk.ConfigPath(), "[user alice]\n[user bob]\n[user carol]\n"); err != nil {
+	if err := settingsfile.Write(wk.Store.ConfigPath(), "[user alice]\n[user bob]\n[user carol]\n"); err != nil {
 		b.Fatal(err)
 	}
-	if f, err := people.ReadConfigFile(wk.ConfigPath()); err == nil {
+	if f, err := people.ReadConfigFile(wk.Store.ConfigPath()); err == nil {
 		if s, err := people.LoadSettings(f); err == nil {
-			wk.Current.Store(s)
+			wk.Store.Current.Store(s)
 		}
 	}
-	wk.Cfg.Caps.History = true
-	if r := wk.RunGit("init", "-q", "-b", "main"); r.Code != 0 {
+	wk.Store.Cfg.Caps.History = true
+	if r := wk.Store.RunGit("init", "-q", "-b", "main"); r.Code != 0 {
 		b.Fatal(r.Stderr)
 	}
 	name := func(i int) string { return fmt.Sprintf("f%d/page-%d.md", i%50, i) }
@@ -128,16 +128,16 @@ func benchHistory(b *testing.B, pages, commits int) *wiki.Wiki {
 		fmt.Fprintf(&stream, "M 100644 inline %s\n", name(page))
 		data(fmt.Sprintf("# Page %d\n\nChange %d.\n", page, c))
 	}
-	if r := wk.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
+	if r := wk.Store.RunGitIn(history.GitTimeout, stream.String(), "fast-import", "--quiet"); r.Code != 0 {
 		b.Fatal(r.Stderr)
 	}
-	if r := wk.RunGit("checkout", "-q", "-f", "main"); r.Code != 0 {
+	if r := wk.Store.RunGit("checkout", "-q", "-f", "main"); r.Code != 0 {
 		b.Fatal(r.Stderr)
 	}
-	wk.SetCommitter()
+	wk.Store.SetCommitter()
 	past := time.Unix(at-3600*24*365, 0)
 	for i := range pages {
-		_ = os.Chtimes(filepath.Join(wk.Cfg.Data, name(i)), past, past)
+		_ = os.Chtimes(filepath.Join(wk.Store.Cfg.Data, name(i)), past, past)
 	}
 	return wk
 }

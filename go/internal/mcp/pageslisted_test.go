@@ -33,11 +33,11 @@ func TestTheSearchToolsSayThePagesCouldntBeListed(t *testing.T) {
 	if got := tl.tagHints(task, user); !strings.Contains(got, "#garden") || strings.Contains(got, "used nowhere") {
 		t.Fatalf("tag hints before: %q", got)
 	}
-	gone := wk.Cfg.Data + ".gone"
-	if err := os.Rename(wk.Cfg.Data, gone); err != nil {
+	gone := wk.Store.Cfg.Data + ".gone"
+	if err := os.Rename(wk.Store.Cfg.Data, gone); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Rename(gone, wk.Cfg.Data) })
+	t.Cleanup(func() { _ = os.Rename(gone, wk.Store.Cfg.Data) })
 	if got, err := tl.searchWiki(query("alpha"), "", user); err == nil || !strings.Contains(err.Error(), "couldn't be listed") {
 		t.Errorf("search_wiki: %q, %v", got, err)
 	}

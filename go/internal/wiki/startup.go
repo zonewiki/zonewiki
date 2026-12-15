@@ -26,16 +26,16 @@ import (
 // then the wiki's folder checked before Zonewiki writes anything in it, and
 // the uploads' folder made; it returns the settings file.
 func (wk *Wiki) OpenFolder(initWiki bool) *Settings {
-	c, s, err := wk.LoadConfig(store.Environ)
+	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
 		Fatal(err)
 	}
-	wk.Cfg = c
-	wk.Cfg.Init = wk.Cfg.Init || initWiki
+	wk.Store.Cfg = c
+	wk.Store.Cfg.Init = wk.Store.Cfg.Init || initWiki
 	if err := wk.folderError(); err != nil {
 		Fatal(err)
 	}
-	_ = os.Mkdir(wk.Cfg.Uploads, 0o777)
+	_ = os.Mkdir(wk.Store.Cfg.Uploads, 0o777)
 	return s
 }
 
@@ -54,7 +54,7 @@ func (wk *Wiki) folderError() error {
 			return err
 		}
 	}
-	return wk.StartFolderError()
+	return wk.Store.StartFolderError()
 }
 
 // StartFromSettings: the settings file taken, the wiki's format checked
@@ -70,14 +70,14 @@ func (wk *Wiki) folderError() error {
 // folder stops here, before it mends or writes anything beside the running
 // one; where the lock can't be had, the start goes on without it, logged.
 func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
-	switch err := wk.TakeFolderLock(); {
+	switch err := wk.Store.TakeFolderLock(); {
 	case errors.Is(err, store.ErrFolderTaken):
-		Fatal(fmt.Errorf("another Zonewiki is running on %s (it holds the folder's lock): one Zonewiki per folder, stop that one first", wk.Cfg.Data))
+		Fatal(fmt.Errorf("another Zonewiki is running on %s (it holds the folder's lock): one Zonewiki per folder, stop that one first", wk.Store.Cfg.Data))
 	case err != nil:
 		oplog.Logf("the wiki folder's lock can't be had (%v): starting without it", err)
 	}
-	wk.StartSettings(s)
-	wk.WarnNoLoginIgnored(nil, s)
+	wk.Store.StartSettings(s)
+	wk.Store.WarnNoLoginIgnored(nil, s)
 	format, kind, err := wk.startKind()
 	if err != nil {
 		Fatal(err)
@@ -162,7 +162,7 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // of "~" in names), the task files and the store's work for later
 // (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
-	wk.SessionKey = store.SecretKey(wk.Cfg.Data)
+	wk.SessionKey = store.SecretKey(wk.Store.Cfg.Data)
 	up, err := wk.upkeep()
 	if err != nil {
 		Fatal(err)
@@ -200,7 +200,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 
 // upkeep: the store's own work at a start (storage.Upkeep), where its
 // Caps say it has some (upkeepOf); nil where they say none.
-func (wk *Wiki) upkeep() (storage.Upkeep, error) { return upkeepOf(wk.Cfg.Caps, wk.Side()) }
+func (wk *Wiki) upkeep() (storage.Upkeep, error) { return upkeepOf(wk.Store.Cfg.Caps, wk.Store.Side()) }
 
 // StoreBusy: the store's own work in the background runs now (Upkeep's
 // Busy: the git store's pack or join), so the process doesn't exit when
@@ -261,15 +261,15 @@ func (wk *Wiki) ensureHomePage() {
 // (CheckWikiFormat), a move into spaces/ cut off (cutOffMove) and what the start is to do with its users
 // (StartKind); an error stops the start.
 func (wk *Wiki) startKind() (int, store.StartKind, error) {
-	wk.DropFormatTemps()
-	format, err := wk.CheckWikiFormat()
+	wk.Store.DropFormatTemps()
+	format, err := wk.Store.CheckWikiFormat()
 	if err != nil {
 		return format, store.NotNamed, err
 	}
 	if err := wk.cutOffMove(); err != nil {
 		return format, store.NotNamed, err
 	}
-	kind, err := wk.StartKind()
+	kind, err := wk.Store.StartKind()
 	return format, kind, err
 }
 
@@ -291,4 +291,4 @@ func (wk *Wiki) cutOffMove() error {
 // spacesJournal: the file in .zone/ where Zonewiki 0.8 kept what a move
 // into spaces/ that had begun does, until its commit was there; a start
 // that finds it is refused (cutOffMove).
-func (wk *Wiki) spacesJournal() string { return wk.StatePath("spaces-move.json") }
+func (wk *Wiki) spacesJournal() string { return wk.Store.StatePath("spaces-move.json") }

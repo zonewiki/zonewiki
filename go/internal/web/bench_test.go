@@ -27,7 +27,7 @@ func benchWiki(b *testing.B, pages, open, closed int) (*wiki.Wiki, http.Handler)
 	b.Helper()
 	wk := wikitest.New(b, nil)
 	for i := range pages {
-		dir := filepath.Join(wk.Cfg.Data, fmt.Sprintf("f%03d", i/100))
+		dir := filepath.Join(wk.Store.Cfg.Data, fmt.Sprintf("f%03d", i/100))
 		_ = os.MkdirAll(dir, 0o777)
 		text := fmt.Sprintf("---\ntags: [bench, t%d]\n---\n# Page %d\n\nSome text about page %d, with a link to [[f%03d/p%d]] "+
 			"and one to [another](/page/f%03d/p%d).\n\n## Details\n\n- [ ] an item\n- a point\n\nMore text here, long enough to be a paragraph "+
@@ -36,7 +36,7 @@ func benchWiki(b *testing.B, pages, open, closed int) (*wiki.Wiki, http.Handler)
 			b.Fatal(err)
 		}
 	}
-	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\n[[f000/p0]]\n"), 0o666)
+	_ = os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "index.md"), []byte("# Home\n\n[[f000/p0]]\n"), 0o666)
 	mk := func(n int, done bool) []*access.Task {
 		out := make([]*access.Task, n)
 		for i := range out {

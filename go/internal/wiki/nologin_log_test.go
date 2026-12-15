@@ -15,7 +15,7 @@ import (
 func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
 	const said = "has a no-login line, which is ignored"
 	wk, path := configWiki(t, "password = "+people.HashPassword("old-password")+"\nno-login = yes\n")
-	if out := stderrOf(t, func() { wk.WarnNoLoginIgnored(nil, wk.Settings()) }); !strings.Contains(out, said) ||
+	if out := stderrOf(t, func() { wk.Store.WarnNoLoginIgnored(nil, wk.Store.Settings()) }); !strings.Contains(out, said) ||
 		!strings.Contains(out, "setup page") || !strings.Contains(out, "ZONE_PUBLIC") || strings.Contains(out, "without users") {
 		t.Errorf("start: %q", out)
 	}
@@ -30,14 +30,14 @@ func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
 		return stderrOf(t, func() { wk.Spaces.ReloadSettings() })
 	}
 	users := "[user maria]\npassword = " + people.HashPassword("pw") + "\n"
-	if out := reload(users); strings.Contains(out, "no-login") || wk.Settings().Users["maria"] == nil {
-		t.Errorf("users, no line: %q %q", out, wk.SettingsError())
+	if out := reload(users); strings.Contains(out, "no-login") || wk.Store.Settings().Users["maria"] == nil {
+		t.Errorf("users, no line: %q %q", out, wk.Store.SettingsError())
 	}
-	if out := reload("no-login = yes\n" + users); !strings.Contains(out, said) || wk.SettingsError() != "" {
-		t.Errorf("a reload that brings it: %q %q", out, wk.SettingsError())
+	if out := reload("no-login = yes\n" + users); !strings.Contains(out, said) || wk.Store.SettingsError() != "" {
+		t.Errorf("a reload that brings it: %q %q", out, wk.Store.SettingsError())
 	}
-	if out := reload("no-login = yes\nlocale = de\n" + users); strings.Contains(out, "no-login") || wk.Settings().Locale != "de" {
-		t.Errorf("a reload that keeps it: %q %q", out, wk.SettingsError())
+	if out := reload("no-login = yes\nlocale = de\n" + users); strings.Contains(out, "no-login") || wk.Store.Settings().Locale != "de" {
+		t.Errorf("a reload that keeps it: %q %q", out, wk.Store.SettingsError())
 	}
 	f, err := people.ReadConfigFile(path)
 	if err != nil || f == nil {

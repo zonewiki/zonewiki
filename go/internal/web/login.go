@@ -30,13 +30,13 @@ func isLocalPath(u string) bool {
 // its session stays one of the set it was checked against (the user, the
 // password's stamp), which the next request finds out of date if it is.
 func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	errorText, status := "", http.StatusOK
 	if r.Method == "POST" {
 		// Refused unchecked while the client must wait, even the right
 		// password: guessing doesn't go on in the meantime.
 		var named *wiki.User // the user the form names, whose password it has
-		ok, wait := sv.loginThrottle.Try(sv.wk, sv.clientKey(r), loginAccount(s, r), func() bool {
+		ok, wait := sv.loginThrottle.Try(sv.wk.Store, sv.clientKey(r), loginAccount(s, r), func() bool {
 			var right bool
 			named, right = checkLogin(s, r)
 			if !right {

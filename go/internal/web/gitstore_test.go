@@ -34,9 +34,9 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
-	path := filepath.Join(wk.Cfg.Data, "p.md")
+	wk.Store.Cfg.Caps.History = true
+	wk.Store.GitSetup()
+	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
 	sv := web(wk) // what git said is kept by the server: one for every view
 	view := func() (changed *changedView, commit *commitView, asked int64) {
@@ -52,7 +52,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	}
 	wikitest.LandFiles(wk, "", "Add p", path)
 	changed, commit, asked := view()
-	if changed == nil || commit != nil || asked != 1 || !strings.HasPrefix(changed.At, wk.Now().Format("2006-01-02 ")) || changed.Rel != "just now" {
+	if changed == nil || commit != nil || asked != 1 || !strings.HasPrefix(changed.At, wk.Store.Now().Format("2006-01-02 ")) || changed.Rel != "just now" {
 		t.Fatalf("after Zonewiki's commit: %+v %v, asked %d", changed, commit, asked)
 	}
 	for range 3 {
@@ -69,7 +69,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	}
 	// A commit made in a terminal, not by Zonewiki.
 	byHand := exec.Command("git", "commit", "-q", "-m", "by hand", "--", "p.md")
-	byHand.Dir = wk.Cfg.Data
+	byHand.Dir = wk.Store.Cfg.Data
 	if out, err := byHand.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}
@@ -80,7 +80,7 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 	if changed, commit, _ := view(); changed == nil || commit != nil {
 		t.Errorf("committed: %v %v", changed, commit)
 	}
-	if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "logs", "HEAD")); err != nil {
+	if err := os.Remove(filepath.Join(wk.Store.Cfg.Data, ".git", "logs", "HEAD")); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -96,11 +96,11 @@ func TestLastChangedAsksGitOnce(t *testing.T) {
 func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's index and a file's mtime")
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(wk.Cfg.Data, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
 	if err := wikitest.LandFiles(wk, "", "Add p", path); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
-	index := filepath.Join(wk.Cfg.Data, ".git", "index")
+	index := filepath.Join(wk.Store.Cfg.Data, ".git", "index")
 	before, err := os.ReadFile(index)
 	if err != nil {
 		t.Fatal(err)
@@ -132,11 +132,11 @@ func TestDiffUncommittedTakesNoLock(t *testing.T) {
 func TestDiffUncommittedSaysWhenGitCant(t *testing.T) {
 	wikitest.OnDiskOnly(t, "changes left uncommitted on disk, git's commands failing")
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(wk.Cfg.Data, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
 	if err := wikitest.LandFiles(wk, "", "Add p", path); err != nil {
 		t.Fatal(err)

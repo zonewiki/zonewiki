@@ -27,8 +27,8 @@ func taskPastWiki(t *testing.T) *Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", ""))
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	for rel, text := range map[string]string{
@@ -52,7 +52,7 @@ func taskPastWiki(t *testing.T) *Wiki {
 // taskPastTasks writes a tasks file at rel in wk holding the task id.
 func taskPastTasks(t *testing.T, wk *Wiki, rel, id string) {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func taskPastMove(t *testing.T, wk *Wiki) (int, error) {
 		"_tasks/files/t-alice":            "spaces/~/alice/_tasks/files/t-alice",
 		"_tasks/files/t-dev":              "spaces/dev/_tasks/files/t-dev",
 	} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
 			t.Fatal(err)
 		}
 		gitIn(t, wk, "mv", from, to)
@@ -82,5 +82,5 @@ func taskPastMove(t *testing.T, wk *Wiki) (int, error) {
 	writeRel(t, wk, ".zone-format", "2\n")
 	gitIn(t, wk, "add", "-A")
 	gitIn(t, wk, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
-	return wk.CheckWikiFormat()
+	return wk.Store.CheckWikiFormat()
 }

@@ -144,7 +144,7 @@ func TestIdleLongEnough(t *testing.T) {
 		t.Error("idle while a request runs")
 	}
 	idle.busy.Add(-1)
-	sv.loginThrottle.Failed(wk, "203.0.113.9", "alice")
+	sv.loginThrottle.Failed(wk.Store, "203.0.113.9", "alice")
 	*at = at.Add(23 * time.Hour)
 	if sv.idleLongEnough(after) {
 		t.Error("idle while the throttle remembers a wrong password")
@@ -153,7 +153,7 @@ func TestIdleLongEnough(t *testing.T) {
 	if !sv.idleLongEnough(after) {
 		t.Error("not idle a day after the wrong password")
 	}
-	sv.loginThrottle.Failed(wk, "203.0.113.9", "alice")
+	sv.loginThrottle.Failed(wk.Store, "203.0.113.9", "alice")
 	sv.loginThrottle.Succeeded("203.0.113.9", "alice")
 	*at = at.Add(after)
 	if !sv.idleLongEnough(after) {
@@ -162,9 +162,9 @@ func TestIdleLongEnough(t *testing.T) {
 	// Nor while the repository is packed: a join stopped halfway starts anew.
 	wikitest.OnDiskOnly(t, "git's packing of its repository")
 	setPacking := func(on bool) {
-		wk.Packing.Lock()
-		wk.Packing.Running = on
-		wk.Packing.Unlock()
+		wk.Store.Packing.Lock()
+		wk.Store.Packing.Running = on
+		wk.Store.Packing.Unlock()
 	}
 	setPacking(true)
 	t.Cleanup(func() { setPacking(false) })
@@ -193,11 +193,11 @@ func TestOpenURL(t *testing.T) {
 	if got := web(wk).openURL(ln, "https://wiki.example.org"); got != "https://wiki.example.org" {
 		t.Errorf("base-url: %q", got)
 	}
-	wk.Cfg.PortMapped = true
+	wk.Store.Cfg.PortMapped = true
 	if got := web(wk).openURL(ln, ""); got != "" {
 		t.Errorf("behind compose: %q", got)
 	}
-	wk.Cfg.PortMapped = false
+	wk.Store.Cfg.PortMapped = false
 	sock, err := net.Listen("unix", filepath.Join(t.TempDir(), "z.sock"))
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +207,7 @@ func TestOpenURL(t *testing.T) {
 		t.Errorf("a socket: %q", got)
 	}
 	for bind, mapped := range map[string]bool{"": false, "127.0.0.1": true, "0.0.0.0": true} {
-		c, err := wk.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": wk.Cfg.Data, "ZONE_BIND": bind}[k] })
+		c, err := wk.Store.LoadWiki(func(k string) string { return map[string]string{"ZONE_DATA": wk.Store.Cfg.Data, "ZONE_BIND": bind}[k] })
 		if err != nil || c.PortMapped != mapped {
 			t.Errorf("ZONE_BIND=%s: %v %v", bind, c, err)
 		}

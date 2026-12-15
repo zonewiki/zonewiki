@@ -122,11 +122,20 @@ import (
 //     (the drafts map, a sync.Cond on a lock) in store.New.
 type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with
-	// the store and the access layer it embeds. Embedded, so its fields and
-	// methods are the wiki's, and the store's through it (wk.Cfg); its
-	// layers' are spelled through Wiki's named fields (wk.Shared.PagesMu,
-	// wk.Access.TaskFiles, wk.Access.CanSee(…)); made by NewWiki.
-	*content.Content
+	// the store and the access layer it embeds. A named field, not
+	// embedded: its own fields and methods are reached through it, its
+	// layers' through Wiki's named fields (wk.Store.Cfg, wk.Shared.PagesMu,
+	// wk.Access.CanSee(…)), and a door names its package's types and
+	// functions as content.X; set by assemble.
+	Content *content.Content
+
+	// Store: the wiki's store (package store: its folder's files, the
+	// config, settings and usage), the one *store.Store every layer holds
+	// (TestEveryLayerHoldsTheOneStore). A named field: its fields and
+	// methods are reached through it (wk.Store.Cfg, wk.Store.Settings(),
+	// wk.Store.Now()), and a door names of its package only the names
+	// storeForDoors lists (storedoors_guard_test.go); set by assemble.
+	Store *store.Store
 
 	// Shared: what the wiki's pages and tasks rest on (package shared: the
 	// page writes' lock, the upload tickets, the watches), the *shared.Shared
@@ -201,6 +210,7 @@ func NewWiki() *Wiki {
 // assemble: wk's layers made around st, the one store every layer holds
 // (TestEveryLayerHoldsTheOneStore); NewWiki's and NewWikiIn's.
 func (wk *Wiki) assemble(st *store.Store) {
+	wk.Store = st
 	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
 	wk.Shared = wk.Content.Shared
 	wk.Access = wk.Shared.Access
@@ -238,16 +248,16 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 // (ClosePages: the next use opens it again).
 func (wk *Wiki) Settle() {
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		wk.Packing.Lock()
-		running := wk.Packing.Running
-		wk.Packing.Unlock()
+		wk.Store.Packing.Lock()
+		running := wk.Store.Packing.Running
+		wk.Store.Packing.Unlock()
 		if !running || time.Now().After(end) {
 			break
 		}
 	}
-	wk.Draining.Wait()
+	wk.Store.Draining.Wait()
 	wk.Tasks.EndTasksMark()
-	wk.ClosePages()
+	wk.Store.ClosePages()
 }
 
 // RemovalNotNoted: the answer to a removal whose name NoteRemoved couldn't

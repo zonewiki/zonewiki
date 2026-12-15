@@ -95,13 +95,13 @@ type groupVia struct {
 // its people, its owners and its name, and for who may write the form that
 // makes one. 404 to who is no user (a visitor, no name).
 func (sv *Server) groupsRoute(w http.ResponseWriter, r *http.Request) {
-	if u := sv.wk.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
+	if u := sv.wk.Store.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)
 		return
 	}
 	q := r.URL.Query()
 	done := sv.groupsDone(userOf(r), q.Get("done"), q.Get("group"), q.Get("left"))
-	if g := q.Get("group"); q.Get("done") == "left" && place.GroupNameRE.MatchString(g) && !sv.wk.LatestSettings().MemberOf(userOf(r).Name, g) {
+	if g := q.Get("group"); q.Get("done") == "left" && place.GroupNameRE.MatchString(g) && !sv.wk.Store.LatestSettings().MemberOf(userOf(r).Name, g) {
 		done = "You are no longer in " + g + ", nor in the spaces you were in only by it. Its owners can put you back."
 	}
 	if q.Get("done") == "removed" {
@@ -116,7 +116,7 @@ func (sv *Server) groupsRoute(w http.ResponseWriter, r *http.Request) {
 // in it, its owners and an admin. To anyone else the link says nothing,
 // not even that there is such a group.
 func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string {
-	s := sv.wk.LatestSettings()
+	s := sv.wk.Store.LatestSettings()
 	if !s.IsAdmin(user.Name) && !s.OwnerOf(user.Name, group) && !s.MemberOf(user.Name, group) {
 		return ""
 	}
@@ -147,7 +147,7 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 
 // showGroups renders /groups, with what was done or refused.
 func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
-	s, user := sv.wk.LatestSettings(), userOf(r)
+	s, user := sv.wk.Store.LatestSettings(), userOf(r)
 	rq := sv.newReq(r)
 	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !sv.wk.Access.IsViewer(s, user.Name)
 	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Groups", Href: ""}}, "/groups", true, "Groups", ""),
@@ -246,7 +246,7 @@ func (sv *Server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // groupRemoved: what a removal did, of a name that is a group's (a link
 // can't make the page say anything else): "" unless the group is gone.
 func (sv *Server) groupRemoved(group string) string {
-	if !place.GroupNameRE.MatchString(group) || slices.Contains(access.KnownGroups(sv.wk.LatestSettings()), group) {
+	if !place.GroupNameRE.MatchString(group) || slices.Contains(access.KnownGroups(sv.wk.Store.LatestSettings()), group) {
 		return ""
 	}
 	return "Removed the group " + group + ". No space's member list names it any more."
@@ -255,7 +255,7 @@ func (sv *Server) groupRemoved(group string) string {
 // noGroupsHere: the request is by no user who can use the wiki (a
 // visitor, no name): answered 404, as GET /groups is.
 func (sv *Server) noGroupsHere(w http.ResponseWriter, r *http.Request) bool {
-	if u := sv.wk.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
+	if u := sv.wk.Store.LatestSettings().Users[userOf(r).Name]; u == nil || u.Disabled {
 		http.NotFound(w, r)
 		return true
 	}
@@ -318,7 +318,7 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
-	before := sv.wk.LatestSettings()
+	before := sv.wk.Store.LatestSettings()
 	known := slices.Contains(access.KnownGroups(before), group)
 	// new: the form that makes a group of groups. It makes one, and never
 	// changes what a group there is includes (Manage… does).
@@ -347,7 +347,7 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	// Who left it, by name.
 	http.Redirect(w, r, "/groups?done=includes&group="+url.QueryEscape(group)+
-		"&left="+url.QueryEscape(strings.Join(spaces.LeftGroup(before, sv.wk.LatestSettings(), group), ",")), http.StatusSeeOther)
+		"&left="+url.QueryEscape(strings.Join(spaces.LeftGroup(before, sv.wk.Store.LatestSettings(), group), ",")), http.StatusSeeOther)
 }
 
 // groupRenameRoute: POST /groups/{group}/rename: the group's new name

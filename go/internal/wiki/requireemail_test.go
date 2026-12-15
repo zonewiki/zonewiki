@@ -16,20 +16,20 @@ func TestRequireEmailWithoutMail(t *testing.T) {
 	if err := settingsfile.Write(filepath.Join(dir, ".zone", "config"), "require-email = yes\n"); err != nil {
 		t.Fatal(err)
 	}
-	if _, s, err := wiki.NewWiki().LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }); err != nil || !s.RequireEmail {
+	if _, s, err := wiki.NewWiki().Store.LoadConfig(func(k string) string { return map[string]string{"ZONE_DATA": dir}[k] }); err != nil || !s.RequireEmail {
 		t.Errorf("start without mail: %v", err)
 	}
 
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	wikitest.Rewrite(t, path, "locale = de\nrequire-email = yes\n")
 	wk.Spaces.ReloadSettings()
-	if !wk.Settings().RequireEmail || wk.SettingsError() != "" {
-		t.Fatalf("reload without mail: %q", wk.SettingsError())
+	if !wk.Store.Settings().RequireEmail || wk.Store.SettingsError() != "" {
+		t.Fatalf("reload without mail: %q", wk.Store.SettingsError())
 	}
 	if err := wk.Spaces.ChangeSettings("", func(f *settingsfile.File) error { f.Set("", "locale", "fr"); return nil }); err != nil {
 		t.Errorf("another change beside it without mail: %v", err)
 	}
-	if s := wk.Settings(); s.Locale != "fr" || !s.RequireEmail {
+	if s := wk.Store.Settings(); s.Locale != "fr" || !s.RequireEmail {
 		t.Errorf("another change beside it without mail: %q %v", s.Locale, s.RequireEmail)
 	}
 }

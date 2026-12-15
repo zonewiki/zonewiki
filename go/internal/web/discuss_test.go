@@ -4,7 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -22,7 +22,7 @@ func TestDiscussIsTheAskers(t *testing.T) {
 	}{
 		"alice":    {&shared.Req{User: asker.User("alice")}, true},
 		"nameless": {&shared.Req{}, false},
-		"visitor":  {&shared.Req{User: asker.User(wiki.Visitor)}, false},
+		"visitor":  {&shared.Req{User: asker.User(store.Visitor)}, false},
 		"sharing":  {&shared.Req{User: asker.User("alice"), Sharing: true}, false},
 	}
 	for name, c := range cases {

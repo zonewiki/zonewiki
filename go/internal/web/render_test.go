@@ -36,7 +36,7 @@ func TestExternalImages(t *testing.T) {
 	expectNot(t, html, `<img src="https://elsewhere`, "img-block")
 	for host, want := range map[string]bool{"img.example.org": true, "IMG.example.org:443": true, "example.org": false,
 		"a.b.wikimedia.org": true, "wikimedia.org": false, "evilwikimedia.org": false, "elsewhere.example": false} {
-		if got := wk.Settings().LoadsFrom(host); got != want {
+		if got := wk.Store.Settings().LoadsFrom(host); got != want {
 			t.Errorf("%s: %v", host, got)
 		}
 	}
@@ -87,7 +87,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 		}
 		before := strings.Split(content, "\n")
 		for i, label := range []string{"first", "second", "third", "fourth"} {
-			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.Now(), oplog.Logf), "\n")
+			after := strings.Split(render.ToggleNthCheckbox(content, i, true, wk.Store.Now(), oplog.Logf), "\n")
 			var changed []string
 			for j := range before {
 				if before[j] != after[j] {
@@ -98,7 +98,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 				t.Errorf("%s: box %d changed %q", name, i, changed)
 			}
 		}
-		if render.ToggleNthCheckbox(content, 4, true, wk.Now(), oplog.Logf) != content {
+		if render.ToggleNthCheckbox(content, 4, true, wk.Store.Now(), oplog.Logf) != content {
 			t.Errorf("%s: a box past the last changed the text", name)
 		}
 	}

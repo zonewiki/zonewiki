@@ -42,7 +42,7 @@ func suiteStoreRead(wk *wiki.Wiki, path string) (string, error) {
 		b, err := os.ReadFile(path)
 		return string(b), err
 	}
-	rel, ok := wk.WikiRel(path)
+	rel, ok := wk.Store.WikiRel(path)
 	if !ok {
 		return "", fmt.Errorf("no file of the wiki")
 	}
@@ -63,7 +63,7 @@ func suiteStoreRead(wk *wiki.Wiki, path string) (string, error) {
 // Zonewiki (wikitest.ByHand of its rel).
 func suiteByHand(t *testing.T, wk *wiki.Wiki, path, text string) {
 	t.Helper()
-	rel, ok := wk.WikiRel(path)
+	rel, ok := wk.Store.WikiRel(path)
 	if !ok {
 		t.Fatalf("%s is no file of the wiki", path)
 	}

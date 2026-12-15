@@ -27,9 +27,9 @@ func storeFolderWiki(t *testing.T, wk *Wiki, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
-	c := *wk.Cfg
+	c := *wk.Store.Cfg
 	c.Data, c.Uploads = dir, filepath.Join(dir, "_assets")
-	wk.Cfg = &c
+	wk.Store.Cfg = &c
 	return dir
 }
 
@@ -57,14 +57,14 @@ func TestTheGitBuildRefusesASQLiteFolder(t *testing.T) {
 // _assets starts, its database not taken for a new wiki's files.
 func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 	wk := testWiki(t, nil)
-	t.Cleanup(func() { UseStore(nil) })
-	UseStore(&Opener{Caps: storage.Caps{History: true}})
+	t.Cleanup(func() { store.UseStore(nil) })
+	store.UseStore(&store.Opener{Caps: storage.Caps{History: true}})
 	if store.OpenStore == nil {
 		t.Fatal("UseStore set no opener")
 	}
-	c := *wk.Cfg
+	c := *wk.Store.Cfg
 	c.Caps = store.OpenStore.Caps
-	wk.Cfg = &c
+	wk.Store.Cfg = &c
 	for _, files := range []map[string]string{
 		{"index.md": "# Home\n"},
 		{".git/": ""},
@@ -72,7 +72,7 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 		{"notes/": ""},
 	} {
 		storeFolderWiki(t, wk, files)
-		if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "_assets"), 0o777); err != nil {
+		if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "_assets"), 0o777); err != nil {
 			t.Fatal(err)
 		}
 		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), "the SQLite store doesn't open") {

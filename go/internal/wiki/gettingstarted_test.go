@@ -30,7 +30,7 @@ func (r gettingStartedEditAfterRead) Read(ctx context.Context, slug string) (str
 func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, map[string]string{"index": "# Home\n\nWelcome.\n"})
-	home := filepath.Join(wk.Cfg.Data, "index.md")
+	home := filepath.Join(wk.Store.Cfg.Data, "index.md")
 	const typed = "# Home\n\nTyped by hand meanwhile.\n"
 	err := wk.examplePagesIn(access.Asker{}, gettingStartedEditAfterRead{wk.Access.PageStore(), func() {
 		if err := os.WriteFile(home, []byte(typed), 0o666); err != nil {
@@ -47,7 +47,7 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	if err != nil || len(pages) == 0 {
 		t.Fatalf("example pages %v %v", pages, err)
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, pages[0].Slug+".md")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, pages[0].Slug+".md")); err == nil {
 		t.Errorf("%s written", pages[0].Slug)
 	}
 }

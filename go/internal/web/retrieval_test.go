@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -33,7 +34,7 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	pages["plan"] = "# Plan\n\nBremsen, see [[task:a1b2c3d4]].\n"
 	wk := wikitest.New(t, pages)
 	wikitest.WithGroups(t, wk, nil, "alice", "bob")
-	wk.Cfg.Public = wiki.PublicView
+	wk.Store.Cfg.Public = store.PublicView
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	x := wikitest.SemanticIndex(t, wk)
@@ -51,20 +52,20 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	if p, s := found("alice"); !slices.Equal(p, []string{"golf", "plan"}) || !slices.Equal(s, []string{"golf", "plan"}) {
 		t.Fatalf("with its reference, who sees tasks finds the page by meaning: pages %v, sections %v", p, s)
 	}
-	if p, s := found(wiki.Visitor); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
+	if p, s := found(store.Visitor); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
 		t.Errorf("with its reference, a visitor: pages %v, sections %v", p, s)
 	}
 	putPage(t, wk, "plan", "# Plan\n\nSee the list.\n") // saved without it, not embedded again
 	if len(x.SearchWhere("car repair", func(slug string, tasks bool) bool { return slug == "plan" && tasks }, 1)) == 0 {
 		t.Fatal("the test should have the page's vectors be those of its text with the reference")
 	}
-	for _, who := range []string{wiki.Visitor, "alice"} {
+	for _, who := range []string{store.Visitor, "alice"} {
 		if p, s := found(who); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
 			t.Errorf("%s, vectors of the text with the reference: pages %v, sections %v, want golf alone", who, p, s)
 		}
 	}
 	x.Sync()
-	for _, who := range []string{wiki.Visitor, "alice"} {
+	for _, who := range []string{store.Visitor, "alice"} {
 		if p, s := found(who); !slices.Equal(p, []string{"golf"}) || !slices.Equal(s, []string{"golf"}) {
 			t.Errorf("%s, embedded again: pages %v, sections %v, want golf alone", who, p, s)
 		}
@@ -109,10 +110,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		"2026-11-30_10-00-00_note": "# Note\n\nlorem ipsum omega\n",
 	})
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
-	wk.Cfg.Public = wiki.PublicView
+	wk.Store.Cfg.Public = store.PublicView
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
-	guest, alice := access.AsUser(wiki.Visitor), access.AsUser("alice") // a request each time: one lists the pages once
+	guest, alice := access.AsUser(store.Visitor), access.AsUser("alice") // a request each time: one lists the pages once
 	queries := []string{"zebrinx", "beta gamma", "alpha", "alpha beta", "quokka", "zebrinxa", "plan", "elk", `"alpha beta"`, "-beta alpha",
 		"quokkax", "secret", "alphaq", "groupthing", "devword", "devwrd", "omega delta", "sectionword", "sectionwrd", "lorem",
 		"code block", "unresolved", "ffff0000", "#fruit", "is:task", "is:page alpha", "in:dev alpha", "bet", "gamm", "zzz"}
@@ -273,7 +274,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// search reads them, without a task or such a page.
 	keysOf := func(name string) map[textsearch.DocKey]bool {
 		t.Helper()
-		ix, err := textsearch.OpenIndex(wk.StatePath("index", name))
+		ix, err := textsearch.OpenIndex(wk.Store.StatePath("index", name))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -295,7 +296,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 					docs = append(docs, d)
 				}
 			}
-			err := textsearch.WriteIndex(wk.StatePath("index", name), len(docs), func(i int) textsearch.IndexDoc {
+			err := textsearch.WriteIndex(wk.Store.StatePath("index", name), len(docs), func(i int) textsearch.IndexDoc {
 				d := *docs[i]
 				if d.Section {
 					d.TaskRefs = false
@@ -332,7 +333,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	notShown := earlier()
 	for _, name := range []string{"tasks-pages.idx", "tasks-sections.idx"} {
-		if err := os.Remove(wk.StatePath("index", name)); err != nil {
+		if err := os.Remove(wk.Store.StatePath("index", name)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -395,7 +396,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// every search and of what it counts, as after any edit.
 	earlier()
 	for _, name := range []string{"tasks-pages.idx", "tasks-sections.idx"} {
-		if err := os.Remove(wk.StatePath("index", name)); err != nil {
+		if err := os.Remove(wk.Store.StatePath("index", name)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -440,11 +441,11 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 		"e": "# Elk\n\nplain words\n",
 	})
 	wikitest.WithUsers(t, wk, "alice")
-	wk.Cfg.Public = wiki.PublicEdit
+	wk.Store.Cfg.Public = store.PublicEdit
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	task := wikitest.NewTask(t, wk, "alice", "Zebrinxa plan", false)
-	guest := func() *shared.Req { return &shared.Req{User: access.AsUser(wiki.Visitor)} } // a request each time: one lists the pages once
+	guest := func() *shared.Req { return &shared.Req{User: access.AsUser(store.Visitor)} } // a request each time: one lists the pages once
 	alice := func() *shared.Req { return &shared.Req{User: access.AsUser("alice")} }
 	plain, withRef := "# Elk\n\nplain words again\n", "# Elk\n\nplain words, see [[task:"+task.ID[:8]+"]]\n\n## [[task:"+task.ID[:8]+"]]\n\nmore\n"
 	targets := func(docs []*search.SearchDoc) []string {
@@ -496,7 +497,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			switch step {
 			case "the index built": // no index yet: the docs' tokens go into its file
 				for _, name := range []string{"", "tasks-"} {
-					os.Remove(wk.StatePath("index", name+ix.cache.File))
+					os.Remove(wk.Store.StatePath("index", name+ix.cache.File))
 				}
 				wikitest.RestartSearch(wk)
 			}
@@ -506,7 +507,7 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 			if step == "the file's time the same" { // two saves within one tick of the file system's clock
 				for _, d := range docs {
 					if d.Slug == "e" {
-						if err := os.Chtimes(filepath.Join(wk.Cfg.Data, "e.md"), d.Mtime, d.Mtime); err != nil {
+						if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, "e.md"), d.Mtime, d.Mtime); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -629,7 +630,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	// Renamed while Zonewiki was down: a start takes the page's sections
 	// from the index file no more than its doc.
 	for _, name := range []string{"tasks-pages.idx", "tasks-sections.idx"} {
-		os.Remove(wk.StatePath("index", name)) // built again: the page's docs are in the files
+		os.Remove(wk.Store.StatePath("index", name)) // built again: the page's docs are in the files
 	}
 	wikitest.RestartSearch(wk)
 	found("the files built", "okapipath")
@@ -663,7 +664,7 @@ func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	wikitest.NewTask(t, wk, "alice", "Quokkaprivate task", true)
 	suitePageNow(t, wk, "spaces/~/alice/diary", "# Diary\n\nquokkadiary\n")
-	wk.Settings().Users = nil
+	wk.Store.Settings().Users = nil
 	for _, rq := range []func() *shared.Req{
 		func() *shared.Req { return &shared.Req{User: access.AsUser("")} },
 		func() *shared.Req { return &shared.Req{User: access.AsUser(""), Sharing: true} },

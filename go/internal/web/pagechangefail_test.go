@@ -17,11 +17,11 @@ func TestLastChangedKeepsNoFailedAnswer(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(wk.Cfg.Data, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md") // never committed
 	sv := web(wk)
 	realPath := os.Getenv("PATH")

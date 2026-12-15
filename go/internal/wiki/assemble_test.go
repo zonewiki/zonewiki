@@ -19,8 +19,8 @@ func TestEveryLayerHoldsTheOneStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
-	if wk.Cfg.Data != dir {
-		t.Fatalf("the wiki's store is of %q, want NewIn's of %q", wk.Cfg.Data, dir)
+	if wk.Store.Cfg.Data != dir {
+		t.Fatalf("the wiki's store is of %q, want NewIn's of %q", wk.Store.Cfg.Data, dir)
 	}
 	st := wk.Content.Shared.Store
 	for name, same := range map[string]bool{

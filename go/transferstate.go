@@ -62,7 +62,7 @@ func exportUserFiles(wk *wiki.Wiki, clone string, users []string) (int, error) {
 			if name == "" {
 				continue
 			}
-			raw, err := os.ReadFile(filepath.Join(wk.StatePath(folder), name))
+			raw, err := os.ReadFile(filepath.Join(wk.Store.StatePath(folder), name))
 			if err != nil || len(raw) == 0 || len(raw) > wikiarchive.UserFileMax {
 				continue
 			}
@@ -243,7 +243,7 @@ func importedSeen(raw []byte) string {
 // private spaces' files come along too (exportPrivateSpaceFiles), not
 // counted among the spaces.
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
-	dir := wk.StatePath(spaces.SpaceFilesFolder)
+	dir := wk.Store.StatePath(spaces.SpaceFilesFolder)
 	entries, _ := os.ReadDir(dir)
 	to := filepath.Join(clone, people.StateDirName, wikiarchive.SpacesFolder)
 	for _, e := range entries {
@@ -268,7 +268,7 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		return 0, nil, err
 	}
 	left = append(left, out...)
-	raw, err := os.ReadFile(wk.StatePath(spaces.SpacesLogFile))
+	raw, err := os.ReadFile(wk.Store.StatePath(spaces.SpacesLogFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return n, left, nil

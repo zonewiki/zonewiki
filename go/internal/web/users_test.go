@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -18,7 +19,7 @@ import (
 func TestOneCheckATry(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	hash := people.HashPassword("pw")
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice", PasswordHash: hash},
 		"dora": {Name: "dora", PasswordHash: hash, Disabled: true},
 		"pat":  {Name: "pat", PasswordHash: hash, Disabled: true, Pending: true}}
@@ -30,7 +31,7 @@ func TestOneCheckATry(t *testing.T) {
 		form := url.Values{"username": {c.name}, "password": {c.password}}
 		r := httptest.NewRequest("POST", "/login", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		r.RemoteAddr = "203.0.113." + wiki.Itoa(len(c.name)+len(c.password)) + ":1"
+		r.RemoteAddr = "203.0.113." + store.Itoa(len(c.name)+len(c.password)) + ":1"
 		w := httptest.NewRecorder()
 		before := people.KeysDerived.Load()
 		web(wk).login(w, r)

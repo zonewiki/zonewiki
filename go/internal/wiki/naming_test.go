@@ -30,16 +30,16 @@ func namingWiki(t *testing.T, format int, users bool) *Wiki {
 		text = "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	}
 	wk, _ := configWiki(t, text)
-	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil || os.Remove(wk.StatePath(people.SpacesLogName)) != nil {
+	if err := os.RemoveAll(wk.Store.StatePath(people.SpaceFilesDir)); err != nil || os.Remove(wk.Store.StatePath(people.SpacesLogName)) != nil {
 		t.Fatal("the spaces' files are still there")
 	}
 	wk.Access.TakeSpacesNow()
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	if format != 0 {
-		if _, err := wk.WriteWikiFormat(format); err != nil {
+		if _, err := wk.Store.WriteWikiFormat(format); err != nil {
 			t.Fatal(err)
 		}
 		gitIn(t, wk, "add", "-A")
@@ -65,7 +65,7 @@ func namingStart(wk *Wiki) (store.StartKind, error) {
 // general.
 func namingNamed(t *testing.T, wk *Wiki) {
 	t.Helper()
-	if got := fileText(t, wk.FormatPath()); got != "2\n" {
+	if got := fileText(t, wk.Store.FormatPath()); got != "2\n" {
 		t.Errorf(".zone-format: %q", got)
 	}
 	if got := gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); got != "" {
@@ -74,7 +74,7 @@ func namingNamed(t *testing.T, wk *Wiki) {
 	if got := gitIn(t, wk, "log", "-1", "--format=%an %s", "--", store.FormatFileName); !strings.HasSuffix(got, "Note the format of the wiki's files") {
 		t.Errorf("its commit: %q", got)
 	}
-	if text := fileText(t, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
+	if text := fileText(t, wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
 		t.Errorf("the main space's file: %q", text)
 	}
 	if !wk.Spaces.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
@@ -120,14 +120,14 @@ func TestNamingAtStartWithoutUsers(t *testing.T) {
 	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil {
 		t.Fatalf("%v %v", kind, err)
 	}
-	if got := fileText(t, wk.FormatPath()); got != "1\n" || gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName) != "" {
+	if got := fileText(t, wk.Store.FormatPath()); got != "1\n" || gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName) != "" {
 		t.Errorf(".zone-format %q, uncommitted %q", got, gitIn(t, wk, "status", "--porcelain"))
 	}
 	head := gitIn(t, wk, "rev-parse", "HEAD")
 	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil || gitIn(t, wk, "rev-parse", "HEAD") != head {
 		t.Errorf("the start after: %v %v", kind, err)
 	}
-	if namingThere(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
+	if namingThere(wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
 		t.Error("a main space's file written without users")
 	}
 }
@@ -161,7 +161,7 @@ func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
 	if got := gitIn(t, wk, "status", "--porcelain"); got != "" {
 		t.Errorf("left uncommitted: %q", got)
 	}
-	path := wk.ConfigPath()
+	path := wk.Store.ConfigPath()
 	if err := settingsfile.Write(path, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +173,7 @@ func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
 		t.Fatalf("with users: %v %v", kind, err)
 	}
@@ -194,7 +194,7 @@ func namingThere(path string) bool { _, err := os.Lstat(path); return err == nil
 // kept by a start without them.
 func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	t.Parallel()
-	main := func(wk *Wiki) string { return wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile) }
+	main := func(wk *Wiki) string { return wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile) }
 	wk := namingWiki(t, 1, false)
 	if err := wk.Access.WriteMainSpaceAtStart("", false); err != nil {
 		t.Fatal(err)
@@ -222,10 +222,10 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	namingNamed(t, wk)
 
 	wk = namingWiki(t, 1, true)
-	if _, err := wk.WriteWikiFormat(2); err != nil {
+	if _, err := wk.Store.WriteWikiFormat(2); err != nil {
 		t.Fatal(err)
 	}
-	temp := filepath.Join(wk.Cfg.Data, "."+store.FormatFileName+".tmp-7")
+	temp := filepath.Join(wk.Store.Cfg.Data, "."+store.FormatFileName+".tmp-7")
 	if err := os.WriteFile(temp, []byte("2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -244,15 +244,15 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, 1, true)
-	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil {
+	if err := os.WriteFile(wk.Store.StatePath(people.SpaceFilesDir), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := namingStart(wk); err == nil || fileText(t, wk.FormatPath()) != "1\n" {
-		t.Errorf("the main space's file can't be written: %v, format %q", err, fileText(t, wk.FormatPath()))
+	if _, err := namingStart(wk); err == nil || fileText(t, wk.Store.FormatPath()) != "1\n" {
+		t.Errorf("the main space's file can't be written: %v, format %q", err, fileText(t, wk.Store.FormatPath()))
 	}
 
 	wk = namingWiki(t, 0, true)
-	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
+	if err := os.Mkdir(wk.Store.FormatPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.Spaces.NameAtStart(0, store.NameNow); err == nil {
@@ -260,7 +260,7 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	}
 
 	wk = namingWiki(t, 0, false)
-	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
+	if err := os.Mkdir(wk.Store.FormatPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.Spaces.NameAtStart(0, store.NotNamed); err == nil {
@@ -268,13 +268,13 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	}
 
 	wk = namingWiki(t, 1, true)
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev"), 0o700); err != nil || os.WriteFile(filepath.Join(wk.Cfg.Data, "groups", "dev", "p.md"), nil, 0o600) != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "groups", "dev"), 0o700); err != nil || os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "groups", "dev", "p.md"), nil, 0o600) != nil {
 		t.Fatal("groups/dev/p.md")
 	}
 	if err := wk.Spaces.NameAtStart(0, store.NameNow); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || !strings.Contains(err.Error(), "rename") {
 		t.Errorf("groups/dev/: %v", err)
 	}
-	if fileText(t, wk.FormatPath()) != "1\n" || namingThere(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
+	if fileText(t, wk.Store.FormatPath()) != "1\n" || namingThere(wk.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
 		t.Error("written before the old folders were seen")
 	}
 }
@@ -295,7 +295,7 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 	_ = os.Remove(wk.spacesJournal())
 	// .zone/ a file for the moment: the journal's path can't be looked at
 	// (not "isn't there"), and the settings are taken already.
-	state := wk.StatePath()
+	state := wk.Store.StatePath()
 	if err := os.Rename(state, state+"-aside"); err != nil {
 		t.Fatal(err)
 	}
@@ -323,10 +323,10 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	if format, kind := wk.StartFromSettings(wk.Settings()); kind != store.NameNow || format != 1 {
+	if format, kind := wk.StartFromSettings(wk.Store.Settings()); kind != store.NameNow || format != 1 {
 		t.Fatalf("the start: format %d, %v", format, kind)
 	}
 	if grants, _ := wk.Access.ReadGrants(); len(grants) != 0 {
@@ -344,7 +344,7 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 func TestNamingAtStartSaysNoshareInSpaces(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, 1, true)
-	path := wk.ConfigPath()
+	path := wk.Store.ConfigPath()
 	text := "noshare = #noshare, private/\n" + fileText(t, path)
 	if err := settingsfile.Write(path, text); err != nil {
 		t.Fatal(err)
@@ -357,11 +357,11 @@ func TestNamingAtStartSaysNoshareInSpaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	if _, err := namingStart(wk); err != nil {
 		t.Fatal(err)
 	}
-	if got := wk.Settings().NoshareFolder; !slices.Contains(got, "spaces/") || !slices.Contains(got, "private/") {
+	if got := wk.Store.Settings().NoshareFolder; !slices.Contains(got, "spaces/") || !slices.Contains(got, "private/") {
 		t.Errorf("noshare in effect: %v", got)
 	}
 	if text := fileText(t, path); !strings.Contains(text, "noshare = #noshare, private/, spaces/") {
@@ -376,7 +376,7 @@ func TestNamingAtStartSaysNoshareInSpaces(t *testing.T) {
 func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, 1, true)
-	path := wk.ConfigPath()
+	path := wk.Store.ConfigPath()
 	if err := settingsfile.Write(path, "noshare = private/\n"+fileText(t, path)); err != nil {
 		t.Fatal(err)
 	}
@@ -388,15 +388,15 @@ func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	format, kind, err := wk.startKind()
 	if err != nil || kind != store.NameNow {
 		t.Fatalf("the start: %v %v", kind, err)
 	}
-	if err := os.Remove(wk.FormatPath()); err != nil { // a folder in its place: format 2 can't be written
+	if err := os.Remove(wk.Store.FormatPath()); err != nil { // a folder in its place: format 2 can't be written
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(wk.FormatPath(), "x"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.FormatPath(), "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.Spaces.NameAtStart(format, kind); err == nil {
@@ -417,15 +417,15 @@ func TestNamingAtStartStopsWhereItsSweepFails(t *testing.T) {
 	for _, file := range []string{"connections", "links"} {
 		t.Run(file, func(t *testing.T) {
 			wk := namingWiki(t, 1, true)
-			path := map[string]string{"connections": wk.Access.GrantsPath(), "links": wk.StatePath("links")}[file]
+			path := map[string]string{"connections": wk.Access.GrantsPath(), "links": wk.Store.StatePath("links")}[file]
 			if err := os.MkdirAll(path, 0o700); err != nil {
 				t.Fatal(err)
 			}
 			wk.Settle()
-			if out, err := startKindChildRun(wk.Cfg.Data); err == nil || !strings.Contains(out, "the wiki is named at this start, which first ends every connection") {
+			if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, "the wiki is named at this start, which first ends every connection") {
 				t.Fatalf("the start isn't stopped: %v\n%s", err, out)
 			}
-			if got := fileText(t, wk.FormatPath()); got != "1\n" {
+			if got := fileText(t, wk.Store.FormatPath()); got != "1\n" {
 				t.Errorf(".zone-format: %q", got)
 			}
 		})

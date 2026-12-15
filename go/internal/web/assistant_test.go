@@ -44,7 +44,7 @@ func TestTheAssistantPageIsOnlyAUsers(t *testing.T) {
 // not as "No assistant is connected": they may still work.
 func TestTheAssistantPageSaysUnreadableConnections(t *testing.T) {
 	wk := raceWiki(t)
-	if err := os.MkdirAll(wk.StatePath("grants"), 0o700); err != nil {
+	if err := os.MkdirAll(wk.Store.StatePath("grants"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()

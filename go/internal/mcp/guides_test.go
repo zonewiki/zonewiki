@@ -136,7 +136,7 @@ func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
 func TestAGuideWrittenCountsWhatItPullsInAtOnce(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"wiki-guide": "# G\n\nRule G.\n", "y": "# Y\n\nRule-Y-end\n", "zz": "# P\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "root")
-	wk.Settings().Users["root"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["root"].Role = people.RoleAdmin
 	alice := access.AsUser("alice")
 	if wk.Access.ReadOnly(alice, "y") {
 		t.Fatal("y counted before")
@@ -169,7 +169,7 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 	tl := toolsFor(wk)
 	mcpGuidesGiven(t, tl)
 	wikitest.OnDiskOnly(t, "a guide's file whose mode refuses its reading")
-	p := filepath.Join(wk.Cfg.Data, "garden", "AGENTS.md")
+	p := filepath.Join(wk.Store.Cfg.Data, "garden", "AGENTS.md")
 	if err := os.Chmod(p, 0); err != nil {
 		t.Fatal(err)
 	}

@@ -84,7 +84,7 @@ func (s *fakeSMTP) serve(conn net.Conn, starttls bool) {
 	}
 }
 
-func (s *fakeSMTP) config(tlsMode string) MailConfig {
+func (s *fakeSMTP) config(tlsMode string) store.MailConfig {
 	host, port, _ := net.SplitHostPort(s.ln.Addr().String())
 	m, err := store.LoadMail(envMap{"ZONE_SMTP_HOST": host, "ZONE_SMTP_PORT": port,
 		"ZONE_SMTP_TLS": tlsMode, "ZONE_MAIL_FROM": "wiki@example.org"}.get)

@@ -13,7 +13,7 @@ import (
 func TestRequireEmailIdleLoggedAsItsReasonChanges(t *testing.T) {
 	wk, path := configWiki(t, "require-email = yes\n")
 	const noUsers, noMail = "has none (zonewiki user add NAME)", "does nothing without mail"
-	if out := stderrOf(t, func() { wk.WarnRequireEmailIdle(nil, wk.Settings()) }); !strings.Contains(out, noUsers) {
+	if out := stderrOf(t, func() { wk.Store.WarnRequireEmailIdle(nil, wk.Store.Settings()) }); !strings.Contains(out, noUsers) {
 		t.Errorf("start without users: %q", out)
 	}
 	reload := func(text string) string {
@@ -23,10 +23,10 @@ func TestRequireEmailIdleLoggedAsItsReasonChanges(t *testing.T) {
 		return stderrOf(t, func() { wk.Spaces.ReloadSettings() })
 	}
 	users := "require-email = yes\n[user bob]\npassword = " + people.HashPassword("p") + "\n"
-	if out := reload(users); !strings.Contains(out, noMail) || !wk.Settings().RequireEmail || wk.Settings().Users == nil {
-		t.Errorf("the first users: %q %q", out, wk.SettingsError())
+	if out := reload(users); !strings.Contains(out, noMail) || !wk.Store.Settings().RequireEmail || wk.Store.Settings().Users == nil {
+		t.Errorf("the first users: %q %q", out, wk.Store.SettingsError())
 	}
-	if out := reload("locale = de\n" + users); strings.Contains(out, "require-email") || wk.Settings().Locale != "de" {
-		t.Errorf("a reload that changes neither: %q %q", out, wk.SettingsError())
+	if out := reload("locale = de\n" + users); strings.Contains(out, "require-email") || wk.Store.Settings().Locale != "de" {
+		t.Errorf("a reload that changes neither: %q %q", out, wk.Store.SettingsError())
 	}
 }

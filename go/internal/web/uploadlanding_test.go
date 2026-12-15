@@ -29,7 +29,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 		t.Errorf("a name no upload can have: %v", err)
 	}
 	wikitest.OnDiskOnly(t, "a folder whose mode refuses its listing")
-	dir := filepath.Join(wk.Cfg.Data, "spaces/garden/_assets")
+	dir := filepath.Join(wk.Store.Cfg.Data, "spaces/garden/_assets")
 	if err := os.MkdirAll(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	if taken || err != nil {
 		t.Fatalf("nothing there yet: %v %v", taken, err)
 	}
-	path := filepath.Join(wk.Cfg.Data, "spaces/garden/_assets/a.png")
+	path := filepath.Join(wk.Store.Cfg.Data, "spaces/garden/_assets/a.png")
 	suiteByHand(t, wk, path, "theirs")
 	w := httptest.NewRecorder()
 	r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")

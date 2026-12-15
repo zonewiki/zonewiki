@@ -25,9 +25,9 @@ import (
 // A visit to Private whose home is there doesn't wait for a page write.
 func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"spaces/~/alice/index": "# Alice\n"})
-	s := *wk.Settings()
+	s := *wk.Store.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
-	wk.Current.Store(&s)
+	wk.Store.Current.Store(&s)
 	wk.Shared.PagesMu.Lock()
 	defer wk.Shared.PagesMu.Unlock()
 	done := make(chan int)
@@ -57,7 +57,7 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 	wikitest.OnDiskOnly(t, "links on the way to an upload")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	root := wk.Cfg.Data
+	root := wk.Store.Cfg.Data
 	for _, dir := range []string{"_assets", "spaces/~/alice/_assets", "spaces/~/bob"} {
 		if err := os.MkdirAll(filepath.Join(root, dir), 0o777); err != nil {
 			t.Fatal(err)
@@ -238,7 +238,7 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 	if code != http.StatusForbidden {
 		t.Errorf("the upload: %d", code)
 	}
-	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, "spaces/garden/_assets/a.png")); err == nil {
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, "spaces/garden/_assets/a.png")); err == nil {
 		t.Error("its file is in the ended space")
 	}
 }
@@ -297,7 +297,7 @@ func TestATaskRestoreOrImportWaitsForTheEndOfItsSpace(t *testing.T) {
 			if code < 400 {
 				t.Errorf("%s: %d", path, code)
 			}
-			filepath.WalkDir(filepath.Join(wk.Cfg.Data, "spaces/garden"), func(p string, d os.DirEntry, err error) error {
+			filepath.WalkDir(filepath.Join(wk.Store.Cfg.Data, "spaces/garden"), func(p string, d os.DirEntry, err error) error {
 				if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), "Sow the beans") {
 					t.Errorf("a task file in the ended space: %s", p)
 				}
@@ -313,7 +313,7 @@ func TestATaskRestoreOrImportWaitsForTheEndOfItsSpace(t *testing.T) {
 func TestAnUploadIsServedAsTheStoreOpensIt(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	root := wk.Cfg.Data
+	root := wk.Store.Cfg.Data
 	abc := "abcdef"
 	wikitest.ByHand(t, wk, "_assets/a.txt", &abc)
 	sv := web(wk)

@@ -155,7 +155,7 @@ func TestOAuthLogIsOffAndNarrow(t *testing.T) {
 	if len(*lines) != 0 {
 		t.Errorf("off, but %v", *lines)
 	}
-	wk.Settings().OAuthLog = true
+	wk.Store.Settings().OAuthLog = true
 	for path, want := range map[string]bool{
 		"/mcp": true, "/oauth/register": true, "/.well-known/oauth-authorization-server/mcp": true, "/token": true,
 		"/login?next=%2Foauth%2Fauthorize%3Fx%3D1": true, "/login": false, "/login?next=%2Fpage%2Fx": false,

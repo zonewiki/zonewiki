@@ -21,7 +21,7 @@ func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			th.Try(wk, "x", "alice", func() bool {
+			th.Try(wk.Store, "x", "alice", func() bool {
 				checked.Add(1)
 				time.Sleep(time.Millisecond)
 				return false
@@ -36,8 +36,8 @@ func TestTriesAtOnceAreCountedOneByOne(t *testing.T) {
 		t.Fatalf("locks left: %d", len(th.Trying))
 	}
 	// Another client isn't held up, and a right try clears its failures.
-	th.Failed(wk, "y", "bob")
-	if ok, wait := th.Try(wk, "y", "bob", func() bool { return true }); !ok || wait != 0 || th.Fails[store.PairKey("y", "bob")].Count != 0 {
+	th.Failed(wk.Store, "y", "bob")
+	if ok, wait := th.Try(wk.Store, "y", "bob", func() bool { return true }); !ok || wait != 0 || th.Fails[store.PairKey("y", "bob")].Count != 0 {
 		t.Fatalf("y: %v %v %v", ok, wait, th.Fails[store.PairKey("y", "bob")])
 	}
 }
@@ -47,9 +47,9 @@ func TestLongestWaitIsAnHour(t *testing.T) {
 	wk := wiki.NewWiki()
 	th := store.NewThrottle()
 	for range 30 {
-		th.Failed(wk, "x", "alice")
+		th.Failed(wk.Store, "x", "alice")
 	}
-	if w := th.Wait(wk, "x", "alice"); w <= 3500*time.Second || w > time.Hour {
+	if w := th.Wait(wk.Store, "x", "alice"); w <= 3500*time.Second || w > time.Hour {
 		t.Fatalf("wait %v", w)
 	}
 }
@@ -59,9 +59,9 @@ func TestQuietClientsAreForgotten(t *testing.T) {
 	wk := wiki.NewWiki()
 	at := wikitest.Clock(t, wk, time.Unix(1_000_000, 0))
 	th := store.NewThrottle()
-	th.Failed(wk, "old", "alice")
+	th.Failed(wk.Store, "old", "alice")
 	*at = at.Add(25 * time.Hour)
-	th.Failed(wk, "new", "alice")
+	th.Failed(wk.Store, "new", "alice")
 	if _, ok := th.Fails[store.PairKey("old", "alice")]; ok {
 		t.Fatal("a client quiet for a day is kept")
 	}
@@ -81,11 +81,11 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 	guesses := 0
 	for range 10 {
 		for range 4 {
-			if ok, wait := th.Try(wk, "x", "alice", func() bool { return false }); !ok && wait == 0 {
+			if ok, wait := th.Try(wk.Store, "x", "alice", func() bool { return false }); !ok && wait == 0 {
 				guesses++
 			}
 		}
-		if ok, _ := th.Try(wk, "x", "mallory", func() bool { return true }); !ok {
+		if ok, _ := th.Try(wk.Store, "x", "mallory", func() bool { return true }); !ok {
 			t.Fatal("mallory's own password refused")
 		}
 	}
@@ -93,7 +93,7 @@ func TestARightTryClearsOnlyItsAccount(t *testing.T) {
 		t.Fatalf("%d guesses at alice's password checked, want 5", guesses)
 	}
 	// alice herself, elsewhere, isn't held up by it.
-	if wait := th.Wait(wk, "y", "alice"); wait != 0 {
+	if wait := th.Wait(wk.Store, "y", "alice"); wait != 0 {
 		t.Fatalf("another client waits %v for alice", wait)
 	}
 }
@@ -110,11 +110,11 @@ func TestGuessesInADay(t *testing.T) {
 		end, n := at.Add(24*time.Hour), 0
 		for at.Before(end) {
 			account := next(n)
-			if wait := th.Wait(wk, "x", account); wait > 0 {
+			if wait := th.Wait(wk.Store, "x", account); wait > 0 {
 				*at = at.Add(wait)
 				continue
 			}
-			th.Failed(wk, "x", account)
+			th.Failed(wk.Store, "x", account)
 			n++
 		}
 		return n

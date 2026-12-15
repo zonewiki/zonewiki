@@ -8,7 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -22,11 +22,11 @@ func TestASignupLinkSpentMeanwhileMakesNoSecondUser(t *testing.T) {
 	if err := wk.Spaces.ChangeSettings("bob", func(f *settingsfile.File) error { f.Set("", "base-url", "https://wiki.example.org"); return nil }); err != nil {
 		t.Errorf("swap: %v", err)
 	}
-	wk.Cfg.Signup, wk.Cfg.Mail = true, wiki.MailConfig{Spool: true}
-	if err := wk.Spaces.MailSignup(wk.Settings(), "eve@example.org"); err != nil {
+	wk.Store.Cfg.Signup, wk.Store.Cfg.Mail = true, store.MailConfig{Spool: true}
+	if err := wk.Spaces.MailSignup(wk.Store.Settings(), "eve@example.org"); err != nil {
 		t.Fatal(err)
 	}
-	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
+	outbox := filepath.Join(wk.Store.Cfg.Data, ".zone", "outbox")
 	files, _ := os.ReadDir(outbox)
 	if len(files) != 1 {
 		t.Fatalf("%d mails", len(files))
@@ -43,7 +43,7 @@ func TestASignupLinkSpentMeanwhileMakesNoSecondUser(t *testing.T) {
 	if _, _, err := wk.Spaces.UseSignup(link, "eve", "eve-pw-12"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := wk.Spaces.UseSignup(link, "mallory", "mallory-pw-12"); err == nil || wk.LatestSettings().Users["mallory"] != nil {
+	if _, _, err := wk.Spaces.UseSignup(link, "mallory", "mallory-pw-12"); err == nil || wk.Store.LatestSettings().Users["mallory"] != nil {
 		t.Errorf("a spent sign-up link made a second user (%v)", err)
 	}
 }

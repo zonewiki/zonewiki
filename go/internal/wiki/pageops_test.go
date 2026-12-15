@@ -12,7 +12,7 @@ import (
 // headCommit: the newest commit's subject and the files it changed.
 func headCommit(t *testing.T, wk *Wiki) (string, []string) {
 	t.Helper()
-	r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD")
+	r := wk.Store.RunGit("show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

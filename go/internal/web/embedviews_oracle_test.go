@@ -24,8 +24,8 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -143,7 +143,7 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 		texts = append(texts, b.String())
 	}
 	reqs := map[string]func() *shared.Req{
-		"visitor": func() *shared.Req { return &shared.Req{User: access.AsUser(wiki.Visitor)} },
+		"visitor": func() *shared.Req { return &shared.Req{User: access.AsUser(store.Visitor)} },
 		"alice":   func() *shared.Req { return &shared.Req{User: access.AsUser("alice")} },
 		"bob":     func() *shared.Req { return &shared.Req{User: access.AsUser("bob"), Sharing: true} },
 		"none":    func() *shared.Req { return &shared.Req{} },

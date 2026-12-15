@@ -15,7 +15,7 @@ import (
 // (the store's landed), so a wiki without it would panic at its first commit
 // rather than tell nobody of a mention or leave the task files' mark behind.
 func TestCommittedIsSetByNewWiki(t *testing.T) {
-	if NewWiki().Committed == nil {
+	if NewWiki().Store.Committed == nil {
 		t.Fatal("NewWiki left Committed nil")
 	}
 }
@@ -28,12 +28,12 @@ func committedWiki(t *testing.T) *Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
 	}
 	wk, _ := configWiki(t, user("alice")+user("bob")+user("carol"))
-	wk.Cfg.Caps.History = true
-	if r := wk.RunGit("init"); r.Code != 0 {
+	wk.Store.Cfg.Caps.History = true
+	if r := wk.Store.RunGit("init"); r.Code != 0 {
 		t.Fatalf("git init: %s", r.Stderr)
 	}
-	wk.SetCommitter()
-	history.ExcludeState(wk.Cfg.Data)
+	wk.Store.SetCommitter()
+	history.ExcludeState(wk.Store.Cfg.Data)
 	return wk
 }
 
@@ -55,16 +55,16 @@ func committedMentions(wk *Wiki, name string) map[string]shared.PageMention {
 func TestAMentionIsToldOnceWhenAPageGainsIt(t *testing.T) {
 	t.Parallel()
 	wk := committedWiki(t)
-	committed := wk.Committed
-	wk.Committed = func(c store.Commit) {
-		if r := wk.RunGit("commit", "--allow-empty", "-q", "-m", "From outside"); r.Code != 0 {
+	committed := wk.Store.Committed
+	wk.Store.Committed = func(c store.Commit) {
+		if r := wk.Store.RunGit("commit", "--allow-empty", "-q", "-m", "From outside"); r.Code != 0 {
 			t.Errorf("the commit from outside: %s", r.Stderr)
 		}
 		committed(c)
 	}
 	commit := func(message string, paths ...string) {
 		t.Helper()
-		if err := wk.GitCommit("bob", message, paths...); err != nil {
+		if err := wk.Store.GitCommit("bob", message, paths...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -76,7 +76,7 @@ func TestAMentionIsToldOnceWhenAPageGainsIt(t *testing.T) {
 	if m := committedMentions(wk, "alice"); len(m) != 0 {
 		t.Errorf("an edit that keeps the name told alice again: %+v", m)
 	}
-	old := filepath.Join(wk.Cfg.Data, "roadmap.md")
+	old := filepath.Join(wk.Store.Cfg.Data, "roadmap.md")
 	moved := writePageSaying(t, wk, "plan.md", "Ask @alice, soon.")
 	if err := os.Remove(old); err != nil {
 		t.Fatal(err)

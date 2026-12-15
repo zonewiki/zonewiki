@@ -24,6 +24,7 @@ import (
 	"zonefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
 )
@@ -104,7 +105,7 @@ func main() {
 	initWiki := flag.Bool("init", false, "make the wiki's folder a wiki though it holds files already (ZONE_INIT=1 does the same): its files become the wiki's pages and its first commit")
 	semanticTest := flag.String("semantic-test", "", "the tests' embedder and index state, as `JSON` (internal/semantic/embedtest.go)")
 	flag.Usage = printUsage
-	if err := useStore(wiki.Environ); err != nil {
+	if err := useStore(store.Environ); err != nil {
 		wiki.Fatal(err) // before a command or the server opens the wiki in a store it can't use
 	}
 	if len(os.Args) > 1 {
@@ -118,7 +119,7 @@ func main() {
 		os.Exit(2)
 	}
 	s := wk.OpenFolder(*initWiki)
-	*addr = web.ListenAddr(*addr, wk.Cfg.AllowRemote)
+	*addr = web.ListenAddr(*addr, wk.Store.Cfg.AllowRemote)
 	format, kind := wk.StartFromSettings(s)
 	if shared.PublicDir = *public; shared.PublicDir == "" {
 		shared.PublicDir = shared.FindPublic()
@@ -129,7 +130,7 @@ func main() {
 	// The semantic index's worker reads tasks: after the task files are set up.
 	wk.StartSemantic(*semanticTest)
 	ln := sv.ListenOn(*addr)
-	wk.StartUsage() // what the start itself committed is no one's use
+	wk.Store.StartUsage() // what the start itself committed is no one's use
 	wk.News.StartDigests()
 	srv := sv.HTTPServer()
 	sv.PrintStarted(ln, s.BaseURL)
@@ -139,20 +140,20 @@ func main() {
 
 // pickStore: the store the build keeps the wiki in, as the environment
 // picks it (ZONE_STORE, read in go/sqlitestore.go alone): the opener of
-// a store other than git's (wiki.UseStore), or nil, the git store; an
+// a store other than git's (store.UseStore), or nil, the git store; an
 // error stops Zonewiki before anything opens the wiki. nil in Zonewiki's
 // own build, which keeps the git store alone.
-var pickStore func(getenv func(string) string) (*wiki.Opener, error)
+var pickStore func(getenv func(string) string) (*store.Opener, error)
 
 // useStore: the wiki kept in the store pickStore picks from getenv
-// (wiki.UseStore), the git store where it picks none or there is no
+// (store.UseStore), the git store where it picks none or there is no
 // pickStore; its error, which stops Zonewiki.
 func useStore(getenv func(string) string) error {
 	if pickStore == nil {
 		return nil
 	}
 	o, err := pickStore(getenv)
-	wiki.UseStore(o)
+	store.UseStore(o)
 	return err
 }
 
@@ -192,7 +193,7 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 		return licensesMain(args, os.Stdout, os.Stderr)
 	},
 	"health": func(wk *wiki.Wiki, args []string) int {
-		if len(args) > 0 && wiki.IsHelp(args[0]) {
+		if len(args) > 0 && store.IsHelp(args[0]) {
 			fmt.Println(healthUsage)
 			return 0
 		}
@@ -200,34 +201,34 @@ var commands = map[string]func(wk *wiki.Wiki, args []string) int{
 	},
 	"user": func(wk *wiki.Wiki, args []string) int {
 		restore := people.EchoOff()
-		code := userMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
+		code := userMain(wk, args, store.Environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code
 	},
 	"group": func(wk *wiki.Wiki, args []string) int {
-		return groupMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
+		return groupMain(wk, args, store.Environ, os.Stdout, os.Stderr)
 	},
 	"space": func(wk *wiki.Wiki, args []string) int {
-		return spaceMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
+		return spaceMain(wk, args, store.Environ, os.Stdout, os.Stderr)
 	},
 	"config": func(wk *wiki.Wiki, args []string) int {
 		restore := people.EchoOff()
-		code := configMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
+		code := configMain(wk, args, store.Environ, os.Stdin, os.Stdout, os.Stderr)
 		restore()
 		return code
 	},
 	"export": func(wk *wiki.Wiki, args []string) int {
-		return exportMain(wk, args, wiki.Environ, os.Stdout, os.Stderr)
+		return exportMain(wk, args, store.Environ, os.Stdout, os.Stderr)
 	},
 	"import": func(wk *wiki.Wiki, args []string) int {
-		return importMain(wk, args, wiki.Environ, os.Stdin, os.Stdout, os.Stderr)
+		return importMain(wk, args, store.Environ, os.Stdin, os.Stdout, os.Stderr)
 	},
 }
 
 // versionMain: zonewiki version (--version, -version): this binary's version
 // and build.
 func versionMain(wk *wiki.Wiki, args []string) int {
-	fmt.Printf("Zonewiki %s (%s)\n", wiki.Version, wk.BuildOf(wiki.Environ))
+	fmt.Printf("Zonewiki %s (%s)\n", store.Version, wk.Store.BuildOf(store.Environ))
 	return 0
 }
 
@@ -296,7 +297,7 @@ const licensesUsage = `Usage: zonewiki licenses
 // each under its path, so a binary passed on alone still carries them.
 func licensesMain(args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
-		if wiki.IsHelp(args[0]) {
+		if store.IsHelp(args[0]) {
 			fmt.Fprintln(stdout, licensesUsage)
 			return 0
 		}

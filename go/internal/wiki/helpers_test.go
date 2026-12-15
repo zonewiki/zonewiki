@@ -27,9 +27,9 @@ import (
 
 func withUsers(t *testing.T, wk *Wiki, names ...string) {
 	t.Helper()
-	wk.Settings().Users = map[string]*User{}
+	wk.Store.Settings().Users = map[string]*User{}
 	for _, n := range names {
-		wk.Settings().Users[n] = &User{Name: n}
+		wk.Store.Settings().Users[n] = &User{Name: n}
 	}
 }
 
@@ -39,7 +39,7 @@ func withUsers(t *testing.T, wk *Wiki, names ...string) {
 // makes it (WriteGroupSpaces).
 func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...string) {
 	t.Helper()
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users, s.Includes = map[string]*User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
@@ -59,7 +59,7 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 func configWiki(t *testing.T, text string) (*Wiki, string) {
 	t.Helper()
 	wk := testWiki(t, nil)
-	path := wk.ConfigPath()
+	path := wk.Store.ConfigPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
 			t.Fatal(err)
@@ -79,7 +79,7 @@ func configWiki(t *testing.T, text string) (*Wiki, string) {
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		set(t, &people.ReloadEvery, 0)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	return wk, path
 }
 
@@ -94,7 +94,7 @@ func mustParse(t *testing.T, text string) *settingsfile.File {
 
 func writeTestPage(t *testing.T, wk *Wiki, rel string) {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -114,17 +114,17 @@ func importOpWiki(t *testing.T) *Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
+	wk.Store.Cfg.Caps.History = true
+	wk.Store.GitSetup()
 	return wk
 }
 
 func headSHA(t *testing.T, wk *Wiki) string {
 	t.Helper()
-	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
 }
 
 // set changes a variable for one test.
@@ -158,7 +158,7 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	set(t, &wk.Clock, func() time.Time { return cur })
+	set(t, &wk.Store.Clock, func() time.Time { return cur })
 	return &cur
 }
 

@@ -18,7 +18,7 @@ func spaceLinksCreateWiki(t *testing.T) (*wiki.Wiki, string) {
 	t.Helper()
 	wk := wikitest.New(t, map[string]string{"spaces/~/alice/diary": "# Diary\n\nSee [[Garden]].\n"})
 	wikitest.WithUsers(t, wk, "alice")
-	return wk, filepath.Join(wk.Cfg.Data, "spaces/~/alice/diary.md")
+	return wk, filepath.Join(wk.Store.Cfg.Data, "spaces/~/alice/diary.md")
 }
 
 // spaceLinksCreateSave: alice's auto-save of spaces/~/alice/garden, made

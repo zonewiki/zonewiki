@@ -16,9 +16,9 @@ func TestAFirstVisitOfAHomeInAFullWikiSaysItIsFull(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:team")
 	sv := web(wk)
-	s := *wk.Settings()
+	s := *wk.Store.Settings()
 	s.StorageMax = 1 // a byte: any wiki is fuller
-	wk.Current.Store(&s)
+	wk.Store.Current.Store(&s)
 	for _, c := range []struct {
 		url    string
 		handle func(http.ResponseWriter, *http.Request)

@@ -22,7 +22,7 @@ func TestConfirmToken(t *testing.T) {
 	defer func() { wk.SessionKey = oldKey }()
 	wk.SessionKey = []byte("a key for the test")
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
+	wikitest.Set(t, &wk.Store.Clock, func() time.Time { return at })
 	token := web(wk).confirmToken("bob", "bob@example.org", at.Add(confirmLifetime))
 	if !web(wk).confirms(token, "bob", "bob@example.org") {
 		t.Fatal("the link doesn't confirm")
@@ -62,7 +62,7 @@ func TestConfirmToken(t *testing.T) {
 func TestCountMail(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	at := time.Date(2026, 11, 25, 12, 0, 0, 0, time.UTC)
-	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
+	wikitest.Set(t, &wk.Store.Clock, func() time.Time { return at })
 	count := func(name string) bool {
 		t.Helper()
 		ok, err := web(wk).countMail("", name, confirmsPerUserDay, confirmsPerWikiHour)
@@ -137,7 +137,7 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 		{"none typed", "", wrong, false, http.StatusForbidden},
 	} {
 		wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword(right)+"\nemail = alice@example.org\n")
-		wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
+		wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 		sv := web(wk)
 		post := func() *httptest.ResponseRecorder {
 			form := url.Values{"email": {c.email}, "password": {c.password}}
@@ -181,7 +181,7 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 // as it is.
 func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
-	wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 	path := wk.Shared.WatchPath("alice")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)

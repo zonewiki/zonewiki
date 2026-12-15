@@ -7,7 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -21,7 +21,7 @@ func TestAVisitorsPageShowsNoList(t *testing.T) {
 	task := wikitest.NewTask(t, wk, "alice", "Zzvisible title", false)
 	text := "# P\n\n[[tasks: list=team]]\n\nText [[tasks:]] and [[task:" + task.ID[:8] + "]].\n\n## [[task:" + task.ID[:8] + "]]\n"
 	for _, o := range []RenderOpts{{}, {Page: "notes/x"}, {Page: "notes/x", EditSlug: "notes/x"}} {
-		got := web(wk).renderMd(&shared.Req{User: access.AsUser(wiki.Visitor)}, text, o)
+		got := web(wk).renderMd(&shared.Req{User: access.AsUser(store.Visitor)}, text, o)
 		for _, no := range []string{`class="tasks-app"`, "ZONETASKSPLACEHOLDER", "[[tasks", "Zzvisible title", "list=team"} {
 			if strings.Contains(got, no) {
 				t.Errorf("%+v: a visitor's page has %q:\n%s", o, no, got)

@@ -26,7 +26,7 @@ func mcpOnSQLite(t *testing.T, pages map[string]string) (*wiki.Wiki, *Tools) {
 	}
 	mcpSQLiteUse(t)
 	wk := wikitest.New(t, pages)
-	c := &wk.Cfg.Caps
+	c := &wk.Store.Cfg.Caps
 	c.History, c.Remote, c.Transfer, c.Upkeep = true, false, false, false
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	return wk, toolsFor(wk)
@@ -50,7 +50,7 @@ func TestOnSQLiteReadPageGivesTheTextAndNoFile(t *testing.T) {
 	out, err := tl.readPage(storeReadsArgs("slug", "notes"), "", access.AsUser("alice"))
 	mcpSQLiteSays(t, "read_page", out, err, "Kept words.")
 	mcpSQLiteSays(t, "read_page", out, err, "file: "+mcpNoFile)
-	wk.Cfg.HostData = "/srv/wiki" // the container's: no file there either
+	wk.Store.Cfg.HostData = "/srv/wiki" // the container's: no file there either
 	out, err = tl.searchWiki(storeReadsArgs("query", "kept words"), "", access.AsUser("alice"))
 	mcpSQLiteSays(t, "search_wiki", out, err, "file: "+mcpNoFile)
 }

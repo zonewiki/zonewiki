@@ -34,7 +34,7 @@ func TestACommitsHookDoesNotWaitForTheTaskView(t *testing.T) {
 	wk.Access.TaskFiles.Hold()
 	done := make(chan error, 1)
 	go func() {
-		_, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(wk.Cfg.Data, "notes.md")}})
+		_, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(wk.Store.Cfg.Data, "notes.md")}})
 		done <- err
 	}()
 	if err := viewBackWait(t, done, "a page's commit while the view is held"); err != nil {
@@ -48,7 +48,7 @@ func TestACommitsHookDoesNotWaitForTheTaskView(t *testing.T) {
 // putTestFile writes text to rel in wk's data, for a test.
 func putTestFile(t *testing.T, wk *Wiki, rel, text string) {
 	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, rel)
+	path := filepath.Join(wk.Store.Cfg.Data, rel)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -81,7 +82,7 @@ func (sv *Server) grantsOf(user access.Asker) (rows []grantRow, err error) {
 				used = day.Format("2 Jan 2006")
 			}
 			rows = append(rows, grantRow{ID: g.ID, Client: g.Client, Redirect: g.Redirect,
-				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.Access.ReachSaid(user, g.Less), had: g.Less})
+				Made: g.Made.In(sv.wk.Store.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.Access.ReachSaid(user, g.Less), had: g.Less})
 		}
 	}
 	return rows, err
@@ -113,7 +114,7 @@ func (sv *Server) tokenOwner(r *http.Request) (s *wiki.Settings, name, kept stri
 
 // tokensOwner: tokenOwner, with the owner's token that only reads too.
 func (sv *Server) tokensOwner(r *http.Request) (s *wiki.Settings, name, kept, keptRead string, ok bool) {
-	s = sv.wk.LatestSettings()
+	s = sv.wk.Store.LatestSettings()
 	u := s.Users[userOf(r).Name]
 	if u == nil {
 		return s, "", "", "", false
@@ -137,11 +138,11 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 		c := &v.Connections[i]
 		c.Reach, _, _ = sv.chooseReach(s, userOf(r), c.had, nil)
 		c.Reach.Change = true
-		if sv.wk.Cfg.Caps.History {
+		if sv.wk.Store.Cfg.Caps.History {
 			c.Changes = changesURL(wiki.ChangesOf{By: name, Via: history.ClientName(c.Client)}, 0)
 		}
 	}
-	if sv.wk.Cfg.Caps.History {
+	if sv.wk.Store.Cfg.Caps.History {
 		v.Changes = changesURL(wiki.ChangesOf{By: name, Assistant: true}, 0)
 	}
 	return v
@@ -184,7 +185,7 @@ func (sv *Server) passwordAgain(r *http.Request, s *wiki.Settings, name string) 
 	if u := s.Users[name]; u != nil {
 		hash = u.PasswordHash
 	}
-	return sv.loginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
+	return sv.loginThrottle.Try(sv.wk.Store, sv.clientKey(r), name, func() bool {
 		return people.CheckPassword(r.PostFormValue("password"), hash)
 	})
 }
@@ -251,7 +252,7 @@ func (sv *Server) assistantTokenRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showAssistant(w, r, status, v)
 		return
 	}
-	token := wiki.NewToken()
+	token := store.NewToken()
 	if err := sv.setToken(r, name, people.HashToken(token), readKind(r)); err != nil {
 		v := sv.assistantData(r)
 		v.Error = sv.withoutDataPath(err)

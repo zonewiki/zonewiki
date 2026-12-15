@@ -25,8 +25,8 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Wiki {
 	t.Helper()
 	wk, _ := configWiki(t, entriesUser("owner", "")+entriesUser("dana", "role = admin\ngroups = ops\n")+"[group ops]\nowners = dana\n")
 	if git {
-		wk.Cfg.Caps.History = true
-		if err := wk.GitSetup(); err != nil {
+		wk.Store.Cfg.Caps.History = true
+		if err := wk.Store.GitSetup(); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -34,17 +34,17 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Wiki {
 	writeSpace(t, wk, "ops", "members = dana:owns\n")
 	files["diary.md"] = "# Diary\n\nsecret\n"
 	for rel, text := range files {
-		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 		_ = os.MkdirAll(filepath.Dir(p), 0o777)
 		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if git {
-		if r := wk.RunGit("add", "-A"); r.Code != 0 {
+		if r := wk.Store.RunGit("add", "-A"); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
-		if r := wk.RunGit("commit", "-q", "-m", "The wiki's files"); r.Code != 0 {
+		if r := wk.Store.RunGit("commit", "-q", "-m", "The wiki's files"); r.Code != 0 {
 			t.Fatal(r.Stderr)
 		}
 	}
@@ -53,7 +53,7 @@ func pullsWiki(t *testing.T, git bool, files map[string]string) *Wiki {
 
 // wikiFile: the text of the file rel of the wiki, "" when it isn't there.
 func wikiFile(wk *Wiki, rel string) string {
-	b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
+	b, _ := os.ReadFile(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)))
 	return string(b)
 }
 
@@ -69,15 +69,15 @@ func lastCommitsWiki(t *testing.T, users bool) *Wiki {
 		text = "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\n[user bob]\npassword = " + people.HashPassword("bob-pw") + "\n"
 	}
 	wk, _ := configWiki(t, text)
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
+	wk.Store.Cfg.Caps.History = true
+	wk.Store.GitSetup()
 	return wk
 }
 
 // writePageSaying writes a page whose text is what (each change another).
 func writePageSaying(t *testing.T, wk *Wiki, rel, what string) string {
 	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	path := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func writePageSaying(t *testing.T, wk *Wiki, rel, what string) string {
 func commitPage(t *testing.T, wk *Wiki, rel, user, msg string) string {
 	t.Helper()
 	commitText(t, wk, user, rel, "# P\n\n"+msg+"\n", msg)
-	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	return filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 }
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
@@ -102,17 +102,17 @@ func membersWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
-	wk.Settings().Users["dana"].Role = people.RoleAdmin
-	wk.Settings().Users["vera"].Role = people.RoleViewer
-	wk.Settings().Users["carol"].Disabled = true
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
+	wk.Store.Settings().Users["carol"].Disabled = true
 	return wk
 }
 
 // freshUsage: the next UsedBytes walks the wiki (the figure is the
 // process's, not a test's).
 func freshUsage(t *testing.T, wk *Wiki) {
-	wk.ForgetUsage()
-	t.Cleanup(wk.ForgetUsage)
+	wk.Store.ForgetUsage()
+	t.Cleanup(wk.Store.ForgetUsage)
 }
 func zoneSettings(t *testing.T, text string) (*Settings, error) {
 	t.Helper()
@@ -131,7 +131,7 @@ func entriesUser(name, more string) string {
 // membersOf: the space name's members value as its file has it now.
 func membersOf(t *testing.T, wk *Wiki, name string) string {
 	t.Helper()
-	b, err := os.ReadFile(wk.StatePath(people.SpaceFilesDir, name))
+	b, err := os.ReadFile(wk.Store.StatePath(people.SpaceFilesDir, name))
 	if err != nil {
 		t.Fatal(err)
 	}

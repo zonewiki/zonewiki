@@ -24,7 +24,7 @@ import (
 // TicketsPerUser at once.
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}}
+	wk.Store.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}}
 	alice, by := access.AsUser("alice"), shared.Handed{Token: people.HashToken("hers")} // what hands the tickets out
 	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
@@ -84,7 +84,7 @@ func TestUploadTickets(t *testing.T) {
 // user's token is theirs alone, and no ticket spends as no user ("").
 func TestUploadTicketsWayIn(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}, "bob": {Name: "bob"}}
 	_, bobs, err := wk.Access.NewGrant("bob", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
 	if err != nil {

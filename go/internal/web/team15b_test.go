@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -21,7 +22,7 @@ func TestTeam15bDiscussIsATeams(t *testing.T) {
 	if sv.mayDiscuss(alice, "p") {
 		t.Error("alice alone is offered Discuss…")
 	}
-	wk.Settings().Users["carol"] = &wiki.User{Name: "carol", Role: people.RoleViewer}
+	wk.Store.Settings().Users["carol"] = &wiki.User{Name: "carol", Role: people.RoleViewer}
 	if !sv.mayDiscuss(alice, "p") {
 		t.Error("alice beside a viewer isn't offered Discuss…")
 	}
@@ -41,7 +42,7 @@ func TestTeam15bListPageDoors(t *testing.T) {
 			t.Errorf("alice alone has %s", d)
 		}
 	}
-	wk.Settings().Users["bob"] = &wiki.User{Name: "bob"}
+	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob"}
 	team := team15aGet(t, wk, "alice", "/tasks?list=team").Body.String()
 	for _, d := range doors {
 		if !strings.Contains(team, d) {
@@ -56,7 +57,7 @@ func TestTeam15bVisitorGetsNoPeople(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	sv := web(wk)
-	for _, who := range []string{wiki.Visitor, ""} {
+	for _, who := range []string{store.Visitor, ""} {
 		if got := sv.tasksInitial(&shared.Req{User: asker.User(who)}); strings.Contains(got, "alice") {
 			t.Errorf("%q is told the names: %s", who, got)
 		}

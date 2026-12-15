@@ -14,10 +14,10 @@ import (
 	"path/filepath"
 	"time"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 )
 
-func (sv *Server) signedOutPath() string { return sv.wk.StatePath("signed-out") }
+func (sv *Server) signedOutPath() string { return sv.wk.Store.StatePath("signed-out") }
 
 // readSignedOut reads the file: none is an empty list, an unreadable one
 // an error.
@@ -49,7 +49,7 @@ func (sv *Server) loadSignedOut() {
 	if err != nil {
 		// Unreadable: those sessions work again, which is said, not
 		// a reason to refuse everyone.
-		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(wiki.StateDirIn(sv.wk.Cfg.Data))+"/signed-out", err)
+		fmt.Fprintf(os.Stderr, "Zonewiki: %s: %v\n", filepath.Base(store.StateDirIn(sv.wk.Store.Cfg.Data))+"/signed-out", err)
 		until = map[string]time.Time{}
 	}
 	sv.signedOut.path, sv.signedOut.until = path, until
@@ -61,7 +61,7 @@ func (sv *Server) isSignedOut(id string) bool {
 	defer sv.signedOut.Unlock()
 	sv.loadSignedOut()
 	until, found := sv.signedOut.until[id]
-	return found && sv.wk.Now().Before(until)
+	return found && sv.wk.Store.Now().Before(until)
 }
 
 // signOut ends the session with this id, wherever a cookie of it is: kept
@@ -76,7 +76,7 @@ func (sv *Server) signOut(id string) error {
 	defer sv.signedOut.Unlock()
 	sv.loadSignedOut()
 	until := sv.signedOut.until
-	until[id] = sv.wk.Now().Add(sessionLifetime).UTC().Truncate(time.Second)
+	until[id] = sv.wk.Store.Now().Add(sessionLifetime).UTC().Truncate(time.Second)
 	disk, err := readSignedOut(sv.signedOut.path)
 	if err != nil {
 		return fmt.Errorf("%s unreadable, sign-out not written: %w", filepath.Base(sv.signedOut.path), err)
@@ -87,7 +87,7 @@ func (sv *Server) signOut(id string) error {
 		}
 	}
 	for old, t := range until {
-		if !sv.wk.Now().Before(t) {
+		if !sv.wk.Store.Now().Before(t) {
 			delete(until, old)
 		}
 	}

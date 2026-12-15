@@ -27,13 +27,13 @@ func TestReloadBetweenRequests(t *testing.T) {
 	locale := func(want string) bool {
 		t.Helper()
 		for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-			if wk.Settings().Locale == want {
+			if wk.Store.Settings().Locale == want {
 				return true
 			}
 		}
 		return false
 	}
-	wk.BeginRequest()
+	wk.Store.BeginRequest()
 	wikitest.Rewrite(t, path, "locale = fr-CH\n"+alice)
 	done := make(chan bool)
 	go func() { wk.Spaces.ReloadSettings(); close(done) }()
@@ -43,44 +43,44 @@ func TestReloadBetweenRequests(t *testing.T) {
 		t.Fatal("the reload waited for the request")
 	}
 	time.Sleep(50 * time.Millisecond)
-	if wk.Settings().Locale != "de" {
+	if wk.Store.Settings().Locale != "de" {
 		t.Error("changed while a request ran")
 	}
 	wikitest.Rewrite(t, path, "locale = pt-BR\n"+alice)
 	wk.Spaces.ReloadSettings()
-	wk.EndRequest()
+	wk.Store.EndRequest()
 	// At once, before the next request begins: else that one would hold
 	// it up again (an admin's next page still saw them admin).
-	wk.BeginRequest()
-	if wk.Settings().Locale != "pt-BR" {
-		t.Errorf("not taken when it ended: %s", wk.Settings().Locale)
+	wk.Store.BeginRequest()
+	if wk.Store.Settings().Locale != "pt-BR" {
+		t.Errorf("not taken when it ended: %s", wk.Store.Settings().Locale)
 	}
-	wk.EndRequest()
+	wk.Store.EndRequest()
 
 	oldWait := people.DrainWait
 	people.DrainWait = 50 * time.Millisecond
 	t.Cleanup(func() { people.DrainWait = oldWait })
-	wk.BeginRequest()
+	wk.Store.BeginRequest()
 	wikitest.Rewrite(t, path, "locale = it\n"+alice)
 	wk.Spaces.ReloadSettings()
 	if !locale("it") {
 		t.Error("a request that doesn't end held the reload up for good")
 	}
-	wk.EndRequest()
+	wk.Store.EndRequest()
 
 	running := -1
 	h := web(wk).checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wk.FlightMu.Lock()
-		running = wk.InFlight
-		wk.FlightMu.Unlock()
+		wk.Store.FlightMu.Lock()
+		running = wk.Store.InFlight
+		wk.Store.FlightMu.Unlock()
 	}))
 	req := httptest.NewRequest("GET", "/x", nil)
 	req.Host = "localhost:5000"
 	req.AddCookie(gateSession(t, wk, "alice"))
 	h.ServeHTTP(httptest.NewRecorder(), req)
-	wk.FlightMu.Lock()
-	after := wk.InFlight
-	wk.FlightMu.Unlock()
+	wk.Store.FlightMu.Lock()
+	after := wk.Store.InFlight
+	wk.Store.FlightMu.Unlock()
 	if running != 1 || after != 0 {
 		t.Errorf("counted %d while it ran, %d after", running, after)
 	}
@@ -95,9 +95,9 @@ func TestNoLoginIsNotCounted(t *testing.T) {
 	cookie := gateSession(t, wk, "alice") // past the first-run gate and the session check
 	running := -1
 	h := web(wk).checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		wk.FlightMu.Lock()
-		running = wk.InFlight
-		wk.FlightMu.Unlock()
+		wk.Store.FlightMu.Lock()
+		running = wk.Store.InFlight
+		wk.Store.FlightMu.Unlock()
 	}))
 	for route, want := range map[string]int{
 		"POST /login": 0, "GET /login": 0, "POST /logout": 0, "POST /setup": 0, "POST /signup": 0,
@@ -169,7 +169,7 @@ func TestLoginUnderAChangeMakesNoSessionOfTheOldSet(t *testing.T) {
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, req)
-			if u := wk.Settings().Users["alice"]; name == "removed" && u != nil || name == "disabled" && (u == nil || !u.Disabled) {
+			if u := wk.Store.Settings().Users["alice"]; name == "removed" && u != nil || name == "disabled" && (u == nil || !u.Disabled) {
 				t.Fatalf("the swap didn't take effect: %+v", u)
 			}
 			cookies := w.Result().Cookies()
@@ -179,7 +179,7 @@ func TestLoginUnderAChangeMakesNoSessionOfTheOldSet(t *testing.T) {
 			}
 			next := httptest.NewRequest("GET", "/x", nil)
 			next.AddCookie(cookies[0])
-			if user, ok, _ := web(wk).signedIn(wk.Settings(), next); ok {
+			if user, ok, _ := web(wk).signedIn(wk.Store.Settings(), next); ok {
 				t.Errorf("a session for %q made under the old set passes under the new", user)
 			}
 		})
@@ -208,7 +208,7 @@ func TestASecondSetupSetsNothing(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	web(wk).NewHandler().ServeHTTP(w, req)
-	if wk.LatestSettings().Users["mallory"] != nil {
+	if wk.Store.LatestSettings().Users["mallory"] != nil {
 		t.Errorf("a second setup made an admin: %d %s", w.Code, w.Header().Get("Location"))
 	}
 }

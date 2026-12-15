@@ -187,12 +187,12 @@ func (tl *Tools) hostFile(slug string) string {
 	switch {
 	case p == "" && tl.wk.Access.PageNamed(slug):
 		return mcpNoFile // a page's name, but no file: the store keeps none (storage.ErrNoFile)
-	case tl.wk.Cfg.HostData != "":
-		return tl.wk.Cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
+	case tl.wk.Store.Cfg.HostData != "":
+		return tl.wk.Store.Cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
 	case p != "":
 		return p
 	}
-	return filepath.Join(tl.wk.Cfg.Data, filepath.FromSlash(slug+".md")) // a name the store can't judge
+	return filepath.Join(tl.wk.Store.Cfg.Data, filepath.FromSlash(slug+".md")) // a name the store can't judge
 }
 
 func (tl *Tools) pageInfo(slug, base string) string {

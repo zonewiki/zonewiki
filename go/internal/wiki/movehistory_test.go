@@ -27,8 +27,8 @@ func historyWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops")
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -39,7 +39,7 @@ func historyWiki(t *testing.T) *Wiki {
 func commitText(t *testing.T, wk *Wiki, user, rel, text, msg string) string {
 	t.Helper()
 	wk.Access.PageStore() // opened, as a door's read opens it before a write
-	sha, err := wk.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
+	sha, err := wk.Store.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func commitText(t *testing.T, wk *Wiki, user, rel, text, msg string) string {
 // headOf: the wiki's latest commit.
 func headOf(t *testing.T, wk *Wiki) string {
 	t.Helper()
-	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
 }
 
 // movePageTo renames slug to newSlug as user, asked and answered.
@@ -62,7 +62,7 @@ func movePageTo(t *testing.T, wk *Wiki, user access.Asker, slug, newSlug string)
 
 // logOf: the page rel's versions as user reads them.
 func logOf(wk *Wiki, user access.Asker, rel string) []GitEntry {
-	return must(wk.Pages.PageLog(user, filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))))
+	return must(wk.Pages.PageLog(user, filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))))
 }
 
 // Every kind of move starts the history in the space the page enters: a
@@ -111,7 +111,7 @@ func TestEveryMoveToAnotherSpaceStartsTheHistory(t *testing.T) {
 func opsWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := membersWiki(t)
-	wk.Settings().Users["frank"] = &User{Name: "frank"}
+	wk.Store.Settings().Users["frank"] = &User{Name: "frank"}
 	writeSpace(t, wk, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	writeTestPage(t, wk, "spaces/garden/beds.md")
 	return wk
@@ -150,11 +150,11 @@ func gitOpsWiki(t *testing.T) *Wiki {
 		t.Skip("no git")
 	}
 	wk := opsWiki(t)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.GitCommit("alice", "Save", filepath.Join(wk.Cfg.Data, "spaces/garden/beds.md")); err != nil {
+	if err := wk.Store.GitCommit("alice", "Save", filepath.Join(wk.Store.Cfg.Data, "spaces/garden/beds.md")); err != nil {
 		t.Fatal(err)
 	}
 	return wk

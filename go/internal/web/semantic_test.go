@@ -14,7 +14,7 @@ import (
 
 func putPage(t *testing.T, wk *wiki.Wiki, slug, text string) string {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, slug+".md")
+	p := filepath.Join(wk.Store.Cfg.Data, slug+".md")
 	if suiteOnSQLite {
 		wikitest.ByHand(t, wk, slug+".md", &text)
 		return p

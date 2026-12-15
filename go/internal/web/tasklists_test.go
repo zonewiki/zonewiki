@@ -23,7 +23,7 @@ import (
 func TestMyTasks(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
-	wk.Settings().Users["vera"].Role = people.RoleViewer
+	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
 	day := tasksyntax.IsoDay(wk.Tasks.Today())
 	all := func(u string) []string {
 		in, out := wk.Tasks.MineFilter(access.AsUser(u), wk.Tasks.TaskLists(access.AsUser(u))), []string{}

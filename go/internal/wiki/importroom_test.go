@@ -15,14 +15,14 @@ import (
 func TestUnpackImportRefusesWhereTheSizeCantBeTold(t *testing.T) {
 	wk := testWiki(t, map[string]string{"index": "x", "hidden/a": "y"})
 	freshUsage(t, wk)
-	hidden := filepath.Join(wk.Cfg.Data, "hidden")
+	hidden := filepath.Join(wk.Store.Cfg.Data, "hidden")
 	if err := os.Chmod(hidden, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(hidden, 0o755) })
-	s := *wk.Settings()
+	s := *wk.Store.Settings()
 	s.StorageMax = 1 << 30
-	wk.Current.Store(&s)
+	wk.Store.Current.Store(&s)
 	zip := filepath.Join(t.TempDir(), "v.zip")
 	if err := os.WriteFile(zip, nil, 0o600); err != nil {
 		t.Fatal(err)

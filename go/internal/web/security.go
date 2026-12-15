@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -38,12 +39,12 @@ import (
 var allowedHosts = map[string]bool{"localhost": true, "127.0.0.1": true, "[::1]": true}
 
 func (sv *Server) hostAllowed(host string) bool {
-	hosts := sv.wk.Settings().Hosts
+	hosts := sv.wk.Store.Settings().Hosts
 	name := people.HostName(host)
 	if allowedHosts[name] || hosts[name] {
 		return true
 	}
-	if sv.wk.Cfg.AllowRemote && len(hosts) == 0 {
+	if sv.wk.Store.Cfg.AllowRemote && len(hosts) == 0 {
 		_, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(name, "["), "]"))
 		return err == nil || strings.HasSuffix(name, ".internal")
 	}
@@ -162,7 +163,7 @@ func (sv *Server) contentPolicy(h http.Header) {
 	}
 	csp := h.Get("Content-Security-Policy")
 	if csp == "" {
-		h.Set("Content-Security-Policy", pageCSP(sv.wk.Settings())+"; frame-ancestors "+ancestors)
+		h.Set("Content-Security-Policy", pageCSP(sv.wk.Store.Settings())+"; frame-ancestors "+ancestors)
 	} else if !strings.Contains(csp, "frame-ancestors") {
 		h.Set("Content-Security-Policy", csp+"; frame-ancestors "+ancestors)
 	}
@@ -300,7 +301,7 @@ func (sv *Server) sessionHolds(s session, stamp string) (ok, renew bool) {
 	if !hmac.Equal([]byte(s.Pw), []byte(stamp)) || sv.isSignedOut(s.ID) {
 		return false, false
 	}
-	age := sv.wk.Now().Sub(time.Unix(s.Issued, 0))
+	age := sv.wk.Store.Now().Sub(time.Unix(s.Issued, 0))
 	return age < sessionLifetime, age > 24*time.Hour
 }
 
@@ -318,13 +319,13 @@ func (sv *Server) setSession(w http.ResponseWriter, r *http.Request, user string
 // a password changed meanwhile doesn't sign in with the one before; "": the
 // user's hash as the settings have it.
 func (sv *Server) setSessionHash(w http.ResponseWriter, r *http.Request, user, hash string) {
-	stamp := sv.passwordStamp(sv.wk.Settings(), user)
+	stamp := sv.passwordStamp(sv.wk.Store.Settings(), user)
 	if hash != "" {
 		stamp = sv.stampOf(hash)
 	}
-	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: wiki.NewToken()[:16]})
+	sv.writeSession(w, r, session{User: user, Pw: stamp, ID: store.NewToken()[:16]})
 	forgetRemembered(w, r) // whoever had the browser before may not be this user
-	sv.wk.CountUsage(func(d *wiki.UsageDay) { d.Logins++ })
+	sv.wk.Store.CountUsage(func(d *store.UsageDay) { d.Logins++ })
 }
 
 // renewSession: the request's session with a new date, still the same one.
@@ -335,12 +336,12 @@ func (sv *Server) renewSession(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *Server) writeSession(w http.ResponseWriter, r *http.Request, s session) {
-	s.Auth, s.Issued = true, sv.wk.Now().Unix()
+	s.Auth, s.Issued = true, sv.wk.Store.Now().Unix()
 	raw, _ := json.Marshal(s)
 	payload := base64.RawURLEncoding.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName(r), Value: payload + "." + sv.sign(payload), Path: "/",
-		Expires: sv.wk.Now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
+		Expires: sv.wk.Store.Now().Add(sessionLifetime), HttpOnly: true, Secure: isHTTPS(r),
 		SameSite: http.SameSiteLaxMode,
 	})
 }
@@ -482,7 +483,7 @@ func forwardedAddr(entry string) (netip.Addr, bool) {
 // trustedProxy: addr is a proxy whose X-Forwarded-For counts.
 func (sv *Server) trustedProxy(addr netip.Addr) bool {
 	addr = addr.Unmap()
-	for _, p := range sv.wk.Settings().TrustedProxies {
+	for _, p := range sv.wk.Store.Settings().TrustedProxies {
 		if p.Contains(addr) {
 			return true
 		}

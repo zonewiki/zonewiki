@@ -47,14 +47,14 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 func TestSpacesStartLinesBeforeNaming(t *testing.T) {
 	t.Parallel()
 	old := testWiki(t, map[string]string{"spaces/x/p": "# P\n", "notes/a": "# A\n"})
-	_ = os.Remove(old.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
+	_ = os.Remove(old.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	old.Access.TakeSpacesNow()
 	lines := strings.Join(old.Spaces.SpacesStartLines(), "\n")
 	if !strings.Contains(lines, "spaces/x") || strings.Contains(lines, "isn't there") {
 		t.Errorf("not named yet, with spaces/x: %q", lines)
 	}
 	fresh := testWiki(t, nil)
-	_ = os.Remove(fresh.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
+	_ = os.Remove(fresh.Store.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	fresh.Access.TakeSpacesNow()
 	if lines := fresh.Spaces.SpacesStartLines(); len(lines) != 0 {
 		t.Errorf("a fresh wiki warns: %q", lines)

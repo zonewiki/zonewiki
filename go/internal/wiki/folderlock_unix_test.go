@@ -23,26 +23,26 @@ func TestASecondStartOnAFolderIsRefusedBeforeItMendsAPack(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
-	if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil {
+	if _, err := wk.Store.WriteWikiFormat(store.SpacesFormat); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	idx := folderLockLonePack(t, wk)
-	lock, err := store.LockFolder(wk.Cfg.Data)
+	lock, err := store.LockFolder(wk.Store.Cfg.Data)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := startKindChildRun(wk.Cfg.Data); err == nil || !strings.Contains(out, "another Zonewiki is running") {
+	if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, "another Zonewiki is running") {
 		t.Errorf("a second start isn't refused: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(idx); err == nil {
 		t.Error("the refused start indexed the lone pack")
 	}
 	lock.Close()
-	if out, err := startKindChildRun(wk.Cfg.Data); err != nil {
+	if out, err := startKindChildRun(wk.Store.Cfg.Data); err != nil {
 		t.Fatalf("the start with the lock free: %v\n%s", err, out)
 	}
 	if _, err := os.Stat(idx); err != nil {
@@ -54,16 +54,16 @@ func TestASecondStartOnAFolderIsRefusedBeforeItMendsAPack(t *testing.T) {
 // pack, whose index is then taken away; the index's path.
 func folderLockLonePack(t *testing.T, wk *Wiki) string {
 	t.Helper()
-	page := filepath.Join(wk.Cfg.Data, "p.md")
+	page := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	if err := os.WriteFile(page, []byte("p\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.GitCommit("alice", "By alice", page)
+	wk.Store.GitCommit("alice", "By alice", page)
 	wk.Settle()
-	if r := wk.RunGit("repack", "-adq"); r.Code != 0 {
+	if r := wk.Store.RunGit("repack", "-adq"); r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}
-	idx, _ := filepath.Glob(filepath.Join(wk.Cfg.Data, ".git", "objects", "pack", "*.idx"))
+	idx, _ := filepath.Glob(filepath.Join(wk.Store.Cfg.Data, ".git", "objects", "pack", "*.idx"))
 	if len(idx) != 1 {
 		t.Fatalf("packs: %v", idx)
 	}

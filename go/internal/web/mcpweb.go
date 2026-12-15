@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 )
@@ -83,7 +84,7 @@ func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by s
 		return asker.Asker{}, "", shared.Handed{}, false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	for _, u := range s.Users {
 		if u.Disabled {
 			continue
@@ -114,7 +115,7 @@ func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Ask
 
 // mcpOn: some token is set, so /mcp answers.
 func (sv *Server) mcpOn() bool {
-	for _, u := range sv.wk.Settings().Users {
+	for _, u := range sv.wk.Store.Settings().Users {
 		if (u.MCPToken != "" || u.MCPReadToken != "") && !u.Disabled {
 			return true
 		}
@@ -135,7 +136,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	// With OAuth a client that sends no token is told where to get one (a
 	// 401 naming the metadata, RFC 9728), token set or not.
 	challenge := "Bearer"
-	if s := sv.wk.Settings(); oauthOn(s) {
+	if s := sv.wk.Store.Settings(); oauthOn(s) {
 		challenge = `Bearer resource_metadata="` + resourceMetaURL(s, r) + `", scope="` + oauthScope + `"`
 	} else if !sv.mcpOn() {
 		msg := "MCP is off: a user makes their token at /assistant in the browser (or on the host: zonewiki user token NAME, " +
@@ -152,12 +153,12 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	user, via, by := asker.Asker{}, "", shared.Handed{}
-	ok, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
+	ok, wait := sv.mcpThrottle.Try(sv.wk.Store, sv.clientKey(r), "", func() (ok bool) { // a token names no account
 		user, via, by, ok = sv.mcpAuthorized(r)
 		return ok
 	})
 	if wait > 0 {
-		w.Header().Set("Retry-After", wiki.Itoa(int(wait.Seconds())+1))
+		w.Header().Set("Retry-After", store.Itoa(int(wait.Seconds())+1))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": waitMessage(wait)})
 		return
 	}
@@ -185,7 +186,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 	call := func(name string, args jsonobj.Obj) ([]mcp.ToolContent, error) { return sv.callMCPTool(r, name, args) }
 	if batch, ok := jsonobj.As[[]json.RawMessage](body); ok { // a batch (protocol 2025-03-26)
 		if len(batch) > mcpBatchMost {
-			writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32600, "Invalid Request: a batch holds at most "+wiki.Itoa(mcpBatchMost)+" messages"))
+			writeJSON(w, http.StatusBadRequest, mcp.RPCError(nil, -32600, "Invalid Request: a batch holds at most "+store.Itoa(mcpBatchMost)+" messages"))
 			return
 		}
 		replies := []*mcp.RPCResponse{}
@@ -226,7 +227,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 // its answer use base-url (the settings file), else the address the client reached Zonewiki at,
 // https behind a proxy that says so (siteURL, as every other address Zonewiki hands out).
 func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([]mcp.ToolContent, error) {
-	base := siteURL(sv.wk.Settings().BaseURL, r, "")
+	base := siteURL(sv.wk.Store.Settings().BaseURL, r, "")
 	tool, ok := mcp.ToolTable[name]
 	if !ok {
 		return nil, mcp.ToolErr("Unknown tool: " + name)

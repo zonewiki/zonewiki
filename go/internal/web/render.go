@@ -111,7 +111,7 @@ func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, page, slug,
 // render.Markdown's.
 func (sv *Server) markdown(src string, env *render.Env, inline bool) string {
 	e := *env
-	e.LoadsFrom = func(host string) bool { return sv.wk.Settings().LoadsFrom(host) }
+	e.LoadsFrom = func(host string) bool { return sv.wk.Store.Settings().LoadsFrom(host) }
 	e.Logf = oplog.Logf
 	return render.Markdown(pagefiles.EncodeUploadLinks(src), &e, inline)
 }
@@ -276,7 +276,7 @@ func (sv *Server) shortDate(iso, day string) string {
 		return html.EscapeString(iso)
 	}
 	text := d.Format("Jan 2")
-	if sv.wk.Settings().DateFormat == "iso" {
+	if sv.wk.Store.Settings().DateFormat == "iso" {
 		text = d.Format("2006-01-02")
 	} else if mdtext.RunePrefix(iso, 4) != mdtext.RunePrefix(day, 4) {
 		text += d.Format(", 2006")

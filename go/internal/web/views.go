@@ -35,6 +35,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -148,13 +149,13 @@ var modules = [][3]string{{"wiki", "Wiki", "/"}, {"spaces", "Spaces", "/spaces"}
 func taskCountsTitle(c wiki.TaskCounts) string {
 	var parts []string
 	if c.Focus > 0 {
-		parts = append(parts, wiki.Itoa(c.Focus)+" for today")
+		parts = append(parts, store.Itoa(c.Focus)+" for today")
 	}
 	if c.Overdue > 0 {
-		parts = append(parts, wiki.Itoa(c.Overdue)+" overdue")
+		parts = append(parts, store.Itoa(c.Overdue)+" overdue")
 	}
 	if c.Today > 0 {
-		parts = append(parts, wiki.Itoa(c.Today)+" due today")
+		parts = append(parts, store.Itoa(c.Today)+" due today")
 	}
 	if len(parts) == 0 {
 		return "Tasks"
@@ -430,7 +431,7 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 	current := sv.currentModule(rq)
 	private := sv.wk.Access.PrivatePlaces(rq.Who())
 	users := len(private) > 0 // a user with Private: the pages and their tools apart
-	viewer := sv.wk.Access.IsViewer(sv.wk.Settings(), rq.Who().Name)
+	viewer := sv.wk.Access.IsViewer(sv.wk.Store.Settings(), rq.Who().Name)
 	var out []moduleLink
 	spaces := sv.wk.Access.MenuSpaces(rq.Who()) // the made spaces the user is in, but the archived ones: Spaces, for who is in one
 	for _, m := range modules {
@@ -440,7 +441,7 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 		if m[0] == "spaces" && len(spaces) == 0 {
 			continue
 		}
-		if rq.Who().Name == wiki.Visitor && m[0] != "wiki" {
+		if rq.Who().Name == store.Visitor && m[0] != "wiki" {
 			continue // a visitor has the wiki's pages alone
 		}
 		group := 0
@@ -469,7 +470,7 @@ func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 		}
 		out = append(out, link)
 	}
-	if rq.Who().Name != wiki.Visitor {
+	if rq.Who().Name != store.Visitor {
 		out = append(out, moduleLink{Key: "menu", Label: "Account", Menu: true})
 	}
 	return out
@@ -499,7 +500,7 @@ func (sv *Server) currentModule(rq *shared.Req) string {
 		return ""
 	}
 	m := moduleViewRE.FindStringSubmatch(p)
-	if rq.Who().Name == wiki.Visitor {
+	if rq.Who().Name == store.Visitor {
 		return "wiki" // a public wiki's visitor has the pages alone
 	}
 	if m != nil && sv.wk.Access.IsQuicknote(m[1]) {
@@ -528,7 +529,7 @@ type breadcrumbView struct {
 // view for the navigation trail (js/chrome.js); hasKey false: no trail stop.
 func (sv *Server) breadcrumb(rq *shared.Req, crumbs []access.Crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
 	return macro("breadcrumb", breadcrumbView{Crumbs: crumbs, Key: key, HasKey: hasKey, Title: title,
-		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: wiki.AppName})
+		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: store.AppName})
 }
 
 // buildBreadcrumb: a page's breadcrumb: its folders (folderCrumbs, each
@@ -687,11 +688,11 @@ func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
 // search or write); the editor has its own toolbar instead. wide: a page
 // view with side columns on big screens.
 func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, title string, o shell, data viewData) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	sh := &pageShell{
 		Title: title, Editor: o.editor, Wide: o.wide, ShowActions: !o.noActions && !o.editor,
 		BadgeInForm: o.badgeInForm, Sharing: rq.Sharing, Semantic: sv.wk.Search.SemanticStatus(),
-		AppName: wiki.AppName, Version: wiki.Version, Build: sv.wk.Cfg.Build, SourceURL: wiki.SourceURL, AllowRemote: sv.wk.Cfg.AllowRemote,
+		AppName: store.AppName, Version: store.Version, Build: sv.wk.Store.Cfg.Build, SourceURL: store.SourceURL, AllowRemote: sv.wk.Store.Cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
 		// Only signed in: the login page has no one to sign out.
 		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
@@ -700,7 +701,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	if !o.editor && !rq.SignedIn() {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy
 	}
-	if rq.User.Name == wiki.Visitor {
+	if rq.User.Name == store.Visitor {
 		// No name, nothing of users (private pages, assignees), nothing to
 		// make but, where visitors edit, pages.
 		sh.User, sh.Users, sh.Viewer, sh.Visitor = "", false, true, true
@@ -719,15 +720,15 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	}
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
-		sh.Changes = sv.wk.Cfg.Caps.History
+		sh.Changes = sv.wk.Store.Cfg.Caps.History
 		if sh.Updates = sv.wk.Content.HasUpdatesFor(rq); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
 		}
-		sh.Watches = sv.wk.Shared.MayWatch(rq.User) && sv.wk.Cfg.Caps.History
+		sh.Watches = sv.wk.Shared.MayWatch(rq.User) && sv.wk.Store.Cfg.Caps.History
 	}
 	// The build's commit, shown in the corner: "abc1234 2026-09-26 12:00 +dirty".
-	if fields := strings.Fields(sv.wk.Cfg.Build); sv.wk.Cfg.Build != "unknown" && len(fields) > 0 {
-		sh.Commit, sh.Dirty = fields[0], strings.Contains(sv.wk.Cfg.Build, "+dirty")
+	if fields := strings.Fields(sv.wk.Store.Cfg.Build); sv.wk.Store.Cfg.Build != "unknown" && len(fields) > 0 {
+		sh.Commit, sh.Dirty = fields[0], strings.Contains(sv.wk.Store.Cfg.Build, "+dirty")
 	}
 	if data == nil {
 		data = &view{}
@@ -749,7 +750,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 // that make team things show. False for a visitor and for no name (a
 // wiki not named yet): fewer doors, never more rights.
 func (sv *Server) team(s *wiki.Settings, me string) bool {
-	if me == "" || me == wiki.Visitor {
+	if me == "" || me == store.Visitor {
 		return false
 	}
 	for name, u := range s.Users {
@@ -776,7 +777,7 @@ type settingsTab struct{ Key, Label, Href string }
 // to change in the browser: a user's of the settings (passwordUser, as
 // /password asks), not a shared account's.
 func (sv *Server) mayChangePassword(rq *shared.Req) bool {
-	u := passwordUser(sv.wk.Settings(), rq.User.Name)
+	u := passwordUser(sv.wk.Store.Settings(), rq.User.Name)
 	return rq.SignedIn() && u != nil && !u.Shared
 }
 
@@ -788,7 +789,7 @@ func (sv *Server) mayChangePassword(rq *shared.Req) bool {
 // (seesUsage). Each keeps its own address; the menu's entry opens the
 // first. Nil for a visitor, and for no name (fewer than two tabs).
 func (sv *Server) settingsTabs(rq *shared.Req) []settingsTab {
-	if rq == nil || rq.Asked == nil || rq.User.Name == wiki.Visitor {
+	if rq == nil || rq.Asked == nil || rq.User.Name == store.Visitor {
 		return nil
 	}
 	tabs := []settingsTab{{"assistant", "Assistant", "/assistant"}}
@@ -883,7 +884,7 @@ func (sv *Server) isSignedIn(r *http.Request) bool {
 	if r == nil {
 		return false
 	}
-	_, ok, _ := sv.signedIn(sv.wk.Settings(), r)
+	_, ok, _ := sv.signedIn(sv.wk.Store.Settings(), r)
 	return ok
 }
 
@@ -1089,7 +1090,7 @@ func (sv *Server) pageFiles(rq *shared.Req, targets []string) []shownFile {
 			continue
 		}
 		files = append(files, shownFile{Href: mdtext.PathURL(strings.Split(strings.TrimPrefix(u.Path, "/"), "/")...),
-			Name: name, Size: wiki.FormatSize(st.Size()), Kind: fileKind(name)})
+			Name: name, Size: store.FormatSize(st.Size()), Kind: fileKind(name)})
 	}
 	return files
 }
@@ -1125,7 +1126,7 @@ func (sv *Server) buildDeleteDialog(slug, title string) template.HTML {
 	return macro("delete_dialog", struct {
 		Slug, Title string
 		Git         bool
-	}{slug, title, sv.wk.Cfg.Caps.History})
+	}{slug, title, sv.wk.Store.Cfg.Caps.History})
 }
 
 // pageMenu: what the page view's ⋯ menu and its dialogs need.
@@ -1197,8 +1198,8 @@ func (sv *Server) shareOffer(rq *shared.Req, slug string, at wiki.Place) (shared
 
 func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
-	visits := rq.Who().Name == wiki.Visitor
-	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.Caps.History, Quicknote: sv.wk.Access.IsQuicknote(slug) && !visits,
+	visits := rq.Who().Name == store.Visitor
+	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Store.Cfg.Caps.History, Quicknote: sv.wk.Access.IsQuicknote(slug) && !visits,
 		Renamable: !sv.wk.Pages.IsProtected(slug) && sv.wk.Access.CanWrite(rq.Who(), slug) && !visits}
 	if m.Renamable {
 		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
@@ -1227,7 +1228,7 @@ func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pa
 // menuWatches: Watch or Unwatch of the page menu m, where its reader can
 // watch pages.
 func (sv *Server) menuWatches(rq *shared.Req, slug string, m *pageMenuView) {
-	if m.Watches = sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History && !sv.wk.Access.IsQuicknote(slug); m.Watches {
+	if m.Watches = sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Store.Cfg.Caps.History && !sv.wk.Access.IsQuicknote(slug); m.Watches {
 		w := sv.wk.Shared.WatchesOf(rq.Who().Name)
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.FolderOf(slug)
@@ -1333,7 +1334,7 @@ func (sv *Server) promoteAsk(user access.Asker, slug, to, link string) (refused,
 // sharing mode, which shows no names.
 func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 	user := rq.Who()
-	return sv.team(sv.wk.Settings(), user.Name) && sv.wk.Access.MayWriteTasks(user) == nil && !rq.Sharing &&
+	return sv.team(sv.wk.Store.Settings(), user.Name) && sv.wk.Access.MayWriteTasks(user) == nil && !rq.Sharing &&
 		!sv.wk.Access.IsQuicknote(slug) && !sv.wk.Access.PlaceOf(slug).Personal()
 }
 
@@ -1361,7 +1362,7 @@ type commitView struct{ Filepath, Title string }
 // page seen before starts no git. A page the store can't look at (Stat)
 // shows neither, and nothing is kept for it.
 func (sv *Server) lastChanged(slug, path, title string) (*changedView, *commitView) {
-	if !sv.wk.Cfg.Caps.History {
+	if !sv.wk.Store.Cfg.Caps.History {
 		return nil, nil
 	}
 	pi, err := sv.wk.Access.PageStore().Stat(context.Background(), slug) // a stat: nothing to cancel
@@ -1379,8 +1380,8 @@ func (sv *Server) lastChanged(slug, path, title string) (*changedView, *commitVi
 }
 
 func (sv *Server) changedAt(t time.Time) *changedView {
-	t = t.In(sv.wk.Zone())
-	return &changedView{t.Format("2006-01-02 15:04"), t.Format(time.RFC3339), sv.wk.RelativeTime(t)}
+	t = t.In(sv.wk.Store.Zone())
+	return &changedView{t.Format("2006-01-02 15:04"), t.Format(time.RFC3339), sv.wk.Store.RelativeTime(t)}
 }
 
 const changesMax = 20000

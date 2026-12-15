@@ -28,7 +28,7 @@ func (sv *Server) signupRoutes(mux *http.ServeMux) {
 
 // signupRoute: GET /signup shows the form, POST /signup mails the link.
 func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	if !sv.wk.Spaces.SignupOn(s) {
 		http.NotFound(w, r)
 		return

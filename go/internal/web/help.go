@@ -23,7 +23,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 )
 
 func (sv *Server) helpRoutes(mux *http.ServeMux) {
@@ -264,7 +264,7 @@ func (sv *Server) ManualMain(args []string, stdout, stderr io.Writer) int {
 	var out string
 	for i := 0; i < len(args); i++ {
 		switch a := strings.TrimPrefix(args[i], "-"); {
-		case wiki.IsHelp(args[i]):
+		case store.IsHelp(args[i]):
 			fmt.Fprintln(stdout, manualUsage)
 			return 0
 		case a == "-docs" || a == "docs":

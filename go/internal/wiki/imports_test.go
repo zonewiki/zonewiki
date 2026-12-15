@@ -17,7 +17,7 @@ func TestSweepImports(t *testing.T) {
 	t.Parallel()
 	wk := testWiki(t, nil)
 	at := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
-	set(t, &wk.Clock, func() time.Time { return at })
+	set(t, &wk.Store.Clock, func() time.Time { return at })
 	put := func(id string, uploaded time.Time, meta bool) {
 		t.Helper()
 		dir := filepath.Join(wk.importsDir(), id)
@@ -74,7 +74,7 @@ func TestSweepImports(t *testing.T) {
 func TestSweepImportsKeepsAnUnreadableImportForItsHour(t *testing.T) {
 	wk := testWiki(t, nil)
 	at := time.Now()
-	set(t, &wk.Clock, func() time.Time { return at })
+	set(t, &wk.Store.Clock, func() time.Time { return at })
 	young, old := strings.Repeat("a", 32), strings.Repeat("b", 32)
 	for id, age := range map[string]time.Duration{young: 59 * time.Minute, old: 61 * time.Minute} {
 		dir := filepath.Join(wk.importsDir(), id)

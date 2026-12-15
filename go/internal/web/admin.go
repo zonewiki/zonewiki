@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -121,7 +122,7 @@ var adminTabs = []adminTab{{"users", "Users", "/admin/users"}, {"wiki", "Wiki", 
 // usersPage: GET /admin/users, the list. ?done= says what the change before did,
 // from a fixed set (a link can't make the page say anything else).
 func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
-	if !sv.wk.Settings().IsAdmin(userOf(r).Name) {
+	if !sv.wk.Store.Settings().IsAdmin(userOf(r).Name) {
 		http.NotFound(w, r)
 		return
 	}
@@ -129,7 +130,7 @@ func (sv *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 	name := r.URL.Query().Get("user")
 	if r.URL.Query().Get("done") == "revoke" && place.UserNameRE.MatchString(name) {
 		done = "Revoked the link for " + name + ": it no longer works."
-	} else if u := sv.wk.LatestSettings().Users[name]; u != nil {
+	} else if u := sv.wk.Store.LatestSettings().Users[name]; u != nil {
 		done = usersEmailDone(r.URL.Query().Get("done"), name)
 		switch r.URL.Query().Get("done") {
 		case "role":
@@ -165,8 +166,8 @@ func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, 
 
 // usersData: what the Users tab lists, the users and the open links.
 func (sv *Server) usersData(r *http.Request) *usersView {
-	s, me := sv.wk.LatestSettings(), userOf(r)
-	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
+	s, me := sv.wk.Store.LatestSettings(), userOf(r)
+	v := &usersView{Me: me.Name, Mail: sv.wk.Store.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	var err error
@@ -177,7 +178,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 		u := s.Users[name]
 		row := userRow{Name: name, Role: u.Role, Email: u.Email, EmailPending: u.EmailPending, Groups: strings.Join(u.Groups, ", "), Token: u.MCPToken != "" || u.MCPReadToken != "",
 			Also:     strings.Join(slices.DeleteFunc(slices.Clone(u.In), func(g string) bool { return slices.Contains(u.Groups, g) }), ", "),
-			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.NeedsEmail(s, u),
+			Disabled: u.Disabled, Pending: u.Pending, Shared: u.Shared, NoAddress: sv.wk.Store.NeedsEmail(s, u),
 			Me: name == me.Name, Private: private[place.UserFolder(name)]}
 		if !s.Assignable(name) {
 			row.Tasks = assigned[name]
@@ -197,7 +198,7 @@ func (sv *Server) groupChoices(s *wiki.Settings) []string {
 // targetUser: the user a POST /admin/users/{name}/… names, nil if there is none
 // (the page answers 404, as for a page that isn't there).
 func (sv *Server) targetUser(w http.ResponseWriter, r *http.Request) *wiki.User {
-	u := sv.wk.LatestSettings().Users[r.PathValue("name")]
+	u := sv.wk.Store.LatestSettings().Users[r.PathValue("name")]
 	if u == nil {
 		http.NotFound(w, r)
 	}
@@ -209,7 +210,7 @@ func (sv *Server) targetUser(w http.ResponseWriter, r *http.Request) *wiki.User 
 // list is no longer theirs.
 func (sv *Server) afterChange(w http.ResponseWriter, r *http.Request, done, name string) {
 	to := "/admin/users?done=" + url.QueryEscape(done) + "&user=" + url.QueryEscape(name)
-	if !sv.wk.LatestSettings().IsAdmin(userOf(r).Name) {
+	if !sv.wk.Store.LatestSettings().IsAdmin(userOf(r).Name) {
 		to = "/"
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
@@ -257,7 +258,7 @@ func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	groups, err := access.GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.LatestSettings()))
+	groups, err := access.GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.Store.LatestSettings()))
 	if err != nil {
 		sv.refuseChange(w, r, err)
 		return
@@ -368,12 +369,12 @@ func (sv *Server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 	done := ""
 	if r.URL.Query().Get("done") == "listed-spaces" {
 		done = "Spaces their owners mark listed are shown to who isn't in them no longer."
-		if sv.wk.LatestSettings().ListedSpaces {
+		if sv.wk.Store.LatestSettings().ListedSpaces {
 			done = "Spaces their owners mark listed are shown to every user now."
 		}
 	}
 	if r.URL.Query().Get("done") == "timezone" {
-		if tz := sv.wk.LatestSettings().Timezone; tz != "" {
+		if tz := sv.wk.Store.LatestSettings().Timezone; tz != "" {
 			done = "The wiki's timezone is " + tz + " now."
 		} else {
 			done = "The wiki has no timezone of its own now: it keeps the server's."
@@ -383,15 +384,15 @@ func (sv *Server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status int, done, refused, typed string) {
-	s := sv.wk.LatestSettings()
-	loc := wiki.ServerZone()
+	s := sv.wk.Store.LatestSettings()
+	loc := store.ServerZone()
 	if s.Zone != nil {
 		loc = s.Zone
 	}
 	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
 		ListedSpaces:   s.ListedSpaces,
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),
-		ServerZone:     time.Now().In(wiki.ServerZone()).Format("UTC-07:00"),
+		ServerZone:     time.Now().In(store.ServerZone()).Format("UTC-07:00"),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Wiki", Href: ""}}, "", false, "", "")}
 	if typed == "" {
 		v.Typed = s.Timezone

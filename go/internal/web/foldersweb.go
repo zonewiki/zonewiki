@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -73,7 +74,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		v.Sort = "?sort=edited"
 	}
 	for _, f := range list.Folders {
-		count := wiki.Itoa(f.Pages) + " pages"
+		count := store.Itoa(f.Pages) + " pages"
 		if f.Pages == 1 {
 			count = "1 page"
 		}

@@ -36,7 +36,7 @@ func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
 		}
 		news := own.FieldByName("news")
 		wrongs := map[string]bool{
-			"made without git":      wk.Cfg != nil && wk.Cfg.Caps.History,
+			"made without git":      wk.Store.Cfg != nil && wk.Store.Cfg.Caps.History,
 			"on the wiki's Content": wk.Spaces.Content != wk.Content,
 			"on the wiki's Store":   wk.Spaces.Store != wk.Content.Store,
 			"on the wiki's News":    news.IsNil() || news.Pointer() != reflect.ValueOf(wk.News).Pointer(),
@@ -61,7 +61,7 @@ func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
 func TestChangeSettingsEndsAFormerAdminsLinks(t *testing.T) {
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
-	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	if links, _ := wk.Spaces.ReadLinks(); len(links) != 1 {
@@ -73,7 +73,7 @@ func TestChangeSettingsEndsAFormerAdminsLinks(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if wk.Settings().IsAdmin("alice") {
+	if wk.Store.Settings().IsAdmin("alice") {
 		t.Fatal("alice is still admin in the settings in effect")
 	}
 	if links, _ := wk.Spaces.ReadLinks(); len(links) != 0 {

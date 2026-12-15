@@ -10,6 +10,7 @@ import (
 
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -28,13 +29,13 @@ type gettingStartedView struct {
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
 func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingStartedView {
-	if slug != "index" || rq.Sharing || rq.User.Name == wiki.Visitor || !sv.wk.Access.CanWrite(rq.User, slug) {
+	if slug != "index" || rq.Sharing || rq.User.Name == store.Visitor || !sv.wk.Access.CanWrite(rq.User, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {
 		return nil
 	}
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	// Offered where the store says the examples' index isn't there; not
 	// where it couldn't tell (a second set would go over the first).
 	there, err := sv.wk.Pages.PageThere(rq, wiki.ExamplesIndex)

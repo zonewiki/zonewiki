@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -131,7 +132,7 @@ func serverError(w http.ResponseWriter, r *http.Request, err error) {
 // path; the log has the whole error where one was taken out.
 func (sv *Server) withoutDataPath(err error) string {
 	said := err.Error()
-	if data := sv.wk.Cfg.Data; data != "" {
+	if data := sv.wk.Store.Cfg.Data; data != "" {
 		said = strings.ReplaceAll(said, filepath.Clean(data)+string(filepath.Separator), "")
 	}
 	if said != err.Error() {
@@ -291,7 +292,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	chip := macro("backlinks_chip", pageLinks(backlinks))
 
 	// Viewing a page from the uncommitted-changes list: Commit instead of Edit.
-	fromUncommitted := u.Query().Get("from") == "uncommitted" && sv.wk.Cfg.Caps.History && rq.User.Name != wiki.Visitor
+	fromUncommitted := u.Query().Get("from") == "uncommitted" && sv.wk.Store.Cfg.Caps.History && rq.User.Name != store.Visitor
 	var bc, metaRow, article template.HTML
 	var menu *pageMenuView
 	var start *gettingStartedView
@@ -460,7 +461,7 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Now(), oplog.Logf)
+	toggled := render.ToggleNthCheckbox(content, idx, true, sv.wk.Store.Now(), oplog.Logf)
 	if err := sv.wk.Pages.WriteDraft(userOf(r), s, toggled, false); err != nil {
 		sv.tickFailed(w, r, err)
 		return

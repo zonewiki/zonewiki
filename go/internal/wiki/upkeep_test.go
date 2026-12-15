@@ -18,7 +18,7 @@ import (
 // nothing.
 func TestTheStartFindsTheStoresUpkeepOrStops(t *testing.T) {
 	wk := testWiki(t, nil)
-	if !wk.Cfg.Caps.Upkeep {
+	if !wk.Store.Cfg.Caps.Upkeep {
 		t.Fatal("the git store's Caps say it has no upkeep")
 	}
 	if up, err := wk.upkeep(); err != nil || up == nil {
@@ -27,7 +27,7 @@ func TestTheStartFindsTheStoresUpkeepOrStops(t *testing.T) {
 	if up, err := upkeepOf(storage.Caps{Upkeep: true}, struct{}{}); err == nil || up != nil {
 		t.Errorf("a store saying it has upkeep and having none: %v, %v", up, err)
 	}
-	if up, err := upkeepOf(storage.Caps{}, wk.Side()); err != nil || up != nil {
+	if up, err := upkeepOf(storage.Caps{}, wk.Store.Side()); err != nil || up != nil {
 		t.Errorf("a store saying it has no upkeep was asked: %v, %v", up, err)
 	}
 }
@@ -40,12 +40,12 @@ func TestAStartRunsTheGitStoresCheck(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := testWiki(t, nil)
-	git := filepath.Join(wk.Cfg.Data, ".git")
+	git := filepath.Join(wk.Store.Cfg.Data, ".git")
 	if err := os.Mkdir(git, 0o777); err != nil {
 		t.Fatal(err)
 	}
 	wk.Settle()
-	out, err := startKindChildRun(wk.Cfg.Data)
+	out, err := startKindChildRun(wk.Store.Cfg.Data)
 	if err == nil || !strings.Contains(out, "no repository") {
 		t.Fatalf("the start went on past a .git that is no repository (%v):\n%s", err, out)
 	}
@@ -64,15 +64,15 @@ func TestAStartWithoutUpkeepSweepsNothing(t *testing.T) {
 	wk := testWiki(t, map[string]string{"index.md": "# Home\n"})
 	putFile(t, wk, "notes/.p.md.tmp-7", []byte("half"))
 	old := processStart.Add(-time.Hour)
-	if err := os.Chtimes(filepath.Join(wk.Cfg.Data, "notes/.p.md.tmp-7"), old, old); err != nil {
+	if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, "notes/.p.md.tmp-7"), old, old); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.Caps.History, wk.Cfg.Caps.Upkeep = true, false // git there: only Upkeep keeps GitSetup from making .git
+	wk.Store.Cfg.Caps.History, wk.Store.Cfg.Caps.Upkeep = true, false // git there: only Upkeep keeps GitSetup from making .git
 	wk.MakeReady(0, store.NotNamed)
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "notes/.p.md.tmp-7")) {
+	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.p.md.tmp-7")) {
 		t.Error("a start without upkeep swept a temp file")
 	}
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, ".git")) {
+	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, ".git")) {
 		t.Error("a start without upkeep set up a repository")
 	}
 }
@@ -84,13 +84,13 @@ func TestTheWikiIsBusyWhileItsStorePacks(t *testing.T) {
 	if wk.StoreBusy() {
 		t.Error("busy before any pack")
 	}
-	wk.Packing.Lock()
-	wk.Packing.Running = true
-	wk.Packing.Unlock()
+	wk.Store.Packing.Lock()
+	wk.Store.Packing.Running = true
+	wk.Store.Packing.Unlock()
 	busy := wk.StoreBusy()
-	wk.Packing.Lock()
-	wk.Packing.Running = false
-	wk.Packing.Unlock()
+	wk.Store.Packing.Lock()
+	wk.Store.Packing.Running = false
+	wk.Store.Packing.Unlock()
 	if !busy {
 		t.Error("not busy while the store packs")
 	}

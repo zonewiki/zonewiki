@@ -17,8 +17,8 @@ func newGeneralWiki(t *testing.T) *Wiki {
 		t.Skip("no git")
 	}
 	wk := opsWiki(t)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	return wk

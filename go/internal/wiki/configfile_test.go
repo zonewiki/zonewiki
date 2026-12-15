@@ -27,66 +27,66 @@ func TestMain(m *testing.M) {
 
 func TestReloadSettings(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
-	if wk.Settings().Locale != "de" {
+	if wk.Store.Settings().Locale != "de" {
 		t.Fatal("start")
 	}
 	hash := people.HashPassword("pw")
 	wikitest.Rewrite(t, path, "locale = en-GB\n[user alice]\npassword = "+hash+"\n")
 	wk.Spaces.ReloadSettings()
-	if s := wk.Settings(); s.Locale != "en-GB" || s.Users["alice"] == nil || wk.SettingsError() != "" {
-		t.Fatalf("reload: %+v %q", s, wk.SettingsError())
+	if s := wk.Store.Settings(); s.Locale != "en-GB" || s.Users["alice"] == nil || wk.Store.SettingsError() != "" {
+		t.Fatalf("reload: %+v %q", s, wk.Store.SettingsError())
 	}
 	// A broken file keeps the settings from before, and says why.
-	before := wk.Settings()
+	before := wk.Store.Settings()
 	wikitest.Rewrite(t, path, "locale = en-GB\n[user alice]\npasword = "+hash+"\n")
 	wk.Spaces.ReloadSettings()
-	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "line 3") ||
-		!strings.Contains(wk.SettingsError(), "keeps its settings") {
-		t.Fatalf("broken: %q", wk.SettingsError())
+	if wk.Store.Settings() != before || !strings.Contains(wk.Store.SettingsError(), "line 3") ||
+		!strings.Contains(wk.Store.SettingsError(), "keeps its settings") {
+		t.Fatalf("broken: %q", wk.Store.SettingsError())
 	}
 	// Unchanged since: not read again, the error stays.
 	wk.Spaces.ReloadSettings()
-	if wk.SettingsError() == "" {
+	if wk.Store.SettingsError() == "" {
 		t.Fatal("error forgotten")
 	}
 	wikitest.Rewrite(t, path, "locale = fr\n[user alice]\npassword = "+hash+"\n")
 	wk.Spaces.ReloadSettings()
-	if s := wk.Settings(); s.Locale != "fr" || s.Users["alice"] == nil || wk.SettingsError() != "" {
-		t.Fatalf("fixed: %+v %q", s, wk.SettingsError())
+	if s := wk.Store.Settings(); s.Locale != "fr" || s.Users["alice"] == nil || wk.Store.SettingsError() != "" {
+		t.Fatalf("fixed: %+v %q", s, wk.Store.SettingsError())
 	}
 	// No users and no password: a named wiki keeps a user.
-	before = wk.Settings()
+	before = wk.Store.Settings()
 	wikitest.Rewrite(t, path, "locale = fr\n")
 	wk.Spaces.ReloadSettings()
-	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "names no user now") {
-		t.Fatalf("login off: %q", wk.SettingsError())
+	if wk.Store.Settings() != before || !strings.Contains(wk.Store.SettingsError(), "names no user now") {
+		t.Fatalf("login off: %q", wk.Store.SettingsError())
 	}
 	// A wiki password, with an old no-login = yes or not, in the users' place:
 	// a named wiki keeps a user (format 2), so that is refused too.
 	for _, text := range []string{"password = " + hash + "\n", "password = " + hash + "\nno-login = yes\n"} {
 		wikitest.Rewrite(t, path, text)
 		wk.Spaces.ReloadSettings()
-		if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "names no user now") {
-			t.Fatalf("users to %q: %q", text, wk.SettingsError())
+		if wk.Store.Settings() != before || !strings.Contains(wk.Store.SettingsError(), "names no user now") {
+			t.Fatalf("users to %q: %q", text, wk.Store.SettingsError())
 		}
 	}
 	// Removed: kept (taking the users away could open the wiki), until it is back.
-	before = wk.Settings()
+	before = wk.Store.Settings()
 	_ = os.Remove(path)
 	wk.Spaces.ReloadSettings()
-	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "was removed") {
-		t.Fatalf("removed: %q", wk.SettingsError())
+	if wk.Store.Settings() != before || !strings.Contains(wk.Store.SettingsError(), "was removed") {
+		t.Fatalf("removed: %q", wk.Store.SettingsError())
 	}
 	wikitest.Rewrite(t, path, "locale = it\n[user alice]\npassword = "+hash+"\n")
 	wk.Spaces.ReloadSettings()
-	if wk.Settings().Locale != "it" || wk.SettingsError() != "" {
+	if wk.Store.Settings().Locale != "it" || wk.Store.SettingsError() != "" {
 		t.Fatal("back")
 	}
 	// At most once per ReloadEvery.
 	wikitest.Set(t, &people.ReloadEvery, 1<<62)
 	wikitest.Rewrite(t, path, "locale = es\n")
 	wk.Spaces.ReloadSettings()
-	if wk.Settings().Locale != "it" {
+	if wk.Store.Settings().Locale != "it" {
 		t.Error("looked again too soon")
 	}
 }
@@ -97,16 +97,16 @@ func TestReloadSettings(t *testing.T) {
 // asked, and the log says what the next start takes.
 func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "[user maria]\npassword = "+people.HashPassword("pw")+"\n")
-	before := wk.Settings()
+	before := wk.Store.Settings()
 	for _, text := range []string{"", "# nothing\n", "no-login = yes\n"} {
 		wikitest.Rewrite(t, path, text)
 		if err := os.Chtimes(path, time.Now(), time.Now().Add(time.Duration(len(text))*time.Second)); err != nil {
 			t.Fatal(err)
 		}
 		wk.Spaces.ReloadSettings()
-		if wk.Settings() != before || wk.Settings().Users["maria"] == nil ||
-			!strings.Contains(wk.SettingsError(), "names no user now") || strings.Contains(wk.SettingsError(), "no-login") {
-			t.Errorf("%q: %q", text, wk.SettingsError())
+		if wk.Store.Settings() != before || wk.Store.Settings().Users["maria"] == nil ||
+			!strings.Contains(wk.Store.SettingsError(), "names no user now") || strings.Contains(wk.Store.SettingsError(), "no-login") {
+			t.Errorf("%q: %q", text, wk.Store.SettingsError())
 		}
 	}
 }
@@ -115,9 +115,9 @@ func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 // requests don't wait for it: ReloadMu is free while it runs.
 func TestReloadDoesNotCommit(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
-	wk.Cfg.Caps.History = true
-	wk.CommitMu.Lock() // a reload needs no git: the file isn't in it
-	defer wk.CommitMu.Unlock()
+	wk.Store.Cfg.Caps.History = true
+	wk.Store.CommitMu.Lock() // a reload needs no git: the file isn't in it
+	defer wk.Store.CommitMu.Unlock()
 	wikitest.Rewrite(t, path, "locale = fr\n")
 	done := make(chan bool)
 	go func() { wk.Spaces.ReloadSettings(); close(done) }()
@@ -126,7 +126,7 @@ func TestReloadDoesNotCommit(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the reload waited for git")
 	}
-	if wk.Settings().Locale != "fr" {
+	if wk.Store.Settings().Locale != "fr" {
 		t.Error("not taken")
 	}
 }
@@ -134,7 +134,7 @@ func TestReloadDoesNotCommit(t *testing.T) {
 func TestReloadClearsNoshare(t *testing.T) {
 	t.Parallel()
 	wk, path := wikitest.ConfigWiki(t, "noshare = #secret\n")
-	p := filepath.Join(wk.Cfg.Data, "a.md")
+	p := filepath.Join(wk.Store.Cfg.Data, "a.md")
 	_ = os.WriteFile(p, []byte("---\ntags: [diary]\n---\n# A\n"), 0o666)
 	if wk.Pages.IsNoshare("a") {
 		t.Fatal("hidden before")

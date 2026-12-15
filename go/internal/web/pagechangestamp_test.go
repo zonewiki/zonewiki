@@ -17,11 +17,11 @@ func pageChangeStampWiki(t *testing.T) (*wiki.Wiki, *Server, string) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(wk.Cfg.Data, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
 	wikitest.LandFiles(wk, "", "Add p", path)
 	return wk, web(wk), path
@@ -57,7 +57,7 @@ func TestLastChangedAsksAgainAfterARewriteWithItsMtimeSetBack(t *testing.T) {
 // nothing is kept for it.
 func TestLastChangedShowsNothingForAPageTheStoreCantLookAt(t *testing.T) {
 	wk, sv, path := pageChangeStampWiki(t)
-	other := filepath.Join(wk.Cfg.Data, "other.md")
+	other := filepath.Join(wk.Store.Cfg.Data, "other.md")
 	if err := os.Rename(path, other); err != nil {
 		t.Fatal(err)
 	}

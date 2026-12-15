@@ -181,8 +181,8 @@ func editSavesOnSQLiteOrGit(t *testing.T, pages map[string]string) *wiki.Wiki {
 		return pageReadsOnSQLite(t, pages)
 	}
 	wk := wikitest.New(t, pages)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")

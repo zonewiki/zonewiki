@@ -27,6 +27,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -99,7 +100,7 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 		}
 		// Line numbers as grep_wiki gives them, so the two fit together.
 		head += fmt.Sprintf("section: lines %d–%d of %d\n", start+1, end, len(lines))
-		content = wiki.TrimNewlines(strings.Join(lines[start:end], "")) + "\n"
+		content = store.TrimNewlines(strings.Join(lines[start:end], "")) + "\n"
 	} else {
 		head += tl.guideIDLine(slug, content, user)
 	}
@@ -346,7 +347,7 @@ func historyErr(err error) error {
 }
 
 func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.Cfg.Caps.History {
+	if !tl.wk.Store.Cfg.Caps.History {
 		return "", noHistory()
 	}
 	limit, err := mcpInt(args, "limit", 20, 200)
@@ -531,7 +532,7 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 	if mentions := tl.wk.News.MentionsFor(user); len(mentions) > 0 && under == "" {
 		var named []string
 		for _, m := range mentions {
-			named = append(named, m.Slug+" (by "+m.By+", "+m.At.In(tl.wk.Zone()).Format("2006-01-02 15:04")+")")
+			named = append(named, m.Slug+" (by "+m.By+", "+m.At.In(tl.wk.Store.Zone()).Format("2006-01-02 15:04")+")")
 		}
 		out = append(out, "Pages that mention the user (@"+user.Name+"), not opened by them since: "+strings.Join(named, ", "))
 	}
@@ -714,7 +715,7 @@ func (tl *Tools) zoneHelp(args jsonobj.Obj, base string, user asker.Asker) (stri
 		if !ok {
 			return "", ToolErr(tl.noHeading(topic, text, heading) + " Leave out heading for the whole doc.")
 		}
-		return "topic: " + topic + "\n\n" + wiki.TrimNewlines(strings.Join(lines[start:end], "")) + "\n", nil
+		return "topic: " + topic + "\n\n" + store.TrimNewlines(strings.Join(lines[start:end], "")) + "\n", nil
 	}
 	if heading != "" {
 		return "", ToolErr("heading needs a topic.")

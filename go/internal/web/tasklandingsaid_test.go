@@ -24,7 +24,7 @@ import (
 func landingSaidWiki(t *testing.T, fail error) (*wiki.Wiki, string) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	kept := filepath.Join(wk.Cfg.Data, ".zone", "aside", "kept-7")
+	kept := filepath.Join(wk.Store.Cfg.Data, ".zone", "aside", "kept-7")
 	land := wk.Access.TaskFiles.Land
 	wk.Access.TaskFiles.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
 		d, err := land(user, message, tasks, l)
@@ -100,7 +100,7 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 		return strings.Contains(path, "market") && strings.Contains(filepath.Base(path), ".tmp-")
 	})
 	err := call("rename_task_list", jsonobj.Obj{"list": json.RawMessage(`"shop"`), "new_name": json.RawMessage(`"market"`)})
-	if err == nil || err.Error() != listsNotSavedSaid || strings.Contains(err.Error(), wk.Cfg.Data) {
+	if err == nil || err.Error() != listsNotSavedSaid || strings.Contains(err.Error(), wk.Store.Cfg.Data) {
 		t.Errorf("the tool: %v", err)
 	}
 }
@@ -126,7 +126,7 @@ func TestAPageWriteNotCommittedSaysTheTaskWritesWords(t *testing.T) {
 // not the commit's error, git's text (which may name a path on the server).
 func TestAPageWriteRefusedPartWaySaysNoPath(t *testing.T) {
 	wk := wikitest.ImportOpWiki(t)
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nOnly on disk.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "index.md"), []byte("# Home\n\nOnly on disk.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.FailingGit(t, "commit")

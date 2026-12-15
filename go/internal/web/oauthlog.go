@@ -105,12 +105,12 @@ func (sv *Server) oauthLog(next http.Handler) http.Handler {
 		// A change to the file counts from this request on (checks would
 		// take it only after): a connect's first request matters most.
 		sv.wk.Spaces.ReloadSettings()
-		if !sv.wk.Settings().OAuthLog {
+		if !sv.wk.Store.Settings().OAuthLog {
 			next.ServeHTTP(w, r)
 			return
 		}
 		start := time.Now()
-		line := &oauthLogLine{Time: sv.wk.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Method: r.Method,
+		line := &oauthLogLine{Time: sv.wk.Store.Now().UTC().Format("2006-01-02T15:04:05.000Z"), Method: r.Method,
 			Path: logCut(r.URL.Path), Query: oauthLogValues(r.URL.Query()), Headers: oauthLogHeaders(r)}
 		line.Body = oauthLogBodyOf(r)
 		rec := &oauthLogWriter{ResponseWriter: w}

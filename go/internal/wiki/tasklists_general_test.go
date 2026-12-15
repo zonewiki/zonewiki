@@ -38,7 +38,7 @@ func TestAGeneralIsMadeByItsPlacesOwnersAlone(t *testing.T) {
 	if err := wk.Tasks.GeneralNameRefused(alice, tasksyntax.GeneralListName, garden, false); err != nil {
 		t.Fatalf("alice, garden's owner: %v", err)
 	}
-	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "garden"), []byte("not a setting\n"), 0o600); err != nil {
+	if err := os.WriteFile(wk.Store.StatePath(people.SpaceFilesDir, "garden"), []byte("not a setting\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	wk.Spaces.ReloadSettings()

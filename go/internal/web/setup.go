@@ -67,7 +67,7 @@ type setupView struct {
 // sent home from here and back again. Asked of one set of settings, as it
 // begins: the route isn't counted as running (checks).
 func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	if s.Users != nil {
 		http.Redirect(w, r, "/", http.StatusFound)
 		return
@@ -108,7 +108,7 @@ func (sv *Server) setupRefused() string {
 	if err := sv.wk.Spaces.NamingRefused(); err != nil {
 		return setupRefusalSaid(err.Error())
 	}
-	if msg := sv.wk.SettingsError(); msg != "" {
+	if msg := sv.wk.Store.SettingsError(); msg != "" {
 		oplog.Logf("the wiki can't be named in the browser (/setup): %s", msg)
 		return settingsErrorSaid()
 	}
@@ -160,7 +160,7 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		return signed && sess.User == "" && ok
 	}
 	edit := firstLogin(name, hash, signedInWith)
-	before := sv.wk.SettingsError()
+	before := sv.wk.Store.SettingsError()
 	err := sv.wk.Spaces.ChangeSettings(name, edit)
 	var refused *spaces.SettingsRefused
 	if err != nil && !errors.Is(err, errHasLogin) && !errors.Is(err, errSignInFirst) && !errors.As(err, &refused) {
@@ -181,8 +181,8 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 		v.Error = setupErrorSaid(err)
 		return false
 	}
-	if sv.wk.LatestSettings().Users[name] == nil {
-		v.Error = setupNotInEffect(before, sv.wk.SettingsError())
+	if sv.wk.Store.LatestSettings().Users[name] == nil {
+		v.Error = setupNotInEffect(before, sv.wk.Store.SettingsError())
 		return false
 	}
 	oplog.Logf("the wiki was named in the browser (/setup): %s, from %s", name, sv.clientKey(r))

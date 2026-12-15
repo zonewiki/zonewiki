@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -72,7 +73,7 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 		return "", err
 	}
 	path := tl.wk.Access.PagePathKey(slug)
-	content = wiki.TrimNewlines(content) + "\n"
+	content = store.TrimNewlines(content) + "\n"
 	suffix, err := msgSuffix(args)
 	if err != nil {
 		return "", err
@@ -390,7 +391,7 @@ func (tl *Tools) appendAt(content, addition, heading string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	out := wiki.TrimNewlines(strings.Join(lines[:end], "")) + "\n\n" + addition + "\n"
+	out := store.TrimNewlines(strings.Join(lines[:end], "")) + "\n\n" + addition + "\n"
 	if rest := strings.Join(lines[end:], ""); rest != "" {
 		out += "\n" + rest
 	}
@@ -421,7 +422,7 @@ func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (
 	}
 	where := ""
 	content, text, pointed, kept, err := tl.wk.Pages.ChangePagePointsOp(user, slug, "Append to", suffix, func(content string) (string, error) {
-		text, ok := wiki.TrimNewlines(content)+"\n\n"+addition+"\n", true
+		text, ok := store.TrimNewlines(content)+"\n\n"+addition+"\n", true
 		if heading != "" {
 			if text, ok = tl.appendAt(content, addition, heading); !ok {
 				return "", ToolErr(tl.noHeading(slug, content, heading) +
@@ -672,7 +673,7 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	pending := pages.PendingNote(slug, kept)
 	out := "Deleted page " + slug + "."
-	if tl.wk.Cfg.Caps.History {
+	if tl.wk.Store.Cfg.Caps.History {
 		out += " It can be restored from Deleted Pages (the wiki's history)."
 	}
 	if len(linking) > 0 {
@@ -686,7 +687,7 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 }
 
 func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.Cfg.Caps.History {
+	if !tl.wk.Store.Cfg.Caps.History {
 		return "", noHistory()
 	}
 	raw, err := strArg(args, "slug", true)
@@ -744,7 +745,7 @@ const undoPageLines = 20
 // undoChangesTool: undo_changes, the browser's Undo on Changes
 // (UndoChangesOp): the changes named by their versions undone together.
 func (tl *Tools) undoChangesTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.Cfg.Caps.History {
+	if !tl.wk.Store.Cfg.Caps.History {
 		return "", noHistory()
 	}
 	versions, err := listArg(args, "versions", "versions must be a list of versions, as history gives them",

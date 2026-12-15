@@ -57,7 +57,7 @@ func TestEvalRunRanksByKeywords(t *testing.T) {
 
 func TestEvalUnknownTargets(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "_tasks"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "_tasks"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(wk.Access.TaskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
@@ -147,7 +147,7 @@ func TestEvalNewQueriesOutput(t *testing.T) {
 
 func TestEvalCommand(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
-	t.Setenv("ZONE_DATA", wk.Cfg.Data)
+	t.Setenv("ZONE_DATA", wk.Store.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	f := filepath.Join(t.TempDir(), "q.json")
 	_ = os.WriteFile(f, []byte(`[{"q": "Mechaniker", "expect": "golf"}, {"q": "push", "expect": "nope"}, {"q": "open"}]`), 0o666)
@@ -189,7 +189,7 @@ func TestEvalFloors(t *testing.T) {
 
 func TestEvalCommandHoldsAFloor(t *testing.T) {
 	wk := wikitest.EvalWiki(t)
-	t.Setenv("ZONE_DATA", wk.Cfg.Data)
+	t.Setenv("ZONE_DATA", wk.Store.Cfg.Data)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")
 	dir := t.TempDir()
 	q, floor := filepath.Join(dir, "q.json"), filepath.Join(dir, "floors.json")
@@ -246,8 +246,8 @@ func TestRetrievalHoldsItsFloor(t *testing.T) {
 	keyword, _ := json.Marshal(evalFloors{"keyword": floors["keyword"]})
 	floor := filepath.Join(t.TempDir(), "floors.json")
 	_ = os.WriteFile(floor, keyword, 0o666)
-	old, oldSettings := wk.Cfg, wk.Settings()
-	t.Cleanup(func() { wk.Cfg = old; wk.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
+	old, oldSettings := wk.Store.Cfg, wk.Store.Settings()
+	t.Cleanup(func() { wk.Store.Cfg = old; wk.Store.Current.Store(oldSettings); wikitest.RestartSearch(wk) })
 	wikitest.RestartSearch(wk)
 	t.Setenv("ZONE_DATA", dir)
 	t.Setenv("ZONE_SEMANTIC_SEARCH", "")

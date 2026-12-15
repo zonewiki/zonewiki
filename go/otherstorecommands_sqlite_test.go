@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 )
 
 // The SQLite build's commands don't use a git wiki's folder, as its start
@@ -29,8 +29,8 @@ func TestTheSQLiteCommandsRefuseAGitWikisFolder(t *testing.T) {
 			t.Fatalf("git %s: %v %s", args, err, out)
 		}
 	}
-	wiki.UseStore(sqliteOpener)
-	t.Cleanup(func() { wiki.UseStore(nil) })
+	store.UseStore(sqliteOpener)
+	t.Cleanup(func() { store.UseStore(nil) })
 	code, errs := otherStoreCommand(t, dir, "user", "add", "bob")
 	if code == 0 || !strings.Contains(errs, "the SQLite store doesn't open") {
 		t.Errorf("user add: exit %d, %q; want refused", code, errs)

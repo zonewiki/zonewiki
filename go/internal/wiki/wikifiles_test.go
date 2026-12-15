@@ -13,7 +13,7 @@ func writeWikiFiles(t *testing.T, wk *Wiki, message string, files ...string) {
 	t.Helper()
 	var paths []string
 	for i := 0; i+1 < len(files); i += 2 {
-		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(files[i]))
+		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(files[i]))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -23,7 +23,7 @@ func writeWikiFiles(t *testing.T, wk *Wiki, message string, files ...string) {
 		paths = append(paths, p)
 	}
 	if message != "" {
-		if err := wk.GitCommit("", message, paths...); err != nil {
+		if err := wk.Store.GitCommit("", message, paths...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -31,5 +31,5 @@ func writeWikiFiles(t *testing.T, wk *Wiki, message string, files ...string) {
 
 // gitOut: what git says to args in the wiki, trimmed; nothing where it fails.
 func gitOut(wk *Wiki, args ...string) string {
-	return strings.TrimSpace(wk.RunGit(args...).Stdout)
+	return strings.TrimSpace(wk.Store.RunGit(args...).Stdout)
 }

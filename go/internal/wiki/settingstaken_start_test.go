@@ -16,10 +16,10 @@ import (
 // keep an old noshare answer, a gone user's connections or a former
 // admin's links.
 func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
-	if NewWiki().SettingsSwapped == nil {
+	if NewWiki().Store.SettingsSwapped == nil {
 		t.Fatal("NewWiki left SettingsSwapped nil")
 	}
-	if NewWiki().SettingsTaken == nil {
+	if NewWiki().Store.SettingsTaken == nil {
 		t.Fatal("NewWiki left SettingsTaken nil")
 	}
 }
@@ -37,15 +37,15 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if wk.Pages.IsNoshare("p") { // judged by the old tags, and kept
 		t.Fatal("p noshare under the old tags")
 	}
 	asked, shown := 0, 0
-	set(t, &wk.Clock, func() time.Time {
-		if wk.Settings().NoshareTags["hush"] {
+	set(t, &wk.Store.Clock, func() time.Time {
+		if wk.Store.Settings().NoshareTags["hush"] {
 			asked++
 			if !wk.Pages.IsNoshare("p") {
 				shown++
@@ -74,14 +74,14 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 func TestANewNoshareTagHidesItsPageBeforeSettingsTaken(t *testing.T) {
 	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	wk, _ := configWiki(t, "noshare = #other\n"+alice)
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
 	if wk.Pages.IsNoshare("p") { // judged by the old tags, and kept
 		t.Fatal("p noshare under the old tags")
 	}
-	taken, asked, shown := wk.SettingsTaken, 0, 0
-	set(t, &wk.SettingsTaken, func(old, s *Settings) {
+	taken, asked, shown := wk.Store.SettingsTaken, 0, 0
+	set(t, &wk.Store.SettingsTaken, func(old, s *Settings) {
 		if s.NoshareTags["hush"] {
 			asked++
 			if !wk.Pages.IsNoshare("p") {

@@ -3,7 +3,7 @@
 // internal/sqlitestore alone name the store and its driver
 // (TestOnlyTheTaggedBuildHasTheDriver). ZONE_STORE=sqlite picks it
 // (pickSQLite): the wiki in the database wiki.db in the wiki's folder,
-// beside .zone, opened through internal/store's OpenStore (wiki.UseStore):
+// beside .zone, opened through internal/store's OpenStore (store.UseStore):
 // the server and the commands run on it, the access checks asking its
 // history (a name's past, a wiki's lost users).
 
@@ -17,7 +17,7 @@ import (
 	"strings"
 	"zonewiki/internal/sqlitestore"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 )
 
 func init() { pickStore = pickSQLite }
@@ -26,7 +26,7 @@ func init() { pickStore = pickSQLite }
 // (wiki.db in the wiki's folder), synced unless ZONE_SYNC is off; it
 // keeps a history, and no remote, transfer or upkeep of its own at a
 // start.
-var sqliteOpener = &wiki.Opener{Caps: storage.Caps{History: true},
+var sqliteOpener = &store.Opener{Caps: storage.Caps{History: true},
 	Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 		return sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 	}}
@@ -34,7 +34,7 @@ var sqliteOpener = &wiki.Opener{Caps: storage.Caps{History: true},
 // pickSQLite: the store ZONE_STORE names: git (unset or git) as in
 // Zonewiki's own build, or sqlite (its opener); anything else is
 // refused.
-func pickSQLite(getenv func(string) string) (*wiki.Opener, error) {
+func pickSQLite(getenv func(string) string) (*store.Opener, error) {
 	switch v := strings.ToLower(strings.TrimSpace(getenv("ZONE_STORE"))); v {
 	case "", "git":
 		return nil, nil

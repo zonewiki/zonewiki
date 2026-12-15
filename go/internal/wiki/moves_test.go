@@ -24,8 +24,8 @@ func moveWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := testWiki(t, nil)
 	withGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops,far", "erin", "dana", "vera:dev")
-	wk.Settings().Users["dana"].Role = people.RoleAdmin
-	wk.Settings().Users["vera"].Role = people.RoleViewer
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
 	writeSpace(t, wk, "owned", "members = alice:owns\n")
 	writeSpace(t, wk, "written", "members = alice:writes, carol:owns\n")
 	writeSpace(t, wk, "twin", "title = Twin team\nmembers = @dev:owns\n")

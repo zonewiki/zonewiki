@@ -66,7 +66,7 @@ func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 	sv := web(wk)
 	home := sv.wk.Access.PrivateSpaceHome(access.AsUser("alice"), "")
 	for _, slug := range []string{home, access.GroupHomeSlug("team")} {
-		if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md"), 0o777); err != nil {
+		if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(slug)+".md"), 0o777); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -91,7 +91,7 @@ func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
 	wikitest.WithUsers(t, wk, "alice")
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -143,7 +143,7 @@ func TestANoteIsLinkedFromNoPageThatCantBeLookedAt(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
 	wikitest.WithUsers(t, wk, "alice")
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	sv, alice := web(wk), access.AsUser("alice")
@@ -162,7 +162,7 @@ func TestPrivateHomePastAFileIsRefused(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a file in a folder's place")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(wk.Access.PrivateFolder(access.AsUser("alice"))))
+	dir := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(wk.Access.PrivateFolder(access.AsUser("alice"))))
 	if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
 		t.Fatal(err)
 	}

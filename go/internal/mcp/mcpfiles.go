@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -94,11 +95,11 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 		}
 		via, _ := jsonobj.As[string](args[ViaArg])
 		ticket := tl.wk.Shared.NewUploadTicket(shared.UploadTicket{User: user, Handed: tl.By, Via: via, Name: name, Page: page, Task: task})
-		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(shared.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
+		return "Nothing uploaded yet. Send the file from a shell within " + store.Itoa(int(shared.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
-			"This works once, for this file alone (at most " + wiki.FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +
+			"This works once, for this file alone (at most " + store.FormatSize(tl.wk.Store.Settings().UploadLimit()) + "): it is saved as " + name +
 			" (a taken name gets a number; " + tl.wk.Access.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
-			"Without a shell, call again with the file as text or content_base64 (at most " + wiki.FormatSize(toolUploadMax) + ").", nil
+			"Without a shell, call again with the file as text or content_base64 (at most " + store.FormatSize(toolUploadMax) + ").", nil
 	}
 	data := []byte(text)
 	if args.Has("content_base64") {
@@ -117,14 +118,14 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	if len(data) == 0 {
 		return "", ToolErr("The file is empty")
 	}
-	if limit := min(int64(toolUploadMax), tl.wk.Settings().UploadLimit()); int64(len(data)) > limit {
-		return "", ToolErr("Too large to pass in a tool call: at most " + wiki.FormatSize(limit) + ". " + ticketHint)
+	if limit := min(int64(toolUploadMax), tl.wk.Store.Settings().UploadLimit()); int64(len(data)) > limit {
+		return "", ToolErr("Too large to pass in a tool call: at most " + store.FormatSize(limit) + ". " + ticketHint)
 	}
 	name, err = tl.wk.Pages.StoreFreeUpload(user, owner, name, bytes.NewReader(data), mcpMark(args))
 	if err != nil {
 		return "", err
 	}
-	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner) + "). " +
+	return "Uploaded " + name + " (" + store.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, name), nil
 }
 
@@ -247,10 +248,10 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 // tool's error, never a short or empty text shown as the file's.
 func fileToolContent(f io.Reader, name string, size int64, base string) ([]ToolContent, error) {
 	kind := pagefiles.MediaType(name)
-	about := name + " (" + kind + ", " + wiki.FormatSize(size) + ")"
+	about := name + " (" + kind + ", " + store.FormatSize(size) + ")"
 	if toolImages[kind] {
 		if size > toolImageMax {
-			return TextContent(about + ": too large to show here (at most " + wiki.FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
+			return TextContent(about + ": too large to show here (at most " + store.FormatSize(toolImageMax) + "). " + fileRoutesHint(base)), nil
 		}
 		data, err := io.ReadAll(io.LimitReader(f, toolImageMax+1))
 		if err != nil {
@@ -277,7 +278,7 @@ func fileToolContent(f io.Reader, name string, size int64, base string) ([]ToolC
 	}
 	text := about + ":\n\n" + string(head)
 	if cut {
-		text += "\n\n[cut off after " + wiki.FormatSize(toolTextMax) + ". " + fileRoutesHint(base) + "]"
+		text += "\n\n[cut off after " + store.FormatSize(toolTextMax) + ". " + fileRoutesHint(base) + "]"
 	}
 	return TextContent(text), nil
 }

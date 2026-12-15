@@ -26,8 +26,8 @@ func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 		t.Fatal("NewWiki's TaskWritten is not start's taskWritten, which hands it to news: a task write would tell no one")
 	}
 	smtp := startSMTP(t, false)
-	set(t, &wk.Cfg.Mail, smtp.config("none"))
-	wk.News.SetMails(wk.Settings(), "bob", []string{"assigned"})
+	set(t, &wk.Store.Cfg.Mail, smtp.config("none"))
+	wk.News.SetMails(wk.Store.Settings(), "bob", []string{"assigned"})
 	if _, err := wk.Tasks.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}

@@ -86,7 +86,7 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	if got := wk.Access.HideNames(owner, lone, nil); got != lone {
 		t.Fatalf("hidden from lone's owner: %q", got)
 	}
-	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "lone")); err != nil {
+	if err := os.Remove(wk.Store.StatePath(people.SpaceFilesDir, "lone")); err != nil {
 		t.Fatal(err)
 	}
 	wk.Access.TakeSpacesNow()

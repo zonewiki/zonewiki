@@ -60,9 +60,9 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 // roles, as a settings file with a [user …] section each would give them.
 func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 	t.Helper()
-	wk.Settings().Users = map[string]*wiki.User{}
+	wk.Store.Settings().Users = map[string]*wiki.User{}
 	for _, n := range names {
-		wk.Settings().Users[n] = &wiki.User{Name: n}
+		wk.Store.Settings().Users[n] = &wiki.User{Name: n}
 	}
 }
 
@@ -72,7 +72,7 @@ func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 // makes it (WriteGroupSpaces).
 func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users ...string) {
 	t.Helper()
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users, s.Includes = map[string]*wiki.User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
@@ -92,7 +92,7 @@ func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users
 func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
 	t.Helper()
 	wk := New(t, nil)
-	path := wk.ConfigPath()
+	path := wk.Store.ConfigPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
 			t.Fatal(err)
@@ -112,7 +112,7 @@ func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		Set(t, &people.ReloadEvery, 0)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	return wk, path
 }
 
@@ -150,7 +150,7 @@ func EvalWiki(t *testing.T) *wiki.Wiki {
 // made, written past the wiki's operations.
 func WritePage(t *testing.T, wk *wiki.Wiki, rel string) {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +167,7 @@ func WritePage(t *testing.T, wk *wiki.Wiki, rel string) {
 func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
 	t.Helper()
 	if store.OpenStore == nil {
-		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 		var err error
 		if text == nil {
 			err = os.Remove(p)
@@ -180,7 +180,7 @@ func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
 		return
 	}
 	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(wk.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := store.OpenStore.Open(filepath.Join(wk.Store.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func LandTexts(t testing.TB, wk *wiki.Wiki, user, message string, texts map[stri
 		writes = append(writes, storage.Write{Rel: rel, Text: texts[rel]})
 	}
 	wk.Access.PageStore() // opens the pages, which a Landing of Writes lands in
-	if _, err := wk.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
+	if _, err := wk.Store.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -244,11 +244,11 @@ func ImportOpWiki(t *testing.T) *wiki.Wiki {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
 	}
 	wk, _ := ConfigWiki(t, user("alice", "groups = dev\n")+user("bob", "")+user("vera", "role = viewer\n"))
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, "index.md"), []byte("# Home\n\nWelcome.\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
+	wk.Store.Cfg.Caps.History = true
+	wk.Store.GitSetup()
 	return wk
 }
 
@@ -273,16 +273,16 @@ func OldLayout(t *testing.T) *wiki.Wiki {
 	}
 	wk, _ := ConfigWiki(t, user("alice", "groups = dev, artemis\n")+user("bob", "")+user("carol", "role = admin\n")+
 		user("vera", "role = viewer\ngroups = dev\n")+"[group artemis]\nwas = apollo\n")
-	wk.Cfg.Caps.History = true
-	wk.GitSetup()
-	at := func(rel string) string { return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)) }
+	wk.Store.Cfg.Caps.History = true
+	wk.Store.GitSetup()
+	at := func(rel string) string { return filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel)) }
 	commit := func(msg string, rels ...string) {
 		t.Helper()
 		var paths []string
 		for _, rel := range rels {
 			paths = append(paths, at(rel))
 		}
-		if _, err := wk.Land(store.Landing{User: "alice", Message: msg, Paths: paths}); err != nil {
+		if _, err := wk.Store.Land(store.Landing{User: "alice", Message: msg, Paths: paths}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -356,7 +356,7 @@ const OldLayoutMove = "Keep the users' and the groups' pages in spaces"
 // Land as every commit of content is (store.Landing), for the tests of the
 // packages that don't import the store.
 func LandFiles(wk *wiki.Wiki, user, message string, paths ...string) error {
-	_, err := wk.Land(store.Landing{User: user, Message: message, Paths: paths})
+	_, err := wk.Store.Land(store.Landing{User: user, Message: message, Paths: paths})
 	return err
 }
 
@@ -367,7 +367,7 @@ func LandFiles(wk *wiki.Wiki, user, message string, paths ...string) error {
 // do runs under the commit lock before git add, so that Land's commit
 // takes do's change in user's name too: check the file, not the author.
 func AtCommitOf(wk *wiki.Wiki, user string, do func()) {
-	wk.Steps = func(step store.Step, l store.Landing) error {
+	wk.Store.Steps = func(step store.Step, l store.Landing) error {
 		if step == store.StepCommit && len(l.Writes) == 0 && l.User == user {
 			do()
 		}
@@ -378,7 +378,7 @@ func AtCommitOf(wk *wiki.Wiki, user string, do func()) {
 // HeadSHA: the commit the wiki's repository is at.
 func HeadSHA(t *testing.T, wk *wiki.Wiki) string {
 	t.Helper()
-	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
 }
 
 // Set changes a variable for one test.
@@ -432,7 +432,7 @@ func DocsOf(x *search.DocIndex) []*search.SearchDoc {
 // WritePageNow: a page's file written, at another mtime each time.
 func WritePageNow(t *testing.T, wk *wiki.Wiki, slug, content string) {
 	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")
+	path := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(slug)+".md")
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -449,7 +449,7 @@ func WritePageNow(t *testing.T, wk *wiki.Wiki, slug, content string) {
 func Clock(t *testing.T, wk *wiki.Wiki, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	Set(t, &wk.Clock, func() time.Time { return cur })
+	Set(t, &wk.Store.Clock, func() time.Time { return cur })
 	return &cur
 }
 
@@ -464,7 +464,7 @@ var Concepts = map[string]int{
 
 // CachePath: where the semantic index of wk keeps its vectors.
 func CachePath(wk *wiki.Wiki) string {
-	return filepath.Join(wk.Cfg.Data, ".zone", "index", "embeddings.json")
+	return filepath.Join(wk.Store.Cfg.Data, ".zone", "index", "embeddings.json")
 }
 
 // SemanticIndex: an index of the tests' embedder (semantic.ForTest) over what

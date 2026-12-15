@@ -175,7 +175,7 @@ func TestUserRemoveStopsWhereItCantNoteTheName(t *testing.T) {
 
 func TestNoLoginIsIgnored(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	dir := wk.Cfg.Data
+	dir := wk.Store.Cfg.Data
 	env := map[string]string{"ZONE_DATA": dir}
 	getenv := func(k string) string { return env[k] }
 	cmd := func(main func(*wiki.Wiki, []string, func(string) string, io.Reader, io.Writer, io.Writer) int, input string, args ...string) (int, string) {
@@ -215,7 +215,7 @@ func TestNoLoginIsIgnored(t *testing.T) {
 	if out := check(); strings.Contains(out, "no-login") {
 		t.Errorf("config check without the line: %q", out)
 	}
-	wikitest.Rewrite(t, wk.ConfigPath(), "no-login = yes\n") // by hand, or from 0.8
+	wikitest.Rewrite(t, wk.Store.ConfigPath(), "no-login = yes\n") // by hand, or from 0.8
 	if out := check(); !strings.Contains(out, "no-login") || !strings.Contains(out, "(ignored)") {
 		t.Errorf("config check with the line: %q", out)
 	}
@@ -226,20 +226,20 @@ func TestNoLoginIsIgnored(t *testing.T) {
 	// End to end: maria's commit in the history, her section then cut out
 	// by hand: the start is refused, not open.
 	if _, err := exec.LookPath("git"); err == nil {
-		wk.Cfg.Caps.History = true
-		wk.GitSetup()
+		wk.Store.Cfg.Caps.History = true
+		wk.Store.GitSetup()
 		wikitest.WritePage(t, wk, "vacation.md")
 		wikitest.LandFiles(wk, "maria", "By maria", filepath.Join(dir, "vacation.md"))
-		f, _ := people.ReadConfigFile(wk.ConfigPath())
+		f, _ := people.ReadConfigFile(wk.Store.ConfigPath())
 		f.RemoveUser("maria")
-		wikitest.Rewrite(t, wk.ConfigPath(), f.Text()+"no-login = yes\n")
-		f, _ = people.ReadConfigFile(wk.ConfigPath())
+		wikitest.Rewrite(t, wk.Store.ConfigPath(), f.Text()+"no-login = yes\n")
+		f, _ = people.ReadConfigFile(wk.Store.ConfigPath())
 		s, err := people.LoadSettings(f)
 		if err != nil {
 			t.Fatal(err)
 		}
-		wk.StartSettings(s)
-		if _, err := wk.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
+		wk.Store.StartSettings(s)
+		if _, err := wk.Store.StartKind(); err == nil || !strings.Contains(err.Error(), "maria made changes") {
 			t.Errorf("the users' sections cut out by hand: %v", err)
 		}
 	}
@@ -770,14 +770,14 @@ func TestConfigCommands(t *testing.T) {
 // zonewiki health fails while the settings file's last change wasn't taken.
 func TestHealthSettingsError(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
-	wk.Cfg.AllowRemote = true // the test server's Host
+	wk.Store.Cfg.AllowRemote = true // the test server's Host
 	srv := httptest.NewServer(web.New(wk).NewHandler())
 	defer srv.Close()
 	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 0 {
 		t.Fatal("healthy")
 	}
 	wikitest.Rewrite(t, path, "locale = de_AT\n")
-	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 1 || !strings.Contains(wk.SettingsError(), "line 1") {
+	if code := health(healthClient(nil), srv.URL+"/api/health"); code != 1 || !strings.Contains(wk.Store.SettingsError(), "line 1") {
 		t.Errorf("broken: %d", code)
 	}
 }

@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -84,7 +85,7 @@ func resourceMetaURL(s *wiki.Settings, r *http.Request) string {
 
 // oauthResourceMeta: the protected resource metadata (RFC 9728).
 func (sv *Server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	if sv.oauthOff(s, w, r) {
 		return
 	}
@@ -93,13 +94,13 @@ func (sv *Server) oauthResourceMeta(w http.ResponseWriter, r *http.Request) {
 		"authorization_servers":    []string{oauthIssuer(s, r)},
 		"scopes_supported":         []string{oauthScope},
 		"bearer_methods_supported": []string{"header"},
-		"resource_name":            wiki.AppName,
+		"resource_name":            store.AppName,
 	})
 }
 
 // oauthServerMeta: the authorization server metadata (RFC 8414).
 func (sv *Server) oauthServerMeta(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	if sv.oauthOff(s, w, r) {
 		return
 	}
@@ -200,7 +201,7 @@ func (c oauthClient) allows(uri string) bool {
 // oauthRegister: POST /oauth/register (RFC 7591), for public clients:
 // the name and redirect URIs come back with a client id that holds them.
 func (sv *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(sv.wk.Settings(), w, r) {
+	if sv.oauthOff(sv.wk.Store.Settings(), w, r) {
 		return
 	}
 	var req struct {
@@ -221,7 +222,7 @@ func (sv *Server) oauthRegister(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"client_id":                  c.id(sv),
-		"client_id_issued_at":        sv.wk.Now().Unix(),
+		"client_id_issued_at":        sv.wk.Store.Now().Unix(),
 		"client_name":                c.Name,
 		"redirect_uris":              c.Redirects,
 		"token_endpoint_auth_method": "none",
@@ -393,7 +394,7 @@ func givenReach(f reach, had access.Less, spaces []string, gained bool) access.L
 // know gets a page, never a redirect: the answer goes only where a
 // registration said.
 func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	if sv.oauthOff(s, w, r) {
 		return
 	}
@@ -537,12 +538,12 @@ const (
 )
 
 func (sv *Server) newCode(c access.AuthCode) string {
-	code := wiki.NewToken()
-	c.Expires = sv.wk.Now().Add(codeLifetime)
+	code := store.NewToken()
+	c.Expires = sv.wk.Store.Now().Add(codeLifetime)
 	sv.wk.Access.AuthCodes.Lock()
 	defer sv.wk.Access.AuthCodes.Unlock()
 	for hash, old := range sv.wk.Access.AuthCodes.ByHash {
-		if !sv.wk.Now().Before(old.Expires) {
+		if !sv.wk.Store.Now().Before(old.Expires) {
 			delete(sv.wk.Access.AuthCodes.ByHash, hash)
 		}
 	}
@@ -559,14 +560,14 @@ func (sv *Server) takeCode(code string) (c access.AuthCode, ok bool, copied stri
 	hash := people.HashToken(code)
 	c, found := sv.wk.Access.AuthCodes.ByHash[hash]
 	switch {
-	case !found || !sv.wk.Now().Before(c.Expires):
+	case !found || !sv.wk.Store.Now().Before(c.Expires):
 		return c, false, ""
 	case c.Taken:
 		c.Again = true
 		sv.wk.Access.AuthCodes.ByHash[hash] = c
 		return c, false, c.Grant
 	}
-	c.Taken, c.Expires = true, sv.wk.Now().Add(spentFor)
+	c.Taken, c.Expires = true, sv.wk.Store.Now().Add(spentFor)
 	sv.wk.Access.AuthCodes.ByHash[hash] = c
 	return c, true, ""
 }
@@ -614,18 +615,18 @@ func (e *tokenRefusal) Error() string { return e.description }
 // or a refresh token for its next. What fails counts against the client
 // as a wrong MCP token does.
 func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings() // the one set it answers from: it isn't counted as running (checks)
+	s := sv.wk.Store.Settings() // the one set it answers from: it isn't counted as running (checks)
 	if sv.oauthOff(s, w, r) {
 		return
 	}
 	var tokens access.GrantTokens
 	var err error
-	_, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
+	_, wait := sv.mcpThrottle.Try(sv.wk.Store, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
 		tokens, err = sv.grantTokensFor(s, r)
 		return err == nil
 	})
 	if wait > 0 {
-		w.Header().Set("Retry-After", wiki.Itoa(int(wait.Seconds())+1))
+		w.Header().Set("Retry-After", store.Itoa(int(wait.Seconds())+1))
 		oauthError(w, http.StatusTooManyRequests, "slow_down", waitMessage(wait))
 		return
 	}
@@ -651,7 +652,9 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (access.Gran
 	// The user may sign in under the set the route answers from and under
 	// the newest, asked as the connection is written: one removed while the
 	// form was on the way gets none.
-	may := func(user string) bool { return validGrantUser(s, user) && validGrantUser(sv.wk.LatestSettings(), user) }
+	may := func(user string) bool {
+		return validGrantUser(s, user) && validGrantUser(sv.wk.Store.LatestSettings(), user)
+	}
 	clientID := r.PostFormValue("client_id")
 	if _, known := sv.clientOf(clientID); !known {
 		return none, &tokenRefusal{"invalid_client", "No client this wiki knows: register again."}
@@ -702,7 +705,7 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (access.Gran
 // call without a token is told so. A client id sent along must be the
 // token's client: another client's ends nothing.
 func (sv *Server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
-	if sv.oauthOff(sv.wk.Settings(), w, r) {
+	if sv.oauthOff(sv.wk.Store.Settings(), w, r) {
 		return
 	}
 	token := r.PostFormValue("token")

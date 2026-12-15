@@ -14,12 +14,12 @@ import (
 func TestAHistoryGitCantGiveAnswers500(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing")
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WritePage(t, wk, "p.md")
-	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
+	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "p.md"))
 	sha := wikitest.HeadSHA(t, wk)
 	h := gateSignedIn(t, wk)
 	wikitest.FailingGit(t, "")

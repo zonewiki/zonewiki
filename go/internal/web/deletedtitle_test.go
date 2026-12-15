@@ -17,8 +17,8 @@ import (
 func TestADeletedPageTheHistoryGivesNoOneShowsNoTitle(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "carol:dev")
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wk.SessionKey = []byte(strings.Repeat("k", 64))

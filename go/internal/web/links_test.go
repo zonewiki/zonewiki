@@ -11,7 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -21,7 +21,7 @@ import (
 func TestLinkAddresses(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	wk.Settings().Users["alice"].Role = people.RoleAdmin // who makes links
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin // who makes links
 	shown := regexp.MustCompile(`<code class="users-link">([^<]*)</code>`)
 	for i, c := range []struct {
 		base, proto, want string
@@ -30,8 +30,8 @@ func TestLinkAddresses(t *testing.T) {
 		{"", "https", "https://wiki.local/welcome/"},
 		{"https://wiki.example.org", "", "https://wiki.example.org/welcome/"},
 	} {
-		wk.Settings().BaseURL = c.base
-		form := url.Values{"name": {"dave" + wiki.Itoa(i)}, "role": {"editor"}}
+		wk.Store.Settings().BaseURL = c.base
+		form := url.Values{"name": {"dave" + store.Itoa(i)}, "role": {"editor"}}
 		r := httptest.NewRequest("POST", "http://wiki.local/admin/users/invite", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if c.proto != "" {
@@ -44,15 +44,15 @@ func TestLinkAddresses(t *testing.T) {
 			t.Errorf("base %q, proto %q: %d %q, want %s<token>", c.base, c.proto, w.Code, m, c.want)
 		}
 	}
-	wk.Cfg.Mail = wiki.MailConfig{Spool: true}
-	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
+	wk.Store.Cfg.Mail = store.MailConfig{Spool: true}
+	outbox := filepath.Join(wk.Store.Cfg.Data, ".zone", "outbox")
 	for i, c := range []struct{ base, want string }{
 		{"", "\n\n/welcome/"},
 		{"https://wiki.example.org", "\n\nhttps://wiki.example.org/welcome/"},
 	} {
-		wk.Settings().BaseURL = c.base
+		wk.Store.Settings().BaseURL = c.base
 		_ = os.RemoveAll(outbox)
-		if err := wk.Spaces.MailSignup(wk.Settings(), "eve"+wiki.Itoa(i)+"@example.org"); err != nil {
+		if err := wk.Spaces.MailSignup(wk.Store.Settings(), "eve"+store.Itoa(i)+"@example.org"); err != nil {
 			t.Fatal(err)
 		}
 		files, _ := os.ReadDir(outbox)
@@ -60,7 +60,7 @@ func TestLinkAddresses(t *testing.T) {
 			t.Fatalf("base %q: %d mails", c.base, len(files))
 		}
 		b, _ := os.ReadFile(filepath.Join(outbox, files[0].Name()))
-		var mail wiki.SpooledMail
+		var mail store.SpooledMail
 		if err := json.Unmarshal(b, &mail); err != nil {
 			t.Fatal(err)
 		}
@@ -76,7 +76,7 @@ func TestLinkAddresses(t *testing.T) {
 func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	sv := web(wk)
-	token, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
+	token, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "eve", people.RoleAdmin, "bob")
 	if err != nil {
 		t.Skipf("no link: %v", err)
 	}
@@ -93,11 +93,11 @@ func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	sv.NewHandler().ServeHTTP(w, req)
-	if wk.LatestSettings().IsAdmin("bob") {
+	if wk.Store.LatestSettings().IsAdmin("bob") {
 		t.Fatal("bob wasn't lowered")
 	}
-	if u := wk.LatestSettings().Users["eve"]; u != nil {
-		t.Errorf("an invite of a lowered admin made %s (admin %v)", u.Name, wk.LatestSettings().IsAdmin("eve"))
+	if u := wk.Store.LatestSettings().Users["eve"]; u != nil {
+		t.Errorf("an invite of a lowered admin made %s (admin %v)", u.Name, wk.Store.LatestSettings().IsAdmin("eve"))
 	}
 }
 
@@ -106,7 +106,7 @@ func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 func TestARevokedInviteMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	sv := web(wk)
-	token, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
+	token, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "eve", people.RoleAdmin, "bob")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestARevokedInviteMakesNoUser(t *testing.T) {
 	req.Host = "localhost:5000"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	sv.NewHandler().ServeHTTP(httptest.NewRecorder(), req)
-	if wk.LatestSettings().Users["eve"] != nil {
+	if wk.Store.LatestSettings().Users["eve"] != nil {
 		t.Error("a revoked invite made its user")
 	}
 }
@@ -131,11 +131,11 @@ func TestARevokedInviteMakesNoUser(t *testing.T) {
 func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
-	wk.Cfg.Signup, wk.Cfg.Mail = true, wiki.MailConfig{Spool: true}
-	if err := wk.Spaces.MailSignup(wk.Settings(), "eve@example.org"); err != nil {
+	wk.Store.Cfg.Signup, wk.Store.Cfg.Mail = true, store.MailConfig{Spool: true}
+	if err := wk.Spaces.MailSignup(wk.Store.Settings(), "eve@example.org"); err != nil {
 		t.Fatal(err)
 	}
-	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
+	outbox := filepath.Join(wk.Store.Cfg.Data, ".zone", "outbox")
 	files, _ := os.ReadDir(outbox)
 	if len(files) != 1 {
 		t.Fatalf("%d mails", len(files))
@@ -152,7 +152,7 @@ func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 	req.Host = "localhost:5000"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	web(wk).NewHandler().ServeHTTP(httptest.NewRecorder(), req)
-	if wk.LatestSettings().Users["eve"] != nil {
+	if wk.Store.LatestSettings().Users["eve"] != nil {
 		t.Error("a sign-up after sign-up went off made its user")
 	}
 }

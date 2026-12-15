@@ -20,12 +20,12 @@ import (
 func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 	t.Helper()
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	path := filepath.Join(wk.Cfg.Data, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	p := "# P\n\n- [ ] one\n"
 	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
 	if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}, web(wk).apiSave); w.Code != 200 {

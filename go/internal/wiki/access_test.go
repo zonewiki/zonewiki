@@ -23,7 +23,7 @@ import (
 func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, nil)
-	root := wk.Cfg.Data
+	root := wk.Store.Cfg.Data
 	if err := os.MkdirAll(filepath.Join(root, "_assets"), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +135,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 
 	// With users.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")
-	wk.Settings().Users["dana"].Role, wk.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
+	wk.Store.Settings().Users["dana"].Role, wk.Store.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
 	if p, ok := wk.Shared.TaskUploadPlace(access.Asker{}, "t1"); ok {
 		t.Errorf("a nameless asker uploads for a task: %+v", p)
 	}

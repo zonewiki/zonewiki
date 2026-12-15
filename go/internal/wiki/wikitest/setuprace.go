@@ -20,7 +20,7 @@ import (
 // let go. Returns once do returned.
 func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	t.Helper()
-	unlock := setupLock(t, wk.ConfigPath()+".lock")
+	unlock := setupLock(t, wk.Store.ConfigPath()+".lock")
 	done := make(chan struct{})
 	go func() { defer close(done); do() }()
 	setupWaitIn(t, "saveConfig", unlock, done)
@@ -38,8 +38,8 @@ func SetupFileRace(t *testing.T, wk *wiki.Wiki, do, move func()) {
 // once do returned.
 func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	t.Helper()
-	unlockConfig := setupLock(t, wk.ConfigPath()+".lock")
-	spaces := filepath.Join(filepath.Dir(wk.ConfigPath()), "spaces")
+	unlockConfig := setupLock(t, wk.Store.ConfigPath()+".lock")
+	spaces := filepath.Join(filepath.Dir(wk.Store.ConfigPath()), "spaces")
 	if err := os.MkdirAll(spaces, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func SetupNoshareMoved(t *testing.T, wk *wiki.Wiki, do, move func()) {
 	setupWaitIn(t, "saveConfig", both, done)
 	unlockConfig()
 	setupWaitIn(t, "WriteMainSpaceUntaken", unlockMain, done)
-	unlockConfig = setupLock(t, wk.ConfigPath()+".lock")
+	unlockConfig = setupLock(t, wk.Store.ConfigPath()+".lock")
 	unlockMain()
 	setupWaitIn(t, "noshareInFile", unlockConfig, done)
 	move()

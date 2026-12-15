@@ -426,7 +426,7 @@ func (tl *Tools) guideNote(slug string, user asker.Asker) string {
 // wiki's guide, or, without one, a nudge to start it.
 func (tl *Tools) instructionsWithGuide(user asker.Asker) string {
 	text := mcpInstructions
-	if !tl.wk.Cfg.Caps.History {
+	if !tl.wk.Store.Cfg.Caps.History {
 		text = strings.Replace(text, mcpUndoSentence, mcpNoHistorySentence, 1)
 	}
 	return tl.instructionsFor(text + tl.GroupsNote(user))

@@ -18,13 +18,13 @@ import (
 func TestAWriteGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commit failing, and git's log")
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.WritePage(t, wk, "p.md")
-	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
+	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "p.md"))
 	write := func(user, text string) error {
 		content, _ := json.Marshal(text)
 		_, err := toolsFor(wk).writePage(jsonobj.Obj{"slug": json.RawMessage(`"p"`), "content": content, "overwrite": json.RawMessage(`true`)}, "", access.AsUser(user))
@@ -39,7 +39,7 @@ func TestAWriteGitFailsStaysItsWriters(t *testing.T) {
 	if err := write("bob", "# P\n\nbob's line\n"); err != nil {
 		t.Fatal(err)
 	}
-	out, err := exec.Command("git", "-C", wk.Cfg.Data, "log", "--format=%an:%s", "--", "p.md").Output()
+	out, err := exec.Command("git", "-C", wk.Store.Cfg.Data, "log", "--format=%an:%s", "--", "p.md").Output()
 	if got := strings.ReplaceAll(strings.TrimSpace(string(out)), "\n", "|"); err != nil || !strings.HasSuffix(got, "|alice:Save p|Zonewiki:Add p") {
 		t.Errorf("p's log: %s %v", got, err)
 	}

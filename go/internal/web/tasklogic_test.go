@@ -18,7 +18,7 @@ func TestShortDate(t *testing.T) {
 			t.Errorf("shortDate(%q) = %q, want %q", c[0], got, c[2])
 		}
 	}
-	wk.Settings().DateFormat = "iso"
+	wk.Store.Settings().DateFormat = "iso"
 	if got := web(wk).shortDate("2026-10-05T09:30", "2026-10-18"); got != `<time class="local-date" datetime="2026-10-05">2026-10-05</time>` {
 		t.Errorf("iso: %q", got)
 	}

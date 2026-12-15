@@ -54,7 +54,7 @@ func (tl *Tools) mcpTaskText(t *access.Task, base string, user asker.Asker, list
 		}
 		facts = append(facts, "tags: "+strings.Join(tags, " "))
 	}
-	if s := tl.wk.Settings(); t.Assignee != "" {
+	if s := tl.wk.Store.Settings(); t.Assignee != "" {
 		who := "assigned to: " + t.Assignee
 		if t.Assignee == user.Name {
 			who += " (the user)"

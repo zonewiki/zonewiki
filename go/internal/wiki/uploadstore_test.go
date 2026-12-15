@@ -28,28 +28,28 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 	putFile(t, wk, "notes/.q.md.tmp-8", []byte("running"))
 	old := processStart.Add(-time.Hour)
 	for _, rel := range []string{"_assets/.a.png.tmp-5", "spaces/dev/_assets/.b.png.tmp-6", "notes/.p.md.tmp-7"} {
-		if err := os.Chtimes(filepath.Join(wk.Cfg.Data, rel), old, old); err != nil {
+		if err := os.Chtimes(filepath.Join(wk.Store.Cfg.Data, rel), old, old); err != nil {
 			t.Fatal(err)
 		}
 	}
-	shut := filepath.Join(wk.Cfg.Data, "_assets")
+	shut := filepath.Join(wk.Store.Cfg.Data, "_assets")
 	if err := os.Chmod(shut, 0); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
-	format, err := wk.CheckWikiFormat()
+	format, err := wk.Store.CheckWikiFormat()
 	if err != nil {
 		t.Fatal(err)
 	}
 	wk.MakeReady(format, store.Named)
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
+	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "spaces/dev/_assets/.b.png.tmp-6")) {
 		t.Error("the readable uploads folder kept its temp file")
 	}
-	if pagefiles.Exists(filepath.Join(wk.Cfg.Data, "notes/.p.md.tmp-7")) || !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "notes/.q.md.tmp-8")) {
+	if pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.p.md.tmp-7")) || !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "notes/.q.md.tmp-8")) {
 		t.Error("a start left a page's cut-off temp file, or took away a running write's")
 	}
 	_ = os.Chmod(shut, 0o755)
-	if !pagefiles.Exists(filepath.Join(wk.Cfg.Data, "_assets/.a.png.tmp-5")) {
+	if !pagefiles.Exists(filepath.Join(wk.Store.Cfg.Data, "_assets/.a.png.tmp-5")) {
 		t.Error("the unreadable folder's temp file is gone")
 	}
 }
@@ -57,7 +57,7 @@ func TestAStartGoesOnPastAnUnreadableUploadsFolder(t *testing.T) {
 // putFile writes data at rel in the wiki, its folders made.
 func putFile(t *testing.T, wk *Wiki, rel string, data []byte) {
 	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	path := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
 		t.Fatal(err)
 	}

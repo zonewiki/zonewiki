@@ -34,7 +34,7 @@ func (sv *Server) forgotRoutes(mux *http.ServeMux) {
 // forgotRoute: GET /password/forgot shows the form; POST answers the same
 // whatever was typed, and hands it to mailReset, which runs after.
 func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
-	s := sv.wk.Settings()
+	s := sv.wk.Store.Settings()
 	if !sv.wk.Spaces.ResetByMailOn(s) {
 		http.NotFound(w, r)
 		return
@@ -59,7 +59,7 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 // one (ResetTarget) under the newest settings and the limits allow; else
 // it does nothing, which only the log says.
 func (sv *Server) mailReset(typed string) {
-	s := sv.wk.LatestSettings()
+	s := sv.wk.Store.LatestSettings()
 	u := spaces.ResetTarget(s, typed)
 	if u == nil {
 		return

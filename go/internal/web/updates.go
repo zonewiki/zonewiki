@@ -125,7 +125,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	v := &updatesView{
 		Mentions: sv.wk.News.MentionsShown(rq.Who()),
 		Asks:     sv.wk.Spaces.AsksFor(rq.Who()),
-		Watches:  sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History,
+		Watches:  sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Store.Cfg.Caps.History,
 	}
 	v.Watched, v.WatchedMore = sv.wk.News.WatchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Asks)+len(v.Watched) > 0

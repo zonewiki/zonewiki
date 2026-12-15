@@ -19,8 +19,8 @@ import (
 func tagUndoChangedWiki(t *testing.T) *wiki.Wiki {
 	t.Helper()
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")

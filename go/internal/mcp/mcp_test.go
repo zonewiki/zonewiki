@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -60,7 +61,7 @@ func TestMCPProtocol(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	r := handle(t, wk, `{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}`, noTools)
 	instructions, _ := field(r, "result", "instructions").(string)
-	if field(r, "result", "protocolVersion") != "2025-06-18" || field(r, "result", "serverInfo", "version") != wiki.Version ||
+	if field(r, "result", "protocolVersion") != "2025-06-18" || field(r, "result", "serverInfo", "version") != store.Version ||
 		!strings.Contains(instructions, "search_wiki") {
 		t.Errorf("initialize: %s", jsonobj.Text(r))
 	}

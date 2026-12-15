@@ -122,7 +122,7 @@ func TestPKCE(t *testing.T) {
 func TestAuthCodes(t *testing.T) {
 	wk := wiki.NewWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
-	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
+	wikitest.Set(t, &wk.Store.Clock, func() time.Time { return at })
 	code := web(wk).newCode(access.AuthCode{User: "alice"})
 	if c, ok, _ := web(wk).takeCode(code); !ok || c.User != "alice" {
 		t.Fatalf("takeCode = %+v, %v", c, ok)
@@ -163,7 +163,7 @@ func TestAuthCodes(t *testing.T) {
 func TestAConnectionsReach(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol")
-	wk.Settings().Users["carol"].Role = people.RoleViewer
+	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
 	alice := access.AsUser("alice")
 	spaces := func(g ...string) *[]string {
 		g = append([]string{}, g...)
@@ -190,7 +190,7 @@ func TestAConnectionsReach(t *testing.T) {
 		// new, so it isn't handed the spaces she joins later.
 		{"all ticked, none new", access.Less{Spaces: spaces("main", "dev", "ops", "qa")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 	} {
-		_, got, ok := web(wk).chooseReach(wk.Settings(), alice, c.had, c.form)
+		_, got, ok := web(wk).chooseReach(wk.Store.Settings(), alice, c.had, c.form)
 		if !ok || !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: %+v (ok %v), want %+v", c.name, got, ok, c.want)
 		}
@@ -199,14 +199,14 @@ func TestAConnectionsReach(t *testing.T) {
 	// (hr, made for carol), one that isn't (qa), a group's name and a
 	// choice that is none.
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol:hr")
-	wk.Settings().Users["carol"].Role = people.RoleViewer
+	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
 	for _, see := range [][]string{{"space:hr"}, {"space:qa"}, {"group:dev"}, {"space:"}, {"everything"}, {"space:main", "space:dev", "space:ops", "space:hr"}} {
-		if _, _, ok := web(wk).chooseReach(wk.Settings(), alice, everything, form("write", append([]string{"private"}, see...)...)); ok {
+		if _, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, form("write", append([]string{"private"}, see...)...)); ok {
 			t.Errorf("%v: taken", see)
 		}
 	}
 	// The form offers the main space first, by its title, then hers A–Z.
-	f, _, _ := web(wk).chooseReach(wk.Settings(), alice, access.Less{Spaces: spaces("dev")}, nil)
+	f, _, _ := web(wk).chooseReach(wk.Store.Settings(), alice, access.Less{Spaces: spaces("dev")}, nil)
 	var offered []string
 	for _, sp := range f.Spaces {
 		offered = append(offered, fmt.Sprintf("%s %s %v %v %v", sp.Name, sp.Title, sp.Main, sp.Given, sp.Had))
@@ -216,20 +216,20 @@ func TestAConnectionsReach(t *testing.T) {
 	}
 	// A user who isn't in the main space isn't offered it, and can't give
 	// it; a space is offered by its title, with its name.
-	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, ".zone/spaces/main"), []byte("members = carol:owns\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(wk.Store.Cfg.Data, ".zone/spaces/main"), []byte("members = carol:owns\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := wk.Access.SetSpaceTitle("", "dev", "Developers"); err != nil { // takes the main space's file up too
 		t.Fatal(err)
 	}
-	if f, _, _ := web(wk).chooseReach(wk.Settings(), alice, everything, nil); len(f.Spaces) != 2 || f.Spaces[0].Title != "Developers (dev)" {
+	if f, _, _ := web(wk).chooseReach(wk.Store.Settings(), alice, everything, nil); len(f.Spaces) != 2 || f.Spaces[0].Title != "Developers (dev)" {
 		t.Errorf("outside the main space, offered: %+v", f.Spaces)
 	}
-	if _, _, ok := web(wk).chooseReach(wk.Settings(), alice, everything, form("write", "space:main", "space:dev")); ok {
+	if _, _, ok := web(wk).chooseReach(wk.Store.Settings(), alice, everything, form("write", "space:main", "space:dev")); ok {
 		t.Error("the main space given by who isn't in it")
 	}
 	// A viewer's only reads, whatever the form says.
-	if f, got, _ := web(wk).chooseReach(wk.Settings(), access.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
+	if f, got, _ := web(wk).chooseReach(wk.Store.Settings(), access.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
 		t.Errorf("a viewer's connection: %+v", got)
 	}
 	for _, c := range []struct {
@@ -289,12 +289,12 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 		t.Logf("no tokens: %d %s", w.Code, w.Body.String())
 		return
 	}
-	if _, _, _, ok := sv.connectionUser(wk.Settings(), tokens.Access); ok {
+	if _, _, _, ok := sv.connectionUser(wk.Store.Settings(), tokens.Access); ok {
 		t.Error("a connection made for a removed user works")
 	}
 	// A new user named alice, by an admin: not the one who allowed it.
 	change(t, wk, func(f *settingsfile.File) { f.Set("alice", "password", people.HashPassword("other-pw")) })()
-	if _, _, _, ok := sv.connectionUser(wk.Settings(), tokens.Access); ok {
+	if _, _, _, ok := sv.connectionUser(wk.Store.Settings(), tokens.Access); ok {
 		t.Error("a connection made for a removed user works for the new user of that name")
 	}
 }

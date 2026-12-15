@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -46,7 +47,7 @@ func changesLimit(n string) int {
 // since, assistant=1, via, outside=1, watched=1; n how many to show.
 func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.Cfg.Caps.History {
+	if !sv.wk.Store.Cfg.Caps.History {
 		http.NotFound(w, r)
 		return
 	}
@@ -70,11 +71,11 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	if watches {
 		fresh = sv.wk.News.FreshFor(rq.User, sv.wk.News.WatchNews(rq))
 	}
-	if !sv.team(sv.wk.Settings(), rq.User.Name) {
+	if !sv.team(sv.wk.Store.Settings(), rq.User.Name) {
 		users = nil // the By filter is a team's
 	}
 	v := &changesPageView{Of: of, Users: users, Vias: sv.changesVias(rq.User, of, entries),
-		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.Content.UndoOffers(rq.User, entries, ct), ct, fresh),
+		Days:           sv.changeDays(entries, sv.wk.Store.Now(), sv.wk.Content.UndoOffers(rq.User, entries, ct), ct, fresh),
 		Back:           changesURL(of, shown),
 		Filtered:       changesFiltered(of),
 		Watches:        watches,
@@ -160,12 +161,12 @@ func (sv *Server) changesVias(user asker.Asker, of wiki.ChangesOf, entries []wik
 			names = append(names, name)
 		}
 	}
-	if user.Name != wiki.Visitor {
+	if user.Name != store.Visitor {
 		rows, _ := sv.grantsOf(user) // unreadable: logged, the commits' own names still offered
 		for _, g := range rows {
 			add(history.ClientName(g.Client))
 		}
-		s := sv.wk.Settings()
+		s := sv.wk.Store.Settings()
 		if u := s.Users[user.Name]; u != nil && u.MCPToken != "" {
 			add(history.TokenVia)
 		}

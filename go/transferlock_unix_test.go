@@ -26,7 +26,7 @@ func TestAnImportBesideARunningZonewikiIsRefused(t *testing.T) {
 	if err := os.WriteFile(page, []byte("# Page\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(data, wiki.ImportDirName), 0o700); err != nil {
+	if err := os.Mkdir(filepath.Join(data, store.ImportDirName), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	archive := filepath.Join(t.TempDir(), "w.tar.gz")

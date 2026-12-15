@@ -18,8 +18,8 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -54,12 +54,12 @@ var ownChangeSQLiteLand func(t *testing.T, data, rel, text string)
 func ownChangeByHand(t *testing.T, wk *wiki.Wiki, rel, text string) {
 	t.Helper()
 	if ownChangeSQLiteLand != nil {
-		ownChangeSQLiteLand(t, wk.Cfg.Data, rel, text)
+		ownChangeSQLiteLand(t, wk.Store.Cfg.Data, rel, text)
 		return
 	}
 	wikitest.WritePageNow(t, wk, strings.TrimSuffix(rel, ".md"), text)
 	byHand := exec.Command("git", "commit", "-q", "--author", "alice <other@x>", "-m", "by hand", "--", rel)
-	byHand.Dir = wk.Cfg.Data
+	byHand.Dir = wk.Store.Cfg.Data
 	if out, err := byHand.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))
 	}

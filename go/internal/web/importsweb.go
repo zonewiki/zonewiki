@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -66,7 +67,7 @@ func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, 
 	if v.Report == nil {
 		v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.User)
 	}
-	v.MaxUpload = wiki.FormatSize(sv.wk.Settings().UploadLimit())
+	v.MaxUpload = store.FormatSize(sv.wk.Store.Settings().UploadLimit())
 	v.BreadcrumbHTML = sv.breadcrumb(rq, []access.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")
 	sv.page(w, rq, status, "import.html", "Import pages", shell{}, v)
 }
@@ -134,7 +135,7 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	zipName, size, fields, err := sv.readImportForm(mr, zip)
 	if err != nil {
 		if errors.Is(err, errImportTooBig) {
-			sv.importFailed(w, r, v, refusal.RefuseAs(refusal.RefusedTooLarge, wiki.MsgImportZipTooLarge, wiki.FormatSize(sv.wk.Settings().UploadLimit())))
+			sv.importFailed(w, r, v, refusal.RefuseAs(refusal.RefusedTooLarge, wiki.MsgImportZipTooLarge, store.FormatSize(sv.wk.Store.Settings().UploadLimit())))
 			return
 		}
 		badRequestPage(w)
@@ -165,11 +166,11 @@ func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	if err := sv.wk.CheckRoom(wiki.PlanSize(plan, os.DirFS(wi.Notes(sv.wk)))); err != nil {
+	if err := sv.wk.Store.CheckRoom(wiki.PlanSize(plan, os.DirFS(wi.Notes(sv.wk)))); err != nil {
 		sv.importFailed(w, r, v, err)
 		return
 	}
-	wi.At = sv.wk.Now()
+	wi.At = sv.wk.Store.Now()
 	b, _ := json.Marshal(wi)
 	if err := os.WriteFile(filepath.Join(wi.Dir(sv.wk), "import.json"), b, 0o600); err != nil {
 		serverError(w, r, err)
@@ -189,7 +190,7 @@ var errImportTooBig = errors.New("the zip is too big")
 // as the browser gave it and its size.
 func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string, size int64, fields map[string]string, err error) {
 	fields = map[string]string{}
-	max := sv.wk.Settings().UploadLimit()
+	max := sv.wk.Store.Settings().UploadLimit()
 	for {
 		part, err := mr.NextPart()
 		if errors.Is(err, io.EOF) {

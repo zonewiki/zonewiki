@@ -20,7 +20,7 @@ import (
 func spacesWiki(t *testing.T) *Wiki {
 	t.Helper()
 	wk := membersWiki(t)
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users["erin"] = &User{Name: "erin", Groups: []string{"dev"}, Disabled: true, Pending: true}
 	s.Users["frank"] = &User{Name: "frank"}
 	s.JoinGroups()
@@ -31,7 +31,7 @@ func spacesWiki(t *testing.T) *Wiki {
 // taken up as a running Zonewiki takes it up between requests.
 func writeSpace(t *testing.T, wk *Wiki, name, text string) {
 	t.Helper()
-	p := wk.StatePath(people.SpaceFilesDir, name)
+	p := wk.Store.StatePath(people.SpaceFilesDir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}

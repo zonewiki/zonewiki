@@ -20,7 +20,7 @@ func TestRequireEmailGate(t *testing.T) {
 	hash := people.HashPassword("p")
 	wk, _ := wikitest.ConfigWiki(t, "require-email = yes\n[user alice]\npassword = "+hash+
 		"\n[user bob]\npassword = "+hash+"\nemail = bob@example.org\n")
-	wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
 	mux := http.NewServeMux()
 	ok := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusTeapot) }
 	for pattern := range emailExempt {
@@ -72,7 +72,7 @@ func TestRequireEmailGate(t *testing.T) {
 	if w := do(httptest.NewRequest("GET", "/page/index", nil)); w.Code != http.StatusTeapot {
 		t.Errorf("no user: %d", w.Code)
 	}
-	wk.Cfg.Mail.Spool = false
+	wk.Store.Cfg.Mail.Spool = false
 	if w := do(as("POST", "/api/save/index", "alice")); w.Code != http.StatusTeapot {
 		t.Errorf("held without mail: %d", w.Code)
 	}

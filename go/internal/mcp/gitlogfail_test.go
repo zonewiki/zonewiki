@@ -16,12 +16,12 @@ import (
 func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing")
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WritePage(t, wk, "p.md")
-	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
+	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Store.Cfg.Data, "p.md"))
 	sha := wikitest.HeadSHA(t, wk)
 	tl := toolsFor(wk)
 	arg := func(kv ...string) jsonobj.Obj {
@@ -52,11 +52,11 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 // git.
 func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.Caps.History = false
+	wk.Store.Cfg.Caps.History = false
 	tl := toolsFor(wk)
 	arg := func(kv ...string) jsonobj.Obj {
 		o := jsonobj.Obj{}
@@ -84,7 +84,7 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 	if got := tl.instructionsWithGuide(access.AsUser("")); !strings.Contains(got, mcpNoHistorySentence) || strings.Contains(got, mcpUndoSentence) || strings.Contains(got, "git commit") {
 		t.Errorf("the instructions without a history: %q", got)
 	}
-	wk.Cfg.Caps.History = true
+	wk.Store.Cfg.Caps.History = true
 	if got := tl.instructionsWithGuide(access.AsUser("")); !strings.Contains(got, mcpUndoSentence) {
 		t.Errorf("the instructions with a history: %q", got)
 	}

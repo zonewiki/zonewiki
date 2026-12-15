@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -106,7 +107,7 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wk.Settings().Users["bob"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tabsViewSave(t, wk, bob, tasksyntax.SharedAllTabs, "Everything", "Due soon=due:<+3", "Team secret=#hush")
 	tabsViewSave(t, wk, alice, tasksyntax.OwnAllTabs, "Mine first=@me", "due soon=due:today")
@@ -141,7 +142,7 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 		want string
 	}{
 		{narrowed, "Open|open,Today|by:today,Mine first|@me|own,due soon|due:today|own"},
-		{asker.User(wiki.Visitor), "Open|open,Today|by:today"},
+		{asker.User(store.Visitor), "Open|open,Today|by:today"},
 	} {
 		who, want := c.who, c.want
 		h := all(who)
@@ -157,7 +158,7 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 	if whose, _ := tabsViewAttr(all(narrowed), "data-tabs-whose"); whose != "own" {
 		t.Errorf("narrowed: whose %q", whose)
 	}
-	if _, ok := tabsViewAttr(all(asker.User(wiki.Visitor)), "data-tabs-own"); ok {
+	if _, ok := tabsViewAttr(all(asker.User(store.Visitor)), "data-tabs-own"); ok {
 		t.Error("a visitor has own tabs")
 	}
 }
@@ -168,7 +169,7 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wk.Settings().Users["bob"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
 	sv := web(wk)
 	render := func(who asker.Asker, params wiki.TasksParams) string {
 		return sv.buildTasksEmbed(&shared.Req{User: who}, params, 0, false, "", "", "")
@@ -183,7 +184,7 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 		{asker.Asker{Name: "alice", OnlySpaces: true}, "mine", "own"},
 		{access.AsUser("bob"), "mine", "own shared"},
 		{asker.Asker{Name: "bob", ReadOnly: true}, "", ""},
-		{asker.User(wiki.Visitor), "", ""},
+		{asker.User(store.Visitor), "", ""},
 	} {
 		mine, all := render(c.who, wk.Tasks.MineParams(c.who)), render(c.who, sv.allTasksParams(c.who))
 		gotMine, _ := tabsViewAttr(mine, "data-tabs-whose")
@@ -249,7 +250,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wk.Settings().Users["bob"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner, wk.Tasks.MineOwner(alice)} {
 		reg := wk.Access.TaskFiles.ReadLists(owner)
@@ -320,8 +321,8 @@ func listTabsViewOwn(t *testing.T, wk *wiki.Wiki, user, ref string, tabs ...stri
 func listTabsViewSetup(t *testing.T) (*wiki.Wiki, *Server) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
-	wk.Settings().Users["bob"].Role = people.RoleAdmin
-	wk.Settings().Users["carol"].Role = people.RoleViewer
+	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["carol"].Role = people.RoleViewer
 	wikitest.TeamList(t, wk, "bob")
 	wikitest.MustList(t, wk, "alice", "journal", true)
 	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", `[{"name": "Open", "open": "1"}, {"name": "Due soon", "filter": "due:<+3"}, {"name": "Team secret", "filter": "#hush"}]`, nil)
@@ -405,7 +406,7 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 	}{
 		{"bob, alice's private list", &shared.Req{User: access.AsUser("bob")}, "private/journal"},
 		{"bob, alice's private list by her name", &shared.Req{User: access.AsUser("bob")}, "alice/journal"},
-		{"a visitor", &shared.Req{User: asker.User(wiki.Visitor)}, "team"},
+		{"a visitor", &shared.Req{User: asker.User(store.Visitor)}, "team"},
 	} {
 		h := listTabsViewOf(sv, c.rq, c.ref, false)
 		for _, s := range []string{"Diary", "#diary", "Team secret", "#hush", "Mine first", "Bob only", "data-tabs-list", "data-tabs-whose"} {

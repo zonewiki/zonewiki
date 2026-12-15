@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -67,15 +68,15 @@ A password and an MCP token are a user's: zonewiki user add NAME, user passwd NA
 // wiki there is refused (OtherStoreError), before anything reads or
 // writes it.
 func openConfig(wk *wiki.Wiki, getenv func(string) string) (*settingsfile.File, error) {
-	c, err := wk.LoadWiki(getenv)
+	c, err := wk.Store.LoadWiki(getenv)
 	if err != nil {
 		return nil, err
 	}
-	wk.Cfg = c
-	if err := wk.OtherStoreError(); err != nil {
+	wk.Store.Cfg = c
+	if err := wk.Store.OtherStoreError(); err != nil {
 		return nil, err
 	}
-	f, err := people.ReadConfigFile(wk.ConfigPath())
+	f, err := people.ReadConfigFile(wk.Store.ConfigPath())
 	if f == nil && err == nil {
 		f = settingsfile.Empty()
 	}
@@ -88,7 +89,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		fmt.Fprintln(stderr, userUsage)
 		return 2
 	}
-	if wiki.IsHelp(args[0]) {
+	if store.IsHelp(args[0]) {
 		fmt.Fprintln(stdout, userUsage)
 		return 0
 	}
@@ -294,7 +295,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	}
 	var token string
 	if c.tokenFlag {
-		token = wiki.NewToken()
+		token = store.NewToken()
 		c.f.Set(c.name, "mcp-token", people.HashToken(token))
 	}
 	if !c.save(wk) {
@@ -363,7 +364,7 @@ func (c *userCommand) sayGivenWay(replaced []string) {
 }
 
 func (c *userCommand) newToken(wk *wiki.Wiki) int {
-	token := wiki.NewToken()
+	token := store.NewToken()
 	c.f.Set(c.name, people.TokenKey(c.readFlag), people.HashToken(token))
 	if !c.save(wk) {
 		return 1
@@ -480,7 +481,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, groupUsage)
 		return 2
 	}
-	if wiki.IsHelp(args[0]) {
+	if store.IsHelp(args[0]) {
 		fmt.Fprintln(stdout, groupUsage)
 		return 0
 	}
@@ -636,7 +637,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 		fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
 	}
 	dir := place.UserFolder(c.name)
-	if !pagefiles.IsDir(filepath.Join(wk.Cfg.Data, dir)) {
+	if !pagefiles.IsDir(filepath.Join(wk.Store.Cfg.Data, dir)) {
 		return 0
 	}
 	fmt.Fprintf(c.stdout, "Their files stay in the wiki, seen by no one: %s/. Move or delete them there.\n", dir)
@@ -680,7 +681,7 @@ func userLine(u *wiki.User) string {
 }
 
 func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if wiki.IsHelp(firstOf(args)) {
+	if store.IsHelp(firstOf(args)) {
 		fmt.Fprintln(stdout, configUsage)
 		return 0
 	}
@@ -805,7 +806,7 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintf(stderr, "zonewiki space: "+format+"\n", a...)
 		return 1
 	}
-	if len(args) > 0 && wiki.IsHelp(args[0]) {
+	if len(args) > 0 && store.IsHelp(args[0]) {
 		fmt.Fprintln(stdout, spaceUsage)
 		return 0
 	}
@@ -813,15 +814,15 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		fmt.Fprintln(stderr, spaceUsage)
 		return 2
 	}
-	c, s, err := wk.LoadConfig(getenv)
+	c, s, err := wk.Store.LoadConfig(getenv)
 	if err != nil {
 		return fail("%v", err)
 	}
-	wk.Cfg = c
-	if err := wk.OtherStoreError(); err != nil { // as the start: the other store's wiki is no one's to change here
+	wk.Store.Cfg = c
+	if err := wk.Store.OtherStoreError(); err != nil { // as the start: the other store's wiki is no one's to change here
 		return fail("%v", err)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	if args[0] == "list" {
 		member := ""
 		if len(args) == 3 {

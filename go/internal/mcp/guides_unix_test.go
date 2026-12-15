@@ -16,7 +16,7 @@ import (
 func TestAnUnreadableFolderHidesNoOtherGuidedFolder(t *testing.T) {
 	wk := wikitest.New(t, mcpGuidesPages)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	shut := filepath.Join(wk.Cfg.Data, "shut")
+	shut := filepath.Join(wk.Store.Cfg.Data, "shut")
 	if err := os.MkdirAll(shut, 0o755); err != nil {
 		t.Fatal(err)
 	}

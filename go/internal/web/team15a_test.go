@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -30,7 +31,7 @@ func TestTeamIsSomeoneElseInUse(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	sv := web(wk)
 	wikitest.WithUsers(t, wk, "alice")
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	if sv.team(s, "alice") {
 		t.Error("alice alone is a team")
 	}
@@ -47,7 +48,7 @@ func TestTeamIsSomeoneElseInUse(t *testing.T) {
 	if !sv.team(s, "alice") || !sv.team(s, "bob") {
 		t.Error("alice with a viewer bob is no team")
 	}
-	for _, me := range []string{"", wiki.Visitor} {
+	for _, me := range []string{"", store.Visitor} {
 		if sv.team(s, me) {
 			t.Errorf("%q is in a team", me)
 		}
@@ -68,12 +69,12 @@ func TestTeamShowsOnThePage(t *testing.T) {
 	if strings.Contains(alone, `data-team=`) || strings.Contains(alone, `<dd>Assign</dd>`) {
 		t.Error("alice alone has the team's doors")
 	}
-	wk.Settings().Users["bob"] = &wiki.User{Name: "bob"}
+	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob"}
 	team := team15aGet(t, wk, "alice", "/help").Body.String()
 	if !strings.Contains(team, `data-team="1"`) || !strings.Contains(team, `<dd>Assign</dd>`) {
 		t.Error("alice with bob lacks the team's doors")
 	}
-	wk.Settings().Users["bob"].Role = people.RoleViewer
+	wk.Store.Settings().Users["bob"].Role = people.RoleViewer
 	if beside := team15aGet(t, wk, "alice", "/help").Body.String(); !strings.Contains(beside, `data-team="1"`) ||
 		strings.Contains(beside, `<dd>Assign</dd>`) || strings.Contains(beside, "In Tags, Assignee") {
 		t.Error("alice beside only a viewer is offered Assign, or no team")
@@ -88,15 +89,15 @@ func TestTeamShowsOnThePage(t *testing.T) {
 // The Changes' By filter is a team's: hidden for a user alone.
 func TestTeamChangesByFilter(t *testing.T) {
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice")
 	if w := team15aGet(t, wk, "alice", "/changes"); w.Code != http.StatusOK || strings.Contains(w.Body.String(), `name="user"`) {
 		t.Errorf("alice alone: %d, By filter %v", w.Code, strings.Contains(w.Body.String(), `name="user"`))
 	}
-	wk.Settings().Users["bob"] = &wiki.User{Name: "bob"}
+	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob"}
 	if w := team15aGet(t, wk, "alice", "/changes"); !strings.Contains(w.Body.String(), `name="user"`) {
 		t.Error("alice with bob has no By filter")
 	}
@@ -129,7 +130,7 @@ func TestTeamNoNamesPasswordIsNeverWritten(t *testing.T) {
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	sv.passwordRoute(w, req)
-	if w.Code == http.StatusSeeOther || !people.CheckPassword("wiki-pw-1", wk.LatestSettings().PasswordHash) {
+	if w.Code == http.StatusSeeOther || !people.CheckPassword("wiki-pw-1", wk.Store.LatestSettings().PasswordHash) {
 		t.Errorf("the wiki's password changed: %d", w.Code)
 	}
 }
@@ -144,7 +145,7 @@ func TestTeamUsageIsAnAdmins(t *testing.T) {
 		t.Error("no one, on a wiki without users, sees usage")
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	wk.Settings().Users["alice"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
 	if w := team15aGet(t, wk, "bob", "/usage"); w.Code != http.StatusNotFound {
 		t.Errorf("bob, no admin: %d", w.Code)
 	}
@@ -165,14 +166,14 @@ func TestTeamWelcomeLinkBeforeNaming(t *testing.T) {
 // through: here settings that, wrongly, have a user called "".
 func TestTeamPasswordWriteRefusesNoName(t *testing.T) {
 	wk, sv, _, _ := gateWikiPassword(t)
-	wk.LatestSettings().Users = map[string]*wiki.User{"": {PasswordHash: people.HashPassword("wiki-pw-1")}}
+	wk.Store.LatestSettings().Users = map[string]*wiki.User{"": {PasswordHash: people.HashPassword("wiki-pw-1")}}
 	form := url.Values{"current": {"wiki-pw-1"}, "password": {"new-pw-123"}, "again": {"new-pw-123"}}
 	req := httptest.NewRequest("POST", "/password", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	sv.passwordRoute(w, req)
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "no user is signed in") ||
-		!people.CheckPassword("wiki-pw-1", wk.LatestSettings().PasswordHash) {
+		!people.CheckPassword("wiki-pw-1", wk.Store.LatestSettings().PasswordHash) {
 		t.Errorf("a write for no name: %d", w.Code)
 	}
 }
@@ -210,7 +211,7 @@ func TestT18bFilterTooltipFollowsItsDoors(t *testing.T) {
 	if s := tip(); !strings.Contains(s, "is:updated") || strings.Contains(s, "is:following") {
 		t.Errorf("alice alone: %s", s)
 	}
-	wk.Settings().Users["bob"] = &wiki.User{Name: "bob", Role: people.RoleViewer}
+	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob", Role: people.RoleViewer}
 	if s := tip(); !strings.Contains(s, "is:updated") || !strings.Contains(s, "is:following") {
 		t.Errorf("alice beside a viewer: %s", s)
 	}

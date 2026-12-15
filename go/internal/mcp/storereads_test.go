@@ -28,7 +28,7 @@ func TestAPageThatCantBeLookedAtIsNoMissingPage(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "a folder in a page file's place")
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	tl, user := toolsFor(wk), access.AsUser("")
@@ -55,11 +55,11 @@ func TestListPagesSaysThePagesCouldntBeListed(t *testing.T) {
 	if got, err := tl.listPages(jsonobj.Obj{}, "", user); err != nil || !strings.Contains(got, "a") {
 		t.Fatalf("list_pages before: %q, %v", got, err)
 	}
-	gone := wk.Cfg.Data + ".gone"
-	if err := os.Rename(wk.Cfg.Data, gone); err != nil {
+	gone := wk.Store.Cfg.Data + ".gone"
+	if err := os.Rename(wk.Store.Cfg.Data, gone); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Rename(gone, wk.Cfg.Data) })
+	t.Cleanup(func() { _ = os.Rename(gone, wk.Store.Cfg.Data) })
 	if got, err := tl.listPages(jsonobj.Obj{}, "", user); err == nil {
 		t.Errorf("list_pages: %q", got)
 	}
@@ -72,7 +72,7 @@ func TestAPageNotSeenThatCantBeLookedAtIsNoPage(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"spaces/~/alice/a": "# A\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "~", "bob", "x.md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "spaces", "~", "bob", "x.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	tl, alice := toolsFor(wk), access.AsUser("alice")
@@ -136,7 +136,7 @@ func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
 	if id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short); err != nil || !isTask || id != task.ID {
 		t.Fatalf("the short id with no page of its name: %q %v %v", id, isTask, err)
 	}
-	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, short+".md"), 0o777); err != nil {
+	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, short+".md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	if id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short); err == nil {

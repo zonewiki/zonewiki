@@ -50,7 +50,7 @@ func TestATaskRestoreOrImportIsRefusedWhileAnyTaskFileCantBeRead(t *testing.T) {
 			if strings.Contains(w.Body.String(), "bob") || strings.Contains(w.Body.String(), "_tasks") {
 				t.Errorf("%s names bob's file: %s", path, w.Body)
 			}
-			filepath.WalkDir(wk.Cfg.Data, func(p string, d os.DirEntry, err error) error {
+			filepath.WalkDir(wk.Store.Cfg.Data, func(p string, d os.DirEntry, err error) error {
 				if b, _ := os.ReadFile(p); err == nil && !d.IsDir() && strings.Contains(string(b), "Sow the beans") {
 					t.Errorf("a task file holds it: %s", p)
 				}

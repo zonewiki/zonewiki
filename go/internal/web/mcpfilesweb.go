@@ -16,7 +16,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 )
 
 // takeUploadTicket: the ticket the request brings as its bearer token,
@@ -34,7 +34,7 @@ func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) 
 	hash := people.HashToken(given)
 	t, found := sv.wk.Shared.UploadTickets.ByHash[hash]
 	delete(sv.wk.Shared.UploadTickets.ByHash, hash)
-	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) {
+	if !found || !sv.wk.Store.Now().Before(t.Expires) || !validGrantUser(sv.wk.Store.Settings(), t.User.Name) {
 		return shared.UploadTicket{}, false
 	}
 	var ok bool
@@ -50,7 +50,7 @@ func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) 
 // none), or its user's MCP token while it is still the same one. The
 // upload then asks what that asker may (apiUpload), as any call does.
 func (sv *Server) ticketAsker(t shared.UploadTicket) (asker.Asker, bool) {
-	s, name := sv.wk.Settings(), t.User.Name
+	s, name := sv.wk.Store.Settings(), t.User.Name
 	if t.Grant == "" {
 		kept := ""
 		if u := s.Users[name]; u != nil {
@@ -119,7 +119,7 @@ func byToken(r *http.Request) bool {
 func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	user, via := asker.Asker{}, ""
 	ticket, ticketed := shared.UploadTicket{}, false
-	ok, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
+	ok, wait := sv.mcpThrottle.Try(sv.wk.Store, sv.clientKey(r), "", func() (ok bool) {
 		if ticket, ticketed = sv.takeUploadTicket(r); ticketed {
 			user, via = ticket.User, ticket.Via
 			return true
@@ -128,7 +128,7 @@ func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Re
 		return ok
 	})
 	if wait > 0 {
-		w.Header().Set("Retry-After", wiki.Itoa(int(wait.Seconds())+1))
+		w.Header().Set("Retry-After", store.Itoa(int(wait.Seconds())+1))
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": waitMessage(wait)})
 		return r, false
 	}

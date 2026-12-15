@@ -36,8 +36,8 @@ func webRowsSha(t *testing.T, sv *Server, slug string) string {
 func webRowsOnBoth(t *testing.T, pages map[string]string, check func(t *testing.T, wk *wiki.Wiki)) {
 	t.Run("git", func(t *testing.T) {
 		wk := wikitest.New(t, pages)
-		wk.Cfg.Caps.History = true
-		if err := wk.GitSetup(); err != nil { // the pages its first version
+		wk.Store.Cfg.Caps.History = true
+		if err := wk.Store.GitSetup(); err != nil { // the pages its first version
 			t.Fatal(err)
 		}
 		wikitest.WithUsers(t, wk, "alice", "bob")
@@ -160,7 +160,7 @@ func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
 // those stay.
 func TestOnBothStoresAUsersPrivatePagesAreSeen(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"spaces/~/bob/diary": "# Diary\n"}, func(t *testing.T, wk *wiki.Wiki) {
-		wk.Settings().Users["alice"].Role = people.RoleAdmin
+		wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
 		sv := web(wk)
 		v := sv.usersData(withUser(httptest.NewRequest("GET", "/admin/users", nil), "alice"))
 		for _, u := range v.Users {
@@ -168,7 +168,7 @@ func TestOnBothStoresAUsersPrivatePagesAreSeen(t *testing.T) {
 				t.Errorf("%s listed with private pages %v", u.Name, u.Private)
 			}
 		}
-		delete(wk.Settings().Users, "bob") // removed
+		delete(wk.Store.Settings().Users, "bob") // removed
 		r := withUser(httptest.NewRequest("GET", "/admin/users?done=remove&user=bob", nil), "alice")
 		w := httptest.NewRecorder()
 		sv.usersPage(w, r)

@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/people"
 	"zonewiki/internal/spaces"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -18,9 +19,9 @@ import (
 func importFolder(t *testing.T, names ...string) *wiki.Wiki {
 	t.Helper()
 	wk := wiki.NewWiki()
-	wk.Cfg = &wiki.Config{Data: t.TempDir()}
+	wk.Store.Cfg = &store.Config{Data: t.TempDir()}
 	for _, name := range names {
-		p := filepath.Join(wk.Cfg.Data, name)
+		p := filepath.Join(wk.Store.Cfg.Data, name)
 		var err error
 		if name[len(name)-1] == '/' {
 			err = os.MkdirAll(p, 0o777)
@@ -54,12 +55,12 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	err := r.makeStage(wk)
-	want := wk.Cfg.Data + " isn't empty (it holds _assets, a.md, b.md and 1 more). An import makes a whole wiki and never adds to one: " +
+	want := wk.Store.Cfg.Data + " isn't empty (it holds _assets, a.md, b.md and 1 more). An import makes a whole wiki and never adds to one: " +
 		"empty the folder, or set ZONE_DATA to a new one."
 	if err == nil || err.Error() != want {
 		t.Fatalf("makeStage: %v, want %q", err, want)
 	}
-	if got := folderNames(t, wk.Cfg.Data); !slices.Equal(got, []string{"_assets", "a.md", "b.md", "c.md"}) {
+	if got := folderNames(t, wk.Store.Cfg.Data); !slices.Equal(got, []string{"_assets", "a.md", "b.md", "c.md"}) {
 		t.Errorf("the folder holds %v after the refusal", got)
 	}
 	if said.Len() > 0 {
@@ -70,16 +71,16 @@ func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {
 // A folder an import didn't finish in is emptied, what the import left
 // beside its stage too, and a new stage made.
 func TestImportStartsOverInAnUnfinishedOne(t *testing.T) {
-	wk := importFolder(t, wiki.ImportDirName+"/archive/", "page.md", ".git/")
+	wk := importFolder(t, store.ImportDirName+"/archive/", "page.md", ".git/")
 	var said bytes.Buffer
 	r := &importRun{stderr: &said}
 	if err := r.makeStage(wk); err != nil {
 		t.Fatal(err)
 	}
-	if want := "zonewiki import: an import didn't finish in " + wk.Cfg.Data + ": starting over.\n"; said.String() != want {
+	if want := "zonewiki import: an import didn't finish in " + wk.Store.Cfg.Data + ": starting over.\n"; said.String() != want {
 		t.Errorf("said %q, want %q", said.String(), want)
 	}
-	if got := folderNames(t, wk.Cfg.Data); !slices.Equal(got, []string{wiki.ImportDirName}) {
+	if got := folderNames(t, wk.Store.Cfg.Data); !slices.Equal(got, []string{store.ImportDirName}) {
 		t.Errorf("the folder holds %v, want only the stage", got)
 	}
 	if got := folderNames(t, r.stage); len(got) > 0 {
@@ -156,10 +157,10 @@ func TestAnImportWithoutUsersSaysHowToAddThem(t *testing.T) {
 	for _, c := range []struct {
 		format int
 		want   string
-	}{{wiki.WikiFormat, "zonewiki user add NAME"}, {1, "Zonewiki 0.8"}} {
+	}{{store.WikiFormat, "zonewiki user add NAME"}, {1, "Zonewiki 0.8"}} {
 		var out bytes.Buffer
 		(&importRun{stdout: &out, format: c.format}).report(wk)
-		if !strings.Contains(out.String(), c.want) || c.format == wiki.WikiFormat && strings.Contains(out.String(), "0.8") {
+		if !strings.Contains(out.String(), c.want) || c.format == store.WikiFormat && strings.Contains(out.String(), "0.8") {
 			t.Errorf("format %d: %s", c.format, out.String())
 		}
 	}

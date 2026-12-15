@@ -19,7 +19,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 )
 
 // newPageView: /new (new.html): the groups the user is in, whose folders a
@@ -305,13 +305,13 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(pages, func(i, j int) bool {
 		return strings.ToLower(pages[i]["title"].(string)) < strings.ToLower(pages[j]["title"].(string))
 	})
-	if rq.User.Name == wiki.Visitor {
+	if rq.User.Name == store.Visitor {
 		// A public wiki's visitor: the pages, not the views that need an account.
 		writeJSON(w, http.StatusOK, pages)
 		return
 	}
 	out := []M{}
-	if sv.wk.Cfg.Caps.History {
+	if sv.wk.Store.Cfg.Caps.History {
 		out = append(out,
 			M{"slug": "/changes", "title": "Changes", "href": "/changes", "links": 0, "mtime": 0, "builtin": true, "special": true},
 			M{"slug": "_deleted", "title": "Deleted Pages", "links": 0, "mtime": 0, "builtin": true, "special": true})

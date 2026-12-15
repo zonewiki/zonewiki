@@ -298,7 +298,7 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 	tl := toolsFor(wk)
 	members := func(name, text string) {
 		t.Helper()
-		entries, err := spaces.ParseSpaceEntries(wk.Settings(), text)
+		entries, err := spaces.ParseSpaceEntries(wk.Store.Settings(), text)
 		if err == nil {
 			err = wk.Access.SetSpaceMembers("", name, entries)
 		}

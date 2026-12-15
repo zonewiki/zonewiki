@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -133,7 +134,7 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *shar
 		a.title = mdtext.SlugDisplayName(a.slug)
 		a.content = "# " + a.title + "\n\n"
 		// Full: refused before anything is typed, not at its first save.
-		if err := sv.wk.CheckRoom(int64(len(a.content))); err != nil {
+		if err := sv.wk.Store.CheckRoom(int64(len(a.content))); err != nil {
 			pageFailed(w, r, err)
 			return nil, false
 		}
@@ -191,8 +192,8 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Access.PlaceOf(slug).LinkedFolder(),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
-		CanRename: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != wiki.Visitor,
-		Git: sv.wk.Cfg.Caps.History, LeftDraft: left,
+		CanRename: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != store.Visitor, CanDelete: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != store.Visitor,
+		Git: sv.wk.Store.Cfg.Caps.History, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists:      sv.wk.Tasks.ListRefsOn(slug, sv.wk.Content.TaskListsFor(rq)),
 		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
@@ -271,7 +272,7 @@ func (sv *Server) newPageOfferOf(rq *shared.Req, slug string, q url.Values) newP
 // editorTasksHTML: the editor's hidden task app, for Make task; none for a
 // public wiki's visitor, who makes no tasks.
 func (sv *Server) editorTasksHTML(rq *shared.Req, slug string) template.HTML {
-	if rq.User.Name == wiki.Visitor {
+	if rq.User.Name == store.Visitor {
 		return ""
 	}
 	return htmlOf(sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", "", ""))
@@ -598,7 +599,7 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *pages.Edit
 		// nothing: the text is added at the end there.
 		mine, _ = render.SpliceIntoPage(theirs, section, r.PostFormValue("section_heading"), s.Text)
 	}
-	if !sv.wk.Cfg.Caps.History || mine == theirs {
+	if !sv.wk.Store.Cfg.Caps.History || mine == theirs {
 		writeJSON(w, http.StatusOK, M{"set_aside": false})
 		return
 	}
@@ -616,7 +617,7 @@ func (sv *Server) setAside(w http.ResponseWriter, r *http.Request, s *pages.Edit
 // kept (a section that can't be placed in either, LeaveDraft's). A
 // visitor's is kept nowhere (LeaveDraft), so it's no error either.
 func (sv *Server) keepLeftDraft(r *http.Request, s *pages.EditorSave) error {
-	if userOf(r).Name == wiki.Visitor {
+	if userOf(r).Name == store.Visitor {
 		return nil
 	}
 	base, _ := sv.wk.Pages.BaseText(s.FileHash)

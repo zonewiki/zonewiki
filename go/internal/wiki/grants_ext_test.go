@@ -21,7 +21,7 @@ func TestAUserRemovedByHandLosesTheirConnections(t *testing.T) {
 	}
 	wikitest.Rewrite(t, path, bob)
 	wk.Spaces.ReloadSettings()
-	if wk.Settings().Users["alice"] != nil {
+	if wk.Store.Settings().Users["alice"] != nil {
 		t.Fatal("alice wasn't removed")
 	}
 	grants, _ := wk.Access.ReadGrants()

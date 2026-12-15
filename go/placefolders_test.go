@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/store"
 )
 
 // What is done to a place's folder (placefolders.go, spacefolders.go) is
@@ -58,7 +58,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 			file := s.fset.Position(obj.Pos()).Filename
 			if slices.Contains(groupFiles, file) {
 				at := s.fset.Position(id.Pos())
-				found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
+				found = append(found, id.Name+" ("+at.Filename+":"+store.Itoa(at.Line)+")")
 			}
 			return true
 		})

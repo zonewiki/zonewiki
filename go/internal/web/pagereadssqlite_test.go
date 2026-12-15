@@ -27,7 +27,7 @@ func pageReadsOnSQLite(t *testing.T, pages map[string]string) *wiki.Wiki {
 	}
 	pageReadsSQLiteUse(t)
 	wk := wikitest.New(t, pages)
-	c := &wk.Cfg.Caps
+	c := &wk.Store.Cfg.Caps
 	c.History, c.Remote, c.Transfer, c.Upkeep = true, false, false, false
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	return wk

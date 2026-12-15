@@ -135,7 +135,7 @@ func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki
 func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		if tooLarge(err) {
-			tooLargeError(w, sv.wk.Settings().UploadLimit())
+			tooLargeError(w, sv.wk.Store.Settings().UploadLimit())
 			return
 		}
 		http.Error(w, "Bad Request", http.StatusBadRequest)

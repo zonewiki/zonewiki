@@ -18,12 +18,12 @@ import (
 func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.OnDiskOnly(t, "git's commands failing, and git's log")
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	path := filepath.Join(wk.Cfg.Data, "p.md")
+	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	wikitest.WritePage(t, wk, "p.md")
 	wikitest.LandFiles(wk, "", "Add p", path)
 	save := func(user, text string) int {
@@ -44,7 +44,7 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 	if code := save("bob", "# P\n\nalice's line\n\nbob's line\n"); code != 302 {
 		t.Fatalf("bob's save answers %d", code)
 	}
-	if got := pageLog(t, wk.Cfg.Data); got != "bob:Update p|alice:Save p|Zonewiki:Add p" {
+	if got := pageLog(t, wk.Store.Cfg.Data); got != "bob:Update p|alice:Save p|Zonewiki:Add p" {
 		t.Errorf("p's log: %s", got)
 	}
 }

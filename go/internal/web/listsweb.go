@@ -122,7 +122,7 @@ func (sv *Server) listPlaceDialogs(rq *shared.Req, q url.Values, v *tasksPageVie
 // listFollowAndPin: whether the user follows the list (in a team, of a
 // list not private) and where it is pinned.
 func (sv *Server) listFollowAndPin(rq *shared.Req, v *tasksPageView, list *wiki.ListInfo) {
-	if !list.Private() && sv.team(sv.wk.Settings(), rq.Who().Name) {
+	if !list.Private() && sv.team(sv.wk.Store.Settings(), rq.Who().Name) {
 		v.Follow = -1
 		if sv.wk.Shared.WatchesOf(rq.Who().Name).Lists[shared.ListFollowKey(list.Owner, list.Name)] != "" {
 			v.Follow = 1
@@ -138,7 +138,7 @@ func (sv *Server) listFollowAndPin(rq *shared.Req, v *tasksPageView, list *wiki.
 // listOpenCounts: how many open tasks the list has: Delete… offers to close
 // them; and of a shared list's, in a team, how many no one has: its backlog.
 func (sv *Server) listOpenCounts(rq *shared.Req, v *tasksPageView, list *wiki.ListInfo) {
-	assigns := !list.Private() && sv.team(sv.wk.Settings(), rq.Who().Name)
+	assigns := !list.Private() && sv.team(sv.wk.Store.Settings(), rq.Who().Name)
 	for _, t := range sv.wk.Content.OpenTasksFor(rq) {
 		if t.List == list.Name && t.Owner == list.Owner {
 			v.OpenInList++

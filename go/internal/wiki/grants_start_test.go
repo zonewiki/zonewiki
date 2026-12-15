@@ -21,7 +21,7 @@ import (
 func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 	bob := "[user bob]\npassword = " + people.HashPassword("bob-pw") + "\nrole = admin\n"
 	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n"+bob)
-	if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil { // named: one named now ends every user's
+	if _, err := wk.Store.WriteWikiFormat(store.SpacesFormat); err != nil { // named: one named now ends every user's
 		t.Fatal(err)
 	}
 	for _, user := range []string{"alice", "bob"} {
@@ -65,27 +65,27 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 
 func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
-	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+	if _, err := wk.Spaces.MakeLink(wk.Store.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.WriteWikiFormat(store.FirstFormat); err != nil { // a wiki from before format 2: its history is asked
+	if _, err := wk.Store.WriteWikiFormat(store.FirstFormat); err != nil { // a wiki from before format 2: its history is asked
 		t.Fatal(err)
 	}
-	page := filepath.Join(wk.Cfg.Data, "p.md")
+	page := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	if err := os.WriteFile(page, []byte("p\n"), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	wk.GitCommit("alice", "By alice", page)
+	wk.Store.GitCommit("alice", "By alice", page)
 	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	if broken {
-		head := strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
-		if err := os.Remove(filepath.Join(wk.Cfg.Data, ".git", "objects", head[:2], head[2:])); err != nil {
+		head := strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
+		if err := os.Remove(filepath.Join(wk.Store.Cfg.Data, ".git", "objects", head[:2], head[2:])); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,7 +94,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	}
 	wk.Settle()
 	refusal := map[bool]string{false: "alice made changes", true: "bad object"}[broken]
-	if out, err := startKindChildRun(wk.Cfg.Data); err == nil || !strings.Contains(out, refusal) {
+	if out, err := startKindChildRun(wk.Store.Cfg.Data); err == nil || !strings.Contains(out, refusal) {
 		t.Fatalf("the start isn't refused (with git's error if it failed): %v\n%s", err, out)
 	}
 	if grants, _ := wk.Access.ReadGrants(); len(grants) != 1 {
@@ -139,10 +139,10 @@ func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 	if err := os.WriteFile(wk.Access.GrantsPath(), []byte(half), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil { // named: a naming start stops instead
+	if _, err := wk.Store.WriteWikiFormat(store.SpacesFormat); err != nil { // named: a naming start stops instead
 		t.Fatal(err)
 	}
-	wk.StartFromSettings(wk.Settings())
+	wk.StartFromSettings(wk.Store.Settings())
 	if b, _ := os.ReadFile(wk.Access.GrantsPath()); string(b) != half {
 		t.Errorf("grants file now %q", b)
 	}

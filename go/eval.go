@@ -37,6 +37,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -50,15 +51,15 @@ type question struct {
 // checked as the start checks it: the other store's wiki there is
 // refused (OtherStoreError), before anything reads it.
 func evalConfig(wk *wiki.Wiki) error {
-	c, s, err := wk.LoadConfig(wiki.Environ)
+	c, s, err := wk.Store.LoadConfig(store.Environ)
 	if err != nil {
 		return err
 	}
-	wk.Cfg = c
-	if err := wk.OtherStoreError(); err != nil {
+	wk.Store.Cfg = c
+	if err := wk.Store.OtherStoreError(); err != nil {
 		return err
 	}
-	wk.Current.Store(s)
+	wk.Store.Current.Store(s)
 	return nil
 }
 
@@ -448,7 +449,7 @@ func evalSummary(ranks []int, k int) [][2]string {
 // temporary cache; nil without ZONE_SEMANTIC_SEARCH or its model (the log
 // says why).
 func evalSemanticIndex(wk *wiki.Wiki) *semantic.Index {
-	x := wk.Search.SemanticFromEnv(wiki.Environ)
+	x := wk.Search.SemanticFromEnv(store.Environ)
 	if x == nil {
 		return nil
 	}
@@ -499,7 +500,7 @@ func evalReport(questions []question, modes []string, byMode map[string][]int, k
 			for _, m := range modes {
 				r := "-"
 				if byMode[m][i] > 0 {
-					r = wiki.Itoa(byMode[m][i])
+					r = store.Itoa(byMode[m][i])
 				}
 				line += fmt.Sprintf("%8s", r)
 			}

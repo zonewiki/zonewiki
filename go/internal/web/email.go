@@ -36,6 +36,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 )
 
@@ -103,8 +104,8 @@ func (v *emailView) Has(kind string) *mailChoice {
 // have them. ok false: there is nobody to mail (a visitor, an asker
 // of no name, a user no longer there) or no mail to send.
 func (sv *Server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, ok bool) {
-	s = sv.wk.LatestSettings()
-	if !sv.wk.Cfg.Mail.On() {
+	s = sv.wk.Store.LatestSettings()
+	if !sv.wk.Store.Cfg.Mail.On() {
 		return s, nil, false
 	}
 	u = s.Users[userOf(r).Name]
@@ -114,7 +115,7 @@ func (sv *Server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, o
 // hasMailTab: the settings pages have a Notifications tab for who asks: a
 // user of a wiki that sends mail.
 func (sv *Server) hasMailTab(rq *shared.Req) bool {
-	return sv.wk.Cfg.Mail.On() && sv.wk.Settings().Users[rq.User.Name] != nil
+	return sv.wk.Store.Cfg.Mail.On() && sv.wk.Store.Settings().Users[rq.User.Name] != nil
 }
 
 func sharedEmailMsg(name string) string {
@@ -125,17 +126,17 @@ func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, 
 	rq := sv.newReq(r)
 	// As the latest settings have them: a change made a moment ago may
 	// still wait for the requests running.
-	if latest := sv.wk.LatestSettings().Users[u.Name]; latest != nil {
+	if latest := sv.wk.Store.LatestSettings().Users[u.Name]; latest != nil {
 		u = latest
 	}
-	s := sv.wk.LatestSettings()
+	s := sv.wk.Store.LatestSettings()
 	v := &emailView{User: u.Name, Shared: u.Shared, Email: u.Email, Pending: u.EmailPending, Done: done, Error: refused,
 		Viewer:         s.MayViewerDigest(u.Name),
 		BreadcrumbHTML: sv.breadcrumb(rq, sv.settingsCrumb(rq, "Notifications"), "", false, "", "")}
 	if refused != "" {
 		v.Typed = r.PostFormValue("email")
 	}
-	if sv.wk.NeedsEmail(s, u) {
+	if sv.wk.Store.NeedsEmail(s, u) {
 		v.Required = wiki.MsgEmailRequired.With().String()
 	}
 	on := sv.wk.Shared.WatchesOf(u.Name).Mail
@@ -286,7 +287,7 @@ func (sv *Server) confirmToken(name, email string, expires time.Time) string {
 func (sv *Server) confirms(token, name, email string) bool {
 	at, _, found := strings.Cut(token, ".")
 	expires, err := strconv.ParseInt(at, 10, 64)
-	if !found || err != nil || email == "" || !sv.wk.Now().Before(time.Unix(expires, 0)) {
+	if !found || err != nil || email == "" || !sv.wk.Store.Now().Before(time.Unix(expires, 0)) {
 		return false
 	}
 	return people.SameSecret(token, sv.confirmToken(name, email, time.Unix(expires, 0)))
@@ -305,13 +306,13 @@ func (sv *Server) mailConfirm(s *wiki.Settings, r *http.Request, name, email str
 		oplog.Logf("no confirmation link to %s for %s: the wiki sent too many lately", email, name)
 		return "unsent"
 	}
-	link := siteURL(s.BaseURL, r, "/email/confirm/"+sv.confirmToken(name, email, sv.wk.Now().Add(confirmLifetime)))
+	link := siteURL(s.BaseURL, r, "/email/confirm/"+sv.confirmToken(name, email, sv.wk.Store.Now().Add(confirmLifetime)))
 	where := siteURL(s.BaseURL, r, "")
-	err = sv.wk.SendMail(sv.wk.Cfg.Mail, email, "Confirm your mail address for "+wiki.AppName, fmt.Sprintf(
+	err = sv.wk.Store.SendMail(sv.wk.Store.Cfg.Mail, email, "Confirm your mail address for "+store.AppName, fmt.Sprintf(
 		"Someone, maybe you, gave this address as the mail address of the user %s on %s (%s).\n\n"+
 			"To confirm that %s may be mailed here, open this link within 24 hours, signed in as %s, and press Confirm:\n\n%s\n\n"+
 			"If it wasn't you, you can ignore this mail: no other mail is sent here unless the address is confirmed.\n",
-		name, wiki.AppName, where, name, name, link))
+		name, store.AppName, where, name, name, link))
 	if err != nil {
 		oplog.Logf("confirmation link to %s for %s: %v", email, name, err)
 		return "failed"
@@ -386,8 +387,8 @@ func (sv *Server) userEmailRoute(w http.ResponseWriter, r *http.Request) {
 	done := "email-removed"
 	if email != "" {
 		done = "email-kept"
-		if sv.wk.Cfg.Mail.On() {
-			done = "email-" + sv.mailConfirm(sv.wk.LatestSettings(), r, u.Name, email)
+		if sv.wk.Store.Cfg.Mail.On() {
+			done = "email-" + sv.mailConfirm(sv.wk.Store.LatestSettings(), r, u.Name, email)
 		}
 	}
 	sv.afterChange(w, r, done, u.Name)
@@ -421,7 +422,7 @@ type confirmSent struct {
 	Kind string    `json:"kind,omitempty"` // "": a confirmation link; "reset": a mailed reset link
 }
 
-func (sv *Server) confirmsPath() string { return sv.wk.StatePath("confirms") }
+func (sv *Server) confirmsPath() string { return sv.wk.Store.StatePath("confirms") }
 
 // countMail counts a mail of kind ("": a confirmation link, "reset") for
 // name; false when name had perUserDay of the kind in the last day, or the
@@ -432,7 +433,7 @@ func (sv *Server) countMail(kind, name string, perUserDay, perWikiHour int) (boo
 	if err := os.MkdirAll(filepath.Dir(sv.confirmsPath()), 0o777); err != nil {
 		return false, err
 	}
-	unlock, err := wiki.LockFile(sv.confirmsPath() + ".lock")
+	unlock, err := store.LockFile(sv.confirmsPath() + ".lock")
 	if err != nil {
 		return false, err
 	}
@@ -443,7 +444,7 @@ func (sv *Server) countMail(kind, name string, perUserDay, perWikiHour int) (boo
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return false, err
 	}
-	t := sv.wk.Now()
+	t := sv.wk.Store.Now()
 	sent = slices.DeleteFunc(sent, func(c confirmSent) bool { return t.Sub(c.At) >= 24*time.Hour })
 	user, hour := 0, 0
 	for _, c := range sent {

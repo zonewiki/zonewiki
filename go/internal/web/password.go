@@ -35,7 +35,7 @@ type passwordView struct {
 // or the user is no longer there. shared: an
 // account several people sign in to, whose password isn't changed here.
 func (sv *Server) passwordOwner(r *http.Request) (name, hash string, shared, ok bool) {
-	u := passwordUser(sv.wk.LatestSettings(), userOf(r).Name)
+	u := passwordUser(sv.wk.Store.LatestSettings(), userOf(r).Name)
 	if u == nil {
 		return "", "", false, false
 	}
@@ -94,7 +94,7 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showPassword(w, r, http.StatusForbidden, v)
 		return
 	}
-	right, wait := sv.loginThrottle.Try(sv.wk, sv.clientKey(r), name, func() bool {
+	right, wait := sv.loginThrottle.Try(sv.wk.Store, sv.clientKey(r), name, func() bool {
 		return people.CheckPassword(r.PostFormValue("current"), old)
 	})
 	if wait > 0 {

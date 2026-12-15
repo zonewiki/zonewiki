@@ -22,6 +22,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -128,7 +129,7 @@ func paramsScope(p wiki.TasksParams) string {
 // canAssign: Assign and its kin (the Assignee field, Assign…, the a key,
 // Filter by person) are offered to me: in a team (team), with someone
 // else to give a task to.
-func (sv *Server) canAssign(me string) bool { return sv.canAssignIn(sv.wk.Settings(), me) }
+func (sv *Server) canAssign(me string) bool { return sv.canAssignIn(sv.wk.Store.Settings(), me) }
 
 // canAssignIn: canAssign by the settings s, read once with the caller's.
 func (sv *Server) canAssignIn(s *wiki.Settings, me string) bool {
@@ -173,7 +174,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
 		CanAssign:     sv.canAssign(user.Name),
-		Team:          sv.team(sv.wk.Settings(), user.Name),
+		Team:          sv.team(sv.wk.Store.Settings(), user.Name),
 		News:          sv.wk.Content.HasUpdatesFor(rq),
 		Assignee:      sv.assigneeParam(params),
 		PrivateFolder: sv.wk.Access.PrivateFolder(user),
@@ -718,7 +719,7 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 		home = sv.wk.Tasks.ListHomeOf(page)
 	}
 	var embeds []tasksEmbed
-	if rq.Who().Name == wiki.Visitor {
+	if rq.Who().Name == store.Visitor {
 		// A public wiki's visitor sees no task, so no task list: the page
 		// reads as without its embeds.
 		return sv.tasksRE.ReplaceAllString(text, ""), nil
@@ -788,7 +789,7 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 	if sharing {
 		return out
 	}
-	out["users"] = sv.wk.Settings().AssignableUsers()
+	out["users"] = sv.wk.Store.Settings().AssignableUsers()
 	if writers := sv.wk.Access.WritersSaid(user); len(writers) > 0 {
 		out["writers"] = writers // only where some read alone
 	}
@@ -815,7 +816,7 @@ func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	// Who a task can be assigned to and who looks, as GET
 	// /api/tasks/assignable answers (js/taskutil.js setPeople): for a
 	// signed-in name only, never a visitor (Visitor would list every name).
-	if name := rq.Who().Name; name != "" && name != wiki.Visitor {
+	if name := rq.Who().Name; name != "" && name != store.Visitor {
 		// The request's sharing mode and user as newReq read them: none
 		// for a Req made without a request.
 		sharing, user := false, asker.Asker{}

@@ -30,12 +30,14 @@ func (sv *Server) openLinks() []linkRow {
 	if err != nil {
 		oplog.Logf("%v", err)
 	}
-	links = slices.DeleteFunc(links, func(l spaces.WelcomeLink) bool { return l.Kind == "signup" || !spaces.LinkHolds(sv.wk.Settings(), l) })
+	links = slices.DeleteFunc(links, func(l spaces.WelcomeLink) bool {
+		return l.Kind == "signup" || !spaces.LinkHolds(sv.wk.Store.Settings(), l)
+	})
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {
 		rows = append(rows, linkRow{User: l.User, Kind: l.Kind, Role: l.Role, By: l.By, Mailed: l.Mailed,
-			Expires: l.Expires.In(sv.wk.Zone()).Format("2 Jan 2006 15:04")})
+			Expires: l.Expires.In(sv.wk.Store.Zone()).Format("2 Jan 2006 15:04")})
 	}
 	return rows
 }
@@ -62,13 +64,13 @@ func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, 
 			"try again later.", spaces.LinksPerHour))
 		return
 	}
-	token, err := sv.wk.Spaces.MakeLink(sv.wk.LatestSettings(), kind, name, role, userOf(r).Name)
+	token, err := sv.wk.Spaces.MakeLink(sv.wk.Store.LatestSettings(), kind, name, role, userOf(r).Name)
 	if err != nil {
 		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+sv.withoutDataPath(err))
 		return
 	}
 	v := sv.usersData(r)
-	v.Link, v.LinkUser, v.LinkKind = spaces.LinkURL(siteURL(sv.wk.Settings().BaseURL, r, ""), token), name, kind
+	v.Link, v.LinkUser, v.LinkKind = spaces.LinkURL(siteURL(sv.wk.Store.Settings().BaseURL, r, ""), token), name, kind
 	sv.page(w, sv.newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 
@@ -110,8 +112,8 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
 	var link *spaces.WelcomeLink
-	s := sv.wk.Settings() // the one set it asks: it isn't counted as running (checks)
-	ok, wait := sv.welcomeThrottle.Try(sv.wk, key, "", func() bool {
+	s := sv.wk.Store.Settings() // the one set it asks: it isn't counted as running (checks)
+	ok, wait := sv.welcomeThrottle.Try(sv.wk.Store, key, "", func() bool {
 		link = sv.wk.Spaces.FindLink(r.PathValue("token"))
 		return link != nil && (link.Kind != "signup" || sv.wk.Spaces.SignupOn(s))
 	})
@@ -144,7 +146,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			var hash string
 			var pending bool
 			var err error
-			_, wait := sv.welcomeThrottle.Try(sv.wk, key, "names "+link.Hash, func() bool {
+			_, wait := sv.welcomeThrottle.Try(sv.wk.Store, key, "names "+link.Hash, func() bool {
 				hash, pending, err = sv.wk.Spaces.UseSignup(link, v.User, password)
 				return err == nil
 			})

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -45,8 +46,8 @@ func editNewStalePost(form url.Values, h func(http.ResponseWriter, *http.Request
 func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
 	t.Helper()
 	wk := wikitest.New(t, nil)
-	wk.Cfg.Caps.History = true
-	if err := wk.GitSetup(); err != nil {
+	wk.Store.Cfg.Caps.History = true
+	if err := wk.Store.GitSetup(); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WithUsers(t, wk, "alice", "bob")
@@ -123,7 +124,7 @@ func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 func TestAVisitorsUnplacedSectionLeftIsNoError(t *testing.T) {
 	t.Parallel()
 	_, sv, _, _ := editNewStaleWiki(t)
-	r := withUser(httptest.NewRequest("POST", "/api/save/fresh", nil), wiki.Visitor)
+	r := withUser(httptest.NewRequest("POST", "/api/save/fresh", nil), store.Visitor)
 	if err := sv.keepLeftDraft(r, &pages.EditorSave{Slug: "fresh", Section: true, Text: "## S\n\nx\n"}); err != nil {
 		t.Errorf("a visitor's section left: %v", err)
 	}

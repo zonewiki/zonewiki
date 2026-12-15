@@ -27,7 +27,7 @@ func TestNamingKilledAtEachWriteIsFinishedByTheNextStart(t *testing.T) {
 		}
 		wk := namingWiki(t, 1, true)
 		wk.Settle()
-		out, err := namingFaultRun(wk.Cfg.Data, "write:"+strconv.Itoa(n)+":kill")
+		out, err := namingFaultRun(wk.Store.Cfg.Data, "write:"+strconv.Itoa(n)+":kill")
 		if !strings.Contains(out, "fault point write") {
 			if err != nil {
 				t.Fatalf("write %d not reached, and the start failed: %v\n%s", n, err, out)
@@ -39,7 +39,7 @@ func TestNamingKilledAtEachWriteIsFinishedByTheNextStart(t *testing.T) {
 				t.Log(strings.TrimSpace(line))
 			}
 		}
-		if out, err := namingFaultRun(wk.Cfg.Data, ""); err != nil {
+		if out, err := namingFaultRun(wk.Store.Cfg.Data, ""); err != nil {
 			t.Errorf("killed at write %d, the next start: %v\n%s", n, err, out)
 		}
 	}
