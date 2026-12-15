@@ -863,8 +863,6 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/web/editweb.go Server.newPageOfferOf":       1, // NewFrom: is the offer the one the link made
 		"internal/web/routes.go Server.pageViewOf":            1, // MarkedAs: the page view's marks
 		"internal/web/views.go Server.pageMenu":               1, // MarkedAs: the page menu's group, for Discuss…
-		"internal/wiki/accessnames.go MarkedAs":               1, // the wiki's MarkedAs, package access's, for the web
-		"internal/wiki/accessnames.go NewFrom":                1, // the wiki's NewFrom, the same
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {
 		return s.named(n, "MarkedAs", "PlaceName", "NewFrom") || s.of(n, "Place", "Author", "ListsOwner", "IndexName")
@@ -2097,11 +2095,6 @@ func (s *source) there(typ string, names []string) {
 				"Name what it is now (its type, its new name) in the guard.", strings.TrimPrefix(key, "."))
 			s.t.Fatal(why)
 		}
-		if obj := s.lookup(name); typ == "" && obj != nil && obj.Pkg() == s.wiki &&
-			s.fset.Position(obj.Pos()).Filename == "internal/wiki/accessnames.go" && s.access.Scope().Lookup(name) == nil {
-			s.t.Fatalf("a guard asks for %s, which the wiki declares in accessnames.go and package access doesn't: "+
-				"it would see the wiki's name and not access's. Name what access calls it now in the guard.", name)
-		}
 		if to := s.forwardOf(s.lookup(name)); typ == "" && to != "" && to != name && !slices.Contains(names, to) {
 			s.t.Fatalf("a guard asks for %s, which the wiki declares as package access's %s: it would see the wiki's name "+
 				"and not access's, which access's own code says. Name %s in the guard (or both).", name, to, to)
@@ -2111,10 +2104,9 @@ func (s *source) there(typ string, names []string) {
 }
 
 // forwardOf: the name in package access that obj, a name of the wiki's,
-// forwards (accessnames.go's alias, constant, variable or thin function, a
-// catalog's msgNoPage = access.MsgNoPage); "" for any other. A guard naming
-// the wiki's name finds access's own declaration only when the names are
-// the same (there).
+// forwards (a catalog's msgNoPage = access.MsgNoPage, messages.go's
+// MsgReadOnly); "" for any other. A guard naming the wiki's name finds
+// access's own declaration only when the names are the same (there).
 func (s *source) forwardOf(obj types.Object) string {
 	if obj == nil || obj.Pkg() != s.wiki {
 		return ""

@@ -9,7 +9,8 @@ import (
 // NewIn's of its folder, and every layer reaches that one (assemble):
 // content's shared part and its access layer, pages and tasks on that
 // shared part, and search, news and spaces on that content; Wiki's
-// fields Shared, Pages and Tasks are content's, and spaces holds the wiki's News
+// fields Shared, Access, Pages and Tasks are content's (Access its shared
+// part's), and spaces holds the wiki's News
 // (its unexported field news, read by reflection), no second one.
 func TestEveryLayerHoldsTheOneStore(t *testing.T) {
 	dir := t.TempDir()
@@ -23,7 +24,7 @@ func TestEveryLayerHoldsTheOneStore(t *testing.T) {
 	}
 	st := wk.Content.Shared.Store
 	for name, same := range map[string]bool{
-		"Access":         wk.Content.Shared.Access.Store == st,
+		"Access":         wk.Content.Shared.Access.Store == st && wk.Access == wk.Shared.Access,
 		"Shared":         wk.Shared == wk.Content.Shared && wk.Pages.Shared == wk.Shared && wk.Tasks.Shared == wk.Shared,
 		"Pages":          wk.Pages.Shared.Store == st && wk.Pages == wk.Content.Pages,
 		"Tasks":          wk.Tasks.Shared.Store == st && wk.Tasks == wk.Content.Tasks,

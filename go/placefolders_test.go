@@ -30,16 +30,11 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 	groupFiles := []string{"internal/access/groups.go", "internal/spaces/groupops.go"}
 	people := strings.Join(groupFiles, " or ")
 	s := readSource(t)
-	for _, name := range append(slices.Concat(folders, groupFiles), "internal/wiki/accessnames.go") {
+	for _, name := range slices.Concat(folders, groupFiles) {
 		if s.files[name] == nil {
 			t.Fatalf("%s isn't there: the test names the files", name)
 		}
 	}
-	// The wiki's names for groups.go's that the layers above read
-	// (accessnames.go: KnownGroups, OneGroupName …) are declared in package
-	// wiki, not in groups.go: one of them counts as groups.go's name. The
-	// wiki's own code names package access, so a name of groups.go it uses
-	// is groups.go's.
 	declared := map[string]bool{}
 	for id, obj := range s.info.Defs {
 		if obj != nil && topOrMethod(obj) && s.fset.Position(id.Pos()).Filename == "internal/access/groups.go" {
@@ -61,7 +56,7 @@ func TestAPlacesFolderNeedsNoGroupsPage(t *testing.T) {
 				return true
 			}
 			file := s.fset.Position(obj.Pos()).Filename
-			if slices.Contains(groupFiles, file) || file == "internal/wiki/accessnames.go" && declared[obj.Name()] {
+			if slices.Contains(groupFiles, file) {
 				at := s.fset.Position(id.Pos())
 				found = append(found, id.Name+" ("+at.Filename+":"+wiki.Itoa(at.Line)+")")
 			}
