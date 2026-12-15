@@ -4,6 +4,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -25,7 +26,7 @@ func TestEndingASpaceWhoseListsWentLeavesItsTasksInIt(t *testing.T) {
 	if _, err := wk.DeleteListOp(alice, "dev/general", "", false, "", ""); !refusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("the space's general, which alice manages as she did beds, went with its tasks and no list named: %v", err)
 	}
-	if _, err := endIt(t, wk, alice, "dev", SpacePagesDelete, "", ""); err != nil {
+	if _, err := endIt(t, wk, alice, "dev", spaces.SpacePagesDelete, "", ""); err != nil {
 		t.Fatalf("not ended: %v", err)
 	}
 	for _, who := range []string{"frank", "bob", "alice"} {

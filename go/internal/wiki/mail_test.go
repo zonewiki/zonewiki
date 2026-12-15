@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 )
 
@@ -27,7 +28,7 @@ func TestSignupSettings(t *testing.T) {
 	if s.UserByEmail("a@example.org") == nil || s.UserByEmail("b@example.org") != nil {
 		t.Error("UserByEmail")
 	}
-	if !DomainAllowed(s, "x@b.net") || DomainAllowed(s, "x@c.net") || DomainAllowed(s, "x@sub.example.org") {
+	if !spaces.DomainAllowed(s, "x@b.net") || spaces.DomainAllowed(s, "x@c.net") || spaces.DomainAllowed(s, "x@sub.example.org") {
 		t.Error("DomainAllowed")
 	}
 	if d, _ := people.LoadSettings(mustParse(t, "")); d.SignupRole != people.RoleViewer || d.SignupApproval || d.SignupDomains != nil {

@@ -3,6 +3,7 @@ package wiki
 import (
 	"strings"
 	"testing"
+	"zonewiki/internal/spaces"
 )
 
 // An import writes a space's file anew of what Zonewiki reads in it: its
@@ -23,7 +24,7 @@ func TestImportedSpaceFile(t *testing.T) {
 		{"Dev", "members = @dev\n", "", "", "no space's name"},
 		{"private", "members = everyone\n", "", "", "no space's name"},
 	} {
-		out, left, why := ImportedSpaceFile(c.name, c.in, s)
+		out, left, why := spaces.ImportedSpaceFile(c.name, c.in, s)
 		if out != c.out || strings.Join(left, " ") != c.left || c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
 			t.Errorf("%s %q: %q, left %q, why %q", c.name, c.in, out, left, why)
 		}
@@ -37,7 +38,7 @@ func TestImportedSpacesLog(t *testing.T) {
 	raw := `{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","added":["@dev:writes"]}` + "\n" +
 		`not json` + "\n" + `{"at":"x","by":"","space":"../x"}` + "\n" + `{"space":"main","extra":1}` + "\n" +
 		`{"at":"2026-01-03T10:00:00Z","by":"bob","space":"main","removed":["carol"]}` + "\n"
-	out, left := ImportedSpacesLog([]byte(raw))
+	out, left := spaces.ImportedSpacesLog([]byte(raw))
 	want := `{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","added":["@dev:writes"]}` + "\n" +
 		`{"at":"2026-01-03T10:00:00Z","by":"bob","space":"main","removed":["carol"]}` + "\n"
 	if out != want || left != 3 {
@@ -62,7 +63,7 @@ func TestImportedSpacesLogLeavesOutWhatZonewikiNeverWrites(t *testing.T) {
 		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","left":["Bob Smith"]}`,
 		`{"at":"2026-01-02T10:00:00Z","by":"","space":"dev","title":"a\u001b[2Jb"}`,
 	} {
-		out, left := ImportedSpacesLog([]byte(good + "\n" + bad + "\n"))
+		out, left := spaces.ImportedSpacesLog([]byte(good + "\n" + bad + "\n"))
 		if out != good+"\n" || left != 1 {
 			t.Errorf("%s: %q, %d left", bad, out, left)
 		}
@@ -91,12 +92,12 @@ func TestImportedPrivateSpaceFile(t *testing.T) {
 		{"alice", "journal", "title = J\n", "", "no user's folder"},
 		{"~..", "journal", "title = J\n", "", "no user's folder"},
 	} {
-		out, why := ImportedPrivateSpaceFile(c.folder, c.name, c.in, s)
+		out, why := spaces.ImportedPrivateSpaceFile(c.folder, c.name, c.in, s)
 		if out != c.out || c.why == "" && why != "" || c.why != "" && !strings.Contains(why, c.why) {
 			t.Errorf("%s/%s %q: %q, why %q", c.folder, c.name, c.in, out, why)
 		}
 	}
-	if !IsPrivateSpaceFile("~alice", "journal") || IsPrivateSpaceFile("~alice", "index") || IsPrivateSpaceFile("alice", "journal") || IsPrivateSpaceFile("~al/ice", "j") {
+	if !spaces.IsPrivateSpaceFile("~alice", "journal") || spaces.IsPrivateSpaceFile("~alice", "index") || spaces.IsPrivateSpaceFile("alice", "journal") || spaces.IsPrivateSpaceFile("~al/ice", "j") {
 		t.Error("IsPrivateSpaceFile")
 	}
 }

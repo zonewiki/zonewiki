@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
+	"zonewiki/internal/spaces"
 )
 
 // endedUploadsPut: a.png put in garden's uploads, as a file an ended
@@ -34,7 +35,7 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 1 {
 		t.Fatalf("a page moving with a live space's file: %q %v", copiesSaid(plan), err)
 	}
-	if _, err := endIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
+	if _, err := endIt(t, wk, access.AsUser("alice"), "garden", spaces.SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	putTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
