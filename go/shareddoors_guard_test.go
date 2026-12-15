@@ -75,7 +75,7 @@ var sharedNotForDoors = []string{
 // spaces says the moves' questions and keeps the asks to join; news puts
 // back Updates' mark read; the wiki holds the Shared as its field.
 var sharedForLayers = map[string][]string{
-	"internal/content": {"New", "Shared", "FileLand", "FileWrites", "MsgRenamePageUnreadable", "ReadWatched"},
+	"internal/content": {"New", "Shared", "FileLand", "FileWrites", "MsgRenamePageUnreadable", "MsgRenamePagesUnlisted", "ReadWatched"},
 	"internal/news":    {"MarkReadUndo", "OwnChange"},
 	"internal/pages":   {"Shared", "ErrNoUpload", "FileLand", "FileWrites", "PendingUnknown", "SameUploadBytes", "TheirPlace"},
 	"internal/spaces": {"MsgMoveAskGain", "MsgMoveAskKept", "MsgMoveAskKeptMany", "MsgMoveAskSame", "MsgMovePages",

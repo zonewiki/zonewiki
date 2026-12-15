@@ -42,8 +42,7 @@ const (
 )
 
 // Renaming what pages name, a tag (CheckTagRename) or a list (ScanPages),
-// when a page can't be read, or a list (ScanPages) when the pages can't be
-// listed.
+// when a page can't be read or the pages can't be listed.
 const (
 	MsgRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"
 	MsgRenamePagesUnlisted  message = "Nothing was renamed: the pages can't be listed (Zonewiki's log says why)"

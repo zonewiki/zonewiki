@@ -78,7 +78,8 @@ func tagChange(t *access.Task, old, name string) (changed bool) {
 // what the rename does. A tag only user sees stays theirs: another user's
 // private tag of that name is another tag. A tag user doesn't see at all
 // is refused as one that doesn't exist, and what user is told counts only
-// what they see.
+// what they see. A listing of the pages that fails, or a page or tasks
+// file that can't be read, refuses it.
 func (cn *Content) CheckTagRename(user access.Asker, tag, newName string, merge bool) (*tagPlan, error) {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
@@ -99,7 +100,13 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 		return nil, err
 	}
 	seen, shared, taken := cn.tagSeenInTasks(user, files, old, name)
-	pages := cn.IterPages()
+	// A listing of the pages that fails refuses the rename, never read as
+	// no page naming the tag: the tasks renamed, the pages left with it.
+	pages, err := cn.IterPagesStrict()
+	if err != nil {
+		oplog.Logf("rename of tag #%s: %v", old, err)
+		return nil, refusal.Refuse(sharedpkg.MsgRenamePagesUnlisted)
+	}
 	texts, pageSeen, pageShared, err := cn.tagSeenInPages(user, pages, old)
 	if err != nil {
 		return nil, err
