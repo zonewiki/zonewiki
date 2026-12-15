@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 )
 
 // narrowedMain: spacesWiki with the main space narrowed to the group dev
@@ -33,7 +34,7 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 	if err := wk.Spaces.SpaceMembersOnHost(place.MainSpaceFile, []SpaceEntry{{Who: "frank", Role: people.SpaceOwns}}, nil); err != nil {
 		t.Errorf("the host can't change the main space's list: %v", err)
 	}
-	if got := wk.Spaces.EndedSpaces(&Req{User: dana}); len(got) != 0 {
+	if got := wk.Spaces.EndedSpaces(&shared.Req{User: dana}); len(got) != 0 {
 		t.Errorf("the main space is listed under Ended: %v", got)
 	}
 }

@@ -2,6 +2,7 @@ package wiki
 
 import (
 	"errors"
+	"zonewiki/internal/shared"
 )
 
 // The helpers of the tests of moves between spaces, which moved to
@@ -10,7 +11,7 @@ import (
 
 // question: the question err asks, "" for none.
 func question(err error) string {
-	var ask *AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Text()
 	}

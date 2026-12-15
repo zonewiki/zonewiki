@@ -11,6 +11,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 )
 
 // moveWiki: alice in dev and ops, carol in dev, bob in ops and far, erin
@@ -49,7 +50,7 @@ func folderYes(wk *Wiki, user access.Asker, folder, newFolder string) string {
 }
 
 func digestOf(err error) string {
-	var ask *AskError
+	var ask *shared.AskError
 	if errors.As(err, &ask) {
 		return ask.Digest()
 	}

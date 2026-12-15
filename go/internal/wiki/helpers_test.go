@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -185,7 +186,7 @@ func mustList(t *testing.T, wk *Wiki, user, name string, private bool) string {
 // nothing.
 func askDigest(t *testing.T, err error) string {
 	t.Helper()
-	var ask *AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		t.Fatalf("asked nothing: %v", err)
 	}

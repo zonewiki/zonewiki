@@ -13,6 +13,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -122,7 +123,7 @@ func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder st
 	wk.Shared.PagesMu.Lock()
 	defer wk.Shared.PagesMu.Unlock()
 	_, err := wk.Spaces.EndSpaceOp(user, name, pages, to, folder, "", false)
-	var ask *AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		return "", err
 	}
@@ -135,7 +136,7 @@ func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder st
 func restoreIt(t *testing.T, wk *Wiki, user access.Asker, name string) error {
 	t.Helper()
 	err := wk.Spaces.RestoreSpaceOp(user, name, "")
-	var ask *AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		return err
 	}

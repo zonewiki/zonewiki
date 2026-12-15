@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 
 	"zonewiki/internal/history"
@@ -38,9 +39,9 @@ func committedWiki(t *testing.T) *Wiki {
 
 // committedMentions: the pages that mention name (their watch file), and
 // the mentions forgotten, for the next commit's.
-func committedMentions(wk *Wiki, name string) map[string]PageMention {
+func committedMentions(wk *Wiki, name string) map[string]shared.PageMention {
 	got := wk.Shared.WatchesOf(name).Mentions
-	wk.Shared.ChangeWatches(name, func(w *Watched) bool { w.Mentions = nil; return true })
+	wk.Shared.ChangeWatches(name, func(w *shared.Watched) bool { w.Mentions = nil; return true })
 	return got
 }
 
