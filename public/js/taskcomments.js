@@ -1,7 +1,7 @@
 // A task's history, who follows it, and its comments, as a task app's edit
 // modal (js/taskmodal.js) shows them. A comment and a follow are saved at
 // once, by their own routes, not with the modal's Save.
-import { markdownEditor } from './mdedit.js';
+import { markdownSurface } from './surface-markdown.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 import { commentStamp, noticeFromResponse, people, shortDate, showNotice, signedOut } from './taskutil.js';
@@ -76,10 +76,13 @@ followBtn?.addEventListener('click', async () => {
 // field in a comment's place, with its text; × deletes one with undo.
 const commentsBox = document.getElementById('task-edit-comments' + app.sfx);
 const commentBox = document.getElementById('task-edit-comment-box' + app.sfx);
-const commentInput = document.getElementById('task-edit-comment' + app.sfx);
 const commentOpenBtn = document.getElementById('task-edit-comment-open' + app.sfx);
 const commentAddBtn = document.getElementById('task-edit-comment-add' + app.sfx);
 const commentList = document.getElementById('task-edit-comment-list' + app.sfx);
+// The field, as the markdown surface (js/surface-markdown.js) has it: the
+// page editor's markdown helpers, lists go on, [[ completes pages, a pasted
+// URL asks for its name, a pasted or dropped file is uploaded.
+const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask, opening: () => app.opening() });
 st.commentsTaskId = null;
 let editingCid = null;   // the comment the field edits; null: a new one
 const commentItem = cid => cid ? [...commentList.children].find(li => li.dataset.comment === cid) : null;
@@ -90,7 +93,7 @@ function renderComments(task) {
   const comments = task.comments || [];
   document.getElementById('task-edit-comments-count' + app.sfx).textContent = comments.length || '';
   // The field may be in a comment's place: out of the list while it is redrawn.
-  const focused = document.activeElement === commentInput;
+  const focused = commentSurface.hasFocus();
   commentList.before(commentBox);
   // A comment is its author's: only they edit it, and delete it (its
   // space's owners delete any: MayChangeComment in
@@ -110,7 +113,7 @@ function renderComments(task) {
   renderFigures(commentList);
   if (!commentBox.hidden) {
     placeCommentBox();
-    if (focused) commentInput.focus();
+    if (focused) commentSurface.focus();
   }
 }
 // The field goes where it is used: in the edited comment's place, or (a new
@@ -129,27 +132,26 @@ function placeCommentBox() {
 function openCommentBox(cid = null, text = '') {
   commentItem(editingCid)?.classList.remove('task-comment-editing');
   editingCid = cid;
-  commentInput.value = text;
+  commentSurface.setText(text);
   commentBox.hidden = false;
   commentOpenBtn.hidden = true;
   commentOpenBtn.setAttribute('aria-expanded', 'true');
   placeCommentBox();
   syncCommentAdd();
-  commentInput.focus();
-  commentInput.setSelectionRange(text.length, text.length);
+  commentSurface.focus({ atEnd: true });
 }
 function closeCommentBox() {
   commentItem(editingCid)?.classList.remove('task-comment-editing');
   editingCid = null;
-  commentInput.value = '';
+  commentSurface.setText('');
   commentBox.hidden = true;
   commentList.before(commentBox);
   commentOpenBtn.hidden = false;
   commentOpenBtn.setAttribute('aria-expanded', 'false');
 }
 // Add (or Save) is a stop for Tab only with a comment to add.
-function syncCommentAdd() { commentAddBtn.tabIndex = commentInput.value.trim() ? 0 : -1; }
-commentInput.addEventListener('input', syncCommentAdd);
+function syncCommentAdd() { commentAddBtn.tabIndex = commentSurface.getText().trim() ? 0 : -1; }
+commentSurface.onInput(syncCommentAdd);
 
 // A comment route answered with the task: take it in and redraw. Null
 // when it refused, gave no answer (the network gone) or sent the write to
@@ -191,13 +193,13 @@ let commentWait = null;
 async function saveComment() {
   const taskId = st.commentsTaskId;
   if (commentBox.hidden || !taskId) return true;
-  if (commentInput.disabled) return false;   // being saved
+  if (commentSurface.disabled) return false;   // being saved
   const opening = app.opening();
-  if (commentWait?.opening === opening) { commentEditor.skipUploads(); return commentWait.done; }
-  const typed = commentInput.value, cid = editingCid;
+  if (commentWait?.opening === opening) { commentSurface.skipUploads(); return commentWait.done; }
+  const typed = commentSurface.getText(), cid = editingCid;
   const wait = { opening, done: null };
   commentWait = wait;
-  wait.done = commentEditor.linksFor(typed).then(linked => {
+  wait.done = commentSurface.linksFor(typed).then(linked => {
     if (commentWait === wait) commentWait = null;
     if (app.opening() !== opening) return writeClosed(taskId, cid, linked);
     // The field put away (Esc) while it waited: saved all the same.
@@ -220,25 +222,24 @@ async function writeClosed(taskId, cid, linked) {
   return false;
 }
 async function writeComment(taskId, opening) {
-  const text = commentInput.value.trim();
+  const text = commentSurface.getText().trim();
   const comment = editedComment(taskId, editingCid);
   if (!text || comment?.text === text) { closeCommentBox(); return true; }
   const hadFocus = commentBox.contains(document.activeElement);
-  commentInput.disabled = true;
+  commentSurface.disabled = true;
   const ok = comment
     ? await commentWrite(`${commentsUrl(taskId)}/${encodeURIComponent(comment.id)}`, 'PUT', { text })
     : await commentWrite(commentsUrl(taskId), 'POST', { text });
   if (app.opening() !== opening) return false;
-  commentInput.disabled = false;
-  if (!ok) { commentInput.focus(); return false; }
+  commentSurface.disabled = false;
+  if (!ok) { commentSurface.focus(); return false; }
   closeCommentBox();
   if (hadFocus && app.modal.open) commentOpenBtn.focus();
   return true;
 }
-// The page editor's markdown helpers: lists go on, [[ completes pages, a
-// pasted URL asks for its name, a pasted or dropped file is uploaded.
-const commentEditor = markdownEditor(commentInput, { tabIndents: false, page: () => app.editPrivate() ? app.appEl?.dataset.privateFolder + '/task' : '', task: app.uploadTask, opening: () => app.opening() });
-commentInput.addEventListener('keydown', e => {
+// After the surface's own keys (registered when it was made): the
+// completion's Esc comes first.
+commentSurface.element.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing) return;   // the completion's key
   // Esc puts the field away, not the modal.
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCommentBox(); commentOpenBtn.focus(); }
@@ -270,22 +271,25 @@ commentList.addEventListener('click', async e => {
 });
 
 // A Save while files upload into the comment field goes on without them.
-const skipCommentUploads = () => commentEditor.skipUploads();
+const skipCommentUploads = () => commentSurface.skipUploads();
 // The dialog opens on a task (null: a new one).
 function startComments(task) {
-  commentInput.disabled = false;   // a comment of the opening before may still be being saved
+  commentSurface.disabled = false;   // a comment of the opening before may still be being saved
   closeCommentBox();
   renderComments(task);
 }
 // The modal's Alt+C: to the field, opened if it isn't.
 function toComment() {
-  if (commentBox.hidden) openCommentBox(); else commentInput.focus();
+  if (commentBox.hidden) openCommentBox(); else commentSurface.focus();
 }
 // The menu's Tell…: the field with the @ that offers the names.
 function startTell() {
   openCommentBox(null, '@');
-  commentInput.dispatchEvent(new Event('input', { bubbles: true }));
+  syncCommentAdd();
+  commentSurface.updateCompletion();
 }
+// The comment field, or something in it.
+const isCommentField = node => commentSurface.element.contains(node);
 
-return { renderHistory, renderFollow, renderComments, saveComment, skipCommentUploads, openCommentBox, startComments, toComment, startTell };
+return { renderHistory, renderFollow, renderComments, saveComment, skipCommentUploads, openCommentBox, startComments, toComment, startTell, isCommentField };
 }

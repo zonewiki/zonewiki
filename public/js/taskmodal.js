@@ -498,7 +498,8 @@ let readsTask = false;
 function setReads(task) {
   readsTask = !!task && !app.writesTask(task);
   app.modal.classList.toggle('task-reads', readsTask);
-  for (const el of [app.titleInput, app.descTextarea, editTagsInput]) el.readOnly = readsTask;
+  for (const el of [app.titleInput, editTagsInput]) el.readOnly = readsTask;
+  app.notesSurface.setReadOnly(readsTask);
   for (const id of ['task-edit-props', 'task-edit-more', 'task-edit-assignee-field', 'task-edit-format']) {
     document.getElementById(id + app.sfx)?.toggleAttribute('inert', readsTask);
   }
@@ -515,7 +516,7 @@ function openEditModal(taskId, opts) {
   document.getElementById('task-edit-id' + app.sfx).value = task ? task.id : '';
   app.forgetUploads();
   document.getElementById('task-edit-title' + app.sfx).value = task ? task.title : opts?.title || '';
-  document.getElementById('task-edit-desc' + app.sfx).value = task ? task.description || '' : opts?.description || '';
+  app.notesSurface.setText(task ? task.description || '' : opts?.description || '');
   app.setNotesPreview(false, false);
   document.getElementById('task-edit-due' + app.sfx).value = task ? task.due_date || '' : '';
   document.getElementById('task-edit-start' + app.sfx).value = task ? task.start_date || ''
@@ -589,7 +590,7 @@ app.modal.addEventListener('close', () => { onCreated = null; blurInside(); });
 app.modal.addEventListener('keydown', e => {
   if (!((e.key === 'Enter' || e.key === 's') && (e.ctrlKey || e.metaKey))) return;
   e.preventDefault(); e.stopPropagation();
-  if (e.key === 'Enter' && e.target.id === 'task-edit-comment' + app.sfx) app.saveComment();
+  if (e.key === 'Enter' && app.isCommentField(e.target)) app.saveComment();
   else app.form.requestSubmit();
 }, true);
 // Alt+C: the comment field ("Write a comment…" is no stop for Tab).
@@ -612,7 +613,7 @@ app.modal.addEventListener('keydown', e => {
 function formData(assignee) {
   return {
     title: document.getElementById('task-edit-title' + app.sfx).value.trim(),
-    description: document.getElementById('task-edit-desc' + app.sfx).value.trim(),
+    description: app.notesSurface.getText().trim(),
     due_date: document.getElementById('task-edit-due' + app.sfx).value || null,
     start_date: document.getElementById('task-edit-start' + app.sfx).value || null,
     tags: editTags(),
@@ -643,7 +644,7 @@ function fillForm(task, draft) {
   if (!task) app.forgetUploads(draft.newId);   // its files' links point to that id
   const typed = draft.typed, val = (id, v) => { document.getElementById(id + app.sfx).value = v; };
   val('task-edit-title', typed.title);
-  val('task-edit-desc', typed.description);
+  app.notesSurface.setText(typed.description);
   val('task-edit-due', typed.due_date || '');
   val('task-edit-start', typed.start_date || '');
   editChips.set(typed.tags, true);

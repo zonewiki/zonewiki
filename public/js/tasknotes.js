@@ -1,7 +1,7 @@
 // The notes of a task app's edit modal (js/taskmodal.js): the Description
 // field, edited as a page is (with Edit | Preview), and the task its files
 // are uploaded for.
-import { markdownEditor } from './mdedit.js';
+import { markdownSurface } from './surface-markdown.js';
 import { toggleCheckboxText } from './mdtext.js';
 import { renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
@@ -14,17 +14,20 @@ export function initTaskNotes(app) {
 // expands a snippet). Edit | Preview (or F2) switches the field for the
 // notes as the card will show them, in the field's place and at least as
 // tall; it opens in Edit.
+// The field, as the markdown surface (js/surface-markdown.js) has it:
+// created further down, null where the app has no edit modal.
+let notesSurface = null;
 const notesPreview = document.getElementById('task-edit-preview' + app.sfx);
 const notesBar = document.getElementById('task-edit-format' + app.sfx);
 const notesModeBtns = [...app.modal.querySelectorAll('[data-notes-mode]')];
 async function fetchNotesPreview() {
-  const text = app.descTextarea.value.trim();
+  const text = notesSurface.getText().trim();
   if (!text) { putHtml(notesPreview, html`<p class="task-notes-empty">Nothing to preview</p>`); return; }
   try {
     const res = await fetch('/api/render-notes', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: [text] }),
     });
-    if (res.ok && app.descTextarea.value.trim() === text) {
+    if (res.ok && notesSurface.getText().trim() === text) {
       const got = await res.json();
       putHtml(notesPreview, trusted(got.notes[0]));   // renderMd, then defuseHTML
       notesPreview.zoneMarks = { text, marks: got.marks?.[0] || [] };   // where its boxes are in the text
@@ -37,28 +40,20 @@ const previewing = () => !!notesPreview && !notesPreview.hidden;
 function setNotesPreview(show, focus = true) {
   if (!notesPreview) return;
   // No shorter than the field, so a short description moves nothing below.
-  if (show) notesPreview.style.minHeight = `${app.descTextarea.offsetHeight}px`;
+  if (show) notesPreview.style.minHeight = `${notesSurface.element.offsetHeight}px`;
   notesPreview.hidden = !show;
-  app.descTextarea.hidden = show;
+  notesSurface.element.hidden = show;
   if (notesBar) notesBar.hidden = show;
   notesModeBtns.forEach(b => b.setAttribute('aria-pressed', String((b.dataset.notesMode === 'preview') === show)));
   // Focus follows: the hidden field would drop it out of the modal, whose
   // keys (F2 back, Esc) then wouldn't reach it. Arrows scroll the preview.
   if (show) { notesPreview.innerHTML = ''; fetchNotesPreview(); if (focus) notesPreview.focus({ preventScroll: true }); }
-  else { fitNotes(); if (focus) app.descTextarea.focus(); }
+  else { fitNotes(); if (focus) notesSurface.focus(); }
 }
 // The field is as tall as its text: two lines when empty, growing as the
 // text does up to its max-height (tasks.css), where it scrolls. Measured
 // with the height let go, which must not move what the dialog shows.
-function fitNotes() {
-  const ta = app.descTextarea;
-  if (!ta || ta.hidden || !ta.offsetParent) return;
-  const scrolled = app.modal.scrollTop;
-  ta.style.height = 'auto';
-  ta.style.height = `${ta.scrollHeight + ta.offsetHeight - ta.clientHeight}px`;
-  app.modal.scrollTop = scrolled;
-}
-app.descTextarea?.addEventListener('input', fitNotes);
+function fitNotes() { notesSurface?.fit(app.modal); }
 notesModeBtns.forEach(b => b.addEventListener('click', () => setNotesPreview(b.dataset.notesMode === 'preview')));
 // Ticking a box in the preview ticks the item in the text, recording when
 // as on the card (the field is hidden, so not through its undo; unticking
@@ -66,11 +61,11 @@ notesModeBtns.forEach(b => b.addEventListener('click', () => setNotesPreview(b.d
 notesPreview?.addEventListener('change', async e => {
   if (!e.target.matches('.task-list-item-checkbox')) return;
   const idx = [...notesPreview.querySelectorAll('.task-list-item-checkbox')].indexOf(e.target);
-  const value = app.descTextarea.value, shown = notesPreview.zoneMarks;
+  const value = notesSurface.getText(), shown = notesPreview.zoneMarks;
   if (!shown || shown.text !== value.trim()) { e.target.checked = !e.target.checked; return; }
   // The preview's text is the field's trimmed: its marks count from there.
   const lead = value.length - value.trimStart().length;
-  app.descTextarea.value = toggleCheckboxText(value, lead + shown.marks[idx]);
+  notesSurface.setText(toggleCheckboxText(value, lead + shown.marks[idx]));
   await fetchNotesPreview();
   notesPreview.focus({ preventScroll: true });
 });
@@ -89,23 +84,23 @@ const uuid4 = () => crypto.randomUUID?.() || '10000000-1000-4000-8000-1000000000
 // task twice (the server refuses an id it has).
 const uploadTask = () => document.getElementById('task-edit-id' + app.sfx).value || (newTaskId ||= uuid4());
 const withId = data => ({ ...data, id: uploadTask() });
-let notesEditor = null;
 if (app.descTextarea) {
   // page: what the link completion offers (a private task: private pages too).
   const privateDir = app.appEl?.dataset.privateFolder;
-  notesEditor = markdownEditor(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
+  notesSurface = markdownSurface(app.descTextarea, { bar: notesBar, attachInput: document.getElementById('task-edit-attach' + app.sfx),
                                  tabIndents: false, page: () => app.editPrivate() ? privateDir + '/task' : '', task: uploadTask, opening: () => app.opening() });
+  notesSurface.onInput(fitNotes);
 }
 
 const toggleNotesPreview = () => setNotesPreview(!previewing());
 // Settles once no file uploads into the description: Save waits for it, so
 // it saves the files' links, not their placeholders.
-const uploadsDone = async () => { await notesEditor?.uploadsDone(); };
+const uploadsDone = async () => { await notesSurface?.uploadsDone(); };
 // A second Save while they upload: saved without them (js/mdedit.js).
-const skipNotesUploads = () => notesEditor?.skipUploads();
+const skipNotesUploads = () => notesSurface?.skipUploads();
 // The dialog opens on another task: the next new one gets an id of its own
 // (or the one a kept draft had, its files' links point to its folder).
 const forgetUploads = (id = '') => { newTaskId = id; };
 
-return { setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads, uploadsDone, skipNotesUploads };
+return { notesSurface, setNotesPreview, toggleNotesPreview, fitNotes, uploadTask, withId, forgetUploads, uploadsDone, skipNotesUploads };
 }
