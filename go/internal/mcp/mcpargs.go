@@ -257,7 +257,7 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 // written → the name or slug it was meant for, to suggest a near match.
 func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string, user asker.Asker) map[string]string {
 	masked, _ := mdtext.MaskCode(content)
-	masked = tasksyntax.TaskRefRE.ReplaceAllString(tasksyntax.TasksRE.ReplaceAllString(masked, ""), "")
+	masked = tl.wk.Kinds.Strip(masked, nil) // an embed is no wikilink: [[tasks: …]], [[task:…]]
 	missing := map[string]string{}
 	for _, m := range mdtext.WikilinkRE.FindAllStringSubmatch(masked, -1) {
 		name, _, _ := mdtext.SplitWikilink(m[1])
