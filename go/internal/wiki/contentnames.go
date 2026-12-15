@@ -1,12 +1,12 @@
 // Content's names the packages above the wiki read through it: the web,
 // the tools (mcp) and main name them wiki.X. Content (pages and tasks) is
-// package content (go/internal/content), which Wiki embeds, the pages
-// package pages (go/internal/pages) and what pages and tasks rest on
-// package shared (go/internal/shared), both of which Content embeds; their
-// methods come by promotion. The tasks (package tasks) are Wiki's Tasks,
-// a named field, and the doors name their package's types and functions
-// as tasks.X. The wiki's own code names the four packages. Each name here
-// is used above the wiki (TestTheWikisForwardedNamesAreUsedAbove).
+// package content (go/internal/content), which Wiki embeds, and what
+// pages and tasks rest on package shared (go/internal/shared), which
+// Content embeds; their methods come by promotion. The pages (package
+// pages) and the tasks (package tasks) are Wiki's named fields Pages and
+// Tasks, and the doors name their packages' types and functions as
+// pages.X and tasks.X. The wiki's own code names the four packages. Each
+// name here is used above the wiki (TestTheWikisForwardedNamesAreUsedAbove).
 
 package wiki
 
@@ -14,7 +14,7 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// Content's types (packages pages, shared).
+// Content's types (package shared).
 type (
 	// AskError: package shared's AskError.
 	AskError = shared.AskError
@@ -36,7 +36,7 @@ type (
 	Watched = shared.Watched
 )
 
-// Content's constants (packages pages, shared).
+// Content's constants (package shared).
 const (
 	// TicketLifetime: package shared's TicketLifetime.
 	TicketLifetime = shared.TicketLifetime
@@ -46,7 +46,7 @@ const (
 	TicketsPerUser = shared.TicketsPerUser
 )
 
-// Content's functions and variables (packages pages, shared).
+// Content's functions and variables (package shared).
 var (
 	// ConfirmValue: package shared's ConfirmValue.
 	ConfirmValue = shared.ConfirmValue

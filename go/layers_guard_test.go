@@ -1629,7 +1629,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
 	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki embeds",
 	"zonewiki/internal/shared":       "what content's pages and tasks rest on (Shared, which Content embeds): its names the wiki forwards (contentnames.go)",
-	"zonewiki/internal/pages":        "content's pages (Pages, which Content embeds): the pages a start writes (PageWrite), its names the wiki forwards (contentnames.go)",
+	"zonewiki/internal/pages":        "content's pages (Pages, which Content embeds and Wiki holds as its field Pages): the pages a start writes (PageWrite)",
 	"zonewiki/internal/tasks":        "content's tasks (Tasks, which Content embeds and Wiki holds as its field Tasks): its hooks (Hooks, TaskWrite)",
 	"zonewiki/internal/embeds":       "the kinds of embed in page text and their registry, a leaf content imports",
 	"zonewiki/internal/search":       "search: the indexes, the ranking, semantic search (Search there), which Wiki holds as its field Search, beside the content it embeds",

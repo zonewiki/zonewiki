@@ -2,7 +2,8 @@
 // the process keeps of a wiki beside its files (the session key, the
 // imports' lock) and embeds its Content (package content: the page writes'
 // locks, the page and task caches, the watches, on the store's config,
-// settings and usage and the access layer's task store and connections),
+// settings and usage and the access layer's task store and connections;
+// its Pages, package pages', held as Wiki's field Pages too),
 // its Search on the same Content (package search: the semantic index, the
 // search caches), its News on it too (package news: the morning mail's
 // state) and its Spaces on it and the News (package spaces: the links'
