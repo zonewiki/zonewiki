@@ -1,4 +1,4 @@
-package wiki
+package spaces
 
 import (
 	"slices"
@@ -13,9 +13,9 @@ import (
 // crumb 🔒 Private.
 func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	t.Parallel()
-	wk := spacesWiki(t)
-	writeSpace(t, wk, "~alice/journal", "title = My <b>journal</b>\n")
-	writeSpace(t, wk, "~alice/papers", "members = bob\n")
+	wk := spacesSpacesWiki(t)
+	spacesWriteSpace(t, wk, "~alice/journal", "title = My <b>journal</b>\n")
+	spacesWriteSpace(t, wk, "~alice/papers", "members = bob\n")
 	alice := access.AsUser("alice")
 	journal, _ := wk.Access.PlaceAt("spaces/~/alice/journal")
 	want := access.Mark{Label: "My <b>journal</b>", Href: "/page/spaces/~/alice/journal/index", Title: "My <b>journal</b>: only you see this page"}
@@ -39,7 +39,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: "spaces/~/alice/journal", Title: "🔒 My <b>journal</b>"}) {
 		t.Errorf("Move folder… offers %+v", wk.Access.FolderTargets(alice))
 	}
-	writePages(t, wk, "spaces/~/alice/plan")
+	spacesWritePages(t, wk, "spaces/~/alice/plan")
 	var titles []string
 	for _, tg := range wk.Spaces.ShareTargets(alice, "spaces/~/alice/plan") {
 		titles = append(titles, tg.Title)
