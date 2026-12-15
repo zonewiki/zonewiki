@@ -7,7 +7,7 @@
 // reader may see them, each commit's words as CommitSaid says them to
 // them (also for Changes, changes.go).
 
-package content
+package pages
 
 import (
 	"context"

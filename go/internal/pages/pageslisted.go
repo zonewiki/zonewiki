@@ -3,7 +3,7 @@
 // there" kept apart from "failed", which a door answers as an error and
 // never as no page (storage plan B4.4a).
 
-package content
+package pages
 
 import (
 	"errors"

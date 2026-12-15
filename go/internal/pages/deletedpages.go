@@ -3,7 +3,7 @@
 // commit that took it away, its title and its last version, and who may
 // read one of them (readsDeleted).
 
-package content
+package pages
 
 import (
 	"context"

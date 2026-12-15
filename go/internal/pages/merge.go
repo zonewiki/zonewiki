@@ -3,7 +3,7 @@
 // someone else's write to the page; the texts the editors started from
 // (bases), and the three-way merge of a save onto a page that changed.
 
-package content
+package pages
 
 import (
 	"context"

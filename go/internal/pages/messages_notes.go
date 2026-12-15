@@ -1,6 +1,6 @@
 // Messages of the notes (quicknotes.go), in the order of its calls.
 
-package content
+package pages
 
 // Making a note (CreateQuicknote).
 const (

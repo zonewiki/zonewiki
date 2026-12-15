@@ -4,7 +4,7 @@
 // and the old files the landings a stop cut off set aside (.zone/aside,
 // sweepAsides).
 
-package content
+package pages
 
 import (
 	"errors"

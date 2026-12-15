@@ -6,7 +6,7 @@
 // repository moved: never git per result, nor the history per search.
 // Beside it what git says of a page for its view (ChangeFacts).
 
-package content
+package pages
 
 import (
 	"context"

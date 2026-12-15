@@ -2,7 +2,7 @@
 // pages in a folder the request finds, and its subfolders with how many
 // of those each holds, read from the page list the search modal reads.
 
-package content
+package pages
 
 import (
 	"context"

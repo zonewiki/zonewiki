@@ -2,7 +2,7 @@
 // places' folders, the search, uploads, room and the example pages, in
 // the order of their calls.
 
-package content
+package pages
 
 import "zonewiki/internal/access"
 

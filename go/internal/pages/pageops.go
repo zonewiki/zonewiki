@@ -9,7 +9,7 @@
 // placelanding.go; the operations are in pageopsedit.go, pageopsrename.go, pageopsimport.go and
 // pageopsundo.go (with undo.go and tagrename.go, which change tasks too).
 
-package content
+package pages
 
 import (
 	"context"

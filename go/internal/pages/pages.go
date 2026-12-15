@@ -4,7 +4,7 @@
 // declare them, url(); the request's listing is request.go's, its task
 // lookups taskrequest.go's.
 
-package content
+package pages
 
 import (
 	"context"

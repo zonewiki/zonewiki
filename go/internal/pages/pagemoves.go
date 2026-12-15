@@ -1,7 +1,7 @@
 // Page moves: a page or a folder of pages to a new place, with the links
 // to them re-pointed and the commits they need (movePage, MoveFolder).
 
-package content
+package pages
 
 import (
 	"context"

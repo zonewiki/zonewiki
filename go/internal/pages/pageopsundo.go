@@ -2,7 +2,7 @@
 // its plan's pages and uploads; the plan put together with the tasks' and
 // applied is undo.go. The door every write goes through is placelanding.go.
 
-package content
+package pages
 
 import (
 	"cmp"

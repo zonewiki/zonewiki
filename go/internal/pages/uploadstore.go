@@ -2,7 +2,7 @@
 // the store in one landing (LandFiles), resting on what its "replace?"
 // question saw (UploadSeen).
 
-package content
+package pages
 
 import (
 	"context"

@@ -2,7 +2,7 @@
 // away and the links beside the page in one landing of the appender's,
 // as a move's (movelanding.go); the links of every other place after it.
 
-package content
+package pages
 
 import (
 	"errors"

@@ -4,7 +4,7 @@
 // MCP tools give of them (mcpguides.go); what a guide is, access's
 // guides.go.
 
-package content
+package pages
 
 import (
 	"context"

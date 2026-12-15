@@ -3,7 +3,7 @@
 // installed, a store's own (the SQLite store's), else Go's regexp over
 // the store's texts.
 
-package content
+package pages
 
 import (
 	"context"

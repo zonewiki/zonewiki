@@ -3,7 +3,7 @@
 // page and meta caches, the deleted pages, the bases of a merge, the last
 // commits), and NewPages, which makes it.
 
-package content
+package pages
 
 import (
 	"runtime/debug"

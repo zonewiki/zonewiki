@@ -8,7 +8,7 @@
 // what kept a link from following (LinksLeft, Partly). What moves the
 // pages is in pages.go and pageops*.go, what lands them placelanding.go.
 
-package content
+package pages
 
 import (
 	"context"

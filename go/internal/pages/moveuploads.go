@@ -6,7 +6,7 @@
 // copies (takenText).
 // Every form of link the wiki serves as an upload is found (uploadRefs).
 
-package content
+package pages
 
 import (
 	"context"

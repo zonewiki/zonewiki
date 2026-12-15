@@ -4,7 +4,7 @@
 // files and commits; suffix follows a commit's message (the MCP tools'
 // summary and "(MCP)").
 
-package content
+package pages
 
 import (
 	"context"

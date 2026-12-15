@@ -2,7 +2,7 @@
 // write several, set aside, keep mine, links to a new page, drafts, a
 // change. The door every write goes through is placelanding.go.
 
-package content
+package pages
 
 import (
 	"cmp"

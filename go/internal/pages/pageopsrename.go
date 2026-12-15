@@ -1,7 +1,7 @@
 // Page operations, renames: a page, a folder of pages (a tag's is
 // tagrename.go). The door every write goes through is placelanding.go.
 
-package content
+package pages
 
 import (
 	"context"

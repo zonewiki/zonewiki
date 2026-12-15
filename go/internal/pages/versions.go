@@ -4,7 +4,7 @@
 // newest is what the page holds; what a version changed (VersionDiff),
 // and a page's changes over several versions (DiffRange).
 
-package content
+package pages
 
 import (
 	"context"

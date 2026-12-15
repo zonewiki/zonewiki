@@ -2,7 +2,7 @@
 // and uploads it copies in. The door every write goes through is
 // placelanding.go.
 
-package content
+package pages
 
 import (
 	"context"

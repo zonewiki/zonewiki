@@ -4,7 +4,7 @@
 // and the links of every other place re-pointed after it, each place in
 // Zonewiki's landing of one place (LandPlace, placelanding.go).
 
-package content
+package pages
 
 import (
 	"context"
