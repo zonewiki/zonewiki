@@ -31,8 +31,8 @@ func newsMoveWiki(t *testing.T) *newsWiki {
 	t.Helper()
 	wk := testNews(t, nil)
 	newsWithGroups(t, wk, nil, "alice:dev,ops", "carol:dev", "bob:ops,far", "erin", "dana", "vera:dev")
-	wk.Settings().Users["dana"].Role = people.RoleAdmin
-	wk.Settings().Users["vera"].Role = people.RoleViewer
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
 	newsWriteSpace(t, wk, "owned", "members = alice:owns\n")
 	newsWriteSpace(t, wk, "written", "members = alice:writes, carol:owns\n")
 	newsWriteSpace(t, wk, "twin", "title = Twin team\nmembers = @dev:owns\n")
@@ -60,7 +60,7 @@ func newsMoveWikiLanded(t *testing.T) *newsWiki {
 // newsWriteTestPage writes the page rel, "# P" (the wiki's writeTestPage).
 func newsWriteTestPage(t *testing.T, wk *newsWiki, rel string) {
 	t.Helper()
-	p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func newsWriteTestPage(t *testing.T, wk *newsWiki, rel string) {
 // writeSpace).
 func newsWriteSpace(t *testing.T, wk *newsWiki, name, text string) {
 	t.Helper()
-	p := wk.StatePath(people.SpaceFilesDir, name)
+	p := wk.Store.StatePath(people.SpaceFilesDir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}

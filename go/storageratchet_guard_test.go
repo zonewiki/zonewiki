@@ -380,7 +380,7 @@ var storageReadsToday = map[string]int{
 	"internal/search/semantic.go SemanticForTest":             1,
 	"internal/search/semantic.go SemanticFromEnv":             1,
 	"internal/taskfiles/fileio.go writeTasksFile":             4,
-	"internal/web/email.go Server.countMail":                  2,
+	"internal/web/email.go Server.countMail":                  3,
 	"internal/web/email.go Server.mailConfirm":                1,
 	"internal/web/help.go Server.ManualMain":                  2,
 	"internal/web/help.go specDocs":                           1,
@@ -432,9 +432,6 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/startup.go StartFromSettings":              2, // and the folder's lock (TakeFolderLock)
 	"internal/wiki/startup.go cutOffMove":                     1,
 	"internal/wiki/startup.go startKind":                      3,
-	"internal/wiki/storenames.go LockFile":                    1,
-	"internal/wiki/storenames.go LockFolder":                  1, // the folder's lock, for an import (as the start's TakeFolderLock)
-	"internal/wiki/storenames.go ReadFormatFile":              1,
 	"internal/wiki/wiki.go NewWikiIn":                         1,
 	"main.go licenseFiles":                                    1,
 	"main.go licensesMain":                                    1,
@@ -450,8 +447,8 @@ var storageReadsToday = map[string]int{
 	"transfer.go importRun.openWiki":                          4, // and who owns the folder (OwnerError) and the other store's files (OtherStoreError), as the start
 	"transfer.go importRun.readSettings":                      1,
 	"transfer.go importRun.unpack":                            1,
-	"transfer.go importRun.writeState":                        3,
-	"transfer.go importWiki":                                  1,
+	"transfer.go importRun.writeState":                        4,
+	"transfer.go importWiki":                                  2,
 	"transfer.go writeArchiveFile":                            1,
 	"transferstate.go exportPrivateSpaceFiles":                3,
 	"transferstate.go exportSpaceFiles":                       5,

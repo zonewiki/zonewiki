@@ -165,7 +165,7 @@ func settleNews(cn *content.Content) {
 func newsConfig(t *testing.T, text string) (*newsWiki, string) {
 	t.Helper()
 	wk := testNews(t, nil)
-	path := wk.ConfigPath()
+	path := wk.Store.ConfigPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
 			t.Fatal(err)
@@ -185,7 +185,7 @@ func newsConfig(t *testing.T, text string) (*newsWiki, string) {
 	if people.ReloadEvery != 0 { // the package's TestMain sets it once, for tests that run at once
 		newsSet(t, &people.ReloadEvery, 0)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	return wk, path
 }
 
@@ -206,7 +206,7 @@ func newsMailOn(t *testing.T, wk *newsWiki, name, kinds string) {
 func newsCommitPage(t *testing.T, wk *newsWiki, rel, user, msg string) string {
 	t.Helper()
 	newsCommitText(t, wk, user, rel, "# P\n\n"+msg+"\n", msg)
-	return filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
+	return filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 }
 
 // newsZoneSettings: the settings this settings file's text gives.

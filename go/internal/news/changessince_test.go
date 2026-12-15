@@ -35,7 +35,7 @@ func newsHistory(t *testing.T) *newsWiki {
 // @<group>:writes makes it (the wiki's withGroups).
 func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, users ...string) {
 	t.Helper()
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users, s.Includes = map[string]*people.User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
@@ -53,9 +53,9 @@ func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, us
 // newsWithUsers: these users and no groups (the wiki's withUsers).
 func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
 	t.Helper()
-	wk.Settings().Users = map[string]*people.User{}
+	wk.Store.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
-		wk.Settings().Users[n] = &people.User{Name: n}
+		wk.Store.Settings().Users[n] = &people.User{Name: n}
 	}
 }
 
@@ -64,7 +64,7 @@ func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
 func newsCommitText(t *testing.T, wk *newsWiki, user, rel, text, msg string) string {
 	t.Helper()
 	wk.Access.PageStore() // opened, as a door's read opens it before a write
-	sha, err := wk.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
+	sha, err := wk.Store.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func newsCommitText(t *testing.T, wk *newsWiki, user, rel, text, msg string) str
 // newsHeadOf: the content's latest commit.
 func newsHeadOf(t *testing.T, wk *newsWiki) string {
 	t.Helper()
-	return strings.TrimSpace(wk.RunGit("rev-parse", "HEAD").Stdout)
+	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
 }
 
 // newsMovePageTo renames slug to newSlug as user, asked and answered (the

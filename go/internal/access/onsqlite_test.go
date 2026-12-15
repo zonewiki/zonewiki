@@ -43,7 +43,7 @@ func accessNotYetOnSQLite(t testing.TB, why string) {
 func accessByHand(t testing.TB, ac *Access, rel string, text *string) {
 	t.Helper()
 	if store.OpenerInUse() == nil {
-		p := filepath.Join(ac.Cfg.Data, filepath.FromSlash(rel))
+		p := filepath.Join(ac.Store.Cfg.Data, filepath.FromSlash(rel))
 		var err error
 		if text == nil {
 			err = os.Remove(p)
@@ -56,7 +56,7 @@ func accessByHand(t testing.TB, ac *Access, rel string, text *string) {
 		return
 	}
 	all := func(string) bool { return true }
-	s, err := store.OpenerInUse().Open(filepath.Join(ac.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := store.OpenerInUse().Open(filepath.Join(ac.Store.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func accessLandTexts(t testing.TB, ac *Access, user, message string, texts map[s
 		writes = append(writes, storage.Write{Rel: rel, Text: texts[rel]})
 	}
 	ac.PageStore()
-	if _, err := ac.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
+	if _, err := ac.Store.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -79,7 +79,8 @@ import (
 //   - package main (go/): the flags, the start-up, the command-line
 //     commands. TestMainImportsOnlyThoseBelow keeps its files (its tests
 //     aside) from importing more than mainImports names: not the access
-//     layer nor the store. Nothing can import it.
+//     layer, and of the store only storeForDoors' names. Nothing can
+//     import it.
 //
 // No package can import one above it: Go refuses a cycle, and package main
 // can't be imported at all. What the guards add is that each package
@@ -1652,7 +1653,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/semantic":     "the semantic index, which the wiki hands its pages and tasks (semantic.go) and asks by meaning",
 	"zonewiki/internal/settingsfile": "the settings file's format, read strictly and edited a line at a time",
 	"zonewiki/internal/storage":      "the storage interface, which the layers below read the pages through (storage plan B4)",
-	"zonewiki/internal/store":        "the wiki's store: its commits, the settings in effect, the config, the mail spool, storage and usage (store.go there), which Wiki embeds",
+	"zonewiki/internal/store":        "the wiki's store: its commits, the settings in effect, the config, the mail spool, storage and usage (store.go there), which Wiki holds as its field Store",
 	"zonewiki/internal/taskfiles":    "the task store: the task files, lists.json, their locks",
 	"zonewiki/internal/taskmodel":    "a task, its owner and its series, as the store keeps them",
 	"zonewiki/internal/tasksyntax":   "the task syntax: the embeds' parameters and settings, list names, addresses and references, the space list book",
@@ -1725,6 +1726,7 @@ func TestWikiImportsOnlyThoseBelow(t *testing.T) {
 // tools answer a JSON-RPC message, and the web brings it to them over HTTP.
 var mcpImports = map[string]string{
 	"zonewiki/internal/access":      "the access layer's types, constants and pure functions, which the wiki forwarded as wiki.X before it held its Access as a field: only those on accessForDoors, the rest on accessExports (TestOnlyTheWikiAsksTheAccessLayer, TestEveryAccessNameIsOnAList)",
+	"zonewiki/internal/store":       "the store's types, constants and pure functions (Config, Throttle, Environ, LockFolder …), which the wiki forwarded as wiki.X before it held its Store as a field: only those on storeForDoors (TestOnlyTheWikiMakesTheStore, TestEveryStoreNameIsOnAList)",
 	"zonewiki/internal/asker":       "who asks: the asker a tool is called for, which every question of the wiki takes",
 	"zonewiki/internal/commitwords": "the words of a commit's subject, which a tool's write says (a task's, a replace)",
 	"zonewiki/internal/history":     "a commit's trailers and mark, an undo's sentence, version labels and counted words, which a tool's write and answer say",
@@ -1803,6 +1805,7 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 // server and serves it.
 var webImports = map[string]string{
 	"zonewiki/internal/access":       "the access layer's types, constants and pure functions, which the wiki forwarded as wiki.X before it held its Access as a field: only those on accessForDoors, the rest on accessExports (TestOnlyTheWikiAsksTheAccessLayer, TestEveryAccessNameIsOnAList)",
+	"zonewiki/internal/store":        "the store's types, constants and pure functions (Config, Throttle, Environ, LockFolder …), which the wiki forwarded as wiki.X before it held its Store as a field: only those on storeForDoors (TestOnlyTheWikiMakesTheStore, TestEveryStoreNameIsOnAList)",
 	"zonewiki/internal/asker":        "who asks: the asker a request's session or token makes, which every question of the wiki takes",
 	"zonewiki/internal/commitwords":  "the words of a task's commit subjects, which a handler's write says",
 	"zonewiki/internal/embeds":       "the kinds of embed in page text and their registry (Kinds), which the web keeps a view of each of (embedviews.go)",
@@ -1877,10 +1880,10 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 
 // mainImports: the packages of Zonewiki package main's files (go/, its
 // tests aside) import, each with why: the web and the tools it starts, the
-// wiki, whose operations its commands call, and leaf packages. Not the
-// store, whose names the wiki forwards: main keeps to the wiki's, as the
-// web and the tools do; nor the access layer, none of whose names
-// main's code needs (its tests name some: the guard reads no test).
+// wiki, whose operations its commands call, and leaf packages; the store
+// only for what storeForDoors lists, as the web and the tools. Not the
+// access layer, none of whose names main's code needs (its tests name
+// some: the guard reads no test).
 var mainImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary, which the start checks",
 	"zonewiki/internal/atomicfile":   "a file written whole or not at all: a transfer's state files",
@@ -1900,6 +1903,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/settingsfile": "the settings file a command edits a line at a time",
 	"zonewiki/internal/spaces":       "spaces' types, constants and pure functions of the settings, which the wiki forwarded as wiki.X before it held its Spaces as a field: only those on spacesForDoors (TestOnlyTheWikiMakesSpaces)",
 	"zonewiki/internal/sqlitestore":  "the SQLite store, linked into the build with the tag sqlitestore alone (sqlitestore.go; TestOnlyTheTaggedBuildHasTheDriver)",
+	"zonewiki/internal/store":        "the store's types, constants and pure functions (Config, Throttle, Environ, LockFolder …), which the wiki forwarded as wiki.X before it held its Store as a field: only those on storeForDoors (TestOnlyTheWikiMakesTheStore, TestEveryStoreNameIsOnAList), and UseStore, which main calls once at its start",
 	"zonewiki/internal/storage":      "the storage interface: the caps and name rules of the SQLite store's opener (sqlitestore.go), which the wiki opens it with",
 	"zonewiki/internal/tasksyntax":   "the task syntax: list names and scopes a command and the eval spell",
 	"zonewiki/internal/web":          "the web, the server main makes and serves",
@@ -1927,8 +1931,8 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && mainImports[path] == "" {
 				t.Errorf("%s imports %s: package main imports of Zonewiki only the packages that mainImports names "+
-					"(layers_guard_test.go), never the access layer or the store: name what the wiki forwards (wiki.X), "+
-					"or ask the wiki's operation.", name, path)
+					"(layers_guard_test.go), never the access layer, and of the store only storeForDoors' names "+
+					"(storedoors_guard_test.go): or ask the wiki's operation.", name, path)
 			}
 		}
 	}
@@ -1942,62 +1946,10 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 	}
 }
 
-// TestTheWikisForwardedNamesAreUsedAbove: each name a file
-// go/internal/wiki/*names.go (storenames.go) declares (the store's names
-// the web, the tools and main read through the wiki, since they don't
-// import it) is named wiki.X by a file of the web, the tools or main,
-// their tests too. One no longer used there fails: the wiki's own code
-// names package store, so the list holds only what the layers above need.
-// Each piece of boundary step 2 takes one file away (contentnames.go went
-// when Wiki held its Shared as a field, accessnames.go when it held its
-// Access); the guard goes with the last.
-func TestTheWikisForwardedNamesAreUsedAbove(t *testing.T) {
-	used := namedWikiXAbove(t)
-	files, _ := filepath.Glob("internal/wiki/*names.go")
-	if len(files) < 1 {
-		t.Fatalf("only %d files of forwards (internal/wiki/*names.go): the guard would pass whatever the others declare", len(files))
-	}
-	for _, file := range files {
-		file = filepath.Base(file)
-		f, err := parser.ParseFile(token.NewFileSet(), "internal/wiki/"+file, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		pkg := strings.TrimSuffix(file, "names.go")
-		declared := map[string]bool{}
-		for _, d := range f.Decls {
-			switch d := d.(type) {
-			case *ast.FuncDecl:
-				declared[d.Name.Name] = true
-			case *ast.GenDecl:
-				for _, spec := range d.Specs {
-					switch spec := spec.(type) {
-					case *ast.TypeSpec:
-						declared[spec.Name.Name] = true
-					case *ast.ValueSpec:
-						for _, n := range spec.Names {
-							declared[n.Name] = true
-						}
-					}
-				}
-			}
-		}
-		if len(declared) == 0 {
-			t.Fatalf("no names in %s: the guard would pass whatever is declared", file)
-		}
-		for name := range declared {
-			if !used[name] {
-				t.Errorf("internal/wiki/%s declares %s, which no file of the web, the tools or main names as the wiki's: "+
-					"the wiki's own code names package %s (%s.%s), so take %s out of %s.", file, name, pkg, pkg, name, name, file)
-			}
-		}
-	}
-}
-
 // namedWikiXAbove: the names the files of the web, the tools (mcp) and
 // main, their tests too, write as wiki.X (the package, not a local of that
 // name). For the guards that hold what the wiki forwards to the layers
-// above (storenames.go, the catalog's forwards) to what they read.
+// above (the catalog's forwards) to what they read.
 func namedWikiXAbove(t *testing.T) map[string]bool {
 	t.Helper()
 	fset := token.NewFileSet()

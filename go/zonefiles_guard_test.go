@@ -273,7 +273,6 @@ var zoneFileElsewhere = map[string]struct {
 	"internal/gitstore/aside.go asides.folder":         {1, "gitstore's own .zone/aside, its landings' folder (the store, below StatePath's Store)"},
 	"internal/spaces/settingsedit.go changeSettings":   {1, zoneSettingsFirstRead},
 	"internal/store/configfile.go Store.StartSettings": {1, "store, the settings' reader, loads the space book with them at load and reload (access writes the spaces' files)"},
-	"internal/wiki/storenames.go StateDirIn":           {1, "store's StateDirIn handed on to the commands (export's temporary file for stdout)"},
 	"transfer.go exportRun.addSettings":                {2, zoneTransfer},
 	"transfer.go exportRun.cloneWiki":                  {1, zoneTransfer},
 	"transfer.go exportRun.makeTmp":                    {1, zoneTransfer},

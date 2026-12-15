@@ -95,13 +95,13 @@ func TestOnlyTheTaggedBuildHasTheDriver(t *testing.T) {
 
 // sqliteMainMayImport: what sqliteMainFile imports of Zonewiki, though
 // the access guard can't read it (built with the tag only): the store it
-// opens, the storage interface its opener names, and the wiki, whose
-// Opener it hands main (wiki.UseStore, called in a file every build
+// opens, the storage interface its opener names, and package store, whose
+// Opener it hands main (store.UseStore, called in a file every build
 // reads).
 var sqliteMainMayImport = map[string]bool{
 	"zonewiki/" + sqliteStoreFolder: true,
 	"zonewiki/internal/storage":     true,
-	"zonewiki/internal/wiki":        true,
+	"zonewiki/internal/store":       true,
 }
 
 // sqliteMayImport: whether the store's file path may import p of

@@ -121,9 +121,9 @@ func settleSpaces(cn *content.Content) {
 
 func spacesWithUsers(t *testing.T, wk *spacesTestWiki, names ...string) {
 	t.Helper()
-	wk.Settings().Users = map[string]*people.User{}
+	wk.Store.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
-		wk.Settings().Users[n] = &people.User{Name: n}
+		wk.Store.Settings().Users[n] = &people.User{Name: n}
 	}
 }
 
@@ -133,7 +133,7 @@ func spacesWithUsers(t *testing.T, wk *spacesTestWiki, names ...string) {
 func spacesConfig(t *testing.T, text string) (*spacesTestWiki, string) {
 	t.Helper()
 	wk := testSpaces(t, nil)
-	path := wk.ConfigPath()
+	path := wk.Store.ConfigPath()
 	if text != "" {
 		if err := settingsfile.Write(path, text); err != nil {
 			t.Fatal(err)
@@ -153,7 +153,7 @@ func spacesConfig(t *testing.T, text string) (*spacesTestWiki, string) {
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
 		spacesSet(t, &people.ReloadEvery, 0)
 	}
-	wk.StartSettings(s)
+	wk.Store.StartSettings(s)
 	return wk, path
 }
 
@@ -211,7 +211,7 @@ func spacesSet[T any](t *testing.T, v *T, to T) {
 func spacesClock(t *testing.T, wk *spacesTestWiki, at time.Time) *time.Time {
 	t.Helper()
 	cur := at
-	spacesSet(t, &wk.Clock, func() time.Time { return cur })
+	spacesSet(t, &wk.Store.Clock, func() time.Time { return cur })
 	return &cur
 }
 
@@ -444,7 +444,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 // made of groups (group → what it includes), as the wiki's withGroups.
 func spacesWithGroups(t *testing.T, wk *spacesTestWiki, includes map[string][]string, users ...string) {
 	t.Helper()
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users, s.Includes = map[string]*people.User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
@@ -465,7 +465,7 @@ func spacesWithGroups(t *testing.T, wk *spacesTestWiki, includes map[string][]st
 func spacesSpacesWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := spacesMembersWiki(t)
-	s := wk.Settings()
+	s := wk.Store.Settings()
 	s.Users["erin"] = &people.User{Name: "erin", Groups: []string{"dev"}, Disabled: true, Pending: true}
 	s.Users["frank"] = &people.User{Name: "frank"}
 	s.JoinGroups()
@@ -476,7 +476,7 @@ func spacesSpacesWiki(t *testing.T) *spacesTestWiki {
 // and taken up as a running Zonewiki takes it up between requests.
 func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	t.Helper()
-	p := wk.StatePath(people.SpaceFilesDir, name)
+	p := wk.Store.StatePath(people.SpaceFilesDir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -535,9 +535,9 @@ func spacesMembersWiki(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	wk := testSpaces(t, nil)
 	spacesWithGroups(t, wk, map[string][]string{"product": {"dev", "design"}, "old": {}}, "alice:dev,ops", "bob:design", "carol:dev", "dana", "vera:ops")
-	wk.Settings().Users["dana"].Role = people.RoleAdmin
-	wk.Settings().Users["vera"].Role = people.RoleViewer
-	wk.Settings().Users["carol"].Disabled = true
+	wk.Store.Settings().Users["dana"].Role = people.RoleAdmin
+	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
+	wk.Store.Settings().Users["carol"].Disabled = true
 	return wk
 }
 
@@ -578,12 +578,12 @@ func spacesDigestOf(err error) string {
 // spacesGitOut: what git says to args in the wiki, trimmed; nothing where
 // it fails.
 func spacesGitOut(wk *spacesTestWiki, args ...string) string {
-	return strings.TrimSpace(wk.RunGit(args...).Stdout)
+	return strings.TrimSpace(wk.Store.RunGit(args...).Stdout)
 }
 
 func spacesGitIn(t *testing.T, wk *spacesTestWiki, args ...string) string {
 	t.Helper()
-	r := wk.RunGit(args...)
+	r := wk.Store.RunGit(args...)
 	if r.Code != 0 {
 		t.Fatalf("git %v: %s", args, r.Stderr)
 	}
@@ -615,7 +615,7 @@ func spacesHeadOf(t *testing.T, wk *spacesTestWiki) string {
 // spacesHeadCommit: the newest commit's subject and the files it changed.
 func spacesHeadCommit(t *testing.T, wk *spacesTestWiki) (string, []string) {
 	t.Helper()
-	r := wk.RunGit("show", "--name-only", "--format=%s", "HEAD")
+	r := wk.Store.RunGit("show", "--name-only", "--format=%s", "HEAD")
 	if r.Code != 0 {
 		t.Fatal(r.Stderr)
 	}

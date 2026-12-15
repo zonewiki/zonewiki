@@ -9,8 +9,9 @@ import (
 // NewIn's of its folder, and every layer reaches that one (assemble):
 // content's shared part and its access layer, pages and tasks on that
 // shared part, and search, news and spaces on that content; Wiki's
-// fields Shared, Access, Pages and Tasks are content's (Access its shared
-// part's), and spaces holds the wiki's News
+// fields Store, Shared, Access, Pages and Tasks are content's (Store and
+// Access its shared part's; Store checked first, as the rest reads
+// through it), and spaces holds the wiki's News
 // (its unexported field news, read by reflection), no second one.
 func TestEveryLayerHoldsTheOneStore(t *testing.T) {
 	dir := t.TempDir()
@@ -19,11 +20,15 @@ func TestEveryLayerHoldsTheOneStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(wk.Settle)
+	st := wk.Content.Shared.Store
+	if wk.Store != st {
+		t.Fatalf("the wiki's field Store is %p, not the store its layers hold (%p): assemble sets it first", wk.Store, st)
+	}
 	if wk.Store.Cfg.Data != dir {
 		t.Fatalf("the wiki's store is of %q, want NewIn's of %q", wk.Store.Cfg.Data, dir)
 	}
-	st := wk.Content.Shared.Store
 	for name, same := range map[string]bool{
+		"Store":          wk.Store == st,
 		"Access":         wk.Content.Shared.Access.Store == st && wk.Access == wk.Shared.Access,
 		"Shared":         wk.Shared == wk.Content.Shared && wk.Pages.Shared == wk.Shared && wk.Tasks.Shared == wk.Shared,
 		"Pages":          wk.Pages.Shared.Store == st && wk.Pages == wk.Content.Pages,
