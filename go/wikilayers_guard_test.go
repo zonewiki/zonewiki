@@ -42,8 +42,8 @@ import (
 //     newsImports says, and spaces (spaces made, moved and given away,
 //     sign-up, the settings' edits, the naming of a wiki, and their texts:
 //     package spaces, go/internal/spaces, on content and news, which Wiki
-//     embeds beside them; spacesnames.go forwards its names), which
-//     imports what spacesImports says.
+//     holds as its field Spaces; the doors name its package as spaces.X),
+//     which imports what spacesImports says.
 //   - start: what runs at start: the upgrades, imports, getting started;
 //     NewWiki, which makes a wiki of every layer's parts.
 var wikiLayers = []string{"base", "start"}
@@ -73,7 +73,6 @@ var wikiLayerOf = map[string]string{
 	"contentnames.go":    "base",
 	"searchnames.go":     "base",
 	"newsnames.go":       "base",
-	"spacesnames.go":     "base",
 	// start
 	"gettingstarted.go": "start",
 	"imports.go":        "start",
@@ -409,49 +408,31 @@ func TestNewsShadowsNothingBelow(t *testing.T) {
 }
 
 // TestSpacesShadowsNothingBelow: no name of Spaces' own (its fields, its
-// methods, and Spaces itself) is a field or method of content.Content, of
-// the store's or the access layer's, which Content embeds, of
-// search.Search or of news.News; and from Wiki each of them selects Spaces'
-// own. Wiki embeds Spaces beside Content, Search and News, so Spaces' names
-// sit one level deeper than Content's own but above the store's and
-// access's: a Spaces method named like one of theirs (CanSee, Settings)
-// would take its place for every wk.X and sps.X without a word from the
-// compiler; one named like Search's or News's would make wk.X ambiguous;
-// and a method of Wiki's own (start's) named like Spaces' would take every
-// door's wk.ChangeSettings or wk.MakeLink from spaces unseen.
+// methods, and Spaces itself) is a field or method of content.Content, or
+// of the store's or the access layer's, which Content embeds. Spaces
+// embeds Content, so its names sit one level above theirs: a Spaces method
+// named like one of theirs (CanSee, Settings) would take its place for
+// every sps.X in spaces' code without a word from the compiler. The wiki
+// holds Spaces as a named field, so from Wiki the compiler keeps them
+// apart (wk.Spaces.X; wk.EndSpaceOp doesn't compile).
 func TestSpacesShadowsNothingBelow(t *testing.T) {
 	s, _ := readTypedSource(t)
 	spaces, _ := s.spaces.Scope().Lookup("Spaces").(*types.TypeName)
-	wiki, _ := s.wiki.Scope().Lookup("Wiki").(*types.TypeName)
-	news, _ := s.news.Scope().Lookup("News").(*types.TypeName)
-	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
 	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
-	if spaces == nil || wiki == nil || news == nil || search == nil || content == nil {
-		t.Fatal("spaces.Spaces, wiki.Wiki, news.News, search.Search or content.Content isn't there: the guard would pass whatever they declare.")
+	if spaces == nil || content == nil {
+		t.Fatal("spaces.Spaces or content.Content isn't there: the guard would pass whatever they declare.")
 	}
-	below := map[string]types.Type{"content.Content": types.NewPointer(content.Type()), "search.Search": types.NewPointer(search.Type()), "news.News": types.NewPointer(news.Type())}
-	if obj, _, _ := types.LookupFieldOrMethod(below["content.Content"], true, s.spaces, "CanSee"); obj == nil {
+	below := types.NewPointer(content.Type())
+	if obj, _, _ := types.LookupFieldOrMethod(below, true, s.spaces, "CanSee"); obj == nil {
 		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
 	}
 	names := searchOwnNames(spaces.Type().(*types.Named))
 	if len(names) < 160 {
 		t.Fatalf("Spaces has %d names of its own, fewer than its 8 fields and 159 methods: the guard reads the wrong type.", len(names))
 	}
-	ofSpaces, ofWiki := types.NewPointer(spaces.Type()), types.NewPointer(wiki.Type())
 	for _, name := range names {
-		for what, in := range below {
-			if obj, index, _ := types.LookupFieldOrMethod(in, true, s.spaces, name); obj != nil || index != nil {
-				t.Errorf("Spaces.%s: %s has a field or method of that name (%v), so one shadows the other for the wiki's callers. Rename Spaces'.", name, what, obj)
-			}
-		}
-		own, _, _ := types.LookupFieldOrMethod(ofSpaces, true, s.spaces, name)
-		got, _, _ := types.LookupFieldOrMethod(ofWiki, true, s.spaces, name)
-		if name == spaces.Name() {
-			if v, ok := got.(*types.Var); !ok || !v.Embedded() || !types.Identical(v.Type(), ofSpaces) {
-				t.Errorf("Wiki.Spaces is %v, not the embedded *Spaces: the wiki's callers wouldn't reach spaces' names.", got)
-			}
-		} else if own == nil || got != own {
-			t.Errorf("Spaces.%s: Wiki's %s is %v, not Spaces' own (%v): a method or field of the wiki's, or one two embeds share, takes its place for every wk.%s. Rename one.", name, name, got, own, name)
+		if obj, index, _ := types.LookupFieldOrMethod(below, true, s.spaces, name); obj != nil || index != nil {
+			t.Errorf("Spaces.%s: content.Content has a field or method of that name (%v), so one shadows the other in spaces' code. Rename Spaces'.", name, obj)
 		}
 	}
 }
