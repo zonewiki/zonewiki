@@ -427,5 +427,12 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
     }
   });
   fields.push(update);
-  return { update };
+  // What an input event does for the completion, without one (Tell's `@`,
+  // put in with the text): forget a dismissal outside a completion, offer.
+  function refresh() {
+    if (!context()[0]) dismissed = null;
+    update(true);
+  }
+
+  return { update, refresh };
 }

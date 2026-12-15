@@ -3,6 +3,7 @@ import { openTasksEdit } from '../tasks.js';
 import { localDate, localizeDates, showToast } from './util.js';
 import { readTrail } from './chrome.js';
 import { markdownEditor } from './mdedit.js';
+import { replaceChangedLines } from './surface-markdown.js';
 import { taskListDialog } from './tasklist.js';
 import { mathFence, mathFenceEnd, opensCodeFence, wikilinkHref } from './mdtext.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
@@ -521,38 +522,8 @@ if (textarea && previewPane) {
   });
 }
 
-// replaceChangedLines puts text into the textarea as one undoable insert
-// over only the lines that differ (the common start and end stay), the
-// cursor and selection kept where they were relative to the text around.
-export function replaceChangedLines(textarea, text) {
-  const old = textarea.value;
-  if (old === text) return;
-  let start = 0;
-  while (start < old.length && start < text.length && old[start] === text[start]) start++;
-  start = start ? old.lastIndexOf('\n', start - 1) + 1 : 0;   // lastIndexOf(…, -1) would look at 0
-  let endOld = old.length, endNew = text.length;
-  while (endOld > start && endNew > start && old[endOld - 1] === text[endNew - 1]) { endOld--; endNew--; }
-  // Out to the end of the line: the rest of it is the same on both sides.
-  const nl = old.indexOf('\n', endOld);
-  const rest = Math.min(nl < 0 ? old.length - endOld : nl - endOld, text.length - endNew);
-  endOld += rest; endNew += rest;
-  const shift = pos => pos <= start ? pos : pos >= endOld ? pos + endNew - endOld : Math.min(pos, endNew);
-  const [a, b, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.scrollTop];
-  textarea.focus();
-  // Typed in (undoable) only where the textarea has the focus: under a
-  // dialog it can't, and the insert would go into the dialog's field. Else,
-  // or if it didn't take, set whole, so it never holds other text than the
-  // editor's hash says.
-  if (document.activeElement === textarea) {
-    textarea.setSelectionRange(start, endOld);
-    const insert = text.slice(start, endNew);
-    if (insert) document.execCommand('insertText', false, insert);
-    else document.execCommand('delete');
-  }
-  if (textarea.value !== text) textarea.value = text;
-  textarea.setSelectionRange(shift(a), shift(b));
-  textarea.scrollTop = scroll;
-}
+// Until the editor uses its surface (test_merge.py imports it from here).
+export { replaceChangedLines };
 
 export function togglePreview() {
   if (!previewPane) return;

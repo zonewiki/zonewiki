@@ -868,6 +868,7 @@ They share code by `import`, not through `window`:
 | `js/listsrow.js` | The Tasks page's lists, the row and on big screens the left column: More (closing, its filter), the column's filter, lists new to this browser, and dragging the pins into another order; draws both again when a list is made on the page (`zone:list-made`) |
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |
+| `js/surface-markdown.js` | `markdownSurface`: a markdown field behind the editor surface's interface (The editor surface in `editor.md`), over `markdownEditor` |
 | `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, rename bar |
 | `js/page.js` | Page view: checkboxes, `[[task:…]]` chips, sortable tables, syntax highlighting |
 | `js/figures.js` | `renderFigures`: math (KaTeX) and Mermaid diagrams, loading each library on first use (Math and diagrams) |

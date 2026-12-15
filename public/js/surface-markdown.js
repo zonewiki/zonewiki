@@ -1,0 +1,150 @@
+import { markdownEditor } from './mdedit.js';
+import { taskListDialog } from './tasklist.js';
+
+// ── The markdown surface ─────────────────────────────────────────────────────
+// A markdown field (the page editor's textarea, a task's notes, a comment)
+// behind the editor surface's interface (docs/spec/editor.md, How it works),
+// so its callers need not touch the textarea. markdownEditor (js/mdedit.js)
+// gives it its keys, bar, completion and uploads.
+//
+// opts: those of markdownEditor, and taskListDialog (true: the bar's Task
+// list opens the list settings dialog, js/tasklist.js).
+
+export function markdownSurface(textarea, { taskListDialog: listDialog = false, formats = {}, ...opts } = {}) {
+  let ed = null;
+  const tasklist = () => taskListDialog(textarea, { replaceRange: ed.replaceRange, insertBlockAfterLine: ed.insertBlockAfterLine });
+  ed = markdownEditor(textarea, { ...opts, formats: listDialog ? { ...formats, tasklist } : formats });
+
+  // Make task's selection: one line's selected text (inline, trimmed), or
+  // the full lines it touches. replace(md) puts md there, undoable, the
+  // caret after it, and says where it went (placed: its text now, and
+  // replace for the undo), by the offsets taken now.
+  function selectedBlock() {
+    const v = textarea.value, s = textarea.selectionStart, e = textarea.selectionEnd;
+    const sel = v.slice(s, e);
+    let start, end, lines, inline = false;
+    if (sel.trim() && !sel.includes('\n')) {
+      inline = true;
+      start = s + (sel.length - sel.trimStart().length);
+      end = e - (sel.length - sel.trimEnd().length);
+      lines = [sel.trim()];
+    } else {
+      ({ start, end, lines } = ed.selectedLines());
+    }
+    const put = (from, to, md) => {
+      ed.replaceRange(from, to, md, md.length, md.length);
+      return {
+        text: () => textarea.value.slice(from, from + md.length),
+        replace: next => put(from, from + md.length, next),
+      };
+    };
+    return { inline, lines, replace: md => put(start, end, md) };
+  }
+
+  return {
+    element: textarea,
+    getText: () => textarea.value,
+    // Not undoable, no input event: a load, not an edit.
+    setText: t => { textarea.value = t; },
+    applyText: t => replaceChangedLines(textarea, t),
+    onInput: cb => textarea.addEventListener('input', cb),
+    focus({ atEnd = false, preventScroll = false } = {}) {
+      textarea.focus({ preventScroll });
+      if (atEnd) textarea.setSelectionRange(textarea.value.length, textarea.value.length);
+    },
+    hasFocus: () => document.activeElement === textarea,
+    setReadOnly: b => { textarea.readOnly = b; },
+    get disabled() { return textarea.disabled; },
+    set disabled(b) { textarea.disabled = b; },
+    selectedBlock,
+    wikilinkAtCaret: () => wikilinkAtCursor(textarea),
+    updateCompletion: () => ed.linkAc.refresh(),
+    uploadsDone: ed.uploadsDone,
+    skipUploads: ed.skipUploads,
+    linksFor: ed.linksFor,
+
+    // The markdown surface's own: a caller checks they are there.
+    caretOffset: () => textarea.selectionStart,
+    onCaretMove: cb => document.addEventListener('selectionchange', () => {
+      if (document.activeElement === textarea) cb();
+    }),
+    scrollRatio: () => textarea.scrollTop / (textarea.scrollHeight - textarea.clientHeight || 1),
+    onScroll: cb => textarea.addEventListener('scroll', cb),
+    toggleCheckboxAt: at => toggleCheckboxInTextarea(textarea, at),
+    placeCaret: at => textarea.setSelectionRange(at, at),
+    fit: scroller => fitTextarea(textarea, scroller),
+  };
+}
+
+// replaceChangedLines puts text into the textarea as one undoable insert
+// over only the lines that differ (the common start and end stay), the
+// cursor and selection kept where they were relative to the text around.
+export function replaceChangedLines(textarea, text) {
+  const old = textarea.value;
+  if (old === text) return;
+  let start = 0;
+  while (start < old.length && start < text.length && old[start] === text[start]) start++;
+  start = start ? old.lastIndexOf('\n', start - 1) + 1 : 0;   // lastIndexOf(…, -1) would look at 0
+  let endOld = old.length, endNew = text.length;
+  while (endOld > start && endNew > start && old[endOld - 1] === text[endNew - 1]) { endOld--; endNew--; }
+  // Out to the end of the line: the rest of it is the same on both sides.
+  const nl = old.indexOf('\n', endOld);
+  const rest = Math.min(nl < 0 ? old.length - endOld : nl - endOld, text.length - endNew);
+  endOld += rest; endNew += rest;
+  const shift = pos => pos <= start ? pos : pos >= endOld ? pos + endNew - endOld : Math.min(pos, endNew);
+  const [a, b, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.scrollTop];
+  textarea.focus();
+  // Typed in (undoable) only where the textarea has the focus: under a
+  // dialog it can't, and the insert would go into the dialog's field. Else,
+  // or if it didn't take, set whole, so it never holds other text than the
+  // editor's hash says.
+  if (document.activeElement === textarea) {
+    textarea.setSelectionRange(start, endOld);
+    const insert = text.slice(start, endNew);
+    if (insert) document.execCommand('insertText', false, insert);
+    else document.execCommand('delete');
+  }
+  if (textarea.value !== text) textarea.value = text;
+  textarea.setSelectionRange(shift(a), shift(b));
+  textarea.scrollTop = scroll;
+}
+
+// A click on a checkbox of the preview ticks its item in the textarea, at
+// the mark the server said it is at (`at`: the preview's marks). Through
+// execCommand, so it lands on the undo stack and fires `input` (preview,
+// unsaved dot, auto-save) like any other edit. No `<!--d:…-->` stamp.
+export function toggleCheckboxInTextarea(textarea, at) {
+  if (at === undefined || !' xX'.includes(textarea.value[at] || '!')) return;
+  const newChar = textarea.value[at] === ' ' ? 'x' : ' ';
+  const { selectionStart, selectionEnd, scrollTop } = textarea;
+  textarea.focus({ preventScroll: true });
+  textarea.setSelectionRange(at, at + 1);
+  document.execCommand('insertText', false, newChar);
+  textarea.setSelectionRange(selectionStart, selectionEnd);
+  textarea.scrollTop = scrollTop;
+}
+
+// The inside of the [[wikilink]] around the cursor, or null.
+function wikilinkAtCursor(textarea) {
+  const pos    = textarea.selectionStart;
+  const val    = textarea.value;
+  const before = val.slice(0, pos);
+  const after  = val.slice(pos);
+  const openIdx = before.lastIndexOf('[[');
+  if (openIdx === -1) return null;
+  if (before.slice(openIdx + 2).includes(']]')) return null; // already closed before cursor
+  const closeIdx = after.indexOf(']]');
+  if (closeIdx === -1) return null;
+  return before.slice(openIdx + 2) + after.slice(0, closeIdx);
+}
+
+// The field is as tall as its text, growing up to its max-height (CSS),
+// where it scrolls. Measured with the height let go, which must not move
+// what the scroller (the dialog) shows.
+function fitTextarea(ta, scroller) {
+  if (ta.hidden || !ta.offsetParent) return;
+  const scrolled = scroller.scrollTop;
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight + ta.offsetHeight - ta.clientHeight}px`;
+  scroller.scrollTop = scrolled;
+}

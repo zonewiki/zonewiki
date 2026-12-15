@@ -595,7 +595,7 @@ Its texts' lines end in `"\n"`, as every page's do (the stores and the doors nor
 ### A merged save in the editor
 
 A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ (common start and end kept),
-the cursor and selection where they were relative to the text around (`takeMerged`, `replaceChangedLines` in `js/editor.js`);
+the cursor and selection where they were relative to the text around (`takeMerged`, `replaceChangedLines` in `js/surface-markdown.js`);
 a note in the toolbar says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
 Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
 it settles at the first pause in typing.
@@ -682,11 +682,31 @@ snippets,
 list continuation,
 Enter on a selection,
 file paste/drop/attach,
-URL paste,
-and ticking a preview's checkbox (`toggleCheckboxInTextarea`).
+and URL paste.
 It answers, among its helpers, `uploadsDone()`: a promise that settles once no file uploads into the field (the task dialog's Save waits for it).
 Its `opening` option (the task dialog's) names the dialog's opening: an upload's link goes only into the opening it began in; the page editor gives none.
 `js/editor.js` adds what only a page has: auto-save, the preview pane, Enter following a wikilink, Make task.
+
+### The editor surface
+
+A markdown field is to be reached through its surface, `markdownSurface(textarea, opts)` in `js/surface-markdown.js`, not through the textarea: a visual editor can then stand in its place.
+Its opts are `markdownEditor`'s, plus `taskListDialog: true`, which wires the bar's Task list to the list settings dialog (`js/tasklist.js`).
+The callers move onto it piece by piece; until then the page editor and the task dialog still use the textarea.
+
+Every surface has these, each doing exactly what the textarea code did:
+
+- `element`: the root node (here the textarea), to hide, measure, or listen for keys on.
+- `getText()` gives the whole markdown; `setText(t)` loads text, which is not undoable and fires no input event.
+- `applyText(t)` puts in the merged text after a save: one undoable insert over the lines that differ, caret and scroll kept; set plainly where the field can't take the focus (under a dialog).
+- `onInput(cb)` is the field's `input` event: typing and every `execCommand` edit, never `setText`. The `onChange` option still covers a snippet and an upload's `setRangeText`.
+- `focus({atEnd, preventScroll})` focuses, then puts the caret at the end with `atEnd`; `hasFocus()`, `setReadOnly(b)` and `disabled` are the field's.
+- `selectedBlock()` is Make task's selection: `{inline, lines, replace(md)}`, one line's trimmed text or the full lines; `replace` answers where it put md (`text()`, and `replace` for the undo).
+- `wikilinkAtCaret()` is the inside of the `[[…]]` around the caret, or null.
+- `updateCompletion()` offers completion for the text at the caret, as an input event would (`refresh` in `js/completion.js`).
+- `uploadsDone()`, `skipUploads()` and `linksFor(t)` are `markdownEditor`'s.
+
+The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (its scroll), `toggleCheckboxAt(offset)` (a preview's tick, undoable, no `<!--d:…-->` stamp, caret and scroll kept), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
+`tests/e2e/test_surface_markdown.py` calls each member on a textarea of its own.
 
 ### Section saves
 
@@ -708,6 +728,6 @@ So a `- [ ]` line the page shows no box for (in an HTML comment, raw HTML, inden
 
 **The editor's preview, and a task's description preview, tick the box the server rendered too.**
 With what it renders the server says where each box's mark is in the text it was sent (`render.TaskMarkOffsets`, from the same parse, counted in the browser's characters, UTF-16 code units): `/api/preview` in the header `Zone-Task-Marks` (`12,57`), `/api/render-notes` as `marks`, one list a note.
-A click on the Nth box of the preview ticks the textarea at the Nth mark (`toggleCheckboxInTextarea` in `js/mdedit.js`, `toggleCheckboxText` in `js/mdtext.js` for the description, whose preview is of the trimmed text).
+A click on the Nth box of the preview ticks the textarea at the Nth mark (`toggleCheckboxInTextarea` in `js/surface-markdown.js`, the surface's `toggleCheckboxAt`, `toggleCheckboxText` in `js/mdtext.js` for the description, whose preview is of the trimmed text).
 When the text has changed since the preview was made (typed in the moment before), the click changes nothing and the box goes back: the preview that follows the text has its own marks.
 The browser counts boxes itself only for a card's count of subtasks (`taskCheckboxOffsets` in `js/mdtext.js`, by lines: fenced code, display math and a leading frontmatter block skipped, but not a comment, raw HTML, indented code or a fence in a quote), which ticks nothing.

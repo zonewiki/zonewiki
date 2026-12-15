@@ -566,17 +566,6 @@ function expandSnippet(textarea) {
   return false;
 }
 
-// A click on a checkbox of the preview ticks its item in the textarea, at
-// the mark the server said it is at (`at`: the preview's marks). Through
-// execCommand, so it lands on the undo stack and fires `input` (preview,
-// unsaved dot, auto-save) like any other edit.
-export function toggleCheckboxInTextarea(textarea, at) {
-  if (at === undefined || !' xX'.includes(textarea.value[at] || '!')) return;
-  const newChar = textarea.value[at] === ' ' ? 'x' : ' ';
-  const { selectionStart, selectionEnd, scrollTop } = textarea;
-  textarea.focus({ preventScroll: true });
-  textarea.setSelectionRange(at, at + 1);
-  document.execCommand('insertText', false, newChar);
-  textarea.setSelectionRange(selectionStart, selectionEnd);
-  textarea.scrollTop = scrollTop;
-}
+// Moved to the markdown surface; page.js imports it from here until the
+// editor uses its surface.
+export { toggleCheckboxInTextarea } from './surface-markdown.js';
