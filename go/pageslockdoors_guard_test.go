@@ -19,10 +19,13 @@ import (
 var pagesLockDoors = []string{"internal/web/"}
 
 // pagesLockStart: the functions of a file below the doors that may take
-// it, by file: the wiki's start, which writes the home page before any
-// door is open (Wiki.MakeReady). Only that function: another of the file,
-// a wrapper that took the lock for a layer, fails.
-var pagesLockStart = map[string][]string{"internal/wiki/startup.go": {"MakeReady"}}
+// it, by file, each named with its receiver's type (pagesLockFuncName):
+// the wiki's start, which writes the home page before any door is open
+// ((*Wiki).MakeReady). Only that method, and only by calling it: another
+// function of the file (a plain func or another type's method of the same
+// name too), a wrapper that took the lock for a layer, or a method value
+// of it handed out of MakeReady fails.
+var pagesLockStart = map[string][]string{"internal/wiki/startup.go": {"(*Wiki).MakeReady"}}
 
 // pagesLockFree: what may name it beside the doors: sharedtest, the
 // tests' way to hold the lock. The declaration (pagesheld.go) names it
@@ -84,13 +87,17 @@ func pagesLockTakers(p string, f *ast.File) (allowed int, outside []string) {
 		fn, _ := decl.(*ast.FuncDecl)
 		in := ""
 		if fn != nil {
-			in = fn.Name.Name
+			in = pagesLockFuncName(fn)
 		}
+		called := map[ast.Expr]bool{} // the selectors that are a call's Fun
 		ast.Inspect(decl, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				called[call.Fun] = true
+			}
 			sel, ok := n.(*ast.SelectorExpr)
 			switch {
 			case !ok || sel.Sel.Name != "WithPagesLocked":
-			case door || in != "" && slices.Contains(pagesLockStart[p], in):
+			case door || in != "" && called[sel] && slices.Contains(pagesLockStart[p], in):
 				allowed++
 			default:
 				outside = append(outside, p+" "+in)
@@ -99,6 +106,19 @@ func pagesLockTakers(p string, f *ast.File) (allowed int, outside []string) {
 		})
 	}
 	return allowed, outside
+}
+
+// pagesLockFuncName: fn's name, with its receiver's type for a method:
+// "(*Wiki).MakeReady", "(startRunner).MakeReady", "MakeReady" for a func.
+func pagesLockFuncName(fn *ast.FuncDecl) string {
+	if fn.Recv == nil || len(fn.Recv.List) == 0 {
+		return fn.Name.Name
+	}
+	star := ""
+	if _, ok := fn.Recv.List[0].Type.(*ast.StarExpr); ok {
+		star = "*"
+	}
+	return "(" + star + receiver(fn.Recv.List[0].Type) + ")." + fn.Name.Name
 }
 
 // pagesLockAllowed: p is one of the paths listed, or under one of the
@@ -113,8 +133,10 @@ func pagesLockAllowed(p string, listed []string) bool {
 }
 
 // pagesLockTakers fails a wrapper that takes the lock in the start's file
-// beside MakeReady, and one in the lock's own file, pagesheld.go; the
-// start's MakeReady and a door pass.
+// beside MakeReady, and one in the lock's own file, pagesheld.go; in the
+// start's file also another type's method MakeReady, a plain func
+// MakeReady, and (*Wiki).MakeReady handing out the lock as a method value;
+// the start's MakeReady calling it and a door pass.
 func TestThePagesLockGuardCatchesAWrapper(t *testing.T) {
 	for _, c := range []struct {
 		path, src string
@@ -124,11 +146,18 @@ func TestThePagesLockGuardCatchesAWrapper(t *testing.T) {
 		{"internal/wiki/startup.go", `package wiki
 func (wk *Wiki) MakeReady() { wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { wk.ensureHomePage(ph) }) }
 func (wk *Wiki) Locked(do func(shared.PagesHeld)) { wk.Shared.WithPagesLocked(do) }
-`, 1, []string{"internal/wiki/startup.go Locked"}},
+`, 1, []string{"internal/wiki/startup.go (*Wiki).Locked"}},
 		{"internal/shared/pagesheld.go", `package shared
 func (sh *Shared) WithPagesLocked(do func(ph PagesHeld)) { do(PagesHeld{of: sh}) }
 func (sh *Shared) RunWritten(do func(ph PagesHeld)) { sh.WithPagesLocked(do) }
-`, 0, []string{"internal/shared/pagesheld.go RunWritten"}},
+`, 0, []string{"internal/shared/pagesheld.go (*Shared).RunWritten"}},
+		{"internal/wiki/startup.go", `package wiki
+type startRunner struct{ wk *Wiki }
+func (r startRunner) MakeReady(do func(shared.PagesHeld)) { r.wk.Shared.WithPagesLocked(do) }
+func MakeReady(wk *Wiki, do func(shared.PagesHeld)) { wk.Shared.WithPagesLocked(do) }
+func (wk *Wiki) MakeReady() { wk.take = wk.Shared.WithPagesLocked }
+`, 0, []string{"internal/wiki/startup.go (startRunner).MakeReady", "internal/wiki/startup.go MakeReady",
+			"internal/wiki/startup.go (*Wiki).MakeReady"}},
 		{"internal/web/zz.go", `package web
 var take = func(sv *Server) { sv.wk.Shared.WithPagesLocked(nil) }
 `, 1, nil},

@@ -1,7 +1,12 @@
 package spaces
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
@@ -24,22 +29,37 @@ func TestRemovingAPrivateSpaceRefusesAnotherWikisLock(t *testing.T) {
 	}
 }
 
-// Ending a space (its pages deleted) and Make private of one with no
-// pages (the loft) refuse another wiki's page lock, even with the yes to
-// their question: both spaces stay as they were.
+// Ending a space (its pages deleted), ending one with no pages by moving
+// it into another (the loft into the shed: no page's move asks for the
+// lock there, only EndSpaceOp) and Make private of one with no pages (the
+// loft) refuse another wiki's page lock, even with the yes to their
+// question: both spaces stay as they were, nothing is written (not the
+// private space's file, no commit), and Make private is refused by its
+// own check, before it writes the private space's file.
 func TestEndingOrMakingPrivateRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	wk, other := makePrivateWiki(t), makePrivateWiki(t)
 	spacesWriteSpace(t, wk, "loft", "title = The loft\nmembers = alice:owns\n")
 	alice := access.AsUser("alice")
 	endYes := spacesEndSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
+	moveYes := spacesEndSpaceYes(wk, alice, "loft", SpacePagesMove, "shed", "old-loft")
 	privateYes := wk.MakePrivateYes(alice, "loft")
+	head := spacesHeadOf(t, wk)
 	theirs := sharedtest.HoldPages(t, other)
 	if _, err := wk.EndSpaceOp(theirs, alice, "shed", SpacePagesDelete, "", "", endYes, false); err == nil {
 		t.Error("ended under another wiki's lock")
 	}
-	if err := wk.MakePrivateOp(theirs, alice, "loft", privateYes); err == nil {
-		t.Error("made private under another wiki's lock")
+	if _, err := wk.EndSpaceOp(theirs, alice, "loft", SpacePagesMove, "shed", "old-loft", moveYes, false); err == nil {
+		t.Error("ended the loft into the shed under another wiki's lock")
+	}
+	if err := wk.MakePrivateOp(theirs, alice, "loft", privateYes); err == nil || !strings.HasPrefix(err.Error(), "MakePrivateOp: ") {
+		t.Errorf("made private under another wiki's lock, or not refused by MakePrivateOp's own check: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(wk.Cfg.Data, ".zone", "spaces", "~alice", "loft")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the private space's file after the refusals: %v", err)
+	}
+	if now := spacesHeadOf(t, wk); now != head {
+		t.Errorf("committed under another wiki's lock: %s, was %s", now, head)
 	}
 	wk.TakeSpacesNow()
 	for _, name := range []string{"shed", "loft"} {
