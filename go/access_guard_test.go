@@ -2668,6 +2668,9 @@ func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, t
 			own = f.Name.Name
 		}
 		byName[f.Name.Name] = append(byName[f.Name.Name], f)
+		if im.s.files != nil {
+			im.s.files[filepath.ToSlash(name)] = f // for a guard that walks the files too (accessVarWrites)
+		}
 	}
 	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{},
 		Types: map[ast.Expr]types.TypeAndValue{}, Instances: map[*ast.Ident]types.Instance{}}

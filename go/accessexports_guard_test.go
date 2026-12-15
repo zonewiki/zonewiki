@@ -3,9 +3,14 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/parser"
+	"go/token"
 	"go/types"
 	"maps"
+	"path"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -23,8 +28,8 @@ import (
 // there now that they are exported. Step 4.3-M1 moved them to package
 // internal/access (Access.ChangeGrants … Access.UnsavedFiles after
 // Access.WriteSpaceFile were exported then, for the wiki's tests); a name
-// declared at the top is denied as package access declares it and as the
-// wiki names it (its alias or forwarder, accessnames.go). AuthCodes,
+// declared at the top is denied as package access declares it and as any
+// forwarder the wiki might declare again. AuthCodes,
 // exported before and written by the web, isn't one of them. Written out,
 // so that a later rename fails the guard (each name must still be there)
 // instead of emptying it.
@@ -76,6 +81,11 @@ var accessExports = []string{
 	"WritersOf",
 	// The fields of WritersOf.
 	"WritersOf.Names", "WritersOf.Readers",
+	// Listed for the doors once and never forwarded to them: only pages and
+	// spaces use them (a guide's place at the top, the guides' file names,
+	// a pull's target), and a door that imports package access would
+	// otherwise reach them, GuideFiles' entries too.
+	"GuideAtTop", "GuideFiles", "PullTarget",
 }
 
 // accessForDoors: the exported names of package access that web, mcp, main
@@ -115,13 +125,18 @@ var accessForDoors = []string{
 	// wk.Sees(p, u).
 	"Access.IsViewer", "Access.ManagesGroup", "Access.OwnedBy", "Access.Sees", "Access.Theirs", "Access.Within",
 	"Access.Writes",
-	// The names wiki forwards to the doors (accessnames.go; MsgReadOnly and
-	// MsgReadOnlyConnection in messages.go), each used above the wiki.
+	// The names the wiki forwarded as wiki.X (accessnames.go, gone since
+	// Wiki holds its Access as a field: the doors name them access.X), each
+	// used above the wiki; MsgReadOnly and MsgReadOnlyConnection, which
+	// messages.go still forwards as wiki.X with the catalog's keys (held by
+	// TestMessagesAreTheCatalogs), and the doors name so.
+	// A door reads the variables among them and never assigns one
+	// (TestOnlyTheWikiAsksTheAccessLayer).
 	"AccessLifetime", "AsUser", "Asker", "AuthCode", "Choice", "Crumb", "ErrGrantChanged", "ErrNoGrant", "FolderTarget",
 	"Grant", "GrantTokens", "GroupHomeSlug", "GroupHomeURL", "GroupNameTaken", "GroupTakenMsg", "GroupsNamed",
-	"GuideAtTop", "GuideFiles", "GuideReading", "GuideSlug", "HomeURL", "ImportRE", "KnownGroups", "Less", "LinkMark",
+	"GuideReading", "GuideSlug", "HomeURL", "ImportRE", "KnownGroups", "Less", "LinkMark",
 	"Mark", "MarkedAs", "MsgReadOnly", "MsgReadOnlyConnection", "NewFrom", "NewFromRE", "OneGroupName", "Owner",
-	"PullTarget", "SameHash", "SpaceKey", "Task",
+	"SameHash", "SpaceKey", "Task",
 	// Methods of the types wiki forwards, exported in wiki at 49b92dcc: a
 	// grant's or a narrowing's asker and comparison (Grant has Less's), and
 	// a guide reading's answers; UnmarshalJSON, which encoding/json calls.
@@ -145,18 +160,24 @@ var accessForDoors = []string{
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki
-// (with its layers content, search, news and spaces) and go/internal/access (their
-// tests, internal/wiki/wikitest, web, mcp, main and the rest, test
-// files included) uses a name of accessExports. Each package is
-// type-checked with its tests against readTypedSource's packages, and a use
-// is matched by the object it names, so wk.SeesIn promoted from Wiki's
-// *Access counts and a name of the web's own spelled the same doesn't; an
-// interface method of the package's own named as one of Access's counts
-// too, since a *wiki.Wiki held as that interface would answer it. What it
-// doesn't see: a call by reflection (MethodByName), an interface declared in
-// a file not built on linux (checkLayerFolderWithTests skips one that
-// imports nothing of Zonewiki's), in package wiki or in the standard
-// library, and interfaces naming a method of OwnerHeld or PastSeer.
+// (with its layers content, search, news and spaces) and go/internal/access
+// (their tests, internal/wiki/wikitest, web, mcp, main and the rest, test
+// files included) uses a name of accessExports. Each package is type-checked
+// with its tests against readTypedSource's packages, and a use is matched by
+// the object it names, so wk.Access.SeesIn, or wk.SeesIn promoted through
+// Content until St, counts and a name of the web's own spelled the same
+// doesn't; an interface method of the package's own named as one of Access's
+// counts too, since a *wiki.Wiki held as that interface would answer it.
+// What it doesn't see: a call by reflection (MethodByName), an interface
+// declared in a file not built on linux (checkLayerFolderWithTests skips one
+// that imports nothing of Zonewiki's), in package wiki or in the standard
+// library, and interfaces naming a method of OwnerHeld or PastSeer. And no
+// package but access itself, the wiki and its layers included, assigns a
+// variable of package access's top, increments it, takes its address or
+// writes an entry of it (accessVarWrites): access.NewFromRE decides what a
+// private place's link makes, access.ErrNoGrant is what its grants' check
+// returns, and the doors name them since Wiki holds its Access as a field
+// (they had the wiki's copies before).
 func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	readTypedSource(t)
 	shared := typedSource.im
@@ -169,7 +190,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 			deniedMethods[member] = true
 		}
 	}
-	found, uses := map[string][]string{}, 0
+	found, written, uses, writes := map[string][]string{}, map[string][]string{}, 0, 0
 	var checked []string
 	for _, dir := range goFolders(t) {
 		// internal/search: a layer of the wiki's own, as content is (Wiki
@@ -177,10 +198,20 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		// internal/news: the same (Wiki holds it as a field): who reads a page,
 		// asked for each person it tells. internal/spaces: the same (Wiki
 		// holds it as a field): it asks the access layer for every operation.
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" || dir == "internal/access" {
+		if dir == "internal/access" {
+			continue
+		}
+		if dir == "internal/wiki" { // its tests import wikitest, which imports it: read apart (accessVarWritesInTheWiki)
+			writes += accessVarWritesInTheWiki(t, im.pkgs["zonewiki/internal/access"], written)
+			continue
+		}
+		if dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" {
+			info := checkLayerFolderWithTests(t, im, dir, "faultpoints") // content's and the wiki's fault points' tests too
+			writes += accessVarWrites(im.s.fset, im.s.files, dir, accessVarOf(info), written)
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
+		writes += accessVarWrites(im.s.fset, im.s.files, dir, accessVarOf(info), written)
 		checked, uses = append(checked, dir), uses+len(info.Uses)
 		// An interface of the package's own with a method named as one of
 		// Access's would let it ask that method through a *wiki.Wiki held
@@ -212,11 +243,131 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	if uses == 0 {
 		t.Fatal("no name was found used in the packages checked: the guard would pass whatever the source says")
 	}
+	if writes == 0 {
+		t.Fatal("no write of a variable was seen in the packages checked: the guard would pass whatever they assign")
+	}
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[name])
 		t.Errorf("%s is used outside the wiki (%s): it is the access layer's, which only the wiki's own layers ask. "+
 			"Call the wiki's operation that asks it instead.", name, strings.Join(found[name], ", "))
 	}
+	for _, name := range slices.Sorted(maps.Keys(written)) {
+		slices.Sort(written[name])
+		t.Errorf("%s is assigned, or its address or an entry taken, outside package access (%s): it is access's own, "+
+			"which its decisions read; only access sets it.", name, strings.Join(written[name], ", "))
+	}
+}
+
+// accessVarWrites: adds to found each place where a file of dir among
+// files assigns a variable declared at package access's top, increments or
+// decrements it, takes its address, or assigns to an entry or a field of it
+// (access.GuideFiles["x"] = true), under "access.X"; varOf
+// answers the variable an identifier or a selector names, nil for any
+// other. It answers the number of writes it looked at, of any variable, so
+// that a guard that sees none fails.
+func accessVarWrites(fset *token.FileSet, files map[string]*ast.File, dir string, varOf func(ast.Expr) *types.Var, found map[string][]string) int {
+	writes := 0
+	check := func(e ast.Expr) {
+		writes++
+		for {
+			if v := varOf(e); v != nil {
+				at := fset.Position(e.Pos())
+				found["access."+v.Name()] = append(found["access."+v.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
+				return
+			}
+			switch x := e.(type) {
+			case *ast.IndexExpr:
+				e = x.X
+			case *ast.ParenExpr:
+				e = x.X
+			case *ast.SelectorExpr:
+				e = x.X
+			default:
+				return
+			}
+		}
+	}
+	for name, f := range files {
+		if path.Dir(filepath.ToSlash(name)) != dir {
+			continue
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.AssignStmt:
+				for _, l := range n.Lhs {
+					check(l)
+				}
+			case *ast.IncDecStmt:
+				check(n.X)
+			case *ast.UnaryExpr:
+				if n.Op == token.AND {
+					check(n.X)
+				}
+			case *ast.RangeStmt:
+				if n.Tok == token.ASSIGN {
+					check(n.Key)
+					if n.Value != nil {
+						check(n.Value)
+					}
+				}
+			}
+			return true
+		})
+	}
+	return writes
+}
+
+// accessVarOf: varOf for accessVarWrites by info, the type-checked uses: the
+// variable of package access's top that e (an identifier, or a selector's
+// name) names, nil for any other.
+func accessVarOf(info *types.Info) func(ast.Expr) *types.Var {
+	return func(e ast.Expr) *types.Var {
+		if sel, ok := e.(*ast.SelectorExpr); ok {
+			e = sel.Sel
+		}
+		id, _ := e.(*ast.Ident)
+		if v, ok := info.Uses[id].(*types.Var); ok && v.Pkg() != nil && v.Pkg().Path() == "zonewiki/internal/access" && v.Parent() == v.Pkg().Scope() {
+			return v
+		}
+		return nil
+	}
+}
+
+// accessVarWritesInTheWiki: accessVarWrites for the wiki (go/internal/wiki),
+// whose tests can't be type-checked beside the packages read once
+// (layerNamedInTheWiki): its code by readTypedSource's uses, its tests by
+// each selector X on their import of package access, which names its
+// variable X.
+func accessVarWritesInTheWiki(t *testing.T, access *types.Package, found map[string][]string) int {
+	t.Helper()
+	s, _ := readTypedSource(t)
+	writes := accessVarWrites(s.fset, s.files, "internal/wiki", accessVarOf(s.info), found)
+	tests, err := filepath.Glob("internal/wiki/*_test.go")
+	if err != nil || len(tests) == 0 {
+		t.Fatalf("the wiki's tests weren't found (%v): the guard would pass whatever they assign", err)
+	}
+	fset, files := token.NewFileSet(), map[string]*ast.File{}
+	for _, file := range tests {
+		f, err := parser.ParseFile(fset, file, nil, 0)
+		if err != nil {
+			t.Fatalf("%s: %v: the guard can't tell what it assigns", file, err)
+		}
+		files[file] = f
+		for _, imp := range f.Imports {
+			if imp.Path.Value == strconv.Quote(access.Path()) && imp.Name != nil {
+				t.Errorf("%s imports package access as %s, so the guard can't tell its names: import it as access.", file, imp.Name.Name)
+			}
+		}
+	}
+	return writes + accessVarWrites(fset, files, "internal/wiki", func(e ast.Expr) *types.Var {
+		if sel, ok := e.(*ast.SelectorExpr); ok {
+			if x, ok := sel.X.(*ast.Ident); ok && x.Name == "access" {
+				v, _ := access.Scope().Lookup(sel.Sel.Name).(*types.Var)
+				return v
+			}
+		}
+		return nil
+	}, found)
 }
 
 // accessExportObjects: each name of accessExports as what package access
