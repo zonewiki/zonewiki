@@ -458,7 +458,12 @@ var wikiLayerTypes = []string{"access.Access", "content.Content", "news.News", "
 // wiki of nil or mixed layers whose methods would still run); and none
 // copies a wiki or a layer (cp := *wk.Store: its locks' state copied, its
 // maps shared, so writes through &cp would run unlocked against the
-// wiki's). Only assemble, which makes the layers, is exempt. The wiki's
+// wiki's), nor holds a wiki.Wiki by value (var w wiki.Wiki, new(wiki.Wiki),
+// a field or an embedding of one: a zero wiki, nil layers). Not seen: a
+// write the walk can't tell by its spelling, through a type parameter
+// (func reset[T any](p *T) { var z T; *p = z }; reset(sv.wk)), reflection
+// or a decoder (json.Unmarshal(b, sv.wk)); each takes deliberate code.
+// Only assemble, which makes the layers, is exempt. The wiki's
 // tests aren't read: theirs compare wk.Search.Content == wk.Content on
 // purpose. Files built only with a tag (sqlitestore, faultpoints) aren't
 // type-checked, so not read here (TestOnlyTheWikiMakesTheStore reads their
@@ -498,6 +503,31 @@ func TestEachLayerHasOneSpelling(t *testing.T) {
 			return n
 		}
 		return nil
+	}
+	// holdsWiki: whether a value of typ holds a wiki.Wiki itself, not
+	// behind a pointer (in an array, a slice, a map or a struct written out;
+	// a named struct of a door's is reported at its field).
+	var holdsWiki func(typ types.Type) bool
+	holdsWiki = func(typ types.Type) bool {
+		switch t := typ.(type) {
+		case nil:
+			return false
+		case *types.Named, *types.Alias:
+			return types.Identical(typ, wikiType)
+		case *types.Array:
+			return holdsWiki(t.Elem())
+		case *types.Slice:
+			return holdsWiki(t.Elem())
+		case *types.Map:
+			return holdsWiki(t.Key()) || holdsWiki(t.Elem())
+		case *types.Struct:
+			for i := range t.NumFields() {
+				if holdsWiki(t.Field(i).Type()) {
+					return true
+				}
+			}
+		}
+		return false
 	}
 	found := map[string]bool{}
 	selections, fieldSelections := 0, 0
@@ -603,8 +633,24 @@ func TestEachLayerHasOneSpelling(t *testing.T) {
 					target(n.X, "its address taken")
 				}
 			case *ast.CompositeLit:
-				if typ := typeOf(n); !inWiki && typ != nil && types.Identical(typ, wikiType) {
+				// By its type, so an elided {…} of a []*wiki.Wiki, typed *wiki.Wiki, counts too.
+				typ := typeOf(n)
+				if p, ok := typ.(*types.Pointer); ok {
+					typ = p.Elem()
+				}
+				if !inWiki && typ != nil && types.Identical(typ, wikiType) {
 					report(n, "a wiki.Wiki is made outside package wiki: make one with NewWiki or NewWikiIn (wikitest.New), which assemble its layers.")
+				}
+			case *ast.CallExpr:
+				fun, _ := ast.Unparen(n.Fun).(*ast.Ident)
+				if b, ok := info.Uses[fun].(*types.Builtin); ok && !inWiki && b.Name() == "new" && len(n.Args) == 1 &&
+					holdsWiki(info.Types[n.Args[0]].Type) {
+					report(n, "new(…) makes a wiki.Wiki outside package wiki: make one with NewWiki or NewWikiIn (wikitest.New), which assemble its layers.")
+				}
+			case *ast.Ident:
+				if v, ok := info.Defs[n].(*types.Var); ok && !inWiki && holdsWiki(v.Type()) {
+					report(n, "%s holds a wiki.Wiki by value (a variable, parameter or field, embedded too), made zero outside "+
+						"package wiki: hold a *wiki.Wiki from NewWiki or NewWikiIn (wikitest.New).", n.Name)
 				}
 			case *ast.StarExpr:
 				typ, _ := typeOf(n.X).(*types.Pointer)
