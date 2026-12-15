@@ -133,10 +133,11 @@ type Wiki struct {
 	*news.News
 
 	// Spaces: the wiki's spaces (package spaces: the links' and removed
-	// users' locks, the hourly caps) on the same Content and News.
-	// Embedded, so its fields and methods are the wiki's
-	// (wk.SignupsByClient, wk.ChangeSettings(…)); made by NewWiki.
-	*spaces.Spaces
+	// users' locks, the hourly caps) on the same Content and News. A named
+	// field, not embedded: its fields and methods are reached through it
+	// (wk.Spaces.SignupsByClient, wk.Spaces.ChangeSettings(…)), and a door
+	// names its package's types and functions as spaces.X; made by NewWiki.
+	Spaces *spaces.Spaces
 
 	// ImportsMu: the imports' folder lock, held to find, add and remove
 	// one, never while unpacking or writing; busy: those being imported
