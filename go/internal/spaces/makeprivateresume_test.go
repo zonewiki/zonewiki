@@ -67,9 +67,9 @@ func makePrivateResumeStopAt(t *testing.T, wk *spacesTestWiki, k int) error {
 		}
 	}
 	defer func() { listCarrying = nil }()
-	wk.PagesMu.Lock()
+	_, unlockPages := wk.LockPages()
 	err := wk.MakePrivateOp(alice, "shed", yes)
-	wk.PagesMu.Unlock()
+	unlockPages()
 	open, _, _ := wk.TaskFiles.OwnerTasksStrict(shedOwner)
 	spacesWriteTasks(t, wk, shedOwner, slices.DeleteFunc(open, func(task *access.Task) bool { return task.ID == "s5" })...)
 	return err
@@ -98,8 +98,8 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer os.Remove(lock)
-			wk.PagesMu.Lock()
-			defer wk.PagesMu.Unlock()
+			_, unlockPages := wk.LockPages()
+			defer unlockPages()
 			return wk.MakePrivateOp(access.AsUser("alice"), "shed", wk.MakePrivateYes(access.AsUser("alice"), "shed"))
 		}, "#general, #later, #todo"},
 		{"after the file", func(t *testing.T, wk *spacesTestWiki) error { return makePrivateResumeStopAt(t, wk, 1) }, "#general, #later, #todo"},
@@ -117,9 +117,9 @@ func TestMakePrivateAgainFinishesAStoppedOne(t *testing.T) {
 				!strings.Contains(ask.Text(), "already") || !strings.Contains(ask.Text(), "Its task lists "+c.left+" go into it") {
 				t.Fatalf("asked again: %v", err)
 			}
-			wk.PagesMu.Lock()
+			_, unlockPages := wk.LockPages()
 			err := wk.MakePrivateOp(alice, "shed", first)
-			wk.PagesMu.Unlock()
+			unlockPages()
 			if !errors.As(err, &ask) {
 				t.Fatalf("the first yes answered it: %v", err)
 			}

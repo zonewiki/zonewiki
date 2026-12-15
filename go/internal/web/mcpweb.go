@@ -233,8 +233,8 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 		return nil, mcp.ToolErr("Unknown tool: " + name)
 	}
 	if tool.Writes == mcp.ToolWritesPages {
-		sv.wk.Shared.PagesMu.Lock()
-		defer sv.wk.Shared.PagesMu.Unlock()
+		_, unlock := sv.wk.Shared.LockPages()
+		defer unlock()
 	}
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (CanWrite,

@@ -25,8 +25,8 @@ import (
 // files' lock, taken after PagesMu as every write takes it; a task's
 // upload or a registry is committed as any other draft.
 func (cn *Content) CommitDrafts() error {
-	cn.PagesMu.Lock()
-	defer cn.PagesMu.Unlock()
+	_, unlock := cn.LockPages()
+	defer unlock()
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	authors, err := cn.Writers()

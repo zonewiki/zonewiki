@@ -30,8 +30,8 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	spacesPutFile(t, wk, "spaces/garden/_assets/a.png", []byte("a"))
 	spacesPutFile(t, wk, "spaces/garden/beds.md", []byte("# Beds\n\n![a](/spaces/garden/_assets/a.png)\n"))
 	spacesPutFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	_, unlockPages := wk.LockPages()
+	defer unlockPages()
 	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
 	var ask *shared.AskError
 	if errors.As(err, &ask) {

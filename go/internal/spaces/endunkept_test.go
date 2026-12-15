@@ -172,15 +172,15 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 			wk.Settings().Users["alice"].Role = people.RoleAdmin
 			want = msgMakePrivateUnkeptAdmin.With("spaces/~/alice/solo", "spaces/solo").String()
 		}
-		wk.PagesMu.Lock()
+		_, unlockPages := wk.LockPages()
 		mk, err := wk.planMakePrivate(alice, "solo", true)
 		if err != nil {
-			wk.PagesMu.Unlock()
+			unlockPages()
 			t.Fatal(err)
 		}
 		spacesPutFile(t, wk, "spaces/solo/_assets/b.png", []byte("not in git\n"))
 		err = wk.moveIntoPrivate(alice, mk)
-		wk.PagesMu.Unlock()
+		unlockPages()
 		wk.TakeSpacesNow()
 		re, ok := refusal.RefusalOf(err)
 		switch {
@@ -207,8 +207,8 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := endUnkeptWiki(t, true, true, "notes.txt")
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	_, unlockPages := wk.LockPages()
+	defer unlockPages()
 	mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo", true)
 	if err != nil {
 		t.Fatal(err)
@@ -284,21 +284,21 @@ func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
 	failed := errors.New("the file can't be written")
 	for _, stop := range []error{refusal.Refuse(msgSpaceEndHow), failed} {
 		wk := endUnkeptWiki(t, true, true, "notes.txt")
-		wk.PagesMu.Lock()
+		_, unlockPages := wk.LockPages()
 		mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo", true)
 		if err != nil {
-			wk.PagesMu.Unlock()
+			unlockPages()
 			t.Fatal(err)
 		}
 		spacesPutFile(t, wk, "spaces/solo/b.txt", []byte("not in git\n"))
 		path, unlock, err := wk.LockSpaceFile("solo")
 		if err != nil {
-			wk.PagesMu.Unlock()
+			unlockPages()
 			t.Fatal(err)
 		}
 		err = wk.endMadePrivate(access.AsUser("alice"), mk, path, stop, stop == failed)
 		unlock()
-		wk.PagesMu.Unlock()
+		unlockPages()
 		said := msgMakePrivateUnkept.With(mk.to, mk.from)
 		re, ok := refusal.RefusalOf(err)
 		switch {

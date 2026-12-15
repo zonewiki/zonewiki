@@ -33,7 +33,7 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 	for _, lists := range []bool{false, true} {
 		wk := yesBoundSpaces(t, lists)
 		alice := access.AsUser("alice")
-		wk.PagesMu.Lock()
+		_, unlockPages := wk.LockPages()
 		yes := spacesEndSpaceYes(wk, alice, "shed", "", "", "")
 		var ask *shared.AskError
 		if _, err := wk.EndSpaceOp(alice, "barn", "", "", "", yes, false); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {
@@ -42,7 +42,7 @@ func TestAnEndsYesIsToItsOwnSpace(t *testing.T) {
 		if _, err := wk.EndSpaceOp(alice, "shed", "", "", "", yes, false); err != nil || !mustSpace(t, wk, "shed").Ended {
 			t.Errorf("lists %v: the shed's own yes: %v", lists, err)
 		}
-		wk.PagesMu.Unlock()
+		unlockPages()
 	}
 }
 
@@ -76,8 +76,8 @@ func TestAMakePrivateAgainsYesIsToItsOwnSpace(t *testing.T) {
 	spacesWriteSpace(t, wk, "~alice/shed", "title = Store\n")
 	spacesWriteSpace(t, wk, "~alice/barn", "title = Store\n")
 	alice := access.AsUser("alice")
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	_, unlockPages := wk.LockPages()
+	defer unlockPages()
 	yes := wk.MakePrivateYes(alice, "shed")
 	var ask *shared.AskError
 	if err := wk.MakePrivateOp(alice, "barn", yes); !errors.As(err, &ask) || mustSpace(t, wk, "barn").Ended {

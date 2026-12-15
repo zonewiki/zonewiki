@@ -44,8 +44,8 @@ func listMoveLandingMove(t *testing.T, cn *Tasks, between func()) error {
 	t.Helper()
 	alice := access.AsUser("alice")
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
-	cn.PagesMu.Lock()
-	defer cn.PagesMu.Unlock()
+	_, unlockPages := cn.LockPages()
+	defer unlockPages()
 	_, err := cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "", func([]string) error { between(); return nil })
 	return err
 }

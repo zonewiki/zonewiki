@@ -161,9 +161,9 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 				t.Fatal("alice doesn't see the open space's task")
 			}
 			for who, want := range map[string]string{"alice": c.said, "dana": c.counted} {
-				wk.PagesMu.Lock()
+				_, unlockPages := wk.LockPages()
 				_, err := wk.EndSpaceOp(access.AsUser(who), "garden", SpacePagesDelete, "", "", "", false)
-				wk.PagesMu.Unlock()
+				unlockPages()
 				if !strings.Contains(fmt.Sprint(err), want) {
 					t.Errorf("%s is asked %v", who, err)
 				}
@@ -226,9 +226,9 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	mk := makePrivate{space: mustSpace(t, wk, "garden"), from: "spaces/garden", to: "Garden"}
-	wk.PagesMu.Lock()
+	_, unlockPages := wk.LockPages()
 	left, err := wk.endEmptyMadePrivate(access.AsUser("alice"), mk, path, nil)
-	wk.PagesMu.Unlock()
+	unlockPages()
 	unlock()
 	if left == nil || err != nil || !strings.Contains(left.Error(), "still holds 1 task") {
 		t.Errorf("left %v, err %v", left, err)

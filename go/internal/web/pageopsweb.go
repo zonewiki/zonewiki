@@ -30,8 +30,8 @@ func (sv *Server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		sv.wk.Shared.PagesMu.Lock()
-		defer sv.wk.Shared.PagesMu.Unlock()
+		_, unlock := sv.wk.Shared.LockPages()
+		defer unlock()
 		h(w, r)
 	}
 }

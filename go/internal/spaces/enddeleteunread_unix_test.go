@@ -32,9 +32,9 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 		skip(t, wk, "spaces/garden/deep/odd.md")
 		alice := access.AsUser("alice")
 		want := pages.MsgFolderDeleteUnread.With("spaces/garden").String()
-		wk.PagesMu.Lock()
+		_, unlockPages := wk.LockPages()
 		_, asked := wk.EndSpaceOp(alice, "garden", SpacePagesDelete, "", "", "", false)
-		wk.PagesMu.Unlock()
+		unlockPages()
 		var ask *shared.AskError
 		if errors.As(asked, &ask) || asked == nil || asked.Error() != want {
 			t.Errorf("the question: %v, not the refusal %q", asked, want)

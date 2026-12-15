@@ -126,9 +126,9 @@ func TestMakePrivatesMoveRefusesWhatItsListingSkipped(t *testing.T) {
 			t.Fatal(err)
 		}
 		skip(t, wk, "spaces/shed/deep/odd.md")
-		wk.PagesMu.Lock()
+		_, unlockPages := wk.LockPages()
 		err = wk.moveIntoPrivate(alice, mk)
-		wk.PagesMu.Unlock()
+		unlockPages()
 		if err == nil {
 			t.Error("moved past the entry skipped")
 		}

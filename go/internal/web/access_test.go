@@ -28,8 +28,8 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	s := *wk.Store.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
 	wk.Store.Current.Store(&s)
-	wk.Shared.PagesMu.Lock()
-	defer wk.Shared.PagesMu.Unlock()
+	_, unlockPages := wk.Shared.LockPages()
+	defer unlockPages()
 	done := make(chan int)
 	go func() {
 		mux := http.NewServeMux()
@@ -260,7 +260,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	t.Helper()
 	alice := access.AsUser("alice")
-	wk.Shared.PagesMu.Lock()
+	_, unlockPages := wk.Shared.LockPages()
 	done := make(chan int)
 	go func() { done <- write() }()
 	select {
@@ -270,7 +270,7 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	}
 	_, err := wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
 	_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
-	wk.Shared.PagesMu.Unlock()
+	unlockPages()
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -73,8 +73,8 @@ func askShare(t *testing.T, wk *spacesTestWiki) *shared.AskError {
 
 // shareYes: Share… of askShare's with the yes, as the route runs it.
 func shareYes(wk *spacesTestWiki, yes string) error {
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	_, unlockPages := wk.LockPages()
+	defer unlockPages()
 	_, err := wk.SharePrivateOp(access.AsUser("alice"), "journal", "journal", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
 	return err
 }
@@ -270,8 +270,8 @@ func TestSharePrivateStoppedAfterThePagesLeavesTheListsHers(t *testing.T) {
 		t.Errorf("j1: %+v", j1)
 	}
 	spacesGoneByHand(t, wk, spacesRelOf(t, wk, own))
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	_, unlockPages := wk.LockPages()
+	defer unlockPages()
 	err = wk.CheckShareList(alice, "private/journal/todo", "journal")
 	again := (*shared.AskError)(nil)
 	if !errors.As(err, &again) {
@@ -301,9 +301,9 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	spacesNewTestTask(t, wk, "alice", "Hidden plan", false, "list", "private/journal/hideout")
-	wk.PagesMu.Lock()
+	_, unlockPages := wk.LockPages()
 	_, err := wk.RenameListOp(alice, "private/journal/hideout", "todo", "")
-	wk.PagesMu.Unlock()
+	unlockPages()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,12 +315,12 @@ func TestSharePrivateShowsTheListsPastAsMakeSharedDoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	spacesMustList(t, wk, "alice", "errands", true)
-	wk.PagesMu.Lock()
+	_, unlockPages = wk.LockPages()
 	err = wk.CheckShareList(alice, "private/errands", "journal")
 	if _, err = wk.ShareListOp(alice, "private/errands", "journal", spacesAskDigest(t, err), ""); err != nil {
 		t.Fatal(err)
 	}
-	wk.PagesMu.Unlock()
+	unlockPages()
 	said := spacesChangesSay(wk, "bob")
 	if strings.Count(said, "Change tasks") != 2 || strings.Contains(said, "hideout") || strings.Contains(said, "Hidden") {
 		t.Errorf("bob's Changes:\n%s", said)

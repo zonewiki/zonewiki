@@ -46,8 +46,8 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if name, private, space, ok := cn.NewListAt(alice, "errands", day); !ok || name != "errands" || !private || space != "journal" {
 		t.Errorf("a plain name on a private space's page makes %q %v %q %v, not the space's list", name, private, space, ok)
 	}
-	cn.PagesMu.Lock()
-	defer cn.PagesMu.Unlock()
+	_, unlockPages := cn.LockPages()
+	defer unlockPages()
 	if _, err := cn.RenameListOp(alice, "private/todo", "chores", ""); err != nil {
 		t.Fatal(err)
 	}

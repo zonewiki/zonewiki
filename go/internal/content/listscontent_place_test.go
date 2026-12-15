@@ -114,9 +114,9 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 		"spaces/~/alice/mine.md", link, "spaces/~/bob/mine.md", link)
 	before := listsContentChangesSay(cn, "bob")
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
-	cn.PagesMu.Lock()
+	_, unlockPages := cn.LockPages()
 	ref, err := cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
-	cn.PagesMu.Unlock()
+	unlockPages()
 	if err != nil || ref != "dev/board" {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}

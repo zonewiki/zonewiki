@@ -189,7 +189,11 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 			oplog.Logf("%s", line)
 		}
 	}
+	// The one page the start writes, under the page writes' lock as
+	// every other page write is.
+	_, unlock := wk.Shared.LockPages()
 	wk.ensureHomePage()
+	unlock()
 	wk.Pages.CleanLeftDrafts()
 	wk.clearImports()     // what waited when Zonewiki stopped (imports.go)
 	wk.Tasks.SetUpTasks() // the task files as this Zonewiki keeps them (tasksetup.go)

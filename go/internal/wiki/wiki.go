@@ -64,7 +64,7 @@ import (
 //     in the access layer's files (ac.TaskFiles, ac.Sees(…), and the
 //     store's as ac.Cfg.Data), which reach nothing of Wiki either; of
 //     content's by its files' layer, which reach nothing of Wiki either:
-//     *Shared, called sh (sharedstruct.go: sh.PagesMu, sh.CanSee(…)),
+//     *Shared, called sh (sharedstruct.go: sh.UploadTickets, sh.CanSee(…)),
 //     *Pages, called pg, and *Tasks, called tk, which embed it, and
 //     *Content, called cn, in the files that work on both; of *Search, called sr, in
 //     search's files (searchstruct.go: sr.SearchIndexCache, sr.CanSee(…)),
@@ -125,7 +125,7 @@ type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with
 	// the store and the access layer it embeds. A named field, not
 	// embedded: its own fields and methods are reached through it, its
-	// layers' through Wiki's named fields (wk.Store.Cfg, wk.Shared.PagesMu,
+	// layers' through Wiki's named fields (wk.Store.Cfg, wk.Shared.LockPages(),
 	// wk.Access.CanSee(…)), and a door names its package's types and
 	// functions as content.X; set by assemble.
 	Content *content.Content
@@ -141,7 +141,7 @@ type Wiki struct {
 	// Shared: what the wiki's pages and tasks rest on (package shared: the
 	// page writes' lock, the upload tickets, the watches), the *shared.Shared
 	// its Content embeds, held here by name too: its fields and methods are
-	// reached through it (wk.Shared.PagesMu, wk.Shared.UploadPath(…)), and a
+	// reached through it (wk.Shared.LockPages(), wk.Shared.UploadPath(…)), and a
 	// door names its package's types and functions as shared.X; set by
 	// assemble.
 	Shared *shared.Shared

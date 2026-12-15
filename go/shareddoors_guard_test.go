@@ -45,10 +45,13 @@ var sharedForDoors = []string{
 var sharedNotForDoors = []string{
 	// The constructor and the type: a door that made a Shared of its own
 	// (shared.New, or &shared.Shared{}) would have its own page writes'
-	// lock (PagesMu), upload tickets and watches beside the wiki's, so its
+	// lock (LockPages), upload tickets and watches beside the wiki's, so its
 	// writes would race the wiki's under no common lock. A door uses the
 	// wiki's, wk.Shared, without naming its type.
 	"New", "Shared",
+	// The page writes' lock held: a door takes it (wk.Shared.LockPages())
+	// and hands the value on without naming its type.
+	"PagesHeld",
 	// A landing's writes, files and places, as pages, tasks and content
 	// land them: what goes before the writes, a file, one place's files,
 	// what lands in one place, a list's pins apart.

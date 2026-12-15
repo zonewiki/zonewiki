@@ -43,10 +43,10 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		route(w, withUser(r, "alice"))
 		return w
 	}
-	wk.Shared.PagesMu.Lock()
+	_, unlockPages := wk.Shared.LockPages()
 	m := confirmed.FindStringSubmatch(post(sv.spaceEndRoute, "barn", "end", url.Values{}).Body.String())
 	ended := m != nil && post(sv.spaceEndRoute, "barn", "end", url.Values{"confirmed": {m[1]}}).Code == http.StatusSeeOther
-	wk.Shared.PagesMu.Unlock()
+	unlockPages()
 	if !ended {
 		t.Fatal("the barn isn't ended")
 	}
@@ -66,11 +66,11 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func() error { return wk.Spaces.MakePrivateOp(alice, "shed", "") }},
 		{"barn", "restore", url.Values{}, sv.spaceRestoreRoute, func() error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
 	} {
-		wk.Shared.PagesMu.Lock()
+		_, unlockPages := wk.Shared.LockPages()
 		w := post(c.route, c.space, c.path, c.form)
 		var ask *shared.AskError
 		err := c.op()
-		wk.Shared.PagesMu.Unlock()
+		unlockPages()
 		if !errors.As(err, &ask) {
 			t.Fatalf("%s asks nothing: %v", c.path, err)
 		}

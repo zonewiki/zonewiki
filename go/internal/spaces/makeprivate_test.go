@@ -37,8 +37,8 @@ func makePrivateWiki(t *testing.T) *spacesTestWiki {
 // to, under PagesMu as the route holds it.
 func makePrivateNow(t *testing.T, wk *spacesTestWiki, user access.Asker, name string) error {
 	t.Helper()
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	_, unlockPages := wk.LockPages()
+	defer unlockPages()
 	var ask *shared.AskError
 	if err := wk.MakePrivateOp(user, name, ""); !errors.As(err, &ask) {
 		return err
@@ -137,9 +137,9 @@ func TestMakePrivateIsRefusedForAMemberAddedInBetween(t *testing.T) {
 	if err := os.WriteFile(wk.StatePath(people.SpaceFilesDir, "shed"), []byte("members = alice:owns, bob:reads\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wk.PagesMu.Lock()
+	_, unlockPages := wk.LockPages()
 	err := wk.MakePrivateOp(alice, "shed", yes)
-	wk.PagesMu.Unlock()
+	unlockPages()
 	if ref, ok := refusal.RefusalOf(err); !ok || ref.Kind != refusal.RefusedConflict {
 		t.Fatalf("made private: %v", err)
 	}
@@ -212,9 +212,9 @@ func TestMakePrivateStoppedBeforeItsFileLosesNothing(t *testing.T) {
 	if err := os.MkdirAll(lock, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	wk.PagesMu.Lock()
+	_, unlockPages := wk.LockPages()
 	err := wk.MakePrivateOp(alice, "shed", yes)
-	wk.PagesMu.Unlock()
+	unlockPages()
 	if err == nil || !strings.Contains(err.Error(), "Only me") {
 		t.Fatalf("made private: %v", err)
 	}
@@ -346,12 +346,12 @@ func makePrivateMoveBegun(wk *spacesTestWiki) bool {
 func TestMakePrivateStoppedAfterTheMoveIsFinishedByMakePrivateAgain(t *testing.T) {
 	wk := makePrivateWiki(t)
 	alice := access.AsUser("alice")
-	wk.PagesMu.Lock()
+	_, unlockPages := wk.LockPages()
 	mk, err := wk.planMakePrivate(alice, "shed", true)
 	if err == nil {
 		_, _, _, err = wk.MoveFolderPages(alice, mk.from, mk.to, "", mk.paths)
 	}
-	wk.PagesMu.Unlock()
+	unlockPages()
 	if _, linksOnly := err.(*pages.LinksLeft); err != nil && !linksOnly {
 		t.Fatal(err)
 	}

@@ -33,7 +33,7 @@ type Shared struct {
 	// it as its field Access (wk.Access.CanSee(…)); made on the same Store.
 	*access.Access
 
-	// PagesMu: one write to pages at a time, from the reads it decides on
+	// pagesMu: one write to pages at a time, from the reads it decides on
 	// (does the page exist, has it changed since the editor loaded it, what
 	// text does an edit start from) to its commit, as TaskFiles' lock is for
 	// the task files: two writes to one page at once would otherwise lose
@@ -42,10 +42,11 @@ type Shared struct {
 	// through writesPages, the MCP tools that do in callMCPTool
 	// (ToolWritesPages in ToolTable), an upload's store (saveUpload), a
 	// task restore or import (tasksRoutes), so none lands in a space while
-	// it is ended (EndSpaceOp). Go's mutex isn't reentrant: code
-	// under it never takes it again. Lock order: PagesMu, then TaskFiles'
-	// lock (a rename's links in tasks), then CommitMu.
-	PagesMu sync.Mutex
+	// it is ended (EndSpaceOp). Taken only through LockPages, which hands
+	// the taker a PagesHeld (pagesheld.go). Go's mutex isn't reentrant:
+	// code under it never takes it again. Lock order: pagesMu, then
+	// TaskFiles' lock (a rename's links in tasks), then CommitMu.
+	pagesMu sync.Mutex
 	// UploadTickets: the open upload tickets (UploadTicket, uploadtickets.go),
 	// by the hash of each; its own lock.
 	UploadTickets struct {

@@ -45,8 +45,8 @@ func TestRenameList(t *testing.T) {
 	if err := cn.PinListOp(access.AsUser("alice"), "private/gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
-	cn.PagesMu.Lock()
-	defer cn.PagesMu.Unlock()
+	_, unlockPages := cn.LockPages()
+	defer unlockPages()
 	if _, err := cn.RenameListOp(access.AsUser("alice"), "shop", "fair", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("renamed onto a list of its space: %v", err)
 	}
@@ -131,8 +131,8 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	}
 	untouched := x5Untouched(t, cn)
 
-	cn.PagesMu.Lock()
-	defer cn.PagesMu.Unlock()
+	_, unlockPages := cn.LockPages()
+	defer unlockPages()
 	l, name, err := cn.ListRenameAsked(alice, "shop", "Market")
 	if err != nil {
 		t.Fatal(err)
