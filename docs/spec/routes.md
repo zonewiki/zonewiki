@@ -284,7 +284,7 @@ The heading reads "All tasks", "My tasks" or "List: <name>".
 #### The list forms
 
 Each form goes back to its dialog when it refuses or asks, with what names its subject in the address (the name, the list, the place), never a message: the page says the refusal or the question again from those (`listMenuOf`), so no words of a link are shown beside a dialog's button.
-A question's yes is `<name>#<digest of the question's text>` (`wiki.ConfirmValue`), put again before the change: a yes to another name, or to a question changed since, asks again.
+A question's yes is `<name>#<digest of the question's text>` (`shared.ConfirmValue`), put again before the change: a yes to another name, or to a question changed since, asks again.
 
 - `/tasks/rename` redirects to the new tag's view; a refusal back to the dialog (`?tag=…&rename_name=…`); a name in use offers the merge, `merge=<name>#<digest>` (`tagRenameAsk`).
 - `/tasks/new-list` comes from the New list… dialog of `/tasks`, and from Create under an embed of a list that isn't there (Lists in `docs/spec/tasks.md`).
