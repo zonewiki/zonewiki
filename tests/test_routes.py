@@ -955,10 +955,14 @@ class TestMergeOnSave:
         assert shown.stdout == theirs.rstrip("\n") + "\n\n## Two\n\nSecond, mine.\n"
 
     def test_left_drafts_go_after_30_days(self, client, page, git_wiki_dir):
+        """Not offered after 30 days; the editor's open only reads, and the
+        next save of the page, under the page lock, takes the file out."""
         kept = git_wiki_dir / f".zone/drafts/{settings.TEST_USER}/plans.json"
         kept.parent.mkdir(parents=True)
         kept.write_text(json.dumps({"content": "Old.\n", "base": "", "at": "2026-01-01T10:00:00Z"}))
         assert 'id="left-draft"' not in client.get("/edit/plans", headers=HOST).get_data(as_text=True)
+        assert kept.exists()
+        assert self.save(client, self.PAGE.replace("First.", "First, A.")).status_code == 200
         assert not kept.exists()
 
     def test_a_new_pages_auto_saves_commit_nothing(self, client, git_wiki_dir):
