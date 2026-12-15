@@ -116,7 +116,7 @@ func (sv *Server) passwordRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hash := people.HashPassword(password)
-	err := sv.wk.ChangeSettings(name, func(f *settingsfile.File) error {
+	err := sv.wk.Spaces.ChangeSettings(name, func(f *settingsfile.File) error {
 		switch {
 		case name == "":
 			return errors.New("no user is signed in: sign in again.")

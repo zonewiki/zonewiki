@@ -40,7 +40,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	}
 	writePages(t, wk, "spaces/~/alice/plan")
 	var titles []string
-	for _, tg := range wk.ShareTargets(alice, "spaces/~/alice/plan") {
+	for _, tg := range wk.Spaces.ShareTargets(alice, "spaces/~/alice/plan") {
 		titles = append(titles, tg.Title)
 	}
 	if !slices.Contains(titles, "🔒 My <b>journal</b>") || !slices.Contains(titles, "🔒 papers") {

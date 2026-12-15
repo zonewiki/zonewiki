@@ -260,7 +260,7 @@ func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	alice := wiki.AsUser("alice")
-	if _, err := wk.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
+	if _, err := wk.Spaces.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
 		t.Fatal(err)
 	}
 	ref, err := wk.CreateListOp(alice, "todo", true, true, "journal", "")

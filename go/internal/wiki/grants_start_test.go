@@ -64,7 +64,7 @@ func TestAStartWithoutTheSettingsFileOfAWikiWithUsersEndsNoConnection(t *testing
 
 func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	wk, path := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n")
-	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	wk.Cfg.Caps.History = true
@@ -99,7 +99,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	if grants, _ := wk.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)
 	}
-	if links, _ := wk.ReadLinks(); len(links) != 1 {
+	if links, _ := wk.Spaces.ReadLinks(); len(links) != 1 {
 		t.Errorf("links left: %+v", links)
 	}
 }

@@ -93,7 +93,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 	wk.SessionKey = []byte(strings.Repeat("k", 64))
 	for _, name := range []string{"garden", "shed", "barn", "attic", "cellar"} {
 		e := []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}, {Who: "bob", Role: people.SpaceWrites}}
-		if _, err := wk.MakeSpaceOnHost(name, e, false); err != nil {
+		if _, err := wk.Spaces.MakeSpaceOnHost(name, e, false); err != nil {
 			t.Fatal(err)
 		}
 		wikitest.WritePage(t, wk, "spaces/"+name+"/notes.md")
@@ -106,7 +106,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 		req, _ := http.NewRequest("GET", srv.URL+"/spaces", nil)
 		req.Host = "localhost:5000" // the Host check's
 		req.AddCookie(w.Result().Cookies()[0])
-		walks, reads := wk.PageWalks.Load(), wk.SpacesLogReads.Load()
+		walks, reads := wk.PageWalks.Load(), wk.Spaces.SpacesLogReads.Load()
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -115,7 +115,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: status %d", who, resp.StatusCode)
 		}
-		if n, m := wk.PageWalks.Load()-walks, wk.SpacesLogReads.Load()-reads; n != 1 || m != 1 {
+		if n, m := wk.PageWalks.Load()-walks, wk.Spaces.SpacesLogReads.Load()-reads; n != 1 || m != 1 {
 			t.Errorf("%s: %d walks and %d reads of the log for the Spaces page", who, n, m)
 		}
 	}
@@ -231,7 +231,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 
 	user := "[user alice]\npassword = " + people.HashPassword("p") + "\nrole = admin\n"
 	wk, _ := wikitest.ConfigWiki(t, user)
-	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
 		t.Fatal(err)
 	}
 	wikitest.WritePage(t, wk, "spaces/garden/notes.md")

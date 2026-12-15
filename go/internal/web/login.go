@@ -78,7 +78,7 @@ func (sv *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	sv.page(w, sv.newReq(r), status, "login.html", "Sign in", shell{noActions: true, badgeInForm: true}, &loginView{
 		Error: errorText, NextURL: r.URL.Query().Get("next"), Username: r.PostFormValue("username"),
-		Signup: sv.wk.SignupOn(s), Forgot: sv.wk.ResetByMailOn(s)})
+		Signup: sv.wk.Spaces.SignupOn(s), Forgot: sv.wk.Spaces.ResetByMailOn(s)})
 }
 
 // loginView: the login form (login.html); the shell says whether it asks

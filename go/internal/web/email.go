@@ -202,7 +202,7 @@ func cleanEmail(s string) string { return strings.ToLower(strings.TrimSpace(s)) 
 // (email "": none at all), taking the confirmed one out: what a user's
 // mail goes to is never an address they replaced.
 func (sv *Server) setPending(by, name, email string) error {
-	return sv.wk.ChangeSettings(by, func(f *settingsfile.File) error {
+	return sv.wk.Spaces.ChangeSettings(by, func(f *settingsfile.File) error {
 		if f.User(name) == nil {
 			return errors.New("there is no user " + name + " any more.")
 		}
@@ -340,7 +340,7 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := u.EmailPending
-	err := sv.wk.ChangeSettings(u.Name, func(f *settingsfile.File) error {
+	err := sv.wk.Spaces.ChangeSettings(u.Name, func(f *settingsfile.File) error {
 		fu := f.User(u.Name)
 		if fu == nil || cleanEmail(fu.Values["email-pending"].Value) != email {
 			return errors.New("the address was changed meanwhile: this link is for " + email + ".")

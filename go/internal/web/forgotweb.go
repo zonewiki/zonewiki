@@ -8,7 +8,7 @@ package web
 import (
 	"net/http"
 	"zonewiki/internal/oplog"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/spaces"
 )
 
 // Reset links mailed, at most: a user's a day, so someone typing a user's
@@ -35,7 +35,7 @@ func (sv *Server) forgotRoutes(mux *http.ServeMux) {
 // whatever was typed, and hands it to mailReset, which runs after.
 func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
-	if !sv.wk.ResetByMailOn(s) {
+	if !sv.wk.Spaces.ResetByMailOn(s) {
 		http.NotFound(w, r)
 		return
 	}
@@ -48,7 +48,7 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 		// Counted for every ask, whoever it names, before anything is
 		// looked up: the answer and its time are the same either way.
 		v.Sent = true
-		if sv.wk.ResetsByClient.Take(sv.wk.Spaces, sv.clientKey(r)) {
+		if sv.wk.Spaces.ResetsByClient.Take(sv.wk.Spaces, sv.clientKey(r)) {
 			go sv.mailReset(r.PostFormValue("who"))
 		}
 	}
@@ -60,7 +60,7 @@ func (sv *Server) forgotRoute(w http.ResponseWriter, r *http.Request) {
 // it does nothing, which only the log says.
 func (sv *Server) mailReset(typed string) {
 	s := sv.wk.LatestSettings()
-	u := wiki.ResetTarget(s, typed)
+	u := spaces.ResetTarget(s, typed)
 	if u == nil {
 		return
 	}
@@ -71,7 +71,7 @@ func (sv *Server) mailReset(typed string) {
 	case !ok:
 		oplog.Logf("no reset link mailed to %s: too many were sent lately", u.Name)
 	default:
-		if err := sv.wk.MailReset(s, u); err != nil {
+		if err := sv.wk.Spaces.MailReset(s, u); err != nil {
 			oplog.Logf("reset link mailed to %s: %v", u.Name, err)
 		}
 	}

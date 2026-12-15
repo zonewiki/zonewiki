@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -18,10 +19,10 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 	wk.Cfg.Mail = wiki.MailConfig{Spool: true}
 	s := wk.Settings()
 	s.BaseURL, s.Users["bob"].Email = "https://wiki.example.org", "bob@example.org"
-	if _, err := wk.MakeLink(s, "reset", "bob", "", ""); err != nil {
+	if _, err := wk.Spaces.MakeLink(s, "reset", "bob", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.MailReset(s, s.Users["bob"]); err != nil {
+	if err := wk.Spaces.MailReset(s, s.Users["bob"]); err != nil {
 		t.Fatal(err)
 	}
 	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
@@ -36,7 +37,7 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 		!strings.Contains(mail.Body, "the user bob") {
 		t.Errorf("the mail: %+v", mail)
 	}
-	links, _ := wk.ReadLinks()
+	links, _ := wk.Spaces.ReadLinks()
 	if len(links) != 1 || !links[0].Mailed || links[0].By != "" || links[0].Kind != "reset" || links[0].Email != "bob@example.org" {
 		t.Fatalf("the links: %+v", links)
 	}
@@ -50,7 +51,7 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 		func() { delete(s.Users, "bob") },
 	} {
 		change()
-		if holds := wiki.LinkHolds(s, links[0]); holds != (i == 0) {
+		if holds := spaces.LinkHolds(s, links[0]); holds != (i == 0) {
 			t.Errorf("change %d: holds %v", i, holds)
 		}
 	}
@@ -73,7 +74,7 @@ func TestResetTargetNamesOnlyWhoMayHaveALink(t *testing.T) {
 		"una": "", "nobody": "", "nobody@example.org": "", "": "", strings.Repeat("b", 400): "",
 	} {
 		got := ""
-		if u := wiki.ResetTarget(wk.Settings(), typed); u != nil {
+		if u := spaces.ResetTarget(wk.Settings(), typed); u != nil {
 			got = u.Name
 		}
 		if got != want {
@@ -86,7 +87,7 @@ func TestResetTargetNamesOnlyWhoMayHaveALink(t *testing.T) {
 func TestResetTargetWithoutUsersIsNoOne(t *testing.T) {
 	s := &wiki.Settings{}
 	for _, typed := range []string{"bob", "bob@example.org", ""} {
-		if u := wiki.ResetTarget(s, typed); u != nil {
+		if u := spaces.ResetTarget(s, typed); u != nil {
 			t.Errorf("%q names %q", typed, u.Name)
 		}
 	}

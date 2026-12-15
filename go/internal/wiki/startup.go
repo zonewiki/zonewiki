@@ -101,7 +101,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	// Demoted or removed while Zonewiki was down. At a naming a failed
 	// sweep stops the start, before format 2: every later start sweeps only
 	// who went while it was down.
-	linksErr := wk.EndFormerAdminsLinks(before, s)
+	linksErr := wk.Spaces.EndFormerAdminsLinks(before, s)
 	grantsErr := wk.EndGoneUsersGrants(before, s)
 	if err := errors.Join(linksErr, grantsErr); err != nil && kind == store.NameNow {
 		Fatal(fmt.Errorf("the wiki is named at this start, which first ends every connection and admin link from a time it had users, "+
@@ -126,7 +126,7 @@ func (wk *Wiki) settingsSwapped() { wk.ForgetSettingsCaches() }
 // says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.EndGoneUsersGrants(old, s) // logged
-	_ = wk.EndFormerAdminsLinks(old, s)
+	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
 	wk.KickDigests()
 }
 
@@ -176,7 +176,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 			oplog.Logf("%s", w)
 		}
 	}
-	if err := wk.NameAtStart(format, kind); err != nil {
+	if err := wk.Spaces.NameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
 	wk.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)

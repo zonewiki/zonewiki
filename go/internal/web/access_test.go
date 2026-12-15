@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -245,7 +246,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 	t.Helper()
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
+	if _, err := wk.Spaces.MakeSpaceOnHost("garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, false); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -265,8 +266,8 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 		t.Fatal("the write didn't wait for the end")
 	case <-time.After(300 * time.Millisecond):
 	}
-	_, err := wk.EndSpaceOp(alice, "garden", wiki.SpacePagesDelete, "", "", "", false)
-	_, err = wk.EndSpaceOp(alice, "garden", wiki.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
+	_, err := wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
+	_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
 	wk.PagesMu.Unlock()
 	if err != nil {
 		t.Fatal(err)

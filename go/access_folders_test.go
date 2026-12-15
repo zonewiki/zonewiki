@@ -22,7 +22,7 @@ import (
 func TestTheUsersFolderInTheCommandsWords(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\n")
 	wikitest.Rewrite(t, wk.ConfigPath(), "locale = fr\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if got := wk.SettingsError(); got != ".zone/config names no user now: a wiki that has users keeps at least one "+
 		"(its files are theirs in format 2), so Zonewiki keeps the settings it had. "+
 		"Restore .zone/config from a backup, or add a user (zonewiki user add NAME) (Zonewiki keeps its settings from before)" {

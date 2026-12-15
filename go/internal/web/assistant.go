@@ -211,7 +211,7 @@ func (sv *Server) refusedShared(w http.ResponseWriter, r *http.Request, s *wiki.
 // name is no user in the file (removed meanwhile, or ""): nothing is
 // written, else it made a section without a password, or a top-level token.
 func (sv *Server) setToken(r *http.Request, name, hash string, read bool) error {
-	return sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	return sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if name == "" || f.User(name) == nil {
 			return errors.New("That account is no user of this wiki any more: no token was changed.")
 		}

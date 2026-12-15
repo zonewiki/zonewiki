@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 )
 
@@ -81,7 +82,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 		password := r.PostFormValue("password")
 		v.Username = name
 		if v.Error = setupFormError(r, name, password); v.Error == "" {
-			if err := sv.wk.NamingRefused(); err != nil {
+			if err := sv.wk.Spaces.NamingRefused(); err != nil {
 				v.Error = setupRefusalSaid(err.Error())
 			} else if sv.setLogin(w, r, v, name, password) {
 				return
@@ -104,7 +105,7 @@ func (sv *Server) setupRoute(w http.ResponseWriter, r *http.Request) {
 // would only meet it again. Said as setupRefusalSaid and
 // settingsErrorSaid do, the detail in the log.
 func (sv *Server) setupRefused() string {
-	if err := sv.wk.NamingRefused(); err != nil {
+	if err := sv.wk.Spaces.NamingRefused(); err != nil {
 		return setupRefusalSaid(err.Error())
 	}
 	if msg := sv.wk.SettingsError(); msg != "" {
@@ -160,10 +161,10 @@ func (sv *Server) setLogin(w http.ResponseWriter, r *http.Request, v *setupView,
 	}
 	edit := firstLogin(name, hash, signedInWith)
 	before := sv.wk.SettingsError()
-	err := sv.wk.ChangeSettings(name, edit)
-	var refused *wiki.SettingsRefused
+	err := sv.wk.Spaces.ChangeSettings(name, edit)
+	var refused *spaces.SettingsRefused
 	if err != nil && !errors.Is(err, errHasLogin) && !errors.Is(err, errSignInFirst) && !errors.As(err, &refused) {
-		err = sv.wk.ChangeSettings(name, firstLoginAgain(err, name, hash, edit))
+		err = sv.wk.Spaces.ChangeSettings(name, firstLoginAgain(err, name, hash, edit))
 	}
 	switch {
 	case errors.Is(err, errHasLogin):

@@ -29,6 +29,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -244,7 +245,7 @@ func recentSpaces(value string) []string {
 		return nil
 	}
 	for _, name := range names {
-		if n, err := wiki.SpaceNameOf(name); err != nil || n != name {
+		if n, err := spaces.SpaceNameOf(name); err != nil || n != name {
 			return nil
 		}
 	}
@@ -1129,25 +1130,25 @@ func (sv *Server) buildDeleteDialog(slug, title string) template.HTML {
 // Append to page.
 type pageMenuView struct {
 	Slug, Title             string
-	Git                     bool               // History
-	Quicknote               bool               // a note: Move to wiki…, Append to page…
-	Renamable               bool               // Rename…, Delete…
-	Watches                 bool               // Watch or Unwatch: the reader can watch pages
-	Watching                bool               // and watches this one
-	WatchedBy               string             // the watched folder it is in, "" for none
-	Discuss                 bool               // Discuss…: a task about the page, for who reads it (mayDiscuss)
-	Group                   string             // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
-	GroupTitle              string             // what the screen calls that group's space (SpaceTitle)
-	ListHome                string             // the page's space as a list's address names it (ListHomeOf: main, private, a space's name): Discuss…'s List field offers its lists first, and its New list… is for it
-	TellNames               []string           // Tell…: who else reads the page and can be told of it (news's tell.go)
-	TellGroups              []wiki.TellGroup   // and the reader's groups with some of them in
-	Told                    string             // back from Tell…: who was told, of TellNames alone (toldOf)
-	RenameError, RenameName string             // a refused rename: the refusal, said again from the name alone (renameAsk)
-	RenameAsk               string             // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
-	RenameConfirm           string             // and the yes to it the form sends (wiki.AskError.Confirm)
-	SharedTarget            *wiki.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
-	ShareTargets            []wiki.ShareTarget // Share…: the spaces the page can go to, more than one, or from any space but the personal one
-	Date                    string             // the note's date, to keep in front of its name
+	Git                     bool                 // History
+	Quicknote               bool                 // a note: Move to wiki…, Append to page…
+	Renamable               bool                 // Rename…, Delete…
+	Watches                 bool                 // Watch or Unwatch: the reader can watch pages
+	Watching                bool                 // and watches this one
+	WatchedBy               string               // the watched folder it is in, "" for none
+	Discuss                 bool                 // Discuss…: a task about the page, for who reads it (mayDiscuss)
+	Group                   string               // the group whose page it is, "" for everyone's: what Discuss… says of a list more people see
+	GroupTitle              string               // what the screen calls that group's space (SpaceTitle)
+	ListHome                string               // the page's space as a list's address names it (ListHomeOf: main, private, a space's name): Discuss…'s List field offers its lists first, and its New list… is for it
+	TellNames               []string             // Tell…: who else reads the page and can be told of it (news's tell.go)
+	TellGroups              []wiki.TellGroup     // and the reader's groups with some of them in
+	Told                    string               // back from Tell…: who was told, of TellNames alone (toldOf)
+	RenameError, RenameName string               // a refused rename: the refusal, said again from the name alone (renameAsk)
+	RenameAsk               string               // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
+	RenameConfirm           string               // and the yes to it the form sends (wiki.AskError.Confirm)
+	SharedTarget            *spaces.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
+	ShareTargets            []spaces.ShareTarget // Share…: the spaces the page can go to, more than one, or from any space but the personal one
+	Date                    string               // the note's date, to keep in front of its name
 	Folders                 []wiki.FolderChoice
 	PromoteError            string // a refused Move to wiki, said again from PromoteTo (promoteAsk)
 	PromoteAsk              string // Move to wiki to another space, asked first: what it would do, put again of PromoteTo
@@ -1179,8 +1180,8 @@ func toldOf(told string, tellable []string) string {
 // keeps the plain Make shared… (shared); with spaces to go to, or from
 // any other space, Share… (targets), but not in sharing mode, which
 // names no space around the page.
-func (sv *Server) shareOffer(rq *wiki.Req, slug string, at wiki.Place) (shared *wiki.ShareTarget, targets []wiki.ShareTarget) {
-	targets = sv.wk.ShareTargets(rq.Who(), slug)
+func (sv *Server) shareOffer(rq *wiki.Req, slug string, at wiki.Place) (shared *spaces.ShareTarget, targets []spaces.ShareTarget) {
+	targets = sv.wk.Spaces.ShareTargets(rq.Who(), slug)
 	switch {
 	case len(targets) == 1 && at.Personal() && sv.wk.PlaceOf(targets[0].Slug).Shared():
 		return &targets[0], nil

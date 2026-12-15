@@ -493,7 +493,7 @@ func TestALoginWithoutUsersOrPasswordRefuses(t *testing.T) {
 func TestASignedOutPageNamesNoSpace(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if err := wk.SpaceTitleOnHost("main", "Secret Board"); err != nil {
+	if err := wk.Spaces.SpaceTitleOnHost("main", "Secret Board"); err != nil {
 		t.Fatal(err)
 	}
 	w := gatesDo(t, web(wk).NewHandler(), "GET", "localhost:5080", "/login", nil, nil)

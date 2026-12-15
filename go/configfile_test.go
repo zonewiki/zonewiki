@@ -12,6 +12,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/web"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -342,7 +343,7 @@ func TestUserRoles(t *testing.T) {
 	path := filepath.Join(dir, ".zone", "config")
 	users := func() map[string]*wiki.User {
 		t.Helper()
-		return wiki.SettingsOf(readFile(t, path)).Users
+		return spaces.SettingsOf(readFile(t, path)).Users
 	}
 	// The first user is an admin; the others editors unless told.
 	if code, out, _ := run("password\npassword\n", "add", "alice"); code != 0 || !strings.Contains(out, "as an admin") ||
@@ -408,7 +409,7 @@ func TestUserRoles(t *testing.T) {
 	if code, out, _ := run("", "list"); code != 0 || !strings.Contains(out, "  bob (in dev, hiring)\n") {
 		t.Errorf("list with groups: %q", out)
 	}
-	if s := wiki.SettingsOf(readFile(t, path)); !s.MemberOf("bob", "dev") || s.MemberOf("carol", "dev") || s.MemberOf("bob", "ops") ||
+	if s := spaces.SettingsOf(readFile(t, path)); !s.MemberOf("bob", "dev") || s.MemberOf("carol", "dev") || s.MemberOf("bob", "ops") ||
 		!slices.Equal(s.Groups(), []string{"dev", "hiring"}) {
 		t.Error("MemberOf")
 	}
@@ -427,7 +428,7 @@ func TestUserRoles(t *testing.T) {
 		t.Errorf("group -: %d %q", code, out)
 	}
 	// A disabled user is in no group for what a group is for, and a name that is none is an error of the file.
-	if s := wiki.SettingsOf("[user x]\npassword = " + people.HashPassword("p") + "\ngroups = @dev ops\ndisabled = yes\n"); s == nil ||
+	if s := spaces.SettingsOf("[user x]\npassword = " + people.HashPassword("p") + "\ngroups = @dev ops\ndisabled = yes\n"); s == nil ||
 		!slices.Equal(s.Users["x"].Groups, []string{"dev", "ops"}) || s.MemberOf("x", "dev") {
 		t.Error("groups of a disabled user")
 	}
@@ -584,7 +585,7 @@ func TestUserLinks(t *testing.T) {
 		t.Fatalf("invite: %d %q %q", code, out, errs)
 	}
 	token := strings.TrimPrefix(strings.Fields(strings.Split(out, "\n")[1])[0], "/welcome/")
-	links, err := wk.ReadLinks()
+	links, err := wk.Spaces.ReadLinks()
 	if err != nil || len(links) != 1 || links[0].User != "dave" || links[0].Role != people.RoleViewer ||
 		links[0].Hash != people.HashToken(token) || links[0].Kind != "invite" {
 		t.Fatalf("links: %+v %v", links, err)
@@ -616,7 +617,7 @@ func TestUserLinks(t *testing.T) {
 		strings.Contains(out, "base-url") {
 		t.Errorf("reset: %d %q", code, out)
 	}
-	if links, _ := wk.ReadLinks(); len(links) != 2 {
+	if links, _ := wk.Spaces.ReadLinks(); len(links) != 2 {
 		t.Errorf("two links: %+v", links)
 	}
 	// A removed user's open link goes with them: whoever is added by that
@@ -630,7 +631,7 @@ func TestUserLinks(t *testing.T) {
 	if code, _, errs := run("", "remove", "bob"); code != 0 {
 		t.Fatalf("remove bob: %q", errs)
 	}
-	left, _ := wk.ReadLinks()
+	left, _ := wk.Spaces.ReadLinks()
 	for _, l := range left {
 		if l.User == "bob" {
 			t.Errorf("bob's link is still there after he was removed: %+v", left)
@@ -754,7 +755,7 @@ func TestConfigCommands(t *testing.T) {
 	}
 	f.Set("", "locale", "fr")
 	wikitest.Rewrite(t, filepath.Join(wiki2, ".zone", "config"), "locale = it\n")
-	if err := wk.SaveConfig(f); err == nil || !strings.Contains(err.Error(), "changed while this command ran") {
+	if err := wk.Spaces.SaveConfig(f); err == nil || !strings.Contains(err.Error(), "changed while this command ran") {
 		t.Errorf("changed meanwhile: %v", err)
 	}
 	if f, _ = people.ReadConfigFile(filepath.Join(wiki2, ".zone", "config")); f.Top["locale"].Value != "it" {

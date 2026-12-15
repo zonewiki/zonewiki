@@ -121,12 +121,12 @@ func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder st
 	t.Helper()
 	wk.PagesMu.Lock()
 	defer wk.PagesMu.Unlock()
-	_, err := wk.EndSpaceOp(user, name, pages, to, folder, "", false)
+	_, err := wk.Spaces.EndSpaceOp(user, name, pages, to, folder, "", false)
 	var ask *AskError
 	if !errors.As(err, &ask) {
 		return "", err
 	}
-	return wk.EndSpaceOp(user, name, pages, to, folder, ask.Digest(), false)
+	return wk.Spaces.EndSpaceOp(user, name, pages, to, folder, ask.Digest(), false)
 }
 
 // restoreIt: the space name restored by user, said yes to as its question
@@ -134,12 +134,12 @@ func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder st
 // RestoreSpaceOp's refusal where there is one.
 func restoreIt(t *testing.T, wk *Wiki, user access.Asker, name string) error {
 	t.Helper()
-	err := wk.RestoreSpaceOp(user, name, "")
+	err := wk.Spaces.RestoreSpaceOp(user, name, "")
 	var ask *AskError
 	if !errors.As(err, &ask) {
 		return err
 	}
-	return wk.RestoreSpaceOp(user, name, ask.Digest())
+	return wk.Spaces.RestoreSpaceOp(user, name, ask.Digest())
 }
 
 // gitOpsWiki: opsWiki with git, garden's page committed.

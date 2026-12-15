@@ -32,32 +32,32 @@ func TestReloadSettings(t *testing.T) {
 	}
 	hash := people.HashPassword("pw")
 	wikitest.Rewrite(t, path, "locale = en-GB\n[user alice]\npassword = "+hash+"\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if s := wk.Settings(); s.Locale != "en-GB" || s.Users["alice"] == nil || wk.SettingsError() != "" {
 		t.Fatalf("reload: %+v %q", s, wk.SettingsError())
 	}
 	// A broken file keeps the settings from before, and says why.
 	before := wk.Settings()
 	wikitest.Rewrite(t, path, "locale = en-GB\n[user alice]\npasword = "+hash+"\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "line 3") ||
 		!strings.Contains(wk.SettingsError(), "keeps its settings") {
 		t.Fatalf("broken: %q", wk.SettingsError())
 	}
 	// Unchanged since: not read again, the error stays.
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.SettingsError() == "" {
 		t.Fatal("error forgotten")
 	}
 	wikitest.Rewrite(t, path, "locale = fr\n[user alice]\npassword = "+hash+"\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if s := wk.Settings(); s.Locale != "fr" || s.Users["alice"] == nil || wk.SettingsError() != "" {
 		t.Fatalf("fixed: %+v %q", s, wk.SettingsError())
 	}
 	// No users and no password: a named wiki keeps a user.
 	before = wk.Settings()
 	wikitest.Rewrite(t, path, "locale = fr\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "names no user now") {
 		t.Fatalf("login off: %q", wk.SettingsError())
 	}
@@ -65,7 +65,7 @@ func TestReloadSettings(t *testing.T) {
 	// a named wiki keeps a user (format 2), so that is refused too.
 	for _, text := range []string{"password = " + hash + "\n", "password = " + hash + "\nno-login = yes\n"} {
 		wikitest.Rewrite(t, path, text)
-		wk.ReloadSettings()
+		wk.Spaces.ReloadSettings()
 		if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "names no user now") {
 			t.Fatalf("users to %q: %q", text, wk.SettingsError())
 		}
@@ -73,19 +73,19 @@ func TestReloadSettings(t *testing.T) {
 	// Removed: kept (taking the users away could open the wiki), until it is back.
 	before = wk.Settings()
 	_ = os.Remove(path)
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.Settings() != before || !strings.Contains(wk.SettingsError(), "was removed") {
 		t.Fatalf("removed: %q", wk.SettingsError())
 	}
 	wikitest.Rewrite(t, path, "locale = it\n[user alice]\npassword = "+hash+"\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.Settings().Locale != "it" || wk.SettingsError() != "" {
 		t.Fatal("back")
 	}
 	// At most once per ReloadEvery.
 	wikitest.Set(t, &people.ReloadEvery, 1<<62)
 	wikitest.Rewrite(t, path, "locale = es\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.Settings().Locale != "it" {
 		t.Error("looked again too soon")
 	}
@@ -103,7 +103,7 @@ func TestAReloadThatDropsTheLoginKeepsIt(t *testing.T) {
 		if err := os.Chtimes(path, time.Now(), time.Now().Add(time.Duration(len(text))*time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		wk.ReloadSettings()
+		wk.Spaces.ReloadSettings()
 		if wk.Settings() != before || wk.Settings().Users["maria"] == nil ||
 			!strings.Contains(wk.SettingsError(), "names no user now") || strings.Contains(wk.SettingsError(), "no-login") {
 			t.Errorf("%q: %q", text, wk.SettingsError())
@@ -120,7 +120,7 @@ func TestReloadDoesNotCommit(t *testing.T) {
 	defer wk.CommitMu.Unlock()
 	wikitest.Rewrite(t, path, "locale = fr\n")
 	done := make(chan bool)
-	go func() { wk.ReloadSettings(); close(done) }()
+	go func() { wk.Spaces.ReloadSettings(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
@@ -140,7 +140,7 @@ func TestReloadClearsNoshare(t *testing.T) {
 		t.Fatal("hidden before")
 	}
 	wikitest.Rewrite(t, path, "noshare = #diary\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if !wk.IsNoshare("a") {
 		t.Error("the noshare cache kept the old answer")
 	}
@@ -219,7 +219,7 @@ func TestGroupsOfGroups(t *testing.T) {
 		}
 	}
 	// A group with a section and nothing in it is a group nobody is in.
-	if s := wiki.SettingsOf(user("alice", "") + "[group a]\n"); s.Users == nil || s.MemberOf("alice", "a") || !slices.Equal(s.Groups(), []string{"a"}) {
+	if s := spaces.SettingsOf(user("alice", "") + "[group a]\n"); s.Users == nil || s.MemberOf("alice", "a") || !slices.Equal(s.Groups(), []string{"a"}) {
 		t.Error("an empty section")
 	}
 }
@@ -271,9 +271,9 @@ func TestEveryoneIsNoGroupsName(t *testing.T) {
 	// The doors that make a group or rename one.
 	wk, path := wikitest.ConfigWiki(t, user("alice", "groups = dev\nrole = admin\n"))
 	before := wikitest.FileText(t, path)
-	_, err = wk.MakeGroupOp(access.AsUser("alice"), "Everyone", "")
+	_, err = wk.Spaces.MakeGroupOp(access.AsUser("alice"), "Everyone", "")
 	cantBe("MakeGroupOp", err)
-	_, err = wk.RenameGroupOp(access.AsUser("alice"), "dev", "@everyone")
+	_, err = wk.Spaces.RenameGroupOp(access.AsUser("alice"), "dev", "@everyone")
 	cantBe("RenameGroupOp", err)
 	if wikitest.FileText(t, path) != before {
 		t.Errorf("a refused name changed the settings:\n%s", wikitest.FileText(t, path))
@@ -320,16 +320,16 @@ func TestWhoManagesAGroupAndTheGroupEdits(t *testing.T) {
 		}
 	}
 	// The line edits: a key that goes leaves the section while it says something else.
-	wiki.SetIncludes(f, "all", nil)
-	wiki.SetOwners(f, "apollo", []string{"alice"})
-	wiki.DropOwner(f, "bob")
+	spaces.SetIncludes(f, "all", nil)
+	spaces.SetOwners(f, "apollo", []string{"alice"})
+	spaces.DropOwner(f, "bob")
 	if strings.Contains(f.Text(), "[group all]") || !strings.Contains(f.Text(), "[group apollo]\nowners = alice\n") {
 		t.Errorf("after the edits:\n%s", f.Text())
 	}
 	// A rename: on the users, in what includes it, its section.
 	f, _ = people.ParseConfig(text)
-	spaces.RenameGroupInFile(f, wiki.SettingsOf(f.Text()), "apollo", "zeus")
-	now := wiki.SettingsOf(f.Text())
+	spaces.RenameGroupInFile(f, spaces.SettingsOf(f.Text()), "apollo", "zeus")
+	now := spaces.SettingsOf(f.Text())
 	if !slices.Equal(now.Users["bob"].Groups, []string{"dev", "zeus"}) || !slices.Equal(now.Includes["all"], []string{"zeus"}) ||
 		!slices.Equal(now.Owners["zeus"], []string{"alice", "carol", "dan", "gone"}) || slices.Contains(now.Groups(), "apollo") {
 		t.Errorf("after the rename:\n%s", f.Text())

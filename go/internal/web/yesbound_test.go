@@ -27,7 +27,7 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		if name == "garden" {
 			entries = append(entries, wiki.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
 		}
-		if _, err := wk.MakeSpaceOnHost(name, entries, false); err != nil {
+		if _, err := wk.Spaces.MakeSpaceOnHost(name, entries, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -55,14 +55,14 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		op          func() error
 	}{
 		{"garden", "members", url.Values{"members": {"alice:owns"}}, sv.spaceMembersRoute, func() error {
-			return wk.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
+			return wk.Spaces.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
 		}},
 		{"yard", "end", url.Values{}, sv.spaceEndRoute, func() error {
-			_, err := wk.EndSpaceOp(alice, "yard", "", "", "", "", false)
+			_, err := wk.Spaces.EndSpaceOp(alice, "yard", "", "", "", "", false)
 			return err
 		}},
-		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func() error { return wk.MakePrivateOp(alice, "shed", "") }},
-		{"barn", "restore", url.Values{}, sv.spaceRestoreRoute, func() error { return wk.RestoreSpaceOp(alice, "barn", "") }},
+		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func() error { return wk.Spaces.MakePrivateOp(alice, "shed", "") }},
+		{"barn", "restore", url.Values{}, sv.spaceRestoreRoute, func() error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
 	} {
 		wk.PagesMu.Lock()
 		w := post(c.route, c.space, c.path, c.form)

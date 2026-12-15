@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -296,7 +297,7 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 	tl := toolsFor(wk)
 	members := func(name, text string) {
 		t.Helper()
-		entries, err := wiki.ParseSpaceEntries(wk.Settings(), text)
+		entries, err := spaces.ParseSpaceEntries(wk.Settings(), text)
 		if err == nil {
 			err = wk.SetSpaceMembers("", name, entries)
 		}
@@ -394,7 +395,7 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := wk.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
+	if _, err := wk.Spaces.MakePrivateSpaceOp(alice, "journal", ""); err != nil {
 		t.Fatal(err)
 	}
 	for folder, want := range map[string]string{

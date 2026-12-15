@@ -104,7 +104,7 @@ func (sv *Server) oauthLog(next http.Handler) http.Handler {
 		}
 		// A change to the file counts from this request on (checks would
 		// take it only after): a connect's first request matters most.
-		sv.wk.ReloadSettings()
+		sv.wk.Spaces.ReloadSettings()
 		if !sv.wk.Settings().OAuthLog {
 			next.ServeHTTP(w, r)
 			return

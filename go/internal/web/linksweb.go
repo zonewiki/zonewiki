@@ -14,7 +14,7 @@ import (
 	"unicode/utf8"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/spaces"
 )
 
 // linkRow: an open link as the Users tab lists it.
@@ -26,11 +26,11 @@ type linkRow struct {
 // openLinks: the open links an admin made, for the Users tab, by name
 // (sign-ups' are no one's to revoke: they expire within a day).
 func (sv *Server) openLinks() []linkRow {
-	links, err := sv.wk.ReadLinks()
+	links, err := sv.wk.Spaces.ReadLinks()
 	if err != nil {
 		oplog.Logf("%v", err)
 	}
-	links = slices.DeleteFunc(links, func(l wiki.WelcomeLink) bool { return l.Kind == "signup" || !wiki.LinkHolds(sv.wk.Settings(), l) })
+	links = slices.DeleteFunc(links, func(l spaces.WelcomeLink) bool { return l.Kind == "signup" || !spaces.LinkHolds(sv.wk.Settings(), l) })
 	sort.Slice(links, func(i, j int) bool { return links[i].User < links[j].User })
 	var rows []linkRow
 	for _, l := range links {
@@ -57,25 +57,25 @@ func (sv *Server) resetRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 func (sv *Server) linkRoute(w http.ResponseWriter, r *http.Request, kind, name, role string) {
-	if !sv.wk.MayMakeLink(userOf(r).Name) {
+	if !sv.wk.Spaces.MayMakeLink(userOf(r).Name) {
 		sv.showUsers(w, r, http.StatusTooManyRequests, "", fmt.Sprintf("You made %d links in the last hour: "+
-			"try again later.", wiki.LinksPerHour))
+			"try again later.", spaces.LinksPerHour))
 		return
 	}
-	token, err := sv.wk.MakeLink(sv.wk.LatestSettings(), kind, name, role, userOf(r).Name)
+	token, err := sv.wk.Spaces.MakeLink(sv.wk.LatestSettings(), kind, name, role, userOf(r).Name)
 	if err != nil {
 		sv.showUsers(w, r, http.StatusConflict, "", "not made: "+sv.withoutDataPath(err))
 		return
 	}
 	v := sv.usersData(r)
-	v.Link, v.LinkUser, v.LinkKind = wiki.LinkURL(siteURL(sv.wk.Settings().BaseURL, r, ""), token), name, kind
+	v.Link, v.LinkUser, v.LinkKind = spaces.LinkURL(siteURL(sv.wk.Settings().BaseURL, r, ""), token), name, kind
 	sv.page(w, sv.newReq(r), http.StatusOK, "users.html", "Admin · Users", shell{}, v)
 }
 
 // revokeRoute: POST /admin/users/{name}/revoke, name's open link.
 func (sv *Server) revokeRoute(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	found, err := sv.wk.RevokeLink(name)
+	found, err := sv.wk.Spaces.RevokeLink(name)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -109,11 +109,11 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 	dead := func(status int, msg string) {
 		sv.page(w, rq, status, "welcome.html", "Link", shell{noActions: true}, &welcomeView{Dead: true, Error: msg})
 	}
-	var link *wiki.WelcomeLink
+	var link *spaces.WelcomeLink
 	s := sv.wk.Settings() // the one set it asks: it isn't counted as running (checks)
 	ok, wait := sv.welcomeThrottle.Try(sv.wk, key, "", func() bool {
-		link = sv.wk.FindLink(r.PathValue("token"))
-		return link != nil && (link.Kind != "signup" || sv.wk.SignupOn(s))
+		link = sv.wk.Spaces.FindLink(r.PathValue("token"))
+		return link != nil && (link.Kind != "signup" || sv.wk.Spaces.SignupOn(s))
 	})
 	if wait > 0 {
 		dead(http.StatusTooManyRequests, waitMessage(wait))
@@ -145,7 +145,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			var pending bool
 			var err error
 			_, wait := sv.welcomeThrottle.Try(sv.wk, key, "names "+link.Hash, func() bool {
-				hash, pending, err = sv.wk.UseSignup(link, v.User, password)
+				hash, pending, err = sv.wk.Spaces.UseSignup(link, v.User, password)
 				return err == nil
 			})
 			if wait > 0 {
@@ -164,7 +164,7 @@ func (sv *Server) welcomeRoute(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		default:
-			hash, err := sv.wk.UseLink(link, password)
+			hash, err := sv.wk.Spaces.UseLink(link, password)
 			if err != nil {
 				v.Error = sv.withoutDataPath(err)
 				break

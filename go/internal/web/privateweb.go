@@ -90,7 +90,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		sv.wk.PagesMu.Lock()
-		err = sv.wk.MakeGroupHomeOp(user, group)
+		err = sv.wk.Spaces.MakeGroupHomeOp(user, group)
 		sv.wk.PagesMu.Unlock()
 		if pe, refused := refusal.RefusalOf(err); refused {
 			if pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly {

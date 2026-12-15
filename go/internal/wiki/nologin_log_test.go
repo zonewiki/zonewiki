@@ -27,7 +27,7 @@ func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
 		if err := os.Chtimes(path, time.Now(), time.Now().Add(time.Duration(len(text))*time.Second)); err != nil {
 			t.Fatal(err)
 		}
-		return stderrOf(t, func() { wk.ReloadSettings() })
+		return stderrOf(t, func() { wk.Spaces.ReloadSettings() })
 	}
 	users := "[user maria]\npassword = " + people.HashPassword("pw") + "\n"
 	if out := reload(users); strings.Contains(out, "no-login") || wk.Settings().Users["maria"] == nil {
@@ -44,7 +44,7 @@ func TestNoLoginLineLoggedAndDroppedAtAWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.Set("", "locale", "fr")
-	if err := wk.SaveConfig(f); err != nil {
+	if err := wk.Spaces.SaveConfig(f); err != nil {
 		t.Fatal(err)
 	}
 	if f, err = people.ReadConfigFile(path); err != nil || f == nil {

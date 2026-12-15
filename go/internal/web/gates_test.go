@@ -761,7 +761,7 @@ func TestSetupWithThePasswordInEffectOnlyIsRefused(t *testing.T) {
 	if err := settingsfile.Write(path, "# by hand\n"); err != nil {
 		t.Fatal(err)
 	}
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.Settings().PasswordHash == "" {
 		t.Fatal("the reload took the password away")
 	}
@@ -815,7 +815,7 @@ func TestSetupWhenTheUserIsntInEffect(t *testing.T) {
 	sv := web(wk)
 	diary := "# P\n"
 	wikitest.ByHand(t, wk, "private/carol/diary.md", &diary)
-	if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+	if err := wk.Spaces.ChangeSettings("", func(f *settingsfile.File) error {
 		f.Set("carol", "password", people.HashPassword("carol-pw-1"))
 		return nil
 	}); err == nil || wk.SettingsError() == "" {
@@ -862,7 +862,7 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 	wk, path := wikitest.ConfigWiki(t, "")
 	sv := web(wk)
 	setupAppend(t, path, "[user secret-name]\nrole = nonsense\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	var w *httptest.ResponseRecorder
 	logged := serverStateStderr(t, func() { w = setupSend(t, sv, nil, nil) })
 	if strings.Contains(w.Body.String(), "secret-name") || w.Code != http.StatusBadRequest || !strings.Contains(logged, "secret-name") {
@@ -872,7 +872,7 @@ func TestSetupSaysNoErrorsDetail(t *testing.T) {
 		wk, path := wikitest.ConfigWiki(t, "")
 		sv := web(wk)
 		setupAppend(t, path, text) // no user named: the form gets as far as the write
-		wk.ReloadSettings()
+		wk.Spaces.ReloadSettings()
 		for _, form := range []url.Values{nil, setupAlice} {
 			logged := serverStateStderr(t, func() { w = setupSend(t, sv, form, nil) })
 			if strings.Contains(strings.ToLower(w.Body.String()), "secret") || w.Code != http.StatusBadRequest || !strings.Contains(logged, "secret") {

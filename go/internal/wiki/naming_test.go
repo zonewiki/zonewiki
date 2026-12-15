@@ -57,7 +57,7 @@ func namingStart(wk *Wiki) (store.StartKind, error) {
 	if err != nil {
 		return kind, err
 	}
-	return kind, wk.NameAtStart(format, kind)
+	return kind, wk.Spaces.NameAtStart(format, kind)
 }
 
 // namingNamed: wk is named as a naming leaves it: format 2 committed by
@@ -77,7 +77,7 @@ func namingNamed(t *testing.T, wk *Wiki) {
 	if text := fileText(t, wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)); !strings.Contains(text, "members") {
 		t.Errorf("the main space's file: %q", text)
 	}
-	if !wk.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
+	if !wk.Spaces.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
 		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
 	}
 	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
@@ -255,7 +255,7 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.NameAtStart(0, store.NameNow); err == nil {
+	if err := wk.Spaces.NameAtStart(0, store.NameNow); err == nil {
 		t.Error("the format file can't be written")
 	}
 
@@ -263,7 +263,7 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	if err := os.Mkdir(wk.FormatPath(), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.NameAtStart(0, store.NotNamed); err == nil {
+	if err := wk.Spaces.NameAtStart(0, store.NotNamed); err == nil {
 		t.Error("format 1 can't be noted")
 	}
 
@@ -271,7 +271,7 @@ func TestNamingStopsWhereItCantWrite(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "groups", "dev"), 0o700); err != nil || os.WriteFile(filepath.Join(wk.Cfg.Data, "groups", "dev", "p.md"), nil, 0o600) != nil {
 		t.Fatal("groups/dev/p.md")
 	}
-	if err := wk.NameAtStart(0, store.NameNow); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || !strings.Contains(err.Error(), "rename") {
+	if err := wk.Spaces.NameAtStart(0, store.NameNow); err == nil || !strings.Contains(err.Error(), "Zonewiki 0.8") || !strings.Contains(err.Error(), "rename") {
 		t.Errorf("groups/dev/: %v", err)
 	}
 	if fileText(t, wk.FormatPath()) != "1\n" || namingThere(wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile)) {
@@ -323,7 +323,7 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	if format, kind := wk.StartFromSettings(wk.Settings()); kind != store.NameNow || format != 1 {
@@ -332,7 +332,7 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
 		t.Errorf("connections left: %+v", grants)
 	}
-	if links, _ := wk.ReadLinks(); len(links) != 0 {
+	if links, _ := wk.Spaces.ReadLinks(); len(links) != 0 {
 		t.Errorf("links left: %+v", links)
 	}
 }
@@ -399,7 +399,7 @@ func TestNamingAtStartSaysNoshareInSpacesBeforeFormat2(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.FormatPath(), "x"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.NameAtStart(format, kind); err == nil {
+	if err := wk.Spaces.NameAtStart(format, kind); err == nil {
 		t.Fatal("format 2 was written")
 	}
 	if text := fileText(t, path); !strings.Contains(text, "noshare = private/, spaces/") {

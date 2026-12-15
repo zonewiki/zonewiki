@@ -203,18 +203,18 @@ func TestAGroupsEndAndRenameLeaveTheConnectionsAsTheyAre(t *testing.T) {
 			t.Errorf("the open code: %v", c.Spaces)
 		}
 	}
-	if _, err := wk.RenameGroupOp(alice, "ops", "apollo"); err != nil {
+	if _, err := wk.Spaces.RenameGroupOp(alice, "ops", "apollo"); err != nil {
 		t.Fatal(err)
 	}
 	limits()
-	if err := wk.RemoveGroupOp(alice, "dev"); err != nil {
+	if err := wk.Spaces.RemoveGroupOp(alice, "dev"); err != nil {
 		t.Fatal(err)
 	}
 	limits()
-	if _, err := wk.MakeGroupOp(alice, "dev", ""); err != nil {
+	if _, err := wk.Spaces.MakeGroupOp(alice, "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	dev, _ := wk.PlaceAt(place.SpaceFolder("dev"))
 	if !wk.Settings().MemberOf("alice", "dev") || wk.Sees(dev, alice) {
 		t.Error("alice, in the new group dev, is in the space dev by its name alone")

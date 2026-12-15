@@ -55,7 +55,7 @@ func TestExternalImagesFollowAReload(t *testing.T) {
 	src := "![a](https://img.example.org/a.png) ![b](https://other.example/b.png)\n"
 	wikitest.ExpectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://img.example.org/a.png"`, `<a href="https://other.example/b.png" title=`)
 	wikitest.Rewrite(t, path, "external-content = other.example\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	wikitest.ExpectIn(t, web(wk).markdown(src, &render.Env{}, false), `<img src="https://other.example/b.png"`, `<a href="https://img.example.org/a.png" title=`)
 }
 

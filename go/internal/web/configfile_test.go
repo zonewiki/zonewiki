@@ -36,7 +36,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	wk.BeginRequest()
 	wikitest.Rewrite(t, path, "locale = fr-CH\n"+alice)
 	done := make(chan bool)
-	go func() { wk.ReloadSettings(); close(done) }()
+	go func() { wk.Spaces.ReloadSettings(); close(done) }()
 	select {
 	case <-done:
 	case <-time.After(time.Second):
@@ -47,7 +47,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 		t.Error("changed while a request ran")
 	}
 	wikitest.Rewrite(t, path, "locale = pt-BR\n"+alice)
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	wk.EndRequest()
 	// At once, before the next request begins: else that one would hold
 	// it up again (an admin's next page still saw them admin).
@@ -62,7 +62,7 @@ func TestReloadBetweenRequests(t *testing.T) {
 	t.Cleanup(func() { people.DrainWait = oldWait })
 	wk.BeginRequest()
 	wikitest.Rewrite(t, path, "locale = it\n"+alice)
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if !locale("it") {
 		t.Error("a request that doesn't end held the reload up for good")
 	}
@@ -144,7 +144,7 @@ func raceWiki(t *testing.T) *wiki.Wiki {
 
 func change(t *testing.T, wk *wiki.Wiki, edit func(f *settingsfile.File)) func() {
 	return func() {
-		if err := wk.ChangeSettings("bob", func(f *settingsfile.File) error { edit(f); return nil }); err != nil {
+		if err := wk.Spaces.ChangeSettings("bob", func(f *settingsfile.File) error { edit(f); return nil }); err != nil {
 			t.Errorf("swap: %v", err)
 		}
 	}
@@ -195,7 +195,7 @@ func TestASecondSetupSetsNothing(t *testing.T) {
 	form := url.Values{"username": {"mallory"}, "password": {"second-pw"}, "again": {"second-pw"}}.Encode()
 	req := httptest.NewRequest("POST", "/setup", nil)
 	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
-		if err := wk.ChangeSettings("", func(f *settingsfile.File) error {
+		if err := wk.Spaces.ChangeSettings("", func(f *settingsfile.File) error {
 			f.Set("alice", "password", first)
 			f.Set("alice", "role", people.RoleAdmin)
 			return nil

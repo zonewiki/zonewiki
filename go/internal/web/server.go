@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 )
 
@@ -141,10 +142,10 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 		oplog.Logf("this wiki has no users yet: it shows nothing before its first user, an admin, is set in the browser " +
 			"(/setup) or on the host (zonewiki user add NAME)")
 	}
-	if why := sv.wk.SignupOffReason(s); why != "" {
+	if why := sv.wk.Spaces.SignupOffReason(s); why != "" {
 		oplog.Logf("%s", why)
-	} else if sv.wk.SignupOn(s) {
-		oplog.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", wiki.SignupWho(s), s.BaseURL, s.SignupRole)
+	} else if sv.wk.Spaces.SignupOn(s) {
+		oplog.Logf("sign-up is on: anyone%s can make an account at %s/signup, as %s", spaces.SignupWho(s), s.BaseURL, s.SignupRole)
 	}
 	sv.wk.WarnRequireEmailIdle(nil, s)
 	if sv.wk.Cfg.Public != "" && s.Users[people.VisitorAuthor] != nil {
@@ -160,7 +161,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	case sv.wk.Cfg.Public == wiki.PublicEdit:
 		oplog.Logf("this wiki is public: anyone reads and edits its shared pages without signing in (ZONE_PUBLIC=edit)")
 	}
-	for _, line := range sv.wk.SpacesStartLines() {
+	for _, line := range sv.wk.Spaces.SpacesStartLines() {
 		oplog.Logf("%s", line)
 	}
 	stray, err := sv.wk.StrayPrivate()
@@ -689,7 +690,7 @@ func settingsErrorSaid() string {
 func (sv *Server) checks(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w = &policyWriter{ResponseWriter: w, sv: sv}
-		sv.wk.ReloadSettings()
+		sv.wk.Spaces.ReloadSettings()
 		if !authExempt(r) || r.URL.Path == "/mcp" {
 			// What needs no login isn't counted: a change doesn't wait
 			// for it (an anonymous login whose body never ends held

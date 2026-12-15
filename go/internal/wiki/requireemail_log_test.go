@@ -20,7 +20,7 @@ func TestRequireEmailIdleLoggedAsItsReasonChanges(t *testing.T) {
 		if err := settingsfile.Write(path, text); err != nil {
 			t.Fatal(err)
 		}
-		return stderrOf(t, func() { wk.ReloadSettings() })
+		return stderrOf(t, func() { wk.Spaces.ReloadSettings() })
 	}
 	users := "require-email = yes\n[user bob]\npassword = " + people.HashPassword("p") + "\n"
 	if out := reload(users); !strings.Contains(out, noMail) || !wk.Settings().RequireEmail || wk.Settings().Users == nil {

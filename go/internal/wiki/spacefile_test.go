@@ -153,7 +153,7 @@ func TestASpacesFileIsTakenUpBetweenRequests(t *testing.T) {
 	}
 	before := wk.Settings()
 	wk.BeginRequest()
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if wk.Settings() != before || wk.Sees(access.SpacePlace("recipes"), AsUser("frank")) {
 		t.Error("a change in effect while a request runs")
 	}

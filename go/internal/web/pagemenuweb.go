@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 )
 
@@ -92,7 +93,7 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 	confirm := r.PostFormValue("confirmed")
 	if shared != "" {
 		confirm = ""
-		if slices.ContainsFunc(sv.wk.ShareTargets(userOf(r), slug), func(t wiki.ShareTarget) bool { return t.Slug == newSlug }) {
+		if slices.ContainsFunc(sv.wk.Spaces.ShareTargets(userOf(r), slug), func(t spaces.ShareTarget) bool { return t.Slug == newSlug }) {
 			confirm = shared
 		}
 	}

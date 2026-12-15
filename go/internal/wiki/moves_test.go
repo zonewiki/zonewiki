@@ -62,7 +62,7 @@ func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	wk := moveWiki(t)
 	writeTestPage(t, wk, "spaces/dev/y.md")
 	alice := access.AsUser("alice")
-	targets := wk.ShareTargets(alice, "spaces/dev/y")
+	targets := wk.Spaces.ShareTargets(alice, "spaces/dev/y")
 	if len(targets) == 0 {
 		t.Fatal("spaces/dev/y: no Share… targets")
 	}

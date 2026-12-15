@@ -52,7 +52,7 @@ func TestLinkAddresses(t *testing.T) {
 	} {
 		wk.Settings().BaseURL = c.base
 		_ = os.RemoveAll(outbox)
-		if err := wk.MailSignup(wk.Settings(), "eve"+wiki.Itoa(i)+"@example.org"); err != nil {
+		if err := wk.Spaces.MailSignup(wk.Settings(), "eve"+wiki.Itoa(i)+"@example.org"); err != nil {
 			t.Fatal(err)
 		}
 		files, _ := os.ReadDir(outbox)
@@ -76,7 +76,7 @@ func TestLinkAddresses(t *testing.T) {
 func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	sv := web(wk)
-	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
+	token, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
 	if err != nil {
 		t.Skipf("no link: %v", err)
 	}
@@ -106,14 +106,14 @@ func TestAnInviteOfALoweredAdminMakesNoUser(t *testing.T) {
 func TestARevokedInviteMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	sv := web(wk)
-	token, err := wk.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
+	token, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "eve", people.RoleAdmin, "bob")
 	if err != nil {
 		t.Fatal(err)
 	}
 	form := url.Values{"password": {"eve-pw-12"}, "again": {"eve-pw-12"}}.Encode()
 	req := httptest.NewRequest("POST", "/welcome/"+token, nil)
 	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
-		if found, err := wk.RevokeLink("eve"); !found || err != nil {
+		if found, err := wk.Spaces.RevokeLink("eve"); !found || err != nil {
 			t.Errorf("revoke: %v %v", found, err)
 		}
 	}}
@@ -132,7 +132,7 @@ func TestASignupAfterSignupWentOffMakesNoUser(t *testing.T) {
 	wk := raceWiki(t)
 	change(t, wk, func(f *settingsfile.File) { f.Set("", "base-url", "https://wiki.example.org") })()
 	wk.Cfg.Signup, wk.Cfg.Mail = true, wiki.MailConfig{Spool: true}
-	if err := wk.MailSignup(wk.Settings(), "eve@example.org"); err != nil {
+	if err := wk.Spaces.MailSignup(wk.Settings(), "eve@example.org"); err != nil {
 		t.Fatal(err)
 	}
 	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")

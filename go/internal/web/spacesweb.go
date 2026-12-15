@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 )
 
@@ -49,18 +50,18 @@ func (sv *Server) spacesRoutes(mux *http.ServeMux) {
 type spacesView struct {
 	view
 	BreadcrumbHTML template.HTML
-	Spaces         []spaceRow         // the spaces the user is in, but the archived ones
-	Archived       []spaceRow         // the archived spaces the user is in: Archived
-	Others         []spaceRow         // an admin's: every other space there is, but the ended ones
-	Ended          []spaceRow         // the ended spaces the user is in, an admin's every one: Ended
-	Listed         []wiki.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
-	Listing        bool               // the wiki lists spaces: Manage… offers Listed (ListingOn)
+	Spaces         []spaceRow           // the spaces the user is in, but the archived ones
+	Archived       []spaceRow           // the archived spaces the user is in: Archived
+	Others         []spaceRow           // an admin's: every other space there is, but the ended ones
+	Ended          []spaceRow           // the ended spaces the user is in, an admin's every one: Ended
+	Listed         []spaces.ListedSpace // the listed spaces the user isn't in (ListedSpaces)
+	Listing        bool                 // the wiki lists spaces: Manage… offers Listed (ListingOn)
 	Admin          bool
-	MayMake        bool             // the form that makes a space
-	MayMakePrivate bool             // the form's Only me (MayMakePrivateSpace), never in sharing mode
-	Private        []wiki.Space     // the user's private spaces, Only you; none in sharing mode
-	Names          wiki.MemberNames // what a member list's field completes (js/rolepick.js)
-	NoSpace        []string         // an admin's: folders in spaces/ that are no space
+	MayMake        bool               // the form that makes a space
+	MayMakePrivate bool               // the form's Only me (MayMakePrivateSpace), never in sharing mode
+	Private        []wiki.Space       // the user's private spaces, Only you; none in sharing mode
+	Names          spaces.MemberNames // what a member list's field completes (js/rolepick.js)
+	NoSpace        []string           // an admin's: folders in spaces/ that are no space
 	Done, Error    string
 	Ask            *spaceAsk // a question to answer before the change is made
 	// What the form that makes a space held when it was refused.
@@ -74,14 +75,14 @@ type target struct{ Name, Label string }
 
 // spaceRow: a space as /spaces lists it.
 type spaceRow struct {
-	wiki.SpaceShown
-	Folder      string             // its folder, for an ended one's Changes (/changes?under=)
-	MembersText string             // its list as written, for the field
-	Counted     bool               // more people than namedMost: said by their number
-	Changes     []wiki.SpaceChange // the changes to its list, newest first (Manage…)
-	SeesChanges bool               // who it is shown to is in it or manages it: Manage… lists Changes
-	EndTargets  []target           // where its pages may go when it ends: the other spaces the user writes in
-	MakePrivate bool               // Manage… offers Make private (OffersMakePrivate), never in sharing mode
+	spaces.SpaceShown
+	Folder      string               // its folder, for an ended one's Changes (/changes?under=)
+	MembersText string               // its list as written, for the field
+	Counted     bool                 // more people than namedMost: said by their number
+	Changes     []spaces.SpaceChange // the changes to its list, newest first (Manage…)
+	SeesChanges bool                 // who it is shown to is in it or manages it: Manage… lists Changes
+	EndTargets  []target             // where its pages may go when it ends: the other spaces the user writes in
+	MakePrivate bool                 // Manage… offers Make private (OffersMakePrivate), never in sharing mode
 }
 
 // spaceAsk: what a change asks before it is made, and the form that says
@@ -114,7 +115,7 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	name := q.Get("space")
 	sp, ok := sv.wk.Space(name)
 	p, in := sv.wk.PlaceAt(place.SpaceFolder(name))
-	if !ok || sp.Ended || !(in && sv.wk.Sees(p, user)) && !sv.wk.ManagesSpace(user, name) {
+	if !ok || sp.Ended || !(in && sv.wk.Sees(p, user)) && !sv.wk.Spaces.ManagesSpace(user, name) {
 		return ""
 	}
 	switch q.Get("done") {
@@ -164,29 +165,29 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	user, rq := userOf(r), sv.newReq(r)
 	admin := sv.wk.Settings().IsAdmin(user.Name)
 	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
-		MayMake: sv.wk.MayMakeSpace(user), Names: sv.wk.MemberChoices(rq), Admin: admin, Listed: sv.wk.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.ListingOn(), Done: done, Error: refused, Ask: ask,
+		MayMake: sv.wk.Spaces.MayMakeSpace(user), Names: sv.wk.Spaces.MemberChoices(rq), Admin: admin, Listed: sv.wk.Spaces.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.Spaces.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	v.MayMakePrivate, v.Private, v.NewOnlyMe = sv.privateShown(rq, r, v.MayMake)
 	if r.URL.Path != "/spaces" || r.Method != http.MethodPost {
 		v.NewName, v.NewTitle, v.NewMembers = "", "", ""
 	}
-	mine, ended := sv.wk.SpacesOf(rq), sv.wk.EndedSpaces(rq)
-	var others []wiki.SpaceShown
+	mine, ended := sv.wk.Spaces.SpacesOf(rq), sv.wk.Spaces.EndedSpaces(rq)
+	var others []spaces.SpaceShown
 	if admin {
-		for _, sp := range sv.wk.EverySpace(rq) {
-			if !slices.ContainsFunc(mine, func(m wiki.SpaceShown) bool { return m.Name == sp.Name }) {
+		for _, sp := range sv.wk.Spaces.EverySpace(rq) {
+			if !slices.ContainsFunc(mine, func(m spaces.SpaceShown) bool { return m.Name == sp.Name }) {
 				others = append(others, sp)
 			}
 		}
 		var err error
-		v.NoSpace, err = sv.wk.FoldersNoSpace()
+		v.NoSpace, err = sv.wk.Spaces.FoldersNoSpace()
 		logUnlisted("the Spaces page", err)
 	}
 	var names []string
 	for _, sp := range slices.Concat(mine, others, ended) {
 		names = append(names, sp.Name)
 	}
-	changes := sv.wk.SpacesChanges(user, names...)
+	changes := sv.wk.Spaces.SpacesChanges(user, names...)
 	v.Spaces = spaceRows(mine, changes)
 	// Where an ended space's pages may go: the made spaces the user writes
 	// in, then the main space where they write in it; never the space
@@ -202,7 +203,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	}
 	for i := range v.Spaces {
 		v.Spaces[i].EndTargets = slices.DeleteFunc(slices.Clone(targets), func(t target) bool { return t.Name == v.Spaces[i].Name })
-		v.Spaces[i].MakePrivate = !rq.Sharing && sv.wk.OffersMakePrivate(user, v.Spaces[i].Name)
+		v.Spaces[i].MakePrivate = !rq.Sharing && sv.wk.Spaces.OffersMakePrivate(user, v.Spaces[i].Name)
 	}
 	v.Others, v.Ended = spaceRows(others, changes), spaceRows(ended, changes)
 	v.Archived = slices.DeleteFunc(slices.Clone(v.Spaces), func(s spaceRow) bool { return !s.Archived })
@@ -219,18 +220,18 @@ func (sv *Server) privateShown(rq *wiki.Req, r *http.Request, mayMake bool) (may
 	if rq.Sharing {
 		return false, nil, false
 	}
-	may = sv.wk.MayMakePrivateSpace(rq.User)
+	may = sv.wk.Spaces.MayMakePrivateSpace(rq.User)
 	sent := r.URL.Path == "/spaces" && r.Method == http.MethodPost && r.PostFormValue("for") == "me"
 	return may, sv.wk.PrivateSpaces(rq.User), may && (sent || !mayMake)
 }
 
 // spaceRows: the spaces as /spaces lists them, each with its changes from
 // changes (SpacesChanges, asked for the user they are shown to).
-func spaceRows(spaces []wiki.SpaceShown, changes map[string][]wiki.SpaceChange) []spaceRow {
+func spaceRows(spaces []spaces.SpaceShown, changes map[string][]spaces.SpaceChange) []spaceRow {
 	var out []spaceRow
 	for _, sp := range spaces {
 		got := changes[sp.Name]
-		out = append(out, spaceRow{SpaceShown: sp, Folder: place.SpaceFolder(sp.Name), MembersText: wiki.SpaceEntriesText(sp.Entries),
+		out = append(out, spaceRow{SpaceShown: sp, Folder: place.SpaceFolder(sp.Name), MembersText: spaces.SpaceEntriesText(sp.Entries),
 			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil})
 	}
 	return out
@@ -278,8 +279,8 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 	var err error
 	_, wait := sv.spaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
 		var entries []wiki.SpaceEntry
-		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), r.PostFormValue("members")); err == nil {
-			name, err = sv.wk.MakeSpaceOp(user, r.PostFormValue("name"), r.PostFormValue("title"), entries)
+		if entries, err = spaces.ParseSpaceEntries(sv.wk.Settings(), r.PostFormValue("members")); err == nil {
+			name, err = sv.wk.Spaces.MakeSpaceOp(user, r.PostFormValue("name"), r.PostFormValue("title"), entries)
 		}
 		if err == nil {
 			return wiki.TryRight
@@ -311,7 +312,7 @@ func (sv *Server) newPrivateSpace(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	name, err := sv.wk.MakePrivateSpaceOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("title"))
+	name, err := sv.wk.Spaces.MakePrivateSpaceOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("title"))
 	if err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
@@ -328,7 +329,7 @@ func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
-		err = sv.wk.PrivateSpaceTitleOp(userOf(r), name, r.PostFormValue("title"))
+		err = sv.wk.Spaces.PrivateSpaceTitleOp(userOf(r), name, r.PostFormValue("title"))
 	}
 	if err != nil {
 		sv.spaceAnswer(w, r, err, nil)
@@ -348,7 +349,7 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
-		err = sv.wk.RemovePrivateSpaceOp(userOf(r), name, r.PostFormValue("confirmed"))
+		err = sv.wk.Spaces.RemovePrivateSpaceOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}
 	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
 		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(name) + "/remove",
@@ -381,8 +382,8 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 	var err error
 	_, wait := sv.spaceNameThrottle.TryTold(sv.wk, sv.clientKey(r), "spaces "+user.Name, func() wiki.TryOutcome {
 		var entries []wiki.SpaceEntry
-		if entries, err = wiki.ParseSpaceEntries(sv.wk.Settings(), text); err == nil {
-			name, err = sv.wk.SharePrivateOp(user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))
+		if entries, err = spaces.ParseSpaceEntries(sv.wk.Settings(), text); err == nil {
+			name, err = sv.wk.Spaces.SharePrivateOp(user, space, r.PostFormValue("name"), r.PostFormValue("title"), entries, r.PostFormValue("confirmed"))
 		}
 		if ref, refused := refusal.RefusalOf(err); refused && ref.Kind == refusal.RefusedExists {
 			return wiki.TryWrong
@@ -415,13 +416,13 @@ func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, text := r.PathValue("space"), r.PostFormValue("members")
-	if !sv.wk.ManagesSpace(userOf(r), name) {
-		sv.spaceAnswer(w, r, sv.wk.SpaceMembersOp(userOf(r), name, nil, ""), nil)
+	if !sv.wk.Spaces.ManagesSpace(userOf(r), name) {
+		sv.spaceAnswer(w, r, sv.wk.Spaces.SpaceMembersOp(userOf(r), name, nil, ""), nil)
 		return
 	}
-	entries, err := wiki.ParseSpaceEntries(sv.wk.Settings(), text)
+	entries, err := spaces.ParseSpaceEntries(sv.wk.Settings(), text)
 	if err == nil {
-		err = sv.wk.SpaceMembersOp(userOf(r), name, entries, r.PostFormValue("confirmed"))
+		err = sv.wk.Spaces.SpaceMembersOp(userOf(r), name, entries, r.PostFormValue("confirmed"))
 	}
 	if err != nil {
 		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
@@ -440,7 +441,7 @@ func (sv *Server) spaceTitleRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("space")
-	if err := sv.wk.SpaceTitleOp(userOf(r), name, r.PostFormValue("title")); err != nil {
+	if err := sv.wk.Spaces.SpaceTitleOp(userOf(r), name, r.PostFormValue("title")); err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
@@ -454,7 +455,7 @@ func (sv *Server) spaceListedRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("space")
-	if err := sv.wk.SpaceListedOp(userOf(r), name, r.PostFormValue("listed") == "yes"); err != nil {
+	if err := sv.wk.Spaces.SpaceListedOp(userOf(r), name, r.PostFormValue("listed") == "yes"); err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
@@ -468,7 +469,7 @@ func (sv *Server) spaceArchiveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, archived := r.PathValue("space"), r.PostFormValue("archived") != "no"
-	if err := sv.wk.SpaceArchiveOp(userOf(r), name, archived); err != nil {
+	if err := sv.wk.Spaces.SpaceArchiveOp(userOf(r), name, archived); err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
@@ -486,7 +487,7 @@ func (sv *Server) spaceAskRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	if rq.Sharing || sv.wk.AskToJoin(rq.Who(), name) != nil {
+	if rq.Sharing || sv.wk.Spaces.AskToJoin(rq.Who(), name) != nil {
 		http.NotFound(w, r)
 		return
 	}
@@ -500,7 +501,7 @@ func (sv *Server) spaceLeaveRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	if err := sv.wk.LeaveSpaceOp(userOf(r), r.PathValue("space")); err != nil {
+	if err := sv.wk.Spaces.LeaveSpaceOp(userOf(r), r.PathValue("space")); err != nil {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
@@ -515,7 +516,7 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name, pages, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
-	_, err := sv.wk.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
+	_, err := sv.wk.Spaces.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
 	if _, err = wiki.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
@@ -540,7 +541,7 @@ func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) 
 	}
 	name, err := r.PathValue("space"), refusal.ErrNotFound
 	if !sv.newReq(r).Sharing {
-		err = sv.wk.MakePrivateOp(userOf(r), name, r.PostFormValue("confirmed"))
+		err = sv.wk.Spaces.MakePrivateOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}
 	if _, err = wiki.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
@@ -563,7 +564,7 @@ func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("space")
-	if err := sv.wk.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")); err != nil {
+	if err := sv.wk.Spaces.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")); err != nil {
 		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
 			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/restore",
 				Fields: map[string]string{"confirmed": ask.Digest()}}

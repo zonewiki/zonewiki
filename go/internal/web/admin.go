@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -165,7 +166,7 @@ func (sv *Server) showUsers(w http.ResponseWriter, r *http.Request, status int, 
 func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.LatestSettings(), userOf(r)
 	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
-		Signup: sv.wk.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
+		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	var err error
 	v.Stray, err = sv.wk.StrayPrivate()
@@ -235,8 +236,8 @@ func (sv *Server) userRoleRoute(w http.ResponseWriter, r *http.Request) {
 		badRequestPage(w)
 		return
 	}
-	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		wiki.SetUserRole(f, u.Name, role)
+	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		spaces.SetUserRole(f, u.Name, role)
 		return nil
 	})
 	if err != nil {
@@ -260,8 +261,8 @@ func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, err)
 		return
 	}
-	if err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		wiki.SetGroups(f, u.Name, groups)
+	if err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		spaces.SetGroups(f, u.Name, groups)
 		return nil
 	}); err != nil {
 		sv.refuseChange(w, r, err)
@@ -281,8 +282,8 @@ func (sv *Server) userDisableRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, refusal.Refuse(wiki.MsgAdminNoDisablingSelf))
 		return
 	}
-	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		wiki.SetUserDisabled(f, u.Name, disable)
+	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		spaces.SetUserDisabled(f, u.Name, disable)
 		return nil
 	})
 	if err != nil {
@@ -311,13 +312,13 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	// Noted first, so no stranger signs up as them; a name that can't be
 	// noted isn't removed.
-	if err := sv.wk.NoteRemoved(u.Name); err != nil {
+	if err := sv.wk.Spaces.NoteRemoved(u.Name); err != nil {
 		oplog.Logf("noting %s removed: %v", u.Name, err)
 		sv.refuseChange(w, r, wiki.RemovalNotNoted(u.Name, err))
 		return
 	}
-	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		wiki.DropOwner(f, u.Name)
+	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		spaces.DropOwner(f, u.Name)
 		f.RemoveUser(u.Name)
 		return nil
 	})
@@ -325,7 +326,7 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseChange(w, r, err)
 		return
 	}
-	if _, err := sv.wk.RevokeLink(u.Name); err != nil { // a reset link of theirs
+	if _, err := sv.wk.Spaces.RevokeLink(u.Name); err != nil { // a reset link of theirs
 		oplog.Logf("removing %s's link: %v", u.Name, err)
 	}
 	sv.wk.RevokeGrantsOf(u.Name) // their assistants' connections
@@ -408,7 +409,7 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if name == "" {
 			f.Unset("", "timezone")
 		} else {
@@ -428,7 +429,7 @@ func (sv *Server) timezoneRoute(w http.ResponseWriter, r *http.Request) {
 // default, unsets it).
 func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
 	on := r.PostFormValue("listed") == "yes"
-	err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
 		if on {
 			f.Unset("", "listed-spaces")
 		} else {

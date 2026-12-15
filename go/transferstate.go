@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wikiarchive"
 )
@@ -239,11 +240,11 @@ func importedSeen(raw []byte) string {
 // private spaces' files come along too (exportPrivateSpaceFiles), not
 // counted among the spaces.
 func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err error) {
-	dir := wk.StatePath(wiki.SpaceFilesFolder)
+	dir := wk.StatePath(spaces.SpaceFilesFolder)
 	entries, _ := os.ReadDir(dir)
 	to := filepath.Join(clone, people.StateDirName, wikiarchive.SpacesFolder)
 	for _, e := range entries {
-		if !wiki.IsSpaceFile(e.Name()) || !e.Type().IsRegular() {
+		if !spaces.IsSpaceFile(e.Name()) || !e.Type().IsRegular() {
 			continue
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
@@ -251,7 +252,7 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		case err != nil:
 			return 0, nil, err
 		case len(raw) > wikiarchive.SpaceFileMax:
-			left = append(left, people.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name())
+			left = append(left, people.StateDirName+"/"+spaces.SpaceFilesFolder+"/"+e.Name())
 			continue
 		}
 		if err := atomicfile.WriteOwnerOnly(filepath.Join(to, e.Name()), string(raw)); err != nil {
@@ -264,14 +265,14 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 		return 0, nil, err
 	}
 	left = append(left, out...)
-	raw, err := os.ReadFile(wk.StatePath(wiki.SpacesLogFile))
+	raw, err := os.ReadFile(wk.StatePath(spaces.SpacesLogFile))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		return n, left, nil
 	case err != nil:
 		return 0, nil, err
 	case len(raw) > wikiarchive.SpacesLogMax:
-		return n, append(left, people.StateDirName+"/"+wiki.SpacesLogFile), nil
+		return n, append(left, people.StateDirName+"/"+spaces.SpacesLogFile), nil
 	}
 	return n, left, atomicfile.WriteOwnerOnly(filepath.Join(clone, people.StateDirName, wikiarchive.SpacesLog), string(raw))
 }
@@ -284,7 +285,7 @@ func exportSpaceFiles(wk *wiki.Wiki, clone string) (n int, left []string, err er
 // space's file does: nothing is left out without a word.
 func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left []string, err error) {
 	for _, e := range entries {
-		if !e.IsDir() || !wiki.IsPrivateSpacesFolder(e.Name()) {
+		if !e.IsDir() || !spaces.IsPrivateSpacesFolder(e.Name()) {
 			continue
 		}
 		files, err := os.ReadDir(filepath.Join(dir, e.Name()))
@@ -292,7 +293,7 @@ func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left
 			return nil, err
 		}
 		for _, f := range files {
-			if !wiki.IsPrivateSpaceFile(e.Name(), f.Name()) || !f.Type().IsRegular() {
+			if !spaces.IsPrivateSpaceFile(e.Name(), f.Name()) || !f.Type().IsRegular() {
 				continue
 			}
 			raw, err := os.ReadFile(filepath.Join(dir, e.Name(), f.Name()))
@@ -300,7 +301,7 @@ func exportPrivateSpaceFiles(dir string, entries []os.DirEntry, to string) (left
 			case err != nil:
 				return nil, err
 			case len(raw) > wikiarchive.SpaceFileMax:
-				left = append(left, people.StateDirName+"/"+wiki.SpaceFilesFolder+"/"+e.Name()+"/"+f.Name())
+				left = append(left, people.StateDirName+"/"+spaces.SpaceFilesFolder+"/"+e.Name()+"/"+f.Name())
 			default:
 				err = atomicfile.WriteOwnerOnly(filepath.Join(to, e.Name(), f.Name()), string(raw))
 			}
@@ -350,7 +351,7 @@ func readSpaceFiles(src, config string) spaceFiles {
 		if !e.Type().IsRegular() || err != nil {
 			continue
 		}
-		text, dropped, why := wiki.ImportedSpaceFile(e.Name(), string(raw), s)
+		text, dropped, why := spaces.ImportedSpaceFile(e.Name(), string(raw), s)
 		if why != "" {
 			out.left = append(out.left, fmt.Sprintf("the space %s's file, which can't be read (%s): the space is no one's until an admin says who is in it", e.Name(), why))
 			continue
@@ -362,8 +363,8 @@ func readSpaceFiles(src, config string) spaceFiles {
 	}
 	if raw, err := os.ReadFile(filepath.Join(src, people.StateDirName, wikiarchive.SpacesLog)); err == nil {
 		var n int
-		if out.log, n = wiki.ImportedSpacesLog(raw); n > 0 {
-			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", history.Counted(n, "line", "lines"), wiki.SpacesLogFile))
+		if out.log, n = spaces.ImportedSpacesLog(raw); n > 0 {
+			out.left = append(out.left, fmt.Sprintf("%s of %s that Zonewiki can't read", history.Counted(n, "line", "lines"), spaces.SpacesLogFile))
 		}
 	}
 	return out
@@ -382,7 +383,7 @@ func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
 		if !e.Type().IsRegular() || err != nil {
 			continue
 		}
-		text, why := wiki.ImportedPrivateSpaceFile(folder, e.Name(), string(raw), s)
+		text, why := spaces.ImportedPrivateSpaceFile(folder, e.Name(), string(raw), s)
 		if why != "" {
 			f.left = append(f.left, fmt.Sprintf("the private space file %s/%s (%s)", folder, e.Name(), why))
 			continue
@@ -396,7 +397,7 @@ func (f *spaceFiles) readPrivate(dir, folder string, s *wiki.Settings) {
 func (f spaceFiles) write(dir string) error {
 	for _, files := range []map[string]string{f.files, f.private} {
 		for name, text := range files {
-			if err := atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, wiki.SpaceFilesFolder, filepath.FromSlash(name)), text, 0o600); err != nil {
+			if err := atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, spaces.SpaceFilesFolder, filepath.FromSlash(name)), text, 0o600); err != nil {
 				return err
 			}
 		}
@@ -404,5 +405,5 @@ func (f spaceFiles) write(dir string) error {
 	if f.log == "" {
 		return nil
 	}
-	return atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, wiki.SpacesLogFile), f.log, 0o600)
+	return atomicfile.WriteDurable(filepath.Join(dir, people.StateDirName, spaces.SpacesLogFile), f.log, 0o600)
 }

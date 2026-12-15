@@ -52,7 +52,7 @@ func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 		}
 		return time.Now()
 	})
-	if err := wk.ChangeSettings("alice", func(f *settingsfile.File) error { f.Set("", "noshare", "#other, #hush"); return nil }); err != nil {
+	if err := wk.Spaces.ChangeSettings("alice", func(f *settingsfile.File) error { f.Set("", "noshare", "#other, #hush"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if asked == 0 {
@@ -89,7 +89,7 @@ func TestANewNoshareTagHidesItsPageBeforeSettingsTaken(t *testing.T) {
 		}
 		taken(old, s)
 	})
-	if err := wk.ChangeSettings("alice", func(f *settingsfile.File) error { f.Set("", "noshare", "#other, #hush"); return nil }); err != nil {
+	if err := wk.Spaces.ChangeSettings("alice", func(f *settingsfile.File) error { f.Set("", "noshare", "#other, #hush"); return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if asked != 1 {

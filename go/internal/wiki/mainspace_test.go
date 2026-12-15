@@ -27,13 +27,13 @@ func TestTheMainSpaceEndsNotByHand(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:writes, admins:owns\nended = yes\n")
 	dana := access.AsUser("dana")
-	if !wk.ManagesSpace(dana, place.MainSpaceFile) {
+	if !wk.Spaces.ManagesSpace(dana, place.MainSpaceFile) {
 		t.Error("an admin doesn't manage the main space once its file says ended")
 	}
-	if err := wk.SpaceMembersOnHost(place.MainSpaceFile, []SpaceEntry{{Who: "frank", Role: people.SpaceOwns}}, nil); err != nil {
+	if err := wk.Spaces.SpaceMembersOnHost(place.MainSpaceFile, []SpaceEntry{{Who: "frank", Role: people.SpaceOwns}}, nil); err != nil {
 		t.Errorf("the host can't change the main space's list: %v", err)
 	}
-	if got := wk.EndedSpaces(&Req{User: dana}); len(got) != 0 {
+	if got := wk.Spaces.EndedSpaces(&Req{User: dana}); len(got) != 0 {
 		t.Errorf("the main space is listed under Ended: %v", got)
 	}
 }
@@ -48,18 +48,18 @@ func TestSpacesStartLinesBeforeNaming(t *testing.T) {
 	old := testWiki(t, map[string]string{"spaces/x/p": "# P\n", "notes/a": "# A\n"})
 	_ = os.Remove(old.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	old.TakeSpacesNow()
-	lines := strings.Join(old.SpacesStartLines(), "\n")
+	lines := strings.Join(old.Spaces.SpacesStartLines(), "\n")
 	if !strings.Contains(lines, "spaces/x") || strings.Contains(lines, "isn't there") {
 		t.Errorf("not named yet, with spaces/x: %q", lines)
 	}
 	fresh := testWiki(t, nil)
 	_ = os.Remove(fresh.StatePath(people.SpaceFilesDir, place.MainSpaceFile))
 	fresh.TakeSpacesNow()
-	if lines := fresh.SpacesStartLines(); len(lines) != 0 {
+	if lines := fresh.Spaces.SpacesStartLines(); len(lines) != 0 {
 		t.Errorf("a fresh wiki warns: %q", lines)
 	}
 	withUsers(t, fresh, "alice")
-	if lines := strings.Join(fresh.SpacesStartLines(), "\n"); !strings.Contains(lines, "isn't there") {
+	if lines := strings.Join(fresh.Spaces.SpacesStartLines(), "\n"); !strings.Contains(lines, "isn't there") {
 		t.Errorf("named, no main file isn't said: %q", lines)
 	}
 }

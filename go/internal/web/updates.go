@@ -14,6 +14,7 @@ import (
 	"html/template"
 	"net/http"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -34,7 +35,7 @@ type updatesView struct {
 	// Mentions: the pages that mention the user, the latest first.
 	Mentions []wiki.ShownMention
 	// Asks: who asked to join a space the user owns, the latest first.
-	Asks []wiki.ShownAsk
+	Asks []spaces.ShownAsk
 	// Watches: they can watch pages (MayWatch, with git); Watched: the
 	// watched pages with news, the latest change first, and WatchedMore:
 	// how many more there are.
@@ -60,7 +61,7 @@ func (sv *Server) updatesCount(rq *wiki.Req) int {
 	if !sv.wk.Content.HasUpdatesFor(rq) {
 		return 0
 	}
-	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + len(sv.wk.AsksFor(rq.Who())) + sv.wk.WatchCount(rq)
+	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + len(sv.wk.Spaces.AsksFor(rq.Who())) + sv.wk.WatchCount(rq)
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named
@@ -81,7 +82,7 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 		sv.wk.MarkMentionsRead(rq.Who().Name, mentions...)
 	}
 	if all || len(asks) > 0 {
-		sv.wk.MarkAsksRead(rq.Who().Name, true, asks...)
+		sv.wk.Spaces.MarkAsksRead(rq.Who().Name, true, asks...)
 	}
 	if all || len(watched) > 0 {
 		sv.wk.ReadWatched(rq, watched...)
@@ -101,7 +102,7 @@ func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	sv.wk.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)
 	if asks := r.PostForm["ask"]; len(asks) > 0 {
-		sv.wk.MarkAsksRead(rq.Who().Name, false, asks...)
+		sv.wk.Spaces.MarkAsksRead(rq.Who().Name, false, asks...)
 	}
 	sv.wk.UnreadWatched(rq, r.PostForm["watched"]...)
 	w.WriteHeader(http.StatusNoContent)
@@ -121,7 +122,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	v := &updatesView{
 		Mentions: sv.wk.MentionsShown(rq.Who()),
-		Asks:     sv.wk.AsksFor(rq.Who()),
+		Asks:     sv.wk.Spaces.AsksFor(rq.Who()),
 		Watches:  sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History,
 	}
 	v.Watched, v.WatchedMore = sv.wk.WatchedShown(rq)

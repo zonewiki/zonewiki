@@ -61,13 +61,13 @@ func TestAWikisSpacesAreOnItsContentAndNews(t *testing.T) {
 func TestChangeSettingsEndsAFormerAdminsLinks(t *testing.T) {
 	wk, _ := configWiki(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\nrole = admin\n"+
 		"[user bob]\npassword = "+people.HashPassword("bob-pw")+"\nrole = admin\n")
-	if _, err := wk.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
+	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
 		t.Fatal(err)
 	}
-	if links, _ := wk.ReadLinks(); len(links) != 1 {
+	if links, _ := wk.Spaces.ReadLinks(); len(links) != 1 {
 		t.Fatalf("links before: %+v", links)
 	}
-	if err := wk.ChangeSettings("bob", func(f *settingsfile.File) error {
+	if err := wk.Spaces.ChangeSettings("bob", func(f *settingsfile.File) error {
 		f.Set("alice", "role", people.RoleEditor)
 		return nil
 	}); err != nil {
@@ -76,7 +76,7 @@ func TestChangeSettingsEndsAFormerAdminsLinks(t *testing.T) {
 	if wk.Settings().IsAdmin("alice") {
 		t.Fatal("alice is still admin in the settings in effect")
 	}
-	if links, _ := wk.ReadLinks(); len(links) != 0 {
+	if links, _ := wk.Spaces.ReadLinks(); len(links) != 0 {
 		t.Errorf("a former admin's links left: %+v", links)
 	}
 }

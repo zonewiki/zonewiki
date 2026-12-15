@@ -66,10 +66,10 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	if got := wk.HideNames(outsider, msg, nil); got == msg {
 		t.Fatalf("not hidden even before: %q", got)
 	}
-	if _, err := wk.RenameGroupOp(owner, "dev", "core"); err != nil {
+	if _, err := wk.Spaces.RenameGroupOp(owner, "dev", "core"); err != nil {
 		t.Fatal(err)
 	}
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if got := wk.HideNames(outsider, msg, nil); got == msg {
 		t.Errorf("after the rename the space dev's list name is shown to an outsider: %q", got)
 	}

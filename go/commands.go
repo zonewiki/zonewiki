@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -113,7 +114,7 @@ func userMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin io
 		return c.link(wk)
 	}
 	exists := f.User(c.name) != nil
-	if links, _ := wk.ReadLinks(); c.cmd == "add" && wiki.LinkFor(links, c.name) != nil && wiki.LinkFor(links, c.name).Kind == "invite" {
+	if links, _ := wk.Spaces.ReadLinks(); c.cmd == "add" && spaces.LinkFor(links, c.name) != nil && spaces.LinkFor(links, c.name).Kind == "invite" {
 		return c.fail("%s has an open invite. Wait for it, or revoke it on the Users page.", c.name)
 	}
 	switch {
@@ -221,7 +222,7 @@ func (c *userCommand) parse(cmd string, args []string) bool {
 
 // save writes the settings file; false (said) when it can't.
 func (c *userCommand) save(wk *wiki.Wiki) bool {
-	if err := wk.SaveConfig(c.f); err != nil {
+	if err := wk.Spaces.SaveConfig(c.f); err != nil {
 		c.fail("%v", err)
 		return false
 	}
@@ -232,7 +233,7 @@ func (c *userCommand) list() int {
 	if len(c.f.Users) == 0 {
 		fmt.Fprintln(c.stdout, "No users. Add one with: zonewiki user add NAME")
 	}
-	s := wiki.SettingsOf(c.f.Read)
+	s := spaces.SettingsOf(c.f.Read)
 	for _, u := range c.f.Users {
 		if user := s.Users[u.Name]; user != nil {
 			fmt.Fprintln(c.stdout, userLine(user))
@@ -249,7 +250,7 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 	if role == "" {
 		role = people.RoleEditor
 	}
-	token, err := wk.MakeLink(wiki.SettingsOf(c.f.Read), c.cmd, c.name, role, "")
+	token, err := wk.Spaces.MakeLink(spaces.SettingsOf(c.f.Read), c.cmd, c.name, role, "")
 	if err != nil {
 		return c.fail("%v", err)
 	}
@@ -260,8 +261,8 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 		fmt.Fprintf(c.stdout, "A link for %s to set a new password, for 24 hours. Send them this link "+
 			"(shown only now; it works once):\n", c.name)
 	}
-	base := wiki.SettingsOf(c.f.Read).BaseURL
-	fmt.Fprintln(c.stdout, wiki.LinkURL(base, token))
+	base := spaces.SettingsOf(c.f.Read).BaseURL
+	fmt.Fprintln(c.stdout, spaces.LinkURL(base, token))
 	if base == "" {
 		fmt.Fprintln(c.stdout, "Put Zonewiki's address in front of it (or set base-url: zonewiki config set base-url https://…).")
 	}
@@ -272,7 +273,7 @@ func (c *userCommand) link(wk *wiki.Wiki) int {
 func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	add := c.cmd == "add"
 	if add && len(c.f.Users) == 0 {
-		if err := wk.NamingRefused(); err != nil {
+		if err := wk.Spaces.NamingRefused(); err != nil {
 			return c.fail("%v", err)
 		}
 	}
@@ -376,7 +377,7 @@ func (c *userCommand) newToken(wk *wiki.Wiki) int {
 }
 
 func (c *userCommand) setRole(wk *wiki.Wiki) int {
-	wiki.SetUserRole(c.f, c.name, c.role)
+	spaces.SetUserRole(c.f, c.name, c.role)
 	if !c.save(wk) {
 		return 1
 	}
@@ -445,7 +446,7 @@ func (c *userCommand) setGroups(wk *wiki.Wiki) int {
 	}
 	slices.Sort(groups)
 	if len(c.groupArgs) > 0 {
-		wiki.SetGroups(c.f, c.name, groups)
+		spaces.SetGroups(c.f, c.name, groups)
 		if !c.save(wk) {
 			return 1
 		}
@@ -495,12 +496,12 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		return fail("%v", err)
 	}
 	if list {
-		s := wiki.SettingsOf(f.Read)
+		s := spaces.SettingsOf(f.Read)
 		if len(s.Groups()) == 0 {
 			fmt.Fprintln(stdout, "No groups. Put a user in one with: zonewiki user group NAME +GROUP")
 		}
 		for _, g := range s.Groups() {
-			fmt.Fprintln(stdout, "  "+wiki.GroupLine(s, g))
+			fmt.Fprintln(stdout, "  "+spaces.GroupLine(s, g))
 		}
 		return 0
 	}
@@ -509,7 +510,7 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		return fail("%s", groupWordWhy(bad, fmt.Sprintf("%q isn't a group's name: %s.", args[1], people.MsgGroupNameRule.With().String())))
 	}
 	name := named[0]
-	before := wiki.SettingsOf(f.Read)
+	before := spaces.SettingsOf(f.Read)
 	if owners {
 		now := slices.Clone(before.Owners[name])
 		for _, arg := range args[2:] {
@@ -528,8 +529,8 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 		}
 		slices.Sort(now)
 		if len(args) > 2 {
-			wiki.SetOwners(f, name, now)
-			if err := wk.SaveConfig(f); err != nil {
+			spaces.SetOwners(f, name, now)
+			if err := wk.Spaces.SaveConfig(f); err != nil {
 				return fail("%v", err)
 			}
 		}
@@ -555,14 +556,14 @@ func groupMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	slices.Sort(now)
 	s := before
 	if len(args) > 2 {
-		wiki.SetIncludes(f, name, now)
-		if err := wk.SaveConfig(f); err != nil {
+		spaces.SetIncludes(f, name, now)
+		if err := wk.Spaces.SaveConfig(f); err != nil {
 			return fail("%v", err)
 		}
-		s = wiki.SettingsOf(f.Text())
+		s = spaces.SettingsOf(f.Text())
 	}
-	fmt.Fprintln(stdout, wiki.GroupLine(s, name)+".")
-	if left := wiki.LeftGroup(before, s, name); len(left) > 0 {
+	fmt.Fprintln(stdout, spaces.GroupLine(s, name)+".")
+	if left := spaces.LeftGroup(before, s, name); len(left) > 0 {
 		fmt.Fprintf(stdout, "No longer in %s: %s. What is for @%s they no longer see.\n", name, strings.Join(left, ", "), name)
 	}
 	return 0
@@ -592,7 +593,7 @@ func (c *userCommand) setShared(wk *wiki.Wiki) int {
 // setDisabled: disable NAME and enable NAME.
 func (c *userCommand) setDisabled(wk *wiki.Wiki) int {
 	disable := c.cmd == "disable"
-	wiki.SetUserDisabled(c.f, c.name, disable)
+	spaces.SetUserDisabled(c.f, c.name, disable)
 	if !c.save(wk) {
 		return 1
 	}
@@ -616,10 +617,10 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	// Nor does a stranger who signs up by that name get what Zonewiki keeps
 	// of theirs (userNameHasHistory): noted first, and a name that can't be
 	// noted isn't removed (noted and still a user is the same as before).
-	if err := wk.NoteRemoved(c.name); err != nil {
+	if err := wk.Spaces.NoteRemoved(c.name); err != nil {
 		return c.fail("%v", wiki.RemovalNotNoted(c.name, err))
 	}
-	wiki.DropOwner(c.f, c.name)
+	spaces.DropOwner(c.f, c.name)
 	c.f.RemoveUser(c.name)
 	if !c.save(wk) {
 		return 1
@@ -631,7 +632,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	wk.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)
 	// An open link of theirs (an invite not taken, a reset) is no way in for
 	// whoever is added by that name later: gone, as the admin page's Remove does.
-	if _, err := wk.RevokeLink(c.name); err != nil {
+	if _, err := wk.Spaces.RevokeLink(c.name); err != nil {
 		fmt.Fprintf(c.stderr, "%s's open link couldn't be removed: %v\n", c.name, err)
 	}
 	dir := place.UserFolder(c.name)
@@ -737,7 +738,7 @@ func configMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdin 
 		} else {
 			f.Unset("", key)
 		}
-		if err := wk.SaveConfig(f); err != nil {
+		if err := wk.Spaces.SaveConfig(f); err != nil {
 			return fail("%v", err)
 		}
 	}
@@ -832,7 +833,7 @@ func spaceMain(wk *wiki.Wiki, args []string, getenv func(string) string, stdout,
 	if err != nil {
 		return fail("%v", err)
 	}
-	sp, _ := wk.SpaceOnHost(name)
+	sp, _ := wk.Spaces.SpaceOnHost(name)
 	fmt.Fprintf(stdout, "%s.\n", spaceLine(wk, sp))
 	return 0
 }
@@ -853,13 +854,13 @@ func spaceChange(wk *wiki.Wiki, args []string) (name string, why error) {
 	case "members":
 		add, remove, err := spaceChanges(args[2:])
 		if err == nil {
-			err = wk.SpaceMembersOnHost(name, add, remove)
+			err = wk.Spaces.SpaceMembersOnHost(name, add, remove)
 		}
 		if err != nil {
 			return name, fmt.Errorf("%s", spaceWhy(err, name))
 		}
 	case "title":
-		if err := wk.SpaceTitleOnHost(name, strings.Join(args[2:], " ")); err != nil {
+		if err := wk.Spaces.SpaceTitleOnHost(name, strings.Join(args[2:], " ")); err != nil {
 			return name, fmt.Errorf("%s", spaceWhy(err, name))
 		}
 	}
@@ -876,10 +877,10 @@ func spaceAdd(wk *wiki.Wiki, name string, args []string) (made string, why error
 		err = fmt.Errorf("%q: a new space's entries are each +ENTRY", "-"+remove[0])
 	}
 	if err == nil {
-		made, err = wk.MakeSpaceOnHost(name, add, existing)
+		made, err = wk.Spaces.MakeSpaceOnHost(name, add, existing)
 	}
 	if ref, ok := refusal.RefusalOf(err); ok && ref.Kind == refusal.RefusedExists && !existing {
-		if n, nerr := wiki.SpaceNameOf(name); nerr == nil && wk.FolderFreeToTake(n) {
+		if n, nerr := spaces.SpaceNameOf(name); nerr == nil && wk.Spaces.FolderFreeToTake(n) {
 			return "", fmt.Errorf("%s/ has no space's file: to make the space on it, its pages and history then its members', "+
 				"give it one with zonewiki space add %s --existing-folder +ENTRY…", place.SpaceFolder(n), n)
 		}
@@ -925,8 +926,8 @@ func spaceList(wk *wiki.Wiki, member string, stdout io.Writer) int {
 	names := append([]string{"main"}, wk.SpaceNames()...)
 	shown := 0
 	for _, name := range names {
-		sp, ok := wk.SpaceOnHost(name)
-		if !ok || member != "" && !slices.Contains(wk.SpacePeople(name), member) {
+		sp, ok := wk.Spaces.SpaceOnHost(name)
+		if !ok || member != "" && !slices.Contains(wk.Spaces.SpacePeople(name), member) {
 			continue
 		}
 		fmt.Fprintln(stdout, "  "+spaceLine(wk, sp))
@@ -951,11 +952,11 @@ func spaceLine(wk *wiki.Wiki, sp wiki.Space) string {
 	case sp.Broken != "":
 		return line + ": its file can't be read: " + sp.Broken
 	}
-	line += ": " + wiki.SpaceEntriesText(sp.Entries)
+	line += ": " + spaces.SpaceEntriesText(sp.Entries)
 	if len(sp.Entries) == 0 {
 		line += "no entry"
 	}
-	if people := wk.SpacePeople(sp.Name); len(people) > 0 {
+	if people := wk.Spaces.SpacePeople(sp.Name); len(people) > 0 {
 		line += " (" + strings.Join(people, ", ") + ")"
 	}
 	if len(sp.Unread) > 0 {

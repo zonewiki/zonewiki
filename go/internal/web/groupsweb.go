@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -128,7 +129,7 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 	case "renamed":
 		return "The group is called " + group + " now. Every space's member list that named it names @" + group + ", so its people are where they were."
 	case "people", "includes":
-		out := wiki.GroupLine(s, group) + "."
+		out := spaces.GroupLine(s, group) + "."
 		var gone []string
 		for _, n := range strings.Split(left, ",") {
 			if s.Users[n] != nil && !s.MemberOf(n, group) {
@@ -186,7 +187,7 @@ func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string
 	var out []groupLink
 	for _, g := range groups {
 		who := s.GroupMembers(g)
-		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g], Spaces: sv.wk.GroupSpacesSeen(user, g),
+		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g], Spaces: sv.wk.Spaces.GroupSpacesSeen(user, g),
 			Member: s.MemberOf(user.Name, g), Manages: sv.wk.ManagesGroup(s, user.Name, g), Leaves: sv.wk.MayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
@@ -234,7 +235,7 @@ func (sv *Server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	group := r.PathValue("group")
-	if err := sv.wk.RemoveGroupOp(userOf(r), group); err != nil {
+	if err := sv.wk.Spaces.RemoveGroupOp(userOf(r), group); err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
@@ -266,7 +267,7 @@ func (sv *Server) newGroupRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	name, err := sv.wk.MakeGroupOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("people"))
+	name, err := sv.wk.Spaces.MakeGroupOp(userOf(r), r.PostFormValue("name"), r.PostFormValue("people"))
 	if err != nil {
 		sv.refuseGroups(w, r, err, r.PostFormValue("name"), r.PostFormValue("people"))
 		return
@@ -281,7 +282,7 @@ func (sv *Server) groupPeopleRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	group := r.PathValue("group")
-	left, err := sv.wk.GroupPeopleOp(userOf(r), group, r.PostFormValue("people"), r.PostFormValue("owners"))
+	left, err := sv.wk.Spaces.GroupPeopleOp(userOf(r), group, r.PostFormValue("people"), r.PostFormValue("owners"))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
@@ -297,7 +298,7 @@ func (sv *Server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	group := r.PathValue("group")
-	if err := sv.wk.LeaveGroupOp(userOf(r), group); err != nil {
+	if err := sv.wk.Spaces.LeaveGroupOp(userOf(r), group); err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
@@ -336,8 +337,8 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
-	if err := sv.wk.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
-		wiki.SetIncludes(f, group, includes)
+	if err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		spaces.SetIncludes(f, group, includes)
 		return nil
 	}); err != nil {
 		sv.refuseGroups(w, r, err, "", "")
@@ -345,7 +346,7 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	// Who left it, by name.
 	http.Redirect(w, r, "/groups?done=includes&group="+url.QueryEscape(group)+
-		"&left="+url.QueryEscape(strings.Join(wiki.LeftGroup(before, sv.wk.LatestSettings(), group), ",")), http.StatusSeeOther)
+		"&left="+url.QueryEscape(strings.Join(spaces.LeftGroup(before, sv.wk.LatestSettings(), group), ",")), http.StatusSeeOther)
 }
 
 // groupRenameRoute: POST /groups/{group}/rename: the group's new name
@@ -354,7 +355,7 @@ func (sv *Server) groupRenameRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	name, err := sv.wk.RenameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("name"))
+	name, err := sv.wk.Spaces.RenameGroupOp(userOf(r), r.PathValue("group"), r.PostFormValue("name"))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return

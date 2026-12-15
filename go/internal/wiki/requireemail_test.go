@@ -22,11 +22,11 @@ func TestRequireEmailWithoutMail(t *testing.T) {
 
 	wk, path := wikitest.ConfigWiki(t, "locale = de\n")
 	wikitest.Rewrite(t, path, "locale = de\nrequire-email = yes\n")
-	wk.ReloadSettings()
+	wk.Spaces.ReloadSettings()
 	if !wk.Settings().RequireEmail || wk.SettingsError() != "" {
 		t.Fatalf("reload without mail: %q", wk.SettingsError())
 	}
-	if err := wk.ChangeSettings("", func(f *settingsfile.File) error { f.Set("", "locale", "fr"); return nil }); err != nil {
+	if err := wk.Spaces.ChangeSettings("", func(f *settingsfile.File) error { f.Set("", "locale", "fr"); return nil }); err != nil {
 		t.Errorf("another change beside it without mail: %v", err)
 	}
 	if s := wk.Settings(); s.Locale != "fr" || !s.RequireEmail {

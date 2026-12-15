@@ -10,7 +10,7 @@ import (
 	"strings"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/spaces"
 )
 
 // signupView: the sign-up page (signup.html).
@@ -29,7 +29,7 @@ func (sv *Server) signupRoutes(mux *http.ServeMux) {
 // signupRoute: GET /signup shows the form, POST /signup mails the link.
 func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
 	s := sv.wk.Settings()
-	if !sv.wk.SignupOn(s) {
+	if !sv.wk.Spaces.SignupOn(s) {
 		http.NotFound(w, r)
 		return
 	}
@@ -47,16 +47,16 @@ func (sv *Server) signupRoute(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case !people.ValidEmail(v.Email):
 			v.Error, status = "That isn't a mail address. Write it as name@example.org.", http.StatusBadRequest
-		case !wiki.DomainAllowed(s, v.Email):
-			v.Error, status = "This wiki takes sign-ups only with an address at "+wiki.OrList(s.SignupDomains)+".",
+		case !spaces.DomainAllowed(s, v.Email):
+			v.Error, status = "This wiki takes sign-ups only with an address at "+spaces.OrList(s.SignupDomains)+".",
 				http.StatusBadRequest
-		case !sv.wk.SignupsByClient.Take(sv.wk.Spaces, sv.clientKey(r)) || !sv.wk.SignupsInAll.Take(sv.wk.Spaces, ""):
+		case !sv.wk.Spaces.SignupsByClient.Take(sv.wk.Spaces, sv.clientKey(r)) || !sv.wk.Spaces.SignupsInAll.Take(sv.wk.Spaces, ""):
 			v.Error, status = "Too many sign-ups in the last hour: try again later.", http.StatusTooManyRequests
 		default:
-			if err := sv.wk.MailSignup(s, v.Email); err != nil {
+			if err := sv.wk.Spaces.MailSignup(s, v.Email); err != nil {
 				oplog.Logf("sign-up mail to %s: %v", v.Email, err)
 				v.Error, status = "Zonewiki couldn't send the mail: try again later.", http.StatusBadGateway
-				if errors.Is(err, wiki.ErrTooManySignups) {
+				if errors.Is(err, spaces.ErrTooManySignups) {
 					v.Error, status = "Too many sign-ups are waiting: try again later.", http.StatusTooManyRequests
 				}
 				break
