@@ -34,6 +34,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/search"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
@@ -123,6 +124,14 @@ type Wiki struct {
 	// (wk.PagesMu, wk.Cfg, wk.TaskFiles, wk.CanSee(…)); made by NewWiki.
 	*content.Content
 
+	// Shared: what the wiki's pages and tasks rest on (package shared: the
+	// page writes' lock, the upload tickets, the watches), the *shared.Shared
+	// its Content embeds, held here by name too: its fields and methods are
+	// reached through it (wk.Shared.PagesMu, wk.Shared.UploadPath(…)), and a
+	// door names its package's types and functions as shared.X; set by
+	// assemble.
+	Shared *shared.Shared
+
 	// Pages: the wiki's pages (package pages: the page caches, the bases
 	// of an edit), Content's own. A named field: its fields and methods
 	// are reached through it (wk.Pages.PageText(…)), and a door names its
@@ -181,6 +190,7 @@ func NewWiki() *Wiki {
 // (TestEveryLayerHoldsTheOneStore); NewWiki's and NewWikiIn's.
 func (wk *Wiki) assemble(st *store.Store) {
 	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
+	wk.Shared = wk.Content.Shared
 	wk.Pages = wk.Content.Pages
 	wk.Tasks = wk.Content.Tasks
 	wk.Search = search.New(wk.Content)
