@@ -45,7 +45,7 @@ func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, us
 		}
 	}
 	s.JoinGroups()
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -63,7 +63,7 @@ func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
 // store (whichever keeps the wiki); the version's id.
 func newsCommitText(t *testing.T, wk *newsWiki, user, rel, text, msg string) string {
 	t.Helper()
-	wk.PageStore() // opened, as a door's read opens it before a write
+	wk.Access.PageStore() // opened, as a door's read opens it before a write
 	sha, err := wk.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
 	if err != nil {
 		t.Fatal(err)

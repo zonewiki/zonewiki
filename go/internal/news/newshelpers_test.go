@@ -179,7 +179,7 @@ func newsConfig(t *testing.T, text string) (*newsWiki, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 	if people.ReloadEvery != 0 { // the package's TestMain sets it once, for tests that run at once

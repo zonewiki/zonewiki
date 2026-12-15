@@ -499,7 +499,8 @@ func TestAccessHelpersAreWikitests(t *testing.T) {
 		case twins[twin] == "":
 			t.Errorf("%s in %s is the copy of wikitest.%s, which isn't there: take the copy out, or change its entry.", name, file, twin)
 		default:
-			if mine, theirs := helperTokens(copies[name], rename), helperTokens(twins[twin], nil); !slices.Equal(mine, theirs) {
+			// wikitest's wk.Access.X is the copy's ac.X: Wiki holds its Access as a field.
+			if mine, theirs := helperTokens(copies[name], rename), helperTokensOut(twins[twin], nil, "wiki", "Access"); !slices.Equal(mine, theirs) {
 				t.Errorf("%s (%s) is no longer wikitest.%s: a helper is changed in both, the same way.\n"+
 					"  here:     %s\n  wikitest: %s", name, file, twin, strings.Join(mine, " "), strings.Join(theirs, " "))
 			}

@@ -79,7 +79,7 @@ func newsWriteSpace(t *testing.T, wk *newsWiki, name, text string) {
 	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wk.TakeSpacesNow()
+	wk.Access.TakeSpacesNow()
 }
 
 // newsYesTo: the door's yes to what moving the page slug to newSlug asks

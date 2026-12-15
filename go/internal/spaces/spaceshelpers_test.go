@@ -147,7 +147,7 @@ func spacesConfig(t *testing.T, text string) (*spacesTestWiki, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
@@ -218,7 +218,7 @@ func spacesClock(t *testing.T, wk *spacesTestWiki, at time.Time) *time.Time {
 // spacesOpenByID: the open tasks user sees, by id.
 func spacesOpenByID(wk *spacesTestWiki, user string) map[string]*access.Task {
 	out := map[string]*access.Task{}
-	for _, t := range wk.TaskFiles.Open(access.AsUser(user)) {
+	for _, t := range wk.Access.TaskFiles.Open(access.AsUser(user)) {
 		out[t.ID] = t
 	}
 	return out
@@ -454,7 +454,7 @@ func spacesWithGroups(t *testing.T, wk *spacesTestWiki, includes map[string][]st
 		}
 	}
 	s.JoinGroups()
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -483,7 +483,7 @@ func spacesWriteSpace(t *testing.T, wk *spacesTestWiki, name, text string) {
 	if err := os.WriteFile(p, []byte(text), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	wk.TakeSpacesNow()
+	wk.Access.TakeSpacesNow()
 }
 
 // spacesStderrOf: what f writes on standard error, Zonewiki's log among
@@ -633,7 +633,7 @@ func spacesHeadCommit(t *testing.T, wk *spacesTestWiki) (string, []string) {
 // spacesTaskFilesOf: TaskFiles.Files of owners, every folder listed.
 func spacesTaskFilesOf(t *testing.T, wk *spacesTestWiki, owners []access.Owner) []taskfiles.File {
 	t.Helper()
-	files, err := wk.TaskFiles.Files(owners)
+	files, err := wk.Access.TaskFiles.Files(owners)
 	if err != nil {
 		t.Fatal(err)
 	}
