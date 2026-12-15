@@ -1,4 +1,4 @@
-"""The browser's code (public/*.js, public/js/) is held to four things no
+"""The browser's code (public/*.js, public/js/) is held to five things no
 other test sees.
 
 ESLint: a name that isn't there, a class used above its definition, == and
@@ -20,6 +20,12 @@ file, and may only get fewer: new code builds its elements
 putHtml (public/js/html.js), which escape what they are handed. Its
 trusted(), HTML let in as it is, and pages parsed with DOMParser are
 counted the same way.
+
+The markdown fields (the page editor, a task's notes, its comment) are
+reached through markdownSurface (public/js/surface-markdown.js), so that
+a visual editor surface can take the textarea's place: no other file
+names their ids, and the files that hand a field to the surface don't
+read or change it as a textarea.
 
 No body flag data-users: it meant "a wiki with users" and was dropped
 once every wiki has them. A reader of it left behind takes its absence
@@ -234,3 +240,82 @@ def test_no_reader_of_data_users():
              for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
              if re.search(r"dataset(\.users\b|\[\s*['\"]users['\"])|data-users\b", line)]
     assert not found, found
+
+
+# The ids of the three markdown fields, in any spelling that writes one
+# whole: a selector, getElementById, a string the dialog's suffix is
+# added to ('task-edit-desc' + sfx). Not their neighbours'
+# (task-edit-comment-box).
+SURFACE_FIELD_IDS = re.compile(r"(?<![\w-])(editor-textarea|task-edit-desc|task-edit-comment)(?![\w-])")
+# The surface and the element helpers it calls with the textarea.
+SURFACE_FIELD_OWNERS = {"js/surface-markdown.js", "js/mdedit.js", "js/completion.js", "js/util.js",
+                        "js/tasklist.js"}
+# The files that look a field up to hand it to markdownSurface (tasks.js
+# hands the notes on as app.descTextarea), and taskmodal.js, which has
+# the notes as app.notesSurface.
+SURFACE_FIELD_CALLERS = {"tasks.js", "js/editor.js", "js/tasknotes.js", "js/taskcomments.js",
+                         "js/taskmodal.js"}
+# The lines of a caller that may name an id: the lookup alone. An entry
+# that matches no line fails, so the list keeps to today's.
+SURFACE_FIELD_IDS_ALLOWED = {
+    ("js/editor.js", "const editorTextarea = document.getElementById('editor-textarea');"),
+    ("tasks.js", "const descTextarea = document.getElementById('task-edit-desc' + sfx);"),
+    ("js/taskcomments.js",
+     "const commentSurface = markdownSurface(document.getElementById('task-edit-comment' + app.sfx), "),
+}
+# In a caller, the field read or changed as a textarea: through the
+# variable that holds it (editorTextarea, descTextarea, app.descTextarea)
+# or a surface's element; and execCommand, whatever it is called on.
+SURFACE_FIELD_AS_TEXTAREA = re.compile(
+    r"\b(?:editorTextarea|descTextarea|element)\s*\??\.\s*"
+    r"(?:value|selectionStart|selectionEnd|setSelectionRange|setRangeText|readOnly|disabled)\b"
+    r"|\bexecCommand\b")
+
+
+def _surface_field_reaches(name: str, text: str) -> list[str]:
+    found = []
+    for n, line in enumerate(text.splitlines(), 1):
+        if re.match(r"\s*//", line):
+            continue
+        if name not in SURFACE_FIELD_OWNERS and SURFACE_FIELD_IDS.search(line) and not any(
+                name == f and part in line for f, part in SURFACE_FIELD_IDS_ALLOWED):
+            found.append(f"{name}:{n}: {line.strip()}")
+        elif name in SURFACE_FIELD_CALLERS and SURFACE_FIELD_AS_TEXTAREA.search(line):
+            found.append(f"{name}:{n}: {line.strip()}")
+    return found
+
+
+def test_the_markdown_fields_are_reached_through_the_surface():
+    """Outside the surface and its helpers no file names the page editor's,
+    the task notes' or the comment's id, but where it looks the field up to
+    hand it to markdownSurface; and the files that do (with taskmodal.js)
+    use the surface's getText, setText, setReadOnly, disabled …, never the
+    textarea's value, selection, execCommand, readOnly or disabled."""
+    texts = {str(p.relative_to(PUBLIC)): p.read_text(encoding="utf-8") for p in SOURCES}
+    # Nothing found to read is no pass.
+    assert SURFACE_FIELD_OWNERS | SURFACE_FIELD_CALLERS <= texts.keys() and len(texts) > 50, sorted(texts)
+    found = [line for name, text in texts.items() for line in _surface_field_reaches(name, text)]
+    assert not found, (
+        "reach the markdown fields through markdownSurface (public/js/surface-markdown.js): getText, "
+        "setText, applyText, setReadOnly, disabled …; add a member there if one is missing:\n"
+        + "\n".join(found))
+    stale = [(f, part) for f, part in SURFACE_FIELD_IDS_ALLOWED
+             if not any(part in line and SURFACE_FIELD_IDS.search(line) for line in texts[f].splitlines())]
+    assert not stale, f"SURFACE_FIELD_IDS_ALLOWED names lines that are gone; take them out: {stale}"
+
+
+def test_the_surface_guard_tells_a_reach_from_its_neighbours():
+    reach = _surface_field_reaches
+    assert reach("js/page.js", "q('#editor-textarea').focus();")
+    assert reach("js/page.js", 'el.querySelector("[id=task-edit-desc]");')
+    assert reach("js/page.js", "document.getElementById('task-edit-comment' + sfx);")
+    assert reach("js/editor.js", "const x = document.getElementById('editor-textarea').value;")
+    assert not reach("js/page.js", "byId('task-edit-comment-box' + sfx); byId('task-edit-description');")
+    assert not reach("js/page.js", "  // the editor-textarea\n")
+    assert not reach("js/mdedit.js", "q('#editor-textarea'); textarea.value = x;")
+    for line in ("editorTextarea.value = t;", "app.descTextarea.selectionStart", "descTextarea?.readOnly",
+                 "surface.element.setSelectionRange(0, 0);", "s.element.disabled = true;",
+                 "document.execCommand('insertText', false, t);"):
+        assert reach("js/taskmodal.js", line), line
+    assert not reach("js/taskmodal.js", "commentSurface.disabled = true; app.notesSurface.setReadOnly(r);")
+    assert not reach("js/page.js", "input.value = x; document.execCommand('copy');")
