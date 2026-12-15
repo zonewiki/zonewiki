@@ -32,7 +32,7 @@ type Options struct {
 	// FileName: the name a file the notes link to gets in the place's
 	// uploads, from the name it has (want, its base name in the vault):
 	// one an upload can have, free in the place's _assets/ and not given
-	// to another file of this import (freeUploadName, UploadNamed). ""
+	// to another file of this import (FreeUploadName, UploadNamed). ""
 	// when there is none: the file is left out and reported. An error
 	// where it can't tell (a folder it can't look at): Convert fails with
 	// it, never leaving the file out as nameless.

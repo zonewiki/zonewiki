@@ -159,7 +159,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	}
 }
 
-// What the grep is told to read (seenScope) holds no file user may not
+// What the grep is told to read (SeenScope) holds no file user may not
 // see: with users, the pages at the wiki's top that are no one's (a page
 // named spaces; one named private or groups is the main space's) are left
 // out of the top, as the folders of places they don't see are never

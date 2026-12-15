@@ -1471,7 +1471,7 @@ func TestAnAppendedNoteKeepsItsLists(t *testing.T) {
 
 // A moved page and an appended note keep their lists through the registry
 // of kinds New hands the pages (Kinds: the tasks' two, [[tasks: …]] then
-// [[task:…]]): movedText and appendAsked ask the kinds for the text, each
+// [[task:…]]): movedText and AppendAsked ask the kinds for the text, each
 // with the page's old and new slug (a moved page with the move's pages and
 // whether its place follows them), and land what they give; a page that
 // stays isn't asked. With the tasks' kinds back, the moved page's plain

@@ -121,7 +121,7 @@ func (pg *Pages) LastCommitsNow(rq *shared.Req) bool {
 	h := pg.HistoryStore()
 	stamp := ""
 	if at, err := h.Stamp(context.Background()); err == nil {
-		stamp = at.String() // where it failed: "", as startScan keeps it, and moved
+		stamp = at.String() // where it failed: "", as StartScan keeps it, and moved
 	}
 	lc.RLock()
 	head, moved := lc.head, stamp == "" || stamp != lc.stamp

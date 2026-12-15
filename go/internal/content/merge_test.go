@@ -181,7 +181,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 
 // A draft that can't be kept is said in the log, not lost in silence; one
 // that can't be read is not offered but stays on disk, never removed as
-// if there were none; one older than leftDraftDays goes. One that doesn't
+// if there were none; one older than LeftDraftDays goes. One that doesn't
 // parse (a write cut by a crash or a full disk) is not offered, but stays
 // and is said in the log, a save of the page leaving it too: the text it
 // still holds may be saved by hand, and CleanLeftDrafts takes it out by
@@ -281,7 +281,7 @@ func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	}
 }
 
-// At start the drafts older than leftDraftDays go, by their file's time;
+// At start the drafts older than LeftDraftDays go, by their file's time;
 // a newer one stays, its text as it was.
 func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	t.Parallel()

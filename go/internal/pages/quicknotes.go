@@ -89,7 +89,7 @@ func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *strin
 // NoteLanded: what the landing of a note at slug on its tries'th try
 // answered (err): a note made at its name meanwhile (storage.ErrChanged)
 // is tried again on the first, at the next free second's name (retry),
-// and refused as the name taken on the second (msgPageExists), nothing
+// and refused as the name taken on the second (MsgPageExists), nothing
 // written: not the store's error.
 func NoteLanded(slug string, err error, tries int) (retry bool, _ error) {
 	switch {
@@ -185,7 +185,7 @@ func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, kee
 // CheckQuicknoteMove: why the note slug, which user may change (the door
 // asked: NotePath), can't move into the wiki as newSlug (mdtext.PromotedSlug
 // of the dialog's folder and name; "" for no name), if not: no name, a name
-// that is still a note's, any reason a rename gives (checkTarget, yes as
+// that is still a note's, any reason a rename gives (CheckTarget, yes as
 // for CheckRename). The page view puts Move to wiki's refusal and question
 // again from it, of the name alone.
 func (pg *Pages) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes string) error {
@@ -200,7 +200,7 @@ func (pg *Pages) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes string
 
 var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
 
-// appendPlan: what a note's append writes (appendAsked): the heading
+// appendPlan: what a note's append writes (AppendAsked): the heading
 // (cleaned), the file of the page appended to (path), its text with the
 // note appended, and the stamps the page and the note were read at,
 // which the append's landing expects.

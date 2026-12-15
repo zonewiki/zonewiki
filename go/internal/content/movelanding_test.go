@@ -29,7 +29,7 @@ func moveLandingFile(cn *Content, rel string) string {
 	return string(b)
 }
 
-// moveLandingPage: movePage of the page slug to newSlug by alice, then
+// moveLandingPage: MovePage of the page slug to newSlug by alice, then
 // done once the move may be made.
 func moveLandingPage(cn *Content, slug, newSlug string, then func()) error {
 	return moveLandingPageAs(cn, "alice", slug, newSlug, then)

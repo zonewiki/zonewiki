@@ -75,7 +75,7 @@
     {{- end}}
     {{- with .Paste}}{{template "paste_hint" .}}{{end}}
     {{- with .LeftDraft}}
-    {{- /* Changes the user left here in conflict (merge.go leftDraft):
+    {{- /* Changes the user left here in conflict (pages' merge.go LeftDraft):
         editor.js offers the conflict banner's choices for them. */}}
     <div id="left-draft" hidden data-at="{{.At}}">
       <textarea id="left-draft-content" tabindex="-1">{{.Content}}</textarea>

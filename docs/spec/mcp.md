@@ -550,7 +550,7 @@ For logs: no read of the page first.
 
 #### `rename_page`
 
-`movePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
+`MovePage`, as the editor's rename: links on the pages and in the tasks whose readers all see where the page went follow (Links in `docs/spec/editor.md`), and the page's own relative links are re-based for its new folder, in one commit (those elsewhere than beside the page, or that the user doesn't write, in Zonewiki's right after: Who commits the links in `docs/spec/editor.md`); the result says how many files changed, of those the user sees, and nothing of the links it left, which are in spaces whose readers don't all see where it went.
 The home page can't be renamed, and an existing target is an error.
 
 **To another space**: a move of a page (or a folder of them) to another space is made by whoever writes in both, and asked first, whichever way it goes (Who may move a page to another space in `docs/spec/users.md`): it answers "Not moved: bob, erin will no longer see … call again with confirm="spaces/dev/plans#3fa1c2d4e5f6" (that exact value: it answers this question only)." until `confirm` is that value: the new name (a folder's with its slash or without) and a digest of the question's text (`wiki.ConfirmValue`).
@@ -822,7 +822,7 @@ Not yet: `read_page` saying which passages came from outside.
 
 The browser editor auto-saves to the file without committing (a commit comes with Done/Ctrl+S).
 A write tool that ran on such a page would take the user's draft into its own `(MCP)` commit, and an overwrite or delete would lose it, as it was never in git.
-So every page write first commits what the page holds uncommitted (`KeepPending` in `go/internal/content/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, else Zonewiki), and the result says so: the user may have the page open.
+So every page write first commits what the page holds uncommitted (`KeepPending` in `go/internal/pages/pageops.go`: `IsUncommitted`, then `Save <slug>`, the message the Uncommitted list's commit gives; by the user who auto-saved it, else Zonewiki), and the result says so: the user may have the page open.
 The browser's writes that replace or remove a page's text (delete, restore, rename, Keep mine, Reload theirs) do the same, through the same function.
 The editor's side is its own: each auto-save sends the hash of the text it last saw,
 so its next save after the model's write is merged with it (the user's textarea gets the model's change),

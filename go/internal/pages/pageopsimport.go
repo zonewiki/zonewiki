@@ -27,7 +27,7 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// ImportInto: where an import into a folder goes (checkImportFolder): the
+// ImportInto: where an import into a folder goes (CheckImportFolder): the
 // folder, the home page of its place, which gets the line that links the
 // folder's index, and the place whose uploads take the files.
 type ImportInto struct {
@@ -84,7 +84,7 @@ func (pg *Pages) CheckImportFolder(user access.Asker, folder string) (ImportInto
 }
 
 // ImportOptions: what the converter needs to plan an import into folder
-// for user (mdimport.Options), the folder checked first (checkImportFolder):
+// for user (mdimport.Options), the folder checked first (CheckImportFolder):
 // a page's part as SafePath takes it (pagefiles.PagePart), a note's name not a
 // folder's guide's (AGENTS.md, CLAUDE.md: guidePage), a file's name one an
 // upload can have (UploadName) that is free in the place's uploads and not
@@ -122,7 +122,7 @@ func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Optio
 const importNameTries = 1000
 
 // freeImportName: name, or with a number before its extension (deck-2.pdf,
-// deck-3.pdf …), as freeUploadName gives it: free in the place's uploads
+// deck-3.pdf …), as FreeUploadName gives it: free in the place's uploads
 // (SeeUpload: no file there) and not given (by its lower case: two names
 // that differ only in case are one file where file names ignore it). ""
 // for name "" or none found; an error where the store can't look at a
@@ -157,7 +157,7 @@ func (pg *Pages) freeImportName(up place.Place, name string, given map[string]bo
 }
 
 // ImportOp writes an import's plan (the converter's, of the folder src)
-// into folder, which isn't there yet (checkImportFolder): the files into
+// into folder, which isn't there yet (CheckImportFolder): the files into
 // the place's uploads, then the pages and the folder's index as new pages,
 // and a line on the place's home page that links the index (every new page
 // needs a link, and the index links the others), in one commit, "Import

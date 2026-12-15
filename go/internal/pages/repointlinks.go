@@ -2,7 +2,7 @@
 // docs/spec/editor.md): the markdown links of a text found and replaced,
 // every link to a renamed page or one a note was appended to re-pointed
 // on pages and in tasks wherever its readers see where it went
-// (RewritePageLinks, linksInto), a moved page's own links re-based
+// (RewritePageLinks, LinksInto), a moved page's own links re-based
 // (RebaseLinks), the files written apart by place and committed
 // (RepointedApart in placelanding.go, landTheirs in movelanding.go), and
 // what kept a link from following (LinksLeft, Partly). What moves the
@@ -180,7 +180,7 @@ func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, 
 // gives one (the page appended to; nil: the note, gone), for the append's
 // landings; the stamp each page read was read at (at, by path), which
 // its write expects; and the pages that couldn't be read. Only the pages of the places into
-// says yes to are rewritten (linksInto), and of those no guide user
+// says yes to are rewritten (LinksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
 func (pg *Pages) ReferenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
@@ -235,7 +235,7 @@ var errPagesUnlisted = errors.New("not every page could be listed")
 
 // taskReferences: how the links to oldSlug are rewritten in the tasks of
 // the places into says yes to (to a section of newSlug, as
-// referenceWrites the pages'; linksInto), for a page's move (taskRewrite).
+// ReferenceWrites the pages'; LinksInto), for a page's move (taskRewrite).
 func (pg *Pages) taskReferences(into func(place.Place) bool, oldSlug, newSlug, section string) func(owner access.Owner, text string) string {
 	return func(owner access.Owner, text string) string {
 		readers := pg.TaskReaders(owner)

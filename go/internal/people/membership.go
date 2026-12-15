@@ -413,7 +413,7 @@ func (s *Settings) TasksClosed(p place.Place) bool {
 // ReadByNoOne: no one reads what is kept at p: its list takes in no one
 // (Members): no one's (spaces/~/name of a removed user, a folder that is no
 // space's), a made space without a file. A move's links aren't written
-// there (linksInto), though such a place is within a main space with
+// there (LinksInto), though such a place is within a main space with
 // everyone in it (Within).
 func (s *Settings) ReadByNoOne(p place.Place) bool {
 	list, ok := s.MembersIn(p)

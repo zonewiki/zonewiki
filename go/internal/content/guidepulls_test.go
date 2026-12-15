@@ -196,7 +196,7 @@ func TestANotesAppendMakesTheGuidePullNothingNew(t *testing.T) {
 // asks what the wiki's guide pulls in after all the operation writes: dana
 // (an admin outside the main space) can't make it pull in the diary by any
 // of them, and a refused write writes nothing. The moves are tried with
-// their checks skipped too (movePage, MoveFolder): the write itself refuses.
+// their checks skipped too (MovePage, MoveFolder): the write itself refuses.
 func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 	t.Parallel()
 	dana := access.AsUser("dana")

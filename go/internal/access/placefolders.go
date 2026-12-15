@@ -93,7 +93,7 @@ func (ac *Access) FolderLies(folders ...string) bool {
 // GuideRefused, as the assistants that read the guide follow them). A place's folder
 // moves with its pages whoever wrote them (a group renamed or ended, by
 // who manages it), so where they come from isn't asked, but where they
-// land is, as a move asks it (checkTarget). Pages the store can't list
+// land is, as a move asks it (CheckTarget). Pages the store can't list
 // all of (folderPages) can't be asked: the move is refused.
 func (ac *Access) FolderMoveRefused(user Asker, from, to string) error {
 	pages, err := ac.folderPages(from)

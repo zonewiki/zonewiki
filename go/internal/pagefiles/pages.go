@@ -398,7 +398,7 @@ type PageMetaEntry struct {
 	// reads it with their words in place (VisitorSkips).
 	ForReaders bool
 	// summary: what a folder shows under its title (PageSummary), worked
-	// out (summarized) only once a folder lists the page (folderSummary):
+	// out (summarized) only once a folder lists the page (FolderSummary):
 	// the rest never reads it, and a start would pay it for every page.
 	Summary    string
 	Summarized bool

@@ -61,7 +61,7 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 	return pg.CheckReaders(map[string]string{slug: newSlug}, yes)
 }
 
-// RenamePageOp renames the page, links to it following (movePage); what
+// RenamePageOp renames the page, links to it following (MovePage); what
 // it held uncommitted is committed first, once the rename may be made, so
 // the rename's commit only moves it and a refused one commits nothing. changed: the files whose links were re-pointed, of those user
 // sees (the links on everyone's pages follow, but what user is told of

@@ -570,7 +570,7 @@ Someone who needs notes or tasks of their own is an editor.
 
 #### How viewers are kept from writing
 
-The rule is in `go/internal/access/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/internal/content/pageops*.go`, the MCP tools) refuses them;
+The rule is in `go/internal/access/access.go`: `CanWrite(user, slug)` is false for a viewer, so every page write (the operations in `go/internal/pages/pageops*.go`, the MCP tools) refuses them;
 `ReadOnly(user, slug)` (sees it, can't change it) makes the refusal say so: **403** "You can read this wiki but not change it: you are a viewer.
 Ask an admin of this wiki." (`MsgReadOnly`, `RefusedReadOnly`).
 Every task write passes `MayWriteTasks` (the store's `MayWrite`, asked in `WriteOpenLocked` and `WriteBothLocked` of `go/internal/taskfiles`), which refuses a viewer the same way (as JSON, so the task app shows it): no route or tool can change a task for them, whatever it does.
@@ -1477,7 +1477,7 @@ Where you may make the page in your folder, such a link leads to the page there 
 On a page in your private folder a link to a page that doesn't exist and isn't private is marked (`wikilinker`'s `from` in `go/internal/web/render.go`, `SharedNewOffer` in `go/internal/access/private.go`; `.wikilink-shared-new`: a 🌐 after it, tooltip "Creates a shared page";
 the live preview marks them too, the editor sending `?page=` to `/api/preview`) and carries `?from=private` (`/page/<slug>?from=private`, kept by the redirect to `/edit/<slug>?from=private`).
 The link also says which page it is on (`&on=<slug>`), so that editor (a new page only) shows a note above the text, **🌐 This new page is shared: everyone who uses the wiki will see it.**, with **Make it private** and **Keep shared** (just dismisses it, not remembered).
-**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/content/pageopsedit.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
+**Make it private** (`POST /link-new` with `slug` and `on`; `LinkNewOp` in `go/internal/pages/pageopsedit.go`) points the link you clicked at the page in your folder (`[[Garden]]` becomes `[[spaces/~/<you>/garden|Garden]]`, every link to it on that page, one commit "Link to spaces/~/<you>/garden on <page>") and opens the editor for that page, which is made when it is first saved.
 Nothing of the shared name was written, so nothing moves.
 Without a page it can point (the link carries none, or one that isn't yours to change) the note says how instead: "For a private page, link to `spaces/~/<you>/<name>` instead."
 No note when the page is private already, a private page of that name exists, or the link was on a shared page.
@@ -1498,7 +1498,7 @@ a shared page's uploads go to `_assets/` as before.
 A file sent for a page in a place that isn't yours (another user's private folder, a group's you aren't in, the main space when you aren't in it, one your assistant's connection wasn't given) is refused, 404 with which folders are yours (`UploadPlace`), whether or not the page is there: kept anywhere else it would be seen by others than whoever sent it for that page meant.
 `GET /_assets/<file>` serves `_assets/<file>` (a file straight in it, no subfolder), and `GET /spaces/~<user>/_assets/<file>` and a private space's `GET /spaces/~<user>/<name>/_assets/<file>` only to that user (404 for anyone else, and for any other subfolder; `serveSpaceUpload`, the one route of a user's and a group's uploads, takes the `~` as written or as `%7E`).
 
-**A page that moves to another space takes the uploads it shows with it** (copies in the move's own landing and commit, `MoveWithLinks`): each upload of the space it leaves that it links (`/spaces/~<you>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`), in every form the wiki serves as a link to an upload (`UploadRefs` in `go/internal/content/moveuploads.go`: a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out; a `?query` or `#fragment` after the name, kept; the wiki's own address before it, `base-url`, kept),
+**A page that moves to another space takes the uploads it shows with it** (copies in the move's own landing and commit, `MoveWithLinks`): each upload of the space it leaves that it links (`/spaces/~<you>/_assets/<file>`, `/spaces/<group>/_assets/<file>`, the main space's `/_assets/<file>`), in every form the wiki serves as a link to an upload (`UploadRefs` in `go/internal/pages/moveuploads.go`: a markdown link's or image's target, bare or in angle brackets, with a title, with spaces in the name or percent-encoded; a reference's definition; an HTML attribute's value, quoted or not, each address of a `srcset`; an address written out; a `?query` or `#fragment` after the name, kept; the wiki's own address before it, `base-url`, kept),
 outside code,
 is copied to the uploads of the space it enters (the other pages of the space it left keep theirs; a name taken by a different file there gets `-2`, `-3` …) and the page points at the copy.
 A file goes only where the page goes: a page moved into a group's folder takes its files to the group's `_assets/`, and one taken into a private folder to that folder's, never to the shared `_assets/`.
@@ -1906,7 +1906,7 @@ A group's page is a page at a path, so there is nothing new to call (`docs/spec/
 An assistant is told who sees a page with every answer about one that isn't everyone's ("seen by: the space Recipes (@family, bob: …)"), and the instructions name the folders of the groups its user is in.
 
 **What Zonewiki didn't see saved** in a group's folder (written on disk) has no known author: before a write that may change many pages by someone who isn't in the group, where that write writes such a file, it is committed as Zonewiki's ("Save 3 files in spaces/dev"), so nobody's commit carries text they don't see (`CommitOthersDrafts`).
-A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/content/pagemoves.go`);
+A move commits first only what lay uncommitted in the files it writes: the pages it moves and the pages and task files whose links it re-points (`writtenBy` in `go/internal/pages/pagemoves.go`);
 what lies uncommitted anywhere else, in a space where its links follow too, stays as it lay, committed by nobody.
 The files a mover doesn't see are committed with their re-pointed links as Zonewiki's, not in the mover's commit (Who commits the links in `docs/spec/editor.md`), in the main space as in a made space.
 
@@ -2220,7 +2220,7 @@ not in the other's commit;
 one person's own auto-saves stay uncommitted.
 A write that replaces or removes the page's text (a delete, rename or restore, Keep mine, Reload theirs, and every assistant's write) commits whatever the page holds uncommitted first,
 the writer's own draft too,
-so it is never lost and the write's own commit holds only its change (`KeepPending` in `go/internal/content/pageops.go`, `KeepPendingPages` in `placelanding.go`: one commit per author);
+so it is never lost and the write's own commit holds only its change (`KeepPending` in `go/internal/pages/pageops.go`, `KeepPendingPages` in `placelanding.go`: one commit per author);
 Commit file and Commit all commit a draft as its author too (`CommitFile`).
 Before Zonewiki exits idle (`ZONE_IDLE_EXIT`) it commits every draft as its author's `Save <slug>` (`CommitDrafts`), as who wrote it is only in memory;
 what a write of Zonewiki's own left uncommitted (its commit failed) is committed then as Zonewiki's.

@@ -42,7 +42,7 @@ type Site struct{ Slug string }
 type Move struct {
 	Slug, NewSlug string            // the page whose text this is, before and after (equal: it stays)
 	Moves         map[string]string // every page the operation moves, old → new slug
-	Follows       bool              // the text's place names the moved pages by their new address (linksInto)
+	Follows       bool              // the text's place names the moved pages by their new address (LinksInto)
 }
 
 // Kinds: the kinds of a wiki, in the order they were given. Of refuses two of one name.

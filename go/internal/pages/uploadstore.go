@@ -32,7 +32,7 @@ import (
 // (CheckRoom). It rests on seen: a file at the name that isn't the one
 // seen (one put there since, or any where seen is UploadSeen{}) refuses
 // it as uploaded meanwhile (UploadedMeanwhile), nothing written. What the
-// store can't look at at its name refuses it too (msgUploadUnwritable),
+// store can't look at at its name refuses it too (MsgUploadUnwritable),
 // never read as nothing there.
 func (pg *Pages) StoreUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
 	if err := pg.MayUpload(user, owner); err != nil {
@@ -123,7 +123,7 @@ func uploadRefusal(rel, filename string, err error) error {
 
 // StoreFreeUpload: StoreUpload of an upload that asks nobody (an
 // assistant's, by its token or upload_file) at a free name
-// (freeUploadName), never over a file: one put at that name meanwhile
+// (FreeUploadName), never over a file: one put at that name meanwhile
 // gets the next free name once, then refuses. The name it was stored as.
 func (pg *Pages) StoreFreeUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) (string, error) {
 	for try := 1; ; try++ {

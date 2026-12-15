@@ -281,7 +281,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 
 // Where git can't say whether a file holds uncommitted text (its index
 // broken), an undo's plan is refused: one file asked file by file
-// (IsUncommitted), more than undoBatch asked at once (Unversioned).
+// (IsUncommitted), more than UndoBatch asked at once (Unversioned).
 // Never read as "nothing uncommitted", which would write over that text.
 func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 	storeOnDiskOnly(t, "a broken .git/index")

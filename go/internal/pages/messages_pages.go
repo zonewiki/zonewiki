@@ -60,7 +60,7 @@ const (
 	msgPageAlreadyCalled  message = "The page is already called %s"
 )
 
-// Where a page may go (checkTarget).
+// Where a page may go (CheckTarget).
 const (
 	msgPageFolderNotYours message = "“%s”: %s"
 )
@@ -116,7 +116,7 @@ const (
 	MsgTagRenameUnchanged message = "The tag is already called #%s"
 )
 
-// The folder an import goes into (checkImportFolder).
+// The folder an import goes into (CheckImportFolder).
 const (
 	msgImportFolderBadName message = "%q can't be a folder's name: name one like my-notes or projects/my-notes"
 	msgImportFolderIsPlace message = "“%s” holds the place's other pages: import into a new folder inside it"

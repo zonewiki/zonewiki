@@ -1,5 +1,5 @@
 // Page moves: a page or a folder of pages to a new place, with the links
-// to them re-pointed and the commits they need (movePage, MoveFolder).
+// to them re-pointed and the commits they need (MovePage, MoveFolder).
 
 package pages
 
@@ -57,7 +57,7 @@ func (pg *Pages) othersFirst(user access.Asker, first func() error, in func(rel 
 // writtenBy: whether a file (its path from the wiki's folder, as git names
 // it) is one of files (absolute paths), those an operation writes: the
 // pages it moves or appends to, and the pages and task files whose links
-// it re-points (linksInto). What others left uncommitted anywhere else,
+// it re-points (LinksInto). What others left uncommitted anywhere else,
 // in a place it writes in too, isn't the operation's to commit
 // (othersFirst).
 func (pg *Pages) writtenBy(files []string) func(rel string) bool {
@@ -67,7 +67,7 @@ func (pg *Pages) writtenBy(files []string) func(rel string) bool {
 }
 
 // MoveFolder moves every page in a folder (and its subfolders) to
-// newFolder, as movePage does for one, all in one landing of user's (the
+// newFolder, as MovePage does for one, all in one landing of user's (the
 // links elsewhere than where the pages went, or user doesn't write,
 // re-pointed in Zonewiki's right after, a landing per place: landTheirs): returns the
 // (slug, new slug) moves, A–Z, and the files whose links changed
@@ -76,7 +76,7 @@ func (pg *Pages) writtenBy(files []string) func(rel string) bool {
 // new name absent). Other files in the folder (images…) stay; the
 // folders the move left empty go (the store's landing). Nothing moves where the listing
 // of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
-// drafts, as for movePage.
+// drafts, as for MovePage.
 func (pg *Pages) MoveFolder(user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
 	var moves, pairs [][2]string
 	moved, paths := map[string]string{}, map[string]string{}

@@ -351,7 +351,7 @@ func TestFillPageMetaKeepsAskedEntry(t *testing.T) {
 	}
 }
 
-// The first fill of the meta cache that read pages starts freeOS, once
+// The first fill of the meta cache that read pages starts FreeOS, once
 // for the Content's life: not a later fill, nor a fill of a wiki without
 // pages (its cache is empty on every request).
 func TestFillPageMetaFreesOnce(t *testing.T) {
@@ -380,7 +380,7 @@ func TestFillPageMetaFreesOnce(t *testing.T) {
 }
 
 // A fill whose listing failed as a whole after it handed out pages keeps
-// the cache's map as it was and starts no freeOS, nor counts as the one
+// the cache's map as it was and starts no FreeOS, nor counts as the one
 // that did: the next good fill starts it.
 func TestFillPageMetaFailedFreesNothing(t *testing.T) {
 	t.Parallel()

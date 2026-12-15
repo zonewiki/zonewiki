@@ -275,7 +275,7 @@ func (pg *Pages) PageMetaOf(slug string, at storage.Stamp, text string) pagefile
 // listing that failed as a whole (listed); an entry already there (asked
 // meanwhile) is kept. The filled map becomes the cache (not copied: two
 // maps of every page would be live at once), and the first fill that
-// read pages starts freeOS, so its garbage doesn't set the heap the idle
+// read pages starts FreeOS, so its garbage doesn't set the heap the idle
 // process keeps.
 func (pg *Pages) FillPageMeta(ctx context.Context) {
 	pg.MetaMu.Lock()
@@ -299,7 +299,7 @@ func (pg *Pages) FillPageMeta(ctx context.Context) {
 	free := !pg.MetaFreed && len(got) > 0
 	pg.MetaFreed = pg.MetaFreed || free
 	pg.MetaMu.Unlock()
-	if free { // not under metaMu: a GC never holds the cache's lock
+	if free { // not under MetaMu: a GC never holds the cache's lock
 		pg.FreeOS()
 	}
 }
@@ -336,7 +336,7 @@ func (pg *Pages) PageMeta(p, slug string) (string, map[string]bool) {
 // (ListedStats: none where that failed as a whole, as PageFiles), for a
 // caller about to ask their meta entries by those stamps (MetaAt), so no
 // page is asked again for its own; the cache filled first where it is
-// empty (fillPageMeta).
+// empty (FillPageMeta).
 func (pg *Pages) MetaPages(rq *shared.Req) []pagefiles.PageStat {
 	stats, err := rq.ListedStats(pg.Shared)
 	if err != nil {
@@ -434,7 +434,7 @@ func (pg *Pages) NotYoursFolder(slug string) said {
 	return msgFolderUserNotYours.With()
 }
 
-// FolderChoices: pageFolders where the user may put a page (CanWrite: not
+// FolderChoices: PageFolders where the user may put a page (CanWrite: not
 // a space they read alone), with the user's own places first and named:
 // their private folder and the folders of their groups, then what is in
 // them, then the wiki's folders, each A–Z. What is typed and saved is the

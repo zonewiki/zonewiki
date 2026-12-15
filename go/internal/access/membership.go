@@ -290,7 +290,7 @@ func (ac *Access) RoleChanges(was, after people.PeopleOf) (lowered, raised []str
 // ReachesLess: mover, a connection, sees fewer places than its user does
 // (asked as themselves: UserIn): it wasn't given their personal space,
 // the main space or one of their made spaces (member). A move's links
-// then follow only into the places it sees (linksInto).
+// then follow only into the places it sees (LinksInto).
 func (ac *Access) ReachesLess(mover Asker) bool {
 	s := ac.Settings()
 	if s.Users[mover.Name] == nil {

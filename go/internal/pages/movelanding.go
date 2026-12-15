@@ -45,7 +45,7 @@ import (
 // and in the other places, before anything; then first and the other
 // users' drafts of what it writes (othersFirst). Once the landing holds,
 // the links of every other place are re-pointed (where every reader sees
-// where the pages went: linksInto), one landing of Zonewiki's a place,
+// where the pages went: LinksInto), one landing of Zonewiki's a place,
 // "Re-point links to repointTo" (landTheirs): who reads a place learns
 // nothing of another. changed: every file whose links changed; linkErr:
 // what failed of those (linkErrors, a place's landing that failed
@@ -108,7 +108,7 @@ func MoveNotWritten(moves map[string]string) error {
 // movesChained: a refusal where a page of the move goes where another of
 // its pages is (a chain: a/b/b/x to a/b/x while a/b/x goes to a/x; a
 // swap), as a page there already, as the checks of a move say of a new
-// name taken (checkTarget, CheckFolderPages); nil otherwise. Never one
+// name taken (CheckTarget, CheckFolderPages); nil otherwise. Never one
 // page moved onto another.
 func movesChained(pairs [][2]string, paths map[string]string) error {
 	from := map[string]bool{}
@@ -345,7 +345,7 @@ type theirLinks struct {
 // landTheirs re-points the links of t, one landing a place (the place
 // whose readers see the file: PlaceOfFile, OwnerPlace), as Zonewiki's
 // (User "", Quiet), with message, which names only where the pages went
-// (linksInto): so no commit holds files of a place only some of its
+// (LinksInto): so no commit holds files of a place only some of its
 // readers see, and no reader learns from one of Zonewiki's that another
 // place's pages linked too. Each place all or none: every file there
 // expects the stamp it was read at, so a hand edit after the read

@@ -40,7 +40,7 @@ import (
 // the draft someone else saved there is committed in their name ("Save
 // <slug>"), so it is in git under its author whatever user's write does to
 // it, and not in user's commit. It is committed as typed, its links not
-// pointed into the space (pointIntoSpace): the file stays what the
+// pointed into the space (PointIntoSpace): the file stays what the
 // author's editor holds, and user's write rests on it as read; the
 // author's Done points them. One person's own drafts stay uncommitted
 // (no commit per pause in typing). A commit that fails stops the write,
@@ -458,7 +458,7 @@ func (pg *Pages) OtherAuthor(path, user string) string {
 // not in git, kept by the page's name on any store; "_" for an asker of
 // no name), with the text it started from, and the user's next /edit of
 // the page offers the banner's choices. A save of the page by the user
-// takes it away; after leftDraftDays it goes on its own.
+// takes it away; after LeftDraftDays it goes on its own.
 type LeftDraft struct {
 	Content string    `json:"content"` // the whole page as the user left it
 	Base    string    `json:"base"`    // the text the editor started from ("": not known)
@@ -608,7 +608,7 @@ func (pg *Pages) DropDraft(user, slug, held, offered string) {
 	}
 }
 
-// CleanLeftDrafts takes out the drafts older than leftDraftDays (at start).
+// CleanLeftDrafts takes out the drafts older than LeftDraftDays (at start).
 func (pg *Pages) CleanLeftDrafts() {
 	_ = filepath.WalkDir(pg.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {

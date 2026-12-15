@@ -59,8 +59,8 @@ type Pages struct {
 	MetaMu     sync.Mutex
 	MetaCache  map[string]pagefiles.PageMetaEntry
 	metaPruned time.Time
-	// MetaFreed: whether a fill of MetaCache (fillPageMeta) has once
-	// started freeOS, under metaMu. freeOS: starts a collection that hands
+	// MetaFreed: whether a fill of MetaCache (FillPageMeta) has once
+	// started FreeOS, under MetaMu. FreeOS: starts a collection that hands
 	// the fill's garbage back to the system (debug.FreeOSMemory in a
 	// goroutine), so that the start's fill doesn't set the heap the idle
 	// process keeps; a test counts it.

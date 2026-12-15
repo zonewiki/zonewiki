@@ -144,7 +144,7 @@ func DeletedRemovals(ctx context.Context, h storage.History, known string) (all 
 // after), read in one walk of the removals in the folders they lay directly
 // in, so an upload's (below a page's folder, in _assets) is never read:
 // a page's text is small, the uploads taken away may be gigabytes. Where
-// that walk fails, each keeps errDeletedTextUnread (its title is then
+// that walk fails, each keeps ErrDeletedTextUnread (its title is then
 // asked one by one, addDeletedTitles).
 func deletedTexts(ctx context.Context, h storage.History, after string, rs []storage.Removal) {
 	var dirs []string

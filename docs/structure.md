@@ -52,9 +52,8 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   main.go; the rest where main.go's table points (zonewiki
   manual: internal/web/help.go). Its tests are go/*_test.go, among them the guards
   (*_guard_test.go) that read the whole source: layers, access, owners,
-  messages, twins, docs, structure, and the layers inside internal/wiki
-  (wikilayers_guard_test.go) and internal/content
-  (contentlayers_guard_test.go).
+  messages, twins, docs, structure, the layers inside internal/wiki
+  (wikilayers_guard_test.go), the doors below it (contentdoors_guard_test.go).
 - **internal/web**: the routes and their handlers, the views and
   templates (templates/, embedded by views.go), login, sessions, OAuth,
   the browser's files (static.go), the HTTP door of /mcp (mcpweb.go), all
@@ -77,13 +76,13 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   and messages_<area>.go (constants alone; go/messages_guard_test.go;
   their types are internal/said's, a refusal is internal/refusal's,
   refusalalias.go names its type).
-- **internal/content**: pages, notes, history, undo: Content
+- **internal/content**: what spans pages and tasks: Content
   (contentstruct.go, New; embeds Shared sh, Pages pg, Tasks tk), in
-  Wiki; *Content cn; texts: messages*.go. Where:
-  - pages: pages.go, pageops*.go (the doors' writes), repointlinks.go,
-    merge.go, folders.go, moveuploads.go, cuttemps.go, quicknotes.go;
-  - history: changes.go, undo.go, tagrename.go, lastchange.go,
-    deletedpages.go, versions.go (commits' words: commitwords);
+  Wiki; *Content cn: changes.go, undo.go, tagrename.go, namehistory.go.
+- **internal/pages**: pages, notes, history: Pages (pagesstruct.go, New,
+  pg), in Content: pages.go, pageops*.go (the doors' writes),
+  repointlinks.go, merge.go, folders.go, moveuploads.go, quicknotes.go,
+  lastchange.go, deletedpages.go, versions.go; texts: messages*.go.
 - **internal/tasks**: tasks and lists: Tasks (tasksstruct.go, New, tk),
   in Content: tasks.go (writes), tasklogic.go, tasklists.go,
   taskrecords.go, listrename.go, listfollow.go, taskkinds.go (embed

@@ -535,7 +535,7 @@ const UndoBatch = 20
 
 // UndoLookups: how UndoChangesOp asks, for files of the changes shas,
 // what changed each since and whether it holds what isn't committed: at
-// once for more than undoBatch files, else file by file (nil history,
+// once for more than UndoBatch files, else file by file (nil history,
 // nil set). Where the history can't say what changed since or what isn't
 // committed, an error: the undo is refused, nothing written (it would
 // write over that text).

@@ -166,7 +166,7 @@ func (pg *Pages) UnsafeRefusal(user access.Asker, probe, name string, quoted boo
 // page", is the answer, as PageInStore's where SafePath gave a file; and
 // where a part of the way is a file (the store's "not there" with
 // syscall.ENOTDIR: no page is there, and none can be written)
-// msgPageFileInWay, of name (slug, or the folder the caller was asked
+// MsgPageFileInWay, of name (slug, or the folder the caller was asked
 // for). Only to a user who may write slug (one who may not
 // is told what they'd be told anyway, of nothing on the disk); nil
 // otherwise, and where the store says no page is there.
@@ -186,7 +186,7 @@ func (pg *Pages) pathUnjudged(user access.Asker, slug, name string) error {
 
 // pageTaken: nil where no page is at slug, a name user may write (the
 // caller asked) and found free for a page to be made there; refused as
-// existing where one is (msgPageExists), the store's error where it
+// existing where one is (MsgPageExists), the store's error where it
 // couldn't say: never "free" unsaid.
 func (pg *Pages) pageTaken(slug string) error {
 	there, err := pg.PageInStore(context.Background(), slug)
@@ -232,7 +232,7 @@ func (pg *Pages) CreatePageOp(user access.Asker, slug, content, suffix string) e
 }
 
 // CreatePagePointsOp: CreatePageOp, which also says which pages its links
-// were pointed at (pointIntoSpace): an assistant's write tells it.
+// were pointed at (PointIntoSpace): an assistant's write tells it.
 func (pg *Pages) CreatePagePointsOp(user access.Asker, slug, content, suffix string) (pointed []string, err error) {
 	_, err = pg.WritePagesOp(user, PagesWrite{
 		Pages:   []PageWrite{{Slug: slug, Text: content, IsNew: true}},
@@ -280,7 +280,7 @@ type PagesWrite struct {
 	Message string            // the commit's message, its suffix included
 	What    string            // names the pages in "Save <what>", the commit of text kept first
 	AsIs    bool              // the texts written as given, their links not pointed into their space (pointPages): a rewrite of what pages name, not a writer's text
-	pointed *[]string         // where not nil, gets the pages the pages' links were pointed at (pointIntoSpace)
+	pointed *[]string         // where not nil, gets the pages the pages' links were pointed at (PointIntoSpace)
 	files   []shared.FileLand // other files written in the same landing, each new (an import's uploads)
 	quiet   bool              // who the pages name is told nothing (news's mentions.go): an import's text was written elsewhere
 	door    writeDoor         // who is told of a page changed meanwhile (changedRefusal's words)
@@ -300,7 +300,7 @@ type PagesWrite struct {
 // (LandFiles): all or none; a page made or changed since it was looked
 // at (or read: At) refuses the whole of it (changedRefusal), and a
 // failure once they are in place says they are written, not committed.
-// Each page's links are pointed into its space (pointIntoSpace), but an
+// Each page's links are pointed into its space (PointIntoSpace), but an
 // import's, which keep what the import wrote. Returns how many pages had
 // text kept.
 func (pg *Pages) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err error) {
@@ -355,7 +355,7 @@ func (pg *Pages) WritePagesOp(user access.Asker, w PagesWrite) (kept int, err er
 }
 
 // pointPages: each of w's pages' links pointed into its space
-// (pointIntoSpace), the pages pointed at put in w.pointed; an import's
+// (PointIntoSpace), the pages pointed at put in w.pointed; an import's
 // keep what the import wrote.
 func (pg *Pages) pointPages(w PagesWrite) {
 	if w.door == doorImport || w.AsIs {
@@ -420,7 +420,7 @@ func (pg *Pages) PageStamp(slug string) (storage.Stamp, error) {
 // they were looked at (storage.ErrChanged), nothing written: the first new
 // page made meanwhile is said to exist (pageTaken), else the first page
 // there already whose stamp is not the one its write rested on (files',
-// as pageToWrite made them) said to have changed (in door's words),
+// as PageToWrite made them) said to have changed (in door's words),
 // or the first there already where none is seen to differ.
 func (pg *Pages) changedRefusal(pages []PageWrite, files []shared.FileLand, door writeDoor) error {
 	changed, first := "", ""
@@ -661,7 +661,7 @@ func (pg *Pages) PointIntoSpace(slug, text string) (string, []string) {
 // failed is written all the same, logged; one of the text the page holds
 // writes nothing and notes the writer where nobody is noted, as after a
 // crash); Done's save (commit), its links pointed into the page's space
-// first (pointIntoSpace: a draft keeps the text as typed, so the
+// first (PointIntoSpace: a draft keeps the text as typed, so the
 // editor's textarea is what was sent), commits it as "Update <slug>",
 // also when only the file was dirty. s.Written: the text it writes.
 // Either continues the writer's text, so only another user's draft there
@@ -751,7 +751,7 @@ func (pg *Pages) ChangePageOp(user access.Asker, slug, action, suffix string, ch
 
 // ChangePagePointsOp: ChangePageOp of the writer's own text (an
 // assistant's write, a note filed), its links pointed into the page's
-// space (pointIntoSpace); it says which pages they were pointed at.
+// space (PointIntoSpace); it says which pages they were pointed at.
 func (pg *Pages) ChangePagePointsOp(user access.Asker, slug, action, suffix string, change func(old string) (string, error)) (old, text string, pointed []string, kept bool, err error) {
 	old, text, kept, err = pg.changePage(user, slug, action, suffix, &pointed, change)
 	return old, text, pointed, kept, err

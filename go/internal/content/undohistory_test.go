@@ -94,7 +94,7 @@ func TestUndoHistoryRefusesAMoveAMergeAndAHiddenFile(t *testing.T) {
 	undoHistoryRefused(t, cn, refusal.RefusedNotFound, []string{both}, "s.md", "spaces/~/bob/x.md")
 }
 
-// undoHistoryMany: a wiki whose last commit changed undoBatch+1 pages
+// undoHistoryMany: a wiki whose last commit changed UndoBatch+1 pages
 // (n00.md …), each from "# N\n" to "# N\n\nChanged.\n"; it and the rels.
 func undoHistoryMany(t *testing.T) (*Content, string, []string) {
 	t.Helper()
@@ -110,7 +110,7 @@ func undoHistoryMany(t *testing.T) (*Content, string, []string) {
 	return cn, undoHistoryCommit(t, cn, "Change many", second), rels
 }
 
-// An undo of more than undoBatch pages asks the history once for what
+// An undo of more than UndoBatch pages asks the history once for what
 // changed each since and what isn't committed: all put back; refused
 // where one was changed by a later commit, or holds an edit not
 // committed (nothing written either way).

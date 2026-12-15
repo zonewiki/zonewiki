@@ -1,5 +1,5 @@
 // Grep over the pages a user sees (GrepPages): the store's grep given only
-// the folders and top pages user may read (seenScope): git's where git is
+// the folders and top pages user may read (SeenScope): git's where git is
 // installed, a store's own (the SQLite store's), else Go's regexp over
 // the store's texts.
 
@@ -55,7 +55,7 @@ func (pg *Pages) SeenScope(user access.Asker) (storage.Scope, error) {
 //
 // The regex never reads a file user may not see: the store is given only
 // the folders of SeenFolders and the pages at the top user sees
-// (seenScope). Hits it doesn't return still tell: a pattern that gives up
+// (SeenScope). Hits it doesn't return still tell: a pattern that gives up
 // on a line holding a word (PCRE's match limit, or the timeout) is an
 // error only where that word is, so a search over everything, its hits
 // filtered after, read other users' pages a guess at a time.

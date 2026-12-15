@@ -1,7 +1,7 @@
 package content
 
 // Content's own tests of a write pointing a space's bare links to missing
-// pages into its space (pointIntoSpace): the editor's Done, an
+// pages into its space (PointIntoSpace): the editor's Done, an
 // assistant's new page and its change of a page get it; an auto-save, a
 // shared page and an import don't.
 

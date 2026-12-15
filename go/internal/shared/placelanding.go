@@ -282,7 +282,7 @@ func (sh *Shared) LandApart(user access.Asker, message string, theirs []PlaceLan
 	return pagefiles.NotCommitted(errors.Join(told...))
 }
 
-// FollowsInto: linksInto's rule for what is now in the places to (where
+// FollowsInto: LinksInto's rule for what is now in the places to (where
 // moved pages are, where a renamed or moved list is): whether the text of
 // a place names it there, written by mover's move or rename.
 func (sh *Shared) FollowsInto(mover access.Asker, to []place.Place) func(place.Place) bool {
