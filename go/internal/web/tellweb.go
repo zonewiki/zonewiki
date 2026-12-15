@@ -23,7 +23,7 @@ import (
 func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := r.PathValue("slug")
-	if !sv.wk.PageNamed(slug) || rq.Sharing || !sv.wk.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
+	if !sv.wk.PageNamed(slug) || rq.Sharing || !sv.wk.Shared.MayWatch(rq.Who()) || !sv.wk.CanSee(rq.Who(), slug) || r.ParseForm() != nil {
 		http.NotFound(w, r)
 		return
 	}

@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -38,10 +39,10 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	x.Sync()
 	wk.Search.Semantic = x
 	found := func(who string) (pages, sections []string) {
-		for _, r := range web(wk).doSearch(&wiki.Req{User: wiki.AsUser(who)}, "car repair", false, 10, false) {
+		for _, r := range web(wk).doSearch(&shared.Req{User: wiki.AsUser(who)}, "car repair", false, 10, false) {
 			pages = append(pages, r["slug"].(string))
 		}
-		for _, d := range wk.Search.Retrieve(&wiki.Req{User: wiki.AsUser(who)}, "car repair", 8, "", false) {
+		for _, d := range wk.Search.Retrieve(&shared.Req{User: wiki.AsUser(who)}, "car repair", 8, "", false) {
 			sections = append(sections, d.Slug)
 		}
 		return pages, sections
@@ -126,20 +127,20 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// search_wiki's sections, and what each of the asker's indexes finds,
 	// with its scores.
 	sections := func(user asker.Asker, q string) []string {
-		return targets(wk.Search.Retrieve(&wiki.Req{User: user}, q, 10, "", false))
+		return targets(wk.Search.Retrieve(&shared.Req{User: user}, q, 10, "", false))
 	}
 	answers := func(user asker.Asker) string {
 		var b strings.Builder
 		for _, q := range queries {
 			fmt.Fprintf(&b, "%q: %v\n  %v\n  unlinked %v\n  notes %v\n  pages %s\n  sections %s\n", q, sections(user, q),
-				web(wk).doSearch(&wiki.Req{User: user}, q, false, 50, false), web(wk).doSearch(&wiki.Req{User: user}, q, true, 50, false), web(wk).doSearch(&wiki.Req{User: user}, q, false, search.NotesFilterLimit, true),
-				scored(wk, wk.Search.SearchIndex(&wiki.Req{User: user}), q), scored(wk, wk.Search.ChunkIndex(&wiki.Req{User: user}), q))
+				web(wk).doSearch(&shared.Req{User: user}, q, false, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, true, 50, false), web(wk).doSearch(&shared.Req{User: user}, q, false, search.NotesFilterLimit, true),
+				scored(wk, wk.Search.SearchIndex(&shared.Req{User: user}), q), scored(wk, wk.Search.ChunkIndex(&shared.Req{User: user}), q))
 		}
 		return b.String()
 	}
 	slugs := func(user asker.Asker, q string) []string {
 		var out []string
-		for _, r := range web(wk).doSearch(&wiki.Req{User: user}, q, false, 10, false) {
+		for _, r := range web(wk).doSearch(&shared.Req{User: user}, q, false, 10, false) {
 			if r["type"] != "task" {
 				out = append(out, r["slug"].(string))
 			}
@@ -150,14 +151,14 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// finds what an index built over those alone finds, score for score.
 	asIfAlone := func(who string, user asker.Asker, mine func(*search.SearchDoc) bool) {
 		t.Helper()
-		for name, index := range map[string]func(*wiki.Req) *search.DocIndex{"pages": wk.Search.SearchIndex, "sections": wk.Search.ChunkIndex} {
+		for name, index := range map[string]func(*shared.Req) *search.DocIndex{"pages": wk.Search.SearchIndex, "sections": wk.Search.ChunkIndex} {
 			var want []*search.SearchDoc
 			for _, d := range wikitest.DocsOf(index(nil)) {
 				if mine(d) {
 					want = append(want, d)
 				}
 			}
-			got := index(&wiki.Req{User: user})
+			got := index(&shared.Req{User: user})
 			if !slices.Equal(wikitest.DocsOf(got), want) {
 				t.Errorf("%s, %s: the index is over %v, want %v", who, name, targets(wikitest.DocsOf(got)), targets(want))
 			}
@@ -185,10 +186,10 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	if got := slugs(guest, "beta gamma"); !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("beta gamma without tasks: %v", got)
 	}
-	if got := web(wk).doSearch(&wiki.Req{User: guest}, "omega", true, 50, false); len(got) != 2 {
+	if got := web(wk).doSearch(&shared.Req{User: guest}, "omega", true, 50, false); len(got) != 2 {
 		t.Fatalf("omega, where no page links to: %v, want d and the dated page", got)
 	}
-	if got := web(wk).doSearch(&wiki.Req{User: guest}, "omega", false, search.NotesFilterLimit, true); len(got) != 0 {
+	if got := web(wk).doSearch(&shared.Req{User: guest}, "omega", false, search.NotesFilterLimit, true); len(got) != 0 {
 		t.Fatalf("omega among the notes: %v, want none: a visitor has no notes, a top-level dated page is none", got)
 	}
 	alone := answers(guest)
@@ -442,8 +443,8 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	task := wikitest.NewTask(t, wk, "alice", "Zebrinxa plan", false)
-	guest := func() *wiki.Req { return &wiki.Req{User: wiki.AsUser(wiki.Visitor)} } // a request each time: one lists the pages once
-	alice := func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("alice")} }
+	guest := func() *shared.Req { return &shared.Req{User: wiki.AsUser(wiki.Visitor)} } // a request each time: one lists the pages once
+	alice := func() *shared.Req { return &shared.Req{User: wiki.AsUser("alice")} }
 	plain, withRef := "# Elk\n\nplain words again\n", "# Elk\n\nplain words, see [[task:"+task.ID[:8]+"]]\n\n## [[task:"+task.ID[:8]+"]]\n\nmore\n"
 	targets := func(docs []*search.SearchDoc) []string {
 		var out []string
@@ -455,8 +456,8 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	indexes := []struct {
 		name  string
 		cache *search.IndexCache
-		docs  func(*wiki.Req) []*search.SearchDoc // as SearchIndex and ChunkIndex list them, before they ask the cache
-		index func(*wiki.Req) *search.DocIndex
+		docs  func(*shared.Req) []*search.SearchDoc // as SearchIndex and ChunkIndex list them, before they ask the cache
+		index func(*shared.Req) *search.DocIndex
 	}{
 		{"pages", &wk.Search.SearchIndexCache, wk.Search.SearchDocs, wk.Search.SearchIndex},
 		{"sections", &wk.Search.ChunkIndexCache, wk.Search.ChunkDocs, wk.Search.ChunkIndex},
@@ -556,7 +557,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
-	alice := func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("alice")} } // a request each time: one lists the pages once
+	alice := func() *shared.Req { return &shared.Req{User: wiki.AsUser("alice")} } // a request each time: one lists the pages once
 	task := wikitest.NewTask(t, wk, "alice", "Mow the quokkalawn", false)
 	suitePageNow(t, wk, "plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
 	sections := func(q string) []string {
@@ -662,9 +663,9 @@ func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
 	wikitest.NewTask(t, wk, "alice", "Quokkaprivate task", true)
 	suitePageNow(t, wk, "spaces/~/alice/diary", "# Diary\n\nquokkadiary\n")
 	wk.Settings().Users = nil
-	for _, rq := range []func() *wiki.Req{
-		func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("")} },
-		func() *wiki.Req { return &wiki.Req{User: wiki.AsUser(""), Sharing: true} },
+	for _, rq := range []func() *shared.Req{
+		func() *shared.Req { return &shared.Req{User: wiki.AsUser("")} },
+		func() *shared.Req { return &shared.Req{User: wiki.AsUser(""), Sharing: true} },
 	} {
 		for _, q := range []string{"quokkaprivate", "quokkadiary", "quokkashared"} {
 			if q == "quokkashared" && !rq().Sharing {

@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -238,7 +239,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 // pageNotThere answers the view of a page with no file: one deleted in
 // git history offers to come back; any other opens its editor, which makes
 // it.
-func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) {
+func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) {
 	if sha, parent, date, ok := sv.wk.Pages.LastDeletion(rq.User, slug); ok {
 		title := sv.wk.Pages.DeletedTitle(rq.User, parent, slug)
 		sv.page(w, rq, http.StatusOK, "deleted_page.html", title, shell{}, &deletedPageView{Slug: slug, Sha: sha,
@@ -274,7 +275,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *wiki.
 // (LookedAt), unless it is opened from the uncommitted-changes list. The
 // error of a listing that failed as a whole (visibleBacklinks), never a
 // page nothing links to.
-func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content string) (*pageView, error) {
+func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content string) (*pageView, error) {
 	title := mdtext.PageTitle(content, slug)
 	backlinks, err := sv.visibleBacklinks(rq, slug)
 	if err != nil {
@@ -338,7 +339,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the
 // error of a listing that failed as a whole (Content.Backlinks).
-func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) ([]wiki.PageRef, error) {
+func (sv *Server) visibleBacklinks(rq *shared.Req, slug string) ([]wiki.PageRef, error) {
 	all, err := sv.wk.Content.Backlinks(rq, slug)
 	if err != nil {
 		return nil, err
@@ -354,7 +355,7 @@ func (sv *Server) visibleBacklinks(rq *wiki.Req, slug string) ([]wiki.PageRef, e
 
 // pageLinkedTasks: the open tasks that link to the page slug (its text
 // content, its headings), for Linked tasks and its sections' tasks.
-func (sv *Server) pageLinkedTasks(rq *wiki.Req, slug, content string, headings []render.PageHeading) []wiki.TaskLink {
+func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings []render.PageHeading) []wiki.TaskLink {
 	// Tasks the page shows inline already aren't repeated under Linked tasks.
 	inline := sv.wk.Tasks.PageTaskRefs(rq.User, content)
 	// A section a task links to is named as the page's heading says it.

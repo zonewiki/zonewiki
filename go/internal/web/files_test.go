@@ -14,7 +14,7 @@ import (
 	"time"
 	"zonefiles"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/wiki"
+
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -158,7 +158,7 @@ func TestTheBrowserCodeGoesUnderItsStamp(t *testing.T) {
 	builtInOnly(t)
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	stamp := wiki.PublicStamp()
+	stamp := shared.PublicStamp()
 	if len(stamp) != 12 {
 		t.Fatalf("stamp %q", stamp)
 	}
@@ -231,7 +231,7 @@ func TestTheGzippedBrowserCodeHasItsOwnETag(t *testing.T) {
 	builtInOnly(t)
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	stamp := wiki.PublicStamp() // before the copy is swapped below
+	stamp := shared.PublicStamp() // before the copy is swapped below
 	check := func(path string) {
 		t.Helper()
 		gz, _ := fetch(t, srv, path, "Accept-Encoding", "gzip")
@@ -287,7 +287,7 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 	}
 
 	// The docs beside the folder (a checkout's) are Help's, not the binary's.
-	if wiki.DocsRoot() != zonefiles.FS {
+	if shared.DocsRoot() != zonefiles.FS {
 		t.Error("public/ without docs beside it: not the binary's docs")
 	}
 	os.MkdirAll(filepath.Join(dir, "docs", "spec"), 0o777)
@@ -298,11 +298,11 @@ func TestAFolderWinsOverTheBuiltInCopy(t *testing.T) {
 	}
 	// --docs names the folder; one without the docs has none (Help says so).
 	shared.PublicDir, shared.DocsDir = "", dir
-	if pages := wiki.ManualPages(); len(pages) != 1 || pages[0].Path != "docs/manual/README.md" {
+	if pages := shared.ManualPages(); len(pages) != 1 || pages[0].Path != "docs/manual/README.md" {
 		t.Errorf("--docs: %v", pages)
 	}
 	shared.DocsDir = filepath.Join(dir, "nowhere")
-	if wiki.DocsRoot() != nil || len(wiki.ManualPages()) != 0 {
+	if shared.DocsRoot() != nil || len(shared.ManualPages()) != 0 {
 		t.Error("--docs naming a folder without the docs: docs found")
 	}
 }
@@ -315,7 +315,7 @@ func TestTheBuiltInDocs(t *testing.T) {
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
 	onDisk, _ := filepath.Glob(filepath.Join("..", "..", "..", "docs", "manual", "*.md"))
-	if pages := wiki.ManualPages(); len(pages) != len(onDisk) || len(pages) < 10 {
+	if pages := shared.ManualPages(); len(pages) != len(onDisk) || len(pages) < 10 {
 		t.Errorf("%d pages of the manual, %d on disk", len(pages), len(onDisk))
 	}
 	specOnDisk, _ := filepath.Glob(filepath.Join("..", "..", "..", "docs", "spec", "*.md"))
@@ -337,11 +337,11 @@ func TestTheBuiltInDocs(t *testing.T) {
 			t.Errorf("%s: %d", path, resp.StatusCode)
 		}
 	}
-	if hits := wk.ManualFind("quick-add a task with a deadline", 3); len(hits) == 0 || hits[0].Topic != "manual/tasks" {
+	if hits := wk.Shared.ManualFind("quick-add a task with a deadline", 3); len(hits) == 0 || hits[0].Topic != "manual/tasks" {
 		t.Errorf("zone_help's search: %v", hits)
 	}
 	topics := map[string]bool{}
-	for _, d := range wiki.ManualTopics() {
+	for _, d := range shared.ManualTopics() {
 		topics[d.Name] = true
 	}
 	if !topics["readme"] || !topics["manual/self-hosting"] || !topics["deployment"] || topics["testing"] {

@@ -30,6 +30,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasksyntax"
@@ -520,7 +521,7 @@ func RefusedWith(err error, kind wiki.Refusal) bool {
 // (AskError.Confirm); the test fails where err asks nothing.
 func ConfirmOf(t *testing.T, err error, to string) string {
 	t.Helper()
-	var ask *wiki.AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		t.Fatalf("asked nothing: %v", err)
 	}
@@ -531,7 +532,7 @@ func ConfirmOf(t *testing.T, err error, to string) string {
 // that takes a yes alone is given it (AskError.Digest).
 func AskDigest(t *testing.T, err error) string {
 	t.Helper()
-	var ask *wiki.AskError
+	var ask *shared.AskError
 	if !errors.As(err, &ask) {
 		t.Fatalf("asked nothing: %v", err)
 	}

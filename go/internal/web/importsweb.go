@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/refusal"
 
 	"zonewiki/internal/mdimport"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -60,7 +61,7 @@ type importSection struct {
 }
 
 // showImport renders /import: v's form or report, its error with status.
-func (sv *Server) showImport(w http.ResponseWriter, rq *wiki.Req, status int, v *importView) {
+func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, v *importView) {
 	if v.Report == nil {
 		v.Main, v.Groups = sv.wk.SpacesWritten(rq.User)
 	}
@@ -234,7 +235,7 @@ func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string,
 }
 
 // reportOf: the report of what wi's plan imports.
-func (sv *Server) reportOf(rq *wiki.Req, wi wiki.WaitingImport, plan *mdimport.Plan) *importReport {
+func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport, plan *mdimport.Plan) *importReport {
 	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Obsidian: plan.Report.Obsidian,
 		Pages: len(plan.Pages), Files: len(plan.Files)}
 	for _, sec := range []struct {

@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -301,7 +302,7 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 	var hits []replaceHit
 	total := 0
 	for _, p := range wk.SortedPages() {
-		if !wiki.InFolder(p.Slug, spec.under) || !wk.CanWrite(user, p.Slug) {
+		if !shared.InFolder(p.Slug, spec.under) || !wk.CanWrite(user, p.Slug) {
 			continue
 		}
 		content, at, err := wk.PageStore().Read(context.Background(), p.Slug)
@@ -407,7 +408,7 @@ func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker)
 		return "", err
 	}
 	pending := pages.PendingPagesNote(keptPages, what) + pointedNote(pointed)
-	all := tl.wk.SlugSet()
+	all := tl.wk.Shared.SlugSet()
 	brokenSet := map[string]bool{}
 	for _, h := range hits {
 		for _, l := range tl.newMissing(h.Slug, h.old, h.Text, user, all) {

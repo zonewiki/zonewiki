@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
 	"zonewiki/internal/search"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -363,7 +364,7 @@ func (tl *Tools) matchingTasks(s *taskSearch, user asker.Asker) []*search.Search
 // rank them. The error where the pages couldn't be listed, whose index
 // would hold no task either: never "no matching tasks".
 func (tl *Tools) rankTasks(q *textsearch.Query, docs []*search.SearchDoc, user asker.Asker) ([]*search.SearchDoc, error) {
-	rq := &wiki.Req{User: user}
+	rq := &shared.Req{User: user}
 	if err := tl.wk.Search.PagesListed(rq); err != nil {
 		return nil, fmt.Errorf("the pages couldn't be listed, so no task was searched: %w", err)
 	}
@@ -678,7 +679,7 @@ func (tl *Tools) tagHints(task *wiki.Task, user asker.Asker) string {
 	counts := map[string]int{}
 	var order []string
 	if strings.TrimSpace(text) != "" {
-		for _, d := range tl.wk.Search.SearchIndex(&wiki.Req{User: user}).SearchWhere(text, similarTasks, other) {
+		for _, d := range tl.wk.Search.SearchIndex(&shared.Req{User: user}).SearchWhere(text, similarTasks, other) {
 			for _, tag := range d.Task.Tags {
 				tag = strings.ToLower(tag)
 				if have[tag] {
@@ -1326,7 +1327,7 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 		return "", err
 	}
 	group, _ := owner.Group()
-	yes := wiki.ConfirmedDigest(confirm, tasksyntax.ListRef(owner, to.Name))
+	yes := shared.ConfirmedDigest(confirm, tasksyntax.ListRef(owner, to.Name))
 	var moved string
 	guides := func(pages []string) error { return tl.checkGuides(args, pages, user) }
 	if ok && l.Private() {

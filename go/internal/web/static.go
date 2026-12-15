@@ -16,7 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/shared"
 )
 
 // servePublic serves the browser code (public/): files only, nothing
@@ -38,7 +38,7 @@ import (
 // servePacked), which keeps it small; that copy isn't served by its own
 // name.
 func servePublic(w http.ResponseWriter, r *http.Request) {
-	name, files, current := r.PathValue("path"), wiki.PublicFiles(), wiki.PublicStamp()
+	name, files, current := r.PathValue("path"), shared.PublicFiles(), shared.PublicStamp()
 	stamp, rest, _ := strings.Cut(name, "/")
 	if isPublicStamp(stamp) {
 		name = rest
@@ -75,7 +75,7 @@ func isPublicStamp(s string) bool {
 // publicURL: the URL a page names public/'s file at: under the binary's
 // stamp (servePublic), plain when served from a folder.
 func publicURL(name string) string {
-	if stamp := wiki.PublicStamp(); stamp != "" {
+	if stamp := shared.PublicStamp(); stamp != "" {
 		return "/public/" + stamp + "/" + name
 	}
 	return "/public/" + name
@@ -129,7 +129,7 @@ func serveGzipped(w http.ResponseWriter, r *http.Request, files fs.FS, name stri
 	if err != nil || st.IsDir() {
 		return false
 	}
-	mtime := wiki.ModTime(st)
+	mtime := shared.ModTime(st)
 	gzipped.Lock()
 	e, ok := gzipped.m[name]
 	gzipped.Unlock()
@@ -195,7 +195,7 @@ func servePacked(w http.ResponseWriter, r *http.Request, files fs.FS, name strin
 		return true
 	}
 	w.Header().Set("Content-Type", mime.TypeByExtension(filepath.Ext(name)))
-	http.ServeContent(w, r, name, wiki.ModTime(st), bytes.NewReader(content))
+	http.ServeContent(w, r, name, shared.ModTime(st), bytes.NewReader(content))
 	return true
 }
 
@@ -266,5 +266,5 @@ func serveOpened(w http.ResponseWriter, r *http.Request, f fs.File, name, dispos
 		w.Header().Set("Content-Disposition",
 			mime.FormatMediaType(disposition, map[string]string{"filename": filepath.Base(name)}))
 	}
-	http.ServeContent(w, r, name, wiki.ModTime(st), content)
+	http.ServeContent(w, r, name, shared.ModTime(st), content)
 }

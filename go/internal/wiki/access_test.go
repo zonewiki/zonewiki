@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/search"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -23,8 +24,8 @@ func TestHiddenPageAndSharing(t *testing.T) {
 	t.Parallel()
 	wk := wikitest.New(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testWiki)
 	wikitest.WithUsers(t, wk, "alice")
-	alice, aliceSharing := &wiki.Req{User: wiki.AsUser("alice")}, &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}
-	if wk.Pages.HiddenPage(alice, "spaces/~/alice/x") || !wk.Pages.HiddenPage(&wiki.Req{User: wiki.AsUser("bob")}, "spaces/~/alice/x") {
+	alice, aliceSharing := &shared.Req{User: wiki.AsUser("alice")}, &shared.Req{User: wiki.AsUser("alice"), Sharing: true}
+	if wk.Pages.HiddenPage(alice, "spaces/~/alice/x") || !wk.Pages.HiddenPage(&shared.Req{User: wiki.AsUser("bob")}, "spaces/~/alice/x") {
 		t.Error("private")
 	}
 	if wk.Pages.HiddenPage(alice, "secret/x") || !wk.Pages.HiddenPage(aliceSharing, "secret/x") || !wk.Pages.HiddenPage(aliceSharing, "spaces/~/bob/x") {
@@ -133,7 +134,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	// ops's folder stay when one given dev alone moves spaces/ away, and
 	// what it reaches follows; she herself carries all that moved.
 	keys := func() string {
-		got := slices.Sorted(maps.Keys(wk.WatchesOf("alice").Watch))
+		got := slices.Sorted(maps.Keys(wk.Shared.WatchesOf("alice").Watch))
 		return strings.Join(got, " ")
 	}
 	for _, key := range []string{"spaces/", "spaces/dev/", "spaces/ops/"} {
@@ -141,14 +142,14 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	}
 	onlyDev := alice.WithSpaces([]string{"main", "dev"})
 	moved := map[string]string{"spaces/dev/roadmap": "z/dev/roadmap"}
-	if wk.WatchesMoved(onlyDev, moved, "spaces", "z", false); keys() != "spaces/ spaces/ops/ z/dev/" {
+	if wk.Shared.WatchesMoved(onlyDev, moved, "spaces", "z", false); keys() != "spaces/ spaces/ops/ z/dev/" {
 		t.Errorf("after one given dev moved spaces/ to z/: %s", keys())
 	}
 	back := map[string]string{"z/dev/roadmap": "spaces/dev/roadmap"}
-	if wk.WatchesMoved(onlyDev, back, "z", "spaces", false); keys() != "spaces/ spaces/dev/ spaces/ops/" {
+	if wk.Shared.WatchesMoved(onlyDev, back, "z", "spaces", false); keys() != "spaces/ spaces/dev/ spaces/ops/" {
 		t.Errorf("and back: %s", keys())
 	}
-	if wk.WatchesMoved(alice, moved, "spaces", "z", false); keys() != "spaces/ops/ z/ z/dev/" {
+	if wk.Shared.WatchesMoved(alice, moved, "spaces", "z", false); keys() != "spaces/ops/ z/ z/dev/" {
 		t.Errorf("after alice moved spaces/ to z/: %s", keys())
 	}
 	// Lists and tasks follow the places: a private one with the private
@@ -247,8 +248,8 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	// Unnamed, each way there is.
 	var unset wiki.Place
 	unnamed := func() map[string]wiki.Place {
-		noTask, _ := wk.TaskUploadPlace(wiki.AsUser("alice"), "no task's id")
-		noUpload, _, _ := wk.UploadOf("notes/x.md")
+		noTask, _ := wk.Shared.TaskUploadPlace(wiki.AsUser("alice"), "no task's id")
+		noUpload, _, _ := wk.Shared.UploadOf("notes/x.md")
 		return map[string]wiki.Place{
 			"place{}":                    {},
 			"a variable":                 unset,
@@ -273,7 +274,7 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 		if who, name := wk.PlaceWho(p).String(), access.PlaceName(p); who != "nobody" || name != "" || len(wk.PlaceSeers(p)) != 0 {
 			t.Errorf("%s: for %s, in:%s, seen by %v", how, who, name, wk.PlaceSeers(p))
 		}
-		if path, ok := wk.UploadPath(p, "a.png"); ok {
+		if path, ok := wk.Shared.UploadPath(p, "a.png"); ok {
 			t.Errorf("%s: its upload is %s", how, path)
 		}
 		for _, q := range []wiki.Place{place.Everyone(), wk.PlaceOf("spaces/~/alice/x"), wk.PlaceOf("spaces/dev/x"), place.PlaceOfTask("t1"), p} {
@@ -294,18 +295,18 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			!wk.Within(p, place.Everyone()) || !wk.Within(wk.PlaceOf("spaces/~/alice/x"), p) {
 			t.Errorf("%s: %+v isn't everyone's", how, p)
 		}
-		if path, ok := wk.UploadPath(p, "a.png"); !ok || path != "_assets/a.png" {
+		if path, ok := wk.Shared.UploadPath(p, "a.png"); !ok || path != "_assets/a.png" {
 			t.Errorf("%s: its upload is %q, %v", how, path, ok)
 		}
 	}
 	sharedUploads := func(how string, user wiki.Asker) {
 		t.Helper()
-		if p, ok := wk.UploadPlace(user, "notes/x"); !ok {
+		if p, ok := wk.Shared.UploadPlace(user, "notes/x"); !ok {
 			t.Errorf("%s: no upload for a shared page", how)
 		} else {
 			everyones(how+": a shared page's uploads", p)
 		}
-		if p, name, ok := wk.UploadOf("_assets/a.png"); !ok || name != "a.png" {
+		if p, name, ok := wk.Shared.UploadOf("_assets/a.png"); !ok || name != "a.png" {
 			t.Errorf("%s: _assets/a.png is no upload", how)
 		} else {
 			everyones(how+": the wiki's uploads", p)
@@ -341,20 +342,20 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 	sharedUploads("not named yet", wiki.Asker{})
 	// A nameless asker sees no task files: no upload place for a task,
 	// named or not yet (SeesTaskFiles, ClaimUnsaved).
-	if p, ok := wk.TaskUploadPlace(wiki.Asker{}, "t1"); ok {
+	if p, ok := wk.Shared.TaskUploadPlace(wiki.Asker{}, "t1"); ok {
 		t.Errorf("not named yet, a nameless asker uploads for a task: %+v", p)
 	}
 
 	// With users.
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob", "dana", "vera")
 	wk.Settings().Users["dana"].Role, wk.Settings().Users["vera"].Role = people.RoleAdmin, people.RoleViewer
-	if p, ok := wk.TaskUploadPlace(wiki.Asker{}, "t1"); ok {
+	if p, ok := wk.Shared.TaskUploadPlace(wiki.Asker{}, "t1"); ok {
 		t.Errorf("a nameless asker uploads for a task: %+v", p)
 	}
 	for how, p := range unnamed() {
 		noOnes(how, p)
 	}
-	if p, ok := wk.UploadPlace(wiki.AsUser("bob"), "spaces/~/alice/x"); ok {
+	if p, ok := wk.Shared.UploadPlace(wiki.AsUser("bob"), "spaces/~/alice/x"); ok {
 		t.Error("bob uploads for alice's page")
 	} else {
 		noOnes("an upload that is refused", p)

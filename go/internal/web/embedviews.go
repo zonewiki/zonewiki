@@ -12,7 +12,7 @@ import (
 	"regexp"
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/render"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/shared"
 )
 
 // viewSite: the page rendered ("" none) and whether its embeds get the
@@ -28,11 +28,11 @@ type embedView interface {
 	Kind() string
 	// Mask: text (code masked) with each embed swapped for a token markdown
 	// leaves alone, and what Inject needs.
-	Mask(rq *wiki.Req, text string, at viewSite) (masked string, state any)
+	Mask(rq *shared.Req, text string, at viewSite) (masked string, state any)
 	// Inject: the rendered HTML with the tokens swapped for the embeds' HTML.
-	Inject(rq *wiki.Req, html string, state any) string
+	Inject(rq *shared.Req, html string, state any) string
 	// TOC: the side column's headings, where an embed stands in one.
-	TOC(rq *wiki.Req, toc []render.TOCEntry, state any)
+	TOC(rq *shared.Req, toc []render.TOCEntry, state any)
 }
 
 // kindView: a view and whether its kind is read in a task's notes and
@@ -73,7 +73,7 @@ type viewState struct {
 
 // maskEmbeds: text (code masked) through each view's Mask, in the kinds'
 // order; inline: only the views of kinds read in a task's notes.
-func (sv *Server) maskEmbeds(rq *wiki.Req, text string, at viewSite, inline bool) (string, []viewState) {
+func (sv *Server) maskEmbeds(rq *shared.Req, text string, at viewSite, inline bool) (string, []viewState) {
 	var states []viewState
 	for _, v := range sv.views {
 		if inline && !v.inline {
@@ -90,7 +90,7 @@ func (sv *Server) maskEmbeds(rq *wiki.Req, text string, at viewSite, inline bool
 // kind's first, and its TOC where toc is wanted: a later Inject scans what
 // an earlier one put in (the order is renderMd's of old, so a page renders
 // byte for byte as it did).
-func (sv *Server) injectEmbeds(rq *wiki.Req, html string, states []viewState, toc *[]render.TOCEntry) string {
+func (sv *Server) injectEmbeds(rq *shared.Req, html string, states []viewState, toc *[]render.TOCEntry) string {
 	for i := len(states) - 1; i >= 0; i-- {
 		s := states[i]
 		html = s.view.Inject(rq, html, s.state)
@@ -110,12 +110,12 @@ func (tasksView) Kind() string { return "tasks" }
 
 // Mask: each [[tasks: …]] as a placeholder (processTasksEmbeds), and the
 // embeds' HTML; a visitor's text without them.
-func (v tasksView) Mask(rq *wiki.Req, text string, at viewSite) (string, any) {
+func (v tasksView) Mask(rq *shared.Req, text string, at viewSite) (string, any) {
 	return v.sv.processTasksEmbeds(rq, text, at.Page, at.Settings)
 }
 
 // Inject: the placeholders as the embeds' HTML (injectTasksEmbeds).
-func (tasksView) Inject(_ *wiki.Req, html string, state any) string {
+func (tasksView) Inject(_ *shared.Req, html string, state any) string {
 	if embeds, _ := state.([]tasksEmbed); len(embeds) > 0 {
 		return injectTasksEmbeds(html, embeds)
 	}
@@ -123,7 +123,7 @@ func (tasksView) Inject(_ *wiki.Req, html string, state any) string {
 }
 
 // TOC: nothing: a list stands in no heading.
-func (tasksView) TOC(*wiki.Req, []render.TOCEntry, any) {}
+func (tasksView) TOC(*shared.Req, []render.TOCEntry, any) {}
 
 // taskView: [[task:…]], one task as a chip (maskTaskRefs, injectTaskRefs),
 // its title in a heading's label (tocTaskRefs).
@@ -133,18 +133,18 @@ type taskView struct{ sv *Server }
 func (taskView) Kind() string { return "task" }
 
 // Mask: each [[task:…]] as a token (maskTaskRefs), and the references.
-func (v taskView) Mask(_ *wiki.Req, text string, _ viewSite) (string, any) {
+func (v taskView) Mask(_ *shared.Req, text string, _ viewSite) (string, any) {
 	return v.sv.maskTaskRefs(text)
 }
 
 // Inject: the tokens as the tasks' chips (injectTaskRefs).
-func (v taskView) Inject(rq *wiki.Req, html string, state any) string {
+func (v taskView) Inject(rq *shared.Req, html string, state any) string {
 	refs, _ := state.([]string)
 	return v.sv.injectTaskRefs(rq, html, refs)
 }
 
 // TOC: a heading's [[task:…]] as its task's title (tocTaskRefs).
-func (v taskView) TOC(rq *wiki.Req, toc []render.TOCEntry, state any) {
+func (v taskView) TOC(rq *shared.Req, toc []render.TOCEntry, state any) {
 	refs, _ := state.([]string)
 	v.sv.tocTaskRefs(rq, toc, refs)
 }

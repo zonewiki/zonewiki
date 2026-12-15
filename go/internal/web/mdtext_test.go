@@ -6,11 +6,12 @@ import (
 	"testing"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
-var sharing = &wiki.Req{Sharing: true}
+var sharing = &shared.Req{Sharing: true}
 
 // prepare is renderMd up to markdown: code masked, task lists and task refs
 // swapped for placeholders, wikilinks' pipes escaped, code back.

@@ -22,6 +22,7 @@ import (
 	"time"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -43,7 +44,7 @@ func oracleMaskTaskRefs(text string) (string, []string) {
 	return text, refs
 }
 
-func (sv *Server) oracleRenderMd(rq *wiki.Req, text string, o RenderOpts) string {
+func (sv *Server) oracleRenderMd(rq *shared.Req, text string, o RenderOpts) string {
 	meta, text := mdtext.ParseFrontmatter(text)
 	fmHTML := renderFrontmatterHTML(meta, !o.HideTags, !o.HideTldr)
 	text, stash := mdtext.MaskCode(text)
@@ -66,7 +67,7 @@ func (sv *Server) oracleRenderMd(rq *wiki.Req, text string, o RenderOpts) string
 	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, o.HeadingIDs, o.TOC)
 }
 
-func (sv *Server) oracleRenderNotes(rq *wiki.Req, texts []string, lineBreaks bool) []string {
+func (sv *Server) oracleRenderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
 	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
@@ -140,11 +141,11 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 		}
 		texts = append(texts, b.String())
 	}
-	reqs := map[string]func() *wiki.Req{
-		"visitor": func() *wiki.Req { return &wiki.Req{User: wiki.AsUser(wiki.Visitor)} },
-		"alice":   func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("alice")} },
-		"bob":     func() *wiki.Req { return &wiki.Req{User: wiki.AsUser("bob"), Sharing: true} },
-		"none":    func() *wiki.Req { return &wiki.Req{} },
+	reqs := map[string]func() *shared.Req{
+		"visitor": func() *shared.Req { return &shared.Req{User: wiki.AsUser(wiki.Visitor)} },
+		"alice":   func() *shared.Req { return &shared.Req{User: wiki.AsUser("alice")} },
+		"bob":     func() *shared.Req { return &shared.Req{User: wiki.AsUser("bob"), Sharing: true} },
+		"none":    func() *shared.Req { return &shared.Req{} },
 	}
 	compared, seen := 0, map[string]int{}
 	for name, rq := range reqs {

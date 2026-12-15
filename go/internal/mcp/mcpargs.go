@@ -295,7 +295,7 @@ func (tl *Tools) newMissing(slug, old, new string, user asker.Asker, slugs map[s
 // linkWarning: a note on the links a write added that lead nowhere, so the
 // model can fix a typo or create the page.
 func (tl *Tools) linkWarning(slug, old, new string, user asker.Asker) string {
-	added := tl.newMissing(slug, old, new, user, tl.wk.SlugSet())
+	added := tl.newMissing(slug, old, new, user, tl.wk.Shared.SlugSet())
 	if len(added) == 0 {
 		return ""
 	}

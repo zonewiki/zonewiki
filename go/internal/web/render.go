@@ -19,6 +19,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 )
@@ -39,7 +40,7 @@ import (
 // target, wikilink-group with 👥 for a group's), since the others see it as
 // plain text. A section's
 // anchor is made from its code as written ([[Page#Run `make` now]]).
-func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
+func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
 	if slugs == nil {
 		slugs = rq.SlugSet(sv.wk.Content.Shared)
 	}
@@ -79,7 +80,7 @@ func (sv *Server) wikilinker(rq *wiki.Req, slugs map[string]bool, from string) f
 // its name elsewhere (RelinkOp), or to make it in the page's own folder
 // (LinkNewOp), and point this link there; a link from the top ([[/idea]])
 // carries none, the shared page on purpose (mdtext.TopLink).
-func (sv *Server) missingLink(rq *wiki.Req, slugs map[string]bool, page, slug, from string) (css, query, title string) {
+func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, page, slug, from string) (css, query, title string) {
 	css, on := "wikilink wikilink-missing", ""
 	if from != "" && !mdtext.TopLink(page) {
 		on = "on=" + url.QueryEscape(from)
@@ -130,7 +131,7 @@ type RenderOpts struct {
 
 // renderMd renders a page's markdown: each kind's embeds masked by its view
 // before markdown and injected after it (maskEmbeds, injectEmbeds).
-func (sv *Server) renderMd(rq *wiki.Req, text string, o RenderOpts) string {
+func (sv *Server) renderMd(rq *shared.Req, text string, o RenderOpts) string {
 	meta, text := mdtext.ParseFrontmatter(text)
 	fmHTML := renderFrontmatterHTML(meta, !o.HideTags, !o.HideTldr)
 	text, stash := mdtext.MaskCode(text)
@@ -148,7 +149,7 @@ func (sv *Server) renderMd(rq *wiki.Req, text string, o RenderOpts) string {
 // tocTaskRefs: a [[task:…]] in a heading as its task's title in the side
 // column's label (the article has its chip), text that only looked like
 // a reference as it was written.
-func (sv *Server) tocTaskRefs(rq *wiki.Req, toc []render.TOCEntry, refs []string) {
+func (sv *Server) tocTaskRefs(rq *shared.Req, toc []render.TOCEntry, refs []string) {
 	for i, e := range toc {
 		if !taskRefTokenRE.MatchString(e.Label) {
 			continue
@@ -170,7 +171,7 @@ func (sv *Server) tocTaskRefs(rq *wiki.Req, toc []render.TOCEntry, refs []string
 	}
 }
 
-func requestHost(rq *wiki.Req) string {
+func requestHost(rq *shared.Req) string {
 	if rq == nil || rq.Asked == nil {
 		return ""
 	}
@@ -182,7 +183,7 @@ func requestHost(rq *wiki.Req) string {
 // without heading ids, which would clash with the page's own, and with a
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
-func (sv *Server) renderNotes(rq *wiki.Req, texts []string, lineBreaks bool) []string {
+func (sv *Server) renderNotes(rq *shared.Req, texts []string, lineBreaks bool) []string {
 	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
@@ -223,7 +224,7 @@ func (sv *Server) maskTaskRefs(text string) (string, []string) {
 	return text, refs
 }
 
-func (sv *Server) injectTaskRefs(rq *wiki.Req, html string, refs []string) string {
+func (sv *Server) injectTaskRefs(rq *shared.Req, html string, refs []string) string {
 	if len(refs) == 0 {
 		return html
 	}
@@ -349,7 +350,7 @@ func (sv *Server) taskRefHTML(ref string, t *wiki.Task, day string, lists map[st
 
 // sectionTaskChips: {heading id: its ☑ N chip}: a section that tasks link
 // to lists them in a <details> after its heading.
-func (sv *Server) sectionTaskChips(rq *wiki.Req, tasks []wiki.TaskLink) map[string]string {
+func (sv *Server) sectionTaskChips(rq *shared.Req, tasks []wiki.TaskLink) map[string]string {
 	var order []string
 	byAnchor := map[string][]wiki.TaskLink{}
 	for _, t := range tasks {
@@ -430,7 +431,7 @@ func renderFrontmatterHTML(meta mdtext.Frontmatter, showTags, showTldr bool) str
 // each inline markdown, under a ## heading with id "sources" (unless the
 // article has one of that id), carried as ids says (data-pid in a preview),
 // and in toc after the article's headings.
-func (sv *Server) renderSourcesHTML(rq *wiki.Req, sources []string, article string, ids render.HeadingIDs, toc *[]render.TOCEntry) string {
+func (sv *Server) renderSourcesHTML(rq *shared.Req, sources []string, article string, ids render.HeadingIDs, toc *[]render.TOCEntry) string {
 	if len(sources) == 0 {
 		return ""
 	}

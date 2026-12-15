@@ -3,6 +3,7 @@ package web
 import (
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -16,13 +17,13 @@ func TestDiscussIsTheAskers(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	sv := web(wk)
 	cases := map[string]struct {
-		rq   *wiki.Req
+		rq   *shared.Req
 		want bool
 	}{
-		"alice":    {&wiki.Req{User: asker.User("alice")}, true},
-		"nameless": {&wiki.Req{}, false},
-		"visitor":  {&wiki.Req{User: asker.User(wiki.Visitor)}, false},
-		"sharing":  {&wiki.Req{User: asker.User("alice"), Sharing: true}, false},
+		"alice":    {&shared.Req{User: asker.User("alice")}, true},
+		"nameless": {&shared.Req{}, false},
+		"visitor":  {&shared.Req{User: asker.User(wiki.Visitor)}, false},
+		"sharing":  {&shared.Req{User: asker.User("alice"), Sharing: true}, false},
 	}
 	for name, c := range cases {
 		if got := sv.mayDiscuss(c.rq, "p"); got != c.want {

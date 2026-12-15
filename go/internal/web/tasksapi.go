@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
@@ -47,7 +48,7 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 	return func(w http.ResponseWriter, r *http.Request) {
 		err := h(w, r)
 		rf, refused := refusal.RefusalOf(err)
-		ask := (*wiki.AskError)(nil)
+		ask := (*shared.AskError)(nil)
 		switch {
 		case err == nil:
 		case errors.As(err, &ask):
@@ -1178,7 +1179,7 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		// that changed meanwhile is a conflict, and who a description names
 		// now is logged and told.
 		who, err := sv.wk.Tasks.ChangeTaskFields(userOf(r), t, change)
-		if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+		if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 			// A move to another space asks first, task by task: the question
 			// of the first that asks, which task it is, and its yes, nothing
 			// written (tasksRoute's answer, with the id).

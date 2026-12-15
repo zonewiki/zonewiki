@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -26,7 +27,7 @@ type gettingStartedView struct {
 // when it isn't shown: only the wiki's home, only while it holds nothing
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
-func (sv *Server) gettingStarted(rq *wiki.Req, slug, content string) *gettingStartedView {
+func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingStartedView {
 	if slug != "index" || rq.Sharing || rq.User.Name == wiki.Visitor || !sv.wk.CanWrite(rq.User, slug) {
 		return nil
 	}

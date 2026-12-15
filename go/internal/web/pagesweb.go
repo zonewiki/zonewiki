@@ -6,14 +6,14 @@ package web
 
 import (
 	"net/http"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/shared"
 )
 
 // refuseFound: refusePage for the doors that read a page's history (its
 // versions, a version, a diff, what is uncommitted in it): also 404 for a
 // page the user reads but doesn't find there (CanFind: the wiki's guide,
 // whose history is the main space's, to who isn't in it).
-func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) bool {
+func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
 	if sv.wk.CanSee(rq.User, slug) && !sv.wk.CanFind(rq.User, slug) {
 		http.NotFound(w, r)
 		return true
@@ -25,7 +25,7 @@ func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *wiki.R
 // user can't see, as for no page at all (it doesn't tell that the page
 // exists; another user's private folder is 404 throughout), "Hidden page"
 // for one sharing mode hides. False: go ahead.
-func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) bool {
+func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
 	if !sv.wk.CanSee(rq.User, slug) {
 		http.NotFound(w, r)
 		return true

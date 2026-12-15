@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -83,14 +84,14 @@ func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
 }
 
 // mineTasksCase: ?mine=1, My tasks.
-func (sv *Server) mineTasksCase(rq *wiki.Req) tasksCase {
+func (sv *Server) mineTasksCase(rq *shared.Req) tasksCase {
 	return tasksCase{params: sv.wk.Tasks.MineParams(rq.Who()), title: "My tasks", heading: "My tasks", mine: true,
 		crumbs: []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
 }
 
 // listTasksCase: ?list=<ref>: the list of that ref, the Inbox (?list=inbox,
 // the tasks in no list), or, when there is neither, the name it gave.
-func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
+func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 	c := tasksCase{key: "/tasks?list=" + ref}
 	name := ref
 	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Content.TaskListsFor(rq)); ok {
@@ -113,7 +114,7 @@ func (sv *Server) listTasksCase(rq *wiki.Req, ref string) tasksCase {
 
 // tasksPageViewOf: the data of /tasks for the view c: its tasks, the list
 // switcher, the ⋯ menu and its dialogs (q: a dialog back from a refusal).
-func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *tasksPageView {
+func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *tasksPageView {
 	var tasksHTML string
 	if c.missing != "" {
 		tasksHTML = sv.noListHTML(rq, c.missing, "", 0)
@@ -145,7 +146,7 @@ func (sv *Server) tasksPageViewOf(rq *wiki.Req, q url.Values, c tasksCase) *task
 
 // taskSwitcher: the list switcher: the pills, the view at place the current
 // one; a view that has no pill is under More, which then names it.
-func (sv *Server) taskSwitcher(rq *wiki.Req, place string) (*TasksMore, []TaskPlace) {
+func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []TaskPlace) {
 	more := sv.taskMore(rq, place)
 	var places []TaskPlace
 	if more != nil {

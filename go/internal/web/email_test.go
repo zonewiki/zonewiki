@@ -182,7 +182,7 @@ func TestARefusedAddressStaysTyped(t *testing.T) {
 func TestMailChoicesNotKeptAreRefused(t *testing.T) {
 	wk, _ := wikitest.ConfigWiki(t, "[user alice]\npassword = "+people.HashPassword("p")+"\nemail = alice@example.org\n")
 	wikitest.Set(t, &wk.Cfg.Mail.Spool, true)
-	path := wk.WatchPath("alice")
+	path := wk.Shared.WatchPath("alice")
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		t.Fatal(err)
 	}

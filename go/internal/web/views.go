@@ -31,6 +31,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasklogic"
@@ -161,7 +162,7 @@ func taskCountsTitle(c wiki.TaskCounts) string {
 }
 
 // taskCountsOnce: taskCounts once per request, with its tooltip.
-func (sv *Server) taskCountsOnce(rq *wiki.Req) wiki.TaskCounts {
+func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 	if rq.Counts == nil {
 		c := sv.taskCounts(rq)
 		c.Title = taskCountsTitle(c)
@@ -174,7 +175,7 @@ func (sv *Server) taskCountsOnce(rq *wiki.Req) wiki.TaskCounts {
 // switcher /tasks showed last in this browser (tasksPlaceCookie), while
 // the user still sees it there; else My tasks (/tasks?mine=1). With no
 // list in the wiki /tasks, which is the same tasks.
-func (sv *Server) tasksLinkHref(rq *wiki.Req) string {
+func (sv *Server) tasksLinkHref(rq *shared.Req) string {
 	if len(sv.wk.Content.TaskListsFor(rq)) == 0 {
 		return "/tasks"
 	}
@@ -363,7 +364,7 @@ func (sv *Server) spaceLabels(names []string) map[string]string {
 // user is in. One space: its home, under its title. Several: a menu of
 // them. In sharing mode, which names no space around the page, neither:
 // the word Spaces, leading to their list, as several do without the menu.
-func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
+func (sv *Server) spacesLink(rq *shared.Req, link *moduleLink, spaces []string) {
 	switch {
 	case rq.Sharing:
 		link.Tip = "Your spaces"
@@ -396,7 +397,7 @@ func (sv *Server) spacesLink(rq *wiki.Req, link *moduleLink, spaces []string) {
 // personal space's home (Server.home): the breadcrumb's root and the way
 // home on a phone and in the editor, with no pill, and no tab. In sharing
 // mode, which names no space around the page, the pill says Wiki.
-func (sv *Server) wikiLink(rq *wiki.Req, link *moduleLink) {
+func (sv *Server) wikiLink(rq *shared.Req, link *moduleLink) {
 	if !sv.wk.Sees(place.Everyone(), rq.Who()) {
 		link.LogoOnly = true
 		return
@@ -414,7 +415,7 @@ func (sv *Server) wikiLink(rq *wiki.Req, link *moduleLink) {
 // by 🔒 and its label (MarkLabel), as the Spaces pill's; without, or in
 // sharing mode, which names no space around the page, the link to
 // /private alone.
-func (sv *Server) privateLink(rq *wiki.Req, link *moduleLink, places []wiki.Place) {
+func (sv *Server) privateLink(rq *shared.Req, link *moduleLink, places []wiki.Place) {
 	if rq.Sharing || len(places) < 2 {
 		return
 	}
@@ -424,7 +425,7 @@ func (sv *Server) privateLink(rq *wiki.Req, link *moduleLink, places []wiki.Plac
 	link.MenuLabel, link.Find = "Your private spaces", len(places) > menuFindFrom
 }
 
-func (sv *Server) moduleLinks(rq *wiki.Req) []moduleLink {
+func (sv *Server) moduleLinks(rq *shared.Req) []moduleLink {
 	current := sv.currentModule(rq)
 	private := sv.wk.PrivatePlaces(rq.Who())
 	users := len(private) > 0 // a user with Private: the pages and their tools apart
@@ -478,7 +479,7 @@ var moduleViewRE = regexp.MustCompile(`^/(?:page|history)/(.+)$`)
 // currentModule: the module the request's view belongs to: "tasks",
 // "notes", "private" (a page in one of your private spaces), "wiki", or ""
 // for views of none (search results, login).
-func (sv *Server) currentModule(rq *wiki.Req) string {
+func (sv *Server) currentModule(rq *shared.Req) string {
 	if rq == nil || rq.Asked == nil {
 		return ""
 	}
@@ -524,7 +525,7 @@ type breadcrumbView struct {
 
 // breadcrumb: the module switcher, then crumbs. key and title name the
 // view for the navigation trail (js/chrome.js); hasKey false: no trail stop.
-func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
+func (sv *Server) breadcrumb(rq *shared.Req, crumbs []wiki.Crumb, key string, hasKey bool, title string, right template.HTML) template.HTML {
 	return macro("breadcrumb", breadcrumbView{Crumbs: crumbs, Key: key, HasKey: hasKey, Title: title,
 		RightHTML: right, ModuleLinks: sv.moduleLinks(rq), AppName: wiki.AppName})
 }
@@ -544,7 +545,7 @@ func (sv *Server) breadcrumb(rq *wiki.Req, crumbs []wiki.Crumb, key string, hasK
 // the main space), one not made yet or deleted, those below the deepest
 // they find something in (FoundFolder: a walk of those folders alone),
 // and the top where its view would list nothing (FoundFolder of "").
-func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
+func (sv *Server) buildBreadcrumb(rq *shared.Req, slug, title string, right template.HTML, query string, extra ...wiki.Crumb) template.HTML {
 	dir := path.Dir(slug)
 	crumbs := sv.folderCrumbs(rq, dir)
 	// A page the store couldn't tell is there is shown as one not there:
@@ -577,7 +578,7 @@ func (sv *Server) buildBreadcrumb(rq *wiki.Req, slug, title string, right templa
 // builtInBreadcrumb: the breadcrumb of a view in no space (Deleted Pages,
 // Uncommitted Changes): its name first, a link to href when more follows.
 // key: the view's in the navigation trail, which no page's slug can be.
-func (sv *Server) builtInBreadcrumb(rq *wiki.Req, key, title, href string, right template.HTML, extra ...wiki.Crumb) template.HTML {
+func (sv *Server) builtInBreadcrumb(rq *shared.Req, key, title, href string, right template.HTML, extra ...wiki.Crumb) template.HTML {
 	if len(extra) == 0 {
 		href = ""
 	}
@@ -667,7 +668,7 @@ type viewData interface{ setShell(*pageShell) }
 // in search's Where and the order of the tasks' views. A signed-out page's
 // frame (no name) is no one's and names no space, though Zonewiki itself,
 // nameless too, is in the main space.
-func (sv *Server) shellSpaces(rq *wiki.Req, sh *pageShell, spaces []string) {
+func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
 	if rq.User.Name == "" {
 		return
 	}
@@ -684,7 +685,7 @@ func (sv *Server) shellSpaces(rq *wiki.Req, sh *pageShell, spaces []string) {
 // the action buttons, new note and search (the login page has nothing to
 // search or write); the editor has its own toolbar instead. wide: a page
 // view with side columns on big screens.
-func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, title string, o shell, data viewData) {
+func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, title string, o shell, data viewData) {
 	s := sv.wk.Settings()
 	sh := &pageShell{
 		Title: title, Editor: o.editor, Wide: o.wide, ShowActions: !o.noActions && !o.editor,
@@ -721,7 +722,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *wiki.Req, status int, name, ti
 		if sh.Updates = sv.wk.Content.HasUpdatesFor(rq); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
 		}
-		sh.Watches = sv.wk.MayWatch(rq.User) && sv.wk.Cfg.Caps.History
+		sh.Watches = sv.wk.Shared.MayWatch(rq.User) && sv.wk.Cfg.Caps.History
 	}
 	// The build's commit, shown in the corner: "abc1234 2026-09-26 12:00 +dirty".
 	if fields := strings.Fields(sv.wk.Cfg.Build); sv.wk.Cfg.Build != "unknown" && len(fields) > 0 {
@@ -773,7 +774,7 @@ type settingsTab struct{ Key, Label, Href string }
 // mayChangePassword: who asks is signed in with a password that is theirs
 // to change in the browser: a user's of the settings (passwordUser, as
 // /password asks), not a shared account's.
-func (sv *Server) mayChangePassword(rq *wiki.Req) bool {
+func (sv *Server) mayChangePassword(rq *shared.Req) bool {
 	u := passwordUser(sv.wk.Settings(), rq.User.Name)
 	return rq.SignedIn() && u != nil && !u.Shared
 }
@@ -785,7 +786,7 @@ func (sv *Server) mayChangePassword(rq *wiki.Req) bool {
 // wiki that sends mail (email.go), Groups, Spaces, and Usage for an admin
 // (seesUsage). Each keeps its own address; the menu's entry opens the
 // first. Nil for a visitor, and for no name (fewer than two tabs).
-func (sv *Server) settingsTabs(rq *wiki.Req) []settingsTab {
+func (sv *Server) settingsTabs(rq *shared.Req) []settingsTab {
 	if rq == nil || rq.Asked == nil || rq.User.Name == wiki.Visitor {
 		return nil
 	}
@@ -810,7 +811,7 @@ func (sv *Server) settingsTabs(rq *wiki.Req) []settingsTab {
 
 // settingsCrumb: a settings page's breadcrumb: Settings where the pages are
 // tabs, the page's own name (own) where it stands alone.
-func (sv *Server) settingsCrumb(rq *wiki.Req, own string) []wiki.Crumb {
+func (sv *Server) settingsCrumb(rq *shared.Req, own string) []wiki.Crumb {
 	if sv.settingsTabs(rq) != nil {
 		return []wiki.Crumb{{Label: "Settings", Href: ""}}
 	}
@@ -824,7 +825,7 @@ const sharingCookie = "zone-sharing"
 
 // sharingCookieName: sharingCookie's name (hostCookieName) for the
 // request rq was made of (newReq); the plain name for one made without.
-func sharingCookieName(rq *wiki.Req) string {
+func sharingCookieName(rq *shared.Req) string {
 	return cookieNameFor(rq.Asked != nil && rq.Asked.HTTPS, sharingCookie)
 }
 
@@ -832,7 +833,7 @@ func sharingCookieName(rq *wiki.Req) string {
 // cookie alone (sharingOn's fallback) is set as __Host-zone-sharing=1 too,
 // as the script sets it (not HttpOnly, as the script turns it off), so it
 // no longer rests on a cookie an http:// response of the host could clear.
-func carrySharingOn(w http.ResponseWriter, rq *wiki.Req) {
+func carrySharingOn(w http.ResponseWriter, rq *shared.Req) {
 	if !rq.Sharing || rq.Asked == nil || !rq.Asked.HTTPS {
 		return
 	}
@@ -848,8 +849,8 @@ func carrySharingOn(w http.ResponseWriter, rq *wiki.Req) {
 // now, and what the views ask of it later (RequestFacts): its host and
 // path read now, whether a session holds and a cookie asked of r when a
 // view asks.
-func (sv *Server) newReq(r *http.Request) *wiki.Req {
-	return &wiki.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path, HTTPS: isHTTPS(r),
+func (sv *Server) newReq(r *http.Request) *shared.Req {
+	return &shared.Req{User: userOf(r), Sharing: sharingOn(r), Ctx: r.Context(), Asked: &wiki.RequestFacts{Host: r.Host, Path: r.URL.Path, HTTPS: isHTTPS(r),
 		SignedIn: func() bool { return sv.isSignedIn(r) },
 		Cookie: func(name string) (string, bool) {
 			c, err := r.Cookie(hostCookieName(r, name))
@@ -887,7 +888,7 @@ func (sv *Server) isSignedIn(r *http.Request) bool {
 
 // hiddenPageView: what a page not for sharing shows in sharing mode:
 // neither its title nor its text.
-func (sv *Server) hiddenPageView(w http.ResponseWriter, rq *wiki.Req) {
+func (sv *Server) hiddenPageView(w http.ResponseWriter, rq *shared.Req) {
 	sv.page(w, rq, http.StatusOK, "hidden.html", "Hidden page", shell{}, &hiddenView{
 		BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Hidden page", Href: ""}}, "", false, "", "")})
 }
@@ -927,7 +928,7 @@ type linkSection struct {
 
 // linkSections: the sections at a page's end (and in the right column):
 // Backlinks and Linked tasks.
-func (sv *Server) linkSections(rq *wiki.Req, backlinks []wiki.PageRef, tasks []wiki.TaskLink) []linkSection {
+func (sv *Server) linkSections(rq *shared.Req, backlinks []wiki.PageRef, tasks []wiki.TaskLink) []linkSection {
 	var sections []linkSection
 	if len(backlinks) > 0 {
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
@@ -952,7 +953,7 @@ func (sv *Server) linkSections(rq *wiki.Req, backlinks []wiki.PageRef, tasks []w
 // (data-task on its link, js/discuss.js) for who may change the tasks kept
 // where it is; for anyone else, and in sharing mode, the link leads to the
 // tasks.
-func (sv *Server) opensTaskHere(rq *wiki.Req, t wiki.TaskLink) bool {
+func (sv *Server) opensTaskHere(rq *shared.Req, t wiki.TaskLink) bool {
 	return rq != nil && !rq.Sharing && sv.wk.MayWriteTasksAt(rq.Who(), sv.wk.OwnerPlace(t.Owner)) == nil
 }
 
@@ -995,7 +996,7 @@ func railToc(toc []render.TOCEntry) template.HTML {
 
 // outlinks: the right column's "Links to": the existing pages this page
 // links to, A–Z by title.
-func (sv *Server) outlinks(rq *wiki.Req, slug, path string) []pageLink {
+func (sv *Server) outlinks(rq *shared.Req, slug, path string) []pageLink {
 	_, targets := sv.wk.Pages.PageMeta(path, slug)
 	var pages []wiki.PageRef
 	for t := range targets {
@@ -1061,7 +1062,7 @@ func fileKind(name string) string {
 // says nothing of another's files; one the store couldn't look at is left
 // out too, and said in the log. A link
 // with the wiki's address before it counts, one to another site doesn't.
-func (sv *Server) pageFiles(rq *wiki.Req, targets []string) []shownFile {
+func (sv *Server) pageFiles(rq *shared.Req, targets []string) []shownFile {
 	var files []shownFile
 	seen := map[string]bool{}
 	for _, target := range targets {
@@ -1074,12 +1075,12 @@ func (sv *Server) pageFiles(rq *wiki.Req, targets []string) []shownFile {
 			continue
 		}
 		owner, name, ok := sv.tools().UploadFile(u.Path, rq.User)
-		rel, _ := sv.wk.UploadPath(owner, name)
+		rel, _ := sv.wk.Shared.UploadPath(owner, name)
 		if !ok || seen[rel] {
 			continue
 		}
 		seen[rel] = true
-		st, err := sv.wk.StatUpload(owner, name)
+		st, err := sv.wk.Shared.StatUpload(owner, name)
 		if err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				oplog.Logf("a page's file %s can't be looked at: %v", rel, err)
@@ -1101,7 +1102,7 @@ type pasteHintView struct {
 	Copied bool
 }
 
-func (sv *Server) pasteHint(rq *wiki.Req, slug string, copied bool) *pasteHintView {
+func (sv *Server) pasteHint(rq *shared.Req, slug string, copied bool) *pasteHintView {
 	if slug == "" {
 		return nil
 	}
@@ -1182,7 +1183,7 @@ func toldOf(told string, tellable []string) string {
 // keeps the plain Make shared… (shared); with spaces to go to, or from
 // any other space, Share… (targets), but not in sharing mode, which
 // names no space around the page.
-func (sv *Server) shareOffer(rq *wiki.Req, slug string, at wiki.Place) (shared *spaces.ShareTarget, targets []spaces.ShareTarget) {
+func (sv *Server) shareOffer(rq *shared.Req, slug string, at wiki.Place) (shared *spaces.ShareTarget, targets []spaces.ShareTarget) {
 	targets = sv.wk.Spaces.ShareTargets(rq.Who(), slug)
 	switch {
 	case len(targets) == 1 && at.Personal() && sv.wk.PlaceOf(targets[0].Slug).Shared():
@@ -1193,7 +1194,7 @@ func (sv *Server) shareOffer(rq *wiki.Req, slug string, at wiki.Place) (shared *
 	return nil, targets
 }
 
-func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *pageMenuView {
+func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.Who().Name == wiki.Visitor
 	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Cfg.Caps.History, Quicknote: sv.wk.IsQuicknote(slug) && !visits,
@@ -1224,9 +1225,9 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 
 // menuWatches: Watch or Unwatch of the page menu m, where its reader can
 // watch pages.
-func (sv *Server) menuWatches(rq *wiki.Req, slug string, m *pageMenuView) {
-	if m.Watches = sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History && !sv.wk.IsQuicknote(slug); m.Watches {
-		w := sv.wk.WatchesOf(rq.Who().Name)
+func (sv *Server) menuWatches(rq *shared.Req, slug string, m *pageMenuView) {
+	if m.Watches = sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History && !sv.wk.IsQuicknote(slug); m.Watches {
+		w := sv.wk.Shared.WatchesOf(rq.Who().Name)
 		_, m.Watching = w.Watch[slug]
 		m.WatchedBy = w.FolderOf(slug)
 	}
@@ -1234,7 +1235,7 @@ func (sv *Server) menuWatches(rq *wiki.Req, slug string, m *pageMenuView) {
 
 // quicknoteMenu: what the page menu m of a note offers: Move to wiki… and
 // Append to page…, back from a refusal or a question as q says.
-func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, m *pageMenuView) {
+func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values, m *pageMenuView) {
 	writable := sv.notePages(rq)
 	m.Date = pages.NoteDate(slug)
 	m.Folders = sv.wk.Pages.FolderChoices(rq)
@@ -1267,7 +1268,7 @@ func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, 
 
 // notePages: the pages a note can be linked from or appended to, those
 // the reader writes, by slug.
-func (sv *Server) notePages(rq *wiki.Req) []wiki.PageRef {
+func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 	var pages []wiki.PageRef
 	for _, p := range rq.PageFiles(sv.wk.Content.Shared) {
 		if !sv.wk.IsQuicknote(p.Slug) && !sv.wk.Pages.HiddenPage(rq, p.Slug) && sv.wk.CanWrite(rq.Who(), p.Slug) {
@@ -1297,7 +1298,7 @@ func (sv *Server) renameAsk(user wiki.Asker, slug, name string) (shown, ask, con
 		return name, "", "", ""
 	}
 	_, _, err := sv.wk.Pages.CheckRename(user, slug, newSlug, "")
-	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
+	if a := (*shared.AskError)(nil); errors.As(err, &a) {
 		return newSlug, a.Text(), a.Confirm(newSlug), ""
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
@@ -1315,7 +1316,7 @@ func (sv *Server) promoteAsk(user wiki.Asker, slug, to, link string) (refused, a
 		return "There is no page of that name to link from", "", ""
 	}
 	err := sv.wk.Pages.CheckQuicknoteMove(user, slug, to, "")
-	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
+	if a := (*shared.AskError)(nil); errors.As(err, &a) {
 		return "", a.Text(), a.Confirm(to)
 	}
 	if pe, ok := refusal.RefusalOf(err); ok {
@@ -1329,7 +1330,7 @@ func (sv *Server) promoteAsk(user wiki.Asker, slug, to, link string) (refused, a
 // For a user in a team (team) who may make tasks, on a page others read
 // too: a private page and a note have nobody to discuss with. Not in
 // sharing mode, which shows no names.
-func (sv *Server) mayDiscuss(rq *wiki.Req, slug string) bool {
+func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 	user := rq.Who()
 	return sv.team(sv.wk.Settings(), user.Name) && sv.wk.MayWriteTasks(user) == nil && !rq.Sharing &&
 		!sv.wk.IsQuicknote(slug) && !sv.wk.PlaceOf(slug).Personal()
@@ -1397,7 +1398,7 @@ func (sv *Server) changeOf(slug, path string, pi storage.PageInfo) wiki.ChangeFa
 	sv.changeLookups.Add(1)
 	c := wiki.ChangeFacts{Stamp: stamp}
 	var ok bool
-	c.Dirty, c.At, ok = sv.wk.PageChange(slug+".md", path)
+	c.Dirty, c.At, ok = sv.wk.Shared.PageChange(slug+".md", path)
 	// The stamp is from before git was asked: a change meanwhile makes it
 	// differ at the next view, which asks again. What git couldn't say is
 	// not kept: the next view asks again.
@@ -1420,7 +1421,7 @@ func (sv *Server) changeOf(slug, path string, pi storage.PageInfo) wiki.ChangeFa
 // (no reflog, or a .git that is a file) nothing is kept, and git is asked
 // at every view, as before.
 func (sv *Server) changeStamp(page storage.PageInfo) (string, bool) {
-	history, err := sv.wk.HistoryStamp(context.Background()) // a stat: nothing to cancel
+	history, err := sv.wk.Shared.HistoryStamp(context.Background()) // a stat: nothing to cancel
 	if err != nil {
 		return "", false
 	}

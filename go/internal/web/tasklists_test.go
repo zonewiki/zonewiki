@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -59,7 +60,7 @@ func TestMyTasks(t *testing.T) {
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry", "Maybe"}) {
 		t.Errorf("alice: %v", got)
 	}
-	if c := web(wk).taskCounts(&wiki.Req{User: wiki.AsUser("alice")}); c.Count != 3 {
+	if c := web(wk).taskCounts(&shared.Req{User: wiki.AsUser("alice")}); c.Count != 3 {
 		t.Errorf("the Tasks links count %+v, want her three due tasks", c)
 	}
 	// But a list that is left out.
@@ -67,7 +68,7 @@ func TestMyTasks(t *testing.T) {
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry"}) {
 		t.Errorf("alice, someday left out: %v", got)
 	}
-	if c := web(wk).taskCounts(&wiki.Req{User: wiki.AsUser("alice")}); c.Count != 2 {
+	if c := web(wk).taskCounts(&shared.Req{User: wiki.AsUser("alice")}); c.Count != 2 {
 		t.Errorf("the Tasks links count %+v, want the two due tasks not left out", c)
 	}
 	if err := wk.Tasks.SetListSettingsOp(wiki.AsUser("alice"), "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {

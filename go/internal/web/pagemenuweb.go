@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 )
@@ -80,7 +81,7 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 	// and the yes at once, while it is one of the spaces offered.
 	raw, shared := r.PostFormValue("new_name"), r.PostFormValue("share_to")
 	if shared != "" {
-		raw, _ = wiki.SplitConfirm(shared)
+		raw, _ = shared.SplitConfirm(shared)
 	}
 	// mdtext.ToSlug keeps underscores, so note timestamps survive a rename.
 	newSlug := mdtext.ToSlug(strings.TrimSpace(raw))
@@ -98,8 +99,8 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 			confirm = shared
 		}
 	}
-	_, _, err := sv.wk.Pages.RenamePageOp(userOf(r), slug, newSlug, "", wiki.ConfirmedDigest(confirm, newSlug))
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+	_, _, err := sv.wk.Pages.RenamePageOp(userOf(r), slug, newSlug, "", shared.ConfirmedDigest(confirm, newSlug))
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		// The name alone: the dialog puts the question again (renameAsk).
 		http.Redirect(w, r, back+"?rename_name="+quote(newSlug), http.StatusFound)
 		return
@@ -156,9 +157,9 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 	}
 	// confirmed: the yes to the question the dialog put of that name, its
 	// digest with it (asked again below, the dialog filled in with it).
-	newSlug, _, err := sv.wk.Pages.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	newSlug, _, err := sv.wk.Pages.MoveQuicknote(userOf(r), slug, folder, name, keepDate, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	if _, err = pages.Partly(err); err != nil {
-		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*wiki.AskError)) {
+		if _, refused := refusal.RefusalOf(err); refused || errors.As(err, new(*shared.AskError)) {
 			http.Redirect(w, r, back, http.StatusFound)
 			return
 		}

@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -131,7 +132,7 @@ type uncommittedDiffView struct {
 // refusePast: refusePage for the doors that read a page's past alone (its
 // versions, a version, a diff), those SeesPast refuses. True: answered
 // (404, the hidden page).
-func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) bool {
+func (sv *Server) refusePast(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
 	return !sv.wk.Pages.SeesPast(rq, slug) && sv.refuseFound(w, r, rq, slug)
 }
 
@@ -181,7 +182,7 @@ func (sv *Server) historyView(w http.ResponseWriter, r *http.Request) {
 // historyTitle: the page's title as the store has its text, and whether
 // it is there: not there, its name's; answered (500) where it couldn't be
 // read, never taken for a page deleted.
-func (sv *Server) historyTitle(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (title string, there, ok bool) {
+func (sv *Server) historyTitle(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) (title string, there, ok bool) {
 	text, err := sv.wk.Pages.PageText(rq, slug)
 	switch {
 	case pages.IsNoPage(err):
@@ -212,7 +213,7 @@ func (sv *Server) historyOf(w http.ResponseWriter, r *http.Request, user wiki.As
 // the page's file and its versions as the asker sees them (PageLog: only
 // a version of them is read); answered (404, 400, the hidden page, 500
 // where git couldn't give them) when there are none.
-func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (slug, sha, path string, entries []wiki.GitEntry, ok bool) {
+func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *shared.Req) (slug, sha, path string, entries []wiki.GitEntry, ok bool) {
 	slug, sha, ok = slugAndSha(r.PathValue("rest"))
 	if !ok {
 		http.NotFound(w, r)
@@ -226,7 +227,7 @@ func (sv *Server) versionArg(w http.ResponseWriter, r *http.Request, rq *wiki.Re
 	case !sv.wk.Cfg.Caps.History:
 		http.NotFound(w, r)
 	default:
-		if path = sv.wk.PagePathKey(slug); !sv.wk.VersionForm(sha) || path == "" {
+		if path = sv.wk.PagePathKey(slug); !sv.wk.Shared.VersionForm(sha) || path == "" {
 			badRequestPage(w)
 			return "", "", "", nil, false
 		}
@@ -314,7 +315,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 	// (Updates: what changed on a watched page since the user looked). A
 	// version that is none of the page's before this one: the one save.
 	saves, since := 0, ""
-	if base := r.URL.Query().Get("since"); base != "" && sv.wk.VersionForm(base) && i >= 0 {
+	if base := r.URL.Query().Get("since"); base != "" && sv.wk.Shared.VersionForm(base) && i >= 0 {
 		if j := history.VersionIndex(entries, base); j > i+1 {
 			if d, ok := sv.wk.Pages.DiffRange(r.Context(), entries[j].Sha, entries[i].Sha, sv.wk.Pages.VersionPath(path, entries, base), sv.wk.Pages.VersionPath(path, entries, sha)); ok {
 				diff, found, saves, since = d, true, j-i, entries[j].Time
@@ -376,7 +377,7 @@ func (sv *Server) restoreArg(w http.ResponseWriter, r *http.Request) (slug, sha 
 		http.NotFound(w, r)
 		return "", "", false
 	}
-	if !sv.wk.VersionForm(sha) || !sv.wk.PageNamed(slug) {
+	if !sv.wk.Shared.VersionForm(sha) || !sv.wk.PageNamed(slug) {
 		badRequestPage(w)
 		return "", "", false
 	}
@@ -401,7 +402,7 @@ func (sv *Server) uncommittedView(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	entries, err := sv.wk.UncommittedEntries()
+	entries, err := sv.wk.Content.UncommittedEntries()
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -439,7 +440,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel, _ := sv.wk.WikiRel(path)
-	text, err := sv.wk.UncommittedDiff(r.Context(), path)
+	text, err := sv.wk.Shared.UncommittedDiff(r.Context(), path)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -456,7 +457,7 @@ func (sv *Server) diffUncommitted(w http.ResponseWriter, r *http.Request) {
 
 func (sv *Server) apiUncommitted(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	entries, err := sv.wk.UncommittedEntries()
+	entries, err := sv.wk.Content.UncommittedEntries()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
@@ -482,7 +483,7 @@ func uncommittedUnknown(r *http.Request, err error) string {
 
 // visibleUncommitted: the uncommitted files the request may see: pages
 // as HiddenPage says, other files (uploads, tasks files) as CanSeePath.
-func (sv *Server) visibleUncommitted(rq *wiki.Req, files []wiki.UncommittedFile) []wiki.UncommittedFile {
+func (sv *Server) visibleUncommitted(rq *shared.Req, files []wiki.UncommittedFile) []wiki.UncommittedFile {
 	var out []wiki.UncommittedFile
 	for _, f := range files {
 		if sv.wk.CanSeePath(rq.User, f.Filepath) && (f.Slug == "" || !sv.wk.Pages.HiddenPage(rq, f.Slug)) {
@@ -513,13 +514,13 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
 	}
-	entries, err := sv.wk.UncommittedFiles()
+	entries, err := sv.wk.Shared.UncommittedFiles()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err), "committed": 0, "files": []string{}})
 		return
 	}
 	committed := []string{}
-	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, entries) {
+	for _, f := range sv.visibleUncommitted(&shared.Req{User: userOf(r)}, entries) {
 		if !sv.mayCommit(userOf(r), f) {
 			continue
 		}
@@ -545,13 +546,13 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, M{"error": "No filepath provided"})
 		return
 	}
-	entries, err := sv.wk.UncommittedFiles()
+	entries, err := sv.wk.Shared.UncommittedFiles()
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, M{"error": uncommittedUnknown(r, err)})
 		return
 	}
 	found := false
-	for _, f := range sv.visibleUncommitted(&wiki.Req{User: userOf(r)}, entries) {
+	for _, f := range sv.visibleUncommitted(&shared.Req{User: userOf(r)}, entries) {
 		if f.Filepath == fp {
 			if !sv.mayCommit(userOf(r), f) {
 				writeJSON(w, http.StatusForbidden, M{"error": sv.wk.ReadOnlyWhy(userOf(r), strings.TrimSuffix(f.Filepath, ".md")).String()})
@@ -573,7 +574,7 @@ func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
 
 // pageThere: whether the page slug is there for rq (PageThere); answered
 // (500) where the store couldn't tell, which is neither answer.
-func (sv *Server) pageThere(w http.ResponseWriter, r *http.Request, rq *wiki.Req, slug string) (there, ok bool) {
+func (sv *Server) pageThere(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) (there, ok bool) {
 	there, err := sv.wk.Pages.PageThere(rq, slug)
 	if err != nil {
 		serverError(w, r, err)

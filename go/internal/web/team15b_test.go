@@ -6,6 +6,7 @@ import (
 
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -16,7 +17,7 @@ func TestTeam15bDiscussIsATeams(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"p": "# P\n"})
 	sv := web(wk)
 	wikitest.WithUsers(t, wk, "alice")
-	alice := &wiki.Req{User: asker.User("alice")}
+	alice := &shared.Req{User: asker.User("alice")}
 	if sv.mayDiscuss(alice, "p") {
 		t.Error("alice alone is offered Discuss…")
 	}
@@ -56,11 +57,11 @@ func TestTeam15bVisitorGetsNoPeople(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	sv := web(wk)
 	for _, who := range []string{wiki.Visitor, ""} {
-		if got := sv.tasksInitial(&wiki.Req{User: asker.User(who)}); strings.Contains(got, "alice") {
+		if got := sv.tasksInitial(&shared.Req{User: asker.User(who)}); strings.Contains(got, "alice") {
 			t.Errorf("%q is told the names: %s", who, got)
 		}
 	}
-	if got := sv.tasksInitial(&wiki.Req{User: asker.User("alice")}); !strings.Contains(got, `"bob"`) {
+	if got := sv.tasksInitial(&shared.Req{User: asker.User("alice")}); !strings.Contains(got, `"bob"`) {
 		t.Errorf("alice isn't told who can be assigned: %s", got)
 	}
 }

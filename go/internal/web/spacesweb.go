@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 )
@@ -217,7 +218,7 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 // Only you, neither in sharing mode; and whether Only me is chosen: sent
 // with the form that was refused, or the only choice there is (mayMake:
 // no With others).
-func (sv *Server) privateShown(rq *wiki.Req, r *http.Request, mayMake bool) (may bool, private []wiki.Space, onlyMe bool) {
+func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (may bool, private []wiki.Space, onlyMe bool) {
 	if rq.Sharing {
 		return false, nil, false
 	}
@@ -241,8 +242,8 @@ func spaceRows(shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChang
 // spaceAnswer: what a space's route answers for err: a question (the page
 // again, asking, with the form that says yes), a 404 for a space that
 // isn't there for the asker, or the page again saying why.
-func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error, yes func(ask *wiki.AskError) *spaceAsk) {
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+func (sv *Server) spaceAnswer(w http.ResponseWriter, r *http.Request, err error, yes func(ask *shared.AskError) *spaceAsk) {
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		sv.showSpaces(w, r, http.StatusOK, "", "", yes(ask))
 		return
 	}
@@ -352,7 +353,7 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if !sv.newReq(r).Sharing {
 		err = sv.wk.Spaces.RemovePrivateSpaceOp(userOf(r), name, r.PostFormValue("confirmed"))
 	}
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(name) + "/remove",
 			Fields: map[string]string{"confirmed": ask.Digest()}})
 		return
@@ -395,7 +396,7 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 		sv.showSpaces(w, r, http.StatusTooManyRequests, "", waitMessage(wait), nil)
 		return
 	}
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		sv.showSpaces(w, r, http.StatusOK, "", "", &spaceAsk{Text: ask.Text(), Action: "/spaces/private/" + url.PathEscape(space) + "/share",
 			Fields: map[string]string{"name": r.PostFormValue("name"), "title": r.PostFormValue("title"), "members": text, "confirmed": ask.Digest()}})
 		return
@@ -426,7 +427,7 @@ func (sv *Server) spaceMembersRoute(w http.ResponseWriter, r *http.Request) {
 		err = sv.wk.Spaces.SpaceMembersOp(userOf(r), name, entries, r.PostFormValue("confirmed"))
 	}
 	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
 			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/members",
 				Fields: map[string]string{"members": text, "confirmed": ask.Digest()}}
 		})
@@ -522,7 +523,7 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
 			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/end", Fields: map[string]string{"pages": pageFate, "to": to,
 				"folder": folder, "confirmed": ask.Digest()}}
 		})
@@ -548,7 +549,7 @@ func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) 
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {
-		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
 			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/make-private",
 				Fields: map[string]string{"confirmed": ask.Digest()}}
 		})
@@ -566,7 +567,7 @@ func (sv *Server) spaceRestoreRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	name := r.PathValue("space")
 	if err := sv.wk.Spaces.RestoreSpaceOp(userOf(r), name, r.PostFormValue("confirmed")); err != nil {
-		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
+		sv.spaceAnswer(w, r, err, func(ask *shared.AskError) *spaceAsk {
 			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/restore",
 				Fields: map[string]string{"confirmed": ask.Digest()}}
 		})

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -41,10 +42,10 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		route(w, withUser(r, "alice"))
 		return w
 	}
-	wk.PagesMu.Lock()
+	wk.Shared.PagesMu.Lock()
 	m := confirmed.FindStringSubmatch(post(sv.spaceEndRoute, "barn", "end", url.Values{}).Body.String())
 	ended := m != nil && post(sv.spaceEndRoute, "barn", "end", url.Values{"confirmed": {m[1]}}).Code == http.StatusSeeOther
-	wk.PagesMu.Unlock()
+	wk.Shared.PagesMu.Unlock()
 	if !ended {
 		t.Fatal("the barn isn't ended")
 	}
@@ -64,11 +65,11 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func() error { return wk.Spaces.MakePrivateOp(alice, "shed", "") }},
 		{"barn", "restore", url.Values{}, sv.spaceRestoreRoute, func() error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
 	} {
-		wk.PagesMu.Lock()
+		wk.Shared.PagesMu.Lock()
 		w := post(c.route, c.space, c.path, c.form)
-		var ask *wiki.AskError
+		var ask *shared.AskError
 		err := c.op()
-		wk.PagesMu.Unlock()
+		wk.Shared.PagesMu.Unlock()
 		if !errors.As(err, &ask) {
 			t.Fatalf("%s asks nothing: %v", c.path, err)
 		}

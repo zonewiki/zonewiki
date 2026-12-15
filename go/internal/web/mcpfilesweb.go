@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -22,22 +23,22 @@ import (
 // for any other route, for one that ran out, for one whose user is no
 // more (removed or disabled since), or whose connection or token is
 // (ticketAsker). Its User is then the asker that way in gives now.
-func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
+func (sv *Server) takeUploadTicket(r *http.Request) (shared.UploadTicket, bool) {
 	given := bearerOf(r)
-	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, wiki.TicketPrefix) {
-		return wiki.UploadTicket{}, false
+	if r.Method != http.MethodPost || r.URL.Path != "/api/upload" || !strings.HasPrefix(given, shared.TicketPrefix) {
+		return shared.UploadTicket{}, false
 	}
-	sv.wk.UploadTickets.Lock()
-	defer sv.wk.UploadTickets.Unlock()
+	sv.wk.Shared.UploadTickets.Lock()
+	defer sv.wk.Shared.UploadTickets.Unlock()
 	hash := people.HashToken(given)
-	t, found := sv.wk.UploadTickets.ByHash[hash]
-	delete(sv.wk.UploadTickets.ByHash, hash)
+	t, found := sv.wk.Shared.UploadTickets.ByHash[hash]
+	delete(sv.wk.Shared.UploadTickets.ByHash, hash)
 	if !found || !sv.wk.Now().Before(t.Expires) || !validGrantUser(sv.wk.Settings(), t.User.Name) {
-		return wiki.UploadTicket{}, false
+		return shared.UploadTicket{}, false
 	}
 	var ok bool
 	if t.User, ok = sv.ticketAsker(t); !ok {
-		return wiki.UploadTicket{}, false
+		return shared.UploadTicket{}, false
 	}
 	return t, true
 }
@@ -47,7 +48,7 @@ func (sv *Server) takeUploadTicket(r *http.Request) (wiki.UploadTicket, bool) {
 // there and OAuth on (a list of connections that can't be read gives
 // none), or its user's MCP token while it is still the same one. The
 // upload then asks what that asker may (apiUpload), as any call does.
-func (sv *Server) ticketAsker(t wiki.UploadTicket) (asker.Asker, bool) {
+func (sv *Server) ticketAsker(t shared.UploadTicket) (asker.Asker, bool) {
 	s, name := sv.wk.Settings(), t.User.Name
 	if t.Grant == "" {
 		kept := ""
@@ -81,8 +82,8 @@ type uploadTicketKey struct{}
 
 // ticketOf: the ticket the request was let in with, which says what it
 // uploads and where: nothing in its form does (apiUpload).
-func ticketOf(r *http.Request) (wiki.UploadTicket, bool) {
-	t, ok := r.Context().Value(uploadTicketKey{}).(wiki.UploadTicket)
+func ticketOf(r *http.Request) (shared.UploadTicket, bool) {
+	t, ok := r.Context().Value(uploadTicketKey{}).(shared.UploadTicket)
 	return t, ok
 }
 
@@ -116,7 +117,7 @@ func byToken(r *http.Request) bool {
 // counts against the client like a wrong password. ok false: answered.
 func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Request, bool) {
 	user, via := asker.Asker{}, ""
-	ticket, ticketed := wiki.UploadTicket{}, false
+	ticket, ticketed := shared.UploadTicket{}, false
 	ok, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) {
 		if ticket, ticketed = sv.takeUploadTicket(r); ticketed {
 			user, via = ticket.User, ticket.Via
@@ -132,7 +133,7 @@ func (sv *Server) tokenRequest(w http.ResponseWriter, r *http.Request) (*http.Re
 	}
 	if !ok {
 		msg := "Unauthorized: wrong bearer token"
-		if strings.HasPrefix(bearerOf(r), wiki.TicketPrefix) {
+		if strings.HasPrefix(bearerOf(r), shared.TicketPrefix) {
 			msg = "Unauthorized: this upload ticket was used or ran out. Call upload_file again for a new one"
 		}
 		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)

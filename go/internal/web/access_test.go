@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -26,8 +27,8 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	s := *wk.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
 	wk.Current.Store(&s)
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	wk.Shared.PagesMu.Lock()
+	defer wk.Shared.PagesMu.Unlock()
 	done := make(chan int)
 	go func() {
 		mux := http.NewServeMux()
@@ -79,13 +80,13 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 		p    wiki.Place
 		name string
 	}{{shared, "leak.png"}, {shared, "passwd.txt"}, {shared, "gone.png"}, {bob, "photo.png"}, {bob, "new.png"}} {
-		if f, err := wk.OpenUpload(c.p, c.name); err == nil || errors.Is(err, fs.ErrNotExist) {
+		if f, err := wk.Shared.OpenUpload(c.p, c.name); err == nil || errors.Is(err, fs.ErrNotExist) {
 			if f != nil {
 				f.Close()
 			}
 			t.Errorf("OpenUpload(%v, %q) through a link: %v", c.p, c.name, err)
 		}
-		if _, err := wk.StatUpload(c.p, c.name); err == nil || errors.Is(err, fs.ErrNotExist) {
+		if _, err := wk.Shared.StatUpload(c.p, c.name); err == nil || errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("StatUpload(%v, %q) through a link: %v", c.p, c.name, err)
 		}
 	}
@@ -96,17 +97,17 @@ func TestUploadPathIsTheNamesOwnFile(t *testing.T) {
 		{bob, `..\alice\_assets\photo.png`}, {shared, `a\..\..\private\alice\_assets\photo.png`},
 		{shared, ".."}, {shared, ".git"}, {shared, "a/b.png"}, {shared, "pic."}, {shared, "pic "}, {shared, ""},
 	} {
-		if p, ok := wk.UploadPath(c.p, c.name); ok {
+		if p, ok := wk.Shared.UploadPath(c.p, c.name); ok {
 			t.Errorf("UploadPath(%v, %q) = %s", c.p, c.name, p)
 		}
 	}
-	if p, ok := wk.UploadPath(alice, "photo.png"); !ok || p != "spaces/~/alice/_assets/photo.png" {
+	if p, ok := wk.Shared.UploadPath(alice, "photo.png"); !ok || p != "spaces/~/alice/_assets/photo.png" {
 		t.Errorf("her own upload: %q %v", p, ok)
 	}
-	if st, err := wk.StatUpload(alice, "photo.png"); err != nil || st.Size() != 4 || st.Name() != "photo.png" {
+	if st, err := wk.Shared.StatUpload(alice, "photo.png"); err != nil || st.Size() != 4 || st.Name() != "photo.png" {
 		t.Errorf("her own upload's facts: %v %v", st, err)
 	}
-	if p, ok := wk.UploadPath(shared, "new.png"); !ok || p != "_assets/new.png" {
+	if p, ok := wk.Shared.UploadPath(shared, "new.png"); !ok || p != "_assets/new.png" {
 		t.Errorf("a new shared upload: %q %v", p, ok)
 	}
 	if pagefiles.UploadName(`C:\Users\bob\pic.png`) != "" || pagefiles.UploadName("pic.") != "" || pagefiles.UploadName("dir/pic.png") != "pic.png" {
@@ -229,7 +230,7 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 		web(wk).saveUpload(w, r, "a.png", func(via string) error {
-			return wk.Pages.StoreUpload(userOf(r), wk.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, wiki.UploadSeen{})
+			return wk.Pages.StoreUpload(userOf(r), wk.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
 		})
 		return w.Code
 	})
@@ -258,7 +259,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	t.Helper()
 	alice := wiki.AsUser("alice")
-	wk.PagesMu.Lock()
+	wk.Shared.PagesMu.Lock()
 	done := make(chan int)
 	go func() { done <- write() }()
 	select {
@@ -268,7 +269,7 @@ func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	}
 	_, err := wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
 	_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
-	wk.PagesMu.Unlock()
+	wk.Shared.PagesMu.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}

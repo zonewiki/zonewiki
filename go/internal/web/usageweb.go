@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -70,7 +71,7 @@ func (sv *Server) usageGate(mux *http.ServeMux, next http.Handler) http.Handler 
 }
 
 // seesUsage: who asks may see the wiki's usage: an admin alone.
-func (sv *Server) seesUsage(rq *wiki.Req) bool {
+func (sv *Server) seesUsage(rq *shared.Req) bool {
 	if rq == nil || rq.Asked == nil {
 		return false
 	}

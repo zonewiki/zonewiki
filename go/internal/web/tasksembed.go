@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -143,7 +144,7 @@ func (sv *Server) canAssignIn(s *wiki.Settings, me string) bool {
 // something can be written: the page's embed, the list it shows, the
 // settings of All tasks; not for a viewer nor in sharing mode. The ⋯ menu
 // itself is for whoever sees the tasks (Export tasks), not in sharing mode.
-func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instance int, headless bool, page, home, data string) string {
+func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, instance int, headless bool, page, home, data string) string {
 	user := rq.Who()
 	lists := sv.wk.Content.TaskListsFor(rq)
 	list, shown := tasksyntax.ResolveList(params.Get("list"), lists)
@@ -176,7 +177,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 		Assignee:      sv.assigneeParam(params),
 		PrivateFolder: sv.wk.PrivateFolder(user),
 		ListsJSON:     sv.listChoicesJSON(user, choices),
-		Unfollowed:    strings.Join(sv.wk.WatchesOf(user.Name).Unfollowed, ","),
+		Unfollowed:    strings.Join(sv.wk.Shared.WatchesOf(user.Name).Unfollowed, ","),
 		InboxPrivate:  !sv.wk.Tasks.InboxOwner(user).Shared(),
 		Data:          template.HTML(data),
 		// The ⋯ menu where there are settings, or where the tasks are shown
@@ -254,7 +255,7 @@ func (sv *Server) buildTasksEmbed(rq *wiki.Req, params wiki.TasksParams, instanc
 // write there, a view of one list, My tasks, the Inbox, an embed filtered
 // by person (assignee=, whatever it names: a personal view, as My tasks,
 // whose new task stays its typist's), c t's hidden app, and sharing mode.
-func (sv *Server) embedNewList(rq *wiki.Req, page, home string, params wiki.TasksParams, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
+func (sv *Server) embedNewList(rq *shared.Req, page, home string, params wiki.TasksParams, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
 	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params) != "" || params.Has("assignee") || sv.wk.PrivateFolder(rq.Who()) == "" {
 		return "", false, lists
 	}
@@ -371,7 +372,7 @@ func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following stri
 // says so, and a button that makes the list the address names there
 // (NewListAt) for who may make it; instance: which embed of the page (its
 // id, by which js/forms.js knows its form is Zonewiki's).
-func (sv *Server) noListHTML(rq *wiki.Req, ref, page string, instance int) string {
+func (sv *Server) noListHTML(rq *shared.Req, ref, page string, instance int) string {
 	sfx := ""
 	if instance > 0 {
 		sfx = "-" + strconv.Itoa(instance)
@@ -430,7 +431,7 @@ type viewTabs struct {
 // sharing mode hides it (ListHidden). The Inbox, Updates, any other embed
 // on a page (its Src.Index >= 0), a list hidden and My tasks of one with no
 // own registry: the default of its params (DefaultTabs).
-func (sv *Server) tabsOf(rq *wiki.Req, params wiki.TasksParams, list wiki.ListInfo, shown bool) viewTabs {
+func (sv *Server) tabsOf(rq *shared.Req, params wiki.TasksParams, list wiki.ListInfo, shown bool) viewTabs {
 	user := rq.Who()
 	if paramsScope(params) == tasksyntax.MineScope {
 		if mine := sv.wk.Tasks.TabsOf(user, tasksyntax.MineTabs); mine != nil {
@@ -706,7 +707,7 @@ type tasksEmbed struct{ placeholder, html string }
 // page has it (ListOnPage), and a name no list has a line that says so.
 // settings: text is that page's as its file has it (a page view, not a
 // preview or an old version), so the embeds get the settings dialog.
-func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings bool) (string, []tasksEmbed) {
+func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings bool) (string, []tasksEmbed) {
 	at := ""
 	if settings {
 		at = page
@@ -806,7 +807,7 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 // one list doesn't carry every open task the user sees, with every
 // description rendered. A list of every task ("": All tasks, a tag's view)
 // takes them all.
-func (sv *Server) tasksInitial(rq *wiki.Req, scopes ...string) string {
+func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	word := sv.wk.Tasks.TasksWord(rq.Who(), scopes...) // of these tasks: read before them (tasksapi.go, Zone-Tasks)
 	tasks := sv.wk.Tasks.ViewTasks(rq.Who(), sv.wk.Content.OpenTasksFor(rq), sv.wk.Content.TaskListsFor(rq), func() []*wiki.Task { return sv.wk.Content.RecentClosedFor(rq) }, scopes...)
 	block := map[string]any{}
@@ -878,7 +879,7 @@ func injectTasksEmbeds(html string, embeds []tasksEmbed) string {
 // taskCounts: the open tasks in Focus (started, or due today or earlier)
 // and of those how many are overdue or due today, of My tasks (MineFilter):
 // what the Tasks links open. With no list in the wiki that is every task.
-func (sv *Server) taskCounts(rq *wiki.Req) wiki.TaskCounts {
+func (sv *Server) taskCounts(rq *shared.Req) wiki.TaskCounts {
 	return sv.wk.Content.KeptCountsFor(rq, "mine", func() wiki.TaskCounts {
 		c := sv.countTasks(rq.Who(), sv.wk.Content.OpenTasksFor(rq), sv.wk.Content.TaskListsFor(rq), mineScopeParams)
 		// New: every task with news for the user, wherever it is and also one
@@ -903,7 +904,7 @@ type listLink struct{ Href, Label string }
 // leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
 // as that counts for them: their own (private ones; for one no task is
 // assigned to, any), A–Z.
-func (sv *Server) leftOutLinks(rq *wiki.Req) []listLink {
+func (sv *Server) leftOutLinks(rq *shared.Req) []listLink {
 	var links []listLink
 	lists, assigns := sv.wk.Content.TaskListsFor(rq), sv.wk.Tasks.MineAssigns(rq.Who())
 	for _, ref := range tasksyntax.SortedKeys(lists) {
@@ -973,7 +974,7 @@ type TaskPlace struct {
 // /tasks?list=, each with its counts; in sharing mode not a list that is
 // not for sharing, nor a user's Inbox. What isn't pinned is under More
 // (taskMore).
-func (sv *Server) taskPlaces(rq *wiki.Req) []TaskPlace {
+func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	user := rq.Who()
 	pinned, lists := sv.wk.Content.PinnedListsFor(rq), sv.wk.Content.TaskListsFor(rq)
 	title := "Every task but those of the lists left out of My tasks"
@@ -1056,7 +1057,7 @@ const moreFilterFrom = 8
 // taskMore: More for a page whose view is place (a TaskPlace's key, "all",
 // or "" for none); nil when the wiki has no list to switch between, and so
 // no switcher.
-func (sv *Server) taskMore(rq *wiki.Req, place string) *TasksMore {
+func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	lists := sv.wk.Content.TaskListsFor(rq)
 	isPinned := map[string]bool{}
 	for _, l := range sv.wk.Content.PinnedListsFor(rq) {
@@ -1129,7 +1130,7 @@ func (sv *Server) inboxParams(user asker.Asker) wiki.TasksParams {
 
 // placeCounts: each place's counts by its key (GET /api/tasks/due-count?places=1):
 // the pills'.
-func (sv *Server) placeCounts(rq *wiki.Req) map[string]wiki.TaskCounts {
+func (sv *Server) placeCounts(rq *shared.Req) map[string]wiki.TaskCounts {
 	out := map[string]wiki.TaskCounts{}
 	for _, p := range sv.taskPlaces(rq) {
 		out[p.Key] = p.Counts

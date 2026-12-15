@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
@@ -161,11 +162,11 @@ var (
 // of what could be a page, by what could be a user. "" for nothing to keep.
 // (Which kinds a user may have is asked when a mail goes out: mails.)
 func importedWatch(raw []byte) string {
-	var in wiki.Watched
+	var in shared.Watched
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := wiki.Watched{Watch: map[string]int64{}, Seen: map[string]wiki.SeenAt{}}
+	out := shared.Watched{Watch: map[string]int64{}, Seen: map[string]shared.SeenAt{}}
 	for _, key := range slices.Sorted(maps.Keys(in.Watch)) {
 		if at := in.Watch[key]; watchKeyOK(key) && at > 0 && len(out.Watch) < importedWatches {
 			out.Watch[key] = at
@@ -191,7 +192,7 @@ func importedWatch(raw []byte) string {
 			continue
 		}
 		if out.Mentions == nil {
-			out.Mentions = map[string]wiki.PageMention{}
+			out.Mentions = map[string]shared.PageMention{}
 		}
 		m.Note = news.TellNote(m.Note)
 		out.Mentions[slug] = m

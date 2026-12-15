@@ -40,7 +40,7 @@ func TestACommitsHookDoesNotWaitForTheTaskView(t *testing.T) {
 	if err := viewBackWait(t, done, "a page's commit while the view is held"); err != nil {
 		t.Fatal(err)
 	}
-	if w := wk.WatchesOf("bob"); len(w.Mentions) != 1 {
+	if w := wk.Shared.WatchesOf("bob"); len(w.Mentions) != 1 {
 		t.Errorf("bob wasn't told (the hook didn't reach CanSee): %+v", w.Mentions)
 	}
 }

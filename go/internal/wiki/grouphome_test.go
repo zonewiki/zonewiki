@@ -31,7 +31,7 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	if got := fileText(t, home); got != wk.Spaces.SpaceHomeText("shed") {
 		t.Errorf("the home holds %q", got)
 	}
-	for _, f := range must(wk.UncommittedFiles()) {
+	for _, f := range must(wk.Shared.UncommittedFiles()) {
 		if strings.HasPrefix(f.Filepath, "spaces/shed/") {
 			t.Errorf("%s was left uncommitted", f.Filepath)
 		}

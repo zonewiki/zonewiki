@@ -9,6 +9,7 @@ import (
 	"time"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -23,15 +24,15 @@ import (
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}}
-	alice, by := wiki.AsUser("alice"), wiki.Handed{Token: people.HashToken("hers")} // what hands the tickets out
+	alice, by := wiki.AsUser("alice"), shared.Handed{Token: people.HashToken("hers")} // what hands the tickets out
 	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
 		r.Header.Set("Authorization", "Bearer "+bearer)
 		return r
 	}
-	ticket := wk.NewUploadTicket(wiki.UploadTicket{User: alice, Handed: by, Name: "a.png", Page: "plans"})
-	if !strings.HasPrefix(ticket, wiki.TicketPrefix) {
+	ticket := wk.Shared.NewUploadTicket(shared.UploadTicket{User: alice, Handed: by, Name: "a.png", Page: "plans"})
+	if !strings.HasPrefix(ticket, shared.TicketPrefix) {
 		t.Fatalf("ticket %q", ticket)
 	}
 	// Only the upload route takes it, and asking elsewhere doesn't spend it.
@@ -46,24 +47,24 @@ func TestUploadTickets(t *testing.T) {
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", ticket)); ok {
 		t.Error("a ticket works twice")
 	}
-	late := wk.NewUploadTicket(wiki.UploadTicket{User: alice, Handed: by, Name: "b.png"})
-	*at = at.Add(wiki.TicketLifetime)
+	late := wk.Shared.NewUploadTicket(shared.UploadTicket{User: alice, Handed: by, Name: "b.png"})
+	*at = at.Add(shared.TicketLifetime)
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", late)); ok {
 		t.Error("a ticket works after its five minutes")
 	}
-	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", wiki.TicketPrefix)); ok {
+	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", shared.TicketPrefix)); ok {
 		t.Error("no ticket is a ticket")
 	}
 	// One more than a user may hold ends their oldest, nobody else's; those
 	// that ran out are forgotten.
-	theirs := wk.NewUploadTicket(wiki.UploadTicket{Handed: by, User: wiki.AsUser("bob"), Name: "bobs.png"})
+	theirs := wk.Shared.NewUploadTicket(shared.UploadTicket{Handed: by, User: wiki.AsUser("bob"), Name: "bobs.png"})
 	var mine []string
-	for range wiki.TicketsPerUser + 1 {
+	for range shared.TicketsPerUser + 1 {
 		*at = at.Add(time.Second)
-		mine = append(mine, wk.NewUploadTicket(wiki.UploadTicket{User: alice, Handed: by, Name: "c.png"}))
+		mine = append(mine, wk.Shared.NewUploadTicket(shared.UploadTicket{User: alice, Handed: by, Name: "c.png"}))
 	}
-	if len(wk.UploadTickets.ByHash) != wiki.TicketsPerUser+1 {
-		t.Errorf("%d tickets held", len(wk.UploadTickets.ByHash))
+	if len(wk.Shared.UploadTickets.ByHash) != shared.TicketsPerUser+1 {
+		t.Errorf("%d tickets held", len(wk.Shared.UploadTickets.ByHash))
 	}
 	if _, ok := web(wk).takeUploadTicket(with("POST", "/api/upload", mine[0])); ok {
 		t.Error("the oldest ticket outlived one too many")
@@ -88,30 +89,30 @@ func TestUploadTicketsWayIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	spend := func(u wiki.UploadTicket) bool {
+	spend := func(u shared.UploadTicket) bool {
 		r := httptest.NewRequest("POST", "/api/upload", nil)
-		r.Header.Set("Authorization", "Bearer "+wk.NewUploadTicket(u))
+		r.Header.Set("Authorization", "Bearer "+wk.Shared.NewUploadTicket(u))
 		_, ok := web(wk).takeUploadTicket(r)
 		return ok
 	}
 	alice := wiki.AsUser("alice")
-	if spend(wiki.UploadTicket{User: alice}) {
+	if spend(shared.UploadTicket{User: alice}) {
 		t.Error("a ticket that records no way in spends")
 	}
-	if spend(wiki.UploadTicket{User: alice, Handed: wiki.Handed{Grant: bobs}}) {
+	if spend(shared.UploadTicket{User: alice, Handed: shared.Handed{Grant: bobs}}) {
 		t.Error("a ticket of alice's spends through bob's connection")
 	}
-	if !spend(wiki.UploadTicket{User: wiki.AsUser("bob"), Handed: wiki.Handed{Grant: bobs}}) {
+	if !spend(shared.UploadTicket{User: wiki.AsUser("bob"), Handed: shared.Handed{Grant: bobs}}) {
 		t.Error("bob's connection's ticket doesn't spend")
 	}
-	if spend(wiki.UploadTicket{User: wiki.AsUser("bob"), Handed: wiki.Handed{Token: s.Users["alice"].MCPToken}}) {
+	if spend(shared.UploadTicket{User: wiki.AsUser("bob"), Handed: shared.Handed{Token: s.Users["alice"].MCPToken}}) {
 		t.Error("a ticket of bob's spends through alice's token")
 	}
-	hers := wiki.UploadTicket{User: alice, Handed: wiki.Handed{Token: s.Users["alice"].MCPToken}}
+	hers := shared.UploadTicket{User: alice, Handed: shared.Handed{Token: s.Users["alice"].MCPToken}}
 	if !spend(hers) {
 		t.Error("alice's token's ticket doesn't spend")
 	}
-	if spend(wiki.UploadTicket{Handed: wiki.Handed{Token: s.Users["alice"].MCPToken}}) {
+	if spend(shared.UploadTicket{Handed: shared.Handed{Token: s.Users["alice"].MCPToken}}) {
 		t.Error("a ticket of no user spends through alice's token")
 	}
 	s.Users["alice"].Disabled = true

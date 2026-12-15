@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -28,7 +29,7 @@ func BenchmarkWhoChanged(b *testing.B) {
 		pages, commits := size[0], size[1]
 		b.Run(fmt.Sprintf("pages=%d,commits=%d", pages, commits), func(b *testing.B) {
 			wk := benchHistory(b, pages, commits)
-			rq := func() *wiki.Req { return &wiki.Req{User: access.AsUser("alice")} }
+			rq := func() *shared.Req { return &shared.Req{User: access.AsUser("alice")} }
 			old := history.LastCommitWait
 			history.LastCommitWait = time.Hour
 			b.Cleanup(func() { history.LastCommitWait = old })

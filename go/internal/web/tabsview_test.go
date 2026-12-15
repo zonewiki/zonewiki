@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
@@ -72,7 +73,7 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	alice := wiki.AsUser("alice")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today", "Next 2 days=by:+1 #work")
 	sv := web(wk)
-	h := sv.buildTasksEmbed(&wiki.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")
+	h := sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")
 	if got := tabsViewButtons(h); strings.Join(got, ",") != "Backlog|open,Now|by:today,Next 2 days|by:+1 #work" {
 		t.Errorf("tabs: %q", got)
 	}
@@ -86,7 +87,7 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 		t.Errorf("mine's text: %q", raw)
 	}
 	list := tasksyntax.ParseTasksParams("list=x labels=All,Soon")
-	h = sv.buildTasksEmbed(&wiki.Req{User: alice}, list, 0, false, "", "", "")
+	h = sv.buildTasksEmbed(&shared.Req{User: alice}, list, 0, false, "", "", "")
 	if got := tabsViewButtons(h); strings.Join(got, ",") != "All|open,Soon|by:today" {
 		t.Errorf("a list's tabs: %q", got)
 	}
@@ -110,7 +111,7 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 	tabsViewSave(t, wk, alice, tasksyntax.OwnAllTabs, "Mine first=@me", "due soon=due:today")
 	sv := web(wk)
 	all := func(who asker.Asker) string {
-		return sv.buildTasksEmbed(&wiki.Req{User: who}, sv.allTasksParams(who), 0, false, "", "", "")
+		return sv.buildTasksEmbed(&shared.Req{User: who}, sv.allTasksParams(who), 0, false, "", "", "")
 	}
 	h := all(alice)
 	if got := tabsViewButtons(h); strings.Join(got, ",") != "Everything|open,due soon|due:today|own,Team secret|#hush,Mine first|@me|own" {
@@ -169,7 +170,7 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 	wk.Settings().Users["bob"].Role = people.RoleAdmin
 	sv := web(wk)
 	render := func(who asker.Asker, params wiki.TasksParams) string {
-		return sv.buildTasksEmbed(&wiki.Req{User: who}, params, 0, false, "", "", "")
+		return sv.buildTasksEmbed(&shared.Req{User: who}, params, 0, false, "", "", "")
 	}
 	for _, c := range []struct {
 		who       asker.Asker
@@ -224,7 +225,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 		{dave, "Heap|open,Daily|by:today", "mine"},
 		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Today|by:today", ""},
 	} {
-		_, embeds := sv.processTasksEmbeds(&wiki.Req{User: c.who}, "[[tasks: mine=1 view=Soon]]", "index", true)
+		_, embeds := sv.processTasksEmbeds(&shared.Req{User: c.who}, "[[tasks: mine=1 view=Soon]]", "index", true)
 		h := embeds[0].html
 		if got := strings.Join(tabsViewButtons(h), ","); got != c.tabs {
 			t.Errorf("%+v: tabs %q", c.who, got)
@@ -332,7 +333,7 @@ func listTabsViewSetup(t *testing.T) (*wiki.Wiki, *Server) {
 // listTabsViewOf: the task app of the list ref as rq's user's list page
 // draws it (embed false), or a list= embed on a page; the defaults' params
 // where they don't see it.
-func listTabsViewOf(sv *Server, rq *wiki.Req, ref string, embed bool) string {
+func listTabsViewOf(sv *Server, rq *shared.Req, ref string, embed bool) string {
 	params := tasksyntax.ParseTasksParams("list=" + ref)
 	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Content.TaskListsFor(rq)); ok {
 		params = l.Params
@@ -365,7 +366,7 @@ func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
 		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Due soon|due:<+3,Team secret|#hush", "shared", "", "Mine first,Bob only,data-tabs-own"},
 	} {
 		for _, embed := range []bool{false, true} {
-			h := listTabsViewOf(sv, &wiki.Req{User: c.who}, "team", embed)
+			h := listTabsViewOf(sv, &shared.Req{User: c.who}, "team", embed)
 			if got := strings.Join(tabsViewButtons(h), ","); got != c.tabs {
 				t.Errorf("%+v (embed %v): %q", c.who, embed, got)
 			}
@@ -398,12 +399,12 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 	wk, sv := listTabsViewSetup(t)
 	for _, c := range []struct {
 		name string
-		rq   *wiki.Req
+		rq   *shared.Req
 		ref  string
 	}{
-		{"bob, alice's private list", &wiki.Req{User: wiki.AsUser("bob")}, "private/journal"},
-		{"bob, alice's private list by her name", &wiki.Req{User: wiki.AsUser("bob")}, "alice/journal"},
-		{"a visitor", &wiki.Req{User: asker.User(wiki.Visitor)}, "team"},
+		{"bob, alice's private list", &shared.Req{User: wiki.AsUser("bob")}, "private/journal"},
+		{"bob, alice's private list by her name", &shared.Req{User: wiki.AsUser("bob")}, "alice/journal"},
+		{"a visitor", &shared.Req{User: asker.User(wiki.Visitor)}, "team"},
 	} {
 		h := listTabsViewOf(sv, c.rq, c.ref, false)
 		for _, s := range []string{"Diary", "#diary", "Team secret", "#hush", "Mine first", "Bob only", "data-tabs-list", "data-tabs-whose"} {
@@ -412,12 +413,12 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 			}
 		}
 	}
-	if h := listTabsViewOf(sv, &wiki.Req{User: wiki.AsUser("alice")}, "private/journal", false); !strings.Contains(h, "Diary") {
+	if h := listTabsViewOf(sv, &shared.Req{User: wiki.AsUser("alice")}, "private/journal", false); !strings.Contains(h, "Diary") {
 		t.Error("alice doesn't see her own list's tabs")
 	}
 	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", "", map[string]string{"noshare": "1"})
 	for _, embed := range []bool{false, true} {
-		h := listTabsViewOf(sv, &wiki.Req{User: wiki.AsUser("alice"), Sharing: true}, "team", embed)
+		h := listTabsViewOf(sv, &shared.Req{User: wiki.AsUser("alice"), Sharing: true}, "team", embed)
 		if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Today|by:today" {
 			t.Errorf("sharing mode, a noshare list (embed %v): %q", embed, got)
 		}
@@ -428,7 +429,7 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 		}
 	}
 	suiteByHand(t, wk, wk.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), "{not json")
-	h := listTabsViewOf(sv, &wiki.Req{User: wiki.AsUser("alice")}, "team", false)
+	h := listTabsViewOf(sv, &shared.Req{User: wiki.AsUser("alice")}, "team", false)
 	if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Due soon|due:<+3,Team secret|#hush" {
 		t.Errorf("alice, her registry unreadable: %q", got)
 	}

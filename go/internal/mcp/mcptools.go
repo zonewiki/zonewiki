@@ -25,6 +25,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/search"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
@@ -50,7 +51,7 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 		shown += fmt.Sprintf(", … and %d more", len(linking)-backlinksShown)
 	}
 	out := fmt.Sprintf("\n\n---\nLinked from (%d): %s", len(linking), shown)
-	if missing := tl.missingLinks(content, tl.wk.SlugSet(), slug, user); len(missing) > 0 {
+	if missing := tl.missingLinks(content, tl.wk.Shared.SlugSet(), slug, user); len(missing) > 0 {
 		out += "\nBroken links (no such page): " + strings.Join(tasksyntax.SortedKeys(missing), ", ")
 	}
 	if tl.wk.Search.Semantic != nil {
@@ -115,7 +116,7 @@ func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
 // under the folder asked (under), and an orphan or a note where only
 // those are asked for.
 func (tl *Tools) listsPage(user asker.Asker, slug, under string, orphans, notes bool, counts map[string]int) bool {
-	return tl.wk.CanFind(user, slug) && wiki.InFolder(slug, under) && (!orphans || tl.isOrphan(slug, counts)) &&
+	return tl.wk.CanFind(user, slug) && shared.InFolder(slug, under) && (!orphans || tl.isOrphan(slug, counts)) &&
 		(!notes || tl.wk.InQuicknote(user, slug))
 }
 
@@ -138,7 +139,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	}
 	// The pages as the store lists them with their times: a listing that
 	// failed is an error, never a wiki without pages.
-	rq := &wiki.Req{User: user}
+	rq := &shared.Req{User: user}
 	listed, err := tl.wk.Content.ListedFacts(rq)
 	if err != nil {
 		return "", err
@@ -203,7 +204,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 		return "", err
 	}
 	// A link to a page user may not see isn't broken, nor suggested.
-	slugs := tl.wk.SlugSet()
+	slugs := tl.wk.Shared.SlugSet()
 	var all []string
 	byBase := map[string][]string{} // a page's last path part → the pages that have it
 	for _, s := range tl.wk.Pages.AllSlugs() {
@@ -215,7 +216,7 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	var out []string
 	total := 0
 	for _, p := range tl.wk.SortedPages() {
-		if !wiki.InFolder(p.Slug, under) || !tl.wk.CanFind(user, p.Slug) {
+		if !shared.InFolder(p.Slug, under) || !tl.wk.CanFind(user, p.Slug) {
 			continue
 		}
 		content, err := tl.pageText(p.Slug)
@@ -290,7 +291,7 @@ func (tl *Tools) grepWiki(args jsonobj.Obj, base string, user asker.Asker) (stri
 	var hits []wiki.GrepHit
 	pages := map[string]bool{}
 	for _, h := range found {
-		if wiki.InFolder(h.Slug, under) {
+		if shared.InFolder(h.Slug, under) {
 			hits = append(hits, h)
 			pages[h.Slug] = true
 		}
@@ -384,7 +385,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		if err != nil {
 			return "", err
 		}
-		if watched && !tl.wk.MayWatch(user) {
+		if watched && !tl.wk.Shared.MayWatch(user) {
 			return "", ToolErr(noWatchMsg)
 		}
 		of := wiki.ChangesOf{Since: since, Under: under, Outside: outside, Watched: watched}
@@ -421,7 +422,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 		return "", err
 	} else if !there {
 		state = " (deleted: restore_page brings back a version)"
-	} else if held, err := tl.wk.IsUncommitted(path); err != nil {
+	} else if held, err := tl.wk.Shared.IsUncommitted(path); err != nil {
 		oplog.Logf("history of %s: %v", slug, err) // a note on the list alone: the list stays
 	} else if held {
 		state = " (it has changes not committed yet, newer than the first version listed)"
@@ -451,7 +452,7 @@ func byAuthor(author string, m wiki.CommitMark) string {
 // and for a version not in the wiki's store's form (VersionForm: asked
 // before it is looked for).
 func (tl *Tools) versionOf(entries []wiki.GitEntry, version string) int {
-	if !tl.wk.VersionForm(version) {
+	if !tl.wk.Shared.VersionForm(version) {
 		return -1
 	}
 	return history.VersionIndex(entries, version)
@@ -489,7 +490,7 @@ func (tl *Tools) pageLog(user asker.Asker, path, raw string) ([]wiki.GitEntry, e
 // with changes not committed yet, those user sees; none where there are
 // none; where git can't say which they are, that it can't.
 func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
-	files, err := tl.wk.UncommittedFiles()
+	files, err := tl.wk.Shared.UncommittedFiles()
 	if err != nil {
 		oplog.Logf("which files aren't committed: %v", err) // git's words may name any file
 		return []string{"Couldn't tell which files aren't committed yet (see Zonewiki's log)."}
@@ -499,7 +500,7 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 		if !tl.wk.CanSeePath(user, f.Filepath) {
 			continue
 		}
-		if label := fileLabel(f.Filepath); under == "" || wiki.InFolder(label, under) {
+		if label := fileLabel(f.Filepath); under == "" || shared.InFolder(label, under) {
 			if f.Rel != "" {
 				pending = append(pending, label+" ("+f.Rel+")")
 			} else {
@@ -518,7 +519,7 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 // committed yet.
 func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (string, error) {
 	since, under := of.Since, of.Under
-	entries, err := tl.wk.WikiChanges(user, of, limit)
+	entries, err := tl.wk.Content.WikiChanges(user, of, limit)
 	if err != nil {
 		return "", historyErr(err)
 	}
@@ -563,10 +564,10 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 	}
 	var rows []string
 	anyNews := false
-	ct := tl.wk.TasksOfChanges(user, entries, false)
+	ct := tl.wk.Content.TasksOfChanges(user, entries, false)
 	for _, e := range entries {
 		var labels []string
-		for _, item := range tl.wk.ChangeItems(e, ct) {
+		for _, item := range tl.wk.Content.ChangeItems(e, ct) {
 			switch {
 			case item.Task != "":
 				labels = append(labels, strconv.Quote(item.Label)+" (task "+shortID(item.Task)+")")
@@ -685,7 +686,7 @@ func (tl *Tools) zoneHelp(args jsonobj.Obj, base string, user asker.Asker) (stri
 		*a.v = strings.TrimSpace(s)
 	}
 	topic = strings.TrimSuffix(strings.ToLower(topic), ".md")
-	docs := wiki.ManualTopics()
+	docs := shared.ManualTopics()
 	if len(docs) == 0 {
 		return "", ToolErr("Zonewiki's documentation isn't installed with this server.")
 	}
@@ -700,7 +701,7 @@ func (tl *Tools) zoneHelp(args jsonobj.Obj, base string, user asker.Asker) (stri
 		if !ok {
 			return "", ToolErr("No topic " + strconv.Quote(topic) + ". Topics: " + strings.Join(names, ", ") + ".")
 		}
-		text, err := wiki.ReadDoc(path)
+		text, err := shared.ReadDoc(path)
 		if err != nil {
 			return "", err
 		}
@@ -722,7 +723,7 @@ func (tl *Tools) zoneHelp(args jsonobj.Obj, base string, user asker.Asker) (stri
 		if err != nil {
 			return "", err
 		}
-		hits := tl.wk.ManualFind(query, limit)
+		hits := tl.wk.Shared.ManualFind(query, limit)
 		if len(hits) == 0 {
 			return "Nothing in Zonewiki's documentation matches. Try other words, or leave out query for the list of topics.", nil
 		}
@@ -739,8 +740,8 @@ func (tl *Tools) zoneHelp(args jsonobj.Obj, base string, user asker.Asker) (stri
 	out := []string{"Zonewiki's documentation: the README (what Zonewiki is, its features, setup) and the spec, " +
 		"one doc per area. Read one with topic, a section with topic and heading."}
 	for _, d := range docs {
-		text, _ := wiki.ReadDoc(d.Path)
-		found := tl.wk.ManualHeadings(text)
+		text, _ := shared.ReadDoc(d.Path)
+		found := tl.wk.Shared.ManualHeadings(text)
 		title := d.Name
 		if len(found) > 0 {
 			title = found[0].Text
@@ -776,7 +777,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 	if err != nil {
 		return "", err
 	}
-	rq := &wiki.Req{User: user}
+	rq := &shared.Req{User: user}
 	if err := tl.wk.Search.PagesListed(rq); err != nil {
 		return "", fmt.Errorf("the pages couldn't be listed, so nothing was searched: %w", err) // not "no matching sections"
 	}
@@ -816,7 +817,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 
 func (tl *Tools) anyPageIn(folder string, user asker.Asker) bool {
 	for _, p := range tl.wk.VisiblePages(user) {
-		if wiki.InFolder(p.Slug, folder) {
+		if shared.InFolder(p.Slug, folder) {
 			return true
 		}
 	}

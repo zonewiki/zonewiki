@@ -57,21 +57,21 @@ func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 	if err := wk.Pages.LeaveDraft("alice", "notes", editDraftText, ""); err != nil {
 		t.Fatal(err)
 	}
-	wk.PagesMu.Lock()
+	wk.Shared.PagesMu.Lock()
 	done := make(chan int)
 	go func() { done <- pageReadsGet(sv, sv.editPage, "/edit/notes", "notes").Code }()
 	select {
 	case code := <-done:
-		wk.PagesMu.Unlock()
+		wk.Shared.PagesMu.Unlock()
 		t.Fatalf("the editor answered (%d) while a save held the door", code)
 	case <-time.After(200 * time.Millisecond):
 	}
 	// A save route, holding the door, leaves a draft from another tab.
 	if err := wk.Pages.LeaveDraft("alice", "notes", editDraftB, editDraftText); err != nil {
-		wk.PagesMu.Unlock()
+		wk.Shared.PagesMu.Unlock()
 		t.Fatal(err)
 	}
-	wk.PagesMu.Unlock()
+	wk.Shared.PagesMu.Unlock()
 	if code := <-done; code != http.StatusOK {
 		t.Errorf("the editor: %d", code)
 	}

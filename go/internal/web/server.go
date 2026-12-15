@@ -457,7 +457,7 @@ func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		srv.Shutdown(ctx)
 		cancel()
-		sv.wk.CommitDrafts()
+		sv.wk.Content.CommitDrafts()
 		sv.wk.FlushUsage()
 		sv.wk.Settle() // a pack waited for, a store's database closed
 		os.Exit(0)

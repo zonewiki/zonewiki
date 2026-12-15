@@ -16,7 +16,7 @@ import (
 // by who asks, or with on=0 no longer; back to where it was asked (back).
 func (sv *Server) watchRoute(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	if !sv.wk.MayWatch(user) {
+	if !sv.wk.Shared.MayWatch(user) {
 		http.NotFound(w, r)
 		return
 	}
@@ -44,7 +44,7 @@ func watchBack(r *http.Request, key string) string {
 // watchReadRoute: POST /watch/read: every watched page's news is read.
 func (sv *Server) watchReadRoute(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
-	if !sv.wk.MayWatch(rq.User) {
+	if !sv.wk.Shared.MayWatch(rq.User) {
 		http.NotFound(w, r)
 		return
 	}

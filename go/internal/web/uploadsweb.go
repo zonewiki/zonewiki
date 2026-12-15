@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -96,7 +97,7 @@ var inlineTypes = func() map[string]bool {
 // one the store couldn't open, whose error goes to the log (an unreadable
 // folder, a link): never served unjudged.
 func (sv *Server) serveUploadFile(w http.ResponseWriter, r *http.Request, p wiki.Place, filename string) {
-	f, err := sv.wk.OpenUpload(p, filename)
+	f, err := sv.wk.Shared.OpenUpload(p, filename)
 	if err != nil {
 		if !errors.Is(err, fs.ErrNotExist) {
 			oplog.Logf("the upload %s can't be served: %v", filename, err)
@@ -159,11 +160,11 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 	if ticketed {
 		page, task, requested, unique = ticket.Page, ticket.Task, ticket.Name, false
 	}
-	owner, ours := sv.wk.UploadPlace(userOf(r), page)
+	owner, ours := sv.wk.Shared.UploadPlace(userOf(r), page)
 	// task: the file is for a task (its id; the dialog's, for a new one).
 	if id := task; id != "" {
 		var ok bool
-		if owner, ok = sv.wk.TaskUploadPlace(userOf(r), id); !ok {
+		if owner, ok = sv.wk.Shared.TaskUploadPlace(userOf(r), id); !ok {
 			http.Error(w, "No such task", http.StatusNotFound)
 			return
 		}
@@ -185,7 +186,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		_, _ = rand.Read(raw)
 		filename := hex.EncodeToString(raw) + ext
 		if !sv.saveUpload(w, r, filename, func(via string) error {
-			return sv.wk.Pages.StoreUpload(userOf(r), owner, filename, f, via, wiki.UploadSeen{})
+			return sv.wk.Pages.StoreUpload(userOf(r), owner, filename, f, via, shared.UploadSeen{})
 		}) {
 			return
 		}
@@ -265,9 +266,9 @@ func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename st
 	if byToken(r) {
 		via = " " + history.AssistantMark + history.CommitTrailers(viaOf(r), "")
 	}
-	sv.wk.PagesMu.Lock()
+	sv.wk.Shared.PagesMu.Lock()
 	err := store(via)
-	sv.wk.PagesMu.Unlock()
+	sv.wk.Shared.PagesMu.Unlock()
 	if pages.UploadedMeanwhile(err) {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
 		return false

@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -525,7 +526,7 @@ func (tl *Tools) renameTaskTag(args jsonobj.Obj, base string, user asker.Asker) 
 	if err != nil {
 		return "", err
 	}
-	plan, err := tl.wk.CheckTagRename(user, tag, name, merge)
+	plan, err := tl.wk.Content.CheckTagRename(user, tag, name, merge)
 	if err != nil {
 		return "", err
 	}
@@ -536,7 +537,7 @@ func (tl *Tools) renameTaskTag(args jsonobj.Obj, base string, user asker.Asker) 
 	if err != nil {
 		return "", err
 	}
-	done, err := tl.wk.RenameTagOp(user, tag, name, merge, suffix)
+	done, err := tl.wk.Content.RenameTagOp(user, tag, name, merge, suffix)
 	if err != nil {
 		return "", err
 	}
@@ -561,7 +562,7 @@ func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 	if err != nil || confirm == "" {
 		return "", err
 	}
-	name, digest := wiki.SplitConfirm(confirm)
+	name, digest := shared.SplitConfirm(confirm)
 	if named, err := tl.pageName(name, asker.Asker{}); err != nil || named != to {
 		return "", nil
 	}
@@ -572,7 +573,7 @@ func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 // the exact yes to pass with the second try: the name and the question's
 // digest (wiki.AskError.Confirm).
 func confirmHint(err error, to string) error {
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		return askedHint(ask, ask.Confirm(to))
 	}
 	return err
@@ -582,7 +583,7 @@ func confirmHint(err error, to string) error {
 // as a tool says it (confirmHint), with the yes of the list's address it
 // goes to (wiki.AskError.Yes).
 func moveHint(err error) error {
-	if ask := (*wiki.AskError)(nil); errors.As(err, &ask) {
+	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		return askedHint(ask, ask.Yes())
 	}
 	return err
@@ -590,7 +591,7 @@ func moveHint(err error) error {
 
 // askedHint: the question ask, as a tool's refusal of its first try, and
 // yes, the exact confirm to pass with the second.
-func askedHint(ask *wiki.AskError, yes string) error {
+func askedHint(ask *shared.AskError, yes string) error {
 	return ToolErr("Not moved: " + ask.Text() + " To move it all the same, ask the user, then call again with confirm=" +
 		strconv.Quote(yes) + " (that exact value: it answers this question only).")
 }
@@ -758,7 +759,7 @@ func (tl *Tools) undoChangesTool(args jsonobj.Obj, base string, user asker.Asker
 	if err != nil {
 		return "", err
 	}
-	done, err := tl.wk.UndoChangesOp(user, versions, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
+	done, err := tl.wk.Content.UndoChangesOp(user, versions, suffix, func(slugs []string) error { return tl.checkGuides(args, slugs, user) })
 	if err != nil {
 		return "", err
 	}

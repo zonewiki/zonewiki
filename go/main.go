@@ -121,7 +121,7 @@ func main() {
 	*addr = web.ListenAddr(*addr, wk.Cfg.AllowRemote)
 	format, kind := wk.StartFromSettings(s)
 	if shared.PublicDir = *public; shared.PublicDir == "" {
-		shared.PublicDir = wiki.FindPublic()
+		shared.PublicDir = shared.FindPublic()
 	}
 	sv := web.New(wk) // the routes it serves the wiki on
 	wk.MakeReady(format, kind)

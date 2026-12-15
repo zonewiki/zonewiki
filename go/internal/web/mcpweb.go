@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/wiki"
 )
@@ -67,18 +68,18 @@ type handedKey struct{}
 // connection's name, for what it writes (CommitTrailers). by: the token
 // or connection itself, for an upload ticket the call hands out
 // (ticketAsker). The one place a token becomes an asker.
-func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, by wiki.Handed, ok bool) {
+func (sv *Server) mcpAuthorized(r *http.Request) (user asker.Asker, via string, by shared.Handed, ok bool) {
 	if user, via, by, ok = sv.tokenUser(r); !ok || user.Name == "" {
-		return asker.Asker{}, "", wiki.Handed{}, false
+		return asker.Asker{}, "", shared.Handed{}, false
 	}
 	return user, via, by, true
 }
 
 // tokenUser: whose token the request carries, for mcpAuthorized.
-func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by wiki.Handed, ok bool) {
+func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by shared.Handed, ok bool) {
 	auth := r.Header.Get("Authorization")
 	if !strings.HasPrefix(auth, "Bearer ") {
-		return asker.Asker{}, "", wiki.Handed{}, false
+		return asker.Asker{}, "", shared.Handed{}, false
 	}
 	given := strings.TrimSpace(auth[len("Bearer "):])
 	s := sv.wk.Settings()
@@ -87,10 +88,10 @@ func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by w
 			continue
 		}
 		if people.TokenMatches(given, u.MCPToken) {
-			return wiki.AsUser(u.Name), "", wiki.Handed{Token: u.MCPToken}, true
+			return wiki.AsUser(u.Name), "", shared.Handed{Token: u.MCPToken}, true
 		}
 		if people.TokenMatches(given, u.MCPReadToken) {
-			return wiki.Less{ReadOnly: true}.Asker(u.Name), "", wiki.Handed{}, true
+			return wiki.Less{ReadOnly: true}.Asker(u.Name), "", shared.Handed{}, true
 		}
 	}
 	return sv.connectionUser(s, given)
@@ -100,14 +101,14 @@ func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by w
 // whose user may still have one: that user, with what the connection was
 // given less, and the name its client gave (ClientName: never "", which
 // is an MCP token's).
-func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Asker, via string, by wiki.Handed, ok bool) {
+func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Asker, via string, by shared.Handed, ok bool) {
 	if !oauthOn(s) {
-		return asker.Asker{}, "", wiki.Handed{}, false
+		return asker.Asker{}, "", shared.Handed{}, false
 	}
 	if g := sv.wk.GrantOf(given); g != nil && validGrantUser(s, g.User) {
-		return g.Asker(g.User), history.ClientName(g.Client), wiki.Handed{Grant: g.ID}, true
+		return g.Asker(g.User), history.ClientName(g.Client), shared.Handed{Grant: g.ID}, true
 	}
-	return asker.Asker{}, "", wiki.Handed{}, false
+	return asker.Asker{}, "", shared.Handed{}, false
 }
 
 // mcpOn: some token is set, so /mcp answers.
@@ -149,7 +150,7 @@ func (sv *Server) mcpEndpoint(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized: wrong or missing bearer token"})
 		return
 	}
-	user, via, by := asker.Asker{}, "", wiki.Handed{}
+	user, via, by := asker.Asker{}, "", shared.Handed{}
 	ok, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() (ok bool) { // a token names no account
 		user, via, by, ok = sv.mcpAuthorized(r)
 		return ok
@@ -230,8 +231,8 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 		return nil, mcp.ToolErr("Unknown tool: " + name)
 	}
 	if tool.Writes == mcp.ToolWritesPages {
-		sv.wk.PagesMu.Lock()
-		defer sv.wk.PagesMu.Unlock()
+		sv.wk.Shared.PagesMu.Lock()
+		defer sv.wk.Shared.PagesMu.Unlock()
 	}
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (CanWrite,
@@ -249,7 +250,7 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	var out []mcp.ToolContent
 	var err error
 	tl := sv.tools()
-	tl.By, _ = r.Context().Value(handedKey{}).(wiki.Handed)
+	tl.By, _ = r.Context().Value(handedKey{}).(shared.Handed)
 	var text string // a Run tool's answer, given with a landing's error too
 	if tool.Content != nil {
 		out, err = tool.Content(tl, args, base, userOf(r))

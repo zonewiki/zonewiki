@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -51,7 +52,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	of, users := sv.changesOfQuery(rq, q)
 	limit := changesLimit(q.Get("n"))
-	entries, err := sv.wk.WikiChanges(rq.User, of, limit)
+	entries, err := sv.wk.Content.WikiChanges(rq.User, of, limit)
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -60,10 +61,10 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	if limit != changesShown {
 		shown = limit
 	}
-	ct := sv.wk.TasksOfChanges(rq.User, entries, rq.Sharing)
+	ct := sv.wk.Content.TasksOfChanges(rq.User, entries, rq.Sharing)
 	// What the reader watches: a row is marked while its change is news to
 	// them (a watched page changed by someone else since their last look).
-	watches := sv.wk.MayWatch(rq.User) && !rq.Sharing
+	watches := sv.wk.Shared.MayWatch(rq.User) && !rq.Sharing
 	var fresh func(wiki.LogEntry) bool
 	if watches {
 		fresh = sv.wk.News.FreshFor(rq.User, sv.wk.News.WatchNews(rq))
@@ -72,7 +73,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		users = nil // the By filter is a team's
 	}
 	v := &changesPageView{Of: of, Users: users, Vias: sv.changesVias(rq.User, of, entries),
-		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.UndoOffers(rq.User, entries, ct), ct, fresh),
+		Days:           sv.changeDays(entries, sv.wk.Now(), sv.wk.Content.UndoOffers(rq.User, entries, ct), ct, fresh),
 		Back:           changesURL(of, shown),
 		Filtered:       changesFiltered(of),
 		Watches:        watches,
@@ -91,15 +92,15 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 
 // changesOfQuery: the filters of /changes its query q asks for, and the
 // wiki's users' names.
-func (sv *Server) changesOfQuery(rq *wiki.Req, q url.Values) (wiki.ChangesOf, []string) {
+func (sv *Server) changesOfQuery(rq *shared.Req, q url.Values) (wiki.ChangesOf, []string) {
 	of := wiki.ChangesOf{Under: pagefiles.CleanFolder(q.Get("under")), By: strings.TrimSpace(q.Get("user")),
 		Via: history.OnOneLine(q.Get("via"), history.ClientNameMost), Assistant: q.Get("assistant") != "", Outside: q.Get("outside") != "",
 		Sharing: rq.Sharing}
 	if since := strings.TrimSpace(q.Get("since")); dayRE.MatchString(since) {
 		of.Since = since
 	}
-	of.Watched = q.Get("watched") != "" && sv.wk.MayWatch(rq.User)
-	users := sv.wk.UserNames()
+	of.Watched = q.Get("watched") != "" && sv.wk.Shared.MayWatch(rq.User)
+	users := sv.wk.Content.UserNames()
 	if !slices.Contains(users, of.By) {
 		of.By = "" // no user's name: all of them
 	}
@@ -113,13 +114,13 @@ func changesFiltered(of wiki.ChangesOf) bool {
 
 // changesWatchView: what Changes shows of the reader's watches: the news,
 // what they watch, and Watch of the folder shown.
-func (sv *Server) changesWatchView(rq *wiki.Req, of wiki.ChangesOf, v *changesPageView) {
+func (sv *Server) changesWatchView(rq *shared.Req, of wiki.ChangesOf, v *changesPageView) {
 	v.News = sv.wk.News.WatchCount(rq)
 	if of.Watched {
 		v.Watching = sv.wk.News.WatchedItems(rq.User)
 	}
 	if of.Under != "" && sv.wk.PageNamed(of.Under+"/page") {
-		_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[wiki.FolderKey(of.Under)]
+		_, v.FolderWatched = sv.wk.Shared.WatchesOf(rq.User.Name).Watch[shared.FolderKey(of.Under)]
 		v.WatchFolder = of.Under
 	}
 }
@@ -129,12 +130,12 @@ func (sv *Server) changesWatchView(rq *wiki.Req, of wiki.ChangesOf, v *changesPa
 // words. What it did only while the undo is the reader's own and the
 // newest change shown: the sentence sends them to the top row's Undo,
 // which of an older undo, or someone else's, takes back another change.
-func (sv *Server) undoBack(rq *wiki.Req, q url.Values, entries []wiki.LogEntry, v *changesPageView) {
+func (sv *Server) undoBack(rq *shared.Req, q url.Values, entries []wiki.LogEntry, v *changesPageView) {
 	if sha := q.Get("undone"); sha != "" && len(entries) > 0 && sv.undoneOnTop(rq, entries[0], sha) {
-		v.Undone = sv.wk.UndoneSaid(rq.User, sha)
+		v.Undone = sv.wk.Content.UndoneSaid(rq.User, sha)
 	}
 	if shas := q["undo_refused"]; len(shas) > 0 {
-		if rf, refused := refusal.RefusalOf(sv.wk.CheckUndo(rq.User, shas)); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
+		if rf, refused := refusal.RefusalOf(sv.wk.Content.CheckUndo(rq.User, shas)); refused && rf.Kind != refusal.RefusedNotFound && rf.Kind != refusal.RefusedReadOnly {
 			v.UndoError = rf.Text()
 		}
 	}
@@ -143,8 +144,8 @@ func (sv *Server) undoBack(rq *wiki.Req, q url.Values, entries []wiki.LogEntry, 
 // undoneOnTop: the commit sha names is top, the newest change Changes
 // shows, and it was made by the reader (Zonewiki wrote it in their name,
 // history.WrittenFor: by them, or by an assistant of theirs).
-func (sv *Server) undoneOnTop(rq *wiki.Req, top wiki.LogEntry, sha string) bool {
-	full, _, ok := sv.wk.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
+func (sv *Server) undoneOnTop(rq *shared.Req, top wiki.LogEntry, sha string) bool {
+	full, _, ok := sv.wk.Shared.CommitOf(strings.ToLower(strings.TrimSpace(sha)))
 	return ok && full == top.Sha && history.WrittenFor(rq.User.Name, top.Author, top.Email)
 }
 
@@ -255,7 +256,7 @@ func (sv *Server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	back := changesBack(r)
-	done, err := sv.wk.UndoChangesOp(userOf(r), r.Form["sha"], "", nil)
+	done, err := sv.wk.Content.UndoChangesOp(userOf(r), r.Form["sha"], "", nil)
 	if rf, refused := refusal.RefusalOf(err); refused {
 		if rf.Kind == refusal.RefusedNotFound || rf.Kind == refusal.RefusedReadOnly {
 			pageFailed(w, r, err)
@@ -309,7 +310,7 @@ func (sv *Server) changeDays(entries []wiki.LogEntry, now time.Time, offers map[
 			days, last = append(days, changeDay{Label: label}), day
 		}
 		row := changeRow{Time: clock, Rel: e.Rel, Author: e.Author, Assistant: e.ByAssistant(), Via: e.Via(), Source: e.Source,
-			UndoOffer: offers[e.Sha], What: history.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.ChangeItems(e, ct),
+			UndoOffer: offers[e.Sha], What: history.CommitWhat(e.Msg, e.CommitMark), Items: sv.wk.Content.ChangeItems(e, ct),
 			New: fresh != nil && fresh(e)}
 		days[len(days)-1].Rows = append(days[len(days)-1].Rows, row)
 	}

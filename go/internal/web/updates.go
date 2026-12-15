@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/tasksyntax"
@@ -58,7 +59,7 @@ func (v *updatesView) Any() bool { return v.Unread || v.TaskNews > 0 }
 
 // updatesCount: how many things are new for the request's user: what the
 // top bar's bell says, and Updates shows.
-func (sv *Server) updatesCount(rq *wiki.Req) int {
+func (sv *Server) updatesCount(rq *shared.Req) int {
 	if !sv.wk.Content.HasUpdatesFor(rq) {
 		return 0
 	}
@@ -124,7 +125,7 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 	v := &updatesView{
 		Mentions: sv.wk.News.MentionsShown(rq.Who()),
 		Asks:     sv.wk.Spaces.AsksFor(rq.Who()),
-		Watches:  sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History,
+		Watches:  sv.wk.Shared.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History,
 	}
 	v.Watched, v.WatchedMore = sv.wk.News.WatchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Asks)+len(v.Watched) > 0

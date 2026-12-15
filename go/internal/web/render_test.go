@@ -6,7 +6,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/render"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -80,7 +80,7 @@ func TestCheckboxesAreThoseRendered(t *testing.T) {
 		if name == "frontmatter" {
 			content = "---\ntags: [a]\ntldr: - [ ] hidden\n---\n" + content
 		}
-		html := web(wk).renderMd(&wiki.Req{}, content, RenderOpts{})
+		html := web(wk).renderMd(&shared.Req{}, content, RenderOpts{})
 		keys := render.TaskLineKeys(content, oplog.Logf)
 		if n := strings.Count(html, `class="task-list-item-checkbox"`); n != 4 || len(keys) != 4 {
 			t.Fatalf("%s: %d boxes rendered, %d found, want 4", name, n, len(keys))

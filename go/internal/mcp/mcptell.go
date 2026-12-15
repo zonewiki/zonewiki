@@ -16,7 +16,7 @@ import (
 // that writes, though nothing of the wiki (toolWritesOwn): a connection
 // that only reads tells nobody either.
 func (tl *Tools) tellTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.MayWatch(user) {
+	if !tl.wk.Shared.MayWatch(user) {
 		return "", ToolErr("Only a user of the wiki tells others about a page, and this asks for no user: nobody was told.")
 	}
 	raw, err := strArg(args, "slug", true)

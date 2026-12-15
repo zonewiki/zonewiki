@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -146,7 +147,7 @@ func TestSearchWalksOnce(t *testing.T) {
 		t.Errorf("%d walks for one search", n)
 	}
 	before = wk.PageWalks.Load()
-	if hits := wk.Search.Retrieve(&wiki.Req{}, "apples", 8, "", false); len(hits) == 0 {
+	if hits := wk.Search.Retrieve(&shared.Req{}, "apples", 8, "", false); len(hits) == 0 {
 		t.Error("search_wiki found nothing")
 	}
 	if n := wk.PageWalks.Load() - before; n != 1 {
@@ -182,7 +183,7 @@ func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 	if rq.SignedIn() {
 		t.Error("signed in with a session that no longer holds: asked when the Req was made, not when a view asks")
 	}
-	none := &wiki.Req{User: wiki.AsUser("alice")}
+	none := &shared.Req{User: wiki.AsUser("alice")}
 	if none.SignedIn() || requestHost(none) != "" || web(wk).currentModule(none) != "" || web(wk).seesUsage(none) {
 		t.Error("a Req made without a request answers as if it had one")
 	}

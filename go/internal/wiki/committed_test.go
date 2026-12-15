@@ -39,8 +39,8 @@ func committedWiki(t *testing.T) *Wiki {
 // committedMentions: the pages that mention name (their watch file), and
 // the mentions forgotten, for the next commit's.
 func committedMentions(wk *Wiki, name string) map[string]PageMention {
-	got := wk.WatchesOf(name).Mentions
-	wk.ChangeWatches(name, func(w *Watched) bool { w.Mentions = nil; return true })
+	got := wk.Shared.WatchesOf(name).Mentions
+	wk.Shared.ChangeWatches(name, func(w *Watched) bool { w.Mentions = nil; return true })
 	return got
 }
 

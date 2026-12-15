@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -53,7 +54,7 @@ func TestToggleMatchesRenderedCheckboxes(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	content := "Intro with [x] and [ ] in prose.\n\n- [ ] first\n- plain [ ] item\n  - [x] second (nested)\n" +
 		"\n```\n- [ ] in code\n```\n\n1. [ ] third\n> - [ ] fourth\n- [ ] fifth [x] trailing\n"
-	html := web(wk).renderMd(&wiki.Req{}, content, RenderOpts{})
+	html := web(wk).renderMd(&shared.Req{}, content, RenderOpts{})
 	if n := strings.Count(html, "task-list-item-checkbox"); n != 5 {
 		t.Fatalf("%d checkboxes rendered, want 5", n)
 	}

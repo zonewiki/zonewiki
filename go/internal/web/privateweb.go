@@ -41,9 +41,9 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, mdtext.PathURL("page", home), http.StatusFound)
 		return
 	}
-	sv.wk.PagesMu.Lock()
+	sv.wk.Shared.PagesMu.Lock()
 	slug, err := sv.wk.Pages.EnsurePrivateHome(user, space)
-	sv.wk.PagesMu.Unlock()
+	sv.wk.Shared.PagesMu.Unlock()
 	if slug == "" && err == nil {
 		http.NotFound(w, r)
 		return
@@ -89,9 +89,9 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}
-		sv.wk.PagesMu.Lock()
+		sv.wk.Shared.PagesMu.Lock()
 		err = sv.wk.Spaces.MakeGroupHomeOp(user, group)
-		sv.wk.PagesMu.Unlock()
+		sv.wk.Shared.PagesMu.Unlock()
 		if pe, refused := refusal.RefusalOf(err); refused {
 			if pe.Kind == refusal.RefusedNotFound || pe.Kind == refusal.RefusedReadOnly {
 				http.NotFound(w, r) // its write taken away since the check above

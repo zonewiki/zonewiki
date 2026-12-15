@@ -119,8 +119,8 @@ func opsWiki(t *testing.T) *Wiki {
 // endIt: the space name ended by user as asked, with the yes.
 func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder string) (string, error) {
 	t.Helper()
-	wk.PagesMu.Lock()
-	defer wk.PagesMu.Unlock()
+	wk.Shared.PagesMu.Lock()
+	defer wk.Shared.PagesMu.Unlock()
 	_, err := wk.Spaces.EndSpaceOp(user, name, pages, to, folder, "", false)
 	var ask *AskError
 	if !errors.As(err, &ask) {

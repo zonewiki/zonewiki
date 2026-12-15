@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -105,7 +106,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 // for one of the wiki's; in the main space, for who is in it, its top
 // (MainLabel, as the top's own view is named), so a page at the top has
 // a way to a folder view too.
-func (sv *Server) folderCrumbs(rq *wiki.Req, dir string) []wiki.Crumb {
+func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []wiki.Crumb {
 	if dir == "." {
 		dir = ""
 	}
@@ -131,7 +132,7 @@ func (sv *Server) folderCrumbs(rq *wiki.Req, dir string) []wiki.Crumb {
 // newPageFolder: the folder ?in= names on /new, where the asker may make a
 // page in it and finds it (ListFolder); "" for any other, which the form
 // then doesn't name.
-func (sv *Server) newPageFolder(rq *wiki.Req, in string) string {
+func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 	if in == "" || mdtext.ToSlug(in) != in || path.Clean(in) != in || !sv.wk.MayMakePageIn(rq.User, in) {
 		return ""
 	}
@@ -167,7 +168,7 @@ func (sv *Server) folderMoveAsk(user wiki.Asker, folder string, tos []string) *f
 		}
 	}
 	_, err := sv.wk.Pages.CheckFolderMove(user, folder, to, "")
-	if a := (*wiki.AskError)(nil); errors.As(err, &a) {
+	if a := (*shared.AskError)(nil); errors.As(err, &a) {
 		m.Ask, m.Confirm = a.Text(), a.Confirm(to)
 	} else if pe, ok := refusal.RefusalOf(err); ok {
 		m.Error = pe.Text()
@@ -197,9 +198,9 @@ func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	to := path.Join(r.PostFormValue("space"), mdtext.ToSlug(strings.Trim(r.PostFormValue("path"), " /")))
-	_, _, _, err := sv.wk.Pages.MoveFolderOp(userOf(r), folder, to, "", wiki.ConfirmedDigest(r.PostFormValue("confirmed"), to))
+	_, _, _, err := sv.wk.Pages.MoveFolderOp(userOf(r), folder, to, "", shared.ConfirmedDigest(r.PostFormValue("confirmed"), to))
 	back := folderURL(folder) + "?move_to=" + quote(to)
-	if errors.As(err, new(*wiki.AskError)) {
+	if errors.As(err, new(*shared.AskError)) {
 		http.Redirect(w, r, back, http.StatusFound)
 		return
 	}

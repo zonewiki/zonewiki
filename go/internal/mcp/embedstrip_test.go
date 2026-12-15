@@ -14,7 +14,7 @@ import (
 func TestMissingLinksLeaveTheEmbedsAlone(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"index": "# Home\n"})
 	text := "[[tasks: list=todo]] [[Tasks:view=open]] [[task:abcd1234]] [[index]] [[Nowhere]] `[[Code]]`\n"
-	got := toolsFor(wk).missingLinks(text, wk.SlugSet(), "notes/x", wiki.AsUser("alice"))
+	got := toolsFor(wk).missingLinks(text, wk.Shared.SlugSet(), "notes/x", wiki.AsUser("alice"))
 	if want := map[string]string{"[[Nowhere]]": "Nowhere"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("missing: %v, want %v", got, want)
 	}

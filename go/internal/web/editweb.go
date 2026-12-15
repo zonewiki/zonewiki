@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/render"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -72,12 +73,12 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 		// The page holds it now: nothing to offer. Read again and dropped
 		// under the save door, where drafts are left (LeaveDraft): one left
 		// since stays, and is offered.
-		sv.wk.PagesMu.Lock()
+		sv.wk.Shared.PagesMu.Lock()
 		if d, ok = sv.wk.Pages.DraftLeft(rq.User.Name, a.slug); ok && d.Content == a.content {
 			sv.wk.Pages.DropDraft(rq.User.Name, a.slug, d.Content, "")
 			ok = false
 		}
-		sv.wk.PagesMu.Unlock()
+		sv.wk.Shared.PagesMu.Unlock()
 	}
 	if ok && !a.isNew {
 		if a.hasSection {
@@ -113,7 +114,7 @@ type editAsked struct {
 // readEditAsked reads what the editor is opened on, or answers it (a bad
 // name, a page the user doesn't see or may not change, a full wiki, an
 // error).
-func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki.Req) (*editAsked, bool) {
+func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *shared.Req) (*editAsked, bool) {
 	a := &editAsked{slug: r.PathValue("slug")}
 	if !sv.wk.PageNamed(a.slug) {
 		badPageName(w, a.slug)
@@ -149,7 +150,7 @@ func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *wiki
 
 // editViewOf: the editor's data for what a asks, left the changes the user
 // left here in conflict (nil: none).
-func (sv *Server) editViewOf(rq *wiki.Req, a *editAsked, left *leftDraftView) *editView {
+func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) *editView {
 	slug, q, isNew := a.slug, a.q, a.isNew
 	content, section, hasSection := a.content, a.section, a.hasSection
 	fileHash, start, end, heading := "", 0, 0, ""
@@ -214,7 +215,7 @@ type newPageOffer struct {
 // spaceNewOf: the page in on's space a missing link to slug on the page on
 // makes, and the group whose it is (LinkNewTarget, which LinkNewOp points
 // the link by); "" for anything else: the shared page, as before.
-func (sv *Server) spaceNewOf(rq *wiki.Req, slug, on string) (target, group string) {
+func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group string) {
 	if on == "" || on != mdtext.ToSlug(on) {
 		return "", ""
 	}
@@ -224,7 +225,7 @@ func (sv *Server) spaceNewOf(rq *wiki.Req, slug, on string) (target, group strin
 
 // sameNameOf: the pages of slug's name elsewhere, when the page on, which
 // the user may change, links to slug (Did you mean).
-func (sv *Server) sameNameOf(rq *wiki.Req, slug, on string) []string {
+func (sv *Server) sameNameOf(rq *shared.Req, slug, on string) []string {
 	if on == "" || on != mdtext.ToSlug(on) || !sv.wk.CanWrite(rq.User, on) {
 		return nil
 	}
@@ -236,7 +237,7 @@ func (sv *Server) sameNameOf(rq *wiki.Req, slug, on string) []string {
 
 // newPageOfferOf: the offers of the editor of the new page slug, opened
 // from a link (q: from, the link's page's folder; on, the link's page).
-func (sv *Server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPageOffer {
+func (sv *Server) newPageOfferOf(rq *shared.Req, slug string, q url.Values) newPageOffer {
 	var o newPageOffer
 	on := q.Get("on")
 	// The page in the space of the page the link is on, where pageNotThere
@@ -268,7 +269,7 @@ func (sv *Server) newPageOfferOf(rq *wiki.Req, slug string, q url.Values) newPag
 
 // editorTasksHTML: the editor's hidden task app, for Make task; none for a
 // public wiki's visitor, who makes no tasks.
-func (sv *Server) editorTasksHTML(rq *wiki.Req, slug string) template.HTML {
+func (sv *Server) editorTasksHTML(rq *shared.Req, slug string) template.HTML {
 	if rq.User.Name == wiki.Visitor {
 		return ""
 	}

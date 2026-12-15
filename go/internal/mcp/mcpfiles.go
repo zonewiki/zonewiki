@@ -23,6 +23,7 @@ import (
 
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -71,14 +72,14 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	owner, ours := tl.wk.UploadPlace(user, page)
+	owner, ours := tl.wk.Shared.UploadPlace(user, page)
 	// page names a task by its id: the file is the task's.
 	task, isTask, err := tl.uploadTaskRef(user, page)
 	if err != nil {
 		return "", err
 	} else if isTask {
 		var ok bool
-		if owner, ok = tl.wk.TaskUploadPlace(user, task); !ok {
+		if owner, ok = tl.wk.Shared.TaskUploadPlace(user, task); !ok {
 			return "", ToolErr("No task with this id")
 		}
 	} else if !ours {
@@ -88,12 +89,12 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 		// No content: the file is on the assistant's disk, which sends it
 		// itself, with a ticket for this one upload: none for a place user
 		// doesn't write in, which the upload would refuse.
-		if err := tl.wk.MayUpload(user, owner); err != nil {
+		if err := tl.wk.Shared.MayUpload(user, owner); err != nil {
 			return "", err
 		}
 		via, _ := jsonobj.As[string](args[ViaArg])
-		ticket := tl.wk.NewUploadTicket(wiki.UploadTicket{User: user, Handed: tl.By, Via: via, Name: name, Page: page, Task: task})
-		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(wiki.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
+		ticket := tl.wk.Shared.NewUploadTicket(shared.UploadTicket{User: user, Handed: tl.By, Via: via, Name: name, Page: page, Task: task})
+		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(shared.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
 			"This works once, for this file alone (at most " + wiki.FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +
 			" (a taken name gets a number; " + tl.wk.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
@@ -201,7 +202,7 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (owner wiki.Place, 
 			owner, name = p, m[2]
 		}
 	}
-	if _, ok = tl.wk.UploadPath(owner, name); !ok {
+	if _, ok = tl.wk.Shared.UploadPath(owner, name); !ok {
 		return wiki.Place{}, "", false
 	}
 	return owner, name, true
@@ -221,7 +222,7 @@ func (tl *Tools) readFileTool(args jsonobj.Obj, base string, user asker.Asker) (
 	owner, name, ok := tl.UploadFile(target, user)
 	var f fs.File
 	if ok {
-		f, err = tl.wk.OpenUpload(owner, name)
+		f, err = tl.wk.Shared.OpenUpload(owner, name)
 	}
 	if !ok || errors.Is(err, fs.ErrNotExist) {
 		// Not naming it: one that isn't the user's is no file, like one that isn't there.

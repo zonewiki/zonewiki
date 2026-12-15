@@ -34,6 +34,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -111,7 +112,7 @@ func (sv *Server) emailOwner(r *http.Request) (s *wiki.Settings, u *wiki.User, o
 
 // hasMailTab: the settings pages have a Notifications tab for who asks: a
 // user of a wiki that sends mail.
-func (sv *Server) hasMailTab(rq *wiki.Req) bool {
+func (sv *Server) hasMailTab(rq *shared.Req) bool {
 	return sv.wk.Cfg.Mail.On() && sv.wk.Settings().Users[rq.User.Name] != nil
 }
 
@@ -136,7 +137,7 @@ func (sv *Server) showEmail(w http.ResponseWriter, r *http.Request, status int, 
 	if sv.wk.NeedsEmail(s, u) {
 		v.Required = wiki.MsgEmailRequired.With().String()
 	}
-	on := sv.wk.WatchesOf(u.Name).Mail
+	on := sv.wk.Shared.WatchesOf(u.Name).Mail
 	if sent, ok := r.PostForm["mail"]; ok { // refused: the boxes as they were sent
 		on = sent
 	}

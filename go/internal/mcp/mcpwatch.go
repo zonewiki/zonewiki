@@ -34,7 +34,7 @@ const noWatchMsg = "Only a user of the wiki watches pages, and this asks for no 
 // that writes, though nothing of the wiki: a connection that only reads
 // doesn't change what its user watches either.
 func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	if !tl.wk.MayWatch(user) {
+	if !tl.wk.Shared.MayWatch(user) {
 		return "", ToolErr(noWatchMsg)
 	}
 	raw, err := strArg(args, "slug", true)
