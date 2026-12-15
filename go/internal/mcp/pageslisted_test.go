@@ -5,8 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -21,7 +21,7 @@ func TestTheSearchToolsSayThePagesCouldntBeListed(t *testing.T) {
 	list := wikitest.TeamList(t, wk, "")
 	wikitest.NewTask(t, wk, "", "water the roses", false, "list", list, "tags", "garden")
 	task := wikitest.NewTask(t, wk, "", "prune the roses", false, "list", list, "tags", "rosecare")
-	tl, user := toolsFor(wk), wiki.AsUser("")
+	tl, user := toolsFor(wk), access.AsUser("")
 	query := func(q string) jsonobj.Obj {
 		o := jsonobj.Obj{}
 		o["query"], _ = json.Marshal(q)

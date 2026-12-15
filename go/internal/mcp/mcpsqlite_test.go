@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -46,11 +47,11 @@ func mcpSQLiteSays(t *testing.T, tool string, out string, err error, want string
 // rather than naming one that isn't there, on the host too.
 func TestOnSQLiteReadPageGivesTheTextAndNoFile(t *testing.T) {
 	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nKept words.\n"})
-	out, err := tl.readPage(storeReadsArgs("slug", "notes"), "", wiki.AsUser("alice"))
+	out, err := tl.readPage(storeReadsArgs("slug", "notes"), "", access.AsUser("alice"))
 	mcpSQLiteSays(t, "read_page", out, err, "Kept words.")
 	mcpSQLiteSays(t, "read_page", out, err, "file: "+mcpNoFile)
 	wk.Cfg.HostData = "/srv/wiki" // the container's: no file there either
-	out, err = tl.searchWiki(storeReadsArgs("query", "kept words"), "", wiki.AsUser("alice"))
+	out, err = tl.searchWiki(storeReadsArgs("query", "kept words"), "", access.AsUser("alice"))
 	mcpSQLiteSays(t, "search_wiki", out, err, "file: "+mcpNoFile)
 }
 
@@ -58,7 +59,7 @@ func TestOnSQLiteReadPageGivesTheTextAndNoFile(t *testing.T) {
 // the store: check_links finds a page's broken link, list_tags its tag.
 func TestOnSQLiteTheToolsReadEveryPagesText(t *testing.T) {
 	_, tl := mcpOnSQLite(t, map[string]string{"notes": "---\ntags: [gardening]\n---\n# Notes\n\nSee [[nowhere-yet]].\n"})
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	out, err := tl.checkLinks(storeReadsArgs(), "", alice)
 	mcpSQLiteSays(t, "check_links", out, err, "nowhere-yet")
 	out, err = tl.listTags(storeReadsArgs(), "", alice)
@@ -69,7 +70,7 @@ func TestOnSQLiteTheToolsReadEveryPagesText(t *testing.T) {
 // has no file, isn't said to be deleted.
 func TestOnSQLiteHistoryKeepsAPageThere(t *testing.T) {
 	_, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	out, err := tl.history(storeReadsArgs("slug", "notes"), "", alice)
 	mcpSQLiteSays(t, "history", out, err, "Versions of notes")
 	if strings.Contains(out, "deleted") {
@@ -83,7 +84,7 @@ func TestOnSQLiteHistoryKeepsAPageThere(t *testing.T) {
 func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
 	note := "spaces/~/alice/2026-12-01_10-00-00_idea"
 	_, tl := mcpOnSQLite(t, map[string]string{"plans": "# Plans\n", note: "# Seed list\n\nTomatoes.\n"})
-	out, err := tl.fileNote(storeReadsArgs("slug", note, "page", "plans"), "", wiki.AsUser("alice"))
+	out, err := tl.fileNote(storeReadsArgs("slug", note, "page", "plans"), "", access.AsUser("alice"))
 	if _, refused := refusal.RefusalOf(err); err != nil && !refused {
 		t.Errorf("file_note: %v (%.200q)", err, out)
 	}
@@ -112,7 +113,7 @@ var mcpGuidesPages = map[string]string{
 // as TestOnSQLiteTheGuidesAreReadFromTheStore says, alice their reader.
 func mcpGuidesGiven(t *testing.T, tl *Tools) {
 	t.Helper()
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	out, err := tl.readGuides(storeReadsArgs("slug", "garden"), "", alice)
 	for _, want := range []string{"File under topics.", "Short lines.", "Name the bed.", "garden/AGENTS"} {
 		mcpSQLiteSays(t, "read_guides", out, err, want)
@@ -143,11 +144,11 @@ func mcpGuidesGiven(t *testing.T, tl *Tools) {
 // for having no file).
 func TestOnSQLiteEditPageChangesThePage(t *testing.T) {
 	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
-	out, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", wiki.AsUser("alice"))
+	out, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", access.AsUser("alice"))
 	if err != nil {
 		t.Fatalf("edit_page: %v (%.300q)", err, out)
 	}
-	if text, _, err := wk.PageStore().Read(context.Background(), "notes"); err != nil || text != "# Notes\n\nTwo.\n" {
+	if text, _, err := wk.Access.PageStore().Read(context.Background(), "notes"); err != nil || text != "# Notes\n\nTwo.\n" {
 		t.Errorf("notes after edit_page: %q (%v)", text, err)
 	}
 }
@@ -155,11 +156,11 @@ func TestOnSQLiteEditPageChangesThePage(t *testing.T) {
 // On a SQLite wiki restore_page puts an older version of a page back.
 func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
 	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	if _, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", alice); err != nil {
 		t.Fatal(err)
 	}
-	log, err := wk.Pages.GitLog(wk.PagePathKey("notes"), 10)
+	log, err := wk.Pages.GitLog(wk.Access.PagePathKey("notes"), 10)
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
@@ -167,7 +168,7 @@ func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restore_page: %v (%.300q)", err, out)
 	}
-	if text, _, err := wk.PageStore().Read(context.Background(), "notes"); err != nil || text != "# Notes\n\nOne.\n" {
+	if text, _, err := wk.Access.PageStore().Read(context.Background(), "notes"); err != nil || text != "# Notes\n\nOne.\n" {
 		t.Errorf("notes after restore_page: %q (%v)", text, err)
 	}
 }

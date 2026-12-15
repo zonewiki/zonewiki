@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -62,13 +63,13 @@ func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, from string)
 			return `<span class="wikilink-hidden">`, label, `</span>`
 		}
 		css, query, title := "wikilink", "", ""
-		target, source := sv.wk.PlaceOf(slug), sv.wk.PlaceOf(from)
+		target, source := sv.wk.Access.PlaceOf(slug), sv.wk.Access.PlaceOf(from)
 		if !slugs[slug] {
 			css, query, title = sv.missingLink(rq, slugs, page, slug, from)
-		} else if from != "" && !sv.wk.Within(source, target) {
+		} else if from != "" && !sv.wk.Access.Within(source, target) {
 			// Not every reader of this page sees the target: marked for who does.
 			// 🔒 is what is the reader's alone, 👥 a group's, as on the pages.
-			css, title = wiki.LinkMark(target)
+			css, title = access.LinkMark(target)
 		}
 		return `<a href="` + mdtext.PathURL("page", slug) + query + anchor + `" class="` + css + `"` + title + `>`, label, `</a>`
 	}
@@ -86,17 +87,17 @@ func (sv *Server) missingLink(rq *shared.Req, slugs map[string]bool, page, slug,
 		on = "on=" + url.QueryEscape(from)
 		query = "?" + on
 	}
-	source := sv.wk.PlaceOf(from)
-	if from == "" || source.Shared() || !sv.wk.PlaceOf(slug).Shared() {
+	source := sv.wk.Access.PlaceOf(from)
+	if from == "" || source.Shared() || !sv.wk.Access.PlaceOf(slug).Shared() {
 		return css, query, title
 	}
-	query = "?from=" + wiki.NewFrom(source)
+	query = "?from=" + access.NewFrom(source)
 	if on != "" {
 		query += "&amp;" + on
 	}
 	// Made in the page's own space where the reader makes pages there
 	// (pageNotThere); else it would be shared: marked.
-	if there := source.LinkedFolder() + "/" + slug; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.CanWrite(rq.User, there) {
+	if there := source.LinkedFolder() + "/" + slug; on == "" || source.LinkedFolder() == "" || slugs[there] || !sv.wk.Access.CanWrite(rq.User, there) {
 		css, title = css+" wikilink-shared-new", ` title="Creates a shared page"`
 	}
 	return css, query, title
@@ -285,7 +286,7 @@ func (sv *Server) shortDate(iso, day string) string {
 
 // taskRefHTML: a task as an inline chip: its checkbox (completes it, js/page.js),
 // its title linking to it in the tasks, badges for what its card shows.
-func (sv *Server) taskRefHTML(ref string, t *wiki.Task, day string, lists map[string]wiki.ListInfo) string {
+func (sv *Server) taskRefHTML(ref string, t *access.Task, day string, lists map[string]wiki.ListInfo) string {
 	if t == nil {
 		return `<span class="task-ref task-ref-missing" title="No task with id ` + html.EscapeString(ref) + `">task ` + html.EscapeString(ref) + `?</span>`
 	}

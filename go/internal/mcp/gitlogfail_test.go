@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -33,9 +33,9 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	}
 	wikitest.FailingGit(t, "")
 	for name, call := range map[string]func() (string, error){
-		"history":      func() (string, error) { return tl.history(arg("slug", "p"), "", wiki.AsUser("")) },
-		"changes":      func() (string, error) { return tl.history(arg(), "", wiki.AsUser("")) },
-		"restore_page": func() (string, error) { return tl.restorePage(arg("slug", "p", "version", sha), "", wiki.AsUser("")) },
+		"history":      func() (string, error) { return tl.history(arg("slug", "p"), "", access.AsUser("")) },
+		"changes":      func() (string, error) { return tl.history(arg(), "", access.AsUser("")) },
+		"restore_page": func() (string, error) { return tl.restorePage(arg("slug", "p", "version", sha), "", access.AsUser("")) },
 	} {
 		got, err := call()
 		var te *toolError
@@ -66,9 +66,9 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 		return o
 	}
 	for name, call := range map[string]func() (string, error){
-		"history": func() (string, error) { return tl.history(arg("slug", "p"), "", wiki.AsUser("")) },
+		"history": func() (string, error) { return tl.history(arg("slug", "p"), "", access.AsUser("")) },
 		"restore_page": func() (string, error) {
-			return tl.restorePage(arg("slug", "p", "version", "abc1234"), "", wiki.AsUser(""))
+			return tl.restorePage(arg("slug", "p", "version", "abc1234"), "", access.AsUser(""))
 		},
 	} {
 		got, err := call()
@@ -77,18 +77,18 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 			t.Errorf("%s: %q, %v", name, got, err)
 		}
 	}
-	got, err := tl.grepWiki(arg("pattern", "P"), "", wiki.AsUser(""))
+	got, err := tl.grepWiki(arg("pattern", "P"), "", access.AsUser(""))
 	if err != nil || !strings.Contains(got, "matched as a Go regexp (RE2)") || strings.Contains(strings.ToLower(got), "git") {
 		t.Errorf("grep_wiki: %q, %v", got, err)
 	}
-	if got := tl.instructionsWithGuide(wiki.AsUser("")); !strings.Contains(got, mcpNoHistorySentence) || strings.Contains(got, mcpUndoSentence) || strings.Contains(got, "git commit") {
+	if got := tl.instructionsWithGuide(access.AsUser("")); !strings.Contains(got, mcpNoHistorySentence) || strings.Contains(got, mcpUndoSentence) || strings.Contains(got, "git commit") {
 		t.Errorf("the instructions without a history: %q", got)
 	}
 	wk.Cfg.Caps.History = true
-	if got := tl.instructionsWithGuide(wiki.AsUser("")); !strings.Contains(got, mcpUndoSentence) {
+	if got := tl.instructionsWithGuide(access.AsUser("")); !strings.Contains(got, mcpUndoSentence) {
 		t.Errorf("the instructions with a history: %q", got)
 	}
-	if got, err := tl.deletePageTool(arg("slug", "p"), "", wiki.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
+	if got, err := tl.deletePageTool(arg("slug", "p"), "", access.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
 		t.Errorf("delete_page: %q, %v", got, err)
 	}
 }

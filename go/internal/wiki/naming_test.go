@@ -33,7 +33,7 @@ func namingWiki(t *testing.T, format int, users bool) *Wiki {
 	if err := os.RemoveAll(wk.StatePath(people.SpaceFilesDir)); err != nil || os.Remove(wk.StatePath(people.SpacesLogName)) != nil {
 		t.Fatal("the spaces' files are still there")
 	}
-	wk.TakeSpacesNow()
+	wk.Access.TakeSpacesNow()
 	wk.Cfg.Caps.History = true
 	if err := wk.GitSetup(); err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func namingNamed(t *testing.T, wk *Wiki) {
 		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
 	}
 	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
-		tasks, err := wk.TaskFiles.ReadStrict(f.Path)
+		tasks, err := wk.Access.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,7 +145,7 @@ func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
 	wk.Tasks.SetUpTasks()
 	var stray *access.Task
 	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
-		tasks, err := wk.TaskFiles.ReadStrict(f.Path)
+		tasks, err := wk.Access.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,7 +196,7 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	t.Parallel()
 	main := func(wk *Wiki) string { return wk.StatePath(people.SpaceFilesDir, place.MainSpaceFile) }
 	wk := namingWiki(t, 1, false)
-	if err := wk.WriteMainSpaceAtStart("", false); err != nil {
+	if err := wk.Access.WriteMainSpaceAtStart("", false); err != nil {
 		t.Fatal(err)
 	}
 	if kind, err := namingStart(wk); kind != store.NotNamed || err != nil || !strings.Contains(fileText(t, main(wk)), "members") {
@@ -320,7 +320,7 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, 1, true)
-	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {
@@ -329,7 +329,7 @@ func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	if format, kind := wk.StartFromSettings(wk.Settings()); kind != store.NameNow || format != 1 {
 		t.Fatalf("the start: format %d, %v", format, kind)
 	}
-	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
+	if grants, _ := wk.Access.ReadGrants(); len(grants) != 0 {
 		t.Errorf("connections left: %+v", grants)
 	}
 	if links, _ := wk.Spaces.ReadLinks(); len(links) != 0 {
@@ -417,7 +417,7 @@ func TestNamingAtStartStopsWhereItsSweepFails(t *testing.T) {
 	for _, file := range []string{"connections", "links"} {
 		t.Run(file, func(t *testing.T) {
 			wk := namingWiki(t, 1, true)
-			path := map[string]string{"connections": wk.GrantsPath(), "links": wk.StatePath("links")}[file]
+			path := map[string]string{"connections": wk.Access.GrantsPath(), "links": wk.StatePath("links")}[file]
 			if err := os.MkdirAll(path, 0o700); err != nil {
 				t.Fatal(err)
 			}

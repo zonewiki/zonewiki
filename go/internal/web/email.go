@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
@@ -328,7 +329,7 @@ func (sv *Server) emailConfirmRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rq := sv.newReq(r)
-	v := &emailView{User: u.Name, BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Confirm your mail address", Href: ""}}, "", false, "", "")}
+	v := &emailView{User: u.Name, BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Confirm your mail address", Href: ""}}, "", false, "", "")}
 	show := func(status int) { sv.page(w, rq, status, "email.html", "Confirm your mail address", shell{}, v) }
 	if !sv.confirms(r.PathValue("token"), u.Name, u.EmailPending) {
 		v.Dead = true

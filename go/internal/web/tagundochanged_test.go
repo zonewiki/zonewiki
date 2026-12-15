@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -65,8 +66,8 @@ func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File
 // tagUndoChangeTaskFiles: from now on, wk's task files change after
 // each read (tagUndoChangedFiles).
 func tagUndoChangeTaskFiles(t *testing.T, wk *wiki.Wiki) {
-	files := wk.TaskFiles.Storage
-	wikitest.Set(t, &wk.TaskFiles.Storage, func() storage.Files {
+	files := wk.Access.TaskFiles.Storage
+	wikitest.Set(t, &wk.Access.TaskFiles.Storage, func() storage.Files {
 		return tagUndoChangedFiles{files(), wk, t}
 	})
 }
@@ -95,7 +96,7 @@ func TestATagRenameOverAChangedTaskFileGoesBackToItsDialog(t *testing.T) {
 func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 	t.Parallel()
 	wk := tagUndoChangedWiki(t)
-	if _, err := wk.Content.RenameTagOp(wiki.AsUser("alice"), "old", "new", false, ""); err != nil {
+	if _, err := wk.Content.RenameTagOp(access.AsUser("alice"), "old", "new", false, ""); err != nil {
 		t.Fatal(err)
 	}
 	sha := tagUndoChangedTop(t, wk)
@@ -119,7 +120,7 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 // tagUndoChangedTop: the wiki's last change, as Changes names it.
 func tagUndoChangedTop(t *testing.T, wk *wiki.Wiki) string {
 	t.Helper()
-	entries, err := wk.Content.WikiChanges(wiki.AsUser("alice"), wiki.ChangesOf{}, 1)
+	entries, err := wk.Content.WikiChanges(access.AsUser("alice"), wiki.ChangesOf{}, 1)
 	if err != nil || len(entries) == 0 {
 		t.Fatal(entries, err)
 	}

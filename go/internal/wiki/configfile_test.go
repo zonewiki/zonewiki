@@ -237,8 +237,8 @@ func TestWhoManagesAGroupAndTheGroupEdits(t *testing.T) {
 		{"alice", "all", false},
 		{"alice", "dev", false}, // a group without owners is an admin's
 	} {
-		if wk.ManagesGroup(s, c.user, c.group) != c.manages {
-			t.Errorf("%s and %s: manages %v", c.user, c.group, wk.ManagesGroup(s, c.user, c.group))
+		if wk.Access.ManagesGroup(s, c.user, c.group) != c.manages {
+			t.Errorf("%s and %s: manages %v", c.user, c.group, wk.Access.ManagesGroup(s, c.user, c.group))
 		}
 	}
 	// The line edits: a key that goes leaves the section while it says something else.

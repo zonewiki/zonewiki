@@ -14,11 +14,11 @@ func TestByHandPutsAPageInTheWikisStore(t *testing.T) {
 	wk := New(t, nil)
 	text := "# By hand\n"
 	ByHand(t, wk, "notes/hand.md", &text)
-	if got, _, err := wk.PageStore().Read(context.Background(), "notes/hand"); err != nil || got != text {
+	if got, _, err := wk.Access.PageStore().Read(context.Background(), "notes/hand"); err != nil || got != text {
 		t.Fatalf("read %q, %v: want %q", got, err, text)
 	}
 	ByHand(t, wk, "notes/hand.md", nil)
-	if _, _, err := wk.PageStore().Read(context.Background(), "notes/hand"); err == nil {
+	if _, _, err := wk.Access.PageStore().Read(context.Background(), "notes/hand"); err == nil {
 		t.Fatal("a page removed by hand still reads")
 	}
 	skipped := false
@@ -47,11 +47,11 @@ func TestLandTextsLandsThroughTheWikisStore(t *testing.T) {
 	a, b := "# A\n", "# B\n"
 	LandTexts(t, wk, "alice", "Save", map[string]*string{"notes/a.md": &a, "notes/b.md": &b, "gone.md": nil})
 	for slug, want := range map[string]string{"notes/a": a, "notes/b": b} {
-		if got, _, err := wk.PageStore().Read(context.Background(), slug); err != nil || got != want {
+		if got, _, err := wk.Access.PageStore().Read(context.Background(), slug); err != nil || got != want {
 			t.Errorf("%s: read %q, %v: want %q", slug, got, err, want)
 		}
 	}
-	if _, _, err := wk.PageStore().Read(context.Background(), "gone"); err == nil {
+	if _, _, err := wk.Access.PageStore().Read(context.Background(), "gone"); err == nil {
 		t.Error("a page LandTexts removed still reads")
 	}
 }

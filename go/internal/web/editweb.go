@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -116,7 +117,7 @@ type editAsked struct {
 // error).
 func (sv *Server) readEditAsked(w http.ResponseWriter, r *http.Request, rq *shared.Req) (*editAsked, bool) {
 	a := &editAsked{slug: r.PathValue("slug")}
-	if !sv.wk.PageNamed(a.slug) {
+	if !sv.wk.Access.PageNamed(a.slug) {
 		badPageName(w, a.slug)
 		return nil, false
 	}
@@ -182,12 +183,12 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 	if isNew && !hasSection {
 		offer = sv.newPageOfferOf(rq, slug, q)
 	}
-	extra := wiki.Crumb{Label: "Edit", Href: ""}
+	extra := access.Crumb{Label: "Edit", Href: ""}
 	if hasSection {
-		extra = wiki.Crumb{Label: "§ " + strconv.Itoa(section), Href: ""}
+		extra = access.Crumb{Label: "§ " + strconv.Itoa(section), Href: ""}
 	}
 	v := &editView{Slug: slug,
-		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.PlaceOf(slug).LinkedFolder(),
+		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Access.PlaceOf(slug).LinkedFolder(),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != wiki.Visitor, CanDelete: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != wiki.Visitor,
@@ -226,7 +227,7 @@ func (sv *Server) spaceNewOf(rq *shared.Req, slug, on string) (target, group str
 // sameNameOf: the pages of slug's name elsewhere, when the page on, which
 // the user may change, links to slug (Did you mean).
 func (sv *Server) sameNameOf(rq *shared.Req, slug, on string) []string {
-	if on == "" || on != mdtext.ToSlug(on) || !sv.wk.CanWrite(rq.User, on) {
+	if on == "" || on != mdtext.ToSlug(on) || !sv.wk.Access.CanWrite(rq.User, on) {
 		return nil
 	}
 	if s, err := sv.wk.Pages.EditorRead(on); err == nil && s.Current != nil && pagefiles.PageLinkTargets(*s.Current, on)[slug] {
@@ -247,14 +248,14 @@ func (sv *Server) newPageOfferOf(rq *shared.Req, slug string, q url.Values) newP
 	if link := q.Get("link"); link != "" {
 		if target, group := sv.spaceNewOf(rq, link, on); target == slug {
 			o.spaceNew, o.group = link, group
-			o.sharedHref = mdtext.PathURL("edit", link) + "?from=" + wiki.NewFrom(sv.wk.PlaceOf(on)) + "&on=" + url.QueryEscape(on)
+			o.sharedHref = mdtext.PathURL("edit", link) + "?from=" + access.NewFrom(sv.wk.Access.PlaceOf(on)) + "&on=" + url.QueryEscape(on)
 			o.sameName = sv.sameNameOf(rq, link, on)
 		}
 		return o
 	}
 	// A new page from a link on a private page, or a group's: shared, unless
 	// it is made in that folder.
-	o.private, o.group = sv.wk.SharedNewOffer(rq.User, slug, q.Get("from"))
+	o.private, o.group = sv.wk.Access.SharedNewOffer(rq.User, slug, q.Get("from"))
 	// The page the link is on, when it is one of that folder they may
 	// change: one click makes the new page there and points the link at it
 	// (the same page: the same folder, so the from the link made).
@@ -284,7 +285,7 @@ func postedContent(r *http.Request) string {
 // readEditorSave reads the editor's post, or answers it (bad slug, error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
 	slug := r.PathValue("slug")
-	if !sv.wk.PageNamed(slug) {
+	if !sv.wk.Access.PageNamed(slug) {
 		badPageName(w, slug)
 		return nil, false
 	}

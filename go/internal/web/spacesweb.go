@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/url"
 	"slices"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
@@ -111,13 +112,13 @@ func (sv *Server) spacesDone(r *http.Request) string {
 	if said, ok := spacesDoneSaid[q.Get("done")]; ok {
 		return said
 	}
-	if title := sv.wk.PrivateSpaceTitle(user, q.Get("private")); title != "" {
+	if title := sv.wk.Access.PrivateSpaceTitle(user, q.Get("private")); title != "" {
 		return privateDone(q.Get("done"), title)
 	}
 	name := q.Get("space")
-	sp, ok := sv.wk.Space(name)
-	p, in := sv.wk.PlaceAt(place.SpaceFolder(name))
-	if !ok || sp.Ended || !(in && sv.wk.Sees(p, user)) && !sv.wk.Spaces.ManagesSpace(user, name) {
+	sp, ok := sv.wk.Access.Space(name)
+	p, in := sv.wk.Access.PlaceAt(place.SpaceFolder(name))
+	if !ok || sp.Ended || !(in && sv.wk.Access.Sees(p, user)) && !sv.wk.Spaces.ManagesSpace(user, name) {
 		return ""
 	}
 	switch q.Get("done") {
@@ -166,7 +167,7 @@ func privateDone(done, title string) string {
 func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int, done, refused string, ask *spaceAsk) {
 	user, rq := userOf(r), sv.newReq(r)
 	admin := sv.wk.Settings().IsAdmin(user.Name)
-	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
+	v := &spacesView{BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Spaces", Href: ""}}, "/spaces", true, "Spaces", ""),
 		MayMake: sv.wk.Spaces.MayMakeSpace(user), Names: sv.wk.Spaces.MemberChoices(rq), Admin: admin, Listed: sv.wk.Spaces.ListedSpaces(rq, r.URL.Query().Get("asked")), Listing: sv.wk.Spaces.ListingOn(), Done: done, Error: refused, Ask: ask,
 		NewName: r.PostFormValue("name"), NewTitle: r.PostFormValue("title"), NewMembers: r.PostFormValue("members")}
 	v.MayMakePrivate, v.Private, v.NewOnlyMe = sv.privateShown(rq, r, v.MayMake)
@@ -196,11 +197,11 @@ func (sv *Server) showSpaces(w http.ResponseWriter, r *http.Request, status int,
 	// itself.
 	var targets []target
 	for _, sp := range mine {
-		if p, ok := sv.wk.PlaceAt(place.SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Writes(p, user) {
-			targets = append(targets, target{sp.Name, sv.wk.SpaceLabel(p)})
+		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(sp.Name)); ok && !sp.Main && sv.wk.Access.Writes(p, user) {
+			targets = append(targets, target{sp.Name, sv.wk.Access.SpaceLabel(p)})
 		}
 	}
-	if main := place.Everyone(); sv.wk.Sees(main, user) && sv.wk.Writes(main, user) {
+	if main := place.Everyone(); sv.wk.Access.Sees(main, user) && sv.wk.Access.Writes(main, user) {
 		targets = append(targets, target{place.MainSpaceName, "the main space"})
 	}
 	for i := range v.Spaces {
@@ -224,7 +225,7 @@ func (sv *Server) privateShown(rq *shared.Req, r *http.Request, mayMake bool) (m
 	}
 	may = sv.wk.Spaces.MayMakePrivateSpace(rq.User)
 	sent := r.URL.Path == "/spaces" && r.Method == http.MethodPost && r.PostFormValue("for") == "me"
-	return may, sv.wk.PrivateSpaces(rq.User), may && (sent || !mayMake)
+	return may, sv.wk.Access.PrivateSpaces(rq.User), may && (sent || !mayMake)
 }
 
 // spaceRows: shown, the spaces as /spaces lists them, each with its changes from
@@ -300,7 +301,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
-	http.Redirect(w, r, wiki.GroupHomeURL(name)+"?made", http.StatusSeeOther)
+	http.Redirect(w, r, access.GroupHomeURL(name)+"?made", http.StatusSeeOther)
 }
 
 // newPrivateSpace: POST /spaces with for=me (Only me): a private space of
@@ -405,7 +406,7 @@ func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
 		sv.spaceAnswer(w, r, err, nil)
 		return
 	}
-	http.Redirect(w, r, wiki.GroupHomeURL(name), http.StatusSeeOther)
+	http.Redirect(w, r, access.GroupHomeURL(name), http.StatusSeeOther)
 }
 
 // spaceMembersRoute: POST /spaces/{space}/members: the space's member list

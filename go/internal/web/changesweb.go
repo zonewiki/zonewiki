@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
@@ -77,7 +78,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 		Back:           changesURL(of, shown),
 		Filtered:       changesFiltered(of),
 		Watches:        watches,
-		BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Changes", Href: ""}}, "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Changes", Href: ""}}, "", false, "", "")}
 	if watches {
 		sv.changesWatchView(rq, of, v)
 	}
@@ -119,7 +120,7 @@ func (sv *Server) changesWatchView(rq *shared.Req, of wiki.ChangesOf, v *changes
 	if of.Watched {
 		v.Watching = sv.wk.News.WatchedItems(rq.User)
 	}
-	if of.Under != "" && sv.wk.PageNamed(of.Under+"/page") {
+	if of.Under != "" && sv.wk.Access.PageNamed(of.Under+"/page") {
 		_, v.FolderWatched = sv.wk.Shared.WatchesOf(rq.User.Name).Watch[shared.FolderKey(of.Under)]
 		v.WatchFolder = of.Under
 	}

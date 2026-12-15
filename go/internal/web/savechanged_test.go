@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -42,7 +43,7 @@ func saveChangedPost(wk *wiki.Wiki, user, target string, form url.Values, h func
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetPathValue("slug", "p")
 	w := httptest.NewRecorder()
-	h(w, withAsker(r, wiki.AsUser(user), ""))
+	h(w, withAsker(r, access.AsUser(user), ""))
 	return w
 }
 

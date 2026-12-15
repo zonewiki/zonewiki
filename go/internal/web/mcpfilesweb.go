@@ -9,6 +9,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mcp"
 	"zonewiki/internal/oplog"
@@ -55,12 +56,12 @@ func (sv *Server) ticketAsker(t shared.UploadTicket) (asker.Asker, bool) {
 		if u := s.Users[name]; u != nil {
 			kept = u.MCPToken
 		}
-		return wiki.AsUser(name), t.Token != "" && t.Token == kept
+		return access.AsUser(name), t.Token != "" && t.Token == kept
 	}
 	if !oauthOn(s) {
 		return asker.Asker{}, false
 	}
-	grants, err := sv.wk.ReadGrants()
+	grants, err := sv.wk.Access.ReadGrants()
 	if err != nil {
 		oplog.Logf("%v", err)
 		return asker.Asker{}, false

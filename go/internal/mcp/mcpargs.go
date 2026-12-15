@@ -137,7 +137,7 @@ func idsArg(args jsonobj.Obj, name, msg string) (map[string]bool, error) {
 func (tl *Tools) mcpPageSlug(raw string, user asker.Asker) (string, error) {
 	raw = strings.TrimSuffix(strings.Trim(slugInput(raw), "/"), ".md")
 	for _, slug := range []string{raw, mdtext.ToSlug(raw)} {
-		if slug == "" || !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
+		if slug == "" || !tl.wk.Access.PageNamed(slug) || !tl.wk.Access.CanSee(user, slug) {
 			continue
 		}
 		there, err := tl.wk.Pages.PageThere(nil, slug)
@@ -183,9 +183,9 @@ const mcpNoFile = "none (this wiki keeps its pages in its database, not as files
 // in the wiki's folder with its links followed); mcpNoFile where the
 // store keeps no file for a page's name, whatever the host's folder is.
 func (tl *Tools) hostFile(slug string) string {
-	p := tl.wk.SafePath(slug)
+	p := tl.wk.Access.SafePath(slug)
 	switch {
-	case p == "" && tl.wk.PageNamed(slug):
+	case p == "" && tl.wk.Access.PageNamed(slug):
 		return mcpNoFile // a page's name, but no file: the store keeps none (storage.ErrNoFile)
 	case tl.wk.Cfg.HostData != "":
 		return tl.wk.Cfg.HostData + "/" + slug + ".md" // the host's path, as it was given
@@ -196,7 +196,7 @@ func (tl *Tools) hostFile(slug string) string {
 }
 
 func (tl *Tools) pageInfo(slug, base string) string {
-	return "url: " + base + mdtext.PathURL("page", slug) + "\nfile: " + tl.hostFile(slug) + tl.wk.PageSeenBy(slug)
+	return "url: " + base + mdtext.PathURL("page", slug) + "\nfile: " + tl.hostFile(slug) + tl.wk.Access.PageSeenBy(slug)
 }
 
 // pageText: the text of the page slug, read through the store, undecodable
@@ -225,7 +225,7 @@ func (tl *Tools) pageName(raw string, user asker.Asker) (string, error) {
 	if slug == "" || slices.Contains(strings.Split(slug, "/"), "") {
 		return "", ToolErr(strconv.Quote(raw) + " is not a usable page name")
 	}
-	if !tl.wk.PageNamed(slug) {
+	if !tl.wk.Access.PageNamed(slug) {
 		err := tl.wk.Pages.UnsafeRefusal(user, slug, slug, true)
 		if _, ok := refusal.RefusalOf(err); ok {
 			return "", ToolErr(err.Error())
@@ -243,10 +243,10 @@ func (tl *Tools) newSlug(raw string, user asker.Asker) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if tl.wk.ReadOnly(user, slug) {
-		return "", ToolErr(tl.wk.ReadOnlyWhy(user, slug).String())
+	if tl.wk.Access.ReadOnly(user, slug) {
+		return "", ToolErr(tl.wk.Access.ReadOnlyWhy(user, slug).String())
 	}
-	if !tl.wk.CanWrite(user, slug) {
+	if !tl.wk.Access.CanWrite(user, slug) {
 		return "", ToolErr(tl.NotYours(slug, user))
 	}
 	return slug, nil
@@ -272,7 +272,7 @@ func (tl *Tools) missingLinks(content string, slugs map[string]bool, slug string
 	// A link into a private folder that isn't user's is never reported, whether
 	// or not the page is there: "no such page" would tell which ones exist.
 	for k, v := range missing {
-		if !tl.wk.CanSee(user, mdtext.ToSlug(v)) {
+		if !tl.wk.Access.CanSee(user, mdtext.ToSlug(v)) {
 			delete(missing, k)
 		}
 	}
@@ -329,7 +329,7 @@ func (tl *Tools) pageOrSeenSlug(raw string, user asker.Asker) (string, error) {
 		return slug, err
 	}
 	slug, err := tl.pageName(raw, user)
-	if err == nil && !tl.wk.CanSee(user, slug) {
+	if err == nil && !tl.wk.Access.CanSee(user, slug) {
 		return "", ToolErr(tl.NotYours(slug, user))
 	}
 	return slug, err
@@ -346,7 +346,7 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		return strconv.Quote(slug) + ": " + why.String()
 	}
 	clean, spaces := strings.ToLower(path.Clean(slug)), place.SpacesFolder()
-	if !strings.HasPrefix(clean, spaces+"/") && !tl.wk.Sees(place.Everyone(), user) {
+	if !strings.HasPrefix(clean, spaces+"/") && !tl.wk.Access.Sees(place.Everyone(), user) {
 		if yours := tl.yourSpaces(user, true); len(yours) > 0 {
 			those := "those are "
 			if !allWrite(yours) {
@@ -363,10 +363,10 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 		}
 		return strconv.Quote(slug) + ": " + spaces + "/ holds the spaces' folders, which only a space's members see, and you are in no space"
 	}
-	if tl.wk.LacksPrivate(user) {
+	if tl.wk.Access.LacksPrivate(user) {
 		return strconv.Quote(slug) + ": " + spaces + "/ holds the users' private folders, and this connection wasn't given yours"
 	}
-	if own := tl.wk.PrivateFolder(user); own != "" {
+	if own := tl.wk.Access.PrivateFolder(user); own != "" {
 		return strconv.Quote(slug) + ": of " + spaces + "/, only your own folder " + own + "/ is yours to read or write"
 	}
 	return strconv.Quote(slug) + ": " + spaces + "/ holds the users' private folders, which only their users see"
@@ -378,11 +378,11 @@ func (tl *Tools) NotYours(slug string, user asker.Asker) string {
 // each with what they may do there (reachedAs).
 func (tl *Tools) yourSpaces(user asker.Asker, own bool) []reached {
 	var out []reached
-	if folder := tl.wk.PrivateFolder(user); own && folder != "" && !tl.wk.LacksPrivate(user) {
+	if folder := tl.wk.Access.PrivateFolder(user); own && folder != "" && !tl.wk.Access.LacksPrivate(user) {
 		// Theirs alone, whose owner goes without saying.
-		out = append(out, reached{name: folder + "/", writes: tl.wk.Writes(tl.wk.PlaceOf(path.Join(folder, "index")), user)})
+		out = append(out, reached{name: folder + "/", writes: tl.wk.Access.Writes(tl.wk.Access.PlaceOf(path.Join(folder, "index")), user)})
 	}
-	for _, p := range tl.wk.SpacePlaces(user) {
+	for _, p := range tl.wk.Access.SpacePlaces(user) {
 		out = append(out, tl.reachedAs(user, p, p.Folder()+"/"))
 	}
 	return out
@@ -400,8 +400,8 @@ type reached struct {
 // viewer or a connection that only reads; OwnedBy, said only of who
 // writes).
 func (tl *Tools) reachedAs(user asker.Asker, p wiki.Place, name string) reached {
-	writes := tl.wk.Writes(p, user)
-	return reached{name, writes, writes && tl.wk.OwnedBy(p, user)}
+	writes := tl.wk.Access.Writes(p, user)
+	return reached{name, writes, writes && tl.wk.Access.OwnedBy(p, user)}
 }
 
 // rolesSaid: what the asker does in each of rs, in words: "writes in
@@ -473,7 +473,7 @@ func (tl *Tools) similarPages(slug, title string, user asker.Asker) []wiki.PageR
 	}
 	want := norm(title, lastPart(slug))
 	var found []wiki.PageRef
-	for _, p := range tl.wk.VisiblePages(user) {
+	for _, p := range tl.wk.Access.VisiblePages(user) {
 		if p.Slug == slug {
 			continue
 		}

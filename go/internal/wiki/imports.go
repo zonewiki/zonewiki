@@ -184,10 +184,10 @@ func (wk *Wiki) ImportFor(user access.Asker, who, private string) string {
 	if private == "1" && who == "" {
 		who = "private"
 	}
-	if who == "private" && wk.PrivateFolder(user) != "" {
+	if who == "private" && wk.Access.PrivateFolder(user) != "" {
 		return who
 	}
-	if _, _, ok := wk.GroupOffered(user, who); ok {
+	if _, _, ok := wk.Access.GroupOffered(user, who); ok {
 		return who
 	}
 	return ""
@@ -206,7 +206,7 @@ func (wk *Wiki) ImportFolder(user access.Asker, who, typed, zip string) string {
 	}
 	switch g, isGroup := strings.CutPrefix(who, "group:"); {
 	case who == "private":
-		if own := wk.PrivateFolder(user); !strings.HasPrefix(folder+"/", own+"/") {
+		if own := wk.Access.PrivateFolder(user); !strings.HasPrefix(folder+"/", own+"/") {
 			folder = own + "/" + folder
 		}
 	case isGroup:

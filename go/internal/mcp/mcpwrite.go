@@ -71,7 +71,7 @@ func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (str
 	if err := tl.checkGuides(args, []string{slug}, user); err != nil {
 		return "", err
 	}
-	path := tl.wk.PagePathKey(slug)
+	path := tl.wk.Access.PagePathKey(slug)
 	content = wiki.TrimNewlines(content) + "\n"
 	suffix, err := msgSuffix(args)
 	if err != nil {
@@ -177,7 +177,7 @@ func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user ask
 	// Notes sit in the user's private folder: the guides of that folder
 	// apply (CreateQuicknote refuses an asker without one).
 	where := "note"
-	if own := tl.wk.PrivateFolder(user); own != "" {
+	if own := tl.wk.Access.PrivateFolder(user); own != "" {
 		where = own + "/" + where
 	}
 	if err := tl.checkGuides(args, []string{where}, user); err != nil {
@@ -205,7 +205,7 @@ func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (stri
 	if err != nil {
 		return "", err
 	}
-	if !tl.wk.IsQuicknote(slug) {
+	if !tl.wk.Access.IsQuicknote(slug) {
 		return "", ToolErr(slug + " is not a note. rename_page moves a page, append_to_page adds text to one.")
 	}
 	page, err := strArg(args, "page", false)
@@ -452,7 +452,7 @@ func (tl *Tools) folderArg(raw string, user asker.Asker) string {
 	if slug, err := tl.mcpPageSlug(raw, user); !strings.HasSuffix(strings.TrimSpace(raw), "/") && (slug != "" || err != nil) {
 		return ""
 	}
-	for _, p := range tl.wk.VisiblePages(user) {
+	for _, p := range tl.wk.Access.VisiblePages(user) {
 		if strings.HasPrefix(p.Slug, folder+"/") {
 			return folder
 		}
@@ -476,8 +476,8 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 	if err != nil {
 		return "", err
 	}
-	if tl.wk.ReadOnly(user, newFolder) {
-		return "", ToolErr(tl.wk.ReadOnlyWhy(user, newFolder).String())
+	if tl.wk.Access.ReadOnly(user, newFolder) {
+		return "", ToolErr(tl.wk.Access.ReadOnlyWhy(user, newFolder).String())
 	}
 	yes, err := tl.confirmArg(args, newFolder)
 	if err != nil {
@@ -662,7 +662,7 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	}
 	var linking []wiki.PageRef
 	for _, b := range tl.wk.Pages.FindBacklinks(slug) {
-		if tl.wk.CanFind(user, b.Slug) {
+		if tl.wk.Access.CanFind(user, b.Slug) {
 			linking = append(linking, b)
 		}
 	}
@@ -705,7 +705,7 @@ func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (s
 	if err != nil {
 		return "", err
 	}
-	entries, err := tl.wk.Pages.PageLog(user, tl.wk.PagePathKey(slug))
+	entries, err := tl.wk.Pages.PageLog(user, tl.wk.Access.PagePathKey(slug))
 	if err != nil {
 		return "", historyErr(err)
 	}

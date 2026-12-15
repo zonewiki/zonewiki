@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -31,7 +32,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 	})
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	before := wk.PageWalks.Load()
+	before := wk.Access.PageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/page/a", nil)
 	req.Host = "localhost:5000" // the Host check's
 	resp, err := http.DefaultClient.Do(req)
@@ -42,7 +43,7 @@ func TestPageViewWalksOnce(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if n := wk.PageWalks.Load() - before; n != 1 {
+	if n := wk.Access.PageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one page view", n)
 	}
 }
@@ -61,7 +62,7 @@ func TestNewPageEditorWalksNone(t *testing.T) {
 	for _, at := range [][2]string{{"/edit/secret/new-page", ""}, {"/edit/secret/deep/new-page", ""}, {"/edit/nowhere/new-page", ""},
 		{"/edit/new-page", ""}, {"/edit/nowhere/new-page", "1"}, {"/edit/new-page", "1"}} {
 		path, sharing := at[0], at[1]
-		before := wk.PageWalks.Load()
+		before := wk.Access.PageWalks.Load()
 		req, _ := http.NewRequest("GET", srv.URL+path, nil)
 		req.Host = "localhost:5000" // the Host check's
 		req.AddCookie(&http.Cookie{Name: sharingCookie, Value: sharing})
@@ -77,7 +78,7 @@ func TestNewPageEditorWalksNone(t *testing.T) {
 		if leads := strings.Contains(string(body), `<a href="/folder/">`); leads != (sharing == "") {
 			t.Errorf("%s, sharing %q: the main space's crumb is a link: %v", path, sharing, leads)
 		}
-		if n := wk.PageWalks.Load() - before; n != 0 {
+		if n := wk.Access.PageWalks.Load() - before; n != 0 {
 			t.Errorf("%s, sharing %q: %d walks of the wiki", path, sharing, n)
 		}
 	}
@@ -107,7 +108,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 		req, _ := http.NewRequest("GET", srv.URL+"/spaces", nil)
 		req.Host = "localhost:5000" // the Host check's
 		req.AddCookie(w.Result().Cookies()[0])
-		walks, reads := wk.PageWalks.Load(), wk.Spaces.SpacesLogReads.Load()
+		walks, reads := wk.Access.PageWalks.Load(), wk.Spaces.SpacesLogReads.Load()
 		resp, err := http.DefaultClient.Do(req)
 		if err != nil {
 			t.Fatal(err)
@@ -116,7 +117,7 @@ func TestSpacesPageReadsOnce(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("%s: status %d", who, resp.StatusCode)
 		}
-		if n, m := wk.PageWalks.Load()-walks, wk.Spaces.SpacesLogReads.Load()-reads; n != 1 || m != 1 {
+		if n, m := wk.Access.PageWalks.Load()-walks, wk.Spaces.SpacesLogReads.Load()-reads; n != 1 || m != 1 {
 			t.Errorf("%s: %d walks and %d reads of the log for the Spaces page", who, n, m)
 		}
 	}
@@ -132,7 +133,7 @@ func TestSearchWalksOnce(t *testing.T) {
 	})
 	srv := httptest.NewServer(gateSignedIn(t, wk))
 	defer srv.Close()
-	before := wk.PageWalks.Load()
+	before := wk.Access.PageWalks.Load()
 	req, _ := http.NewRequest("GET", srv.URL+"/api/search?q=apples", nil)
 	req.Host = "localhost:5000" // the Host check's
 	resp, err := http.DefaultClient.Do(req)
@@ -143,14 +144,14 @@ func TestSearchWalksOnce(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", resp.StatusCode)
 	}
-	if n := wk.PageWalks.Load() - before; n != 1 {
+	if n := wk.Access.PageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one search", n)
 	}
-	before = wk.PageWalks.Load()
+	before = wk.Access.PageWalks.Load()
 	if hits := wk.Search.Retrieve(&shared.Req{}, "apples", 8, "", false); len(hits) == 0 {
 		t.Error("search_wiki found nothing")
 	}
-	if n := wk.PageWalks.Load() - before; n != 1 {
+	if n := wk.Access.PageWalks.Load() - before; n != 1 {
 		t.Errorf("%d walks for one search_wiki", n)
 	}
 }
@@ -183,7 +184,7 @@ func TestAReqAsksItsRequestWhenAViewAsks(t *testing.T) {
 	if rq.SignedIn() {
 		t.Error("signed in with a session that no longer holds: asked when the Req was made, not when a view asks")
 	}
-	none := &shared.Req{User: wiki.AsUser("alice")}
+	none := &shared.Req{User: access.AsUser("alice")}
 	if none.SignedIn() || requestHost(none) != "" || web(wk).currentModule(none) != "" || web(wk).seesUsage(none) {
 		t.Error("a Req made without a request answers as if it had one")
 	}
@@ -236,7 +237,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		t.Fatal(err)
 	}
 	wikitest.WritePage(t, wk, "spaces/garden/notes.md")
-	garden, ok := wk.PlaceAt(place.SpaceFolder("garden"))
+	garden, ok := wk.Access.PlaceAt(place.SpaceFolder("garden"))
 	if !ok {
 		t.Fatal("no place of the space garden")
 	}
@@ -245,7 +246,7 @@ func TestPreferenceCookiesAreNamedForTheScheme(t *testing.T) {
 		prefix := map[bool]string{true: "__Host-", false: ""}[https]
 		w := httptest.NewRecorder()
 		rememberTasksPlace(w, ask(https, ""), "all")
-		sv.rememberSpace(w, ask(https, ""), wiki.AsUser("alice"), garden)
+		sv.rememberSpace(w, ask(https, ""), access.AsUser("alice"), garden)
 		set := w.Result().Cookies()
 		if len(set) != 2 {
 			t.Fatalf("https %v: cookies set %v", https, set)

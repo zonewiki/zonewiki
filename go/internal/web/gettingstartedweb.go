@@ -28,7 +28,7 @@ type gettingStartedView struct {
 // below its title (frontmatter aside), only to who may change it, never
 // in sharing mode.
 func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingStartedView {
-	if slug != "index" || rq.Sharing || rq.User.Name == wiki.Visitor || !sv.wk.CanWrite(rq.User, slug) {
+	if slug != "index" || rq.Sharing || rq.User.Name == wiki.Visitor || !sv.wk.Access.CanWrite(rq.User, slug) {
 		return nil
 	}
 	if _, body := mdtext.ParseFrontmatter(content); strings.TrimSpace(mdtext.StripH1(body)) != "" {
@@ -39,7 +39,7 @@ func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingS
 	// where it couldn't tell (a second set would go over the first).
 	there, err := sv.wk.Pages.PageThere(rq, wiki.ExamplesIndex)
 	return &gettingStartedView{
-		Examples: err == nil && !there && sv.wk.CanWrite(rq.User, wiki.ExamplesIndex),
+		Examples: err == nil && !there && sv.wk.Access.CanWrite(rq.User, wiki.ExamplesIndex),
 		Invite:   s.IsAdmin(rq.User.Name),
 	}
 }

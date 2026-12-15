@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
@@ -279,9 +280,9 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	// scope shows (queryScope), which is what a task list asks for;
 	// without, all. Updates' are open and closed (ViewTasks).
 	user := userOf(r)
-	tasks := sv.wk.TaskFiles.Open(user)
+	tasks := sv.wk.Access.TaskFiles.Open(user)
 	if scope := queryScope(r); scope != "" {
-		tasks = sv.wk.Tasks.ViewTasks(user, tasks, sv.wk.Tasks.TaskLists(user), func() []*wiki.Task { return sv.wk.Tasks.RecentUpdates(user) }, scope)
+		tasks = sv.wk.Tasks.ViewTasks(user, tasks, sv.wk.Tasks.TaskLists(user), func() []*access.Task { return sv.wk.Tasks.RecentUpdates(user) }, scope)
 	}
 	// ?with=order: {tasks, order}, with the user's own order of My tasks
 	// (MineOrder), which that view lays over the lists' order.
@@ -324,7 +325,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	// user sees.
 	q := r.URL.Query()
 	if q.Get("limit") == "" {
-		writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(sv.wk.TaskFiles.ClosedInYear(userOf(r), year)))
+		writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(sv.wk.Access.TaskFiles.ClosedInYear(userOf(r), year)))
 		return nil
 	}
 	limit, err := strconv.Atoi(q.Get("limit"))
@@ -333,7 +334,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	}
 	user := userOf(r)
 	in, filter := sv.wk.Tasks.ScopeFilter(user, queryScope(r), sv.wk.Tasks.TaskLists(user)), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner)
-	page, total := sv.wk.TaskFiles.ClosedPage(user, year, func(t *wiki.Task) bool { return in(t) && filter.Matches(sv.wk.Content.Tasks, t, user) },
+	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Content.Tasks, t, user) },
 		min(limit, closedPageMax), q.Get("task"))
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.wk.Tasks.APITasks(page), "total": total})
 	return nil
@@ -350,7 +351,7 @@ func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
 // scope the request names were closed this year.
 func (sv *Server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
 	in := sv.wk.Tasks.ScopeFilter(userOf(r), queryScope(r), sv.wk.Tasks.TaskLists(userOf(r)))
-	n := sv.wk.TaskFiles.CountClosedInYear(userOf(r), sv.wk.TaskFiles.CurrentYear(), in)
+	n := sv.wk.Access.TaskFiles.CountClosedInYear(userOf(r), sv.wk.Access.TaskFiles.CurrentYear(), in)
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 	return nil
 }
@@ -512,7 +513,7 @@ const closedPageMax = 2000
 func (sv *Server) yearArg(r *http.Request) (string, error) {
 	year := r.URL.Query().Get("year")
 	if year == "" {
-		year = sv.wk.TaskFiles.CurrentYear()
+		year = sv.wk.Access.TaskFiles.CurrentYear()
 	}
 	if !yearArgRE.MatchString(year) {
 		return "", refusal.Refuse(wiki.MsgTaskYearInvalid)
@@ -532,8 +533,8 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if text, err = tasklogic.CommentText(text); err != nil {
 		return err
 	}
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
 	active, closed, t, err := sv.wk.Tasks.FindForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
@@ -547,7 +548,7 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	}
 	sv.wk.Tasks.RememberBy(t) // the undo sends the old text back
 	t.Comments[i].Text = text
-	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
+	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
@@ -555,8 +556,8 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error {
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
 	active, closed, t, err := sv.wk.Tasks.FindForWriteLocked(userOf(r), r.PathValue("id"))
 	if err != nil {
 		return err
@@ -570,7 +571,7 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	}
 	sv.wk.Tasks.RememberBy(t) // the undo sends it back
 	t.Comments = slices.Delete(t.Comments, i, i+1)
-	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentDeleted.Say()); err != nil {
+	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentDeleted.Say()); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
@@ -589,8 +590,8 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	if len(ids) == 0 {
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
 	if err := sv.wk.Tasks.DeleteTasksLocked(userOf(r), tasklogic.IDSet(ids), commitwords.TasksDeleted.Say()); err != nil {
 		return err
 	}
@@ -602,11 +603,11 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 // files' lock: the tasks user sees, for a write, and every owner's ids
 // (IDsLocked: ids stay unique across the files; refused while a file of
 // any owner can't be read).
-func (sv *Server) readWithIDsLocked(user asker.Asker) (active, closed []*wiki.Task, ids map[string]bool, err error) {
-	if active, closed, err = sv.wk.TaskFiles.ReadForWriteLocked(user); err != nil {
+func (sv *Server) readWithIDsLocked(user asker.Asker) (active, closed []*access.Task, ids map[string]bool, err error) {
+	if active, closed, err = sv.wk.Access.TaskFiles.ReadForWriteLocked(user); err != nil {
 		return nil, nil, nil, err
 	}
-	if ids, err = sv.wk.TaskFiles.IDsLocked(); err != nil {
+	if ids, err = sv.wk.Access.TaskFiles.IDsLocked(); err != nil {
 		return nil, nil, nil, err
 	}
 	return active, closed, ids, nil
@@ -624,15 +625,15 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	if !ok || len(snaps) == 0 {
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
 	user := userOf(r)
 	active, closed, existing, err := sv.readWithIDsLocked(user)
 	if err != nil {
 		return err
 	}
-	restored := []*wiki.Task{}
-	lists, generals := sv.wk.Tasks.TaskLists(user), map[wiki.Owner]bool{}
+	restored := []*access.Task{}
+	lists, generals := sv.wk.Tasks.TaskLists(user), map[access.Owner]bool{}
 	for _, s := range snaps {
 		snap, ok := jsonobj.As[jsonobj.Obj](s)
 		if !ok {
@@ -646,7 +647,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 		toGeneral := sv.wk.Tasks.PlaceSnapshot(user, t, snap, lists)
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
-		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
+		if err := sv.wk.Access.MayPutAt(user, t.Owner); err != nil {
 			return err
 		}
 		// Nor one whose id has files in another space's folder: a stranger's
@@ -675,7 +676,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if err := sv.wk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TasksRestored.Say(), also...); err != nil {
+		if err := sv.wk.Access.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TasksRestored.Say(), also...); err != nil {
 			return err
 		}
 	}
@@ -700,11 +701,11 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	// As a reader: what the user sees (a task of a list for some lying in
 	// another folder too), without the write lock, so an export of a
 	// team's years holds up no write while it reads.
-	active, closed, err := sv.wk.TaskFiles.ReadAllStrict(userOf(r))
+	active, closed, err := sv.wk.Access.TaskFiles.ReadAllStrict(userOf(r))
 	if err != nil {
 		return err
 	}
-	tasks := []*wiki.Task{}
+	tasks := []*access.Task{}
 	in := sv.wk.Tasks.ScopeFilter(userOf(r), list, lists)
 	for _, t := range slices.Concat(active, closed) {
 		if in(t) && tasksyntax.TagParamMatches(t, tag) && sv.wk.Tasks.AssigneeParamMatches(t, assignee, userOf(r)) {
@@ -741,15 +742,15 @@ func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	user := userOf(r)
-	if err := sv.wk.MayWriteTasks(user); err != nil {
+	if err := sv.wk.Access.MayWriteTasks(user); err != nil {
 		return err
 	}
 	snaps, add, err := importAsked(data)
 	if err != nil {
 		return err
 	}
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
 	list, _ := jsonobj.As[string](data["list"])
 	to, err := sv.importTargetOf(user, list)
 	if err != nil {
@@ -766,7 +767,7 @@ func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if err := sv.wk.TaskFiles.WriteBothLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), also...); err != nil {
+		if err := sv.wk.Access.TaskFiles.WriteBothLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), also...); err != nil {
 			return err
 		}
 	}
@@ -783,7 +784,7 @@ func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 // which the caller holds: where a restore's or an import's tasks whose list
 // is gone go (PlaceSnapshot), each its space's owners' (EnsureGeneralLocked),
 // not the one who brings them. The registries written.
-func (sv *Server) ensureGenerals(owners map[wiki.Owner]bool) ([]string, error) {
+func (sv *Server) ensureGenerals(owners map[access.Owner]bool) ([]string, error) {
 	var paths []string
 	for _, o := range slices.Sorted(maps.Keys(owners)) {
 		path, err := sv.wk.Tasks.EnsureGeneralLocked(o)
@@ -839,16 +840,16 @@ type importTarget struct {
 func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, error) {
 	to := importTarget{lists: sv.wk.Tasks.TaskLists(user)}
 	to.inbox = tasksyntax.IsInbox(ref, to.lists)
-	if to.inbox && sv.wk.PrivateFolder(user) == "" {
+	if to.inbox && sv.wk.Access.PrivateFolder(user) == "" {
 		// The Inbox is a signed-in user's own: there is no shared one.
 		return importTarget{}, refusal.Refuse(wiki.MsgTaskNoInbox)
 	}
 	if ref := tasksyntax.CleanList(ref); ref != "" && !to.inbox {
 		l, ok := tasksyntax.ResolveList(ref, to.lists)
-		if !ok || !sv.wk.CanSeeList(user, l) {
+		if !ok || !sv.wk.Access.CanSeeList(user, l) {
 			return importTarget{}, refusal.Refuse(wiki.MsgNoList, ref)
 		}
-		if err := sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(l.Owner)); err != nil {
+		if err := sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)); err != nil {
 			return importTarget{}, err
 		}
 		to.list = &l
@@ -863,10 +864,10 @@ func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, er
 // many lost their assignee; and the places whose list general takes some
 // (PlaceSnapshot), which the write makes where there is none.
 type taskImport struct {
-	active, closed      []*wiki.Task
+	active, closed      []*access.Task
 	ids                 []string
 	skipped, unassigned int
-	generals            map[wiki.Owner]bool
+	generals            map[access.Owner]bool
 }
 
 // planImport: the tasks of snaps as user's import adds them to, with the
@@ -879,7 +880,7 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 	if err != nil {
 		return nil, err
 	}
-	plan := &taskImport{ids: []string{}, generals: map[wiki.Owner]bool{}}
+	plan := &taskImport{ids: []string{}, generals: map[access.Owner]bool{}}
 	for _, s := range snaps {
 		snap, _ := jsonobj.As[jsonobj.Obj](s)
 		t := sv.wk.Tasks.SanitizeSnapshot(snap)
@@ -896,13 +897,13 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 		// An admin's import keeps the file's names and series (a wiki
 		// moved, a backup put back); anyone else's only their own.
 		known := sv.wk.Tasks.KnownTask(t)
-		if !sv.wk.AdminWrites(user) {
+		if !sv.wk.Access.AdminWrites(user) {
 			sv.wk.Tasks.CheckArrived(user.Name, t)
 		}
 		toGeneral := sv.placeImported(user, t, snap, to)
 		// Where it would go is asked before its id: who may not put a task
 		// there is told the same whether a task of that id is there or not.
-		if err := sv.wk.MayPutAt(user, t.Owner); err != nil {
+		if err := sv.wk.Access.MayPutAt(user, t.Owner); err != nil {
 			return nil, err
 		}
 		if existing[strings.ToLower(t.ID)] || sv.wk.Tasks.TaskFolderElsewhere(t.ID, t.Owner) {
@@ -939,9 +940,9 @@ func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []st
 // says (PlaceSnapshot); true when that is its place's general. A task exported private
 // stays private, wherever it is imported: into a shared list it goes to the
 // importer's Inbox instead.
-func (sv *Server) placeImported(user asker.Asker, t *wiki.Task, snap jsonobj.Obj, to importTarget) (general bool) {
+func (sv *Server) placeImported(user asker.Asker, t *access.Task, snap jsonobj.Obj, to importTarget) (general bool) {
 	into := to.list
-	switch private := jsonobj.True(snap["private"]) && sv.wk.PrivateFolder(user) != ""; {
+	switch private := jsonobj.True(snap["private"]) && sv.wk.Access.PrivateFolder(user) != ""; {
 	case to.inbox:
 		// Into the Inbox: the importer's own, whatever the file says.
 		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
@@ -988,16 +989,16 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
 	set := tasklogic.IDSet(ids)
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
-	active, closed, err := sv.wk.TaskFiles.ReadTasksForWriteLocked(userOf(r), set)
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
+	active, closed, err := sv.wk.Access.TaskFiles.ReadTasksForWriteLocked(userOf(r), set)
 	if err != nil {
 		return err
 	}
 	stamp := sv.wk.Tasks.Timestamp()
-	updated := []*wiki.Task{}
+	updated := []*access.Task{}
 	if wontDo {
-		moving, movingIDs := tasklogic.SelectTasks(active, func(t *wiki.Task) bool { return set[t.ID] && t.IsOpen() })
+		moving, movingIDs := tasklogic.SelectTasks(active, func(t *access.Task) bool { return set[t.ID] && t.IsOpen() })
 		for _, t := range moving {
 			t.ClosedAt, t.WontDo = stamp, true
 			sv.wk.Tasks.LogEvent(t, userOf(r).Name, "wontdo", "", "")
@@ -1012,8 +1013,8 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 				updated = append(updated, t)
 			}
 		}
-		moving, movingIDs := tasklogic.SelectTasks(active, func(t *wiki.Task) bool { return set[t.ID] && t.IsOpen() && !t.Keep })
-		var spawned []*wiki.Task
+		moving, movingIDs := tasklogic.SelectTasks(active, func(t *access.Task) bool { return set[t.ID] && t.IsOpen() && !t.Keep })
+		var spawned []*access.Task
 		for _, t := range moving {
 			if s := sv.wk.Tasks.CompleteTask(userOf(r), t, stamp, active); s != nil {
 				spawned = append(spawned, s)
@@ -1023,7 +1024,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 		active = append(tasklogic.WithoutIDs(active, movingIDs), spawned...)
 		closed = append(closed, moving...)
 	} else {
-		moving, movingIDs := tasklogic.SelectTasks(closed, func(t *wiki.Task) bool { return set[t.ID] && !t.IsOpen() })
+		moving, movingIDs := tasklogic.SelectTasks(closed, func(t *access.Task) bool { return set[t.ID] && !t.IsOpen() })
 		for _, t := range moving {
 			active = sv.wk.Tasks.UncompleteTask(userOf(r), t, active, set)
 			updated = append(updated, t)
@@ -1038,7 +1039,7 @@ func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error
 	} else if markCompleted {
 		msg = commitwords.TasksCompleted.Say()
 	}
-	if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
+	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, sv.wk.Tasks.APITasks(updated))
@@ -1077,14 +1078,14 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 		w.WriteHeader(http.StatusNoContent)
 		return nil
 	}
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
-	active, err := sv.wk.TaskFiles.ReadOpenStrict(userOf(r))
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
+	active, err := sv.wk.Access.TaskFiles.ReadOpenStrict(userOf(r))
 	if err != nil {
 		return err
 	}
 	tasklogic.PlaceTasks(active, placed)
-	if err := sv.wk.TaskFiles.WriteOpenLocked(userOf(r), active, commitwords.TasksReordered.Say()); err != nil {
+	if err := sv.wk.Access.TaskFiles.WriteOpenLocked(userOf(r), active, commitwords.TasksReordered.Say()); err != nil {
 		return err
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1094,8 +1095,8 @@ func (sv *Server) apiReorder(w http.ResponseWriter, r *http.Request) error {
 // arrivedOnTop: the tasks of a batch that came into another space on top
 // there (a closed one out of its old order), and the batch's commit
 // message, which says a move first.
-func (sv *Server) arrivedOnTop(active, updated []*wiki.Task, space map[*wiki.Task]wiki.Owner) string {
-	var arrived []*wiki.Task
+func (sv *Server) arrivedOnTop(active, updated []*access.Task, space map[*access.Task]access.Owner) string {
+	var arrived []*access.Task
 	msg := commitwords.TasksUpdated.Say()
 	for _, t := range updated {
 		if sv.wk.Tasks.OtherSpace(space[t], t.Owner) {
@@ -1152,20 +1153,20 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 			named[id] = true
 		}
 	}
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
-	active, closed, err := sv.wk.TaskFiles.ReadTasksForWriteLocked(userOf(r), named)
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
+	active, closed, err := sv.wk.Access.TaskFiles.ReadTasksForWriteLocked(userOf(r), named)
 	if err != nil {
 		return err
 	}
-	byID := map[string]*wiki.Task{}
+	byID := map[string]*access.Task{}
 	for _, t := range slices.Concat(active, closed) {
 		byID[t.ID] = t
 	}
-	updated := []*wiki.Task{}
-	mentioned := map[*wiki.Task][]string{}
+	updated := []*access.Task{}
+	mentioned := map[*access.Task][]string{}
 	before := tasks.AssignedBefore{}
-	space := map[*wiki.Task]wiki.Owner{} // where each was: one that came into another goes on top there
+	space := map[*access.Task]access.Owner{} // where each was: one that came into another goes on top there
 	for _, change := range changes {
 		id, _ := jsonobj.As[string](change["id"])
 		t := byID[id]
@@ -1197,7 +1198,7 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 	}
 	msg := sv.arrivedOnTop(active, updated, space)
 	if len(updated) > 0 {
-		if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
+		if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 			return err
 		}
 		sv.wk.News.TellAssigned(userOf(r).Name, before, updated...)

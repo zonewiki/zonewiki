@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -64,8 +64,8 @@ func TestAHomeThatCantBeLookedAtIsAnError(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:team")
 	sv := web(wk)
-	home := sv.wk.PrivateSpaceHome(wiki.AsUser("alice"), "")
-	for _, slug := range []string{home, wiki.GroupHomeSlug("team")} {
+	home := sv.wk.Access.PrivateSpaceHome(access.AsUser("alice"), "")
+	for _, slug := range []string{home, access.GroupHomeSlug("team")} {
 		if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md"), 0o777); err != nil {
 			t.Fatal(err)
 		}
@@ -95,10 +95,10 @@ func TestAppendAsksOfAPageThatCantBeLookedAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	sv := web(wk)
-	if got := sv.appendAsk(wiki.AsUser("alice"), "notes/2026-01-01-x", "b", ""); got != "That page couldn't be read just now" {
+	if got := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "b", ""); got != "That page couldn't be read just now" {
 		t.Errorf("b: %q", got)
 	}
-	if got := sv.appendAsk(wiki.AsUser("alice"), "notes/2026-01-01-x", "c", ""); got != "There is no page of that name" {
+	if got := sv.appendAsk(access.AsUser("alice"), "notes/2026-01-01-x", "c", ""); got != "There is no page of that name" {
 		t.Errorf("c: %q", got)
 	}
 }
@@ -146,7 +146,7 @@ func TestANoteIsLinkedFromNoPageThatCantBeLookedAt(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	sv, alice := web(wk), wiki.AsUser("alice")
+	sv, alice := web(wk), access.AsUser("alice")
 	if got, ok := sv.linkFrom(alice, "note", "b"); ok || got != "" {
 		t.Errorf("linkFrom(b): %q, %v", got, ok)
 	}
@@ -162,7 +162,7 @@ func TestPrivateHomePastAFileIsRefused(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a file in a folder's place")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(wk.PrivateFolder(wiki.AsUser("alice"))))
+	dir := filepath.Join(wk.Cfg.Data, filepath.FromSlash(wk.Access.PrivateFolder(access.AsUser("alice"))))
 	if err := os.MkdirAll(filepath.Dir(dir), 0o777); err != nil {
 		t.Fatal(err)
 	}

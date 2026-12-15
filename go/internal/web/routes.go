@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
@@ -46,7 +47,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /new", func(w http.ResponseWriter, r *http.Request) {
 		// The spaces the page can go into: those the user writes in (a
 		// viewer makes no page).
-		main, groups := sv.wk.SpacesWritten(userOf(r))
+		main, groups := sv.wk.Access.SpacesWritten(userOf(r))
 		// for: where the page starts (for=private, for=group:<name>).
 		who := r.URL.Query().Get("for")
 		if g, ok := strings.CutPrefix(who, "group:"); who != "private" && !(ok && slices.Contains(groups, g)) {
@@ -163,7 +164,7 @@ func (sv *Server) apiNewNote(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) notesPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	sv.page(w, rq, http.StatusOK, "notes.html", "Notes", shell{}, &notesView{Notes: sv.wk.Pages.ListQuicknote(rq),
-		Private: sv.wk.PrivateFolder(rq.User) != "", Q: r.URL.Query().Get("q"), BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Notes", Href: ""}}, "/notes", true, "Notes", "")})
+		Private: sv.wk.Access.PrivateFolder(rq.User) != "", Q: r.URL.Query().Get("q"), BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Notes", Href: ""}}, "/notes", true, "Notes", "")})
 }
 
 // notesView: the notes (notes.html); Private: they are in the user's folder.
@@ -180,7 +181,7 @@ type notesView struct {
 // embeds are left out.
 func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
-	if !sv.wk.PageNamed(slug) || sv.wk.Pages.HiddenPage(rq, slug) {
+	if !sv.wk.Access.PageNamed(slug) || sv.wk.Pages.HiddenPage(rq, slug) {
 		http.NotFound(w, r)
 		return
 	}
@@ -202,11 +203,11 @@ func (sv *Server) apiPagePreview(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	slug := strings.TrimSuffix(r.PathValue("slug"), ".md")
-	if !sv.wk.PageNamed(slug) {
+	if !sv.wk.Access.PageNamed(slug) {
 		badPageName(w, slug)
 		return
 	}
-	path := sv.wk.PagePathKey(slug) // the history's name for it, a file or not
+	path := sv.wk.Access.PagePathKey(slug) // the history's name for it, a file or not
 	if sv.refusePage(w, r, rq, slug) {
 		return
 	}
@@ -227,7 +228,7 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	sv.rememberSpace(w, r, rq.Who(), sv.wk.PlaceOf(slug))
+	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceOf(slug))
 	v, err := sv.pageViewOf(rq, r.URL, slug, path, content)
 	if err != nil {
 		serverError(w, r, err)
@@ -257,7 +258,7 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 		}
 	}
 	var query []string
-	if from := r.URL.Query().Get("from"); wiki.NewFromRE.MatchString(from) {
+	if from := r.URL.Query().Get("from"); access.NewFromRE.MatchString(from) {
 		query = append(query, "from="+from)
 	}
 	if on := r.URL.Query().Get("on"); on != "" && on == mdtext.ToSlug(on) {
@@ -297,7 +298,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	var toc []render.TOCEntry
 	var links []string
 	if fromUncommitted {
-		bc = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, wiki.Crumb{Label: title, Href: ""})
+		bc = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, access.Crumb{Label: title, Href: ""})
 		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, TOC: &toc, Links: &links}))
 	} else {
 		qs := ""
@@ -321,17 +322,17 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, HideTags: true, HideTldr: true,
 			EditSlug: slug, SectionKeys: render.SectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
 	}
-	private, _, _ := wiki.MarkedAs(sv.wk.PlaceOf(slug))
+	private, _, _ := access.MarkedAs(sv.wk.Access.PlaceOf(slug))
 	var deleteDialog template.HTML
 	if menu != nil && menu.Renamable {
 		deleteDialog = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
 	}
-	readOnly, readsAlone := sv.wk.ReadOnly(rq.User, slug), ""
+	readOnly, readsAlone := sv.wk.Access.ReadOnly(rq.User, slug), ""
 	if readOnly {
-		readsAlone = sv.wk.ReadOnlyWhy(rq.User, slug).String()
+		readsAlone = sv.wk.Access.ReadOnlyWhy(rq.User, slug).String()
 	}
 	return &pageView{Title: title, Slug: slug,
-		FromUncommitted: fromUncommitted, Private: private, Mark: sv.wk.PageMark(slug, rq.Who()), ReadOnly: readOnly, ReadsAlone: readsAlone,
+		FromUncommitted: fromUncommitted, Private: private, Mark: sv.wk.Access.PageMark(slug, rq.Who()), ReadOnly: readOnly, ReadsAlone: readsAlone,
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
 		BreadcrumbHTML: bc, DeleteDialogHTML: deleteDialog, RailTocHTML: railToc(toc),
 		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: sv.outlinks(rq, slug, path), Files: sv.pageFiles(rq, links), Menu: menu, Start: start}, nil
@@ -382,13 +383,13 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 type pageView struct {
 	view
 	Title, Slug                                                             string
-	FromUncommitted                                                         bool      // opened from the uncommitted list: Commit instead of Edit
-	Private                                                                 bool      // in a private folder (the lock)
-	Mark                                                                    wiki.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
-	ReadOnly                                                                bool      // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
-	ReadsAlone                                                              string    // and why (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
-	Commits                                                                 bool      // the page is the user's to commit (mayCommit): Commit from the uncommitted list
-	TaskKeys                                                                string    // a key per checkbox (render.TaskLineKeys), comma-separated
+	FromUncommitted                                                         bool        // opened from the uncommitted list: Commit instead of Edit
+	Private                                                                 bool        // in a private folder (the lock)
+	Mark                                                                    access.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
+	ReadOnly                                                                bool        // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
+	ReadsAlone                                                              string      // and why (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
+	Commits                                                                 bool        // the page is the user's to commit (mayCommit): Commit from the uncommitted list
+	TaskKeys                                                                string      // a key per checkbox (render.TaskLineKeys), comma-separated
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML, MetaRowHTML, ArticleHTML template.HTML
 	LinkSections                                                            []linkSection       // Backlinks, Linked tasks, Related (linkSections)
 	Outlinks                                                                []pageLink          // the right column's Links to
@@ -471,7 +472,7 @@ func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
 // where not (404, a name no page may have too) or where the store couldn't
 // tell (500).
 func (sv *Server) tickedThere(w http.ResponseWriter, r *http.Request, slug string) bool {
-	if !sv.wk.PageNamed(slug) {
+	if !sv.wk.Access.PageNamed(slug) {
 		http.NotFound(w, r)
 		return false
 	}
@@ -523,7 +524,7 @@ func (sv *Server) apiPreview(w http.ResponseWriter, r *http.Request) {
 	// (a private folder, or shared); only pages the user may see count.
 	rq := sv.newReq(r)
 	page := r.URL.Query().Get("page")
-	if !sv.wk.PageNamed(page) || !sv.wk.CanSee(rq.Who(), page) {
+	if !sv.wk.Access.PageNamed(page) || !sv.wk.Access.CanSee(rq.Who(), page) {
 		page = ""
 	}
 	_, _ = io.WriteString(w, sv.renderMd(rq, string(body), RenderOpts{Page: page}))

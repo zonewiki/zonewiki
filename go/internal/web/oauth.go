@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
@@ -298,13 +299,13 @@ const notYourSpace = "That names a space that isn't one of yours."
 // one title are told apart): the main space first where they are in it,
 // then the made spaces they are in, A–Z.
 func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
-	if sv.wk.Sees(place.Everyone(), user) {
-		names, titles = append(names, place.MainSpaceName), append(titles, sv.wk.SpaceLabel(place.Everyone()))
+	if sv.wk.Access.Sees(place.Everyone(), user) {
+		names, titles = append(names, place.MainSpaceName), append(titles, sv.wk.Access.SpaceLabel(place.Everyone()))
 	}
-	for _, name := range sv.wk.SpacesFor(user) {
+	for _, name := range sv.wk.Access.SpacesFor(user) {
 		title := name
-		if p, ok := sv.wk.PlaceAt(place.SpaceFolder(name)); ok {
-			title = sv.wk.SpaceLabel(p)
+		if p, ok := sv.wk.Access.PlaceAt(place.SpaceFolder(name)); ok {
+			title = sv.wk.Access.SpaceLabel(p)
 		}
 		names, titles = append(names, name), append(titles, title)
 	}
@@ -321,8 +322,8 @@ func (sv *Server) reachableSpaces(user asker.Asker) (names, titles []string) {
 // space of theirs, also one they join later, unless that would give a
 // connection that had some of them a space it didn't have: then it keeps
 // the ones it has.
-func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less, form url.Values) (f reach, given wiki.Less, ok bool) {
-	f = reach{Viewer: sv.wk.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
+func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had access.Less, form url.Values) (f reach, given access.Less, ok bool) {
+	f = reach{Viewer: sv.wk.Access.IsViewer(s, user.Name), ReadOnly: had.ReadOnly, Private: !had.NoPrivate,
 		HadWrite: !had.ReadOnly, HadOwn: !had.NoPrivate}
 	if form != nil {
 		f.ReadOnly = form.Get("may") == "read"
@@ -346,7 +347,7 @@ func (sv *Server) chooseReach(s *wiki.Settings, user asker.Asker, had wiki.Less,
 // reachSpaces: the spaces of names (titles: theirs) in f, each as had has
 // it and as the form gives it where chosen; spaces: those given, gained:
 // one of them had wasn't.
-func reachSpaces(f *reach, names, titles []string, had wiki.Less, form url.Values, chosen bool) (spaces []string, gained bool) {
+func reachSpaces(f *reach, names, titles []string, had access.Less, form url.Values, chosen bool) (spaces []string, gained bool) {
 	for i, name := range names {
 		has := had.Spaces == nil || slices.Contains(*had.Spaces, name)
 		in := has
@@ -375,8 +376,8 @@ func seesOffered(see, names []string) bool {
 
 // givenReach: what the connection is given of f: the spaces given alone
 // where some aren't, or where it had some and gained none.
-func givenReach(f reach, had wiki.Less, spaces []string, gained bool) wiki.Less {
-	given := wiki.Less{ReadOnly: f.ReadOnly, NoPrivate: !f.Private}
+func givenReach(f reach, had access.Less, spaces []string, gained bool) access.Less {
+	given := access.Less{ReadOnly: f.ReadOnly, NoPrivate: !f.Private}
 	if len(spaces) < len(f.Spaces) || had.Spaces != nil && !gained {
 		if spaces == nil {
 			spaces = []string{}
@@ -448,9 +449,9 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 	// What it may do and see: everything the user may (every space
 	// of theirs), unless the form came with its choices and one is
 	// left out.
-	var given wiki.Less
+	var given access.Less
 	var yours bool
-	v.Reach, given, yours = sv.chooseReach(s, user, wiki.Less{}, postedForm(r))
+	v.Reach, given, yours = sv.chooseReach(s, user, access.Less{}, postedForm(r))
 	if r.Method != http.MethodPost {
 		show(http.StatusOK)
 		return
@@ -479,13 +480,13 @@ func (sv *Server) oauthAuthorize(w http.ResponseWriter, r *http.Request) {
 		show(status)
 		return
 	}
-	code := sv.newCode(wiki.AuthCode{User: user.Name, Client: q.client.Name, ClientHash: people.HashToken(q.ClientID),
+	code := sv.newCode(access.AuthCode{User: user.Name, Client: q.client.Name, ClientHash: people.HashToken(q.ClientID),
 		RedirectURI: q.RedirectURI, RedirectHost: to.Host, Challenge: q.Challenge, Less: given})
 	// Not a redirect: the page policy lets a form lead only to Zonewiki itself
 	// (form-action 'self', which browsers hold a form's redirects to), so
 	// the answer is a page that sends the browser on, and shows the way as
 	// a link.
-	v.Back, v.Allowed, v.Sees = answer("code", code), true, sv.wk.ReachSaid(user, given)
+	v.Back, v.Allowed, v.Sees = answer("code", code), true, sv.wk.Access.ReachSaid(user, given)
 	w.Header().Set("Refresh", "0; url="+v.Back)
 	show(http.StatusOK)
 }
@@ -535,59 +536,59 @@ const (
 	spentFor     = 10 * time.Minute
 )
 
-func (sv *Server) newCode(c wiki.AuthCode) string {
+func (sv *Server) newCode(c access.AuthCode) string {
 	code := wiki.NewToken()
 	c.Expires = sv.wk.Now().Add(codeLifetime)
-	sv.wk.AuthCodes.Lock()
-	defer sv.wk.AuthCodes.Unlock()
-	for hash, old := range sv.wk.AuthCodes.ByHash {
+	sv.wk.Access.AuthCodes.Lock()
+	defer sv.wk.Access.AuthCodes.Unlock()
+	for hash, old := range sv.wk.Access.AuthCodes.ByHash {
 		if !sv.wk.Now().Before(old.Expires) {
-			delete(sv.wk.AuthCodes.ByHash, hash)
+			delete(sv.wk.Access.AuthCodes.ByHash, hash)
 		}
 	}
-	sv.wk.AuthCodes.ByHash[people.HashToken(code)] = c
+	sv.wk.Access.AuthCodes.ByHash[people.HashToken(code)] = c
 	return code
 }
 
 // takeCode: the code's request, once. A code used before is none, and
 // copied: copied is the connection made with it, which the caller ends
 // ("" when that is still being made: spendCode ends it then).
-func (sv *Server) takeCode(code string) (c wiki.AuthCode, ok bool, copied string) {
-	sv.wk.AuthCodes.Lock()
-	defer sv.wk.AuthCodes.Unlock()
+func (sv *Server) takeCode(code string) (c access.AuthCode, ok bool, copied string) {
+	sv.wk.Access.AuthCodes.Lock()
+	defer sv.wk.Access.AuthCodes.Unlock()
 	hash := people.HashToken(code)
-	c, found := sv.wk.AuthCodes.ByHash[hash]
+	c, found := sv.wk.Access.AuthCodes.ByHash[hash]
 	switch {
 	case !found || !sv.wk.Now().Before(c.Expires):
 		return c, false, ""
 	case c.Taken:
 		c.Again = true
-		sv.wk.AuthCodes.ByHash[hash] = c
+		sv.wk.Access.AuthCodes.ByHash[hash] = c
 		return c, false, c.Grant
 	}
 	c.Taken, c.Expires = true, sv.wk.Now().Add(spentFor)
-	sv.wk.AuthCodes.ByHash[hash] = c
+	sv.wk.Access.AuthCodes.ByHash[hash] = c
 	return c, true, ""
 }
 
 // spendCode: the connection id was made with the code; false when the code
 // was used again meanwhile (copied: the caller ends the connection).
 func (sv *Server) spendCode(code, id string) bool {
-	sv.wk.AuthCodes.Lock()
-	defer sv.wk.AuthCodes.Unlock()
+	sv.wk.Access.AuthCodes.Lock()
+	defer sv.wk.Access.AuthCodes.Unlock()
 	hash := people.HashToken(code)
-	c, found := sv.wk.AuthCodes.ByHash[hash]
+	c, found := sv.wk.Access.AuthCodes.ByHash[hash]
 	if !found {
 		return true
 	}
 	c.Grant = id
-	sv.wk.AuthCodes.ByHash[hash] = c
+	sv.wk.Access.AuthCodes.ByHash[hash] = c
 	return !c.Again
 }
 
 // endCopied ends the connection id, made with a code that was used again.
 func (sv *Server) endCopied(id string) {
-	if n, err := sv.wk.RevokeGrants(func(g wiki.Grant) bool { return g.ID == id }); err != nil {
+	if n, err := sv.wk.Access.RevokeGrants(func(g access.Grant) bool { return g.ID == id }); err != nil {
 		oplog.Logf("ending connection %s: %v", id, err)
 	} else if n > 0 {
 		oplog.Logf("connection %s: its authorization code was used twice; the connection is ended", id)
@@ -617,7 +618,7 @@ func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	if sv.oauthOff(s, w, r) {
 		return
 	}
-	var tokens wiki.GrantTokens
+	var tokens access.GrantTokens
 	var err error
 	_, wait := sv.mcpThrottle.Try(sv.wk, sv.clientKey(r), "", func() bool { // a code or refresh token names no account
 		tokens, err = sv.grantTokensFor(s, r)
@@ -640,13 +641,13 @@ func (sv *Server) oauthToken(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Pragma", "no-cache")
 	writeJSON(w, http.StatusOK, map[string]any{
-		"access_token": tokens.Access, "token_type": "Bearer", "expires_in": int(wiki.AccessLifetime.Seconds()),
+		"access_token": tokens.Access, "token_type": "Bearer", "expires_in": int(access.AccessLifetime.Seconds()),
 		"refresh_token": tokens.Refresh, "scope": oauthScope,
 	})
 }
 
-func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (wiki.GrantTokens, error) {
-	none := wiki.GrantTokens{}
+func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (access.GrantTokens, error) {
+	none := access.GrantTokens{}
 	// The user may sign in under the set the route answers from and under
 	// the newest, asked as the connection is written: one removed while the
 	// form was on the way gets none.
@@ -668,15 +669,15 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (wiki.GrantT
 			fallthrough
 		case !found:
 			return none, &tokenRefusal{"invalid_grant", "The code is wrong, used or older than a minute."}
-		case !wiki.SameHash(c.ClientHash, people.HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
+		case !access.SameHash(c.ClientHash, people.HashToken(clientID)) || c.RedirectURI != r.PostFormValue("redirect_uri"):
 			return none, &tokenRefusal{"invalid_grant", "The code was given to another client or redirect URI."}
 		case !pkceMatches(r.PostFormValue("code_verifier"), c.Challenge):
 			return none, &tokenRefusal{"invalid_grant", "The code_verifier doesn't match the code's challenge."}
 		case !validGrantUser(s, c.User):
 			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
 		}
-		tokens, id, err := sv.wk.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, may)
-		if errors.Is(err, wiki.ErrNoGrant) {
+		tokens, id, err := sv.wk.Access.NewGrant(c.User, c.Client, c.ClientHash, c.RedirectHost, c.Less, may)
+		if errors.Is(err, access.ErrNoGrant) {
 			return none, &tokenRefusal{"invalid_grant", "Whoever allowed this can't sign in any more."}
 		}
 		if err == nil && !sv.spendCode(code, id) {
@@ -685,8 +686,8 @@ func (sv *Server) grantTokensFor(s *wiki.Settings, r *http.Request) (wiki.GrantT
 		}
 		return tokens, err
 	case "refresh_token":
-		tokens, _, err := sv.wk.RefreshGrant(r.PostFormValue("refresh_token"), people.HashToken(clientID), may)
-		if errors.Is(err, wiki.ErrNoGrant) {
+		tokens, _, err := sv.wk.Access.RefreshGrant(r.PostFormValue("refresh_token"), people.HashToken(clientID), may)
+		if errors.Is(err, access.ErrNoGrant) {
 			return none, &tokenRefusal{"invalid_grant", "The refresh token is wrong, used, expired or revoked: connect again."}
 		}
 		return tokens, err
@@ -713,7 +714,7 @@ func (sv *Server) oauthRevoke(w http.ResponseWriter, r *http.Request) {
 	if id := r.PostFormValue("client_id"); id != "" {
 		clientHash = people.HashToken(id)
 	}
-	if err := sv.wk.EndGrantOf(token, clientHash); err != nil {
+	if err := sv.wk.Access.EndGrantOf(token, clientHash); err != nil {
 		serverError(w, r, err)
 		return
 	}

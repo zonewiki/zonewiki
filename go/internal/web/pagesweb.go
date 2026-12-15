@@ -14,7 +14,7 @@ import (
 // page the user reads but doesn't find there (CanFind: the wiki's guide,
 // whose history is the main space's, to who isn't in it).
 func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
-	if sv.wk.CanSee(rq.User, slug) && !sv.wk.CanFind(rq.User, slug) {
+	if sv.wk.Access.CanSee(rq.User, slug) && !sv.wk.Access.CanFind(rq.User, slug) {
 		http.NotFound(w, r)
 		return true
 	}
@@ -26,7 +26,7 @@ func (sv *Server) refuseFound(w http.ResponseWriter, r *http.Request, rq *shared
 // exists; another user's private folder is 404 throughout), "Hidden page"
 // for one sharing mode hides. False: go ahead.
 func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *shared.Req, slug string) bool {
-	if !sv.wk.CanSee(rq.User, slug) {
+	if !sv.wk.Access.CanSee(rq.User, slug) {
 		http.NotFound(w, r)
 		return true
 	}
@@ -42,10 +42,10 @@ func (sv *Server) refusePage(w http.ResponseWriter, r *http.Request, rq *shared.
 // False: go ahead.
 func (sv *Server) refuseWrite(w http.ResponseWriter, r *http.Request, slug string) bool {
 	switch {
-	case sv.wk.ReadOnly(userOf(r), slug):
-		http.Error(w, sv.wk.ReadOnlyWhy(userOf(r), slug).String(), http.StatusForbidden)
+	case sv.wk.Access.ReadOnly(userOf(r), slug):
+		http.Error(w, sv.wk.Access.ReadOnlyWhy(userOf(r), slug).String(), http.StatusForbidden)
 		return true
-	case !sv.wk.CanWrite(userOf(r), slug):
+	case !sv.wk.Access.CanWrite(userOf(r), slug):
 		http.NotFound(w, r)
 		return true
 	}

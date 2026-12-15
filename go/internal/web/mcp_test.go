@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -24,7 +25,7 @@ import (
 func TestUploadTickets(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wk.Settings().Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}}
-	alice, by := wiki.AsUser("alice"), shared.Handed{Token: people.HashToken("hers")} // what hands the tickets out
+	alice, by := access.AsUser("alice"), shared.Handed{Token: people.HashToken("hers")} // what hands the tickets out
 	at := wikitest.Clock(t, wk, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	with := func(method, path, bearer string) *http.Request {
 		r := httptest.NewRequest(method, path, nil)
@@ -57,7 +58,7 @@ func TestUploadTickets(t *testing.T) {
 	}
 	// One more than a user may hold ends their oldest, nobody else's; those
 	// that ran out are forgotten.
-	theirs := wk.Shared.NewUploadTicket(shared.UploadTicket{Handed: by, User: wiki.AsUser("bob"), Name: "bobs.png"})
+	theirs := wk.Shared.NewUploadTicket(shared.UploadTicket{Handed: by, User: access.AsUser("bob"), Name: "bobs.png"})
 	var mine []string
 	for range shared.TicketsPerUser + 1 {
 		*at = at.Add(time.Second)
@@ -85,7 +86,7 @@ func TestUploadTicketsWayIn(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	s := wk.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice", MCPToken: people.HashToken("hers")}, "bob": {Name: "bob"}}
-	_, bobs, err := wk.NewGrant("bob", "Claude", "", "claude.ai", wiki.Less{}, func(string) bool { return true })
+	_, bobs, err := wk.Access.NewGrant("bob", "Claude", "", "claude.ai", access.Less{}, func(string) bool { return true })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,17 +96,17 @@ func TestUploadTicketsWayIn(t *testing.T) {
 		_, ok := web(wk).takeUploadTicket(r)
 		return ok
 	}
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	if spend(shared.UploadTicket{User: alice}) {
 		t.Error("a ticket that records no way in spends")
 	}
 	if spend(shared.UploadTicket{User: alice, Handed: shared.Handed{Grant: bobs}}) {
 		t.Error("a ticket of alice's spends through bob's connection")
 	}
-	if !spend(shared.UploadTicket{User: wiki.AsUser("bob"), Handed: shared.Handed{Grant: bobs}}) {
+	if !spend(shared.UploadTicket{User: access.AsUser("bob"), Handed: shared.Handed{Grant: bobs}}) {
 		t.Error("bob's connection's ticket doesn't spend")
 	}
-	if spend(shared.UploadTicket{User: wiki.AsUser("bob"), Handed: shared.Handed{Token: s.Users["alice"].MCPToken}}) {
+	if spend(shared.UploadTicket{User: access.AsUser("bob"), Handed: shared.Handed{Token: s.Users["alice"].MCPToken}}) {
 		t.Error("a ticket of bob's spends through alice's token")
 	}
 	hers := shared.UploadTicket{User: alice, Handed: shared.Handed{Token: s.Users["alice"].MCPToken}}
@@ -137,7 +138,7 @@ func TestCreateTaskListWaitsForTheEndOfItsSpace(t *testing.T) {
 		_, err = web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task_list", args)
 		return 0
 	})
-	if err == nil || len(wk.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists) > 0 {
+	if err == nil || len(wk.Access.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists) > 0 {
 		t.Errorf("the list went into the ended space: %v", err)
 	}
 }

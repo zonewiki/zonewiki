@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -36,10 +37,10 @@ func benchWiki(b *testing.B, pages, open, closed int) (*wiki.Wiki, http.Handler)
 		}
 	}
 	_ = os.WriteFile(filepath.Join(wk.Cfg.Data, "index.md"), []byte("# Home\n\n[[f000/p0]]\n"), 0o666)
-	mk := func(n int, done bool) []*wiki.Task {
-		out := make([]*wiki.Task, n)
+	mk := func(n int, done bool) []*access.Task {
+		out := make([]*access.Task, n)
 		for i := range out {
-			t := &wiki.Task{ID: fmt.Sprintf("%08d-0000-4000-8000-%012d", i, n), Title: fmt.Sprintf("Task %d", i),
+			t := &access.Task{ID: fmt.Sprintf("%08d-0000-4000-8000-%012d", i, n), Title: fmt.Sprintf("Task %d", i),
 				Description: "Notes of the task, a line or two.", Tags: []string{"bench"}, CreatedAt: "2026-01-02T10:00:00"}
 			if i%10 == 0 {
 				t.Title += fmt.Sprintf(" for [[f%03d/p%d]]", (i%pages)/100, i%pages)
@@ -51,7 +52,7 @@ func benchWiki(b *testing.B, pages, open, closed int) (*wiki.Wiki, http.Handler)
 		}
 		return out
 	}
-	for path, tasks := range map[string][]*wiki.Task{wk.TaskFiles.OpenPath(""): mk(open, false), wk.TaskFiles.ClosedPath(""): mk(closed, true)} {
+	for path, tasks := range map[string][]*access.Task{wk.Access.TaskFiles.OpenPath(""): mk(open, false), wk.Access.TaskFiles.ClosedPath(""): mk(closed, true)} {
 		text, err := taskmodel.Encode(tasks)
 		if err != nil {
 			b.Fatal(err)

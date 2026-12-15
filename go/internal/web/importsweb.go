@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdimport"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -63,10 +64,10 @@ type importSection struct {
 // showImport renders /import: v's form or report, its error with status.
 func (sv *Server) showImport(w http.ResponseWriter, rq *shared.Req, status int, v *importView) {
 	if v.Report == nil {
-		v.Main, v.Groups = sv.wk.SpacesWritten(rq.User)
+		v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.User)
 	}
 	v.MaxUpload = wiki.FormatSize(sv.wk.Settings().UploadLimit())
-	v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")
+	v.BreadcrumbHTML = sv.breadcrumb(rq, []access.Crumb{{Label: "Import pages", Href: ""}}, "/import", false, "Import pages", "")
 	sv.page(w, rq, status, "import.html", "Import pages", shell{}, v)
 }
 
@@ -86,8 +87,8 @@ func (sv *Server) importFailed(w http.ResponseWriter, r *http.Request, v *import
 func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
-	if sv.wk.ChangesNothing(user) {
-		http.Error(w, sv.wk.WriteRefused(user, wiki.Place{}).String(), http.StatusForbidden)
+	if sv.wk.Access.ChangesNothing(user) {
+		http.Error(w, sv.wk.Access.WriteRefused(user, wiki.Place{}).String(), http.StatusForbidden)
 		return
 	}
 	q := r.URL.Query()
@@ -103,8 +104,8 @@ func (sv *Server) importForm(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) importUpload(w http.ResponseWriter, r *http.Request) {
 	sv.wk.SweepImports()
 	user := userOf(r)
-	if sv.wk.ChangesNothing(user) {
-		http.Error(w, sv.wk.WriteRefused(user, wiki.Place{}).String(), http.StatusForbidden)
+	if sv.wk.Access.ChangesNothing(user) {
+		http.Error(w, sv.wk.Access.WriteRefused(user, wiki.Place{}).String(), http.StatusForbidden)
 		return
 	}
 	v := &importView{}

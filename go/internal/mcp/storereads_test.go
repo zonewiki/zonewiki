@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -31,7 +31,7 @@ func TestAPageThatCantBeLookedAtIsNoMissingPage(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "b.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	tl, user := toolsFor(wk), wiki.AsUser("")
+	tl, user := toolsFor(wk), access.AsUser("")
 	_, err := tl.readPage(storeReadsArgs("slug", "b"), "", user)
 	if te := (*toolError)(nil); err == nil || errors.As(err, &te) {
 		t.Errorf("read_page of a page that can't be looked at: %v", err)
@@ -51,7 +51,7 @@ func TestListPagesSaysThePagesCouldntBeListed(t *testing.T) {
 	t.Parallel()
 	wikitest.OnDiskOnly(t, "the wiki's folder moved away under the files it lists")
 	wk := wikitest.New(t, map[string]string{"a": "# A\n"})
-	tl, user := toolsFor(wk), wiki.AsUser("")
+	tl, user := toolsFor(wk), access.AsUser("")
 	if got, err := tl.listPages(jsonobj.Obj{}, "", user); err != nil || !strings.Contains(got, "a") {
 		t.Fatalf("list_pages before: %q, %v", got, err)
 	}
@@ -75,7 +75,7 @@ func TestAPageNotSeenThatCantBeLookedAtIsNoPage(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "spaces", "~", "bob", "x.md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	tl, alice := toolsFor(wk), wiki.AsUser("alice")
+	tl, alice := toolsFor(wk), access.AsUser("alice")
 	for name, call := range map[string]func() (string, error){
 		"read_page":  func() (string, error) { return tl.readPage(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
 		"watch_page": func() (string, error) { return tl.watchPageTool(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
@@ -133,13 +133,13 @@ func TestUploadFileToAPageThatCantBeLookedAtGoesWithNoTask(t *testing.T) {
 	task := wikitest.NewTask(t, wk, "", "water the roses", false, "list", wikitest.TeamList(t, wk, ""))
 	short := task.ID[:8]
 	tl := toolsFor(wk)
-	if id, isTask, err := tl.uploadTaskRef(wiki.AsUser(""), short); err != nil || !isTask || id != task.ID {
+	if id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short); err != nil || !isTask || id != task.ID {
 		t.Fatalf("the short id with no page of its name: %q %v %v", id, isTask, err)
 	}
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, short+".md"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if id, isTask, err := tl.uploadTaskRef(wiki.AsUser(""), short); err == nil {
+	if id, isTask, err := tl.uploadTaskRef(access.AsUser(""), short); err == nil {
 		t.Errorf("a page of the short id's name that can't be looked at: %q %v, nil; want an error", id, isTask)
 	}
 }

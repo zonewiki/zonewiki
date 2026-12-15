@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/wiki"
@@ -43,14 +44,14 @@ func TestTheGuidesGivenAreThoseTheCheckCounts(t *testing.T) {
 			}
 			wk := wikitest.New(t, pages)
 			wikitest.WithGroups(t, wk, nil, "alice:dev")
-			alice := wiki.AsUser("alice")
+			alice := access.AsUser("alice")
 			var text strings.Builder
 			for _, g := range toolsFor(wk).folderGuides(c.page, alice) {
 				text.WriteString(g.text + "\n")
 			}
 			for i, f := range c.files {
 				given := strings.Count(text.String(), "Rule-"+f+"-end")
-				counted := i < c.guides || wk.ReadOnly(alice, f)
+				counted := i < c.guides || wk.Access.ReadOnly(alice, f)
 				if given > 1 || (given == 1) != counted {
 					t.Fatalf("%s, round %d: %s given %d times, counted by the check: %v\ngiven:\n%s\nfiles: %v", c.name, round, f, given, counted, text.String(), pages)
 				}
@@ -117,14 +118,14 @@ func TestAGuideChangedOnDiskIsGivenAsTheCheckCountsIt(t *testing.T) {
 			c.guide: "# G\n\nRule G.\n", c.y: "# Y\n\nRule-Y-end\n", c.page: "# P\n",
 		})
 		wikitest.WithGroups(t, wk, nil, "alice:dev")
-		alice := wiki.AsUser("alice")
-		if wk.ReadOnly(alice, c.y) { // reads (and keeps) what the guides pull in
+		alice := access.AsUser("alice")
+		if wk.Access.ReadOnly(alice, c.y) { // reads (and keeps) what the guides pull in
 			t.Fatalf("%s: y counted before", c.name)
 		}
 		guide := "# G\n\nRule G.\n\n@y.md\n"
 		wikitest.ByHand(t, wk, c.guide+".md", &guide)
 		given := strings.Contains(guidesText(wk, c.page, alice), "Rule-Y-end")
-		if counted := wk.ReadOnly(alice, c.y); given != counted {
+		if counted := wk.Access.ReadOnly(alice, c.y); given != counted {
 			t.Errorf("%s: y given %v, counted by the check %v", c.name, given, counted)
 		}
 	}
@@ -136,17 +137,17 @@ func TestAGuideWrittenCountsWhatItPullsInAtOnce(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"wiki-guide": "# G\n\nRule G.\n", "y": "# Y\n\nRule-Y-end\n", "zz": "# P\n"})
 	wikitest.WithGroups(t, wk, nil, "alice", "root")
 	wk.Settings().Users["root"].Role = people.RoleAdmin
-	alice := wiki.AsUser("alice")
-	if wk.ReadOnly(alice, "y") {
+	alice := access.AsUser("alice")
+	if wk.Access.ReadOnly(alice, "y") {
 		t.Fatal("y counted before")
 	}
-	if _, _, _, err := wk.Pages.ChangePageOp(wiki.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
+	if _, _, _, err := wk.Pages.ChangePageOp(access.AsUser("root"), "wiki-guide", "edit", "", func(old string) (string, error) {
 		return old + "\n@y.md\n", nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !wk.ReadOnly(alice, "y") || !strings.Contains(guidesText(wk, "zz", alice), "Rule-Y-end") {
-		t.Errorf("y counted %v; given:\n%s", wk.ReadOnly(alice, "y"), guidesText(wk, "zz", alice))
+	if !wk.Access.ReadOnly(alice, "y") || !strings.Contains(guidesText(wk, "zz", alice), "Rule-Y-end") {
+		t.Errorf("y counted %v; given:\n%s", wk.Access.ReadOnly(alice, "y"), guidesText(wk, "zz", alice))
 	}
 }
 
@@ -173,7 +174,7 @@ func TestTheGuidesAreReadFromTheStoreAndAnUnreadOneRefuses(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(p, 0o644) })
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	if err := tl.checkGuides(storeReadsArgs(), []string{"garden/beds"}, alice); err == nil || !strings.Contains(err.Error(), "couldn't all be read") {
 		t.Errorf("a write under an unreadable guide: %v, want refused", err)
 	}
@@ -206,7 +207,7 @@ func TestAGuideLineOnNoPageFileStaysAsWritten(t *testing.T) {
 // page's file, is given with that line and asked by the write check.
 func mcpGuidesNoPageFileKept(t *testing.T, tl *Tools) {
 	t.Helper()
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	err := tl.checkGuides(storeReadsArgs(), []string{"garden/beds"}, alice)
 	if err == nil || !strings.Contains(err.Error(), "Name the bed.") {
 		t.Errorf("a write under a guide pulling in no page's file: %v, want its guides asked", err)

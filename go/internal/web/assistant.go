@@ -20,6 +20,7 @@ import (
 	"net/http"
 	"slices"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -58,18 +59,18 @@ type assistantView struct {
 type grantRow struct {
 	ID, Client, Redirect, Made, Used string
 	ReadOnly                         bool
-	Sees                             string    // what it sees, when that is less than its user does ("": all of it; ReachSaid)
-	had                              wiki.Less // what it was given less than its user has
-	Reach                            reach     // Change…'s choices (assistantData)
-	Open                             bool      // Change… comes back open: a change was refused (Error)
-	Error                            string    // why
-	Changes                          string    // what it changed, on Changes (assistantData); "" without git
+	Sees                             string      // what it sees, when that is less than its user does ("": all of it; ReachSaid)
+	had                              access.Less // what it was given less than its user has
+	Reach                            reach       // Change…'s choices (assistantData)
+	Open                             bool        // Change… comes back open: a change was refused (Error)
+	Error                            string      // why
+	Changes                          string      // what it changed, on Changes (assistantData); "" without git
 }
 
 // grantsOf: user's connections, for the page, newest first; err: the
 // list can't be read (logged), so none are listed though some may work.
-func (sv *Server) grantsOf(user wiki.Asker) (rows []grantRow, err error) {
-	grants, err := sv.wk.ReadGrants()
+func (sv *Server) grantsOf(user access.Asker) (rows []grantRow, err error) {
+	grants, err := sv.wk.Access.ReadGrants()
 	if err != nil {
 		oplog.Logf("%v", err)
 	}
@@ -80,7 +81,7 @@ func (sv *Server) grantsOf(user wiki.Asker) (rows []grantRow, err error) {
 				used = day.Format("2 Jan 2006")
 			}
 			rows = append(rows, grantRow{ID: g.ID, Client: g.Client, Redirect: g.Redirect,
-				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.ReachSaid(user, g.Less), had: g.Less})
+				Made: g.Made.In(sv.wk.Zone()).Format("2 Jan 2006"), Used: used, ReadOnly: g.ReadOnly, Sees: sv.wk.Access.ReachSaid(user, g.Less), had: g.Less})
 		}
 	}
 	return rows, err
@@ -127,7 +128,7 @@ func (sv *Server) assistantData(r *http.Request) *assistantView {
 	s, name, kept, keptRead, _ := sv.tokensOwner(r)
 	v := &assistantView{URL: siteURL(s.BaseURL, r, "/mcp"), User: name, Has: kept != "", HasRead: keptRead != "",
 		Shared: s.SharedAccount(name),
-		Viewer: sv.wk.IsViewer(s, name), OAuth: oauthOn(s),
+		Viewer: sv.wk.Access.IsViewer(s, name), OAuth: oauthOn(s),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), sv.settingsCrumb(sv.newReq(r), "Assistant"), "", false, "", "")}
 	var err error
 	v.Connections, err = sv.grantsOf(userOf(r))
@@ -296,7 +297,7 @@ func (sv *Server) assistantDisconnectRoute(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	id := r.PathValue("id")
-	n, err := sv.wk.RevokeGrants(func(g wiki.Grant) bool { return g.ID == id && g.User == name })
+	n, err := sv.wk.Access.RevokeGrants(func(g access.Grant) bool { return g.ID == id && g.User == name })
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -322,7 +323,7 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("id")
-	g, found := sv.wk.UserGrant(name, id)
+	g, found := sv.wk.Access.UserGrant(name, id)
 	if !found {
 		http.NotFound(w, r)
 		return
@@ -364,9 +365,9 @@ func (sv *Server) assistantChangeRoute(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	found, err := sv.wk.ReachGrant(name, id, g.Less, to)
+	found, err := sv.wk.Access.ReachGrant(name, id, g.Less, to)
 	switch {
-	case errors.Is(err, wiki.ErrGrantChanged):
+	case errors.Is(err, access.ErrGrantChanged):
 		refuse(http.StatusConflict, err.Error(), false)
 		return
 	case err != nil:

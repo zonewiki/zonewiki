@@ -19,6 +19,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -54,7 +55,7 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 // anyone else gets a 404, as for a page that isn't there.
 func (sv *Server) adminOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !sv.wk.AdminWrites(userOf(r)) {
+		if !sv.wk.Access.AdminWrites(userOf(r)) {
 			http.NotFound(w, r)
 			return
 		}
@@ -167,9 +168,9 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 	s, me := sv.wk.LatestSettings(), userOf(r)
 	v := &usersView{Me: me.Name, Mail: sv.wk.Cfg.Mail.On(), Roles: people.Roles, Groups: sv.groupChoices(s), Links: sv.openLinks(), Tabs: adminTabs, Tab: "users",
 		Signup: sv.wk.Spaces.SignupOn(s), SignupRole: s.SignupRole, SignupDomains: s.SignupDomains, SignupApproval: s.SignupApproval,
-		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Users", Href: ""}}, "", false, "", "")}
 	var err error
-	v.Stray, err = sv.wk.StrayPrivate()
+	v.Stray, err = sv.wk.Access.StrayPrivate()
 	logUnlisted("the Users tab", err)
 	assigned, private := sv.wk.Tasks.AssignedOpen(), sv.privateFolders(r)
 	for _, name := range tasksyntax.SortedKeys(s.Users) {
@@ -190,7 +191,7 @@ func (sv *Server) usersData(r *http.Request) *usersView {
 // group is made on Groups; a folder in spaces/ is a space's, never a
 // group's to take by its name.
 func (sv *Server) groupChoices(s *wiki.Settings) []string {
-	return wiki.KnownGroups(s)
+	return access.KnownGroups(s)
 }
 
 // targetUser: the user a POST /admin/users/{name}/… names, nil if there is none
@@ -256,7 +257,7 @@ func (sv *Server) userGroupsRoute(w http.ResponseWriter, r *http.Request) {
 	if u == nil {
 		return
 	}
-	groups, err := wiki.GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.LatestSettings()))
+	groups, err := access.GroupsNamed(r.PostFormValue("groups"), sv.groupChoices(sv.wk.LatestSettings()))
 	if err != nil {
 		sv.refuseChange(w, r, err)
 		return
@@ -329,7 +330,7 @@ func (sv *Server) userRemoveRoute(w http.ResponseWriter, r *http.Request) {
 	if _, err := sv.wk.Spaces.RevokeLink(u.Name); err != nil { // a reset link of theirs
 		oplog.Logf("removing %s's link: %v", u.Name, err)
 	}
-	sv.wk.RevokeGrantsOf(u.Name) // their assistants' connections
+	sv.wk.Access.RevokeGrantsOf(u.Name) // their assistants' connections
 	sv.afterChange(w, r, "remove", u.Name)
 }
 
@@ -391,7 +392,7 @@ func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 		ListedSpaces:   s.ListedSpaces,
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),
 		ServerZone:     time.Now().In(wiki.ServerZone()).Format("UTC-07:00"),
-		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []wiki.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Wiki", Href: ""}}, "", false, "", "")}
+		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Wiki", Href: ""}}, "", false, "", "")}
 	if typed == "" {
 		v.Typed = s.Timezone
 	}

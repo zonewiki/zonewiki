@@ -4,6 +4,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -22,7 +23,7 @@ func TestUndoneOnTopIsOnlyZonewikisCommitForTheReader(t *testing.T) {
 		t.Fatal(err)
 	}
 	sv := web(wk)
-	rq := &shared.Req{User: wiki.AsUser("alice")}
+	rq := &shared.Req{User: access.AsUser("alice")}
 	top := func() (wiki.LogEntry, string) {
 		t.Helper()
 		entries, err := wk.Content.WikiChanges(rq.User, wiki.ChangesOf{}, 1)

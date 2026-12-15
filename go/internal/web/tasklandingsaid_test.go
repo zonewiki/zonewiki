@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -24,8 +25,8 @@ func landingSaidWiki(t *testing.T, fail error) (*wiki.Wiki, string) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	kept := filepath.Join(wk.Cfg.Data, ".zone", "aside", "kept-7")
-	land := wk.TaskFiles.Land
-	wk.TaskFiles.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
+	land := wk.Access.TaskFiles.Land
+	wk.Access.TaskFiles.Land = func(user, message string, tasks []string, l storage.Landing) (storage.Landed, error) {
 		d, err := land(user, message, tasks, l)
 		if err == nil {
 			err = fmt.Errorf("%w: disk full; taking back: denied; the old files set aside are kept in %s", fail, kept)
@@ -84,7 +85,7 @@ func TestARenameTaskListOnAFullDiskSaysNoPath(t *testing.T) {
 	wikitest.OnDiskOnly(t, "a full disk under a temporary file's sync")
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.Tasks.CreateListOp(wiki.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(access.Asker{Name: "alice"}, "shop", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -166,7 +167,7 @@ func TestASavedCreateTaskNamesTheTaskItMade(t *testing.T) {
 	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "create_task",
 		jsonobj.Obj{"title": json.RawMessage(`"Plant the peas"`)})
 	var id string
-	for _, task := range wk.TaskFiles.Open(wiki.Asker{Name: "alice"}) {
+	for _, task := range wk.Access.TaskFiles.Open(access.Asker{Name: "alice"}) {
 		if task.Title == "Plant the peas" {
 			id = task.ID
 		}

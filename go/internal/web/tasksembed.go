@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
@@ -175,7 +176,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		Team:          sv.team(sv.wk.Settings(), user.Name),
 		News:          sv.wk.Content.HasUpdatesFor(rq),
 		Assignee:      sv.assigneeParam(params),
-		PrivateFolder: sv.wk.PrivateFolder(user),
+		PrivateFolder: sv.wk.Access.PrivateFolder(user),
 		ListsJSON:     sv.listChoicesJSON(user, choices),
 		Unfollowed:    strings.Join(sv.wk.Shared.WatchesOf(user.Name).Unfollowed, ","),
 		InboxPrivate:  !sv.wk.Tasks.InboxOwner(user).Shared(),
@@ -189,9 +190,9 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 	// asks: into the list shown (CanWriteList), else each where its own list
 	// says, which is no one place.
 	if shown {
-		v.Writes = v.Menu && sv.wk.CanWriteList(user, list)
+		v.Writes = v.Menu && sv.wk.Access.CanWriteList(user, list)
 	} else {
-		v.Writes = v.Menu && sv.wk.MayWriteTasks(user) == nil
+		v.Writes = v.Menu && sv.wk.Access.MayWriteTasks(user) == nil
 	}
 	// What is yours to do opens on Today: My tasks, a list of your own, a
 	// view of every task where that is the Tasks links' (a wiki without
@@ -208,7 +209,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		// Writes: Mark all read, for who may write tasks (what they have read
 		// is kept with no list, in Zonewiki's own folder: no place's).
 		v.Updates, v.Menu, v.Settings, v.DefaultView = true, false, nil, "open"
-		v.Writes = !headless && rq != nil && sv.wk.MayWriteTasks(user) == nil
+		v.Writes = !headless && rq != nil && sv.wk.Access.MayWriteTasks(user) == nil
 	} else if scope == tasksyntax.MineScope {
 		// My tasks: the browser needs the lists left out of it and whether
 		// assignment counts (TasksCore.inMine, as mineFilter).
@@ -229,7 +230,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 	}
 	// New list…'s For: where the user may make a list,
 	// starting with the space of the embed's page, else of the list shown.
-	if sv.wk.PrivateFolder(user) != "" {
+	if sv.wk.Access.PrivateFolder(user) != "" {
 		places, view := sv.newListPlaces(user), homeFor(home)
 		if home == "" && shown {
 			view = listFor(list)
@@ -256,11 +257,11 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 // by person (assignee=, whatever it names: a personal view, as My tasks,
 // whose new task stays its typist's), c t's hidden app, and sharing mode.
 func (sv *Server) embedNewList(rq *shared.Req, page, home string, params wiki.TasksParams, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
-	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params) != "" || params.Has("assignee") || sv.wk.PrivateFolder(rq.Who()) == "" {
+	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params) != "" || params.Has("assignee") || sv.wk.Access.PrivateFolder(rq.Who()) == "" {
 		return "", false, lists
 	}
 	owner, ok := sv.wk.Tasks.ListSpaceOwner(rq.Who(), home)
-	if !ok || owner.Personal() || sv.wk.MayPutAt(rq.Who(), owner) != nil {
+	if !ok || owner.Personal() || sv.wk.Access.MayPutAt(rq.Who(), owner) != nil {
 		return "", false, lists
 	}
 	g, _ := sv.wk.Tasks.GeneralFor(owner)
@@ -289,17 +290,17 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 	mine := paramsScope(params) == tasksyntax.MineScope
 	sets := sv.setsAllTasks(user)
 	if mine {
-		sets = sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(sv.wk.Tasks.MineOwner(user))) == nil
+		sets = sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(sv.wk.Tasks.MineOwner(user))) == nil
 	}
 	switch {
-	case src != nil && src.Index >= 0 && page != "" && sv.wk.CanWrite(user, page):
+	case src != nil && src.Index >= 0 && page != "" && sv.wk.Access.CanWrite(user, page):
 		at.Page, at.Index, at.Raw, at.Embed = page, src.Index, src.Raw, true
 	case src != nil && src.Index < 0 && page == "" && sets:
 		at.Raw, at.Mine = src.Raw, mine
 	default:
 		at = nil
 	}
-	if shown && sv.wk.CanManageList(user, list) {
+	if shown && sv.wk.Access.CanManageList(user, list) {
 		if at == nil {
 			at = &embedSettingsAt{Index: -1}
 		}
@@ -362,9 +363,9 @@ func (sv *Server) listChoicesJSON(user asker.Asker, lists map[string]wiki.ListIn
 // user, who follows it since following ("" not).
 func (sv *Server) listChoiceOf(user asker.Asker, l wiki.ListInfo, following string) listChoice {
 	return listChoice{Ref: l.Ref, Name: l.Name, Private: l.Private(), Space: tasksyntax.ListSpace(l.Owner),
-		SpaceTitle: sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.ListMembers(l), Following: following,
-		Owns:  !l.Private() && sv.wk.OwnsTasksAt(user, sv.wk.OwnerPlace(l.Owner)),
-		Reads: !sv.wk.CanWriteList(user, l)}
+		SpaceTitle: sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner)), Group: l.Group(), Members: sv.wk.Access.ListMembers(l), Following: following,
+		Owns:  !l.Private() && sv.wk.Access.OwnsTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)),
+		Reads: !sv.wk.Access.CanWriteList(user, l)}
 }
 
 // noListHTML: what stands in the place of an embed whose list=<ref> no
@@ -472,7 +473,7 @@ func (sv *Server) listTabs(user asker.Asker, l wiki.ListInfo) viewTabs {
 	if sv.wk.Tasks.OwnListTabsRefused(user) == nil {
 		whose = append(whose, "own")
 	}
-	if sv.wk.CanManageList(user, l) {
+	if sv.wk.Access.CanManageList(user, l) {
 		whose = append(whose, "shared")
 	}
 	v.Whose = strings.Join(whose, " ")
@@ -547,7 +548,7 @@ func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
 	var set map[string]string
 	if sv.wk.Tasks.SeesShared(user) {
 		keys := slices.Concat(tasksyntax.AllSettingKeys, tasksyntax.TabLegacyKeys)
-		set = tasksyntax.ValidSettings(sv.wk.TaskFiles.ReadLists(taskmodel.SharedOwner).All, keys, sv.wk.TaskFiles.ListsPath(taskmodel.SharedOwner))
+		set = tasksyntax.ValidSettings(sv.wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner).All, keys, sv.wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner))
 	}
 	raw := tasksyntax.SetEmbedArgs("", set)
 	p := tasksyntax.ParseTasksParams(raw)
@@ -565,17 +566,17 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	if err != nil {
 		return err
 	}
-	sv.wk.TaskFiles.Lock()
-	defer sv.wk.TaskFiles.Unlock()
+	sv.wk.Access.TaskFiles.Lock()
+	defer sv.wk.Access.TaskFiles.Unlock()
 	if sv.allTasksParams(user).Src.Raw != was {
 		return tasksyntax.ErrEmbedChanged
 	}
-	reg, err := sv.wk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	reg, err := sv.wk.Access.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
 	if err != nil {
 		return err
 	}
 	reg.All = tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
-	path, err := sv.wk.TaskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
+	path, err := sv.wk.Access.TaskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
 	if err != nil {
 		return err
 	}
@@ -788,7 +789,7 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 		return out
 	}
 	out["users"] = sv.wk.Settings().AssignableUsers()
-	if writers := sv.wk.WritersSaid(user); len(writers) > 0 {
+	if writers := sv.wk.Access.WritersSaid(user); len(writers) > 0 {
 		out["writers"] = writers // only where some read alone
 	}
 	return out
@@ -809,7 +810,7 @@ func (sv *Server) peopleToAssign(sharing bool, user asker.Asker) map[string]any 
 // takes them all.
 func (sv *Server) tasksInitial(rq *shared.Req, scopes ...string) string {
 	word := sv.wk.Tasks.TasksWord(rq.Who(), scopes...) // of these tasks: read before them (tasksapi.go, Zone-Tasks)
-	tasks := sv.wk.Tasks.ViewTasks(rq.Who(), sv.wk.Content.OpenTasksFor(rq), sv.wk.Content.TaskListsFor(rq), func() []*wiki.Task { return sv.wk.Content.RecentClosedFor(rq) }, scopes...)
+	tasks := sv.wk.Tasks.ViewTasks(rq.Who(), sv.wk.Content.OpenTasksFor(rq), sv.wk.Content.TaskListsFor(rq), func() []*access.Task { return sv.wk.Content.RecentClosedFor(rq) }, scopes...)
 	block := map[string]any{}
 	// Who a task can be assigned to and who looks, as GET
 	// /api/tasks/assignable answers (js/taskutil.js setPeople): for a
@@ -923,13 +924,13 @@ func (sv *Server) assigneeParam(p wiki.TasksParams) string {
 
 // countTasks: taskCounts of the open tasks the views with params show
 // user (any of them; none: every task); lists: those user sees.
-func (sv *Server) countTasks(user asker.Asker, tasks []*wiki.Task, lists map[string]wiki.ListInfo, params ...wiki.TasksParams) wiki.TaskCounts {
+func (sv *Server) countTasks(user asker.Asker, tasks []*access.Task, lists map[string]wiki.ListInfo, params ...wiki.TasksParams) wiki.TaskCounts {
 	day := tasksyntax.IsoDay(sv.wk.Tasks.Today())
-	in := make([]func(*wiki.Task) bool, len(params))
+	in := make([]func(*access.Task) bool, len(params))
 	for i, p := range params {
 		in[i] = sv.wk.Tasks.ScopeFilter(user, paramsScope(p), lists)
 	}
-	shows := func(t *wiki.Task) bool {
+	shows := func(t *access.Task) bool {
 		for i, p := range params {
 			if in[i](t) && tasksyntax.TagParamMatches(t, p.Get("tag")) &&
 				sv.wk.Tasks.AssigneeParamMatches(t, p.Get("assignee"), user) {
@@ -1018,7 +1019,7 @@ func (sv *Server) listLabel(l wiki.ListInfo) string {
 	if l.Owner.Shared() {
 		return l.Name
 	}
-	return sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner)) + " / " + l.Name
+	return sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner)) + " / " + l.Name
 }
 
 // groupSpaceTitle: what the screen calls the space of a group's list l,
@@ -1027,7 +1028,7 @@ func (sv *Server) groupSpaceTitle(l wiki.ListInfo) string {
 	if l.Group() == "" {
 		return ""
 	}
-	return sv.wk.SpaceTitle(sv.wk.OwnerPlace(l.Owner))
+	return sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner))
 }
 
 // updatesPlace: Updates' key among the switcher's places.
@@ -1092,7 +1093,7 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	// Which of them are the user's.
 	user := rq.Who()
 	var has map[string]bool
-	if sv.wk.PrivateFolder(user) != "" {
+	if sv.wk.Access.PrivateFolder(user) != "" {
 		has = map[string]bool{}
 		for _, t := range sv.wk.Content.OpenTasksFor(rq) {
 			if !t.Owner.Personal() && t.Assignee == user.Name {

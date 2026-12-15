@@ -40,7 +40,7 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 		tests = append(tests, func(d *search.SearchDoc) bool { return !d.IsTask() && !linked[d.Slug] })
 	}
 	if quicknote {
-		tests = append(tests, func(d *search.SearchDoc) bool { return !d.IsTask() && sv.wk.InQuicknote(rq.User, d.Slug) })
+		tests = append(tests, func(d *search.SearchDoc) bool { return !d.IsTask() && sv.wk.Access.InQuicknote(rq.User, d.Slug) })
 	}
 	hidden := sv.wk.Search.DocHider(rq)
 	tests = append(tests, func(d *search.SearchDoc) bool { return !hidden(d) })

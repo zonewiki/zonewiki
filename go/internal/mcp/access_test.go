@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/place"
@@ -26,28 +27,28 @@ import (
 func TestAReadOnlyAskerChangesNothing(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"plans": "# Plans\n", "spaces/~/alice/diary": "# Diary\n", "spaces/~/bob/own": "# Own\n"})
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	alice, reading := wiki.AsUser("alice"), asker.Asker{Name: "alice", ReadOnly: true}
+	alice, reading := access.AsUser("alice"), asker.Asker{Name: "alice", ReadOnly: true}
 	for _, slug := range []string{"plans", "spaces/~/alice/diary"} {
-		if !wk.CanSee(reading, slug) || !wk.CanWrite(alice, slug) {
+		if !wk.Access.CanSee(reading, slug) || !wk.Access.CanWrite(alice, slug) {
 			t.Errorf("%s: alice writes it, and reading she sees it", slug)
 		}
-		if wk.CanWrite(reading, slug) || !wk.ReadOnly(reading, slug) {
+		if wk.Access.CanWrite(reading, slug) || !wk.Access.ReadOnly(reading, slug) {
 			t.Errorf("%s: written by an asker that only reads", slug)
 		}
-		if why := wk.ReadOnlyWhy(reading, slug).String(); why != wiki.MsgReadOnlyConnection.With().String() {
+		if why := wk.Access.ReadOnlyWhy(reading, slug).String(); why != wiki.MsgReadOnlyConnection.With().String() {
 			t.Errorf("%s: told %q", slug, why)
 		}
 	}
-	if wk.CanSee(reading, "spaces/~/bob/own") {
+	if wk.Access.CanSee(reading, "spaces/~/bob/own") {
 		t.Error("reading, alice sees bob's page")
 	}
-	if wk.MayWriteTasks(alice) != nil {
+	if wk.Access.MayWriteTasks(alice) != nil {
 		t.Error("alice may not write tasks")
 	}
-	if rf, ok := refusal.RefusalOf(wk.MayWriteTasks(reading)); !ok || rf.Kind != refusal.RefusedReadOnly || rf.Text() != wiki.MsgReadOnlyConnection.With().String() {
-		t.Errorf("tasks for an asker that only reads: %v", wk.MayWriteTasks(reading))
+	if rf, ok := refusal.RefusalOf(wk.Access.MayWriteTasks(reading)); !ok || rf.Kind != refusal.RefusedReadOnly || rf.Text() != wiki.MsgReadOnlyConnection.With().String() {
+		t.Errorf("tasks for an asker that only reads: %v", wk.Access.MayWriteTasks(reading))
 	}
-	if !wk.ChangesNothing(reading) || wk.ChangesNothing(alice) {
+	if !wk.Access.ChangesNothing(reading) || wk.Access.ChangesNothing(alice) {
 		t.Error("ChangesNothing")
 	}
 	// The operations refuse, not only the doors.
@@ -95,7 +96,7 @@ func TestAnUploadIsReadByItsLinkInItsPlace(t *testing.T) {
 		{"alice", "/private/alice/_assets/a.png", false},
 		{"alice", "/groups/dev/_assets/d.png", false},
 	} {
-		if _, _, ok := toolsFor(wk).UploadFile(c.link, wiki.AsUser(c.user)); ok != c.ok {
+		if _, _, ok := toolsFor(wk).UploadFile(c.link, access.AsUser(c.user)); ok != c.ok {
 			t.Errorf("%s reads %s: %v", c.user, c.link, ok)
 		}
 	}
@@ -115,12 +116,12 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	tl := toolsFor(wk)
 	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
 	for _, slug := range []string{"x/dev/a", "y/a", "z/a"} {
-		if err := wk.Pages.CreatePageOp(wiki.AsUser("alice"), slug, "# A\n", ""); err != nil {
+		if err := wk.Pages.CreatePageOp(access.AsUser("alice"), slug, "# A\n", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	there := func(rel string) bool {
-		_, err := wk.PageStore().Stat(context.Background(), strings.TrimSuffix(rel, ".md"))
+		_, err := wk.Access.PageStore().Stat(context.Background(), strings.TrimSuffix(rel, ".md"))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			t.Fatalf("%s: %v", rel, err) // a failed look is no answer
 		}
@@ -149,7 +150,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 		if to == "spaces/ops" || to == "spaces/~/alice" {
 			continue // hers, given her whole
 		}
-		if got, err := move(wiki.AsUser("alice"), "y/", to); err == nil {
+		if got, err := move(access.AsUser("alice"), "y/", to); err == nil {
 			t.Errorf("alice moves y/ to %s: %q", to, got)
 		}
 		if !there("y/a.md") {
@@ -160,7 +161,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 		t.Errorf("z/ to private/alice: %q, %v", got, err)
 	}
 	// Given her whole, she moves it into her other group, as she would a page.
-	if got, err := move(wiki.AsUser("alice"), "y/", "spaces/ops"); err != nil || !there("spaces/ops/a.md") {
+	if got, err := move(access.AsUser("alice"), "y/", "spaces/ops"); err != nil || !there("spaces/ops/a.md") {
 		t.Errorf("alice moves y/ to spaces/ops: %q, %v", got, err)
 	}
 }
@@ -174,7 +175,7 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	tl := toolsFor(wk)
 	onlyDev := asker.Asker{Name: "alice", NoPrivate: true, OnlySpaces: true, Spaces: []string{"dev", "main"}}
-	for _, who := range []asker.Asker{onlyDev, wiki.AsUser("alice"), wiki.AsUser("bob")} {
+	for _, who := range []asker.Asker{onlyDev, access.AsUser("alice"), access.AsUser("bob")} {
 		for _, slug := range []string{"spaces", "Spaces"} {
 			got := tl.NotYours(slug, who)
 			if strings.Contains(got, "private folder") || strings.Contains(got, "another user") || strings.Contains(got, "spaces you are in") || strings.Contains(got, "wasn't given") {
@@ -201,16 +202,16 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	tl := toolsFor(wk)
-	if err := wk.Pages.CreatePageOp(wiki.AsUser("alice"), "plans", "# Plans\n", ""); err != nil {
+	if err := wk.Pages.CreatePageOp(access.AsUser("alice"), "plans", "# Plans\n", ""); err != nil {
 		t.Fatal(err)
 	}
 	given := func(private bool, spaces ...string) asker.Asker {
 		if spaces == nil {
 			spaces = []string{}
 		}
-		return wiki.Less{NoPrivate: !private, Spaces: &spaces}.Asker("alice")
+		return access.Less{NoPrivate: !private, Spaces: &spaces}.Asker("alice")
 	}
-	everything := wiki.Less{}.Asker("alice")
+	everything := access.Less{}.Asker("alice")
 	for _, c := range []struct {
 		name      string
 		who       asker.Asker
@@ -277,7 +278,7 @@ func TestAWriterEverywhereIsToldTheirFoldersOnce(t *testing.T) {
 		groups = append(groups, fmt.Sprintf("s%02d", i))
 	}
 	wikitest.WithGroups(t, wk, nil, "alice:"+strings.Join(groups, ","))
-	note := toolsFor(wk).GroupsNote(wiki.AsUser("alice"))
+	note := toolsFor(wk).GroupsNote(access.AsUser("alice"))
 	if want := "\n\nWhere a page is kept is who sees it: spaces/~/alice/ only this user, spaces/" + strings.Join(groups, "/, spaces/") +
 		"/ the people in that space, anywhere else everyone who uses the wiki. File what is meant for a space in its folder, " +
 		"and don't copy from a narrower place into a wider one unless the user says so; " +
@@ -299,38 +300,38 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 		t.Helper()
 		entries, err := spaces.ParseSpaceEntries(wk.Settings(), text)
 		if err == nil {
-			err = wk.SetSpaceMembers("", name, entries)
+			err = wk.Access.SetSpaceMembers("", name, entries)
 		}
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
 	members(place.MainSpaceName, "everyone:reads, alice:owns")
-	outsider := tl.GroupsNote(wiki.AsUser("erin"))
+	outsider := tl.GroupsNote(access.AsUser("erin"))
 	members("book", "alice:owns, bob:writes, carol:reads, dan:reads, @dev:writes")
-	readOnly := wiki.Less{ReadOnly: true}.Asker("alice")
+	readOnly := access.Less{ReadOnly: true}.Asker("alice")
 	files := ": file pages and make task lists only where they write."
 	for _, c := range []struct {
 		name string
 		who  asker.Asker
 		want string
 	}{
-		{"an owner who writes everywhere", wiki.AsUser("alice"), "who will see it and who no longer will. They own spaces/book/, the main space."},
-		{"a writer", wiki.AsUser("bob"), " Here the user writes in spaces/~/bob/, spaces/book/, and only reads the main space" + files},
-		{"a reader who writes through a group", wiki.AsUser("carol"), " Here the user writes in spaces/~/carol/, spaces/book/, spaces/dev/, and only reads the main space" + files},
-		{"a reader", wiki.AsUser("dan"), " Here the user writes in spaces/~/dan/, and only reads spaces/book/, the main space" + files},
+		{"an owner who writes everywhere", access.AsUser("alice"), "who will see it and who no longer will. They own spaces/book/, the main space."},
+		{"a writer", access.AsUser("bob"), " Here the user writes in spaces/~/bob/, spaces/book/, and only reads the main space" + files},
+		{"a reader who writes through a group", access.AsUser("carol"), " Here the user writes in spaces/~/carol/, spaces/book/, spaces/dev/, and only reads the main space" + files},
+		{"a reader", access.AsUser("dan"), " Here the user writes in spaces/~/dan/, and only reads spaces/book/, the main space" + files},
 		{"a connection of an owner that only reads", readOnly,
 			" Here the user only reads spaces/~/alice/, spaces/book/, spaces/dev/, the main space: nothing can be written, no page filed and no task list made."},
-		{"in no made space, the main space read", wiki.AsUser("erin"), " Here the user writes in spaces/~/erin/, and only reads the main space" + files},
+		{"in no made space, the main space read", access.AsUser("erin"), " Here the user writes in spaces/~/erin/, and only reads the main space" + files},
 	} {
 		if note := tl.GroupsNote(c.who); !strings.HasSuffix(note, c.want) {
 			t.Errorf("%s: %q, want it to end %q", c.name, note, c.want)
 		}
 	}
-	if note := tl.GroupsNote(wiki.AsUser("alice")); strings.Count(note, "spaces/book/") != 2 || strings.Contains(note, "writes in") {
+	if note := tl.GroupsNote(access.AsUser("alice")); strings.Count(note, "spaces/book/") != 2 || strings.Contains(note, "writes in") {
 		t.Errorf("alice, who writes everywhere, is told her folders twice: %q", note)
 	}
-	if got := tl.GroupsNote(wiki.AsUser("erin")); got != outsider || strings.Contains(got, "book") {
+	if got := tl.GroupsNote(access.AsUser("erin")); got != outsider || strings.Contains(got, "book") {
 		t.Errorf("erin is told of a space she isn't in: %q, before it %q", got, outsider)
 	}
 	for _, c := range []struct {
@@ -338,8 +339,8 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 		refused    string
 		listsAimed string
 	}{
-		{wiki.AsUser("dan"), "(you only read spaces/book/)", "the spaces reached are private, and to read only main, book"},
-		{wiki.AsUser("bob"), "(spaces/book/)", "the spaces reached are private, book, and to read only main"},
+		{access.AsUser("dan"), "(you only read spaces/book/)", "the spaces reached are private, and to read only main, book"},
+		{access.AsUser("bob"), "(spaces/book/)", "the spaces reached are private, book, and to read only main"},
 		{readOnly, "(you only read spaces/book/, spaces/dev/)", "the spaces reached are main, private, book, dev, to read only"},
 	} {
 		if got := tl.NotYours("spaces/x/y", c.who); !strings.HasSuffix(got, c.refused) {
@@ -350,11 +351,11 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 		}
 	}
 	book := []string{"book"}
-	if got, want := tl.NotYours("plans", wiki.Less{Spaces: &book}.Asker("dan")),
+	if got, want := tl.NotYours("plans", access.Less{Spaces: &book}.Asker("dan")),
 		`"plans": outside spaces/ is the main space, which isn't among the spaces reached here; of those you write in spaces/~/dan/, and only read spaces/book/`; got != want {
 		t.Errorf("dan given book alone: %q, want %q", got, want)
 	}
-	if got, want := tl.GroupsNote(wiki.Less{NoPrivate: true}.Asker("erin")),
+	if got, want := tl.GroupsNote(access.Less{NoPrivate: true}.Asker("erin")),
 		"\n\nHere the user only reads the main space: nothing can be written, no page filed and no task list made."; got != want {
 		t.Errorf("erin without her own folder: %q, want %q", got, want)
 	}
@@ -362,10 +363,10 @@ func TestTheInstructionsSayWhatTheUserDoesInEachSpace(t *testing.T) {
 	// they aren't in, one they would own through it, change nothing of what
 	// they are told; nor, to a connection of alice given book alone, told
 	// what she owns there, does one she owns outside it.
-	aliceInBook := wiki.Less{Spaces: &book}.Asker("alice")
+	aliceInBook := access.Less{Spaces: &book}.Asker("alice")
 	told := func() []string {
 		var out []string
-		for _, who := range []asker.Asker{wiki.AsUser("dan"), wiki.Less{ReadOnly: true}.Asker("dan"), wiki.AsUser("erin"), wiki.Less{Spaces: &book}.Asker("dan"), aliceInBook} {
+		for _, who := range []asker.Asker{access.AsUser("dan"), access.Less{ReadOnly: true}.Asker("dan"), access.AsUser("erin"), access.Less{Spaces: &book}.Asker("dan"), aliceInBook} {
 			out = append(out, tl.GroupsNote(who), tl.NotYours("spaces/booked/x", who), tl.NotYours("plans", who), tl.spacesReached(who))
 		}
 		return out
@@ -389,7 +390,7 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev", "bob")
 	tl := toolsFor(wk)
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	for _, slug := range []string{"spaces/dev/a", "spaces/~/alice/journal/day"} {
 		if err := wk.Pages.CreatePageOp(alice, slug, "# A\n", ""); err != nil {
 			t.Fatal(err)
@@ -409,7 +410,7 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 		}
 	}
 	for _, slug := range []string{"spaces/dev/a", "spaces/~/alice/journal/day"} {
-		if _, err := wk.PageStore().Stat(context.Background(), slug); err != nil {
+		if _, err := wk.Access.PageStore().Stat(context.Background(), slug); err != nil {
 			t.Errorf("%s moved", slug)
 		}
 	}
@@ -422,7 +423,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "bob")
 	tl := toolsFor(wk)
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	for slug, text := range map[string]string{"spaces/dev/a": "# A\n", "spaces/dev/l": "# L\n\nsee [[spaces/dev/a]]\n"} {
 		if err := wk.Pages.CreatePageOp(alice, slug, text, ""); err != nil {
 			t.Fatal(err)
@@ -432,7 +433,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 		"new_slug": json.RawMessage(`"spaces/dev/b"`)}, "", alice); err != nil {
 		t.Fatal(err)
 	}
-	if got, _, _ := wk.PageStore().Read(context.Background(), "spaces/dev/l"); got != "# L\n\nsee [[spaces/dev/b]]\n" {
+	if got, _, _ := wk.Access.PageStore().Read(context.Background(), "spaces/dev/l"); got != "# L\n\nsee [[spaces/dev/b]]\n" {
 		t.Errorf("the link: %q", got)
 	}
 }
@@ -444,7 +445,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 func TestNotYoursBeforeNamingSaysTheSpaces(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	tl := toolsFor(wk)
-	if got := tl.NotYours("spaces/dev/x", wiki.AsUser("alice")); !strings.Contains(got, "spaces' folders") {
+	if got := tl.NotYours("spaces/dev/x", access.AsUser("alice")); !strings.Contains(got, "spaces' folders") {
 		t.Errorf("not named yet: %q", got)
 	}
 }

@@ -49,7 +49,7 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 		}
 	}
 	s.JoinGroups()
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -73,7 +73,7 @@ func configWiki(t *testing.T, text string) (*Wiki, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
@@ -148,7 +148,7 @@ func testWiki(t testing.TB, pages map[string]string) *Wiki {
 	t.Cleanup(wk.Settle)
 	// The main space's first list, as a wiki made with users has it: asked
 	// nothing until the test gives the wiki users.
-	if err := wk.WriteMainSpace(""); err != nil {
+	if err := wk.Access.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -165,7 +165,7 @@ func clock(t *testing.T, wk *Wiki, at time.Time) *time.Time {
 // openByID: the open tasks user sees, by id.
 func openByID(wk *Wiki, user string) map[string]*access.Task {
 	out := map[string]*access.Task{}
-	for _, t := range wk.TaskFiles.Open(access.AsUser(user)) {
+	for _, t := range wk.Access.TaskFiles.Open(access.AsUser(user)) {
 		out[t.ID] = t
 	}
 	return out

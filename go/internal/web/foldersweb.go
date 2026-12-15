@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"path"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
@@ -39,7 +40,7 @@ type folderView struct {
 // the folder a move went back with (?move_to=), its refusal or its
 // question and the yes to it.
 type folderMove struct {
-	Targets             []wiki.FolderTarget
+	Targets             []access.FolderTarget
 	Space, Path         string
 	Error, Ask, Confirm string
 }
@@ -63,7 +64,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.rememberSpace(w, r, rq.Who(), sv.wk.PlaceOf(folder+"/x")) // the place of what is in it, as PlaceAt asks
+	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceOf(folder+"/x")) // the place of what is in it, as PlaceAt asks
 	v := &folderView{Folder: folder, ByEdit: byEdit}
 	for _, p := range list.Pages {
 		v.Pages = append(v.Pages, folderPageRow{p.Slug, p.Title, p.Summary, sv.wk.Pages.FmtDate(p.Edited)})
@@ -78,7 +79,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Folders = append(v.Folders, folderRow{Name: f.Name, Href: folderURL(f.Path) + v.Sort, Count: count})
 	}
-	if sv.wk.MayMakePageIn(rq.User, folder) {
+	if sv.wk.Access.MayMakePageIn(rq.User, folder) {
 		v.NewHref = "/new"
 		if folder != "" {
 			v.NewHref += "?in=" + quote(folder)
@@ -91,7 +92,7 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 	}
 	crumbs := sv.folderCrumbs(rq, folder)
 	if len(crumbs) == 0 { // the top, for one outside the main space who finds a page there
-		crumbs = []wiki.Crumb{{Label: sv.wk.MainLabel(rq.User)}}
+		crumbs = []access.Crumb{{Label: sv.wk.Access.MainLabel(rq.User)}}
 	}
 	crumbs[len(crumbs)-1].Href = ""
 	title := crumbs[len(crumbs)-1].Label
@@ -106,15 +107,15 @@ func (sv *Server) folderPage(w http.ResponseWriter, r *http.Request) {
 // for one of the wiki's; in the main space, for who is in it, its top
 // (MainLabel, as the top's own view is named), so a page at the top has
 // a way to a folder view too.
-func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []wiki.Crumb {
+func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []access.Crumb {
 	if dir == "." {
 		dir = ""
 	}
-	var crumbs []wiki.Crumb
+	var crumbs []access.Crumb
 	first := 0
-	if p := sv.wk.PlaceOf(path.Join(dir, "x")); p.Shared() && sv.wk.Sees(p, rq.Who()) {
-		crumbs = append(crumbs, wiki.Crumb{Label: sv.wk.MainLabel(rq.User), Href: folderURL("")})
-	} else if c, ok := sv.wk.PlaceCrumb(p, rq.Who()); ok && p.Folder() != "" {
+	if p := sv.wk.Access.PlaceOf(path.Join(dir, "x")); p.Shared() && sv.wk.Access.Sees(p, rq.Who()) {
+		crumbs = append(crumbs, access.Crumb{Label: sv.wk.Access.MainLabel(rq.User), Href: folderURL("")})
+	} else if c, ok := sv.wk.Access.PlaceCrumb(p, rq.Who()); ok && p.Folder() != "" {
 		c.Href = folderURL(p.Folder())
 		crumbs, first = append(crumbs, c), strings.Count(p.Folder(), "/")+1 // the place's folder's names
 	}
@@ -123,7 +124,7 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []wiki.Crumb {
 	}
 	parts := strings.Split(dir, "/")
 	for i := first; i < len(parts); i++ {
-		crumbs = append(crumbs, wiki.Crumb{Label: mdtext.TitleWords(strings.ReplaceAll(parts[i], "-", " ")),
+		crumbs = append(crumbs, access.Crumb{Label: mdtext.TitleWords(strings.ReplaceAll(parts[i], "-", " ")),
 			Href: folderURL(strings.Join(parts[:i+1], "/")), Folder: true})
 	}
 	return crumbs
@@ -133,7 +134,7 @@ func (sv *Server) folderCrumbs(rq *shared.Req, dir string) []wiki.Crumb {
 // page in it and finds it (ListFolder); "" for any other, which the form
 // then doesn't name.
 func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
-	if in == "" || mdtext.ToSlug(in) != in || path.Clean(in) != in || !sv.wk.MayMakePageIn(rq.User, in) {
+	if in == "" || mdtext.ToSlug(in) != in || path.Clean(in) != in || !sv.wk.Access.MayMakePageIn(rq.User, in) {
 		return ""
 	}
 	if _, ok := sv.wk.Pages.ListFolder(rq, in, wiki.FolderAsk{}); !ok {
@@ -150,10 +151,10 @@ func (sv *Server) newPageFolder(rq *shared.Req, in string) string {
 // dialog open with the space it lies in chosen; an empty one too (no folder
 // given: the operation's refusal). Without to, the folder's own space and
 // path.
-func (sv *Server) folderMoveAsk(user wiki.Asker, folder string, tos []string) *folderMove {
-	own := sv.wk.PlaceOf(folder + "/x").Folder()
-	targets := sv.wk.FolderTargets(user)
-	if sv.wk.SpaceTop(user, folder) || len(targets) == 0 {
+func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string) *folderMove {
+	own := sv.wk.Access.PlaceOf(folder + "/x").Folder()
+	targets := sv.wk.Access.FolderTargets(user)
+	if sv.wk.Access.SpaceTop(user, folder) || len(targets) == 0 {
 		return nil
 	}
 	m := &folderMove{Targets: targets, Space: own, Path: strings.TrimPrefix(folder, own+"/")}
@@ -193,7 +194,7 @@ func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if sv.wk.SpaceTop(userOf(r), folder) {
+	if sv.wk.Access.SpaceTop(userOf(r), folder) {
 		badRequestPage(w)
 		return
 	}

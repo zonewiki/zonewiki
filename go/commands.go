@@ -288,7 +288,7 @@ func (c *userCommand) setPassword(wk *wiki.Wiki) int {
 	// (before the naming the file is asked nothing).
 	firstUser := add && len(c.f.Users) == 0
 	if firstUser {
-		if err := wk.WriteMainSpace(""); err != nil {
+		if err := wk.Access.WriteMainSpace(""); err != nil {
 			return c.fail("%v", err)
 		}
 	}
@@ -629,7 +629,7 @@ func (c *userCommand) remove(wk *wiki.Wiki) int {
 	if note := wk.Tasks.HandOnNote(c.name); note != "" {
 		fmt.Fprintln(c.stdout, note+".")
 	}
-	wk.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)
+	wk.Access.RevokeGrantsOf(c.name) // their assistants' connections (grants.go)
 	// An open link of theirs (an invite not taken, a reset) is no way in for
 	// whoever is added by that name later: gone, as the admin page's Remove does.
 	if _, err := wk.Spaces.RevokeLink(c.name); err != nil {
@@ -923,7 +923,7 @@ func spaceWhy(err error, name string) string {
 // spaceList: every space with its member list, the main one first; with
 // member, those whose list takes that user in.
 func spaceList(wk *wiki.Wiki, member string, stdout io.Writer) int {
-	names := append([]string{"main"}, wk.SpaceNames()...)
+	names := append([]string{"main"}, wk.Access.SpaceNames()...)
 	shown := 0
 	for _, name := range names {
 		sp, ok := wk.Spaces.SpaceOnHost(name)

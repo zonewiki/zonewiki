@@ -60,7 +60,7 @@ func TestANewTaskMakesNoOtherList(t *testing.T) {
 		t.Error("bob's connection that only reads made garden's general")
 	}
 	for _, o := range []access.Owner{taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("ops"), taskmodel.SpaceOwner("dev")} {
-		if got := wk.TaskFiles.ReadLists(o).Lists; len(got) != 0 {
+		if got := wk.Access.TaskFiles.ReadLists(o).Lists; len(got) != 0 {
 			t.Errorf("%s's lists: %+v", o, got)
 		}
 	}

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -25,7 +25,7 @@ func TestAnUnreadableFolderHidesNoOtherGuidedFolder(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(shut, 0o755) })
 	var folders []string
-	for _, f := range toolsFor(wk).guidedFolders(wiki.AsUser("alice")) {
+	for _, f := range toolsFor(wk).guidedFolders(access.AsUser("alice")) {
 		folders = append(folders, f[0])
 	}
 	if !slices.Equal(folders, []string{"", "garden"}) {

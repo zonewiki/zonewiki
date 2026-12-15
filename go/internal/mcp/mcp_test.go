@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
@@ -272,7 +273,7 @@ func TestAnswersIsWhatHandleMCPAnswers(t *testing.T) {
 // is every 1 from the due date, and a repeat_from the tool doesn't know
 // is refused.
 func TestRepeatFieldsKeepWhatIsntGiven(t *testing.T) {
-	task := &wiki.Task{Recurrence: &tasks.Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
+	task := &access.Task{Recurrence: &tasks.Recurrence{Type: "weekly", Interval: 2, From: "completion"}}
 	data := jsonobj.Obj{}
 	if err := repeatFields(jsonobj.Obj{"repeat_every": json.RawMessage(`3`)}, task, data); err != nil {
 		t.Fatal(err)
@@ -342,7 +343,7 @@ func TestSearchTasksTakesDateWords(t *testing.T) {
 	task("delta later", "due_date", day(5), "start_date", day(3))
 	task("echo undated by:tomorrow")
 	all := []string{"alpha", "bravo", "charlie", "delta", "echo"}
-	tl, user := toolsFor(wk), wiki.AsUser("")
+	tl, user := toolsFor(wk), access.AsUser("")
 	for _, c := range []struct{ query, want string }{
 		{"by:tomorrow", "alpha bravo charlie"},
 		{"due:none", "charlie echo"},
@@ -429,7 +430,7 @@ func TestReplaceInPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 		t.Errorf("%v: want b refused as changed meanwhile, the assistant told to call again", err)
 	}
 	for slug, want := range map[string]string{"a": "# A\n\nBUG-1\n", "b": byHand} {
-		if got, _, _ := wk.PageStore().Read(context.Background(), slug); got != want {
+		if got, _, _ := wk.Access.PageStore().Read(context.Background(), slug); got != want {
 			t.Errorf("%s holds %q, want %q", slug, got, want)
 		}
 	}

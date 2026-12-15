@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -32,7 +32,7 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.SetPathValue("slug", "p")
 		w := httptest.NewRecorder()
-		web(wk).savePage(w, withAsker(r, wiki.AsUser(user), ""))
+		web(wk).savePage(w, withAsker(r, access.AsUser(user), ""))
 		return w.Code
 	}
 	realPath := os.Getenv("PATH")

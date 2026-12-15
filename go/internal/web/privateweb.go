@@ -8,10 +8,10 @@ package web
 import (
 	"net/http"
 	"net/url"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/wiki"
 )
 
 // privateRoute: GET /private opens the signed-in user's private home, GET
@@ -24,12 +24,12 @@ import (
 // it was made once it is (spacesDone).
 func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 	user, space := userOf(r), r.PathValue("space")
-	home := sv.wk.PrivateSpaceHome(user, space)
+	home := sv.wk.Access.PrivateSpaceHome(user, space)
 	if home == "" && space != "" && r.URL.Query().Has("made") && place.GroupNameRE.MatchString(space) {
 		http.Redirect(w, r, "/spaces?done=private-made&private="+url.QueryEscape(space), http.StatusSeeOther)
 		return
 	}
-	if home == "" || !sv.wk.Writes(sv.wk.PlaceOf(home), user) {
+	if home == "" || !sv.wk.Access.Writes(sv.wk.Access.PlaceOf(home), user) {
 		http.NotFound(w, r) // nothing private to who is no user; and who writes nothing there (a viewer) has no private home
 		return
 	}
@@ -66,8 +66,8 @@ func (sv *Server) privateRoute(w http.ResponseWriter, r *http.Request) {
 // the home takes PagesMu, as a page write.
 func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 	user, group := userOf(r), r.PathValue("group")
-	slug := wiki.GroupHomeSlug(group)
-	if p, ok := sv.wk.GroupPlace(group); !ok || !sv.wk.Sees(p, user) {
+	slug := access.GroupHomeSlug(group)
+	if p, ok := sv.wk.Access.GroupPlace(group); !ok || !sv.wk.Access.Sees(p, user) {
 		// Just made (?made, after Make the space): a space's file is taken
 		// up between requests, so with another request still running the
 		// maker may not be in it yet. Spaces then says it was made, of a
@@ -85,7 +85,7 @@ func (sv *Server) groupRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !there {
-		if !sv.wk.CanWrite(user, slug) {
+		if !sv.wk.Access.CanWrite(user, slug) {
 			http.NotFound(w, r) // a viewer makes nothing: no home until someone else made it
 			return
 		}

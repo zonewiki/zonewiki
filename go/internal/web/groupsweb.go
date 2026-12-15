@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -120,7 +121,7 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 		return ""
 	}
 	// A group an admin made of no groups any more may be gone: that is said.
-	if !place.GroupNameRE.MatchString(group) || (done != "includes" && !slices.Contains(wiki.KnownGroups(s), group)) {
+	if !place.GroupNameRE.MatchString(group) || (done != "includes" && !slices.Contains(access.KnownGroups(s), group)) {
 		return ""
 	}
 	switch done {
@@ -148,9 +149,9 @@ func (sv *Server) groupsDone(user asker.Asker, done, group, left string) string 
 func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int, done, refused, newName, newPeople string) {
 	s, user := sv.wk.LatestSettings(), userOf(r)
 	rq := sv.newReq(r)
-	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !sv.wk.IsViewer(s, user.Name)
-	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []wiki.Crumb{{Label: "Groups", Href: ""}}, "/groups", true, "Groups", ""),
-		MayMake: sv.wk.MayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
+	admin := s.IsAdmin(user.Name) && !user.ReadOnly && !sv.wk.Access.IsViewer(s, user.Name)
+	v := &groupsView{BreadcrumbHTML: sv.breadcrumb(rq, []access.Crumb{{Label: "Groups", Href: ""}}, "/groups", true, "Groups", ""),
+		MayMake: sv.wk.Access.MayMakeGroup(s, user), Admin: admin, Done: done, Error: refused, NewName: newName, NewPeople: newPeople}
 	mine := slices.Clone(s.GroupsOf(user.Name))
 	for _, g := range tasksyntax.SortedKeys(s.Owners) {
 		if s.OwnerOf(user.Name, g) && !slices.Contains(mine, g) {
@@ -161,15 +162,15 @@ func (sv *Server) showGroups(w http.ResponseWriter, r *http.Request, status int,
 	v.Groups = sv.groupLinks(s, user, mine)
 	if admin {
 		var others []string
-		for _, g := range wiki.KnownGroups(s) {
+		for _, g := range access.KnownGroups(s) {
 			if !slices.Contains(mine, g) {
 				others = append(others, g)
 			}
 		}
 		v.Others = sv.groupLinks(s, user, others)
-		v.AllGroups = wiki.KnownGroups(s)
+		v.AllGroups = access.KnownGroups(s)
 		var err error
-		v.Stray, err = sv.wk.StraySpaces()
+		v.Stray, err = sv.wk.Access.StraySpaces()
 		logUnlisted("the Groups page", err)
 	}
 	if v.MayMake {
@@ -188,7 +189,7 @@ func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string
 	for _, g := range groups {
 		who := s.GroupMembers(g)
 		link := groupLink{Name: g, Count: len(who), Includes: s.Includes[g], Owners: s.Owners[g], Spaces: sv.wk.Spaces.GroupSpacesSeen(user, g),
-			Member: s.MemberOf(user.Name, g), Manages: sv.wk.ManagesGroup(s, user.Name, g), Leaves: sv.wk.MayLeave(s, user, g)}
+			Member: s.MemberOf(user.Name, g), Manages: sv.wk.Access.ManagesGroup(s, user.Name, g), Leaves: sv.wk.Access.MayLeave(s, user, g)}
 		for _, name := range who {
 			if slices.Contains(s.Users[name].Groups, g) {
 				link.Direct = append(link.Direct, name)
@@ -203,7 +204,7 @@ func (sv *Server) groupLinks(s *wiki.Settings, user asker.Asker, groups []string
 			link.Direct, link.Counted = nil, true
 		}
 		if link.Manages {
-			if err := sv.wk.GroupKept(s, user, g); err != nil {
+			if err := sv.wk.Access.GroupKept(s, user, g); err != nil {
 				link.KeptBy = err.Error()
 			}
 			link.PeopleText, link.OwnersText = strings.Join(s.DirectMembers(g), ", "), strings.Join(s.Owners[g], ", ")
@@ -245,7 +246,7 @@ func (sv *Server) groupRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // groupRemoved: what a removal did, of a name that is a group's (a link
 // can't make the page say anything else): "" unless the group is gone.
 func (sv *Server) groupRemoved(group string) string {
-	if !place.GroupNameRE.MatchString(group) || slices.Contains(wiki.KnownGroups(sv.wk.LatestSettings()), group) {
+	if !place.GroupNameRE.MatchString(group) || slices.Contains(access.KnownGroups(sv.wk.LatestSettings()), group) {
 		return ""
 	}
 	return "Removed the group " + group + ". No space's member list names it any more."
@@ -312,13 +313,13 @@ func (sv *Server) groupLeaveRoute(w http.ResponseWriter, r *http.Request) {
 // them is in it (Groups in docs/spec/users.md). The answer says who is in
 // it now, and who no longer is.
 func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
-	group, err := wiki.OneGroupName(r.PostFormValue("group"))
+	group, err := access.OneGroupName(r.PostFormValue("group"))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return
 	}
 	before := sv.wk.LatestSettings()
-	known := slices.Contains(wiki.KnownGroups(before), group)
+	known := slices.Contains(access.KnownGroups(before), group)
 	// new: the form that makes a group of groups. It makes one, and never
 	// changes what a group there is includes (Manage… does).
 	if r.PostFormValue("new") == "1" && known {
@@ -328,11 +329,11 @@ func (sv *Server) groupIncludesRoute(w http.ResponseWriter, r *http.Request) {
 	// A group that isn't there is made, by either form (Manage… of one that
 	// went meanwhile too), and takes no name something goes by, as no new
 	// group does.
-	if !known && wiki.GroupNameTaken(before, group) {
-		sv.refuseGroups(w, r, refusal.RefuseSaid(refusal.RefusedExists, wiki.GroupTakenMsg(group)), "", "")
+	if !known && access.GroupNameTaken(before, group) {
+		sv.refuseGroups(w, r, refusal.RefuseSaid(refusal.RefusedExists, access.GroupTakenMsg(group)), "", "")
 		return
 	}
-	includes, err := wiki.GroupsNamed(r.PostFormValue("includes"), wiki.KnownGroups(before))
+	includes, err := access.GroupsNamed(r.PostFormValue("includes"), access.KnownGroups(before))
 	if err != nil {
 		sv.refuseGroups(w, r, err, "", "")
 		return

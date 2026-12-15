@@ -2,6 +2,7 @@ package web
 
 import (
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/tasksyntax"
@@ -17,7 +18,7 @@ func TestWhereAnEmbedsSettingsGo(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.MustList(t, wk, "alice", "gifts", true)
-	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	embed := func(raw string, index int) wiki.TasksParams {
 		p := tasksyntax.ParseTasksParams(raw)
 		p.Src = &wiki.EmbedSrc{Index: index, Raw: raw}

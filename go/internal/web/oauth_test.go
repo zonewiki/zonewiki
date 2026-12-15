@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/wiki"
@@ -122,7 +123,7 @@ func TestAuthCodes(t *testing.T) {
 	wk := wiki.NewWiki()
 	at := time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 	wikitest.Set(t, &wk.Clock, func() time.Time { return at })
-	code := web(wk).newCode(wiki.AuthCode{User: "alice"})
+	code := web(wk).newCode(access.AuthCode{User: "alice"})
 	if c, ok, _ := web(wk).takeCode(code); !ok || c.User != "alice" {
 		t.Fatalf("takeCode = %+v, %v", c, ok)
 	}
@@ -135,7 +136,7 @@ func TestAuthCodes(t *testing.T) {
 	}
 	// Used again after: the connection made with it, for the caller to end,
 	// also after the code's minute.
-	other := web(wk).newCode(wiki.AuthCode{User: "alice"})
+	other := web(wk).newCode(access.AuthCode{User: "alice"})
 	web(wk).takeCode(other)
 	if !web(wk).spendCode(other, "g2") {
 		t.Error("a code used once is told as copied")
@@ -144,7 +145,7 @@ func TestAuthCodes(t *testing.T) {
 	if _, ok, copied := web(wk).takeCode(other); ok || copied != "g2" {
 		t.Errorf("a code used again gives %q", copied)
 	}
-	late := web(wk).newCode(wiki.AuthCode{User: "alice"})
+	late := web(wk).newCode(access.AuthCode{User: "alice"})
 	at = at.Add(codeLifetime)
 	if _, ok, _ := web(wk).takeCode(late); ok {
 		t.Error("a code works after a minute")
@@ -163,7 +164,7 @@ func TestAConnectionsReach(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithGroups(t, wk, nil, "alice:dev,ops", "carol")
 	wk.Settings().Users["carol"].Role = people.RoleViewer
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	spaces := func(g ...string) *[]string {
 		g = append([]string{}, g...)
 		return &g
@@ -171,23 +172,23 @@ func TestAConnectionsReach(t *testing.T) {
 	form := func(may string, see ...string) url.Values {
 		return url.Values{"may": {may}, "choose": {"1"}, "see": see}
 	}
-	everything := wiki.Less{}
+	everything := access.Less{}
 	for _, c := range []struct {
 		name string
-		had  wiki.Less
+		had  access.Less
 		form url.Values
-		want wiki.Less
+		want access.Less
 	}{
-		{"nothing posted: as it is", wiki.Less{ReadOnly: true, Spaces: spaces("dev")}, nil, wiki.Less{ReadOnly: true, Spaces: spaces("dev")}},
+		{"nothing posted: as it is", access.Less{ReadOnly: true, Spaces: spaces("dev")}, nil, access.Less{ReadOnly: true, Spaces: spaces("dev")}},
 		{"all ticked on Allow: every space, also later", everything, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
-		{"one left out", everything, form("write", "private", "space:main", "space:dev"), wiki.Less{Spaces: spaces("main", "dev")}},
-		{"the main space left out", everything, form("write", "private", "space:dev", "space:ops"), wiki.Less{Spaces: spaces("dev", "ops")}},
-		{"the main space alone", everything, form("write", "space:main"), wiki.Less{NoPrivate: true, Spaces: spaces("main")}},
-		{"none", everything, form("read"), wiki.Less{ReadOnly: true, NoPrivate: true, Spaces: spaces()}},
-		{"the one it lacked ticked again: every space", wiki.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
+		{"one left out", everything, form("write", "private", "space:main", "space:dev"), access.Less{Spaces: spaces("main", "dev")}},
+		{"the main space left out", everything, form("write", "private", "space:dev", "space:ops"), access.Less{Spaces: spaces("dev", "ops")}},
+		{"the main space alone", everything, form("write", "space:main"), access.Less{NoPrivate: true, Spaces: spaces("main")}},
+		{"none", everything, form("read"), access.Less{ReadOnly: true, NoPrivate: true, Spaces: spaces()}},
+		{"the one it lacked ticked again: every space", access.Less{Spaces: spaces("main", "dev")}, form("write", "private", "space:main", "space:dev", "space:ops"), everything},
 		// It had all of hers (and one she has left): all ticked, nothing
 		// new, so it isn't handed the spaces she joins later.
-		{"all ticked, none new", wiki.Less{Spaces: spaces("main", "dev", "ops", "qa")}, form("write", "private", "space:main", "space:dev", "space:ops"), wiki.Less{Spaces: spaces("main", "dev", "ops")}},
+		{"all ticked, none new", access.Less{Spaces: spaces("main", "dev", "ops", "qa")}, form("write", "private", "space:main", "space:dev", "space:ops"), access.Less{Spaces: spaces("main", "dev", "ops")}},
 	} {
 		_, got, ok := web(wk).chooseReach(wk.Settings(), alice, c.had, c.form)
 		if !ok || !reflect.DeepEqual(got, c.want) {
@@ -205,7 +206,7 @@ func TestAConnectionsReach(t *testing.T) {
 		}
 	}
 	// The form offers the main space first, by its title, then hers A–Z.
-	f, _, _ := web(wk).chooseReach(wk.Settings(), alice, wiki.Less{Spaces: spaces("dev")}, nil)
+	f, _, _ := web(wk).chooseReach(wk.Settings(), alice, access.Less{Spaces: spaces("dev")}, nil)
 	var offered []string
 	for _, sp := range f.Spaces {
 		offered = append(offered, fmt.Sprintf("%s %s %v %v %v", sp.Name, sp.Title, sp.Main, sp.Given, sp.Had))
@@ -218,7 +219,7 @@ func TestAConnectionsReach(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, ".zone/spaces/main"), []byte("members = carol:owns\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.SetSpaceTitle("", "dev", "Developers"); err != nil { // takes the main space's file up too
+	if err := wk.Access.SetSpaceTitle("", "dev", "Developers"); err != nil { // takes the main space's file up too
 		t.Fatal(err)
 	}
 	if f, _, _ := web(wk).chooseReach(wk.Settings(), alice, everything, nil); len(f.Spaces) != 2 || f.Spaces[0].Title != "Developers (dev)" {
@@ -228,27 +229,27 @@ func TestAConnectionsReach(t *testing.T) {
 		t.Error("the main space given by who isn't in it")
 	}
 	// A viewer's only reads, whatever the form says.
-	if f, got, _ := web(wk).chooseReach(wk.Settings(), wiki.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
+	if f, got, _ := web(wk).chooseReach(wk.Settings(), access.AsUser("carol"), everything, form("write", "private")); !got.ReadOnly || !f.Viewer || !f.ReadOnly {
 		t.Errorf("a viewer's connection: %+v", got)
 	}
 	for _, c := range []struct {
 		name    string
-		had, to wiki.Less
+		had, to access.Less
 		gives   bool
 	}{
-		{"the same", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("dev")}, false},
-		{"to only read", everything, wiki.Less{ReadOnly: true}, false},
-		{"read and change again", wiki.Less{ReadOnly: true}, everything, true},
-		{"without the private place", everything, wiki.Less{NoPrivate: true}, false},
-		{"the private place again", wiki.Less{NoPrivate: true}, everything, true},
-		{"fewer spaces", everything, wiki.Less{Spaces: spaces("dev")}, false},
-		{"no space", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces()}, false},
-		{"a space it hadn't", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("dev", "ops")}, true},
-		{"the main space, which it hadn't", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("dev", "main")}, true},
-		{"the main space taken away", wiki.Less{Spaces: spaces("dev", "main")}, wiki.Less{Spaces: spaces("dev")}, false},
-		{"the main space for a made one", wiki.Less{Spaces: spaces("dev")}, wiki.Less{Spaces: spaces("main")}, true},
-		{"every space, where it had some", wiki.Less{Spaces: spaces("dev", "ops")}, everything, true},
-		{"mixed: only read, with the private place", wiki.Less{NoPrivate: true}, wiki.Less{ReadOnly: true}, true},
+		{"the same", access.Less{Spaces: spaces("dev")}, access.Less{Spaces: spaces("dev")}, false},
+		{"to only read", everything, access.Less{ReadOnly: true}, false},
+		{"read and change again", access.Less{ReadOnly: true}, everything, true},
+		{"without the private place", everything, access.Less{NoPrivate: true}, false},
+		{"the private place again", access.Less{NoPrivate: true}, everything, true},
+		{"fewer spaces", everything, access.Less{Spaces: spaces("dev")}, false},
+		{"no space", access.Less{Spaces: spaces("dev")}, access.Less{Spaces: spaces()}, false},
+		{"a space it hadn't", access.Less{Spaces: spaces("dev")}, access.Less{Spaces: spaces("dev", "ops")}, true},
+		{"the main space, which it hadn't", access.Less{Spaces: spaces("dev")}, access.Less{Spaces: spaces("dev", "main")}, true},
+		{"the main space taken away", access.Less{Spaces: spaces("dev", "main")}, access.Less{Spaces: spaces("dev")}, false},
+		{"the main space for a made one", access.Less{Spaces: spaces("dev")}, access.Less{Spaces: spaces("main")}, true},
+		{"every space, where it had some", access.Less{Spaces: spaces("dev", "ops")}, everything, true},
+		{"mixed: only read, with the private place", access.Less{NoPrivate: true}, access.Less{ReadOnly: true}, true},
 	} {
 		if got := c.to.Beyond(c.had); got != c.gives {
 			t.Errorf("%s: beyond %v, want %v", c.name, got, c.gives)
@@ -265,7 +266,7 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
 	verifier := strings.Repeat("a", 43)
 	sum := sha256.Sum256([]byte(verifier))
-	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID), RedirectURI: cb,
+	code := sv.newCode(access.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID), RedirectURI: cb,
 		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
 		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
@@ -273,7 +274,7 @@ func TestACodeExchangedAsItsUserGoesMakesNoConnection(t *testing.T) {
 	req.Body = &swapBody{r: strings.NewReader(form), swap: func() {
 		// What the admin page's removal does: the user out, their connections ended.
 		change(t, wk, func(f *settingsfile.File) { f.RemoveUser("alice") })()
-		wk.RevokeGrantsOf("alice")
+		wk.Access.RevokeGrantsOf("alice")
 	}}
 	req.ContentLength = int64(len(form))
 	req.Host = "localhost:5000"
@@ -308,7 +309,7 @@ func TestACodeExchangedAsItsUserIsDisabledMakesNoConnection(t *testing.T) {
 	clientID := oauthClient{Name: "C", Redirects: []string{cb}}.id(sv)
 	verifier := strings.Repeat("a", 43)
 	sum := sha256.Sum256([]byte(verifier))
-	code := sv.newCode(wiki.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID), RedirectURI: cb,
+	code := sv.newCode(access.AuthCode{User: "alice", Client: "C", ClientHash: people.HashToken(clientID), RedirectURI: cb,
 		RedirectHost: "client.example", Challenge: base64.RawURLEncoding.EncodeToString(sum[:])})
 	form := url.Values{"grant_type": {"authorization_code"}, "code": {code}, "client_id": {clientID},
 		"redirect_uri": {cb}, "code_verifier": {verifier}}.Encode()
@@ -318,7 +319,7 @@ func TestACodeExchangedAsItsUserIsDisabledMakesNoConnection(t *testing.T) {
 	req.Host = "localhost:5000"
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	sv.NewHandler().ServeHTTP(httptest.NewRecorder(), req)
-	if grants, _ := wk.ReadGrants(); len(grants) != 0 {
+	if grants, _ := wk.Access.ReadGrants(); len(grants) != 0 {
 		t.Errorf("connections made: %+v", grants)
 	}
 }

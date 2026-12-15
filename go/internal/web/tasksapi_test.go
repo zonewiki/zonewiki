@@ -8,10 +8,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -21,7 +21,7 @@ import (
 func TestTaskRouteRefusesItsRequest(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	task, err := wk.Tasks.CreateTask(wiki.AsUser("alice"), jsonobj.Obj{
+	task, err := wk.Tasks.CreateTask(access.AsUser("alice"), jsonobj.Obj{
 		"title":       json.RawMessage(`"Pack"`),
 		"description": json.RawMessage(`"- [x] tent"`),
 		"tags":        json.RawMessage(`["trip"]`),
@@ -67,7 +67,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	wk := wikitest.ImportOpWiki(t)
 	wikitest.MustList(t, wk, "alice", "shop", false)
 	milk := wikitest.NewTask(t, wk, "alice", "Milk", false, "list", "shop")
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	data, ok := jsonobj.Parse([]byte(`{"list": "shop", "also": "moved", "file": {"zone_tasks": 1, "tasks": [
 		{"id": "` + milk.ID + `", "title": "Milk"},
 		{"title": "Bread", "tags": ["food"]},
@@ -79,14 +79,14 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if err != nil || len(snaps) != 3 || !slices.Contains(add, "moved") {
 		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
 	}
-	shared, own := wk.TaskFiles.OpenPath(""), wk.TaskFiles.OpenPath("alice")
+	shared, own := wk.Access.TaskFiles.OpenPath(""), wk.Access.TaskFiles.OpenPath("alice")
 	before, ownBefore, sha := wikitest.FileText(t, shared), "", wikitest.HeadSHA(t, wk)
 	if _, err := os.Stat(own); err == nil {
 		ownBefore = wikitest.FileText(t, own)
 	}
 
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
+	wk.Access.TaskFiles.Lock()
+	defer wk.Access.TaskFiles.Unlock()
 	if _, err := web(wk).importTargetOf(alice, "garden"); err == nil || err.Error() != "No list #garden" {
 		t.Errorf("into a list that isn't there: %v", err)
 	}
@@ -101,7 +101,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if plan.skipped != 1 || len(plan.ids) != 2 || len(plan.generals) != 0 || plan.unassigned != 0 {
 		t.Fatalf("plan: %+v", plan)
 	}
-	byTitle := map[string]*wiki.Task{}
+	byTitle := map[string]*access.Task{}
 	for _, task := range plan.active {
 		if slices.Contains(plan.ids, task.ID) {
 			byTitle[task.Title] = task

@@ -17,7 +17,7 @@ import (
 // (no question asked, the file written over).
 func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 	wk := gardenWiki(t)
-	beds := wk.PlaceOf("spaces/garden/beds")
+	beds := wk.Access.PlaceOf("spaces/garden/beds")
 	status := func(err error) int {
 		pe, ok := refusal.RefusalOf(err)
 		if !ok {
@@ -53,7 +53,7 @@ func TestUploadLandingQuestionCantLookIs400(t *testing.T) {
 // there kept.
 func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	wk := gardenWiki(t)
-	beds := wk.PlaceOf("spaces/garden/beds")
+	beds := wk.Access.PlaceOf("spaces/garden/beds")
 	seen, taken, err := wk.Pages.SeeUpload(beds, "a.png")
 	if taken || err != nil {
 		t.Fatalf("nothing there yet: %v %v", taken, err)

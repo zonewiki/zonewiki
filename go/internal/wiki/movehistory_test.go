@@ -38,7 +38,7 @@ func historyWiki(t *testing.T) *Wiki {
 // store (whichever keeps the wiki); the version's id.
 func commitText(t *testing.T, wk *Wiki, user, rel, text, msg string) string {
 	t.Helper()
-	wk.PageStore() // opened, as a door's read opens it before a write
+	wk.Access.PageStore() // opened, as a door's read opens it before a write
 	sha, err := wk.Land(store.Landing{User: user, Message: msg, Writes: []storage.Write{{Rel: rel, Text: &text}}})
 	if err != nil {
 		t.Fatal(err)

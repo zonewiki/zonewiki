@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -88,10 +89,10 @@ func (sv *Server) tokenUser(r *http.Request) (user asker.Asker, via string, by s
 			continue
 		}
 		if people.TokenMatches(given, u.MCPToken) {
-			return wiki.AsUser(u.Name), "", shared.Handed{Token: u.MCPToken}, true
+			return access.AsUser(u.Name), "", shared.Handed{Token: u.MCPToken}, true
 		}
 		if people.TokenMatches(given, u.MCPReadToken) {
-			return wiki.Less{ReadOnly: true}.Asker(u.Name), "", shared.Handed{}, true
+			return access.Less{ReadOnly: true}.Asker(u.Name), "", shared.Handed{}, true
 		}
 	}
 	return sv.connectionUser(s, given)
@@ -105,7 +106,7 @@ func (sv *Server) connectionUser(s *wiki.Settings, given string) (user asker.Ask
 	if !oauthOn(s) {
 		return asker.Asker{}, "", shared.Handed{}, false
 	}
-	if g := sv.wk.GrantOf(given); g != nil && validGrantUser(s, g.User) {
+	if g := sv.wk.Access.GrantOf(given); g != nil && validGrantUser(s, g.User) {
 		return g.Asker(g.User), history.ClientName(g.Client), shared.Handed{Grant: g.ID}, true
 	}
 	return asker.Asker{}, "", shared.Handed{}, false
@@ -237,8 +238,8 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (CanWrite,
 	// MayWriteTasks).
-	if tool.Writes != mcp.ToolWritesNothing && sv.wk.ChangesNothing(userOf(r)) {
-		return nil, mcp.ToolErr(sv.wk.WriteRefused(userOf(r), wiki.Place{}).String())
+	if tool.Writes != mcp.ToolWritesNothing && sv.wk.Access.ChangesNothing(userOf(r)) {
+		return nil, mcp.ToolErr(sv.wk.Access.WriteRefused(userOf(r), wiki.Place{}).String())
 	}
 	// Which connection the call came through goes with the arguments, for
 	// the commit's message (mcpMark); whatever a client sent under that

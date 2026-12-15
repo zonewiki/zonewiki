@@ -3,7 +3,7 @@ package web
 import (
 	"encoding/json"
 	"testing"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -12,7 +12,7 @@ import (
 // its space and the space's title; a task of dev's says dev/todo.
 func TestListChoicesCarryTheirAddress(t *testing.T) {
 	wk := wikitest.ImportOpWiki(t)
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	wikitest.MustList(t, wk, "alice", "todo", false)
 	if _, err := wk.Tasks.CreateListOp(alice, "todo", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -22,8 +22,8 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]listChoice{
-		"todo":     {Ref: "todo", Name: "todo", Space: "main", SpaceTitle: wk.SpaceTitle(wk.OwnerPlace(""))},
-		"dev/todo": {Ref: "dev/todo", Name: "todo", Space: "dev", SpaceTitle: wk.SpaceTitle(wk.OwnerPlace("@dev"))},
+		"todo":     {Ref: "todo", Name: "todo", Space: "main", SpaceTitle: wk.Access.SpaceTitle(wk.Access.OwnerPlace(""))},
+		"dev/todo": {Ref: "dev/todo", Name: "todo", Space: "dev", SpaceTitle: wk.Access.SpaceTitle(wk.Access.OwnerPlace("@dev"))},
 	}
 	n := 0
 	for _, c := range got {
@@ -40,7 +40,7 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 		t.Errorf("choices %+v, want both todos", got)
 	}
 	task := wikitest.NewTask(t, wk, "alice", "In dev", false, "list", "dev/todo")
-	b, err := json.Marshal(wk.Tasks.APITasks([]*wiki.Task{task})[0])
+	b, err := json.Marshal(wk.Tasks.APITasks([]*access.Task{task})[0])
 	if err != nil {
 		t.Fatal(err)
 	}

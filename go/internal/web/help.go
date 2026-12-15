@@ -20,6 +20,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -155,8 +156,8 @@ type helpView struct {
 	BreadcrumbHTML template.HTML
 	RailTocHTML    template.HTML
 	ArticleHTML    template.HTML
-	Missing        bool        // Zonewiki's docs aren't installed with this server
-	Prev, Next     *wiki.Crumb // the manual's pages before and after, in reading order
+	Missing        bool          // Zonewiki's docs aren't installed with this server
+	Prev, Next     *access.Crumb // the manual's pages before and after, in reading order
 }
 
 // helpPage: GET /help and /help/<name>: the manual, the spec, a screenshot.
@@ -173,7 +174,7 @@ func (sv *Server) helpPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(shared.ManualPages()) == 0 && name == "" {
 		v := &helpView{Missing: true}
-		v.BreadcrumbHTML = sv.breadcrumb(rq, []wiki.Crumb{{Label: "Help", Href: ""}}, "", false, "", "")
+		v.BreadcrumbHTML = sv.breadcrumb(rq, []access.Crumb{{Label: "Help", Href: ""}}, "", false, "", "")
 		sv.page(w, rq, http.StatusOK, "help.html", "Help", shell{}, v)
 		return
 	}
@@ -190,14 +191,14 @@ func (sv *Server) helpPage(w http.ResponseWriter, r *http.Request) {
 	title := sv.wk.Shared.ManualTitle(name, text)
 	var toc []render.TOCEntry
 	article := sv.renderHelp(d, text, r.Host, helpHref, &toc)
-	crumbs := []wiki.Crumb{{Label: "Help", Href: "/help"}}
+	crumbs := []access.Crumb{{Label: "Help", Href: "/help"}}
 	if strings.HasPrefix(d.Name, "spec/") {
-		crumbs = append(crumbs, wiki.Crumb{Label: "Spec", Href: "/help/spec"})
+		crumbs = append(crumbs, access.Crumb{Label: "Spec", Href: "/help/spec"})
 	}
 	if d.Name == "" {
-		crumbs = []wiki.Crumb{{Label: "Help", Href: ""}}
+		crumbs = []access.Crumb{{Label: "Help", Href: ""}}
 	} else {
-		crumbs = append(crumbs, wiki.Crumb{Label: title, Href: ""})
+		crumbs = append(crumbs, access.Crumb{Label: title, Href: ""})
 	}
 	v := &helpView{BreadcrumbHTML: sv.breadcrumb(rq, crumbs, "", false, "", ""),
 		RailTocHTML: railToc(toc), ArticleHTML: template.HTML(article)}
@@ -208,19 +209,19 @@ func (sv *Server) helpPage(w http.ResponseWriter, r *http.Request) {
 // manualNeighbours: the manual's pages before and after name in reading
 // order, as links made by href (nil at either end, and for what isn't a
 // page of the manual).
-func (sv *Server) manualNeighbours(name string, href func(string) string) (prev, next *wiki.Crumb) {
+func (sv *Server) manualNeighbours(name string, href func(string) string) (prev, next *access.Crumb) {
 	pages := shared.ManualPages()
 	for i, p := range pages {
 		if p.Name != name {
 			continue
 		}
-		link := func(d shared.HelpDoc) *wiki.Crumb {
+		link := func(d shared.HelpDoc) *access.Crumb {
 			text, _ := shared.ReadDoc(d.Path)
 			label := sv.wk.Shared.ManualTitle(d.Name, text)
 			if d.Name == "" {
 				label = "Contents"
 			}
-			return &wiki.Crumb{Label: label, Href: href(d.Name)}
+			return &access.Crumb{Label: label, Href: href(d.Name)}
 		}
 		if i > 0 {
 			prev = link(pages[i-1])

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -28,7 +29,7 @@ func spaceLinksCreateSave(wk *wiki.Wiki) *httptest.ResponseRecorder {
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetPathValue("slug", "spaces/~/alice/garden")
 	w := httptest.NewRecorder()
-	web(wk).apiSave(w, withAsker(r, wiki.AsUser("alice"), ""))
+	web(wk).apiSave(w, withAsker(r, access.AsUser("alice"), ""))
 	return w
 }
 
@@ -42,14 +43,14 @@ func TestSpaceLinksCreateTheFirstSavePointsTheLinkOnce(t *testing.T) {
 			t.Parallel()
 			wk, diary := spaceLinksCreateWiki(t)
 			if racing {
-				if _, err := wk.Pages.LinkNewOp(wiki.AsUser("alice"), "spaces/~/alice/diary", "garden"); err != nil {
+				if _, err := wk.Pages.LinkNewOp(access.AsUser("alice"), "spaces/~/alice/diary", "garden"); err != nil {
 					t.Fatal(err)
 				}
 			}
 			if w := spaceLinksCreateSave(wk); w.Code != 200 {
 				t.Fatalf("save: %d %s", w.Code, w.Body)
 			}
-			if _, err := wk.PageStore().Stat(context.Background(), "spaces/~/alice/garden"); err != nil {
+			if _, err := wk.Access.PageStore().Stat(context.Background(), "spaces/~/alice/garden"); err != nil {
 				t.Errorf("the page isn't made: %v", err)
 			}
 			if text := suiteStoreText(t, wk, diary); text != "# Diary\n\nSee [[spaces/~/alice/garden|Garden]].\n" {

@@ -30,6 +30,7 @@ import (
 	"os"
 	"sync"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/content"
 	"zonewiki/internal/news"
 	"zonewiki/internal/pages"
@@ -133,6 +134,14 @@ type Wiki struct {
 	// assemble.
 	Shared *shared.Shared
 
+	// Access: the wiki's access layer (package access: who may see and
+	// write what, the grants, the task store and connections), the
+	// *access.Access its Shared embeds, held here by name too: its fields
+	// and methods are reached through it (wk.Access.TaskFiles,
+	// wk.Access.CanSee(…)), and a door names its package's types and
+	// functions as access.X; set by assemble.
+	Access *access.Access
+
 	// Pages: the wiki's pages (package pages: the page caches, the bases
 	// of an edit), Content's own. A named field: its fields and methods
 	// are reached through it (wk.Pages.PageText(…)), and a door names its
@@ -192,6 +201,7 @@ func NewWiki() *Wiki {
 func (wk *Wiki) assemble(st *store.Store) {
 	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
 	wk.Shared = wk.Content.Shared
+	wk.Access = wk.Shared.Access
 	wk.Pages = wk.Content.Pages
 	wk.Tasks = wk.Content.Tasks
 	wk.Search = search.New(wk.Content)

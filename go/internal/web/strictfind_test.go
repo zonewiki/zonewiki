@@ -26,7 +26,7 @@ func TestATaskRestoreOrImportIsRefusedWhileAnyTaskFileCantBeRead(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			wk := wikitest.New(t, nil)
 			wikitest.WithUsers(t, wk, "alice", "bob")
-			bobs := wk.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
+			bobs := wk.Access.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
 			if err := os.MkdirAll(filepath.Dir(bobs), 0o755); err != nil {
 				t.Fatal(err)
 			}

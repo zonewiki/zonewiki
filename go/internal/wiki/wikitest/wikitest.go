@@ -50,7 +50,7 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 	t.Cleanup(wk.Settle)
 	// The main space's first list, as a wiki made with users has it: asked
 	// nothing until the test gives the wiki users.
-	if err := wk.WriteMainSpace(""); err != nil {
+	if err := wk.Access.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
 	return wk
@@ -82,7 +82,7 @@ func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users
 		}
 	}
 	s.JoinGroups()
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -106,7 +106,7 @@ func ConfigWiki(t *testing.T, text string) (*wiki.Wiki, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.WriteGroupSpaces(s); err != nil {
+	if err := wk.Access.WriteGroupSpaces(s); err != nil {
 		t.Fatal(err)
 	}
 	if people.ReloadEvery != 0 { // the wiki's own tests set it once, for tests that run at once (TestMain)
@@ -217,7 +217,7 @@ func LandTexts(t testing.TB, wk *wiki.Wiki, user, message string, texts map[stri
 	for _, rel := range rels {
 		writes = append(writes, storage.Write{Rel: rel, Text: texts[rel]})
 	}
-	wk.PageStore() // opens the pages, which a Landing of Writes lands in
+	wk.Access.PageStore() // opens the pages, which a Landing of Writes lands in
 	if _, err := wk.Land(store.Landing{User: user, Message: message, Writes: writes}); err != nil {
 		t.Fatal(err)
 	}
@@ -494,7 +494,7 @@ var SemanticPages = map[string]string{
 // OpenByID: the open tasks user sees, by id.
 func OpenByID(wk *wiki.Wiki, user string) map[string]*access.Task {
 	out := map[string]*access.Task{}
-	for _, t := range wk.TaskFiles.Open(access.AsUser(user)) {
+	for _, t := range wk.Access.TaskFiles.Open(access.AsUser(user)) {
 		out[t.ID] = t
 	}
 	return out

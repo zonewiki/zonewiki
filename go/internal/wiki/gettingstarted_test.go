@@ -32,7 +32,7 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	wk := testWiki(t, map[string]string{"index": "# Home\n\nWelcome.\n"})
 	home := filepath.Join(wk.Cfg.Data, "index.md")
 	const typed = "# Home\n\nTyped by hand meanwhile.\n"
-	err := wk.examplePagesIn(access.Asker{}, gettingStartedEditAfterRead{wk.PageStore(), func() {
+	err := wk.examplePagesIn(access.Asker{}, gettingStartedEditAfterRead{wk.Access.PageStore(), func() {
 		if err := os.WriteFile(home, []byte(typed), 0o666); err != nil {
 			t.Fatal(err)
 		}

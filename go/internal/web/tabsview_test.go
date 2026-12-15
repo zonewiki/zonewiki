@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
@@ -58,7 +59,7 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 	if s == tasksyntax.SharedAllTabs {
 		owner = taskmodel.SharedOwner
 	}
-	was := tasksyntax.TabsIn(wk.TaskFiles.ReadLists(owner), s, "")
+	was := tasksyntax.TabsIn(wk.Access.TaskFiles.ReadLists(owner), s, "")
 	if err := wk.Tasks.SetTabs(who, s, was, set); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +71,7 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today", "Next 2 days=by:+1 #work")
 	sv := web(wk)
 	h := sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")
@@ -106,7 +107,7 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Settings().Users["bob"].Role = people.RoleAdmin
-	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tabsViewSave(t, wk, bob, tasksyntax.SharedAllTabs, "Everything", "Due soon=due:<+3", "Team secret=#hush")
 	tabsViewSave(t, wk, alice, tasksyntax.OwnAllTabs, "Mine first=@me", "due soon=due:today")
 	sv := web(wk)
@@ -176,11 +177,11 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 		who       asker.Asker
 		mine, all string
 	}{
-		{wiki.AsUser("alice"), "mine", "own"},
+		{access.AsUser("alice"), "mine", "own"},
 		{asker.Asker{Name: "alice", ReadOnly: true}, "", ""},
 		{asker.Asker{Name: "alice", NoPrivate: true}, "", ""},
 		{asker.Asker{Name: "alice", OnlySpaces: true}, "mine", "own"},
-		{wiki.AsUser("bob"), "mine", "own shared"},
+		{access.AsUser("bob"), "mine", "own shared"},
 		{asker.Asker{Name: "bob", ReadOnly: true}, "", ""},
 		{asker.User(wiki.Visitor), "", ""},
 	} {
@@ -190,7 +191,7 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 		if gotMine != c.mine || gotAll != c.all {
 			t.Errorf("%+v: My tasks %q, All tasks %q", c.who, gotMine, gotAll)
 		}
-		if _, ok := tabsViewAttr(mine, "data-tabs-mine"); ok != (wk.PrivateFolder(c.who) != "" && !c.who.NoPrivate) {
+		if _, ok := tabsViewAttr(mine, "data-tabs-mine"); ok != (wk.Access.PrivateFolder(c.who) != "" && !c.who.NoPrivate) {
 			t.Errorf("%+v: data-tabs-mine %v", c.who, ok)
 		}
 	}
@@ -204,14 +205,14 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob", "carol", "dave")
-	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today")
 	tabsViewSave(t, wk, bob, tasksyntax.MineTabs, "Inbox zero", "Calls=#call", "Soon=by:+2")
 	// dave has no saved set, only My tasks' old labels: his default takes them.
-	dave := wiki.AsUser("dave")
-	reg := wk.TaskFiles.ReadLists(wk.Tasks.MineOwner(dave))
+	dave := access.AsUser("dave")
+	reg := wk.Access.TaskFiles.ReadLists(wk.Tasks.MineOwner(dave))
 	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
-	if _, err := pendingListsLanded(wk.TaskFiles, wk.Tasks.MineOwner(dave), reg); err != nil {
+	if _, err := pendingListsLanded(wk.Access.TaskFiles, wk.Tasks.MineOwner(dave), reg); err != nil {
 		t.Fatal(err)
 	}
 	sv := web(wk)
@@ -221,7 +222,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	}{
 		{alice, "Backlog|open,Now|by:today", "mine"},
 		{bob, "Inbox zero|open,Calls|#call,Soon|by:+2", "mine"},
-		{wiki.AsUser("carol"), "Open|open,Today|by:today", "mine"},
+		{access.AsUser("carol"), "Open|open,Today|by:today", "mine"},
 		{dave, "Heap|open,Daily|by:today", "mine"},
 		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Today|by:today", ""},
 	} {
@@ -249,11 +250,11 @@ func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Settings().Users["bob"].Role = people.RoleAdmin
-	alice, bob := wiki.AsUser("alice"), wiki.AsUser("bob")
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner, wk.Tasks.MineOwner(alice)} {
-		reg := wk.TaskFiles.ReadLists(owner)
+		reg := wk.Access.TaskFiles.ReadLists(owner)
 		reg.All, reg.Mine = map[string]string{"labels": "Backlog,Now", "limit": "5"}, map[string]string{"labels": "Backlog,Now", "limit": "5"}
-		if _, err := pendingListsLanded(wk.TaskFiles, owner, reg); err != nil {
+		if _, err := pendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -276,7 +277,7 @@ func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 // entry's "tabs", as JSON text) and the settings set, when not nil.
 func listTabsViewSet(t *testing.T, wk *wiki.Wiki, owner taskmodel.Owner, name, shared string, set map[string]string) {
 	t.Helper()
-	reg := wk.TaskFiles.ReadLists(owner)
+	reg := wk.Access.TaskFiles.ReadLists(owner)
 	l := reg.Find(name)
 	if l == nil {
 		t.Fatalf("no list %s", name)
@@ -290,7 +291,7 @@ func listTabsViewSet(t *testing.T, wk *wiki.Wiki, owner taskmodel.Owner, name, s
 	for k, v := range set {
 		l.Settings[k] = v
 	}
-	if _, err := pendingListsLanded(wk.TaskFiles, owner, reg); err != nil {
+	if _, err := pendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -304,11 +305,11 @@ func listTabsViewOwn(t *testing.T, wk *wiki.Wiki, user, ref string, tabs ...stri
 		set = append(set, tasksyntax.TaskTab{Name: name, Filter: filter})
 	}
 	owner := taskmodel.UserOwner(user)
-	reg := wk.TaskFiles.ReadLists(owner)
+	reg := wk.Access.TaskFiles.ReadLists(owner)
 	if err := tasksyntax.SetOwnListTabs(reg, ref, set); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pendingListsLanded(wk.TaskFiles, owner, reg); err != nil {
+	if _, err := pendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -357,9 +358,9 @@ func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
 		tabs, whose  string
 		own, secrets string
 	}{
-		{wiki.AsUser("alice"), "Open|open,due soon|#alicedue|own,Team secret|#hush,Mine first|@me|own", "own", "Mine first", "Bob only,#bobsecret"},
-		{wiki.AsUser("bob"), "Open|open,Due soon|due:<+3,Team secret|#hush,Bob only|#bobsecret|own", "own shared", "Bob only", "Mine first,@me,#alicedue"},
-		{wiki.AsUser("carol"), "Open|open,Due soon|due:<+3,Team secret|#hush", "", "", "Mine first,Bob only,#bobsecret,@me"},
+		{access.AsUser("alice"), "Open|open,due soon|#alicedue|own,Team secret|#hush,Mine first|@me|own", "own", "Mine first", "Bob only,#bobsecret"},
+		{access.AsUser("bob"), "Open|open,Due soon|due:<+3,Team secret|#hush,Bob only|#bobsecret|own", "own shared", "Bob only", "Mine first,@me,#alicedue"},
+		{access.AsUser("carol"), "Open|open,Due soon|due:<+3,Team secret|#hush", "", "", "Mine first,Bob only,#bobsecret,@me"},
 		{asker.Asker{Name: "alice", ReadOnly: true}, "Open|open,due soon|#alicedue|own,Team secret|#hush,Mine first|@me|own", "", "Mine first", "Bob only"},
 		// Not given her private place: none of her own tabs.
 		{asker.Asker{Name: "alice", NoPrivate: true}, "Open|open,Due soon|due:<+3,Team secret|#hush", "", "", "Mine first,Bob only,data-tabs-own"},
@@ -402,8 +403,8 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 		rq   *shared.Req
 		ref  string
 	}{
-		{"bob, alice's private list", &shared.Req{User: wiki.AsUser("bob")}, "private/journal"},
-		{"bob, alice's private list by her name", &shared.Req{User: wiki.AsUser("bob")}, "alice/journal"},
+		{"bob, alice's private list", &shared.Req{User: access.AsUser("bob")}, "private/journal"},
+		{"bob, alice's private list by her name", &shared.Req{User: access.AsUser("bob")}, "alice/journal"},
 		{"a visitor", &shared.Req{User: asker.User(wiki.Visitor)}, "team"},
 	} {
 		h := listTabsViewOf(sv, c.rq, c.ref, false)
@@ -413,12 +414,12 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 			}
 		}
 	}
-	if h := listTabsViewOf(sv, &shared.Req{User: wiki.AsUser("alice")}, "private/journal", false); !strings.Contains(h, "Diary") {
+	if h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice")}, "private/journal", false); !strings.Contains(h, "Diary") {
 		t.Error("alice doesn't see her own list's tabs")
 	}
 	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", "", map[string]string{"noshare": "1"})
 	for _, embed := range []bool{false, true} {
-		h := listTabsViewOf(sv, &shared.Req{User: wiki.AsUser("alice"), Sharing: true}, "team", embed)
+		h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice"), Sharing: true}, "team", embed)
 		if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Today|by:today" {
 			t.Errorf("sharing mode, a noshare list (embed %v): %q", embed, got)
 		}
@@ -428,8 +429,8 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 			}
 		}
 	}
-	suiteByHand(t, wk, wk.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), "{not json")
-	h := listTabsViewOf(sv, &shared.Req{User: wiki.AsUser("alice")}, "team", false)
+	suiteByHand(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), "{not json")
+	h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice")}, "team", false)
 	if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Due soon|due:<+3,Team secret|#hush" {
 		t.Errorf("alice, her registry unreadable: %q", got)
 	}

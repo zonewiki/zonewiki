@@ -29,9 +29,9 @@ func TestACommitsHookDoesNotWaitForTheTaskView(t *testing.T) {
 	t.Parallel()
 	wk := gitOpsWiki(t)
 	putTestFile(t, wk, "notes.md", "# Notes\n\n@bob, a look?\n")
-	wk.TaskFiles.Lock()
-	defer wk.TaskFiles.Unlock()
-	wk.TaskFiles.Hold()
+	wk.Access.TaskFiles.Lock()
+	defer wk.Access.TaskFiles.Unlock()
+	wk.Access.TaskFiles.Hold()
 	done := make(chan error, 1)
 	go func() {
 		_, err := wk.Store.Land(store.Landing{User: "alice", Message: "Save", Paths: []string{filepath.Join(wk.Cfg.Data, "notes.md")}})

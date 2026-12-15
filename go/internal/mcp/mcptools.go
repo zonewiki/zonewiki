@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
@@ -39,7 +40,7 @@ import (
 func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 	var linking []string
 	for _, b := range tl.wk.Pages.FindBacklinks(slug) {
-		if tl.wk.CanFind(user, b.Slug) {
+		if tl.wk.Access.CanFind(user, b.Slug) {
 			linking = append(linking, b.Slug)
 		}
 	}
@@ -58,12 +59,12 @@ func (tl *Tools) mcpPageLinks(slug, content string, user asker.Asker) string {
 		// As the page view's Related: pages close in meaning that aren't
 		// linked either way, the connections not written down yet.
 		tl.wk.Search.Semantic.Poke()
-		_, targets := tl.wk.Pages.PageMeta(tl.wk.PagePathKey(slug), slug)
+		_, targets := tl.wk.Pages.PageMeta(tl.wk.Access.PagePathKey(slug), slug)
 		linked := maps.Clone(targets)
 		for _, s := range linking {
 			linked[s] = true
 		}
-		if related := tl.wk.Search.Semantic.Related(slug, tl.wk.VisibleSlugs(user), linked, 5); len(related) > 0 {
+		if related := tl.wk.Search.Semantic.Related(slug, tl.wk.Access.VisibleSlugs(user), linked, 5); len(related) > 0 {
 			out += "\nRelated, not linked (close in meaning): " + joinIDs(related)
 		}
 	}
@@ -109,15 +110,15 @@ func (tl *Tools) readPage(args jsonobj.Obj, base string, user asker.Asker) (stri
 // otherwise (the module switcher), and the guide is read by the assistant,
 // so they never are.
 func (tl *Tools) isOrphan(slug string, counts map[string]int) bool {
-	return counts[slug] == 0 && !tl.wk.Pages.IsProtected(slug) && !strings.EqualFold(slug, wiki.GuideSlug) && !tl.wk.IsQuicknote(slug)
+	return counts[slug] == 0 && !tl.wk.Pages.IsProtected(slug) && !strings.EqualFold(slug, access.GuideSlug) && !tl.wk.Access.IsQuicknote(slug)
 }
 
 // listsPage: list_pages lists the page slug to user: one they may find,
 // under the folder asked (under), and an orphan or a note where only
 // those are asked for.
 func (tl *Tools) listsPage(user asker.Asker, slug, under string, orphans, notes bool, counts map[string]int) bool {
-	return tl.wk.CanFind(user, slug) && shared.InFolder(slug, under) && (!orphans || tl.isOrphan(slug, counts)) &&
-		(!notes || tl.wk.InQuicknote(user, slug))
+	return tl.wk.Access.CanFind(user, slug) && shared.InFolder(slug, under) && (!orphans || tl.isOrphan(slug, counts)) &&
+		(!notes || tl.wk.Access.InQuicknote(user, slug))
 }
 
 func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
@@ -208,15 +209,15 @@ func (tl *Tools) checkLinks(args jsonobj.Obj, base string, user asker.Asker) (st
 	var all []string
 	byBase := map[string][]string{} // a page's last path part → the pages that have it
 	for _, s := range tl.wk.Pages.AllSlugs() {
-		if tl.wk.CanFind(user, s) {
+		if tl.wk.Access.CanFind(user, s) {
 			all = append(all, s)
 			byBase[path.Base(s)] = append(byBase[path.Base(s)], s)
 		}
 	}
 	var out []string
 	total := 0
-	for _, p := range tl.wk.SortedPages() {
-		if !shared.InFolder(p.Slug, under) || !tl.wk.CanFind(user, p.Slug) {
+	for _, p := range tl.wk.Access.SortedPages() {
+		if !shared.InFolder(p.Slug, under) || !tl.wk.Access.CanFind(user, p.Slug) {
 			continue
 		}
 		content, err := tl.pageText(p.Slug)
@@ -400,7 +401,7 @@ func (tl *Tools) history(args jsonobj.Obj, base string, user asker.Asker) (strin
 	if err != nil {
 		return "", err
 	}
-	path := tl.wk.PagePathKey(slug)
+	path := tl.wk.Access.PagePathKey(slug)
 	entries, err := tl.pageLog(user, path, raw)
 	if err != nil {
 		return "", err
@@ -497,7 +498,7 @@ func (tl *Tools) pendingSaid(user asker.Asker, under string) []string {
 	}
 	var pending []string
 	for _, f := range files {
-		if !tl.wk.CanSeePath(user, f.Filepath) {
+		if !tl.wk.Access.CanSeePath(user, f.Filepath) {
 			continue
 		}
 		if label := fileLabel(f.Filepath); under == "" || shared.InFolder(label, under) {
@@ -605,7 +606,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 		}
 		counts[tag][column]++
 	}
-	for _, p := range tl.wk.VisiblePages(user) {
+	for _, p := range tl.wk.Access.VisiblePages(user) {
 		content, err := tl.pageText(p.Slug)
 		if err != nil {
 			continue
@@ -618,7 +619,7 @@ func (tl *Tools) listTags(args jsonobj.Obj, base string, user asker.Asker) (stri
 			}
 		}
 	}
-	for _, t := range tl.wk.TaskFiles.All(user) {
+	for _, t := range tl.wk.Access.TaskFiles.All(user) {
 		column := 2
 		if search.TaskStatus(t) == "open" {
 			column = 1
@@ -650,13 +651,13 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 		return ""
 	}
 	open := map[string]int{}
-	for _, t := range tl.wk.TaskFiles.Open(user) {
+	for _, t := range tl.wk.Access.TaskFiles.Open(user) {
 		open[tasksyntax.TaskListRef(t, lists)]++
 	}
 	var lines []string
 	for _, ref := range tasksyntax.SortedKeys(lists) {
 		facts := []string{fmt.Sprintf("%d open", open[ref])}
-		if said := tl.wk.ListSpaceSaid(lists[ref].Owner); said != "" {
+		if said := tl.wk.Access.ListSpaceSaid(lists[ref].Owner); said != "" {
 			facts = append(facts, said)
 		}
 		if lists[ref].LeftOut() && (lists[ref].Private() || !tl.wk.Tasks.MineAssigns(user)) {
@@ -816,7 +817,7 @@ func (tl *Tools) searchWiki(args jsonobj.Obj, base string, user asker.Asker) (st
 }
 
 func (tl *Tools) anyPageIn(folder string, user asker.Asker) bool {
-	for _, p := range tl.wk.VisiblePages(user) {
+	for _, p := range tl.wk.Access.VisiblePages(user) {
 		if shared.InFolder(p.Slug, folder) {
 			return true
 		}

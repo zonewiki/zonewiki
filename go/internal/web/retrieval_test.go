@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
@@ -39,10 +40,10 @@ func TestVectorsThatSayATasksTitleRankNoDocWithoutOne(t *testing.T) {
 	x.Sync()
 	wk.Search.Semantic = x
 	found := func(who string) (pages, sections []string) {
-		for _, r := range web(wk).doSearch(&shared.Req{User: wiki.AsUser(who)}, "car repair", false, 10, false) {
+		for _, r := range web(wk).doSearch(&shared.Req{User: access.AsUser(who)}, "car repair", false, 10, false) {
 			pages = append(pages, r["slug"].(string))
 		}
-		for _, d := range wk.Search.Retrieve(&shared.Req{User: wiki.AsUser(who)}, "car repair", 8, "", false) {
+		for _, d := range wk.Search.Retrieve(&shared.Req{User: access.AsUser(who)}, "car repair", 8, "", false) {
 			sections = append(sections, d.Slug)
 		}
 		return pages, sections
@@ -111,7 +112,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	wk.Cfg.Public = wiki.PublicView
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
-	guest, alice := wiki.AsUser(wiki.Visitor), wiki.AsUser("alice") // a request each time: one lists the pages once
+	guest, alice := access.AsUser(wiki.Visitor), access.AsUser("alice") // a request each time: one lists the pages once
 	queries := []string{"zebrinx", "beta gamma", "alpha", "alpha beta", "quokka", "zebrinxa", "plan", "elk", `"alpha beta"`, "-beta alpha",
 		"quokkax", "secret", "alphaq", "groupthing", "devword", "devwrd", "omega delta", "sectionword", "sectionwrd", "lorem",
 		"code block", "unresolved", "ffff0000", "#fruit", "is:task", "is:page alpha", "in:dev alpha", "bet", "gamm", "zzz"}
@@ -172,7 +173,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	}
 	// What a visitor is shown: the pages they may open that refer to no
 	// task. What alice sees: all that is hers to see.
-	shown := func(d *search.SearchDoc) bool { return !d.IsTask() && !d.TaskRefs && wk.CanSee(guest, d.Slug) }
+	shown := func(d *search.SearchDoc) bool { return !d.IsTask() && !d.TaskRefs && wk.Access.CanSee(guest, d.Slug) }
 	all := func(d *search.SearchDoc) bool { return wk.Search.DocVisible(alice, d) }
 
 	// Without tasks: the typo finds the page, and the two pages tie in the
@@ -198,7 +199,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// of the two words; a private one and a group's: nothing changes for the
 	// visitor.
 	task := wikitest.NewTask(t, wk, "alice", "Zebrinxa plan", false)
-	sharedTasks := []*wiki.Task{task}
+	sharedTasks := []*access.Task{task}
 	for i := range 3 {
 		sharedTasks = append(sharedTasks, wikitest.NewTask(t, wk, "alice", fmt.Sprintf("Beta %d", i), false))
 	}
@@ -225,7 +226,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 	// them for the visitor, not their own words either (alpha), wherever
 	// the reference is: in the text, in one section only, in a code block,
 	// to no task at all. Nor of a private page or a group's.
-	ref := func(t *wiki.Task) string { return "[[task:" + t.ID[:8] + "]]" }
+	ref := func(t *access.Task) string { return "[[task:" + t.ID[:8] + "]]" }
 	withRef := "# Elk\n\nalpha alpha, see " + ref(task) + ".\n\n## More\n\nalpha gamma.\n"
 	write := func(slug, content string) { t.Helper(); suitePageNow(t, wk, slug, content) }
 	write("e", withRef)
@@ -290,7 +291,7 @@ func TestAVisitorsSearchReadsNothingOfATask(t *testing.T) {
 		for name, every := range map[string][]*search.SearchDoc{"pages.idx": wikitest.DocsOf(wk.Search.SearchIndex(nil)), "sections.idx": wikitest.DocsOf(wk.Search.ChunkIndex(nil))} {
 			var docs []*search.SearchDoc
 			for _, d := range every {
-				if d.IsTask() && d.Task.Owner.Shared() || !d.IsTask() && wk.CanSee(guest, d.Slug) {
+				if d.IsTask() && d.Task.Owner.Shared() || !d.IsTask() && wk.Access.CanSee(guest, d.Slug) {
 					docs = append(docs, d)
 				}
 			}
@@ -443,8 +444,8 @@ func TestAPageSavedDuringASearchGivesAVisitorNoTask(t *testing.T) {
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
 	task := wikitest.NewTask(t, wk, "alice", "Zebrinxa plan", false)
-	guest := func() *shared.Req { return &shared.Req{User: wiki.AsUser(wiki.Visitor)} } // a request each time: one lists the pages once
-	alice := func() *shared.Req { return &shared.Req{User: wiki.AsUser("alice")} }
+	guest := func() *shared.Req { return &shared.Req{User: access.AsUser(wiki.Visitor)} } // a request each time: one lists the pages once
+	alice := func() *shared.Req { return &shared.Req{User: access.AsUser("alice")} }
 	plain, withRef := "# Elk\n\nplain words again\n", "# Elk\n\nplain words, see [[task:"+task.ID[:8]+"]]\n\n## [[task:"+task.ID[:8]+"]]\n\nmore\n"
 	targets := func(docs []*search.SearchDoc) []string {
 		var out []string
@@ -557,7 +558,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice")
 	wikitest.RestartSearch(wk)
 	t.Cleanup(func() { wikitest.RestartSearch(wk) })
-	alice := func() *shared.Req { return &shared.Req{User: wiki.AsUser("alice")} } // a request each time: one lists the pages once
+	alice := func() *shared.Req { return &shared.Req{User: access.AsUser("alice")} } // a request each time: one lists the pages once
 	task := wikitest.NewTask(t, wk, "alice", "Mow the quokkalawn", false)
 	suitePageNow(t, wk, "plan", "# Plan\n\nIntro.\n\n## Garden\n\nFirst [[task:"+task.ID[:8]+"]].\n\n## Other\n\nNothing.\n")
 	sections := func(q string) []string {
@@ -596,7 +597,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 		t.Helper()
 		data := jsonobj.Obj{}
 		data.Set("title", title)
-		if _, err := wk.Tasks.UpdateTask(wiki.AsUser("alice"), task.ID, data, ""); err != nil {
+		if _, err := wk.Tasks.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -640,7 +641,7 @@ func TestAPagesSectionsFollowItsTasks(t *testing.T) {
 	found("renamed while down", "tapirterrace", "okapipath")
 
 	// The task deleted: the section says nothing of it.
-	if err := wk.Tasks.DeleteTask(wiki.AsUser("alice"), task.ID, ""); err != nil {
+	if err := wk.Tasks.DeleteTask(access.AsUser("alice"), task.ID, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := sections("tapirterrace"); len(got) != 0 {
@@ -664,8 +665,8 @@ func TestASearchHidesOnceTheUsersAreGone(t *testing.T) {
 	suitePageNow(t, wk, "spaces/~/alice/diary", "# Diary\n\nquokkadiary\n")
 	wk.Settings().Users = nil
 	for _, rq := range []func() *shared.Req{
-		func() *shared.Req { return &shared.Req{User: wiki.AsUser("")} },
-		func() *shared.Req { return &shared.Req{User: wiki.AsUser(""), Sharing: true} },
+		func() *shared.Req { return &shared.Req{User: access.AsUser("")} },
+		func() *shared.Req { return &shared.Req{User: access.AsUser(""), Sharing: true} },
 	} {
 		for _, q := range []string{"quokkaprivate", "quokkadiary", "quokkashared"} {
 			if q == "quokkashared" && !rq().Sharing {

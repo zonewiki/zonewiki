@@ -164,7 +164,7 @@ func (sv *Server) LogStartWarnings(s *wiki.Settings) {
 	for _, line := range sv.wk.Spaces.SpacesStartLines() {
 		oplog.Logf("%s", line)
 	}
-	stray, err := sv.wk.StrayPrivate()
+	stray, err := sv.wk.Access.StrayPrivate()
 	if err != nil {
 		oplog.Logf("what lies outside the users' folders that no one sees isn't known: %v", err)
 	}
@@ -587,7 +587,7 @@ var visitorEdits = map[string]bool{
 // home page all the same, which answers them as a page that isn't there.
 func (sv *Server) home(w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
-	if !sv.wk.Sees(place.Everyone(), user) && sv.wk.PrivateFolder(user) != "" {
+	if !sv.wk.Access.Sees(place.Everyone(), user) && sv.wk.Access.PrivateFolder(user) != "" {
 		http.Redirect(w, r, "/private", http.StatusFound)
 		return
 	}
@@ -602,8 +602,8 @@ func (sv *Server) visitorGate(mux *http.ServeMux, next http.Handler) http.Handle
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if user := userOf(r); user.Name == wiki.Visitor {
 			_, pattern := mux.Handler(r)
-			if !visitorRoutes[pattern] && !(sv.wk.PublicMode() == wiki.PublicEdit && visitorEdits[pattern]) ||
-				!sv.wk.Sees(place.Everyone(), user) {
+			if !visitorRoutes[pattern] && !(sv.wk.Access.PublicMode() == wiki.PublicEdit && visitorEdits[pattern]) ||
+				!sv.wk.Access.Sees(place.Everyone(), user) {
 				toLogin(w, r)
 				return
 			}
@@ -650,7 +650,7 @@ func (sv *Server) viewerGate(mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case "POST", "PUT", "PATCH", "DELETE":
-			if sv.wk.IsViewer(sv.wk.Settings(), userOf(r).Name) {
+			if sv.wk.Access.IsViewer(sv.wk.Settings(), userOf(r).Name) {
 				if _, pattern := mux.Handler(r); pattern != "" && !viewerWrites[pattern] {
 					http.Error(w, wiki.MsgReadOnly.With().String(), http.StatusForbidden)
 					return
@@ -771,7 +771,7 @@ func (sv *Server) checks(next http.Handler) http.Handler {
 				}
 				sv.wk.UsageActive(user)
 				r = withUser(r, user)
-			case sv.wk.PublicMode() != "":
+			case sv.wk.Access.PublicMode() != "":
 				// A public wiki: a visitor, for the routes visitorGate lets
 				// them reach.
 				r = withUser(r, wiki.Visitor)

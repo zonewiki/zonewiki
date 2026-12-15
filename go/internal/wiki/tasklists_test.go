@@ -12,7 +12,7 @@ import (
 // writeTasks writes owner's open tasks as a file edited by hand has them.
 func writeTasks(t *testing.T, wk *Wiki, owner access.Owner, tasks ...*access.Task) {
 	t.Helper()
-	if err := taskfiles.Write(wk.TaskFiles.OpenPath(owner), tasks, false); err != nil {
+	if err := taskfiles.Write(wk.Access.TaskFiles.OpenPath(owner), tasks, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -24,10 +24,10 @@ func oldTask(id, title string, tags ...string) *access.Task {
 // writeRegistry writes owner's lists.json as written by hand.
 func writeRegistry(t *testing.T, wk *Wiki, owner access.Owner, text string) {
 	t.Helper()
-	if err := os.MkdirAll(wk.TaskFiles.Dir(owner), 0o777); err != nil {
+	if err := os.MkdirAll(wk.Access.TaskFiles.Dir(owner), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(wk.TaskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
+	if err := os.WriteFile(wk.Access.TaskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -37,8 +37,8 @@ func writeRegistry(t *testing.T, wk *Wiki, owner access.Owner, text string) {
 func taskFilesText(t *testing.T, wk *Wiki) string {
 	t.Helper()
 	out := ""
-	for _, o := range wk.TaskFiles.EveryOwner() {
-		out += fileText(t, wk.TaskFiles.OpenPath(o)) + fileText(t, wk.TaskFiles.ClosedPath(o)) + fileText(t, wk.TaskFiles.ListsPath(o))
+	for _, o := range wk.Access.TaskFiles.EveryOwner() {
+		out += fileText(t, wk.Access.TaskFiles.OpenPath(o)) + fileText(t, wk.Access.TaskFiles.ClosedPath(o)) + fileText(t, wk.Access.TaskFiles.ListsPath(o))
 	}
 	return out
 }
@@ -59,21 +59,21 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 		t.Fatal(err)
 	}
 	lists := &taskfiles.Registry{Lists: []*taskfiles.List{{Name: "lonelist", Settings: map[string]string{}}}}
-	if _, err := pendingListsLanded(wk.TaskFiles, taskmodel.SpaceOwner("lone"), lists); err != nil {
+	if _, err := pendingListsLanded(wk.Access.TaskFiles, taskmodel.SpaceOwner("lone"), lists); err != nil {
 		t.Fatal(err)
 	}
 	msg := "Add a task to #secretplan"
-	if got := wk.HideNames(outsider, msg, nil); got == msg {
+	if got := wk.Access.HideNames(outsider, msg, nil); got == msg {
 		t.Fatalf("not hidden even before: %q", got)
 	}
 	if _, err := wk.Spaces.RenameGroupOp(owner, "dev", "core"); err != nil {
 		t.Fatal(err)
 	}
 	wk.Spaces.ReloadSettings()
-	if got := wk.HideNames(outsider, msg, nil); got == msg {
+	if got := wk.Access.HideNames(outsider, msg, nil); got == msg {
 		t.Errorf("after the rename the space dev's list name is shown to an outsider: %q", got)
 	}
-	if got := wk.HideNames(owner, msg, nil); got != msg {
+	if got := wk.Access.HideNames(owner, msg, nil); got != msg {
 		t.Errorf("hidden from the space's owner: %q", got)
 	}
 	// A name is one list's in its space only: the main space's may have it
@@ -83,14 +83,14 @@ func TestAMadeSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 	}
 	// The space lone's file gone: no one's.
 	lone := "Rename #lonelist to x"
-	if got := wk.HideNames(owner, lone, nil); got != lone {
+	if got := wk.Access.HideNames(owner, lone, nil); got != lone {
 		t.Fatalf("hidden from lone's owner: %q", got)
 	}
 	if err := os.Remove(wk.StatePath(people.SpaceFilesDir, "lone")); err != nil {
 		t.Fatal(err)
 	}
-	wk.TakeSpacesNow()
-	if got := wk.HideNames(owner, lone, nil); got == lone {
+	wk.Access.TakeSpacesNow()
+	if got := wk.Access.HideNames(owner, lone, nil); got == lone {
 		t.Errorf("a space with no file: its list's name shown: %q", got)
 	}
 }

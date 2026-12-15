@@ -24,7 +24,7 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, user := range []string{"alice", "bob"} {
-		if _, _, err := wk.NewGrant(user, "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+		if _, _, err := wk.Access.NewGrant(user, "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -40,7 +40,7 @@ func TestAUserRemovedWhileDownLosesTheirConnectionsAtStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.StartFromSettings(s)
-	grants, _ := wk.ReadGrants()
+	grants, _ := wk.Access.ReadGrants()
 	if len(grants) != 1 || grants[0].User != "bob" {
 		t.Errorf("connections left: %+v", grants)
 	}
@@ -79,7 +79,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 		t.Fatal(err)
 	}
 	wk.GitCommit("alice", "By alice", page)
-	if _, _, err := wk.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	if broken {
@@ -96,7 +96,7 @@ func startWithoutTheSettingsFile(t *testing.T, broken bool) {
 	if out, err := startKindChildRun(wk.Cfg.Data); err == nil || !strings.Contains(out, refusal) {
 		t.Fatalf("the start isn't refused (with git's error if it failed): %v\n%s", err, out)
 	}
-	if grants, _ := wk.ReadGrants(); len(grants) != 1 {
+	if grants, _ := wk.Access.ReadGrants(); len(grants) != 1 {
 		t.Errorf("connections left: %+v", grants)
 	}
 	if links, _ := wk.Spaces.ReadLinks(); len(links) != 1 {
@@ -135,14 +135,14 @@ func TestStartKindChild(t *testing.T) {
 func TestAStartLeavesAnUnreadableGrantsFileAsItIs(t *testing.T) {
 	wk, _ := configWiki(t, "[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
 	half := `[{"id": "C", "user": "alice", "client": "C"`
-	if err := os.WriteFile(wk.GrantsPath(), []byte(half), 0o600); err != nil {
+	if err := os.WriteFile(wk.Access.GrantsPath(), []byte(half), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.WriteWikiFormat(store.SpacesFormat); err != nil { // named: a naming start stops instead
 		t.Fatal(err)
 	}
 	wk.StartFromSettings(wk.Settings())
-	if b, _ := os.ReadFile(wk.GrantsPath()); string(b) != half {
+	if b, _ := os.ReadFile(wk.Access.GrantsPath()); string(b) != half {
 		t.Errorf("grants file now %q", b)
 	}
 }

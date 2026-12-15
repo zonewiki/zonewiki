@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
 	"zonewiki/internal/wiki"
@@ -39,7 +40,7 @@ func TestEvalRank(t *testing.T) {
 			t.Errorf("%q: rank %d, want %d", c.expect, got, c.want)
 		}
 	}
-	task := &search.SearchDoc{Slug: "_tasks", Task: &wiki.Task{ID: "t1"}}
+	task := &search.SearchDoc{Slug: "_tasks", Task: &access.Task{ID: "t1"}}
 	if rankOf(wk, []*search.SearchDoc{task}, []string{"task:t1"}) != 1 {
 		t.Error("task target")
 	}
@@ -59,7 +60,7 @@ func TestEvalUnknownTargets(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Cfg.Data, "_tasks"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(wk.TaskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
+	_ = os.WriteFile(wk.Access.TaskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
 	bad := unknownTargets(wk, []question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
 		{"b", []string{"golfe", "golf#bremsen", "task:nope"}}})
 	var first []string

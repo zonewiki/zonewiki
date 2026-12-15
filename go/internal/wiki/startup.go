@@ -102,7 +102,7 @@ func (wk *Wiki) StartFromSettings(s *Settings) (int, store.StartKind) {
 	// sweep stops the start, before format 2: every later start sweeps only
 	// who went while it was down.
 	linksErr := wk.Spaces.EndFormerAdminsLinks(before, s)
-	grantsErr := wk.EndGoneUsersGrants(before, s)
+	grantsErr := wk.Access.EndGoneUsersGrants(before, s)
 	if err := errors.Join(linksErr, grantsErr); err != nil && kind == store.NameNow {
 		Fatal(fmt.Errorf("the wiki is named at this start, which first ends every connection and admin link from a time it had users, "+
 			"and that failed (%v): mend that (the file, its folder, its owner, the disk) and start again", err))
@@ -125,7 +125,7 @@ func (wk *Wiki) settingsSwapped() { wk.Pages.ForgetSettingsCaches() }
 // (who has an address, and the wiki's timezone, say when it is due) and
 // says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
-	_ = wk.EndGoneUsersGrants(old, s) // logged
+	_ = wk.Access.EndGoneUsersGrants(old, s) // logged
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
 	wk.News.KickDigests()
 }
@@ -185,7 +185,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 		// The start's one walk of the wiki: the temp files of writes a kill
 		// cut off, and the pages with a "~" where none may be; before it the
 		// old files the landings a stop cut off set aside (cuttemps.go).
-		if line := wk.StrayMarksLine(wk.Pages.SweepAtStart(processStart)); line != "" {
+		if line := wk.Access.StrayMarksLine(wk.Pages.SweepAtStart(processStart)); line != "" {
 			oplog.Logf("%s", line)
 		}
 	}

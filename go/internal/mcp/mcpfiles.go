@@ -97,7 +97,7 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 		return "Nothing uploaded yet. Send the file from a shell within " + wiki.Itoa(int(shared.TicketLifetime.Minutes())) + " minutes, PATH being where it is on disk:\n" +
 			"curl -H 'Authorization: Bearer " + ticket + "' -F file=@PATH " + base + "/api/upload\n" +
 			"This works once, for this file alone (at most " + wiki.FormatSize(tl.wk.Settings().UploadLimit()) + "): it is saved as " + name +
-			" (a taken name gets a number; " + tl.wk.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
+			" (a taken name gets a number; " + tl.wk.Access.WhoOpens(owner) + "), and the answer has the markdown that links it. " +
 			"Without a shell, call again with the file as text or content_base64 (at most " + wiki.FormatSize(toolUploadMax) + ").", nil
 	}
 	data := []byte(text)
@@ -124,7 +124,7 @@ func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker)
 	if err != nil {
 		return "", err
 	}
-	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + tl.wk.WhoOpens(owner) + "). " +
+	return "Uploaded " + name + " (" + wiki.FormatSize(int64(len(data))) + "; " + tl.wk.Access.WhoOpens(owner) + "). " +
 		"It shows on a page or in a task once linked there, as markdown:\n" + UploadMarkdown(owner, name), nil
 }
 
@@ -189,16 +189,16 @@ func (tl *Tools) UploadFile(target string, user asker.Asker) (owner wiki.Place, 
 	}
 	// owner: no one's, until the target says whose
 	if m := SharedUploadRE.FindStringSubmatch(target); m != nil {
-		if p := place.Everyone(); tl.wk.Sees(p, user) {
+		if p := place.Everyone(); tl.wk.Access.Sees(p, user) {
 			owner, name = p, m[1]
 		}
 	} else if m := place.PrivateUploadRE.FindStringSubmatch(target); m != nil {
 		// Its place as its address names it (the name as written: "~Alice" is no one's folder here).
-		if p, ok := tl.wk.PlaceAt(place.AddressedFolder(m[2])); ok && tl.wk.Theirs(p, user) {
+		if p, ok := tl.wk.Access.PlaceAt(place.AddressedFolder(m[2])); ok && tl.wk.Access.Theirs(p, user) {
 			owner, name = p, m[3]
 		}
 	} else if m := TaskUploadRE.FindStringSubmatch(target); m != nil {
-		if p := place.PlaceOfTask(m[1]); tl.wk.Sees(p, user) {
+		if p := place.PlaceOfTask(m[1]); tl.wk.Access.Sees(p, user) {
 			owner, name = p, m[2]
 		}
 	}

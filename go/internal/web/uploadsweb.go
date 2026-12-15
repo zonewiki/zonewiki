@@ -36,7 +36,7 @@ const svgCSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-in
 // isn't there.
 func (sv *Server) serveUpload(w http.ResponseWriter, r *http.Request) {
 	p := place.Everyone()
-	if !sv.wk.Sees(p, userOf(r)) {
+	if !sv.wk.Access.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -55,8 +55,8 @@ func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
 	if sub := r.PathValue("sub"); sub != "" {
 		space += "/" + sub
 	}
-	p, ok := sv.wk.PlaceAt(place.AddressedFolder(space))
-	if !ok || !sv.wk.Sees(p, userOf(r)) {
+	p, ok := sv.wk.Access.PlaceAt(place.AddressedFolder(space))
+	if !ok || !sv.wk.Access.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -67,7 +67,7 @@ func (sv *Server) serveSpaceUpload(w http.ResponseWriter, r *http.Request) {
 // else, as for a file that isn't there).
 func (sv *Server) serveTaskUpload(w http.ResponseWriter, r *http.Request) {
 	p := place.PlaceOfTask(r.PathValue("task"))
-	if !sv.wk.Sees(p, userOf(r)) {
+	if !sv.wk.Access.Sees(p, userOf(r)) {
 		http.NotFound(w, r)
 		return
 	}
@@ -172,8 +172,8 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, sv.tools().NotYours(strings.Trim(page, "/"), userOf(r)), http.StatusNotFound)
 		return
 	}
-	if !sv.wk.Writes(owner, userOf(r)) {
-		http.Error(w, sv.wk.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
+	if !sv.wk.Access.Writes(owner, userOf(r)) {
+		http.Error(w, sv.wk.Access.WriteRefused(userOf(r), owner).String(), http.StatusForbidden)
 		return
 	}
 	// unique=1: a random file name (clipboard screenshots).

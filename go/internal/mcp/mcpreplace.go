@@ -301,11 +301,11 @@ func (spec *replaceSpec) hits(wk *wiki.Wiki, user asker.Asker) ([]replaceHit, in
 	}
 	var hits []replaceHit
 	total := 0
-	for _, p := range wk.SortedPages() {
-		if !shared.InFolder(p.Slug, spec.under) || !wk.CanWrite(user, p.Slug) {
+	for _, p := range wk.Access.SortedPages() {
+		if !shared.InFolder(p.Slug, spec.under) || !wk.Access.CanWrite(user, p.Slug) {
 			continue
 		}
-		content, at, err := wk.PageStore().Read(context.Background(), p.Slug)
+		content, at, err := wk.Access.PageStore().Read(context.Background(), p.Slug)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -430,7 +430,7 @@ func (tl *Tools) closeInContent(slug, content string, named map[string]bool, use
 	if tl.wk.Search.Semantic == nil {
 		return ""
 	}
-	known := tl.wk.VisibleSlugs(user)
+	known := tl.wk.Access.VisibleSlugs(user)
 	delete(known, slug)
 	exclude := maps.Clone(named)
 	for s := range pagefiles.PageLinkTargets(content, slug) {

@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
@@ -73,20 +74,20 @@ type tasksCase struct {
 	mine, inbox    bool
 	sections       []linkSection
 	chip           template.HTML
-	crumbs         []wiki.Crumb
+	crumbs         []access.Crumb
 	key, place     string
 }
 
 // allTasksCase: /tasks, every task.
 func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
 	return tasksCase{params: sv.allTasksParams(user), title: "Tasks", heading: "All tasks",
-		crumbs: []wiki.Crumb{{Label: "Tasks", Href: ""}}, key: "/tasks", place: "all"}
+		crumbs: []access.Crumb{{Label: "Tasks", Href: ""}}, key: "/tasks", place: "all"}
 }
 
 // mineTasksCase: ?mine=1, My tasks.
 func (sv *Server) mineTasksCase(rq *shared.Req) tasksCase {
 	return tasksCase{params: sv.wk.Tasks.MineParams(rq.Who()), title: "My tasks", heading: "My tasks", mine: true,
-		crumbs: []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
+		crumbs: []access.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
 }
 
 // listTasksCase: ?list=<ref>: the list of that ref, the Inbox (?list=inbox,
@@ -108,7 +109,7 @@ func (sv *Server) listTasksCase(rq *shared.Req, ref string) tasksCase {
 	} else {
 		c.missing, c.title, c.heading = ref, "List: "+name, "List: "+name
 	}
-	c.crumbs = []wiki.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: name, Href: ""}}
+	c.crumbs = []access.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: name, Href: ""}}
 	return c
 }
 
@@ -123,12 +124,12 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	}
 	more, places := sv.taskSwitcher(rq, c.place)
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
-		Menu: !rq.Sharing && (c.missing == "" || sv.wk.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.PrivateFolder(rq.User) != "",
+		Menu: !rq.Sharing && (c.missing == "" || sv.wk.Access.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.Access.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.Access.PrivateFolder(rq.User) != "",
 		Mine: c.mine, MineAssigns: c.mine && sv.wk.Tasks.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
 		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
-	v.Main, v.Groups = sv.wk.SpacesWritten(rq.Who())
+	v.Main, v.Groups = sv.wk.Access.SpacesWritten(rq.Who())
 	sv.newListDialog(rq, q, v, c.list)
 	if c.mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)

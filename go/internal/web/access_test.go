@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
@@ -153,8 +154,8 @@ func TestSpaceUploadsAreServedToWhoSeesThePlace(t *testing.T) {
 		body, _ := io.ReadAll(resp.Body)
 		return resp.StatusCode, string(body)
 	}
-	hers := pagefiles.UploadURL(wk.PlaceOf("spaces/~/alice/x"), "a b.png")
-	devs := pagefiles.UploadURL(wk.PlaceOf("spaces/dev/x"), "d.png")
+	hers := pagefiles.UploadURL(wk.Access.PlaceOf("spaces/~/alice/x"), "a b.png")
+	devs := pagefiles.UploadURL(wk.Access.PlaceOf("spaces/dev/x"), "d.png")
 	if hers != "/spaces/~alice/_assets/a%20b.png" || devs != "/spaces/dev/_assets/d.png" {
 		t.Fatalf("the links: %s, %s", hers, devs)
 	}
@@ -213,7 +214,7 @@ func TestAGroupsHomeRouteTakesNoUsersFolder(t *testing.T) {
 			t.Errorf("GET %s: %d", path, code)
 		}
 	}
-	if _, err := wk.PageStore().Stat(context.Background(), "spaces/~/alice/index"); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := wk.Access.PageStore().Stat(context.Background(), "spaces/~/alice/index"); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("a group's home written into alice's folder: %v", err)
 	}
 	if code := get("/groups/dev"); code != http.StatusFound {
@@ -230,7 +231,7 @@ func TestAnUploadWaitsForTheEndOfItsSpace(t *testing.T) {
 		w := httptest.NewRecorder()
 		r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
 		web(wk).saveUpload(w, r, "a.png", func(via string) error {
-			return wk.Pages.StoreUpload(userOf(r), wk.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
+			return wk.Pages.StoreUpload(userOf(r), wk.Access.PlaceOf("spaces/garden/beds"), "a.png", strings.NewReader("png"), via, shared.UploadSeen{})
 		})
 		return w.Code
 	})
@@ -258,7 +259,7 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 // end; what it answered after.
 func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	t.Helper()
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	wk.Shared.PagesMu.Lock()
 	done := make(chan int)
 	go func() { done <- write() }()

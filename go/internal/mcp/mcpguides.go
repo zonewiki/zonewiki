@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
@@ -58,7 +59,7 @@ var (
 // counts once it is read anew), or one whose file isn't a page of the
 // wiki or is one user may not see, stays as written. Every file read
 // through the store (guidePage): an error where one couldn't be.
-func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, given map[string]bool) (string, error) {
+func (tl *Tools) guideText(r access.GuideReading, slug string, user asker.Asker, given map[string]bool) (string, error) {
 	var inline func(file, slug string) (string, bool, error)
 	inline = func(file, slug string) (string, bool, error) {
 		given[file] = true
@@ -70,7 +71,7 @@ func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, g
 		var out []string
 		for _, line := range mdtext.SplitLines(text) {
 			line = mdtext.LineBody(line)
-			if m := wiki.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && reads {
+			if m := access.ImportRE.FindStringSubmatch(strings.TrimSpace(line)); m != nil && reads {
 				if target, pulled, ok := tl.wk.Pages.GuidePull(file, m[1]); ok && r.Pulls(file, target) && r.Counts(target) {
 					if given[target] {
 						if _, there, err := tl.guidePage(pulled, user); err != nil || there {
@@ -102,7 +103,7 @@ func (tl *Tools) guideText(r wiki.GuideReading, slug string, user asker.Asker, g
 // store couldn't say: never "no page", so a guide that can't be read
 // refuses the write it is for (guidesFor).
 func (tl *Tools) guidePage(slug string, user asker.Asker) (text string, there bool, err error) {
-	if !tl.wk.PageNamed(slug) || !tl.wk.CanSee(user, slug) {
+	if !tl.wk.Access.PageNamed(slug) || !tl.wk.Access.CanSee(user, slug) {
 		return "", false, nil
 	}
 	text, there, err = tl.wk.Pages.GuideText(slug)
@@ -148,8 +149,8 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 	// Each guide is read as the check reads it: the wiki's from all its
 	// files at the top at once, a space's from all the spaces' guides.
 	given := map[string]bool{}
-	wikiReading := tl.wk.WikiGuideReading()
-	var spacesReading *wiki.GuideReading
+	wikiReading := tl.wk.Access.WikiGuideReading()
+	var spacesReading *access.GuideReading
 	var found []guide
 	for depth := 0; depth <= len(parts); depth++ {
 		folder := strings.Join(parts[:depth], "/")
@@ -167,7 +168,7 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 			r := wikiReading
 			if depth > 0 {
 				if spacesReading == nil {
-					sr := tl.wk.SpaceGuidesReading()
+					sr := tl.wk.Access.SpaceGuidesReading()
 					spacesReading = &sr
 				}
 				r = *spacesReading
@@ -178,7 +179,7 @@ func (tl *Tools) guidesFor(slug string, user asker.Asker) ([]guide, error) {
 			}
 			if text != "" {
 				sum := sha256.Sum256([]byte(text))
-				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.GuideWhose(g)})
+				found = append(found, guide{g + ":" + hex.EncodeToString(sum[:])[:8], g, text, tl.wk.Access.GuideWhose(g)})
 			}
 		}
 	}
@@ -196,8 +197,8 @@ func (tl *Tools) checkGuides(args jsonobj.Obj, slugs []string, user asker.Asker)
 	// but an admin) is refused here already: not after the guides were
 	// read and the call sent again.
 	for _, slug := range slugs {
-		if tl.wk.ReadOnly(user, slug) && tl.wk.PageNamed(slug) {
-			return ToolErr(tl.wk.ReadOnlyWhy(user, slug).String())
+		if tl.wk.Access.ReadOnly(user, slug) && tl.wk.Access.PageNamed(slug) {
+			return ToolErr(tl.wk.Access.ReadOnlyWhy(user, slug).String())
 		}
 	}
 	given, err := idsArg(args, "guides", "guides must be a list of guide ids")
@@ -287,7 +288,7 @@ func (tl *Tools) guidedFolders(user asker.Asker) [][2]string {
 // given no tool that writes.
 func (tl *Tools) toolList(user asker.Asker) []map[string]any {
 	all := mcpTools
-	if tl.wk.ChangesNothing(user) {
+	if tl.wk.Access.ChangesNothing(user) {
 		all = slices.DeleteFunc(slices.Clone(all), func(t map[string]any) bool { return writeTool(t["name"].(string)) })
 	}
 	folders := tl.guidedFolders(user)
@@ -326,14 +327,14 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// A folder is one by the pages user sees in it, never by what is on
 	// disk: whether another user's private folder, a group's they aren't
 	// in, or a folder outside the wiki is there is none of their business.
-	if folder != "" && !tl.wk.PageNamed(folder+"/page") {
+	if folder != "" && !tl.wk.Access.PageNamed(folder+"/page") {
 		return "", ToolErr(strconv.Quote(folder) + " is no page or folder of this wiki")
 	}
 	var slug string
 	switch {
 	case folder == "":
 		slug = "page"
-	case strings.HasSuffix(raw, "/") || slices.ContainsFunc(tl.wk.VisiblePages(user), func(p wiki.PageFile) bool {
+	case strings.HasSuffix(raw, "/") || slices.ContainsFunc(tl.wk.Access.VisiblePages(user), func(p wiki.PageFile) bool {
 		return strings.HasPrefix(p.Slug, folder+"/")
 	}):
 		slug = folder + "/page"
@@ -346,9 +347,9 @@ func (tl *Tools) readGuides(args jsonobj.Obj, base string, user asker.Asker) (st
 	// reads, whatever the main space's list says; a folder's of the page.
 	asked := slug
 	if folder == "" {
-		asked = wiki.GuideSlug
+		asked = access.GuideSlug
 	}
-	if !tl.wk.CanSee(user, asked) {
+	if !tl.wk.Access.CanSee(user, asked) {
 		return "", ToolErr(tl.NotYours(folder+"/", user))
 	}
 	known, err := idsArg(args, "guides", "guides must be a list of guide ids")
@@ -443,7 +444,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	roles := tl.yourSpaces(user, true)
 	in := roles // the made spaces'
 	var where []string
-	if own := tl.wk.PrivateFolder(user); own != "" && !tl.wk.LacksPrivate(user) {
+	if own := tl.wk.Access.PrivateFolder(user); own != "" && !tl.wk.Access.LacksPrivate(user) {
 		where = append(where, own+"/ only this user")
 		in = roles[1:]
 	}
@@ -453,7 +454,7 @@ func (tl *Tools) GroupsNote(user asker.Asker) string {
 	rule := "File what is meant for a space in its folder, and don't copy from a narrower place into a wider one unless the user says so; " +
 		"a page moves to another space only once the user said yes to who will see it and who no longer will."
 	switch main := place.Everyone(); {
-	case tl.wk.Sees(main, user):
+	case tl.wk.Access.Sees(main, user):
 		roles = append(roles, tl.reachedAs(user, main, "the main space"))
 		if len(in) == 0 && allWrite(roles) {
 			return ""
@@ -498,7 +499,7 @@ func rolesNote(roles []reached) string {
 // this user) and the wiki's guide, or the nudge to start one.
 func (tl *Tools) instructionsFor(base string) string {
 	guide := ""
-	if text, _, err := tl.wk.PageStore().Read(context.Background(), wiki.GuideSlug); err == nil {
+	if text, _, err := tl.wk.Access.PageStore().Read(context.Background(), access.GuideSlug); err == nil {
 		guide = strings.TrimSpace(strings.ToValidUTF8(text, "\uFFFD"))
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		oplog.Logf("the wiki's guide couldn't be read: %v", err)

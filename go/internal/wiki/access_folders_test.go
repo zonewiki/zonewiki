@@ -4,8 +4,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -27,7 +27,7 @@ func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
 		for _, rel := range strings.Fields(c.files) {
 			wikitest.WritePage(t, wk, rel)
 		}
-		if err := wk.Pages.CommitOthersDrafts(wiki.AsUser("bob"), nil); err != nil {
+		if err := wk.Pages.CommitOthersDrafts(access.AsUser("bob"), nil); err != nil {
 			t.Fatal(err)
 		}
 		if got := strings.TrimSpace(wk.RunGit("log", "-1", "--format=%s").Stdout); got != c.want {

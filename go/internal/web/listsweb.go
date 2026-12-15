@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
@@ -66,7 +67,7 @@ func (sv *Server) tagMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, plac
 // ReadOnlyWhy): its space is archived or ended, they read it alone; ""
 // where they write there.
 func (sv *Server) listReadsWhy(user asker.Asker, l wiki.ListInfo) string {
-	if err := sv.wk.MayWriteTasksAt(user, sv.wk.OwnerPlace(l.Owner)); err != nil {
+	if err := sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -81,9 +82,9 @@ func (sv *Server) listReadsWhy(user asker.Asker, l wiki.ListInfo) string {
 // says is of what its button sends; on any other it says so alone.
 func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.List = list
-	v.Manage = sv.wk.CanManageList(rq.Who(), *list)
-	v.WritesList, v.ReadsAlone = sv.wk.CanWriteList(rq.Who(), *list), sv.listReadsWhy(rq.Who(), *list)
-	v.Members = sv.wk.ListMembers(*list)
+	v.Manage = sv.wk.Access.CanManageList(rq.Who(), *list)
+	v.WritesList, v.ReadsAlone = sv.wk.Access.CanWriteList(rq.Who(), *list), sv.listReadsWhy(rq.Who(), *list)
+	v.Members = sv.wk.Access.ListMembers(*list)
 	sv.listPlaceDialogs(rq, q, v, list)
 	sv.listFollowAndPin(rq, v, list)
 	sv.listOpenCounts(rq, v, list)
@@ -162,7 +163,7 @@ func (sv *Server) listDeleteChoices(rq *shared.Req, v *tasksPageView, list *wiki
 	// Where its tasks can go when it is deleted: the other lists the user
 	// writes, a private list's own kind first, then those of its own place.
 	for _, ref := range tasksyntax.SortedKeys(sv.wk.Content.TaskListsFor(rq)) {
-		if o := sv.wk.Content.TaskListsFor(rq)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.CanWriteList(rq.Who(), o) &&
+		if o := sv.wk.Content.TaskListsFor(rq)[ref]; o.Ref != list.Ref && (list.Private() || !o.Private()) && sv.wk.Access.CanWriteList(rq.Who(), o) &&
 			!(v.DeleteToGeneral && o.Ref == general.Ref) {
 			v.MoveTo = append(v.MoveTo, o)
 		}
@@ -244,15 +245,15 @@ type listPlace struct {
 // their titles), their own. A space they aren't in is never among them.
 func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 	var out []listPlace
-	if sv.wk.MayPutAt(user, taskmodel.SharedOwner) == nil {
-		out = append(out, listPlace{"", sv.wk.MainLabel(user) + ": its members see it"})
+	if sv.wk.Access.MayPutAt(user, taskmodel.SharedOwner) == nil {
+		out = append(out, listPlace{"", sv.wk.Access.MainLabel(user) + ": its members see it"})
 	}
-	groups := sv.wk.NewListSpaces(user)
+	groups := sv.wk.Access.NewListSpaces(user)
 	labels := sv.spaceLabels(groups)
 	for _, g := range groups {
 		out = append(out, listPlace{"group:" + g, labels[g] + ": its members see it"})
 	}
-	if sv.wk.PrivateFolder(user) != "" && !sv.wk.LacksPrivate(user) && sv.wk.MayPutAt(user, sv.wk.Tasks.InboxOwner(user)) == nil {
+	if sv.wk.Access.PrivateFolder(user) != "" && !sv.wk.Access.LacksPrivate(user) && sv.wk.Access.MayPutAt(user, sv.wk.Tasks.InboxOwner(user)) == nil {
 		out = append(out, listPlace{"private", "Only you"})
 	}
 	return append(out, sv.privateListPlaces(user)...)
@@ -381,7 +382,7 @@ func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 // with the offer to merge, and merge the yes to it the form sends
 // (shared.ConfirmValue of the name and the offer), which renameTagRoute asks
 // again before it merges.
-func (sv *Server) tagRenameAsk(user wiki.Asker, tag, name string) (refused, merge string) {
+func (sv *Server) tagRenameAsk(user access.Asker, tag, name string) (refused, merge string) {
 	_, err := sv.wk.Content.CheckTagRename(user, tag, name, false)
 	pe, ok := refusal.RefusalOf(err)
 	switch {

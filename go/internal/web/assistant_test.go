@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -31,7 +31,7 @@ func TestTheAssistantPageIsOnlyAUsers(t *testing.T) {
 		t.Errorf("POST /assistant/token without users: %d", w.Code)
 	}
 	users := web(raceWiki(t))
-	r := withAsker(httptest.NewRequest("POST", "/assistant/token", nil), wiki.AsUser("bob"), "")
+	r := withAsker(httptest.NewRequest("POST", "/assistant/token", nil), access.AsUser("bob"), "")
 	for _, name := range []string{"", "carol"} {
 		// Refused before the write, in its own words, not by the reload after.
 		if err := users.setToken(r, name, people.HashToken("t"), false); err == nil || !strings.Contains(err.Error(), "no user of this wiki") {
@@ -48,7 +48,7 @@ func TestTheAssistantPageSaysUnreadableConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	web(wk).assistantPage(w, withAsker(httptest.NewRequest("GET", "/assistant", nil), wiki.AsUser("alice"), ""))
+	web(wk).assistantPage(w, withAsker(httptest.NewRequest("GET", "/assistant", nil), access.AsUser("alice"), ""))
 	if body := w.Body.String(); w.Code != http.StatusOK || strings.Contains(body, "No assistant is connected") ||
 		!strings.Contains(body, "can't be read") {
 		t.Errorf("GET /assistant: %d %s", w.Code, body)

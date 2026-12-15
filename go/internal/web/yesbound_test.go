@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
@@ -22,7 +23,7 @@ import (
 func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	for _, name := range []string{"garden", "yard", "shed", "barn"} {
 		entries := []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}
 		if name == "garden" {

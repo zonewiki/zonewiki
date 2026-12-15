@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
@@ -25,8 +26,8 @@ func TestMyTasks(t *testing.T) {
 	wk.Settings().Users["vera"].Role = people.RoleViewer
 	day := tasksyntax.IsoDay(wk.Tasks.Today())
 	all := func(u string) []string {
-		in, out := wk.Tasks.MineFilter(wiki.AsUser(u), wk.Tasks.TaskLists(wiki.AsUser(u))), []string{}
-		for _, task := range wk.TaskFiles.Open(wiki.AsUser(u)) {
+		in, out := wk.Tasks.MineFilter(access.AsUser(u), wk.Tasks.TaskLists(access.AsUser(u))), []string{}
+		for _, task := range wk.Access.TaskFiles.Open(access.AsUser(u)) {
 			if in(task) {
 				out = append(out, task.Title)
 			}
@@ -36,7 +37,7 @@ func TestMyTasks(t *testing.T) {
 	}
 	off := func(u, ref, v string) {
 		t.Helper()
-		if err := wk.Tasks.SetListSettingsOp(wiki.AsUser(u), ref, map[string]string{"home": v}); err != nil {
+		if err := wk.Tasks.SetListSettingsOp(access.AsUser(u), ref, map[string]string{"home": v}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -60,7 +61,7 @@ func TestMyTasks(t *testing.T) {
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry", "Maybe"}) {
 		t.Errorf("alice: %v", got)
 	}
-	if c := web(wk).taskCounts(&shared.Req{User: wiki.AsUser("alice")}); c.Count != 3 {
+	if c := web(wk).taskCounts(&shared.Req{User: access.AsUser("alice")}); c.Count != 3 {
 		t.Errorf("the Tasks links count %+v, want her three due tasks", c)
 	}
 	// But a list that is left out.
@@ -68,10 +69,10 @@ func TestMyTasks(t *testing.T) {
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry"}) {
 		t.Errorf("alice, someday left out: %v", got)
 	}
-	if c := web(wk).taskCounts(&shared.Req{User: wiki.AsUser("alice")}); c.Count != 2 {
+	if c := web(wk).taskCounts(&shared.Req{User: access.AsUser("alice")}); c.Count != 2 {
 		t.Errorf("the Tasks links count %+v, want the two due tasks not left out", c)
 	}
-	if err := wk.Tasks.SetListSettingsOp(wiki.AsUser("alice"), "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
+	if err := wk.Tasks.SetListSettingsOp(access.AsUser("alice"), "shop", map[string]string{"home": "maybe"}); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 		t.Errorf("home=maybe: %v", err)
 	}
 	off("alice", "shop", "off")
@@ -84,7 +85,7 @@ func TestMyTasks(t *testing.T) {
 	// Pins change nothing.
 	for _, pin := range []string{"1", "0"} {
 		for _, ref := range []string{"private/diary", "private/someday", "shop"} {
-			if err := wk.Tasks.PinListOp(wiki.AsUser("alice"), ref, pin); err != nil {
+			if err := wk.Tasks.PinListOp(access.AsUser("alice"), ref, pin); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -102,11 +103,11 @@ func TestMyTasks(t *testing.T) {
 		t.Errorf("a nameless asker's My tasks settings: %v", err)
 	}
 	// The scope by its name, as the routes and the counts ask for it.
-	if paramsScope(wk.Tasks.MineParams(wiki.AsUser("alice"))) != tasksyntax.MineScope || paramsScope(mineScopeParams) != tasksyntax.MineScope {
+	if paramsScope(wk.Tasks.MineParams(access.AsUser("alice"))) != tasksyntax.MineScope || paramsScope(mineScopeParams) != tasksyntax.MineScope {
 		t.Error("mine=1 isn't the scope of My tasks")
 	}
-	in := wk.Tasks.ScopeFilter(wiki.AsUser("bob"), tasksyntax.MineScope, wk.Tasks.TaskLists(wiki.AsUser("bob")))
-	if in(&wiki.Task{List: "work"}) || !in(&wiki.Task{List: "work", Assignee: "bob"}) || in(&wiki.Task{List: "work", Assignee: "alice"}) {
+	in := wk.Tasks.ScopeFilter(access.AsUser("bob"), tasksyntax.MineScope, wk.Tasks.TaskLists(access.AsUser("bob")))
+	if in(&access.Task{List: "work"}) || !in(&access.Task{List: "work", Assignee: "bob"}) || in(&access.Task{List: "work", Assignee: "alice"}) {
 		t.Error("ScopeFilter(MineScope)")
 	}
 }
@@ -117,34 +118,34 @@ func TestMyTasksSettings(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wikitest.MustList(t, wk, "alice", "work", false)
-	if p := wk.Tasks.MineParams(wiki.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("mine") != "1" {
+	if p := wk.Tasks.MineParams(access.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("mine") != "1" {
 		t.Fatalf("unset: %v %+v", p.M, p.Src)
 	}
-	if err := wk.Tasks.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"view": "open", "group": "none"}); err != nil {
+	if err := wk.Tasks.SetMineParams(access.AsUser("alice"), "", map[string]string{"view": "open", "group": "none"}); err != nil {
 		t.Fatal(err)
 	}
-	p := wk.Tasks.MineParams(wiki.AsUser("alice"))
+	p := wk.Tasks.MineParams(access.AsUser("alice"))
 	if p.Get("view") != "open" || p.Get("group") != "none" || paramsScope(p) != tasksyntax.MineScope {
 		t.Errorf("alice's: %v", p.M)
 	}
-	if q := wk.Tasks.MineParams(wiki.AsUser("bob")); q.Has("view") || q.Has("group") {
+	if q := wk.Tasks.MineParams(access.AsUser("bob")); q.Has("view") || q.Has("group") {
 		t.Errorf("bob has alice's settings: %v", q.M)
 	}
-	if !strings.Contains(suiteStoreText(t, wk, wk.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "group": "none"}`) {
-		t.Errorf("her registry:\n%s", suiteStoreText(t, wk, wk.TaskFiles.ListsPath("alice")))
+	if !strings.Contains(suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "group": "none"}`) {
+		t.Errorf("her registry:\n%s", suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath("alice")))
 	}
-	if err := wk.Tasks.SetMineParams(wiki.AsUser("alice"), "", map[string]string{"group": "day"}); err != tasksyntax.ErrEmbedChanged {
+	if err := wk.Tasks.SetMineParams(access.AsUser("alice"), "", map[string]string{"group": "day"}); err != tasksyntax.ErrEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
 	}
-	if err := wk.Tasks.SetMineParams(wiki.AsUser("alice"), p.Src.Raw, map[string]string{"group": ""}); err != nil {
+	if err := wk.Tasks.SetMineParams(access.AsUser("alice"), p.Src.Raw, map[string]string{"group": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if p := wk.Tasks.MineParams(wiki.AsUser("alice")); p.Has("group") || p.Get("view") != "open" {
+	if p := wk.Tasks.MineParams(access.AsUser("alice")); p.Has("group") || p.Get("view") != "open" {
 		t.Errorf("after taking the group out: %v", p.M)
 	}
 	// The tabs' names and limits are the tabs' (SetTabs).
 	for _, bad := range []map[string]string{{"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"view": "plan"}, {"limit": "5"}, {"labels": "A,B"}} {
-		if err := wk.Tasks.SetMineParams(wiki.AsUser("alice"), wk.Tasks.MineParams(wiki.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
+		if err := wk.Tasks.SetMineParams(access.AsUser("alice"), wk.Tasks.MineParams(access.AsUser("alice")).Src.Raw, bad); !wikitest.RefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
@@ -157,7 +158,7 @@ func TestInboxScope(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.MustList(t, wk, "", "shop", false)
 	lists := wk.Tasks.TaskLists(asker.Asker{})
-	filed, loose := &wiki.Task{ID: "1", Title: "Filed", List: "shop"}, &wiki.Task{ID: "2", Title: "Loose"}
+	filed, loose := &access.Task{ID: "1", Title: "Filed", List: "shop"}, &access.Task{ID: "2", Title: "Loose"}
 	if !tasksyntax.IsInbox(" Inbox ", lists) || !tasksyntax.IsInbox(" None ", lists) || tasksyntax.IsInbox("shop", lists) || tasksyntax.IsInbox("", lists) {
 		t.Error("IsInbox")
 	}
@@ -169,13 +170,13 @@ func TestInboxScope(t *testing.T) {
 	if !tasksyntax.InScope(filed, "shop", lists, "") || tasksyntax.InScope(loose, "shop", lists, "") {
 		t.Error("InScope")
 	}
-	if c := web(wk).countTasks(asker.Asker{}, []*wiki.Task{filed, loose, {ID: "3", Title: "Due", DueDate: tasksyntax.IsoDay(wk.Tasks.Today())}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
+	if c := web(wk).countTasks(asker.Asker{}, []*access.Task{filed, loose, {ID: "3", Title: "Due", DueDate: tasksyntax.IsoDay(wk.Tasks.Today())}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
-		suiteByHand(t, wk, wk.TaskFiles.ListsPath(""), `{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`)
+		suiteByHand(t, wk, wk.Access.TaskFiles.ListsPath(""), `{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`)
 		lists = wk.Tasks.TaskLists(asker.Asker{})
-		own := &wiki.Task{ID: "4", Title: "In the list", List: name}
+		own := &access.Task{ID: "4", Title: "In the list", List: name}
 		if tasksyntax.IsInbox(name, lists) || !tasksyntax.InScope(own, name, lists, "") || tasksyntax.InScope(loose, name, lists, "") {
 			t.Errorf("a list called %s is that list", name)
 		}
@@ -260,7 +261,7 @@ func TestANewListsForNamesAPrivateSpace(t *testing.T) {
 func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
-	alice := wiki.AsUser("alice")
+	alice := access.AsUser("alice")
 	if _, err := wk.Spaces.MakePrivateSpaceOp(alice, "journal", "Journal"); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +282,7 @@ func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
 	if places := sv.newListPlaces(alice); !slices.Contains(places, want) {
 		t.Errorf("alice's For: %+v", places)
 	}
-	for _, who := range []asker.Asker{wiki.AsUser("bob"), {Name: "alice", NoPrivate: true}} {
+	for _, who := range []asker.Asker{access.AsUser("bob"), {Name: "alice", NoPrivate: true}} {
 		if places := sv.newListPlaces(who); slices.ContainsFunc(places, func(p listPlace) bool { return strings.HasPrefix(p.For, privateFor) }) {
 			t.Errorf("%+v is offered %+v", who, places)
 		}
@@ -306,7 +307,7 @@ func TestANamelessImportHasNoInbox(t *testing.T) {
 			t.Errorf("a nameless import into %q: %v", ref, err)
 		}
 	}
-	if to, err := web(wk).importTargetOf(wiki.AsUser("alice"), "inbox"); err != nil || !to.inbox {
+	if to, err := web(wk).importTargetOf(access.AsUser("alice"), "inbox"); err != nil || !to.inbox {
 		t.Errorf("alice's import into her Inbox: %+v, %v", to, err)
 	}
 }

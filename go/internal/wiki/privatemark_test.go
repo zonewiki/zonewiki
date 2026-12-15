@@ -16,27 +16,27 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	writeSpace(t, wk, "~alice/journal", "title = My <b>journal</b>\n")
 	writeSpace(t, wk, "~alice/papers", "members = bob\n")
 	alice := AsUser("alice")
-	journal, _ := wk.PlaceAt("spaces/~/alice/journal")
+	journal, _ := wk.Access.PlaceAt("spaces/~/alice/journal")
 	want := Mark{Label: "My <b>journal</b>", Href: "/page/spaces/~/alice/journal/index", Title: "My <b>journal</b>: only you see this page"}
-	if got := wk.PageMark("spaces/~/alice/journal/x", alice); got != want {
+	if got := wk.Access.PageMark("spaces/~/alice/journal/x", alice); got != want {
 		t.Errorf("the mark: %+v, want %+v", got, want)
 	}
-	if got := wk.PageMark("spaces/~/alice/papers/x", alice).Label; got != "papers" {
+	if got := wk.Access.PageMark("spaces/~/alice/papers/x", alice).Label; got != "papers" {
 		t.Errorf("a space without a title: %q", got)
 	}
-	if got := wk.PageMark("spaces/~/alice/x", alice); got != (Mark{}) {
+	if got := wk.Access.PageMark("spaces/~/alice/x", alice); got != (Mark{}) {
 		t.Errorf("the personal space: %+v", got)
 	}
 	for _, c := range []struct{ slug, want string }{{"spaces/~/alice/journal/x", "🔒 My <b>journal</b>"}, {"spaces/~/alice/x", "🔒 Private"}} {
-		if got, _ := wk.PlaceCrumb(wk.PlaceOf(c.slug), alice); got.Label != c.want {
+		if got, _ := wk.Access.PlaceCrumb(wk.Access.PlaceOf(c.slug), alice); got.Label != c.want {
 			t.Errorf("the crumb of %s: %q, want %q", c.slug, got.Label, c.want)
 		}
 	}
-	if got := wk.FolderLabel(journal, "spaces/~/alice/journal/notes"); got != "🔒 My <b>journal</b>/notes" {
+	if got := wk.Access.FolderLabel(journal, "spaces/~/alice/journal/notes"); got != "🔒 My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
-	if !slices.Contains(wk.FolderTargets(alice), FolderTarget{Folder: "spaces/~/alice/journal", Title: "🔒 My <b>journal</b>"}) {
-		t.Errorf("Move folder… offers %+v", wk.FolderTargets(alice))
+	if !slices.Contains(wk.Access.FolderTargets(alice), FolderTarget{Folder: "spaces/~/alice/journal", Title: "🔒 My <b>journal</b>"}) {
+		t.Errorf("Move folder… offers %+v", wk.Access.FolderTargets(alice))
 	}
 	writePages(t, wk, "spaces/~/alice/plan")
 	var titles []string

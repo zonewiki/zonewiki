@@ -6,9 +6,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/tasksyntax"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -20,12 +20,12 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)
-	alice := wiki.AsUser("alice")
-	path := wk.TaskFiles.ListsPath("alice")
+	alice := access.AsUser("alice")
+	path := wk.Access.TaskFiles.ListsPath("alice")
 	if _, err := wk.Tasks.CreateListOp(alice, "work", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	shared := wk.TaskFiles.ListsPath("")
+	shared := wk.Access.TaskFiles.ListsPath("")
 	sharedBefore := suiteStoreText(t, wk, shared)
 	set := `[{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2"}]`
 	own := `[{"name": "Mine", "filter": "#mine"}]`
@@ -70,7 +70,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
-	was := string(tasksyntax.EncodeTabs(tasksyntax.TabsIn(wk.TaskFiles.ReadLists("alice"), tasksyntax.MineTabs, ""), 4))
+	was := string(tasksyntax.EncodeTabs(tasksyntax.TabsIn(wk.Access.TaskFiles.ReadLists("alice"), tasksyntax.MineTabs, ""), 4))
 	var body tasksSettingsBody
 	if err := json.Unmarshal([]byte(`{"mine": true, "tabs": `+set+`, "was_tabs": `+was+`}`), &body); err != nil {
 		t.Fatal(err)
@@ -103,10 +103,10 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	if _, err := wk.Tasks.CreateListOp(wiki.AsUser("alice"), "work", false, false, "", ""); err != nil {
+	if _, err := wk.Tasks.CreateListOp(access.AsUser("alice"), "work", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	shared := wk.TaskFiles.ListsPath("")
+	shared := wk.Access.TaskFiles.ListsPath("")
 	before := suiteStoreText(t, wk, shared)
 	w := httptest.NewRecorder()
 	web(wk).tasksSettingsRoute(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))

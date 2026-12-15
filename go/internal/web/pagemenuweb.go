@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
@@ -47,11 +48,11 @@ func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	// in: the folder named by New page here; the write asks who may write there.
 	if in := r.PostFormValue("in"); in != "" && slug != "" {
 		slug, who = mdtext.ToSlug(in+"/"+raw), ""
-	} else if own := sv.wk.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&
+	} else if own := sv.wk.Access.PrivateFolder(userOf(r)); own != "" && slug != "" && (r.PostFormValue("private") == "1" || who == "private") &&
 		!strings.HasPrefix(slug, own+"/") {
 		slug = own + "/" + slug
 	}
-	if _, folder, ok := sv.wk.GroupOffered(userOf(r), who); ok && slug != "" && !strings.HasPrefix(slug, folder+"/") {
+	if _, folder, ok := sv.wk.Access.GroupOffered(userOf(r), who); ok && slug != "" && !strings.HasPrefix(slug, folder+"/") {
 		slug = folder + "/" + slug
 	}
 	if slug == "" {
@@ -189,12 +190,12 @@ func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
 // in its dialog (raw; "" for none): its slug, "" for none. ok false where
 // there is no such page user may change (or whether there is couldn't be
 // told: no link is offered on a guess), or it is the note itself.
-func (sv *Server) linkFrom(user wiki.Asker, slug, raw string) (linkSlug string, ok bool) {
+func (sv *Server) linkFrom(user access.Asker, slug, raw string) (linkSlug string, ok bool) {
 	if raw == "" {
 		return "", true
 	}
 	linkSlug = sv.wk.Pages.PageFromInput(raw)
-	if linkSlug == "" || linkSlug == slug || !sv.wk.CanWrite(user, linkSlug) {
+	if linkSlug == "" || linkSlug == slug || !sv.wk.Access.CanWrite(user, linkSlug) {
 		return "", false
 	}
 	if there, err := sv.wk.Pages.PageThere(nil, linkSlug); !there {
@@ -238,13 +239,13 @@ func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
 // appendAsk: why Append to page's dialog can't append the note slug to the
 // page typed (raw) under heading, said; "" when it can. The page typed is
 // in no sentence: it stays in its field.
-func (sv *Server) appendAsk(user wiki.Asker, slug, raw, heading string) string {
+func (sv *Server) appendAsk(user access.Asker, slug, raw, heading string) string {
 	target := sv.wk.Pages.PageFromInput(raw)
-	if target != "" && sv.wk.ReadOnly(user, target) {
-		return sv.wk.ReadOnlyWhy(user, target).String()
+	if target != "" && sv.wk.Access.ReadOnly(user, target) {
+		return sv.wk.Access.ReadOnlyWhy(user, target).String()
 	}
 	if raw != "" {
-		if target == "" || !sv.wk.CanWrite(user, target) {
+		if target == "" || !sv.wk.Access.CanWrite(user, target) {
 			return "There is no page of that name"
 		}
 		if there, err := sv.wk.Pages.PageThere(nil, target); err != nil {
@@ -291,14 +292,14 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		}
 		title, _ := sv.wk.Pages.PageMeta(p.Path, p.Slug)
 		// Not hidden above: a private page is the user's own, a group's page one of the user's groups'.
-		private, group, in := wiki.MarkedAs(sv.wk.PlaceOf(p.Slug))
+		private, group, in := access.MarkedAs(sv.wk.Access.PlaceOf(p.Slug))
 		space := ""
 		if group != "" {
-			space = sv.wk.SpaceTitle(sv.wk.PlaceOf(p.Slug)) // the 👥's tooltip names it by its title
+			space = sv.wk.Access.SpaceTitle(sv.wk.Access.PlaceOf(p.Slug)) // the 👥's tooltip names it by its title
 		}
 		pages = append(pages, M{"slug": p.Slug, "title": title, "links": counts[p.Slug], "private": private,
 			"group": group, "space": space, "in": in, // the search modal's Where
-			"note":  sv.wk.IsQuicknote(p.Slug), // the search modal's Notes filter
+			"note":  sv.wk.Access.IsQuicknote(p.Slug), // the search modal's Notes filter
 			"mtime": p.Info.Modified.Unix(), "created": sv.wk.Pages.FmtDate(p.Info.Created), "edited": sv.wk.Pages.FmtDate(p.Info.Modified)})
 	}
 	sort.SliceStable(pages, func(i, j int) bool {
@@ -320,7 +321,7 @@ func (sv *Server) apiPagesList(w http.ResponseWriter, r *http.Request) {
 		M{"slug": "/tasks", "title": "Tasks", "href": "/tasks", "links": 0, "mtime": 0, "builtin": true},
 		M{"slug": "/notes", "title": "Notes", "href": "/notes", "links": 0, "mtime": 0, "builtin": true},
 		M{"slug": "/help", "title": "Help", "href": "/help", "links": 0, "mtime": 0, "builtin": true})
-	if !sv.wk.ChangesNothing(rq.User) {
+	if !sv.wk.Access.ChangesNothing(rq.User) {
 		// Found by typing, as Help is: the one way to Import pages.
 		out = append(out, M{"slug": "/import", "title": "Import pages", "href": "/import", "links": 0, "mtime": 0, "builtin": true})
 	}

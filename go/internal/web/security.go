@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
@@ -356,7 +357,7 @@ func withUser(r *http.Request, name string) *http.Request {
 	if name == "" {
 		return r
 	}
-	return withAsker(r, wiki.AsUser(name), "")
+	return withAsker(r, access.AsUser(name), "")
 }
 
 // viaKey: the name of the connection a request came through, as its client

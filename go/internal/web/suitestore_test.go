@@ -47,10 +47,10 @@ func suiteStoreRead(wk *wiki.Wiki, path string) (string, error) {
 		return "", fmt.Errorf("no file of the wiki")
 	}
 	if slug, page := strings.CutSuffix(rel, ".md"); page {
-		text, _, err := wk.PageStore().Read(context.Background(), slug)
+		text, _, err := wk.Access.PageStore().Read(context.Background(), slug)
 		return text, err
 	}
-	f, err := wk.TaskFiles.Storage().Open(context.Background(), rel) // the wiki's files, as the task files read them
+	f, err := wk.Access.TaskFiles.Storage().Open(context.Background(), rel) // the wiki's files, as the task files read them
 	if err != nil {
 		return "", err
 	}

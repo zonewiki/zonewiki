@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -27,7 +27,7 @@ func TestAWriteGitFailsStaysItsWriters(t *testing.T) {
 	wikitest.LandFiles(wk, "", "Add p", filepath.Join(wk.Cfg.Data, "p.md"))
 	write := func(user, text string) error {
 		content, _ := json.Marshal(text)
-		_, err := toolsFor(wk).writePage(jsonobj.Obj{"slug": json.RawMessage(`"p"`), "content": content, "overwrite": json.RawMessage(`true`)}, "", wiki.AsUser(user))
+		_, err := toolsFor(wk).writePage(jsonobj.Obj{"slug": json.RawMessage(`"p"`), "content": content, "overwrite": json.RawMessage(`true`)}, "", access.AsUser(user))
 		return err
 	}
 	realPath := os.Getenv("PATH")

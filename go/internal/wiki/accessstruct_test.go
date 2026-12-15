@@ -16,7 +16,7 @@ func TestTheAccessLayerHasTheWikisStore(t *testing.T) {
 		if wk.Access == nil || wk.Access.Store != wk.Store {
 			t.Errorf("%s: the access layer's store isn't the wiki's", when)
 		}
-		if wk.TaskFiles == nil || wk.AuthCodes.ByHash == nil {
+		if wk.Access.TaskFiles == nil || wk.Access.AuthCodes.ByHash == nil {
 			t.Errorf("%s: NewAccess left the task store or the codes' map unmade", when)
 		}
 	}
