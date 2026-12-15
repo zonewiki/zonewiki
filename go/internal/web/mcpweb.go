@@ -232,11 +232,19 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	if !ok {
 		return nil, mcp.ToolErr("Unknown tool: " + name)
 	}
-	var ph shared.PagesHeld // the page lock's, for a tool that writes pages (Write)
-	if tool.Writes == mcp.ToolWritesPages {
-		var unlock func()
-		ph, unlock = sv.wk.Shared.LockPages()
+	// A tool that writes pages is entered with Write, which is called only
+	// with the value of the lock taken here; an entry whose Write and
+	// Writes disagree is refused, never run without the lock.
+	if (tool.Write != nil) != (tool.Writes == mcp.ToolWritesPages) {
+		return nil, errors.New("MCP " + name + ": the tool table's Write and Writes disagree")
+	}
+	run := tool.Run
+	if tool.Write != nil {
+		ph, unlock := sv.wk.Shared.LockPages()
 		defer unlock()
+		run = func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+			return tool.Write(tl, ph, args, base, user)
+		}
 	}
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (CanWrite,
@@ -259,11 +267,8 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	switch {
 	case tool.Content != nil:
 		out, err = tool.Content(tl, args, base, userOf(r))
-	case tool.Write != nil:
-		text, err = tool.Write(tl, ph, args, base, userOf(r))
-		out = mcp.TextContent(text)
 	default:
-		text, err = tool.Run(tl, args, base, userOf(r))
+		text, err = run(tl, args, base, userOf(r))
 		out = mcp.TextContent(text)
 	}
 	// What an operation refused (a bad date, a page that isn't there, a

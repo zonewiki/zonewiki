@@ -8,7 +8,9 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/mcp"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
@@ -140,5 +142,38 @@ func TestCreateTaskListWaitsForTheEndOfItsSpace(t *testing.T) {
 	})
 	if err == nil || len(wk.Access.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists) > 0 {
 		t.Errorf("the list went into the ended space: %v", err)
+	}
+}
+
+// A tool whose table entry says it writes pages (Writes) but is entered
+// without Write, or is entered with Write but says it writes no pages, is
+// refused, never run: the page lock and its value go with Write alone.
+// Not parallel: it changes the tool table while it runs.
+func TestAToolWhoseWriteAndWritesDisagreeIsRefused(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	was := mcp.ToolTable["write_page"]
+	t.Cleanup(func() { mcp.ToolTable["write_page"] = was })
+	ran := false
+	row := was
+	row.Writes = mcp.ToolWritesNothing
+	row.Write = func(*mcp.Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error) {
+		ran = true
+		return "", nil
+	}
+	mcp.ToolTable["write_page"] = row
+	_, err := web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "write_page", jsonobj.Obj{})
+	if ran || err == nil {
+		t.Errorf("a Write tool that says it writes no pages ran: %v, %v", ran, err)
+	}
+	ran, row = false, was
+	row.Write = nil
+	row.Run = func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) (string, error) {
+		ran = true
+		return "", nil
+	}
+	mcp.ToolTable["write_page"] = row
+	_, err = web(wk).callMCPTool(withUser(httptest.NewRequest("POST", "/mcp", nil), "alice"), "write_page", jsonobj.Obj{})
+	if ran || err == nil {
+		t.Errorf("a tool that writes pages without Write ran: %v, %v", ran, err)
 	}
 }
