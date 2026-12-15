@@ -225,7 +225,7 @@ const (
 	forWikiExternalTests     = "the wiki's external tests (package wiki_test) name it as content.X"
 	throughAnInterface       = "called through an interface (encoding/json's Marshaler, error, errors.Unwrap), never by its name"
 	keptInAFile              = "a field encoding/gob or encoding/json keeps in a file, which takes exported fields alone"
-	forTheTemplates          = "the web's templates read it by its name (DeletedPageShown, which the wiki forwards)"
+	forTheTemplates          = "the web's templates read it by its name (DeletedPageShown, which the web names as pages.DeletedPageShown)"
 	forContentsTests         = "content's own tests make theirs with it (testContent), as the wiki's make theirs with NewWikiIn"
 	forTheOtherLayersTests   = "the tests of tasks or pages use it (a message a test asserts, a folder a test breaks), which can't reach shared's unexported names"
 	forContentsOwnTasksTests = "content's tests use it, which reach pages and tasks together or content's own code, and so stay in content"
