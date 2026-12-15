@@ -73,7 +73,9 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Open
 // storeForMain: what package main (go/), its tests included, may name of
 // store beside storeForDoors: UseStore and the Opener it takes, as main
 // sets the store a build keeps the wiki in once at its start (useStore,
-// pickStore), as it did through wiki.UseStore; not the web or the tools.
+// pickStore), as it did through wiki.UseStore; not the web's or the
+// tools' code. Their sqlitestore-tagged tests call UseStore too (e.g.
+// pagereadssqlite_sqlite_test.go), unseen by this guard (see above).
 var storeForMain = []string{"UseStore", "Opener"}
 
 // storeLayerFolders: the store and the layers above it, which hold the
