@@ -53,7 +53,7 @@ var spacesNotForDoors = []string{
 
 // TestOnlyTheWikiMakesSpaces: no package of go/ but the wiki
 // (go/internal/wiki), spaces itself (go/internal/spaces) and the layers
-// below them (which spaces imports, so they can't import it: their import
+// below spaces (which spaces imports, so they can't import it: their import
 // guards hold their tests to that too), tests included, names a name declared at package spaces' top that
 // spacesForDoors doesn't list. Each package is type-checked with its tests
 // and a use is matched by the object it names, so a name of a door's own
@@ -77,7 +77,7 @@ func TestOnlyTheWikiMakesSpaces(t *testing.T) {
 	var checked []string
 	for _, dir := range goFolders(t) {
 		if dir == "internal/wiki" || dir == "internal/spaces" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" ||
-			dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/access" {
+			dir == "internal/tasks" || dir == "internal/news" || dir == "internal/access" { // not search: spaces doesn't import it
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
