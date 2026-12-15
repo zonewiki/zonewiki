@@ -28,8 +28,8 @@ type Shared struct {
 
 	// Access: the wiki's access layer (access.Access, internal/access/accessstruct.go): who may
 	// see and write what, and what it keeps for that. Embedded, so its
-	// fields and methods are content's and the wiki's (wk.TaskFiles,
-	// wk.CanSee(…)); made on the same Store.
+	// fields and methods are content's (cn.TaskFiles), and the wiki holds
+	// it as its field Access (wk.Access.CanSee(…)); made on the same Store.
 	*access.Access
 
 	// PagesMu: one write to pages at a time, from the reads it decides on

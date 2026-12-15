@@ -110,7 +110,8 @@ var wikiUpward = []string{}
 // The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
 // start's: every layer from search up may name them, base may not (content
 // and the access layer, packages below the wiki, can't: they have their
-// own types, Content, which Wiki embeds, and Access, which Content embeds).
+// own types, Content, which Wiki embeds, and Access, which Content's Shared
+// embeds and Wiki holds as its field Access).
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {

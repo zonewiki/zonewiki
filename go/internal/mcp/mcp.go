@@ -55,9 +55,9 @@ const (
 // Tools is the assistants' tools of one wiki: what answers the MCP
 // protocol and runs a tool. Every function of the package that reaches the
 // wiki is a method of *Tools, its receiver called tl, and reaches the wiki
-// as tl.wk: tl.wk.CanSee(…) asks the wiki, tl.readPage(…) is a tool. An
-// operation has a *Wiki and no tools, so Go itself refuses a call from an
-// operation to a tool.
+// as tl.wk: tl.wk.Access.CanSee(…) asks the wiki, tl.readPage(…) is a
+// tool. An operation has a *Wiki and no tools, so Go itself refuses a
+// call from an operation to a tool.
 //
 // It holds nothing but its wiki, set where it is made and never changed:
 // a goroutine or a closure that has tl has the same wiki for as long as it

@@ -1879,8 +1879,8 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 // tests aside) import, each with why: the web and the tools it starts, the
 // wiki, whose operations its commands call, and leaf packages. Not the
 // store, whose names the wiki forwards: main keeps to the wiki's, as the
-// web and the tools do; the access layer only for what accessForDoors
-// lists, none today.
+// web and the tools do; nor the access layer, none of whose names
+// main's code needs (its tests name some: the guard reads no test).
 var mainImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary, which the start checks",
 	"zonewiki/internal/atomicfile":   "a file written whole or not at all: a transfer's state files",
@@ -1927,8 +1927,8 @@ func TestMainImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && mainImports[path] == "" {
 				t.Errorf("%s imports %s: package main imports of Zonewiki only the packages that mainImports names "+
-					"(layers_guard_test.go), never the store: name what the wiki forwards (wiki.X); of the access layer "+
-					"only accessForDoors' names (accessexports_guard_test.go); or ask the wiki's operation.", name, path)
+					"(layers_guard_test.go), never the access layer or the store: name what the wiki forwards (wiki.X), "+
+					"or ask the wiki's operation.", name, path)
 			}
 		}
 	}

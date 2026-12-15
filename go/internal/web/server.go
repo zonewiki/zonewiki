@@ -34,8 +34,8 @@ import (
 
 // Server is the web layer of one wiki: what serves its routes. Every
 // function of the package that reaches the wiki is a method of *Server,
-// its receiver called sv, and reaches the wiki as sv.wk: sv.wk.CanSee(…)
-// asks the wiki, sv.page(…) is a handler. A method of another type here
+// its receiver called sv, and reaches the wiki as sv.wk:
+// sv.wk.Access.CanSee(…) asks the wiki, sv.page(…) is a handler. A method of another type here
 // that calls one of them takes sv *Server first. An operation has a *Wiki
 // and no server, so Go itself refuses a call from an operation to a
 // handler.

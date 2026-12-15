@@ -72,7 +72,7 @@ import (
 //     nothing of Wiki either; of *Spaces, called sps, in spaces' files
 //     (spacesstruct.go: sps.linksMu, sps.CanSee(…)), which reach nothing
 //     of Wiki either; of *Wiki, called wk, above them
-//     (wk.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file
+//     (wk.Access.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file
 //     of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
 //     parameter, or sh *Shared, pg *Pages or tk *Tasks in content's files
@@ -89,15 +89,15 @@ import (
 //     for the length of a render).
 //   - In the web (go/internal/web) the same holds one package up: a
 //     function that reaches the wiki is a method of *Server (server.go),
-//     its receiver called sv, and asks the wiki as sv.wk (sv.wk.CanSee(…))
-//     and the web as sv (sv.pageViewOf(…)); a method of another type there
+//     its receiver called sv, and asks the wiki as sv.wk
+//     (sv.wk.Access.CanSee(…)) and the web as sv (sv.pageViewOf(…)); a method of another type there
 //     that calls one of them takes sv *Server first, and one that only asks
 //     the wiki takes wk *Wiki. An operation has no server, so it can't call
 //     a handler.
 //   - In the tools (go/internal/mcp) it holds the same way: a function that
 //     reaches the wiki is a method of *Tools (mcp.go), its receiver called
-//     tl, and asks the wiki as tl.wk (tl.wk.CanSee(…)) and the tools as tl
-//     (tl.readPage(…)). An operation has no tools, so it can't call a tool;
+//     tl, and asks the wiki as tl.wk (tl.wk.Access.CanSee(…)) and the
+//     tools as tl (tl.readPage(…)). An operation has no tools, so it can't call a tool;
 //     the web reaches them as sv.tools() (mcp.For).
 //   - In package main (the flags, the start-up, the commands) a function
 //     that reaches the wiki takes wk *Wiki as its first parameter
