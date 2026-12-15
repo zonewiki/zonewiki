@@ -1634,7 +1634,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/embeds":       "the kinds of embed in page text and their registry, a leaf content imports",
 	"zonewiki/internal/search":       "search: the indexes, the ranking, semantic search (Search there), which Wiki embeds beside content",
 	"zonewiki/internal/news":         "news: watching, mentions, what is told and mailed (News there), which Wiki embeds beside content and search",
-	"zonewiki/internal/spaces":       "spaces: spaces made, moved and given away, groups, sign-up, links, the settings' edits, the naming (Spaces there), which Wiki embeds beside content, search and news",
+	"zonewiki/internal/spaces":       "spaces: spaces made, moved and given away, groups, sign-up, links, the settings' edits, the naming (Spaces there), which Wiki holds as its field Spaces, beside the content, search and news it embeds",
 	"zonewiki/internal/atomicfile":   "a file written so that no reader sees half of it: the registries, the settings' companions, the caches",
 	"zonewiki/internal/commitwords":  "the words of Zonewiki's commit subjects, which a write says and a history reads",
 	"zonewiki/internal/gitrepo":      "git run in the wiki's repository, under a time limit (gitstore.go)",
@@ -1746,6 +1746,7 @@ var mcpImports = map[string]string{
 // mcpImports, each with why.
 var mcpTestImports = map[string]string{
 	"zonewiki/internal/people":        "a user's role, which a test gives the users of its wiki",
+	"zonewiki/internal/spaces":        "a space's members as its file spells them (ParseSpaceEntries), which a test gives a space it makes; only spacesForDoors' names (TestOnlyTheWikiMakesSpaces)",
 	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
 }
 
@@ -1811,6 +1812,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/refusal":      "an operation's refusal, which a handler answers with the status its kind says (refusalStatus)",
 	"zonewiki/internal/render":       "a page's text as HTML (render.Env, which the server sets), its headings, sections and checkboxes",
 	"zonewiki/internal/settingsfile": "the settings file as the admin page and the setup edit it, a line at a time",
+	"zonewiki/internal/spaces":       "spaces' types, constants and pure functions of the settings, which the wiki forwarded as wiki.X before it held its Spaces as a field: only those on spacesForDoors (TestOnlyTheWikiMakesSpaces)",
 	"zonewiki/internal/taskfiles":    "the task store's errors, which an answer tells apart (ErrCorrupt)",
 	"zonewiki/internal/storage":      "a landing's errors, which a task write's answer tells apart (ErrTakeBack, ErrNotCommitted)",
 	"zonewiki/internal/taskmodel":    "a task's owner, tags and assignee as the task store keeps them",
@@ -1882,6 +1884,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/refusal":      "an operation's refusal, which a command tells apart from a failure",
 	"zonewiki/internal/semantic":     "the semantic index, which the eval makes and asks",
 	"zonewiki/internal/settingsfile": "the settings file a command edits a line at a time",
+	"zonewiki/internal/spaces":       "spaces' types, constants and pure functions of the settings, which the wiki forwarded as wiki.X before it held its Spaces as a field: only those on spacesForDoors (TestOnlyTheWikiMakesSpaces)",
 	"zonewiki/internal/sqlitestore":  "the SQLite store, linked into the build with the tag sqlitestore alone (sqlitestore.go; TestOnlyTheTaggedBuildHasTheDriver)",
 	"zonewiki/internal/storage":      "the storage interface: the caps and name rules of the SQLite store's opener (sqlitestore.go), which the wiki opens it with",
 	"zonewiki/internal/tasksyntax":   "the task syntax: list names and scopes a command and the eval spell",
