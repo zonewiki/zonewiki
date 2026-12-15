@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasksyntax"
 )
 
 // newsMoveWiki: alice in dev and ops, carol in dev, bob in ops and far, erin
@@ -223,5 +225,122 @@ func TestAFolderWatchFollowsAMoveToTheSpacesFolder(t *testing.T) {
 	}
 	if got := strings.Join(slices.Sorted(maps.Keys(wk.WatchesOf("bob").Watch)), " "); got != "spaces/" {
 		t.Errorf("bob's watches: %s", got)
+	}
+}
+
+// An asker that was given less than its user sees: not their private place,
+// or only some of their groups. Each only ever takes away.
+func TestANarrowedAskerSeesLess(t *testing.T) {
+	t.Parallel()
+	wk := testNews(t, map[string]string{"plans": "# Plans\n", "spaces/~/alice/diary": "# Diary\n",
+		"spaces/dev/roadmap": "# Roadmap\n", "spaces/ops/runbook": "# Runbook\n", "spaces/hr/files": "# Files\n"})
+	newsWithGroups(t, wk, nil, "alice:dev,ops", "bob")
+	alice := access.AsUser("alice")
+	sees := func(user access.Asker) string {
+		var out []string
+		for _, slug := range []string{"plans", "spaces/~/alice/diary", "spaces/dev/roadmap", "spaces/ops/runbook", "spaces/hr/files"} {
+			if wk.Access.CanSee(user, slug) != wk.Access.CanWrite(user, slug) {
+				t.Errorf("%s: seen and written differ for %+v", slug, user)
+			}
+			if wk.Access.CanSee(user, slug) != wk.Access.CanSeePath(user, slug+".md") {
+				t.Errorf("%s: CanSee and CanSeePath differ for %+v", slug, user)
+			}
+			if wk.Access.CanSee(user, slug) {
+				out = append(out, slug)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	for _, c := range []struct {
+		user access.Asker
+		want string
+	}{
+		{alice, "plans spaces/~/alice/diary spaces/dev/roadmap spaces/ops/runbook"},
+		{access.Asker{Name: "alice", NoPrivate: true}, "plans spaces/dev/roadmap spaces/ops/runbook"},
+		{alice.WithSpaces([]string{"main", "dev"}), "plans spaces/~/alice/diary spaces/dev/roadmap"},
+		{alice.WithSpaces([]string{"main"}), "plans spaces/~/alice/diary"},
+		{alice.WithSpaces([]string{"main", "hr", "dev"}), "plans spaces/~/alice/diary spaces/dev/roadmap"}, // given a group she isn't in: nothing
+		{access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"}), "plans"},
+	} {
+		if got := sees(c.user); got != c.want {
+			t.Errorf("%+v sees %q, want %q", c.user, got, c.want)
+		}
+	}
+	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main", "dev"})
+	if got := wk.Access.SpacesFor(narrowed); !reflect.DeepEqual(got, []string{"dev"}) {
+		t.Errorf("SpacesFor: %v", got)
+	}
+	if !wk.Access.LacksPrivate(narrowed) || wk.Access.LacksPrivate(alice) || wk.Access.Own(wk.Access.PlaceOf("spaces/~/alice/diary"), narrowed) {
+		t.Error("the private place of an asker that wasn't given it")
+	}
+	// A folder's watch (WatchKey): who was given less than its user sees
+	// names only a folder it reaches, whichever groups it was given (also
+	// all its user is in, or where they are in none); anyone else any folder.
+	for _, c := range []struct {
+		user    access.Asker
+		folders string // of the six below, those it names
+	}{
+		{alice, "plans spaces/~/alice spaces/dev spaces/ops spaces/hr spaces/~/bob"},
+		{access.AsUser("bob"), "plans spaces/~/alice spaces/dev spaces/ops spaces/hr spaces/~/bob"},
+		{access.Asker{Name: "alice", ReadOnly: true}, "plans spaces/~/alice spaces/dev spaces/ops spaces/hr spaces/~/bob"},
+		{access.Asker{Name: "alice", NoPrivate: true}, "plans spaces/dev spaces/ops"},
+		{alice.WithSpaces([]string{"main", "dev"}), "plans spaces/~/alice spaces/dev"},
+		{alice.WithSpaces([]string{"main", "ops", "dev"}), "plans spaces/~/alice spaces/dev spaces/ops"},
+		{alice.WithSpaces([]string{"main", "dev", "ops", "hr"}), "plans spaces/~/alice spaces/dev spaces/ops"},
+		{alice.WithSpaces([]string{"main"}), "plans spaces/~/alice"},
+		{narrowed, "plans spaces/dev"},
+		{access.Asker{Name: "bob", NoPrivate: true}, "plans"},
+		{access.AsUser("bob").WithSpaces([]string{"main"}), "plans spaces/~/bob"},
+	} {
+		var got []string
+		for _, folder := range []string{"plans", "spaces/~/alice", "spaces/dev", "spaces/ops", "spaces/hr", "spaces/~/bob"} {
+			if key := wk.News.WatchKey(c.user, "", folder); key == folder+"/" {
+				got = append(got, folder)
+			} else if key != "" {
+				t.Errorf("WatchKey(%+v, %q) = %q", c.user, folder, key)
+			}
+		}
+		if strings.Join(got, " ") != c.folders {
+			t.Errorf("the folders %+v names to watch: %q, want %q", c.user, strings.Join(got, " "), c.folders)
+		}
+	}
+	// A folder's move (WatchesMoved) carries a folder's watch only from and
+	// to a name its mover could have named: alice's watch of spaces/ and of
+	// ops's folder stay when one given dev alone moves spaces/ away, and
+	// what it reaches follows; she herself carries all that moved.
+	keys := func() string {
+		got := slices.Sorted(maps.Keys(wk.Shared.WatchesOf("alice").Watch))
+		return strings.Join(got, " ")
+	}
+	for _, key := range []string{"spaces/", "spaces/dev/", "spaces/ops/"} {
+		wk.News.SetWatch(alice, key, true)
+	}
+	onlyDev := alice.WithSpaces([]string{"main", "dev"})
+	moved := map[string]string{"spaces/dev/roadmap": "z/dev/roadmap"}
+	if wk.Shared.WatchesMoved(onlyDev, moved, "spaces", "z", false); keys() != "spaces/ spaces/ops/ z/dev/" {
+		t.Errorf("after one given dev moved spaces/ to z/: %s", keys())
+	}
+	back := map[string]string{"z/dev/roadmap": "spaces/dev/roadmap"}
+	if wk.Shared.WatchesMoved(onlyDev, back, "z", "spaces", false); keys() != "spaces/ spaces/dev/ spaces/ops/" {
+		t.Errorf("and back: %s", keys())
+	}
+	if wk.Shared.WatchesMoved(alice, moved, "spaces", "z", false); keys() != "spaces/ops/ z/ z/dev/" {
+		t.Errorf("after alice moved spaces/ to z/: %s", keys())
+	}
+	// Lists and tasks follow the places: a private one with the private
+	// place, a group's with the group, a shared one always.
+	private, ofDev, ofOps, shared := tasksyntax.ListInfo{Name: "own", Owner: "alice"}, tasksyntax.ListInfo{Name: "d", Owner: "@dev"},
+		tasksyntax.ListInfo{Name: "o", Owner: "@ops"}, tasksyntax.ListInfo{Name: "s"}
+	if wk.Access.CanSeeList(narrowed, private) || !wk.Access.CanSeeList(narrowed, ofDev) || wk.Access.CanSeeList(narrowed, ofOps) || !wk.Access.CanSeeList(narrowed, shared) {
+		t.Error("lists for a narrowed asker")
+	}
+	if !wk.Access.CanSeeList(alice, ofOps) {
+		t.Error("a group's list for one of its members")
+	}
+	if wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: "alice"}) || !wk.Access.CanSeeTask(alice, &access.Task{ID: "x", Owner: "alice"}) {
+		t.Error("a private task for an asker without the private place")
+	}
+	if !wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: "@dev"}) || wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: "@ops"}) {
+		t.Error("a group's task for a narrowed asker")
 	}
 }
