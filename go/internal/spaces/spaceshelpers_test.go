@@ -83,7 +83,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			}
 			nw.TellCommit(c)
 		},
-		func() { cn.ForgetSettingsCaches() },
+		func() { cn.Pages.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
 			_ = sps.EndFormerAdminsLinks(old, s)
@@ -717,7 +717,7 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 	}
 	newWiki, mine := decl("../wiki/wiki.go", "NewWiki"), decl("spaceshelpers_test.go", "testSpaces")
 	// NewWiki: store.New(wk.committed, wk.settingsSwapped,
-	// wk.settingsTaken), then content.New(st, tasks.Hooks{…});
+	// wk.settingsTaken), then assemble's content.New(st, tasks.Hooks{…});
 	// testSpaces: content.NewIn(dir, pages, settings, committed,
 	// settingsSwapped, settingsTaken, tasks.Hooks{…}).
 	storeNew, newIn := callOf(newWiki, "store", "New"), callOf(mine, "content", "NewIn")
@@ -733,7 +733,7 @@ func TestTestSpacesWiresNewWikisHooks(t *testing.T) {
 		}
 		pairs = append(pairs, pair{"store.New's hook " + fmt.Sprint(i), a, newIn.Args[3+i]})
 	}
-	theirs, ours := hooks(callOf(newWiki, "content", "New")), hooks(newIn)
+	theirs, ours := hooks(callOf(decl("../wiki/wiki.go", "assemble"), "content", "New")), hooks(newIn)
 	for key, v := range theirs {
 		pairs, fields[key] = append(pairs, pair{"Hooks." + key, v, ours[key]}), true
 	}
