@@ -445,7 +445,7 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 
 // pinOrderRoute: the pinned lists in a new order (the row's pills, dragged:
 // js/listsrow.js): every list field a ref, in the order wanted.
-func (sv *Server) pinOrderRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
 		return
@@ -601,7 +601,7 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
-func (sv *Server) pinListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
 		pageFailed(w, r, err)
