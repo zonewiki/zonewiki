@@ -84,6 +84,9 @@ var testHomeLeast = map[string]int{"internal/search": 38, "internal/news": 26, "
 var testHomeFixtures = map[string]bool{
 	"internal/wiki/wikitest New": true, "internal/wiki testWiki": true, "internal/wiki NewWikiIn": true,
 	"internal/content testContent": true, "internal/content NewIn": true, "internal/content New": true,
+	"internal/shared testShared": true, "internal/shared New": true,
+	"internal/pages testPages": true, "internal/pages New": true,
+	"internal/tasks testTasks": true, "internal/tasks New": true,
 	"internal/search testSearch": true, "internal/search New": true,
 	"internal/news testNews": true, "internal/news New": true,
 	"internal/spaces testSpaces": true, "internal/spaces New": true,
