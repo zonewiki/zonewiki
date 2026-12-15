@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -45,8 +46,7 @@ func TestRenameList(t *testing.T) {
 	if err := cn.PinListOp(access.AsUser("alice"), "private/gifts", "1"); err != nil {
 		t.Fatal(err)
 	}
-	_, unlockPages := cn.LockPages()
-	defer unlockPages()
+	sharedtest.HoldPages(t, cn)
 	if _, err := cn.RenameListOp(access.AsUser("alice"), "shop", "fair", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
 		t.Errorf("renamed onto a list of its space: %v", err)
 	}
@@ -131,8 +131,7 @@ func TestAListRenamesPlanWritesNothing(t *testing.T) {
 	}
 	untouched := x5Untouched(t, cn)
 
-	_, unlockPages := cn.LockPages()
-	defer unlockPages()
+	sharedtest.HoldPages(t, cn)
 	l, name, err := cn.ListRenameAsked(alice, "shop", "Market")
 	if err != nil {
 		t.Fatal(err)

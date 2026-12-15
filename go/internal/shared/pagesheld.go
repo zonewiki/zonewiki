@@ -1,25 +1,25 @@
-// The page writes' lock as a value: PagesHeld, which LockPages hands
-// whoever takes the lock, so that what writes pages can ask for it rather
-// than only say in a comment that its caller holds the lock.
+// The page writes' lock as a value: PagesHeld, which WithPagesLocked hands
+// to the function it runs under the lock. What writes pages asks for the
+// value, so its caller must hold the lock.
 
 package shared
 
-// PagesHeld: the page writes' lock of one Shared (pagesMu) taken, as
-// LockPages hands it out; made only by LockPages, so a function given one
-// runs under that lock. The zero value holds nothing. Its unlock isn't a
-// method of it: a function handed the value can't let the lock go under
-// its caller. It says the lock was taken, not that it still is: one kept
-// after the unlock, or carried into a goroutine, isn't seen by anything.
+// PagesHeld says that the page writes' lock of one Shared (pagesMu) is
+// taken. Only WithPagesLocked makes one, so a function given one runs
+// under that lock. The zero value holds nothing. The value is only good
+// inside the callback it was handed to: kept past it, or carried into a
+// goroutine, it says nothing.
 type PagesHeld struct{ of *Shared }
 
-// LockPages: the page writes' lock taken (pagesMu: one write to pages at
-// a time), with the value that says so and the function that lets it go,
-// called once by whoever took it (defer unlock()).
-func (sh *Shared) LockPages() (ph PagesHeld, unlock func()) {
+// WithPagesLocked takes the page writes' lock (pagesMu: one write to pages
+// at a time), runs do with the value that says so, and lets the lock go
+// when do returns or panics. It is the only way to take the lock.
+func (sh *Shared) WithPagesLocked(do func(ph PagesHeld)) {
 	sh.pagesMu.Lock()
-	return PagesHeld{of: sh}, sh.pagesMu.Unlock
+	defer sh.pagesMu.Unlock()
+	do(PagesHeld{of: sh})
 }
 
-// holds: ph was taken by LockPages of this Shared, not another's, and
+// holds: ph was made by WithPagesLocked of this Shared, not another's, and
 // isn't the zero value.
 func (sh *Shared) holds(ph PagesHeld) bool { return ph.of != nil && ph.of == sh }

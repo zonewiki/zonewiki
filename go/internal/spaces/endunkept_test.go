@@ -11,6 +11,8 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // endUnkeptWiki: the space solo, alice's alone, holding the page a.md
@@ -172,15 +174,16 @@ func TestMakePrivatesEndRechecksItsUploads(t *testing.T) {
 			wk.Settings().Users["alice"].Role = people.RoleAdmin
 			want = msgMakePrivateUnkeptAdmin.With("spaces/~/alice/solo", "spaces/solo").String()
 		}
-		_, unlockPages := wk.LockPages()
-		mk, err := wk.planMakePrivate(alice, "solo", true)
-		if err != nil {
-			unlockPages()
-			t.Fatal(err)
-		}
-		spacesPutFile(t, wk, "spaces/solo/_assets/b.png", []byte("not in git\n"))
-		err = wk.moveIntoPrivate(alice, mk)
-		unlockPages()
+		var mk makePrivate
+		var err error
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			mk, err = wk.planMakePrivate(alice, "solo", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spacesPutFile(t, wk, "spaces/solo/_assets/b.png", []byte("not in git\n"))
+			err = wk.moveIntoPrivate(alice, mk)
+		})
 		wk.TakeSpacesNow()
 		re, ok := refusal.RefusalOf(err)
 		switch {
@@ -207,8 +210,7 @@ func TestMakePrivatesEndSaysAnInnerRefusalAfterTheMove(t *testing.T) {
 		t.Skip("no git")
 	}
 	wk := endUnkeptWiki(t, true, true, "notes.txt")
-	_, unlockPages := wk.LockPages()
-	defer unlockPages()
+	sharedtest.HoldPages(t, wk)
 	mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo", true)
 	if err != nil {
 		t.Fatal(err)
@@ -284,21 +286,23 @@ func TestMakePrivatesUnkeptRecheckSaysWhyTheListsStopped(t *testing.T) {
 	failed := errors.New("the file can't be written")
 	for _, stop := range []error{refusal.Refuse(msgSpaceEndHow), failed} {
 		wk := endUnkeptWiki(t, true, true, "notes.txt")
-		_, unlockPages := wk.LockPages()
-		mk, err := wk.planMakePrivate(access.AsUser("alice"), "solo", true)
-		if err != nil {
-			unlockPages()
-			t.Fatal(err)
-		}
-		spacesPutFile(t, wk, "spaces/solo/b.txt", []byte("not in git\n"))
-		path, unlock, err := wk.LockSpaceFile("solo")
-		if err != nil {
-			unlockPages()
-			t.Fatal(err)
-		}
-		err = wk.endMadePrivate(access.AsUser("alice"), mk, path, stop, stop == failed)
-		unlock()
-		unlockPages()
+		var mk makePrivate
+		var err error
+		var path string
+		var unlock func()
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			mk, err = wk.planMakePrivate(access.AsUser("alice"), "solo", true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			spacesPutFile(t, wk, "spaces/solo/b.txt", []byte("not in git\n"))
+			path, unlock, err = wk.LockSpaceFile("solo")
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = wk.endMadePrivate(access.AsUser("alice"), mk, path, stop, stop == failed)
+			unlock()
+		})
 		said := msgMakePrivateUnkept.With(mk.to, mk.from)
 		re, ok := refusal.RefusalOf(err)
 		switch {

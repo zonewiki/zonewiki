@@ -32,9 +32,7 @@ func (sv *Server) writesPages(h func(ph shared.PagesHeld, w http.ResponseWriter,
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		ph, unlock := sv.wk.Shared.LockPages()
-		defer unlock()
-		h(ph, w, r)
+		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { h(ph, w, r) })
 	}
 }
 

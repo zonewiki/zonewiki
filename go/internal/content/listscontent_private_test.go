@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -46,8 +47,7 @@ func TestAPlainListNameInAPrivateSpaceIsTheSpaces(t *testing.T) {
 	if name, private, space, ok := cn.NewListAt(alice, "errands", day); !ok || name != "errands" || !private || space != "journal" {
 		t.Errorf("a plain name on a private space's page makes %q %v %q %v, not the space's list", name, private, space, ok)
 	}
-	_, unlockPages := cn.LockPages()
-	defer unlockPages()
+	sharedtest.HoldPages(t, cn)
 	if _, err := cn.RenameListOp(alice, "private/todo", "chores", ""); err != nil {
 		t.Fatal(err)
 	}

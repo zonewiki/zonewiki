@@ -238,18 +238,33 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	if (tool.Write != nil) != (tool.Writes == mcp.ToolWritesPages) {
 		return nil, errors.New("MCP " + name + ": the tool table's Write and Writes disagree")
 	}
-	run := tool.Run
-	if tool.Write != nil {
-		ph, unlock := sv.wk.Shared.LockPages()
-		defer unlock()
-		run = func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+	if tool.Write == nil {
+		return sv.runMCPTool(r, name, tool.Writes != mcp.ToolWritesNothing, tool.Content, tool.Run, args, base)
+	}
+	var out []mcp.ToolContent
+	var err error
+	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		var run mcpRun = func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 			return tool.Write(tl, ph, args, base, user)
 		}
-	}
+		out, err = sv.runMCPTool(r, name, tool.Writes != mcp.ToolWritesNothing, tool.Content, run, args, base)
+	})
+	return out, err
+}
+
+// mcpRun: a tool's function as callMCPTool runs it (ToolTable's Run, or
+// its Write with the lock's value bound).
+type mcpRun = func(tl *mcp.Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error)
+
+// runMCPTool: the rest of callMCPTool, for the tool of that name, which
+// writes something where writes says so, answers with content where it
+// has it, else with run (for a tool that writes pages, its Write under
+// the lock callMCPTool holds).
+func (sv *Server) runMCPTool(r *http.Request, name string, writes bool, content func(*mcp.Tools, jsonobj.Obj, string, asker.Asker) ([]mcp.ToolContent, error), run mcpRun, args jsonobj.Obj, base string) ([]mcp.ToolContent, error) {
 	// Asked here first, for an answer that says why before the tool looks
 	// at anything; the operations refuse the same on their own (CanWrite,
 	// MayWriteTasks).
-	if tool.Writes != mcp.ToolWritesNothing && sv.wk.Access.ChangesNothing(userOf(r)) {
+	if writes && sv.wk.Access.ChangesNothing(userOf(r)) {
 		return nil, mcp.ToolErr(sv.wk.Access.WriteRefused(userOf(r), wiki.Place{}).String())
 	}
 	// Which connection the call came through goes with the arguments, for
@@ -265,8 +280,8 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	tl.By, _ = r.Context().Value(handedKey{}).(shared.Handed)
 	var text string // a Run or Write tool's answer, given with a landing's error too
 	switch {
-	case tool.Content != nil:
-		out, err = tool.Content(tl, args, base, userOf(r))
+	case content != nil:
+		out, err = content(tl, args, base, userOf(r))
 	default:
 		text, err = run(tl, args, base, userOf(r))
 		out = mcp.TextContent(text)

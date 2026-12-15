@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 )
 
 // spacesPutFile writes data at rel in the wiki, its folders made.
@@ -30,8 +31,7 @@ func TestAnEndWhoseFilesCantGoIsRefusedBeforeItsQuestion(t *testing.T) {
 	spacesPutFile(t, wk, "spaces/garden/_assets/a.png", []byte("a"))
 	spacesPutFile(t, wk, "spaces/garden/beds.md", []byte("# Beds\n\n![a](/spaces/garden/_assets/a.png)\n"))
 	spacesPutFile(t, wk, "spaces/shed/_assets", []byte("not a folder"))
-	_, unlockPages := wk.LockPages()
-	defer unlockPages()
+	sharedtest.HoldPages(t, wk)
 	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, "shed", "beds", "", false)
 	var ask *shared.AskError
 	if errors.As(err, &ask) {

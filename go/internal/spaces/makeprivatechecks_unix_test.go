@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 )
 
 // privateChecksSkips: spacesS3Skips' kinds of entry a page listing
@@ -126,9 +127,9 @@ func TestMakePrivatesMoveRefusesWhatItsListingSkipped(t *testing.T) {
 			t.Fatal(err)
 		}
 		skip(t, wk, "spaces/shed/deep/odd.md")
-		_, unlockPages := wk.LockPages()
-		err = wk.moveIntoPrivate(alice, mk)
-		unlockPages()
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			err = wk.moveIntoPrivate(alice, mk)
+		})
 		if err == nil {
 			t.Error("moved past the entry skipped")
 		}

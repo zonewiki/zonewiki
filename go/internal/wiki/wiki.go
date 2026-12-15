@@ -125,7 +125,7 @@ type Wiki struct {
 	// Content: the wiki's pages and tasks (Content, contentstruct.go), with
 	// the store and the access layer it embeds. A named field, not
 	// embedded: its own fields and methods are reached through it, its
-	// layers' through Wiki's named fields (wk.Store.Cfg, wk.Shared.LockPages(),
+	// layers' through Wiki's named fields (wk.Store.Cfg, wk.Shared.WithPagesLocked(…),
 	// wk.Access.CanSee(…)), and a door names its package's types and
 	// functions as content.X; set by assemble.
 	Content *content.Content
@@ -141,7 +141,7 @@ type Wiki struct {
 	// Shared: what the wiki's pages and tasks rest on (package shared: the
 	// page writes' lock, the upload tickets, the watches), the *shared.Shared
 	// its Content embeds, held here by name too: its fields and methods are
-	// reached through it (wk.Shared.LockPages(), wk.Shared.UploadPath(…)), and a
+	// reached through it (wk.Shared.WithPagesLocked(…), wk.Shared.UploadPath(…)), and a
 	// door names its package's types and functions as shared.X; set by
 	// assemble.
 	Shared *shared.Shared

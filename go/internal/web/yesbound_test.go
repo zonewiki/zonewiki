@@ -47,10 +47,12 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 	plain := func(h http.HandlerFunc) func(shared.PagesHeld, http.ResponseWriter, *http.Request) {
 		return func(_ shared.PagesHeld, w http.ResponseWriter, r *http.Request) { h(w, r) }
 	}
-	ph, unlockPages := wk.Shared.LockPages()
-	m := confirmed.FindStringSubmatch(post(ph, sv.spaceEndRoute, "barn", "end", url.Values{}).Body.String())
-	ended := m != nil && post(ph, sv.spaceEndRoute, "barn", "end", url.Values{"confirmed": {m[1]}}).Code == http.StatusSeeOther
-	unlockPages()
+	var m []string
+	var ended bool
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		m = confirmed.FindStringSubmatch(post(ph, sv.spaceEndRoute, "barn", "end", url.Values{}).Body.String())
+		ended = m != nil && post(ph, sv.spaceEndRoute, "barn", "end", url.Values{"confirmed": {m[1]}}).Code == http.StatusSeeOther
+	})
 	if !ended {
 		t.Fatal("the barn isn't ended")
 	}
@@ -70,11 +72,13 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func() error { return wk.Spaces.MakePrivateOp(alice, "shed", "") }},
 		{"barn", "restore", url.Values{}, plain(sv.spaceRestoreRoute), func() error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
 	} {
-		ph, unlockPages := wk.Shared.LockPages()
-		w := post(ph, c.route, c.space, c.path, c.form)
+		var w *httptest.ResponseRecorder
 		var ask *shared.AskError
-		err := c.op()
-		unlockPages()
+		var err error
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+			w = post(ph, c.route, c.space, c.path, c.form)
+			err = c.op()
+		})
 		if !errors.As(err, &ask) {
 			t.Fatalf("%s asks nothing: %v", c.path, err)
 		}

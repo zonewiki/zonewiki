@@ -473,12 +473,12 @@ func TestWhoIsInWhatAnswersAChangeAtOnce(t *testing.T) {
 			}
 		}, func(wk *spacesTestWiki) bool { return sees(wk, access.SpacePlace("fresh"), "zed") }},
 		{"a space ended", nil, func(t *testing.T, wk *spacesTestWiki) {
-			_, unlockPages := wk.LockPages()
-			defer unlockPages()
-			yes := spacesEndSpaceYes(wk, access.AsUser("root"), "s2", "", "", "")
-			if _, err := wk.EndSpaceOp(access.AsUser("root"), "s2", "", "", "", yes, false); err != nil {
-				t.Fatal(err)
-			}
+			wk.WithPagesLocked(func(shared.PagesHeld) {
+				yes := spacesEndSpaceYes(wk, access.AsUser("root"), "s2", "", "", "")
+				if _, err := wk.EndSpaceOp(access.AsUser("root"), "s2", "", "", "", yes, false); err != nil {
+					t.Fatal(err)
+				}
+			})
 		}, func(wk *spacesTestWiki) bool {
 			// Closed: its people still read it, as its list stood, and no one writes there.
 			p := access.SpacePlace("s2")

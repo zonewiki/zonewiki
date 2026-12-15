@@ -75,14 +75,12 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 		// The page holds it now: nothing to offer. Read again and dropped
 		// under the save door, where drafts are left (LeaveDraft): one left
 		// since stays, and is offered.
-		func() {
-			_, unlock := sv.wk.Shared.LockPages()
-			defer unlock()
+		sv.wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
 			if d, ok = sv.wk.Pages.DraftLeft(rq.User.Name, a.slug); ok && d.Content == a.content {
 				sv.wk.Pages.DropDraft(rq.User.Name, a.slug, d.Content, "")
 				ok = false
 			}
-		}()
+		})
 	}
 	if ok && !a.isNew {
 		if a.hasSection {

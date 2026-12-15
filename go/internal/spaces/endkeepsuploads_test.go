@@ -121,9 +121,10 @@ func TestAnEndOfASpaceWithFilesOnlySaysTheyStay(t *testing.T) {
 	spacesWriteSpace(t, wk, "shed", "title = The shed\nmembers = alice:owns\n")
 	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.png", "png")
 	endFilesCommitted(t, wk) // so Make private is done, and offered
-	_, unlockPages := wk.LockPages()
-	_, err := wk.EndSpaceOp(alice, "shed", "", "", "", "", false)
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(alice, "shed", "", "", "", "", false)
+	})
 	var ask *shared.AskError
 	if !errors.As(err, &ask) || ask.Text() != msgSpaceEndAloneFilesMakePrivate.With(msgSpaceEndFilesAsk.With("The shed")).String() {
 		t.Fatalf("asked %v", err)
@@ -163,9 +164,10 @@ func TestAYesToEndingASpaceWithFilesIsNoYesWithoutThem(t *testing.T) {
 	file := filepath.Join(wk.Cfg.Data, "spaces/shed/_assets/a.png")
 	asked := func(yes string, want said) {
 		t.Helper()
-		_, unlockPages := wk.LockPages()
-		_, err := wk.EndSpaceOp(alice, "shed", "", "", "", yes, false)
-		unlockPages()
+		var err error
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			_, err = wk.EndSpaceOp(alice, "shed", "", "", "", yes, false)
+		})
 		var ask *shared.AskError
 		if !errors.As(err, &ask) || ask.Text() != want.String() {
 			t.Fatalf("asked %v", err)
@@ -196,15 +198,16 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 	endFilesCommitted(t, wk)
 	sp, _ := wk.Space("garden")
 	mk := makePrivate{space: sp, from: "spaces/garden", to: "spaces/~/frank/garden"}
-	end := func(user access.Asker) error {
-		_, unlockPages := wk.LockPages()
-		defer unlockPages()
-		path, unlock, err := wk.LockSpaceFile("garden")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer unlock()
-		return wk.endMadePrivate(user, mk, path, nil, false)
+	end := func(user access.Asker) (err error) {
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			path, unlock, lockErr := wk.LockSpaceFile("garden")
+			if lockErr != nil {
+				t.Fatal(lockErr)
+			}
+			defer unlock()
+			err = wk.endMadePrivate(user, mk, path, nil, false)
+		})
+		return err
 	}
 	if err := end(access.AsUser("frank")); err == nil {
 		t.Fatal("ended by frank")
@@ -225,12 +228,12 @@ func TestMakePrivatesEndSweepsOnlyAfterItsChecks(t *testing.T) {
 // as the route holds it.
 func endFilesWordsAsked(t *testing.T, wk *spacesTestWiki, pages string, sharing bool) string {
 	t.Helper()
-	_, unlockPages := wk.LockPages()
-	defer unlockPages()
 	var ask *shared.AskError
-	if _, err := wk.EndSpaceOp(access.AsUser("alice"), "shed", pages, place.MainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
-		t.Fatalf("%s: not asked: %v", pages, err)
-	}
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		if _, err := wk.EndSpaceOp(access.AsUser("alice"), "shed", pages, place.MainSpaceFile, "old-shed", "", sharing); !errors.As(err, &ask) {
+			t.Fatalf("%s: not asked: %v", pages, err)
+		}
+	})
 	return ask.Text()
 }
 
@@ -302,9 +305,10 @@ func TestAYesToEndingWithoutFilesIsNoYesOnceOneIsThere(t *testing.T) {
 	alice := access.AsUser("alice")
 	yes := spacesEndSpaceYes(wk, alice, "shed", SpacePagesDelete, "", "")
 	spacesPutTestFile(t, wk, "spaces/shed/_assets/a.pdf", "pdf")
-	_, unlockPages := wk.LockPages()
-	_, err := wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", yes, false)
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(alice, "shed", SpacePagesDelete, "", "", yes, false)
+	})
 	var ask *shared.AskError
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "Its files stay closed with it") {
 		t.Fatalf("asked %v", err)

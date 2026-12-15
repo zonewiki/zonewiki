@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 )
 
 // Share… offers alice's Private for a page of hers in the garden, on
@@ -38,16 +39,18 @@ func TestAGroupsHomeIsMadeOnEveryStore(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns, frank:reads\n")
 	for _, who := range []string{"frank", "bob"} {
-		_, unlockPages := wk.LockPages()
-		err := wk.MakeGroupHomeOp(access.AsUser(who), "shed")
-		unlockPages()
+		var err error
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			err = wk.MakeGroupHomeOp(access.AsUser(who), "shed")
+		})
 		if err == nil || spacesThere(t, wk, "spaces/shed/index.md") {
 			t.Fatalf("%s made the home: %v", who, err)
 		}
 	}
-	_, unlockPages := wk.LockPages()
-	err := wk.MakeGroupHomeOp(access.AsUser("alice"), "shed")
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		err = wk.MakeGroupHomeOp(access.AsUser("alice"), "shed")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

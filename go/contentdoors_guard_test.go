@@ -98,7 +98,8 @@ var contentDoorFolders = []string{".", "internal/web", "internal/mcp", "internal
 // contentDoorFolders (main, the web, the tools, search, news, spaces) names
 // a door of shared, pages, tasks or content: a name of contentDoors, of
 // one of the four packages' NotUsedAbove lists, or a method of Shared,
-// Pages, Tasks or Content named Land… or …Locked. A use is matched by the
+// Pages, Tasks or Content named Land… or …Locked (but WithPagesLocked,
+// which takes the page writes' lock itself, as the doors do). A use is matched by the
 // object it names, so wk.LandFiles, promoted from Wiki's Content, counts.
 // The wiki (go/internal/wiki) may: it is where the access question is
 // asked. What it doesn't see: tests (the wiki's, mcp's, news' tests use
@@ -121,7 +122,7 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 				doors[obj] = pkg.Name() + "." + name + " (" + contentDoors[name] + ")"
 			case lists[i][name] != "":
 				doors[obj] = pkg.Name() + "." + name + " (on its package's NotUsedAbove list: " + lists[i][name] + ")"
-			case isFunc && fn.Signature().Recv() != nil && contentStructOwners[owner] &&
+			case isFunc && fn.Signature().Recv() != nil && contentStructOwners[owner] && name != "Shared.WithPagesLocked" &&
 				(strings.HasPrefix(member, "Land") || strings.HasSuffix(member, "Locked")):
 				doors[obj] = pkg.Name() + "." + name + " (a landing or a step under a lock the caller holds)"
 			}

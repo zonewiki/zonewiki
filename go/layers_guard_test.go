@@ -811,17 +811,26 @@ var testOnlyLeaves = map[string]string{
 	"zonewiki/internal/modetest": "a test's probe of a file's mode; imports nothing of Zonewiki",
 }
 
+// testOnlyHelpers: the packages made for tests alone that import of
+// Zonewiki only shared, which the tests of the layers above shared may
+// import though the wiki doesn't, each with why.
+var testOnlyHelpers = map[string]string{
+	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
+}
+
 // belowTheWikiForTests: whether path is below the wiki for a layer's
-// tests: a package the wiki imports, or one of testOnlyLeaves.
+// tests: a package the wiki imports, or one of testOnlyLeaves and
+// testOnlyHelpers.
 func belowTheWikiForTests(path string) bool {
-	return wikiImports[path] != "" || testOnlyLeaves[path] != ""
+	return wikiImports[path] != "" || testOnlyLeaves[path] != "" || testOnlyHelpers[path] != ""
 }
 
 // TestTestOnlyLeavesAreForTestsAlone: each of testOnlyLeaves is what its
 // comment says: its own files import nothing of Zonewiki, and no file
 // under go/ imports it but a test's (_test.go), so a layer's tests that
 // may import it reach nothing above them through it, and no code of
-// Zonewiki's leans on a test's helper.
+// Zonewiki's leans on a test's helper. Each of testOnlyHelpers the same,
+// but that its own files import shared, nothing else of Zonewiki.
 func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 	fset := token.NewFileSet()
 	read := 0
@@ -846,6 +855,13 @@ func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 			if testOnlyLeaves[path] != "" && !strings.HasSuffix(p, "_test.go") {
 				t.Errorf("%s imports %s, which testOnlyLeaves names (layers_guard_test.go): only a test's file may", p, path)
 			}
+			if testOnlyHelpers[path] != "" && !strings.HasSuffix(p, "_test.go") && path != self {
+				t.Errorf("%s imports %s, which testOnlyHelpers names (layers_guard_test.go): only a test's file may", p, path)
+			}
+			if testOnlyHelpers[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self && path != "zonewiki/internal/shared" &&
+				(path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) {
+				t.Errorf("%s imports %s: a package testOnlyHelpers names (layers_guard_test.go) imports of Zonewiki only shared", p, path)
+			}
 			if testOnlyLeaves[self] != "" && !strings.HasSuffix(p, "_test.go") && path != self &&
 				(path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) {
 				t.Errorf("%s imports %s: a package testOnlyLeaves names (layers_guard_test.go) imports nothing of Zonewiki", p, path)
@@ -859,6 +875,11 @@ func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 	for path := range testOnlyLeaves {
 		if names, _ := filepath.Glob(filepath.Join(strings.TrimPrefix(path, "zonewiki/"), "*.go")); len(names) == 0 {
 			t.Errorf("testOnlyLeaves names %s, which has no Go files", path)
+		}
+	}
+	for path := range testOnlyHelpers {
+		if names, _ := filepath.Glob(filepath.Join(strings.TrimPrefix(path, "zonewiki/"), "*.go")); len(names) == 0 {
+			t.Errorf("testOnlyHelpers names %s, which has no Go files", path)
 		}
 	}
 }
@@ -1164,7 +1185,8 @@ var tasksImports = map[string]string{
 // import besides tasksImports, each with why: only packages below the wiki
 // that don't import tasks.
 var tasksTestImports = map[string]string{
-	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
+	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
+	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 }
 
 // TestTasksImportsOnlyThoseBelow: the files of package tasks import of
@@ -1338,8 +1360,9 @@ var contentImports = map[string]string{
 // files) may import besides contentImports, each with why: only packages
 // below the wiki that don't import content.
 var contentTestImports = map[string]string{
-	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings)",
-	"zonewiki/internal/modetest":     "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
+	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings)",
+	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // TestContentImportsOnlyThoseBelow: the files of package content import of
@@ -1572,8 +1595,9 @@ var spacesImports = map[string]string{
 // the wiki that don't import spaces. Not search: spaces' tests call none
 // of its methods.
 var spacesTestImports = map[string]string{
-	"zonewiki/internal/jsonobj":  "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
-	"zonewiki/internal/modetest": "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
+	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
+	"zonewiki/internal/jsonobj":           "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
+	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
 // TestSpacesImportsOnlyThoseBelow: the files of package spaces import of
@@ -1839,9 +1863,10 @@ var webImports = map[string]string{
 // webTestImports: what of Zonewiki the web's tests may import besides
 // webImports, each with why.
 var webTestImports = map[string]string{
-	"zonefiles":                       "Zonewiki's own files built into the binary, which the web serves as the browser's files and the docs",
-	"zonewiki/internal/web":           "the web itself, which the external tests (package web_test) test",
-	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
+	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that waits on a door while a write holds it (HoldPages)",
+	"zonefiles":                           "Zonewiki's own files built into the binary, which the web serves as the browser's files and the docs",
+	"zonewiki/internal/web":               "the web itself, which the external tests (package web_test) test",
+	"zonewiki/internal/wiki/wikitest":     "a test's wiki and the helpers the tests of every package share",
 }
 
 // TestWebImportsOnlyThoseBelow: the web's files, its tests too, import of

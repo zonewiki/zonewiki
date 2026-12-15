@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
@@ -57,21 +58,19 @@ func TestTheEditorDropsAHeldDraftUnderTheSaveDoor(t *testing.T) {
 	if err := wk.Pages.LeaveDraft("alice", "notes", editDraftText, ""); err != nil {
 		t.Fatal(err)
 	}
-	_, unlockPages := wk.Shared.LockPages()
 	done := make(chan int)
-	go func() { done <- pageReadsGet(sv, sv.editPage, "/edit/notes", "notes").Code }()
-	select {
-	case code := <-done:
-		unlockPages()
-		t.Fatalf("the editor answered (%d) while a save held the door", code)
-	case <-time.After(200 * time.Millisecond):
-	}
-	// A save route, holding the door, leaves a draft from another tab.
-	if err := wk.Pages.LeaveDraft("alice", "notes", editDraftB, editDraftText); err != nil {
-		unlockPages()
-		t.Fatal(err)
-	}
-	unlockPages()
+	wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
+		go func() { done <- pageReadsGet(sv, sv.editPage, "/edit/notes", "notes").Code }()
+		select {
+		case code := <-done:
+			t.Fatalf("the editor answered (%d) while a save held the door", code)
+		case <-time.After(200 * time.Millisecond):
+		}
+		// A save route, holding the door, leaves a draft from another tab.
+		if err := wk.Pages.LeaveDraft("alice", "notes", editDraftB, editDraftText); err != nil {
+			t.Fatal(err)
+		}
+	})
 	if code := <-done; code != http.StatusOK {
 		t.Errorf("the editor: %d", code)
 	}

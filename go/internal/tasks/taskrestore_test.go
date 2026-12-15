@@ -9,6 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
@@ -103,8 +104,7 @@ func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
 		return []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
 	}
 	sha := headSHA(t, cn)
-	ph, unlock := cn.LockPages()
-	defer unlock()
+	ph := sharedtest.HoldPages(t, cn)
 	there, errThere := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(milk.ID))
 	fresh, errFresh := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(tasklogic.UUID4()))
 	if _, ok := refusal.RefusalOf(errThere); !ok || errFresh == nil || errThere.Error() != errFresh.Error() || there != nil || fresh != nil {
@@ -128,8 +128,7 @@ func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 	notAFile := json.RawMessage(`"no tasks"`)
 	vera := access.AsUser("vera")
 	want := cn.MayWriteTasks(vera)
-	ph, unlock := cn.LockPages()
-	defer unlock()
+	ph := sharedtest.HoldPages(t, cn)
 	_, _, _, err := cn.ImportTasksOp(ph, vera, notAFile, "", "", "", "")
 	if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedReadOnly || want == nil || err.Error() != want.Error() {
 		t.Errorf("a viewer's import: %v, want %v", err, want)
@@ -151,8 +150,7 @@ func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 	sha := headSHA(t, cn)
 	alice := access.AsUser("alice")
 	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
-	ph, unlock := cn.LockPages()
-	defer unlock()
+	ph := sharedtest.HoldPages(t, cn)
 	if restored, err := cn.RestoreTasksOp(ph, alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
 		t.Errorf("the restore: %v, %v", restored, err)
 	}
@@ -172,8 +170,7 @@ func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
 	mustList(t, cn, "alice", "shop", false)
 	bread, eggs := tasklogic.UUID4(), tasklogic.UUID4()
 	sha := headSHA(t, cn)
-	ph, unlock := cn.LockPages()
-	defer unlock()
+	ph := sharedtest.HoldPages(t, cn)
 	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), []json.RawMessage{
 		json.RawMessage(`5`), json.RawMessage(`{"title": " "}`),
 		json.RawMessage(`{"id": "` + bread + `", "title": "Bread", "list": "shop"}`),
@@ -199,8 +196,7 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	alice := access.AsUser("alice")
 	file := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Bread"}, {"title": "Jam", "assignee": "nobody-here"}]`)
 	sha := headSHA(t, cn)
-	ph, unlock := cn.LockPages()
-	defer unlock()
+	ph := sharedtest.HoldPages(t, cn)
 	ids, skipped, unassigned, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
 	if err != nil || len(ids) != 2 || skipped != 0 || unassigned != 1 {
 		t.Fatalf("import: %v, %d skipped, %d unassigned, %v", ids, skipped, unassigned, err)
@@ -232,8 +228,7 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 	file := json.RawMessage(`[{"title": "Weed", "space": "garden"}]`)
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
-	ph, unlock := cn.LockPages()
-	defer unlock()
+	ph := sharedtest.HoldPages(t, cn)
 	ids, _, _, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
 	if _, ok := refusal.RefusalOf(err); !ok || want == nil || err.Error() != want.Error() || ids != nil {
 		t.Errorf("frank's import into garden: %v, %v (want %v)", ids, err, want)
@@ -255,8 +250,7 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	cn := newGeneralContent(t)
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
-	ph, unlock := cn.LockPages()
-	defer unlock()
+	ph := sharedtest.HoldPages(t, cn)
 	if want == nil {
 		t.Fatal("frank may put a task in garden")
 	}

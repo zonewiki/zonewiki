@@ -10,6 +10,7 @@ import (
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -161,9 +162,10 @@ func TestASpacesTasksInNoListCloseWithItsEndAndComeBackWithRestore(t *testing.T)
 				t.Fatal("alice doesn't see the open space's task")
 			}
 			for who, want := range map[string]string{"alice": c.said, "dana": c.counted} {
-				_, unlockPages := wk.LockPages()
-				_, err := wk.EndSpaceOp(access.AsUser(who), "garden", SpacePagesDelete, "", "", "", false)
-				unlockPages()
+				var err error
+				wk.WithPagesLocked(func(shared.PagesHeld) {
+					_, err = wk.EndSpaceOp(access.AsUser(who), "garden", SpacePagesDelete, "", "", "", false)
+				})
 				if !strings.Contains(fmt.Sprint(err), want) {
 					t.Errorf("%s is asked %v", who, err)
 				}
@@ -226,9 +228,10 @@ func TestAMadePrivateEndRefusesATaskWrittenSinceItsCount(t *testing.T) {
 		t.Fatal(err)
 	}
 	mk := makePrivate{space: mustSpace(t, wk, "garden"), from: "spaces/garden", to: "Garden"}
-	_, unlockPages := wk.LockPages()
-	left, err := wk.endEmptyMadePrivate(access.AsUser("alice"), mk, path, nil)
-	unlockPages()
+	var left error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		left, err = wk.endEmptyMadePrivate(access.AsUser("alice"), mk, path, nil)
+	})
 	unlock()
 	if left == nil || err != nil || !strings.Contains(left.Error(), "still holds 1 task") {
 		t.Errorf("left %v, err %v", left, err)

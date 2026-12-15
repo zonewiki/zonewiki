@@ -205,8 +205,13 @@ func testHomePath(dir string) string {
 	return "zonewiki/" + dir
 }
 
+// testHomeHelpers: the packages of helpers for tests alone, whose
+// declarations are followed as a _test.go file's are: wikitest, and
+// sharedtest (the page writes' lock held for a test).
+var testHomeHelpers = map[string]bool{"internal/wiki/wikitest": true, "internal/shared/sharedtest": true}
+
 // Import: the standard library and Zonewiki's code from readTypedSource;
-// wikitest, and a folder it didn't read, checked here.
+// testHomeHelpers, and a folder it didn't read, checked here.
 func (g *testHomeGraph) Import(p string) (*types.Package, error) {
 	if !strings.HasPrefix(p, "zonewiki/") {
 		pkg, err := g.shared.std.Import(p)
@@ -218,12 +223,12 @@ func (g *testHomeGraph) Import(p string) (*types.Package, error) {
 	if pkg := g.pkgs[p]; pkg != nil {
 		return pkg, nil
 	}
-	if pkg := g.shared.pkgs[p]; pkg != nil && p != "zonewiki/internal/wiki/wikitest" {
+	if pkg := g.shared.pkgs[p]; pkg != nil && !testHomeHelpers[testHomeDir(p)] {
 		return pkg, nil
 	}
 	files := g.parsed(testHomeDir(p))
 	g.pkgs[p] = g.check(p, files.src, g)
-	if p == "zonewiki/internal/wiki/wikitest" {
+	if testHomeHelpers[testHomeDir(p)] {
 		g.index(files.src)
 	}
 	return g.pkgs[p], nil
@@ -342,7 +347,9 @@ func (w testHomeWith) Import(p string) (*types.Package, error) {
 
 // reachedByTests: each test of dir, and the folders of the names it reaches.
 func (g *testHomeGraph) reachedByTests(dir string) map[string]map[string]bool {
-	g.Import("zonewiki/internal/wiki/wikitest") // its helpers are followed
+	for helpers := range testHomeHelpers {
+		g.Import(testHomePath(helpers)) // their helpers are followed
+	}
 	files, path := g.parsed(dir), testHomePath(dir)
 	var withInternal *types.Package
 	if len(files.internal) > 0 {
@@ -431,7 +438,7 @@ func (g *testHomeGraph) reach(n ast.Node, named map[string]bool, seen map[ast.No
 		if testHomeFixtures[dir+" "+obj.Name()] {
 			return true
 		}
-		if strings.HasSuffix(file, "_test.go") || dir == "internal/wiki/wikitest" {
+		if strings.HasSuffix(file, "_test.go") || testHomeHelpers[dir] {
 			d := g.decls[obj.Pos()]
 			if d == nil && obj.Parent() == obj.Pkg().Scope() {
 				g.t.Fatalf("%s %s: no declaration recorded, so the guard can't tell what it reaches", dir, obj.Name())

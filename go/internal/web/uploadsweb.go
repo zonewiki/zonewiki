@@ -269,9 +269,8 @@ func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename st
 	if byToken(r) {
 		via = " " + history.AssistantMark + history.CommitTrailers(viaOf(r), "")
 	}
-	ph, unlock := sv.wk.Shared.LockPages()
-	err := store(ph, via)
-	unlock()
+	var err error
+	sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = store(ph, via) })
 	if pages.UploadedMeanwhile(err) {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})
 		return false

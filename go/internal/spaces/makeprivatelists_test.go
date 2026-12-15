@@ -220,9 +220,10 @@ func TestMakePrivateRefusesWhatWouldStopAListsMove(t *testing.T) {
 				return string(made) + "\n" + string(kept)
 			}
 			head, before := spacesHeadOf(t, wk), registries()
-			_, unlockPages := wk.LockPages()
-			err := wk.MakePrivateOp(alice, "shed", yes)
-			unlockPages()
+			var err error
+			wk.WithPagesLocked(func(shared.PagesHeld) {
+				err = wk.MakePrivateOp(alice, "shed", yes)
+			})
 			if err == nil || errors.As(err, new(*shared.AskError)) || wk.MakePrivateYes(alice, "shed") != "" {
 				t.Fatalf("made private: %v", err)
 			}
@@ -262,9 +263,10 @@ func TestMakePrivateStoppedPartwayKeepsTheSpaceAndItsLists(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { listCarrying = nil })
-	_, unlockPages := wk.LockPages()
-	err := wk.MakePrivateOp(alice, "shed", yes)
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		err = wk.MakePrivateOp(alice, "shed", yes)
+	})
 	if err == nil || !strings.Contains(err.Error(), "#later, #todo") || !strings.Contains(err.Error(), "has changed since you said yes") {
 		t.Fatalf("made private: %v", err)
 	}
@@ -290,9 +292,10 @@ func TestMakePrivateWithoutItsFileMovesNoList(t *testing.T) {
 	if err := os.MkdirAll(wk.StatePath(people.SpaceFilesDir, "~alice", ".shed.lock"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	_, unlockPages := wk.LockPages()
-	err := wk.MakePrivateOp(alice, "shed", yes)
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		err = wk.MakePrivateOp(alice, "shed", yes)
+	})
 	if err == nil || !strings.Contains(err.Error(), "#general, #later, #todo") {
 		t.Fatalf("made private: %v", err)
 	}
@@ -333,10 +336,10 @@ func TestShareCarriesTheGeneralOfASpaceMadePrivate(t *testing.T) {
 	if wk.TaskFiles.ReadLists(shedPrivate).Find(tasksyntax.GeneralListName) == nil {
 		t.Fatal("Make private left general behind")
 	}
-	share := func(yes string) error {
-		_, unlockPages := wk.LockPages()
-		defer unlockPages()
-		_, err := wk.SharePrivateOp(alice, "shed", "barn", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
+	share := func(yes string) (err error) {
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			_, err = wk.SharePrivateOp(alice, "shed", "barn", "", []people.SpaceEntry{{Who: "bob", Role: people.SpaceWrites}}, yes)
+		})
 		return err
 	}
 	err := share("")
@@ -420,9 +423,10 @@ func TestMakePrivateAsksOnceTheKeptListsAreEmptied(t *testing.T) {
 	if err := wk.RemovePrivateSpaceOp(alice, "shed", removeYes(wk, alice, "shed")); err != nil {
 		t.Fatal(err)
 	}
-	_, unlockPages := wk.LockPages()
-	err := wk.MakePrivateOp(alice, "shed", "")
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		err = wk.MakePrivateOp(alice, "shed", "")
+	})
 	if !errors.As(err, &ask) {
 		t.Fatalf("Make private doesn't ask: %v", err)
 	}

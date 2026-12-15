@@ -42,8 +42,8 @@ type Shared struct {
 	// through writesPages, the MCP tools that do in callMCPTool
 	// (ToolWritesPages in ToolTable), an upload's store (saveUpload), a
 	// task restore or import (tasksRoutes), so none lands in a space while
-	// it is ended (EndSpaceOp). Taken only through LockPages, which hands
-	// the taker a PagesHeld (pagesheld.go). Go's mutex isn't reentrant:
+	// it is ended (EndSpaceOp). Taken only through WithPagesLocked, which
+	// hands its callback a PagesHeld (pagesheld.go). Go's mutex isn't reentrant:
 	// code under it never takes it again. Lock order: pagesMu, then
 	// TaskFiles' lock (a rename's links in tasks), then CommitMu.
 	pagesMu sync.Mutex

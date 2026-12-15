@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -191,9 +192,7 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	}
 	// The one page the start writes, under the page writes' lock as
 	// every other page write is.
-	_, unlock := wk.Shared.LockPages()
-	wk.ensureHomePage()
-	unlock()
+	wk.Shared.WithPagesLocked(func(shared.PagesHeld) { wk.ensureHomePage() })
 	wk.Pages.CleanLeftDrafts()
 	wk.clearImports()     // what waited when Zonewiki stopped (imports.go)
 	wk.Tasks.SetUpTasks() // the task files as this Zonewiki keeps them (tasksetup.go)

@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -28,8 +29,7 @@ func TestPrivateHomeDoesntWaitForWrites(t *testing.T) {
 	s := *wk.Store.Settings()
 	s.Users = map[string]*wiki.User{"alice": {Name: "alice"}}
 	wk.Store.Current.Store(&s)
-	_, unlockPages := wk.Shared.LockPages()
-	defer unlockPages()
+	sharedtest.HoldPages(t, wk.Shared)
 	done := make(chan int)
 	go func() {
 		mux := http.NewServeMux()
@@ -260,17 +260,18 @@ func gardenWiki(t *testing.T) *wiki.Wiki {
 func endsDuring(t *testing.T, wk *wiki.Wiki, write func() int) int {
 	t.Helper()
 	alice := access.AsUser("alice")
-	_, unlockPages := wk.Shared.LockPages()
 	done := make(chan int)
-	go func() { done <- write() }()
-	select {
-	case <-done:
-		t.Fatal("the write didn't wait for the end")
-	case <-time.After(300 * time.Millisecond):
-	}
-	_, err := wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
-	_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
-	unlockPages()
+	var err error
+	wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
+		go func() { done <- write() }()
+		select {
+		case <-done:
+			t.Fatal("the write didn't wait for the end")
+		case <-time.After(300 * time.Millisecond):
+		}
+		_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", "", false)
+		_, err = wk.Spaces.EndSpaceOp(alice, "garden", spaces.SpacePagesDelete, "", "", wikitest.AskDigest(t, err), false)
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

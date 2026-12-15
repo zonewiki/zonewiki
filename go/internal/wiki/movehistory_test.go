@@ -118,16 +118,17 @@ func opsWiki(t *testing.T) *Wiki {
 }
 
 // endIt: the space name ended by user as asked, with the yes.
-func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder string) (string, error) {
+func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder string) (ended string, err error) {
 	t.Helper()
-	_, unlockPages := wk.Shared.LockPages()
-	defer unlockPages()
-	_, err := wk.Spaces.EndSpaceOp(user, name, pages, to, folder, "", false)
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		return "", err
-	}
-	return wk.Spaces.EndSpaceOp(user, name, pages, to, folder, ask.Digest(), false)
+	wk.Shared.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = wk.Spaces.EndSpaceOp(user, name, pages, to, folder, "", false)
+		var ask *shared.AskError
+		if !errors.As(err, &ask) {
+			return
+		}
+		ended, err = wk.Spaces.EndSpaceOp(user, name, pages, to, folder, ask.Digest(), false)
+	})
+	return ended, err
 }
 
 // restoreIt: the space name restored by user, said yes to as its question

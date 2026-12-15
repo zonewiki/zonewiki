@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -262,9 +263,11 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		texts[slug+".md"] = text
 	}
 	storeLand(t, cn, "alice", "Pages that name the lists", texts)
-	_, unlockPages := cn.LockPages()
-	done, err := cn.RenameListOp(alice, "dev/todo", "doing", "")
-	unlockPages()
+	var done *listRename
+	var err error
+	cn.WithPagesLocked(func(shared.PagesHeld) {
+		done, err = cn.RenameListOp(alice, "dev/todo", "doing", "")
+	})
 	if err != nil || done.Ref != "dev/doing" || done.Tasks != 1 {
 		t.Fatalf("dev's rename: %+v, %v", done, err)
 	}
@@ -283,9 +286,9 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 		t.Errorf("her pins after dev's rename: %v", got)
 	}
 	// The main space's takes the name dev's has now.
-	_, unlockPages = cn.LockPages()
-	done, err = cn.RenameListOp(alice, "todo", "doing", "")
-	unlockPages()
+	cn.WithPagesLocked(func(shared.PagesHeld) {
+		done, err = cn.RenameListOp(alice, "todo", "doing", "")
+	})
 	if err != nil || done.Ref != "doing" {
 		t.Fatalf("the main space's rename: %+v, %v", done, err)
 	}
@@ -345,9 +348,10 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 		return nil
 	}
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
-	_, unlockPages := cn.LockPages()
-	_, err := cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "", block)
-	unlockPages()
+	var err error
+	cn.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "", block)
+	})
 	if err == nil {
 		t.Fatal("the move went on")
 	}
@@ -391,9 +395,10 @@ func TestAMoveKeepsTextNotYetCommittedFirst(t *testing.T) {
 		x1LandDraft(t, cn, "spaces/dev/plans.md", "", draft)
 	}
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
-	_, unlockPages := cn.LockPages()
-	_, err := cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
-	unlockPages()
+	var err error
+	cn.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,9 +421,10 @@ func TestANarrowedConnectionRenamesAListOnlyWhereItSees(t *testing.T) {
 		"spaces/~/alice/mine.md", "# P\n\n[go](/tasks?list=board)\n"}
 	listsContentWriteWikiFiles(t, cn, "Pages", pages...)
 	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})
-	_, unlockPages := cn.LockPages()
-	_, err := cn.RenameListOp(narrowed, "board", "plank", "")
-	unlockPages()
+	var err error
+	cn.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = cn.RenameListOp(narrowed, "board", "plank", "")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

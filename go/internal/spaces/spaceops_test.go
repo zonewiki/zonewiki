@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
 )
@@ -441,8 +442,7 @@ func TestAYesToAnEndHoldsOnlyForThePeopleItNamed(t *testing.T) {
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
 	alice := access.AsUser("alice")
-	_, unlockPages := wk.LockPages()
-	defer unlockPages()
+	sharedtest.HoldPages(t, wk)
 	var ask *shared.AskError
 	if _, err := wk.EndSpaceOp(alice, "garden", SpacePagesMove, "shed", "beds", "", false); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "where alice sees") {
 		t.Fatalf("the question: %v", err)
@@ -506,16 +506,17 @@ func TestWhoTheListNamesLeavesButItsLastOwner(t *testing.T) {
 }
 
 // spacesEndIt: the space name ended by user as asked, with the yes.
-func spacesEndIt(t *testing.T, wk *spacesTestWiki, user access.Asker, name, pages, to, folder string) (string, error) {
+func spacesEndIt(t *testing.T, wk *spacesTestWiki, user access.Asker, name, pages, to, folder string) (ended string, err error) {
 	t.Helper()
-	_, unlockPages := wk.LockPages()
-	defer unlockPages()
-	_, err := wk.EndSpaceOp(user, name, pages, to, folder, "", false)
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		return "", err
-	}
-	return wk.EndSpaceOp(user, name, pages, to, folder, spacesEndSpaceYes(wk, user, name, pages, to, folder), false)
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(user, name, pages, to, folder, "", false)
+		var ask *shared.AskError
+		if !errors.As(err, &ask) {
+			return
+		}
+		ended, err = wk.EndSpaceOp(user, name, pages, to, folder, spacesEndSpaceYes(wk, user, name, pages, to, folder), false)
+	})
+	return ended, err
 }
 
 // The question Restore the space asks names whom its row under Ended
@@ -576,9 +577,10 @@ func TestAnEmptySpacesEndIsAskedFirst(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	spacesWriteSpace(t, wk, "shed", "members = alice:owns\n")
-	_, unlockPages := wk.LockPages()
-	_, err := wk.EndSpaceOp(access.AsUser("alice"), "shed", SpacePagesDelete, "", "", "", false)
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(access.AsUser("alice"), "shed", SpacePagesDelete, "", "", "", false)
+	})
 	var ask *shared.AskError
 	if sp, _ := wk.Space("shed"); !errors.As(err, &ask) || !strings.Contains(ask.Text(), "It holds nothing") || sp.Ended {
 		t.Errorf("ended without a question: %v (ended: %v)", err, sp.Ended)
@@ -683,9 +685,10 @@ func TestASpacesListsCloseWithItsEndAndComeBackWithRestore(t *testing.T) {
 		t.Fatal("alice doesn't see the open space's list")
 	}
 	asked := func(user access.Asker) string {
-		_, unlockPages := wk.LockPages()
-		defer unlockPages()
-		_, err := wk.EndSpaceOp(user, "garden", SpacePagesDelete, "", "", "", false)
+		var err error
+		wk.WithPagesLocked(func(shared.PagesHeld) {
+			_, err = wk.EndSpaceOp(user, "garden", SpacePagesDelete, "", "", "", false)
+		})
 		return fmt.Sprint(err)
 	}
 	if got := asked(alice); !strings.Contains(got, "lists #chores (1 open task) close") {
@@ -868,9 +871,10 @@ func TestAnEndsMoveNamesNoSpaceToWhoWasntInIt(t *testing.T) {
 			t.Errorf("ended into the folder %q: %v", folder, err)
 		}
 	}
-	_, unlockPages := wk.LockPages()
-	_, err := wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-stuff", "", false)
-	unlockPages()
+	var err error
+	wk.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = wk.EndSpaceOp(access.AsUser("alice"), "garden", SpacePagesMove, place.MainSpaceFile, "old-stuff", "", false)
+	})
 	var ask *shared.AskError
 	if !errors.As(err, &ask) || !strings.Contains(ask.Text(), "see them and the folder's name") {
 		t.Errorf("the question: %v", err)

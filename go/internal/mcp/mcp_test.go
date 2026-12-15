@@ -29,10 +29,9 @@ func toolsFor(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
 
 // writeHeld: a tool that writes pages (ToolTable's Write) called by a test
 // as the door calls it, under the page lock, with the lock's value.
-func writeHeld(tl *Tools, write func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error), args jsonobj.Obj, base string, user asker.Asker) (string, error) {
-	ph, unlock := tl.wk.Shared.LockPages()
-	defer unlock()
-	return write(tl, ph, args, base, user)
+func writeHeld(tl *Tools, write func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error), args jsonobj.Obj, base string, user asker.Asker) (text string, err error) {
+	tl.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { text, err = write(tl, ph, args, base, user) })
+	return text, err
 }
 
 // replyText: the reply to msg as JSON text ("null" for none).

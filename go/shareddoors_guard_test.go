@@ -26,7 +26,7 @@ var sharedForDoors = []string{
 	// mention, when a user saw a page, an upload's ticket and what was
 	// seen of it, the watch file.
 	"AskError", "Handed", "HelpDoc", "PageMention", "Req", "SeenAt", "UploadSeen", "UploadTicket", "Watched",
-	// The page writes' lock held: a door takes it (wk.Shared.LockPages())
+	// The page writes' lock held: a door takes it (wk.Shared.WithPagesLocked)
 	// and hands the value to its handlers and tools (writesPages, the
 	// tools' Write), which hand it on to what writes pages (tasks'
 	// RestoreTasksOp, ImportTasksOp), a parameter of each.
@@ -50,7 +50,7 @@ var sharedForDoors = []string{
 var sharedNotForDoors = []string{
 	// The constructor and the type: a door that made a Shared of its own
 	// (shared.New, or &shared.Shared{}) would have its own page writes'
-	// lock (LockPages), upload tickets and watches beside the wiki's, so its
+	// lock (WithPagesLocked), upload tickets and watches beside the wiki's, so its
 	// writes would race the wiki's under no common lock. A door uses the
 	// wiki's, wk.Shared, without naming its type.
 	"New", "Shared",

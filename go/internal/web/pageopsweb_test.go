@@ -10,8 +10,6 @@ import (
 // the lock's value, but with the body left as the test made it.
 func underPagesLock(sv *Server, h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		ph, unlock := sv.wk.Shared.LockPages()
-		defer unlock()
-		h(ph, w, r)
+		sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { h(ph, w, r) })
 	}
 }

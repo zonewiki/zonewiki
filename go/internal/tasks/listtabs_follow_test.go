@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -92,9 +93,11 @@ func TestAMoveKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
 	bobWas := listTabsFollowText(t, cn, bob)
 	_, asked := cn.SetListPlaceOp(alice, "board", "dev", "", "")
-	_, unlockPages := cn.LockPages()
-	ref, err := cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
-	unlockPages()
+	var ref string
+	var err error
+	cn.WithPagesLocked(func(shared.PagesHeld) {
+		ref, err = cn.SetListPlaceOp(alice, "board", "dev", askDigest(t, asked), "")
+	})
 	if err != nil || ref != "dev/board" {
 		t.Fatalf("the move: %q, %v", ref, err)
 	}
@@ -163,9 +166,10 @@ func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 		was = append(was, listTabsFollowText(t, cn, o))
 	}
 	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main"})
-	_, unlockPages := cn.LockPages()
-	_, err := cn.RenameListOp(narrowed, "board", "plank", "")
-	unlockPages()
+	var err error
+	cn.WithPagesLocked(func(shared.PagesHeld) {
+		_, err = cn.RenameListOp(narrowed, "board", "plank", "")
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -24,9 +25,13 @@ import (
 // Zonewiki's for its own, the tasks it changed named), under the task
 // files' lock, taken after PagesMu as every write takes it; a task's
 // upload or a registry is committed as any other draft.
-func (cn *Content) CommitDrafts() error {
-	_, unlock := cn.LockPages()
-	defer unlock()
+func (cn *Content) CommitDrafts() (err error) {
+	cn.WithPagesLocked(func(shared.PagesHeld) { err = cn.commitDrafts() })
+	return err
+}
+
+// commitDrafts: CommitDrafts' work, under the page writes' lock.
+func (cn *Content) commitDrafts() error {
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	authors, err := cn.Writers()
