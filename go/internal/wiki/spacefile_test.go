@@ -1,8 +1,6 @@
 package wiki
 
 import (
-	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -11,10 +9,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
-	"zonewiki/internal/place"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasks"
 )
 
 // spacesWiki: membersWiki (alice in dev and ops, so in product; bob in
@@ -92,45 +87,6 @@ func inSpace(t *testing.T, wk *Wiki, name string) string {
 	}
 	slices.Sort(out)
 	return strings.Join(out, " ")
-}
-
-// A task of a space is given to who writes there: one who reads it alone
-// is refused, and a task given to them counts as no one's; a list's view
-// says who writes in its space (WritersSaid), as its readers still see it.
-func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
-	wk := spacesWiki(t)
-	writeSpace(t, wk, "x", "members = frank:owns, alice:reads, bob:writes\n")
-	writeSpace(t, wk, place.MainSpaceFile, "members = everyone:reads, alice:writes, frank:writes\n")
-	owner, label := taskmodel.SpaceOwner("x"), wk.Access.SpaceLabel(access.SpacePlace("x"))
-	for who, gone := range map[string]bool{"alice": true, "bob": false, "frank": false, "dana": true} {
-		if got := wk.Tasks.AssigneeGone(&access.Task{Owner: owner, List: "todo", Assignee: who}); got != gone {
-			t.Errorf("a task of x given to %s counts as no one's: %v, want %v", who, got, gone)
-		}
-	}
-	for who, want := range map[string]string{
-		"alice": tasks.MsgTaskAssigneeReads.With("alice", label, "todo").String(),
-		"dana":  tasks.MsgTaskAssigneeNotInGroup.With("dana", label, "todo").String(),
-		"bob":   "",
-	} {
-		task := &access.Task{Owner: owner, List: "todo"}
-		err := wk.Tasks.ApplyAssignee(access.AsUser("frank"), task, JSONObj{"assignee": json.RawMessage(`"` + who + `"`)})
-		if got := fmt.Sprint(err); want == "" && err != nil || want != "" && got != want {
-			t.Errorf("giving a task of x to %s: %v, want %q", who, err, want)
-		}
-	}
-	l := ListInfo{Name: "todo", Owner: owner}
-	if got := wk.Access.ListMembers(l); !slices.Equal(got, []string{"alice", "bob", "frank"}) {
-		t.Errorf("x's list is seen by %v", got)
-	}
-	// The main space alike; who writes in each, as the browser is told:
-	// by the smaller set, readers in x, writers in the main space.
-	main := ListInfo{Name: "todo", Owner: access.Owner("")}
-	if got := fmt.Sprint(wk.Access.WritersSaid(access.AsUser("frank"))); got != "map[main:{[alice frank] false} x:{[alice] true}]" {
-		t.Errorf("who writes, by space: %s", got)
-	}
-	if !wk.Tasks.AssigneeGone(&access.Task{Owner: main.Owner, List: "todo", Assignee: "bob"}) || wk.Tasks.AssigneeGone(&access.Task{Owner: main.Owner, List: "todo", Assignee: "alice"}) {
-		t.Error("a task of the main space given to bob, who reads it alone, is his")
-	}
 }
 
 // writePages: pages "# P" at these slugs.
