@@ -130,3 +130,21 @@ func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
 		}
 	})
 }
+
+// KeepPendingPages, LandPlace and LandApart refuse a PagesHeld not of
+// their Shared before they read or commit anything, also with nothing to
+// commit or land, where they would else answer nothing done.
+func TestTheLandingsRefuseAnotherSharedsLock(t *testing.T) {
+	sh := importOpContent(t)
+	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
+		if _, err := sh.KeepPendingPages(ph, nil, "pages"); err == nil {
+			t.Errorf("%s: KeepPendingPages answered", what)
+		}
+		if _, _, err := sh.LandPlace(ph, &TheirPlace{}, nil, "Re-point", nil); err == nil {
+			t.Errorf("%s: LandPlace answered", what)
+		}
+		if err := sh.LandApart(ph, access.Asker{}, "Re-point", nil, nil); err == nil {
+			t.Errorf("%s: LandApart answered", what)
+		}
+	})
+}

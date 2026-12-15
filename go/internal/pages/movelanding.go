@@ -358,6 +358,9 @@ type theirLinks struct {
 // being told would say that a page or a task there linked), nil for
 // none. Under the task files' lock.
 func (pg *Pages) landTheirs(ph shared.PagesHeld, user access.Asker, t theirLinks, message string) (written []string, err error) {
+	if err := pg.CheckHeld(ph, "landTheirs"); err != nil {
+		return nil, err
+	}
 	pg.TaskFiles.Lock()
 	defer pg.TaskFiles.Unlock()
 	var order []place.Place

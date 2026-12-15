@@ -87,6 +87,9 @@ type spaceEnd struct {
 // written, so the yes is checked against what closes as counted; the
 // task lock isn't held on to ended (spaceTasks).
 func (sps *Spaces) EndSpaceOp(ph shared.PagesHeld, user access.Asker, name, pages, to, folderText, confirmed string, sharing bool) (string, error) {
+	if err := sps.CheckHeld(ph, "EndSpaceOp"); err != nil {
+		return "", err
+	}
 	if _, _, err := sps.spaceToManage(user, name); err != nil {
 		return "", err // no lock taken for a space that isn't there to manage
 	}

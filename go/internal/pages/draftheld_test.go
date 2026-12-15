@@ -5,6 +5,7 @@ package pages
 
 import (
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/shared/sharedtest"
 )
 
@@ -33,5 +34,16 @@ func TestDraftsRefuseAnotherWikisLock(t *testing.T) {
 	}()
 	if d, ok := cn.DraftLeft("alice", path); !ok || d.Content != kept {
 		t.Errorf("the draft after the refusals: %+v %v", d, ok)
+	}
+}
+
+// The landing of other places' re-pointed links refuses another wiki's
+// page lock, also with no place to land: never dropped as a place the
+// user doesn't see.
+func TestLandingTheirLinksRefusesAnotherWikisLock(t *testing.T) {
+	t.Parallel()
+	cn, other := testPages(t, nil), testPages(t, nil)
+	if _, err := cn.landTheirs(sharedtest.HoldPages(t, other), access.Asker{}, theirLinks{mine: func(access.Owner) bool { return true }}, "Re-point"); err == nil {
+		t.Error("landed under another wiki's lock")
 	}
 }

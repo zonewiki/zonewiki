@@ -205,6 +205,9 @@ type TheirPlace struct {
 // they are uncommitted (pagefiles.WrittenAnyway); unread: the task files
 // that couldn't be read, left as they lie.
 func (sh *Shared) LandPlace(ph PagesHeld, p *TheirPlace, at map[string]storage.Stamp, message string, change func(access.Owner, *taskfiles.Task) bool) (written []string, unread, err error) {
+	if err := sh.CheckHeld(ph, "LandPlace"); err != nil {
+		return nil, nil, err
+	}
 	tasks, unread, err := sh.TaskFiles.PlanFilesLocked(p.Tasks, change)
 	if err == nil {
 		err = sh.CatchUpTaskFiles(tasks)
@@ -261,6 +264,9 @@ func PinsApart(theirs []PlaceFiles) []PlaceLanding {
 // one was not saved (the actor's change is made, never said as "not
 // committed"), else NotCommitted.
 func (sh *Shared) LandApart(ph PagesHeld, user access.Asker, message string, theirs []PlaceLanding, change func(access.Owner, *taskfiles.Task) bool) error {
+	if err := sh.CheckHeld(ph, "LandApart"); err != nil {
+		return err
+	}
 	var told []error
 	notSaved := false
 	for _, t := range theirs {
@@ -386,6 +392,9 @@ func (sh *Shared) CatchUpTaskFiles(tasks taskfiles.TaskLanding) error {
 // write, and so does a git that can't say which are pending: the write's
 // own commit would take their text as its author's.
 func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (int, error) {
+	if err := sh.CheckHeld(ph, "KeepPendingPages"); err != nil {
+		return 0, err
+	}
 	files, err := sh.UnversionedFiles(context.Background(), storage.UnversionedAsk{In: storage.Whole()})
 	if err != nil {
 		return 0, PendingUnknown(err)

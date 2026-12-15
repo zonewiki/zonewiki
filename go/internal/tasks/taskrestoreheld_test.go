@@ -26,3 +26,36 @@ func TestARestoreOrImportRefusesAnotherWikisLock(t *testing.T) {
 		t.Error("a refused restore or import committed")
 	}
 }
+
+// Making a list and applying a list's delete refuse another wiki's page
+// lock: no list made, none deleted, nothing committed.
+func TestListOpsRefuseAnotherWikisLock(t *testing.T) {
+	cn, other := importOpContent(t), importOpContent(t)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	sha := headSHA(t, cn)
+	alice := access.AsUser("alice")
+	theirs := sharedtest.HoldPages(t, other)
+	if _, err := cn.CreateListOp(theirs, alice, "market", false, false, "", ""); err == nil {
+		t.Error("a list made under another wiki's lock")
+	}
+	cn.TaskFiles.Lock()
+	l, _, err := cn.ListDeleteAsked(alice, "shop", "")
+	if err != nil {
+		cn.TaskFiles.Unlock()
+		t.Fatal(err)
+	}
+	plan, err := cn.PlanListDelete(alice, l, nil, false, "")
+	if err != nil {
+		cn.TaskFiles.Unlock()
+		t.Fatal(err)
+	}
+	_, err = cn.ApplyListDelete(theirs, alice, plan, "")
+	cn.TaskFiles.Unlock()
+	if err == nil {
+		t.Error("a list deleted under another wiki's lock")
+	}
+	if headSHA(t, cn) != sha {
+		t.Error("a refused list op committed")
+	}
+}

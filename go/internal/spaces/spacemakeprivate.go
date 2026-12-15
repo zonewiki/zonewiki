@@ -81,6 +81,9 @@ func (sps *Spaces) OffersMakePrivate(user access.Asker, name string) bool {
 // Make private again then takes the steps not yet taken (makePrivateAgain:
 // what is on disk tells which), asked anew.
 func (sps *Spaces) MakePrivateOp(ph shared.PagesHeld, user access.Asker, name, confirmed string) error {
+	if err := sps.CheckHeld(ph, "MakePrivateOp"); err != nil {
+		return err
+	}
 	mk, err := sps.planMakePrivate(user, name, true)
 	if err != nil {
 		return err

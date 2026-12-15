@@ -773,6 +773,9 @@ func (tk *Tasks) NewListPrivateSpaces(user access.Asker) []access.Choice {
 // registry, else in Zonewiki's commit right after (listFilesApart). group: a group user is in whose list it
 // is (cleanGroup; "": a shared list, for everyone), kept in its folder.
 func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name string, private, pin bool, group, suffix string) (string, error) {
+	if err := tk.CheckHeld(ph, "CreateListOp"); err != nil {
+		return "", err
+	}
 	list, owner, err := tk.newListAsked(user, name, private, group)
 	if err != nil {
 		return "", err
@@ -792,16 +795,9 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 		made.SetOwners([]string{user.Name})
 	}
 	reg.Lists = append(reg.Lists, made)
-	// The pin is in the user's registry, which is the list's own unless the
-	// list is shared.
-	pins := reg
-	if pin && tk.pinOwner(user) != owner {
-		if pins, err = tk.TaskFiles.ReadListsStrict(tk.pinOwner(user)); err != nil {
-			return "", err
-		}
-	}
-	if pin {
-		pins.Pinned = append(pins.Pinned, tasksyntax.ListRef(owner, list))
+	pins, err := tk.newListPinned(user, owner, list, reg, pin)
+	if err != nil {
+		return "", err
 	}
 	path, err := tk.TaskFiles.WriteListsLocked(user, owner, reg)
 	if err != nil {
@@ -822,6 +818,24 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 	}
 	// The list is made (its commit may have failed): so is its pin.
 	return ref, errors.Join(err, tk.LandApart(ph, user, commitwords.NewListPinned.Say(), shared.PinsApart(theirs), nil))
+}
+
+// newListPinned: CreateListOp's registry that holds user's pins, with the
+// new list list of owner pinned where pin: the user's registry, which is
+// reg, the list's own, unless the list is shared. Under TaskFiles' lock.
+func (tk *Tasks) newListPinned(user access.Asker, owner access.Owner, list string, reg *taskfiles.Registry, pin bool) (*taskfiles.Registry, error) {
+	if !pin {
+		return reg, nil
+	}
+	pins := reg
+	if tk.pinOwner(user) != owner {
+		var err error
+		if pins, err = tk.TaskFiles.ReadListsStrict(tk.pinOwner(user)); err != nil {
+			return nil, err
+		}
+	}
+	pins.Pinned = append(pins.Pinned, tasksyntax.ListRef(owner, list))
+	return pins, nil
 }
 
 // GeneralFor: the list "general" of the place owner (the main space's, a
@@ -1095,6 +1109,9 @@ func (tk *Tasks) listDeleteTarget(l tasksyntax.ListInfo, target *tasksyntax.List
 // any more, whatever the unpins' landings do. Its landing's errors as
 // listsLanded says them. Returns how many tasks moved.
 func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *tasksyntax.ListDeletePlan, suffix string) (int, error) {
+	if err := tk.CheckHeld(ph, "ApplyListDelete"); err != nil {
+		return 0, err
+	}
 	l, n := plan.List, plan.Moved
 	var paths []string
 	for _, o := range plan.Writes {
