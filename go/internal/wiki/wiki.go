@@ -122,10 +122,11 @@ type Wiki struct {
 	*content.Content
 
 	// Search: the wiki's search (package search: the semantic index, the
-	// docs' and indexes' caches) on the same Content. Embedded, so its
-	// fields and methods are the wiki's (wk.Semantic, wk.Retrieve(…));
-	// made by NewWiki.
-	*search.Search
+	// docs' and indexes' caches) on the same Content. A named field, not
+	// embedded: its fields and methods are reached through it
+	// (wk.Search.Semantic, wk.Search.Retrieve(…)), and a door names its
+	// package's types and functions as search.X; made by NewWiki.
+	Search *search.Search
 
 	// News: the wiki's news (package news: the morning mail's state, its
 	// loop's kick) on the same Content. A named field, not embedded: its
