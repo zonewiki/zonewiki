@@ -19,12 +19,6 @@ const (
 	MsgTaskBadRequest         message = "Bad Request"
 )
 
-// Importing tasks (notExport, importAsked, the import's list).
-const (
-	MsgTaskNotExport     message = "Not a file of tasks exported from Zonewiki"
-	MsgTaskImportTooMany message = "Too many tasks: at most %d in one import"
-)
-
 // Changing many tasks at once (apiBatchComplete, apiReorder,
 // apiBatchUpdate).
 const (

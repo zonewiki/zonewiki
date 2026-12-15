@@ -1,10 +1,10 @@
 // The tasks API: the /api/tasks routes. Each reads its request and answers.
 // The writes of one task (create, change, comment, tag, delete) are in
 // tasks.go, which the MCP tools share, and so are moves in the manual order
-// (tasklogic.PlaceTasks); the routes that write several at once and have no tool
-// (batch complete, batch update, import, restore, a comment's edit) put
-// theirs together here from the same parts (ChangeTaskFields, CompleteTask,
-// KeepDone, UncompleteTask …).
+// (tasklogic.PlaceTasks), and so are a restore and an import (taskrestore.go);
+// the routes that write several at once and have no tool (batch complete,
+// batch update, a comment's edit) put theirs together here from the same
+// parts (ChangeTaskFields, CompleteTask, KeepDone, UncompleteTask …).
 
 package web
 
@@ -12,7 +12,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"maps"
 	"mime"
 	"net/http"
 	"regexp"
@@ -20,7 +19,6 @@ import (
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/asker"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/oplog"
@@ -599,23 +597,9 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// readWithIDsLocked: what a restore or an import reads under the task
-// files' lock: the tasks user sees, for a write, and every owner's ids
-// (IDsLocked: ids stay unique across the files; refused while a file of
-// any owner can't be read).
-func (sv *Server) readWithIDsLocked(user asker.Asker) (active, closed []*access.Task, ids map[string]bool, err error) {
-	if active, closed, err = sv.wk.Access.TaskFiles.ReadForWriteLocked(user); err != nil {
-		return nil, nil, nil, err
-	}
-	if ids, err = sv.wk.Access.TaskFiles.IDsLocked(); err != nil {
-		return nil, nil, nil, err
-	}
-	return active, closed, ids, nil
-}
-
-// apiRestore re-inserts task snapshots (undo after delete), their ids and
-// dates kept, each where PlaceSnapshot puts it (its list, else its
-// place's general); ids that exist already are skipped.
+// apiRestore re-inserts task snapshots (undo after delete):
+// {tasks: [...]}, as RestoreTasksOp puts them back; answers the restored
+// tasks (201).
 func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
@@ -625,70 +609,13 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	if !ok || len(snaps) == 0 {
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	user := userOf(r)
-	active, closed, existing, err := sv.readWithIDsLocked(user)
+	restored, err := sv.wk.Tasks.RestoreTasksOp(userOf(r), snaps)
 	if err != nil {
 		return err
-	}
-	restored := []*access.Task{}
-	lists, generals := sv.wk.Tasks.TaskLists(user), map[access.Owner]bool{}
-	for _, s := range snaps {
-		snap, ok := jsonobj.As[jsonobj.Obj](s)
-		if !ok {
-			continue
-		}
-		t := sv.wk.Tasks.SanitizeSnapshot(snap)
-		if t == nil {
-			continue
-		}
-		known := sv.wk.Tasks.CheckArrived(user.Name, t)
-		toGeneral := sv.wk.Tasks.PlaceSnapshot(user, t, snap, lists)
-		// Where it would go is asked before its id: who may not put a task
-		// there is told the same whether a task of that id is there or not.
-		if err := sv.wk.Access.MayPutAt(user, t.Owner); err != nil {
-			return err
-		}
-		// Nor one whose id has files in another space's folder: a stranger's
-		// leftover, a dialog's not saved, which it would take up.
-		if existing[strings.ToLower(t.ID)] || sv.wk.Tasks.TaskFolderElsewhere(t.ID, t.Owner) {
-			continue
-		}
-		if toGeneral {
-			generals[t.Owner] = true
-		}
-		// Its assignee as any write takes one: one of its list's members,
-		// unless it comes back as Zonewiki had it (the undo of a delete).
-		if !known && !t.Private() && sv.wk.Tasks.AssigneeGone(t) {
-			t.Assignee = ""
-		}
-		existing[strings.ToLower(t.ID)] = true
-		if !t.IsOpen() {
-			closed = append(closed, t)
-		} else {
-			active = append(active, t)
-		}
-		restored = append(restored, t)
-	}
-	if len(restored) > 0 {
-		also, err := sv.ensureGenerals(generals)
-		if err != nil {
-			return err
-		}
-		if err := sv.wk.Access.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TasksRestored.Say(), also...); err != nil {
-			return err
-		}
 	}
 	writeJSON(w, http.StatusCreated, sv.wk.Tasks.APITasks(restored))
 	return nil
 }
-
-// importMax: the most tasks one import takes.
-const importMax = 10000
-
-// importIDRE: an id an imported task may keep (a UUID, as Zonewiki makes them).
-var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$`)
 
 // apiExport: the tasks a view shows (?list=, ?lists= or ?mine=1, ?tag=, ?assignee=, as an embed's params;
 // none: every task the user sees), open and closed of every year,
@@ -724,241 +651,26 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// apiImport adds an export's tasks: {file, list, tag, new, also}. file is
-// what apiExport wrote (or a bare list of tasks); list is the list imported
-// into (its ref), where the tasks go, and tag and new the params of that
-// view, whose tags they get as a new task there would (NewTaskTags).
-// Without list (All tasks, a tag's view) a task goes where its own list
-// says, as an undo's does (PlaceSnapshot). A task exported private stays
-// private wherever it is imported: into a shared list it goes to the user's
-// list "private" instead. A task keeps its id, and one whose id is here
-// already is skipped, so the same file imported twice adds nothing. also:
-// more tags for them, the user's own for this import. Answers {added,
-// skipped, ids}: ids, the added tasks', for the notice's Undo
-// (batch-delete).
+// apiImport adds an export's tasks: {file, list, tag, new, also}, as
+// ImportTasksOp adds them. file is what apiExport wrote (or a bare list of
+// tasks). Answers {added, skipped, ids, unassigned (when some lost their
+// assignee)}: ids, the added tasks', for the notice's Undo (batch-delete).
 func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
 	}
-	user := userOf(r)
-	if err := sv.wk.Access.MayWriteTasks(user); err != nil {
-		return err
-	}
-	snaps, add, err := importAsked(data)
+	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
+	ids, skipped, unassigned, err := sv.wk.Tasks.ImportTasksOp(userOf(r), data["file"], str("list"), str("tag"), str("new"), str("also"))
 	if err != nil {
 		return err
 	}
-	sv.wk.Access.TaskFiles.Lock()
-	defer sv.wk.Access.TaskFiles.Unlock()
-	list, _ := jsonobj.As[string](data["list"])
-	to, err := sv.importTargetOf(user, list)
-	if err != nil {
-		return err
-	}
-	plan, err := sv.planImport(user, snaps, add, to)
-	if err != nil {
-		return err
-	}
-	ids := plan.ids
-	sv.wk.Tasks.NoteBrought(user.Name, ids) // the undo deletes them again (mayDeleteTask)
-	if len(ids) > 0 {
-		also, err := sv.ensureGenerals(plan.generals)
-		if err != nil {
-			return err
-		}
-		if err := sv.wk.Access.TaskFiles.WriteBothLocked(user, plan.active, plan.closed, commitwords.TasksImported.Say(strconv.Itoa(len(ids))), also...); err != nil {
-			return err
-		}
-	}
-	out := map[string]any{"added": len(ids), "skipped": plan.skipped, "ids": ids}
-	if plan.unassigned > 0 {
-		out["unassigned"] = plan.unassigned
+	out := map[string]any{"added": len(ids), "skipped": skipped, "ids": ids}
+	if unassigned > 0 {
+		out["unassigned"] = unassigned
 	}
 	writeJSON(w, http.StatusOK, out)
 	return nil
-}
-
-// ensureGenerals: the lists "general" of the places owners (the main
-// space's, a space's) made where there is none, under the task files' lock,
-// which the caller holds: where a restore's or an import's tasks whose list
-// is gone go (PlaceSnapshot), each its space's owners' (EnsureGeneralLocked),
-// not the one who brings them. The registries written.
-func (sv *Server) ensureGenerals(owners map[access.Owner]bool) ([]string, error) {
-	var paths []string
-	for _, o := range slices.Sorted(maps.Keys(owners)) {
-		path, err := sv.wk.Tasks.EnsureGeneralLocked(o)
-		if err != nil {
-			return nil, err
-		}
-		paths = append(paths, path)
-	}
-	return tasksyntax.NonEmpty(paths), nil
-}
-
-// notExport: the refusal of a file that isn't one of tasks exported from
-// Zonewiki, or holds a task that can't be read.
-func notExport() error { return refusal.Refuse(wiki.MsgTaskNotExport) }
-
-// importAsked: what an import asks, before any lock: the tasks of its file
-// (an export's, or a bare list), at most importMax, and the tags they get
-// (new, else those of tag as a new task in that view gets them, and also,
-// the user's own for this import).
-func importAsked(data jsonobj.Obj) (snaps []json.RawMessage, add []string, err error) {
-	snaps, ok := jsonobj.As[[]json.RawMessage](data["file"])
-	if !ok {
-		file, isObj := jsonobj.As[jsonobj.Obj](data["file"])
-		if snaps, ok = jsonobj.As[[]json.RawMessage](file["tasks"]); !isObj || !ok {
-			return nil, nil, notExport()
-		}
-	}
-	if len(snaps) > importMax {
-		return nil, nil, refusal.Refuse(wiki.MsgTaskImportTooMany, importMax)
-	}
-	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
-	add = taskmodel.CleanTags(strings.Split(str("new"), ","))
-	if len(add) == 0 {
-		add = tasksyntax.NewTaskTags(tasksyntax.ParseTasksParams("tag=" + strings.Join(strings.Fields(str("tag")), "")))
-	}
-	// also: tags of the user's own for this import, to find its tasks by.
-	add = taskmodel.CleanTags(append(add, strings.Split(str("also"), ",")...))
-	return snaps, add, nil
-}
-
-// importTarget: where an import's tasks go: into the list shown (list),
-// into the Inbox (inbox), or, with neither, each where its own list says
-// (lists: those the user sees).
-type importTarget struct {
-	list  *wiki.ListInfo
-	inbox bool
-	lists map[string]wiki.ListInfo
-}
-
-// importTargetOf: where the tasks of user's import into the list ref (""
-// none) go, under the task files' lock, which the caller holds: refused
-// when ref is no list user may write.
-func (sv *Server) importTargetOf(user asker.Asker, ref string) (importTarget, error) {
-	to := importTarget{lists: sv.wk.Tasks.TaskLists(user)}
-	to.inbox = tasksyntax.IsInbox(ref, to.lists)
-	if to.inbox && sv.wk.Access.PrivateFolder(user) == "" {
-		// The Inbox is a signed-in user's own: there is no shared one.
-		return importTarget{}, refusal.Refuse(wiki.MsgTaskNoInbox)
-	}
-	if ref := tasksyntax.CleanList(ref); ref != "" && !to.inbox {
-		l, ok := tasksyntax.ResolveList(ref, to.lists)
-		if !ok || !sv.wk.Access.CanSeeList(user, l) {
-			return importTarget{}, refusal.Refuse(wiki.MsgNoList, ref)
-		}
-		if err := sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(l.Owner)); err != nil {
-			return importTarget{}, err
-		}
-		to.list = &l
-	}
-	return to, nil
-}
-
-// taskImport: what an import will add, worked out under the task files'
-// lock and not yet written (planImport): the open and closed tasks user
-// writes, the imported ones among them; the added tasks' ids, in the
-// file's order; how many were skipped (their id is here already) and how
-// many lost their assignee; and the places whose list general takes some
-// (PlaceSnapshot), which the write makes where there is none.
-type taskImport struct {
-	active, closed      []*access.Task
-	ids                 []string
-	skipped, unassigned int
-	generals            map[access.Owner]bool
-}
-
-// planImport: the tasks of snaps as user's import adds them to, with the
-// tags add, each placed as to says (placeImported), read under the task
-// files' lock, which the caller holds until it is written. A task keeps its
-// id unless it is no UUID; one whose id is here already is skipped. It
-// writes no file; refused when a task can't be read.
-func (sv *Server) planImport(user asker.Asker, snaps []json.RawMessage, add []string, to importTarget) (*taskImport, error) {
-	active, closed, existing, err := sv.readWithIDsLocked(user)
-	if err != nil {
-		return nil, err
-	}
-	plan := &taskImport{ids: []string{}, generals: map[access.Owner]bool{}}
-	for _, s := range snaps {
-		snap, _ := jsonobj.As[jsonobj.Obj](s)
-		t := sv.wk.Tasks.SanitizeSnapshot(snap)
-		if t == nil {
-			return nil, notExport()
-		}
-		// Assigned to someone who can't be given tasks here (another
-		// wiki's user): imported as no one's, and said so.
-		who, _ := jsonobj.As[string](snap["assignee"])
-		lost := taskmodel.CleanAssignee(who) != "" && t.Assignee == ""
-		if id, _ := jsonobj.As[string](snap["id"]); !importIDRE.MatchString(id) {
-			t.ID = tasklogic.UUID4()
-		}
-		// An admin's import keeps the file's names and series (a wiki
-		// moved, a backup put back); anyone else's only their own.
-		known := sv.wk.Tasks.KnownTask(t)
-		if !sv.wk.Access.AdminWrites(user) {
-			sv.wk.Tasks.CheckArrived(user.Name, t)
-		}
-		toGeneral := sv.placeImported(user, t, snap, to)
-		// Where it would go is asked before its id: who may not put a task
-		// there is told the same whether a task of that id is there or not.
-		if err := sv.wk.Access.MayPutAt(user, t.Owner); err != nil {
-			return nil, err
-		}
-		if existing[strings.ToLower(t.ID)] || sv.wk.Tasks.TaskFolderElsewhere(t.ID, t.Owner) {
-			plan.skipped++ // here already, or its id's files are another space's (TaskFolderElsewhere)
-			continue
-		}
-		existing[strings.ToLower(t.ID)] = true
-		t.Tags = tasksyntax.Retag(t.Tags, add, nil)
-		if toGeneral {
-			plan.generals[t.Owner] = true
-		}
-		// Its assignee as any write takes one: one of its list's members,
-		// unless it comes back as Zonewiki had it.
-		if !known && !t.Private() && sv.wk.Tasks.AssigneeGone(t) {
-			t.Assignee, lost = "", true
-		}
-		if lost {
-			plan.unassigned++
-		}
-		if t.IsOpen() {
-			active = append(active, t)
-		} else {
-			closed = append(closed, t)
-		}
-		plan.ids = append(plan.ids, t.ID)
-	}
-	plan.active, plan.closed = active, closed
-	return plan, nil
-}
-
-// placeImported: the list and owner of the imported task t (snap, as the
-// file has it) as to says. Into the Inbox: the importer's own (one with no
-// private folder has none: importTargetOf refuses it). Into no list: where its own list
-// says (PlaceSnapshot); true when that is its place's general. A task exported private
-// stays private, wherever it is imported: into a shared list it goes to the
-// importer's Inbox instead.
-func (sv *Server) placeImported(user asker.Asker, t *access.Task, snap jsonobj.Obj, to importTarget) (general bool) {
-	into := to.list
-	switch private := jsonobj.True(snap["private"]) && sv.wk.Access.PrivateFolder(user) != ""; {
-	case to.inbox:
-		// Into the Inbox: the importer's own, whatever the file says.
-		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
-	case into == nil:
-		return sv.wk.Tasks.PlaceSnapshot(user, t, snap, to.lists)
-	case private && !into.Private():
-		// A task exported private stays private, wherever it is
-		// imported: in the importer's Inbox.
-		t.List, t.Owner, t.Assignee = "", taskmodel.UserOwner(user.Name), ""
-	default:
-		t.List, t.Owner = into.Name, into.Owner
-		if into.Private() {
-			t.Assignee = "" // a private task has no assignee
-		}
-	}
-	return false
 }
 
 func (sv *Server) apiBatchComplete(w http.ResponseWriter, r *http.Request) error {

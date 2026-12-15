@@ -42,7 +42,7 @@ internal/textdiff 322/324 99.4%
 internal/textmerge 137/137 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
-internal/web 3736/6914 54.0%
+internal/web 3650/6779 53.8%
 internal/wiki 175/307 57.0%
 internal/wiki/wikitest 30/340 8.8%
 internal/wikiarchive 184/194 94.8%

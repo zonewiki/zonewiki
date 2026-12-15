@@ -31,7 +31,7 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 		if err := json.Unmarshal([]byte(snapshot), &snap); err != nil {
 			t.Fatal(err)
 		}
-		return task, cn.PlaceSnapshot(access.AsUser(user), task, snap, cn.TaskLists(access.AsUser(user))), false
+		return task, cn.placeSnapshot(access.AsUser(user), task, snap, cn.TaskLists(access.AsUser(user))), false
 	}
 	dev := taskmodel.SpaceOwner("dev")
 	if task, general, inbox := place("alice", `{"list":"devplans-renamed","space":"dev"}`); !general || inbox || task.Owner != dev || task.List != tasksyntax.GeneralListName {
@@ -135,7 +135,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 		if err := json.Unmarshal([]byte(c.snap), &snap); err != nil {
 			t.Fatal(err)
 		}
-		general := cn.PlaceSnapshot(access.AsUser(c.user), task, snap, cn.TaskLists(access.AsUser(c.user)))
+		general := cn.placeSnapshot(access.AsUser(c.user), task, snap, cn.TaskLists(access.AsUser(c.user)))
 		if task.Owner != c.owner || task.List != tasksyntax.GeneralListName || general == strings.Contains(c.snap, `"general"`) {
 			t.Errorf("%s %s: owner %q list %q general %v", c.user, c.snap, task.Owner, task.List, general)
 		}
@@ -218,7 +218,7 @@ func TestAPlainNameIsOneSpacesList(t *testing.T) {
 	task := &access.Task{ID: "0123abcd-0000-0000-0000-000000000001", Title: "x"}
 	snap := jsonobj.Obj{}
 	snap.Set("list", "dev/plans")
-	if general := cn.PlaceSnapshot(access.AsUser("alice"), task, snap, lists); general || task.Owner != dev || task.List != "plans" {
+	if general := cn.placeSnapshot(access.AsUser("alice"), task, snap, lists); general || task.Owner != dev || task.List != "plans" {
 		t.Errorf("a snapshot of dev/plans: owner %q, list %q", task.Owner, task.List)
 	}
 }

@@ -147,7 +147,7 @@ A task has two independent dates; changing one never moves the other.
 A past start date is not overdue, it means "available since" (cards show "since Sep 21").
 
 **A date is kept as `YYYY-MM-DD`**, its month and day zero-padded (`due_date`, `start_date`, `last_done`): every comparison of dates, in the server and in the browser, compares the text, so `2026-1-5` would sort after `2026-10-01` and be on no day's tab.
-The API reads a month or a day of one digit and keeps it padded (`cleanDay` in `go/internal/tasks/tasks.go`; Task API in `docs/spec/routes.md`), and so does an import or an undo that brings a task back (`SanitizeSnapshot`); quick-add and an assistant's `due`/`start` take `YYYY-MM-DD` with two digits each, or a date word.
+The API reads a month or a day of one digit and keeps it padded (`cleanDay` in `go/internal/tasks/tasks.go`; Task API in `docs/spec/routes.md`), and so does an import or an undo that brings a task back (`sanitizeSnapshot`); quick-add and an assistant's `due`/`start` take `YYYY-MM-DD` with two digits each, or a date word.
 Dates stored unpadded by the API before 2026-11-20 aren't rewritten at start: only a client sending such a date by hand could have made one (the browser and the MCP tools always sent two digits), and setting the date again mends it.
 
 The edit modal's "Days before due" is just another way to enter the start date (`start = due − N`) and is not stored; the dialog shows it once asked for ("+ Days before due", with a due date).
@@ -241,7 +241,7 @@ The API also answers `"private": true|false`, from where the task is kept; `priv
 No key at all when there is none: in the file and in the API's answers, so a wiki that assigns nothing keeps its files as they were.
 A write takes a user's name, `me` (whoever writes) or `""`/`null`/`none` (no one); a leading `@` and the case don't matter.
 
-`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). A restore or an import keeps the snapshot's only where the task comes back as Zonewiki had it (the undo of its delete: `CheckArrived`), and an admin's import keeps the file's; any other such task is made by who sends it.
+`created_by` is the user who made the task (`Task.CreatedBy`, set by `CreateTask`, carried on by a series' next occurrence). A restore or an import keeps the snapshot's only where the task comes back as Zonewiki had it (the undo of its delete: `checkArrived`), and an admin's import keeps the file's; any other such task is made by who sends it.
 No key in the file without one (a task from before the wiki was named, or written by hand): no task file is rewritten to add the keys.
 It is not taken from a write.
 
@@ -831,7 +831,7 @@ The dialog's field (optional; `also`) gives the imported tasks a tag too, on top
 
 #### Names in comments and history
 
-`CheckArrived` (in `go/internal/tasks/taskby.go`): a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, unless Zonewiki has seen that comment, with that text, or that entry under that name on that task since it started, and the task comes back as Zonewiki had it (a task deleted and imported back, its title and description as they were); an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
+`checkArrived` (in `go/internal/tasks/taskby.go`): a non-admin's import keeps their own name on a comment or a history entry and blanks everyone else's (by no one), as the file could say anything, unless Zonewiki has seen that comment, with that text, or that entry under that name on that task since it started, and the task comes back as Zonewiki had it (a task deleted and imported back, its title and description as they were); an admin's keeps the file's names (a wiki moved, a backup put back; Who made a change in `docs/spec/users.md`).
 
 ## Interaction
 
@@ -1144,7 +1144,7 @@ It asks first, has no undo, and takes the task out of its file in a commit ("Del
 
 Who may (`MayDeleteTask` in `go/internal/tasks/tasks.go`; `DELETE /api/tasks/<id>` and `batch-delete` answer 403 "Only who made a task, or its space's owners, delete it" otherwise): who made the task (`created_by`), its space's owners (`OwnsTasksAt`: the main space's at first the admins, `admins:owns`; an admin not among a space's owners deletes none of its tasks, and one not in it sees none), its user for a private one, and any writer of its space for a task nobody is known to have made (no `created_by`: one made before the wiki was named, or written by hand; on a wiki used before it was named that is every older task of the main space, and no file is rewritten to give them a maker).
 Others have seen a shared task, so anyone else closes it.
-The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs: `NoteBrought`).
+The same routes take back what was just made: the tasks the page editor created (their maker's), and an import's (what a user imported is theirs to delete while Zonewiki runs: `noteBrought`).
 An assistant (MCP) deletes no task, but for one a change of its user's made, by undoing that change (`undo_changes`), which is itself undone as easily.
 
 ### Setting dates quickly
@@ -2688,7 +2688,7 @@ Shared tasks are in `_tasks/` (`tasks.json`, `closed.json`, `closed-YYYY-MM.json
 A task's file says whose it is: the task's `Owner` (`taskmodel.Owner`, The code, above) is not written into it, it is set from the folder a task was read from (`eachOwner`), and the API shows it as `"private": true|false`.
 Nor is it in a registry, an export or the search index's saved records (`.zone/index/tasks/`, where whose the tasks are is the archive's folder): an owner's text is kept only as the start of a followed list's key in a user's watch file (`@sales#leads`, `ListFollowKey`).
 A write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit.
-Ids are random UUIDs, unique across all files; restoring a deleted task (undo) never takes an id another file has (`TaskFiles.IDsLocked`) and puts it back where it was (`PlaceSnapshot`, Private tasks in `docs/spec/users.md`).
+Ids are random UUIDs, unique across all files; restoring a deleted task (undo) never takes an id another file has (`TaskFiles.IDsLocked`) and puts it back where it was (`placeSnapshot`, Private tasks in `docs/spec/users.md`).
 
 Every reader takes the user and reads the shared files and theirs (`go/internal/taskfiles`, the wiki's store `TaskFiles`, made by `newTaskStore` in `go/internal/tasks/tasklogic.go`; `Owners(user)`: `Open`, `All`, `ReadForWriteLocked`, `ClosedInYear`, `ClosedYears`, and on top of them `FindTasks`, `ResolveTaskRefs`, `FindTaskBacklinks`);
 Zonewiki itself (`""`) reads only the shared ones.

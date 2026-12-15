@@ -213,7 +213,7 @@ func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 	return tk.TaskFiles.Word(user, places)
 }
 
-// PlaceSnapshot: where a task from a snapshot (an undo's, an export's)
+// placeSnapshot: where a task from a snapshot (an undo's, an export's)
 // goes for user: the list its address names ("list", ListRef; a plain name
 // with "space" is that space's, as a snapshot from before addresses wrote
 // it, and with "private" the user's own), when user sees that list and it
@@ -226,7 +226,7 @@ func (tk *Tasks) TasksWord(user access.Asker, scopes ...string) string {
 // asks whether user may put it (MayPutAt), and refuses it where not, as for
 // a list it names, so it never goes to another place. So a snapshot never makes a shared task private,
 // nor a private one shared. A private task has no assignee.
-func (tk *Tasks) PlaceSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool) {
+func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.Obj, lists map[string]tasksyntax.ListInfo) (general bool) {
 	private := jsonobj.True(snap["private"]) && tk.PrivateFolder(user) != ""
 	ref, _ := jsonobj.As[string](snap["list"])
 	space, _ := jsonobj.As[string](snap["space"])
@@ -752,10 +752,10 @@ func LastActivity(t *access.Task) string {
 
 var ymdPrefixRE = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}`)
 
-// SanitizeSnapshot rebuilds a task from an untrusted snapshot (undo after
+// sanitizeSnapshot rebuilds a task from an untrusted snapshot (undo after
 // delete), known fields only; nil without a usable title. A bad optional
 // value falls back to its default.
-func (tk *Tasks) SanitizeSnapshot(snap jsonobj.Obj) *access.Task {
+func (tk *Tasks) sanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 	title, _ := jsonobj.As[string](snap["title"])
 	if title = strings.TrimSpace(title); title == "" {
 		return nil
@@ -790,7 +790,7 @@ func (tk *Tasks) SanitizeSnapshot(snap jsonobj.Obj) *access.Task {
 		t.CreatedAt = s
 	}
 	// Who made it as the snapshot says, believed only where it comes back
-	// as Zonewiki had it, else the sender's (CheckArrived); an admin's
+	// as Zonewiki had it, else the sender's (checkArrived); an admin's
 	// import keeps it.
 	if s, ok := jsonobj.As[string](snap["created_by"]); ok {
 		t.CreatedBy = taskmodel.CleanAssignee(s)

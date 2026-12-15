@@ -1,5 +1,5 @@
-// Messages of the tasks (tasks.go, tasksapi.go, taskby.go, tasksyntax.go,
-// tasksembed.go), in the order of their calls.
+// Messages of the tasks (tasks.go, tasksapi.go, taskrestore.go, taskby.go,
+// tasksyntax.go, tasksembed.go), in the order of their calls.
 
 package tasks
 
@@ -61,4 +61,10 @@ const (
 // Changing someone else's comment (ErrNotYourComment).
 const (
 	msgTaskCommentNotYours message = "Only its author changes a comment, and only they or its space's owners remove it"
+)
+
+// Importing tasks (notExport, importAsked, the import's list).
+const (
+	msgTaskNotExport     message = "Not a file of tasks exported from Zonewiki"
+	msgTaskImportTooMany message = "Too many tasks: at most %d in one import"
 )

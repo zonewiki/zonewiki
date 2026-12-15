@@ -5,7 +5,7 @@
 // sender's own stays only on what Zonewiki itself has seen under that name: that
 // comment, with that text, on that task; that entry of that task's history;
 // and on a task that comes back (restored, imported) only when it comes back
-// as Zonewiki had it (CheckArrived), not as another task under its id.
+// as Zonewiki had it (checkArrived), not as another task under its id.
 
 package tasks
 
@@ -29,15 +29,15 @@ func commentKey(id string, c Comment) string {
 // description, when it was made and by whom, who has it, the occurrence
 // before it): a snapshot of another task under its id (deleted, its id
 // taken again), or of it given to another, said to be another's or put in
-// another series, is not it (CheckArrived).
+// another series, is not it (checkArrived).
 func taskKey(t *access.Task) string {
 	return "k\x00" + t.ID + "\x00" + t.Title + "\x00" + t.Description + "\x00" + t.CreatedAt + "\x00" + t.CreatedBy + "\x00" +
 		t.Assignee + "\x00" + t.SpawnedFrom
 }
 
-// KnownTask: t comes back from a snapshot as Zonewiki had it
+// knownTask: t comes back from a snapshot as Zonewiki had it
 // (taskKey): the undo of its delete, or an import of it deleted since.
-func (tk *Tasks) KnownTask(t *access.Task) bool {
+func (tk *Tasks) knownTask(t *access.Task) bool {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
 	return tk.seenBy.set[taskKey(t)]
@@ -184,7 +184,7 @@ func (tk *Tasks) checkBy(user string, t *access.Task) {
 	tk.checkByLocked(user, t, true)
 }
 
-// CheckArrived: checkBy for a task that comes back from a snapshot (an
+// checkArrived: checkBy for a task that comes back from a snapshot (an
 // undo's restore, an import), which may be any task under any id: names
 // other than user's stay only when it comes back as Zonewiki had it (taskKey),
 // so a task deleted for good lends its id to no other task that would carry
@@ -193,7 +193,7 @@ func (tk *Tasks) checkBy(user string, t *access.Task) {
 // it (ResolveTaskRefs). Any other is made by user, as a task they make:
 // its maker is who deletes it for good (mayDeleteTask). Returns whether it
 // came back as Zonewiki had it.
-func (tk *Tasks) CheckArrived(user string, t *access.Task) bool {
+func (tk *Tasks) checkArrived(user string, t *access.Task) bool {
 	tk.seenBy.Lock()
 	defer tk.seenBy.Unlock()
 	known := tk.seenBy.set[taskKey(t)]

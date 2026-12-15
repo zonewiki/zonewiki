@@ -31,7 +31,6 @@ package wiki
 import (
 	"zonewiki/internal/access"
 	saidpkg "zonewiki/internal/said"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/tasks"
 )
 
@@ -58,6 +57,5 @@ const (
 // importTargetOf), a list to change (listForWrite, PinListOp,
 // FollowListOp).
 const (
-	MsgNoList      = shared.MsgNoList
 	MsgTaskNoInbox = tasks.MsgTaskNoInbox
 )

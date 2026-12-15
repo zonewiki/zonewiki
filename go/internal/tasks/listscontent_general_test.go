@@ -282,7 +282,7 @@ func TestATaskThatLosesItsListGoesToALookalikeGeneral(t *testing.T) {
 	// An undo's or an import's task whose list is gone.
 	snap := jsonobj.Obj{"list": json.RawMessage(`"gone"`), "space": json.RawMessage(`"garden"`)}
 	restored := &access.Task{ID: "r1", Title: "Prune"}
-	if general := cn.PlaceSnapshot(alice, restored, snap, cn.TaskLists(alice)); !general || restored.List != listsContentGeneralLookalike || restored.Owner != garden {
+	if general := cn.placeSnapshot(alice, restored, snap, cn.TaskLists(alice)); !general || restored.List != listsContentGeneralLookalike || restored.Owner != garden {
 		t.Errorf("restored: list %q owner %q general %v", restored.List, restored.Owner, general)
 	}
 	cn.TaskFiles.Lock()

@@ -114,7 +114,7 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/tasks/tasklists.go listForWrite":            1, // its message, also for a list that isn't there
 		"internal/tasks/tasks.go ReorderTasks":                1, // before the tasks are read
 		"internal/tasks/tasks.go TaskUndoLocked":              1, // before the tasks are read
-		"internal/web/tasksapi.go Server.apiImport":           1, // before the file's lists are known
+		"internal/tasks/taskrestore.go ImportTasksOp":         1, // before the file's lists are known
 		"internal/web/tasksembed.go Server.buildTasksEmbed":   2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
 		"internal/web/views.go Server.mayDiscuss":             1, // is Discuss… offered: the task's list is chosen in its dialog
 	}
@@ -388,7 +388,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/tasksetup.go filedOwners":               1, // the owners a start files; no reader
 		"internal/tasks/tasksetup.go taskDirs":                  1, // the task files' folders, for git; no reader
 		"internal/search/searchindex.go IndexCache.startFiles":  1, // where each place's index file is (PlacePath); which an asker reads is SeenBy's
-		"internal/web/tasksapi.go Server.readWithIDsLocked":     1, // a restore's or an import's: ids stay unique across the files; nothing of a task is handed on
+		"internal/tasks/taskrestore.go readWithIDsLocked":       1, // a restore's or an import's: ids stay unique across the files; nothing of a task is handed on
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool { return s.taskfilesEveryone(n) })

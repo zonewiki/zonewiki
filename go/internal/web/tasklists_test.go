@@ -296,18 +296,3 @@ func TestAPrivateSpacesListOnTheTasksPage(t *testing.T) {
 		t.Errorf("back from a refusal: For %q, %q", v.NewListFor, v.NewListError)
 	}
 }
-
-// An import into the Inbox by one with no private folder is refused: there
-// is no shared Inbox for its tasks to go to.
-func TestANamelessImportHasNoInbox(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "alice")
-	for _, ref := range []string{"inbox", "none"} {
-		if _, err := web(wk).importTargetOf(asker.Asker{}, ref); err == nil || err.Error() != wiki.MsgTaskNoInbox.With().String() {
-			t.Errorf("a nameless import into %q: %v", ref, err)
-		}
-	}
-	if to, err := web(wk).importTargetOf(access.AsUser("alice"), "inbox"); err != nil || !to.inbox {
-		t.Errorf("alice's import into her Inbox: %+v, %v", to, err)
-	}
-}

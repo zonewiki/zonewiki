@@ -1,0 +1,211 @@
+package tasks
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/taskmodel"
+)
+
+// An import is worked out before anything is written: which of the file's
+// tasks it adds and where each goes, which it skips. Into a shared list a
+// task goes there with the import's tags; one exported private stays
+// private, in the importer's Inbox; one whose id is here already is
+// skipped.
+func TestAnImportsPlanWritesNothing(t *testing.T) {
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "shop", false)
+	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	alice := access.AsUser("alice")
+	file := json.RawMessage(`{"zone_tasks": 1, "tasks": [
+		{"id": "` + milk.ID + `", "title": "Milk"},
+		{"title": "Bread", "tags": ["food"]},
+		{"title": "Diary", "private": true}]}`)
+	snaps, add, err := importAsked(file, "", "", "moved")
+	if err != nil || len(snaps) != 3 || !slices.Contains(add, "moved") {
+		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
+	}
+	shared, own := cn.TaskFiles.OpenPath(""), cn.TaskFiles.OpenPath("alice")
+	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, cn)
+	if _, err := os.Stat(own); err == nil {
+		ownBefore = fileText(t, own)
+	}
+
+	cn.TaskFiles.Lock()
+	defer cn.TaskFiles.Unlock()
+	if _, err := cn.importTargetOf(alice, "garden"); err == nil || err.Error() != "No list #garden" {
+		t.Errorf("into a list that isn't there: %v", err)
+	}
+	to, err := cn.importTargetOf(alice, "shop")
+	if err != nil || to.list == nil || to.list.Name != "shop" || to.inbox {
+		t.Fatalf("into shop: %+v, %v", to, err)
+	}
+	plan, err := cn.planImport(alice, snaps, add, to)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.skipped != 1 || len(plan.ids) != 2 || len(plan.generals) != 0 || plan.unassigned != 0 {
+		t.Fatalf("plan: %+v", plan)
+	}
+	byTitle := map[string]*access.Task{}
+	for _, task := range plan.active {
+		if slices.Contains(plan.ids, task.ID) {
+			byTitle[task.Title] = task
+		}
+	}
+	if b := byTitle["Bread"]; b == nil || b.List != "shop" || b.Private() || !slices.Contains(b.Tags, "food") || !slices.Contains(b.Tags, "moved") {
+		t.Errorf("bread: %+v", b)
+	}
+	if d := byTitle["Diary"]; d == nil || d.List != "" || !d.Private() || d.Owner != taskmodel.UserOwner("alice") {
+		t.Errorf("the private task: %+v", d)
+	}
+	// Nothing is written yet.
+	ownAfter := ""
+	if _, err := os.Stat(own); err == nil {
+		ownAfter = fileText(t, own)
+	}
+	if fileText(t, shared) != before || ownAfter != ownBefore || headSHA(t, cn) != sha {
+		t.Error("planning the import wrote something")
+	}
+}
+
+// An import into the Inbox by one with no private folder is refused: there
+// is no shared Inbox for its tasks to go to.
+func TestANamelessImportHasNoInbox(t *testing.T) {
+	cn := testTasks(t, nil)
+	withUsers(t, cn, "alice")
+	for _, ref := range []string{"inbox", "none"} {
+		if _, err := cn.importTargetOf(access.Asker{}, ref); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
+			t.Errorf("a nameless import into %q: %v", ref, err)
+		}
+	}
+	if to, err := cn.importTargetOf(access.AsUser("alice"), "inbox"); err != nil || !to.inbox {
+		t.Errorf("alice's import into her Inbox: %+v, %v", to, err)
+	}
+}
+
+// A restore puts a task back only where its user may put one, asked
+// before its id: a viewer is refused the same whether a task of the id is
+// there or not, and nothing is written. Where the user may, a task whose
+// id is there already is skipped, and nothing is written either.
+func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "shop", false)
+	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	snap := func(id string) []json.RawMessage {
+		return []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
+	}
+	sha := headSHA(t, cn)
+	there, errThere := cn.RestoreTasksOp(access.AsUser("vera"), snap(milk.ID))
+	fresh, errFresh := cn.RestoreTasksOp(access.AsUser("vera"), snap(tasklogic.UUID4()))
+	if _, ok := refusal.RefusalOf(errThere); !ok || errFresh == nil || errThere.Error() != errFresh.Error() || there != nil || fresh != nil {
+		t.Errorf("a viewer's restore: %v / %v", errThere, errFresh)
+	}
+	restored, err := cn.RestoreTasksOp(access.AsUser("alice"), snap(milk.ID))
+	if err != nil || len(restored) != 0 {
+		t.Errorf("a restore of a task that is there: %v, %v", restored, err)
+	}
+	if headSHA(t, cn) != sha {
+		t.Error("a restore that put nothing back committed")
+	}
+}
+
+// An import is refused to one who may write no tasks before its file is
+// looked at, and a file that isn't an export is refused as such; neither
+// writes anything.
+func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
+	cn := importOpContent(t)
+	sha := headSHA(t, cn)
+	notAFile := json.RawMessage(`"no tasks"`)
+	if _, _, _, err := cn.ImportTasksOp(access.AsUser("vera"), notAFile, "", "", "", ""); err == nil || err.Error() == msgTaskNotExport.With().String() {
+		t.Errorf("a viewer's import: %v", err)
+	}
+	if _, _, _, err := cn.ImportTasksOp(access.AsUser("alice"), notAFile, "", "", "", ""); err == nil || err.Error() != msgTaskNotExport.With().String() {
+		t.Errorf("an import of no export: %v", err)
+	}
+	if headSHA(t, cn) != sha {
+		t.Error("a refused import committed")
+	}
+}
+
+// A restore or an import is refused while a task file of any owner can't
+// be read (here bob's, not JSON), never taken as no task there: whether an
+// id is free can't be told. Nothing is written.
+func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
+	cn := importOpContent(t)
+	storeByHandAt(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob")), "not JSON")
+	sha := headSHA(t, cn)
+	alice := access.AsUser("alice")
+	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
+	if restored, err := cn.RestoreTasksOp(alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
+		t.Errorf("the restore: %v, %v", restored, err)
+	}
+	if ids, _, _, err := cn.ImportTasksOp(alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); !errors.Is(err, taskfiles.ErrCorrupt) || ids != nil {
+		t.Errorf("the import: %v, %v", ids, err)
+	}
+	if headSHA(t, cn) != sha {
+		t.Error("a refused restore or import committed")
+	}
+}
+
+// A restore puts back each snapshot that is a task, open or closed, with
+// its id, in its list, in one commit; what isn't an object or a task is
+// left out.
+func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "shop", false)
+	bread, eggs := tasklogic.UUID4(), tasklogic.UUID4()
+	sha := headSHA(t, cn)
+	restored, err := cn.RestoreTasksOp(access.AsUser("alice"), []json.RawMessage{
+		json.RawMessage(`5`), json.RawMessage(`{"title": " "}`),
+		json.RawMessage(`{"id": "` + bread + `", "title": "Bread", "list": "shop"}`),
+		json.RawMessage(`{"id": "` + eggs + `", "title": "Eggs", "list": "shop", "closed_at": "2026-01-02T10:00:00Z"}`),
+	})
+	if err != nil || len(restored) != 2 || restored[0].ID != bread || restored[1].ID != eggs || restored[1].IsOpen() {
+		t.Fatalf("restored %+v, %v", restored, err)
+	}
+	if b := openByID(cn, "alice")[bread]; b == nil || b.List != "shop" {
+		t.Errorf("bread back: %+v", b)
+	}
+	if got := cn.RunGit("rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
+		t.Errorf("commits: %q", got)
+	}
+}
+
+// An import adds the file's tasks to the list it names, with the import's
+// tags, in one commit, and notes them as the importer's to delete again;
+// the same file a second time adds nothing.
+func TestAnImportAddsItsTasksOnce(t *testing.T) {
+	cn := importOpContent(t)
+	mustList(t, cn, "alice", "shop", false)
+	alice := access.AsUser("alice")
+	file := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Bread"}, {"title": "Jam", "assignee": "nobody-here"}]`)
+	sha := headSHA(t, cn)
+	ids, skipped, unassigned, err := cn.ImportTasksOp(alice, file, "shop", "", "food", "")
+	if err != nil || len(ids) != 2 || skipped != 0 || unassigned != 1 {
+		t.Fatalf("import: %v, %d skipped, %d unassigned, %v", ids, skipped, unassigned, err)
+	}
+	if b := openByID(cn, "alice")[ids[0]]; b == nil || b.List != "shop" || !slices.Contains(b.Tags, "food") {
+		t.Errorf("bread: %+v", b)
+	}
+	cn.Brought.Lock()
+	by := cn.Brought.By[ids[1]]
+	cn.Brought.Unlock()
+	if by != "alice" {
+		t.Errorf("jam brought by %q", by)
+	}
+	if got := cn.RunGit("rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
+		t.Errorf("commits: %q", got)
+	}
+	again, skipped, _, err := cn.ImportTasksOp(alice, file, "shop", "", "food", "")
+	if err != nil || len(again) != 1 || skipped != 1 {
+		t.Errorf("again: %v, %d skipped, %v", again, skipped, err)
+	}
+}

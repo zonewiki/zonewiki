@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
@@ -89,5 +91,49 @@ func TestANewTaskInAGeneralBesideABrokenRegistryIsRefused(t *testing.T) {
 				t.Error("something was written")
 			}
 		})
+	}
+}
+
+// newGeneralNoList: err is the answer to a list no list has, ref.
+func newGeneralNoList(err error, ref string) bool {
+	return listsContentRefusedWith(err, refusal.RefusedInvalid) && err.Error() == shared.MsgNoList.With(ref).String()
+}
+
+// newGeneralReadOnly: the user name through a connection that only reads.
+func newGeneralReadOnly(name string) access.Asker {
+	a := access.AsUser(name)
+	a.ReadOnly = true
+	return a
+}
+
+// Only a general of a space the asker writes tasks in is made, and no
+// other name: an outsider, a private space's general and another name no
+// list has are told there is no list, as before; a viewer is told they
+// don't write there. Nothing is written for any of them.
+func TestANewTaskMakesNoOtherList(t *testing.T) {
+	t.Parallel()
+	cn := newGeneralContent(t)
+	before := headSHA(t, cn)
+	for _, c := range []struct{ user, ref string }{
+		{"frank", "garden/general"}, {"bob", "garden/plans"}, {"bob", "private/general"},
+		{"bob", "dev/general"}, {"frank", "nowhere/general"},
+	} {
+		if _, err := newGeneralTask(cn, access.AsUser(c.user), "Weed", c.ref); !newGeneralNoList(err, c.ref) {
+			t.Errorf("%s's task in %s: %v", c.user, c.ref, err)
+		}
+	}
+	if _, err := newGeneralTask(cn, access.AsUser("vera"), "Weed", "ops/general"); err == nil || newGeneralNoList(err, "ops/general") {
+		t.Errorf("vera, a viewer in ops: %v", err)
+	}
+	if _, err := newGeneralTask(cn, newGeneralReadOnly("bob"), "Weed", "garden/general"); err == nil {
+		t.Error("bob's connection that only reads made garden's general")
+	}
+	for _, o := range []access.Owner{taskmodel.SpaceOwner("garden"), taskmodel.SpaceOwner("ops"), taskmodel.SpaceOwner("dev")} {
+		if got := cn.TaskFiles.ReadLists(o).Lists; len(got) != 0 {
+			t.Errorf("%s's lists: %+v", o, got)
+		}
+	}
+	if after := headSHA(t, cn); after != before {
+		t.Error("something was committed")
 	}
 }

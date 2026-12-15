@@ -63,7 +63,7 @@ type Tasks struct {
 	}
 	// seenWrite: one write of a user's file at a time.
 	seenWrite sync.Mutex
-	// brought: the tasks a user brought in with an import (apiImport), which
+	// brought: the tasks a user brought in with an import (ImportTasksOp), which
 	// its undo deletes again though others made them, by id; in memory, the
 	// oldest forgotten past tasklogic.BroughtMax.
 	Brought struct {

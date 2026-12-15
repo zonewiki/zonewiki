@@ -177,14 +177,12 @@ func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
 
 // contentDoorsNamedToday: the doors named above the wiki today, by
 // TestNoContentDoorIsNamedAboveIt's name for them, with why; a list that
-// only gets shorter. The web's restore and import of tasks (tasksapi.go)
-// work under the task files' lock they hold, through the tasks' steps for
-// it: FindForWriteLocked and DeleteTasksLocked ask user themselves,
-// EnsureGeneralLocked makes a place's list "general" for its owners.
+// only gets shorter. The web's task writes (tasksapi.go) work under the
+// task files' lock they hold, through the tasks' steps for it:
+// FindForWriteLocked and DeleteTasksLocked ask user themselves.
 var contentDoorsNamedToday = map[string]string{
-	"tasks.Tasks.DeleteTasksLocked (a landing or a step under a lock the caller holds)":   "the web's task writes under the task files' lock (tasksapi.go); it asks user (mayDeleteTask)",
-	"tasks.Tasks.EnsureGeneralLocked (a landing or a step under a lock the caller holds)": "the web's restore and import of tasks under the task files' lock (tasksapi.go ensureGenerals): a place's list general, for its owners",
-	"tasks.Tasks.FindForWriteLocked (a landing or a step under a lock the caller holds)":  "the web's task writes under the task files' lock (tasksapi.go); it finds only what user sees",
+	"tasks.Tasks.DeleteTasksLocked (a landing or a step under a lock the caller holds)":  "the web's task writes under the task files' lock (tasksapi.go); it asks user (mayDeleteTask)",
+	"tasks.Tasks.FindForWriteLocked (a landing or a step under a lock the caller holds)": "the web's task writes under the task files' lock (tasksapi.go); it finds only what user sees",
 }
 
 // contentStructOwners: the four structs whose Land… and …Locked methods

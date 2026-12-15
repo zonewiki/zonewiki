@@ -29,7 +29,7 @@ type (
 // own list, <space>/<name> for a space's), "private" (whether it is its
 // user's own) and, for a space's task, "space" (the space's name; none for
 // the main space's and a user's own): what a snapshot of it carries back
-// (PlaceSnapshot). Its JSON is MarshalJSON's (json.Marshaler).
+// (placeSnapshot). Its JSON is MarshalJSON's (json.Marshaler).
 type APITask struct {
 	*access.Task        // the task as its file has it
 	Cn           *Tasks // the content of the wiki it is of, whose settings and looks its JSON depends on

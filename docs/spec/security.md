@@ -968,7 +968,7 @@ That text, read as a path, starts with no private folder, so Changes would show 
 
 ### A task snapshot's ids and times
 
-A task snapshot's ids and times are checked (`SanitizeSnapshot` in `go/internal/tasks/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
+A task snapshot's ids and times are checked (`sanitizeSnapshot` in `go/internal/tasks/tasklogic.go`), on `POST /api/tasks/restore` and `/api/tasks/import`:
 
 | Field | Allowed | Otherwise |
 |-------|---------|-----------|
@@ -981,7 +981,7 @@ The browser builds the task cards from these, so markup in them would be an elem
 The cards escape them as well (`html` in `public/js/html.js`), as a tasks file written by hand may hold anything.
 
 **Nobody is brought in by a snapshot.**
-A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `CheckArrived` in `go/internal/tasks/taskby.go`; Who made a change in `docs/spec/users.md`).
+A `by` other than the sender's own stays only on what Zonewiki has seen under that name (`checkBy`, `checkArrived` in `go/internal/tasks/taskby.go`; Who made a change in `docs/spec/users.md`).
 Else a user could restore or import a task with a comment "by" a colleague.
 And Zonewiki keeps only what it has had:
 

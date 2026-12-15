@@ -303,7 +303,7 @@ func TestPlaceSnapshot(t *testing.T) {
 		lists := cn.TaskLists(access.AsUser(user))
 		for _, c := range cases {
 			task := &access.Task{Assignee: "bob"}
-			general := cn.PlaceSnapshot(access.AsUser(user), task, snap(c.list, c.private), lists)
+			general := cn.placeSnapshot(access.AsUser(user), task, snap(c.list, c.private), lists)
 			if task.List != c.wantList || task.Owner != c.wantBy || general != c.general || (task.Owner != "") != (task.Assignee == "") {
 				t.Errorf("%q %+v: list %q owner %q general %v assignee %q", user, c, task.List, task.Owner, general, task.Assignee)
 			}

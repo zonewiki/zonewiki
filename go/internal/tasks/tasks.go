@@ -808,8 +808,8 @@ func (tk *Tasks) AddComment(user access.Asker, id string, text string, message s
 	return t, nil
 }
 
-// NoteBrought: user imported the tasks ids.
-func (tk *Tasks) NoteBrought(user string, ids []string) {
+// noteBrought: user imported the tasks ids.
+func (tk *Tasks) noteBrought(user string, ids []string) {
 	tk.Brought.Lock()
 	defer tk.Brought.Unlock()
 	for _, id := range ids {
