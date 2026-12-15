@@ -225,11 +225,11 @@ func (sv *Server) privateShown(rq *wiki.Req, r *http.Request, mayMake bool) (may
 	return may, sv.wk.PrivateSpaces(rq.User), may && (sent || !mayMake)
 }
 
-// spaceRows: the spaces as /spaces lists them, each with its changes from
+// spaceRows: shown, the spaces as /spaces lists them, each with its changes from
 // changes (SpacesChanges, asked for the user they are shown to).
-func spaceRows(spaces []spaces.SpaceShown, changes map[string][]spaces.SpaceChange) []spaceRow {
+func spaceRows(shown []spaces.SpaceShown, changes map[string][]spaces.SpaceChange) []spaceRow {
 	var out []spaceRow
-	for _, sp := range spaces {
+	for _, sp := range shown {
 		got := changes[sp.Name]
 		out = append(out, spaceRow{SpaceShown: sp, Folder: place.SpaceFolder(sp.Name), MembersText: spaces.SpaceEntriesText(sp.Entries),
 			Counted: len(sp.People) > namedMost, Changes: got, SeesChanges: got != nil})
