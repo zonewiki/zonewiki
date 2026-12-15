@@ -85,7 +85,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 		},
 		func() { cn.Pages.ForgetSettingsCaches() },
 		func(old, s *people.Settings) {
-			_ = cn.EndGoneUsersGrants(old, s)
+			_ = cn.Access.EndGoneUsersGrants(old, s)
 			_ = sps.EndFormerAdminsLinks(old, s)
 			nw.KickDigests()
 		},
