@@ -1,0 +1,223 @@
+package pages
+
+// What Deleted Pages offers for a name (docs/spec/navigation.md, Deleted
+// Pages): its line, its title's version, its Restore and the prompt at the
+// name's address are the one page, the newest a commit took out of its
+// place, brought back as it was last, whatever the name's history follows
+// to since.
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/store"
+)
+
+// moveListedBy: the commit Deleted Pages lists the name slug by ("" for none).
+func moveListedBy(cn *Pages, slug string) string {
+	for _, p := range cn.ListDeletedPages() {
+		if p.Slug == slug {
+			return p.Sha
+		}
+	}
+	return ""
+}
+
+// memo deleted; then draft renamed to memo inside the main space, and on
+// to memo-two: the name's history follows draft, but the first memo is
+// listed, and comes back as it was from the list and from the prompt.
+func TestADeletedPageComesBackPastARenameIntoItsName(t *testing.T) {
+	t.Parallel()
+	cn := moveHistoryContent(t)
+	alice := access.AsUser("alice")
+	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
+	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
+		t.Fatal(err)
+	}
+	gone := storeHead(t, cn)
+	moveCommitText(t, cn, "alice", "draft.md", "# Draft\n", "Create draft")
+	moveRenameAsked(t, cn, alice, "draft", "memo")
+	moveRenameAsked(t, cn, alice, "memo", "memo-two")
+	if got := moveListedBy(cn, "memo"); got != gone {
+		t.Fatalf("memo listed by %q, want its deletion %q", got, gone)
+	}
+	if sha, _, _, ok := cn.LastDeletion(alice, "memo"); !ok || sha != gone {
+		t.Errorf("the prompt offers %q (%v), the list %q", sha, ok, gone)
+	}
+	if _, text, ok := cn.DeletedVersion(alice, "memo", gone); !ok || !strings.Contains(text, "The first memo") {
+		t.Errorf("the listed memo reads %q (%v)", text, ok)
+	}
+	if _, err := cn.RestoreDeletedOp(alice, "memo", gone, ""); err != nil {
+		t.Fatalf("Restore of the listed memo: %v", err)
+	}
+	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "memo.md")); !strings.Contains(b, "The first memo") {
+		t.Errorf("memo now: %q", b)
+	}
+	// There now: the door brings back nothing over it.
+	if _, err := cn.RestoreDeletedOp(alice, "memo", gone, ""); err == nil {
+		t.Error("restored over the page at the name")
+	}
+}
+
+// memo deleted, made anew and renamed to memo-two inside its space: the
+// prompt offers the first memo, as the list does, never a copy of the page
+// that lives on as memo-two; a name only renamed inside its space offers
+// nothing, nor does the rename's commit.
+func TestThePromptOffersWhatTheListOffers(t *testing.T) {
+	t.Parallel()
+	cn := moveHistoryContent(t)
+	alice := access.AsUser("alice")
+	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nThe first memo.\n", "Create memo")
+	if _, err := cn.DeletePageOp(alice, "memo", ""); err != nil {
+		t.Fatal(err)
+	}
+	gone := storeHead(t, cn)
+	moveCommitText(t, cn, "alice", "memo.md", "# Memo\n\nAnother memo.\n", "Create memo")
+	moveRenameAsked(t, cn, alice, "memo", "memo-two")
+	renamed := storeHead(t, cn)
+	sha, _, _, ok := cn.LastDeletion(alice, "memo")
+	if !ok || sha != gone || moveListedBy(cn, "memo") != gone {
+		t.Errorf("the prompt offers %q (%v), the list %q, want %q", sha, ok, moveListedBy(cn, "memo"), gone)
+	}
+	if _, text, ok := cn.DeletedVersion(alice, "memo", sha); !ok || !strings.Contains(text, "The first memo") {
+		t.Errorf("the prompt brings back %q (%v)", text, ok)
+	}
+	if _, _, ok := cn.DeletedVersion(alice, "memo", renamed); ok {
+		t.Error("the rename inside its space read as taking memo away")
+	}
+	moveCommitText(t, cn, "alice", "plan.md", "# Plan\n", "Create plan")
+	moveRenameAsked(t, cn, alice, "plan", "plan-two")
+	if sha, _, _, ok := cn.LastDeletion(alice, "plan"); ok || moveListedBy(cn, "plan") != "" {
+		t.Errorf("a name only renamed offers %q", sha)
+	}
+}
+
+// A page moved from ops to dev: the prompt at its old name offers the
+// move, as the list does, and bob, in ops, brings it back there; carol, in
+// dev alone, may not.
+func TestThePromptOffersAPageMovedOut(t *testing.T) {
+	t.Parallel()
+	cn := moveHistoryContent(t)
+	alice := access.AsUser("alice")
+	moveCommitText(t, cn, "alice", "spaces/ops/run.md", "# Run\n", "Create run")
+	moveRenameAsked(t, cn, alice, "spaces/ops/run", "spaces/dev/run")
+	moved := storeHead(t, cn)
+	if sha, _, _, ok := cn.LastDeletion(alice, "spaces/ops/run"); !ok || sha != moved || moveListedBy(cn, "spaces/ops/run") != moved {
+		t.Errorf("the prompt offers %q (%v), want the move %q", sha, ok, moved)
+	}
+	if _, err := cn.RestoreDeletedOp(access.AsUser("carol"), "spaces/ops/run", moved, ""); err == nil {
+		t.Error("carol restored a page of ops")
+	}
+	if _, err := cn.RestoreDeletedOp(access.AsUser("bob"), "spaces/ops/run", moved, ""); err != nil {
+		t.Fatal(err)
+	}
+	if b := storePage(cn, "spaces/ops/run.md"); b != "# Run\n" {
+		t.Errorf("run now: %q", b)
+	}
+}
+
+// A file whose versions the history gives no one (HistoryPlaceOf: ſpaces/,
+// a spelling of spaces/ no name check finds, though PlaceOf reads it as
+// dev's on disk): Deleted Pages' door neither reads nor restores its last
+// version for carol, who writes there now, as for a commit that took
+// nothing away; no door to the past reads more than the page's history.
+func TestADeletedVersionTheHistoryGivesNoOneStaysUnread(t *testing.T) {
+	t.Parallel()
+	cn := moveHistoryContent(t)
+	carol := access.AsUser("carol")
+	rel := "ſpaces/dev/p.md"
+	moveCommitText(t, cn, "alice", rel, "# P\n\nKept from everyone.\n", "Create p")
+	p := filepath.Join(cn.Cfg.Data, rel)
+	gone := storeLand(t, cn, "alice", "Delete p", map[string]*string{rel: nil})
+	if !cn.CanWrite(carol, "ſpaces/dev/p") || cn.CanSeeInHistory(carol, rel) {
+		t.Fatal("the case isn't one of a page carol writes and whose past is no one's")
+	}
+	if _, text, ok := cn.DeletedVersion(carol, "ſpaces/dev/p", gone); ok {
+		t.Errorf("carol reads %q", text)
+	}
+	_, err := cn.RestoreDeletedOp(carol, "ſpaces/dev/p", gone, "")
+	_, errNone := cn.RestoreDeletedOp(carol, "ſpaces/dev/p", strings.Repeat("0", 40), "")
+	if err == nil || errNone == nil || err.Error() != strings.Replace(errNone.Error(), "0000000", storeShort(gone, 7), 1) {
+		t.Errorf("carol's restore answers %v, a commit that took nothing %v", err, errNone)
+	}
+	if pagefiles.Exists(p) || storeHas(cn, p) {
+		t.Errorf("carol restored %q", storeFile(t, cn, p))
+	}
+}
+
+// moveHistoryContent: a content with git and users: alice in dev and ops,
+// carol in dev, bob in ops; the main space everyone's (wiki's historyWiki,
+// movehistory_test.go).
+func moveHistoryContent(t *testing.T) *Pages {
+	t.Helper()
+	cn := testPages(t, nil)
+	withGroups(t, cn, nil, "alice:dev,ops", "carol:dev", "bob:ops")
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	return cn
+}
+
+// moveCommitText writes text to the page rel and commits it as user with
+// msg; the commit's sha (wiki's commitText, movehistory_test.go).
+func moveCommitText(t *testing.T, cn *Pages, user, rel, text, msg string) string {
+	t.Helper()
+	if store.OpenStore != nil {
+		return storeLand(t, cn, user, msg, map[string]string{rel: text})
+	}
+	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+	_ = os.MkdirAll(filepath.Dir(p), 0o777)
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := storeCommit(t, cn, user, msg, p); err != nil {
+		t.Fatal(err)
+	}
+	return storeHead(t, cn)
+}
+
+// moveRenameAsked renames slug to newSlug as user, asked and answered
+// (wiki's movePageTo, movehistory_test.go).
+func moveRenameAsked(t *testing.T, cn *Pages, user access.Asker, slug, newSlug string) {
+	t.Helper()
+	if _, _, err := cn.RenamePageOp(user, slug, newSlug, "", yesTo(cn, user, slug, newSlug)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A task's files are no pages: a task's .md file the main space's folder
+// kept before the upgrade (alice's private task's, moved to her space by
+// it), one deleted there since and one deleted in dev's folder are in no
+// Deleted Pages, offered by no prompt and read by no door of the list.
+func TestATasksFilesAreNoDeletedPages(t *testing.T) {
+	storeOnDiskOnly(t, "task files of the earlier layout moved by an upgrade under git; no store holds a .md under _tasks")
+	t.Parallel()
+	cn := pastContentTaskPastWiki(t)
+	rel := "_tasks/files/t-alice/notes.md"
+	pastContentCommitFiles(t, cn, "Upload "+rel, map[string]string{rel: "# Hushed\n\nAlice's own.\n"})
+	if _, err := pastContentTaskPastMove(t, cn); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"_tasks/files/t-shared/plain.md", "spaces/dev/_tasks/files/t-dev/spec.md"} {
+		pastContentCommitFiles(t, cn, "Upload "+f, map[string]string{f: "# File\n"})
+		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(f))
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if err := cn.GitCommit("alice", "Delete "+f, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, slug := range []string{"_tasks/files/t-alice/notes", "_tasks/files/t-shared/plain", "spaces/dev/_tasks/files/t-dev/spec"} {
+		if sha := moveListedBy(cn, slug); sha != "" {
+			t.Errorf("Deleted Pages lists %s", slug)
+		}
+		if sha, _, _, ok := cn.LastDeletion(access.AsUser("alice"), slug); ok {
+			t.Errorf("the prompt at %s offers %s", slug, sha)
+		}
+	}
+}

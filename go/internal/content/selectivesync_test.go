@@ -10,12 +10,9 @@ import (
 	"sync"
 	"syscall"
 	"testing"
-	"testing/fstest"
 	"zonewiki/internal/access"
 	"zonewiki/internal/atomicfile"
-	"zonewiki/internal/mdimport"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
 
@@ -151,108 +148,5 @@ func TestASyncedSaveStoppedBeforeGitStaysADraft(t *testing.T) {
 		if refused != syscall.EIO && (err != nil || !committed(slug) || draftWriterOf(cn, path) != "") {
 			t.Errorf("%v: %v, committed %v, draft of %q", refused, err, committed(slug), draftWriterOf(cn, path))
 		}
-	}
-}
-
-// pastContentSyncedIn: how many files right in dir were synced (a folder's own sync,
-// Land's, is no file of it).
-func pastContentSyncedIn(synced []string, dir string) int {
-	n := 0
-	for _, s := range synced {
-		if filepath.Dir(s) == dir && s != dir {
-			n++
-		}
-	}
-	return n
-}
-
-// With ZONE_SYNC on, an upload, the files of an md import and the copies
-// a move takes along each have their bytes synced before their name is
-// there; off, none of them is.
-func TestUploadsAndTheirCopiesAreSyncedWithZoneSync(t *testing.T) {
-	storeOnDiskOnly(t, "ZONE_SYNC's fsync of the files and folders a write makes on disk")
-	for _, on := range []bool{true, false} {
-		cn := importOpContent(t)
-		cn.Cfg.Sync = on
-		synced := pastContentSelectiveSyncs(t, nil)
-		assets := filepath.Join(cn.Cfg.Data, "_assets")
-		if err := cn.StoreUpload(access.AsUser("alice"), cn.PlaceOf("index"), "new.bin", strings.NewReader("bytes"), "", shared.UploadSeen{}); err != nil {
-			t.Fatal(err)
-		}
-		if got := synced(); on != pastContentSyncedWrite(got, filepath.Join(assets, "new.bin")) || !on && len(got) != 0 {
-			t.Errorf("ZONE_SYNC %v: the upload synced %q", on, got)
-		}
-		before := len(synced())
-		if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", pastContentVaultPlan("my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
-			t.Fatal(err)
-		}
-		if got := synced()[before:]; pastContentSyncedIn(got, assets) != map[bool]int{true: 2, false: 0}[on] {
-			t.Errorf("ZONE_SYNC %v: the import synced %q", on, got)
-		}
-
-		mw := movesWiki(t)
-		mw.Cfg.Sync = on
-		movesPutFile(t, mw, "_assets/a.png", []byte("a"))
-		movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-		before = len(synced())
-		if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
-			t.Fatal(err)
-		}
-		if got := synced()[before:]; pastContentSyncedIn(got, filepath.Join(mw.Cfg.Data, "spaces/dev/_assets")) != map[bool]int{true: 1, false: 0}[on] {
-			t.Errorf("ZONE_SYNC %v: the move's copy synced %q", on, got)
-		}
-	}
-}
-
-// An md import's files and a move's copies are made whole before their
-// name is there: when a file's bytes are synced in an uploads folder, the
-// name it is written for (the file's own, or the one its temp file is for)
-// isn't there yet, so a crash of the host leaves no cut-off file under it.
-func TestAnUploadsCopyHasNoNameTillItsBytesAreSynced(t *testing.T) {
-	var named []string
-	at := func(path string) {
-		name := filepath.Base(path)
-		if ok, _ := filepath.Match(atomicfile.TempGlob, name); ok {
-			name = name[1:strings.LastIndex(name, ".tmp-")]
-		}
-		if st, err := os.Stat(path); err == nil && !st.IsDir() && filepath.Base(filepath.Dir(path)) == "_assets" && pagefiles.Exists(filepath.Join(filepath.Dir(path), name)) {
-			named = append(named, path)
-		}
-	}
-	cn := importOpContent(t)
-	cn.Cfg.Sync = true
-	pastContentSelectiveSyncs(t, at)
-	if _, err := cn.ImportOp(access.AsUser("alice"), "my-vault", pastContentVaultPlan("my-vault"), pastContentVaultFiles, "My Vault", ""); err != nil {
-		t.Fatal(err)
-	}
-	mw := movesWiki(t)
-	mw.Cfg.Sync = true
-	movesPutFile(t, mw, "_assets/a.png", []byte("a"))
-	movesPutFile(t, mw, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	if err := moveLandingPage(mw, "x", "spaces/dev/x2", func() {}); err != nil {
-		t.Fatal(err)
-	}
-	if len(named) != 0 {
-		t.Errorf("named before their bytes were synced: %q", named)
-	}
-}
-
-// The files of a vault: a picture with CR LF and NUL in it, which must
-// arrive byte for byte, and a PDF.
-var pastContentVaultFiles = fstest.MapFS{
-	"My Vault/attachments/pic.png": {Data: []byte("\x89PNG\r\n\x1a\n\x00\x01\r\nend")},
-	"My Vault/deck.pdf":            {Data: []byte("%PDF-1.4\n")},
-}
-
-// pastContentVaultPlan: a plan as the converter makes one, into folder, its files'
-// names given in place's uploads.
-func pastContentVaultPlan(folder string) *mdimport.Plan {
-	return &mdimport.Plan{
-		Pages: []mdimport.Page{
-			{Slug: folder + "/garden", Text: "# Garden\n\n![pic](/_assets/pic.png)\n"},
-			{Slug: folder + "/deep/notes", Text: "# Notes\n\n[deck](/_assets/deck.pdf)\n"},
-		},
-		Index: mdimport.Page{Slug: folder + "/index", Text: "# My Vault\n\n- [[" + folder + "/garden]]\n- [[" + folder + "/deep/notes]]\n"},
-		Files: []mdimport.File{{Src: "My Vault/attachments/pic.png", Name: "pic.png"}, {Src: "My Vault/deck.pdf", Name: "deck.pdf"}},
 	}
 }

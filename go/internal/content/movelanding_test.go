@@ -2,7 +2,6 @@ package content
 
 import (
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,10 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
-	"zonewiki/internal/pages"
-	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 )
 
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
@@ -41,89 +37,6 @@ func moveLandingPageAs(cn *Content, user, slug, newSlug string, then func()) err
 	to := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
 	_, err := cn.MovePage(access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
 	return err
-}
-
-// A page made by hand where a page moves to, after the move's checks, is
-// not written over: the move is refused, both pages as they were.
-func TestAMovesDestinationMadeMeanwhileIsNotOverwritten(t *testing.T) {
-	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "x.md", []byte("# X\n"))
-	err := moveLandingPage(cn, "x", "y", func() { putFile(t, cn, "y.md", []byte("by hand\n")) })
-	if err == nil || moveLandingFile(cn, "y.md") != "by hand\n" || moveLandingFile(cn, "x.md") != "# X\n" {
-		t.Errorf("moved onto a page made meanwhile: %v; y %q, x %q", err, moveLandingFile(cn, "y.md"), moveLandingFile(cn, "x.md"))
-	}
-}
-
-// A file that comes where a copy goes after the move planned it stops
-// the move, nothing moved, that file as it came: the page would show it
-// in place of its own.
-func TestAFileThatComesWhereACopyGoesAfterThePlanStopsTheMove(t *testing.T) {
-	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() { putFile(t, cn, "spaces/dev/_assets/a.png", []byte("bob's")) })
-	if err == nil || moveLandingFile(cn, "spaces/dev/_assets/a.png") != "bob's" || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
-		t.Errorf("moved past a file that came where its copy goes: %v; the file %q", err, moveLandingFile(cn, "spaces/dev/_assets/a.png"))
-	}
-}
-
-// An upload a moved page takes along that can't be opened when it is
-// copied is no "nothing to copy": the move is refused, nothing moved.
-func TestAnUploadThatCantBeOpenedStopsTheMove(t *testing.T) {
-	storeOnDiskOnly(t, "an upload its mode makes unreadable")
-	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "_assets/a.png", []byte("a"))
-	putFile(t, cn, "x.md", []byte("# X\n\n![a](/_assets/a.png)\n"))
-	src := filepath.Join(cn.Cfg.Data, "_assets", "a.png")
-	t.Cleanup(func() { _ = os.Chmod(src, 0o644) })
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() { _ = os.Chmod(src, 0) })
-	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/x2.md") != "" {
-		t.Errorf("moved with an upload it couldn't copy: %v", err)
-	}
-	if _, serr := os.Lstat(filepath.Join(cn.Cfg.Data, "spaces/dev/_assets/a.png")); serr == nil {
-		t.Error("a copy is left")
-	}
-}
-
-// A folder's move where one page goes where another of the move is (a
-// chain: a/b/b/x to a/b/x, a/b/x to a/x) is refused whole as a page
-// there already, every page as it was: never one written over by the
-// other.
-func TestAFolderMoveOntoItsOwnPageIsRefusedWhole(t *testing.T) {
-	t.Parallel()
-	cn := moveWiki(t)
-	putFile(t, cn, "a/b/x.md", []byte("# X\n"))
-	putFile(t, cn, "a/b/b/x.md", []byte("# BX\n"))
-	storeMirror(t, cn, "a/b/x.md", "a/b/b/x.md")
-	_, _, err := cn.MoveFolder(access.AsUser("alice"), "a/b", "a", "Move", nil)
-	if pe, ok := refusal.RefusalOf(err); !ok || pe.Kind != refusal.RefusedExists {
-		t.Errorf("a chain: %v", err)
-	}
-	if moveLandingFile(cn, "a/b/x.md") != "# X\n" || moveLandingFile(cn, "a/b/b/x.md") != "# BX\n" || moveLandingFile(cn, "a/x.md") != "" {
-		t.Errorf("after a refused chain: a/b/x %q, a/b/b/x %q", moveLandingFile(cn, "a/b/x.md"), moveLandingFile(cn, "a/b/b/x.md"))
-	}
-}
-
-// The copies a move makes ask for room as every add does: a wiki that
-// has no room for them refuses the move, nothing moved.
-func TestAMovesCopiesAskForRoom(t *testing.T) {
-	cn, _ := gitMoveWiki(t)
-	putFile(t, cn, "_assets/big.bin", make([]byte, 4096))
-	putFile(t, cn, "x.md", []byte("# X\n\n[b](/_assets/big.bin)\n"))
-	if err := storeCommit(t, cn, "alice", "Big", cn.Cfg.Data); err != nil {
-		t.Fatal(err)
-	}
-	freshUsage(t, cn)
-	s := *cn.Settings()
-	s.StorageMax = usedKnown(t, cn, true) + 100
-	cn.Current.Store(&s)
-	err := moveLandingPage(cn, "x", "spaces/dev/x2", func() {})
-	if err == nil || moveLandingFile(cn, "x.md") == "" || moveLandingFile(cn, "spaces/dev/_assets/big.bin") != "" {
-		t.Errorf("copies past the room: %v", err)
-	}
 }
 
 // The task files whose links a move re-points beside where the page went
@@ -268,55 +181,6 @@ func TestAMovesTaskLinksAreRepointedPastAnotherPlacesBadFile(t *testing.T) {
 	}
 }
 
-// A folder's move onto a page there already that links to a moved page
-// is refused, both pages as they were: the destination is expected
-// absent.
-func TestAMoveOntoALinkingPageLosesNothing(t *testing.T) {
-	t.Parallel()
-	for _, text := range []string{"# X\n", "# X\n\n[[a/y]]\n"} {
-		cn := moveWiki(t)
-		putFile(t, cn, "a/x.md", []byte(text))
-		putFile(t, cn, "a/y.md", []byte("# Y\n"))
-		putFile(t, cn, "b/x.md", []byte("# BX\n\nsee [[a/x]]\n"))
-		storeMirror(t, cn, "a/x.md", "a/y.md", "b/x.md")
-		_, _, err := cn.MoveFolder(access.AsUser("alice"), "a", "b", "Move", nil)
-		if err == nil || moveLandingFile(cn, "b/x.md") != "# BX\n\nsee [[a/x]]\n" || moveLandingFile(cn, "a/x.md") != text {
-			t.Errorf("%q: %v; b/x %q a/x %q", text, err, moveLandingFile(cn, "b/x.md"), moveLandingFile(cn, "a/x.md"))
-		}
-	}
-}
-
-// A hand edit of a linking page in another place (alice's personal
-// space), made after the move read it, is not written over: that place's
-// landing is refused by its Expect, the move made and committed in the
-// mover's place. The mover is told "in part" (links left) only where
-// they see the place: alice is, bob, who doesn't see it, is told nothing.
-func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
-	t.Parallel()
-	for _, mover := range []string{"alice", "bob"} {
-		cn, files := gitMoveWiki(t, "~alice")
-		const hand = "by hand [[x]]\n"
-		err := moveLandingPageAs(cn, mover, "x", "x2", func() {
-			storeByHandAt(t, cn, files["~alice"], hand)
-		})
-		if got := storeFile(t, cn, files["~alice"]); got != hand {
-			t.Errorf("%s's move wrote over the hand edit: %q", mover, got)
-		}
-		l := (*pages.LinksLeft)(nil)
-		if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
-			t.Errorf("%s is told: %v", mover, err)
-		}
-		if e := movesLast(t, cn, "x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || e.Sha != storeHead(t, cn) {
-			t.Errorf("%s's move isn't the last version: %s %q", mover, e.Author, e.Msg)
-		}
-		if store.OpenStore == nil {
-			if got := gitOf(t, cn, "log", "-1", "--format=%an|%s", "--name-only"); !strings.HasPrefix(got, mover+"|Move") || !strings.Contains(got, "x2.md") {
-				t.Errorf("%s's move isn't the last commit:\n%s", mover, got)
-			}
-		}
-	}
-}
-
 // moveLandingEditOnCommit: the file path put with text by hand once,
 // when cn's next commit is made (inside an operation, after its reads),
 // its folder made where it isn't there.
@@ -328,48 +192,6 @@ func moveLandingEditOnCommit(t *testing.T, cn *Content, path, text string) {
 		if !done {
 			done = true
 			storeByHandAt(t, cn, path, text)
-		}
-	}
-}
-
-// A failure in another place, after the mover's own landing, is told
-// only to a mover who sees that place, as links left: alice, whose
-// private space it is, is told; bob, who doesn't see it, is told
-// nothing. A task file there that can't be read is left as it is, the
-// place's page re-pointed all the same; a commit there that fails is
-// said to be uncommitted.
-func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
-	t.Parallel()
-	for _, failure := range []string{"unread", "uncommitted"} {
-		for _, mover := range []string{"alice", "bob"} {
-			t.Run(failure+"/"+mover, func(t *testing.T) {
-				if failure == "uncommitted" {
-					storeOnDiskOnly(t, "a commit failing after its files were written, which only git writes first")
-				}
-				cn, files := gitMoveWiki(t, "~alice")
-				bad := filepath.Join(cn.TaskFiles.Dir(taskmodel.UserOwner("alice")), "tasks.json")
-				if failure == "unread" {
-					storeByHandAt(t, cn, bad, "{not json [[x]]\n")
-					if err := storeCommit(t, cn, "alice", "Break", cn.Cfg.Data); err != nil {
-						t.Fatal(err)
-					}
-				} else {
-					gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
-				}
-				err := moveLandingPageAs(cn, mover, "x", "x2", func() {})
-				l := (*pages.LinksLeft)(nil)
-				if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
-					t.Errorf("%s, %s: told %v", failure, mover, err)
-				} else if told && l.Uncommitted != (failure == "uncommitted") {
-					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.Uncommitted)
-				}
-				if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
-					t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
-				}
-				if failure == "unread" && storeFile(t, cn, bad) != "{not json [[x]]\n" {
-					t.Errorf("%s: the bad file is changed: %q", mover, storeFile(t, cn, bad))
-				}
-			})
 		}
 	}
 }
@@ -409,24 +231,5 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 	}
 	if !strings.Contains(moveLandingDevList(t, cn), "[[x9]]") {
 		t.Error("dev's task link isn't re-pointed")
-	}
-}
-
-// A move's landing that failed with nothing moved is told as such even
-// where the move named no page (a failed landing of an empty move, as a
-// move of pages its store doesn't hold makes on SQLite): no panic on the
-// first of no moves.
-func TestAMoveNotWrittenOfNoPagesIsToldNotPanicked(t *testing.T) {
-	for _, moves := range []map[string]string{nil, {"a": "b/a", "c": "b/c"}} {
-		err := pages.MoveNotWritten(moves)
-		if !pagefiles.WrittenAnyway(err) && (err == nil || !strings.Contains(err.Error(), "nothing was moved")) {
-			t.Errorf("%v: %v", moves, err)
-		}
-		if len(moves) > 0 && !strings.Contains(err.Error(), "“b/a”") {
-			t.Errorf("not told by its first page: %v", err)
-		}
-		if len(moves) == 0 && strings.Contains(err.Error(), "“”") {
-			t.Errorf("told by a page of no name: %v", err)
-		}
 	}
 }

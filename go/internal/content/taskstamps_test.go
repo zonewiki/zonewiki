@@ -22,26 +22,6 @@ func taskStampsTitles(cn *Content) string {
 	return strings.Join(out, " ")
 }
 
-// taskStampsRewrite rewrites the file p in place with old put for new (the
-// same length), and sets its mtime back to what it was.
-func taskStampsRewrite(t *testing.T, p, old, new string) {
-	t.Helper()
-	st, err := os.Stat(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := fileText(t, p)
-	if !strings.Contains(text, old) || len(old) != len(new) {
-		t.Fatalf("%s: no %q in %s", p, old, text)
-	}
-	if err := os.WriteFile(p, []byte(strings.ReplaceAll(text, old, new)), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chtimes(p, st.ModTime(), st.ModTime()); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // An owner's task folder that can't be looked into (Files fails, its files
 // can't be told): two keys of TasksMtimes are two, never a key that
 // repeats over a state not read.

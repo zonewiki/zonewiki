@@ -1,0 +1,115 @@
+package pages
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/place"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/store"
+)
+
+// One page that isn't as it was said to be, or not the asker's to write,
+// refuses the whole write: no page written, no commit, not even of the
+// text kept first; so does a wiki without room for the new pages, which a
+// replacement alone never asks.
+func TestWritePagesOpIsRefusedWhole(t *testing.T) {
+	t.Parallel()
+	cn := lastCommitsWiki(t)
+	commitPage(t, cn, "a.md", "bob", "Update a")
+	commitPage(t, cn, "spaces/~/bob/b.md", "bob", "Update b")
+	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
+	head := storeHead(t, cn)
+	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
+	for _, c := range []struct {
+		name string
+		bad  PageWrite
+		kind refusal.Refusal
+	}{
+		{"a new page that is there", PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
+		{"a page that isn't there", PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
+		{"another user's private page", PageWrite{Slug: "spaces/~/bob/b", Text: "x"}, refusal.RefusedNotFound},
+		{"a new page in another user's folder", PageWrite{Slug: "spaces/~/bob/c", Text: "x", IsNew: true}, refusal.RefusedNotFound},
+		{"a new page in a hidden folder", PageWrite{Slug: "_assets/c", Text: "x", IsNew: true}, refusal.RefusedInvalid},
+		{"a page named twice", PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
+	} {
+		pages := append(slices.Clone(ok), c.bad)
+		_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: pages, Message: "Write", What: "pages"})
+		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
+			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
+		}
+		if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+			t.Errorf("%s: written", c.name)
+		}
+		if now := storeHead(t, cn); now != head {
+			t.Errorf("%s: committed", c.name)
+		}
+	}
+
+	freshUsage(t, cn)
+	s := *cn.Settings()
+	s.StorageMax = usedKnown(t, cn, true) + 5
+	cn.Current.Store(&s)
+	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok, Message: "Write", What: "pages"})
+	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
+		t.Errorf("no room: %v", err)
+	}
+	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "fresh.md")) != "" || !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "a.md")), "typed, not saved") {
+		t.Error("no room: written")
+	}
+	// Replacing a page's text adds nothing new: it is never refused for room.
+	// The hand's text is kept first on git; on SQLite it is a version of
+	// its own already (by hand through the store), none left to keep.
+	wantKept := 1
+	if store.OpenStore != nil {
+		wantKept = 0
+	}
+	if kept, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != wantKept {
+		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
+	}
+}
+
+// A move of a page that holds another user's draft commits the draft
+// first, in its writer's name, and says so (kept), as for a text not in
+// git yet: a rename, a folder's move and a note appended to the page.
+func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
+	t.Parallel()
+	for name, move := range map[string]func(cn *Pages) (bool, error){
+		"a rename": func(cn *Pages) (bool, error) {
+			_, kept, err := cn.RenamePageOp(access.AsUser("owner"), "notes/a", "notes/b", "", "")
+			return kept, err
+		},
+		"a folder's move": func(cn *Pages) (bool, error) {
+			_, _, kept, err := cn.MoveFolderOp(access.AsUser("owner"), "notes", "kept", "", "")
+			return kept == 1, err
+		},
+		"a note appended": func(cn *Pages) (bool, error) {
+			text := "An idea.\n"
+			note, err := cn.CreateQuicknote(access.AsUser("owner"), "idea", &text, "")
+			if err != nil {
+				return false, err
+			}
+			_, _, keptPage, err := cn.AppendQuicknote(access.AsUser("owner"), note, "notes/a", "Idea", "")
+			return keptPage, err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cn := pullsWiki(t, true, map[string]string{"notes/a.md": "# A\n"})
+			x2OffDisk(t, cn, "notes/a.md", "diary.md")
+			writeSpace(t, cn, place.MainSpaceFile, "members = owner:owns, dana:writes\n")
+			if err := cn.WriteDraft(access.AsUser("dana"), draftSaveRead(cn, "notes/a"), "# A\n\nDana's draft.\n", false); err != nil {
+				t.Fatal(err)
+			}
+			kept, err := move(cn)
+			if err != nil {
+				t.Fatal(err)
+			}
+			log := x2Log(t, cn)
+			if !kept || !strings.Contains(log, "dana Save notes/") {
+				t.Errorf("kept %v; log:\n%s", kept, log)
+			}
+		})
+	}
+}

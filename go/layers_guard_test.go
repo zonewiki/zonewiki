@@ -1076,8 +1076,10 @@ var sharedImports = map[string]string{
 
 // sharedTestImports: what shared's tests (its _test.go files) may import
 // besides sharedImports, each with why: only packages below the wiki that
-// don't import shared. None yet.
-var sharedTestImports = map[string]string{}
+// don't import shared.
+var sharedTestImports = map[string]string{
+	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
+}
 
 // TestSharedImportsOnlyThoseBelow: the files of package shared import of
 // Zonewiki only what sharedImports names (and shared itself; its tests
@@ -1159,8 +1161,10 @@ var tasksImports = map[string]string{
 
 // tasksTestImports: what the tasks' tests (their _test.go files) may
 // import besides tasksImports, each with why: only packages below the wiki
-// that don't import tasks. None yet.
-var tasksTestImports = map[string]string{}
+// that don't import tasks.
+var tasksTestImports = map[string]string{
+	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
+}
 
 // TestTasksImportsOnlyThoseBelow: the files of package tasks import of
 // Zonewiki only what tasksImports names (and tasks itself; its tests also
@@ -1241,8 +1245,11 @@ var pagesImports = map[string]string{
 
 // pagesTestImports: what the pages' tests (their _test.go files) may
 // import besides pagesImports, each with why: only packages below the wiki
-// that don't import pages. None yet.
-var pagesTestImports = map[string]string{}
+// that don't import pages.
+var pagesTestImports = map[string]string{
+	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
+	"zonewiki/internal/taskmodel":    "a user's task-file folder a move's landing finds in its way (movelanding_test.go), named as the task store names it",
+}
 
 // TestPagesImportsOnlyThoseBelow: the files of package pages import of
 // Zonewiki only what pagesImports names (and pages itself; its tests also

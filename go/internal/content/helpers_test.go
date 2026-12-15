@@ -193,14 +193,6 @@ func set[T any](t *testing.T, v *T, to T) {
 	t.Cleanup(func() { *v = old })
 }
 
-// clock replaces now for a test.
-func clock(t *testing.T, cn *Content, at time.Time) *time.Time {
-	t.Helper()
-	cur := at
-	set(t, &cn.Clock, func() time.Time { return cur })
-	return &cur
-}
-
 // openByID: the open tasks user sees, by id.
 func openByID(cn *Content, user string) map[string]*access.Task {
 	out := map[string]*access.Task{}
@@ -418,16 +410,6 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 	return cn, files
 }
 
-// gitHook: the wiki's git hook name refuses a commit when script says so.
-func gitHook(t *testing.T, cn *Content, name, script string) {
-	t.Helper()
-	hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", name)
-	_ = os.MkdirAll(filepath.Dir(hook), 0o777)
-	if err := os.WriteFile(hook, []byte("#!/bin/sh\n"+script+"\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // putFile writes data at rel in the wiki, its folders made (by hand in
 // the store too, where it isn't git: storeMirror).
 func putFile(t *testing.T, cn *Content, rel string, data []byte) {
@@ -533,18 +515,6 @@ func moveTask(cn *Content, user, id, to, confirm string) error {
 	}
 	_, err := cn.UpdateTask(access.AsUser(user), id, data, "")
 	return err
-}
-
-// writeRegistry writes owner's lists.json as written by hand.
-func writeRegistry(t *testing.T, cn *Content, owner access.Owner, text string) {
-	t.Helper()
-	if err := os.MkdirAll(cn.TaskFiles.Dir(owner), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(cn.TaskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(owner)))
 }
 
 // entriesUser: a user's section of a settings file, with more lines.
@@ -654,31 +624,6 @@ func oldLayout(t *testing.T) *Content {
 // The helpers of the wiki's tasks_newgeneral_test.go its moved tests call,
 // copied with a *Content.
 
-// newGeneralContent: listsContentOpsWiki (garden alice's and bob's, dev
-// alice's, ops alice's and vera's, a viewer; frank in no space) in git,
-// for a test of a new task that names its space's general before there
-// is one.
-func newGeneralContent(t *testing.T) *Content {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	cn := listsContentOpsWiki(t)
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	return cn
-}
-
-// newGeneralTask: user's new task titled title in the list ref.
-func newGeneralTask(cn *Content, user access.Asker, title, ref string) (*access.Task, error) {
-	data := jsonobj.Obj{}
-	data.Set("title", title)
-	data.Set("list", ref)
-	return cn.CreateTask(user, data, "Add task "+title)
-}
-
 // whileTasksHeld (the wiki's spaceops_test.go), copied with a *Content.
 
 // whileTasksHeld: op run while the task files' lock is held, and the
@@ -696,10 +641,6 @@ func whileTasksHeld(t *testing.T, cn *Content, members string, op func() error) 
 	return <-done
 }
 
-// ownerHoldsOneTask: a hand-written file of one task (the wiki's
-// oneTaskJSON, ownerholds_test.go).
-const ownerHoldsOneTask = `[{"id":"t1","title":"Water","created_at":"2026-01-01T00:00:00Z"}]`
-
 // viewBackWait: what ch gives within a while, or the test fails on what
 // (the wiki's, viewback_test.go).
 func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
@@ -711,60 +652,6 @@ func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
 		t.Fatalf("%s: still waiting after 10s", what)
 		panic("unreached")
 	}
-}
-
-// taskWrittenContent: a content of alice, bob and carol, with alice's shared
-// list team, whose hook Hooks.TaskWritten
-// records what each task write tells it, in place of testContent's, which
-// tells no one (the wiki's taskWrittenWiki, taskwritten_test.go).
-func taskWrittenContent(t *testing.T) (*Content, *[]tasks.TaskWrite) {
-	t.Helper()
-	config := ""
-	for _, name := range []string{"alice", "bob", "carol"} {
-		config += "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n"
-	}
-	cn, _ := configContent(t, config)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	var got []tasks.TaskWrite
-	cn.Hooks.TaskWritten = func(w tasks.TaskWrite) { got = append(got, w) }
-	return cn, &got
-}
-
-// watchFileContent: listsContentOpsWiki with garden listed (the wiki's
-// askWiki, spaceask_test.go), its clock set; the clock, to move.
-func watchFileContent(t *testing.T) (*Content, *time.Time) {
-	t.Helper()
-	cn := listsContentOpsWiki(t)
-	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\nlisted = yes\n")
-	cn.Settings().ListedSpaces = true
-	clock := time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
-	set(t, &cn.Clock, func() time.Time { return clock })
-	return cn, &clock
-}
-
-// brokenWatchFile writes user's watch file with text that doesn't read.
-func brokenWatchFile(t *testing.T, cn *Content, user string) string {
-	t.Helper()
-	path := filepath.Join(cn.WatchDir(), user+".json")
-	if err := os.MkdirAll(cn.WatchDir(), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("{not json"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	return path
-}
-
-// taskRecordsByID: every task's record, by its id (search's,
-// taskrecords_test.go).
-func taskRecordsByID(cn *Content) map[string]*tasks.TaskRecord {
-	out := map[string]*tasks.TaskRecord{}
-	for _, r := range cn.TaskRecords() {
-		out[r.Task.ID] = r
-	}
-	return out
 }
 
 // trackedStateContent: a content with git whose .zone/config and .zone/secret_key

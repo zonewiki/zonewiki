@@ -1,0 +1,259 @@
+package pages
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"zonewiki/internal/access"
+	"zonewiki/internal/history"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// meanwhileContent: a wiki with history whose page notes alice committed
+// twice ("# Notes\n\nOne.\n", then Two), then auto-saved (Three, not in
+// git): what a write over it commits first (KeepPending). first: the sha
+// of the first version.
+func meanwhileContent(t *testing.T) (cn *Pages, first string) {
+	t.Helper()
+	cn = importOpContent(t)
+	first = moveCommitText(t, cn, "alice", "notes.md", "# Notes\n\nOne.\n", "Create notes")
+	moveCommitText(t, cn, "alice", "notes.md", "# Notes\n\nTwo.\n", "Update notes")
+	storeByHand(t, cn, "notes.md", storeText("# Notes\n\nThree.\n"))
+	return cn, first
+}
+
+// meanwhileRefused: err is the refusal of a write over notes changed
+// meanwhile, in the words of msg, and notes holds the hand edit (want).
+func meanwhileRefused(t *testing.T, cn *Pages, err error, want string, msg message) {
+	t.Helper()
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msg.With("notes").String() {
+		t.Errorf("%v: want %q", err, msg.With("notes"))
+	}
+	if got, _ := moveDataFile(t, cn, "notes.md"); got != want {
+		t.Errorf("notes.md holds %q, want the hand edit %q", got, want)
+	}
+}
+
+const meanwhileHand = "# Notes\n\nTyped by hand meanwhile.\n"
+
+// meanwhileByAssistant: the suffix of an assistant's commit message (mcp's
+// msgSuffix): its refusals are worded for it (doorOf).
+var meanwhileByAssistant = " " + history.AssistantMark + history.CommitTrailers("", "")
+
+// A deletion and a restore of a version rest on the page as they found
+// it: a hand edit made while its auto-saved text is committed first (after
+// the look, before the write) is neither taken away nor overwritten. An
+// assistant is told to read it again and call again.
+func TestADeletionOrRestoreRefusesAPageChangedMeanwhile(t *testing.T) {
+	t.Parallel()
+	for what, op := range map[string]func(cn *Pages, first, suffix string) error{
+		"delete": func(cn *Pages, _, suffix string) error {
+			_, err := cn.DeletePageOp(access.AsUser("alice"), "notes", suffix)
+			return err
+		},
+		"restore": func(cn *Pages, first, suffix string) error {
+			_, _, err := cn.RestorePageOp(access.AsUser("alice"), "notes", first, suffix)
+			return err
+		},
+	} {
+		for _, by := range []struct {
+			who, suffix string
+			msg         message
+		}{{"a person", "", MsgPageChangedMeanwhile}, {"an assistant", meanwhileByAssistant, MsgPageChangedCallAgain}} {
+			t.Run(what+" by "+by.who, func(t *testing.T) {
+				t.Parallel()
+				cn, first := meanwhileContent(t)
+				landFilesStopAtKeep(cn, func() { landFilesWrite(t, cn, "notes.md", meanwhileHand) })
+				meanwhileRefused(t, cn, op(cn, first, by.suffix), meanwhileHand, by.msg)
+			})
+		}
+	}
+}
+
+// A change (an assistant's edit, a link pointed elsewhere) rests on its
+// read: a page changed by hand after it is read again and the change made
+// once more of what it holds; changed again, the change is refused,
+// nothing of it written.
+func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
+	t.Parallel()
+	for _, times := range []int{1, 2} {
+		t.Run(strings.Repeat("again", times), func(t *testing.T) {
+			t.Parallel()
+			cn, _ := meanwhileContent(t)
+			calls := 0
+			_, text, _, err := cn.ChangePageOp(access.AsUser("alice"), "notes", "Update", meanwhileByAssistant, func(old string) (string, error) {
+				if calls++; calls <= times {
+					landFilesWrite(t, cn, "notes.md", meanwhileHand)
+				}
+				return old + "Added.\n", nil
+			})
+			if times == 2 {
+				meanwhileRefused(t, cn, err, meanwhileHand, MsgPageChangedCallAgain)
+				return
+			}
+			if want := meanwhileHand + "Added.\n"; err != nil || text != want || calls != 2 {
+				t.Errorf("%v, %d calls: wrote %q, want %q", err, calls, text, want)
+			}
+			if got, _ := moveDataFile(t, cn, "notes.md"); got != meanwhileHand+"Added.\n" {
+				t.Errorf("notes.md holds %q", got)
+			}
+		})
+	}
+}
+
+// Setting an edit aside writes twice: the second (theirs put back) rests
+// on the page as the first left it, so a hand edit between the two (made
+// while the first commits) is not overwritten, and the refusal says the
+// text is set aside (its commit made), the page not reloaded.
+func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
+	t.Parallel()
+	cn, _ := meanwhileContent(t)
+	aside := "Set aside an edit of notes"
+	if store.OpenStore != nil { // its landing is whole: the hand edit once its version is made
+		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, "notes.md"), meanwhileHand)
+	} else {
+		cn.Steps = func(step store.Step, l store.Landing) error {
+			if step == store.StepCommit && strings.HasPrefix(l.Message, aside) {
+				landFilesWrite(t, cn, "notes.md", meanwhileHand)
+			}
+			return nil
+		}
+	}
+	err := cn.SetAsideOp(access.AsUser("alice"), draftSaveRead(cn, "notes"), "# Notes\n\nMine.\n", "# Notes\n\nThree.\n")
+	meanwhileRefused(t, cn, err, meanwhileHand, MsgPageSetAsideNotReloaded)
+	if store.OpenStore != nil { // the hand edit a version of its own, the last
+		ctx := context.Background()
+		hand, err := cn.HistoryStore().Change(ctx, storage.Version(storeHead(t, cn)))
+		if err != nil || len(hand.Parents) != 1 {
+			t.Fatalf("the hand's version: %v", err)
+		}
+		if c, err := cn.HistoryStore().Change(ctx, hand.Parents[0]); err != nil || !strings.HasPrefix(c.Message, aside) {
+			t.Errorf("the version before the hand's is %q (%v), want the text set aside", c.Message, err)
+		}
+	} else {
+		if log := cn.RunGit("log", "-1", "--format=%s").Stdout; !strings.HasPrefix(log, aside) {
+			t.Errorf("the last commit is %q, want the text set aside", log)
+		}
+	}
+}
+
+// Set aside's first write rests on the editor's read of theirs: a hand
+// edit after that read (before the operation looks) is not overwritten,
+// nothing written.
+func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
+	t.Parallel()
+	cn, _ := meanwhileContent(t)
+	s := draftSaveRead(cn, "notes")
+	storeByHand(t, cn, "notes.md", storeText(meanwhileHand))
+	err := cn.SetAsideOp(access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current)
+	meanwhileRefused(t, cn, err, meanwhileHand, MsgPageChangedMeanwhile)
+}
+
+// A deleted page brought back rests on its name being free when it was
+// looked at: a page made there by hand before the write takes the commit
+// lock (its text staged) is not overwritten, the restore refused as the
+// page existing.
+func TestARestoredDeletedPageLeavesAPageMadeMeanwhile(t *testing.T) {
+	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write; SQLite's case: TestOnSQLiteARestoredDeletedPageLeavesAPageMadeMeanwhile")
+	t.Parallel()
+	cn, _ := meanwhileContent(t)
+	alice := access.AsUser("alice")
+	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
+		t.Fatal(err)
+	}
+	gone := storeHead(t, cn)
+	cn.Store.CommitMu.Lock()
+	unlock := sync.OnceFunc(cn.Store.CommitMu.Unlock)
+	defer unlock()
+	restored := make(chan error, 1)
+	go func() { _, err := cn.RestoreDeletedOp(alice, "notes", gone, ""); restored <- err }()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if staged, _ := filepath.Glob(filepath.Join(cn.Cfg.Data, ".notes.md.tmp-*")); len(staged) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the restore's text never staged")
+		}
+	}
+	landFilesWrite(t, cn, "notes.md", meanwhileHand)
+	unlock()
+	if err := <-restored; !meanwhileRefusedAs(err, refusal.RefusedExists) {
+		t.Errorf("%v: want refused as existing", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(cn.Cfg.Data, "notes.md")); string(b) != meanwhileHand {
+		t.Errorf("notes.md holds %q", b)
+	}
+}
+
+// meanwhileRefusedAs: err is a refusal of kind.
+func meanwhileRefusedAs(err error, kind refusal.Refusal) bool {
+	r, ok := refusal.RefusalOf(err)
+	return ok && r.Kind == kind
+}
+
+// A deleted page brought back rests on no page being at its name: one
+// made there by hand after the restore looked (here while it asks git for
+// the deleted text) is not overwritten, the restore refused as the page
+// existing (review B6.1b2, its test).
+func TestARestoredDeletedPageLeavesAPageMadeAfterItsLook(t *testing.T) {
+	storeOnDiskOnly(t, "git's staged temp file and git show, run between the restore's look and its write; SQLite's case: TestOnSQLiteARestoredDeletedPageLeavesAPageMadeAfterItsLook")
+	cn, _ := meanwhileContent(t)
+	alice := access.AsUser("alice")
+	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
+		t.Fatal(err)
+	}
+	gone := storeHead(t, cn)
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	page, mark, hand := filepath.Join(cn.Cfg.Data, "notes.md"), filepath.Join(dir, "made"), filepath.Join(dir, "hand")
+	if err := os.WriteFile(hand, []byte(meanwhileHand), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/sh\ncase \" $* \" in *\" cat-file blob \"*) [ -f '" + mark + "' ] || { cp '" + hand + "' '" + page + "'; : > '" + mark + "'; } ;; esac\nexec '" + real + "' \"$@\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	_, err = cn.RestoreDeletedOp(alice, "notes", gone, "")
+	if _, statErr := os.Stat(mark); statErr != nil {
+		t.Fatal("git show never ran")
+	}
+	if b, _ := os.ReadFile(page); string(b) != meanwhileHand {
+		t.Errorf("notes.md holds %q, want the page made by hand", b)
+	}
+	if !meanwhileRefusedAs(err, refusal.RefusedExists) {
+		t.Errorf("%v: want refused as existing", err)
+	}
+}
+
+// A deleted page brought back asks no room, as no restore does (Storage
+// limit: what was there can always be brought back): the page is back in
+// a full wiki.
+func TestARestoredDeletedPageAsksNoRoom(t *testing.T) {
+	t.Parallel()
+	cn, _ := meanwhileContent(t)
+	alice := access.AsUser("alice")
+	if _, err := cn.DeletePageOp(alice, "notes", ""); err != nil {
+		t.Fatal(err)
+	}
+	gone := storeHead(t, cn)
+	s := *cn.Settings()
+	s.StorageMax = usedKnown(t, cn, true) + 5
+	cn.Current.Store(&s)
+	if _, err := cn.RestoreDeletedOp(alice, "notes", gone, ""); err != nil {
+		t.Errorf("the restore in a full wiki: %v", err)
+	}
+	if _, ok := moveDataFile(t, cn, "notes.md"); !ok {
+		t.Error("notes.md not back")
+	}
+}

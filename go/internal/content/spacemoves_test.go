@@ -1,7 +1,6 @@
 package content
 
 import (
-	"errors"
 	"os/exec"
 	"strings"
 	"testing"
@@ -9,18 +8,8 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/refusal"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
-
-// moveQuestion: the moveQuestion err asks, "" for none.
-func moveQuestion(err error) string {
-	var ask *shared.AskError
-	if errors.As(err, &ask) {
-		return ask.Text()
-	}
-	return ""
-}
 
 // An undo that would put a task back into another space is refused: a
 // move between spaces is asked first, which an undo can't.

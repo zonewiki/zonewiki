@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"maps"
 	"path"
 	"strings"
 	"testing"
@@ -120,54 +119,3 @@ func (f x5Failing) Names(ctx context.Context, in storage.Scope, see func(string)
 
 // Close: the store's.
 func (f x5Failing) Close() error { return f.Store.(io.Closer).Close() }
-
-// x5FailingWiki: a wiki on the SQLite store (skipped without it) whose
-// store is x5Failing, with alice and bob, alice owning the space garden;
-// the two switches, "" for off.
-func x5FailingWiki(t *testing.T) (cn *Content, slug, skip *string) {
-	t.Helper()
-	slug, skip = new(string), new(string)
-	cn = writersOnSQLiteAs(t, func(s storage.Store) storage.Store { return x5Failing{Store: s, slug: slug, skip: skip} })
-	configTake(t, cn, entriesUser("alice", "")+entriesUser("bob", ""))
-	writeSpace(t, cn, "garden", "members = alice:owns\n")
-	return cn, slug, skip
-}
-
-// x5Commit: the subject of the version back versions before the wiki's
-// last and the files it changed, in the order of their names (x5Show's).
-func x5Commit(t testing.TB, cn *Content, back int) (string, []string) {
-	t.Helper()
-	subject, rest, _ := strings.Cut(strings.TrimSpace(x5Show(t, cn, back)), "\n")
-	return subject, strings.Fields(rest)
-}
-
-// x5Untouched: a check that nothing was written since it was made: on
-// git no file of the wiki's folder changed (listsContentOnDisk) and HEAD
-// stayed; on another store its newest version stayed and nothing is
-// held that isn't in it (x5Unversioned: no draft).
-func x5Untouched(t *testing.T, cn *Content) func() bool {
-	t.Helper()
-	head := storeHead(t, cn)
-	if store.OpenStore == nil {
-		before := listsContentOnDisk(t, cn)
-		return func() bool { return maps.Equal(listsContentOnDisk(t, cn), before) && storeHead(t, cn) == head }
-	}
-	return func() bool { return storeHead(t, cn) == head && x5Unversioned(t, cn) == "" }
-}
-
-// x5EditAtCommit: on a store other than git's, text put at rel by hand
-// (storeByHand) at the commit step of the next landing (Store.Steps,
-// before its transaction): a change made meanwhile, after the landing
-// read what it writes over.
-func x5EditAtCommit(t *testing.T, cn *Content, rel, text string) {
-	t.Helper()
-	done := false
-	cn.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && !done {
-			done = true
-			storeByHand(t, cn, rel, &text)
-		}
-		return nil
-	}
-	t.Cleanup(func() { cn.Steps = nil })
-}

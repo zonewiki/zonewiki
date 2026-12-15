@@ -1,0 +1,879 @@
+package pages
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/people"
+	"zonewiki/internal/place"
+	"zonewiki/internal/storage"
+	"zonewiki/internal/store"
+)
+
+// Over the pairs of places, as alice: a move inside one asks nothing; a
+// move between two she writes in asks, whichever way it goes (to fewer
+// people too), and goes once asked; one to or from where she doesn't
+// write (another's space, no one's) is refused, moveAsked or not, the same
+// as a move to a space that isn't there, or of a page that isn't.
+func TestAMoveBetweenSpacesIsAskedOfWhoWritesInBoth(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	alice := access.AsUser("alice")
+	mine := []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/owned/", "spaces/written/", "spaces/twin/"}
+	for _, from := range mine {
+		for _, to := range mine {
+			_, _, err := cn.CheckRename(alice, from+"x", to+"y", "")
+			q, ok := moveAsked(err)
+			switch {
+			case from == to && err != nil:
+				t.Errorf("%sx → %sy, inside one space: %v", from, to, err)
+			case from != to && (!ok || q == ""):
+				t.Errorf("%sx → %sy, between two: %v, not asked", from, to, err)
+			}
+			if _, _, err := cn.CheckRename(alice, from+"x", to+"y", yesTo(cn, alice, from+"x", to+"y")); err != nil {
+				t.Errorf("%sx → %sy, asked: %v", from, to, err)
+			}
+		}
+	}
+	notThere := func(err error, name string) string { return strings.ReplaceAll(err.Error(), name, "NAME") }
+	for _, from := range mine {
+		_, _, gone := cn.CheckRename(alice, from+"x", "spaces/gone/y", yesTo(cn, alice, from+"x", "spaces/gone/y"))
+		for _, to := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
+			_, _, err := cn.CheckRename(alice, from+"x", to+"y", yesTo(cn, alice, from+"x", to+"y"))
+			if _, ok := moveAsked(err); err == nil || ok {
+				t.Errorf("%sx → %sy: %v", from, to, err)
+				continue
+			}
+			if name := strings.Split(to, "/")[1]; !strings.HasPrefix(name, "~") && notThere(err, name) != notThere(gone, "gone") {
+				t.Errorf("%sx → %sy says what is there: %q, not %q", from, to, err, gone)
+			}
+		}
+	}
+	_, _, gone := cn.CheckRename(alice, "spaces/gone/x", "y", yesTo(cn, alice, "spaces/gone/x", "y"))
+	for _, from := range []string{"spaces/far/", "spaces/nobody/", "spaces/~/bob/"} {
+		_, _, err := cn.CheckRename(alice, from+"x", "y", yesTo(cn, alice, from+"x", "y"))
+		if err == nil || notThere(err, from) != notThere(gone, "spaces/gone/") {
+			t.Errorf("%sx → y: %v, not %v", from, err, gone)
+		}
+	}
+}
+
+// An admin moves as anyone does, where they write on both sides: no more
+// (not into a space they aren't in, refused as one that isn't there), and
+// no less (out of the main space into their own, moveAsked as anyone is).
+// Nor does a page's sharer take it back by a rule of their own: an editor
+// moves a page out of the main space into their own as an admin does.
+func TestAnAdminHasNoSayOfTheirOwn(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	dana := access.AsUser("dana")
+	_, _, gone := cn.CheckRename(dana, "x", "spaces/gone/x", yesTo(cn, dana, "x", "spaces/gone/x"))
+	for _, to := range []string{"spaces/dev/", "spaces/owned/"} {
+		_, _, err := cn.CheckRename(dana, "x", to+"x", yesTo(cn, dana, "x", to+"x"))
+		if err == nil || strings.ReplaceAll(err.Error(), to, "spaces/gone/") != gone.Error() {
+			t.Errorf("dana: x → %sx: %v", to, err)
+		}
+	}
+	for _, who := range []string{"dana", "erin"} {
+		_, _, err := cn.CheckRename(access.AsUser(who), "x", place.UserFolder(who)+"/x", "")
+		if q, ok := moveAsked(err); !ok || !strings.Contains(q, "will no longer see “x”") {
+			t.Errorf("%s: x → own: %v", who, err)
+		}
+		if _, _, err := cn.CheckRename(access.AsUser(who), "x", place.UserFolder(who)+"/x", yesTo(cn, access.AsUser(who), "x", place.UserFolder(who)+"/x")); err != nil {
+			t.Errorf("%s: x → own, asked: %v", who, err)
+		}
+	}
+}
+
+// A viewer and a read-only connection move nothing, moveAsked or not, not
+// even inside a space; a connection given only some of its user's spaces
+// moves nothing between one it was given and one it wasn't, refused as a
+// space or a page that isn't there.
+func TestWhoChangesNothingMovesNothing(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	readOnly := access.AsUser("alice")
+	readOnly.ReadOnly = true
+	for _, who := range []access.Asker{access.AsUser("vera"), readOnly} {
+		for _, m := range [][2]string{{"spaces/dev/x", "spaces/dev/y"}, {"spaces/dev/x", "y"}, {"x", "spaces/dev/y"}} {
+			if _, _, err := cn.CheckRename(who, m[0], m[1], yesTo(cn, who, m[0], m[1])); err == nil {
+				t.Errorf("%s (read-only %v): %s → %s", who.Name, who.ReadOnly, m[0], m[1])
+			}
+		}
+	}
+	onlyDev := access.AsUser("alice")
+	onlyDev.NoPrivate, onlyDev.OnlySpaces, onlyDev.Spaces = true, true, []string{"dev", "main"}
+	_, _, err := cn.CheckRename(onlyDev, "spaces/dev/x", "spaces/ops/x", yesTo(cn, onlyDev, "spaces/dev/x", "spaces/ops/x"))
+	_, _, gone := cn.CheckRename(onlyDev, "spaces/dev/x", "spaces/gone/x", yesTo(cn, onlyDev, "spaces/dev/x", "spaces/gone/x"))
+	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
+		t.Errorf("dev → ops, given dev alone: %v, not %v", err, gone)
+	}
+	_, _, err = cn.CheckRename(onlyDev, "spaces/ops/x", "spaces/dev/y", yesTo(cn, onlyDev, "spaces/ops/x", "spaces/dev/y"))
+	_, _, gone = cn.CheckRename(onlyDev, "spaces/gone/x", "spaces/dev/y", yesTo(cn, onlyDev, "spaces/gone/x", "spaces/dev/y"))
+	if err == nil || strings.ReplaceAll(err.Error(), "ops", "gone") != gone.Error() {
+		t.Errorf("ops → dev, given dev alone: %v, not %v", err, gone)
+	}
+	for _, to := range []string{"spaces/~/alice/x", "spaces/far/x"} { // given the main space too, which is no other space
+		if _, _, err := cn.CheckRename(onlyDev, "spaces/dev/x", to, yesTo(cn, onlyDev, "spaces/dev/x", to)); err == nil {
+			t.Errorf("dev → %s, given dev alone", to)
+		}
+	}
+	if _, _, err := cn.CheckRename(onlyDev, "spaces/dev/x", "spaces/dev/y", ""); err != nil {
+		t.Errorf("inside dev, given dev: %v", err)
+	}
+}
+
+// A folder moved into or out of a space its mover reads alone is refused
+// as that space refuses them (ReadOnlyWhy), not as a space they aren't in;
+// to one who isn't in it the refusal stays what a space that isn't there
+// answers.
+func TestAFolderMoveTellsWhoReadsThatTheyReadAlone(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	writeSpace(t, cn, "read", "members = alice:owns, bob:reads\n")
+	movesPage(t, cn, "f/a.md")
+	movesPage(t, cn, "spaces/read/f/a.md")
+	bob := access.AsUser("bob")
+	want := cn.ReadOnlyWhy(bob, "spaces/read/f/a").String()
+	for _, m := range [][2]string{{"f", "spaces/read/f"}, {"spaces/read/f", "g"}} {
+		if _, err := cn.CheckFolderMove(bob, m[0], m[1], folderYes(cn, bob, m[0], m[1])); err == nil || err.Error() != want {
+			t.Errorf("bob, who reads read: %s → %s: %v, not %q", m[0], m[1], err, want)
+		}
+	}
+	erin := access.AsUser("erin")
+	_, err := cn.CheckFolderMove(erin, "f", "spaces/read/f", folderYes(cn, erin, "f", "spaces/read/f"))
+	_, gone := cn.CheckFolderMove(erin, "f", "spaces/gone/f", folderYes(cn, erin, "f", "spaces/gone/f"))
+	if err == nil || gone == nil || err.Error() != gone.Error() {
+		t.Errorf("erin, outside read: %v, not %v", err, gone)
+	}
+}
+
+// The question names the space the page goes to by its title and its
+// member list as written, and of the people who loses the page and who
+// gains it, or that the same people see it there; more than eight people
+// by their number; a folder once, for all its pages.
+func TestTheQuestionSaysWhoGainsAndWhoLoses(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	alice := access.AsUser("alice")
+	ask := func(from, to string) string {
+		t.Helper()
+		_, _, err := cn.CheckRename(alice, from, to, "")
+		q, ok := moveAsked(err)
+		if !ok {
+			t.Fatalf("%s → %s: %v, not asked", from, to, err)
+		}
+		return q
+	}
+	for _, c := range []struct{ from, to, want string }{
+		{"spaces/dev/x", "y", "“spaces/dev/x” will be seen by everyone and admins (the main space). Now @dev sees it. New to it: bob, dana and erin."},
+		{"x", "spaces/dev/y", "bob, dana and erin will no longer see “x”, moved out of the main space: in dev, @dev sees it."},
+		{"spaces/dev/x", "spaces/ops/y", "carol and vera will no longer see “spaces/dev/x”, moved out of dev, and bob will: in ops, @ops sees it."},
+		{"spaces/dev/x", "spaces/twin/y", "“spaces/dev/x” moves to Twin team, and the same people see it there: @dev sees it, as @dev sees it now."},
+		{"spaces/written/x", "spaces/~/alice/y", "carol will no longer see “spaces/written/x”, moved out of written: in the personal space of alice, alice sees it."},
+		{"spaces/~/alice/x", "spaces/written/y", "New to it: carol."},
+		{"spaces/~/alice/x", "spaces/written/y", "will be seen by alice and carol (written). Now alice sees it."},
+	} {
+		if got := ask(c.from, c.to); !strings.Contains(got, c.want) {
+			t.Errorf("%s → %s: %q, not %q", c.from, c.to, got, c.want)
+		}
+	}
+	// A viewer is among the people: vera, in dev, loses it too.
+	if got := ask("spaces/dev/x", "spaces/~/alice/y"); !strings.HasPrefix(got, "carol and vera will no longer see") {
+		t.Errorf("dev → alice's: %q", got)
+	}
+	movesPage(t, cn, "spaces/dev/f/a.md")
+	movesPage(t, cn, "spaces/dev/f/b.md")
+	_, err := cn.CheckFolderMove(alice, "spaces/dev/f", "f", "")
+	if q, ok := moveAsked(err); !ok || !strings.HasPrefix(q, "“spaces/dev/f/a”") && !strings.Contains(q, "2 pages (spaces/dev/f/a …)") {
+		t.Errorf("a folder: %v", err)
+	}
+	if _, err := cn.CheckFolderMove(alice, "spaces/dev/f", "f", folderYes(cn, alice, "spaces/dev/f", "f")); err != nil {
+		t.Errorf("a folder, asked: %v", err)
+	}
+	// The wiki's guide by its own words, not as nobody's.
+	_, _, err = cn.CheckRename(access.AsUser("dana"), "x", "AGENTS", "")
+	if q, ok := moveAsked(err); !ok || !strings.Contains(q, "moves to the wiki's guide, written by admins, and the same people see it there: every user reads it") {
+		t.Errorf("an admin's x → AGENTS: %v", err)
+	}
+	for i := range 9 {
+		cn.Settings().Users["user"+string(rune('a'+i))] = &people.User{Name: "user" + string(rune('a'+i))}
+	}
+	if got := ask("x", "spaces/~/alice/y"); !strings.HasPrefix(got, "14 people will no longer see “x”") {
+		t.Errorf("many: %q", got)
+	}
+}
+
+// A folder whose pages land in different spaces (a main-space folder
+// holding dev/ and ops/, moved to spaces) is moveAsked once, naming each space
+// with its own pages and who loses them there; one yes moves them all.
+func TestAFolderMovedIntoSeveralSpacesNamesEach(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	movesPage(t, cn, "foo/dev/a.md")
+	movesPage(t, cn, "foo/dev/b.md")
+	movesPage(t, cn, "foo/ops/c.md")
+	alice := access.AsUser("alice")
+	_, err := cn.CheckFolderMove(alice, "foo", "spaces", "")
+	q, ok := moveAsked(err)
+	if !ok {
+		t.Fatalf("foo → spaces: %v, not asked", err)
+	}
+	for _, want := range []string{"bob, dana and erin will no longer see 2 pages (foo/dev/a …), moved out of the main space: in dev, @dev sees it.",
+		"carol, dana, erin and vera will no longer see “foo/ops/c”, moved out of the main space: in ops, @ops sees it."} {
+		if !strings.Contains(q, want) {
+			t.Errorf("foo → spaces: %q, not %q", q, want)
+		}
+	}
+	if _, err := cn.CheckFolderMove(alice, "foo", "spaces", folderYes(cn, alice, "foo", "spaces")); err != nil {
+		t.Errorf("foo → spaces, asked: %v", err)
+	}
+}
+
+// A guide is written only by who may write it, so a page goes to a
+// guide's name, leaves one or makes a folder of guides move only by them:
+// an editor renames neither the wiki's guide nor a page to AGENTS.md in
+// the main space (its owners', the admins') or in a made space she doesn't
+// own, nor moves a folder of the main space that holds a guide; in a space
+// she owns she does, moveAsked first between spaces, and an admin, an owner of
+// the main space, moves its folder with a guide into a space she owns.
+func TestAMoveKeepsAGuidesRule(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	movesPage(t, cn, access.GuideSlug+".md")
+	movesPage(t, cn, "docs/AGENTS.md")
+	movesPage(t, cn, "docs/a.md")
+	alice := access.AsUser("alice")
+	for _, m := range [][2]string{{access.GuideSlug, "old-guide"}, {"x", "AGENTS"}, {"x", "notes/CLAUDE"}, {"spaces/dev/x", "spaces/dev/AGENTS"},
+		{"spaces/~/alice/x", "AGENTS"}, {"docs/AGENTS", "spaces/~/alice/AGENTS"}, {"x", "spaces/dev/AGENTS"}} {
+		if _, _, err := cn.CheckRename(alice, m[0], m[1], yesTo(cn, alice, m[0], m[1])); err == nil {
+			t.Errorf("alice: %s → %s", m[0], m[1])
+		}
+	}
+	if _, err := cn.CheckFolderMove(alice, "docs", "spaces/owned/docs", folderYes(cn, alice, "docs", "spaces/owned/docs")); err == nil {
+		t.Error("alice moved a folder with the main space's guide")
+	}
+	// Her own personal space's guide is hers alone, and a space she owns hers to write.
+	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/~/alice/AGENTS", ""); err != nil {
+		t.Errorf("alice: her own guide: %v", err)
+	}
+	if _, _, err := cn.CheckRename(alice, "x", "spaces/owned/AGENTS", ""); err == nil {
+		t.Error("a guide made in owned unasked")
+	} else if _, ok := moveAsked(err); !ok {
+		t.Errorf("alice: x → spaces/owned/AGENTS: %v", err)
+	}
+	cn.Settings().Users["alice"].Role = people.RoleAdmin
+	if _, err := cn.CheckFolderMove(alice, "docs", "spaces/owned/docs", folderYes(cn, alice, "docs", "spaces/owned/docs")); err != nil {
+		t.Errorf("an admin's folder with the main space's guide, into a space she owns: %v", err)
+	}
+	if _, _, err := cn.CheckRename(alice, "x", "spaces/dev/AGENTS", yesTo(cn, alice, "x", "spaces/dev/AGENTS")); err == nil {
+		t.Error("an admin made a guide in a space she doesn't own")
+	}
+}
+
+// A folder of spaces the mover isn't in (spaces/ itself, with pages they
+// don't see) is refused without saying what is in it; a folder of a space
+// they aren't in as one that isn't there.
+func TestAFolderMoveSaysNothingOfWhatItDoesntSee(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	erin := access.AsUser("erin")
+	_, gone := cn.CheckFolderMove(erin, "spaces/gone", "f", folderYes(cn, erin, "spaces/gone", "f"))
+	for _, f := range []string{"spaces/far", "spaces/nobody", "spaces/~/alice"} {
+		_, err := cn.CheckFolderMove(erin, f, "f", folderYes(cn, erin, f, "f"))
+		if err == nil || strings.ReplaceAll(err.Error(), f, "spaces/gone") != gone.Error() {
+			t.Errorf("erin moves %s: %v, not %v", f, err, gone)
+		}
+	}
+	if _, err := cn.CheckFolderMove(access.AsUser("alice"), "spaces", "f", folderYes(cn, access.AsUser("alice"), "spaces", "f")); err == nil {
+		t.Error("alice moved spaces/ itself, with others' pages in it")
+	}
+}
+
+// A main space everyone isn't in (alice and carol): who isn't in it moves
+// nothing into it or out of it, and is told nothing of who is; who is moves
+// moveAsked first, the question naming its list as written and its people.
+func TestAMoveToAndFromANarrowedMainSpace(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	writeSpace(t, cn, place.MainSpaceFile, "members = alice, carol:owns\n")
+	erin := access.AsUser("erin")
+	_, _, err := cn.CheckRename(erin, "spaces/~/erin/x", "y", yesTo(cn, erin, "spaces/~/erin/x", "y"))
+	if err == nil || strings.Contains(err.Error(), "alice") || strings.Contains(err.Error(), "carol") {
+		t.Errorf("erin into the main space: %v", err)
+	}
+	movesPage(t, cn, "spaces/~/erin/x.md")
+	if _, _, err := cn.CheckRename(erin, "spaces/~/erin/x", "y", yesTo(cn, erin, "spaces/~/erin/x", "y")); err == nil {
+		t.Error("erin moved a page into a main space she isn't in")
+	}
+	_, _, err = cn.CheckRename(erin, "x", "spaces/~/erin/y", yesTo(cn, erin, "x", "spaces/~/erin/y"))
+	_, _, gone := cn.CheckRename(erin, "gone", "spaces/~/erin/y", yesTo(cn, erin, "gone", "spaces/~/erin/y"))
+	if err == nil || strings.ReplaceAll(err.Error(), `"x"`, `"gone"`) != gone.Error() {
+		t.Errorf("erin out of the main space: %v, not %v", err, gone)
+	}
+	alice := access.AsUser("alice")
+	for _, c := range []struct{ from, to, want string }{
+		{"x", "spaces/dev/y", "“x” will be seen by @dev (dev). Now alice and carol see it. New to it: vera."},
+		{"spaces/dev/x", "y", "vera will no longer see “spaces/dev/x”, moved out of dev: in the main space, alice and carol see it."},
+		{"x", "spaces/ops/y", "carol will no longer see “x”, moved out of the main space, and bob will: in ops, @ops sees it."},
+	} {
+		_, _, err := cn.CheckRename(alice, c.from, c.to, "")
+		if q, _ := moveAsked(err); !strings.HasPrefix(q, c.want) {
+			t.Errorf("%s → %s: %v, not %q", c.from, c.to, err, c.want)
+		}
+	}
+	writeSpace(t, cn, place.MainSpaceFile, "title = Handbook\nmembers = alice, carol:owns\n")
+	_, _, err = cn.CheckRename(alice, "spaces/dev/x", "y", "")
+	if q, _ := moveAsked(err); !strings.Contains(q, "in Handbook, alice and carol see it.") {
+		t.Errorf("a titled main space: %v", err)
+	}
+}
+
+// A yes is to the question it answers: a page put into the folder after
+// it was moveAsked, landing in a space the question never named, makes the
+// old yes ask again, with the new question; its yes moves them all.
+func TestAYesCoversOnlyTheFolderAsked(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	movesPage(t, cn, "foo/dev/a.md")
+	alice := access.AsUser("alice")
+	yes := folderYes(cn, alice, "foo", "spaces")
+	if yes == "" {
+		t.Fatal("foo → spaces: not asked")
+	}
+	movesPage(t, cn, "foo/ops/secret.md")
+	_, err := cn.CheckFolderMove(alice, "foo", "spaces", yes)
+	q, ok := moveAsked(err)
+	if !ok || !strings.Contains(q, "“foo/ops/secret”") {
+		t.Fatalf("the old yes, a page added since: %v, not moveAsked again", err)
+	}
+	if _, err := cn.CheckFolderMove(alice, "foo", "spaces", folderYes(cn, alice, "foo", "spaces")); err != nil {
+		t.Errorf("the yes to the new question: %v", err)
+	}
+}
+
+// The same of a page whose space's member list changes between the
+// question and the yes: moveAsked again, with who loses it now.
+func TestAYesGoesStaleWithTheList(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	alice := access.AsUser("alice")
+	yes := yesTo(cn, alice, "x", "spaces/owned/y")
+	if yes == "" {
+		t.Fatal("x → owned: not asked")
+	}
+	writeSpace(t, cn, "owned", "members = alice:owns, bob:writes\n")
+	_, _, err := cn.CheckRename(alice, "x", "spaces/owned/y", yes)
+	if q, ok := moveAsked(err); !ok || !strings.HasPrefix(q, "carol, dana, erin and vera will no longer see") {
+		t.Fatalf("the old yes, the list changed: %v, not moveAsked again", err)
+	}
+	if _, _, err := cn.CheckRename(alice, "x", "spaces/owned/y", yesTo(cn, alice, "x", "spaces/owned/y")); err != nil {
+		t.Errorf("the yes to the new question: %v", err)
+	}
+}
+
+// Each sentence of a folder's question names the space its pages leave,
+// so pages leaving two spaces for one are told apart: a page the wiki's
+// guide pulls in leaves the guide, said as what it is.
+func TestEachSentenceNamesTheSpaceItsPagesLeave(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	alice := access.AsUser("alice")
+	cn.Settings().Users["alice"].Role = people.RoleAdmin
+	storeByHand(t, cn, storeRel(cn, filepath.Join(cn.Cfg.Data, access.GuideSlug+".md")), storeText("# Guide\n\n@docs/rules.md\n"))
+	movesPage(t, cn, "docs/rules.md")
+	movesPage(t, cn, "docs/other.md")
+	_, err := cn.CheckFolderMove(alice, "docs", "spaces/dev/docs", "")
+	q, _ := moveAsked(err)
+	for _, want := range []string{"bob, dana and erin will no longer see “docs/other”, moved out of the main space: in dev, @dev sees it.",
+		"bob, dana and erin will no longer see “docs/rules”, moved out of the wiki's guide, written by admins: in dev, @dev sees it."} {
+		if !strings.Contains(q, want) {
+			t.Errorf("docs → dev: %q, not %q", q, want)
+		}
+	}
+}
+
+// More than eight people who gain the page are said by their number: one
+// of them swapped for another since the question leaves its text as it
+// was, but not its yes, which names who gains the page by name: moveAsked
+// again.
+func TestAYesGoesStaleWhenOneOfManyIsSwapped(t *testing.T) {
+	t.Parallel()
+	cn := moveCrowdContent(t)
+	alice := access.AsUser("alice")
+	yes := yesTo(cn, alice, "spaces/~/alice/x", "spaces/big/x")
+	if yes == "" {
+		t.Fatal("~alice → big: not asked")
+	}
+	writeSpace(t, cn, "big", "members = alice:owns, u01, u02, u03, u04, u05, u06, u07, u08, u10\n")
+	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/big/x", yes); err == nil {
+		t.Error("u09 swapped for u10 since the question: the old yes still moves the page")
+	}
+	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/big/x", yesTo(cn, alice, "spaces/~/alice/x", "spaces/big/x")); err != nil {
+		t.Errorf("the yes to the new question: %v", err)
+	}
+}
+
+// The same of one of a group's many members, the space's list unchanged.
+func TestAYesGoesStaleWhenAGroupsMemberIsSwapped(t *testing.T) {
+	t.Parallel()
+	cn := moveCrowdContent(t)
+	alice := access.AsUser("alice")
+	cn.Settings().Users["alice"].Groups = []string{"crowd"}
+	cn.Settings().JoinGroups()
+	yes := yesTo(cn, alice, "spaces/~/alice/x", "spaces/crowd/x")
+	if yes == "" {
+		t.Fatal("~alice → crowd: not asked")
+	}
+	s := cn.Settings()
+	s.Users["u10"].Groups, s.Users["u11"].Groups = nil, []string{"crowd"}
+	s.JoinGroups()
+	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/crowd/x", yes); err == nil {
+		t.Error("u10 swapped for u11 in crowd since the question: the old yes still moves the page")
+	}
+}
+
+// A folder's question names its first page and how many: a page taken
+// out and another put in since leaves its text as it was, but not its
+// yes, which covers every page by name: moveAsked again.
+func TestAFolderYesGoesStaleWhenAPageIsSwapped(t *testing.T) {
+	t.Parallel()
+	cn := moveCrowdContent(t)
+	alice := access.AsUser("alice")
+	for _, p := range []string{"a", "b", "c"} {
+		movesPage(t, cn, "spaces/~/alice/f/"+p+".md")
+	}
+	yes := folderYes(cn, alice, "spaces/~/alice/f", "spaces/big/f")
+	if yes == "" {
+		t.Fatal("~alice/f → big: not asked")
+	}
+	storeByHand(t, cn, "spaces/~/alice/f/c.md", nil)
+	movesPage(t, cn, "spaces/~/alice/f/secret.md")
+	if _, err := cn.CheckFolderMove(alice, "spaces/~/alice/f", "spaces/big/f", yes); err == nil {
+		t.Error("c swapped for secret since the question: the old yes still moves secret")
+	}
+}
+
+// A role changed on the destination's list (bob writes → owns) changes
+// nobody who sees the page, and so not the question's text; its yes was
+// to the list with its roles: moveAsked again.
+func TestAYesGoesStaleWhenARoleChanges(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, nil)
+	withGroups(t, cn, nil, "alice", "bob")
+	writeSpace(t, cn, "two", "members = alice:owns, bob:writes\n")
+	movesPage(t, cn, "spaces/~/alice/x.md")
+	alice := access.AsUser("alice")
+	yes := yesTo(cn, alice, "spaces/~/alice/x", "spaces/two/x")
+	if yes == "" {
+		t.Fatal("~alice → two: not asked")
+	}
+	writeSpace(t, cn, "two", "members = alice:owns, bob:owns\n")
+	if _, _, err := cn.CheckRename(alice, "spaces/~/alice/x", "spaces/two/x", yes); err == nil {
+		t.Error("bob writes → owns since the question: the old yes still moves the page")
+	}
+}
+
+// A page renamed out of garden into shed by alice: a page of cellar, which
+// alice isn't in, links to it. Its link isn't rewritten (a write in
+// alice's name into a space she isn't in), and frank, in cellar but in
+// neither garden nor shed, doesn't learn of shed from it; shed's own page
+// follows (Moving a page to another space, What a move does to links).
+func TestARenameRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
+	t.Parallel()
+	cn := moveGitOpsContent(t)
+	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
+	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
+	const text = "# Notes\n\nSee [[spaces/garden/beds]].\n"
+	notes, tools := filepath.Join(cn.Cfg.Data, "spaces/cellar/notes.md"), filepath.Join(cn.Cfg.Data, "spaces/shed/tools.md")
+	storeLand(t, cn, "bob", "Save", map[string]string{"spaces/cellar/notes.md": text, "spaces/shed/tools.md": text})
+	alice := access.AsUser("alice")
+	changed, _, err := cn.RenamePageOp(alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := storeFile(t, cn, notes)
+	if got != text {
+		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
+	}
+	if strings.Contains(got, "shed") {
+		t.Errorf("frank, in cellar only, now reads the name of shed")
+	}
+	if e := movesLast(t, cn, "spaces/cellar/notes.md"); e.Author != "bob" || e.Msg != "Save" {
+		t.Errorf("committed into cellar by %s: %s", e.Author, e.Msg)
+	}
+	if store.OpenStore == nil {
+		if out, _ := exec.Command("git", "-C", cn.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); strings.TrimSpace(string(out)) != "bob" {
+			t.Errorf("committed into cellar by %s", out)
+		}
+	}
+	if !strings.Contains(storeFile(t, cn, tools), "[[spaces/shed/beds]]") {
+		t.Errorf("shed's page didn't follow:\n%s", storeFile(t, cn, tools))
+	}
+	if len(changed) != 1 {
+		t.Errorf("changed %v: shed's page alone", changed)
+	}
+}
+
+// The same over every place a link can be: a page moved from dev to ops
+// takes its links along on ops's pages, on the mover's own personal
+// space's and on owned's (a space of hers alone, and she sees ops); dev's
+// (the space it left, whose members don't all see ops), far's (which
+// alice isn't in) and the main space's keep the old address.
+func TestAMoveRepointsLinksOnlyInTheSpaceThePageEnters(t *testing.T) {
+	t.Parallel()
+	cn, files := moveLinkContent(t)
+	alice := access.AsUser("alice")
+	if _, _, err := cn.RenamePageOp(alice, "spaces/dev/x", "spaces/ops/y", "", yesTo(cn, alice, "spaces/dev/x", "spaces/ops/y")); err != nil {
+		t.Fatal(err)
+	}
+	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
+		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
+	}
+	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[spaces/ops/y]]") || !strings.Contains(got, "/page/spaces/ops/y)") {
+		t.Errorf("ops's page:\n%s", got)
+	}
+}
+
+// A move inside one space re-points the links on every page of it, and
+// on no other space's but those whose readers all see it: the mover's
+// personal one, and owned (alice's alone, who is in dev).
+func TestAMoveInsideASpaceRepointsLinksAllOverIt(t *testing.T) {
+	t.Parallel()
+	cn, files := moveLinkContent(t)
+	movesPage(t, cn, "spaces/dev/deep/more.md")
+	more := filepath.Join(cn.Cfg.Data, "spaces/dev/deep/more.md")
+	storeByHand(t, cn, storeRel(cn, more), storeText("[[spaces/dev/x]]\n"))
+	if _, _, err := cn.RenamePageOp(access.AsUser("alice"), "spaces/dev/x", "spaces/dev/z", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["dev"] || !got["~alice"] || !got["owned"] {
+		t.Errorf("followed in %v: dev, owned and ~alice alone", got)
+	}
+	if got := storeFile(t, cn, more); got != "[[spaces/dev/z]]\n" {
+		t.Errorf("dev's other page: %q", got)
+	}
+}
+
+// A folder's move takes the links to its pages along in the space it
+// enters, the mover's personal space and owned (whose one member sees
+// ops), alone.
+func TestAFolderMoveRepointsLinksOnlyInTheSpaceItEnters(t *testing.T) {
+	t.Parallel()
+	cn, files := moveLinkContent(t)
+	alice := access.AsUser("alice")
+	if _, _, _, err := cn.MoveFolderOp(alice, "spaces/dev/f", "spaces/ops/f", "", folderYes(cn, alice, "spaces/dev/f", "spaces/ops/f")); err != nil {
+		t.Fatal(err)
+	}
+	if got := moveFollowed(t, cn, files); len(got) != 3 || !got["ops"] || !got["~alice"] || !got["owned"] {
+		t.Errorf("followed in %v: ops, owned and ~alice alone", got)
+	}
+	if got := storeFile(t, cn, files["ops"]); !strings.Contains(got, "[[spaces/ops/f/a]]") {
+		t.Errorf("ops's page:\n%s", got)
+	}
+}
+
+// A note's Move to wiki and its Append to page take the links to it along
+// in the space it goes to, ops, and not in dev, far or the main space,
+// whose readers don't all see ops.
+func TestANotesMoveRepointsLinksOnlyInTheSpaceItGoesTo(t *testing.T) {
+	t.Parallel()
+	for _, appendIt := range []bool{false, true} {
+		cn := movesWiki(t)
+		alice := access.AsUser("alice")
+		note := "spaces/~/alice/2026-12-01_10-00-00_idea"
+		movesPage(t, cn, note+".md")
+		text := "# Links\n\nSee [[" + note + "]].\n"
+		files := map[string]string{}
+		for _, f := range []string{"ops", "far", "dev", ""} {
+			rel := "links.md"
+			if f != "" {
+				rel = place.AddressedFolder(f) + "/links.md"
+			}
+			files[f] = filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+			storeByHand(t, cn, storeRel(cn, files[f]), storeText(text))
+		}
+		var err error
+		if appendIt {
+			_, _, _, err = cn.AppendQuicknote(alice, note, "spaces/ops/x", "Idea", "")
+		} else {
+			_, _, err = cn.MoveQuicknote(alice, note, "spaces/ops", "idea", false, "", digestOf(cn.CheckQuicknoteMove(alice, note, "spaces/ops/idea", "")))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		for f, p := range files {
+			if got := storeFile(t, cn, p); (got != text) != (f == "ops") {
+				t.Errorf("append %v: the page of %q:\n%s", appendIt, f, got)
+			}
+		}
+	}
+}
+
+// What a move commits first of others' work lies only where it writes:
+// a file left uncommitted in cellar, which the rename doesn't touch, stays
+// uncommitted (not committed as Zonewiki's in a space alice isn't in).
+func TestAMoveCommitsOthersWorkOnlyWhereItWrites(t *testing.T) {
+	storeOnDiskOnly(t, "text left uncommitted on disk and git's status of it; SQLite's case: TestOnSQLiteAMoveCommitsOthersWorkOnlyWhereItWrites")
+	t.Parallel()
+	cn := moveGitOpsContent(t)
+	writeSpace(t, cn, "shed", "members = alice:owns, bob\n")
+	writeSpace(t, cn, "cellar", "members = bob:owns, frank\n")
+	movesPage(t, cn, "spaces/cellar/draft.md")
+	alice := access.AsUser("alice")
+	if _, _, err := cn.RenamePageOp(alice, "spaces/garden/beds", "spaces/shed/beds", "", yesTo(cn, alice, "spaces/garden/beds", "spaces/shed/beds")); err != nil {
+		t.Fatal(err)
+	}
+	left := map[string]bool{}
+	for _, f := range must(cn.UncommittedFiles()) {
+		left[f.Filepath] = true
+	}
+	if !left["spaces/cellar/draft.md"] {
+		t.Error("cellar's uncommitted file was committed by a move that doesn't write there")
+	}
+}
+
+// A move into dev takes the links along in dev and in the personal space
+// of a member of dev (carol), not in that of a user who isn't in dev
+// (bob), nor in the main space, where not everyone sees dev.
+func TestAMoveIntoASpaceRepointsLinksOfItsMembersAlone(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	files := placeLinks(t, cn, "x", "~carol", "~bob", "dev", "ops", "")
+	alice := access.AsUser("alice")
+	if _, _, err := cn.RenamePageOp(alice, "x", "spaces/dev/x2", "", yesTo(cn, alice, "x", "spaces/dev/x2")); err != nil {
+		t.Fatal(err)
+	}
+	if got := moveFollowedTo(t, cn, files, "spaces/dev/x2"); !slices.Equal(got, []string{"dev", "~carol"}) {
+		t.Errorf("followed in %q: dev and ~carol", got)
+	}
+}
+
+// A narrowed connection's rename writes nowhere it doesn't reach: alice's,
+// given the main space and dev but not her private place, re-points the
+// links of the main space and of dev, not of her own personal space, nor
+// of carol's, nor of ops, which alice is in but wasn't given.
+func TestANarrowedMoveWritesNowhereItDoesntReach(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	files := placeLinks(t, cn, "x", "~alice", "~carol", "dev", "ops", "")
+	narrowed := access.Asker{Name: "alice", NoPrivate: true}.WithSpaces([]string{"main", "dev"})
+	if _, _, err := cn.RenamePageOp(narrowed, "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := moveFollowedTo(t, cn, files, "x2"); !slices.Equal(got, []string{"", "dev"}) {
+		t.Errorf("followed in %q: the main space and dev", got)
+	}
+}
+
+// A draft in a space bob isn't in that can't be committed first stops his
+// rename with a sentence that names neither the draft's author nor its
+// page.
+func TestADraftNotCommittedFirstIsNotNamedToWhoDoesntSeeIt(t *testing.T) {
+	t.Parallel()
+	cn, files := gitMoveWiki(t, "dev")
+	if store.OpenStore != nil { // carol's draft, whose commit the store's commit step refuses
+		writersLand(t, cn, "carol", storeRel(cn, files["dev"]), "Secret plan, see [[x]].\n", true)
+		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "carol" })
+	} else {
+		storeByHand(t, cn, storeRel(cn, files["dev"]), storeText("Secret plan, see [[x]].\n"))
+		cn.NoteDraft(files["dev"], "carol")
+		t.Cleanup(func() { cn.ForgetDrafts("spaces/dev/links.md") })
+		hook := filepath.Join(cn.Cfg.Data, ".git", "hooks", "pre-commit")
+		_ = os.MkdirAll(filepath.Dir(hook), 0o777)
+		if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", "")
+	if err == nil || strings.Contains(err.Error(), "dev") || strings.Contains(err.Error(), "carol") || !strings.Contains(err.Error(), "nothing was changed") {
+		t.Errorf("bob, not in dev, is told: %v", err)
+	}
+	if !x3PageThere(t, cn, "x") || x3PageThere(t, cn, "x2") {
+		t.Error("the rename was made")
+	}
+}
+
+// carol, not in the main space (narrowed to alice), moves her page into
+// dev: a main-space page's link follows, and its uncommitted text of no
+// known author goes into Zonewiki's commit with it, not into hers.
+func TestAMoverOutsideTheMainSpaceCommitsNoneOfItsText(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cn := movesWiki(t)
+	writeSpace(t, cn, "main", "members = alice:writes\n")
+	cn.Cfg.Caps.History = true
+	if err := cn.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	movesPage(t, cn, "spaces/~/carol/p.md")
+	files := placeLinks(t, cn, "spaces/~/carol/p", "")
+	if store.OpenStore == nil {
+		if err := cn.GitCommit("alice", "The links", cn.Cfg.Data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	carol := access.AsUser("carol")
+	if cn.Sees(place.Everyone(), carol) {
+		t.Fatal("carol sees the main space")
+	}
+	// Text of no known author not in a version yet: on the SQLite store a
+	// draft of no writer, as git's uncommitted file is.
+	x3Draft(t, cn, storeRel(cn, files[""]), "Alice's secret, see [[spaces/~/carol/p]].\n")
+	if _, _, err := cn.RenamePageOp(carol, "spaces/~/carol/p", "spaces/dev/p", "", yesTo(cn, carol, "spaces/~/carol/p", "spaces/dev/p")); err != nil {
+		t.Fatal(err)
+	}
+	if got := storeFile(t, cn, files[""]); got != "Alice's secret, see [[spaces/dev/p]].\n" {
+		t.Fatalf("the main space's page: %q", got)
+	}
+	if store.OpenStore != nil {
+		if e := movesLast(t, cn, "links.md"); e.Msg != "Re-point links to spaces/dev/p" || e.Author == "carol" {
+			t.Errorf("the main space's page's newest version: %s|%s", e.Author, e.Msg)
+		}
+		err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{Rel: "links.md"}, func(c storage.Change) bool {
+			if c.Author == "carol" {
+				t.Errorf("carol's version %s of links.md: %q", c.ID, c.Message)
+			}
+			return true
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	} else if got := cn.RunGit("log", "--format=%an|%s", "--", "links.md").Stdout; !strings.HasPrefix(got, "Zonewiki|Re-point links to spaces/dev/p\n") || strings.Contains(got, "carol") {
+		t.Errorf("the main space's page's commits:\n%s", got)
+	}
+}
+
+// bob, no admin, renames a main-space page: the wiki's guide's link to it
+// stays as it was (the guide is an admin's to write), and no commit, his
+// or Zonewiki's, writes the guide; an admin's rename re-points it.
+func TestARenameRepointsAGuideOnlyForWhoWritesIt(t *testing.T) {
+	t.Parallel()
+	cn := movesWiki(t)
+	guide := filepath.Join(cn.Cfg.Data, "wiki-guide.md")
+	storeByHand(t, cn, storeRel(cn, guide), storeText("See [[x]].\n"))
+	if !cn.GuidePage("wiki-guide") {
+		t.Fatal("not the guide")
+	}
+	if _, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := storeFile(t, cn, guide); got != "See [[x]].\n" {
+		t.Errorf("bob's rename wrote the wiki's guide: %q", got)
+	}
+	storeByHand(t, cn, storeRel(cn, guide), storeText("See [[x2]].\n"))
+	if _, _, err := cn.RenamePageOp(access.AsUser("dana"), "x2", "x3", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := storeFile(t, cn, guide); got != "See [[x3]].\n" {
+		t.Errorf("dana's rename, an admin's, left the guide: %q", got)
+	}
+}
+
+// bob's own commit of his rename fails: Zonewiki's commits of the links
+// aren't made either, and he is told of his commit.
+func TestAFailedMoveCommitMakesNoneOfZonewikis(t *testing.T) {
+	t.Parallel()
+	cn, _ := gitMoveWiki(t, "~alice")
+	if store.OpenStore != nil {
+		x3RefuseCommits(t, cn, func(l store.Landing) bool { return l.User == "bob" })
+	} else {
+		gitHook(t, cn, "pre-commit", `[ "$GIT_AUTHOR_NAME" = bob ] && exit 1`)
+	}
+	_, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", "")
+	told := "not committed" // git's: the move is on disk
+	if store.OpenStore != nil {
+		told = "nothing was moved" // the SQLite store lands all or none
+		if !x3PageThere(t, cn, "x") || x3PageThere(t, cn, "x2") {
+			t.Error("the rename was made")
+		}
+	}
+	if err == nil || !strings.Contains(err.Error(), told) {
+		t.Errorf("bob is told: %v", err)
+	}
+	if got := x3Subjects(t, cn)[0]; !strings.HasPrefix(got, "alice The links") {
+		t.Errorf("committed after bob's failed commit: %s", got)
+	}
+}
+
+// Zonewiki's commit of the links fails: bob is told nothing of a place he
+// doesn't see (alice's), as where no hidden page linked, and of his own
+// personal space that the links there are re-pointed but not committed
+// (on git, the links on disk either way); on the SQLite store, which
+// lands all or none, that not every link could be re-pointed, none of
+// them changed, the words of which may name check_links (the product's
+// own advice there, repointlinks.go's left).
+func TestAFailedRepointCommitIsToldOnlyWhereTheMoverSees(t *testing.T) {
+	t.Parallel()
+	said := map[string]string{}
+	for _, place := range []string{"", "~alice", "~bob"} {
+		var places []string
+		if place != "" {
+			places = []string{place}
+		}
+		cn, files := gitMoveWiki(t, places...)
+		if store.OpenStore != nil {
+			x3RefuseCommits(t, cn, func(l store.Landing) bool { return strings.HasPrefix(l.Message, "Re-point") })
+		} else {
+			gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
+		}
+		_, _, err := cn.RenamePageOp(access.AsUser("bob"), "x", "x2", "", "")
+		said[place] = fmt.Sprint(err)
+		// On disk either way on git; on the SQLite store, which lands all
+		// or none, not re-pointed.
+		if repointed := strings.Contains(storeFile(t, cn, files[place]), "[[x2]]"); place != "" && repointed != (store.OpenStore == nil) {
+			t.Errorf("the link on %s's page re-pointed: %v", place, repointed)
+		}
+	}
+	if said[""] != "<nil>" || said["~alice"] != "<nil>" {
+		t.Errorf("bob is told %q where nothing else links, %q where alice's page does", said[""], said["~alice"])
+	}
+	if got := said["~bob"]; store.OpenStore == nil && (!strings.Contains(got, "re-pointed on pages you see but not committed yet") || strings.Contains(got, "check_links")) {
+		t.Errorf("bob is told of his own page: %q", got)
+	} else if store.OpenStore != nil && !strings.Contains(got, "not every link to it could be re-pointed") {
+		t.Errorf("bob is told of his own page: %q", got)
+	}
+}
+
+// A move with no page of its own to move (its pairs none: the page went
+// before) re-points the links to it all the same: those beside where the
+// page is in the move's own landing, every other place's in Zonewiki's
+// landing of that place alone; nothing else is written. On either store.
+func TestAMoveOfNoPageOnlyRepointsTheLinks(t *testing.T) {
+	t.Parallel()
+	cn, files := gitMoveWiki(t, "~alice", "dev", "")
+	to := filepath.Join(cn.Cfg.Data, "x2.md")
+	changed, linkErr, err := cn.MoveWithLinks(access.AsUser("alice"), nil, map[string]string{"x": "x2"}, map[string]string{"x2": to}, "Rename x to x2", "x2", nil)
+	if err != nil || linkErr != nil {
+		t.Fatalf("the move of no page: %v, %v", err, linkErr)
+	}
+	slices.Sort(changed)
+	want := []string{files[""], files["dev"], files["~alice"]}
+	slices.Sort(want)
+	if !slices.Equal(changed, want) {
+		t.Errorf("changed %q, want %q", changed, want)
+	}
+	for place, path := range files {
+		if got := storeFile(t, cn, path); got != "See [[x2]].\n" {
+			t.Errorf("%q's page: %q", place, got)
+		}
+		want := "|Re-point links to x2" // Zonewiki's, in a place apart
+		if place == "" {
+			want = "alice|Rename x to x2" // beside where the page is: the move's own landing
+		}
+		if e := movesLast(t, cn, storeRel(cn, path)); e.Author+"|"+e.Msg != want && "Zonewiki"+want != e.Author+"|"+e.Msg {
+			t.Errorf("%q's page's newest version: %s|%s, want %s", place, e.Author, e.Msg, want)
+		}
+	}
+	if storeFile(t, cn, filepath.Join(cn.Cfg.Data, "x.md")) != "# P\n" || storeFile(t, cn, to) != "" {
+		t.Error("a page moved, or one made, by a move of none")
+	}
+}

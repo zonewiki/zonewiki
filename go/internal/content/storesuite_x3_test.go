@@ -3,52 +3,16 @@ package content
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 )
 
 // The helpers of the history, changes, grep, guides and lookup tests (piece
 // x3) that run on either store; storesuite_test.go holds the shared set.
-
-// x3Delete: rel removed as user's version with msg, through the store
-// (on git: the file removed and committed by path, as before); its id.
-func x3Delete(t testing.TB, cn *Content, user, msg, rel string) string {
-	t.Helper()
-	if store.OpenStore != nil {
-		return storeLand(t, cn, user, msg, map[string]*string{rel: nil})
-	}
-	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if err := os.Remove(p); err != nil {
-		t.Fatal(err)
-	}
-	if err := cn.GitCommit(user, msg, p); err != nil {
-		t.Fatal(err)
-	}
-	return storeHead(t, cn)
-}
-
-// x3PageThere: the page slug is there, as the store says (on git: its
-// file on disk); a failed look fails the test, never "not there".
-func x3PageThere(t testing.TB, cn *Content, slug string) bool {
-	t.Helper()
-	if store.OpenStore == nil {
-		return pagefiles.Exists(cn.SafePath(slug))
-	}
-	_, err := cn.PageStore().Stat(context.Background(), slug)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false
-	} else if err != nil {
-		t.Fatal(err)
-	}
-	return true
-}
 
 // x3Version: the version v of the wiki's history, read through its store.
 func x3Version(t testing.TB, cn *Content, v string) storage.Change {
@@ -68,77 +32,6 @@ func x3Files(t testing.TB, cn *Content, v string) []string {
 		rels = append(rels, f.Rel)
 	}
 	return rels
-}
-
-// x3Subjects: the first lines of the history's versions, newest first, as
-// "author subject".
-func x3Subjects(t testing.TB, cn *Content) []string {
-	t.Helper()
-	var out []string
-	err := cn.HistoryStore().Log(context.Background(), storage.LogAsk{In: storage.Whole()}, func(c storage.Change) bool {
-		subject, _, _ := strings.Cut(c.Message, "\n")
-		out = append(out, c.Author+" "+subject)
-		return true
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
-// x3Draft: text put at rel as a page's text not in a version yet: on git
-// the file written on disk, uncommitted; on the SQLite store a draft of
-// no writer (as a hand's).
-func x3Draft(t testing.TB, cn *Content, rel, text string) {
-	t.Helper()
-	if store.OpenStore == nil {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	// A copy a setup left on disk (written there and mirrored) goes: the
-	// store refuses to commit a rel the wiki's folder holds a file of.
-	if err := os.Remove(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal(err)
-	}
-	cn.PageStore()
-	if _, err := cn.LandWrites(context.Background(), store.Landing{Draft: true, Writes: []storage.Write{{Rel: rel, Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// x3ByHand: rel changed by author as a hand does it, outside Zonewiki
-// (byHand: on git a commit in a terminal, under another address); on the
-// SQLite store a version landed by author through a handle of its own.
-func x3ByHand(t *testing.T, cn *Content, rel, author string) {
-	t.Helper()
-	if store.OpenStore == nil {
-		byHand(t, cn, rel, author)
-		return
-	}
-	text := "# P\n\nby hand, " + author + "\n"
-	storeLandByHand(t, cn, author, "by hand", []storage.Write{{Rel: rel, Text: &text}})
-}
-
-// x3RefuseCommits: on the SQLite store, which runs no git hook, every
-// landing refuse takes stopped at its commit step (Store.Steps, as a
-// pre-commit or commit-msg hook stops git's commit).
-func x3RefuseCommits(t *testing.T, cn *Content, refuse func(store.Landing) bool) {
-	t.Helper()
-	cn.Store.Steps = func(step store.Step, l store.Landing) error {
-		if step == store.StepCommit && refuse(l) {
-			// Named as git's error names the commit, so that a refusal
-			// passing it on to who may not read it is seen.
-			return fmt.Errorf("refused at the commit step (x3): %s's %q of %v", l.User, l.Message, l.Also)
-		}
-		return nil
-	}
-	t.Cleanup(func() { cn.Store.Steps = nil })
 }
 
 // errX3Failing: what x3Failing fails with.

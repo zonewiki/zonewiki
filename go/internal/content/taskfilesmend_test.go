@@ -15,26 +15,6 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// pastContentCommitFiles writes each file (by its path in the wiki) and commits them
-// all, in alice's name.
-func pastContentCommitFiles(t *testing.T, cn *Content, msg string, files map[string]string) {
-	t.Helper()
-	var paths []string
-	for rel, text := range files {
-		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
-			t.Fatal(err)
-		}
-		paths = append(paths, p)
-	}
-	if err := cn.GitCommit("alice", msg, paths...); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // pastContentTaskPastWiki: a wiki with git and users (alice in dev, bob) whose
 // history holds every task's files in the main space's folder, as an
 // earlier Zonewiki kept them: alice's private task's (t-alice), dev's
@@ -164,26 +144,6 @@ func TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
 	}
 }
 
-// b3cTaskFilesWiki: pastContentTaskPastWiki's task files as its upgrade
-// leaves them (pastContentTaskPastMove), landed through the wiki's store:
-// t-alice's in alice's folder, t-dev's in dev's, t-shared's and t-gone's
-// in the main space's.
-func b3cTaskFilesWiki(t *testing.T) *Content {
-	t.Helper()
-	cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
-	cn.Cfg.Caps.History = true
-	if err := cn.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	storeLand(t, cn, "alice", "Tasks and their files", map[string]*string{
-		"spaces/~/alice/_tasks/files/t-alice/_assets/scan.png": storeText("PNG"),
-		"spaces/dev/_tasks/files/t-dev/_assets/spec.txt":       storeText("spec"),
-		"_tasks/files/t-shared/_assets/s.txt":                  storeText("s"),
-		"_tasks/files/t-gone/_assets/g.txt":                    storeText("g"),
-	})
-	return cn
-}
-
 func pastContentGitIn(t *testing.T, cn *Content, args ...string) string {
 	t.Helper()
 	r := cn.RunGit(args...)
@@ -199,9 +159,4 @@ func pastContentWriteRel(t *testing.T, cn *Content, rel, text string) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil || os.WriteFile(p, []byte(text), 0o600) != nil {
 		t.Fatal("can't write", rel)
 	}
-}
-
-// pastContentGitOut: what git says to args in the wiki, trimmed; nothing where it fails.
-func pastContentGitOut(cn *Content, args ...string) string {
-	return strings.TrimSpace(cn.RunGit(args...).Stdout)
 }

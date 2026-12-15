@@ -10,10 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"zonewiki/internal/access"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 )
 
 // The helpers of content's tests that run on either store: the git
@@ -117,12 +115,6 @@ func storeFile(t *testing.T, cn *Content, path string) string {
 	return storePage(cn, storeRel(cn, path))
 }
 
-// storeHas: the wiki's store holds a file at path (absolute).
-func storeHas(cn *Content, path string) bool {
-	_, ok := storeRead(cn, storeRel(cn, path))
-	return ok
-}
-
 // storeHead: the version the wiki's history holds last.
 func storeHead(t testing.TB, cn *Content) string {
 	t.Helper()
@@ -131,17 +123,6 @@ func storeHead(t testing.TB, cn *Content) string {
 		t.Fatal(err)
 	}
 	return string(v)
-}
-
-// storeOneAfter: the wiki's history holds one version after head, as its
-// last: its parent is head.
-func storeOneAfter(t testing.TB, cn *Content, head string) bool {
-	t.Helper()
-	c, err := cn.HistoryStore().Change(context.Background(), storage.Version(storeHead(t, cn)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return len(c.Parents) == 1 && string(c.Parents[0]) == head
 }
 
 // storeHeadFiles: the rels the version v of the wiki's history changed
@@ -161,13 +142,6 @@ func storeHeadFiles(t testing.TB, cn *Content, v string) []string {
 	}
 	slices.Sort(rels)
 	return rels
-}
-
-// storeRoot: the first version of the wiki's history, followed back from
-// its last.
-func storeRoot(t testing.TB, cn *Content) string {
-	t.Helper()
-	return storeBack(t, cn, -1)
 }
 
 // storeBack: the version back versions before the wiki's last, following
@@ -191,10 +165,6 @@ func storeBack(t testing.TB, cn *Content, back int) string {
 	}
 	return string(v)
 }
-
-// storeShort: a version's id cut to n, as a short sha is; an id shorter
-// than n (a store that counts its versions) whole.
-func storeShort(v string, n int) string { return v[:min(n, len(v))] }
 
 // storeLandByHand: writes landed in the SQLite store's database through a
 // handle of its own, no hook told (wikitest.ByHand's way), as user's
@@ -256,17 +226,6 @@ func storeByHand(t testing.TB, cn *Content, rel string, text *string) {
 func storeByHandAt(t testing.TB, cn *Content, path, text string) {
 	t.Helper()
 	storeByHand(t, cn, storeRel(cn, path), &text)
-}
-
-// storeTasksByHand: tasks put in the task file at path (absolute) as a
-// hand does it.
-func storeTasksByHand(t testing.TB, cn *Content, path string, tasks ...*access.Task) {
-	t.Helper()
-	text, err := taskmodel.Encode(tasks)
-	if err != nil {
-		t.Fatal(err)
-	}
-	storeByHandAt(t, cn, path, text)
 }
 
 // storeMirror: the files at rels (paths from the wiki's folder) as the

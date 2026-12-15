@@ -605,31 +605,6 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 	}
 }
 
-// registryFailopenContent: alice's list secretboard, made in dev with a task,
-// deleted into main's board; the delete's commit, its files and message.
-func registryFailopenContent(t *testing.T) (*Content, string, []string, string) {
-	t.Helper()
-	cn := importOpContent(t)
-	ref, err := cn.CreateListOp(access.AsUser("alice"), "secretboard", false, false, "dev", "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	mustList(t, cn, "alice", "board", false)
-	newTestTask(t, cn, "alice", "Secret one", false, "list", ref)
-	if _, asked := cn.DeleteListOp(access.AsUser("alice"), ref, "board", false, "", ""); asked != nil {
-		if _, err := cn.DeleteListOp(access.AsUser("alice"), ref, "board", false, askDigest(t, asked), ""); err != nil {
-			t.Fatal(err)
-		}
-	}
-	sha := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%H").Stdout)
-	files := strings.Fields(cn.RunGit("diff-tree", "--no-commit-id", "--name-only", "-r", sha).Stdout)
-	msg := "Delete list #secretboard"
-	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout); got != msg {
-		t.Fatalf("the last commit says %q, want %q", got, msg)
-	}
-	return cn, sha, files, msg
-}
-
 // Once every user is gone from the settings, the history still tells a
 // commit's words only to who sees all its files: a reader who sees one page
 // of a commit that also wrote alice's own folder reads it without them,

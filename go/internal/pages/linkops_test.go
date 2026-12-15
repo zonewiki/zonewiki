@@ -1,0 +1,188 @@
+package pages
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
+)
+
+// A link to a new shared page, on one of alice's private pages or on a
+// page of a space she writes in, points at the page in that folder; whoever
+// doesn't see the page, reads its space alone, or asks for a page that
+// would be no shared one, or is there already, is refused and the page is
+// left as it was.
+func TestLinkNewOpPointsALinkIntoItsPagesFolder(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	alice, bob, vera := access.AsUser("alice"), access.AsUser("bob"), access.AsUser("vera")
+	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
+	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
+	main := moveLinkPage(t, cn, "notes", "plan")
+	writeTestPage(t, cn, "spaces/~/alice/there.md")
+	moveLinkPage(t, cn, "spaces/~/alice/other", "there")
+	before := map[string]string{own: storeFile(t, cn, own), dev: storeFile(t, cn, dev), main: storeFile(t, cn, main)}
+
+	for _, c := range []struct {
+		who       access.Asker
+		on, slug  string
+		kind      refusal.Refusal // 0: any refusal
+		file      string
+		whyRefuse string
+	}{
+		{bob, "spaces/~/alice/notes", "plan", refusal.RefusedNotFound, own, "bob doesn't see alice's private page"},
+		{vera, "spaces/dev/notes", "plan", 0, dev, "vera reads dev alone"},
+		{alice, "notes", "plan", refusal.RefusedNotFound, main, "the main space's page is a shared one"},
+		{alice, "spaces/~/alice/notes", "spaces/dev/plan", 0, own, "spaces/dev/plan is no shared page"},
+		{alice, "spaces/~/alice/other", "there", 0, "", "spaces/~/alice/there is there already"},
+		{alice, "spaces/~/alice/missing", "plan", refusal.RefusedNotFound, "", "no page on"},
+	} {
+		target, err := cn.LinkNewOp(c.who, c.on, c.slug)
+		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
+			t.Errorf("%s: %q, %v; want refused (%s)", c.who.Name, target, err, c.whyRefuse)
+		}
+		if c.file != "" && storeFile(t, cn, c.file) != before[c.file] {
+			t.Errorf("%s (%s): the page changed: %q", c.who.Name, c.whyRefuse, storeFile(t, cn, c.file))
+		}
+	}
+
+	for _, c := range []struct {
+		who      access.Asker
+		on, want string
+		file     string
+	}{
+		{alice, "spaces/~/alice/notes", "spaces/~/alice/plan", own},
+		{alice, "spaces/dev/notes", "spaces/dev/plan", dev},
+	} {
+		target, err := cn.LinkNewOp(c.who, c.on, "plan")
+		if err != nil || target != c.want {
+			t.Fatalf("%s on %s: %q, %v; want %s", c.who.Name, c.on, target, err, c.want)
+		}
+		if got := storeFile(t, cn, c.file); !strings.Contains(got, "[["+c.want+"|plan]]") {
+			t.Errorf("%s: the link isn't repointed: %q", c.on, got)
+		}
+		if _, err := os.Stat(filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))); err == nil || storeHas(cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(c.want+".md"))) {
+			t.Errorf("%s: the new page is made before its editor saves", c.want)
+		}
+	}
+	// A page with no link to the slug is refused, unwritten.
+	if _, err := cn.LinkNewOp(alice, "spaces/~/alice/there", "plan"); err == nil {
+		t.Error("a page without a link to plan: not refused")
+	}
+	// Nor is a page of no space of its own, every user's guide that dana
+	// writes as an admin: her private page would be one its readers miss.
+	guide := moveLinkPage(t, cn, "wiki-guide", "plan")
+	if target, err := cn.LinkNewOp(access.AsUser("dana"), "wiki-guide", "plan"); err == nil || storeFile(t, cn, guide) != "# Notes\n\nSee [[plan]].\n" {
+		t.Errorf("dana on the guide: %q, %v, %q; want refused, unchanged", target, err, storeFile(t, cn, guide))
+	}
+	// Nor is one whose only link is from the top, with code in its words:
+	// the page as it was, not a word of it masked (mdtext.MaskTopLinks).
+	top := moveLinkPage(t, cn, "spaces/dev/top", "/plan|`p`")
+	if _, err := cn.LinkNewOp(alice, "spaces/dev/top", "plan"); err == nil || storeFile(t, cn, top) != "# Notes\n\nSee [[/plan|`p`]].\n" {
+		t.Errorf("a page linking [[/plan]] alone: %v, %q; want refused, unchanged", err, storeFile(t, cn, top))
+	}
+	// Nor one whose "[[plan|" is words before a link from the top, no link
+	// itself (mdtext.WikilinkRE takes the inner one): left as it was.
+	nest := moveLinkPage(t, cn, "spaces/dev/nest", "plan|[[/x]]")
+	if _, err := cn.LinkNewOp(alice, "spaces/dev/nest", "plan"); err == nil || storeFile(t, cn, nest) != "# Notes\n\nSee [[plan|[[/x]]]].\n" {
+		t.Errorf("a page whose [[plan| is words: %v, %q; want refused, unchanged", err, storeFile(t, cn, nest))
+	}
+}
+
+// A missing page's link is pointed at a page of its name that the user
+// sees elsewhere (the editor's Did you mean); a page of that name in a space
+// they aren't in is never one to point at (it would tell them it's there),
+// nor is a page that exists, nor a page they don't see.
+func TestRelinkOpPointsOnlyAtAPageTheUserSees(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	writePages(t, cn, "spaces/dev/plan", "spaces/far/plan")
+	own := moveLinkPage(t, cn, "spaces/~/alice/notes", "plan")
+	was := storeFile(t, cn, own)
+	alice := &shared.Req{User: access.AsUser("alice")}
+
+	for _, c := range []struct {
+		rq           *shared.Req
+		on, slug, to string
+		kind         refusal.Refusal
+		why          string
+	}{
+		{alice, "spaces/~/alice/notes", "plan", "spaces/far/plan", 0, "alice isn't in far"},
+		{alice, "spaces/~/alice/notes", "plan", "spaces/dev/nothere", 0, "no such page"},
+		{alice, "spaces/~/alice/notes", "x", "spaces/dev/x", 0, "x is there: no missing page"},
+		{&shared.Req{User: access.AsUser("bob")}, "spaces/~/alice/notes", "plan", "spaces/far/plan", refusal.RefusedNotFound, "bob doesn't see alice's page"},
+		{alice, "spaces/~/alice/gone", "plan", "spaces/dev/plan", refusal.RefusedNotFound, "no page on"},
+	} {
+		err := cn.RelinkOp(c.rq, c.on, c.slug, c.to)
+		if err == nil || (c.kind != 0 && !moveRefusedWith(err, c.kind)) {
+			t.Errorf("%s → %s: %v; want refused (%s)", c.slug, c.to, err, c.why)
+		}
+		if storeFile(t, cn, own) != was {
+			t.Fatalf("%s → %s (%s): the page changed: %q", c.slug, c.to, c.why, storeFile(t, cn, own))
+		}
+	}
+	// A page in a space alice isn't in is refused as a page that isn't
+	// there is, in words and in kind (its status): the answer doesn't tell
+	// her it's there.
+	far := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/far/plan")
+	none := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/nothere")
+	farRf, farOk := refusal.RefusalOf(far)
+	noneRf, noneOk := refusal.RefusalOf(none)
+	if !farOk || !noneOk || farRf.Kind != noneRf.Kind || strings.ReplaceAll(far.Error(), "spaces/far/plan", "T") != strings.ReplaceAll(none.Error(), "spaces/dev/nothere", "T") {
+		t.Errorf("far's page: %v; a page that isn't there: %v", far, none)
+	}
+	// Who reads the page's space alone doesn't point its links: refused
+	// as read-only at the write, not before it, and the page unwritten.
+	dev := moveLinkPage(t, cn, "spaces/dev/notes", "plan")
+	devWas := storeFile(t, cn, dev)
+	if err := cn.RelinkOp(&shared.Req{User: access.AsUser("vera")}, "spaces/dev/notes", "plan", "spaces/dev/plan"); !moveRefusedWith(err, refusal.RefusedReadOnly) || storeFile(t, cn, dev) != devWas {
+		t.Errorf("vera, who reads dev alone: %v, %q", err, storeFile(t, cn, dev))
+	}
+	if err := cn.RelinkOp(alice, "spaces/~/alice/notes", "plan", "spaces/dev/plan"); err != nil {
+		t.Fatal(err)
+	}
+	if got := storeFile(t, cn, own); !strings.Contains(got, "[[spaces/dev/plan|plan]]") {
+		t.Errorf("the link isn't repointed: %q", got)
+	}
+}
+
+// The pages of slug's last name the user sees, slug aside, by slug, at most
+// limit: never one of a space they aren't in, nor in sharing mode a page
+// not for sharing.
+func TestSameNamePagesAreOnlyWhatTheUserSees(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	writePages(t, cn, "plan", "spaces/dev/plan", "spaces/far/plan", "spaces/~/alice/plan", "secret/plan", "spaces/dev/plans")
+	for _, c := range []struct {
+		user    string
+		sharing bool
+		limit   int
+		want    string
+	}{
+		{"alice", false, 9, "secret/plan spaces/dev/plan spaces/~/alice/plan"},
+		{"alice", true, 9, "spaces/dev/plan spaces/~/alice/plan"},
+		{"alice", false, 1, "secret/plan"},
+		{"bob", false, 9, "secret/plan spaces/far/plan"},
+		{"erin", false, 9, "secret/plan"},
+	} {
+		rq := &shared.Req{User: access.AsUser(c.user), Sharing: c.sharing}
+		if got := strings.Join(cn.SameNamePages(rq, "plan", c.limit), " "); got != c.want {
+			t.Errorf("%s (sharing %v, limit %d): %q, want %q", c.user, c.sharing, c.limit, got, c.want)
+		}
+	}
+}
+
+// A rename keeps a link from the wiki's top one: [[/idea]] stays the shared
+// page on purpose (mdtext.TopLink), bare links stay bare.
+func TestRewritePageLinksKeepsALinkFromTheTop(t *testing.T) {
+	t.Parallel()
+	cn := moveWiki(t)
+	text := "[[/idea|idea]], [[ /idea#s|x]], [[/idea]] and [[idea]]\n"
+	want := "[[/ideas/new|idea]], [[/ideas/new#s|x]], [[/ideas/new]] and [[ideas/new]]\n"
+	if got := cn.RewritePageLinks(text, "idea", "ideas/new", "notes", ""); got != want {
+		t.Errorf("rename %q, want %q", got, want)
+	}
+}

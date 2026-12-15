@@ -5,10 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"slices"
-	"strings"
 	"sync"
 	"testing"
 	"zonewiki/internal/storage"
@@ -269,23 +266,6 @@ func (f x4Files) Entries(ctx context.Context, in storage.Scope, see func(storage
 	return err
 }
 
-// x4Unreadable: a fault failing the files' reads (Files.Stat, Open,
-// List, Entries) of each of rels and of what lies under it: rows the
-// store can't read through Files (its pages' reads still answer).
-func x4Unreadable(rels ...string) x4Fault {
-	return func(op, arg string) error {
-		if !strings.HasPrefix(op, "Files.") {
-			return nil
-		}
-		for _, rel := range rels {
-			if arg == rel || strings.HasPrefix(arg, strings.TrimSuffix(rel, "/")+"/") {
-				return errX4Unreadable
-			}
-		}
-		return nil
-	}
-}
-
 // x4Failing: a fault failing each op of ops whatever its arg.
 func x4Failing(ops ...string) x4Fault {
 	return func(op, _ string) error {
@@ -308,14 +288,3 @@ func x4FailingOn(op, arg string) x4Fault {
 
 // errX4Unreadable: what the double fails with.
 var errX4Unreadable = errors.New("the store can't read it (a test's double)")
-
-// x4ReadDisk: the file at p on disk (a cache of Zonewiki's own, kept
-// beside any store), "" where it isn't there.
-func x4ReadDisk(t *testing.T, p string) string {
-	t.Helper()
-	b, err := os.ReadFile(p)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		t.Fatal(err)
-	}
-	return string(b)
-}

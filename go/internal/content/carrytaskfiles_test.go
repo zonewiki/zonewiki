@@ -12,29 +12,6 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// carryTaskWiki: taskMoveWiki with git, a task Sow in the main space's
-// board, and an upload of it (scan.png, "scan") in that space's folder of
-// its files; the task, and the folder's path on disk for owner.
-func carryTaskWiki(t *testing.T) (cn *Content, id string, folder func(owner taskmodel.Owner) string) {
-	t.Helper()
-	cn = taskMoveWiki(t)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	id = newTestTask(t, cn, "alice", "Sow", false, "list", "board").ID
-	folder = func(owner taskmodel.Owner) string {
-		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(owner, id)))
-	}
-	put := filepath.Join(folder(taskmodel.SharedOwner), "_assets", "scan.png")
-	storeByHandAt(t, cn, put, "scan")
-	return cn, id, folder
-}
-
-// carryToGarden: the task id moved to garden/beds by alice, confirmed.
-func carryToGarden(t *testing.T, cn *Content, id string) error {
-	t.Helper()
-	return moveTask(cn, "alice", id, "garden/beds", confirmOf(t, moveTask(cn, "alice", id, "garden/beds", ""), "garden/beds"))
-}
-
 // A start's mend that can't read the task files (the main space's board
 // unreadable) leaves a task's files where they are, logged (T9): read as
 // "no task", its dialog's record that outlived it would send the main
