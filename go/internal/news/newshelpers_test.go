@@ -34,7 +34,8 @@ func TestMain(m *testing.M) {
 }
 
 // newsWiki: a content and the news on it, side by side, embedded, so that
-// a test reaches both as wk.X, as it did on a wiki.
+// a test reaches both as wk.X, as the layers' own code does (a wiki spells
+// each layer, wk.News.X).
 type newsWiki struct {
 	*content.Content
 	*News

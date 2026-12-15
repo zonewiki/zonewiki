@@ -21,7 +21,7 @@ import (
 // hands it wk.Search).
 type Search struct {
 	// Content: the wiki's pages and tasks (content.Content), the same one
-	// Wiki embeds. Embedded, so its fields and methods are search's, and
+	// Wiki holds as its field Content. Embedded, so its fields and methods are search's, and
 	// the store's and access's through it (sr.Cfg, sr.CanSee(…)). None of
 	// Search's own names is one of theirs (TestSearchShadowsNothingOfContent),
 	// so sr.X reaches each as it was.

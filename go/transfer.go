@@ -274,7 +274,7 @@ func (r *exportRun) cloneWiki(wk *wiki.Wiki) error {
 	// files, which Zonewiki packs and prunes while it runs. The clone's files
 	// are plain ones (a link in the history is a file that names its
 	// target), as an import's are. The clone makes the repository, so the
-	// call names none (gitrepo.Repo.Find); git takes wk.Cfg.Data for the
+	// call names none (gitrepo.Repo.Find); git takes wk.Store.Cfg.Data for the
 	// repository's own folder and looks no further up.
 	r.clone = filepath.Join(r.tmp, wikiarchive.Top)
 	if res := transferGit(r.stop, gitrepo.Repo{Dir: r.tmp, Find: true},

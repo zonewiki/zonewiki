@@ -638,7 +638,7 @@ func everyRecordNames() []string {
 }
 
 // readsEveryRecord: n reaches one of everyRecordReads outside the package
-// that declares it, however (a call through Wiki's embedding, a method
+// that declares it, however (a call through an embedding, a method
 // value or expression, the field), or a method of an interface of one of
 // their names outside content and search, which Wiki may stand behind.
 func (s *source) readsEveryRecord() func(ast.Node) bool {
@@ -1867,8 +1867,9 @@ type source struct {
 	wiki   *types.Package
 	store  *types.Package
 	access *types.Package
-	// content: package content (pages and tasks), which Wiki embeds; its
-	// names are the wiki's to the guards, as they were in package wiki.
+	// content: package content (pages and tasks), which Wiki holds as its
+	// field Content; its names are the wiki's to the guards, as they were
+	// in package wiki.
 	content *types.Package
 	// shared: package shared (what content's pages and tasks rest on),
 	// which Content embeds; its names are the wiki's to the guards, as
@@ -2428,9 +2429,9 @@ func stagingObjects(t *testing.T, atomicfile *types.Package) []types.Object {
 // folders inside (from go/) select. Every other package of go/ (package
 // main, the web, the tools, wikitest, the rest of go/internal/), its tests
 // too, selects them only as layerMembersToday lists. The store's Store is
-// embedded in Wiki, so its exported members are Wiki's as well (wk.GitBlob,
-// wk.ReloadMu): a door that used one would go past the wiki's operations,
-// which check who may.
+// Wiki's field Store, so its exported members are a door's to select
+// (wk.Store.GitBlob, wk.Store.ReloadMu): a door that used one would go past
+// the wiki's operations, which check who may.
 var reachedThroughLayer = []struct {
 	pkg, typ string
 	inside   []string
@@ -2522,7 +2523,8 @@ var layerMembersToday = map[string]bool{
 // through an embedding or st.X directly, a call or a value) but as
 // layerMembersToday lists. Each package is type-checked with its tests,
 // against readTypedSource's packages, so a member is found by what it is.
-// Not seen: a member called through an interface that *Wiki satisfies.
+// Not seen: a member called through an interface that *Store satisfies
+// (wk.Store handed as a Throttle's clock).
 func TestTheStoreIsReachedThroughTheWiki(t *testing.T) {
 	readTypedSource(t)
 	shared := typedSource.im

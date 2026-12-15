@@ -72,8 +72,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **internal/wiki**: the wiki made of its parts and started: Wiki
   (wiki.go: NewWiki, by methods of *Wiki, wk), its start (startup.go,
   imports.go, gettingstarted.go; examples/tour/: the pages Add example
-  pages writes, embedded); the names the doors read through it
-  (storenames.go); refusals: the texts in messages.go
+  pages writes, embedded); refusals: the texts in messages.go
   and messages_<area>.go (constants alone; go/messages_guard_test.go;
   their types are internal/said's, a refusal is internal/refusal's,
   refusalalias.go names its type).

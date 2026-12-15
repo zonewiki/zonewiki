@@ -1,11 +1,12 @@
 // One wiki, as a running Zonewiki has it: the type Wiki, which holds what
 // the process keeps of a wiki beside its files (the session key, the
-// imports' lock) and embeds its Content (package content: the page writes'
-// locks, the page and task caches, the watches, on the store's config,
-// settings and usage and the access layer's task store and connections;
-// its Shared, package shared's, its Access, package access's, and its
-// Pages, package pages', held as Wiki's fields Shared, Access and Pages
-// too),
+// imports' lock) and each of its layers as a named field, spelled one way
+// (TestEachLayerHasOneSpelling): its Store (package store: the config,
+// settings and usage, the folder's files and git), its Access (package
+// access: the task store and connections) on it, its Shared (package
+// shared: the page writes' lock, the watches) on that, its Pages and
+// Tasks (packages pages and tasks: the page and task caches) on Shared,
+// and its Content (package content) of those,
 // its Search on the same Content (package search: the semantic index, the
 // search caches), its News on it too (package news: the morning mail's
 // state) and its Spaces on it and the News (package spaces: the links'
@@ -72,7 +73,7 @@ import (
 //     nothing of Wiki either; of *Spaces, called sps, in spaces' files
 //     (spacesstruct.go: sps.linksMu, sps.CanSee(…)), which reach nothing
 //     of Wiki either; of *Wiki, called wk, above them
-//     (wk.Access.CanSee(…), and the store's as wk.Cfg.Data). It lives in the file
+//     (wk.Access.CanSee(…), and the store's as wk.Store.Cfg.Data). It lives in the file
 //     of its area, not here.
 //   - A method of another type that reaches it takes wk *Wiki as its first
 //     parameter, or sh *Shared, pg *Pages or tk *Tasks in content's files

@@ -39,8 +39,9 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// searchWiki: a content and the search over it, side by side as a Wiki
-// embeds them, so that a test reaches both as it did on a wiki.
+// searchWiki: a content and the search over it, side by side, embedded,
+// so that a test reaches both as wk.X, as the layers' own code does (a
+// wiki spells each layer, wk.Search.X).
 type searchWiki struct {
 	*content.Content
 	*search.Search

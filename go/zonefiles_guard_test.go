@@ -102,7 +102,7 @@ type zoneFileWalk struct {
 // constant parts, "/"-joined), a use of a path function of
 // zoneFilePathFuncs (file: its name there), or, outside store and people,
 // a path made past them: StatePath not called where it is named (a method
-// value), the state folder's path (store's StateDirIn, wiki's, but as
+// value), the state folder's path (store's StateDirIn, but as
 // filepath.Base's argument, its name in a message), or its name as a part
 // of a filepath.Join (people.StateDirName, ".zone"); with the file's
 // owner, "" where none has it; file "" where no name is known, and one
@@ -179,10 +179,10 @@ func zoneCalleeIdent(c *ast.CallExpr) *ast.Ident {
 	return nil
 }
 
-// zoneIsStateDirIn: obj is store's StateDirIn or wiki's, which hands it on.
+// zoneIsStateDirIn: obj is store's StateDirIn.
 func zoneIsStateDirIn(obj types.Object) bool {
 	fn, ok := obj.(*types.Func)
-	return ok && fn.Name() == "StateDirIn" && fn.Pkg() != nil && (strings.HasSuffix(fn.Pkg().Path(), "internal/store") || strings.HasSuffix(fn.Pkg().Path(), "internal/wiki"))
+	return ok && fn.Name() == "StateDirIn" && fn.Pkg() != nil && fn.Pkg().Path() == "zonewiki/internal/store"
 }
 
 // zoneFileName: the leading constant parts of StatePath's arguments,

@@ -1299,7 +1299,7 @@ func TestPagesImportsOnlyThoseBelow(t *testing.T) {
 }
 
 // contentImports: the packages of Zonewiki content (go/internal/content:
-// pages and tasks, which Wiki embeds) imports, each with why: what both
+// pages and tasks, which Wiki holds as its field Content) imports, each with why: what both
 // rest on (shared), the access layer, the store and leaves, what the wiki
 // imports itself. Not the wiki (Go refuses that anyway: the wiki imports
 // content), nor the tools or the web.
@@ -1461,8 +1461,8 @@ func TestSearchImportsOnlyThoseBelow(t *testing.T) {
 }
 
 // newsImports: the packages of Zonewiki news (go/internal/news: watching,
-// mentions, what is told and mailed, which Wiki embeds beside content and
-// search) imports, each with why: content, the access layer, the store and
+// mentions, what is told and mailed, which Wiki holds as its field News
+// beside content and search) imports, each with why: content, the access layer, the store and
 // leaves, what the wiki imports itself. Not search (news and search are
 // siblings on content), nor the wiki (Go refuses that anyway: the wiki
 // imports news), nor the tools or the web.
@@ -1537,8 +1537,8 @@ func TestNewsImportsOnlyThoseBelow(t *testing.T) {
 
 // spacesImports: the packages of Zonewiki spaces (go/internal/spaces:
 // spaces made, moved and given away, groups, sign-up, links, the
-// settings' edits, the naming of a wiki, which Wiki embeds beside
-// content, search and news) imports, each with why: news, content, the
+// settings' edits, the naming of a wiki, which Wiki holds as its field
+// Spaces beside content, search and news) imports, each with why: news, content, the
 // access layer, the store and leaves, what the wiki imports itself. Not
 // search (spaces asks nothing of the indexes), nor the wiki (Go refuses
 // that anyway: the wiki imports spaces), nor the tools or the web.
@@ -1628,7 +1628,7 @@ var wikiImports = map[string]string{
 	"zonefiles":                      "Zonewiki's own files built into the binary: the browser code and the docs Help and zone_help show (files.go)",
 	"zonewiki/internal/access":       "the access layer: places, who is in one, who may see and change what (Access there), which Shared embeds and Wiki holds as its field Access",
 	"zonewiki/internal/asker":        "who asks, as every question of who may see or change something takes it",
-	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki embeds",
+	"zonewiki/internal/content":      "content: pages and tasks (Content there), which Wiki holds as its field Content",
 	"zonewiki/internal/shared":       "what content's pages and tasks rest on (Shared, which Content embeds and Wiki holds as its field Shared): a request's asker (Req), a move's question (AskError)",
 	"zonewiki/internal/pages":        "content's pages (Pages, which Content embeds and Wiki holds as its field Pages): the pages a start writes (PageWrite)",
 	"zonewiki/internal/tasks":        "content's tasks (Tasks, which Content embeds and Wiki holds as its field Tasks): its hooks (Hooks, TaskWrite)",

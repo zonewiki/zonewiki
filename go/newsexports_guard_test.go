@@ -73,7 +73,7 @@ var newsHookRoutes = []struct{ pkg, typ, name, home string }{
 
 // TestNewsHooksAreTheWikisAlone: newsWikiOnly's methods are called outside
 // package news, and newsHookRoutes are used outside their homes, only where
-// they are today, function by function (a call through Wiki's embedding, a
+// they are today, function by function (a call through an embedding, a
 // method value or expression, a field read or set, or a method of an
 // interface of one of newsWikiOnly's names, which Wiki may stand behind).
 // Not seen: a test file (the guards read none, so any test may call all of

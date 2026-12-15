@@ -34,8 +34,8 @@ import (
 //     users and groups: package access, go/internal/access, on the store);
 //     neither can import the wiki, so neither names Wiki. Below it too is
 //     content (pages and tasks: package content, go/internal/content, on
-//     the access layer, which Wiki embeds; Wiki holds its parts Shared,
-//     Pages and Tasks as fields, and the doors name their packages as
+//     the access layer, which Wiki holds as its field Content, and its
+//     parts Shared, Pages and Tasks as fields too, and the doors name their packages as
 //     shared.X, pages.X and tasks.X), which imports what layers_guard_test.go's contentImports says,
 //     and search (the indexes, the ranking, semantic search: package search,
 //     go/internal/search, on content, which Wiki holds as its field Search;
@@ -112,8 +112,8 @@ var wikiUpward = []string{}
 // The type Wiki and its fields count as wikiTypeLayer's, though wiki.go is
 // start's: every layer from search up may name them, base may not (content
 // and the access layer, packages below the wiki, can't: they have their
-// own types, Content, which Wiki embeds, and Access, which Content's Shared
-// embeds and Wiki holds as its field Access).
+// own types, Content, which Wiki holds as its field Content, and Access,
+// which Content's Shared embeds and Wiki holds as its field Access).
 func TestTheWikisLayersPointDown(t *testing.T) {
 	rank := map[string]int{}
 	for i, layer := range wikiLayers {
@@ -295,8 +295,8 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 // layer the wiki has left above base, which makes a wiki and reaches the
 // parts below through it (spaces' through its field Spaces:
 // wk.Spaces.EndFormerAdminsLinks(…), news's through its field News:
-// wk.News.TellCommit(…), content's through the embedded Content:
-// wk.NoteTaskCommit); base names neither Wiki nor a field of it, and
+// wk.News.TellCommit(…), tasks' through its field Tasks:
+// wk.Tasks.NoteTaskCommit(…)); base names neither Wiki nor a field of it, and
 // spaces, news, search, content, the store and the access layer, below
 // the wiki (packages spaces, news, search, content, store and access),
 // can't: what the store does for the layers above, it hands them through
@@ -461,7 +461,8 @@ var wikiLayerTypes = []string{"access.Access", "content.Content", "news.News", "
 // wiki's). Only assemble, which makes the layers, is exempt. The wiki's
 // tests aren't read: theirs compare wk.Search.Content == wk.Content on
 // purpose. Files built only with a tag (sqlitestore, faultpoints) aren't
-// type-checked, so not read here (see TestOnlyTheWikiMakesTheStore).
+// type-checked, so not read here (TestOnlyTheWikiMakesTheStore reads their
+// store.X as written).
 func TestEachLayerHasOneSpelling(t *testing.T) {
 	s, _ := readTypedSource(t)
 	shared := typedSource.im

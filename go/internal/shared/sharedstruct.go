@@ -22,8 +22,9 @@ import (
 type Shared struct {
 	// Store: the wiki's store (package store): its commits, settings, config,
 	// clock, usage and the wait for the requests running. Embedded, so its
-	// fields and methods are content's and the wiki's (wk.Cfg,
-	// wk.Settings()); made by NewWiki, with the wiki's hooks.
+	// fields and methods are content's (cn.Cfg, cn.Settings()); the wiki
+	// reaches them on its own field Store (wk.Store.Cfg); made by NewWiki,
+	// with the wiki's hooks.
 	*store.Store
 
 	// Access: the wiki's access layer (access.Access, internal/access/accessstruct.go): who may

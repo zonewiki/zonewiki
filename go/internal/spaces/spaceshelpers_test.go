@@ -51,8 +51,8 @@ func TestMain(m *testing.M) {
 }
 
 // spacesTestWiki: a content, the news on it and the spaces on both, side
-// by side, embedded, so that a test reaches all three as wk.X, as it
-// did on a wiki. No Search: spaces' tests call none of its methods.
+// by side, embedded, so that a test reaches all three as wk.X, as the
+// layers' own code does (a wiki spells each layer, wk.Spaces.X). No Search: spaces' tests call none of its methods.
 type spacesTestWiki struct {
 	*content.Content
 	*news.News

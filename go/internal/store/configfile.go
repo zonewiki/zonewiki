@@ -91,7 +91,7 @@ func (st *Store) Settings() *Settings { return st.Current.Load() }
 // StartSettings: the settings Zonewiki starts with, the spaces' files read
 // with them (those changed since s read them: LoadSpaceBook), and the
 // file's state for reloads. What is put in effect is a copy of s
-// (WithSpaceBook), not s itself: ask wk.Settings() for it after.
+// (WithSpaceBook), not s itself: ask st.Settings() for it after.
 func (st *Store) StartSettings(s *Settings) {
 	if st.Cfg != nil {
 		s = s.WithSpaceBook(people.LoadSpaceBook(st.StatePath(people.SpaceFilesDir), s.Spaces()))

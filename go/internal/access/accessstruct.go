@@ -21,9 +21,9 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// Access: the access layer of one wiki, embedded in Wiki by pointer and
-// never copied (its locks are its own). It embeds the wiki's *store.Store,
-// the same pointer Wiki embeds, so its methods reach the store as the
+// Access: the access layer of one wiki, held by Wiki as its field Access
+// and never copied (its locks are its own). It embeds the wiki's
+// *store.Store, the same pointer Wiki holds as its field Store, so its methods reach the store as the
 // wiki's do (ac.Cfg, ac.Settings()) and nothing of Wiki.
 type Access struct {
 	*store.Store

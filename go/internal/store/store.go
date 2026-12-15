@@ -1,5 +1,5 @@
 // The store: what the process keeps of a wiki for its files, its git and
-// its settings (the type Store, which Wiki embeds), and New. The
+// its settings (the type Store, which Wiki holds as its field Store), and New. The
 // store's files (gitstore.go, configfile.go, config.go, usage.go,
 // storage.go, ...) declare its methods; they reach no field of Wiki and
 // call none of its methods: what a commit or a change of the settings does
@@ -25,9 +25,10 @@ import (
 // packs, the mail spool's lock, the drafts, the storage and usage counts,
 // the settings in effect with their reloading and the wait for the
 // requests running, the clock and the config, and the two hooks. It is
-// made by New, embedded in Wiki (so wk.Cfg, wk.Current and the
-// store's methods read as before), and never copied: its locks are its
-// own.
+// made by New, held by Wiki as its field Store (wk.Store.Cfg,
+// wk.Store.Settings()) and embedded by the layers above (Access, through
+// it Shared and the rest), the one pointer every layer holds, and never
+// copied: its locks are its own.
 type Store struct {
 	// CommitMu: one commit at a time (GitCommit), and no commit while a
 	// pack removes the loose objects it made superfluous (PackNow,

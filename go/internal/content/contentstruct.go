@@ -15,8 +15,8 @@ import (
 // Content is a wiki's pages and tasks: the pages (Pages), the tasks
 // (Tasks) and what both rest on (Shared), one Shared for both, embedded
 // here as well, so that a name of shared, the store or access is found at
-// its shallowest and is never ambiguous. Made by New, embedded in Wiki,
-// and handed on as a pointer, never copied: its locks are its own.
+// its shallowest and is never ambiguous. Made by New, held by Wiki as its
+// field Content, and handed on as a pointer, never copied: its locks are its own.
 type Content struct {
 	*shared.Shared
 	*pages.Pages
