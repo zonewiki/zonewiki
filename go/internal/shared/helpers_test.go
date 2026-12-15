@@ -134,9 +134,9 @@ func failingGit(t *testing.T, sub string) {
 }
 
 // foldersOnStores: run on a content kept in git's store and, under the
-// tag sqlitestore, in the SQLite store (store.OpenStore with
+// tag sqlitestore, in the SQLite store (store.OpenerInUse() with
 // writersSQLiteOpen, put back after),
-// alice its user. Not parallel: OpenStore is the process's.
+// alice its user. Not parallel: store.OpenerInUse() is the process's.
 func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Shared)) {
 	for _, name := range []string{"git", "sqlite"} {
 		t.Run(name, func(t *testing.T) {
@@ -144,9 +144,9 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Shared)) {
 				if writersSQLiteOpen == nil {
 					t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 				}
-				before := store.OpenStore
-				store.OpenStore = &store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)}
-				t.Cleanup(func() { store.OpenStore = before })
+				before := store.OpenerInUse()
+				store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
+				t.Cleanup(func() { store.UseStore(before) })
 			}
 			cn := testShared(t, map[string]string{"index": "# Home\n"})
 			withUsers(t, cn, "alice")
@@ -221,7 +221,7 @@ func moveWiki(t *testing.T) *Shared {
 func movesWiki(t *testing.T) *Shared {
 	t.Helper()
 	cn := moveWiki(t)
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
 			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
 			movesPage(t, cn, f+"x.md")
@@ -324,7 +324,7 @@ func stderrOf(t *testing.T, f func()) string {
 // git, or landed in the SQLite store's database by hand.
 func storeByHand(t testing.TB, cn *Shared, rel string, text *string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLandByHand(t, cn, "", "", []storage.Write{{Rel: rel, Text: text}})
 		return
 	}
@@ -378,7 +378,7 @@ func storeLand[S string | *string](t testing.TB, cn *Shared, user, message strin
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
@@ -485,7 +485,7 @@ func x4Failing(ops ...string) x4Fault {
 	}
 }
 
-// x4OnSQLite: store.OpenStore wrapped for the rest of the test
+// x4OnSQLite: store.OpenerInUse() wrapped for the rest of the test
 // (x4WrapStores), each store it opens an x4Store asking *fault (nil: none
 // fails); skipped on git's store, whose tests are the disk's (of:
 // which). inner: the store under the double opened last and still open,
@@ -554,7 +554,7 @@ func storeLandByHand(t testing.TB, cn *Shared, user, message string, writes []st
 // stays on disk alone.
 func storeMirror(t testing.TB, cn *Shared, rels ...string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return
 	}
 	writes := make([]storage.Write, 0, len(rels))
@@ -682,16 +682,16 @@ func (s x4Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, e
 	return s.Store.Land(ctx, l)
 }
 
-// x4WrapStores: store.OpenStore (the SQLite store's opener, set under the
+// x4WrapStores: store.OpenerInUse() (the SQLite store's opener, set under the
 // tag sqlitestore) wrapped for the rest of the test, each store it opens
 // handed out as wrap makes it (a test's double around it), closed when
-// the test ends; skipped with skip where OpenStore is nil (git's store).
-// Not parallel: OpenStore is the process's. The one swap of OpenStore
+// the test ends; skipped with skip where store.OpenerInUse() is nil (git's store).
+// Not parallel: store.OpenerInUse() is the process's. The one swap of the store's opener
 // for a double in content's tests (x4OnSQLite, writersOnSQLiteAs). inner:
 // the store under the double opened last and still open.
 func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.Store) (inner func() storage.Store) {
 	t.Helper()
-	before := store.OpenStore
+	before := store.OpenerInUse()
 	if before == nil {
 		t.Skip(skip)
 	}
@@ -716,9 +716,9 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 			return s.(interface{ Close() error }).Close()
 		}}, nil
 	}
-	store.OpenStore = &o
+	store.UseStore(&o)
 	t.Cleanup(func() {
-		store.OpenStore = before
+		store.UseStore(before)
 		mu.Lock()
 		left := slices.Clone(open)
 		mu.Unlock()
@@ -766,7 +766,7 @@ func configTake(t *testing.T, cn *Shared, text string) string {
 func storeLandByHandAs(t testing.TB, cn *Shared, user, email, message string, writes []storage.Write) string {
 	t.Helper()
 	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := store.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}

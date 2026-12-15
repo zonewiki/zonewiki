@@ -161,12 +161,12 @@ func WritePage(t *testing.T, wk *wiki.Wiki, rel string) {
 
 // ByHand: text put at rel (nil: removed) as a hand does it, outside
 // Zonewiki: the file written or removed in the wiki's folder, or, where
-// the wiki is kept in another store (store.OpenStore, which a test file
+// the wiki is kept in another store (store.OpenerInUse(), which a test file
 // under the tag sqlitestore sets: the SQLite store), landed in its
 // database through a handle of its own, no hook told.
 func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		p := filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(rel))
 		var err error
 		if text == nil {
@@ -180,7 +180,7 @@ func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
 		return
 	}
 	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(wk.Store.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := store.OpenerInUse().Open(filepath.Join(wk.Store.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,12 +191,12 @@ func ByHand(t testing.TB, wk *wiki.Wiki, rel string, text *string) {
 }
 
 // NotYetOnSQLite: the test skipped where the wiki is kept in a store
-// other than git's (store.OpenStore), since Zonewiki doesn't yet do there
+// other than git's (store.OpenerInUse()), since Zonewiki doesn't yet do there
 // what it checks (why: the gap, and the piece or list that owes it). Not
 // for what only a disk has (OnDiskOnly): each of these is a gap to close.
 func NotYetOnSQLite(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("not yet on this store: " + why)
 	}
 }
@@ -224,11 +224,11 @@ func LandTexts(t testing.TB, wk *wiki.Wiki, user, message string, texts map[stri
 }
 
 // OnDiskOnly: the test skipped where the wiki is kept in a store other
-// than git's (store.OpenStore: the SQLite store, under the tag
+// than git's (store.OpenerInUse(): the SQLite store, under the tag
 // sqlitestore), since what it looks at only a disk or git has (why).
 func OnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }

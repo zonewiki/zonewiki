@@ -122,7 +122,7 @@ func sqliteTaggedTestOpens(path, p string, f *ast.File) bool {
 
 // sqliteTaggedTestMayImport: name, a test file of the folder dir that
 // begins with //go:build sqlitestore, may import p: the store, the
-// storage interface, the store (whose OpenStore the test sets, so that
+// storage interface, the store (whose opener the test sets, store.UseStore, so that
 // its wikis are kept in SQLite: store.NewIn, wiki.NewWikiIn), or the
 // package under test (dir's own; the root's, what sqliteMainFile
 // imports, sqliteMainMayImport): it opens the SQLite store for the

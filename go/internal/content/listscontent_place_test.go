@@ -133,7 +133,7 @@ func TestAMovedListIsFollowedOnlyWhereAllReadersSeeIt(t *testing.T) {
 	want := "Re-point links and pins to a moved list\n\nspaces/~/alice/_tasks/lists.json\nspaces/~/alice/mine.md\n" +
 		"Move list #board to the space dev\n\n_tasks/lists.json\nspaces/dev/_tasks/lists.json\n" +
 		"spaces/dev/_tasks/lists/board/tasks.json\nspaces/dev/plans.md\n"
-	if store.OpenStore != nil { // the moved task file by both its names: git names a rename by its new one alone
+	if store.OpenerInUse() != nil { // the moved task file by both its names: git names a rename by its new one alone
 		want = strings.Replace(want, "_tasks/lists.json\nspaces/dev", "_tasks/lists.json\n_tasks/lists/board/tasks.json\nspaces/dev", 1)
 	}
 	if got := x1LogNames(t, cn, 2); got != want {

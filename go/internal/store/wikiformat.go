@@ -118,7 +118,7 @@ func (st *Store) NoteFormat(n int) error {
 	if err != nil {
 		return fmt.Errorf("%s can't be written (%v): mend that (the file's folder, its owner, the disk) and start again", FormatFileName, err)
 	}
-	if OpenStore == nil { // another store keeps no file on disk: nothing to commit
+	if openStore == nil { // another store keeps no file on disk: nothing to commit
 		_ = st.GitCommit("", commitwords.FormatNoted.Say(), path)
 	}
 	return nil

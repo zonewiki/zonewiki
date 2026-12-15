@@ -34,7 +34,7 @@ func historyAccessSays(t *testing.T, cn *Tasks, sha, msg string, want map[string
 // reads only that a list changed, never the message as naming no list of
 // dev's.
 func TestHistoryHidesAListNameWhereTheCommitsRegistryCantBeRead(t *testing.T) {
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		x3HistoryHidesAListNameWhereTheStoreCantReadTheRegistry(t)
 		return
 	}

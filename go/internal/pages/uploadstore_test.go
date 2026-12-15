@@ -41,7 +41,7 @@ func (c *moveCutReader) Read(p []byte) (int, error) {
 func moveAssetNames(t *testing.T, cn *Pages) []string {
 	t.Helper()
 	var names []string
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		infos, _ := cn.FileStore().List(t.Context(), "_assets")
 		for _, f := range infos {
 			names = append(names, path.Base(f.Rel))

@@ -17,7 +17,7 @@ func init() {
 	ownChangeSQLiteLand = func(t *testing.T, data, rel, text string) {
 		t.Helper()
 		all := func(string) bool { return true }
-		s, err := store.OpenStore.Open(filepath.Join(data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+		s, err := store.OpenerInUse().Open(filepath.Join(data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -16,7 +16,7 @@ func TestFolderUseSaysWhatTheStoreHoldsAtAFolder(t *testing.T) {
 	t.Parallel()
 	ac := testAccess(t, map[string]string{"index": "# Home\n", "full/deep/page": "# P\n"})
 	data := ac.Cfg.Data
-	disk := store.OpenStore == nil                           // a file or link at a folder's name only a disk has
+	disk := store.OpenerInUse() == nil                       // a file or link at a folder's name only a disk has
 	for _, p := range []string{"empty/inner", "linked-to"} { // on another store an empty folder is none
 		if err := os.MkdirAll(filepath.Join(data, p), 0o755); err != nil {
 			t.Fatal(err)

@@ -92,7 +92,7 @@ func TestUndoLandingIsAllOrNone(t *testing.T) {
 	cn := importOpContent(t)
 	upload := "spaces/~/alice/_assets/x.bin"
 	sha := uploadLandingUndoable(t, cn, upload, []byte("one"), []byte("two"))
-	if store.OpenStore != nil { // no folder's mode: the landing fails at its commit
+	if store.OpenerInUse() != nil { // no folder's mode: the landing fails at its commit
 		cn.Steps = func(step store.Step, l store.Landing) error {
 			if step == store.StepCommit && len(l.Writes) > 0 {
 				return errors.New("stopped at commit")

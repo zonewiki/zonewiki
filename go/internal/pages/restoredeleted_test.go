@@ -166,7 +166,7 @@ func moveHistoryContent(t *testing.T) *Pages {
 // msg; the commit's sha (wiki's commitText, movehistory_test.go).
 func moveCommitText(t *testing.T, cn *Pages, user, rel, text, msg string) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return storeLand(t, cn, user, msg, map[string]string{rel: text})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))

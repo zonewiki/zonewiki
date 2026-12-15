@@ -137,7 +137,7 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 		if e := movesLast(t, cn, "x2.md"); e.Author != mover || !strings.HasPrefix(e.Msg, "Move") || e.Sha != storeHead(t, cn) {
 			t.Errorf("%s's move isn't the last version: %s %q", mover, e.Author, e.Msg)
 		}
-		if store.OpenStore == nil {
+		if store.OpenerInUse() == nil {
 			if got := gitOf(t, cn, "log", "-1", "--format=%an|%s", "--name-only"); !strings.HasPrefix(got, mover+"|Move") || !strings.Contains(got, "x2.md") {
 				t.Errorf("%s's move isn't the last commit:\n%s", mover, got)
 			}

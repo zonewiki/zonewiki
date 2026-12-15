@@ -1,5 +1,5 @@
 // The wiki's pages as its storage backend keeps them (storage.Pages): the
-// git store of the wiki's folder (or the store OpenStore names), opened on the name rules the access
+// git store of the wiki's folder (or the store openStore names), opened on the name rules the access
 // layer hands it, and opened again where a test points the wiki at
 // another folder (OpenPages).
 
@@ -29,7 +29,7 @@ type Pages interface {
 }
 
 // OpenPages: the wiki's pages (Pages) in its folder cfg.Data, in the git
-// store or the one OpenStore names,
+// store or the one openStore names,
 // holding to rules on every method: the access layer's, which its one
 // caller (access's wikiPages, behind Access.PageStore) hands on every call, the same each time (its
 // package's pageRules): the store keeps those it was first opened on (a
@@ -51,11 +51,11 @@ func (st *Store) OpenPages(rules storage.NameRules) Pages {
 	// store's Land, which hands it the options of now (lander). The
 	// drafts are handed in for its history's Unversioned, whose Writer
 	// they name.
-	// A store OpenStore names: its pages have no files, and its landings
+	// A store openStore names: its pages have no files, and its landings
 	// do what the git store's hooks do (diskless).
 	var pages Pages
 	var err error
-	if OpenStore == nil {
+	if openStore == nil {
 		pages, err = gitstore.Open(st.Cfg.Data, rules, gitstore.Options{Drafts: &st.drafts, NoRepository: st.noRepositoryOf(st.Cfg.Data)})
 	} else {
 		pages, err = st.openPages(st.Cfg.Data, rules)

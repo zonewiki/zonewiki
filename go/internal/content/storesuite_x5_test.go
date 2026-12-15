@@ -29,7 +29,7 @@ func x5Moves(t testing.TB, cn *Content, user, message string, rels []string, to 
 // following first parents (storeBack; git: rev-parse HEAD~back).
 func x5Back(t testing.TB, cn *Content, back int) string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return strings.TrimSpace(cn.RunGit("rev-parse", fmt.Sprintf("HEAD~%d", back)).Stdout)
 	}
 	return storeBack(t, cn, back)
@@ -41,7 +41,7 @@ func x5Back(t testing.TB, cn *Content, back int) string {
 // git that show.
 func x5Show(t testing.TB, cn *Content, back int) string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return cn.RunGit("show", "--name-only", "--format=%s", fmt.Sprintf("HEAD~%d", back)).Stdout
 	}
 	v := x5Back(t, cn, back)
@@ -57,7 +57,7 @@ func x5Show(t testing.TB, cn *Content, back int) string {
 // (git: status --porcelain), one a line; "" where nothing is.
 func x5Unversioned(t testing.TB, cn *Content) string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		r := cn.RunGit("status", "--porcelain")
 		if r.Code != 0 {
 			t.Fatalf("git status: %s", r.Stderr)

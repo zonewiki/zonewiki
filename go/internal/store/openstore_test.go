@@ -34,7 +34,7 @@ func TestTheStartsFolderCheckRefusesTheOtherStoresWiki(t *testing.T) {
 	}
 }
 
-// openStoreFake: a store other than git's, as OpenStore opens it, that
+// openStoreFake: a store other than git's, as openStore opens it, that
 // lands every landing as version "7", answers Unversioned with
 // unversioned (or unErr), and nothing else (its other methods are a nil
 // storage.Store's).
@@ -74,16 +74,16 @@ func (f *openStoreFake) Land(_ context.Context, l storage.Landing) (storage.Land
 	return storage.Landed{Version: "7", Tells: !l.Quiet}, nil
 }
 
-// openStoreFaked: a store whose pages OpenStore opens in an
+// openStoreFaked: a store whose pages openStore opens in an
 // openStoreFake on the database in its folder, with a history, opened.
 func openStoreFaked(t *testing.T) (*Store, *openStoreFake) {
 	t.Helper()
 	fake := &openStoreFake{}
 	var db string
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(path string, _ storage.NameRules, _ bool) (storage.Store, error) { db = path; return fake, nil }})
 	st := testStore(t, nil)
-	st.Cfg.Caps = OpenStore.Caps
+	st.Cfg.Caps = openStore.Caps
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	if db != filepath.Join(st.Cfg.Data, DBName) {
 		t.Fatalf("opened %q, not the wiki's %s", db, DBName)
@@ -152,11 +152,11 @@ func TestAStoreOtherThanGitsLandsAndTells(t *testing.T) {
 // one holding .zone, .zone-format, the database's files and an empty
 // _assets, the database not taken for a new wiki's files.
 func TestTheStartsFolderCheckRefusesAGitWikiForAnotherStore(t *testing.T) {
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true}})
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true}})
 	st := testStore(t, nil)
 	data := t.TempDir()
 	st.Cfg.Data = data
-	for _, name := range append([]string{".zone/", "_assets/", FormatFileName}, DBFiles...) {
+	for _, name := range append([]string{".zone/", "_assets/", FormatFileName}, DBFiles()...) {
 		if strings.HasSuffix(name, "/") {
 			openStoreMust(t, os.Mkdir(filepath.Join(data, name), 0o777))
 		} else {
@@ -247,7 +247,7 @@ func (f *openStoreReads) Close() error { f.closed++; return nil }
 func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 	var fake *openStoreReads
 	var openErr error
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 			if openErr != nil {
 				return nil, openErr
@@ -255,7 +255,7 @@ func TestTheStoresOwnReadsOfAnotherStoreRefuseWhatTheyCantRead(t *testing.T) {
 			return fake, nil
 		}})
 	st := testStore(t, nil)
-	st.Cfg.Caps = OpenStore.Caps
+	st.Cfg.Caps = openStore.Caps
 	openStoreMust(t, os.WriteFile(filepath.Join(st.Cfg.Data, DBName), nil, 0o666)) // the fake's database: there
 	broken := io.ErrUnexpectedEOF
 	for _, c := range []struct {
@@ -304,14 +304,14 @@ type openStoreShut struct {
 // Close: counted, err.
 func (s *openStoreShut) Close() error { s.closed++; return s.err }
 
-// NewIn lands a test's pages in the store OpenStore opens (one landing,
+// NewIn lands a test's pages in the store openStore opens (one landing,
 // by a handle closed after it) and makes none for no pages; the store
 // OpenPages opened is closed when it is left, by the next folder's
 // OpenPages and by ClosePages (a failed close only logged), and the git
 // store's ClosePages does nothing.
 func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	var opened []*openStoreShut
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 			s := &openStoreShut{openStoreFake: &openStoreFake{}, err: io.ErrClosedPipe}
 			opened = append(opened, s)
@@ -324,7 +324,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	if len(opened) != 1 || opened[0].closed != 1 || len(opened[0].landings) != 1 || len(opened[0].landings[0].Writes) != 1 || opened[0].landings[0].Writes[0].Rel != "a.md" {
 		t.Fatalf("NewIn's pages: %d opened, %+v", len(opened), opened[0])
 	}
-	if st.Cfg.Caps != OpenStore.Caps {
+	if st.Cfg.Caps != openStore.Caps {
 		t.Errorf("NewIn's caps %+v, not the store's", st.Cfg.Caps)
 	}
 	rules := storage.NameRules{Page: func(string) bool { return true }}
@@ -336,7 +336,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 	if len(opened) != 3 || opened[1].closed != 1 || opened[2].closed != 1 {
 		t.Errorf("%d opened; closed %d and %d times, want once each", len(opened), opened[1].closed, opened[2].closed)
 	}
-	set(t, &OpenStore, nil)
+	set(t, &openStore, nil)
 	git := testStore(t, nil)
 	git.OpenPages(rules)
 	git.ClosePages()
@@ -370,12 +370,33 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 		t.Error("a failed history's writers read as none")
 	}
 	unopened := testStore(t, nil)
-	unopened.Cfg.Caps = OpenStore.Caps
+	unopened.Cfg.Caps = openStore.Caps
 	if _, err := unopened.Writers(); err == nil {
 		t.Error("the writers of a store not opened read as none")
 	}
 	st.NoteDraft(filepath.Join(st.Cfg.Data, "q.md"), "bob")
 	if w := st.drafts.DraftAuthor("q.md"); w != "" {
 		t.Errorf("NoteDraft noted %q in git's drafts on another store", w)
+	}
+}
+
+// UseStore sets the opener the store is kept in, which OpenerInUse reads
+// back, nil again for the git store; Environ reads the process's
+// environment. The package exports no variable, so these are the doors'
+// way to the opener and the environment (storedoors_guard_test.go). Not
+// parallel: the opener is the process's.
+func TestUseStoreSetsTheOpenerInUse(t *testing.T) {
+	before := openStore
+	t.Cleanup(func() { openStore = before })
+	o := &Opener{Caps: storage.Caps{History: true}}
+	if UseStore(o); OpenerInUse() != o {
+		t.Errorf("after UseStore(o) the opener in use is %p, want %p", OpenerInUse(), o)
+	}
+	if UseStore(nil); OpenerInUse() != nil {
+		t.Errorf("after UseStore(nil) the opener in use is %p, want nil (git)", OpenerInUse())
+	}
+	t.Setenv("ZONE_ENVIRON_TEST", "x")
+	if got := Environ("ZONE_ENVIRON_TEST"); got != "x" {
+		t.Errorf("Environ read %q, want the environment's %q", got, "x")
 	}
 }

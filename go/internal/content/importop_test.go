@@ -34,7 +34,7 @@ func moveVaultPlan(folder string) *mdimport.Plan {
 
 func moveDataFile(t *testing.T, cn *Content, rel string) (string, bool) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return storeRead(cn, rel) // a page through its pages, a file through its files
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
@@ -56,7 +56,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	before := usedKnown(t, cn, false)
 
 	kept, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", " (test)")
-	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenStore == nil]; err != nil || kept != wantKept {
+	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenerInUse() == nil]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	msg, files := moveHeadCommit(t, cn)
@@ -64,7 +64,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 	if msg != "Import 2 pages and 2 files from My Vault (test)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1"); strings.TrimSpace(r.Stdout) != "Save index" {
 			t.Errorf("text kept first: %q", r.Stdout)
 		}
@@ -78,7 +78,7 @@ func TestImportOpIsOneCommitAndUndoesWhole(t *testing.T) {
 			t.Errorf("%s: %q, want %q", rel, got, text)
 		}
 	}
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if b, ok := cn.GitBlob("HEAD", "_assets/pic.png"); !ok || string(b) != string(moveVaultFiles["My Vault/attachments/pic.png"].Data) {
 			t.Errorf("the picture in git: %q", b)
 		}

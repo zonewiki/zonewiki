@@ -145,14 +145,14 @@ func (g pastContentGitWrites) move(cn *Content, from, to string) {
 	if err := os.MkdirAll(filepath.Dir(g.at(cn, to)), 0o777); err != nil {
 		g.t.Fatal(err)
 	}
-	if store.OpenStore != nil { // a move, as git's rename detection finds one
+	if store.OpenerInUse() != nil { // a move, as git's rename detection finds one
 		storeLandByHand(g.t, cn, "", "Rename "+from, []storage.Write{{Rel: to, From: from}})
 		return
 	}
 	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {
 		g.t.Fatal(err)
 	}
-	if store.OpenStore != nil { // a move, as git's rename detection finds the one on disk
+	if store.OpenerInUse() != nil { // a move, as git's rename detection finds the one on disk
 		x5Moves(g.t, cn, "", "Rename "+from, []string{from}, func(string) string { return to })
 		return
 	}

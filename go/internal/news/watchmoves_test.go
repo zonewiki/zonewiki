@@ -48,7 +48,7 @@ func newsMoveWiki(t *testing.T) *newsWiki {
 func newsMoveWikiLanded(t *testing.T) *newsWiki {
 	t.Helper()
 	wk := newsMoveWiki(t)
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
 			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
 			newsCommitText(t, wk, "alice", f+"x.md", "# P\n", "Create "+f+"x")

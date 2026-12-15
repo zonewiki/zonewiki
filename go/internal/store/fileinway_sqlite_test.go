@@ -18,7 +18,7 @@ import (
 // (ErrNoFile), there or not.
 func TestASQLitePagePastAFileIsNoName(t *testing.T) {
 	all := func(string) bool { return true }
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err == nil {

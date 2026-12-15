@@ -1,5 +1,5 @@
 // A content write's way into the wiki (Land): its files handed to the git
-// store (or the store OpenStore names, which lands no files on disk),
+// store (or the store openStore names, which lands no files on disk),
 // which places them, syncs their folders, commits them and tells the
 // commit's hook, with a test's stop between the steps (Steps); or,
 // for a write whose files are on disk already (Paths), the same from the
@@ -178,7 +178,7 @@ func (l Landing) storage() storage.Landing {
 
 // lander: the store of the wiki's pages (OpenPages'), landing as l: the
 // git store with also (l.Paths' and l.Also's rels) committed along; a
-// store OpenStore names lands no files written on disk (Paths, or an Also
+// store openStore names lands no files written on disk (Paths, or an Also
 // rel that is a file in the wiki's folder: refused, nothing written), and
 // takes in its own drafts' rels (Also: what it holds uncommitted).
 // An error where OpenPages hasn't opened it (no name rules to hold the
@@ -207,11 +207,11 @@ func (st *Store) lander(l *Landing, also []string) (storage.Lander, error) {
 }
 
 // landPaths: Land of files on disk (l.Paths), as the git store lands
-// them (gitstore.LandPaths); a store OpenStore names keeps no files on
+// them (gitstore.LandPaths); a store openStore names keeps no files on
 // disk: refused, not written. A path outside the wiki is an error, before
 // anything is synced.
 func (st *Store) landPaths(l Landing) (storage.Landed, error) {
-	if OpenStore != nil {
+	if openStore != nil {
 		return storage.Landed{}, fmt.Errorf("commit %q: files on disk don't land in this wiki's store: not written", l.Message)
 	}
 	rels, err := st.pathRels(l.Message, l.Paths)
@@ -297,7 +297,7 @@ func (st *Store) landed(l Landing, d storage.Landed) {
 	if !st.Cfg.Caps.History {
 		return
 	}
-	if OpenStore == nil {
+	if openStore == nil {
 		st.packSoon() // the git store's own; another store keeps its file itself
 	}
 	if err := st.landStep(StepTell, l); err != nil {

@@ -22,7 +22,7 @@ func TestLockFolderRefusesASecondAndIsFreedByClose(t *testing.T) {
 	if errno != 0 || flags&syscall.FD_CLOEXEC == 0 {
 		t.Errorf("the lock's file isn't closed on exec: flags %#x, %v", flags, errno)
 	}
-	if g, err := LockFolder(dir); !errors.Is(err, ErrFolderTaken) {
+	if g, err := LockFolder(dir); !errors.Is(err, ErrFolderTaken) || err.Error() != "another Zonewiki is running on this folder" {
 		t.Errorf("a second lock of a held folder: %v, %v", g, err)
 	}
 	f.Close()

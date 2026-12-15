@@ -3,7 +3,7 @@
 // internal/sqlitestore alone name the store and its driver
 // (TestOnlyTheTaggedBuildHasTheDriver). ZONE_STORE=sqlite picks it
 // (pickSQLite): the wiki in the database wiki.db in the wiki's folder,
-// beside .zone, opened through internal/store's OpenStore (store.UseStore):
+// beside .zone, opened through the opener internal/store keeps (store.UseStore):
 // the server and the commands run on it, the access checks asking its
 // history (a name's past, a wiki's lost users).
 

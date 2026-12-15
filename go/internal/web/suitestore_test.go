@@ -14,7 +14,7 @@ import (
 )
 
 // suiteOnSQLite: the wikis of web's tests are kept in the SQLite store
-// (store.OpenStore), in the build with the tag sqlitestore
+// (store.OpenerInUse()), in the build with the tag sqlitestore
 // (suitestore_sqlite_test.go).
 var suiteOnSQLite bool
 

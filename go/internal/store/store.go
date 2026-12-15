@@ -205,7 +205,7 @@ func New(committed func(c Commit), settingsSwapped func(), settingsTaken func(ol
 // either on. Every test's
 // store is made with it: the wiki's (NewWikiIn), access's (testAccess) and
 // the store's own (testStore), so each is made the same way. Where a
-// build keeps the wiki in another store (OpenStore: a test file under
+// build keeps the wiki in another store (openStore: a test file under
 // the tag sqlitestore sets it), the pages are landed in that store's
 // database instead (pagesInStore), and the store's Caps are kept.
 func NewIn(dir string, pages map[string]string, settings string, committed func(c Commit), settingsSwapped func(), settingsTaken func(old, s *Settings)) (*Store, error) {
@@ -220,7 +220,7 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 	if err != nil {
 		return nil, err
 	}
-	if c.Sync = false; OpenStore == nil {
+	if c.Sync = false; openStore == nil {
 		c.Caps = gitCaps(false)
 	}
 	st.Cfg = c
@@ -229,12 +229,12 @@ func NewIn(dir string, pages map[string]string, settings string, committed func(
 }
 
 // pagesInStore: NewIn's pages put in the folder dir: each a page's file,
-// or, where a build keeps the wiki in another store (OpenStore), landed
+// or, where a build keeps the wiki in another store (openStore), landed
 // in one version of its database there (DBName), as a hand would put
 // them before Zonewiki starts: through a handle of their own (readRules),
 // closed after, with no hook told and no author.
 func pagesInStore(dir string, pages map[string]string) error {
-	if OpenStore == nil {
+	if openStore == nil {
 		for slug, text := range pages {
 			p := filepath.Join(dir, filepath.FromSlash(slug)+".md")
 			_ = os.MkdirAll(filepath.Dir(p), 0o777)
@@ -247,7 +247,7 @@ func pagesInStore(dir string, pages map[string]string) error {
 	if len(pages) == 0 {
 		return nil // no database made: the first OpenPages makes it
 	}
-	s, err := OpenStore.Open(filepath.Join(dir, DBName), readRules, false)
+	s, err := openStore.Open(filepath.Join(dir, DBName), readRules, false)
 	if err != nil {
 		return err
 	}

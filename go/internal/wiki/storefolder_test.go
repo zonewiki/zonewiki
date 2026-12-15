@@ -39,7 +39,7 @@ func storeFolderWiki(t *testing.T, wk *Wiki, files map[string]string) string {
 // starts.
 func TestTheGitBuildRefusesASQLiteFolder(t *testing.T) {
 	wk := testWiki(t, nil)
-	for _, name := range store.DBFiles {
+	for _, name := range store.DBFiles() {
 		storeFolderWiki(t, wk, map[string]string{name: "x", store.FormatFileName: "3\n", ".zone/": ""})
 		if err := wk.folderError(); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("a folder holding %s: %v", name, err)
@@ -51,7 +51,7 @@ func TestTheGitBuildRefusesASQLiteFolder(t *testing.T) {
 	}
 }
 
-// A build that opens another store (the SQLite build, OpenStore) doesn't
+// A build that opens another store (the SQLite build, store.OpenerInUse()) doesn't
 // start on a git wiki's folder: pages, .git or uploads on disk; a folder
 // holding only .zone, .zone-format, the database's files and an empty
 // _assets starts, its database not taken for a new wiki's files.
@@ -59,11 +59,11 @@ func TestTheSQLiteBuildRefusesAGitFolder(t *testing.T) {
 	wk := testWiki(t, nil)
 	t.Cleanup(func() { store.UseStore(nil) })
 	store.UseStore(&store.Opener{Caps: storage.Caps{History: true}})
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		t.Fatal("UseStore set no opener")
 	}
 	c := *wk.Store.Cfg
-	c.Caps = store.OpenStore.Caps
+	c.Caps = store.OpenerInUse().Caps
 	wk.Store.Cfg = &c
 	for _, files := range []map[string]string{
 		{"index.md": "# Home\n"},

@@ -116,7 +116,7 @@ func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	t.Parallel()
 	cn, _ := meanwhileContent(t)
 	aside := "Set aside an edit of notes"
-	if store.OpenStore != nil { // its landing is whole: the hand edit once its version is made
+	if store.OpenerInUse() != nil { // its landing is whole: the hand edit once its version is made
 		moveLandingEditOnCommit(t, cn, filepath.Join(cn.Cfg.Data, "notes.md"), meanwhileHand)
 	} else {
 		cn.Steps = func(step store.Step, l store.Landing) error {
@@ -128,7 +128,7 @@ func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 	}
 	err := cn.SetAsideOp(access.AsUser("alice"), draftSaveRead(cn, "notes"), "# Notes\n\nMine.\n", "# Notes\n\nThree.\n")
 	meanwhileRefused(t, cn, err, meanwhileHand, msgPageSetAsideNotReloaded)
-	if store.OpenStore != nil { // the hand edit a version of its own, the last
+	if store.OpenerInUse() != nil { // the hand edit a version of its own, the last
 		ctx := context.Background()
 		hand, err := cn.HistoryStore().Change(ctx, storage.Version(storeHead(t, cn)))
 		if err != nil || len(hand.Parents) != 1 {

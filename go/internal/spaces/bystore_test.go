@@ -23,12 +23,12 @@ import (
 
 // spacesByHand: text put at rel as a hand does it, outside Zonewiki: the
 // file written in the wiki's folder (no commit), or, where the wiki is
-// kept in another store (store.OpenStore: the SQLite store), landed in
+// kept in another store (store.OpenerInUse(): the SQLite store), landed in
 // it, which keeps no file of a page on disk (wikitest.ByHand's way for
 // spaces' wiki, which is no wiki.Wiki).
 func spacesByHand(t *testing.T, wk *spacesTestWiki, rel, text string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
@@ -51,7 +51,7 @@ func spacesByHand(t *testing.T, wk *spacesTestWiki, rel, text string) {
 // its store as spacesByHand lands it.
 func spacesPathByHand(t *testing.T, wk *spacesTestWiki, path, text string, mode os.FileMode) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if err := os.WriteFile(path, []byte(text), mode); err != nil {
 			t.Fatal(err)
 		}
@@ -75,7 +75,7 @@ func spacesRelOf(t *testing.T, wk *spacesTestWiki, path string) string {
 // keeps the wiki, else landed in its store as spacesByHand lands a page.
 func spacesTasksByHand(t *testing.T, wk *spacesTestWiki, path string, tasks ...*access.Task) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if err := taskfiles.Write(path, tasks, false); err != nil {
 			t.Fatal(err)
 		}
@@ -93,7 +93,7 @@ func spacesTasksByHand(t *testing.T, wk *spacesTestWiki, path string, tasks ...*
 // the wiki is kept in another store, its removal landed in it.
 func spacesGoneByHand(t *testing.T, wk *spacesTestWiki, rel string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if err := os.Remove(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))); err != nil && !os.IsNotExist(err) {
 			t.Fatal(err)
 		}
@@ -116,7 +116,7 @@ func spacesGoneByHand(t *testing.T, wk *spacesTestWiki, rel string) {
 // store holds there, removed.
 func spacesCommitAs(t *testing.T, wk *spacesTestWiki, user, message string, paths ...string) error {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return wk.GitCommit(user, message, paths...)
 	}
 	var writes []storage.Write
@@ -146,7 +146,7 @@ func spacesCommitAs(t *testing.T, wk *spacesTestWiki, user, message string, path
 // where git keeps the wiki, else in its store (a page asked by its slug).
 func spacesThere(t *testing.T, wk *spacesTestWiki, rel string) bool {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return pagefiles.Exists(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
 	}
 	var err error
@@ -165,7 +165,7 @@ func spacesThere(t *testing.T, wk *spacesTestWiki, rel string) bool {
 // the wiki, else in its store; "" where it isn't there.
 func spacesTextOf(t *testing.T, wk *spacesTestWiki, rel string) string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		b, _ := os.ReadFile(filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel)))
 		return string(b)
 	}
@@ -186,7 +186,7 @@ func spacesTextOf(t *testing.T, wk *spacesTestWiki, rel string) string {
 // git's and path lies in it; false where path is read on disk: git's
 // wiki, Zonewiki's own state (.zone and the other dot files), or a path outside the wiki's folder.
 func spacesInStore(wk *spacesTestWiki, path string) (string, bool) {
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return "", false
 	}
 	rel, err := filepath.Rel(wk.Cfg.Data, path)
@@ -273,7 +273,7 @@ func spacesEntriesUnder(t *testing.T, wk *spacesTestWiki, rel string) []string {
 // a wiki kept as files on disk has what it checks (why).
 func spacesOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
@@ -284,7 +284,7 @@ func spacesOnDiskOnly(t testing.TB, why string) {
 // owes it).
 func spacesNotYetOnSQLite(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("not yet on this store: " + why)
 	}
 }

@@ -84,7 +84,7 @@ func TestOnlyMeKeepsWhatAFoldersPlainListNamesShow(t *testing.T) {
 	if text, _ := spacesPageText(t, wk, "spaces/~/alice/note"); !strings.Contains(text, "list=todo]]") {
 		t.Errorf("a page outside the folder was rewritten: %s", text)
 	}
-	if store.OpenStore == nil { // the commit as git has it
+	if store.OpenerInUse() == nil { // the commit as git has it
 		subject, files := spacesHeadCommit(t, wk)
 		if subject != "Re-point embeds to your own lists before making the space journal" || len(files) != 2 {
 			t.Errorf("the commit: %q %v", subject, files)

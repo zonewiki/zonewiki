@@ -21,7 +21,7 @@ import (
 // store other than git's, landed in it by hand).
 func fileInWayAt(t *testing.T, cn *Pages, rel string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeByHand(t, cn, rel, storeText("raw"))
 		return
 	}
@@ -87,7 +87,7 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 			}
 			fileInWayAt(t, cn, file)
 			fileInWayTold(t, w.name, slug, w.run(cn))
-			if store.OpenStore != nil {
+			if store.OpenerInUse() != nil {
 				if text, ok := storeRead(cn, file); !ok || text != "raw" {
 					t.Errorf("the file in the way: %q, %v", text, ok)
 				}

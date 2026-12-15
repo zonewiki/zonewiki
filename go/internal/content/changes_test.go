@@ -156,7 +156,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 		}
 		made = append(made, at(rel))
 	}
-	if store.OpenStore != nil { // the upload with the pages, in one version
+	if store.OpenerInUse() != nil { // the upload with the pages, in one version
 		var writes []storage.Write
 		for _, rel := range pages {
 			writes = append(writes, storage.Write{Rel: rel, Text: storeText("# " + rel + "\n")})
@@ -165,7 +165,7 @@ func TestMovedPagesAreCountedWhereTheReaderSees(t *testing.T) {
 	} else if err := storeCommit(t, cn, "alice", "Create pages", made...); err != nil {
 		t.Fatal(err)
 	}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		x5Moves(t, cn, "alice", "Move pages", pages, func(rel string) string { return path.Join(path.Dir(rel), "moved", path.Base(rel)) })
 	} else {
 		for _, rel := range pages {

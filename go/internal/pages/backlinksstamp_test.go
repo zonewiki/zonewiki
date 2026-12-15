@@ -36,7 +36,7 @@ func TestReqBacklinksGoByTheListingsStamps(t *testing.T) {
 		t.Fatalf("backlinks of b: %q", got)
 	}
 	texts := map[string]string{"c.md": "# C\n\nnow [[b]], at more length\n", "a.md": "# A\n\nnone now, at more length\n"}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		var writes []storage.Write
 		for rel, text := range texts {
 			writes = append(writes, storage.Write{Rel: rel, Text: &text})

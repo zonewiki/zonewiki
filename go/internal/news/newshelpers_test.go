@@ -80,7 +80,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 	if err := cn.WriteMainSpace(""); err != nil {
 		t.Fatal(err)
 	}
-	if store.OpenStore == nil { // another store keeps its own history
+	if store.OpenerInUse() == nil { // another store keeps its own history
 		cn.Cfg.Caps.History = true
 		if err := cn.GitSetup(); err != nil {
 			t.Fatal(err)
@@ -316,11 +316,11 @@ func (s *newsSMTP) mailsSent() (int, string) {
 }
 
 // newsOnDiskOnly: the test skipped where the wiki is kept in a store
-// other than git's (store.OpenStore: the SQLite store, under the tag
+// other than git's (store.OpenerInUse(): the SQLite store, under the tag
 // sqlitestore), since what it looks at only a disk has (why).
 func newsOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
@@ -331,7 +331,7 @@ func newsOnDiskOnly(t testing.TB, why string) {
 // owes it).
 func newsNotYetOnSQLite(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("not yet on this store: " + why)
 	}
 }

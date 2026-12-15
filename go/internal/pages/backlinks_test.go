@@ -53,7 +53,7 @@ func TestMarkdownLinksAreBacklinks(t *testing.T) {
 
 func pageText(t *testing.T, cn *Pages, slug string) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		text, _, err := cn.PageStore().Read(context.Background(), slug)
 		if err != nil {
 			t.Fatal(err)

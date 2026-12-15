@@ -185,7 +185,7 @@ func TestAPrivateSpaceMadeAndRemovedKeepsItsUsersTasksWatchesAndGuide(t *testing
 	wk := spacesSpacesWiki(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	// A store other than git's keeps no .md in a task folder: no file to leave there.
-	kept := store.OpenStore == nil
+	kept := store.OpenerInUse() == nil
 	for _, rel := range []string{"spaces/~/alice/journal/day.md", "spaces/~/alice/journal/CLAUDE.md", "spaces/~/alice/journal/_tasks/open.md"} {
 		if kept || !strings.Contains(rel, "_tasks") {
 			spacesByHand(t, wk, rel, "# Day\n")

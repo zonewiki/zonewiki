@@ -341,7 +341,7 @@ func (st *Store) outerRepo() error {
 // pointRemote points the history at git-remote (the settings file), with
 // git, through the git side's storage.Remote: at start, and when the
 // setting changes. A failure is logged; the wiki goes on. A store that
-// keeps no remote (Caps.Remote, OpenStore's) says once at each that the
+// keeps no remote (Caps.Remote, openStore's) says once at each that the
 // setting is ignored, and starts.
 func (st *Store) pointRemote() {
 	remote := st.Current.Load().GitRemote
@@ -350,7 +350,7 @@ func (st *Store) pointRemote() {
 	}
 	r, ok := storage.RemoteOf(st.Side())
 	if !ok || !st.Cfg.Caps.Remote {
-		if !st.Cfg.Caps.Remote && OpenStore != nil {
+		if !st.Cfg.Caps.Remote && openStore != nil {
 			oplog.Logf("this wiki's store keeps no remote: git-remote is ignored")
 		}
 		return
@@ -646,10 +646,10 @@ func (st *Store) commitUntrack(dir string) error {
 // no history: a .git file (a worktree, --separate-git-dir) is read as git
 // reads it, and a .git that can't be looked at or names nothing
 // (history.HasGitDir), or a history with no git on the PATH to read it, is an
-// error too. On the store OpenStore names, its own history is read
+// error too. On the store openStore names, its own history is read
 // (storeUsersInHistory), never .git.
 func (st *Store) usersInHistory() (string, error) {
-	if OpenStore != nil {
+	if openStore != nil {
 		return st.storeUsersInHistory()
 	}
 	if there, err := history.HasGitDir(st.Cfg.Data); err != nil {

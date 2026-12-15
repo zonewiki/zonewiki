@@ -389,7 +389,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Content, map[string]string) {
 	}
 	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		texts := map[string]string{"y.md": "# P\n"}
 		files := map[string]string{}
 		for f, path := range placeLinks(t, cn, "x", places...) {
@@ -546,7 +546,7 @@ func oldLayout(t *testing.T) *Content {
 	landed := map[string]bool{} // on the SQLite store: the rels landed there
 	commit := func(msg string, rels ...string) {
 		t.Helper()
-		if store.OpenStore != nil {
+		if store.OpenerInUse() != nil {
 			x3OldLayoutLand(t, cn, msg, landed, rels...)
 			return
 		}

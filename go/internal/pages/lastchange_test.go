@@ -44,7 +44,7 @@ func writePageSaying(t *testing.T, cn *Pages, rel, what string) string {
 // (storeCommit: landed through the store where it isn't git).
 func commitPage(t *testing.T, cn *Pages, rel, user, msg string) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLand(t, cn, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
 		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	}
@@ -122,7 +122,7 @@ func TestWhoChangedAPage(t *testing.T) {
 	}
 	// A file changed on disk since its commit (by its mtime) is git's
 	// alone: whose that change is isn't known.
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		later := commitPage(t, cn, "later.md", "alice", "Update later")
 		writePageSaying(t, cn, "later.md", "Changed on disk")
 		soon := time.Now().Add(5 * time.Second)
@@ -200,7 +200,7 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if n := asked(); n != 0 {
 		t.Errorf("seen the moves: git asked %d times", n)
 	}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return // a reset of the history, and a file's time on disk: git's alone
 	}
 	if err := os.Remove(filepath.Join(cn.Cfg.Data, "b.md")); err != nil {

@@ -16,7 +16,7 @@ func TestGrepsWithGoFollowsTheStoresGrep(t *testing.T) {
 		t.Error("a wiki without history greps with git")
 	}
 	cn.Cfg.Caps.History = true
-	if sqlite := store.OpenStore != nil; cn.GrepsWithGo() != sqlite {
+	if sqlite := store.OpenerInUse() != nil; cn.GrepsWithGo() != sqlite {
 		t.Errorf("with its history, the store greps with Go: %v, want %v (the SQLite store's own grep is Go's)", !sqlite, sqlite)
 	}
 }

@@ -113,7 +113,7 @@ func TestAFolderShowsTheSummaryOfThePageAsEdited(t *testing.T) {
 		t.Fatalf("summaries: %q", got)
 	}
 	storeByHand(t, cn, "notes/a.md", storeText("# A\n\nSecond.\n"))
-	if store.OpenStore == nil { // a new mtime on disk, as an edit gives
+	if store.OpenerInUse() == nil { // a new mtime on disk, as an edit gives
 		later := time.Now().Add(time.Hour)
 		if err := os.Chtimes(filepath.Join(cn.Cfg.Data, "notes/a.md"), later, later); err != nil {
 			t.Fatal(err)

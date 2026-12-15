@@ -20,10 +20,10 @@ import (
 // the tests on it are skipped.
 var writersSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
 
-// writersOnSQLite: testContent on the SQLite store (store.OpenStore, put
+// writersOnSQLite: testContent on the SQLite store (store.OpenerInUse(), put
 // back when the test ends), with what it can do (a history), its pages
 // opened; skipped in
-// a build without the tag. Not parallel: OpenStore is the process's.
+// a build without the tag. Not parallel: store.OpenerInUse() is the process's.
 func writersOnSQLite(t *testing.T) *Content {
 	t.Helper()
 	cn, _ := writersOnSQLiteUnreadable(t)
@@ -45,7 +45,7 @@ func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Co
 	t.Helper()
 	x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", wrap)
 	cn := testContent(t, nil)
-	cn.Cfg.Caps = store.OpenStore.Caps
+	cn.Cfg.Caps = store.OpenerInUse().Caps
 	cn.PageStore()
 	return cn
 }

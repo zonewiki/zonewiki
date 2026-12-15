@@ -75,7 +75,7 @@ func TestAMoveBetweenSpacesIsSaidWhateverElseTheWriteDoes(t *testing.T) {
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	subject := func() string {
-		if store.OpenStore != nil {
+		if store.OpenerInUse() != nil {
 			return movesNewest(t, cn, "alice").Msg
 		}
 		return strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout)

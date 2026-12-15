@@ -17,7 +17,7 @@ import (
 // the commit lock) doesn't wait for git, and sees the new name on every
 // task, in the list's file and in alice's own.
 func TestATaskReadDuringARenamesCommitSeesItWhole(t *testing.T) {
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("the accepted pending-registry window (A list's registry lands with the write that changes it, docs/spec/tasks.md; accepted 2026-12-13): on SQLite the landing's commit step falls inside it, so a reader there sees the new list's name before the rename's task files land")
 	}
 	t.Parallel()

@@ -67,7 +67,7 @@ func TestASQLiteWikiThatLostItsUsersIsNoOnesToSetUp(t *testing.T) {
 // folder without wiki.db has no version and no folder, and is left
 // without one.
 func TestASQLiteStartsReadsMakeNoDatabase(t *testing.T) {
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err == nil {
@@ -76,14 +76,14 @@ func TestASQLiteStartsReadsMakeNoDatabase(t *testing.T) {
 			return s, err
 		}})
 	st := testStore(t, nil)
-	st.Cfg.Caps = OpenStore.Caps
+	st.Cfg.Caps = openStore.Caps
 	if kind, err := st.StartKind(); err != nil || kind != NotNamed {
 		t.Errorf("a first start: %v %v, want never named", kind, err)
 	}
 	if err := st.HadUsersBefore(); err != nil {
 		t.Errorf("a first naming: %v", err)
 	}
-	for _, name := range DBFiles {
+	for _, name := range DBFiles() {
 		if _, err := os.Stat(filepath.Join(st.Cfg.Data, name)); err == nil {
 			t.Errorf("%s made by the reads", name)
 		}

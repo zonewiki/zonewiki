@@ -46,7 +46,7 @@ func TestGrepFoldersAreThemselves(t *testing.T) {
 // either) refuses the grep: never fewer folders, or fewer pages left out
 // at the top, read as all.
 func TestGrepRefusesWhereTheFoldersCantBeListed(t *testing.T) {
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		x3GrepRefusesWhereTheStoreCantList(t)
 		return
 	}

@@ -190,7 +190,7 @@ func spacesImportOpWiki(t *testing.T) *spacesTestWiki {
 
 func spacesHeadSHA(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		v, err := wk.PageStore().(storage.History).Head(context.Background())
 		if err != nil {
 			t.Fatal(err)
@@ -602,7 +602,7 @@ func spacesChangesSay(wk *spacesTestWiki, user string) string {
 // spacesHeadOf: the wiki's latest commit.
 func spacesHeadOf(t *testing.T, wk *spacesTestWiki) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		v, err := wk.PageStore().(storage.History).Head(context.Background())
 		if err != nil {
 			t.Fatal(err)

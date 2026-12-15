@@ -179,7 +179,7 @@ func cutTempsOutside(t *testing.T, rel string) (dir, file string) {
 // then deleted; the deleting commit.
 func deletedB6Gone(t *testing.T, cn *Pages, rel, text string) string {
 	t.Helper()
-	if store.OpenStore != nil { // the SQLite store: landed through it, an upload by hand (no Write takes one)
+	if store.OpenerInUse() != nil { // the SQLite store: landed through it, an upload by hand (no Write takes one)
 		if strings.Contains("/"+rel, "/_assets/") {
 			storeByHand(t, cn, rel, &text)
 			storeByHand(t, cn, rel, nil)
@@ -312,9 +312,9 @@ func folderYes(cn *Pages, user access.Asker, folder, newFolder string) string {
 }
 
 // foldersOnStores: run on a content kept in git's store and, under the
-// tag sqlitestore, in the SQLite store (store.OpenStore with
+// tag sqlitestore, in the SQLite store (store.OpenerInUse() with
 // writersSQLiteOpen, put back after),
-// alice its user. Not parallel: OpenStore is the process's.
+// alice its user. Not parallel: store.OpenerInUse() is the process's.
 func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Pages)) {
 	for _, name := range []string{"git", "sqlite"} {
 		t.Run(name, func(t *testing.T) {
@@ -322,9 +322,9 @@ func foldersOnStores(t *testing.T, run func(t *testing.T, cn *Pages)) {
 				if writersSQLiteOpen == nil {
 					t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 				}
-				before := store.OpenStore
-				store.OpenStore = &store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)}
-				t.Cleanup(func() { store.OpenStore = before })
+				before := store.OpenerInUse()
+				store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: writersSQLiteOpen(t)})
+				t.Cleanup(func() { store.UseStore(before) })
 			}
 			cn := testPages(t, map[string]string{"index": "# Home\n"})
 			withUsers(t, cn, "alice")
@@ -367,7 +367,7 @@ func gitMoveWiki(t *testing.T, places ...string) (*Pages, map[string]string) {
 	}
 	cn := movesWiki(t)
 	cn.Cfg.Caps.History = true
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		texts := map[string]string{"y.md": "# P\n"}
 		files := map[string]string{}
 		for f, path := range placeLinks(t, cn, "x", places...) {
@@ -529,7 +529,7 @@ func moveCrowdContent(t *testing.T) *Pages {
 
 func moveDataFile(t *testing.T, cn *Pages, rel string) (string, bool) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return storeRead(cn, rel) // a page through its pages, a file through its files
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
@@ -574,7 +574,7 @@ func moveGitOpsContent(t *testing.T) *Pages {
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLand(t, cn, "alice", "Save", map[string]string{"spaces/garden/beds.md": "# P\n"})
 		return cn
 	}
@@ -606,7 +606,7 @@ func moveLandingEditOnCommit(t *testing.T, cn *Pages, path, text string) {
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
 // there).
 func moveLandingFile(cn *Pages, rel string) string {
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return storePage(cn, rel)
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
@@ -738,7 +738,7 @@ func movesPutFile(t *testing.T, cn *Pages, rel string, data []byte) {
 func movesWiki(t *testing.T) *Pages {
 	t.Helper()
 	cn := moveWiki(t)
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
 			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
 			movesPage(t, cn, f+"x.md")
@@ -770,7 +770,7 @@ func narrowedMain(t *testing.T) *Pages {
 // by hand as name with that address).
 func ownChangeCommit(t *testing.T, cn *Pages, rel, name, email, msg string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		text := "# P\n\n" + msg + " " + email + "\n"
 		storeLandByHandAs(t, cn, name, email, msg, []storage.Write{{Rel: rel, Text: &text}})
 		return
@@ -993,14 +993,14 @@ func (g pastContentGitWrites) move(cn *Pages, from, to string) {
 	if err := os.MkdirAll(filepath.Dir(g.at(cn, to)), 0o777); err != nil {
 		g.t.Fatal(err)
 	}
-	if store.OpenStore != nil { // a move, as git's rename detection finds one
+	if store.OpenerInUse() != nil { // a move, as git's rename detection finds one
 		storeLandByHand(g.t, cn, "", "Rename "+from, []storage.Write{{Rel: to, From: from}})
 		return
 	}
 	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {
 		g.t.Fatal(err)
 	}
-	if store.OpenStore != nil { // a move, as git's rename detection finds the one on disk
+	if store.OpenerInUse() != nil { // a move, as git's rename detection finds the one on disk
 		x5Moves(g.t, cn, "", "Rename "+from, []string{from}, func(string) string { return to })
 		return
 	}
@@ -1280,7 +1280,7 @@ func stderrOf(t *testing.T, f func()) string {
 // git, or landed in the SQLite store's database by hand.
 func storeByHand(t testing.TB, cn *Pages, rel string, text *string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLandByHand(t, cn, "", "", []storage.Write{{Rel: rel, Text: text}})
 		return
 	}
@@ -1312,7 +1312,7 @@ func storeByHandAt(t testing.TB, cn *Pages, path, text string) {
 // with message (storeLand's way), one whose file is gone removed; the
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Pages, user, message string, paths ...string) error {
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return cn.GitCommit(user, message, paths...)
 	}
 	var writes []storage.Write
@@ -1359,7 +1359,7 @@ func storeCommit(t testing.TB, cn *Pages, user, message string, paths ...string)
 // has it ("" where it has none): fileText's on git.
 func storeFile(t *testing.T, cn *Pages, path string) string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return fileText(t, path)
 	}
 	return storePage(cn, storeRel(cn, path))
@@ -1428,7 +1428,7 @@ func storeLandByHand(t testing.TB, cn *Pages, user, message string, writes []sto
 // stays on disk alone.
 func storeMirror(t testing.TB, cn *Pages, rels ...string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return
 	}
 	writes := make([]storage.Write, 0, len(rels))
@@ -1452,7 +1452,7 @@ func storeMirror(t testing.TB, cn *Pages, rels ...string) {
 // owes it; wikitest.NotYetOnSQLite).
 func storeNotYet(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("not yet on this store: " + why)
 	}
 }
@@ -1461,7 +1461,7 @@ func storeNotYet(t testing.TB, why string) {
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
@@ -1634,7 +1634,7 @@ func usedKnown(t *testing.T, cn *Pages, fresh bool) int64 {
 
 // wikiFile: the text of the file rel of the wiki, "" when it isn't there.
 func wikiFile(cn *Pages, rel string) string {
-	if store.OpenStore != nil && strings.HasSuffix(rel, ".md") {
+	if store.OpenerInUse() != nil && strings.HasSuffix(rel, ".md") {
 		text, _, _ := cn.PageStore().Read(context.Background(), strings.TrimSuffix(rel, ".md"))
 		return text
 	}
@@ -1714,10 +1714,10 @@ func writersLand(t *testing.T, cn *Pages, user, rel, text string, draft bool) {
 	}
 }
 
-// writersOnSQLite: testContent on the SQLite store (store.OpenStore, put
+// writersOnSQLite: testContent on the SQLite store (store.OpenerInUse(), put
 // back when the test ends), with what it can do (a history), its pages
 // opened; skipped in
-// a build without the tag. Not parallel: OpenStore is the process's.
+// a build without the tag. Not parallel: store.OpenerInUse() is the process's.
 func writersOnSQLite(t *testing.T) *Pages {
 	t.Helper()
 	cn, _ := writersOnSQLiteUnreadable(t)
@@ -1730,7 +1730,7 @@ func writersOnSQLiteAs(t *testing.T, wrap func(storage.Store) storage.Store) *Pa
 	t.Helper()
 	x4WrapStores(t, "the SQLite store is in the build with the tag sqlitestore alone", wrap)
 	cn := testPages(t, nil)
-	cn.Cfg.Caps = store.OpenStore.Caps
+	cn.Cfg.Caps = store.OpenerInUse().Caps
 	cn.PageStore()
 	return cn
 }
@@ -1750,7 +1750,7 @@ func writersOnSQLiteUnreadable(t *testing.T) (*Pages, *bool) {
 // a draft landed as user's.
 func x1Draft(t *testing.T, cn *Pages, rel, user string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		writeTestPage(t, cn, rel)
 		cn.NoteDraft(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), user)
 		return
@@ -1763,7 +1763,7 @@ func x1Draft(t *testing.T, cn *Pages, rel, user string) {
 // back by first parents from the last.
 func x2Log(t *testing.T, cn *Pages) string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return cn.RunGit("log", "--format=%an %s").Stdout
 	}
 	var out strings.Builder
@@ -1787,7 +1787,7 @@ func x2Log(t *testing.T, cn *Pages) string {
 // that store's wiki has no files there.
 func x2OffDisk(t *testing.T, cn *Pages, rels ...string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return
 	}
 	for _, rel := range rels {
@@ -1803,7 +1803,7 @@ func x2OffDisk(t *testing.T, cn *Pages, rels ...string) {
 // after it (a newline added, so it is a change).
 func x2Older(t *testing.T, cn *Pages, rel string, at time.Time, newer ...string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if err := os.Chtimes(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), at, at); err != nil {
 			t.Fatal(err)
 		}
@@ -1823,7 +1823,7 @@ func x2Older(t *testing.T, cn *Pages, rel string, at time.Time, newer ...string)
 // listing that fails fails the test, never "none there".
 func x2Under(t *testing.T, cn *Pages, folders ...string) []string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return nil
 	}
 	var got []string
@@ -1846,7 +1846,7 @@ func x2Under(t *testing.T, cn *Pages, folders ...string) []string {
 // SQLite store a version landed by author through a handle of its own.
 func x3ByHand(t *testing.T, cn *Pages, rel, author string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		byHand(t, cn, rel, author)
 		return
 	}
@@ -1858,7 +1858,7 @@ func x3ByHand(t *testing.T, cn *Pages, rel, author string) {
 // (on git: the file removed and committed by path, as before); its id.
 func x3Delete(t testing.TB, cn *Pages, user, msg, rel string) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return storeLand(t, cn, user, msg, map[string]*string{rel: nil})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
@@ -1876,7 +1876,7 @@ func x3Delete(t testing.TB, cn *Pages, user, msg, rel string) string {
 // no writer (as a hand's).
 func x3Draft(t testing.TB, cn *Pages, rel, text string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
@@ -1925,7 +1925,7 @@ func x3Files(t testing.TB, cn *Pages, v string) []string {
 // file on disk); a failed look fails the test, never "not there".
 func x3PageThere(t testing.TB, cn *Pages, slug string) bool {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return pagefiles.Exists(cn.SafePath(slug))
 	}
 	_, err := cn.PageStore().Stat(context.Background(), slug)
@@ -2006,7 +2006,7 @@ func x4LandHand(s storage.Store, rel, text string) error {
 	return err
 }
 
-// x4OnSQLite: store.OpenStore wrapped for the rest of the test
+// x4OnSQLite: store.OpenerInUse() wrapped for the rest of the test
 // (x4WrapStores), each store it opens an x4Store asking *fault (nil: none
 // fails); skipped on git's store, whose tests are the disk's (of:
 // which). inner: the store under the double opened last and still open,
@@ -2187,7 +2187,7 @@ func storeBack(t testing.TB, cn *Pages, back int) string {
 func storeLandByHandAs(t testing.TB, cn *Pages, user, email, message string, writes []storage.Write) string {
 	t.Helper()
 	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := store.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2396,16 +2396,16 @@ func (s x4Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, e
 	return s.Store.Land(ctx, l)
 }
 
-// x4WrapStores: store.OpenStore (the SQLite store's opener, set under the
+// x4WrapStores: store.OpenerInUse() (the SQLite store's opener, set under the
 // tag sqlitestore) wrapped for the rest of the test, each store it opens
 // handed out as wrap makes it (a test's double around it), closed when
-// the test ends; skipped with skip where OpenStore is nil (git's store).
-// Not parallel: OpenStore is the process's. The one swap of OpenStore
+// the test ends; skipped with skip where store.OpenerInUse() is nil (git's store).
+// Not parallel: store.OpenerInUse() is the process's. The one swap of the store's opener
 // for a double in content's tests (x4OnSQLite, writersOnSQLiteAs). inner:
 // the store under the double opened last and still open.
 func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.Store) (inner func() storage.Store) {
 	t.Helper()
-	before := store.OpenStore
+	before := store.OpenerInUse()
 	if before == nil {
 		t.Skip(skip)
 	}
@@ -2430,9 +2430,9 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 			return s.(interface{ Close() error }).Close()
 		}}, nil
 	}
-	store.OpenStore = &o
+	store.UseStore(&o)
 	t.Cleanup(func() {
-		store.OpenStore = before
+		store.UseStore(before)
 		mu.Lock()
 		left := slices.Clone(open)
 		mu.Unlock()

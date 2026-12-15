@@ -55,7 +55,7 @@ func (d taskDisk) in(id string, owner access.Owner) bool {
 // (storeCommit: landed through the store where it isn't git).
 func commitPage(t *testing.T, cn *Content, rel, user, msg string) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLand(t, cn, user, msg, map[string]string{rel: "# P\n\n" + msg + "\n"})
 		return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
 	}
@@ -103,7 +103,7 @@ func lastCommitsWiki(t *testing.T) *Content {
 // msg; the commit's sha (wiki's commitText, movehistory_test.go).
 func moveCommitText(t *testing.T, cn *Content, user, rel, text, msg string) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return storeLand(t, cn, user, msg, map[string]string{rel: text})
 	}
 	p := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))

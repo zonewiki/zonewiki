@@ -14,11 +14,11 @@ import (
 )
 
 // pageReadsSQLiteKept: the test's wikis kept in the SQLite store
-// (store.OpenStore, with a history), put back when the test ends.
+// (store.OpenerInUse(), with a history), put back when the test ends.
 func pageReadsSQLiteKept(t *testing.T) {
-	before := store.OpenStore
-	store.OpenStore = &store.Opener{Caps: storage.Caps{History: true}, Open: pageReadsSQLiteOpener(t)}
-	t.Cleanup(func() { store.OpenStore = before })
+	before := store.OpenerInUse()
+	store.UseStore(&store.Opener{Caps: storage.Caps{History: true}, Open: pageReadsSQLiteOpener(t)})
+	t.Cleanup(func() { store.UseStore(before) })
 }
 
 func init() { pageReadsSQLiteUse = pageReadsSQLiteKept }

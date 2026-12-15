@@ -26,7 +26,7 @@ func TestAnAppendPastAHandEditOfItsPageIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := filepath.Join(cn.Cfg.Data, "y.md")
-	if store.OpenStore != nil { // no text uncommitted: the edit comes at the append's own commit step
+	if store.OpenerInUse() != nil { // no text uncommitted: the edit comes at the append's own commit step
 		storeLand(t, cn, "bob", "Edit y", map[string]string{"y.md": "# Y\n\nnot committed\n"})
 		x5EditAtCommit(t, cn, "y.md", "by hand\n")
 	} else {
@@ -57,7 +57,7 @@ func TestAnAppendPastAHandEditOfItsNoteIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := filepath.Join(cn.Cfg.Data, "y.md")
-	if store.OpenStore != nil { // no text uncommitted: the edit comes at the append's own commit step
+	if store.OpenerInUse() != nil { // no text uncommitted: the edit comes at the append's own commit step
 		storeLand(t, cn, "bob", "Edit y", map[string]string{"y.md": "# Y\n\nnot committed\n"})
 		x5EditAtCommit(t, cn, note+".md", "# Idea\n\nby hand\n")
 	} else {

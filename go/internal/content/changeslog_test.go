@@ -422,7 +422,7 @@ func TestChangesLogDayStartsInTheServersZone(t *testing.T) {
 // through it.
 func x3ChangesLogWiki(t *testing.T) *Content {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return changesLogWiki(t)
 	}
 	cn := testContent(t, nil)

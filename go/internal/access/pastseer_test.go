@@ -35,7 +35,7 @@ func movedGitAccess(t *testing.T) *Access {
 // movedHeadSHA, a copy of the wiki tests' headSHA: the commit HEAD names.
 func movedHeadSHA(t *testing.T, ac *Access) string {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		sha, ok := ac.Head()
 		if !ok {
 			t.Fatal("no head in the wiki's store")
@@ -236,7 +236,7 @@ func TestTheHistoryInSpacesFoldsAsTheNameCheck(t *testing.T) {
 	withGroups(t, ac, nil, "alice:kit", "bob")
 	rels := []string{"ſpaces/kit/x.md", "spaces/Kit/y.md", "ſpaces/~bob/z.md"}
 	for _, rel := range rels {
-		if store.OpenStore != nil { // the store's own versions; a "~" out of place its rules refuse
+		if store.OpenerInUse() != nil { // the store's own versions; a "~" out of place its rules refuse
 			if !strings.Contains(rel, "~") {
 				text := "# Old secret\n"
 				accessLandTexts(t, ac, "alice", "Create", map[string]*string{rel: &text})

@@ -233,7 +233,7 @@ func TestUndoOfARenameTellsNothingOfHiddenLinks(t *testing.T) {
 	if mine := movesLast(t, cn, "x2.md"); theirs.Author+"|"+theirs.Msg != "Zonewiki|Re-point links to x2" || mine.Author+"|"+mine.Msg != "bob|Rename x to x2" {
 		t.Fatalf("the two commits: %s|%s, %s|%s", theirs.Author, theirs.Msg, mine.Author, mine.Msg)
 	}
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if got := cn.RunGit("log", "-2", "--format=%an|%s", "--name-only").Stdout; !strings.Contains(got, "Zonewiki|Re-point links to x2\n\nspaces/~/alice/links.md\n") || !strings.Contains(got, "bob|Rename x to x2") {
 			t.Fatalf("the two commits:\n%s", got)
 		}
@@ -309,7 +309,7 @@ func TestAMoversCommitHoldsOnlyTheLinksWhereThePageWent(t *testing.T) {
 	storeByHand(t, cn, storeRel(cn, dev), storeText("See [[y]] and [[x]].\n"))
 	storeByHand(t, cn, storeRel(cn, ops), storeText("See [[x]].\n"))
 	storeByHand(t, cn, storeRel(cn, files["~alice"]), storeText("See [[y]] and [[x]].\n"))
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLand(t, cn, "alice", "More links", map[string]string{storeRel(cn, dev): "See [[y]] and [[x]].\n", storeRel(cn, ops): "See [[x]].\n", storeRel(cn, files["~alice"]): "See [[y]] and [[x]].\n"})
 	} else if err := cn.GitCommit("alice", "More links", dev, ops, files["~alice"]); err != nil {
 		t.Fatal(err)
@@ -360,13 +360,13 @@ func TestAMoversCommitHoldsTheLinksBesideThePage(t *testing.T) {
 		_ = os.MkdirAll(filepath.Dir(path), 0o777)
 		storeByHand(t, cn, storeRel(cn, path), storeText(links))
 	}
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if err := cn.GitCommit("alice", "More links", cn.Cfg.Data); err != nil {
 			t.Fatal(err)
 		}
 	}
 	notePath, _ := cn.WikiRel(cn.SafePath(note))
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		notePath = note + ".md" // no path on disk for SafePath to give
 	}
 	steps := []struct {
@@ -637,7 +637,7 @@ func moveGitOpsContent(t *testing.T) *Content {
 	cn.Settings().Users["frank"] = &people.User{Name: "frank"}
 	writeSpace(t, cn, "garden", "title = The garden\nmembers = alice:owns, bob:writes\n")
 	cn.Cfg.Caps.History = true
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLand(t, cn, "alice", "Save", map[string]string{"spaces/garden/beds.md": "# P\n"})
 		return cn
 	}
@@ -665,7 +665,7 @@ func moveTaskFilesOf(t *testing.T, cn *Content, owners []access.Owner) []taskfil
 // the wiki, and commits them when message is given.
 func moveWriteFiles(t *testing.T, cn *Content, message string, files ...string) {
 	t.Helper()
-	if message != "" && store.OpenStore != nil { // landed through the store, which can't commit files on disk
+	if message != "" && store.OpenerInUse() != nil { // landed through the store, which can't commit files on disk
 		texts := map[string]string{}
 		for i := 0; i+1 < len(files); i += 2 {
 			texts[files[i]] = files[i+1]
@@ -715,7 +715,7 @@ func movesNewest(t *testing.T, cn *Content, user string) history.LogEntry {
 // git's show of it, or the store's history as user's Changes list it.
 func movesCommitOf(t *testing.T, cn *Content, user string) (string, []string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		sha := strings.TrimSpace(cn.RunGit("log", "-1", "--author="+user, "--format=%H").Stdout)
 		got := strings.Fields(cn.RunGit("show", "--no-renames", "--name-only", "--format=", sha).Stdout)
 		slices.Sort(got)
@@ -735,7 +735,7 @@ func movesCommitOf(t *testing.T, cn *Content, user string) (string, []string) {
 // Changes list them; Zonewiki's own versions name no author there).
 func movesRepoints(t *testing.T, cn *Content, n int) int {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return strings.Count(cn.RunGit("log", "-"+fmt.Sprint(n), "--format=%an|%s").Stdout, "Zonewiki|Re-point")
 	}
 	count := 0
@@ -759,7 +759,7 @@ func movesPage(t *testing.T, cn *Content, rel string) {
 func movesWiki(t *testing.T) *Content {
 	t.Helper()
 	cn := moveWiki(t)
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		for _, f := range []string{"", "spaces/~/alice/", "spaces/dev/", "spaces/ops/", "spaces/far/", "spaces/owned/",
 			"spaces/written/", "spaces/twin/", "spaces/nobody/"} {
 			movesPage(t, cn, f+"x.md")

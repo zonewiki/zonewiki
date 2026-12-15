@@ -16,18 +16,18 @@ import (
 // nil: the tests on it are skipped.
 var spacesSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
 
-// spacesOnSQLite: testSpaces on the SQLite store (store.OpenStore, put
+// spacesOnSQLite: testSpaces on the SQLite store (store.OpenerInUse(), put
 // back when the test ends), with what it can do (a history); skipped in
-// a build without the tag. Not parallel: OpenStore is the process's.
+// a build without the tag. Not parallel: store.OpenerInUse() is the process's.
 func spacesOnSQLite(t *testing.T) *spacesTestWiki {
 	t.Helper()
 	if spacesSQLiteOpen == nil {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
-	before := store.OpenStore
+	before := store.OpenerInUse()
 	o := &store.Opener{Caps: storage.Caps{History: true}, Open: spacesSQLiteOpen(t)}
-	store.OpenStore = o
-	t.Cleanup(func() { store.OpenStore = before })
+	store.UseStore(o)
+	t.Cleanup(func() { store.UseStore(before) })
 	wk := testSpaces(t, nil)
 	wk.Cfg.Caps = o.Caps
 	return wk

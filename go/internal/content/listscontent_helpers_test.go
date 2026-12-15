@@ -115,7 +115,7 @@ func listsContentWriteWikiFiles(t *testing.T, cn *Content, message string, files
 			t.Fatal(err)
 		}
 		for _, p := range paths {
-			if store.OpenStore != nil { // in the store now: none left on disk, which it takes for a hand's files
+			if store.OpenerInUse() != nil { // in the store now: none left on disk, which it takes for a hand's files
 				if err := os.Remove(p); err != nil {
 					t.Fatal(err)
 				}

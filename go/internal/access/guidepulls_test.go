@@ -217,7 +217,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 			for _, name := range names {
 				lines, ok := texts[name]
 				if !ok || name == skip {
-					if store.OpenStore == nil {
+					if store.OpenerInUse() == nil {
 						_ = os.Remove(file(name))
 					} else if there[name] {
 						byHand["spaces/dev/"+name], there[name] = nil, false
@@ -228,7 +228,7 @@ func TestTakingAFileAwayMakesASpacesGuidePullInLess(t *testing.T) {
 					lines = slices.Delete(slices.Clone(lines), cut, cut+1)
 				}
 				text := strings.Join(lines, "\n") + "\n"
-				if store.OpenStore != nil {
+				if store.OpenerInUse() != nil {
 					byHand["spaces/dev/"+name], there[name] = &text, true
 					continue
 				}

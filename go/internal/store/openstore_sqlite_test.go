@@ -15,12 +15,12 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// openStoreSQLite: a store whose pages OpenStore opens in the SQLite store
+// openStoreSQLite: a store whose pages openStore opens in the SQLite store
 // (its database, DBName in the wiki's folder, closed when the test ends),
 // with what the SQLite build's store can do (History alone), opened.
 func openStoreSQLite(t *testing.T) *Store {
 	t.Helper()
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err == nil {
@@ -29,7 +29,7 @@ func openStoreSQLite(t *testing.T) *Store {
 			return s, err
 		}})
 	st := testStore(t, nil)
-	st.Cfg.Caps = OpenStore.Caps
+	st.Cfg.Caps = openStore.Caps
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	return st
 }
@@ -181,7 +181,7 @@ func (c *openStoreClosing) Close() error {
 // the next OpenPages opens it again; each handle closed once.
 func TestASQLiteStoreLeftIsClosed(t *testing.T) {
 	var opened []*openStoreClosing
-	set(t, &OpenStore, &Opener{Caps: storage.Caps{History: true},
+	set(t, &openStore, &Opener{Caps: storage.Caps{History: true},
 		Open: func(db string, rules storage.NameRules, sync bool) (storage.Store, error) {
 			s, err := sqlitestore.Open(context.Background(), db, rules, sqlitestore.Options{NoSync: !sync})
 			if err != nil {
@@ -251,7 +251,7 @@ func TestASQLiteDraftsWriterIsItsEntrys(t *testing.T) {
 		t.Error("a closed store's writers read as none")
 	}
 	unopened := testStore(t, nil)
-	unopened.Cfg.Caps = OpenStore.Caps
+	unopened.Cfg.Caps = openStore.Caps
 	if _, err := unopened.Writer("p.md"); err == nil {
 		t.Error("the writer of a store not opened read as none")
 	}

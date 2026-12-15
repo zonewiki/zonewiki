@@ -3,7 +3,7 @@ package content
 // The SQLite store's cases of tests git's store has through a mode, a
 // broken .git or a failing git (OnDiskOnly there): the same reads failing
 // through the store double of storesuite_x4_test.go, each answered as on
-// git, never as "nothing there". Not parallel: x4OnSQLite sets OpenStore.
+// git, never as "nothing there". Not parallel: x4OnSQLite sets the store's opener (store.UseStore).
 
 import (
 	"context"

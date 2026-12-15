@@ -16,7 +16,7 @@ import (
 
 // The helpers of content's tests that run on either store: the git
 // store's files on disk, or, under the tag sqlitestore, the SQLite store
-// (store.OpenStore). Content can't import wikitest (it imports the wiki,
+// (store.OpenerInUse()). Content can't import wikitest (it imports the wiki,
 // which imports content), so these are its copies of wikitest's
 // LandTexts, ByHand, OnDiskOnly and NotYetOnSQLite, and what its tests
 // read back through the store.
@@ -25,7 +25,7 @@ import (
 // what it looks at only a disk or git has (wikitest.OnDiskOnly).
 func storeOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
@@ -35,7 +35,7 @@ func storeOnDiskOnly(t testing.TB, why string) {
 // owes it; wikitest.NotYetOnSQLite).
 func storeNotYet(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("not yet on this store: " + why)
 	}
 }
@@ -109,7 +109,7 @@ func storePage(cn *Content, rel string) string {
 // has it ("" where it has none): fileText's on git.
 func storeFile(t *testing.T, cn *Content, path string) string {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return fileText(t, path)
 	}
 	return storePage(cn, storeRel(cn, path))
@@ -180,7 +180,7 @@ func storeLandByHand(t testing.TB, cn *Content, user, message string, writes []s
 func storeLandByHandAs(t testing.TB, cn *Content, user, email, message string, writes []storage.Write) string {
 	t.Helper()
 	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := store.OpenerInUse().Open(filepath.Join(cn.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func storeLandByHandAs(t testing.TB, cn *Content, user, email, message string, w
 // git, or landed in the SQLite store's database by hand.
 func storeByHand(t testing.TB, cn *Content, rel string, text *string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLandByHand(t, cn, "", "", []storage.Write{{Rel: rel, Text: text}})
 		return
 	}
@@ -235,7 +235,7 @@ func storeByHandAt(t testing.TB, cn *Content, path, text string) {
 // stays on disk alone.
 func storeMirror(t testing.TB, cn *Content, rels ...string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return
 	}
 	writes := make([]storage.Write, 0, len(rels))
@@ -261,7 +261,7 @@ func storeMirror(t testing.TB, cn *Content, rels ...string) {
 // with message (storeLand's way), one whose file is gone removed; the
 // files that aren't pages by hand (storeMirror).
 func storeCommit(t testing.TB, cn *Content, user, message string, paths ...string) error {
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return cn.GitCommit(user, message, paths...)
 	}
 	var writes []storage.Write

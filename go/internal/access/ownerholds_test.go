@@ -11,7 +11,7 @@ import (
 // putTestFile writes text to rel in wk's data, for a test.
 func putTestFile(t *testing.T, ac *Access, rel, text string) {
 	t.Helper()
-	if store.OpenStore != nil { // a file by hand in the wiki's own store
+	if store.OpenerInUse() != nil { // a file by hand in the wiki's own store
 		accessByHand(t, ac, rel, &text)
 		return
 	}

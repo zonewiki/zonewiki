@@ -88,7 +88,7 @@ func TestAnImportTakesAnUploadOf250Bytes(t *testing.T) {
 	if got, ok := storeRead(cn, "_assets/"+name); !ok || got != "%PDF-1.4\n" {
 		t.Errorf("the upload: %q, %v", got, ok)
 	}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return // the SQLite store writes no temp file in the wiki's folder: the upload landed in its database
 	}
 	if temps, err := atomicfile.TempsIn(filepath.Join(cn.Cfg.Data, "_assets")); err != nil || len(temps) != 0 {

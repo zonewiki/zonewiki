@@ -17,7 +17,7 @@ import (
 // moveHeadCommit: the newest commit's subject and the files it changed.
 func moveHeadCommit(t *testing.T, cn *Content) (string, []string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		e := movesNewest(t, cn, "alice")
 		return e.Msg, e.Files
 	}
@@ -61,7 +61,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 		Message: "Import pages (MCP)",
 		What:    "pages before the import",
 	})
-	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenStore == nil]; err != nil || kept != wantKept {
+	if wantKept := map[bool]int{true: 1, false: 0}[store.OpenerInUse() == nil]; err != nil || kept != wantKept {
 		t.Fatalf("kept %d, %v", kept, err)
 	}
 	for rel, want := range map[string]string{
@@ -75,7 +75,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	if want := []string{"a.md", "b.md", "new.md", "spaces/~/alice/deep/mine.md"}; msg != "Import pages (MCP)" || !slices.Equal(files, want) {
 		t.Errorf("the commit: %q %v, want %v", msg, files, want)
 	}
-	if store.OpenStore == nil { // text kept first: only git has text outside its versions
+	if store.OpenerInUse() == nil { // text kept first: only git has text outside its versions
 		if r := cn.RunGit("log", "-1", "--format=%s", "HEAD~1", "--", "a.md"); strings.TrimSpace(r.Stdout) != "Save pages before the import" {
 			t.Errorf("text kept first: %q", r.Stdout)
 		}
@@ -97,7 +97,7 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 func TestAnUndosPlanWritesNothing(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	if store.OpenStore != nil { // git's first commit takes the home; the store's landing here
+	if store.OpenerInUse() != nil { // git's first commit takes the home; the store's landing here
 		storeLand(t, cn, "", "Initial import", map[string]string{"index.md": "# Home\n\nWelcome.\n"})
 	}
 	alice := access.AsUser("alice")

@@ -262,7 +262,7 @@ func linkedJournal(t *testing.T) *spacesTestWiki {
 func dataTexts(t *testing.T, wk *spacesTestWiki) map[string]string {
 	t.Helper()
 	out := map[string]string{}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		err := wk.FileStore().Entries(context.Background(), storage.Whole(), func(e storage.Entry) bool {
 			p := filepath.Join(wk.Cfg.Data, filepath.FromSlash(e.Rel))
 			out[filepath.FromSlash(e.Rel)] = spacesFileText(t, wk, p)

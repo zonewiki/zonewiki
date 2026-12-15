@@ -29,7 +29,7 @@ func landFilesStopAtKeep(cn *Pages, do func()) {
 	cn.Steps = func(step store.Step, l store.Landing) error {
 		// On a store that keeps no text outside its versions there is
 		// none to keep first: the operation's own landing, at its commit.
-		if step == store.StepCommit && (len(l.Writes) == 0 || store.OpenStore != nil) && !done {
+		if step == store.StepCommit && (len(l.Writes) == 0 || store.OpenerInUse() != nil) && !done {
 			done = true
 			do()
 		}
@@ -134,7 +134,7 @@ func TestAnImportNotCommittedKeepsItsUploads(t *testing.T) {
 		return nil
 	}
 	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), moveVaultFiles, "My Vault", "")
-	if store.OpenStore != nil { // a landing whole: stopped at its commit, nothing of it written
+	if store.OpenerInUse() != nil { // a landing whole: stopped at its commit, nothing of it written
 		if err == nil || pagefiles.WrittenAnyway(err) {
 			t.Errorf("%v: want refused, nothing written", err)
 		}
@@ -187,7 +187,7 @@ func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 	cn := importOpContent(t)
 	edit := func(string) { landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand during the copy.\n") }
 	src := &landFilesEditOnOpen{FS: moveVaultFiles, name: "My Vault/attachments/pic.png", open: edit}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		// SQLite copies the uploads inside its landing's transaction, whose
 		// one write connection a hand's Land waits for: the hand edit lands
 		// at the import's own step commit, before that transaction.

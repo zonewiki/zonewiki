@@ -50,7 +50,7 @@ func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
 func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
 	t.Parallel()
 	var cn *Tasks
-	if store.OpenStore == nil { // git's: the files as the upgrade leaves them
+	if store.OpenerInUse() == nil { // git's: the files as the upgrade leaves them
 		cn = pastContentTaskPastWiki(t)
 		if _, err := pastContentTaskPastMove(t, cn); err != nil {
 			t.Fatal(err)

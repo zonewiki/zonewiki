@@ -844,7 +844,7 @@ func TestAnEndRepointsLinksOnlyInTheSpaceThePagesEnter(t *testing.T) {
 	if got, _ := spacesReadFile(t, wk, notes); string(got) != text {
 		t.Errorf("a page of cellar, which alice isn't in, was rewritten:\n%s", got)
 	}
-	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); store.OpenStore == nil && strings.TrimSpace(string(out)) != "bob" { // git's author: only git has it
+	if out, _ := exec.Command("git", "-C", wk.Cfg.Data, "log", "-1", "--format=%an", "--", "spaces/cellar/notes.md").Output(); store.OpenerInUse() == nil && strings.TrimSpace(string(out)) != "bob" { // git's author: only git has it
 		t.Errorf("committed into cellar by %s", out)
 	}
 	if got, _ := spacesReadFile(t, wk, tools); !strings.Contains(string(got), "[[spaces/shed/old-garden/beds]]") || !strings.Contains(string(got), "/page/spaces/shed/old-garden/beds") {

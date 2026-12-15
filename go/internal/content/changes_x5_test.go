@@ -15,7 +15,7 @@ import (
 // detection finds the move), on another store landed as a move.
 func x5MoveOne(t *testing.T, cn *Content, user, message, from, to string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		x5Moves(t, cn, user, message, []string{from}, func(string) string { return to })
 		return
 	}

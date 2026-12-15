@@ -19,18 +19,18 @@ import (
 // the tests on it are skipped.
 var pageNamedSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
 
-// pageNamedOnSQLite: testAccess on the SQLite store (store.OpenStore, put
+// pageNamedOnSQLite: testAccess on the SQLite store (store.OpenerInUse(), put
 // back when the test ends); skipped in a build without the tag. Not
-// parallel: OpenStore is the process's.
+// parallel: store.OpenerInUse() is the process's.
 func pageNamedOnSQLite(t *testing.T, pages map[string]string) *Access {
 	t.Helper()
 	if pageNamedSQLiteOpen == nil {
 		t.Skip("the SQLite store is in the build with the tag sqlitestore alone")
 	}
-	before := store.OpenStore
+	before := store.OpenerInUse()
 	o := &store.Opener{Caps: storage.Caps{History: true}, Open: pageNamedSQLiteOpen(t)}
-	store.OpenStore = o
-	t.Cleanup(func() { store.OpenStore = before })
+	store.UseStore(o)
+	t.Cleanup(func() { store.UseStore(before) })
 	ac := testAccess(t, pages)
 	ac.Cfg.Caps = o.Caps
 	return ac
@@ -83,14 +83,14 @@ func TestOnSQLitePageNamedTakesAPagesName(t *testing.T) {
 // A store that couldn't be opened answers PagePath with its error (no
 // ErrNoFile): PageNamed is false for every name, a good one too, the gate
 // closed rather than opened on a store that said nothing. Not parallel:
-// OpenStore is the process's.
+// store.OpenerInUse() is the process's.
 func TestPageNamedOnAStoreNotOpenedIsNoPagesName(t *testing.T) {
 	ac := testAccess(t, map[string]string{"notes": "# Notes\n"})
-	before := store.OpenStore
-	store.OpenStore = &store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
+	before := store.OpenerInUse()
+	store.UseStore(&store.Opener{Open: func(string, storage.NameRules, bool) (storage.Store, error) {
 		return nil, errors.New("no database")
-	}}
-	t.Cleanup(func() { store.OpenStore = before })
+	}})
+	t.Cleanup(func() { store.UseStore(before) })
 	ac.Cfg.Data = t.TempDir() // the store opened again, on the folder: refused
 	for _, slug := range []string{"notes", "not-yet", "a/b/c"} {
 		if ac.PageNamed(slug) {

@@ -127,7 +127,7 @@ func TestAMoveTheStoreFailsSaysNoPath(t *testing.T) {
 	})
 	var said *pagefiles.WriteError
 	told := fmt.Sprint(err)
-	if store.OpenStore != nil && errors.As(err, &said) {
+	if store.OpenerInUse() != nil && errors.As(err, &said) {
 		told = said.Said() // the commit's failure (x1InTheWay) under what the user is told
 	}
 	if err == nil || strings.Contains(told, cn.Cfg.Data) || strings.Contains(told, "_tasks") {
@@ -150,10 +150,10 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	registry := cn.TaskFiles.ListsPath("alice")
 	before := storeFile(t, cn, registry)
 	_, err := cn.DeleteListOp(access.AsUser("alice"), "board", "", false, "", "")
-	if err == nil || store.OpenStore == nil && !pagefiles.WrittenAnyway(err) {
+	if err == nil || store.OpenerInUse() == nil && !pagefiles.WrittenAnyway(err) {
 		t.Errorf("alice is told %v", err)
 	}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		// Nothing placed: the error is the unpin's refusal, her registry as it was.
 		if err == nil || !strings.Contains(err.Error(), "the commit refused") {
 			t.Errorf("alice is told %v, not her unpin's refusal", err)

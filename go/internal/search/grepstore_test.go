@@ -24,7 +24,7 @@ func TestTheGrepReadsTheStoreForWhoSeesIt(t *testing.T) {
 	if len(hits) != 1 || hits[0].Slug != "garden" {
 		t.Errorf("alice's grep: %+v, want garden's line alone", hits)
 	}
-	if wk.GrepsWithGo() != (!wk.Cfg.Caps.History || store.OpenStore != nil) {
+	if wk.GrepsWithGo() != (!wk.Cfg.Caps.History || store.OpenerInUse() != nil) {
 		t.Errorf("GrepsWithGo %v: Go's regexp unless git greps", wk.GrepsWithGo())
 	}
 	if hits, err := wk.GrepPages(access.AsUser("bob"), "quillfeather", false); err != nil || len(hits) != 2 {

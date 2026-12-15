@@ -49,7 +49,7 @@ func (f tagUndoChangedFiles) Open(ctx context.Context, rel string) (storage.File
 func (f tagUndoChangedFiles) rewrite(rel string) {
 	path := filepath.Join(f.root, filepath.FromSlash(rel))
 	b, err := os.ReadFile(path)
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		b, err = x1ReadAll(f.Files, rel)
 	}
 	if err != nil { // not there: nothing to edit
@@ -59,7 +59,7 @@ func (f tagUndoChangedFiles) rewrite(rel string) {
 	if !ok {
 		text += "\n"
 	}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		storeLandByHand(f.t, f.cn, "", "", []storage.Write{{Rel: rel, Text: &text}})
 		return
 	}
@@ -112,7 +112,7 @@ func TestATagRenameOverAChangedTaskFileIsAConflict(t *testing.T) {
 			cn, a, b := tagUndoLandingWiki(t)
 			head := storeHead(t, cn)
 			if when == "landing" {
-				if store.OpenStore == nil {
+				if store.OpenerInUse() == nil {
 					storeByHandAt(t, cn, a, "# A, edited\n\n[[tasks: tag=old]]\n")
 				} else { // no hand edit stays out of a version there: bob's draft, committed first
 					x1LandDraft(t, cn, storeRel(cn, a), "bob", "# A, edited\n\n[[tasks: tag=old]]\n")

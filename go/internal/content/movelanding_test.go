@@ -15,7 +15,7 @@ import (
 // moveLandingFile: the file rel of cn's wiki as it is ("" where it isn't
 // there).
 func moveLandingFile(cn *Content, rel string) string {
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return storePage(cn, rel)
 	}
 	b, err := os.ReadFile(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)))
@@ -117,7 +117,7 @@ func TestAMovesCommitHoldsNoOtherPlacesTaskFiles(t *testing.T) {
 	if got := strings.Join(storeHeadFiles(t, cn, ""), "\n"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
 		t.Errorf("the mover's version:\n%s", got)
 	}
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if got := gitOf(t, cn, "show", "--format=%s", "--name-only", "HEAD"); strings.Contains(got, "_tasks/lists/team/") || !strings.Contains(got, "spaces/dev/_tasks/") {
 			t.Errorf("the mover's commit:\n%s", got)
 		}

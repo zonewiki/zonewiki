@@ -23,7 +23,7 @@ func noshareUnreadAsk(cn *Pages) (noshare, hidden, listed bool) {
 // is not known to be for sharing: sharing mode hides it, and the failure
 // is not kept, so once the file reads again the page is shown again.
 func TestSharingModeHidesAPageItCantRead(t *testing.T) {
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		x3SharingModeHidesAPageTheStoreCantRead(t)
 		return
 	}

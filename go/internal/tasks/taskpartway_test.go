@@ -96,7 +96,7 @@ func (d taskDisk) in(id string, owner access.Owner) bool {
 func lookAtTasks(t *testing.T, cn *Tasks) taskDisk {
 	t.Helper()
 	d := taskDisk{tasks: map[string][]heldBy{}, files: map[string][]access.Owner{}}
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		x1LookAtTasks(t, cn, d)
 		return d
 	}

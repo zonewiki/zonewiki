@@ -477,7 +477,7 @@ type strayEntry struct {
 // strayEntries: what lies directly in the folder dir (slash-separated,
 // relative to the wiki: spaces, spaces/~), by name, A–Z, for StraySpaces
 // and StrayPrivate. Where the wiki is kept as files, os.ReadDir's (an
-// empty folder among them); in another store (store.OpenStore), the
+// empty folder among them); in another store (store.OpenerInUse()), the
 // folders it holds something in (Folders: none the rules refuse, which
 // it never lands, as spaces/~alice) and the files lying directly there
 // (Files' Entries, whatever the rules say: a page as its file,
@@ -486,7 +486,7 @@ type strayEntry struct {
 // what was read): never "none stray".
 func (ac *Access) strayEntries(dir string) ([]strayEntry, error) {
 	var out []strayEntry
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		entries, err := readDirThere(filepath.Join(ac.Cfg.Data, filepath.FromSlash(dir)))
 		for _, e := range entries {
 			out = append(out, strayEntry{e.Name(), e.IsDir()})
@@ -526,11 +526,11 @@ func readDirThere(dir string) ([]os.DirEntry, error) {
 // (SpaceName: not the users' folder, ~), A–Z, whatever the spaces' files
 // say: a folder with no file is a space, no one's. Where the wiki is kept
 // as files, those on disk (an empty one among them); in another store
-// (store.OpenStore), those it holds something in (Folders), as no folder
+// (store.OpenerInUse()), those it holds something in (Folders), as no folder
 // is kept there but by what is in it. No spaces/ is none; one that can't
 // be listed, or a store that can't be opened, is the error, never none.
 func (ac *Access) madeSpaces() ([]string, error) {
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return ac.madeSpacesOnDisk()
 	}
 	folders, err := ac.wikiPages().Folders(context.Background(), place.SpacesDir)

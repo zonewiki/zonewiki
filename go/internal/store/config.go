@@ -37,8 +37,10 @@ const Version = "0.9.0-dev"
 // whoever runs a changed Zonewiki for others offer them its source: a fork changes this.
 const SourceURL = "https://github.com/zonewiki/zonewiki"
 
-// Environ: the environment Zonewiki reads its deployment settings from.
-var Environ = os.Getenv
+// Environ: the environment Zonewiki reads its deployment settings from,
+// os.Getenv. A function, as the package exports no variable: nothing
+// outside can point it elsewhere.
+func Environ(key string) string { return os.Getenv(key) }
 
 // A public wiki (ZONE_PUBLIC in the deployment's settings, once named;
 // docs/spec/security.md, Public wikis): whoever isn't signed in is a
@@ -198,8 +200,8 @@ func (st *Store) LoadWiki(getenv func(string) string) (*Config, error) {
 	}
 	c.Uploads = filepath.Join(c.Data, "_assets") // made at start, once the folder is checked (WikiFolderError)
 	_, err := exec.LookPath("git")
-	if c.Caps = gitCaps(err == nil); OpenStore != nil {
-		c.Caps = OpenStore.Caps
+	if c.Caps = gitCaps(err == nil); openStore != nil {
+		c.Caps = openStore.Caps
 	}
 	if c.Mail, err = LoadMail(getenv); err != nil {
 		return nil, err
@@ -424,7 +426,7 @@ func (st *Store) NewWikiError() error {
 // files (NewWikiError): .zone, _assets, an empty repository's .git, the
 // SQLite store's database (DBFiles, OtherStoreError's).
 func notNewWikisFile(name string) bool {
-	return name == people.StateDirName || name == "_assets" || name == ".git" || slices.Contains(DBFiles, name)
+	return name == people.StateDirName || name == "_assets" || name == ".git" || slices.Contains(DBFiles(), name)
 }
 
 // BuildOf: the build shown next to the version: ZONE_BUILD when the

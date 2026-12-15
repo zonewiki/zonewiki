@@ -197,7 +197,7 @@ func searchDocsOf(x *search.DocIndex) []*search.SearchDoc {
 func searchWritePageNow(t *testing.T, wk *searchWiki, slug, content string) {
 	t.Helper()
 	searchByHand(t, wk, slug+".md", &content)
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return // a landing stamps the page anew
 	}
 	path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(slug)+".md")
@@ -209,11 +209,11 @@ func searchWritePageNow(t *testing.T, wk *searchWiki, slug, content string) {
 
 // searchByHand: text put at rel (nil: removed) as a hand does it, outside
 // Zonewiki: the file written or removed in the wiki's folder, or, where
-// the wiki is kept in another store (store.OpenStore: SQLite), landed in
+// the wiki is kept in another store (store.OpenerInUse(): SQLite), landed in
 // its database through a handle of its own, no hook told.
 func searchByHand(t testing.TB, wk *searchWiki, rel string, text *string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		path := filepath.Join(wk.Cfg.Data, filepath.FromSlash(rel))
 		var err error
 		if text == nil {
@@ -227,7 +227,7 @@ func searchByHand(t testing.TB, wk *searchWiki, rel string, text *string) {
 		return
 	}
 	all := func(string) bool { return true }
-	s, err := store.OpenStore.Open(filepath.Join(wk.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
+	s, err := store.OpenerInUse().Open(filepath.Join(wk.Cfg.Data, store.DBName), storage.NameRules{Page: all, File: all}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func searchByHand(t testing.TB, wk *searchWiki, rel string, text *string) {
 // page the store names under it.
 func searchRemoveFolderByHand(t testing.TB, wk *searchWiki, folder string) {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		if err := os.RemoveAll(filepath.Join(wk.Cfg.Data, filepath.FromSlash(folder))); err != nil {
 			t.Fatal(err)
 		}
@@ -265,7 +265,7 @@ func searchRemoveFolderByHand(t testing.TB, wk *searchWiki, folder string) {
 // text landed again by hand (a new stamp).
 func searchTouch(t testing.TB, wk *searchWiki, slug string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		text, _, err := wk.PageStore().Read(context.Background(), slug)
 		if err != nil {
 			t.Fatal(err)
@@ -390,11 +390,11 @@ func searchNewTask(t *testing.T, wk *searchWiki, user, title string, private boo
 }
 
 // searchOnDiskOnly: the test skipped where the wiki is kept in a store
-// other than git's (store.OpenStore: the SQLite store, under the tag
+// other than git's (store.OpenerInUse(): the SQLite store, under the tag
 // sqlitestore), since what it looks at only a disk has (why).
 func searchOnDiskOnly(t testing.TB, why string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }

@@ -881,7 +881,7 @@ func TestStoreImportsOnlyLeaves(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := storeImports[path] != "" || path == "zonewiki/internal/store" ||
 				strings.HasSuffix(name, "_test.go") && storeTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/store", name, path) // the store's tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/store", name, path) // the store's tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: the store imports of Zonewiki only the leaves storeImports names, its tests also those "+
@@ -1020,7 +1020,7 @@ func TestAccessImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := accessImports[path] != "" || path == "zonewiki/internal/access" ||
 				strings.HasSuffix(name, "_test.go") && accessTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/access", name, path) // access's tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/access", name, path) // access's tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: the access layer imports of Zonewiki only the store and the leaves accessImports names, "+
@@ -1101,7 +1101,7 @@ func TestSharedImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := sharedImports[path] != "" || path == "zonewiki/internal/shared" ||
 				strings.HasSuffix(name, "_test.go") && sharedTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/shared", name, path) // shared's tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/shared", name, path) // shared's tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: shared imports of Zonewiki only the access layer, the store and the leaves "+
@@ -1188,7 +1188,7 @@ func TestTasksImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := tasksImports[path] != "" || path == "zonewiki/internal/tasks" ||
 				strings.HasSuffix(name, "_test.go") && tasksTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/tasks", name, path) // the tasks' tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/tasks", name, path) // the tasks' tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: tasks imports of Zonewiki only shared, the access layer, the store and the leaves "+
@@ -1272,7 +1272,7 @@ func TestPagesImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := pagesImports[path] != "" || path == "zonewiki/internal/pages" ||
 				strings.HasSuffix(name, "_test.go") && pagesTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/pages", name, path) // the pages' tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/pages", name, path) // the pages' tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: pages imports of Zonewiki only shared, the access layer, the store and the leaves "+
@@ -1360,7 +1360,7 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := contentImports[path] != "" || path == "zonewiki/internal/content" ||
 				strings.HasSuffix(name, "_test.go") && contentTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/content", name, path) // content's tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/content", name, path) // content's tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: content imports of Zonewiki only the access layer, the store and the leaves "+
@@ -1594,7 +1594,7 @@ func TestSpacesImportsOnlyThoseBelow(t *testing.T) {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := spacesImports[path] != "" || path == "zonewiki/internal/spaces" ||
 				strings.HasSuffix(name, "_test.go") && spacesTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/spaces", name, path) // spaces' tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/spaces", name, path) // spaces' tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
 				path == "net/http" || strings.HasPrefix(path, "net/http/") {
 				t.Errorf("%s imports %s: spaces imports of Zonewiki only news, content, the access layer, the store and "+
@@ -1859,7 +1859,7 @@ func TestWebImportsOnlyThoseBelow(t *testing.T) {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
 			allowed := webImports[path] != "" || ofTests && webTestImports[path] != "" && !(f.Name.Name == "web" && path == "zonewiki/internal/web") ||
-				sqliteTaggedTestMayImport(t, "internal/web", name, path) // the web's tests on SQLite (OpenStore)
+				sqliteTaggedTestMayImport(t, "internal/web", name, path) // the web's tests on SQLite (store.OpenerInUse())
 			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
 				t.Errorf("%s imports %s: the web imports of Zonewiki only the packages below it that webImports names, "+
 					"its tests also those of webTestImports (layers_guard_test.go). "+

@@ -74,7 +74,7 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	var cn *Pages
 	fail := new(string)
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		cn, fail = x3FailingWiki(t, "", nil) // its texts' reads fail by the switch, as git's --batch below
 	} else {
 		cn = lastCommitsWiki(t)
@@ -102,7 +102,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 		t.Errorf("texts: %q", got)
 	}
 	t.Run("texts fail", func(t *testing.T) {
-		if *fail = "Deleted texts"; store.OpenStore == nil {
+		if *fail = "Deleted texts"; store.OpenerInUse() == nil {
 			failingGit(t, "--batch")
 		}
 		defer func() { *fail = "" }()

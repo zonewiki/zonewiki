@@ -19,7 +19,7 @@ var pageReadsSQLiteUse func(t *testing.T)
 // pageReadsOnSQLite: wikitest.New on the SQLite store, which can keep a
 // history and nothing more of git's, with alice and bob as its users;
 // skipped in a build without the tag. Not parallel: the store a wiki is
-// kept in is the process's (OpenStore).
+// kept in is the process's (store.OpenerInUse()).
 func pageReadsOnSQLite(t *testing.T, pages map[string]string) *wiki.Wiki {
 	t.Helper()
 	if pageReadsSQLiteUse == nil {

@@ -24,7 +24,7 @@ const strictFindID = "0a1b2c3d-0000-4000-8000-00000000eeee"
 // fails (x3Failing), as strictFindHidden makes it.
 func strictFindWiki(t *testing.T) *Content {
 	t.Helper()
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return membersWiki(t)
 	}
 	cn, fail := x3FailingWiki(t, "", nil)
@@ -41,7 +41,7 @@ func strictFindWiki(t *testing.T) *Content {
 // SQLite store strictFindWiki's store fails to open it).
 func strictFindHidden(t *testing.T, cn *Content) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		return
 	}
 	path := cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
@@ -59,8 +59,8 @@ func strictFindHidden(t *testing.T, cn *Content) {
 // free: a task isn't created under it (a dialog's id), nor brought back by
 // an undo, while it can't be told (ErrCorrupt), so no two tasks share it.
 func TestAnIdIsntTakenWhileAnyTaskFileCantBeRead(t *testing.T) {
-	parallel := func(t *testing.T) { // the SQLite store's double is set in the package's OpenStore: one at a time
-		if store.OpenStore == nil {
+	parallel := func(t *testing.T) { // the SQLite store's double is set in the package's store.OpenerInUse(): one at a time
+		if store.OpenerInUse() == nil {
 			t.Parallel()
 		}
 	}

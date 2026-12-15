@@ -82,7 +82,7 @@ func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
 		cn.Cfg.Caps.History = true
-		if store.OpenStore == nil {
+		if store.OpenerInUse() == nil {
 			if err := cn.GitSetup(); err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +90,7 @@ func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 		path := cn.TaskFiles.OpenPath(taskmodel.SharedOwner)
 		rel, _ := cn.WikiRel(path)
 		storeByHand(t, cn, rel, storeText(`[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n"))
-		if store.OpenStore == nil {
+		if store.OpenerInUse() == nil {
 			for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "By hand"}} {
 				if r := cn.RunGit(args...); r.Code != 0 {
 					t.Fatal(r.Stderr)

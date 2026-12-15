@@ -332,7 +332,7 @@ func TestMakePrivateAndAMemberAddedTogetherEndConsistent(t *testing.T) {
 // in alice's Private is on disk, where git keeps the wiki, else its page
 // beds in the store (asked off the test's goroutine: no t).
 func makePrivateMoveBegun(wk *spacesTestWiki) bool {
-	if store.OpenStore == nil {
+	if store.OpenerInUse() == nil {
 		return pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/~/alice/shed"))
 	}
 	there, _ := storage.Exists(context.Background(), wk.PageStore(), "spaces/~/alice/shed/beds")

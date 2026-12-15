@@ -1,4 +1,4 @@
-// Which store keeps the wiki (OpenStore): the git store of the wiki's
+// Which store keeps the wiki (openStore): the git store of the wiki's
 // folder, Zonewiki's own, or one a build hands in (the tagged build's
 // SQLite store, go/sqlitestore.go); the folder checked for the other
 // store's files before anything is written there (OtherStoreError); and
@@ -29,8 +29,8 @@ const DBName = "wiki.db"
 
 // DBFiles: the database's files, each the SQLite store's alone: no
 // build that keeps the wiki as files serves or commits a folder holding
-// one (OtherStoreError).
-var DBFiles = []string{DBName, DBName + "-wal", DBName + "-shm"}
+// one (OtherStoreError). A function, as the package exports no variable.
+func DBFiles() []string { return []string{DBName, DBName + "-wal", DBName + "-shm"} }
 
 // Opener: a store other than git's: what it can do (Caps, set on Cfg by
 // LoadConfig) and how it is opened (Open): on its database db (DBName in
@@ -41,14 +41,21 @@ type Opener struct {
 	Open func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
 }
 
-// OpenStore: the store a build opens the wiki in; nil in Zonewiki's own
+// openStore: the store a build opens the wiki in; nil in Zonewiki's own
 // build: the git store. Set before the wiki's settings are loaded (main,
-// through UseStore), never after.
-var OpenStore *Opener
+// through UseStore), never after. Unexported, as the package exports no
+// variable: a door may set it (UseStore, main's) but not read it and open
+// a second store on the wiki's folder (OpenerInUse isn't for doors).
+var openStore *Opener
 
-// UseStore: the wiki is kept in the store o opens (OpenStore); nil: the
-// git store. Called by main before anything opens the wiki.
-func UseStore(o *Opener) { OpenStore = o }
+// UseStore: the wiki is kept in the store o opens (openStore); nil: the
+// git store. Called by main before anything opens the wiki, and by the
+// tests that run a layer on another store.
+func UseStore(o *Opener) { openStore = o }
+
+// OpenerInUse: the opener UseStore set, nil for the git store; for
+// wikitest and the tests that ask which store they run on.
+func OpenerInUse() *Opener { return openStore }
 
 // diskless: a store other than git's as Pages, in the wiki's store st:
 // its pages are no files on disk, so PagePath refuses (storage.ErrNoFile): a
@@ -101,10 +108,10 @@ func (d diskless) Land(ctx context.Context, l storage.Landing) (storage.Landed, 
 	return landed, err
 }
 
-// openPages: the store OpenStore names, opened on the database in the
+// openPages: the store openStore names, opened on the database in the
 // folder data with rules, as Pages.
 func (st *Store) openPages(data string, rules storage.NameRules) (Pages, error) {
-	s, err := OpenStore.Open(filepath.Join(data, DBName), rules, st.Cfg.Sync)
+	s, err := openStore.Open(filepath.Join(data, DBName), rules, st.Cfg.Sync)
 	if err != nil {
 		return nil, err
 	}
@@ -116,7 +123,7 @@ func (st *Store) openPages(data string, rules storage.NameRules) (Pages, error) 
 // handed out.
 var readRules = storage.NameRules{Page: func(string) bool { return true }, File: func(string) bool { return true }}
 
-// pagesOpened: the store OpenStore names as OpenPages opened it for the
+// pagesOpened: the store openStore names as OpenPages opened it for the
 // wiki's folder; false where it hasn't.
 func (st *Store) pagesOpened() (storage.Store, bool) {
 	st.pageStore.Lock()
@@ -128,7 +135,7 @@ func (st *Store) pagesOpened() (storage.Store, bool) {
 	return d.Store, true
 }
 
-// openedStore: the store OpenStore names, for the store's own reads (who
+// openedStore: the store openStore names, for the store's own reads (who
 // made versions, which folders hold something, its history): the one
 // OpenPages opened for the folder, or, before it is (a start, a command),
 // one opened on its database for these reads alone (readRules), closed
@@ -146,7 +153,7 @@ func (st *Store) openedStore() (s storage.Store, done func(), err error) {
 	case err != nil:
 		return nil, nil, err
 	}
-	if s, err = OpenStore.Open(filepath.Join(st.Cfg.Data, DBName), readRules, st.Cfg.Sync); err != nil {
+	if s, err = openStore.Open(filepath.Join(st.Cfg.Data, DBName), readRules, st.Cfg.Sync); err != nil {
 		return nil, nil, err
 	}
 	return s, func() { closeStore(s) }, nil
@@ -163,7 +170,7 @@ func closeStore(s any) {
 	}
 }
 
-// ClosePages: the store OpenStore names, as OpenPages opened it, closed
+// ClosePages: the store openStore names, as OpenPages opened it, closed
 // and forgotten (the next OpenPages opens it again), so that the wiki's
 // folder can go (Wiki.Settle, at the end of a test or the process). The
 // git store holds nothing open: nothing to do.
@@ -176,7 +183,7 @@ func (st *Store) ClosePages() {
 	}
 }
 
-// storeUsersInHistory: usersInHistory on the store OpenStore names: the
+// storeUsersInHistory: usersInHistory on the store openStore names: the
 // author of a version of its history (its Log of the whole wiki) that a
 // user made, a visitor too (people.VisitorAuthor, as git's history counts
 // one: only a named wiki has visitors), "" if only Zonewiki made them
@@ -201,7 +208,7 @@ func (st *Store) storeUsersInHistory() (string, error) {
 	return user, nil
 }
 
-// storeFirstFolder: firstFolder on the store OpenStore names: the first
+// storeFirstFolder: firstFolder on the store openStore names: the first
 // folder in dir (by name, a rel: "private/carol") that holds a page or a
 // file at any depth (its Folders), "" where none does or there is no
 // database yet; an error where it can't be listed.
@@ -221,10 +228,10 @@ func (st *Store) storeFirstFolder(dir string) (string, error) {
 }
 
 // Side: the opened store's optional pieces, to ask storage.MergerOf,
-// RemoteOf and UpkeepOf of: the git side (gitSide), or the store OpenStore
+// RemoteOf and UpkeepOf of: the git side (gitSide), or the store openStore
 // opened (nil before OpenPages opened it: it has none then).
 func (st *Store) Side() any {
-	if OpenStore == nil {
+	if openStore == nil {
 		return gitSide{st}
 	}
 	st.pageStore.Lock()
@@ -240,14 +247,14 @@ func (st *Store) Side() any {
 // anything is written in it. Zonewiki's own build (the git store) refuses
 // a folder holding any of DBFiles: it would commit the database to git
 // and serve an empty wiki beside it. A build that opens another store
-// (OpenStore) refuses one holding .git or anything but .zone,
+// (openStore) refuses one holding .git or anything but .zone,
 // .zone-format, DBFiles and an empty _assets: it would serve an empty
 // wiki beside the pages. A folder (or file) that can't be looked at is
 // refused too, never read as nothing there.
 func (st *Store) OtherStoreError() error {
 	data := st.Cfg.Data
-	if OpenStore == nil {
-		for _, name := range DBFiles {
+	if openStore == nil {
+		for _, name := range DBFiles() {
 			switch _, err := os.Lstat(filepath.Join(data, name)); {
 			case err == nil:
 				return fmt.Errorf("%s holds %s, a wiki kept in a SQLite database, which this build of Zonewiki doesn't open "+
@@ -266,7 +273,7 @@ func (st *Store) OtherStoreError() error {
 	for _, e := range entries {
 		name := e.Name()
 		switch {
-		case slices.Contains(DBFiles, name), name == people.StateDirName && e.IsDir(), name == FormatFileName:
+		case slices.Contains(DBFiles(), name), name == people.StateDirName && e.IsDir(), name == FormatFileName:
 			continue
 		case name == "_assets" && e.IsDir():
 			files, err := os.ReadDir(filepath.Join(data, name))
@@ -281,7 +288,7 @@ func (st *Store) OtherStoreError() error {
 	return nil
 }
 
-// noneOnDisk: nil where l, on the store OpenStore names, hands in no file
+// noneOnDisk: nil where l, on the store openStore names, hands in no file
 // written on disk: no Paths, and no Also rel (also) that is a file or
 // folder in the wiki's folder, which the store would leave out of its
 // version unsaid. An Also rel not on disk is the store's own draft. One

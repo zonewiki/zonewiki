@@ -82,7 +82,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			for rel, text := range left { // uncommitted on git; on the SQLite store a hand's version
 				storeByHandAt(t, cn, at(rel), text)
 			}
-			if store.OpenStore != nil {
+			if store.OpenerInUse() != nil {
 				storeLand(t, cn, "bob", "Save", map[string]string{"spaces/~/ghost/g.md": "# G\n\n[[notes/shared]]\n",
 					"notes/shared.md": "# Shared\n\n[[tasks: tag=foo]] [[tasks: list=team]]\n"})
 			} else {
@@ -103,7 +103,7 @@ func TestOthersWritesRewriteTheOldFoldersAsMainPages(t *testing.T) {
 			// Nothing of them left uncommitted on git; on the SQLite store
 			// they were versions already, so only the change below says it.
 			for _, f := range must(cn.UncommittedFiles()) {
-				if _, ok := left[f.Filepath]; ok && store.OpenStore == nil {
+				if _, ok := left[f.Filepath]; ok && store.OpenerInUse() == nil {
 					t.Errorf("left uncommitted: %s", f.Filepath)
 				}
 			}

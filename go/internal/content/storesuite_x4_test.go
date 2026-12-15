@@ -34,7 +34,7 @@ import (
 // FromRel), "Land" (arg: the landing's message).
 type x4Fault func(op, arg string) error
 
-// x4OnSQLite: store.OpenStore wrapped for the rest of the test
+// x4OnSQLite: store.OpenerInUse() wrapped for the rest of the test
 // (x4WrapStores), each store it opens an x4Store asking *fault (nil: none
 // fails); skipped on git's store, whose tests are the disk's (of:
 // which). inner: the store under the double opened last and still open,
@@ -48,16 +48,16 @@ func x4OnSQLite(t *testing.T, of string) (fault *x4Fault, inner func() storage.S
 	return fault, inner
 }
 
-// x4WrapStores: store.OpenStore (the SQLite store's opener, set under the
+// x4WrapStores: store.OpenerInUse() (the SQLite store's opener, set under the
 // tag sqlitestore) wrapped for the rest of the test, each store it opens
 // handed out as wrap makes it (a test's double around it), closed when
-// the test ends; skipped with skip where OpenStore is nil (git's store).
-// Not parallel: OpenStore is the process's. The one swap of OpenStore
+// the test ends; skipped with skip where store.OpenerInUse() is nil (git's store).
+// Not parallel: store.OpenerInUse() is the process's. The one swap of the store's opener
 // for a double in content's tests (x4OnSQLite, writersOnSQLiteAs). inner:
 // the store under the double opened last and still open.
 func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.Store) (inner func() storage.Store) {
 	t.Helper()
-	before := store.OpenStore
+	before := store.OpenerInUse()
 	if before == nil {
 		t.Skip(skip)
 	}
@@ -82,9 +82,9 @@ func x4WrapStores(t *testing.T, skip string, wrap func(storage.Store) storage.St
 			return s.(interface{ Close() error }).Close()
 		}}, nil
 	}
-	store.OpenStore = &o
+	store.UseStore(&o)
 	t.Cleanup(func() {
-		store.OpenStore = before
+		store.UseStore(before)
 		mu.Lock()
 		left := slices.Clone(open)
 		mu.Unlock()

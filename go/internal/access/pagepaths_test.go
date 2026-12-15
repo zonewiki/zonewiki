@@ -16,7 +16,7 @@ func TestIterPagesSkipsUnderscoreAndHiddenFolders(t *testing.T) {
 	t.Parallel()
 	pages := map[string]string{"index": "# Home\n", "top": "# Top\n", "a/b/deep": "# Deep\n"}
 	for _, skipped := range []string{"_assets/x", ".leaf/y", ".zone/y", ".git/objects/z", "a/_drafts/w", "a/.hidden/v"} {
-		if store.OpenStore == nil { // another store's rules refuse these names
+		if store.OpenerInUse() == nil { // another store's rules refuse these names
 			pages[skipped] = "# no\n"
 		}
 	}

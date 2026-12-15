@@ -57,7 +57,7 @@ func shedWithLists(t *testing.T) *spacesTestWiki {
 // removed private space may have left in its task folder.
 func makePrivateLeftover(t *testing.T, wk *spacesTestWiki, dir, name string) {
 	t.Helper()
-	if store.OpenStore != nil {
+	if store.OpenerInUse() != nil {
 		spacesPathByHand(t, wk, filepath.Join(dir, name), "left\n", 0o600)
 		return
 	}
