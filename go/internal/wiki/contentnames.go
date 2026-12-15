@@ -1,28 +1,24 @@
 // Content's names the packages above the wiki read through it: the web,
 // the tools (mcp) and main name them wiki.X. Content (pages and tasks) is
 // package content (go/internal/content), which Wiki embeds, the pages
-// package pages (go/internal/pages), the tasks package tasks
-// (go/internal/tasks) and what both rest on package shared
-// (go/internal/shared), all of which Content embeds; their methods come
-// by promotion. The wiki's own code names the four packages. Each name here is
-// used above the wiki (TestTheWikisForwardedNamesAreUsedAbove).
+// package pages (go/internal/pages) and what pages and tasks rest on
+// package shared (go/internal/shared), both of which Content embeds; their
+// methods come by promotion. The tasks (package tasks) are Wiki's Tasks,
+// a named field, and the doors name their package's types and functions
+// as tasks.X. The wiki's own code names the four packages. Each name here
+// is used above the wiki (TestTheWikisForwardedNamesAreUsedAbove).
 
 package wiki
 
 import (
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/tasks"
 )
 
-// Content's types (packages pages, tasks, shared).
+// Content's types (packages pages, shared).
 type (
-	// APITask: package tasks' APITask.
-	APITask = tasks.APITask
 	// AskError: package shared's AskError.
 	AskError = shared.AskError
-	// AssignedBefore: package tasks' AssignedBefore.
-	AssignedBefore = tasks.AssignedBefore
 	// DeletedPageShown: package pages' DeletedPageShown.
 	DeletedPageShown = pages.DeletedPageShown
 	// EditorSave: package pages' EditorSave.
@@ -31,16 +27,12 @@ type (
 	Handed = shared.Handed
 	// HelpDoc: package shared's HelpDoc.
 	HelpDoc = shared.HelpDoc
-	// Look: package tasks' Look.
-	Look = tasks.Look
 	// MergeOutcome: package pages' MergeOutcome.
 	MergeOutcome = pages.MergeOutcome
 	// PageMention: package shared's PageMention.
 	PageMention = shared.PageMention
 	// PageNewText: package pages' PageNewText.
 	PageNewText = pages.PageNewText
-	// Recurrence: package tasks' Recurrence.
-	Recurrence = tasks.Recurrence
 	// Req: package shared's Req.
 	Req = shared.Req
 	// SeenAt: package shared's SeenAt.
@@ -53,7 +45,7 @@ type (
 	Watched = shared.Watched
 )
 
-// Content's constants (packages pages, tasks, shared).
+// Content's constants (packages pages, shared).
 const (
 	// MaxSameName: package pages' MaxSameName.
 	MaxSameName = pages.MaxSameName
@@ -67,7 +59,7 @@ const (
 	UndoMost = pages.UndoMost
 )
 
-// Content's functions and variables (packages pages, tasks, shared).
+// Content's functions and variables (packages pages, shared).
 var (
 	// AppendHeading: package pages' AppendHeading.
 	AppendHeading = pages.AppendHeading
@@ -79,8 +71,6 @@ var (
 	ConflictBlocks = pages.ConflictBlocks
 	// DocsRoot: package shared's DocsRoot.
 	DocsRoot = shared.DocsRoot
-	// ErrNotYourComment: package tasks' ErrNotYourComment.
-	ErrNotYourComment = tasks.ErrNotYourComment
 	// FindPublic: package shared's FindPublic.
 	FindPublic = shared.FindPublic
 	// FolderKey: package shared's FolderKey.

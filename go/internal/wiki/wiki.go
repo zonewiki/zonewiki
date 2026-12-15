@@ -128,6 +128,13 @@ type Wiki struct {
 	// package's types and functions as search.X; made by NewWiki.
 	Search *search.Search
 
+	// Tasks: the wiki's tasks (package tasks), the *tasks.Tasks its
+	// Content embeds, held here by name too: its fields and methods are
+	// reached through it (wk.Tasks.TaskFiles, wk.Tasks.CheckListRename(…)), and a
+	// door names its package's types and functions as tasks.X; set by
+	// NewWiki.
+	Tasks *tasks.Tasks
+
 	// News: the wiki's news (package news: the morning mail's state, its
 	// loop's kick) on the same Content. A named field, not embedded: its
 	// fields and methods are reached through it (wk.News.DigestsSent,
@@ -160,6 +167,7 @@ func NewWiki() *Wiki {
 	wk := &Wiki{}
 	st := store.New(wk.committed, wk.settingsSwapped, wk.settingsTaken)
 	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
+	wk.Tasks = wk.Content.Tasks
 	wk.Search = search.New(wk.Content)
 	wk.News = news.New(wk.Content)
 	wk.Spaces = spaces.New(wk.Content, wk.News)
