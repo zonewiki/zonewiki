@@ -3,8 +3,8 @@ package spaces
 import (
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 )
@@ -50,7 +50,7 @@ func TestAPrivateSpacesUploadIsKnownByItsAddress(t *testing.T) {
 	if url != "/spaces/~alice/journal/_assets/a%20b.png" {
 		t.Fatalf("UploadURL %q", url)
 	}
-	refs := content.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "")
+	refs := pages.UploadRefs("![a]("+url+") ![b](/spaces/~alice/_assets/b.png) ![c](/spaces/dev/x/_assets/c.png)", "")
 	if len(refs) != 2 || refs[0].Folder != "spaces/~alice/journal" || refs[0].File != "a b.png" || refs[1].Folder != "spaces/~alice" {
 		t.Errorf("uploadRefs %+v", refs)
 	}

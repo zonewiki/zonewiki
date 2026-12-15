@@ -1,20 +1,21 @@
 // Content's names the packages above the wiki read through it: the web,
 // the tools (mcp) and main name them wiki.X. Content (pages and tasks) is
-// package content (go/internal/content), which Wiki embeds, the tasks
-// package tasks (go/internal/tasks) and what both rest on package shared
-// (go/internal/shared), both of which Content embeds; their methods come
-// by promotion. The wiki's own code names the three packages. Each name here is
+// package content (go/internal/content), which Wiki embeds, the pages
+// package pages (go/internal/pages), the tasks package tasks
+// (go/internal/tasks) and what both rest on package shared
+// (go/internal/shared), all of which Content embeds; their methods come
+// by promotion. The wiki's own code names the four packages. Each name here is
 // used above the wiki (TestTheWikisForwardedNamesAreUsedAbove).
 
 package wiki
 
 import (
-	"zonewiki/internal/content"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasks"
 )
 
-// Content's types (package content).
+// Content's types (packages pages, tasks, shared).
 type (
 	// APITask: package tasks' APITask.
 	APITask = tasks.APITask
@@ -22,22 +23,22 @@ type (
 	AskError = shared.AskError
 	// AssignedBefore: package tasks' AssignedBefore.
 	AssignedBefore = tasks.AssignedBefore
-	// DeletedPageShown: package content's DeletedPageShown.
-	DeletedPageShown = content.DeletedPageShown
-	// EditorSave: package content's EditorSave.
-	EditorSave = content.EditorSave
+	// DeletedPageShown: package pages' DeletedPageShown.
+	DeletedPageShown = pages.DeletedPageShown
+	// EditorSave: package pages' EditorSave.
+	EditorSave = pages.EditorSave
 	// Handed: package shared's Handed.
 	Handed = shared.Handed
 	// HelpDoc: package shared's HelpDoc.
 	HelpDoc = shared.HelpDoc
 	// Look: package tasks' Look.
 	Look = tasks.Look
-	// MergeOutcome: package content's MergeOutcome.
-	MergeOutcome = content.MergeOutcome
+	// MergeOutcome: package pages' MergeOutcome.
+	MergeOutcome = pages.MergeOutcome
 	// PageMention: package shared's PageMention.
 	PageMention = shared.PageMention
-	// PageNewText: package content's PageNewText.
-	PageNewText = content.PageNewText
+	// PageNewText: package pages' PageNewText.
+	PageNewText = pages.PageNewText
 	// Recurrence: package tasks' Recurrence.
 	Recurrence = tasks.Recurrence
 	// Req: package shared's Req.
@@ -52,30 +53,30 @@ type (
 	Watched = shared.Watched
 )
 
-// Content's constants (package content).
+// Content's constants (packages pages, tasks, shared).
 const (
-	// MaxSameName: package content's MaxSameName.
-	MaxSameName = content.MaxSameName
+	// MaxSameName: package pages' MaxSameName.
+	MaxSameName = pages.MaxSameName
 	// TicketLifetime: package shared's TicketLifetime.
 	TicketLifetime = shared.TicketLifetime
 	// TicketPrefix: package shared's TicketPrefix.
 	TicketPrefix = shared.TicketPrefix
 	// TicketsPerUser: package shared's TicketsPerUser.
 	TicketsPerUser = shared.TicketsPerUser
-	// UndoMost: package content's UndoMost.
-	UndoMost = content.UndoMost
+	// UndoMost: package pages' UndoMost.
+	UndoMost = pages.UndoMost
 )
 
-// Content's functions and variables (package content).
+// Content's functions and variables (packages pages, tasks, shared).
 var (
-	// AppendHeading: package content's AppendHeading.
-	AppendHeading = content.AppendHeading
+	// AppendHeading: package pages' AppendHeading.
+	AppendHeading = pages.AppendHeading
 	// ConfirmValue: package shared's ConfirmValue.
 	ConfirmValue = shared.ConfirmValue
 	// ConfirmedDigest: package shared's ConfirmedDigest.
 	ConfirmedDigest = shared.ConfirmedDigest
-	// ConflictBlocks: package content's ConflictBlocks.
-	ConflictBlocks = content.ConflictBlocks
+	// ConflictBlocks: package pages' ConflictBlocks.
+	ConflictBlocks = pages.ConflictBlocks
 	// DocsRoot: package shared's DocsRoot.
 	DocsRoot = shared.DocsRoot
 	// ErrNotYourComment: package tasks' ErrNotYourComment.
@@ -88,26 +89,26 @@ var (
 	HelpNameRE = shared.HelpNameRE
 	// InFolder: package shared's InFolder.
 	InFolder = shared.InFolder
-	// IsNoPage: package content's IsNoPage.
-	IsNoPage = content.IsNoPage
+	// IsNoPage: package pages' IsNoPage.
+	IsNoPage = pages.IsNoPage
 	// ListFollowKey: package shared's ListFollowKey.
 	ListFollowKey = shared.ListFollowKey
 	// ManualPages: package shared's ManualPages.
 	ManualPages = shared.ManualPages
 	// ManualTopics: package shared's ManualTopics.
 	ManualTopics = shared.ManualTopics
-	// MdLinkMisses: package content's MdLinkMisses.
-	MdLinkMisses = content.MdLinkMisses
+	// MdLinkMisses: package pages' MdLinkMisses.
+	MdLinkMisses = pages.MdLinkMisses
 	// ModTime: package shared's ModTime.
 	ModTime = shared.ModTime
-	// NoteDate: package content's NoteDate.
-	NoteDate = content.NoteDate
-	// Partly: package content's Partly.
-	Partly = content.Partly
-	// PendingNote: package content's PendingNote.
-	PendingNote = content.PendingNote
-	// PendingPagesNote: package content's PendingPagesNote.
-	PendingPagesNote = content.PendingPagesNote
+	// NoteDate: package pages' NoteDate.
+	NoteDate = pages.NoteDate
+	// Partly: package pages' Partly.
+	Partly = pages.Partly
+	// PendingNote: package pages' PendingNote.
+	PendingNote = pages.PendingNote
+	// PendingPagesNote: package pages' PendingPagesNote.
+	PendingPagesNote = pages.PendingPagesNote
 	// PublicFiles: package shared's PublicFiles.
 	PublicFiles = shared.PublicFiles
 	// PublicStamp: package shared's PublicStamp.
@@ -116,6 +117,6 @@ var (
 	ReadDoc = shared.ReadDoc
 	// SplitConfirm: package shared's SplitConfirm.
 	SplitConfirm = shared.SplitConfirm
-	// UploadedMeanwhile: package content's UploadedMeanwhile.
-	UploadedMeanwhile = content.UploadedMeanwhile
+	// UploadedMeanwhile: package pages' UploadedMeanwhile.
+	UploadedMeanwhile = pages.UploadedMeanwhile
 )

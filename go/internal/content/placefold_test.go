@@ -18,7 +18,7 @@ func TestNoshareFolderHidesEverySpellingPlaceOfReadsAsIt(t *testing.T) {
 	cn.Settings().NoshareFolder = []string{"spaces/~/sam/", "spaces/kiln/"}
 	for slug, in := range map[string]bool{"spaces/~/sam/x": true, "spaces/~/SAM/x": true, "spaces/~/ſam/x": true, "ſpaces/~/sam/x": true,
 		"spaces/Kiln/x": true, "spaces/~/samuel/x": false, "spaces/~/ſamuel/x": false, "spaces/kİln/x": true} {
-		if got := cn.inNoshareFolder(slug); got != in {
+		if got := cn.InNoshareFolder(slug); got != in {
 			t.Errorf("%s: in a noshare folder %v, want %v", slug, got, in)
 		}
 	}

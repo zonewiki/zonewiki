@@ -16,6 +16,7 @@ import (
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	sharedpkg "zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -92,7 +93,7 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	if err != nil {
 		return nil, err
 	}
-	notFound := refusal.RefuseAs(refusal.RefusedNotFound, MsgTagRenameNoTag)
+	notFound := refusal.RefuseAs(refusal.RefusedNotFound, pagespkg.MsgTagRenameNoTag)
 	files, err := cn.readTagFiles()
 	if err != nil {
 		return nil, err
@@ -110,10 +111,10 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 	plan := &tagPlan{Old: old, name: name, owners: cn.TagOwners(user, shared)}
 	plan.merges = taken && strings.ToLower(name) != old
 	if plan.merges && !merge {
-		return nil, refusal.RefuseAs(refusal.RefusedExists, MsgTagRenameMerges, name, old)
+		return nil, refusal.RefuseAs(refusal.RefusedExists, pagespkg.MsgTagRenameMerges, name, old)
 	}
 	if !cn.tagPlanChanges(user, plan, texts, files, shared) {
-		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, MsgTagRenameUnchanged, name)
+		return nil, refusal.RefuseAs(refusal.RefusedUnchanged, pagespkg.MsgTagRenameUnchanged, name)
 	}
 	return plan, nil
 }
@@ -123,16 +124,16 @@ func (cn *Content) checkTagRenameLocked(user access.Asker, tag, newName string, 
 func cleanTagRename(tag, newName string) (old, name string, err error) {
 	olds, names := taskmodel.CleanTags([]string{tag}), taskmodel.CleanTags([]string{newName})
 	if len(olds) == 0 {
-		return "", "", refusal.Refuse(MsgTagRenameWhich)
+		return "", "", refusal.Refuse(pagespkg.MsgTagRenameWhich)
 	}
 	if len(names) == 0 {
-		return "", "", refusal.Refuse(MsgTagRenameNewEmpty)
+		return "", "", refusal.Refuse(pagespkg.MsgTagRenameNewEmpty)
 	}
 	// What would end an embed's value, or a line (mdtext.HasLineBreak: the
 	// clean-up makes a hyphen of some, not of U+001C-U+001E), in every page
 	// the name is written into.
 	if strings.ContainsAny(names[0], "[],|=") || mdtext.HasLineBreak(newName) {
-		return "", "", refusal.Refuse(MsgTagRenameBadName)
+		return "", "", refusal.Refuse(pagespkg.MsgTagRenameBadName)
 	}
 	return strings.ToLower(olds[0]), names[0], nil
 }
@@ -337,7 +338,7 @@ func (cn *Content) renameTagChanged(plan *tagPlan, err error) error {
 	oplog.Logf("rename of tag #%s: %v", plan.Old, err)
 	for _, p := range plan.pages {
 		if at, err := cn.PageStamp(p.Slug); err != nil || at != p.at {
-			return refusal.RefuseAs(refusal.RefusedConflict, MsgPageChangedMeanwhile, p.Slug)
+			return refusal.RefuseAs(refusal.RefusedConflict, pagespkg.MsgPageChangedMeanwhile, p.Slug)
 		}
 	}
 	return errTasksChangedMeanwhile
@@ -346,7 +347,7 @@ func (cn *Content) renameTagChanged(plan *tagPlan, err error) error {
 // errTasksChangedMeanwhile: a write with tasks (a tag's rename, an undo)
 // the store refused as a task file changed since its read, nothing
 // written: a conflict, which names no file.
-var errTasksChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, MsgTasksChangedMeanwhile)
+var errTasksChangedMeanwhile = refusal.RefuseAs(refusal.RefusedConflict, pagespkg.MsgTasksChangedMeanwhile)
 
 // tasksChangedMeanwhile: err of a task write's plan, a task file that
 // changed between two of its reads (taskfiles.ErrChanged) said as

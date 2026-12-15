@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -58,7 +59,7 @@ func TestAPageRenameSaysLinksWereLeftWhereAListsFolderCantBeListed(t *testing.T)
 	for _, mode := range listsContentUnlistedListsModes {
 		cn, _ := listsContentUnlistedListsWiki(t, mode)
 		_, _, err := cn.RenamePageOp(access.AsUser("alice"), "notes/a", "notes/b", "", "")
-		if _, left := err.(*LinksLeft); !left {
+		if _, left := err.(*pages.LinksLeft); !left {
 			t.Errorf("%o: the rename: %v", mode, err)
 		}
 	}

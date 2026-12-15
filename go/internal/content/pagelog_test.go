@@ -204,18 +204,18 @@ func TestPageLogListsWhatFileLogListed(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"c.md", "c2.md", "_assets/x.bin"} {
-		log := must(cn.pageLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0))
+		log := must(cn.PageVersionLog(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel)), 0))
 		var shas []string
 		for _, v := range log {
 			shas = append(shas, v.Sha)
 		}
 		files, renames := cn.CommitsChanges(shas), cn.CommitsRenames(shas)
 		for _, v := range log {
-			if !reflect.DeepEqual(v.files, files[v.Sha]) {
-				t.Errorf("%s %s %q: files %+v, CommitsChanges %+v", rel, v.Sha, v.Msg, v.files, files[v.Sha])
+			if !reflect.DeepEqual(v.Files, files[v.Sha]) {
+				t.Errorf("%s %s %q: files %+v, CommitsChanges %+v", rel, v.Sha, v.Msg, v.Files, files[v.Sha])
 			}
-			if !reflect.DeepEqual(v.renames, renames[v.Sha]) {
-				t.Errorf("%s %s %q: moves %+v, CommitsRenames %+v", rel, v.Sha, v.Msg, v.renames, renames[v.Sha])
+			if !reflect.DeepEqual(v.Renames, renames[v.Sha]) {
+				t.Errorf("%s %s %q: moves %+v, CommitsRenames %+v", rel, v.Sha, v.Msg, v.Renames, renames[v.Sha])
 			}
 		}
 	}

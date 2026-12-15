@@ -3,16 +3,16 @@ package wiki
 import (
 	"strings"
 	"testing"
-	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pages"
 )
 
 // Not parallel: it lowers the limits every wiki's kept texts are cut to.
 func TestBases(t *testing.T) {
 	wk := NewWiki()
-	oldCount, oldBytes := content.BaseCount, content.BaseBytes
-	t.Cleanup(func() { content.BaseCount, content.BaseBytes = oldCount, oldBytes })
-	content.BaseCount, content.BaseBytes = 3, 100
+	oldCount, oldBytes := pages.BaseCount, pages.BaseBytes
+	t.Cleanup(func() { pages.BaseCount, pages.BaseBytes = oldCount, oldBytes })
+	pages.BaseCount, pages.BaseBytes = 3, 100
 	a := wk.KeepBase("a")
 	if got, ok := wk.BaseText(a); !ok || got != "a" || a != mdtext.ContentHash("a") {
 		t.Fatal("kept")
@@ -46,7 +46,7 @@ func TestGivenBasesOutlastSaves(t *testing.T) {
 	t.Parallel()
 	wk := NewWiki()
 	given := wk.KeepGivenBase("the text an idle editor started from")
-	for i := range 2 * content.BaseCount {
+	for i := range 2 * pages.BaseCount {
 		wk.KeepBase(strings.Repeat("x", i))
 	}
 	if _, ok := wk.BaseText(given); !ok {

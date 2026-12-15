@@ -15,6 +15,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
@@ -82,9 +83,9 @@ func TestPageThereTakesWhatItCantSayForNoFreeName(t *testing.T) {
 			pageThereUnsayable(t, cn, how)
 			_, err := cn.RestoreDeletedOp(alice, "d/memo", gone, "")
 			pageThereRefused(t, "restore", err)
-			_, err = cn.WritePagesOp(alice, PagesWrite{Pages: []PageWrite{{Slug: "d/memo", Text: "# New\n", IsNew: true}}, Message: "Create memo"})
+			_, err = cn.WritePagesOp(alice, pages.PagesWrite{Pages: []pages.PageWrite{{Slug: "d/memo", Text: "# New\n", IsNew: true}}, Message: "Create memo"})
 			pageThereRefused(t, "create", err)
-			pageThereRefused(t, "rename onto it", cn.checkTarget(alice, "draft", "d/memo", ""))
+			pageThereRefused(t, "rename onto it", cn.CheckTarget(alice, "draft", "d/memo", ""))
 			_, err = cn.KeepPending(filepath.Join(cn.Cfg.Data, "d", "memo.md"), "d/memo")
 			pageThereRefused(t, "keep pending", err)
 			_, err = cn.WritablePage(alice, "d/memo") // the store's error: a 500, no "no page" (r1 L3)
@@ -196,7 +197,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 		run  func(cn *Content) error
 	}{
 		{"import home", func(*Content) string { return "d/memo" }, func(cn *Content) error {
-			_, _, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
+			_, _, err := cn.ImportHome(alice, pages.ImportInto{Folder: "d/vault", Home: "d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Content) string { return cn.PrivateHomeSlug(alice) }, func(cn *Content) error {
@@ -267,11 +268,11 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	moveCommitText(t, cn, "bob", "spaces/~/bob/b.md", "# B\n", "Create b")
 	pageThereBlocked(t, cn, "a socket by its name", "spaces/~/alice/f/m")
 	_, err := cn.CheckFolderPages(bob, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~/alice/f")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, pages.MsgNoFolder, "spaces/~/alice/f")
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, pages.MsgFolderMoveNotYours, "spaces/~")
 	_, err = cn.CheckFolderPages(access.AsUser("alice"), "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, "spaces/~/alice/f")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, pages.MsgFolderMoveUnread, "spaces/~/alice/f")
 }
 
 // A missing page's links are pointed elsewhere only where it is missing:
@@ -289,7 +290,7 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	said := stderrOf(t, func() {
 		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/dev/plan")
 	})
-	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/dev/plan", "plan").String() || strings.Contains(err.Error(), "no file") {
+	if err == nil || err.Error() != pages.MsgPageNotLookedFor.With("spaces/dev/plan", "plan").String() || strings.Contains(err.Error(), "no file") {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
 	if !strings.Contains(said, "relink: plan couldn't be looked up") {

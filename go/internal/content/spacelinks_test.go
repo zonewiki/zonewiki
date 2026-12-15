@@ -189,7 +189,7 @@ func TestPointIntoSpaceNotTheSameLinkInAnIndentedBlock(t *testing.T) {
 		"[[idea]]\n\n    [[idea]]\n": "[[spaces/dev/idea|idea]]\n\n    [[idea]]\n",
 		"    [[idea]]\n\n[[idea]]\n": "    [[idea]]\n\n[[spaces/dev/idea|idea]]\n",
 	} {
-		if got, _ := cn.pointIntoSpace("spaces/dev/n", text); got != want {
+		if got, _ := cn.PointIntoSpace("spaces/dev/n", text); got != want {
 			t.Errorf("%q: %q, want %q", text, got, want)
 		}
 	}

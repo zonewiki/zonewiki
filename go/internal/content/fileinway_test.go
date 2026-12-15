@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 )
@@ -38,8 +39,8 @@ func fileInWayAt(t *testing.T, cn *Content, rel string) {
 // in the way of slug (a page's, or the folder asked for).
 func fileInWayTold(t *testing.T, what, slug string, err error) {
 	t.Helper()
-	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != msgPageFileInWay.With(slug).String() {
-		t.Errorf("%s past a file on the way: told %v, not %q", what, err, msgPageFileInWay.With(slug))
+	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != pages.MsgPageFileInWay.With(slug).String() {
+		t.Errorf("%s past a file on the way: told %v, not %q", what, err, pages.MsgPageFileInWay.With(slug))
 	}
 }
 
@@ -51,16 +52,16 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 		run              func(cn *Content) error
 	}{
 		{"create", "raw", "raw/x", func(cn *Content) error {
-			_, err := cn.WritePagesOp(alice, PagesWrite{Pages: []PageWrite{{Slug: "raw/x", Text: "# X\n", IsNew: true}}, Message: "Create x"})
+			_, err := cn.WritePagesOp(alice, pages.PagesWrite{Pages: []pages.PageWrite{{Slug: "raw/x", Text: "# X\n", IsNew: true}}, Message: "Create x"})
 			return err
 		}},
-		{"rename", "raw", "raw/x", func(cn *Content) error { return cn.checkTarget(alice, "f/x", "raw/x", "") }},
+		{"rename", "raw", "raw/x", func(cn *Content) error { return cn.CheckTarget(alice, "f/x", "raw/x", "") }},
 		{"folder move", "raw", "raw/g", func(cn *Content) error {
 			_, err := cn.CheckFolderPages(alice, "f", "raw/g", "")
 			return err
 		}},
 		{"import", "raw", "raw/vault", func(cn *Content) error {
-			_, err := cn.checkImportFolder(alice, "raw/vault")
+			_, err := cn.CheckImportFolder(alice, "raw/vault")
 			return err
 		}},
 		{"private home", "", "", func(cn *Content) error {
@@ -107,11 +108,11 @@ func TestFileInWayIsNotSaidToWhoMayNotWrite(t *testing.T) {
 	folder := cn.PrivateFolder(alice)
 	fileInWayAt(t, cn, folder)
 	slug := path.Join(folder, "x")
-	_, err := cn.WritePagesOp(bob, PagesWrite{Pages: []PageWrite{{Slug: slug, Text: "# X\n", IsNew: true}}, Message: "Create x"})
+	_, err := cn.WritePagesOp(bob, pages.PagesWrite{Pages: []pages.PageWrite{{Slug: slug, Text: "# X\n", IsNew: true}}, Message: "Create x"})
 	if err == nil || strings.Contains(err.Error(), "a file is where") {
 		t.Errorf("create in another's folder past a file: told %v", err)
 	}
-	if err := cn.checkTarget(bob, "b", slug, ""); err == nil || strings.Contains(err.Error(), "a file is where") {
+	if err := cn.CheckTarget(bob, "b", slug, ""); err == nil || strings.Contains(err.Error(), "a file is where") {
 		t.Errorf("rename into another's folder past a file: told %v", err)
 	}
 }

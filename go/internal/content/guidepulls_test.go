@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 )
@@ -207,7 +208,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return cn.CreatePageOp(dana, "notes/x", "# X\n\n@../diary.md\n", "")
 		},
 		"a replace": func(cn *Content) error {
-			_, _, err := cn.ReplacePagesOp(dana, []PageNewText{{Slug: "wiki-guide", Text: added}}, "Replace", "wiki-guide")
+			_, _, err := cn.ReplacePagesOp(dana, []pages.PageNewText{{Slug: "wiki-guide", Text: added}}, "Replace", "wiki-guide")
 			return err
 		},
 		"an edit": func(cn *Content) error {
@@ -226,7 +227,7 @@ func TestEveryPageWriteAsksWhatTheGuidePullsIn(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(cn *Content) error {
-			_, err := cn.movePage(dana, cn.SafePath("spaces/ops/p"), cn.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
+			_, err := cn.MovePage(dana, cn.SafePath("spaces/ops/p"), cn.SafePath("notes/x"), "spaces/ops/p", "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move": func(cn *Content) error {
@@ -332,7 +333,7 @@ func TestARefusedOperationCommitsNothing(t *testing.T) {
 			return err
 		},
 		"a rename, its checks skipped": func(cn *Content, _ string) error {
-			_, err := cn.movePage(dana, cn.SafePath("spaces/ops/q"), cn.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
+			_, err := cn.MovePage(dana, cn.SafePath("spaces/ops/q"), cn.SafePath("notes/x"), "spaces/ops/q", "notes/x", "Rename", nil)
 			return err
 		},
 		"a folder's move, its checks skipped": func(cn *Content, _ string) error {

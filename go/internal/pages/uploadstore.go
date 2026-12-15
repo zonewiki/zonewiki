@@ -118,7 +118,7 @@ func uploadRefusal(rel, filename string, err error) error {
 		return refusal.Refuse(msgUploadBadName, filename)
 	}
 	oplog.Logf("an upload to %s can't be written: %v", rel, err)
-	return refusal.Refuse(msgUploadUnwritable, filename)
+	return refusal.Refuse(MsgUploadUnwritable, filename)
 }
 
 // StoreFreeUpload: StoreUpload of an upload that asks nobody (an
@@ -127,7 +127,7 @@ func uploadRefusal(rel, filename string, err error) error {
 // gets the next free name once, then refuses. The name it was stored as.
 func (pg *Pages) StoreFreeUpload(user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) (string, error) {
 	for try := 1; ; try++ {
-		name, err := pg.freeUploadName(owner, filename)
+		name, err := pg.FreeUploadName(owner, filename)
 		if err != nil {
 			return "", err // SeeUpload's refusal
 		}
@@ -138,12 +138,12 @@ func (pg *Pages) StoreFreeUpload(user access.Asker, owner place.Place, filename 
 	}
 }
 
-// freeUploadName: filename, or with a number before its extension
+// FreeUploadName: filename, or with a number before its extension
 // (deck-2.pdf, deck-3.pdf …) when the place's uploads have a file of that
 // name (SeeUpload): an upload that asks nobody (an assistant's) never
 // replaces a file. A name the store can't look at is SeeUpload's
 // refusal, never "free".
-func (pg *Pages) freeUploadName(owner place.Place, filename string) (string, error) {
+func (pg *Pages) FreeUploadName(owner place.Place, filename string) (string, error) {
 	stem, ext := filename, pagefiles.Suffix(filename)
 	stem = strings.TrimSuffix(stem, ext)
 	name := filename

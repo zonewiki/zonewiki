@@ -184,7 +184,7 @@ func (c *subjectCheck) said(e ast.Expr) bool {
 		return name == "Say" && c.isEntry(e.Fun.(*ast.SelectorExpr).X) || slices.Contains(subjectSayers, name)
 	case *ast.SelectorExpr:
 		if x, ok := e.X.(*ast.Ident); ok && x.Name == "content" {
-			return c.said(e.Sel) // package content's variable, as the wiki names it (content.SpacesLinksMessage)
+			return c.said(e.Sel) // package pages' variable, as the wiki names it (pages.SpacesLinksMessage)
 		}
 		return slices.Contains(subjectFields, e.Sel.Name) || c.literalField(e)
 	case *ast.Ident:

@@ -34,7 +34,7 @@ import (
 	"slices"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -334,7 +334,7 @@ func (sps *Spaces) spaceToManage(user access.Asker, name string) (people.Space, 
 		switch s := sps.Settings(); {
 		case !there || s.Users[user.Name] == nil:
 		case sp.Ended && (sps.Sees(p, user) || sps.AdminAt(user, p)):
-			return people.Space{}, place.Place{}, content.ErrOrElse(madePrivateRefused(sp), refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title))
+			return people.Space{}, place.Place{}, pages.ErrOrElse(madePrivateRefused(sp), refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceEndedClosed, sp.Title))
 		case sps.Sees(p, user):
 			return people.Space{}, place.Place{}, refusal.RefuseAs(refusal.RefusedReadOnly, msgSpaceOwnersOnly, sp.Title)
 		}
@@ -561,7 +561,7 @@ func (sps *Spaces) SpaceListedOp(user access.Asker, name string, listed bool) er
 		}
 		line.Listed = &listed
 	})
-	return content.ErrOrElse(refused, err)
+	return pages.ErrOrElse(refused, err)
 }
 
 // SpaceArchiveOp archives the space name (archived) or brings it back,
@@ -591,7 +591,7 @@ func (sps *Spaces) SpaceArchiveOp(user access.Asker, name string, archived bool)
 		}
 		line.Archived = &archived
 	})
-	return content.ErrOrElse(refused, err)
+	return pages.ErrOrElse(refused, err)
 }
 
 // editSpaceMembers changes the member list of the space name as change
@@ -620,7 +620,7 @@ func (sps *Spaces) editSpaceMembers(by, name string, change func(was people.Spac
 		f.Set("", "members", strings.Join(words, ", "))
 		line.Diff(was, entries)
 	})
-	return content.ErrOrElse(refused, err)
+	return pages.ErrOrElse(refused, err)
 }
 
 // LeaveSpaceOp takes user's own entry out of the space name's list, for

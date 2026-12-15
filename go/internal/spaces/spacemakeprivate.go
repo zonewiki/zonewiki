@@ -13,10 +13,10 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -350,7 +350,7 @@ func (sps *Spaces) moveIntoPrivate(user access.Asker, mk makePrivate) error {
 			return err
 		}
 		_, _, _, err = sps.MoveFolderPages(user, mk.from, mk.to, "", paths)
-		if _, linksOnly := err.(*content.LinksLeft); err != nil && !linksOnly && !pagefiles.WrittenAnyway(err) {
+		if _, linksOnly := err.(*pages.LinksLeft); err != nil && !linksOnly && !pagefiles.WrittenAnyway(err) {
 			return err
 		}
 	}
@@ -498,7 +498,7 @@ func (sps *Spaces) endEmptyMadePrivate(user access.Asker, mk makePrivate, path s
 			f.Set("", "ended", people.EndedPrivate) // never restored: its past stays user's (EndedPrivate)
 		})
 	})
-	return nil, content.ErrOrElse(err, swept)
+	return nil, pages.ErrOrElse(err, swept)
 }
 
 // unkeptStopped: the refusal unkept of ending mk's made space after its

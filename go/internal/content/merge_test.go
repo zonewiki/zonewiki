@@ -10,6 +10,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
@@ -51,7 +52,7 @@ func TestMergeSaveKeepsBothSidesOfAConflict(t *testing.T) {
 	theirs := "# P\n\none, bob's\ntwo\nthree\n"
 	cn, path := pastContentMergePage(t, theirs)
 	alice := access.AsUser("alice")
-	s := &EditorSave{Slug: "p", path: path, Text: "# P\n\none, alice's\ntwo\nthree\n", FileHash: cn.KeepGivenBase(base), Current: &theirs}
+	s := &pages.EditorSave{Slug: "p", Path: path, Text: "# P\n\none, alice's\ntwo\nthree\n", FileHash: cn.KeepGivenBase(base), Current: &theirs}
 	m, ok := cn.MergeSave(s, alice)
 	if !ok || m.Clean || m.By != "bob" || m.SentHash != "" {
 		t.Fatalf("a conflict: ok %v, clean %v, by %q, sent %q", ok, m.Clean, m.By, m.SentHash)
@@ -61,12 +62,12 @@ func TestMergeSaveKeepsBothSidesOfAConflict(t *testing.T) {
 			t.Errorf("the merged text lacks %q:\n%s", line, m.Content)
 		}
 	}
-	blocks := ConflictBlocks(m.Content + m.Content)
+	blocks := pages.ConflictBlocks(m.Content + m.Content)
 	if strings.Count(blocks, "one, alice's") != 2 || strings.Count(blocks, "one, bob's") != 2 || strings.Count(blocks, "…\n") != 1 ||
 		strings.Contains(blocks, "three") || strings.Contains(blocks, "# P") {
 		t.Errorf("the conflict's blocks:\n%s", blocks)
 	}
-	if ConflictBlocks("# P\n\nno conflict\n") != "" {
+	if pages.ConflictBlocks("# P\n\nno conflict\n") != "" {
 		t.Error("blocks of a text without a conflict")
 	}
 
@@ -90,7 +91,7 @@ func TestMergeSaveOfASectionFindsItAgain(t *testing.T) {
 	theirs := "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb\n"
 	cn, path := pastContentMergePage(t, theirs)
 	start := strings.Index(base, "## B")
-	s := &EditorSave{Slug: "p", path: path, Text: "## B\n\nb, alice's\n", FileHash: cn.KeepGivenBase(base),
+	s := &pages.EditorSave{Slug: "p", Path: path, Text: "## B\n\nb, alice's\n", FileHash: cn.KeepGivenBase(base),
 		Section: true, Start: start, End: len(base), Current: &theirs}
 	m, ok := cn.MergeSave(s, access.AsUser("alice"))
 	if !ok || !m.Clean || m.Content != "# P\n\nintro, bob's\n\n## A\n\na\n\n## B\n\nb, alice's\n" {
@@ -116,10 +117,10 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	theirs := "# P\n\nbob's\n"
 	cn, path := pastContentMergePage(t, theirs)
 	hash := cn.KeepGivenBase("# P\n\n")
-	for what, s := range map[string]*EditorSave{
-		"no file":         {path: path, Text: "# P\n\nmine\n", FileHash: hash},
-		"no hash":         {path: path, Text: "# P\n\nmine\n", Current: &theirs},
-		"a base not kept": {path: path, Text: "# P\n\nmine\n", FileHash: mdtext.ContentHash("# P\n\nlong ago\n"), Current: &theirs},
+	for what, s := range map[string]*pages.EditorSave{
+		"no file":         {Path: path, Text: "# P\n\nmine\n", FileHash: hash},
+		"no hash":         {Path: path, Text: "# P\n\nmine\n", Current: &theirs},
+		"a base not kept": {Path: path, Text: "# P\n\nmine\n", FileHash: mdtext.ContentHash("# P\n\nlong ago\n"), Current: &theirs},
 	} {
 		if m, ok := cn.MergeSave(s, access.AsUser("alice")); ok || m.Content != "" {
 			t.Errorf("%s: merged %q", what, m.Content)
@@ -127,11 +128,11 @@ func TestMergeSaveRefusesWhatItCantMerge(t *testing.T) {
 	}
 	for _, git := range []bool{true, false} {
 		cn.Cfg.Caps.History = git
-		if m, ok := cn.MergeSave(&EditorSave{path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
+		if m, ok := cn.MergeSave(&pages.EditorSave{Path: path, Text: "# P\n\nmine\x00\n", FileHash: hash, Current: &theirs}, access.AsUser("alice")); ok {
 			t.Errorf("git %v: merged a binary text: %q", git, m.Content)
 		}
 	}
-	m, ok := cn.MergeSave(&EditorSave{path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice"))
+	m, ok := cn.MergeSave(&pages.EditorSave{Path: path, Text: "# P\n\nmine\n", FileHash: hash, Current: &theirs}, access.AsUser("alice"))
 	if want := "# P\n\n<<<<<<< yours\nmine\n=======\nbob's\n>>>>>>> bob\n"; !ok || m.Clean || m.Content != want {
 		t.Errorf("without git: %v %v %q, want the conflict %q", ok, m.Clean, m.Content, want)
 	}
@@ -235,7 +236,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 		t.Errorf("a draft that doesn't parse is gone at the save: %q %v", b, err)
 	}
 	for what, b := range map[string][]byte{
-		"too old":  must(json.Marshal(leftDraft{Content: "old", At: time.Now().AddDate(0, 0, -leftDraftDays-1)})),
+		"too old":  must(json.Marshal(pages.LeftDraft{Content: "old", At: time.Now().AddDate(0, 0, -pages.LeftDraftDays-1)})),
 		"no draft": nil,
 	} {
 		os.Remove(draft)
@@ -271,7 +272,7 @@ func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	if d, ok := cn.DraftLeft("alice", path); !ok || d.Content != "# P\n\nshort\n" {
 		t.Errorf("the new draft: %+v %v", d, ok)
 	}
-	var old leftDraft
+	var old pages.LeftDraft
 	if b, err := os.ReadFile(held); err != nil || json.Unmarshal(b, &old) != nil || old.Content != long {
 		t.Errorf("the old file was written over: %q %v", b, err)
 	}
@@ -288,7 +289,7 @@ func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	old, fresh := "old", "deep/fresh"
 	cn.LeaveDraft("alice", old, "old words", "")
 	cn.LeaveDraft("bob", fresh, "fresh words", "")
-	long := time.Now().AddDate(0, 0, -leftDraftDays-1)
+	long := time.Now().AddDate(0, 0, -pages.LeftDraftDays-1)
 	if err := os.Chtimes(filepath.Join(cn.LeftDraftsDir(), "alice", "old.json"), long, long); err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +413,7 @@ func TestOwnNewPageIsTheUsersOwnSaveAlone(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, nil)
 	text, other := "# P\n\nmine\n", "# P\n\nmine and more\n"
-	s := &EditorSave{Slug: "p", path: filepath.Join(cn.Cfg.Data, "p.md"), Text: text}
+	s := &pages.EditorSave{Slug: "p", Path: filepath.Join(cn.Cfg.Data, "p.md"), Text: text}
 	if cn.OwnNewPage(s, "alice") {
 		t.Error("no page there: own")
 	}
@@ -513,7 +514,7 @@ func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
 	if err := cn.LeaveDraft("alice", "p", "newer", ""); err != nil {
 		t.Fatal(err)
 	}
-	p, ok := cn.leftDraftPath("alice", "p")
+	p, ok := cn.LeftDraftPath("alice", "p")
 	if !ok {
 		t.Fatal("no draft path")
 	}

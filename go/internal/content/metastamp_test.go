@@ -48,9 +48,9 @@ func TestCachesByStampServeNothingWithoutAStamp(t *testing.T) {
 	if e := cn.PageMetaEntryOf("notes/a"); e.Title == "Alpha" || e.Targets["b"] {
 		t.Errorf("the cached entry served without a stamp: %+v", e)
 	}
-	cn.metaMu.Lock()
+	cn.MetaMu.Lock()
 	_, kept := cn.MetaCache["notes/a"]
-	cn.metaMu.Unlock()
+	cn.MetaMu.Unlock()
 	if kept {
 		t.Error("the entry of a page whose stamp can't be read stays cached")
 	}
@@ -119,11 +119,11 @@ func TestPageMetaFillsThroughTexts(t *testing.T) {
 	if err == nil || handed == 0 {
 		t.Fatalf("the listing ending at its last ask handed %d pages, %v: the test asks nothing", handed, err)
 	}
-	cn.fillPageMeta(&metaStampEnding{ctx, asks - 1})
+	cn.FillPageMeta(&metaStampEnding{ctx, asks - 1})
 	if n := len(cn.MetaCache); n != 0 {
 		t.Fatalf("%d entries kept of a listing that failed", n)
 	}
-	cn.fillPageMeta(ctx)
+	cn.FillPageMeta(ctx)
 	for _, slug := range []string{"a", "b"} {
 		pi, err := cn.PageStore().Stat(ctx, slug)
 		if err != nil {
@@ -137,7 +137,7 @@ func TestPageMetaFillsThroughTexts(t *testing.T) {
 		t.Errorf("a's targets %v", cn.MetaCache["a"].Targets)
 	}
 	delete(cn.MetaCache, "b")
-	if cn.fillPageMeta(ctx); len(cn.MetaCache) != 1 {
+	if cn.FillPageMeta(ctx); len(cn.MetaCache) != 1 {
 		t.Errorf("a filled cache filled again: %d entries", len(cn.MetaCache))
 	}
 }
@@ -214,7 +214,7 @@ func (metaStampUnread) Read(context.Context, string) (string, storage.Stamp, err
 func TestSharingModeHidesAPageItStampsButCantRead(t *testing.T) {
 	t.Parallel()
 	cn := testContent(t, map[string]string{"notes/plain": "# Plain\n"})
-	if !cn.noshareIn(metaStampUnread{cn.PageStore()}, "notes/plain") {
+	if !cn.NoshareIn(metaStampUnread{cn.PageStore()}, "notes/plain") {
 		t.Error("a page whose read failed is for sharing")
 	}
 	if _, kept := cn.NoshareCache["notes/plain"]; kept {
@@ -237,7 +237,7 @@ func TestSharingModeKeepsNoAnswerOfOldSettings(t *testing.T) {
 		cn.Current.Store(&s)
 		cn.ForgetSettingsCaches()
 	}}
-	if cn.noshareIn(reads, "notes/a") {
+	if cn.NoshareIn(reads, "notes/a") {
 		t.Fatal("hidden by the old settings' tags")
 	}
 	if !cn.IsNoshare("notes/a") {
@@ -267,7 +267,7 @@ func TestAFolderKeepsNoSummaryOnAnotherEntry(t *testing.T) {
 	e := cn.PageMetaEntryOf("a")
 	other := storage.MakeStamp(1, 2, 3)
 	cn.MetaCache["a"] = pagefiles.PageMetaEntry{At: other, Title: "Other"}
-	if got := cn.folderSummary(context.Background(), "a", e); got != "First." {
+	if got := cn.FolderSummary(context.Background(), "a", e); got != "First." {
 		t.Errorf("summary %q", got)
 	}
 	if c := cn.MetaCache["a"]; c.Summarized || c.At != other {
@@ -323,9 +323,9 @@ type fillPageMetaAsking struct {
 func (c *fillPageMetaAsking) Err() error {
 	if !c.asked {
 		c.asked = true
-		c.cn.metaMu.Lock()
+		c.cn.MetaMu.Lock()
 		c.cn.MetaCache[c.slug] = pagefiles.PageMetaEntry{Title: "Asked"}
-		c.cn.metaMu.Unlock()
+		c.cn.MetaMu.Unlock()
 	}
 	return nil
 }
@@ -337,7 +337,7 @@ func TestFillPageMetaKeepsAskedEntry(t *testing.T) {
 	storeOnDiskOnly(t, "an entry put meanwhile from the listing's context's Err, asked between pages by git's walk alone")
 	cn := testContent(t, map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"})
 	ctx := &fillPageMetaAsking{Context: context.Background(), cn: cn, slug: "a"}
-	cn.fillPageMeta(ctx)
+	cn.FillPageMeta(ctx)
 	if !ctx.asked {
 		t.Fatal("the walk never asked its context's Err: the test asks nothing")
 	}
@@ -363,12 +363,12 @@ func TestFillPageMetaFreesOnce(t *testing.T) {
 		}
 		cn := testContent(t, pages)
 		freed := 0
-		cn.freeOS = func() { freed++ }
+		cn.FreeOS = func() { freed++ }
 		for range 3 {
-			cn.metaMu.Lock()
+			cn.MetaMu.Lock()
 			clear(cn.MetaCache)
-			cn.metaMu.Unlock()
-			cn.fillPageMeta(context.Background())
+			cn.MetaMu.Unlock()
+			cn.FillPageMeta(context.Background())
 		}
 		if got := len(cn.MetaCache); got != len(pages) {
 			t.Fatalf("%s: %d entries of %d pages", name, got, len(pages))
@@ -387,18 +387,18 @@ func TestFillPageMetaFailedFreesNothing(t *testing.T) {
 	storeOnDiskOnly(t, "a listing failed after its pages by its context's Err, asked between pages by git's walk alone")
 	cn := testContent(t, map[string]string{"a": "# A\n", "b": "# B\n", "c": "# C\n"})
 	freed := 0
-	cn.freeOS = func() { freed++ }
+	cn.FreeOS = func() { freed++ }
 	count := &metaStampEnding{Context: context.Background(), left: 1 << 30}
 	if err := cn.PageStore().Texts(count, storage.Whole(), func(storage.PageInfo, string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	before := fmt.Sprintf("%p", cn.MetaCache)
-	cn.fillPageMeta(&metaStampEnding{context.Background(), 1<<30 - count.left - 1})
-	if now := fmt.Sprintf("%p", cn.MetaCache); now != before || len(cn.MetaCache) != 0 || freed != 0 || cn.metaFreed {
+	cn.FillPageMeta(&metaStampEnding{context.Background(), 1<<30 - count.left - 1})
+	if now := fmt.Sprintf("%p", cn.MetaCache); now != before || len(cn.MetaCache) != 0 || freed != 0 || cn.MetaFreed {
 		t.Fatalf("a failed fill: map swapped %v, %d entries, freeOS %d times, guard set %v",
-			now != before, len(cn.MetaCache), freed, cn.metaFreed)
+			now != before, len(cn.MetaCache), freed, cn.MetaFreed)
 	}
-	if cn.fillPageMeta(context.Background()); len(cn.MetaCache) != 3 || freed != 1 {
+	if cn.FillPageMeta(context.Background()); len(cn.MetaCache) != 3 || freed != 1 {
 		t.Errorf("the good fill after it: %d entries, freeOS %d times", len(cn.MetaCache), freed)
 	}
 }
@@ -435,7 +435,7 @@ func TestTheMetaEntrySaysWhatItSaidOfTheEmbeds(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	for name, text := range metaEntryTexts {
-		e := cn.pageMetaOf(name, storage.Stamp{}, text)
+		e := cn.PageMetaOf(name, storage.Stamp{}, text)
 		var lists []string
 		for _, r := range e.Refs {
 			if l := tasksyntax.CleanList(r.Name); r.Kind == "tasks" && l != "" {

@@ -20,6 +20,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -123,7 +124,7 @@ func changesSplits(past *access.PastSeer, entries []history.LogEntry, watched bo
 				known[c.Path] = false
 			}
 		}
-		if splits[i] = SplitSeen(past, e.Sha, allChanges(e), known); splits[i].AsksRenames() {
+		if splits[i] = pages.SplitSeen(past, e.Sha, allChanges(e), known); splits[i].AsksRenames() {
 			asks = append(asks, e.Sha)
 		}
 	}
@@ -182,13 +183,13 @@ func changesKept(past *access.PastSeer, of history.ChangesOf, shown func(sha, pa
 // through what and its source too (CommitSaid): they see every one of its
 // files (changes; none: not known, so not seen whole).
 func seesWhole(past *access.PastSeer, sha string, changes []history.FileChange) bool {
-	return !SplitSeen(past, sha, changes, nil).Told()
+	return !pages.SplitSeen(past, sha, changes, nil).Told()
 }
 
 // renamesOf: renames of the commits shas (those partSaid asks of:
 // history.AsksRenames).
-func (cn *Content) renamesOf(shas []string) *Renames {
-	return &Renames{Cn: cn.Pages, Shas: shas}
+func (cn *Content) renamesOf(shas []string) *pages.Renames {
+	return &pages.Renames{Cn: cn.Pages, Shas: shas}
 }
 
 // UserNames: the wiki's users by name, sorted; none before the naming.

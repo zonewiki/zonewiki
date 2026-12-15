@@ -80,25 +80,25 @@ func (pg *Pages) CreateQuicknote(user access.Asker, title string, content *strin
 		if len(written) > 0 {
 			pg.Added(int64(len(text)))
 		}
-		if retry, err := noteLanded(slug, err, tries); !retry {
+		if retry, err := NoteLanded(slug, err, tries); !retry {
 			return slug, err
 		}
 	}
 }
 
-// noteLanded: what the landing of a note at slug on its tries'th try
+// NoteLanded: what the landing of a note at slug on its tries'th try
 // answered (err): a note made at its name meanwhile (storage.ErrChanged)
 // is tried again on the first, at the next free second's name (retry),
 // and refused as the name taken on the second (msgPageExists), nothing
 // written: not the store's error.
-func noteLanded(slug string, err error, tries int) (retry bool, _ error) {
+func NoteLanded(slug string, err error, tries int) (retry bool, _ error) {
 	switch {
 	case pagefiles.WrittenAnyway(err) || !errors.Is(err, storage.ErrChanged): // written all the same: never tried again
 		return false, err
 	case tries == 1:
 		return true, nil
 	}
-	return false, refusal.RefuseAs(refusal.RefusedExists, msgPageExists, slug)
+	return false, refusal.RefuseAs(refusal.RefusedExists, MsgPageExists, slug)
 }
 
 // freeNoteName: the first name of a note of name from at on, second by
@@ -165,7 +165,7 @@ func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, kee
 		kept, err = pg.KeepPending(oldPath, slug)
 		return err
 	}
-	_, err = pg.movePage(user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
+	_, err = pg.MovePage(user, oldPath, pg.PagePathKey(newSlug), slug, newSlug, commitwords.NotePromoted.Say(slug, newSlug)+suffix, keep)
 	if _, ok := err.(*LinksLeft); err != nil && !ok {
 		return "", kept, err
 	}
@@ -173,7 +173,7 @@ func (pg *Pages) MoveQuicknote(user access.Asker, slug, folder, name string, kee
 	// points them (a commit of its own; a page there changed meanwhile
 	// keeps them as they are, the move made).
 	if text, _ := pg.ReadPage(context.Background(), newSlug); text != "" {
-		if _, to := pg.pointIntoSpace(newSlug, text); to != nil {
+		if _, to := pg.PointIntoSpace(newSlug, text); to != nil {
 			if _, _, _, _, perr := pg.ChangePagePointsOp(user, newSlug, "Link into its space", suffix, func(old string) (string, error) { return old, nil }); perr != nil {
 				oplog.Logf("note %s moved to %s, its links not pointed: %v", slug, newSlug, perr)
 			}
@@ -195,7 +195,7 @@ func (pg *Pages) CheckQuicknoteMove(user access.Asker, slug, newSlug, yes string
 	case pg.IsQuicknote(newSlug):
 		return refusal.Refuse(msgNoteNameStillNote)
 	}
-	return pg.checkTarget(user, slug, newSlug, yes)
+	return pg.CheckTarget(user, slug, newSlug, yes)
 }
 
 var headingTextRE = regexp.MustCompile(`(?m)^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$`)
@@ -209,12 +209,12 @@ type appendPlan struct {
 	at, noteAt          storage.Stamp
 }
 
-// appendAsked: what appending the note slug (its file oldPath) to the
+// AppendAsked: what appending the note slug (its file oldPath) to the
 // page target writes (appendPlan), as AppendQuicknote asks; refused
 // where it can't be: no page user may change of that name, the note
 // itself, no heading, one the page has, or a text a guide's pull refuses
 // (GuidePullRefused).
-func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading string) (appendPlan, error) {
+func (pg *Pages) AppendAsked(user access.Asker, slug, oldPath, target, heading string) (appendPlan, error) {
 	if err := headingRefused(heading); err != nil {
 		return appendPlan{}, err
 	}
@@ -260,7 +260,7 @@ func (pg *Pages) appendAsked(user access.Asker, slug, oldPath, target, heading s
 	section = pg.Kinds.Rewrite(section, embeds.Move{Slug: slug, NewSlug: target}) // read where the page is, it shows the note's lists
 	// The note's links, filed into a space, pointed there; the page's own
 	// stay as its writer left them (a section starts a block of its own).
-	section, _ = pg.pointIntoSpace(target, section)
+	section, _ = pg.PointIntoSpace(target, section)
 	pageText = store.TrimNewlines(mdtext.AddFrontmatterTags(pageText, tags)) + "\n\n" + section
 	if err := pg.GuidePullRefused(user, targetPath, pageText); err != nil {
 		return appendPlan{}, err
@@ -289,7 +289,7 @@ func (pg *Pages) CheckAppend(user access.Asker, slug, target, heading string) er
 	if err != nil {
 		return err
 	}
-	_, err = pg.appendAsked(user, slug, oldPath, target, heading)
+	_, err = pg.AppendAsked(user, slug, oldPath, target, heading)
 	return err
 }
 

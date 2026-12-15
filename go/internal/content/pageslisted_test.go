@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 )
@@ -27,13 +28,13 @@ func TestPageThereKeepsAFailureApart(t *testing.T) {
 	if there, err := cn.PageThere(nil, "none"); there || err != nil {
 		t.Errorf("none: %v, %v", there, err)
 	}
-	if there, err := cn.PageThere(nil, "b"); there || err == nil || IsNoPage(err) {
+	if there, err := cn.PageThere(nil, "b"); there || err == nil || pages.IsNoPage(err) {
 		t.Errorf("b, a folder: %v, %v", there, err)
 	}
-	if _, err := cn.PageText(nil, "none"); !IsNoPage(err) {
+	if _, err := cn.PageText(nil, "none"); !pages.IsNoPage(err) {
 		t.Errorf("the text of none: %v", err)
 	}
-	if IsNoPage(errors.New("x")) || IsNoPage(context.Canceled) || !IsNoPage(storage.ErrNotExist) {
+	if pages.IsNoPage(errors.New("x")) || pages.IsNoPage(context.Canceled) || !pages.IsNoPage(storage.ErrNotExist) {
 		t.Error("IsNoPage takes another error for not there")
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/storage"
 )
 
@@ -182,7 +183,7 @@ func TestUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		},
 		"UncommittedEntries": func(cn *Content) (string, error) { _, err := cn.UncommittedEntries(); return "", err },
 		"undo's file": func(cn *Content) (string, error) {
-			_, err := uncommitted(nil).has(cn.Pages, "p.md", at(cn, "p.md"))
+			_, err := pages.Uncommitted(nil).Has(cn.Pages, "p.md", at(cn, "p.md"))
 			return "", err
 		},
 		"CommitDrafts": func(cn *Content) (string, error) {

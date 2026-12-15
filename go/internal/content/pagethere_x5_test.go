@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
@@ -33,14 +34,14 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 		run  func(cn *Content) error
 	}{
 		{"rename onto it", func(*Content) string { return "d/memo" }, func(cn *Content) error {
-			return cn.checkTarget(alice, "draft", "d/memo", "")
+			return cn.CheckTarget(alice, "draft", "d/memo", "")
 		}},
 		{"keep pending", func(*Content) string { return "d/memo" }, func(cn *Content) error {
 			_, err := cn.KeepPending(filepath.Join(cn.Cfg.Data, "d", "memo.md"), "d/memo")
 			return err
 		}},
 		{"import home", func(*Content) string { return "d/memo" }, func(cn *Content) error {
-			_, _, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
+			_, _, err := cn.ImportHome(alice, pages.ImportInto{Folder: "d/vault", Home: "d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Content) string { return cn.PrivateHomeSlug(alice) }, func(cn *Content) error {
@@ -108,7 +109,7 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	writersLand(t, cn, "bob", "spaces/~/bob/b.md", "# B\n", false)
 	*skip = "f/m"
 	_, err := cn.CheckFolderPages(alice, "f", "g", "")
-	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgFolderMoveUnread.With("f").String() {
+	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != pages.MsgFolderMoveUnread.With("f").String() {
 		t.Errorf("the check of a folder that skipped one: %v", err)
 	}
 	if _, _, err := cn.MoveFolder(alice, "f", "g", "Move f", func() error { return nil }); err == nil {
@@ -119,11 +120,11 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	}
 	*skip = "spaces/~/alice/f/m"
 	_, err = cn.CheckFolderPages(bob, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~/alice/f")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, pages.MsgNoFolder, "spaces/~/alice/f")
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, pages.MsgFolderMoveNotYours, "spaces/~")
 	_, err = cn.CheckFolderPages(alice, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveUnread, "spaces/~/alice/f")
+	pageThereRefusedAs(t, err, refusal.RefusedInvalid, pages.MsgFolderMoveUnread, "spaces/~/alice/f")
 	*skip = ""
 	if paths, err := cn.CheckFolderPages(alice, "f", "g", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder listed whole: %v, %v", paths, err)
@@ -143,7 +144,7 @@ func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/garden/plan")
 	})
 	*slug = ""
-	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/garden/plan", "plan").String() || errors.Is(err, errX5Failing) {
+	if err == nil || err.Error() != pages.MsgPageNotLookedFor.With("spaces/garden/plan", "plan").String() || errors.Is(err, errX5Failing) {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
 	if !strings.Contains(said, "relink: plan couldn't be looked up") || !strings.Contains(said, errX5Failing.Error()) {

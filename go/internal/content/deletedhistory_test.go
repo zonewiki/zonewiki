@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -155,7 +156,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	deletedB6Gone(t, cn, "v1/_assets/a.bin", "binary")
 	h, _ := deletedB6History(cn)
 	read := func() map[string]string {
-		_, rs, err := deletedRemovals(context.Background(), h, "")
+		_, rs, err := pages.DeletedRemovals(context.Background(), h, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +168,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 		}
 		return got
 	}
-	unread := "unread: " + errDeletedTextUnread.Error()
+	unread := "unread: " + pages.ErrDeletedTextUnread.Error()
 	want := map[string]string{"v1/p.md": "# Dotted\n", "top.md": "# Top\n", "v1/_assets/a.bin": unread}
 	if got := read(); !reflect.DeepEqual(got, want) {
 		t.Errorf("texts: %q", got)
@@ -185,7 +186,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 }
 
 // deletedB6History: the wiki's history, as Deleted Pages reads it.
-func deletedB6History(cn *Content) (storage.History, bool) { return cn.deletedHistory() }
+func deletedB6History(cn *Content) (storage.History, bool) { return cn.DeletedHistory() }
 
 // A deleted page whose versions the history gives no one (ſpaces/, a
 // spelling of spaces/ no name check finds): carol, in dev, finds it in no

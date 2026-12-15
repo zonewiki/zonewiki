@@ -89,10 +89,10 @@ func TestLastCommitsScanReadsTheRepositoryItStartedIn(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(1))
 	lc := &cn.LastCommits
 	lc.Lock()
-	lc.Wiki, lc.done, lc.broken = data, nil, false
-	cn.startScan(pages)
+	lc.Wiki, lc.Done, lc.Broken = data, nil, false
+	cn.StartScan(pages)
 	cn.Cfg.Data = other.Cfg.Data
-	done := lc.done
+	done := lc.Done
 	lc.Unlock()
 	<-done
 	cn.Cfg.Data = data
@@ -125,13 +125,13 @@ func TestLastCommitsNowScansNothingOnAFailedListingAfterARewrite(t *testing.T) {
 	}
 	lc := &cn.LastCommits
 	lc.RLock()
-	gen := lc.gen
+	gen := lc.Gen
 	lc.RUnlock()
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	cn.LastCommitsNow(&shared.Req{User: alice, Ctx: ended})
 	lc.RLock()
-	started := lc.gen != gen
+	started := lc.Gen != gen
 	lc.RUnlock()
 	if started {
 		t.Error("a scan started on a listing that failed")

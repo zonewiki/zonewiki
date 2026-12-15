@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -42,7 +42,7 @@ func (nw *News) pageTextNow(rel string) (string, bool) {
 		return "", false
 	}
 	text, err := nw.PageText(nil, slug)
-	if err != nil && !content.IsNoPage(err) {
+	if err != nil && !pages.IsNoPage(err) {
 		oplog.Logf("news: %s couldn't be read: %v", slug, err)
 	}
 	return text, err == nil

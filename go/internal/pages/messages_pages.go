@@ -20,9 +20,9 @@ const (
 
 // Writing pages (WritePagesOp).
 const (
-	msgPageExists     message = "A page named %q already exists"
+	MsgPageExists     message = "A page named %q already exists"
 	msgPageNamedTwice message = "“%s” is named twice"
-	msgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
+	MsgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
 	// MsgPageChangedMeanwhile: a page changed between its read and the
 	// write (storage.ErrChanged).
 	MsgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
@@ -30,12 +30,12 @@ const (
 	// file changed between its read and its write (taskfiles.ErrChanged,
 	// storage.ErrChanged), the file not named.
 	MsgTasksChangedMeanwhile message = "Nothing was written: the tasks were changed meanwhile. Try again."
-	// msgPageChangedCallAgain: the same, said to an assistant
+	// MsgPageChangedCallAgain: the same, said to an assistant
 	// (replace_in_pages).
-	msgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
-	// msgPageSetAsideNotReloaded: Set aside's text committed, the page
+	MsgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
+	// MsgPageSetAsideNotReloaded: Set aside's text committed, the page
 	// changed before it was put back (SetAsideOp's second write).
-	msgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."
+	MsgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."
 )
 
 // Linking to a new page in a folder (LinkNewOp).
@@ -46,7 +46,7 @@ const (
 
 // Pointing a link at another page (RelinkOp).
 const (
-	msgPageNotLookedFor message = "“%s” isn't a page of the name “%s” was looking for"
+	MsgPageNotLookedFor message = "“%s” isn't a page of the name “%s” was looking for"
 )
 
 // Pointing a page's links (pointLinksOp).
@@ -80,7 +80,7 @@ const (
 	msgFolderIntoItself     message = "%s/ can't move into a folder inside itself"
 	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
 	msgFolderPrivateTop     message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
-	msgNoFolder             message = "No folder %q"
+	MsgNoFolder             message = "No folder %q"
 	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder of spaces/ that is no one's. Move the pages one by one."
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
@@ -130,9 +130,9 @@ const (
 	msgImportBadUploadName     message = "Nothing was imported: %q can't be an upload's name there"
 	msgImportUploadedMeanwhile message = "Nothing was imported: a file named %q was uploaded there meanwhile. Import again."
 	msgImportUploadUnwritable  message = "Nothing was imported: %q can't be written now (see Zonewiki's log)"
-	// msgImportChangedMeanwhile: a page the import replaces changed
+	// MsgImportChangedMeanwhile: a page the import replaces changed
 	// between its look and the write (storage.ErrChanged).
-	msgImportChangedMeanwhile message = "Nothing was imported: “%s” was changed meanwhile. Import again."
+	MsgImportChangedMeanwhile message = "Nothing was imported: “%s” was changed meanwhile. Import again."
 	msgImportNoSuchFile       message = "Nothing was imported: %q is no file of what was imported"
 )
 
@@ -147,10 +147,10 @@ const (
 	msgUndoOtherFiles    message = "Change %s changed %s too, which Undo doesn't put back: only changes of pages, uploads and tasks are undone."
 	msgUndoWhatFiles     message = "files"
 	msgUndoWhatTaskFiles message = "a list or a task's files"
-	msgUndoMovedPage     message = "Change %s moved a page: rename it back instead."
+	MsgUndoMovedPage     message = "Change %s moved a page: rename it back instead."
 	msgUndoUpgrade       message = "Change %s re-pointed the links to the folders the upgrade moved into spaces/, which Undo doesn't put back: undone, they would lead where no page is."
 	msgUndoTaskGone      message = "Change %s changed the files of a task you don't find there now (deleted, moved to another space, or not yours to see), which Undo doesn't put back."
-	msgUndoTooOld        message = "Change %s is older than the wiki's latest %d changes, too far back for Undo: a page's History restores any of its versions."
+	MsgUndoTooOld        message = "Change %s is older than the wiki's latest %d changes, too far back for Undo: a page's History restores any of its versions."
 )
 
 // What undoing would do (planUndo).
@@ -165,7 +165,7 @@ const (
 	MsgUndoChangedSince    message = "%s was changed again since: undoing would take that along. Its history has every version."
 	msgUndoHistoryLost     message = "%s: its history doesn't hold these changes anymore."
 	msgUndoFileUncommitted message = "%s was changed on disk and that isn't committed yet: undoing would take that along."
-	msgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
+	MsgUndoPageUncommitted message = "%s has changes not committed yet: commit them first (or undo them in its editor)."
 )
 
 // Putting an upload back (UndoPlan.upload).
@@ -193,6 +193,6 @@ const (
 // Storing an upload (StoreUpload).
 const (
 	msgUploadBadName     message = "%q can't be an upload's name there"
-	msgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
+	MsgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
 	msgUploadedMeanwhile message = "a file named %q was uploaded there meanwhile: nothing was written"
 )

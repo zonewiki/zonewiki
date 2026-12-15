@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
@@ -90,7 +90,7 @@ func TestShareStopsWhereAPageCantBeListed(t *testing.T) {
 		skip(t, wk, "spaces/~/alice/journal/deep/odd.md")
 		_, err := wk.SharePrivateOp(alice, "journal", "journal", "", nil, "")
 		spacesS3Refused(t, "Share…", err)
-		want := content.MsgFolderMoveUnread.With("spaces/~/alice/journal").String()
+		want := pages.MsgFolderMoveUnread.With("spaces/~/alice/journal").String()
 		if re, ok := refusal.RefusalOf(err); !ok || re.Kind != refusal.RefusedInvalid || err.Error() != want {
 			t.Errorf("Share…: told %v, not the refusal %q", err, want)
 		}

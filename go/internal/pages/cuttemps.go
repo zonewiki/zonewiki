@@ -55,7 +55,7 @@ func (pg *Pages) SweepAtStart(before time.Time) []string {
 			old = append(old, f)
 		}
 	}
-	for _, f := range pg.untracked(old) {
+	for _, f := range pg.Untracked(old) {
 		if err := os.Remove(f); err == nil {
 			oplog.Logf("took away %s, the temp file of a write cut off", f)
 		}

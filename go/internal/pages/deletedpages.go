@@ -42,7 +42,7 @@ func (pg *Pages) movedOut(p DeletedPage) bool {
 // (movedOut). None where the history couldn't say (and nothing kept then:
 // the next look asks again).
 func (pg *Pages) ListDeletedPages() []DeletedPage {
-	h, ok := pg.deletedHistory()
+	h, ok := pg.DeletedHistory()
 	if !ok {
 		return nil
 	}
@@ -77,9 +77,9 @@ func (pg *Pages) ListDeletedPages() []DeletedPage {
 	return out
 }
 
-// deletedHistory: the wiki's history, as Deleted Pages reads it; false
+// DeletedHistory: the wiki's history, as Deleted Pages reads it; false
 // without git.
-func (pg *Pages) deletedHistory() (storage.History, bool) {
+func (pg *Pages) DeletedHistory() (storage.History, bool) {
 	if !pg.Cfg.Caps.History {
 		return nil, false
 	}
@@ -93,7 +93,7 @@ func (pg *Pages) deletedHistory() (storage.History, bool) {
 // deletions' lock. False where the history couldn't give them, or a commit
 // landed meanwhile (head is no longer the newest): nothing kept then.
 func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head storage.Version) bool {
-	all, removals, err := deletedRemovals(ctx, h, pg.deletions.head)
+	all, removals, err := DeletedRemovals(ctx, h, pg.deletions.head)
 	if err != nil {
 		return false
 	}
@@ -115,15 +115,15 @@ func (pg *Pages) readDeletions(ctx context.Context, h storage.History, head stor
 	return true
 }
 
-// deletedRemovals: the removals and moves away of the whole wiki after
+// DeletedRemovals: the removals and moves away of the whole wiki after
 // known (all with known "", and where known is no longer in the newest
 // commit's line: all true then), newest first, the pages' with their last
 // texts (deletedTexts). Only a failed walk is an error.
-func deletedRemovals(ctx context.Context, h storage.History, known string) (all bool, rs []storage.Removal, err error) {
+func DeletedRemovals(ctx context.Context, h storage.History, known string) (all bool, rs []storage.Removal, err error) {
 	walk := func(after string) error {
 		rs = nil
 		return h.Deleted(ctx, storage.DeletedAsk{In: storage.Whole(), After: storage.Version(after)}, func(rm storage.Removal) bool {
-			rm.TextErr = errDeletedTextUnread
+			rm.TextErr = ErrDeletedTextUnread
 			rs = append(rs, rm)
 			return true
 		})
@@ -181,9 +181,9 @@ func deletedFolderOf(rel string) string {
 	return ""
 }
 
-// errDeletedTextUnread: a removal's text not read (deletedTexts: not a
+// ErrDeletedTextUnread: a removal's text not read (deletedTexts: not a
 // page's, or its walk failed).
-var errDeletedTextUnread = errors.New("the last text was not read")
+var ErrDeletedTextUnread = errors.New("the last text was not read")
 
 // deletedPagesOf: the pages among the files the removals took away
 // (newest first, renames found as git finds them), each slug's renames
@@ -277,7 +277,7 @@ func (pg *Pages) addDeletedTitles(ctx context.Context, h storage.History, pages 
 // newest first, until one left the place.
 func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date string, ok bool) {
 	rel := slug + ".md"
-	h, has := pg.deletedHistory()
+	h, has := pg.DeletedHistory()
 	if !has || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !pg.CanSeeInHistory(user, rel) {
 		return "", "", "", false
 	}
@@ -305,7 +305,7 @@ func (pg *Pages) LastDeletion(user access.Asker, slug string) (sha, parent, date
 // version user may not read, and where the history couldn't say.
 func (pg *Pages) DeletedVersion(user access.Asker, slug, sha string) (version, text string, ok bool) {
 	rel := slug + ".md"
-	h, has := pg.deletedHistory()
+	h, has := pg.DeletedHistory()
 	if !has || !storage.VersionForm(h, sha) || strings.ContainsAny(rel, "\n\r") || !deletedPageName(slug) || !pg.CanSeeInHistory(user, rel) {
 		return "", "", false
 	}
@@ -351,7 +351,7 @@ func removedBy(ctx context.Context, h storage.History, sha storage.Version, rel 
 // has it, read only where the history gives user that version
 // (CanSeeInHistoryAt); its name's otherwise, and where it couldn't be read.
 func (pg *Pages) DeletedTitle(user access.Asker, parent, slug string) string {
-	if h, ok := pg.deletedHistory(); ok && pg.CanSeeInHistoryAt(user, slug+".md", parent) {
+	if h, ok := pg.DeletedHistory(); ok && pg.CanSeeInHistoryAt(user, slug+".md", parent) {
 		if text, err := h.TextAt(context.Background(), storage.Version(parent), slug+".md"); err == nil {
 			return mdtext.PageTitle(text, slug)
 		}

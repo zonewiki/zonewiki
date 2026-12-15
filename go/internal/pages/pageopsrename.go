@@ -28,19 +28,19 @@ func (pg *Pages) CheckRename(user access.Asker, slug, newSlug, yes string) (path
 	case newSlug == slug:
 		err = refusal.RefuseAs(refusal.RefusedUnchanged, msgPageAlreadyCalled, slug)
 	default:
-		err = pg.checkTarget(user, slug, newSlug, yes)
+		err = pg.CheckTarget(user, slug, newSlug, yes)
 	}
 	return path, newPath, err
 }
 
-// checkTarget: why the page slug, which user may write (the door asked),
+// CheckTarget: why the page slug, which user may write (the door asked),
 // can't move to newSlug, a new name for it, if not: a folder Zonewiki
 // skips, a place user doesn't write in (another user's personal space, a
 // made space they aren't in, which says nothing of whether there is such a
 // space, a guide's name not theirs to write), a page there already, or a
 // move to another space the door hasn't asked about yet (CheckReaders: an
 // AskError then).
-func (pg *Pages) checkTarget(user access.Asker, slug, newSlug, yes string) error {
+func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error {
 	switch {
 	case !pg.PageNamed(newSlug):
 		return pg.unsafeRefusal(user, newSlug)
@@ -76,7 +76,7 @@ func (pg *Pages) RenamePageOp(user access.Asker, slug, newSlug, suffix, yes stri
 		kept, err = pg.KeepPending(path, slug)
 		return err
 	}
-	changed, err = pg.movePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
+	changed, err = pg.MovePage(user, path, newPath, slug, newSlug, commitwords.PageRenamed.Say(slug, newSlug)+suffix, keep)
 	return pg.SeenFiles(user, changed), kept, err
 }
 
@@ -119,7 +119,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	case !pg.PageNamed(newFolder + "/page"):
 		return nil, pg.UnsafeRefusal(user, newFolder+"/page", newFolder, true)
 	case !pg.PageNamed(folder + "/page"):
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as PageNamed
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoFolder, folder) // a name with a line break, as PageNamed
 	}
 	pages, listErr := pg.folderPages(context.Background(), folder)
 	if listErr != nil && !storage.OnlySkipped(listErr) {
@@ -147,7 +147,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	}
 	switch {
 	case len(paths) == 0:
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoFolder, folder)
 	case hidden:
 		// spaces/ itself, say: it holds the spaces of others too.
 		return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)

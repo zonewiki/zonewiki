@@ -170,21 +170,21 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	commitPage(t, cn, "a.md", "alice", "Update a")
 	commitPage(t, cn, "b.md", "alice", "Update b")
 	x3Delete(t, cn, "bob", "Delete other", "other.md")
-	before, scanned := cn.lastCommitGits.Load(), cn.scannedCommits.Load()
+	before, scanned := cn.LastCommitGits.Load(), cn.ScannedCommits.Load()
 	alice := access.AsUser("alice")
 	wantWho(t, "scanned", whoFor(t, cn, alice, "a", "b"), map[string]string{"a": "by alice", "b": "by alice"})
-	if n := cn.scannedCommits.Load() - scanned; n != 3 {
+	if n := cn.ScannedCommits.Load() - scanned; n != 3 {
 		t.Errorf("the scan read %d commits, want 3 (the deletion, b, a)", n)
 	}
-	if n := cn.lastCommitGits.Load() - before; n != 2 {
+	if n := cn.LastCommitGits.Load() - before; n != 2 {
 		t.Errorf("the scan asked git %d times, want 2 (the head, the log)", n)
 	}
 	asked := func() int64 {
-		before := cn.lastCommitGits.Load()
+		before := cn.LastCommitGits.Load()
 		if cn.WhoChanged(&shared.Req{User: alice}) == nil {
 			t.Fatal("not known")
 		}
-		return cn.lastCommitGits.Load() - before
+		return cn.LastCommitGits.Load() - before
 	}
 	if n := asked(); n != 0 {
 		t.Errorf("nothing moved: git asked %d times", n)
@@ -216,9 +216,9 @@ func TestLastCommitsFollowTheRepository(t *testing.T) {
 	if err := os.Chtimes(b, past, past); err != nil {
 		t.Fatal(err)
 	}
-	scanned = cn.scannedCommits.Load()
+	scanned = cn.ScannedCommits.Load()
 	wantWho(t, "reset", whoFor(t, cn, alice, "a", "b"), map[string]string{"a": "by bob through Claude", "b": "by alice"})
-	if cn.scannedCommits.Load() == scanned {
+	if cn.ScannedCommits.Load() == scanned {
 		t.Error("a reset didn't read the history again")
 	}
 }

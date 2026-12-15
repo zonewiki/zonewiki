@@ -15,10 +15,10 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -199,7 +199,7 @@ func (sps *Spaces) planSpaceEnd(user access.Asker, name, pages, to, folderText s
 	case pages == SpacePagesDelete:
 		end.pages = pages
 		if !sps.folderListed(end.from, func(string) {}) {
-			return spaceEnd{}, refusal.Refuse(content.MsgFolderDeleteUnread, end.from)
+			return spaceEnd{}, refusal.Refuse(pagespkg.MsgFolderDeleteUnread, end.from)
 		}
 		if err := sps.endUnkeptRefused(user, end.from, end.others); err != nil {
 			return spaceEnd{}, err
@@ -480,7 +480,7 @@ func (sps *Spaces) RestoreSpaceOp(user access.Asker, name, confirmed string) err
 			line.Restored = true
 		}
 	})
-	return content.ErrOrElse(refused, err)
+	return pagespkg.ErrOrElse(refused, err)
 }
 
 // restoreRefused: why the restore of the space as its file has it (was),

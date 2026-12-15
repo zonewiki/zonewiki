@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/modetest"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 )
@@ -31,7 +31,7 @@ func TestAnEndThatDeletesStopsWhereAPageCantBeListed(t *testing.T) {
 		spacesPutFile(t, wk, "spaces/garden/beds.md", edited)
 		skip(t, wk, "spaces/garden/deep/odd.md")
 		alice := access.AsUser("alice")
-		want := content.MsgFolderDeleteUnread.With("spaces/garden").String()
+		want := pages.MsgFolderDeleteUnread.With("spaces/garden").String()
 		wk.PagesMu.Lock()
 		_, asked := wk.EndSpaceOp(alice, "garden", SpacePagesDelete, "", "", "", false)
 		wk.PagesMu.Unlock()

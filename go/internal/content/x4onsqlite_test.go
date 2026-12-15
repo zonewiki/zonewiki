@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
@@ -139,7 +140,7 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
 	putFile(t, cn, "_assets/a.png", []byte("kept"))
 	*fault = x4Unreadable("_assets")
-	want := msgUploadUnwritable.With("a.png").String()
+	want := pages.MsgUploadUnwritable.With("a.png").String()
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
 	}
@@ -149,7 +150,7 @@ func TestOnSQLiteUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	if name, err := cn.StoreFreeUpload(alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {
 		t.Errorf("a free name beside a file it can't look at: %q %v, want %q", name, err, want)
 	}
-	if _, err := cn.freeUploadName(main, "a.png"); err == nil {
+	if _, err := cn.FreeUploadName(main, "a.png"); err == nil {
 		t.Error("a name the store can't look at was free")
 	}
 	*fault = nil
@@ -239,7 +240,7 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 		},
 		"UncommittedEntries": func(cn *Content) (string, error) { _, err := cn.UncommittedEntries(); return "", err },
 		"undo's file": func(cn *Content) (string, error) {
-			_, err := uncommitted(nil).has(cn.Pages, "p.md", at(cn, "p.md"))
+			_, err := pages.Uncommitted(nil).Has(cn.Pages, "p.md", at(cn, "p.md"))
 			return "", err
 		},
 		"CommitDrafts": func(cn *Content) (string, error) {
@@ -400,7 +401,7 @@ func TestOnSQLiteUndoHistoryFailedReadRefuses(t *testing.T) {
 		*fault = nil
 		cn, sha, _ := undoHistoryMany(t)
 		*fault = x4Failing("Log", "Changes")
-		if since, set, err := cn.UndoLookups([]string{sha}, undoBatch+1); err == nil {
+		if since, set, err := cn.UndoLookups([]string{sha}, pages.UndoBatch+1); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
 	})

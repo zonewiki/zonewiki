@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 )
 
@@ -83,8 +84,8 @@ func TestUndoIsOfferedWhereTheAskGoesThrough(t *testing.T) {
 	rows["a page change"] = commit("alice", "Update garden", "garden.md", "# Garden\n")
 	rows["another user's change"] = commit("bob", "Update shed", "shed.md", "# Shed\n")
 	rows["a mixed-place commit"] = commit("alice", "Update two pages", "notes/m.md", "# M\n", place.UserFolder("alice")+"/m.md", "# Mine\n")
-	rows["the upgrade's links (by its subject)"] = commit("", SpacesLinksMessage, "notes/l.md", "# L\n")
-	rows["the upgrade's links, with an assistant's mark"] = commit("", SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
+	rows["the upgrade's links (by its subject)"] = commit("", pages.SpacesLinksMessage, "notes/l.md", "# L\n")
+	rows["the upgrade's links, with an assistant's mark"] = commit("", pages.SpacesLinksMessage+" "+history.AssistantMark+"\n\n"+history.ViaTrailerKey+": Claude", "notes/k.md", "# K\n")
 	moveGitIn(t, cn, "mv", "groups/dev/x.md", "notes/x.md")
 	moveGitIn(t, cn, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
 	rows["the upgrade's move (from an old folder)"] = headSHA(t, cn)

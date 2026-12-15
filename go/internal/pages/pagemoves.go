@@ -12,7 +12,7 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// movePage moves a page's file, points the links to it at the new slug
+// MovePage moves a page's file, points the links to it at the new slug
 // (wherever every reader sees where it went), in one landing of user's
 // with message: the page, the copies of the uploads it takes along, the
 // pages and task files beside it whose links user writes
@@ -23,7 +23,7 @@ import (
 // other users' drafts of the pages and task files whose links it
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
-func (pg *Pages) movePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
+func (pg *Pages) MovePage(user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
 	moves := map[string]string{slug: newSlug}
 	changed, linkErr, err := pg.MoveWithLinks(user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, newSlug, first)
 	if err != nil && !pagefiles.WrittenAnyway(err) {

@@ -11,9 +11,9 @@ package spaces
 import (
 	"fmt"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 )
 
@@ -57,11 +57,11 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 			return err
 		}
 		if _, _, err := sps.MoveFolder(user, from, folder, moved, keep); err != nil {
-			if _, linksOnly := err.(*content.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
+			if _, linksOnly := err.(*pages.LinksLeft); !linksOnly && !pagefiles.WrittenAnyway(err) {
 				return nil, err // nothing moved
 			}
 			uncommitted = err
-			oplog.Logf("%s: %s", doing, content.ErrLogDetail(err))
+			oplog.Logf("%s: %s", doing, pages.ErrLogDetail(err))
 		}
 		sps.WatchesMoved(user, nil, from, folder, true) // the place moved whole: every watch in it, as its pages
 	}
@@ -73,7 +73,7 @@ func (sps *Spaces) moveFolderInto(user access.Asker, from, folder string, paths 
 		if !pagefiles.WrittenAnyway(err) {
 			err = pagefiles.WriteFailed(msgShareFolderLeft.With(from).String(), err)
 		}
-		uncommitted = content.ErrOrElse(uncommitted, err)
+		uncommitted = pages.ErrOrElse(uncommitted, err)
 	}
 	return uncommitted, nil
 }

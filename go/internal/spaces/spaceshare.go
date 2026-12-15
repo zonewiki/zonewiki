@@ -16,10 +16,10 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/content"
 	"zonewiki/internal/history"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -332,7 +332,7 @@ func (sps *Spaces) folderMoves(folder, to string) (map[string]string, error) {
 		moves[slug] = to + "/" + rest
 	})
 	if !whole {
-		return nil, refusal.Refuse(content.MsgFolderMoveUnread, folder)
+		return nil, refusal.Refuse(pagespkg.MsgFolderMoveUnread, folder)
 	}
 	return moves, nil
 }
@@ -366,7 +366,7 @@ func (sps *Spaces) folderListed(folder string, each func(slug string)) (whole bo
 func (sps *Spaces) shareRefused(user access.Asker, folder, to string, moves map[string]string) error {
 	for _, o := range tasksyntax.SortedKeys(moves) {
 		if !sps.CanWrite(user, o) || sps.ReachesLess(user) {
-			return refusal.Refuse(content.MsgFolderMoveNotYours, folder)
+			return refusal.Refuse(pagespkg.MsgFolderMoveNotYours, folder)
 		}
 		if access.GuideFiles[strings.ToLower(path.Base(o))+".md"] {
 			return refusal.Refuse(msgShareGuide, o)
@@ -437,7 +437,7 @@ func (sps *Spaces) shareMove(user access.Asker, folder, to string, moves map[str
 	user.Under = sps.LatestSettings()
 	paths, _, _ := sps.FolderHolds(folder)
 	_, _, _, err := sps.MoveFolderPages(user, folder, to, "", paths)
-	_, err = content.Partly(err)
+	_, err = pagespkg.Partly(err)
 	return err
 }
 
@@ -458,8 +458,8 @@ func (sps *Spaces) shareHome(user access.Asker, pages storage.Pages, slug, was, 
 	if text != was {
 		return
 	}
-	_, err = sps.WritePagesOp(user, content.PagesWrite{Message: commitwords.PageUpdated.Say(slug), What: slug,
-		Pages: []content.PageWrite{{Slug: slug, Text: spaceHomeText(title), At: at}}})
+	_, err = sps.WritePagesOp(user, pagespkg.PagesWrite{Message: commitwords.PageUpdated.Say(slug), What: slug,
+		Pages: []pagespkg.PageWrite{{Slug: slug, Text: spaceHomeText(title), At: at}}})
 	if err != nil {
 		oplog.Logf("Share… left the home %s as it was: %v", slug, err)
 	}

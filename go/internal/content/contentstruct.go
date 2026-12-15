@@ -6,6 +6,7 @@ package content
 
 import (
 	"zonewiki/internal/embeds"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
@@ -18,7 +19,7 @@ import (
 // and handed on as a pointer, never copied: its locks are its own.
 type Content struct {
 	*shared.Shared
-	*Pages
+	*pages.Pages
 	*tasks.Tasks
 }
 
@@ -35,7 +36,7 @@ func New(st *store.Store, hooks tasks.Hooks) *Content {
 	cn := &Content{}
 	cn.Shared = shared.New(st, func(paths []string) error { return cn.Tasks.CatchUpTasks(paths) })
 	cn.Tasks = tasks.New(cn.Shared, hooks)
-	cn.Pages = NewPages(cn.Shared, embeds.Of(cn.Tasks.TaskKinds()...))
+	cn.Pages = pages.New(cn.Shared, embeds.Of(cn.Tasks.TaskKinds()...))
 	return cn
 }
 

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 )
 
@@ -78,7 +79,7 @@ func TestUndoHistoryRefusesAMoveAMergeAndAHiddenFile(t *testing.T) {
 	changesLogGit(t, cn, "mv", "p.md", "r.md")
 	changesLogGit(t, cn, "commit", "-q", "-m", "Rename p")
 	moved := headSHA(t, cn)
-	if err := undoHistoryRefused(t, cn, 0, []string{moved}, "r.md"); err == nil || err.Error() != msgUndoMovedPage.With(moved[:7]).String() {
+	if err := undoHistoryRefused(t, cn, 0, []string{moved}, "r.md"); err == nil || err.Error() != pages.MsgUndoMovedPage.With(moved[:7]).String() {
 		t.Errorf("move: %v", err)
 	}
 
@@ -100,7 +101,7 @@ func undoHistoryMany(t *testing.T) (*Content, string, []string) {
 	cn := importOpContent(t)
 	first, second := map[string]string{}, map[string]string{}
 	var rels []string
-	for i := range undoBatch + 1 {
+	for i := range pages.UndoBatch + 1 {
 		rel := fmt.Sprintf("n%02d.md", i)
 		rels = append(rels, rel)
 		first[rel], second[rel] = "# N\n", "# N\n\nChanged.\n"
@@ -127,7 +128,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 		t.Parallel()
 		cn, sha, rels := undoHistoryMany(t)
 		undoHistoryCommit(t, cn, "Later", map[string]string{"n07.md": "# N\n\nLater.\n"})
-		if err := undoHistoryRefused(t, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != MsgUndoChangedSince.With("n07").String() {
+		if err := undoHistoryRefused(t, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != pages.MsgUndoChangedSince.With("n07").String() {
 			t.Errorf("%v", err)
 		}
 	})
@@ -138,7 +139,7 @@ func TestUndoHistoryOfManyPagesAsksTheHistoryOnce(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "n05.md"), []byte("# N\n\nOn disk.\n"), 0o666); err != nil {
 			t.Fatal(err)
 		}
-		if err := undoHistoryRefused(t, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != msgUndoPageUncommitted.With("n05").String() {
+		if err := undoHistoryRefused(t, cn, refusal.RefusedConflict, []string{sha}, rels...); err != nil && err.Error() != pages.MsgUndoPageUncommitted.With("n05").String() {
 			t.Errorf("%v", err)
 		}
 	})
@@ -160,7 +161,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 	t.Run("batch log", func(t *testing.T) {
 		cn, sha, _ := undoHistoryMany(t)
 		failingGit(t, "--date-order")
-		if since, set, err := cn.UndoLookups([]string{sha}, undoBatch+1); err == nil {
+		if since, set, err := cn.UndoLookups([]string{sha}, pages.UndoBatch+1); err == nil {
 			t.Errorf("no error: %v %v", since, set)
 		}
 	})
@@ -169,7 +170,7 @@ func TestUndoHistoryFailedReadRefuses(t *testing.T) {
 		undoHistoryCommit(t, cn, "Create", map[string]string{"p.md": "# P\n"})
 		sha := undoHistoryCommit(t, cn, "Save", map[string]string{"p.md": "# P\n\ntwo\n"})
 		failingGit(t, "--date-order")
-		if err := undoHistoryRefused(t, cn, 0, []string{sha}, "p.md"); err == nil || err.Error() != msgUndoTooOld.With(sha[:7], history.UndoWindow).String() {
+		if err := undoHistoryRefused(t, cn, 0, []string{sha}, "p.md"); err == nil || err.Error() != pages.MsgUndoTooOld.With(sha[:7], history.UndoWindow).String() {
 			t.Errorf("not refused as too old: %v", err)
 		}
 	})

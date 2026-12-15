@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/store"
 )
 
@@ -19,11 +20,11 @@ func draftWrittenText(cn *Content, rel string) string {
 // the page holds, and the next tick took it away).
 func TestADraftWhoseSyncFailsIsWrittenAsTheWritersDraft(t *testing.T) {
 	t.Parallel()
-	for name, save := range map[string]func(cn *Content, s *EditorSave, text string) error{
-		"auto-save": func(cn *Content, s *EditorSave, text string) error {
+	for name, save := range map[string]func(cn *Content, s *pages.EditorSave, text string) error{
+		"auto-save": func(cn *Content, s *pages.EditorSave, text string) error {
 			return cn.WriteDraft(access.AsUser("alice"), s, text, false)
 		},
-		"Keep mine": func(cn *Content, s *EditorSave, text string) error {
+		"Keep mine": func(cn *Content, s *pages.EditorSave, text string) error {
 			return cn.KeepMineOp(access.AsUser("alice"), s, text)
 		},
 	} {

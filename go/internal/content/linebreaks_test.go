@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 )
 
@@ -82,7 +83,7 @@ func TestATagsNewNameWithALineBreakIsRefused(t *testing.T) {
 func TestAnImportsLineHoldsNoLineBreak(t *testing.T) {
 	t.Parallel()
 	for _, br := range lineBreaks {
-		if line := ImportLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
+		if line := pages.ImportLine("vault", "vault/index", "My"+br+"@other.md"); mdtext.HasLineBreak(line) {
 			t.Errorf("%q: the import's line %q", br, line)
 		}
 	}

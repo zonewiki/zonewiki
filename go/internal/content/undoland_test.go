@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 )
 
@@ -75,8 +76,8 @@ func TestAnUndoRefusesAPageChangedAfterItsPlan(t *testing.T) {
 	storeByHand(t, cn, "b/two.md", storeText(hand))
 	sha = storeHead(t, cn) // the hand edit's, where the store keeps it as a version
 	_, err = cn.ApplyUndo(alice, plan, "")
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != MsgUndoChangedSince.With("b/two").String() {
-		t.Errorf("%v: want %q", err, MsgUndoChangedSince.With("b/two"))
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != pages.MsgUndoChangedSince.With("b/two").String() {
+		t.Errorf("%v: want %q", err, pages.MsgUndoChangedSince.With("b/two"))
 	}
 	undoLandHolds(t, cn, hand, "b/two.md")
 	undoLandHolds(t, cn, "# N\n\nChanged.\n", "a/one.md", "c/three.md")

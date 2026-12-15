@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
 )
 
@@ -75,7 +75,7 @@ func putTestFile(t *testing.T, wk *Wiki, rel, text string) {
 
 // copiesSaid: a plan's copies, each as the space it goes to names it and
 // whether it was there already.
-func copiesSaid(plan content.UploadPlan) []string {
+func copiesSaid(plan pages.UploadPlan) []string {
 	var out []string
 	for _, c := range plan.Copies {
 		out = append(out, fmt.Sprintf("%s:%v", c.Rel, c.There))

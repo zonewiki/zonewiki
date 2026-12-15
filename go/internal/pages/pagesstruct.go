@@ -1,7 +1,7 @@
-// The wiki's pages (the layer pages of package content): the type Pages,
+// The wiki's pages (package pages, which Content embeds): the type Pages,
 // which holds what the process keeps of them beside their files (the
 // page and meta caches, the deleted pages, the bases of a merge, the last
-// commits), and NewPages, which makes it.
+// commits), and New, which makes it.
 
 package pages
 
@@ -17,7 +17,7 @@ import (
 )
 
 // Pages is a wiki's pages: what the process keeps of them beside the
-// files, on what they share with the tasks (Shared). Made by NewPages,
+// files, on what they share with the tasks (Shared). Made by New,
 // embedded in Content, and handed on as a pointer, never copied: its
 // locks are its own.
 type Pages struct {
@@ -54,41 +54,41 @@ type Pages struct {
 	// link targets, task list embeds' params, and its summary once a folder
 	// lists it. Edits made outside the app show, as the stamp changes. A page that is gone (deleted, renamed, moved) leaves the
 	// cache when it is next asked for, or with the next look at every page
-	// (prunePageMeta). metaMu locks it and metaPruned, prunePageMeta's last
+	// (prunePageMeta). MetaMu locks it and metaPruned, prunePageMeta's last
 	// look.
-	metaMu     sync.Mutex
+	MetaMu     sync.Mutex
 	MetaCache  map[string]pagefiles.PageMetaEntry
 	metaPruned time.Time
-	// metaFreed: whether a fill of MetaCache (fillPageMeta) has once
+	// MetaFreed: whether a fill of MetaCache (fillPageMeta) has once
 	// started freeOS, under metaMu. freeOS: starts a collection that hands
 	// the fill's garbage back to the system (debug.FreeOSMemory in a
 	// goroutine), so that the start's fill doesn't set the heap the idle
 	// process keeps; a test counts it.
-	metaFreed bool
-	freeOS    func()
+	MetaFreed bool
+	FreeOS    func()
 	// LastCommits: the pages' last commits by their paths in git, as of
 	// head.
 	LastCommits struct {
 		sync.RWMutex
 		Wiki     string // the wiki they are of (cfg.Data then)
-		gen      int    // the scan filling them; a scan of an older one is dropped
+		Gen      int    // the scan filling them; a scan of an older one is dropped
 		head     string // the commit they are as of; "" for an empty repository
 		stamp    string // the history's stamp when head was asked (HistoryReader.Stamp), written down
 		Pages    map[string]history.LastCommit
-		done     chan struct{} // closed when the scan of gen ended; nil before one started
+		Done     chan struct{} // closed when the scan of gen ended; nil before one started
 		deadline time.Time     // how long a search waits for that scan
-		broken   bool          // a scan failed: none again in this run (it would fail again)
+		Broken   bool          // a scan failed: none again in this run (it would fail again)
 
 		moves sync.Mutex // one look at the repository's moves at a time
 	}
-	// lastCommitGits counts the git processes LastCommits started, and
-	// scannedCommits the commits their scans read (the tests' measures).
-	lastCommitGits, scannedCommits atomic.Int64
+	// LastCommitGits counts the git processes LastCommits started, and
+	// ScannedCommits the commits their scans read (the tests' measures).
+	LastCommitGits, ScannedCommits atomic.Int64
 }
 
-// NewPages: the pages on sh, which keep nothing yet, whose texts may hold
+// New: the pages on sh, which keep nothing yet, whose texts may hold
 // the embeds of kinds.
-func NewPages(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
+func New(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
 	return &Pages{
 		Shared: sh,
 		Kinds:  kinds,
@@ -98,6 +98,6 @@ func NewPages(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
 
 		NoshareCache: map[string]pagefiles.NoshareEntry{},
 		MetaCache:    map[string]pagefiles.PageMetaEntry{},
-		freeOS:       func() { go debug.FreeOSMemory() },
+		FreeOS:       func() { go debug.FreeOSMemory() },
 	}
 }

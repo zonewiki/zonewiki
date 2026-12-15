@@ -174,7 +174,7 @@ func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, 
 	return mdtext.UnmaskCode(text, stash)
 }
 
-// referenceWrites: what a note's append writes of the pages whose links to
+// ReferenceWrites: what a note's append writes of the pages whose links to
 // oldSlug follow it (to a section of newSlug: RewritePageLinks): each such
 // page with its links re-pointed, from the text over gives it where it
 // gives one (the page appended to; nil: the note, gone), for the append's
@@ -183,7 +183,7 @@ func (pg *Pages) rewriteLinksSeenBy(s *people.Settings, text, oldSlug, newSlug, 
 // says yes to are rewritten (linksInto), and of those no guide user
 // doesn't write (GuideRefused): its link stays. The tasks' links follow
 // by taskReferences.
-func (pg *Pages) referenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
+func (pg *Pages) ReferenceWrites(user access.Asker, into func(place.Place) bool, oldSlug, newSlug, section string, over map[string]*string) ([]pagefiles.FileWrite, map[string]storage.Stamp, []error) {
 	var files []pagefiles.FileWrite
 	at := map[string]storage.Stamp{}
 	pages, errs := pg.relinkPages()
@@ -246,7 +246,7 @@ func (pg *Pages) taskReferences(into func(place.Place) bool, oldSlug, newSlug, s
 	}
 }
 
-// linksInto: whether the links to moved pages (old → new slug) follow
+// LinksInto: whether the links to moved pages (old → new slug) follow
 // on the pages and in the tasks of a place: every reader of the place
 // sees where the pages are now (Within each place they enter: one, for
 // every move Zonewiki makes), so a link written there tells no reader of
@@ -263,7 +263,7 @@ func (pg *Pages) taskReferences(into func(place.Place) bool, oldSlug, newSlug, s
 // Nothing is written where no one reads (ReadByNoOne). Elsewhere the links keep the old address
 // (docs/spec/spaces.md, What a move does to links). Each place is asked
 // once per move.
-func (pg *Pages) linksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
+func (pg *Pages) LinksInto(mover access.Asker, moves map[string]string) func(place.Place) bool {
 	var to []place.Place
 	for _, n := range moves {
 		if p := pg.PlaceOf(n); !slices.Contains(to, p) {
@@ -315,7 +315,7 @@ func moreLinksLeft(linkErr, more error) error {
 	if !errors.As(linkErr, &l) {
 		return m
 	}
-	return &LinksLeft{err: errors.Join(l.err, m.err), left: l.left || m.left, uncommitted: l.uncommitted || m.uncommitted}
+	return &LinksLeft{err: errors.Join(l.err, m.err), left: l.left || m.left, Uncommitted: l.Uncommitted || m.Uncommitted}
 }
 
 // linkErrors: what failed while links were re-pointed (nil: nothing), as
@@ -367,16 +367,16 @@ func leafErrors(errs []error) []error {
 // sees aren't committed yet (uncommitted: landTheirs), or both.
 type LinksLeft struct {
 	err               error
-	left, uncommitted bool
+	left, Uncommitted bool
 }
 
 func (e *LinksLeft) Error() string {
 	const left, uncommitted = "not every link to it could be re-pointed (check_links finds them)",
 		"links to it are re-pointed on pages you see but not committed yet (Uncommitted lists them)"
 	switch {
-	case e.left && e.uncommitted:
+	case e.left && e.Uncommitted:
 		return left + "; " + uncommitted
-	case e.uncommitted:
+	case e.Uncommitted:
 		return uncommitted
 	}
 	return left

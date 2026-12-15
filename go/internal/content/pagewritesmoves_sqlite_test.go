@@ -210,7 +210,7 @@ func TestOnSQLiteANoteWhereThePageCantBeLookedAtIsRefused(t *testing.T) {
 	for what, op := range map[string]func() error{
 		"a note": func() error { _, err := cn.CreateQuicknote(alice, "more", nil, ""); return err },
 		"an append": func() error {
-			_, err := cn.appendAsked(alice, note, cn.PagePathKey(note), "notes", "Beans")
+			_, err := cn.AppendAsked(alice, note, cn.PagePathKey(note), "notes", "Beans")
 			return err
 		},
 	} {

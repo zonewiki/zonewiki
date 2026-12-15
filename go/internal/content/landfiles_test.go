@@ -10,6 +10,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -53,7 +54,7 @@ func TestAWriteOfPagesLeavesNoneWhereOneCantBeWritten(t *testing.T) {
 		f.Close()
 		t.Skip("the folder's mode keeps nobody out here (root?)")
 	}
-	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Create three", Pages: []PageWrite{
+	_, err := cn.WritePagesOp(access.AsUser("alice"), pages.PagesWrite{Message: "Create three", Pages: []pages.PageWrite{
 		{Slug: "a/one", Text: "# One\n", IsNew: true}, {Slug: "b/two", Text: "# Two\n", IsNew: true}, {Slug: "c/three", Text: "# Three\n", IsNew: true},
 	}})
 	if err == nil || pagefiles.WrittenAnyway(err) {
@@ -77,10 +78,10 @@ func TestAWriteOfPagesRefusesAPageChangedSinceItsRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	landFilesWrite(t, cn, "index.md", "# Home\n\nTyped by hand meanwhile.\n")
-	_, err = cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Change index", What: "index",
-		Pages: []PageWrite{{Slug: "index", Text: "# Home\n\nWelcome, again.\n", At: at}}})
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != MsgPageChangedMeanwhile.With("index").String() {
-		t.Errorf("%v: want %q", err, MsgPageChangedMeanwhile.With("index"))
+	_, err = cn.WritePagesOp(access.AsUser("alice"), pages.PagesWrite{Message: "Change index", What: "index",
+		Pages: []pages.PageWrite{{Slug: "index", Text: "# Home\n\nWelcome, again.\n", At: at}}})
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != pages.MsgPageChangedMeanwhile.With("index").String() {
+		t.Errorf("%v: want %q", err, pages.MsgPageChangedMeanwhile.With("index"))
 	}
 	if got, _ := moveDataFile(t, cn, "index.md"); got != "# Home\n\nTyped by hand meanwhile.\n" {
 		t.Errorf("index.md holds %q", got)
@@ -96,7 +97,7 @@ func TestAWriteOfPagesRefusesAPageMadeMeanwhile(t *testing.T) {
 	cn := importOpContent(t)
 	landFilesWrite(t, cn, "index.md", "# Home\n\nAn auto-save.\n")
 	landFilesStopAtKeep(cn, func() { landFilesWrite(t, cn, "n.md", "# Mine\n") })
-	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Message: "Two", What: "index", Pages: []PageWrite{
+	_, err := cn.WritePagesOp(access.AsUser("alice"), pages.PagesWrite{Message: "Two", What: "index", Pages: []pages.PageWrite{
 		{Slug: "index", Text: "# Home\n\nNew.\n"}, {Slug: "n", Text: "# Theirs\n", IsNew: true},
 	}})
 	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedExists {
@@ -196,8 +197,8 @@ func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 		landFilesStopAtKeep(cn, func() { edit("") })
 	}
 	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), src, "My Vault", "")
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgImportChangedMeanwhile.With("index").String() {
-		t.Errorf("%v: want %q", err, msgImportChangedMeanwhile.With("index"))
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != pages.MsgImportChangedMeanwhile.With("index").String() {
+		t.Errorf("%v: want %q", err, pages.MsgImportChangedMeanwhile.With("index"))
 	}
 	if !src.edited {
 		t.Fatal("the upload was never opened")
@@ -220,14 +221,14 @@ func TestANoteWhoseNameStaysTakenIsRefused(t *testing.T) {
 	t.Parallel()
 	changed := fmt.Errorf("%q is there: %w", "n.md", storage.ErrChanged)
 	written := pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, changed))
-	if retry, err := noteLanded("n", written, 1); retry || err != written {
+	if retry, err := pages.NoteLanded("n", written, 1); retry || err != written {
 		t.Errorf("written all the same: retry %v, %v; want its error, no retry", retry, err)
 	}
-	if retry, err := noteLanded("n", changed, 1); !retry || err != nil {
+	if retry, err := pages.NoteLanded("n", changed, 1); !retry || err != nil {
 		t.Errorf("first try: retry %v, %v", retry, err)
 	}
-	retry, err := noteLanded("n", changed, 2)
-	if r, ok := refusal.RefusalOf(err); retry || !ok || r.Kind != refusal.RefusedExists || err.Error() != msgPageExists.With("n").String() {
-		t.Errorf("second try: retry %v, %v: want %q", retry, err, msgPageExists.With("n"))
+	retry, err := pages.NoteLanded("n", changed, 2)
+	if r, ok := refusal.RefusalOf(err); retry || !ok || r.Kind != refusal.RefusedExists || err.Error() != pages.MsgPageExists.With("n").String() {
+		t.Errorf("second try: retry %v, %v: want %q", retry, err, pages.MsgPageExists.With("n"))
 	}
 }

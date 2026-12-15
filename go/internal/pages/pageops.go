@@ -62,11 +62,11 @@ func (pg *Pages) RefuseNotWritable(user access.Asker, slug string, msg said) err
 	return refusal.RefuseSaid(refusal.RefusedNotFound, msg)
 }
 
-// uncommitted: the files the history calls unversioned (UndoLookups); nil
+// Uncommitted: the files the history calls unversioned (UndoLookups); nil
 // asks the history for each (isUnversioned).
-type uncommitted map[string]bool
+type Uncommitted map[string]bool
 
-func (u uncommitted) has(pg *Pages, rel, path string) (bool, error) {
+func (u Uncommitted) Has(pg *Pages, rel, path string) (bool, error) {
 	if u == nil {
 		held, err := pg.IsUncommitted(path)
 		if err != nil {
@@ -174,21 +174,21 @@ func (pg *Pages) EnsurePrivateHome(user access.Asker, name string) (string, erro
 // zero Expect: landPage refuses it as there). made: it was written,
 // also where the error says it is not committed.
 func (pg *Pages) MakeHomeOp(user access.Asker, slug, text string) (made bool, err error) {
-	return pg.makeHomeIn(user, slug, text, pg.PageStore(), false)
+	return pg.MakeHomeIn(user, slug, text, pg.PageStore(), false)
 }
 
 // EnsureHomeOp: MakeHomeOp for a visit that opens the home after it (a
 // private space's, a made space's): a home made by hand after the look
 // is the home to open, no refusal (it is never written over).
 func (pg *Pages) EnsureHomeOp(user access.Asker, slug, text string) error {
-	_, err := pg.makeHomeIn(user, slug, text, pg.PageStore(), true)
+	_, err := pg.MakeHomeIn(user, slug, text, pg.PageStore(), true)
 	return err
 }
 
-// makeHomeIn: MakeHomeOp, whether the home is there asked of pages (the
+// MakeHomeIn: MakeHomeOp, whether the home is there asked of pages (the
 // wiki's PageStore; another only in a test, to look otherwise); ensure:
 // EnsureHomeOp's.
-func (pg *Pages) makeHomeIn(user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
+func (pg *Pages) MakeHomeIn(user access.Asker, slug, text string, pages storage.Pages, ensure bool) (made bool, err error) {
 	file := pg.PagePathKey(slug)
 	if file == "" {
 		return false, pg.unsafeRefusal(user, slug)

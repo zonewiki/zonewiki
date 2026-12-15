@@ -21,6 +21,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 )
 
@@ -53,7 +54,7 @@ func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
 	for i := range 30000 {
 		paths = append(paths, filepath.Join(cn.Cfg.Data, "_assets", "."+strings.Repeat("u", 90)+".tmp-"+strconv.Itoa(i)))
 	}
-	left := cn.untracked(append(paths, tracked))
+	left := cn.Untracked(append(paths, tracked))
 	if len(left) != len(paths) || left[0] != paths[0] || left[len(left)-1] != paths[len(paths)-1] {
 		t.Errorf("%d of %d untracked left", len(left), len(paths))
 	}
@@ -61,7 +62,7 @@ func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
 
 // copiesSaid: a plan's copies, each as the space it goes to names it and
 // whether it was there already.
-func copiesSaid(plan UploadPlan) []string {
+func copiesSaid(plan pages.UploadPlan) []string {
 	var out []string
 	for _, c := range plan.Copies {
 		out = append(out, fmt.Sprintf("%s:%v", c.Rel, c.There))
@@ -88,7 +89,7 @@ func TestAMovingPagesFilesGoAlongOnceEachUnderNamesFreeThere(t *testing.T) {
 	}
 	want := "![a](/spaces/dev/_assets/a.png) ![again](/spaces/dev/_assets/a.png) ![b](/spaces/dev/_assets/b-2.png) " +
 		"![b2](/spaces/dev/_assets/b-2-2.png) `/_assets/a.png`\n"
-	if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); out != want {
+	if out := pages.TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); out != want {
 		t.Errorf("the text: %q, want %q", out, want)
 	}
 	if got, w := copiesSaid(plan), []string{"spaces/dev/_assets/a.png:true", "spaces/dev/_assets/b-2.png:false",
@@ -114,7 +115,7 @@ func TestAnotherSitesAssetsStayAsWritten(t *testing.T) {
 	} {
 		movesPutFile(t, cn, "x.md", []byte(text))
 		plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.Copies) != 0 {
+		if out := pages.TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != text || len(plan.Copies) != 0 {
 			t.Errorf("%q became %q, copies %q (%v)", text, out, copiesSaid(plan), err)
 		}
 	}
@@ -207,7 +208,7 @@ func TestEveryFormOfAnUploadsLinkIsPointedAtItsCopy(t *testing.T) {
 	} {
 		movesPutFile(t, cn, "x.md", []byte(text))
 		plan, err := cn.PlanUploads(map[string]string{"x": "spaces/dev/x"})
-		if out := TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
+		if out := pages.TakenText(plan, "x", cn.PlaceOf("spaces/dev/x"), text); err != nil || out != want {
 			t.Errorf("%q became %q, want %q (copies %q, %v)", text, out, want, copiesSaid(plan), err)
 		}
 	}
@@ -240,11 +241,11 @@ func TestAStartTakesAwayTheCopiesAnOlderMoveLeft(t *testing.T) {
 	cn := moveWiki(t)
 	putFile(t, cn, "_assets/a.png", []byte("a"))
 	putFile(t, cn, "spaces/dev/_assets/a.png", []byte("a"))
-	putFile(t, cn, "spaces/dev/_assets/"+StagingPrefix+"b.png", []byte("b"))
-	putFile(t, cn, "_assets/"+StagingPrefix+"c.png", []byte("c"))
+	putFile(t, cn, "spaces/dev/_assets/"+pages.StagingPrefix+"b.png", []byte("b"))
+	putFile(t, cn, "_assets/"+pages.StagingPrefix+"c.png", []byte("c"))
 	cn.DropStagedCopies()
-	for rel, want := range map[string]bool{"spaces/dev/_assets/" + StagingPrefix + "b.png": false,
-		"_assets/" + StagingPrefix + "c.png": false, "spaces/dev/_assets/a.png": true, "_assets/a.png": true} {
+	for rel, want := range map[string]bool{"spaces/dev/_assets/" + pages.StagingPrefix + "b.png": false,
+		"_assets/" + pages.StagingPrefix + "c.png": false, "spaces/dev/_assets/a.png": true, "_assets/a.png": true} {
 		if pagefiles.Exists(filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))) != want {
 			t.Errorf("%s there: %v", rel, !want)
 		}

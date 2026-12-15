@@ -18,7 +18,7 @@ import (
 	"path"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
+	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 
@@ -36,8 +36,8 @@ const (
 )
 
 // examplePages: the example pages by slug, as examples/tour/ holds them.
-func examplePages() ([]content.PageWrite, error) {
-	var pages []content.PageWrite
+func examplePages() ([]pagespkg.PageWrite, error) {
+	var pages []pagespkg.PageWrite
 	err := fs.WalkDir(examplesFS, "examples", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -47,7 +47,7 @@ func examplePages() ([]content.PageWrite, error) {
 			return err
 		}
 		slug := strings.TrimSuffix(strings.TrimPrefix(p, "examples/"), path.Ext(p))
-		pages = append(pages, content.PageWrite{Slug: slug, Text: string(text), IsNew: true})
+		pages = append(pages, pagespkg.PageWrite{Slug: slug, Text: string(text), IsNew: true})
 		return nil
 	})
 	return pages, err
@@ -80,7 +80,7 @@ func (wk *Wiki) examplePagesIn(user access.Asker, home storage.Pages) error {
 	if err != nil {
 		return err
 	}
-	pages = append(pages, content.PageWrite{Slug: "index", Text: content.WithLineAdded(text, examplesLine), At: at})
-	_, err = wk.WritePagesOp(user, content.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
+	pages = append(pages, pagespkg.PageWrite{Slug: "index", Text: pagespkg.WithLineAdded(text, examplesLine), At: at})
+	_, err = wk.WritePagesOp(user, pagespkg.PagesWrite{Pages: pages, Message: commitwords.ExamplesAdded.Say(), What: "the home page"})
 	return err
 }

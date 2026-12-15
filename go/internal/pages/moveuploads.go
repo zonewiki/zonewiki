@@ -451,12 +451,12 @@ func (pg *Pages) DropStagedCopies() {
 	}
 }
 
-// untracked: those of paths (in the wiki's folder) its history never
+// Untracked: those of paths (in the wiki's folder) its history never
 // took in (storage.UntrackedOf: git's index doesn't have them), asked of
 // the store; all of them where the wiki has no history (no .git, folder
 // or gitdir file: history.HasGitDir), none where it has one that can't
 // be asked (git not on PATH, an error), said in the log (SweepAtStart).
-func (pg *Pages) untracked(paths []string) []string {
+func (pg *Pages) Untracked(paths []string) []string {
 	if len(paths) == 0 {
 		return paths
 	}

@@ -11,6 +11,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
@@ -66,7 +67,7 @@ func TestADeletionOrRestoreRefusesAPageChangedMeanwhile(t *testing.T) {
 		for _, by := range []struct {
 			who, suffix string
 			msg         message
-		}{{"a person", "", MsgPageChangedMeanwhile}, {"an assistant", meanwhileByAssistant, msgPageChangedCallAgain}} {
+		}{{"a person", "", pages.MsgPageChangedMeanwhile}, {"an assistant", meanwhileByAssistant, pages.MsgPageChangedCallAgain}} {
 			t.Run(what+" by "+by.who, func(t *testing.T) {
 				t.Parallel()
 				cn, first := meanwhileContent(t)
@@ -95,7 +96,7 @@ func TestAChangeIsMadeAgainOfAPageChangedMeanwhile(t *testing.T) {
 				return old + "Added.\n", nil
 			})
 			if times == 2 {
-				meanwhileRefused(t, cn, err, meanwhileHand, msgPageChangedCallAgain)
+				meanwhileRefused(t, cn, err, meanwhileHand, pages.MsgPageChangedCallAgain)
 				return
 			}
 			if want := meanwhileHand + "Added.\n"; err != nil || text != want || calls != 2 {
@@ -127,7 +128,7 @@ func TestASetAsideRefusesAPageChangedBetweenItsWrites(t *testing.T) {
 		}
 	}
 	err := cn.SetAsideOp(access.AsUser("alice"), draftSaveRead(cn, "notes"), "# Notes\n\nMine.\n", "# Notes\n\nThree.\n")
-	meanwhileRefused(t, cn, err, meanwhileHand, msgPageSetAsideNotReloaded)
+	meanwhileRefused(t, cn, err, meanwhileHand, pages.MsgPageSetAsideNotReloaded)
 	if store.OpenStore != nil { // the hand edit a version of its own, the last
 		ctx := context.Background()
 		hand, err := cn.HistoryStore().Change(ctx, storage.Version(storeHead(t, cn)))
@@ -153,7 +154,7 @@ func TestASetAsideRefusesAPageChangedSinceTheEditorsRead(t *testing.T) {
 	s := draftSaveRead(cn, "notes")
 	storeByHand(t, cn, "notes.md", storeText(meanwhileHand))
 	err := cn.SetAsideOp(access.AsUser("alice"), s, "# Notes\n\nMine.\n", *s.Current)
-	meanwhileRefused(t, cn, err, meanwhileHand, MsgPageChangedMeanwhile)
+	meanwhileRefused(t, cn, err, meanwhileHand, pages.MsgPageChangedMeanwhile)
 }
 
 // A deleted page brought back rests on its name being free when it was

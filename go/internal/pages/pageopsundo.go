@@ -172,7 +172,7 @@ func (pg *Pages) UndoRefusal(user access.Asker, v, sha, subject string, changes 
 	case repointedAtUpgrade(subject):
 		return refusal.Refuse(msgUndoUpgrade, short)
 	case !recent:
-		return refusal.Refuse(msgUndoTooOld, short, history.UndoWindow)
+		return refusal.Refuse(MsgUndoTooOld, short, history.UndoWindow)
 	}
 	kinds := ""
 	for _, c := range changes {
@@ -185,7 +185,7 @@ func (pg *Pages) UndoRefusal(user access.Asker, v, sha, subject string, changes 
 		}
 	}
 	if strings.Contains(kinds, "A") && strings.Contains(kinds, "D") {
-		return refusal.Refuse(msgUndoMovedPage, short)
+		return refusal.Refuse(MsgUndoMovedPage, short)
 	}
 	return nil
 }
@@ -244,7 +244,7 @@ type undoStep struct {
 	Text       *string                 // nil: the page is taken away (an upload: with body nil)
 	Body       func(w io.Writer) error // an upload's bytes from before, streamed from the history (CopyAt)
 	Size       int64                   // body's bytes
-	upload     string                  // an upload: its path in the wiki, and its
+	Upload     string                  // an upload: its path in the wiki, and its
 	newest     string                  // latest commit, one of these changes
 	At         storage.Stamp           // the stamp of the plan's read of it, which its write rests on
 }
@@ -328,7 +328,7 @@ func (p *UndoPlan) Message() string {
 // File: the page or upload rel in the plan: nothing but the changes asked
 // for changed it since the oldest of them, nothing in it is uncommitted,
 // and then what it was before that one (page, upload).
-func (p *UndoPlan) File(pg *Pages, a *UndoAsk, rel string, history history.FileHistory, dirty uncommitted) error {
+func (p *UndoPlan) File(pg *Pages, a *UndoAsk, rel string, history history.FileHistory, dirty Uncommitted) error {
 	slug, path := strings.TrimSuffix(rel, ".md"), filepath.Join(pg.Cfg.Data, rel)
 	at, isUpload := a.Uploads[rel]
 	var now *storage.FileInfo // an upload as it is now (Files.Stat), nil: not there
@@ -353,13 +353,13 @@ func (p *UndoPlan) File(pg *Pages, a *UndoAsk, rel string, history history.FileH
 	if len(last) != len(ours) {
 		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoHistoryLost, slug)
 	}
-	if held, err := dirty.has(pg, rel, path); err != nil {
+	if held, err := dirty.Has(pg, rel, path); err != nil {
 		return err
 	} else if held {
 		if isUpload {
 			return refusal.RefuseAs(refusal.RefusedConflict, msgUndoFileUncommitted, rel)
 		}
-		return refusal.RefuseAs(refusal.RefusedConflict, msgUndoPageUncommitted, slug)
+		return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoPageUncommitted, slug)
 	}
 	oldest := last[len(last)-1]
 	if isUpload {
@@ -394,7 +394,7 @@ func (pg *Pages) undoUploadNow(at place.Place, rel string) (*storage.FileInfo, e
 // when they are written (CopyAt), never read whole here; its write rests
 // on now's stamp.
 func (p *UndoPlan) upload(pg *Pages, rel, path, newest, oldest string, added bool, now *storage.FileInfo) error {
-	s := undoStep{Slug: rel, Path: path, upload: rel, newest: newest}
+	s := undoStep{Slug: rel, Path: path, Upload: rel, newest: newest}
 	var size int64
 	if now != nil {
 		s.At, size = now.At, now.Size
@@ -493,10 +493,10 @@ func (p *UndoPlan) page(pg *Pages, rel, path, oldest string, made bool) error {
 // UndoStampNow: the stamp step s's file has now (a page's, an upload's
 // by the store's Files.Stat); the zero one where it isn't there.
 func (pg *Pages) UndoStampNow(s undoStep) (storage.Stamp, error) {
-	if s.upload == "" {
+	if s.Upload == "" {
 		return pg.PageStamp(s.Slug)
 	}
-	info, err := pg.FileStore().Stat(context.Background(), s.upload)
+	info, err := pg.FileStore().Stat(context.Background(), s.Upload)
 	return info.At, err
 }
 
@@ -509,29 +509,29 @@ func (pg *Pages) UploadsAsLeft(plan *UndoPlan, uploads int) error {
 		return err
 	}
 	for _, s := range plan.Steps {
-		if s.upload == "" {
+		if s.Upload == "" {
 			continue
 		}
-		held, err := dirty.has(pg, s.upload, s.Path)
+		held, err := dirty.Has(pg, s.Upload, s.Path)
 		if err != nil {
 			return err
 		}
-		last, err := pg.undoLastOf(history, s.upload, 1)
+		last, err := pg.undoLastOf(history, s.Upload, 1)
 		if err != nil {
 			return err
 		}
 		if len(last) != 1 || last[0] != s.newest || held {
-			return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoChangedSince, s.upload)
+			return refusal.RefuseAs(refusal.RefusedConflict, MsgUndoChangedSince, s.Upload)
 		}
 	}
 	return nil
 }
 
-// undoBatch: from how many files on an undo asks the history about all of
+// UndoBatch: from how many files on an undo asks the history about all of
 // them at once (undoFilesSince, Unversioned) rather than file by file: an import
 // undone is thousands of files, two git processes each; an old change of
 // a few files would have its log read from it to HEAD for nothing.
-const undoBatch = 20
+const UndoBatch = 20
 
 // UndoLookups: how UndoChangesOp asks, for files of the changes shas,
 // what changed each since and whether it holds what isn't committed: at
@@ -539,8 +539,8 @@ const undoBatch = 20
 // nil set). Where the history can't say what changed since or what isn't
 // committed, an error: the undo is refused, nothing written (it would
 // write over that text).
-func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, uncommitted, error) {
-	if files <= undoBatch {
+func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, Uncommitted, error) {
+	if files <= UndoBatch {
 		return nil, nil, nil
 	}
 	h := pg.HistoryStore()
@@ -553,7 +553,7 @@ func (pg *Pages) UndoLookups(shas []string, files int) (history.FileHistory, unc
 	if err != nil {
 		return nil, nil, shared.PendingUnknown(err)
 	}
-	set := uncommitted{}
+	set := Uncommitted{}
 	for _, u := range held {
 		set[u.Rel] = true
 	}

@@ -20,7 +20,7 @@ func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 	for rel, user := range map[string]string{"b.md": "bob", "a.md": "bob", "own.md": "alice", "out.md": "carol"} {
 		x1Draft(t, cn, rel, user)
 	}
-	got, err := cn.othersDrafts(access.Asker{Name: "alice"}, func(rel string) bool { return rel != "out.md" })
+	got, err := cn.OthersDrafts(access.Asker{Name: "alice"}, func(rel string) bool { return rel != "out.md" })
 	if want := []string{"a.md", "b.md"}; err != nil || !slices.Equal(got, want) {
 		t.Errorf("others' drafts: %q, %v; want %q", got, err, want)
 	}

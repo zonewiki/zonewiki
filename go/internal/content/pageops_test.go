@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	pagespkg "zonewiki/internal/pages"
 
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/place"
@@ -52,8 +53,8 @@ func TestWritePagesOpWritesAMixedList(t *testing.T) {
 	freshUsage(t, cn)
 	before := usedKnown(t, cn, false)
 
-	kept, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{
-		Pages: []PageWrite{
+	kept, err := cn.WritePagesOp(access.AsUser("alice"), pagespkg.PagesWrite{
+		Pages: []pagespkg.PageWrite{
 			{Slug: "a", Text: "# A\n\nnew a\n"},
 			{Slug: "new", Text: "# New\n", IsNew: true},
 			{Slug: "b", Text: "# B\n\nnew b\n"},
@@ -100,21 +101,21 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	commitPage(t, cn, "spaces/~/bob/b.md", "bob", "Update b")
 	storeByHand(t, cn, "a.md", storeText("# P\n\ntyped, not saved\n"))
 	head := storeHead(t, cn)
-	ok := []PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
+	ok := []pagespkg.PageWrite{{Slug: "a", Text: "# A\n\nnew\n"}, {Slug: "fresh", Text: "# Fresh\n", IsNew: true}}
 	for _, c := range []struct {
 		name string
-		bad  PageWrite
+		bad  pagespkg.PageWrite
 		kind refusal.Refusal
 	}{
-		{"a new page that is there", PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
-		{"a page that isn't there", PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
-		{"another user's private page", PageWrite{Slug: "spaces/~/bob/b", Text: "x"}, refusal.RefusedNotFound},
-		{"a new page in another user's folder", PageWrite{Slug: "spaces/~/bob/c", Text: "x", IsNew: true}, refusal.RefusedNotFound},
-		{"a new page in a hidden folder", PageWrite{Slug: "_assets/c", Text: "x", IsNew: true}, refusal.RefusedInvalid},
-		{"a page named twice", PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
+		{"a new page that is there", pagespkg.PageWrite{Slug: "a", Text: "x", IsNew: true}, refusal.RefusedExists},
+		{"a page that isn't there", pagespkg.PageWrite{Slug: "missing", Text: "x"}, refusal.RefusedNotFound},
+		{"another user's private page", pagespkg.PageWrite{Slug: "spaces/~/bob/b", Text: "x"}, refusal.RefusedNotFound},
+		{"a new page in another user's folder", pagespkg.PageWrite{Slug: "spaces/~/bob/c", Text: "x", IsNew: true}, refusal.RefusedNotFound},
+		{"a new page in a hidden folder", pagespkg.PageWrite{Slug: "_assets/c", Text: "x", IsNew: true}, refusal.RefusedInvalid},
+		{"a page named twice", pagespkg.PageWrite{Slug: "fresh", Text: "again", IsNew: true}, refusal.RefusedInvalid},
 	} {
 		pages := append(slices.Clone(ok), c.bad)
-		_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: pages, Message: "Write", What: "pages"})
+		_, err := cn.WritePagesOp(access.AsUser("alice"), pagespkg.PagesWrite{Pages: pages, Message: "Write", What: "pages"})
 		if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != c.kind {
 			t.Errorf("%s: %v, want a refusal of kind %v", c.name, err, c.kind)
 		}
@@ -130,7 +131,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	s := *cn.Settings()
 	s.StorageMax = usedKnown(t, cn, true) + 5
 	cn.Current.Store(&s)
-	_, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok, Message: "Write", What: "pages"})
+	_, err := cn.WritePagesOp(access.AsUser("alice"), pagespkg.PagesWrite{Pages: ok, Message: "Write", What: "pages"})
 	if pe, isRefusal := refusal.RefusalOf(err); !isRefusal || pe.Kind != refusal.RefusedFull {
 		t.Errorf("no room: %v", err)
 	}
@@ -144,7 +145,7 @@ func TestWritePagesOpIsRefusedWhole(t *testing.T) {
 	if store.OpenStore != nil {
 		wantKept = 0
 	}
-	if kept, err := cn.WritePagesOp(access.AsUser("alice"), PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != wantKept {
+	if kept, err := cn.WritePagesOp(access.AsUser("alice"), pagespkg.PagesWrite{Pages: ok[:1], Message: "Write", What: "pages"}); err != nil || kept != wantKept {
 		t.Errorf("a replacement in a full wiki: kept %d, %v", kept, err)
 	}
 }
@@ -285,7 +286,7 @@ func TestAMoveSaysAnotherUsersDraftWasKeptFirst(t *testing.T) {
 func TestAnUndoIsRefusedWhereGitCantSayWhatIsUncommitted(t *testing.T) {
 	storeOnDiskOnly(t, "a broken .git/index")
 	t.Parallel()
-	for _, n := range []int{1, undoBatch + 1} {
+	for _, n := range []int{1, pagespkg.UndoBatch + 1} {
 		cn := importOpContent(t)
 		var paths []string
 		for i := range n {
@@ -339,7 +340,7 @@ func TestAnUndoOfAnUploadIsRefusedWhereGitCantSayAtTheWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, err := cn.PlanUndo(asked)
-	if err != nil || len(plan.Steps) != 1 || plan.Steps[0].upload == "" {
+	if err != nil || len(plan.Steps) != 1 || plan.Steps[0].Upload == "" {
 		t.Fatalf("the plan: %+v %v", plan, err)
 	}
 	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, ".git", "index"), []byte("not an index"), 0o666); err != nil {

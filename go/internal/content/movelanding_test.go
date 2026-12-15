@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/pages"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
@@ -38,7 +39,7 @@ func moveLandingPage(cn *Content, slug, newSlug string, then func()) error {
 func moveLandingPageAs(cn *Content, user, slug, newSlug string, then func()) error {
 	from := filepath.Join(cn.Cfg.Data, filepath.FromSlash(slug+".md"))
 	to := filepath.Join(cn.Cfg.Data, filepath.FromSlash(newSlug+".md"))
-	_, err := cn.movePage(access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
+	_, err := cn.MovePage(access.AsUser(user), from, to, slug, newSlug, "Move", func() error { then(); return nil })
 	return err
 }
 
@@ -301,7 +302,7 @@ func TestAHandEditInAnotherPlaceAfterTheMovesReadIsKept(t *testing.T) {
 		if got := storeFile(t, cn, files["~alice"]); got != hand {
 			t.Errorf("%s's move wrote over the hand edit: %q", mover, got)
 		}
-		l := (*LinksLeft)(nil)
+		l := (*pages.LinksLeft)(nil)
 		if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 			t.Errorf("%s is told: %v", mover, err)
 		}
@@ -356,11 +357,11 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 					gitHook(t, cn, "commit-msg", `grep -q "^Re-point" "$1" && exit 1`)
 				}
 				err := moveLandingPageAs(cn, mover, "x", "x2", func() {})
-				l := (*LinksLeft)(nil)
+				l := (*pages.LinksLeft)(nil)
 				if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 					t.Errorf("%s, %s: told %v", failure, mover, err)
-				} else if told && l.uncommitted != (failure == "uncommitted") {
-					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.uncommitted)
+				} else if told && l.Uncommitted != (failure == "uncommitted") {
+					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.Uncommitted)
 				}
 				if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
 					t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
@@ -417,7 +418,7 @@ func TestAMoveRepointsAnotherPlacesTaskFileAfterItsLeftover(t *testing.T) {
 // first of no moves.
 func TestAMoveNotWrittenOfNoPagesIsToldNotPanicked(t *testing.T) {
 	for _, moves := range []map[string]string{nil, {"a": "b/a", "c": "b/c"}} {
-		err := moveNotWritten(moves)
+		err := pages.MoveNotWritten(moves)
 		if !pagefiles.WrittenAnyway(err) && (err == nil || !strings.Contains(err.Error(), "nothing was moved")) {
 			t.Errorf("%v: %v", moves, err)
 		}

@@ -13,9 +13,9 @@ import (
 	"strings"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
-	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	pagespkg "zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -110,7 +110,7 @@ func (sps *Spaces) keepPlainLists(user access.Asker, name string) error {
 	if err != nil || len(pages) == 0 {
 		return err
 	}
-	_, err = sps.WritePagesOp(user, content.PagesWrite{Pages: pages, AsIs: true,
+	_, err = sps.WritePagesOp(user, pagespkg.PagesWrite{Pages: pages, AsIs: true,
 		Message: commitwords.PrivateListsPointed.Say(name), What: "pages before making the private space " + name})
 	return err
 }
@@ -122,7 +122,7 @@ func (sps *Spaces) keepPlainLists(user access.Asker, name string) error {
 // (read through the store), found told each such name as it is met. A
 // page or registry that can't be read refuses, naming it (never "none").
 // The caller holds the task files' lock.
-func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func(list string)) ([]content.PageWrite, error) {
+func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func(list string)) ([]pagespkg.PageWrite, error) {
 	mine, space := taskmodel.UserOwner(user.Name), taskmodel.PrivateSpaceOwner(user.Name, name)
 	folder := place.UserFolder(user.Name) + "/" + name
 	var regs [2]*taskfiles.Registry
@@ -145,7 +145,7 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 	if err != nil {
 		return nil, err
 	}
-	var writes []content.PageWrite
+	var writes []pagespkg.PageWrite
 	for _, page := range pages {
 		if sps.ListsHome(page.Slug) != mine {
 			continue
@@ -156,7 +156,7 @@ func (sps *Spaces) keepPlainListsFind(user access.Asker, name string, found func
 			return nil, sps.privateListsUnread(folder, access.UnreadableTasks(page.Slug+".md"))
 		}
 		if n := tasksyntax.RewriteListRefs(text, mine, keep); n != text {
-			writes = append(writes, content.PageWrite{Slug: page.Slug, Text: n, At: at})
+			writes = append(writes, pagespkg.PageWrite{Slug: page.Slug, Text: n, At: at})
 		}
 	}
 	return writes, nil

@@ -14,13 +14,13 @@ import (
 	"zonewiki/internal/storage"
 )
 
-// seenScope: what the grep reads for user: the folders of SeenFolders,
+// SeenScope: what the grep reads for user: the folders of SeenFolders,
 // each with all below it, and where the wiki's top is one, the pages
 // there but those user doesn't see (UnseenAtTop: a page named spaces is
 // no one's), left out. No folder: the zero Scope, which reads nothing. A
 // listing that failed is the error, never fewer folders or fewer pages
 // left out: the grep is refused.
-func (pg *Pages) seenScope(user access.Asker) (storage.Scope, error) {
+func (pg *Pages) SeenScope(user access.Asker) (storage.Scope, error) {
 	folders, err := pg.SeenFolders(user)
 	if err != nil {
 		return storage.Scope{}, err
@@ -61,7 +61,7 @@ func (pg *Pages) seenScope(user access.Asker) (storage.Scope, error) {
 // filtered after, read other users' pages a guess at a time.
 func (pg *Pages) GrepPages(user access.Asker, pattern string, ignoreCase bool) ([]storage.GrepHit, error) {
 	slugs := pg.VisibleSlugs(user)
-	in, err := pg.seenScope(user)
+	in, err := pg.SeenScope(user)
 	if err != nil {
 		oplog.Logf("the folders to grep couldn't be listed: %v", err)
 		return nil, refusal.Refuse(msgGrepUnlisted)
