@@ -465,8 +465,9 @@ type leftDraft struct {
 	At      time.Time `json:"at"`
 }
 
-// leftDraftDays: how many days a draft a user left is kept; one older is
-// dropped (DraftLeft, CleanLeftDrafts).
+// leftDraftDays: how many days a draft a user left is kept; one older
+// isn't offered (DraftLeft) and goes (DropDraft, LeaveDraft,
+// CleanLeftDrafts).
 const leftDraftDays = 30
 
 // LeftDraftsDir: the folder of the drafts users left (one folder a user,
@@ -495,8 +496,8 @@ var errDraftNotKept = errors.New("the text left could not be kept")
 // of the page offers (DraftLeft). An earlier draft of theirs for the page
 // is never lost to it: unless it is the new one's base or its text, the
 // two are merged (withEarlierDraft: git's markers where their lines
-// clash, both texts kept): read, merged and written under the save's door (PagesMu,
-// writesPages), one at a time. Not a visitor's: none is kept for one, as
+// clash, both texts kept): read, merged and written under the page lock
+// (ph), one at a time. An expired earlier one is written over, not merged. Not a visitor's: none is kept for one, as
 // before (nil: the editor answers as it always did). Written whole into place (atomicfile): a
 // write cut short leaves one text or the other, never a mix. An error
 // where it isn't kept (a bad name, an earlier draft that
@@ -555,11 +556,13 @@ func (pg *Pages) withEarlierDraft(user, slug, content, base string) (string, err
 	return merged, nil
 }
 
-// DraftLeft: user's draft of the page slug, if there is one (and not too
-// old: then it goes). One that doesn't parse isn't offered, but stays and
-// the log says so: the text it holds may be saved by hand, until a new
-// draft left for the page replaces it or CleanLeftDrafts, by its file's
-// age, takes it out.
+// DraftLeft: user's draft of the page slug, if there is one and it isn't
+// too old. A read alone, without the page lock: an expired draft isn't
+// offered but stays, until the page lock's next DropDraft or LeaveDraft
+// of the page, or CleanLeftDrafts at start, takes it out. One that doesn't
+// parse isn't offered either, but stays and the log says so: the text it
+// holds may be saved by hand, until a new draft left for the page
+// replaces it or CleanLeftDrafts, by its file's age, takes it out.
 func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
@@ -577,12 +580,15 @@ func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 		oplog.Logf("the draft left in %s doesn't parse, kept: %v", p, err)
 		return nil, false
 	}
-	if time.Since(d.At) > leftDraftDays*24*time.Hour {
-		os.Remove(p)
+	if d.expired() {
 		return nil, false
 	}
 	return &d, true
 }
+
+// expired: the draft is older than leftDraftDays; it isn't offered, and
+// goes at the next DropDraft or LeaveDraft of its page, or at start.
+func (d leftDraft) expired() bool { return time.Since(d.At) > leftDraftDays*24*time.Hour }
 
 // DropDraft: user saved the page slug; their draft left is done where
 // the page now holds its text (held) or it is the draft their editor was
@@ -591,11 +597,11 @@ func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 // base unknown: a restart, an old base gone) is never named by one, as
 // the empty base's hash would name any such draft: it goes only when the
 // page holds it. Any other draft stays (a second
-// tab's, left since: offered on the next visit). One that doesn't parse
-// or can't be read stays: DraftLeft never offered it, so the save didn't
-// take its text in. A name no page has drops nothing. Called under the
-// save door (PagesMu), as LeaveDraft is: no draft is left between its
-// read and its removal.
+// tab's, left since: offered on the next visit), unless it is expired
+// (DraftLeft no longer offers it). One that doesn't parse or can't be
+// read stays: DraftLeft never offered it, so the save didn't take its
+// text in. A name no page has drops nothing. Under the page lock (ph), as
+// LeaveDraft is: no draft is left between its read and its removal.
 func (pg *Pages) DropDraft(ph shared.PagesHeld, user, slug, held, offered string) {
 	if err := pg.CheckHeld(ph, "DropDraft"); err != nil {
 		panic(err)
@@ -609,7 +615,7 @@ func (pg *Pages) DropDraft(ph shared.PagesHeld, user, slug, held, offered string
 	if err != nil || json.Unmarshal(b, &d) != nil {
 		return
 	}
-	if d.Content == held || offered != "" && d.Base != "" && mdtext.ContentHash(d.Base) == offered {
+	if d.expired() || d.Content == held || offered != "" && d.Base != "" && mdtext.ContentHash(d.Base) == offered {
 		os.Remove(p)
 	}
 }

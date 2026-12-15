@@ -182,7 +182,7 @@ func TestALeftDraftIsKeptForItsUserAlone(t *testing.T) {
 
 // A draft that can't be kept is said in the log, not lost in silence; one
 // that can't be read is not offered but stays on disk, never removed as
-// if there were none; one older than LeftDraftDays goes. One that doesn't
+// if there were none. One that doesn't
 // parse (a write cut by a crash or a full disk) is not offered, but stays
 // and is said in the log, a save of the page leaving it too: the text it
 // still holds may be saved by hand, and CleanLeftDrafts takes it out by
@@ -237,22 +237,51 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 	if b, err := os.ReadFile(draft); err != nil || string(b) != string(cut) {
 		t.Errorf("a draft that doesn't parse is gone at the save: %q %v", b, err)
 	}
-	for what, b := range map[string][]byte{
-		"too old":  must(json.Marshal(leftDraft{Content: "old", At: time.Now().AddDate(0, 0, -leftDraftDays-1)})),
-		"no draft": nil,
-	} {
-		os.Remove(draft)
-		if b != nil {
-			if err := os.WriteFile(draft, b, 0o600); err != nil {
-				t.Fatal(err)
-			}
+	os.Remove(draft)
+	if _, ok := cn.DraftLeft("alice", path); ok {
+		t.Error("no draft: offered")
+	}
+}
+
+// A draft older than LeftDraftDays isn't offered, but DraftLeft, a read,
+// leaves its file: it goes under the page lock, at the user's next save
+// of the page (DropDraft) or their next draft left for it (LeaveDraft,
+// which merges nothing of it in), or at start (CleanLeftDrafts).
+func TestAnExpiredDraftGoesOnlyUnderTheLock(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, nil)
+	ph := sharedtest.HoldPages(t, cn)
+	p, ok := cn.leftDraftPath("alice", "p")
+	if !ok {
+		t.Fatal("no draft path")
+	}
+	expired := func() {
+		t.Helper()
+		b := must(json.Marshal(leftDraft{Content: "old words", At: time.Now().AddDate(0, 0, -leftDraftDays-1)}))
+		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+			t.Fatal(err)
 		}
-		if _, ok := cn.DraftLeft("alice", path); ok {
-			t.Errorf("%s: offered", what)
+		if err := os.WriteFile(p, b, 0o600); err != nil {
+			t.Fatal(err)
 		}
-		if _, err := os.Stat(draft); !os.IsNotExist(err) {
-			t.Errorf("%s: still there (%v)", what, err)
-		}
+	}
+	expired()
+	if _, ok := cn.DraftLeft("alice", "p"); ok {
+		t.Error("an expired draft is offered")
+	}
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("an expired draft is gone at a read: %v", err)
+	}
+	cn.DropDraft(ph, "alice", "p", "the page's own words", "")
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Errorf("an expired draft is still there after the page's save: %v", err)
+	}
+	expired()
+	if err := cn.LeaveDraft(ph, "alice", "p", "new words", ""); err != nil {
+		t.Fatal(err)
+	}
+	if d, ok := cn.DraftLeft("alice", "p"); !ok || d.Content != "new words" {
+		t.Errorf("the draft left over an expired one: %v %+v", ok, d)
 	}
 }
 
