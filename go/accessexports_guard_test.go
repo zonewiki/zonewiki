@@ -172,12 +172,15 @@ var accessForDoors = []string{
 // declared in a file not built on linux (checkLayerFolderWithTests skips one
 // that imports nothing of Zonewiki's), in package wiki or in the standard
 // library, and interfaces naming a method of OwnerHeld or PastSeer. And no
-// package but access itself, the wiki and its layers included, assigns a
-// variable of package access's top, increments it, takes its address or
-// writes an entry of it (accessVarWrites): access.NewFromRE decides what a
+// package but access itself, the wiki and its layers included, names a
+// variable of package access's top other than in errors.Is or as
+// accessVarReads lists (a regexp's match, an entry read, a refusal
+// returned, each where it is used today): access.NewFromRE decides what a
 // private place's link makes, access.ErrNoGrant is what its grants' check
 // returns, and the doors name them since Wiki holds its Access as a field
-// (they had the wiki's copies before).
+// (they had the wiki's copies before, of the same pointers). Not seen: a
+// change through reflection or unsafe, or by a caller of spaces' group
+// operation through the refusal it returned (ErrReadOnly).
 func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	readTypedSource(t)
 	shared := typedSource.im
@@ -190,7 +193,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 			deniedMethods[member] = true
 		}
 	}
-	found, written, uses, writes := map[string][]string{}, map[string][]string{}, 0, 0
+	found, named, uses, varUses := map[string][]string{}, map[string][]string{}, 0, 0
 	var checked []string
 	for _, dir := range goFolders(t) {
 		// internal/search: a layer of the wiki's own, as content is (Wiki
@@ -201,17 +204,17 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		if dir == "internal/access" {
 			continue
 		}
-		if dir == "internal/wiki" { // its tests import wikitest, which imports it: read apart (accessVarWritesInTheWiki)
-			writes += accessVarWritesInTheWiki(t, im.pkgs["zonewiki/internal/access"], written)
+		if dir == "internal/wiki" { // its tests import wikitest, which imports it: read apart (accessVarUsesInTheWiki)
+			varUses += accessVarUsesInTheWiki(t, im.pkgs["zonewiki/internal/access"], named)
 			continue
 		}
 		if dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" {
 			info := checkLayerFolderWithTests(t, im, dir, "faultpoints") // content's and the wiki's fault points' tests too
-			writes += accessVarWrites(im.s.fset, im.s.files, dir, accessVarOf(info), written)
+			varUses += accessVarUses(im.s.fset, im.s.files, dir, accessObjOf(info), named)
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
-		writes += accessVarWrites(im.s.fset, im.s.files, dir, accessVarOf(info), written)
+		varUses += accessVarUses(im.s.fset, im.s.files, dir, accessObjOf(info), named)
 		checked, uses = append(checked, dir), uses+len(info.Uses)
 		// An interface of the package's own with a method named as one of
 		// Access's would let it ask that method through a *wiki.Wiki held
@@ -243,127 +246,160 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	if uses == 0 {
 		t.Fatal("no name was found used in the packages checked: the guard would pass whatever the source says")
 	}
-	if writes == 0 {
-		t.Fatal("no write of a variable was seen in the packages checked: the guard would pass whatever they assign")
+	if varUses == 0 {
+		t.Fatal("no variable of package access was seen named in the packages checked: the guard would pass whatever they do with one")
 	}
 	for _, name := range slices.Sorted(maps.Keys(found)) {
 		slices.Sort(found[name])
 		t.Errorf("%s is used outside the wiki (%s): it is the access layer's, which only the wiki's own layers ask. "+
 			"Call the wiki's operation that asks it instead.", name, strings.Join(found[name], ", "))
 	}
-	for _, name := range slices.Sorted(maps.Keys(written)) {
-		slices.Sort(written[name])
-		t.Errorf("%s is assigned, or its address or an entry taken, outside package access (%s): it is access's own, "+
-			"which its decisions read; only access sets it.", name, strings.Join(written[name], ", "))
+	for _, name := range slices.Sorted(maps.Keys(named)) {
+		slices.Sort(named[name])
+		t.Errorf("%s is named outside package access other than as accessVarReads lets its folder (%s): it is access's own, "+
+			"which its decisions read; read it only so (or list a new read-only form with why), and never change it.", name, strings.Join(named[name], ", "))
 	}
 }
 
-// accessVarWrites: adds to found each place where a file of dir among
-// files assigns a variable declared at package access's top, increments or
-// decrements it, takes its address, or assigns to an entry or a field of it
-// (access.GuideFiles["x"] = true), under "access.X"; varOf
-// answers the variable an identifier or a selector names, nil for any
-// other. It answers the number of writes it looked at, of any variable, so
-// that a guard that sees none fails.
-func accessVarWrites(fset *token.FileSet, files map[string]*ast.File, dir string, varOf func(ast.Expr) *types.Var, found map[string][]string) int {
-	writes := 0
-	check := func(e ast.Expr) {
-		writes++
-		for {
-			if v := varOf(e); v != nil {
-				at := fset.Position(e.Pos())
-				found["access."+v.Name()] = append(found["access."+v.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
-				return
-			}
-			switch x := e.(type) {
-			case *ast.IndexExpr:
-				e = x.X
-			case *ast.ParenExpr:
-				e = x.X
-			case *ast.SelectorExpr:
-				e = x.X
-			default:
-				return
-			}
-		}
+// accessVarReads: the only ways a variable of package access's top may be
+// named outside access (TestOnlyTheWikiAsksTheAccessLayer), each with the
+// folders that may (nil: any). Every other appearance is reported, whatever
+// it does: taken into a local, passed, its address taken or dereferenced,
+// deleted from, ranged over, a method value, any other method; so a way to
+// change access's own variables (*access.NewFromRE = …,
+// access.ImportRE.Longest(), delete(access.GuideFiles, …)) can't pass
+// unlisted. errors.Is(err, access.ErrX) reads an error variable anywhere.
+var accessVarReads = map[string][]string{
+	// A regexp's read-only matches: the web's ?from= of a new page's link
+	// (routes.go), the tools' guide import lines (mcpguides.go).
+	"NewFromRE.MatchString":       nil,
+	"ImportRE.FindStringSubmatch": nil,
+	// An entry read (not written) of the guides' names: pages' guide
+	// names and import, spaces' share of a folder's guides.
+	"GuideFiles[]": {"internal/pages", "internal/spaces"},
+	// The refusal returned as it is: spaces' group operation on a viewer.
+	"ErrReadOnly return": {"internal/spaces"},
+}
+
+// accessVarUses: adds to found, under "access.X", each place where a file of
+// dir among files names a variable X of package access's top other than as
+// accessVarReads lets dir; obj answers the object an identifier or a
+// selector names (nil for none). It answers how many such names it read, so
+// that a guard that reads none fails.
+func accessVarUses(fset *token.FileSet, files map[string]*ast.File, dir string, obj func(ast.Expr) types.Object, found map[string][]string) int {
+	allowed := func(form string) bool {
+		dirs, ok := accessVarReads[form]
+		return ok && (dirs == nil || slices.Contains(dirs, dir))
 	}
+	read := func(v *types.Var, e ast.Expr, parent, grand ast.Node) bool {
+		switch p := parent.(type) {
+		case *ast.CallExpr:
+			f, _ := obj(p.Fun).(*types.Func)
+			return slices.Contains(p.Args, e) && f != nil && f.Pkg() != nil && f.Pkg().Path() == "errors" && f.Name() == "Is"
+		case *ast.SelectorExpr:
+			call, ok := grand.(*ast.CallExpr)
+			return ok && call.Fun == p && allowed(v.Name()+"."+p.Sel.Name)
+		case *ast.IndexExpr:
+			switch g := grand.(type) {
+			case *ast.AssignStmt:
+				if slices.Contains(g.Lhs, ast.Expr(p)) {
+					return false
+				}
+			case *ast.IncDecStmt, *ast.UnaryExpr:
+				return false
+			case *ast.RangeStmt:
+				if g.Key == p || g.Value == p {
+					return false
+				}
+			}
+			return allowed(v.Name() + "[]")
+		case *ast.ReturnStmt:
+			return allowed(v.Name() + " return")
+		}
+		return false
+	}
+	seen := 0
 	for name, f := range files {
 		if path.Dir(filepath.ToSlash(name)) != dir {
 			continue
 		}
+		var stack []ast.Node
 		ast.Inspect(f, func(n ast.Node) bool {
-			switch n := n.(type) {
-			case *ast.AssignStmt:
-				for _, l := range n.Lhs {
-					check(l)
-				}
-			case *ast.IncDecStmt:
-				check(n.X)
-			case *ast.UnaryExpr:
-				if n.Op == token.AND {
-					check(n.X)
-				}
-			case *ast.RangeStmt:
-				if n.Tok == token.ASSIGN {
-					check(n.Key)
-					if n.Value != nil {
-						check(n.Value)
+			if n == nil {
+				stack = stack[:len(stack)-1]
+				return false
+			}
+			if e, ok := n.(ast.Expr); ok {
+				if v, ok := obj(e).(*types.Var); ok && v.Pkg() != nil && v.Pkg().Path() == "zonewiki/internal/access" && v.Parent() == v.Pkg().Scope() {
+					seen++
+					var parent, grand ast.Node
+					if len(stack) > 0 {
+						parent = stack[len(stack)-1]
 					}
+					if len(stack) > 1 {
+						grand = stack[len(stack)-2]
+					}
+					if !read(v, e, parent, grand) {
+						at := fset.Position(e.Pos())
+						found["access."+v.Name()] = append(found["access."+v.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
+					}
+					return false
 				}
 			}
+			stack = append(stack, n)
 			return true
 		})
 	}
-	return writes
+	return seen
 }
 
-// accessVarOf: varOf for accessVarWrites by info, the type-checked uses: the
-// variable of package access's top that e (an identifier, or a selector's
-// name) names, nil for any other.
-func accessVarOf(info *types.Info) func(ast.Expr) *types.Var {
-	return func(e ast.Expr) *types.Var {
+// accessObjOf: obj for accessVarUses by info, the type-checked uses: what
+// an identifier, or a selector's name, names.
+func accessObjOf(info *types.Info) func(ast.Expr) types.Object {
+	return func(e ast.Expr) types.Object {
 		if sel, ok := e.(*ast.SelectorExpr); ok {
 			e = sel.Sel
 		}
-		id, _ := e.(*ast.Ident)
-		if v, ok := info.Uses[id].(*types.Var); ok && v.Pkg() != nil && v.Pkg().Path() == "zonewiki/internal/access" && v.Parent() == v.Pkg().Scope() {
-			return v
+		if id, ok := e.(*ast.Ident); ok {
+			return info.Uses[id]
 		}
 		return nil
 	}
 }
 
-// accessVarWritesInTheWiki: accessVarWrites for the wiki (go/internal/wiki),
+// accessVarUsesInTheWiki: accessVarUses for the wiki (go/internal/wiki),
 // whose tests can't be type-checked beside the packages read once
 // (layerNamedInTheWiki): its code by readTypedSource's uses, its tests by
-// each selector X on their import of package access, which names its
-// variable X.
-func accessVarWritesInTheWiki(t *testing.T, access *types.Package, found map[string][]string) int {
+// each selector X on their import of package access (its variable X) and
+// of errors (errors.Is).
+func accessVarUsesInTheWiki(t *testing.T, access *types.Package, found map[string][]string) int {
 	t.Helper()
 	s, _ := readTypedSource(t)
-	writes := accessVarWrites(s.fset, s.files, "internal/wiki", accessVarOf(s.info), found)
+	seen := accessVarUses(s.fset, s.files, "internal/wiki", accessObjOf(s.info), found)
 	tests, err := filepath.Glob("internal/wiki/*_test.go")
 	if err != nil || len(tests) == 0 {
-		t.Fatalf("the wiki's tests weren't found (%v): the guard would pass whatever they assign", err)
+		t.Fatalf("the wiki's tests weren't found (%v): the guard would pass whatever they name", err)
 	}
 	fset, files := token.NewFileSet(), map[string]*ast.File{}
 	for _, file := range tests {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
-			t.Fatalf("%s: %v: the guard can't tell what it assigns", file, err)
+			t.Fatalf("%s: %v: the guard can't tell what it names", file, err)
 		}
 		files[file] = f
 		for _, imp := range f.Imports {
-			if imp.Path.Value == strconv.Quote(access.Path()) && imp.Name != nil {
-				t.Errorf("%s imports package access as %s, so the guard can't tell its names: import it as access.", file, imp.Name.Name)
+			if (imp.Path.Value == strconv.Quote(access.Path()) || imp.Path.Value == `"errors"`) && imp.Name != nil {
+				t.Errorf("%s imports %s as %s, so the guard can't tell its names: import it by its own name.", file, imp.Path.Value, imp.Name.Name)
 			}
 		}
 	}
-	return writes + accessVarWrites(fset, files, "internal/wiki", func(e ast.Expr) *types.Var {
+	errorsIs := types.NewFunc(token.NoPos, types.NewPackage("errors", "errors"), "Is", nil)
+	return seen + accessVarUses(fset, files, "internal/wiki", func(e ast.Expr) types.Object {
 		if sel, ok := e.(*ast.SelectorExpr); ok {
 			if x, ok := sel.X.(*ast.Ident); ok && x.Name == "access" {
-				v, _ := access.Scope().Lookup(sel.Sel.Name).(*types.Var)
-				return v
+				return access.Scope().Lookup(sel.Sel.Name)
+			} else if ok && x.Name == "errors" && sel.Sel.Name == "Is" {
+				return errorsIs
 			}
 		}
 		return nil
