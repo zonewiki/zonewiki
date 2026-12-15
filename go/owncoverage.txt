@@ -19,6 +19,7 @@ internal/modetest 14/20 70.0%
 internal/news 503/722 69.7%
 internal/oplog 15/17 88.2%
 internal/pagefiles 63/219 28.8%
+internal/pages 0/2937 0.0%
 internal/people 952/1018 93.5%
 internal/place 143/144 99.3%
 internal/refusal 0/8 0.0%
