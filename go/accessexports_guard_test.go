@@ -176,7 +176,7 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		// embeds both): which places' docs an asker finds is its index's.
 		// internal/news: the same (Wiki embeds it too): who reads a page,
 		// asked for each person it tells. internal/spaces: the same (Wiki
-		// embeds it too): it asks the access layer for every operation.
+		// holds it as a field): it asks the access layer for every operation.
 		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" || dir == "internal/access" {
 			continue
 		}

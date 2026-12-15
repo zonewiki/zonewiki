@@ -293,8 +293,8 @@ func wikiObjectLayer(s *source, fields map[types.Object]string, obj types.Object
 // wikiTypeLayer: the layer the type Wiki and its fields count as (a
 // method of it as its file's): the lowest above base, start, the one
 // layer the wiki has left above base, which makes a wiki and reaches the
-// parts below through it (spaces' through the embedded Spaces:
-// wk.EndFormerAdminsLinks(…), news's through the embedded News:
+// parts below through it (spaces' through its field Spaces:
+// wk.Spaces.EndFormerAdminsLinks(…), news's through the embedded News:
 // wk.TellCommit(…), content's through the embedded Content:
 // wk.NoteTaskCommit); base names neither Wiki nor a field of it, and
 // spaces, news, search, content, the store and the access layer, below

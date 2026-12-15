@@ -2447,7 +2447,7 @@ var reachedThroughLayer = []struct {
 	// embeds both); it reads the settings, the state folder and the clock.
 	// internal/news: the same (Wiki embeds it too); it reads the settings,
 	// the state folder, the clock and git's answers, and sends mail.
-	// internal/spaces: the same (Wiki embeds it too); it reads and takes
+	// internal/spaces: the same (Wiki holds it as a field); it reads and takes
 	// the settings, the state folder and the clock, and lands its writes.
 	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
 }

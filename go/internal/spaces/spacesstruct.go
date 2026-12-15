@@ -14,15 +14,15 @@ import (
 )
 
 // Spaces is a wiki's spaces: what the process keeps for them beside the
-// files, on the wiki's content. Made by New, embedded in Wiki beside
-// the same Content, and handed on as a pointer, never copied: its locks
+// files, on the wiki's content. Made by New, held by Wiki in its field
+// Spaces beside the same Content, and handed on as a pointer, never copied: its locks
 // are its own. Its methods' receiver is sps.
 type Spaces struct {
 	// Content: the wiki's pages and tasks (content.Content), the same one
 	// Wiki embeds. Embedded, so its fields and methods are spaces', and the
 	// store's and access's through it (sps.Settings(), sps.Sees(…)). None
 	// of Spaces' own names is one of theirs (TestSpacesShadowsNothingBelow),
-	// so from Wiki each is reached as it was.
+	// so no sps.X of Spaces' own hides one of theirs.
 	*content.Content
 
 	// news: the wiki's news, the same one Wiki embeds; a field, not
