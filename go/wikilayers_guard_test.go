@@ -461,7 +461,8 @@ var wikiLayerTypes = []string{"access.Access", "content.Content", "news.News", "
 // wiki's), nor holds a wiki.Wiki by value (var w wiki.Wiki, new(wiki.Wiki),
 // a field or an embedding of one: a zero wiki, nil layers). Not seen: a
 // write the walk can't tell by its spelling, through a type parameter
-// (func reset[T any](p *T) { var z T; *p = z }; reset(sv.wk)), reflection
+// (func reset[T any](p *T) { var z T; *p = z }; reset(sv.wk)) or a copy
+// through one (func cp[T any](p *T) T { return *p }; cp(sv.wk.Store)), reflection
 // or a decoder (json.Unmarshal(b, sv.wk)); nor a zero wiki that no
 // declaration or literal names: make([]wiki.Wiki, 1)[0], a chan of one, a
 // named slice or a generic box holding one, new(T) with T = wiki.Wiki.
