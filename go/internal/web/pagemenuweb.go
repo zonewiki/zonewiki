@@ -77,11 +77,11 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 		back = mdtext.PathURL("page", slug)
 	}
 	// share_to: a space Share… or Make shared… showed with the move's
-	// question (ShareTargets), sent as the yes to it (wiki.AskError.Confirm): the name
+	// question (ShareTargets), sent as the yes to it (shared.AskError.Confirm): the name
 	// and the yes at once, while it is one of the spaces offered.
-	raw, shared := r.PostFormValue("new_name"), r.PostFormValue("share_to")
-	if shared != "" {
-		raw, _ = shared.SplitConfirm(shared)
+	raw, shareTo := r.PostFormValue("new_name"), r.PostFormValue("share_to")
+	if shareTo != "" {
+		raw, _ = shared.SplitConfirm(shareTo)
 	}
 	// mdtext.ToSlug keeps underscores, so note timestamps survive a rename.
 	newSlug := mdtext.ToSlug(strings.TrimSpace(raw))
@@ -93,10 +93,10 @@ func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
 	// to one name is none to another, and one to a question changed since
 	// (a member list, say) asks again.
 	confirm := r.PostFormValue("confirmed")
-	if shared != "" {
+	if shareTo != "" {
 		confirm = ""
 		if slices.ContainsFunc(sv.wk.Spaces.ShareTargets(userOf(r), slug), func(t spaces.ShareTarget) bool { return t.Slug == newSlug }) {
-			confirm = shared
+			confirm = shareTo
 		}
 	}
 	_, _, err := sv.wk.Pages.RenamePageOp(userOf(r), slug, newSlug, "", shared.ConfirmedDigest(confirm, newSlug))
