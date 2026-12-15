@@ -124,8 +124,11 @@ func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 	cn := importOpContent(t)
 	sha := headSHA(t, cn)
 	notAFile := json.RawMessage(`"no tasks"`)
-	if _, _, _, err := cn.ImportTasksOp(access.AsUser("vera"), notAFile, "", "", "", ""); err == nil || err.Error() == msgTaskNotExport.With().String() {
-		t.Errorf("a viewer's import: %v", err)
+	vera := access.AsUser("vera")
+	want := cn.MayWriteTasks(vera)
+	_, _, _, err := cn.ImportTasksOp(vera, notAFile, "", "", "", "")
+	if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedReadOnly || want == nil || err.Error() != want.Error() {
+		t.Errorf("a viewer's import: %v, want %v", err, want)
 	}
 	if _, _, _, err := cn.ImportTasksOp(access.AsUser("alice"), notAFile, "", "", "", ""); err == nil || err.Error() != msgTaskNotExport.With().String() {
 		t.Errorf("an import of no export: %v", err)
@@ -207,5 +210,27 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	again, skipped, _, err := cn.ImportTasksOp(alice, file, "shop", "", "food", "")
 	if err != nil || len(again) != 1 || skipped != 1 {
 		t.Errorf("again: %v, %d skipped, %v", again, skipped, err)
+	}
+}
+
+// An import into no list puts a task where its own place says, and only
+// where the importer may put one: frank, in no space, is refused a task
+// of the space garden, and nothing is written.
+func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
+	cn := newGeneralContent(t)
+	sha := headSHA(t, cn)
+	file := json.RawMessage(`[{"title": "Weed", "space": "garden"}]`)
+	frank := access.AsUser("frank")
+	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
+	ids, _, _, err := cn.ImportTasksOp(frank, file, "", "", "", "")
+	if _, ok := refusal.RefusalOf(err); !ok || want == nil || err.Error() != want.Error() || ids != nil {
+		t.Errorf("frank's import into garden: %v, %v (want %v)", ids, err, want)
+	}
+	if headSHA(t, cn) != sha {
+		t.Error("a refused import committed")
+	}
+	// bob, who writes in garden, may.
+	if ids, _, _, err := cn.ImportTasksOp(access.AsUser("bob"), file, "", "", "", ""); err != nil || len(ids) != 1 {
+		t.Errorf("bob's import into garden: %v, %v", ids, err)
 	}
 }

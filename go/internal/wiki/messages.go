@@ -53,9 +53,8 @@ const (
 	MsgReadOnlyConnection         = access.MsgReadOnlyConnection
 )
 
-// A list named that isn't there: a task put in it (applyList,
-// importTargetOf), a list to change (listForWrite, PinListOp,
-// FollowListOp).
+// An Inbox is a signed-in user's own: a task put in it by one without
+// (inboxRefused), and an import into it (importTargetOf).
 const (
 	MsgTaskNoInbox = tasks.MsgTaskNoInbox
 )

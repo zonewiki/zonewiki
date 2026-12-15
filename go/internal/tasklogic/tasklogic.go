@@ -522,7 +522,7 @@ func FindTaskBacklinks(open []*taskmodel.Task, slug string) []tasksyntax.TaskLin
 	return out
 }
 
-// What a snapshot's ids and times may be (SanitizeSnapshot): an id as Zonewiki
+// What a snapshot's ids and times may be (tasks' sanitizeSnapshot): an id as Zonewiki
 // makes them (a UUID) or as a file written by hand may have it (letters,
 // digits, - and _), a time as Timestamp() writes it, or its day alone.
 var (
