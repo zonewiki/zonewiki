@@ -173,14 +173,19 @@ var accessForDoors = []string{
 // that imports nothing of Zonewiki's), in package wiki or in the standard
 // library, and interfaces naming a method of OwnerHeld or PastSeer. And no
 // package but access itself, the wiki and its layers included, names a
-// variable of package access's top other than in errors.Is or as
-// accessVarReads lists (a regexp's match, an entry read, a refusal
-// returned, each where it is used today): access.NewFromRE decides what a
-// private place's link makes, access.ErrNoGrant is what its grants' check
-// returns, and the doors name them since Wiki holds its Access as a field
-// (they had the wiki's copies before, of the same pointers). Not seen: a
-// change through reflection or unsafe, or by a caller of spaces' group
-// operation through the refusal it returned (ErrReadOnly).
+// variable of package access's top other than as an argument of errors.Is
+// or as accessVarReads lists (a regexp's match, an entry read, a refusal
+// returned, each where it is used today), parentheses looked through:
+// access.NewFromRE decides what a private place's link makes,
+// access.ErrNoGrant is what its grants' check returns, and the doors name
+// them since Wiki holds its Access as a field (they had the wiki's copies
+// before, of the same pointers). errors.Is is told by the function it
+// names, in the wiki's tests (untyped) by a file that imports errors by its
+// own name and names errors no other way (accessErrorsIsIn). Not seen: a
+// change through reflection or unsafe, by errors.Is's err (an Is method of
+// its own is handed the variable: access's errors have no field it could
+// set), or by a caller of spaces' group operation through the refusal it
+// returned (ErrReadOnly).
 func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 	readTypedSource(t)
 	shared := typedSource.im
@@ -263,12 +268,18 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 
 // accessVarReads: the only ways a variable of package access's top may be
 // named outside access (TestOnlyTheWikiAsksTheAccessLayer), each with the
-// folders that may (nil: any). Every other appearance is reported, whatever
-// it does: taken into a local, passed, its address taken or dereferenced,
-// deleted from, ranged over, a method value, any other method; so a way to
-// change access's own variables (*access.NewFromRE = …,
-// access.ImportRE.Longest(), delete(access.GuideFiles, …)) can't pass
-// unlisted. errors.Is(err, access.ErrX) reads an error variable anywhere.
+// folders that may (nil: any): "X.M" the variable as the receiver of a call
+// of its method M; "X[]" an entry of the map X, whose entries are of a
+// basic type, read: not on an assignment's left, ++ or --, a range's key or
+// value, a unary operator's operand; "X return" the variable as one of a
+// return's results. Parentheses are looked through on every side, so
+// (access.GuideFiles[k]) = true is the write it is. Every other appearance
+// is reported, whatever it does: taken into a local, passed, converted,
+// its address taken or dereferenced, deleted from, ranged over, an index of
+// another, a method value, any other method; so a way to change access's
+// own variables (*access.NewFromRE = …, access.ImportRE.Longest(),
+// delete(access.GuideFiles, …)) can't pass unlisted. errors.Is(err,
+// access.ErrX) reads a variable anywhere.
 var accessVarReads = map[string][]string{
 	// A regexp's read-only matches: the web's ?from= of a new page's link
 	// (routes.go), the tools' guide import lines (mcpguides.go).
@@ -291,18 +302,31 @@ func accessVarUses(fset *token.FileSet, files map[string]*ast.File, dir string, 
 		dirs, ok := accessVarReads[form]
 		return ok && (dirs == nil || slices.Contains(dirs, dir))
 	}
-	read := func(v *types.Var, e ast.Expr, parent, grand ast.Node) bool {
-		switch p := parent.(type) {
+	// read: whether v, named by e, is read as listed. Parentheses are looked
+	// through on every side: parent is the nearest node above e that is no
+	// ParenExpr and grand the nearest above parent, and e and p stand for
+	// what they hold as their child, parentheses included, so a write
+	// spelled (access.GuideFiles[k]) = true is the write it is.
+	read := func(v *types.Var, e ast.Expr, parent ast.Node, p ast.Expr, grand ast.Node) bool {
+		switch par := parent.(type) {
 		case *ast.CallExpr:
-			f, _ := obj(p.Fun).(*types.Func)
-			return slices.Contains(p.Args, e) && f != nil && f.Pkg() != nil && f.Pkg().Path() == "errors" && f.Name() == "Is"
+			f, _ := obj(ast.Unparen(par.Fun)).(*types.Func)
+			return slices.Contains(par.Args, e) && f != nil && f.Pkg() != nil && f.Pkg().Path() == "errors" && f.Name() == "Is"
 		case *ast.SelectorExpr:
 			call, ok := grand.(*ast.CallExpr)
-			return ok && call.Fun == p && allowed(v.Name()+"."+p.Sel.Name)
+			return ok && call.Fun == p && allowed(v.Name()+"."+par.Sel.Name)
 		case *ast.IndexExpr:
+			// An entry of a map of a basic type is a value no one can
+			// change but by writing the entry: a map of anything else, or
+			// a slice (whose entry has an address), isn't read so.
+			if m, ok := v.Type().Underlying().(*types.Map); !ok {
+				return false
+			} else if _, ok := m.Elem().Underlying().(*types.Basic); !ok {
+				return false
+			}
 			switch g := grand.(type) {
 			case *ast.AssignStmt:
-				if slices.Contains(g.Lhs, ast.Expr(p)) {
+				if slices.Contains(g.Lhs, p) {
 					return false
 				}
 			case *ast.IncDecStmt, *ast.UnaryExpr:
@@ -332,14 +356,33 @@ func accessVarUses(fset *token.FileSet, files map[string]*ast.File, dir string, 
 			if e, ok := n.(ast.Expr); ok {
 				if v, ok := obj(e).(*types.Var); ok && v.Pkg() != nil && v.Pkg().Path() == "zonewiki/internal/access" && v.Parent() == v.Pkg().Scope() {
 					seen++
+					// Up from e past its parentheses to parent, then from
+					// parent past its own to grand.
+					i, child := len(stack)-1, e
+					for ; i >= 0; i-- {
+						if _, ok := stack[i].(*ast.ParenExpr); !ok {
+							break
+						}
+						child = stack[i].(ast.Expr)
+					}
 					var parent, grand ast.Node
-					if len(stack) > 0 {
-						parent = stack[len(stack)-1]
+					var p ast.Expr
+					if i >= 0 {
+						parent, p = stack[i], nil
+						if pe, ok := parent.(ast.Expr); ok {
+							p = pe
+						}
+						for i--; i >= 0; i-- {
+							if _, ok := stack[i].(*ast.ParenExpr); !ok {
+								break
+							}
+							p = stack[i].(ast.Expr)
+						}
+						if i >= 0 {
+							grand = stack[i]
+						}
 					}
-					if len(stack) > 1 {
-						grand = stack[len(stack)-2]
-					}
-					if !read(v, e, parent, grand) {
+					if !read(v, child, parent, p, grand) {
 						at := fset.Position(e.Pos())
 						found["access."+v.Name()] = append(found["access."+v.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
 					}
@@ -371,7 +414,8 @@ func accessObjOf(info *types.Info) func(ast.Expr) types.Object {
 // whose tests can't be type-checked beside the packages read once
 // (layerNamedInTheWiki): its code by readTypedSource's uses, its tests by
 // each selector X on their import of package access (its variable X) and
-// of errors (errors.Is).
+// errors.Is where accessErrorsIsIn finds it the package's. An import of
+// either under another name is reported.
 func accessVarUsesInTheWiki(t *testing.T, access *types.Package, found map[string][]string) int {
 	t.Helper()
 	s, _ := readTypedSource(t)
@@ -381,16 +425,22 @@ func accessVarUsesInTheWiki(t *testing.T, access *types.Package, found map[strin
 		t.Fatalf("the wiki's tests weren't found (%v): the guard would pass whatever they name", err)
 	}
 	fset, files := token.NewFileSet(), map[string]*ast.File{}
+	isErrorsIs := map[*ast.SelectorExpr]bool{}
 	for _, file := range tests {
 		f, err := parser.ParseFile(fset, file, nil, 0)
 		if err != nil {
 			t.Fatalf("%s: %v: the guard can't tell what it names", file, err)
 		}
 		files[file] = f
+		importsErrors := false
 		for _, imp := range f.Imports {
 			if (imp.Path.Value == strconv.Quote(access.Path()) || imp.Path.Value == `"errors"`) && imp.Name != nil {
 				t.Errorf("%s imports %s as %s, so the guard can't tell its names: import it by its own name.", file, imp.Path.Value, imp.Name.Name)
 			}
+			importsErrors = importsErrors || imp.Path.Value == `"errors"` && imp.Name == nil
+		}
+		for sel, ok := range accessErrorsIsIn(f) {
+			isErrorsIs[sel] = ok && importsErrors
 		}
 	}
 	errorsIs := types.NewFunc(token.NoPos, types.NewPackage("errors", "errors"), "Is", nil)
@@ -398,12 +448,44 @@ func accessVarUsesInTheWiki(t *testing.T, access *types.Package, found map[strin
 		if sel, ok := e.(*ast.SelectorExpr); ok {
 			if x, ok := sel.X.(*ast.Ident); ok && x.Name == "access" {
 				return access.Scope().Lookup(sel.Sel.Name)
-			} else if ok && x.Name == "errors" && sel.Sel.Name == "Is" {
+			} else if isErrorsIs[sel] {
 				return errorsIs
 			}
 		}
 		return nil
 	}, found)
+}
+
+// accessErrorsIsIn: each selector errors.Is of f, untyped, with whether it
+// is the package's: so only when f names errors nowhere but as a
+// selector's package (a declaration of its own, a parameter, a field, a
+// key, x.errors all name it so), since a package's name can be used no
+// other way. A file that also imports errors by that name (the caller's
+// part) keeps the package from declaring errors in any of its files: Go
+// refuses a name declared in a file's block and its package's both.
+func accessErrorsIsIn(f *ast.File) map[*ast.SelectorExpr]bool {
+	sels, asPackage, other := map[*ast.SelectorExpr]bool{}, map[*ast.Ident]bool{}, false
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if x, ok := sel.X.(*ast.Ident); ok && x.Name == "errors" {
+				asPackage[x] = true
+				if sel.Sel.Name == "Is" {
+					sels[sel] = true
+				}
+			}
+		}
+		return true
+	})
+	ast.Inspect(f, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == "errors" && !asPackage[id] {
+			other = true
+		}
+		return true
+	})
+	for sel := range sels {
+		sels[sel] = !other
+	}
+	return sels
 }
 
 // accessExportObjects: each name of accessExports as what package access
