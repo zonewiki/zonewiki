@@ -7,13 +7,11 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/tasks"
 )
 
 // deletedB6Gone: a page rel (alice's commit, its text text) committed and
@@ -112,30 +110,6 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 			t.Errorf("last deletion %s", sha)
 		}
 	})
-}
-
-// The task files are taken as checked only where the history says that
-// none differs from what is committed and no commit since the mark's
-// changed one: a failed status or log says neither.
-func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
-	storeOnDiskOnly(t, "git failing")
-	cn := lastCommitsWiki(t)
-	tasks.TaskMarkDelay = 10 * time.Millisecond
-	t.Cleanup(func() { tasks.TaskMarkDelay = 3 * time.Second })
-	mustList(t, cn, "alice", "shop", false)
-	newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
-	cn.SetUpTasks()
-	if !cn.TasksChecked() {
-		t.Fatal("not checked after a start")
-	}
-	for _, fails := range []string{"status", "--date-order"} {
-		t.Run(fails, func(t *testing.T) {
-			failingGit(t, fails)
-			if cn.TasksChecked() {
-				t.Error("checked")
-			}
-		})
-	}
 }
 
 // The deleted pages' last texts are read in the walk of the folders they

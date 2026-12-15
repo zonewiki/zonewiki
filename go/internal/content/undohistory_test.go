@@ -237,36 +237,3 @@ func TestUndoHistoryPutsBackAnUploadByteForByte(t *testing.T) {
 	}
 	undoLandHolds(t, cn, "one\r\n", rel)
 }
-
-// The task undo's order of the latest versions, and a task file as the
-// newest version has it, are an error where the history can't give them
-// (never no versions, never a file new since); a task file not in the
-// newest version is "" and ok. It changes PATH: no t.Parallel().
-func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
-	storeOnDiskOnly(t, "the task file at git's HEAD, and git's reads failing; SQLite's case: TestOnSQLiteUndoHistoryTaskReadsFailClosed")
-	cn := importOpContent(t)
-	newTestTask(t, cn, "alice", "first", false)
-	sha := headSHA(t, cn)
-	rel := undoHistoryTaskFile(t, cn, sha, "first")
-	if at, err := cn.UndoOrder(); err != nil || at[sha] != 0 {
-		t.Fatalf("%v %v", at, err)
-	}
-	if text, ok := cn.TaskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
-		t.Fatalf("%q: %q %v", rel, text, ok)
-	}
-	if text, ok := cn.TaskFileAtHead("_tasks/none.json"); !ok || text != "" {
-		t.Errorf("a file new since: %q %v", text, ok)
-	}
-	t.Run("log", func(t *testing.T) {
-		failingGit(t, "--date-order")
-		if at, err := cn.UndoOrder(); err == nil {
-			t.Errorf("no error: %v", at)
-		}
-	})
-	t.Run("text", func(t *testing.T) {
-		failingGit(t, "cat-file")
-		if text, ok := cn.TaskFileAtHead(rel); ok {
-			t.Errorf("read: %q", text)
-		}
-	})
-}

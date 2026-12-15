@@ -42,37 +42,6 @@ func taskStampsRewrite(t *testing.T, p, old, new string) {
 	}
 }
 
-// A task file rewritten by hand at the same size with its mtime set back
-// (an open tasks file, an archive whose records are saved) is another key
-// of TasksMtimes, and its records are made anew: the files' stamps carry
-// the change time, which can't be set back.
-func TestTaskRecordsFollowARewriteWithItsMtimeSetBack(t *testing.T) {
-	storeOnDiskOnly(t, "a task file's mtime set back by hand")
-	t.Parallel()
-	cn := testContent(t, nil)
-	withUsers(t, cn, "alice")
-	alice := taskmodel.UserOwner("alice")
-	newTestTask(t, cn, "alice", "Alpha", false, "list", "")
-	archive := cn.TaskFiles.ArchivePath(alice, "2025-01")
-	old := &access.Task{ID: "a1", Title: "Gamma", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
-	if err := taskfiles.Write(archive, []*access.Task{old}, false); err != nil {
-		t.Fatal(err)
-	}
-	if got := taskStampsTitles(cn); got != "Alpha Gamma" {
-		t.Fatalf("to start with: %q", got)
-	}
-	for p, words := range map[string][2]string{cn.TaskFiles.OpenPath(alice): {"Alpha", "Bravo"}, archive: {"Gamma", "Delta"}} {
-		key := cn.TasksMtimes()
-		taskStampsRewrite(t, p, words[0], words[1])
-		if cn.TasksMtimes() == key {
-			t.Errorf("%s: the key stayed", filepath.Base(p))
-		}
-		if got := taskStampsTitles(cn); !strings.Contains(got, words[1]) {
-			t.Errorf("%s: the records %q, want %s", filepath.Base(p), got, words[1])
-		}
-	}
-}
-
 // An owner's task folder that can't be looked into (Files fails, its files
 // can't be told): two keys of TasksMtimes are two, never a key that
 // repeats over a state not read.

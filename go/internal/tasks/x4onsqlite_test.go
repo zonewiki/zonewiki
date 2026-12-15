@@ -1,0 +1,145 @@
+package tasks
+
+import (
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/taskmodel"
+)
+
+// TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead on SQLite: bob's task
+// file a row the store can't read.
+func TestOnSQLiteAnUnfollowedIdIsKeptWhileItsTaskCantBeRead(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead")
+	cn := membersWiki(t)
+	teamList(t, cn, "alice")
+	bob := cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))
+	storeTasksByHand(t, cn, bob, &access.Task{ID: strictFindID, Title: "Bob's", CreatedAt: "2026-01-01T00:00:00Z"})
+	cn.ChangeWatches("alice", func(w *shared.Watched) bool {
+		w.Unfollowed = append(w.Unfollowed, strictFindID)
+		return true
+	})
+	*fault = x4Unreadable(storeRel(cn, bob))
+	if _, err := cn.FollowListOp(access.AsUser("alice"), "team", true); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(cn.WatchesOf("alice").Unfollowed, strictFindID) {
+		t.Error("an unfollowed id dropped while its task can't be read")
+	}
+}
+
+// TestTasksMtimesNeverRepeatsOverAFolderItCantRead on SQLite: alice's
+// task folder's rows can't be read.
+func TestOnSQLiteTasksMtimesNeverRepeatsOverAFolderItCantRead(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestTasksMtimesNeverRepeatsOverAFolderItCantRead")
+	cn := testTasks(t, nil)
+	withUsers(t, cn, "alice")
+	newTestTask(t, cn, "alice", "Own", true)
+	if a, b := cn.TasksMtimes(), cn.TasksMtimes(); a != b {
+		t.Fatalf("two keys over one state: %q, %q", a, b)
+	}
+	*fault = x4Unreadable(storeRel(cn, cn.TaskFiles.Dir(taskmodel.UserOwner("alice"))))
+	if a, b := cn.TasksMtimes(), cn.TasksMtimes(); a == b {
+		t.Errorf("one key twice while alice's folder can't be read: %q", a)
+	}
+}
+
+// TestTaskRecordsKeepAnUnlistedListsSavedArchive on SQLite: the list's
+// folder's rows can't be listed.
+func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestTaskRecordsKeepAnUnlistedListsSavedArchive")
+	cn := testTasks(t, map[string]string{"notes/a": "# A\n"})
+	withUsers(t, cn, "alice")
+	mustList(t, cn, "alice", "work", false)
+	newTestTask(t, cn, "alice", "Report", false, "list", "work")
+	archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")
+	storeTasksByHand(t, cn, archive, &access.Task{ID: "a1", Title: "Archived", List: "work", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"})
+	if got := taskStampsTitles(cn); !strings.Contains(got, "Archived") {
+		t.Fatalf("to start with: %q", got)
+	}
+	saved := x4ReadDisk(t, cn.ArchiveDocsPath(archive))
+	*fault = func(op, arg string) error {
+		if op == "Files.Entries" {
+			return x4Unreadable(storeRel(cn, filepath.Dir(archive)))(op, arg)
+		}
+		return nil
+	}
+	if got := taskStampsTitles(cn); strings.Contains(got, "Archived") {
+		t.Errorf("the unlisted list's archive is read: %q", got)
+	}
+	*fault = nil
+	if got := x4ReadDisk(t, cn.ArchiveDocsPath(archive)); got != saved {
+		t.Error("the saved records changed while the list couldn't be listed")
+	}
+	if got := taskStampsTitles(cn); !strings.Contains(got, "Archived") {
+		t.Errorf("once listed again: %q", got)
+	}
+}
+
+// TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed on SQLite: the
+// users' folders' rows can't be read (a store without folders has no
+// file in a folder's place).
+func TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed")
+	cn := b3cTaskFilesWiki(t)
+	if cn.TaskFolderElsewhere("t-alice", taskmodel.SpaceOwner("dev")) == false {
+		t.Fatal("to start with: a task restored into dev takes up alice's files")
+	}
+	*fault = x4Unreadable("spaces/~")
+	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
+		t.Error("a task restored into the main space under t-alice takes up alice's files while spaces/~/ can't be listed")
+	}
+}
+
+// TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto on SQLite: the
+// main space's task files' rows can't be read.
+func TestOnSQLiteAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestAnIdIsTakenWhileATaskFilesFolderCantBeLookedInto")
+	cn := b3cTaskFilesWiki(t)
+	alice := access.AsUser("alice")
+	if !cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000aaaa") {
+		t.Fatal("alice doesn't claim a new id")
+	}
+	*fault = x4Unreadable("_tasks/files")
+	if cn.ClaimUnsaved(alice, "0a1b2c3d-0000-4000-8000-00000000bbbb") {
+		t.Error("a dialog's upload claims an id while _tasks/files can't be looked into")
+	}
+	data := jsonobj.Obj{}
+	data.Set("title", "Water the plants")
+	data.Set("list", ownList(t, cn, "alice"))
+	data.Set("id", "0a1b2c3d-0000-4000-8000-00000000cccc")
+	if _, err := cn.CreateTask(alice, data, commitwords.TaskCreated.Say()); err == nil {
+		t.Error("a task is created under an id while _tasks/files can't be looked into")
+	}
+}
+
+// TestUndoHistoryTaskReadsFailClosed on SQLite: the store's log and the
+// task file's text failing.
+func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
+	fault, _ := x4OnSQLite(t, "TestUndoHistoryTaskReadsFailClosed")
+	cn := importOpContent(t)
+	newTestTask(t, cn, "alice", "first", false)
+	sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "first")
+	if at, err := cn.UndoOrder(); err != nil || at[sha] != 0 {
+		t.Fatalf("%v %v", at, err)
+	}
+	if text, ok := cn.TaskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
+		t.Fatalf("%q: %q %v", rel, text, ok)
+	}
+	if text, ok := cn.TaskFileAtHead("_tasks/none.json"); !ok || text != "" {
+		t.Errorf("a file new since: %q %v", text, ok)
+	}
+	*fault = x4Failing("Log", "Changes")
+	if at, err := cn.UndoOrder(); err == nil {
+		t.Errorf("the log failing, no error: %v", at)
+	}
+	*fault = x4FailingAtRel(rel)
+	if text, ok := cn.TaskFileAtHead(rel); ok {
+		t.Errorf("the text failing, read: %q", text)
+	}
+}

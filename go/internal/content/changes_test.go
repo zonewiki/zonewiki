@@ -16,8 +16,6 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
-	"zonewiki/internal/tasksyntax"
 )
 
 // Whether an assistant wrote a commit is its trailer's to say, not its
@@ -367,37 +365,6 @@ func TestChangesTellNoOneOutsideOfTheFirstTasksOfAPlace(t *testing.T) {
 	}
 }
 
-// A name two places' lists have, each place's own general: a commit that
-// names it is read whole by who sees either of them, as it may be about
-// theirs.
-func TestHideNamesAListNameOfTwoPlaces(t *testing.T) {
-	t.Parallel()
-	cn := importOpContent(t)
-	if _, err := cn.CreateListOp(access.AsUser("alice"), "devboard", false, false, "dev", ""); err != nil {
-		t.Fatal(err)
-	}
-	newTestTask(t, cn, "alice", "In the space", false, "list", "dev/devboard")
-	if _, err := cn.DeleteListOp(access.AsUser("alice"), "dev/devboard", "", false, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	mustList(t, cn, "bob", "board", false)
-	newTestTask(t, cn, "bob", "In the main space", false, "list", "board")
-	if _, err := cn.DeleteListOp(access.AsUser("bob"), "board", "", false, "", ""); err != nil {
-		t.Fatal(err)
-	}
-	for _, owner := range []access.Owner{taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")} {
-		if cn.TaskFiles.ReadLists(owner).Find(tasksyntax.GeneralListName) == nil {
-			t.Fatalf("no general of %q", owner)
-		}
-	}
-	msg := "Create task in #general"
-	for _, who := range []string{"alice", "bob"} {
-		if got := cn.HideNames(access.AsUser(who), msg, nil); got != msg {
-			t.Errorf("%s reads %q", who, got)
-		}
-	}
-}
-
 // A list of dev renamed: a page of dev names it anew, a page of the main
 // space, read by bob too, who isn't in dev, keeps the old address, and
 // bob's Changes say nothing of it, not even Zonewiki's commit.
@@ -635,60 +602,6 @@ func pastContentWriteWikiFiles(t *testing.T, cn *Content, message string, files 
 		if err := storeCommit(t, cn, "", message, paths...); err != nil {
 			t.Fatal(err)
 		}
-	}
-}
-
-// A list's name stays hidden when git can't show the registries it would
-// be read from: a failing git is never read as "no lists there". Not
-// parallel: failingGit changes PATH.
-func TestAListNameStaysHiddenWhenGitCantShowItsRegistry(t *testing.T) {
-	storeOnDiskOnly(t, "git show failing")
-	cn, sha, files, msg := registryFailopenContent(t)
-	hidden := access.MsgListChangedHidden.With().String()
-	if got := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
-		t.Errorf("bob, git working: %q, want %q", got, hidden)
-	}
-	if got := cn.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
-		t.Errorf("alice (in dev), git working: %q, want %q", got, msg)
-	}
-	failingGit(t, "show")
-	if got := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
-		t.Errorf("bob, git show failing: %q, want %q", got, hidden)
-	}
-	if got := cn.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
-		t.Errorf("alice, git show failing: %q, want %q (she sees dev)", got, msg)
-	}
-	failingGit(t, "")
-	if got := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files); got != hidden {
-		t.Errorf("bob, every git failing: %q, want %q", got, hidden)
-	}
-}
-
-// A registry whose object is gone from the repository (its blob, the tree
-// of its folder, or the commit before) hides the list's name too: git
-// answers each differently, none as "the commit has no registry".
-func TestAListNameStaysHiddenWhenItsRegistryIsDamaged(t *testing.T) {
-	storeOnDiskOnly(t, "a registry damaged in git's objects")
-	for name, object := range map[string]func(sha, rel string) string{
-		"blob":   func(sha, rel string) string { return sha + "^:" + rel },
-		"tree":   func(sha, rel string) string { return sha + "^:" + path.Dir(rel) },
-		"commit": func(sha, rel string) string { return sha + "^" },
-	} {
-		t.Run(name, func(t *testing.T) {
-			cn, sha, files, msg := registryFailopenContent(t)
-			rel, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
-			id := strings.TrimSpace(cn.RunGit("rev-parse", object(sha, rel)).Stdout)
-			obj := filepath.Join(cn.Cfg.Data, ".git", "objects", id[:2], id[2:])
-			if err := os.Remove(obj); err != nil {
-				t.Fatalf("the registry's %s isn't a loose object: %v", name, err)
-			}
-			if got, hidden := cn.HideCommitNames(access.AsUser("bob"), sha, msg, files), access.MsgListChangedHidden.With().String(); got != hidden {
-				t.Errorf("bob, registry before damaged: %q, want %q", got, hidden)
-			}
-			if got := cn.HideCommitNames(access.AsUser("alice"), sha, msg, files); got != msg {
-				t.Errorf("alice (in dev): %q, want %q", got, msg)
-			}
-		})
 	}
 }
 

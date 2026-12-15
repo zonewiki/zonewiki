@@ -5,7 +5,6 @@ package content
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -20,48 +19,6 @@ func narrowedMain(t *testing.T) *Content {
 	cn := spacesWiki(t)
 	writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
 	return cn
-}
-
-// What reads the files itself, or keeps them, asks the main space's list:
-// grep's folders (the top and its folders only to who is in it), the
-// uploads (none kept for who isn't), the task store (no shared task file
-// read for who isn't), the tasks every reader of a page sees (the shared
-// ones only in the main space itself, where every reader is in it: a
-// connection given a made space alone may lack the main space).
-func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
-	t.Parallel()
-	cn := narrowedMain(t)
-	writePages(t, cn, "plans", "notes/x", "spaces/~/bob/mine")
-	for who, want := range map[string]string{"alice": "|notes", "dana": "|notes", "bob": "spaces/~/bob", "frank": ""} {
-		folders, err := cn.SeenFolders(access.AsUser(who))
-		if got := strings.Join(folders, "|"); err != nil || got != want {
-			t.Errorf("%s greps %q, want %q", who, got, want)
-		}
-	}
-	if _, ok := cn.UploadPlace(access.AsUser("bob"), "plans"); ok {
-		t.Error("an upload for a page of the main space kept for bob")
-	}
-	if p, ok := cn.UploadPlace(access.AsUser("alice"), "plans"); !ok || p != place.Everyone() {
-		t.Errorf("alice's upload for plans: %+v %v", p, ok)
-	}
-	if p, ok := cn.UploadPlace(access.AsUser("bob"), "spaces/~/bob/mine"); !ok || !p.Personal() {
-		t.Errorf("bob's upload for his own page: %+v %v", p, ok)
-	}
-	for who, shared := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {
-		if got := slices.Contains(cn.TaskFiles.Owners(access.AsUser(who)), access.Owner("")); got != shared {
-			t.Errorf("%s: the store reads the shared tasks %v", who, got)
-		}
-	}
-	task := newTestTask(t, cn, "alice", "Shared word", false)
-	writeSpace(t, cn, "everyone", "members = everyone\n") // no space's name: never read
-	writeSpace(t, cn, "all", "members = everyone\n")
-	writeSpace(t, cn, "devs", "members = @dev\n")
-	for slug, want := range map[string]bool{"plans": true, "spaces/devs/x": false, "spaces/all/x": false, "spaces/~/bob/x": false} {
-		got := cn.TasksEveryReaderSees(cn.PlaceOf(slug), []string{task.ID})[task.ID] != nil
-		if got != want {
-			t.Errorf("%s: the shared task's title %v, want %v", slug, got, want)
-		}
-	}
 }
 
 // A search by who sees no folder (frank, outside a narrowed main space)

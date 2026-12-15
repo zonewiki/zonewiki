@@ -1,0 +1,47 @@
+package tasks
+
+import (
+	"os/exec"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/jsonobj"
+)
+
+// A full wiki (storage-max reached) still saves task writes, which are
+// edits and never ask for room (Storage limit in docs/spec/users.md):
+// a close into a list's first closed.json, a move into a list without a
+// tasks.json, though each makes a file.
+func TestAFullWikiStillWritesTasks(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	cn := testTasks(t, nil)
+	cn.Cfg.Caps.History = true
+	cn.GitSetup()
+	withUsers(t, cn, "alice")
+	mustList(t, cn, "alice", "shop", false)
+	mustList(t, cn, "alice", "hardware", false)
+	milk := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
+	eggs := newTestTask(t, cn, "alice", "Eggs", false, "list", "shop")
+	freshUsage(t, cn)
+	s := *cn.Settings()
+	s.StorageMax = usedKnown(t, cn, true) + 5
+	cn.Current.Store(&s)
+	set := func(id, key string, value any) error {
+		data := jsonobj.Obj{}
+		data.Set(key, value)
+		_, err := cn.UpdateTask(access.AsUser("alice"), id, data, "")
+		return err
+	}
+	if err := set(milk.ID, "completed", true); err != nil {
+		t.Errorf("closed in a full wiki: %v", err)
+	}
+	if err := set(eggs.ID, "list", "hardware"); err != nil {
+		t.Errorf("moved in a full wiki: %v", err)
+	}
+	for _, p := range []string{cn.TaskFiles.PathIn("", "shop", "closed.json"), cn.TaskFiles.PathIn("", "hardware", "tasks.json")} {
+		if !storeHas(cn, p) {
+			t.Errorf("%s: not there", p)
+		}
+	}
+}

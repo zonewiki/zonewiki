@@ -10,9 +10,7 @@ import (
 	"zonewiki/internal/commitwords"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/modetest"
-	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
-	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
@@ -111,72 +109,6 @@ func pastContentTaskPastMove(t *testing.T, cn *Content) (int, error) {
 	return cn.CheckWikiFormat()
 }
 
-// A leftover of a carry cut off doesn't replace what the task's space got
-// since under the same name (an upload made again there): that stays, and
-// the leftover goes beside it under a free name, committed there; one that
-// holds the same bytes as the file there just goes.
-func TestAMendKeepsTheFileInTheTasksSpace(t *testing.T) {
-	storeOnDiskOnly(t, "task files of the earlier layout moved by an upgrade under git, and a carry cut off on disk")
-	t.Parallel()
-	cn := pastContentTaskPastWiki(t)
-	if _, err := pastContentTaskPastMove(t, cn); err != nil {
-		t.Fatal(err)
-	}
-	space := "spaces/dev/_tasks/files/t-dev/_assets/"
-	if !pagefiles.Exists(filepath.Join(cn.Cfg.Data, space, "spec.txt")) {
-		t.Fatal("t-dev's files aren't in dev's folder after the upgrade")
-	}
-	pastContentCommitFiles(t, cn, "a carry cut off, then uploaded again", map[string]string{
-		"_tasks/files/t-dev/_assets/report.txt": "OLD", space + "report.txt": "NEW",
-		"_tasks/files/t-dev/_assets/spec.txt": "spec", // as in dev's folder
-	})
-	cn.MendTaskFiles()
-	for name, want := range map[string]string{"report.txt": "NEW", "report-2.txt": "OLD", "spec.txt": "spec"} {
-		if got := fileText(t, filepath.Join(cn.Cfg.Data, space, name)); got != want {
-			t.Errorf("%s in the task's space after the mend: %q, want %q", name, got, want)
-		}
-	}
-	if pagefiles.Exists(filepath.Join(cn.Cfg.Data, space, "spec-2.txt")) || pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_tasks/files/t-dev")) {
-		t.Error("a file that holds the same bytes went beside, or the leftover is still there")
-	}
-	if got := pastContentGitOut(cn, "show", "HEAD:"+space+"report-2.txt"); got != "OLD" || pastContentGitOut(cn, "status", "--porcelain") != "" {
-		t.Errorf("the leftover isn't committed beside the task's file: %q", got)
-	}
-}
-
-// A task restored or imported (Undo of a delete, Import tasks) whose id
-// has files in another space's folder than the one it goes to is skipped
-// (TaskFolderElsewhere): it would take those files up. The files in its
-// own space's folder it takes up, the main space's from when every task's
-// files lay there too (t-gone's: the main space's now).
-func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
-	t.Parallel()
-	var cn *Content
-	if store.OpenStore == nil { // git's: the files as the upgrade leaves them
-		cn = pastContentTaskPastWiki(t)
-		if _, err := pastContentTaskPastMove(t, cn); err != nil {
-			t.Fatal(err)
-		}
-	} else {
-		cn = b3cTaskFilesWiki(t)
-	}
-	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
-	if !cn.TaskFolderElsewhere("t-dev", main) {
-		t.Error("a task restored into the main space under t-dev takes up dev's files")
-	}
-	if !cn.TaskFolderElsewhere("t-shared", dev) {
-		t.Error("a task restored into dev under t-shared takes up the main space's files")
-	}
-	for _, c := range []struct {
-		id    string
-		owner access.Owner
-	}{{"t-dev", dev}, {"t-shared", main}, {"t-gone", main}, {"t-new", main}} {
-		if cn.TaskFolderElsewhere(c.id, c.owner) {
-			t.Errorf("a task restored into %s under %s can't take up the files in its own space's folder", c.owner, c.id)
-		}
-	}
-}
-
 // Where the spaces' folders can't be listed (the users' folder is no folder
 // here, or one the host can't read), whether another space's folder holds
 // a task's files can't be told: a task restored into the main space is
@@ -272,26 +204,4 @@ func pastContentWriteRel(t *testing.T, cn *Content, rel, text string) {
 // pastContentGitOut: what git says to args in the wiki, trimmed; nothing where it fails.
 func pastContentGitOut(cn *Content, args ...string) string {
 	return strings.TrimSpace(cn.RunGit(args...).Stdout)
-}
-
-// A private space's task's files left in the main space's folder go to
-// its folder in its user's (spaces/~/alice/journal/_tasks/files/): an
-// upload there is one the file rule names, as any space's task's.
-func TestAMendTakesAPrivateSpacesTaskFilesToIt(t *testing.T) {
-	storeOnDiskOnly(t, "a carry of task files cut off on disk, and git's HEAD of the mend")
-	t.Parallel()
-	cn := spacesWiki(t)
-	cn.Cfg.Caps.History = true
-	cn.GitSetup()
-	writeSpace(t, cn, "~alice/journal", "title = Journal\n")
-	listsContentJournalList(t, cn, "todo")
-	pastContentCommitFiles(t, cn, "a carry cut off", map[string]string{"_tasks/files/j-todo/_assets/a.txt": "day"})
-	cn.MendTaskFiles()
-	own := "spaces/~/alice/journal/_tasks/files/j-todo/_assets/a.txt"
-	if got := fileText(t, filepath.Join(cn.Cfg.Data, filepath.FromSlash(own))); got != "day" || pagefiles.Exists(filepath.Join(cn.Cfg.Data, "_tasks/files/j-todo")) {
-		t.Errorf("the task's file in its private space: %q, or still in the main space's folder", got)
-	}
-	if got := pastContentGitOut(cn, "show", "HEAD:"+own); got != "day" {
-		t.Errorf("the moved file isn't committed: %q", got)
-	}
 }
