@@ -77,18 +77,18 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   and messages_<area>.go (constants alone; go/messages_guard_test.go;
   their types are internal/said's, a refusal is internal/refusal's,
   refusalalias.go names its type).
-- **internal/content**: pages, tasks, notes, history, undo: Content
+- **internal/content**: pages, notes, history, undo: Content
   (contentstruct.go, New; embeds Shared sh, Pages pg, Tasks tk), in
   Wiki; *Content cn; texts: messages*.go. Where:
   - pages: pages.go, pageops*.go (the doors' writes), repointlinks.go,
     merge.go, folders.go, moveuploads.go, cuttemps.go, quicknotes.go;
-  - tasks and lists: tasks.go (writes), tasklogic.go, tasklists.go,
-    taskrecords.go, listrename.go, tagrename.go, listfollow.go,
-    taskkinds.go (the kinds of embed: internal/embeds), tasksyntax.go,
-    taskaddress.go, taskalias.go (taskmodel's types), tasksetup.go
-    (syntax, logic: internal/tasksyntax, internal/tasklogic);
-  - history: changes.go, undo.go, lastchange.go, deletedpages.go,
-    versions.go (commits' words: commitwords);
+  - history: changes.go, undo.go, tagrename.go, lastchange.go,
+    deletedpages.go, versions.go (commits' words: commitwords);
+- **internal/tasks**: tasks and lists: Tasks (tasksstruct.go, New, tk),
+  in Content: tasks.go (writes), tasklogic.go, tasklists.go,
+  taskrecords.go, listrename.go, listfollow.go, taskkinds.go (embed
+  kinds), tasksyntax.go, taskaddress.go, taskalias.go, tasksetup.go
+  (on internal/tasksyntax, tasklogic).
 - **internal/shared**: what pages and tasks rest on: Shared
   (sharedstruct.go, sh), in Content: placelanding.go, movequestions.go,
   request.go (Req), uploads.go, watchfile.go, manual.go (zone_help's

@@ -1,8 +1,9 @@
 // Content's names the packages above the wiki read through it: the web,
 // the tools (mcp) and main name them wiki.X. Content (pages and tasks) is
-// package content (go/internal/content), which Wiki embeds, and what both
-// rest on package shared (go/internal/shared), which Content embeds; their
-// methods come by promotion. The wiki's own code names the two packages. Each name here is
+// package content (go/internal/content), which Wiki embeds, the tasks
+// package tasks (go/internal/tasks) and what both rest on package shared
+// (go/internal/shared), both of which Content embeds; their methods come
+// by promotion. The wiki's own code names the three packages. Each name here is
 // used above the wiki (TestTheWikisForwardedNamesAreUsedAbove).
 
 package wiki

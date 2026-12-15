@@ -1,6 +1,6 @@
 // The names of content's messages: the types message and said (of
-// internal/said) and msgNoPrivate, which content's pages and tasks use as
-// package shared declares its own (go/internal/shared/messages.go). The
+// internal/said) and msgNoPrivate, which content's pages use as packages
+// shared and tasks declare their own (go/internal/shared/messages.go). The
 // texts more than one area says are shared's (shared.MsgX); each area's
 // own are in its messages_<area>.go.
 

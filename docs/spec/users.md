@@ -929,7 +929,7 @@ One timezone for the wiki, not one a user: with one each, "due today" would be a
 `timezone` is read with the settings (`LoadZone` in `go/internal/people/configfile.go`); a name that is no timezone is an error in the file, as any other, and the Wiki tab refuses it before it is written.
 The binary carries the timezone database (Go's `time/tzdata`), so an image without one knows the names too; `Local` isn't taken, since unset already says that.
 `Zone()` in `go/internal/store/clock.go` is the one place that says which timezone holds, and `Now()` is the clock in it: code never asks `time.Local` or `.Local()` (`TestTheZoneIsAskedInOnePlace` fails for one that does).
-The day is `Today()` (`go/internal/content/tasksyntax.go`), and a time shown to someone is `t.In(Zone())`: `time.Local` is the process's, not the wiki's.
+The day is `Today()` (`go/internal/tasks/tasksyntax.go`), and a time shown to someone is `t.In(Zone())`: `time.Local` is the process's, not the wiki's.
 Git is run with `TZ` set to the timezone (`ZoneEnv`), so a commit carries its offset, and history asks git for times in it (`--date=format-local`): a commit made elsewhere, or before the timezone was set, reads in the wiki's time too.
 A change holds at once, as every change to the settings file; an import with `--users-only` takes `timezone` along, as it takes `locale`.
 
@@ -2005,7 +2005,7 @@ Moving a task out of your Inbox or its private list to a shared list (`list` in 
 it is an event in the task's History (`shared`, by who did it; older tasks may show `private` events from when tasks could move the other way).
 Without its yes such a move is a 409 with the question; a shared task into a private list or an Inbox is a 400 always.
 
-**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/content/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
+**A task you share is yours to do, unless the write says otherwise** (`sharedBy` in `go/internal/tasks/tasks.go`): shared without a word of who has it, it is assigned to who shares it, so it stays in their My tasks; a write that names someone, or no one (`assignee: null`), decides for itself.
 One rule for every door: the dialog (which shows your name, to be taken off), a move, a drop, a private list made shared or deleted into a shared one, an assistant's `update_task`.
 
 Making a private list shared (**Make shared…** in its ⋯ menu) shares its tasks with it, and deleting it into a shared list does when the dialog's box says so (into your Inbox its tasks stay private).
@@ -2028,7 +2028,7 @@ A pin decides nothing about who sees a task or whose it is.
 ### How private tasks are kept
 
 A user's private tasks are in `spaces/~/<user>/_tasks/`, in the same files and folders as the shared ones in `_tasks/`, beside their lists' registry;
-a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/content/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
+a write that puts a task in a list sets where it is kept (`applyList` in `go/internal/tasks/tasks.go`), and the task moves between the files in one commit (Private tasks' files in `docs/spec/tasks.md`).
 **Restoring a deleted task** (undo) puts it back where it was (`PlaceSnapshot`: in its list, when you still have one of that name that is as private as the task was, of its space; a private task whose list is gone in your Inbox; a shared one whose list is gone in the list `general` of its space, which the task's `space` names (none: the main space), made for it, and refused where you don't write in that space; never a shared task into a private list but there, nor a private one into the open, nor a space's task into another space).
 **A series' next occurrence** stays in its list, so private (`spawnRecurring`).
 **A private task's pasted files are private too**: a file pasted in a task's dialog is the task's, kept in its space's folder (`spaces/~/<user>/_tasks/files/<id>/_assets/` for a private task) and seen by who sees the task; shared, the task takes them along into its new space (the editor sends the task's id with the upload, which wins over its page; A task's files in `docs/spec/tasks.md`).
@@ -2121,7 +2121,7 @@ A new task in such a list is assigned to the one user it names (`me`: whoever ma
 List settings has it under More, "Shows only the tasks of".
 `/tasks?assignee=…` filters the same way, with an ordinary chip.
 
-**The counts** on the Tasks links and the list switcher count what each user's lists show them: `assignee=me` is whoever asks (`AssigneeParamMatches` in `go/internal/content/tasksyntax.go`, the server's mirror of the filter).
+**The counts** on the Tasks links and the list switcher count what each user's lists show them: `assignee=me` is whoever asks (`AssigneeParamMatches` in `go/internal/tasks/tasksyntax.go`, the server's mirror of the filter).
 An export of such a list holds the tasks it shows (`/api/tasks/export?assignee=`).
 **My tasks**, where the Tasks links go, is what is yours: of the shared tasks those assigned to you, whatever list they are in, and your own private ones; an unassigned shared task is its list's backlog (My tasks in `docs/spec/tasks.md`).
 Zonewiki assigns a new task to no one; its maker says who has it.
@@ -2152,7 +2152,7 @@ A removed user's open link (an invite not taken, a reset) goes with them, by the
 
 ### Who can be assigned
 
-`Assignable` in `go/internal/people/users.go`, `ApplyAssignee` in `go/internal/content/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
+`Assignable` in `go/internal/people/users.go`, `ApplyAssignee` in `go/internal/tasks/tasks.go`: a user who is not disabled, not waiting for approval and not a viewer (who couldn't complete the task or comment on it), and, for a task in a list for some, one of those it is for (anyone else wouldn't see the task; Lists for some in `docs/spec/tasks.md`).
 Any other name is refused with a 400 that says why (`NotAssignable`: "… is not a user of this wiki", "…'s account is waiting for an admin's approval", "…'s account is disabled", "… is a viewer, and a viewer can't change tasks"; "… isn't one of those the list #… is for"), and nothing of the write is kept.
 
 **`me` and `none` are reserved names**, since they are the words for whoever is signed in and for no one (and `anonymous` too: User names, above).
@@ -2176,7 +2176,7 @@ Nothing unassigns such tasks on its own: disabling is undone by enabling, and th
 **The field** is the task's `assignee`, a user's name, kept in its file after `tags` (`Task.Assignee` in `go/internal/taskmodel`; Task fields in `docs/spec/tasks.md`).
 A task without one has no such key.
 
-**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`ApplyAssignee` in `go/internal/content/tasks.go`).
+**Assigning** is a task write like any other: `assignee` in `POST /api/tasks`, `PUT /api/tasks/<id>` or `batch-update` (`ApplyAssignee` in `go/internal/tasks/tasks.go`).
 The value is a user's name, `me` for whoever writes, or `""`, `null` or `none` for no one; a leading `@` and the case don't matter (`taskmodel.CleanAssignee`).
 
 **History**: a change is the event `assigned`, with `from` and `to` (the names, `null` no one) and `by` whoever did it (History in `docs/spec/tasks.md`).
@@ -2249,7 +2249,7 @@ A comment is its author's: only they edit or delete it, and its space's owners m
 
 #### Nobody writes under another's name
 
-`go/internal/content/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/restore`, `/api/tasks/import`) get them from the browser, which could say anything.
+`go/internal/tasks/taskby.go`: the routes that take comments or history whole (`PUT /api/tasks/<id>` and `batch-update` for an undo, `/api/tasks/restore`, `/api/tasks/import`) get them from the browser, which could say anything.
 A `by` that is the sender's own stays;
 another user's stays only on a comment (that comment, by its id, with its text, of that task) or a history entry (of that task, at that time, with those dates) Zonewiki has seen under that name: it notes them as it deletes a task or a comment and before a request replaces a task's lists (`RememberBy`, in memory, the newest 20 000),
 so the undo that sends them back is believed, and nothing else: a comment of alice's sent to another task, or with other words, is not hers.

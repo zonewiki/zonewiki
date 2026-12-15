@@ -538,7 +538,7 @@ Every save of a page is a git commit, so each page has a history of versions, an
 ### How a page write is made
 
 Every page write is an operation in `go/internal/content/pageops*.go`: delete, rename, restore, create, a save, Keep mine and Set aside after a conflict, a replace across pages, a link pointed at a new page's folder, a task tag's rename, an undo from Changes, a markdown import;
-a note's move and append are in `go/internal/content/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/content/listrename.go`) writes pages too, the embeds and links that name the list.
+a note's move and append are in `go/internal/content/quicknotes.go`, and a list's rename (`RenameListOp` in `go/internal/tasks/listrename.go`) writes pages too, the embeds and links that name the list.
 An operation checks access itself and keeps text not yet in git: `KeepPending` before a write that replaces or removes a page's text, `CommitOthersDraft` before one that continues it.
 Either commits the text as it is, in its writer's name, through `CommitThere` (a `Landing` of `Also`: files in place committed under the commit lock, nothing placed, no `Expect`; a file with nothing unversioned adds nothing), as do `CommitOthersDrafts`, `CommitDrafts` and `CommitFile`; who is named and what goes into one commit (one per author, per private folder's owner, per group's place the writer doesn't see) is decided above the store.
 The routes and MCP tools only parse their input and turn the result or the refusal into their answer, so a new write is a new operation, with a test through each door in `tests/test_page_writes.py`.
@@ -753,7 +753,7 @@ A page's History calls it "Undid the change of <time>".
 
 #### Undoing a change of tasks
 
-The tasks a change changed and what they were before it are read from the history only when it is undone (`TasksOfCommit` in `go/internal/content/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its first parent, the history's `TextAt`), never to list Changes; a text the history can't give refuses the undo, never read as a file of no tasks; several changes of one task together go back to before the first of them, in the order of the history (`TaskUndoPlan`, `undoOrder`: the latest versions newest first).
+The tasks a change changed and what they were before it are read from the history only when it is undone (`TasksOfCommit` in `go/internal/tasks/tasks.go`: its task files, `taskfiles.Store.FileOwner`, at the commit and its first parent, the history's `TextAt`), never to list Changes; a text the history can't give refuses the undo, never read as a file of no tasks; several changes of one task together go back to before the first of them, in the order of the history (`TaskUndoPlan`, `undoOrder`: the latest versions newest first).
 Under the task files' lock (after `PagesMu`, before `CommitMu`), each task has to be as the changes left it, alike in its file and kept in the same place (`TaskUndoLocked`), and goes back whole, its history too: the task's History reads as it did before the change, as after the task app's own undo (Undo leaves no trace in `docs/spec/tasks.md`), and the undo is in Changes and in git, with the tasks it put back named (The tasks a commit changed), where it can be undone in its turn.
 A task that already is as it was is left; the commit is made by the task store, the pages written before in it (`WriteBothLocked` with them).
 No mail goes out for a task given back to someone by an undo.

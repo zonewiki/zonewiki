@@ -36,7 +36,7 @@
  * @property {TaskEvent[]} history
  * @property {TaskComment[]} comments
  * @property {boolean} [private]
- * @property {string} [space]  a made space's task: its name (go/internal/content/taskalias.go)
+ * @property {string} [space]  a made space's task: its name (go/internal/tasks/taskalias.go)
  */
 /** @typedef {{kind: string, by: string, at: string, text?: string}} News */
 // Who is signed in and who a task can be given to (js/taskutil.js people);

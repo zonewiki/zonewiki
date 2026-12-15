@@ -1,4 +1,4 @@
-// The wiki's tasks (the layer tasks of package content): the type Tasks,
+// The wiki's tasks (package tasks, which Content embeds): the type Tasks,
 // which holds what the process keeps beside the task files (the task
 // records, who saw and brought in which tasks, the counts shown, the task
 // files' setup), and New, which makes it.
