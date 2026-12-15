@@ -79,7 +79,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	cn, err := content.NewIn(t.TempDir(), pages, "noshare = #noshare, secret/\n",
 		func(c store.Commit) {
 			if c.Sha != "" {
-				cn.NoteTaskCommit(c.Changed, c.Sha)
+				cn.Tasks.NoteTaskCommit(c.Changed, c.Sha)
 			}
 			nw.TellCommit(c)
 		},
@@ -228,7 +228,7 @@ func spacesOpenByID(wk *spacesTestWiki, user string) map[string]*access.Task {
 // create_task_list does).
 func spacesMustList(t *testing.T, wk *spacesTestWiki, user, name string, private bool) string {
 	t.Helper()
-	ref, err := wk.CreateListOp(access.AsUser(user), name, private, false, "", "")
+	ref, err := wk.Tasks.CreateListOp(access.AsUser(user), name, private, false, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,8 +255,8 @@ func spacesRefusedWith(err error, kind refusal.Refusal) bool {
 // spacesOwnList: user's private list "own", made when it isn't there.
 func spacesOwnList(t *testing.T, wk *spacesTestWiki, user string) string {
 	t.Helper()
-	if _, ok := wk.TaskLists(access.AsUser(user))["private/own"]; !ok {
-		if _, err := wk.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
+	if _, ok := wk.Tasks.TaskLists(access.AsUser(user))["private/own"]; !ok {
+		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "own", true, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -266,8 +266,8 @@ func spacesOwnList(t *testing.T, wk *spacesTestWiki, user string) string {
 // spacesTeamList: the shared list "team", made when it isn't there.
 func spacesTeamList(t *testing.T, wk *spacesTestWiki, user string) string {
 	t.Helper()
-	if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(access.AsUser(user))); !ok {
-		if _, err := wk.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
+	if _, ok := tasksyntax.ResolveList("team", wk.Tasks.TaskLists(access.AsUser(user))); !ok {
+		if _, err := wk.Tasks.CreateListOp(access.AsUser(user), "team", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -283,13 +283,13 @@ func spacesNewTestTask(t *testing.T, wk *spacesTestWiki, user, title string, pri
 	data.Set("title", title)
 	if private {
 		data.Set("list", spacesOwnList(t, wk, user))
-	} else if wk.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
+	} else if wk.Tasks.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
 		data.Set("list", spacesTeamList(t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
 		data.Set(more[i], more[i+1])
 	}
-	task, err := wk.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say())
+	task, err := wk.Tasks.CreateTask(access.AsUser(user), data, commitwords.TaskCreated.Say())
 	if err != nil {
 		t.Fatal(err)
 	}
