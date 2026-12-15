@@ -130,7 +130,7 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 	inUse := st.Scope().Lookup("OpenerInUse")
 	found, uses := map[string][]string{}, 0 // uses: of package store's names, so a store read apart from the doors' fails
 	var checked []string
-	tagged := 0 // files built only with a tag, read as written
+	tagged := map[string]int{} // by folder, the files built only with a tag, read as written
 	// check: obj, of package store, named at pos in dir, found unless a list lets dir name it.
 	check := func(dir string, obj types.Object, pos token.Pos, sqliteTest bool) {
 		if obj.Parent() != st.Scope() || !obj.Exported() || allowed[obj] {
@@ -169,7 +169,7 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			tagged++
+			tagged[dir]++
 			for _, spec := range f.Imports {
 				local := "store"
 				if spec.Name != nil {
@@ -177,6 +177,10 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 				}
 				if strings.Trim(spec.Path.Value, `"`) != "zonewiki/internal/store" {
 					continue
+				}
+				if local == "." {
+					t.Errorf("%s imports package store with a dot: its names would be read bare, unseen by this guard; "+
+						"import it as store.", name)
 				}
 				ast.Inspect(f, func(n ast.Node) bool {
 					if sel, ok := n.(*ast.SelectorExpr); ok {
@@ -193,9 +197,11 @@ func TestOnlyTheWikiMakesTheStore(t *testing.T) {
 			}
 		}
 	}
-	if tagged == 0 {
-		t.Fatal("no file built only with a tag was read in the packages checked (the web's sqlitestore tests are): the " +
-			"guard would pass whatever they name of store")
+	for _, dir := range []string{".", "internal/web", "internal/mcp"} {
+		if tagged[dir] == 0 {
+			t.Fatalf("no file of %s built only with a tag was read (its sqlitestore tests are): the guard would pass "+
+				"whatever they name of store", dir)
+		}
 	}
 	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"} {
 		if !slices.Contains(checked, dir) {
