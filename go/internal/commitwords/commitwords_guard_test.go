@@ -45,7 +45,7 @@ var subjectTakers = map[string][]int{
 	"GitCommit": {1},
 	"landTasks": {1}, "landOrAlso": {1}, "landAlso": {1}, "ArchiveOldClosed": {1, 2}, "FileMendedLocked": {1}, "CommitFilesLocked": {1}, "CommitLists": {1},
 	"WriteBothLocked": {3},
-	"movePage":        {5}, "MoveFolder": {3}, "MoveWithLinks": {4}, "landMove": {5}, "landTheirs": {2}, "LandPlace": {2}, "landAppend": {4}, "MoveListTo": {3},
+	"MovePage":        {5}, "MoveFolder": {3}, "MoveWithLinks": {4}, "landMove": {5}, "landTheirs": {2}, "LandPlace": {2}, "landAppend": {4}, "MoveListTo": {3},
 	"deletePlaceFolder": {3}, "RemovePlaceFolder": {2}, "placeRemoval": {2}, "moveFolderInto": {4, 5},
 	"LandApart": {1}, "landListPlace": {3}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
@@ -88,7 +88,7 @@ var (
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../spaces", "../content", "../shared", "../tasks", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
+	for _, dir := range []string{".", "../wiki", "../spaces", "../content", "../shared", "../pages", "../tasks", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -527,17 +527,17 @@ func (cn *Content) save(slug string, p undoPlan) {
 // name declared elsewhere doesn't stand in for it.
 var listedFolders = map[string]string{
 	"CommitMessage": "../history", "StatusMessage": "../tasklogic", "MovedMessage": "../tasklogic",
-	"PageCreatedMessage": ".", "Message": "../content", "arrivedOnTop": "../web",
+	"PageCreatedMessage": ".", "Message": "../pages", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
-	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../content",
+	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../pages",
 	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
-	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "LandPlace": "../shared", "landAppend": "../content", "MoveListTo": "../tasks",
+	"MovePage": "../pages", "MoveFolder": "../pages", "MoveWithLinks": "../pages", "landMove": "../pages", "landTheirs": "../pages", "LandPlace": "../shared", "landAppend": "../pages", "MoveListTo": "../tasks",
 	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "placeRemoval": "../access", "moveFolderInto": "../spaces",
-	"LandApart": "../shared", "landListPlace": "../tasks", "ReorderTasks": "../tasks", "DeleteTasksLocked": "../tasks", "ReplacePagesOp": "../content",
+	"LandApart": "../shared", "landListPlace": "../tasks", "ReorderTasks": "../tasks", "DeleteTasksLocked": "../tasks", "ReplacePagesOp": "../pages",
 	"commitTasks": "../access", "CreateTask": "../tasks", "writeNewTaskLocked": "../tasks", "AddComment": "../tasks",
 	"DeleteTask": "../tasks", "TagTasks": "../tasks", "ReorderMine": "../tasks", "PositionMine": "../tasks",
-	"CommitThere": "../shared", "ChangeRegistry": "../tasks", "changeRegistryLocked": "../tasks", "landPage": "../content",
+	"CommitThere": "../shared", "ChangeRegistry": "../tasks", "changeRegistryLocked": "../tasks", "landPage": "../pages",
 	"landUndo": "../content",
 }
 

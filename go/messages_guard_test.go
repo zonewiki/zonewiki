@@ -49,7 +49,7 @@ import (
 // said, the wiki's, content's, shared's and spaces'; catalogTypes: the
 // file that declares them, internal/said's Message and Said, whose
 // composite literal With writes.
-var catalogNames = []string{"internal/wiki/messages.go", "internal/content/messages.go", "internal/shared/messages.go", "internal/tasks/messages.go", "internal/spaces/messages_spaces.go"}
+var catalogNames = []string{"internal/wiki/messages.go", "internal/content/messages.go", "internal/shared/messages.go", "internal/pages/messages.go", "internal/tasks/messages.go", "internal/spaces/messages_spaces.go"}
 
 const catalogTypes = "internal/said/said.go"
 
@@ -65,7 +65,7 @@ const catalogTypes = "internal/said/said.go"
 // says too) and package pagefiles's (a page's name and title, a moved page
 // not written). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
-var catalogFiles = []string{"internal/wiki/messages*.go", "internal/content/messages*.go", "internal/shared/messages*.go", "internal/tasks/messages*.go", "internal/spaces/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/content/messages*.go", "internal/shared/messages*.go", "internal/pages/messages*.go", "internal/tasks/messages*.go", "internal/spaces/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
 	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
@@ -483,12 +483,12 @@ func (s *source) calls(call *ast.CallExpr, names ...string) bool {
 // commit's reader is told of it) and the pages' files (pagefiles: a page is
 // written there, WriteText, and its path is checked, ResolvePath,
 // RelInside).
-var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/shared", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
+var heldFolders = []string{".", "internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access", "internal/mcp", "internal/web", "internal/place", "internal/people", "internal/tasksyntax",
 	"internal/tasklogic", "internal/history", "internal/pagefiles"}
 
 // packageFiles: the source's files of the folders held (heldFolders), the
 // code the guards hold, each by its path from go/ (main.go,
-// internal/content/pages.go); not those of the rest of go/internal/.
+// internal/pages/pages.go); not those of the rest of go/internal/.
 func packageFiles(s *source) map[string]*ast.File {
 	files := map[string]*ast.File{}
 	for name, f := range s.files {

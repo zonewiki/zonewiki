@@ -112,7 +112,7 @@ func TestAskersAreMadeInFewPlaces(t *testing.T) {
 func TestWhatIsTheirsIsAskedInOnePlace(t *testing.T) {
 	// file: the lines there that may, each said why.
 	allowed := map[string][]string{
-		"internal/content/merge.go": {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
+		"internal/pages/merge.go":   {`owner != "" && owner != user.Name`},                                                                                                 // whose a draft is: its author, for the commit
 		"internal/web/groupsweb.go": {"LatestSettings().MemberOf(userOf(r).Name, g)", "s.GroupsOf(user.Name)", "s.MemberOf(user.Name, g)", "s.MemberOf(user.Name, group)"}, // the Groups page: who is in which, for the person in the browser
 	}
 	// An owner made of an asker's name (taskmodel.UserOwner) and compared is
@@ -218,7 +218,7 @@ func isRequestsAsker(e ast.Expr) bool {
 }
 
 // packagePaths: the files of the folders held (heldFolders), tests too, by
-// their paths from go/ (main.go, internal/content/pages.go), for a guard that
+// their paths from go/ (main.go, internal/pages/pages.go), for a guard that
 // reads their text: the code the guards hold. A folder with none fails the
 // test, so that such a guard can't pass by reading nothing there.
 func packagePaths(t *testing.T) []string {

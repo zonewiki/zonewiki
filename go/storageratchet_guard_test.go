@@ -145,7 +145,7 @@ var storageTheStore = []string{"internal/storage/", "internal/gitstore/"}
 // the ratchet counts; package main's files have no folder. taskfiles reads
 // through the store (Store.Storage) and its own writes are counted until
 // they land through it (the storage plan's B6.3b).
-var storageReadsAbove = []string{"internal/access/", "internal/content/", "internal/shared/", "internal/tasks/", "internal/search/", "internal/news/", "internal/spaces/", "internal/wiki/",
+var storageReadsAbove = []string{"internal/access/", "internal/content/", "internal/shared/", "internal/pages/", "internal/tasks/", "internal/search/", "internal/news/", "internal/spaces/", "internal/wiki/",
 	"internal/mcp/", "internal/web/", "internal/taskfiles/"}
 
 // storageReadAbove: where ("file.go function") is in package main or a
@@ -325,11 +325,11 @@ var storageReadsToday = map[string]int{
 	"internal/access/unsaved.go LoadUnsaved":                  1,
 	"internal/access/unsaved.go WriteUnsaved":                 1,
 	"internal/content/contentstruct.go NewIn":                 1,
-	"internal/content/cuttemps.go SweepAtStart":               4,
-	"internal/content/cuttemps.go cutPacks":                   2,
-	"internal/content/cuttemps.go cutTempsInnerRepo":          1,
-	"internal/content/cuttemps.go cutTempsRealFolder":         1,
-	"internal/content/cuttemps.go sweepAsides":                2,
+	"internal/pages/cuttemps.go SweepAtStart":                 4,
+	"internal/pages/cuttemps.go cutPacks":                     2,
+	"internal/pages/cuttemps.go cutTempsInnerRepo":            1,
+	"internal/pages/cuttemps.go cutTempsRealFolder":           1,
+	"internal/pages/cuttemps.go sweepAsides":                  2,
 	"internal/shared/files.go DocsRoot":                       4,
 	"internal/shared/files.go ModTime":                        1,
 	"internal/shared/files.go PublicFiles":                    1,
@@ -341,18 +341,18 @@ var storageReadsToday = map[string]int{
 	"internal/shared/manual.go ManualFind":                    2,
 	"internal/shared/manual.go ManualPages":                   1,
 	"internal/shared/manual.go ManualTopics":                  1,
-	"internal/content/merge.go CleanLeftDrafts":               2,
+	"internal/pages/merge.go CleanLeftDrafts":                 2,
 	"internal/content/namehistory.go WatchesUnder":            1,
 	"internal/content/namehistory.go nameHistoryThere":        1,
 	"internal/shared/placelanding.go CommitThere":             1, // the pending text landed (LandWrites), as the six Land calls it replaces were
-	"internal/content/merge.go DraftLeft":                     1,
-	"internal/content/merge.go DropDraft":                     1,
-	"internal/content/merge.go LeaveDraft":                    1,
-	"internal/content/moveuploads.go DropStagedCopies":        2,
-	"internal/content/moveuploads.go untracked":               1,
+	"internal/pages/merge.go DraftLeft":                       1,
+	"internal/pages/merge.go DropDraft":                       1,
+	"internal/pages/merge.go LeaveDraft":                      1,
+	"internal/pages/moveuploads.go DropStagedCopies":          2,
+	"internal/pages/moveuploads.go Untracked":                 1,
 	"internal/shared/placelanding.go LandFiles":               1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
-	"internal/content/pageopsimport.go ImportOp":              1,
-	"internal/content/pageopsimport.go importBody":            1, // the converter's folder, not the wiki's
+	"internal/pages/pageopsimport.go ImportOp":                1,
+	"internal/pages/pageopsimport.go importBody":              1, // the converter's folder, not the wiki's
 	"internal/tasks/taskrecords.go SaveArchiveDocs":           1,
 	"internal/tasks/taskrecords.go archiveDocs":               1,
 	"internal/tasks/taskseen.go loadSeen":                     2,
@@ -471,8 +471,8 @@ var storageReadsStay = map[string]string{
 	"internal/shared/files.go ModTime":                        "static and the manual: Zonewiki's own files, not the wiki's data",
 	"internal/shared/files.go builtTime":                      "static and the manual: Zonewiki's own files, not the wiki's data",
 	"internal/shared/manual.go ManualFind":                    "static and the manual: Zonewiki's own files, not the wiki's data",
-	"internal/content/cuttemps.go SweepAtStart":               "an age sweep at start: what a stopped write left, by its age",
-	"internal/content/cuttemps.go cutPacks":                   "an age sweep at start: what a stopped write left, by its age",
+	"internal/pages/cuttemps.go SweepAtStart":                 "an age sweep at start: what a stopped write left, by its age",
+	"internal/pages/cuttemps.go cutPacks":                     "an age sweep at start: what a stopped write left, by its age",
 	"internal/wiki/imports.go SweepImports":                   "a waiting import in .zone/imports: local under every store, its age the folder's own",
 	"internal/spaces/settingsedit.go changeSettings":          zoneSettingsFirstRead,
 	"internal/spaces/settingsedit.go saveConfig":              "the settings file: store's, through its lock handle",
@@ -501,10 +501,10 @@ var storageReadsStay = map[string]string{
 	"internal/access/spacefileread.go WithSpaceFiles":         zoneOwnFile,
 	"internal/access/unsaved.go LoadUnsaved":                  zoneOwnFile,
 	"internal/access/unsaved.go WriteUnsaved":                 zoneOwnFile,
-	"internal/content/merge.go CleanLeftDrafts":               zoneOwnFile,
-	"internal/content/merge.go DraftLeft":                     zoneOwnFile,
-	"internal/content/merge.go DropDraft":                     zoneOwnFile,
-	"internal/content/merge.go LeaveDraft":                    zoneOwnFile,
+	"internal/pages/merge.go CleanLeftDrafts":                 zoneOwnFile,
+	"internal/pages/merge.go DraftLeft":                       zoneOwnFile,
+	"internal/pages/merge.go DropDraft":                       zoneOwnFile,
+	"internal/pages/merge.go LeaveDraft":                      zoneOwnFile,
 	"internal/content/namehistory.go WatchesUnder":            zoneOwnFile,
 	"internal/content/namehistory.go nameHistoryThere":        zoneOwnFile,
 	"internal/tasks/taskseen.go loadSeen":                     zoneOwnFile,

@@ -664,7 +664,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 		}
 		fn, ok := obj.(*types.Func)
 		return ok && slices.Contains(names, fn.Name()) && types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) &&
-			dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/search"
+			dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/search"
 	}
 }
 
@@ -743,7 +743,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		}
 	}
 	for where, at := range named {
-		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/shared/") && !strings.HasPrefix(where, "internal/tasks/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
+		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/shared/") && !strings.HasPrefix(where, "internal/pages/") && !strings.HasPrefix(where, "internal/tasks/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
 			!strings.HasPrefix(where, "internal/people/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
@@ -753,9 +753,9 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 	today := map[string]int{
 		"commands.go userCommand.remove":                 1, // its message: the last user keeps spaces/
 		"internal/mcp/mcpargs.go Tools.NotYours":         1, // a refusal, naming the folder
-		"internal/content/merge.go CommitOthersDrafts":   1, // what lies uncommitted in the folder
-		"internal/content/pages.go pageFolders":          1, // spaces/ itself, no folder for a page
-		"internal/content/pages.go NoOnesFolder":         1, // a refusal, naming the folder
+		"internal/pages/merge.go CommitOthersDrafts":     1, // what lies uncommitted in the folder
+		"internal/pages/pages.go PageFolders":            1, // spaces/ itself, no folder for a page
+		"internal/pages/pages.go NoOnesFolder":           1, // a refusal, naming the folder
 		"internal/spaces/naming.go noshareAdded":         1, // noshare's private/ and groups/ said as the folder
 		"internal/web/server.go Server.LogStartWarnings": 2, // the start's warnings
 	}
@@ -854,8 +854,8 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 			"never a switch on its kind elsewhere. A place comes from PlaceOf, PlaceAt, OwnerPlace, PlaceOfTask or Everyone().")
 
 	whose := map[string]int{
-		"internal/content/merge.go CommitOthersDrafts":        1, // Author: whose a draft found uncommitted is, for its commit
-		"internal/content/pageopsedit.go LinkNewTarget":       1, // NewFrom: the place a link's new page is offered from
+		"internal/pages/merge.go CommitOthersDrafts":          1, // Author: whose a draft found uncommitted is, for its commit
+		"internal/pages/pageopsedit.go LinkNewTarget":         1, // NewFrom: the place a link's new page is offered from
 		"internal/web/render.go Server.missingLink":           1, // NewFrom: the same, in the link to a page that isn't there
 		"internal/search/retrieval.go AcceptsWhere":           1, // PlaceName: the place search's in: names
 		"internal/search/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
@@ -1328,7 +1328,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		// internal/spaces: the layer of the wiki's own that writes the
 		// member lists (spaces made, ended, shared; groups; the settings'
 		// edits), as it did in package wiki.
-		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
+		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
@@ -1440,7 +1440,7 @@ func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/tasklogic" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/tasklogic" {
 			t.Errorf("%s: tasklogic.%s, which only the wiki calls: it tells a task's news to whoever its caller says the reader is. "+
 				"Ask the wiki (NewsFor, NewsAll), which asks who they are to the task.", at, what)
 		}
@@ -1534,7 +1534,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/history" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/pages" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/history" {
 			t.Errorf("%s: %s, which only the wiki uses: ask the wiki for what the reader sees", at, what)
 		}
 	}
@@ -1577,7 +1577,7 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
 	var checked []string
 	for _, dir := range goFolders(t) {
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/tasks" || dir == "internal/store" || dir == "internal/history" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/store" || dir == "internal/history" {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
@@ -1714,7 +1714,7 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/tasks" || dir == "internal/store" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/store" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -1876,6 +1876,9 @@ type source struct {
 	// which Content embeds; its names are the wiki's to the guards, as
 	// content's are.
 	shared *types.Package
+	// pages: package pages (content's pages, which Content embeds); its
+	// names are the wiki's to the guards, as content's are.
+	pages *types.Package
 	// tasks: package tasks (content's tasks, which Content embeds); its
 	// names are the wiki's to the guards, as content's are.
 	tasks *types.Package
@@ -1907,7 +1910,7 @@ type source struct {
 // package main writes with the package's name in front (wiki.PlaceOf,
 // place.Everyone).
 func (s *source) held() []*types.Package {
-	return []*types.Package{s.wiki, s.content, s.shared, s.tasks, s.search, s.news, s.spaces, s.store, s.access, s.mcp, s.web, s.place, s.people}
+	return []*types.Package{s.wiki, s.content, s.shared, s.pages, s.tasks, s.search, s.news, s.spaces, s.store, s.access, s.mcp, s.web, s.place, s.people}
 }
 
 // readSource: the files of package main, the wiki, the tools, the web and
@@ -1918,7 +1921,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, tasks: typed.tasks, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, pages: typed.pages, tasks: typed.tasks, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -2446,7 +2449,7 @@ var reachedThroughLayer = []struct {
 	// the state folder, the clock and git's answers, and sends mail.
 	// internal/spaces: the same (Wiki embeds it too); it reads and takes
 	// the settings, the state folder and the clock, and lands its writes.
-	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
+	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/pages", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
 }
 
 // layerMembersToday: today's uses of those members outside, keyed

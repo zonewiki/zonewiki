@@ -66,6 +66,8 @@ func (pg *Pages) RefuseNotWritable(user access.Asker, slug string, msg said) err
 // asks the history for each (isUnversioned).
 type Uncommitted map[string]bool
 
+// Has: whether the file rel (at path) has changes the history hasn't
+// committed, from u, else asked of the history.
 func (u Uncommitted) Has(pg *Pages, rel, path string) (bool, error) {
 	if u == nil {
 		held, err := pg.IsUncommitted(path)

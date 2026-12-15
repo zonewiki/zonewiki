@@ -465,6 +465,8 @@ type LeftDraft struct {
 	At      time.Time `json:"at"`
 }
 
+// LeftDraftDays: how many days a draft a user left is kept; one older is
+// dropped (DraftLeft, CleanLeftDrafts).
 const LeftDraftDays = 30
 
 // LeftDraftsDir: the folder of the drafts users left (one folder a user,
