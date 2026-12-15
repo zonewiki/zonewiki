@@ -1,4 +1,4 @@
-package wiki_test
+package spaces
 
 import (
 	"encoding/json"
@@ -6,23 +6,22 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"zonewiki/internal/spaces"
-	"zonewiki/internal/wiki"
-	"zonewiki/internal/wiki/wikitest"
+	"zonewiki/internal/people"
+	"zonewiki/internal/store"
 )
 
 // A mailed reset goes to the confirmed address with its link on base-url,
 // is kept as mailed with no maker, and replaces the user's open link.
 func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "bob")
-	wk.Cfg.Mail = wiki.MailConfig{Spool: true}
+	wk := testSpaces(t, nil)
+	spacesWithUsers(t, wk, "bob")
+	wk.Cfg.Mail = store.MailConfig{Spool: true}
 	s := wk.Settings()
 	s.BaseURL, s.Users["bob"].Email = "https://wiki.example.org", "bob@example.org"
-	if _, err := wk.Spaces.MakeLink(s, "reset", "bob", "", ""); err != nil {
+	if _, err := wk.MakeLink(s, "reset", "bob", "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.Spaces.MailReset(s, s.Users["bob"]); err != nil {
+	if err := wk.MailReset(s, s.Users["bob"]); err != nil {
 		t.Fatal(err)
 	}
 	outbox := filepath.Join(wk.Cfg.Data, ".zone", "outbox")
@@ -37,7 +36,7 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 		!strings.Contains(mail.Body, "the user bob") {
 		t.Errorf("the mail: %+v", mail)
 	}
-	links, _ := wk.Spaces.ReadLinks()
+	links, _ := wk.ReadLinks()
 	if len(links) != 1 || !links[0].Mailed || links[0].By != "" || links[0].Kind != "reset" || links[0].Email != "bob@example.org" {
 		t.Fatalf("the links: %+v", links)
 	}
@@ -51,7 +50,7 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 		func() { delete(s.Users, "bob") },
 	} {
 		change()
-		if holds := spaces.LinkHolds(s, links[0]); holds != (i == 0) {
+		if holds := LinkHolds(s, links[0]); holds != (i == 0) {
 			t.Errorf("change %d: holds %v", i, holds)
 		}
 	}
@@ -60,8 +59,8 @@ func TestMailResetMailsTheConfirmedAddress(t *testing.T) {
 // Who a reset by mail goes to: the user named as the login names them,
 // with a confirmed address, not shared, disabled or waiting; nobody else.
 func TestResetTargetNamesOnlyWhoMayHaveALink(t *testing.T) {
-	wk := wikitest.New(t, nil)
-	wikitest.WithUsers(t, wk, "bob", "dan", "eve", "pat", "sam", "una")
+	wk := testSpaces(t, nil)
+	spacesWithUsers(t, wk, "bob", "dan", "eve", "pat", "sam", "una")
 	us := wk.Settings().Users
 	us["bob"].Email = "bob@example.org"
 	us["dan"].Email, us["dan"].Shared = "dan@example.org", true
@@ -74,7 +73,7 @@ func TestResetTargetNamesOnlyWhoMayHaveALink(t *testing.T) {
 		"una": "", "nobody": "", "nobody@example.org": "", "": "", strings.Repeat("b", 400): "",
 	} {
 		got := ""
-		if u := spaces.ResetTarget(wk.Settings(), typed); u != nil {
+		if u := ResetTarget(wk.Settings(), typed); u != nil {
 			got = u.Name
 		}
 		if got != want {
@@ -85,9 +84,9 @@ func TestResetTargetNamesOnlyWhoMayHaveALink(t *testing.T) {
 
 // A reset by mail names no one where the settings have no users.
 func TestResetTargetWithoutUsersIsNoOne(t *testing.T) {
-	s := &wiki.Settings{}
+	s := &people.Settings{}
 	for _, typed := range []string{"bob", "bob@example.org", ""} {
-		if u := spaces.ResetTarget(s, typed); u != nil {
+		if u := ResetTarget(s, typed); u != nil {
 			t.Errorf("%q names %q", typed, u.Name)
 		}
 	}
