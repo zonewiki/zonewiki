@@ -30,7 +30,8 @@ var searchNotUsedAbove = map[string]string{
 	"SearchDoc.Mtime": forSearchsTests, "SearchDoc.Nth": forSearchsTests, "SearchDoc.Section": forSearchsTests,
 	"SearchDoc.SemKey": forSearchsTests, "SearchDoc.TaskRefs": forSearchsTests, "SearchDoc.TaskText": forSearchsTests,
 	"SearchDoc.Tk": forSearchsTests, "SearchDoc.Tokens": forSearchsTests, "SectionAnchorOf": forSearchsTests,
-	"TextCache":    forSearchsTests,
+	"TextCache": forSearchsTests,
+	"DocIndex":  forWebsTests, "DocMeta": forWebsTests, "IndexCache": forWebsTests,
 	"DocIndex.Own": forWebsTests, "DocSet.Moved": forWebsTests, "Search.SearchDocs": forWebsTests,
 	"queryLogEntry.At": keptInAFile, "queryLogEntry.Q": keptInAFile, "queryLogEntry.Results": keptInAFile,
 	"queryLogEntry.Under": keptInAFile,
@@ -40,14 +41,14 @@ var searchNotUsedAbove = map[string]string{
 // Why an export of searchNotUsedAbove stays one.
 const (
 	forSearchsTests = "search's own tests use it: they are package search_test (the wiki's external tests, moved down in T1a), which sees exported names alone"
-	forWebsTests    = "the web's tests use it, promoted through Wiki"
+	forWebsTests    = "the web's tests use it, as search.X or on the wiki's Search (wk.Search.X)"
 	anEmbeddedType  = "an embedded field, whose name is its type's (DocSet, which search's tests name)"
 )
 
 // TestEverySearchExportIsUsedAbove: TestEveryContentExportIsUsedAbove for
 // package search: each name it exports is used by a file outside
-// go/internal/search that go build takes (the wiki's forwards in
-// searchnames.go, web, mcp, main), or is on searchNotUsedAbove with why.
+// go/internal/search that go build takes (the wiki, web, mcp, main), or
+// is on searchNotUsedAbove with why.
 func TestEverySearchExportIsUsedAbove(t *testing.T) {
 	s, _ := readTypedSource(t)
 	checkExportsUsedAbove(t, s, s.search, "Search", "internal/search", "searchNotUsedAbove", searchNotUsedAbove)
