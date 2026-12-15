@@ -267,6 +267,9 @@ func (sps *Spaces) PrivateSpaceTitleOp(user access.Asker, name, title string) er
 // none after (MayWriteTasksAt asks the book waiting too). Another user's
 // is a space that isn't there (ErrNotFound).
 func (sps *Spaces) RemovePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, name, confirmed string) error {
+	if err := sps.CheckHeld(ph, "RemovePrivateSpaceOp"); err != nil {
+		return err
+	}
 	if !sps.ownPrivateSpace(user, name) {
 		return refusal.ErrNotFound
 	}

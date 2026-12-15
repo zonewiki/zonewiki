@@ -4,6 +4,11 @@
 
 package shared
 
+import (
+	"fmt"
+	"zonewiki/internal/oplog"
+)
+
 // PagesHeld says that the page writes' lock of one Shared (pagesMu) is
 // taken. Only WithPagesLocked makes one, so a function given one runs
 // under that lock. The zero value holds nothing. The value is only good
@@ -23,3 +28,18 @@ func (sh *Shared) WithPagesLocked(do func(ph PagesHeld)) {
 // holds: ph was made by WithPagesLocked of this Shared, not another's, and
 // isn't the zero value.
 func (sh *Shared) holds(ph PagesHeld) bool { return ph.of != nil && ph.of == sh }
+
+// CheckHeld: nil where ph was made by this Shared's WithPagesLocked; else
+// (another Shared's value, or the zero value) an error, logged, saying
+// that what was called without the lock. That is a programming error, not
+// a user's: what writes pages at the bottom of a path asks first, before
+// it reads or writes anything, and refuses (one with no error to return
+// panics, which the callback's deferred unlock survives).
+func (sh *Shared) CheckHeld(ph PagesHeld, what string) error {
+	if sh.holds(ph) {
+		return nil
+	}
+	err := fmt.Errorf("%s: called without this wiki's page lock (a PagesHeld not made by its WithPagesLocked)", what)
+	oplog.Logf("%v", err)
+	return err
+}

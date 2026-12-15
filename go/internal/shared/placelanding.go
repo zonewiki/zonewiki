@@ -81,6 +81,9 @@ type FileLand struct {
 // stamp as placed, what a write after it rests on (SetAsideOp), and the
 // version made.
 func (sh *Shared) LandFiles(ph PagesHeld, user access.Asker, files []FileLand, before FileWrites, l store.Landing) (written []string, landed filesLanded, err error) {
+	if err := sh.CheckHeld(ph, "LandFiles"); err != nil {
+		return nil, landed, err
+	}
 	over := map[string]*string{} // the texts the pages will hold, nil for one taken away
 	for _, f := range files {
 		if f.Body == nil && f.From == "" { // an upload's bytes are no page a guide pulls in; a move is asked by its caller
@@ -424,6 +427,9 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 // private folder's owner, Zonewiki for a group's place the writer
 // doesn't see).
 func (sh *Shared) CommitThere(ph PagesHeld, user, message string, paths ...string) error {
+	if err := sh.CheckHeld(ph, "CommitThere"); err != nil {
+		return err
+	}
 	sh.PageStore()
 	_, err := sh.LandWrites(context.Background(), store.Landing{User: user, Message: message, Also: paths})
 	return err

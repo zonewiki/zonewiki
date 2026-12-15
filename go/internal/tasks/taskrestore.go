@@ -45,6 +45,9 @@ func (tk *Tasks) readWithIDsLocked(user access.Asker) (active, closed []*access.
 // holds PagesMu, as every one that makes a list does (a place's general
 // here), so no task lands in a space while it ends.
 func (tk *Tasks) RestoreTasksOp(ph shared.PagesHeld, user access.Asker, snaps []json.RawMessage) ([]*access.Task, error) {
+	if err := tk.CheckHeld(ph, "RestoreTasksOp"); err != nil {
+		return nil, err
+	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	active, closed, existing, err := tk.readWithIDsLocked(user)
@@ -90,16 +93,25 @@ func (tk *Tasks) RestoreTasksOp(ph shared.PagesHeld, user access.Asker, snaps []
 		}
 		restored = append(restored, t)
 	}
-	if len(restored) > 0 {
-		also, err := tk.ensureGenerals(generals)
-		if err != nil {
-			return nil, err
-		}
-		if err := tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TasksRestored.Say(), also...); err != nil {
-			return nil, err
-		}
+	if err := tk.writeRestoredLocked(user, restored, active, closed, generals); err != nil {
+		return nil, err
 	}
 	return restored, nil
+}
+
+// writeRestoredLocked: RestoreTasksOp's tasks written, the open and the
+// closed with those restored among them, in one commit with the generals
+// of the places they went to that weren't made yet (ensureGenerals);
+// nothing where none was restored. Under TaskFiles' lock.
+func (tk *Tasks) writeRestoredLocked(user access.Asker, restored, active, closed []*access.Task, generals map[access.Owner]bool) error {
+	if len(restored) == 0 {
+		return nil
+	}
+	also, err := tk.ensureGenerals(generals)
+	if err != nil {
+		return err
+	}
+	return tk.TaskFiles.WriteBothLocked(user, active, closed, commitwords.TasksRestored.Say(), also...)
 }
 
 // importMax: the most tasks one import takes.
@@ -128,6 +140,9 @@ var importIDRE = regexp.MustCompile(`^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-f
 // list does (a place's general here), so no task lands in a space while it
 // ends.
 func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json.RawMessage, list, tag, newTags, also string) (ids []string, skipped, unassigned int, err error) {
+	if err := tk.CheckHeld(ph, "ImportTasksOp"); err != nil {
+		return nil, 0, 0, err
+	}
 	if err := tk.MayWriteTasks(user); err != nil {
 		return nil, 0, 0, err
 	}

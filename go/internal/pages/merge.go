@@ -503,6 +503,9 @@ var errDraftNotKept = errors.New("the text left could not be kept")
 // won't merge with it, the write failed): the caller tells the
 // editor, never as if kept.
 func (pg *Pages) LeaveDraft(ph shared.PagesHeld, user, slug, content, base string) error {
+	if err := pg.CheckHeld(ph, "LeaveDraft"); err != nil {
+		return err
+	}
 	if user == store.Visitor {
 		// Every visitor of a public wiki is the same one: a draft kept for
 		// "them" would be shown to the next, and anyone could fill Zonewiki's
@@ -594,6 +597,9 @@ func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 // save door (PagesMu), as LeaveDraft is: no draft is left between its
 // read and its removal.
 func (pg *Pages) DropDraft(ph shared.PagesHeld, user, slug, held, offered string) {
+	if err := pg.CheckHeld(ph, "DropDraft"); err != nil {
+		panic(err)
+	}
 	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return

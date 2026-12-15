@@ -5,7 +5,13 @@
 
 package shared
 
-import "testing"
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"zonewiki/internal/access"
+	"zonewiki/internal/store"
+)
 
 // WithPagesLocked holds the lock inside the callback, and its value is its
 // own Shared's: not the zero value's, not another Shared's.
@@ -61,4 +67,66 @@ func TestWithPagesLockedLetsGoOnAPanic(t *testing.T) {
 		t.Fatal("the lock still held after a panic in the callback")
 	}
 	sh.pagesMu.Unlock()
+}
+
+// pagesHeldRefusals: run with each value a Shared's LandFiles and
+// CommitThere must refuse: another Shared's, under that one's lock, and
+// the zero value.
+func pagesHeldRefusals(t *testing.T, run func(what string, ph PagesHeld)) {
+	t.Helper()
+	testShared(t, nil).WithPagesLocked(func(ph PagesHeld) { run("another Shared's value", ph) })
+	run("the zero value", PagesHeld{})
+}
+
+// LandFiles refuses a PagesHeld not of its Shared before it writes
+// anything, and says so in the log; the same landing under its own lock
+// lands.
+func TestLandFilesRefusesAnotherSharedsLock(t *testing.T) {
+	sh := importOpContent(t)
+	head := headSHA(t, sh)
+	landA := func(ph PagesHeld) ([]string, error) {
+		written, _, err := sh.LandFiles(ph, access.Asker{}, []FileLand{{Path: filepath.Join(sh.Cfg.Data, "a.md"), Text: storeText("# A\n")}},
+			FileWrites{Asked: true}, store.Landing{User: "alice", Message: "Add a"})
+		return written, err
+	}
+	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
+		var written []string
+		var err error
+		log := stderrOf(t, func() { written, err = landA(ph) })
+		if err == nil || written != nil {
+			t.Errorf("%s: LandFiles landed (%v, %v)", what, written, err)
+		}
+		if !strings.Contains(log, "LandFiles: called without this wiki's page lock") {
+			t.Errorf("%s: the refusal wasn't logged: %q", what, log)
+		}
+	})
+	if h := headSHA(t, sh); h != head {
+		t.Errorf("a commit made: HEAD %s, was %s", h, head)
+	}
+	sh.WithPagesLocked(func(ph PagesHeld) {
+		if _, err := landA(ph); err != nil || headSHA(t, sh) == head {
+			t.Errorf("under its own lock: %v", err)
+		}
+	})
+}
+
+// CommitThere refuses a PagesHeld not of its Shared: a text left
+// uncommitted stays so, until it is committed under its own lock.
+func TestCommitThereRefusesAnotherSharedsLock(t *testing.T) {
+	sh := importOpContent(t)
+	head := headSHA(t, sh)
+	storeByHand(t, sh, "b.md", storeText("# B\n"))
+	pagesHeldRefusals(t, func(what string, ph PagesHeld) {
+		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "b.md")); err == nil {
+			t.Errorf("%s: CommitThere committed", what)
+		}
+	})
+	if h := headSHA(t, sh); h != head {
+		t.Errorf("a commit made: HEAD %s, was %s", h, head)
+	}
+	sh.WithPagesLocked(func(ph PagesHeld) {
+		if err := sh.CommitThere(ph, "alice", "Save b", filepath.Join(sh.Cfg.Data, "b.md")); err != nil || headSHA(t, sh) == head {
+			t.Errorf("under its own lock: %v", err)
+		}
+	})
 }
