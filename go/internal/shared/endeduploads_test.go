@@ -1,4 +1,4 @@
-package content
+package shared
 
 // An ended space's uploads, or one whose file can't be read, are served
 // to no one.
@@ -12,7 +12,7 @@ import (
 
 // endedUploadsPut: a.png put in garden's uploads, as a file an ended
 // space keeps.
-func endedUploadsPut(t *testing.T, cn *Content) {
+func endedUploadsPut(t *testing.T, cn *Shared) {
 	t.Helper()
 	putFile(t, cn, "spaces/garden/_assets/a.png", []byte("png"))
 }

@@ -1,4 +1,4 @@
-package content
+package shared
 
 import (
 	"os"
@@ -10,7 +10,7 @@ import (
 
 // latestVersionsOf: the ids of the versions LatestVersions gives for n,
 // failing the test on an error.
-func latestVersionsOf(t *testing.T, cn *Content, n int) []string {
+func latestVersionsOf(t *testing.T, cn *Shared, n int) []string {
 	t.Helper()
 	vs, err := cn.LatestVersions(t.Context(), n)
 	if err != nil {

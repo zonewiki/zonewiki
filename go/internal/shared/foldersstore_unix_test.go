@@ -1,6 +1,6 @@
 //go:build unix
 
-package content
+package shared
 
 import (
 	"os"
@@ -15,7 +15,7 @@ import (
 // closed lists of the user's other removed private spaces are still
 // found (ClosedPrivateOwners), so a page's move re-points their links.
 func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
-	cn := testContent(t, map[string]string{"index": "# Home\n"})
+	cn := testShared(t, map[string]string{"index": "# Home\n"})
 	withUsers(t, cn, "alice")
 	cn.PageStore()
 	storeByHand(t, cn, place.UserFolder("alice")+"/old/_tasks/tasks.json", storeText("[]\n"))

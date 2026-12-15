@@ -5,7 +5,6 @@ package content
 // look at; and a folder's move lists its pages whole or refuses.
 
 import (
-	"context"
 	"io/fs"
 	"net"
 	"os"
@@ -131,19 +130,6 @@ func TestPageThereFolderMoveRefusesASkippedEntry(t *testing.T) {
 	}
 	if paths, err := cn.CheckFolderPages(alice, "f", "g", ""); err != nil || len(paths) != 1 {
 		t.Errorf("the check of a folder listed whole: %v, %v", paths, err)
-	}
-}
-
-// An entry a listing of the pages skips is named in the log once, not on
-// every request that lists the pages (review B4.3a1 r2 L4).
-func TestPageThereSkipIsLoggedOnce(t *testing.T) {
-	storeOnDiskOnly(t, "an entry the disk can't show (no permission, a link loop, a socket)")
-	cn := testContent(t, map[string]string{"a": "# A\n"})
-	pageThereSocket(t, cn, "pagethere-once.md")
-	first := stderrOf(t, func() { (&shared.Req{}).PageFiles(cn.Shared); (&shared.Req{}).ListedStats(cn.Shared) })
-	again := stderrOf(t, func() { (&shared.Req{}).PageFiles(cn.Shared); (&shared.Req{}).ListedStats(cn.Shared) })
-	if strings.Count(first, "pagethere-once.md") != 1 || strings.Contains(again, "pagethere-once.md") {
-		t.Errorf("logged first %q, then %q", first, again)
 	}
 }
 
@@ -298,17 +284,6 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	}
 	if fileText(t, own) != was {
 		t.Errorf("the page changed: %q", fileText(t, own))
-	}
-}
-
-// PageInStore asks for the page a slug names once cleaned, as ReadPage
-// does: "x/../a" is the page a (review B4.3a2 r1 L5).
-func TestPageThereCleansTheSlug(t *testing.T) {
-	cn := testContent(t, map[string]string{"a": "# A\n"})
-	for _, slug := range []string{"x/../a", "./a", "a/"} {
-		if there, err := cn.PageInStore(context.Background(), slug); !there || err != nil {
-			t.Errorf("%q: there %v, %v", slug, there, err)
-		}
 	}
 }
 

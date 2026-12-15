@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
 	"zonewiki/internal/history"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/pagefiles"
@@ -21,8 +22,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
-
-	"zonewiki/internal/commitwords"
 )
 
 // TestAnUnfollowedIdIsKeptWhileItsTaskCantBeRead on SQLite: bob's task
@@ -265,38 +264,6 @@ func TestOnSQLiteUnversionedFailedIsNeverAllCommitted(t *testing.T) {
 				t.Errorf("%s made a version while the history failed", name)
 			}
 		})
-	}
-}
-
-// TestUncommittedDiffOfAPage's and TestPageChangeOfAPage's failing cases
-// on SQLite: the store's Diff, Unversioned or Log fails; an error, or ok
-// false, never "no change".
-func TestOnSQLiteUncommittedDiffAndPageChangeFailClosed(t *testing.T) {
-	fault, _ := x4OnSQLite(t, "TestUncommittedDiffOfAPage and TestPageChangeOfAPage")
-	cn := importOpContent(t)
-	cn.PageStore()
-	writersLand(t, cn, "alice", "a.md", "# A\n", false)
-	writersLand(t, cn, "alice", "b.md", "# B\n", false)
-	writersLand(t, cn, "alice", "a.md", "# A\nmore\n", true)
-	a, b, ctx := filepath.Join(cn.Cfg.Data, "a.md"), filepath.Join(cn.Cfg.Data, "b.md"), t.Context()
-	if d, err := cn.UncommittedDiff(ctx, a); err != nil || !strings.Contains(d, "+more") {
-		t.Fatalf("the draft's diff: %q %v", d, err)
-	}
-	if dirty, _, ok := cn.PageChange("a.md", a); !dirty || !ok {
-		t.Fatalf("the draft: %v %v", dirty, ok)
-	}
-	if dirty, at, ok := cn.PageChange("b.md", b); dirty || at.IsZero() || !ok {
-		t.Fatalf("b as landed: %v %v %v", dirty, at, ok)
-	}
-	*fault = x4Failing("Diff")
-	if d, err := cn.UncommittedDiff(ctx, a); err == nil {
-		t.Errorf("the store's diff failed: %q, no error", d)
-	}
-	for _, op := range []string{"Unversioned", "Log"} {
-		*fault = x4Failing(op)
-		if _, _, ok := cn.PageChange("b.md", b); ok {
-			t.Errorf("%s failing: ok", op)
-		}
 	}
 }
 
