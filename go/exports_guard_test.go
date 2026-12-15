@@ -192,7 +192,7 @@ var tasksNotUsedAbove = map[string]string{
 	"Tasks.PlanListRename":       forOtherTests,
 	"Tasks.SaveArchiveDocs":      forOtherTests,
 	"Tasks.SeenDir":              forContentsOwnTasksTests,
-	"Tasks.TasksEveryReaderSees": forContentsOwnTasksTests,
+	"Tasks.TasksEveryReaderSees": forOtherTests,
 	"Tasks.TaskRecs":             forOtherTests,
 	"Tasks.TaskRecs.All":         forOtherTests,
 	"Tasks.TaskRecs.Done":        forOtherTests,
