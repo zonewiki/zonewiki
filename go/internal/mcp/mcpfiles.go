@@ -50,7 +50,7 @@ const ticketHint = "With a shell, call upload_file with the filename (and page) 
 // uploadFileTool: a file into the uploads, from its text or its bytes as
 // base64; the answer is the markdown that links it. As the browser's upload
 // (apiUpload), but it asks nobody: a taken name gets a number.
-func (tl *Tools) uploadFileTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) uploadFileTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	name, err := strArg(args, "filename", true)
 	if err != nil {
 		return "", err

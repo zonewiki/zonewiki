@@ -669,7 +669,7 @@ func (body tasksSettingsBody) namesOneTabSet() bool {
 // (list: its ref); set: the params to change, "" taking one out. A set of
 // tabs, with tabs and was_tabs (of a list too): setTabsOp. Answers {ok} or
 // {error}.
-func (sv *Server) tasksSettingsRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	var body tasksSettingsBody
 	raw, err := io.ReadAll(r.Body)
 	if err != nil || json.Unmarshal(raw, &body) != nil {

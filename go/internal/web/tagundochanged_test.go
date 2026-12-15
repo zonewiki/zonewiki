@@ -79,7 +79,7 @@ func TestATagRenameOverAChangedTaskFileGoesBackToItsDialog(t *testing.T) {
 	t.Parallel()
 	wk := tagUndoChangedWiki(t)
 	tagUndoChangeTaskFiles(t, wk)
-	w := saveChangedPost(wk, "alice", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}}, web(wk).renameTagRoute)
+	w := saveChangedPost(wk, "alice", "/tasks/rename", url.Values{"tag": {"old"}, "new_name": {"new"}}, underPagesLock(web(wk), web(wk).renameTagRoute))
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/tasks?tag=old&rename_name=new" {
 		t.Errorf("the rename: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
@@ -101,7 +101,7 @@ func TestAnUndoOverAChangedTaskFileIsRefused(t *testing.T) {
 	}
 	sha := tagUndoChangedTop(t, wk)
 	tagUndoChangeTaskFiles(t, wk)
-	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, web(wk).undoChangesRoute)
+	w := saveChangedPost(wk, "alice", "/changes/undo", url.Values{"sha": {sha}}, underPagesLock(web(wk), web(wk).undoChangesRoute))
 	if w.Code != http.StatusSeeOther || !strings.Contains(w.Header().Get("Location"), "undo_refused="+sha[:min(12, len(sha))]) {
 		t.Errorf("the undo: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}

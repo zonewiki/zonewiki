@@ -1267,7 +1267,7 @@ func (tl *Tools) tagBatch(args jsonobj.Obj, b *tasksBatch, found []string, befor
 // renameTaskListTool: a list renamed, with its tasks, the pins, and the
 // embeds and links on pages that name it (RenameListOp); or, where
 // new_name names a space, moved there (moveTaskList).
-func (tl *Tools) renameTaskListTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) renameTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	ref, err := strArg(args, "list", true)
 	if err != nil {
 		return "", err
@@ -1346,7 +1346,7 @@ func (tl *Tools) moveTaskList(args jsonobj.Obj, ref string, to wiki.ListAddress,
 // private: the user's own, private/<name> one of their private spaces, a
 // made space's name; without, the main space
 // where the user writes lists there through this connection).
-func (tl *Tools) createTaskListTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) createTaskListTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	name, err := strArg(args, "name", true)
 	if err != nil {
 		return "", err

@@ -87,10 +87,10 @@ func TestOnBothStoresAPagesHistoryShowsItThere(t *testing.T) {
 func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
+		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"-1"}}); w.Code != http.StatusBadRequest {
 			t.Errorf("tick of no box: %d %.300s", w.Code, w.Body.String())
 		}
-		if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/gone", "gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
+		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/gone", "gone", url.Values{"idx": {"0"}}); w.Code != http.StatusNotFound {
 			t.Errorf("tick on a page not there: %d %.300s", w.Code, w.Body.String())
 		}
 	})
@@ -102,7 +102,7 @@ func TestOnBothStoresATickIsOnAPageThere(t *testing.T) {
 func TestOnBothStoresATickIsWritten(t *testing.T) {
 	webRowsOnBoth(t, map[string]string{"notes": webRowsNotes}, func(t *testing.T, wk *wiki.Wiki) {
 		sv := web(wk)
-		if w := webRowsPost(sv, sv.apiToggleCheckbox, "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
+		if w := webRowsPost(sv, underPagesLock(sv, sv.apiToggleCheckbox), "/api/toggle-checkbox/notes", "notes", url.Values{"idx": {"0"}}); w.Code != http.StatusOK {
 			t.Errorf("the tick: %d %.300s", w.Code, w.Body.String())
 		}
 		if text, err := wk.Pages.PageText(nil, "notes"); err != nil || !strings.Contains(text, "- [x] a box") {
@@ -149,7 +149,7 @@ func TestOnBothStoresExamplePagesThereAreNotAddedAgain(t *testing.T) {
 		if v := sv.gettingStarted(rq, "index", "# Home\n"); v == nil || v.Examples {
 			t.Errorf("getting started: %+v", v)
 		}
-		w := webRowsPost(sv, sv.examplePagesRoute, "/examples", "", url.Values{})
+		w := webRowsPost(sv, underPagesLock(sv, sv.examplePagesRoute), "/examples", "", url.Values{})
 		if got, err := wk.Pages.PageText(nil, wiki.ExamplesIndex); w.Code != http.StatusSeeOther || err != nil || !strings.Contains(got, "Mine now.") {
 			t.Errorf("add examples: %d %.300s; the index %q, %v", w.Code, w.Body.String(), got, err)
 		}

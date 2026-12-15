@@ -185,7 +185,7 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 		raw := make([]byte, 16)
 		_, _ = rand.Read(raw)
 		filename := hex.EncodeToString(raw) + ext
-		if !sv.saveUpload(w, r, filename, func(via string) error {
+		if !sv.saveUpload(w, r, filename, func(ph shared.PagesHeld, via string) error {
 			return sv.wk.Pages.StoreUpload(userOf(r), owner, filename, f, via, shared.UploadSeen{})
 		}) {
 			return
@@ -225,9 +225,9 @@ func (sv *Server) apiUpload(w http.ResponseWriter, r *http.Request) {
 // outside PagesMu) asks "replace?" again (saveUpload). The overwrite=1
 // request after the dialog looks again; it carries nothing the dialog saw. ok false:
 // answered (the question, or why it can't be asked).
-func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(via string) error, ok bool) {
+func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipart.File, owner wiki.Place, filename *string) (save func(ph shared.PagesHeld, via string) error, ok bool) {
 	if byToken(r) {
-		return func(via string) (err error) {
+		return func(ph shared.PagesHeld, via string) (err error) {
 			*filename, err = sv.wk.Pages.StoreFreeUpload(userOf(r), owner, *filename, f, via)
 			return err
 		}, true
@@ -250,24 +250,26 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": *filename})
 		return nil, false
 	}
-	return func(via string) error { return sv.wk.Pages.StoreUpload(userOf(r), owner, *filename, f, via, seen) }, true
+	return func(ph shared.PagesHeld, via string) error {
+		return sv.wk.Pages.StoreUpload(userOf(r), owner, *filename, f, via, seen)
+	}, true
 }
 
-// saveUpload: store (StoreUpload or StoreFreeUpload, handed via) for
-// the route, which answers what went wrong: a file put at filename since
+// saveUpload: store (StoreUpload or StoreFreeUpload, handed the page
+// lock's value and via) for the route, which answers what went wrong: a file put at filename since
 // the "replace?" question was asked (UploadedMeanwhile) as the question
 // again (409, the conflict the page's dialog answers). An assistant's
 // upload with its token is marked as an assistant's, as upload_file's is
 // (mcpMark). Under PagesMu, as upload_file is and as the end of a space
 // is (spaceEndRoute): an upload into a space being ended lands before the
 // end, or is refused after it (StoreUpload asks Writes).
-func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(via string) error) bool {
+func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via string) error) bool {
 	via := ""
 	if byToken(r) {
 		via = " " + history.AssistantMark + history.CommitTrailers(viaOf(r), "")
 	}
-	_, unlock := sv.wk.Shared.LockPages()
-	err := store(via)
+	ph, unlock := sv.wk.Shared.LockPages()
+	err := store(ph, via)
 	unlock()
 	if pages.UploadedMeanwhile(err) {
 		writeJSON(w, http.StatusConflict, map[string]any{"conflict": true, "filename": filename})

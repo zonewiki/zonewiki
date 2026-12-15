@@ -104,7 +104,7 @@ func TestOnSQLiteASaveOverAPageChangedSinceIsRefused(t *testing.T) {
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetPathValue("slug", "notes")
 	w = httptest.NewRecorder()
-	sv.apiSave(w, r)
+	underPagesLock(sv, sv.apiSave)(w, r)
 	if w.Code != http.StatusConflict {
 		t.Errorf("the save over the hand's change: %d %.300s", w.Code, w.Body.String())
 	}

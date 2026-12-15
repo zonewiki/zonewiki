@@ -232,8 +232,10 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	if !ok {
 		return nil, mcp.ToolErr("Unknown tool: " + name)
 	}
+	var ph shared.PagesHeld // the page lock's, for a tool that writes pages (Write)
 	if tool.Writes == mcp.ToolWritesPages {
-		_, unlock := sv.wk.Shared.LockPages()
+		var unlock func()
+		ph, unlock = sv.wk.Shared.LockPages()
 		defer unlock()
 	}
 	// Asked here first, for an answer that says why before the tool looks
@@ -253,10 +255,14 @@ func (sv *Server) callMCPTool(r *http.Request, name string, args jsonobj.Obj) ([
 	var err error
 	tl := sv.tools()
 	tl.By, _ = r.Context().Value(handedKey{}).(shared.Handed)
-	var text string // a Run tool's answer, given with a landing's error too
-	if tool.Content != nil {
+	var text string // a Run or Write tool's answer, given with a landing's error too
+	switch {
+	case tool.Content != nil:
 		out, err = tool.Content(tl, args, base, userOf(r))
-	} else {
+	case tool.Write != nil:
+		text, err = tool.Write(tl, ph, args, base, userOf(r))
+		out = mcp.TextContent(text)
+	default:
 		text, err = tool.Run(tl, args, base, userOf(r))
 		out = mcp.TextContent(text)
 	}

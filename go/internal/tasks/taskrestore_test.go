@@ -103,12 +103,14 @@ func TestARestoreAsksWhereBeforeWhichID(t *testing.T) {
 		return []json.RawMessage{json.RawMessage(`{"id": "` + id + `", "title": "Milk", "list": "shop"}`)}
 	}
 	sha := headSHA(t, cn)
-	there, errThere := cn.RestoreTasksOp(access.AsUser("vera"), snap(milk.ID))
-	fresh, errFresh := cn.RestoreTasksOp(access.AsUser("vera"), snap(tasklogic.UUID4()))
+	ph, unlock := cn.LockPages()
+	defer unlock()
+	there, errThere := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(milk.ID))
+	fresh, errFresh := cn.RestoreTasksOp(ph, access.AsUser("vera"), snap(tasklogic.UUID4()))
 	if _, ok := refusal.RefusalOf(errThere); !ok || errFresh == nil || errThere.Error() != errFresh.Error() || there != nil || fresh != nil {
 		t.Errorf("a viewer's restore: %v / %v", errThere, errFresh)
 	}
-	restored, err := cn.RestoreTasksOp(access.AsUser("alice"), snap(milk.ID))
+	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), snap(milk.ID))
 	if err != nil || len(restored) != 0 {
 		t.Errorf("a restore of a task that is there: %v, %v", restored, err)
 	}
@@ -126,11 +128,13 @@ func TestAnImportAsksWhoBeforeWhat(t *testing.T) {
 	notAFile := json.RawMessage(`"no tasks"`)
 	vera := access.AsUser("vera")
 	want := cn.MayWriteTasks(vera)
-	_, _, _, err := cn.ImportTasksOp(vera, notAFile, "", "", "", "")
+	ph, unlock := cn.LockPages()
+	defer unlock()
+	_, _, _, err := cn.ImportTasksOp(ph, vera, notAFile, "", "", "", "")
 	if rf, ok := refusal.RefusalOf(err); !ok || rf.Kind != refusal.RefusedReadOnly || want == nil || err.Error() != want.Error() {
 		t.Errorf("a viewer's import: %v, want %v", err, want)
 	}
-	if _, _, _, err := cn.ImportTasksOp(access.AsUser("alice"), notAFile, "", "", "", ""); err == nil || err.Error() != msgTaskNotExport.With().String() {
+	if _, _, _, err := cn.ImportTasksOp(ph, access.AsUser("alice"), notAFile, "", "", "", ""); err == nil || err.Error() != msgTaskNotExport.With().String() {
 		t.Errorf("an import of no export: %v", err)
 	}
 	if headSHA(t, cn) != sha {
@@ -147,10 +151,12 @@ func TestARestoreOrImportRefusesAnUnreadTaskFile(t *testing.T) {
 	sha := headSHA(t, cn)
 	alice := access.AsUser("alice")
 	task := `{"id": "` + tasklogic.UUID4() + `", "title": "Sow the beans"}`
-	if restored, err := cn.RestoreTasksOp(alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
+	ph, unlock := cn.LockPages()
+	defer unlock()
+	if restored, err := cn.RestoreTasksOp(ph, alice, []json.RawMessage{json.RawMessage(task)}); !errors.Is(err, taskfiles.ErrCorrupt) || restored != nil {
 		t.Errorf("the restore: %v, %v", restored, err)
 	}
-	if ids, _, _, err := cn.ImportTasksOp(alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); !errors.Is(err, taskfiles.ErrCorrupt) || ids != nil {
+	if ids, _, _, err := cn.ImportTasksOp(ph, alice, json.RawMessage(`[`+task+`]`), "", "", "", ""); !errors.Is(err, taskfiles.ErrCorrupt) || ids != nil {
 		t.Errorf("the import: %v, %v", ids, err)
 	}
 	if headSHA(t, cn) != sha {
@@ -166,7 +172,9 @@ func TestARestorePutsTasksBackInOneCommit(t *testing.T) {
 	mustList(t, cn, "alice", "shop", false)
 	bread, eggs := tasklogic.UUID4(), tasklogic.UUID4()
 	sha := headSHA(t, cn)
-	restored, err := cn.RestoreTasksOp(access.AsUser("alice"), []json.RawMessage{
+	ph, unlock := cn.LockPages()
+	defer unlock()
+	restored, err := cn.RestoreTasksOp(ph, access.AsUser("alice"), []json.RawMessage{
 		json.RawMessage(`5`), json.RawMessage(`{"title": " "}`),
 		json.RawMessage(`{"id": "` + bread + `", "title": "Bread", "list": "shop"}`),
 		json.RawMessage(`{"id": "` + eggs + `", "title": "Eggs", "list": "shop", "closed_at": "2026-01-02T10:00:00Z"}`),
@@ -191,7 +199,9 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	alice := access.AsUser("alice")
 	file := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Bread"}, {"title": "Jam", "assignee": "nobody-here"}]`)
 	sha := headSHA(t, cn)
-	ids, skipped, unassigned, err := cn.ImportTasksOp(alice, file, "shop", "", "food", "")
+	ph, unlock := cn.LockPages()
+	defer unlock()
+	ids, skipped, unassigned, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
 	if err != nil || len(ids) != 2 || skipped != 0 || unassigned != 1 {
 		t.Fatalf("import: %v, %d skipped, %d unassigned, %v", ids, skipped, unassigned, err)
 	}
@@ -207,7 +217,7 @@ func TestAnImportAddsItsTasksOnce(t *testing.T) {
 	if got := cn.RunGit("rev-list", "--count", sha+"..HEAD").Stdout; strings.TrimSpace(got) != "1" {
 		t.Errorf("commits: %q", got)
 	}
-	again, skipped, _, err := cn.ImportTasksOp(alice, file, "shop", "", "food", "")
+	again, skipped, _, err := cn.ImportTasksOp(ph, alice, file, "shop", "", "food", "")
 	if err != nil || len(again) != 1 || skipped != 1 {
 		t.Errorf("again: %v, %d skipped, %v", again, skipped, err)
 	}
@@ -222,7 +232,9 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 	file := json.RawMessage(`[{"title": "Weed", "space": "garden"}]`)
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
-	ids, _, _, err := cn.ImportTasksOp(frank, file, "", "", "", "")
+	ph, unlock := cn.LockPages()
+	defer unlock()
+	ids, _, _, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
 	if _, ok := refusal.RefusalOf(err); !ok || want == nil || err.Error() != want.Error() || ids != nil {
 		t.Errorf("frank's import into garden: %v, %v (want %v)", ids, err, want)
 	}
@@ -230,7 +242,7 @@ func TestAnImportAsksWhereEachTaskGoes(t *testing.T) {
 		t.Error("a refused import committed")
 	}
 	// bob, who writes in garden, may.
-	if ids, _, _, err := cn.ImportTasksOp(access.AsUser("bob"), file, "", "", "", ""); err != nil || len(ids) != 1 {
+	if ids, _, _, err := cn.ImportTasksOp(ph, access.AsUser("bob"), file, "", "", "", ""); err != nil || len(ids) != 1 {
 		t.Errorf("bob's import into garden: %v, %v", ids, err)
 	}
 }
@@ -243,13 +255,15 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	cn := newGeneralContent(t)
 	frank := access.AsUser("frank")
 	want := cn.MayPutAt(frank, taskmodel.SpaceOwner("garden"))
+	ph, unlock := cn.LockPages()
+	defer unlock()
 	if want == nil {
 		t.Fatal("frank may put a task in garden")
 	}
 	refused := func(what string, file json.RawMessage) {
 		t.Helper()
 		sha := headSHA(t, cn)
-		ids, skipped, _, err := cn.ImportTasksOp(frank, file, "", "", "", "")
+		ids, skipped, _, err := cn.ImportTasksOp(ph, frank, file, "", "", "", "")
 		if _, ok := refusal.RefusalOf(err); !ok || err.Error() != want.Error() || ids != nil || skipped != 0 {
 			t.Errorf("%s: %v, %d skipped, %v (want %v)", what, ids, skipped, err, want)
 		}
@@ -259,12 +273,12 @@ func TestAnImportAsksWhereEveryTaskGoes(t *testing.T) {
 	}
 	refused("his task, then garden's", json.RawMessage(`[{"title": "Mine"}, {"title": "Weed", "space": "garden"}]`))
 	weed := json.RawMessage(`[{"id": "` + tasklogic.UUID4() + `", "title": "Weed", "space": "garden"}]`)
-	if ids, _, _, err := cn.ImportTasksOp(access.AsUser("bob"), weed, "", "", "", ""); err != nil || len(ids) != 1 {
+	if ids, _, _, err := cn.ImportTasksOp(ph, access.AsUser("bob"), weed, "", "", "", ""); err != nil || len(ids) != 1 {
 		t.Fatalf("bob's import into garden: %v, %v", ids, err)
 	}
 	refused("garden's task already there", weed)
 	// His own task alone he may import: the first refusal was garden's.
-	if ids, _, _, err := cn.ImportTasksOp(frank, json.RawMessage(`[{"title": "Mine"}]`), "", "", "", ""); err != nil || len(ids) != 1 {
+	if ids, _, _, err := cn.ImportTasksOp(ph, frank, json.RawMessage(`[{"title": "Mine"}]`), "", "", "", ""); err != nil || len(ids) != 1 {
 		t.Errorf("frank's own task: %v, %v", ids, err)
 	}
 }

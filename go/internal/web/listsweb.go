@@ -353,7 +353,7 @@ func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...stri
 // goes back to the dialog with the name alone, and a new name in use there
 // with the offer to merge, both said again from it (tagRenameAsk). merge:
 // the yes to that offer, of that name (shared.ConfirmValue).
-func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) renameTagRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	tag, name := r.PostFormValue("tag"), strings.TrimSpace(r.PostFormValue("new_name"))
 	back := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(strings.TrimSpace(tag), "#"))
 	merge := false
@@ -420,7 +420,7 @@ func listRefused(w http.ResponseWriter, r *http.Request, err error, ref string, 
 // made it (pin=0: not; no dialog sends that) and opens; a refusal
 // that another name would mend goes back to the dialog with the name and
 // the place alone, which the page says the refusal again from.
-func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	user := userOf(r)
 	place := r.PostFormValue("for")
@@ -445,7 +445,7 @@ func (sv *Server) newListRoute(w http.ResponseWriter, r *http.Request) {
 
 // pinOrderRoute: the pinned lists in a new order (the row's pills, dragged:
 // js/listsrow.js): every list field a ref, in the order wanted.
-func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) pinOrderRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
 		return
@@ -458,7 +458,7 @@ func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // renameListRoute: a list's Rename… dialog (/tasks?list=<ref>).
-func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) renameListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	ref, name := tasksyntax.CleanList(r.PostFormValue("list")), strings.TrimSpace(r.PostFormValue("new_name"))
 	done, err := sv.wk.Tasks.RenameListOp(userOf(r), ref, name, "")
 	if err != nil {
@@ -471,7 +471,7 @@ func (sv *Server) renameListRoute(w http.ResponseWriter, r *http.Request) {
 // deleteListRoute: a list's Delete… dialog: its tasks go to another list
 // (to) or to none; share: a private list's tasks may become shared so;
 // close: its open tasks are closed as won't do.
-func (sv *Server) deleteListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) deleteListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	ref, to := tasksyntax.CleanList(r.PostFormValue("list")), tasksyntax.CleanList(r.PostFormValue("to"))
 	wontDo := r.PostFormValue("close") != ""
 	// confirm: the yes to the question the dialog put of that list (its
@@ -558,7 +558,7 @@ func forValue(v string) string {
 
 // listForRoute: a shared or group's list's Who sees it… dialog (its
 // owners'): for everyone, or for a group of theirs (for: "group:<g>").
-func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) listForRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (what
@@ -575,7 +575,7 @@ func (sv *Server) listForRoute(w http.ResponseWriter, r *http.Request) {
 
 // shareListRoute: a private list's Make shared… dialog: for everyone, or for
 // a group of theirs (for: "group:<g>").
-func (sv *Server) shareListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) shareListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	_, group := placeField(r.PostFormValue("for"))
 	// confirm: the yes to the question the dialog put of that place (who
@@ -601,7 +601,7 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
-func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) pinListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
 		pageFailed(w, r, err)

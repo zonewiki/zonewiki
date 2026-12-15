@@ -32,7 +32,8 @@ func TestASaveGitFailsStaysItsWriters(t *testing.T) {
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.SetPathValue("slug", "p")
 		w := httptest.NewRecorder()
-		web(wk).savePage(w, withAsker(r, access.AsUser(user), ""))
+		sv := web(wk)
+		underPagesLock(sv, sv.savePage)(w, withAsker(r, access.AsUser(user), ""))
 		return w.Code
 	}
 	realPath := os.Getenv("PATH")

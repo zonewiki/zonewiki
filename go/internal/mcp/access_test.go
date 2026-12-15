@@ -130,7 +130,7 @@ func TestAFolderMoveIsJudgedByWhereItsPagesGo(t *testing.T) {
 	// Asked first, then told yes with the value the question gave.
 	move := func(who asker.Asker, folder, to string) (string, error) {
 		call := func(confirm string) (string, error) {
-			return tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(`"` + folder + `"`),
+			return writeHeld(tl, (*Tools).renamePageTool, jsonobj.Obj{"slug": json.RawMessage(`"` + folder + `"`),
 				"new_slug": json.RawMessage(`"` + to + `"`), "confirm": json.RawMessage(strconv.Quote(confirm))}, "", who)
 		}
 		got, err := call("")
@@ -189,7 +189,7 @@ func TestNoOnesFolderIsSaidAsNoOnes(t *testing.T) {
 			t.Errorf("%s told whether bob is a user: %q, %q", who.Name, a, b)
 		}
 	}
-	if got, err := tl.writePage(jsonobj.Obj{"slug": json.RawMessage(`"spaces"`), "content": json.RawMessage(`"# S\n"`)}, "", onlyDev); err == nil || strings.Contains(err.Error(), "wasn't given") {
+	if got, err := writeHeld(tl, (*Tools).writePage, jsonobj.Obj{"slug": json.RawMessage(`"spaces"`), "content": json.RawMessage(`"# S\n"`)}, "", onlyDev); err == nil || strings.Contains(err.Error(), "wasn't given") {
 		t.Errorf("write_page spaces: %q, %v", got, err)
 	}
 }
@@ -257,7 +257,7 @@ func TestTheInstructionsNameTheSpacesReached(t *testing.T) {
 		if want := `"` + slug + `": outside spaces/ is the main space, which isn't among the spaces reached here; those are spaces/dev/`; got != want {
 			t.Errorf("%s: %q, want %q", slug, got, want)
 		}
-		if _, err := tl.writePage(jsonobj.Obj{"slug": json.RawMessage(`"` + slug + `"`), "content": json.RawMessage(`"# X\n"`), "overwrite": json.RawMessage(`true`)}, "", onlyDev); err == nil || err.Error() != got {
+		if _, err := writeHeld(tl, (*Tools).writePage, jsonobj.Obj{"slug": json.RawMessage(`"` + slug + `"`), "content": json.RawMessage(`"# X\n"`), "overwrite": json.RawMessage(`true`)}, "", onlyDev); err == nil || err.Error() != got {
 			t.Errorf("write_page %s: %v, want %q", slug, err, got)
 		}
 	}
@@ -403,7 +403,7 @@ func TestRenamePageRefusesASpacesOwnFolder(t *testing.T) {
 		"spaces/dev/":             "is a space's own folder",
 		"spaces/~/alice/journal/": "Share… or Remove on Spaces moves a private space",
 	} {
-		_, err := tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(strconv.Quote(folder)),
+		_, err := writeHeld(tl, (*Tools).renamePageTool, jsonobj.Obj{"slug": json.RawMessage(strconv.Quote(folder)),
 			"new_slug": json.RawMessage(`"spaces/~/alice/moved"`)}, "", alice)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", folder, err)
@@ -429,7 +429,7 @@ func TestRenamePageOfADirtyNameMovesItsLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := tl.renamePageTool(jsonobj.Obj{"slug": json.RawMessage(`"spaces/ops/../dev/./a"`),
+	if _, err := writeHeld(tl, (*Tools).renamePageTool, jsonobj.Obj{"slug": json.RawMessage(`"spaces/ops/../dev/./a"`),
 		"new_slug": json.RawMessage(`"spaces/dev/b"`)}, "", alice); err != nil {
 		t.Fatal(err)
 	}

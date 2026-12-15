@@ -147,7 +147,7 @@ func htmlOf(s string) template.HTML { return template.HTML(s) }
 func quote(s string) string { return mdtext.PathURL(s)[1:] }
 
 // apiNewNote: a new note titled by the form's title; answers its slug.
-func (sv *Server) apiNewNote(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiNewNote(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, err := sv.wk.Pages.CreateQuicknote(userOf(r), r.PostFormValue("title"), nil, "")
 	if pe, ok := refusal.RefusalOf(err); ok {
 		http.Error(w, pe.Text(), refusalStatus(pe.Kind))
@@ -424,7 +424,7 @@ func formInt(r *http.Request, name string) (int, bool) {
 	return intArg(r.PostForm.Get(name), present)
 }
 
-func (sv *Server) apiToggleCheckbox(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiToggleCheckbox(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.tickedThere(w, r, r.PathValue("slug")) || sv.refuseWrite(w, r, r.PathValue("slug")) {
 		return
 	}

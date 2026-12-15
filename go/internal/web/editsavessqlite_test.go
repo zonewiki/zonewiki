@@ -32,7 +32,7 @@ func TestOnSQLiteTheEditorsAutoSaveWrites(t *testing.T) {
 	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nAlice's words.\n"
-	w := editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
 	if w.Code != http.StatusOK {
 		t.Errorf("auto-save: %d %.300s", w.Code, w.Body.String())
 	}
@@ -49,7 +49,7 @@ func TestOnSQLiteASectionsAutoSaveWrites(t *testing.T) {
 	start := strings.Index(text, "## Two")
 	form := url.Values{"content": {"## Two\n\nchanged"}, "file_hash": {mdtext.ContentHash(text)},
 		"start_char": {strconv.Itoa(start)}, "end_char": {strconv.Itoa(len(text))}}
-	w := editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/notes", "notes", form)
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/notes", "notes", form)
 	if w.Code != http.StatusOK {
 		t.Errorf("section's auto-save: %d %.300s", w.Code, w.Body.String())
 	}
@@ -65,7 +65,7 @@ func TestOnSQLiteDoneSavesAndMakesPages(t *testing.T) {
 	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
 	sv := web(wk)
 	mine := "# Notes\n\nDone words.\n"
-	w := editSavesSQLitePost(sv, sv.savePage, "alice", "/edit/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(text)}})
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/notes" {
 		t.Errorf("Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
@@ -73,7 +73,7 @@ func TestOnSQLiteDoneSavesAndMakesPages(t *testing.T) {
 		t.Errorf("notes after Done: %q, %v", got, err)
 	}
 	fresh := "# Fresh\n\nNew words.\n"
-	w = editSavesSQLitePost(sv, sv.savePage, "alice", "/edit/fresh", "fresh", url.Values{"content": {fresh}, "new": {"1"}})
+	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/fresh", "fresh", url.Values{"content": {fresh}, "new": {"1"}})
 	if w.Code != http.StatusFound || w.Header().Get("Location") != "/page/fresh" {
 		t.Errorf("a new page's Done: %d %q %.300s", w.Code, w.Header().Get("Location"), w.Body.String())
 	}
@@ -90,16 +90,16 @@ func TestOnSQLiteARefusedLeavingSaveKeepsItsDraft(t *testing.T) {
 	wk := pageReadsOnSQLite(t, map[string]string{"notes": text})
 	sv := web(wk)
 	bobs := "# Notes\n\nBob's words.\n"
-	editSavesSQLitePost(sv, sv.apiSave, "bob", "/api/save/notes", "notes", url.Values{"content": {bobs}, "file_hash": {mdtext.ContentHash(text)}})
+	editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/notes", "notes", url.Values{"content": {bobs}, "file_hash": {mdtext.ContentHash(text)}})
 	mine := "# Notes\n\nAlice's left words.\n"
-	w := editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/notes", "notes", url.Values{"content": {mine}, "file_hash": {"0000"}, "leaving": {"1"}})
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/notes", "notes", url.Values{"content": {mine}, "file_hash": {"0000"}, "leaving": {"1"}})
 	if w.Code != http.StatusConflict {
 		t.Errorf("the leaving save: %d %.300s", w.Code, w.Body.String())
 	}
 	if d, ok := wk.Pages.DraftLeft("alice", "notes"); !ok || d.Content != mine {
 		t.Fatalf("alice's left draft: %v %+v", ok, d)
 	}
-	w = editSavesSQLitePost(sv, sv.savePage, "alice", "/edit/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(bobs)}})
+	w = editSavesSQLitePost(sv, underPagesLock(sv, sv.savePage), "alice", "/edit/notes", "notes", url.Values{"content": {mine}, "file_hash": {mdtext.ContentHash(bobs)}})
 	if got, err := wk.Pages.PageText(nil, "notes"); w.Code != http.StatusFound || err != nil || got != mine {
 		t.Errorf("alice's Done over bob's draft: %d, %q, %v", w.Code, got, err)
 	}
@@ -138,7 +138,7 @@ func TestARefusedSaveWhoseDraftCantBeKeptIsAnError(t *testing.T) {
 		if what == "a new page Done" {
 			h = sv.savePage
 		}
-		if w := editSavesSQLitePost(sv, h, "alice", "/api/save/notes", "notes", form); w.Code != http.StatusInternalServerError {
+		if w := editSavesSQLitePost(sv, underPagesLock(sv, h), "alice", "/api/save/notes", "notes", form); w.Code != http.StatusInternalServerError {
 			t.Errorf("%s: %d %q", what, w.Code, w.Header().Get("Location"))
 		}
 	}
@@ -156,18 +156,18 @@ func TestANewPagesSaveAfterItsOwnFirstAutoSaveIsNoConflict(t *testing.T) {
 	wk := editSavesOnSQLiteOrGit(t, nil)
 	sv := web(wk)
 	first := "# Fresh\n\nfirst\n"
-	if w := editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/fresh", "fresh", url.Values{"content": {first}, "new": {"1"}}); w.Code != http.StatusOK {
+	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/fresh", "fresh", url.Values{"content": {first}, "new": {"1"}}); w.Code != http.StatusOK {
 		t.Fatalf("the first auto-save: %d %.300s", w.Code, w.Body.String())
 	}
 	more := "# Fresh\n\nfirst and more\n"
-	w := editSavesSQLitePost(sv, sv.apiSave, "alice", "/api/save/fresh", "fresh", url.Values{"content": {more}, "new": {"1"}, "leaving": {"1"}})
+	w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "alice", "/api/save/fresh", "fresh", url.Values{"content": {more}, "new": {"1"}, "leaving": {"1"}})
 	if w.Code != http.StatusOK {
 		t.Errorf("the pagehide save after it: %d %.300s", w.Code, w.Body.String())
 	}
 	if got, err := wk.Pages.PageText(nil, "fresh"); err != nil || got != more {
 		t.Errorf("fresh: %q, %v", got, err)
 	}
-	if w := editSavesSQLitePost(sv, sv.apiSave, "bob", "/api/save/fresh", "fresh", url.Values{"content": {"# Fresh\n\nbob's\n"}, "new": {"1"}}); w.Code != http.StatusConflict {
+	if w := editSavesSQLitePost(sv, underPagesLock(sv, sv.apiSave), "bob", "/api/save/fresh", "fresh", url.Values{"content": {"# Fresh\n\nbob's\n"}, "new": {"1"}}); w.Code != http.StatusConflict {
 		t.Errorf("bob's new page's save onto alice's: %d %.300s", w.Code, w.Body.String())
 	}
 }

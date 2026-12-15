@@ -73,6 +73,14 @@ func tasksRoute(h func(w http.ResponseWriter, r *http.Request) error) http.Handl
 	}
 }
 
+// tasksRouteHeld: tasksRoute for a handler that writes under the page lock
+// (writesPages), which hands it the lock's value.
+func tasksRouteHeld(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error) func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+	return func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
+		tasksRoute(func(w http.ResponseWriter, r *http.Request) error { return h(ph, w, r) })(w, r)
+	}
+}
+
 // What a write (a task's or a page's) says whose files the store placed,
 // but not all of them for good, or not in the history (landingSaid).
 const (
@@ -135,7 +143,7 @@ func landingSaid(err error) (said string, ok bool) {
 // space), and that it is pinned. It is pinned as every new list is, last
 // (a pin is a pill of the switcher and nothing else). A refusal is
 // {"error": …}.
-func (sv *Server) apiNewList(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiNewList(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	user := userOf(r)
 	name, place, err := newListFields(r)
 	var ref string
@@ -231,9 +239,9 @@ func (sv *Server) tasksRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/tasks/batch-delete", tasksRoute(sv.apiBatchDelete))
 	// Restore and import can put tasks into a space: under PagesMu, as an
 	// upload is, so none lands in a space as it ends (spaceEndRoute).
-	mux.HandleFunc("POST /api/tasks/restore", sv.writesPages(tasksRoute(sv.apiRestore)))
+	mux.HandleFunc("POST /api/tasks/restore", sv.writesPages(tasksRouteHeld(sv.apiRestore)))
 	mux.HandleFunc("GET /api/tasks/export", tasksRoute(sv.apiExport))
-	mux.HandleFunc("POST /api/tasks/import", sv.writesPages(tasksRoute(sv.apiImport)))
+	mux.HandleFunc("POST /api/tasks/import", sv.writesPages(tasksRouteHeld(sv.apiImport)))
 	mux.HandleFunc("POST /api/tasks/batch-complete", tasksRoute(sv.apiBatchComplete))
 	mux.HandleFunc("POST /api/tasks/reorder", tasksRoute(sv.apiReorder))
 	mux.HandleFunc("POST /api/tasks/batch-tag", tasksRoute(sv.apiBatchTag))
@@ -600,7 +608,7 @@ func (sv *Server) apiBatchDelete(w http.ResponseWriter, r *http.Request) error {
 // apiRestore re-inserts task snapshots (undo after delete):
 // {tasks: [...]}, as RestoreTasksOp puts them back; answers the restored
 // tasks (201).
-func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiRestore(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
@@ -609,7 +617,7 @@ func (sv *Server) apiRestore(w http.ResponseWriter, r *http.Request) error {
 	if !ok || len(snaps) == 0 {
 		return refusal.Refuse(wiki.MsgTaskBadRequest)
 	}
-	restored, err := sv.wk.Tasks.RestoreTasksOp(userOf(r), snaps)
+	restored, err := sv.wk.Tasks.RestoreTasksOp(ph, userOf(r), snaps)
 	if err != nil {
 		return err
 	}
@@ -655,13 +663,13 @@ func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 // ImportTasksOp adds them. file is what apiExport wrote (or a bare list of
 // tasks). Answers {added, skipped, ids, unassigned (when some lost their
 // assignee)}: ids, the added tasks', for the notice's Undo (batch-delete).
-func (sv *Server) apiImport(w http.ResponseWriter, r *http.Request) error {
+func (sv *Server) apiImport(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) error {
 	data, err := jsonObject(r)
 	if err != nil {
 		return err
 	}
 	str := func(k string) string { s, _ := jsonobj.As[string](data[k]); return s }
-	ids, skipped, unassigned, err := sv.wk.Tasks.ImportTasksOp(userOf(r), data["file"], str("list"), str("tag"), str("new"), str("also"))
+	ids, skipped, unassigned, err := sv.wk.Tasks.ImportTasksOp(ph, userOf(r), data["file"], str("list"), str("tag"), str("new"), str("also"))
 	if err != nil {
 		return err
 	}

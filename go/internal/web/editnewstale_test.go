@@ -76,7 +76,7 @@ func editNewStaleWiki(t *testing.T) (*wiki.Wiki, *Server, url.Values, string) {
 func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, bobs := editNewStaleWiki(t)
-	w := editNewStalePost(form, sv.apiSave, "/api/save/fresh")
+	w := editNewStalePost(form, underPagesLock(sv, sv.apiSave), "/api/save/fresh")
 	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "file_changed") {
 		t.Errorf("the save: %d %.300s", w.Code, w.Body.String())
 	}
@@ -90,7 +90,7 @@ func TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict(t *testing.T) {
 func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, bobs := editNewStaleWiki(t)
-	w := editNewStalePost(form, sv.savePage, "/edit/fresh")
+	w := editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/fresh")
 	if w.Code != http.StatusFound || !strings.Contains(w.Header().Get("Location"), "conflict=1") {
 		t.Errorf("Done: %d %q", w.Code, w.Header().Get("Location"))
 	}
@@ -106,7 +106,7 @@ func TestANewPagesDoneOntoAPageMadeSinceIsAConflict(t *testing.T) {
 func TestANewPagesDoneOntoAPageMadeSinceKeepsTheText(t *testing.T) {
 	t.Parallel()
 	wk, sv, form, _ := editNewStaleWiki(t)
-	editNewStalePost(form, sv.savePage, "/edit/fresh")
+	editNewStalePost(form, underPagesLock(sv, sv.savePage), "/edit/fresh")
 	if d, ok := wk.Pages.DraftLeft("alice", "fresh"); !ok || d.Content != form.Get("content") {
 		t.Errorf("alice's left draft after Done: %v %+v", ok, d)
 	}

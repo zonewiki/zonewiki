@@ -37,7 +37,7 @@ type newPageView struct {
 // for=private) puts the page in the user's private folder, for=group:<name>
 // in the folder of a group they are in, in=<folder> in that folder (the
 // folder view's New page here).
-func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	raw := r.PostFormValue("slug")
 	if err := pagefiles.TitleRefused(raw); err != nil { // the new page's title: one line
 		pageFailed(w, r, err)
@@ -69,7 +69,7 @@ func (sv *Server) createPage(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, mdtext.PathURL("edit", slug), http.StatusFound)
 }
 
-func (sv *Server) renamePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	// Back to where the rename was asked for: the editor, or the page view's
 	// ⋯ menu (which reopens its dialog with the error).
@@ -135,7 +135,7 @@ func (sv *Server) quicknoteArg(w http.ResponseWriter, r *http.Request) (string, 
 
 // promotePage moves a note into the wiki (the Move to wiki dialog),
 // links to it following, with its own commit message.
-func (sv *Server) promotePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) promotePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, ok := sv.quicknoteArg(w, r)
 	if !ok {
 		return
@@ -209,7 +209,7 @@ func (sv *Server) linkFrom(user access.Asker, slug, raw string) (linkSlug string
 
 // appendPage appends a note to a page as a section and deletes the
 // note; links to the note point at that section, all in one commit.
-func (sv *Server) appendPage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) appendPage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, ok := sv.quicknoteArg(w, r)
 	if !ok {
 		return
@@ -261,7 +261,7 @@ func (sv *Server) appendAsk(user access.Asker, slug, raw, heading string) string
 	return ""
 }
 
-func (sv *Server) deletePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) deletePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
 	if _, err := sv.wk.Pages.DeletePageOp(userOf(r), slug, ""); err != nil {
 		pageFailed(w, r, err)

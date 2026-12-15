@@ -43,7 +43,7 @@ func (tl *Tools) pageToWrite(raw string, user asker.Asker, overwrite bool) (stri
 	return existing, err
 }
 
-func (tl *Tools) writePage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) writePage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	content, err := strArg(args, "content", true)
 	if err != nil {
 		return "", err
@@ -201,7 +201,7 @@ func (tl *Tools) writeQuicknote(args jsonobj.Obj, content, base string, user ask
 
 // fileNote: the note's Move to wiki (name, folder,
 // keep_date) or Append to page (page, heading), as in the browser.
-func (tl *Tools) fileNote(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) fileNote(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -317,7 +317,7 @@ func applyEdit(content, slug string, edit jsonobj.Obj, which string) (string, in
 	return strings.ReplaceAll(content, old, repl), count, nil
 }
 
-func (tl *Tools) editPageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) editPageTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -398,7 +398,7 @@ func (tl *Tools) appendAt(content, addition, heading string) (string, bool) {
 	return out, true
 }
 
-func (tl *Tools) appendToPage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) appendToPage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -514,7 +514,7 @@ func (tl *Tools) renameFolder(folder string, args jsonobj.Obj, base string, user
 }
 
 // renameTaskTag: the Rename… of /tasks?list=<name>, a list or a plain tag.
-func (tl *Tools) renameTaskTag(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) renameTaskTag(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	tag, err := strArg(args, "tag", true)
 	if err != nil {
 		return "", err
@@ -597,7 +597,7 @@ func askedHint(ask *shared.AskError, yes string) error {
 		strconv.Quote(yes) + " (that exact value: it answers this question only).")
 }
 
-func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) renamePageTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	raw, err := strArg(args, "slug", true)
 	if err != nil {
 		return "", err
@@ -646,7 +646,7 @@ func (tl *Tools) renamePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	return "Renamed page " + slug + " to " + newS + "." + refs + "\n" + tl.pageInfo(newS, base) + pages.PendingNote(slug, kept) + left, nil
 }
 
-func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) deletePageTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	slug, err := tl.existingPage(args, "slug", user)
 	if err != nil {
 		return "", err
@@ -686,7 +686,7 @@ func (tl *Tools) deletePageTool(args jsonobj.Obj, base string, user asker.Asker)
 	return out + pending, nil
 }
 
-func (tl *Tools) restorePage(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) restorePage(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.Store.Cfg.Caps.History {
 		return "", noHistory()
 	}
@@ -744,7 +744,7 @@ const undoPageLines = 20
 
 // undoChangesTool: undo_changes, the browser's Undo on Changes
 // (UndoChangesOp): the changes named by their versions undone together.
-func (tl *Tools) undoChangesTool(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) undoChangesTool(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	if !tl.wk.Store.Cfg.Caps.History {
 		return "", noHistory()
 	}

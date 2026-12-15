@@ -29,7 +29,8 @@ func spaceLinksCreateSave(wk *wiki.Wiki) *httptest.ResponseRecorder {
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.SetPathValue("slug", "spaces/~/alice/garden")
 	w := httptest.NewRecorder()
-	web(wk).apiSave(w, withAsker(r, access.AsUser("alice"), ""))
+	sv := web(wk)
+	underPagesLock(sv, sv.apiSave)(w, withAsker(r, access.AsUser("alice"), ""))
 	return w
 }
 

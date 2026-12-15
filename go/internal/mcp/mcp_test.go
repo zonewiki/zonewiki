@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/wiki"
@@ -25,6 +26,14 @@ import (
 // toolsFor gives the test the assistants' tools of its wiki: what answers
 // the MCP protocol for wk, whose methods are the tools (mcp.go).
 func toolsFor(wk *wiki.Wiki) *Tools { return &Tools{wk: wk} }
+
+// writeHeld: a tool that writes pages (ToolTable's Write) called by a test
+// as the door calls it, under the page lock, with the lock's value.
+func writeHeld(tl *Tools, write func(*Tools, shared.PagesHeld, jsonobj.Obj, string, asker.Asker) (string, error), args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+	ph, unlock := tl.wk.Shared.LockPages()
+	defer unlock()
+	return write(tl, ph, args, base, user)
+}
 
 // replyText: the reply to msg as JSON text ("null" for none).
 func replyText(t *testing.T, wk *wiki.Wiki, msg string, call func(string, jsonobj.Obj) ([]ToolContent, error)) string {
@@ -96,13 +105,24 @@ func TestMCPProtocol(t *testing.T) {
 	}
 }
 
+// A tool that writes pages is entered with Write, which takes the page
+// lock's value, and with no Run, so the door can't call it without the
+// lock; every other tool has no Write.
+func TestToolsThatWritePagesTakeTheLock(t *testing.T) {
+	for name, row := range ToolTable {
+		if pages := row.Writes == ToolWritesPages; pages != (row.Write != nil) || pages && (row.Run != nil || row.Content != nil) {
+			t.Errorf("%s: Writes %d, Write set %v, Run set %v", name, row.Writes, row.Write != nil, row.Run != nil)
+		}
+	}
+}
+
 func TestMCPToolDefinitions(t *testing.T) {
 	var names []string
 	for _, tool := range mcpTools {
 		name, _ := tool["name"].(string)
 		names = append(names, name)
 		row, ok := ToolTable[name]
-		if !ok || row.Run == nil && row.Content == nil {
+		if !ok || row.Run == nil && row.Write == nil && row.Content == nil {
 			t.Errorf("%s has no function", name)
 		}
 		// What the definition tells the client and what Zonewiki does with the
@@ -193,7 +213,7 @@ func TestCatastrophicRegexIsFast(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{"slow": "# Slow\n\n" + strings.Repeat("a", 5000) + "!\n"})
 	start := time.Now()
 	args, _ := jsonobj.Parse([]byte(`{"find": "(a+)+$", "replace": "x", "regex": true, "dry_run": false}`))
-	out, err := toolsFor(wk).replaceInPages(args, "", asker.Asker{})
+	out, err := writeHeld(toolsFor(wk), (*Tools).replaceInPages, args, "", asker.Asker{})
 	if err != nil || out != `Nothing matches "(a+)+$" outside code.` || time.Since(start) > 2*time.Second {
 		t.Errorf("%q %v in %v", out, err, time.Since(start))
 	}

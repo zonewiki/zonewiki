@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -25,6 +26,17 @@ func prepare(wk *wiki.Wiki, text string) (string, []tasksEmbed, []string) {
 // web gives the test the web layer of its wiki: what serves wk's routes,
 // whose methods are the handlers and the views (server.go).
 func web(wk *wiki.Wiki) *Server { return newServer(wk) }
+
+// underPagesLock: a handler that writes pages (as writesPages registers
+// one) called by a test as its route calls it, under sv's page lock with
+// the lock's value, but with the body left as the test made it.
+func underPagesLock(sv *Server, h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		ph, unlock := sv.wk.Shared.LockPages()
+		defer unlock()
+		h(ph, w, r)
+	}
+}
 
 func TestWikilinks(t *testing.T) {
 	wk := wikitest.New(t, nil)

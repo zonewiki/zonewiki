@@ -33,9 +33,11 @@ func TestAHistoryGitCantGiveIsSaid(t *testing.T) {
 	}
 	wikitest.FailingGit(t, "")
 	for name, call := range map[string]func() (string, error){
-		"history":      func() (string, error) { return tl.history(arg("slug", "p"), "", access.AsUser("")) },
-		"changes":      func() (string, error) { return tl.history(arg(), "", access.AsUser("")) },
-		"restore_page": func() (string, error) { return tl.restorePage(arg("slug", "p", "version", sha), "", access.AsUser("")) },
+		"history": func() (string, error) { return tl.history(arg("slug", "p"), "", access.AsUser("")) },
+		"changes": func() (string, error) { return tl.history(arg(), "", access.AsUser("")) },
+		"restore_page": func() (string, error) {
+			return writeHeld(tl, (*Tools).restorePage, arg("slug", "p", "version", sha), "", access.AsUser(""))
+		},
 	} {
 		got, err := call()
 		var te *toolError
@@ -68,7 +70,7 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 	for name, call := range map[string]func() (string, error){
 		"history": func() (string, error) { return tl.history(arg("slug", "p"), "", access.AsUser("")) },
 		"restore_page": func() (string, error) {
-			return tl.restorePage(arg("slug", "p", "version", "abc1234"), "", access.AsUser(""))
+			return writeHeld(tl, (*Tools).restorePage, arg("slug", "p", "version", "abc1234"), "", access.AsUser(""))
 		},
 	} {
 		got, err := call()
@@ -88,7 +90,7 @@ func TestNoHistoryIsSaidWithoutGit(t *testing.T) {
 	if got := tl.instructionsWithGuide(access.AsUser("")); !strings.Contains(got, mcpUndoSentence) {
 		t.Errorf("the instructions with a history: %q", got)
 	}
-	if got, err := tl.deletePageTool(arg("slug", "p"), "", access.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
+	if got, err := writeHeld(tl, (*Tools).deletePageTool, arg("slug", "p"), "", access.AsUser("")); err != nil || strings.Contains(strings.ToLower(got), "git") {
 		t.Errorf("delete_page: %q, %v", got, err)
 	}
 }

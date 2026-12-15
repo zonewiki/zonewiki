@@ -268,7 +268,7 @@ func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport, plan *mdimport
 // opens. The waiting folder goes once the commit is made; one that
 // failed is left, for Import again. Another's, or one past its hour,
 // answers 404.
-func (sv *Server) importApply(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) importApply(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	id := r.PostFormValue("id")
 	sv.wk.SweepImports()
 	user := userOf(r)

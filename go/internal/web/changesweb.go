@@ -252,7 +252,7 @@ type changeRow struct {
 // a session's) undone (UndoChangesOp); back to the list it came from,
 // which says what was done or why not again from the commits alone: the
 // undo's (undone), or the changes not undone (undo_refused).
-func (sv *Server) undoChangesRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) undoChangesRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseForm(); err != nil {
 		badRequestPage(w)
 		return

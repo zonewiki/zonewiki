@@ -35,17 +35,21 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 	}
 	sv := web(wk)
 	confirmed := regexp.MustCompile(`name="confirmed" value="([^"]*)"`)
-	post := func(route http.HandlerFunc, space, path string, form url.Values) *httptest.ResponseRecorder {
+	post := func(ph shared.PagesHeld, route func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request), space, path string, form url.Values) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "http://wiki.local/spaces/"+space+"/"+path, strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.SetPathValue("space", space)
 		w := httptest.NewRecorder()
-		route(w, withUser(r, "alice"))
+		route(ph, w, withUser(r, "alice"))
 		return w
 	}
-	_, unlockPages := wk.Shared.LockPages()
-	m := confirmed.FindStringSubmatch(post(sv.spaceEndRoute, "barn", "end", url.Values{}).Body.String())
-	ended := m != nil && post(sv.spaceEndRoute, "barn", "end", url.Values{"confirmed": {m[1]}}).Code == http.StatusSeeOther
+	// A route registered without writesPages, called as one that is.
+	plain := func(h http.HandlerFunc) func(shared.PagesHeld, http.ResponseWriter, *http.Request) {
+		return func(_ shared.PagesHeld, w http.ResponseWriter, r *http.Request) { h(w, r) }
+	}
+	ph, unlockPages := wk.Shared.LockPages()
+	m := confirmed.FindStringSubmatch(post(ph, sv.spaceEndRoute, "barn", "end", url.Values{}).Body.String())
+	ended := m != nil && post(ph, sv.spaceEndRoute, "barn", "end", url.Values{"confirmed": {m[1]}}).Code == http.StatusSeeOther
 	unlockPages()
 	if !ended {
 		t.Fatal("the barn isn't ended")
@@ -53,10 +57,10 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 	for _, c := range []struct {
 		space, path string
 		form        url.Values
-		route       http.HandlerFunc
+		route       func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)
 		op          func() error
 	}{
-		{"garden", "members", url.Values{"members": {"alice:owns"}}, sv.spaceMembersRoute, func() error {
+		{"garden", "members", url.Values{"members": {"alice:owns"}}, plain(sv.spaceMembersRoute), func() error {
 			return wk.Spaces.SpaceMembersOp(alice, "garden", []wiki.SpaceEntry{{Who: "alice", Role: people.SpaceOwns}}, "")
 		}},
 		{"yard", "end", url.Values{}, sv.spaceEndRoute, func() error {
@@ -64,10 +68,10 @@ func TestASpaceQuestionsKeyIsTheDigestOfItsWords(t *testing.T) {
 			return err
 		}},
 		{"shed", "make-private", url.Values{}, sv.spaceMakePrivateRoute, func() error { return wk.Spaces.MakePrivateOp(alice, "shed", "") }},
-		{"barn", "restore", url.Values{}, sv.spaceRestoreRoute, func() error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
+		{"barn", "restore", url.Values{}, plain(sv.spaceRestoreRoute), func() error { return wk.Spaces.RestoreSpaceOp(alice, "barn", "") }},
 	} {
-		_, unlockPages := wk.Shared.LockPages()
-		w := post(c.route, c.space, c.path, c.form)
+		ph, unlockPages := wk.Shared.LockPages()
+		w := post(ph, c.route, c.space, c.path, c.form)
 		var ask *shared.AskError
 		err := c.op()
 		unlockPages()

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -28,7 +29,7 @@ func saveChangedWiki(t *testing.T) (*wiki.Wiki, string) {
 	path := filepath.Join(wk.Store.Cfg.Data, "p.md")
 	p := "# P\n\n- [ ] one\n"
 	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
-	if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}, web(wk).apiSave); w.Code != 200 {
+	if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {"# P\n\n- [ ] one\n\nbob's line\n"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
 		t.Fatalf("bob's auto-save: %d %s", w.Code, w.Body)
 	}
 	wikitest.AtCommitOf(wk, "bob", func() {
@@ -58,19 +59,22 @@ func TestASaveOverAHandEditMadeMeanwhileIsAConflict(t *testing.T) {
 	for name, c := range map[string]struct {
 		target string
 		form   url.Values
-		h      func(sv *Server) func(w http.ResponseWriter, r *http.Request)
+		h      func(sv *Server) func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)
 		code   int
 		answer string
 	}{
-		"Done":      {"/edit/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(http.ResponseWriter, *http.Request) { return sv.savePage }, 302, "?conflict=1"},
-		"auto-save": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
-		"Keep mine": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}, "overwrite": {"1"}}, func(sv *Server) func(http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
-		"a tick":    {"/api/toggle-checkbox/p", url.Values{"idx": {"0"}}, func(sv *Server) func(http.ResponseWriter, *http.Request) { return sv.apiToggleCheckbox }, 409, "page_changed"},
+		"Done":      {"/edit/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.savePage }, 302, "?conflict=1"},
+		"auto-save": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
+		"Keep mine": {"/api/save/p", url.Values{"content": {"# P\n\nalice's\n"}, "overwrite": {"1"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) { return sv.apiSave }, 409, "file_changed"},
+		"a tick": {"/api/toggle-checkbox/p", url.Values{"idx": {"0"}}, func(sv *Server) func(shared.PagesHeld, http.ResponseWriter, *http.Request) {
+			return sv.apiToggleCheckbox
+		}, 409, "page_changed"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			wk, path := saveChangedWiki(t)
-			w := saveChangedPost(wk, "alice", c.target, c.form, c.h(web(wk)))
+			sv := web(wk)
+			w := saveChangedPost(wk, "alice", c.target, c.form, underPagesLock(sv, c.h(sv)))
 			said := w.Header().Get("Location")
 			if c.code == 409 {
 				var answer map[string]any

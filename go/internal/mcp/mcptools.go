@@ -845,7 +845,10 @@ const (
 // mcpTool: a tool's function and what it writes. A tool that writes is none
 // for a viewer, who isn't offered it either (toolList).
 type mcpTool struct {
-	Run    func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error)
+	Run func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) (string, error)
+	// In place of Run, for a tool whose Writes is ToolWritesPages: run under
+	// the page lock, whose value (ph) the door hands it.
+	Write  func(tl *Tools, ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error)
 	Writes toolWrites
 	// In place of run, for a tool whose answer isn't text alone (read_file: an image).
 	Content func(tl *Tools, args jsonobj.Obj, base string, user asker.Asker) ([]ToolContent, error)
@@ -864,19 +867,19 @@ var ToolTable = map[string]mcpTool{
 	"zone_help":        {Run: (*Tools).zoneHelp},
 	"read_guides":      {Run: (*Tools).readGuides},
 	"read_file":        {Content: (*Tools).readFileTool},
-	"write_page":       {Run: (*Tools).writePage, Writes: ToolWritesPages},
-	"edit_page":        {Run: (*Tools).editPageTool, Writes: ToolWritesPages},
-	"replace_in_pages": {Run: (*Tools).replaceInPages, Writes: ToolWritesPages},
-	"append_to_page":   {Run: (*Tools).appendToPage, Writes: ToolWritesPages},
-	"file_note":        {Run: (*Tools).fileNote, Writes: ToolWritesPages},
-	"upload_file":      {Run: (*Tools).uploadFileTool, Writes: ToolWritesPages}, // a file and its commit, as a page's
-	"rename_page":      {Run: (*Tools).renamePageTool, Writes: ToolWritesPages},
-	"delete_page":      {Run: (*Tools).deletePageTool, Writes: ToolWritesPages},
-	"restore_page":     {Run: (*Tools).restorePage, Writes: ToolWritesPages},
-	"undo_changes":     {Run: (*Tools).undoChangesTool, Writes: ToolWritesPages},
-	"rename_task_tag":  {Run: (*Tools).renameTaskTag, Writes: ToolWritesPages},      // the tag in tasks, and in the pages' embeds
-	"create_task_list": {Run: (*Tools).createTaskListTool, Writes: ToolWritesPages}, // as the routes that make a list: none goes into a space as it ends
-	"rename_task_list": {Run: (*Tools).renameTaskListTool, Writes: ToolWritesPages}, // the list on its tasks, and in the pages' embeds
+	"write_page":       {Write: (*Tools).writePage, Writes: ToolWritesPages},
+	"edit_page":        {Write: (*Tools).editPageTool, Writes: ToolWritesPages},
+	"replace_in_pages": {Write: (*Tools).replaceInPages, Writes: ToolWritesPages},
+	"append_to_page":   {Write: (*Tools).appendToPage, Writes: ToolWritesPages},
+	"file_note":        {Write: (*Tools).fileNote, Writes: ToolWritesPages},
+	"upload_file":      {Write: (*Tools).uploadFileTool, Writes: ToolWritesPages}, // a file and its commit, as a page's
+	"rename_page":      {Write: (*Tools).renamePageTool, Writes: ToolWritesPages},
+	"delete_page":      {Write: (*Tools).deletePageTool, Writes: ToolWritesPages},
+	"restore_page":     {Write: (*Tools).restorePage, Writes: ToolWritesPages},
+	"undo_changes":     {Write: (*Tools).undoChangesTool, Writes: ToolWritesPages},
+	"rename_task_tag":  {Write: (*Tools).renameTaskTag, Writes: ToolWritesPages},      // the tag in tasks, and in the pages' embeds
+	"create_task_list": {Write: (*Tools).createTaskListTool, Writes: ToolWritesPages}, // as the routes that make a list: none goes into a space as it ends
+	"rename_task_list": {Write: (*Tools).renameTaskListTool, Writes: ToolWritesPages}, // the list on its tasks, and in the pages' embeds
 	"create_task":      {Run: (*Tools).createTaskTool, Writes: toolWritesTasks},
 	"update_task":      {Run: (*Tools).updateTaskTool, Writes: toolWritesTasks},
 	"watch_page":       {Run: (*Tools).watchPageTool, Writes: toolWritesOwn},

@@ -187,7 +187,7 @@ func (sv *Server) folderMoveAsk(user access.Asker, folder string, tos []string) 
 // as the wiki's; confirmed: the yes to the question it put, its digest
 // with it, so a question changed since asks again. A space's own folder,
 // which the view doesn't offer, is a bad request. Nothing in sharing mode.
-func (sv *Server) moveFolderRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) moveFolderRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	folder := r.PathValue("path")
 	// Sharing mode: refused before anything is asked, as Tell is, since the
 	// question names the folder's first page, a noshare one too.

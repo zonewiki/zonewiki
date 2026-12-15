@@ -109,7 +109,8 @@ func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 	shared := wk.Access.TaskFiles.ListsPath("")
 	before := suiteStoreText(t, wk, shared)
 	w := httptest.NewRecorder()
-	web(wk).tasksSettingsRoute(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))
+	sv := web(wk)
+	underPagesLock(sv, sv.tasksSettingsRoute)(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))
 	if w.Code != http.StatusBadRequest || suiteStoreText(t, wk, shared) != before {
 		t.Errorf("%d %s\n%s", w.Code, w.Body.String(), suiteStoreText(t, wk, shared))
 	}

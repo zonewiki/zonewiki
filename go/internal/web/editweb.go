@@ -309,7 +309,7 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages
 // page on (one of the user's private pages, or a group's), is made in on's
 // folder instead of shared: the link on on points there, and the editor
 // opens for the page in that folder (LinkNewOp).
-func (sv *Server) linkNew(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) linkNew(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	target, err := sv.wk.Pages.LinkNewOp(userOf(r), r.PostFormValue("on"), r.PostFormValue("slug"))
 	if err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)
@@ -341,7 +341,7 @@ func (sv *Server) pointMadeLink(r *http.Request, s *pages.EditorSave) {
 // relink: POST /relink: the editor of the missing page slug, opened from a
 // link on the page on, offered target, a page of that name elsewhere (Did
 // you mean): the link on on points there (RelinkOp), and target is shown.
-func (sv *Server) relink(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) relink(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	target := r.PostFormValue("target")
 	if err := sv.wk.Pages.RelinkOp(sv.newReq(r), r.PostFormValue("on"), r.PostFormValue("slug"), target); err != nil && !pagefiles.WrittenAnyway(err) {
 		pageFailed(w, r, err)
@@ -350,7 +350,7 @@ func (sv *Server) relink(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, mdtext.PathURL("page", mdtext.ToSlug(target)), http.StatusSeeOther)
 }
 
-func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	s, ok := sv.readEditorSave(w, r)
 	if !ok {
 		return
@@ -396,7 +396,7 @@ func (sv *Server) savePage(w http.ResponseWriter, r *http.Request) {
 // save onto a file that changed since is merged when the editor takes a
 // merged answer (merge=1: it puts the merged text into its textarea) and
 // the lines don't clash; else 409.
-func (sv *Server) apiSave(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	s, ok := sv.readEditorSave(w, r)
 	if !ok {
 		return

@@ -311,7 +311,7 @@ func (sv *Server) newSpaceRoute(w http.ResponseWriter, r *http.Request) {
 // checked against the asker's own private spaces alone, so no try tells
 // anything of anyone else's and none is counted. Not in sharing mode.
 // Holds PagesMu (writesPages): it may rewrite the folder's pages.
-func (sv *Server) newPrivateSpace(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) newPrivateSpace(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.newReq(r).Sharing {
 		http.NotFound(w, r)
 		return
@@ -347,7 +347,7 @@ func (sv *Server) privateTitleRoute(w http.ResponseWriter, r *http.Request) {
 // Private (RemovePrivateSpaceOp), asked first; confirmed is the yes to
 // that question, its digest (one read of what closes with it, of this
 // space). 404 as privateTitleRoute.
-func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) privateRemoveRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
@@ -373,7 +373,7 @@ func (sv *Server) privateRemoveRoute(w http.ResponseWriter, r *http.Request) {
 // see its pages; confirmed is the yes to that question, sent back with
 // the form's values. A taken name counts as a wrong try, as on Make a space (spaceNameThrottle). 404 as
 // privateTitleRoute.
-func (sv *Server) privateShareRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) privateShareRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
@@ -515,7 +515,7 @@ func (sv *Server) spaceLeaveRoute(w http.ResponseWriter, r *http.Request) {
 // spaceEndRoute: POST /spaces/{space}/end: the space ends, its pages
 // deleted or moved as the form says (EndSpaceOp), asked first; confirmed
 // is what the question was about. Holds PagesMu (writesPages).
-func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) spaceEndRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
@@ -539,7 +539,7 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 // first; confirmed is the yes to that question (its Digest). Not in
 // sharing mode: 404, as for a space that isn't there. Holds PagesMu
 // (writesPages).
-func (sv *Server) spaceMakePrivateRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) spaceMakePrivateRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}

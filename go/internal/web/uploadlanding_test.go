@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -62,7 +63,7 @@ func TestUploadLandingMeanwhileAsksAgain(t *testing.T) {
 	suiteByHand(t, wk, path, "theirs")
 	w := httptest.NewRecorder()
 	r := withUser(httptest.NewRequest("POST", "/api/upload", nil), "alice")
-	ok := web(wk).saveUpload(w, r, "a.png", func(via string) error {
+	ok := web(wk).saveUpload(w, r, "a.png", func(ph shared.PagesHeld, via string) error {
 		return wk.Pages.StoreUpload(userOf(r), beds, "a.png", strings.NewReader("mine"), via, seen)
 	})
 	if ok || w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), `"conflict":true`) {

@@ -36,7 +36,7 @@ func TestAPageThatCantBeLookedAtIsNoMissingPage(t *testing.T) {
 	if te := (*toolError)(nil); err == nil || errors.As(err, &te) {
 		t.Errorf("read_page of a page that can't be looked at: %v", err)
 	}
-	_, err = tl.writePage(storeReadsArgs("slug", "b", "content", "# B\n"), "", user)
+	_, err = writeHeld(tl, (*Tools).writePage, storeReadsArgs("slug", "b", "content", "# B\n"), "", user)
 	if err == nil || !strings.Contains(err.Error(), "couldn't be told") {
 		t.Errorf("write_page over a page that can't be looked at: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestAPageNotSeenThatCantBeLookedAtIsNoPage(t *testing.T) {
 		"read_page":  func() (string, error) { return tl.readPage(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
 		"watch_page": func() (string, error) { return tl.watchPageTool(storeReadsArgs("slug", "spaces/~/bob/x"), "", alice) },
 		"write_page": func() (string, error) {
-			return tl.writePage(storeReadsArgs("slug", "spaces/~/bob/x", "content", "# X\n"), "", alice)
+			return writeHeld(tl, (*Tools).writePage, storeReadsArgs("slug", "spaces/~/bob/x", "content", "# X\n"), "", alice)
 		},
 	} {
 		got, err := call()

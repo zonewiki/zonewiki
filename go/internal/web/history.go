@@ -349,7 +349,7 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		When: when, What: what, DiffLines: diffLines(diff), BreadcrumbHTML: bc, Saves: saves, Since: since})
 }
 
-func (sv *Server) restoreRevision(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) restoreRevision(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if slug, sha, ok := sv.restoreArg(w, r); ok {
 		sv.restoreTo(w, r, slug, sha)
 	}
@@ -358,7 +358,7 @@ func (sv *Server) restoreRevision(w http.ResponseWriter, r *http.Request) {
 // restoreDeleted: Deleted Pages' Restore (and a deleted page's prompt), by
 // the commit that took the page out of its place: the page as it was last
 // comes back (RestoreDeletedOp), for a page that is gone.
-func (sv *Server) restoreDeleted(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) restoreDeleted(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug, sha, ok := sv.restoreArg(w, r)
 	if !ok {
 		return
@@ -510,7 +510,7 @@ func (sv *Server) mayCommit(user asker.Asker, f wiki.UncommittedFile) bool {
 // apiCommitAll commits every uncommitted file the user may see and, a page,
 // may write (mayCommit), one commit each. Where git can't say which are
 // uncommitted: 500 and its error, nothing committed (never "committed 0").
-func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiCommitAll(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return
@@ -536,7 +536,7 @@ func (sv *Server) apiCommitAll(w http.ResponseWriter, r *http.Request) {
 
 // apiCommitFile commits one file of the uncommitted list (the message is
 // the server's; the client sends only the path).
-func (sv *Server) apiCommitFile(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) apiCommitFile(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	if !sv.wk.Store.Cfg.Caps.History {
 		writeJSON(w, http.StatusBadRequest, M{"error": "Git not enabled"})
 		return

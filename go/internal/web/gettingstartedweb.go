@@ -47,7 +47,7 @@ func (sv *Server) gettingStarted(rq *shared.Req, slug, content string) *gettingS
 
 // examplePagesRoute: Add example pages, then their index. Example pages
 // there already (a second click, another tab) open as they are.
-func (sv *Server) examplePagesRoute(w http.ResponseWriter, r *http.Request) {
+func (sv *Server) examplePagesRoute(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	there, ok := sv.pageThere(w, r, nil, wiki.ExamplesIndex)
 	if !ok {
 		return

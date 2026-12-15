@@ -84,7 +84,7 @@ func TestOnSQLiteHistoryKeepsAPageThere(t *testing.T) {
 func TestOnSQLiteFileNoteReadsTheNoteFromTheStore(t *testing.T) {
 	note := "spaces/~/alice/2026-12-01_10-00-00_idea"
 	_, tl := mcpOnSQLite(t, map[string]string{"plans": "# Plans\n", note: "# Seed list\n\nTomatoes.\n"})
-	out, err := tl.fileNote(storeReadsArgs("slug", note, "page", "plans"), "", access.AsUser("alice"))
+	out, err := writeHeld(tl, (*Tools).fileNote, storeReadsArgs("slug", note, "page", "plans"), "", access.AsUser("alice"))
 	if _, refused := refusal.RefusalOf(err); err != nil && !refused {
 		t.Errorf("file_note: %v (%.200q)", err, out)
 	}
@@ -144,7 +144,7 @@ func mcpGuidesGiven(t *testing.T, tl *Tools) {
 // for having no file).
 func TestOnSQLiteEditPageChangesThePage(t *testing.T) {
 	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
-	out, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", access.AsUser("alice"))
+	out, err := writeHeld(tl, (*Tools).editPageTool, storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", access.AsUser("alice"))
 	if err != nil {
 		t.Fatalf("edit_page: %v (%.300q)", err, out)
 	}
@@ -157,14 +157,14 @@ func TestOnSQLiteEditPageChangesThePage(t *testing.T) {
 func TestOnSQLiteRestorePagePutsAVersionBack(t *testing.T) {
 	wk, tl := mcpOnSQLite(t, map[string]string{"notes": "# Notes\n\nOne.\n"})
 	alice := access.AsUser("alice")
-	if _, err := tl.editPageTool(storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", alice); err != nil {
+	if _, err := writeHeld(tl, (*Tools).editPageTool, storeReadsArgs("slug", "notes", "old_string", "One.", "new_string", "Two."), "", alice); err != nil {
 		t.Fatal(err)
 	}
 	log, err := wk.Pages.GitLog(wk.Access.PagePathKey("notes"), 10)
 	if err != nil || len(log) != 2 {
 		t.Fatalf("%d versions (%v)", len(log), err)
 	}
-	out, err := tl.restorePage(storeReadsArgs("slug", "notes", "version", log[1].Sha), "", alice)
+	out, err := writeHeld(tl, (*Tools).restorePage, storeReadsArgs("slug", "notes", "version", log[1].Sha), "", alice)
 	if err != nil {
 		t.Fatalf("restore_page: %v (%.300q)", err, out)
 	}

@@ -362,7 +362,7 @@ func (spec *replaceSpec) dryRunReport(hits []replaceHit, what string) string {
 	return head + "\n" + strings.Join(out, "\n")
 }
 
-func (tl *Tools) replaceInPages(args jsonobj.Obj, base string, user asker.Asker) (string, error) {
+func (tl *Tools) replaceInPages(ph shared.PagesHeld, args jsonobj.Obj, base string, user asker.Asker) (string, error) {
 	spec, err := tl.replaceArgs(args, user)
 	if err != nil {
 		return "", err

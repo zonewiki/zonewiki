@@ -11,12 +11,14 @@ import (
 	"io"
 	"net/http"
 	"zonewiki/internal/refusal"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/wiki"
 )
 
-// writesPages runs a route that writes pages under PagesMu. Its body is
-// read first, so a slow client doesn't hold every other write up.
-func (sv *Server) writesPages(h http.HandlerFunc) http.HandlerFunc {
+// writesPages runs a route that writes pages under PagesMu and hands it
+// the lock's value (ph), which the operations it calls ask for. Its body
+// is read first, so a slow client doesn't hold every other write up.
+func (sv *Server) writesPages(h func(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Body != nil {
 			body, err := io.ReadAll(r.Body)
@@ -30,9 +32,9 @@ func (sv *Server) writesPages(h http.HandlerFunc) http.HandlerFunc {
 			}
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
-		_, unlock := sv.wk.Shared.LockPages()
+		ph, unlock := sv.wk.Shared.LockPages()
 		defer unlock()
-		h(w, r)
+		h(ph, w, r)
 	}
 }
 
