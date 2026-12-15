@@ -32,8 +32,11 @@ import (
 //     package shared is a use of another package, which any layer may make.
 //   - pages: the type Pages and its fields (pagesstruct.go), pages, notes, folders, links, moves, merges, deleted pages,
 //     who changed a page last, a version's text (versions.go), grep.
-//   - tasks: the type Tasks and its fields (tasksstruct.go), tasks, lists, their syntax in page text, records, what a user
-//     has seen, a start's pass over the task files.
+//   - tasks: package tasks (go/internal/tasks) since it moved out (V2):
+//     the type Tasks, which Content embeds, tasks, lists, their syntax in
+//     page text, records, what a user has seen, a start's pass over the
+//     task files. No file of content is in it now: a use of package tasks
+//     is a use of another package, which only both makes (layers_guard_test.go).
 //   - both: what works on pages and tasks alike: the type Content, which
 //     embeds the three, and New (contentstruct.go), Changes and a page's
 //     versions, the drafts committed at the exit.
@@ -75,25 +78,6 @@ var contentLayerOf = map[string]string{
 	"quicknotes.go":     "pages",
 	"pagesstruct.go":    "pages",
 	"repointlinks.go":   "pages",
-	// tasks
-	"listfollow.go":     "tasks",
-	"listrename.go":     "tasks",
-	"messages_lists.go": "tasks",
-	"messages_tasks.go": "tasks",
-	"taskaddress.go":    "tasks",
-	"taskalias.go":      "tasks",
-	"taskby.go":         "tasks",
-	"taskfilesmend.go":  "tasks",
-	"tasklists.go":      "tasks",
-	"tasklogic.go":      "tasks",
-	"taskrecords.go":    "tasks",
-	"tasks.go":          "tasks",
-	"taskseen.go":       "tasks",
-	"tasksetup.go":      "tasks",
-	"tasksyntax.go":     "tasks",
-	"taskrequest.go":    "tasks",
-	"taskkinds.go":      "tasks",
-	"tasksstruct.go":    "tasks",
 	// both
 	"changes.go":       "both",
 	"contentstruct.go": "both",
@@ -261,38 +245,30 @@ func contentObjectLayer(s *source, fields map[types.Object]string, obj types.Obj
 }
 
 // contentStructLayer: the four structs of the content, each with its
-// layer: Content embeds the other three, Pages and Tasks embed Shared,
-// which is package shared's (its fields are its own there).
+// layer: Content embeds the other three, Pages and Tasks embed Shared;
+// Shared is package shared's and Tasks package tasks' (their fields are
+// their own there).
 var contentStructLayer = map[string]string{"Shared": "shared", "Pages": "pages", "Tasks": "tasks", "Content": "both"}
 
-// contentFieldLayer: every field of Pages and Tasks (pagesstruct.go,
-// tasksstruct.go) but the embedding of one in another, with the layer of
-// what it holds, which is its struct's.
-// A field of a field (TaskRecs.All) counts as the field it is in.
+// contentFieldLayer: every field of Pages (pagesstruct.go) but the
+// embedding of one in another, with the layer of what it holds, which is
+// its struct's.
+// A field of a field (LastCommits.Wiki) counts as the field it is in.
 var contentFieldLayer = map[string]string{
-	"deletions":       "pages",
-	"GivenBases":      "pages",
-	"WrittenBases":    "pages",
-	"noshareMu":       "pages",
-	"NoshareCache":    "pages",
-	"metaMu":          "pages",
-	"MetaCache":       "pages",
-	"metaPruned":      "pages",
-	"metaFreed":       "pages",
-	"freeOS":          "pages",
-	"LastCommits":     "pages",
-	"lastCommitGits":  "pages",
-	"scannedCommits":  "pages",
-	"TaskRecs":        "tasks",
-	"WriteIndexFiles": "tasks",
-	"seenBy":          "tasks",
-	"seenStore":       "tasks",
-	"seenWrite":       "tasks",
-	"Brought":         "tasks",
-	"CountsKept":      "tasks",
-	"tasksSetUp":      "tasks",
-	"Hooks":           "tasks",
-	"Kinds":           "pages",
+	"deletions":      "pages",
+	"GivenBases":     "pages",
+	"WrittenBases":   "pages",
+	"noshareMu":      "pages",
+	"NoshareCache":   "pages",
+	"metaMu":         "pages",
+	"MetaCache":      "pages",
+	"metaPruned":     "pages",
+	"metaFreed":      "pages",
+	"freeOS":         "pages",
+	"LastCommits":    "pages",
+	"lastCommitGits": "pages",
+	"scannedCommits": "pages",
+	"Kinds":          "pages",
 }
 
 // contentLayerFields: every field declared in a top-level declaration of a

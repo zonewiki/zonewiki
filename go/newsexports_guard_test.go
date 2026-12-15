@@ -68,7 +68,7 @@ var newsWikiOnly = []string{"TellCommit", "KickDigests", "Kicked", "TaskWritten"
 // store and to content (a method of start's that calls one would be a door
 // to it).
 var newsHookRoutes = []struct{ pkg, typ, name, home string }{
-	{"content", "Tasks", "Hooks", "internal/content"}, {"content", "Hooks", "TaskWritten", "internal/content"},
+	{"tasks", "Tasks", "Hooks", "internal/tasks"}, {"tasks", "Hooks", "TaskWritten", "internal/tasks"},
 	{"wiki", "Wiki", "committed", ""}, {"wiki", "Wiki", "settingsTaken", ""}, {"wiki", "Wiki", "taskWritten", ""},
 }
 
@@ -87,6 +87,7 @@ func TestNewsHooksAreTheWikisAlone(t *testing.T) {
 		"internal/wiki/startup.go taskWritten":   1, // TaskWritten: content's task hook, start's forwarder
 		"internal/spaces/spaceask.go AskToJoin":  1, // Mails: whether an owner gets the ask's mail
 		"internal/wiki/wiki.go NewWiki":          3, // committed, settingsTaken, taskWritten handed to store.New and content.New
+		"internal/content/contentstruct.go New":  1, // Hooks.TaskWritten: only whether the hook handed in is nil, to refuse it (tasks' home is internal/tasks since V2)
 		"main.go main":                           1, // StartDigests: the morning's mail's loop, started once
 	}
 	holdTo(t, nil, s.outside(nil, s.callsNewsWikiOnly()), today,
@@ -109,7 +110,7 @@ func (s *source) callsNewsWikiOnly() func(ast.Node) bool {
 		objs[obj] = "internal/news"
 	}
 	for _, r := range newsHookRoutes {
-		pkg := map[string]*types.Package{"content": s.content, "wiki": s.wiki}[r.pkg]
+		pkg := map[string]*types.Package{"tasks": s.tasks, "wiki": s.wiki}[r.pkg]
 		var obj types.Object
 		if pkg != nil && pkg.Scope().Lookup(r.typ) != nil {
 			obj, _, _ = types.LookupFieldOrMethod(types.NewPointer(pkg.Scope().Lookup(r.typ).Type()), true, pkg, r.name)

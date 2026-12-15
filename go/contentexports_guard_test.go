@@ -30,65 +30,49 @@ var contentNotUsedAbove = map[string]string{
 	"PageListed":           "the rows Content.ListedFacts hands the doors, which they range over without naming the type",
 	"undoBodyWriter.Write": throughAnInterface,
 	"BaseBytes":            forWikiTests, "BaseCount": forWikiTests, "baseList.Texts": forWikiTests,
-	"Tasks.ApplyAssignee": forWikiTests, "Tasks.ApplyListDelete": forWikiTests, "Content.ApplyUndo": forWikiTests,
-	"Tasks.Brought": forWikiTests, "Tasks.Brought.By": forWikiTests, "Content.ChangesSeen": forWikiTests,
-	"Pages.CommitOthersDraft": forWikiTests, "Tasks.CountsKept": forWikiTests,
-	"Tasks.CountsKept.Of": forWikiTests, "Tasks.GeneralNameRefused": forWikiTests,
-	"Pages.GivenBases": forWikiTests, "Tasks.Hooks": forWikiTests, "Pages.KeepPending": forWikiTests,
-	"Tasks.MayDeleteTask": forWikiTests, "Pages.MetaCache": forWikiTests, "Pages.MoveWithLinks": forWikiTests,
+	"Content.ApplyUndo":       forWikiTests,
+	"Content.ChangesSeen":     forWikiTests,
+	"Pages.CommitOthersDraft": forWikiTests,
+	"Pages.GivenBases":        forWikiTests, "Pages.KeepPending": forWikiTests,
+	"Pages.MetaCache": forWikiTests, "Pages.MoveWithLinks": forWikiTests,
 	"Pages.NoshareCache": forWikiTests, "Pages.PageLogSeen": forWikiTests,
-	"Tasks.PlanListDelete": forWikiTests, "Content.PlanUndo": forWikiTests, "Pages.PlanUploads": forWikiTests,
+	"Content.PlanUndo": forWikiTests, "Pages.PlanUploads": forWikiTests,
 	"Content.TagOwners": forWikiTests, "Pages.UndoAsked": forWikiTests, "Pages.UndoFileRefusal": forWikiTests,
 	"Content.UndoneTogether": forWikiTests,
 	"Pages.WrittenBases":     forWikiTests,
-	"ImportLine":             forWikiTests, "MsgListGeneralMoveNotOwner": forWikiTests, "MsgListGeneralNotOwner": forWikiTests,
-	"MsgListPlaceTaken": forWikiTests, "MsgTaskAssigneeNotInGroup": forWikiTests, "MsgTaskAssigneeReads": forWikiTests,
-	"StagingPrefix": forWikiTests,
-	"TakenText":     forWikiTests, "UploadPlan": forWikiTests, "UploadPlan.Copies": forWikiTests,
+	"ImportLine":             forWikiTests,
+	"StagingPrefix":          forWikiTests,
+	"TakenText":              forWikiTests, "UploadPlan": forWikiTests, "UploadPlan.Copies": forWikiTests,
 	"UploadRefs": forWikiTests, "UndoAsk.Commits": forWikiTests,
 	"UndoAsk.Files": forWikiTests, "UndoAsk.How": forWikiTests, "UndoAsk.Tasks": forWikiTests,
 	"UndoPlan.Done": forWikiTests, "UndoPlan.Grows": forWikiTests, "UndoPlan.Message": forWikiTests,
 	"UndoPlan.Steps": forWikiTests, "UndoPlan.Tasks": forWikiTests, "undoStep.Path": forWikiTests,
 	"undoStep.Slug": forWikiTests, "undoStep.Text": forWikiTests, "uploadCopy.Rel": forWikiTests,
 	"uploadCopy.Src": forWikiTests, "uploadCopy.There": forWikiTests, "uploadRef.File": forWikiTests,
-	"uploadRef.Folder":      forWikiTests,
-	"Tasks.ArchiveDocsPath": forWikiTests, "Pages.TaskReaders": forWikiTests,
+	"uploadRef.Folder":   forWikiTests,
+	"Pages.TaskReaders":  forWikiTests,
 	"SpacesLinksMessage": forWikiTests, "Pages.RebaseLinks": forOtherTests,
-	"Tasks.SeenPath": forOtherTests, "Pages.LeftDraftsDir": forOtherTests,
-	"Comment": forWikiExternalTests, "HistoryEntry": forWikiExternalTests,
-	"ImportInto": forWikiExternalTests, "LastActivity": forWikiExternalTests,
-	"TaskMarkDelay":       forWikiExternalTests,
-	"APITask.MarshalJSON": throughAnInterface,
-	"LinksLeft.Error":     throughAnInterface, "LinksLeft.Unwrap": throughAnInterface,
-	"Look.Before": keptInAFile, "savedTaskDoc.Edited": keptInAFile, "savedTaskDoc.Sum": keptInAFile,
-	"savedTaskDoc.Task": keptInAFile, "savedTaskDocs.Docs": keptInAFile, "savedTaskDocs.Path": keptInAFile,
-	"savedTaskDocs.Stamp": keptInAFile, "savedTaskDocs.Sum": keptInAFile, "savedTaskDocs.Version": keptInAFile,
+	"Pages.LeftDraftsDir": forOtherTests,
+	"ImportInto":          forWikiExternalTests,
+
+	"LinksLeft.Error": throughAnInterface, "LinksLeft.Unwrap": throughAnInterface,
+
 	"DeletedPage": forTheTemplates, "DeletedPage.Date": forTheTemplates, "DeletedPage.Sha": forTheTemplates,
 	"DeletedPage.Slug": forTheTemplates, "DeletedPage.Title": forTheTemplates,
 	"DeletedPageShown.DeletedPage": forTheTemplates, "DeletedPageShown.NoRestore": forTheTemplates,
-	"NewIn": forContentsTests, "Tasks.ApplyListRename": forOtherTests,
+	"NewIn":                    forContentsTests,
 	"Pages.CommitOthersDrafts": forOtherTests,
-	"Pages.LastCommits.Wiki":   forOtherTests, "Tasks.ListDeleteAsked": forOtherTests,
-	"Pages.ListDeletedPages": forOtherTests, "Tasks.ListRenameAsked": forOtherTests,
-	"Tasks.MarkSeen": forOtherTests, "Tasks.MoveStatus": forOtherTests, "Tasks.NewsFor": forOtherTests,
-	"Pages.NotYoursFolder": forOtherTests, "Tasks.PinnedLists": forOtherTests,
-	"Tasks.PlanListRename":   forOtherTests,
-	"Pages.RewritePageLinks": forOtherTests, "Tasks.SaveArchiveDocs": forOtherTests,
-	"Tasks.TaskRecs": forOtherTests, "Tasks.TaskRecs.All": forOtherTests,
-	"Tasks.TaskRecs.Done": forOtherTests, "Tasks.TaskRecs.Files": forOtherTests,
-	"Tasks.TaskRecs.Mu": forOtherTests, "Tasks.TasksChecked": forOtherTests,
-	"Tasks.TasksCheckedPath": forOtherTests,
-	"ImportInto.Up":          forOtherTests, "TaskRecord.Path": forOtherTests, "listRenamePage.Text": forOtherTests,
-	"listRenamePlan.Done": forOtherTests, "listRenamePlan.Pages": forOtherTests,
-	"listRenamePlan.Tasks": forOtherTests, "listRenameTasks.Tasks": forOtherTests,
-	"Pages.Kinds": forThePages,
-	"Pages":       forTheirPackage, "Tasks": forTheirPackage,
-	"Content.Pages":       forTheirPackage,
-	"Tasks.TaskKinds":     forTheirPackage,
-	"taskKind.ForReaders": throughKinds, "taskKind.Inline": throughKinds, "taskKind.Name": throughKinds,
-	"taskKind.Pattern": throughKinds, "taskKind.Refs": throughKinds, "taskKind.Rewrite": throughKinds, "taskKind.Words": throughKinds,
-	"tasksKind.ForReaders": throughKinds, "tasksKind.Inline": throughKinds, "tasksKind.Name": throughKinds,
-	"tasksKind.Pattern": throughKinds, "tasksKind.Refs": throughKinds, "tasksKind.Rewrite": throughKinds, "tasksKind.Words": throughKinds,
+	"Pages.LastCommits.Wiki":   forOtherTests,
+	"Pages.ListDeletedPages":   forOtherTests,
+	"Pages.NotYoursFolder":     forOtherTests,
+	"Pages.RewritePageLinks":   forOtherTests,
+
+	"ImportInto.Up": forOtherTests,
+
+	"Pages.Kinds":   forThePages,
+	"Pages":         forTheirPackage,
+	"Content.Pages": forTheirPackage,
+
 	"MsgPageChangedMeanwhile": acrossTheLayers,
 	"MsgPageNoHistory":        acrossTheLayers,
 	"MsgTagRenameBadName":     acrossTheLayers,
@@ -98,22 +82,18 @@ var contentNotUsedAbove = map[string]string{
 	"MsgUndoAlreadyPages": acrossTheLayers, "MsgUndoAlreadyPagesAndTasks": acrossTheLayers,
 	"MsgUndoChangedSince": acrossTheLayers, "MsgUndoFileUnreadable": acrossTheLayers,
 	"MsgUndoHowMany": acrossTheLayers, "NewPages": acrossTheLayers,
-	"NewTasks": acrossTheLayers, "Pages.CommitSaid": acrossTheLayers, "Pages.MetaAt": acrossTheLayers,
+	"Pages.CommitSaid": acrossTheLayers, "Pages.MetaAt": acrossTheLayers,
 	"Pages.MetaPages": acrossTheLayers, "Pages.PageStamp": acrossTheLayers,
 	"Pages.UndoLookups": acrossTheLayers, "Pages.UndoRefusal": acrossTheLayers,
 	"Pages.UndoStampNow": acrossTheLayers, "Pages.UploadsAsLeft": acrossTheLayers,
 	"Renames":    acrossTheLayers,
 	"Renames.Cn": acrossTheLayers, "Renames.Shas": acrossTheLayers,
-	"SplitSeen":          acrossTheLayers,
-	"Tasks.CatchUpTasks": acrossTheLayers, "Tasks.LandTaskDrafts": acrossTheLayers,
-	"Tasks.MayUndoTask": acrossTheLayers, "Tasks.TaskUndoLocked": acrossTheLayers,
-	"Tasks.TaskUndoPlan": acrossTheLayers, "Tasks.TasksOfCommit": acrossTheLayers,
-	"Tasks.TasksOfIDs": acrossTheLayers,
-	"UndoAsk":          acrossTheLayers,
-	"UndoAsk.Shas":     acrossTheLayers, "UndoAsk.Uploads": acrossTheLayers, "UndoPlan": acrossTheLayers,
+	"SplitSeen": acrossTheLayers,
+
+	"UndoAsk":      acrossTheLayers,
+	"UndoAsk.Shas": acrossTheLayers, "UndoAsk.Uploads": acrossTheLayers, "UndoPlan": acrossTheLayers,
 	"UndoPlan.Commits": acrossTheLayers, "UndoPlan.File": acrossTheLayers, "UndoPlan.Unread": acrossTheLayers,
-	"UnlistedTaskFiles": acrossTheLayers,
-	"undoCommit.Sha":    acrossTheLayers, "undoStep.At": acrossTheLayers, "undoStep.Body": acrossTheLayers,
+	"undoCommit.Sha": acrossTheLayers, "undoStep.At": acrossTheLayers, "undoStep.Body": acrossTheLayers,
 	"undoStep.Size": acrossTheLayers,
 }
 
@@ -151,20 +131,116 @@ func TestEverySharedExportIsUsedAbove(t *testing.T) {
 	checkExportsUsedAbove(t, s, s.shared, "Shared", "internal/shared", "sharedNotUsedAbove", sharedNotUsedAbove)
 }
 
+// tasksNotUsedAbove: the exported names of package tasks
+// (go/internal/tasks) that no file outside it but a test uses, in
+// contentNotUsedAbove's form, each with why it is exported all the same.
+var tasksNotUsedAbove = map[string]string{
+	"APITask.MarshalJSON":        throughAnInterface,
+	"Comment":                    forWikiExternalTests,
+	"HistoryEntry":               forWikiExternalTests,
+	"LastActivity":               forWikiExternalTests,
+	"listRenamePage.Text":        forOtherTests,
+	"listRenamePlan.Done":        forOtherTests,
+	"listRenamePlan.Pages":       forOtherTests,
+	"listRenamePlan.ScanPages":   forContentsOwnTasksTests,
+	"listRenamePlan.Tasks":       forOtherTests,
+	"listRenameTasks.Tasks":      forOtherTests,
+	"Look.Before":                keptInAFile,
+	"MsgListDeleteSameTarget":    forContentsOwnTasksTests,
+	"MsgListGeneralMoveNotOwner": forWikiTests,
+	"MsgListGeneralNotOwner":     forWikiTests,
+	"MsgListMineNoPrivate":       forContentsOwnTasksTests,
+	"MsgListMineNotInOrder":      forContentsOwnTasksTests,
+	"MsgListPlaceTaken":          forWikiTests,
+	"MsgTaskAssigneeNotInGroup":  forWikiTests,
+	"MsgTaskAssigneeReads":       forWikiTests,
+	"MsgTaskTagsMissing":         forContentsOwnTasksTests,
+	"savedTaskDoc.Edited":        keptInAFile,
+	"savedTaskDoc.Sum":           keptInAFile,
+	"savedTaskDoc.Task":          keptInAFile,
+	"savedTaskDocs.Docs":         keptInAFile,
+	"savedTaskDocs.Path":         keptInAFile,
+	"savedTaskDocs.Stamp":        keptInAFile,
+	"savedTaskDocs.Sum":          keptInAFile,
+	"savedTaskDocs.Version":      keptInAFile,
+	"taskKind.ForReaders":        throughKinds,
+	"taskKind.Inline":            throughKinds,
+	"taskKind.Name":              throughKinds,
+	"taskKind.Pattern":           throughKinds,
+	"taskKind.Refs":              throughKinds,
+	"taskKind.Rewrite":           throughKinds,
+	"taskKind.Words":             throughKinds,
+	"TaskMarkDelay":              forWikiExternalTests,
+	"TaskRecord.Path":            forOtherTests,
+	"Tasks.ApplyAssignee":        forWikiTests,
+	"Tasks.ApplyListDelete":      forWikiTests,
+	"Tasks.ApplyListRename":      forOtherTests,
+	"Tasks.ArchiveDocsPath":      forWikiTests,
+	"Tasks.Brought":              forWikiTests,
+	"Tasks.Brought.By":           forWikiTests,
+	"Tasks.ChangeRegistry":       forContentsOwnTasksTests,
+	"Tasks.CountsKept":           forWikiTests,
+	"Tasks.CountsKept.Of":        forWikiTests,
+	"Tasks.FollowersTold":        forContentsOwnTasksTests,
+	"Tasks.GeneralNameRefused":   forWikiTests,
+	"Tasks.HistoryWithSeen":      forContentsOwnTasksTests,
+	"Tasks.Hooks":                forWikiTests,
+	"Tasks.ListDeleteAsked":      forOtherTests,
+	"Tasks.ListRenameAsked":      forOtherTests,
+	"Tasks.MarkSeen":             forOtherTests,
+	"Tasks.MayDeleteTask":        forWikiTests,
+	"Tasks.MoveStatus":           forOtherTests,
+	"Tasks.NewsFor":              forOtherTests,
+	"Tasks.ParseDay":             forContentsOwnTasksTests,
+	"Tasks.PinnedLists":          forOtherTests,
+	"Tasks.PlanListDelete":       forWikiTests,
+	"Tasks.PlanListRename":       forOtherTests,
+	"Tasks.SaveArchiveDocs":      forOtherTests,
+	"Tasks.SeenDir":              forContentsOwnTasksTests,
+	"Tasks.TaskFileAtHead":       forContentsOwnTasksTests,
+	"Tasks.TaskFileChangedIDs":   forContentsOwnTasksTests,
+	"Tasks.TaskRecs":             forOtherTests,
+	"Tasks.TaskRecs.All":         forOtherTests,
+	"Tasks.TaskRecs.Done":        forOtherTests,
+	"Tasks.TaskRecs.Files":       forOtherTests,
+	"Tasks.TaskRecs.Mu":          forOtherTests,
+	"Tasks.TasksChecked":         forOtherTests,
+	"Tasks.TasksCheckedMark":     forContentsOwnTasksTests,
+	"Tasks.TasksCheckedPath":     forOtherTests,
+	"Tasks.UndoOrder":            forContentsOwnTasksTests,
+	"tasksKind.ForReaders":       throughKinds,
+	"tasksKind.Inline":           throughKinds,
+	"tasksKind.Name":             throughKinds,
+	"tasksKind.Pattern":          throughKinds,
+	"tasksKind.Refs":             throughKinds,
+	"tasksKind.Rewrite":          throughKinds,
+	"tasksKind.Words":            throughKinds,
+}
+
+// TestEveryTasksExportIsUsedAbove: TestEveryContentExportIsUsedAbove's
+// check of package tasks (go/internal/tasks): each name it exports is used
+// by a file outside it that go build takes (content and above), or is on
+// tasksNotUsedAbove with why.
+func TestEveryTasksExportIsUsedAbove(t *testing.T) {
+	s, _ := readTypedSource(t)
+	checkExportsUsedAbove(t, s, s.tasks, "Tasks", "internal/tasks", "tasksNotUsedAbove", tasksNotUsedAbove)
+}
+
 // Why an export of contentNotUsedAbove stays one.
 const (
-	forWikiTests         = "the wiki's tests use it (exported for them in 5.3-S2): they test it beside what is above content, and stay in package wiki"
-	forWikiExternalTests = "the wiki's external tests (package wiki_test) name it as content.X"
-	throughAnInterface   = "called through an interface (encoding/json's Marshaler, error, errors.Unwrap), never by its name"
-	keptInAFile          = "a field encoding/gob or encoding/json keeps in a file, which takes exported fields alone"
-	forTheTemplates      = "the web's templates read it by its name (DeletedPageShown, which the wiki forwards)"
-	forContentsTests     = "content's own tests make theirs with it (testContent), as the wiki's make theirs with NewWikiIn"
-	forContentsOwnTests  = "content's tests use it, which make their content with content's helpers (testContent, movesWiki): exported for them until T1 moves or splits them into shared"
-	forOtherTests        = "a test outside content uses it (the wiki's, mcp's, news', spaces'…), by its name or promoted through Wiki"
-	forThePages          = "the pages' registry of the kinds of embed, which content.New hands to Pages and package pages will read"
-	forTheirPackage      = "one of the three structs Content embeds (Shared, Pages, Tasks), the embedding of one, or what New calls on one, which the packages shared, pages and tasks will export (V1–V3)"
-	acrossTheLayers      = "used across content's layers (shared, pages, tasks, content), exported in place (X1) for the packages shared, pages and tasks, which V1–V3 move it into"
-	throughKinds         = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
+	forWikiTests             = "the wiki's tests use it (exported for them in 5.3-S2): they test it beside what is above content, and stay in package wiki"
+	forWikiExternalTests     = "the wiki's external tests (package wiki_test) name it as content.X"
+	throughAnInterface       = "called through an interface (encoding/json's Marshaler, error, errors.Unwrap), never by its name"
+	keptInAFile              = "a field encoding/gob or encoding/json keeps in a file, which takes exported fields alone"
+	forTheTemplates          = "the web's templates read it by its name (DeletedPageShown, which the wiki forwards)"
+	forContentsTests         = "content's own tests make theirs with it (testContent), as the wiki's make theirs with NewWikiIn"
+	forContentsOwnTests      = "content's tests use it, which make their content with content's helpers (testContent, movesWiki): exported for them until T1 moves or splits them into shared"
+	forContentsOwnTasksTests = "content's tests use it, which make their content with content's helpers (testContent, listsContentOpsWiki): exported for them until T1 moves or splits them into tasks"
+	forOtherTests            = "a test outside content uses it (the wiki's, mcp's, news', spaces'…), by its name or promoted through Wiki"
+	forThePages              = "the pages' registry of the kinds of embed, which content.New hands to Pages and package pages will read"
+	forTheirPackage          = "one of the three structs Content embeds (Shared, Pages, Tasks), the embedding of one, or what New calls on one, which the packages shared, pages and tasks will export (V1–V3)"
+	acrossTheLayers          = "used across content's layers (shared, pages, tasks, content), exported in place (X1) for the packages shared, pages and tasks, which V1–V3 move it into"
+	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )
 
 // TestEveryContentExportIsUsedAbove: each exported name package content

@@ -110,10 +110,10 @@ func TestAWriteIsAskedWithWhatItWrites(t *testing.T) {
 		"internal/content/tagrename.go RenameTagOp":           1, // a tag is in no one list: its rename writes every place's tasks
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // is Import pages listed: its place is chosen on the form
 		"internal/web/taskspageweb.go Server.tasksPageViewOf": 2, // the Tasks page's menu: pins, New list…, Rename tag…, of no one place
-		"internal/content/tasklists.go newListAsked":          1, // before the name is checked and the list's owner chosen
-		"internal/content/tasklists.go listForWrite":          1, // its message, also for a list that isn't there
-		"internal/content/tasks.go ReorderTasks":              1, // before the tasks are read
-		"internal/content/tasks.go TaskUndoLocked":            1, // before the tasks are read
+		"internal/tasks/tasklists.go newListAsked":            1, // before the name is checked and the list's owner chosen
+		"internal/tasks/tasklists.go listForWrite":            1, // its message, also for a list that isn't there
+		"internal/tasks/tasks.go ReorderTasks":                1, // before the tasks are read
+		"internal/tasks/tasks.go TaskUndoLocked":              1, // before the tasks are read
 		"internal/web/tasksapi.go Server.apiImport":           1, // before the file's lists are known
 		"internal/web/tasksembed.go Server.buildTasksEmbed":   2, // Import… in a view of no one list; Updates' Mark all read, kept in no place
 		"internal/web/views.go Server.mayDiscuss":             1, // is Discuss… offered: the task's list is chosen in its dialog
@@ -237,7 +237,7 @@ func TestAWriteIsAskedUnderTheNewestSettingsToo(t *testing.T) {
 			t.Errorf("%s doesn't ask UnderBoth: a write judged by the settings in effect alone, which a change waits behind", q)
 		}
 	}
-	for _, q := range []string{"internal/spaces/spaceops.go ManagesSpace", "internal/content/taskby.go MayChangeComment", "internal/content/tasks.go MayDeleteTask"} {
+	for _, q := range []string{"internal/spaces/spaceops.go ManagesSpace", "internal/tasks/taskby.go MayChangeComment", "internal/tasks/tasks.go MayDeleteTask"} {
 		if both[q] == nil {
 			t.Errorf("%s doesn't ask UnderBoth", q)
 		}
@@ -353,42 +353,42 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	today := map[string]int{
 		"internal/access/membership.go TaskSpaces":     1, // Zonewiki's own: every space
 		"internal/access/spacelists.go spaceListsLook": 1, // a cache key of every list's mtime
-		"internal/content/taskrecords.go TasksMtimes":  1, // a cache key of every list's mtime
+		"internal/tasks/taskrecords.go TasksMtimes":    1, // a cache key of every list's mtime
 	}
 	reads := map[string]int{
 		"internal/access/membership.go SeesTaskFiles":      1, // the task found is asked of user (CanSeeTask)
 		"internal/access/ownerholds.go OwnerHolds":         1, // counts only, for a space's move or end the wiki asked of user first (spaces: spaceend.go, spaceshare.go, spaceprivate.go, spacemakeprivate.go)
 		"internal/access/place.go taskFilesOwner":          1, // whose folder a task's files are in; who sees them is asked of that place (SeesTaskFiles, KeptFolder's callers)
 		"internal/access/unsaved.go ClaimUnsaved":          1, // whether any task has the id, to refuse the claim; nothing of the task is handed on
-		"internal/content/listfollow.go FollowListOp":      1, // only ids already in user's own watches, dropped; nothing is shown
-		"internal/content/taskfilesmend.go taskFilesHomes": 1, // a start's mend of where a task's files lie; no reader
-		"internal/content/tasks.go AssignedOpen":           1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
-		"internal/content/tasksetup.go SetUpTasks":         1, // a start's filing; no reader
+		"internal/tasks/listfollow.go FollowListOp":        1, // only ids already in user's own watches, dropped; nothing is shown
+		"internal/tasks/taskfilesmend.go taskFilesHomes":   1, // a start's mend of where a task's files lie; no reader
+		"internal/tasks/tasks.go AssignedOpen":             1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
+		"internal/tasks/tasksetup.go SetUpTasks":           1, // a start's filing; no reader
 		"internal/spaces/signup.go namedInTasks":           1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
 		"internal/spaces/spaceshare.go carriedTasksLocked": 1, // user's own private space, or a space Make private allowed (makePrivateRefused)
 		"internal/spaces/spaceshare.go carryList":          1, // a list user sees (TaskLists(user)), under a move asked first
 		"internal/spaces/spaceshare.go listMovesRead":      1, // the owners user reads (Owners(user)); only whether each can be read
 		// EveryOwner, Files, IDsLocked: every owner's names, task files and task ids.
-		"internal/access/access.go OwnersWritten":                 1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
-		"internal/content/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
-		"internal/content/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
-		"internal/content/tagrename.go readTagFiles":              3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
-		"internal/content/tagrename.go RenameTagOp":               2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
-		"internal/shared/placelanding.go TaskFilesRewritten":      1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
-		"internal/shared/placelanding.go EveryTaskFile":           2, // a move's or an append's links in every task (TaskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
-		"internal/shared/placelanding.go LandPlace":               1, // PlanFilesLocked of EveryTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (LandApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
-		"internal/content/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
-		"internal/content/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
-		"internal/content/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
-		"internal/content/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
-		"internal/content/taskrecords.go TaskRecord.FullTask":     1, // a record's own task from its own file; a record reaches a reader only where its user sees it (CanSeeTask)
-		"internal/content/tasks.go CreateTask":                    1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
-		"internal/content/tasks.go taskUndoBackIDs":               1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
-		"internal/content/tasksetup.go FileInGeneral":             2, // the main space's files, at a start or the naming; no reader
-		"internal/content/tasksetup.go filedOwners":               1, // the owners a start files; no reader
-		"internal/content/tasksetup.go taskDirs":                  1, // the task files' folders, for git; no reader
-		"internal/search/searchindex.go IndexCache.startFiles":    1, // where each place's index file is (PlacePath); which an asker reads is SeenBy's
-		"internal/web/tasksapi.go Server.readWithIDsLocked":       1, // a restore's or an import's: ids stay unique across the files; nothing of a task is handed on
+		"internal/access/access.go OwnersWritten":               1, // kept only where user sees and writes the owner's tasks (SeesTasksAt, MayWriteTasksAt)
+		"internal/tasks/listrename.go newListPlan":              1, // kept only for the list's own owner and the places that see it where it goes (FollowsInto)
+		"internal/tasks/listrename.go listRenamePlan.scanTasks": 2, // the plan's owners (newListPlan's), their files read
+		"internal/content/tagrename.go readTagFiles":            3, // a tag's rename: what user sees of it is asked by each file's owner (tagSeenInTasks: SeesTasksAt)
+		"internal/content/tagrename.go RenameTagOp":             2, // the plan's owners (TagOwners(user, …)), their files read and planned (PlanFilesLocked)
+		"internal/shared/placelanding.go TaskFilesRewritten":    1, // the task files a move's or an append's links change, for othersFirst; returns only their paths, nothing written
+		"internal/shared/placelanding.go EveryTaskFile":         2, // a move's or an append's links in every task (TaskFilesRewritten, landTheirs): each file read and landed by its place, told to no reader
+		"internal/shared/placelanding.go LandPlace":             1, // PlanFilesLocked of EveryTaskFile's files of one place, in Zonewiki's landing; told only where the mover (landTheirs) or the list's op (LandApart: a list's rename, a new list's pin, a deleted list's unpins) sees the place
+		"internal/tasks/listrename.go ApplyListRename":          1, // PlanFiledLocked of the renamed list's owner alone (l.Owner, after listForManage asked that user manages it), in the user's landing of the list's place (landListPlace)
+		"internal/tasks/taskrecords.go TasksMtimes":             3, // a cache key of every file's path and mtime
+		"internal/tasks/taskrecords.go TaskRecords":             2, // every task's record; a reader keeps those its user sees (CanSeeTask)
+		"internal/tasks/taskrecords.go taskFileRecords":         1, // the records of a file TaskRecords reads, for it
+		"internal/tasks/taskrecords.go TaskRecord.FullTask":     1, // a record's own task from its own file; a record reaches a reader only where its user sees it (CanSeeTask)
+		"internal/tasks/tasks.go CreateTask":                    1, // whether the id is taken anywhere, to refuse it; nothing of the task is handed on
+		"internal/tasks/tasks.go taskUndoBackIDs":               1, // whether an id is back where user doesn't see it, to refuse the undo; nothing is handed on
+		"internal/tasks/tasksetup.go FileInGeneral":             2, // the main space's files, at a start or the naming; no reader
+		"internal/tasks/tasksetup.go filedOwners":               1, // the owners a start files; no reader
+		"internal/tasks/tasksetup.go taskDirs":                  1, // the task files' folders, for git; no reader
+		"internal/search/searchindex.go IndexCache.startFiles":  1, // where each place's index file is (PlacePath); which an asker reads is SeenBy's
+		"internal/web/tasksapi.go Server.readWithIDsLocked":     1, // a restore's or an import's: ids stay unique across the files; nothing of a task is handed on
 	}
 	s := readSource(t)
 	found := s.outside(nil, func(n ast.Node) bool { return s.taskfilesEveryone(n) })
@@ -401,7 +401,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	// made only where TaskRecords makes it, of a file Files names, so that
 	// no other path is read through it (a record or a search doc built by
 	// hand around OpenPath(bob)).
-	records := []string{"internal/content/taskrecords.go"}
+	records := []string{"internal/tasks/taskrecords.go"}
 	found = s.outside(records, s.buildsTaskRecord())
 	holdTo(t, records, found, nil, "a tasks.TaskRecord built, or its Path set, whose FullTask reads the task file at that path asking no one",
 		"Take the records TaskRecords makes (a reader keeps those its user sees: CanSeeTask); read a task by its user's Asker.")
@@ -534,8 +534,8 @@ func wikiStoreFiles(fn *types.Func) bool {
 // record put in an interface otherwise (assigned, returned) is out of
 // reach, and so is unsafe arithmetic on one.
 func (s *source) buildsTaskRecord() func(ast.Node) bool {
-	named := s.content.Scope().Lookup("TaskRecord").Type().(*types.Named)
-	pathField, _, _ := types.LookupFieldOrMethod(named, false, s.content, "Path")
+	named := s.tasks.Scope().Lookup("TaskRecord").Type().(*types.Named)
+	pathField, _, _ := types.LookupFieldOrMethod(named, false, s.tasks, "Path")
 	isRecord := func(typ types.Type) bool {
 		if p, ok := types.Unalias(typ).(*types.Pointer); ok {
 			typ = p.Elem()
@@ -623,7 +623,7 @@ func paramType(sig *types.Signature, call *ast.CallExpr, i int) types.Type {
 // add them to the pages' (SearchDocs, ChunkDocs) and their cache
 // (TaskDocs).
 var everyRecordReads = []struct{ pkg, typ, name string }{
-	{"content", "Content", "TaskRecords"}, {"content", "Content", "TaskRecs"},
+	{"tasks", "Tasks", "TaskRecords"}, {"tasks", "Tasks", "TaskRecs"},
 	{"search", "Search", "TaskSearchDocs"}, {"search", "Search", "SearchDocs"},
 	{"search", "Search", "ChunkDocs"}, {"search", "Search", "TaskDocs"},
 }
@@ -645,7 +645,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 	objs := map[types.Object]string{}
 	var names []string
 	for _, r := range everyRecordReads {
-		pkg := map[string]*types.Package{"content": s.content, "search": s.search}[r.pkg]
+		pkg := map[string]*types.Package{"tasks": s.tasks, "search": s.search}[r.pkg]
 		obj, _, _ := types.LookupFieldOrMethod(types.NewPointer(pkg.Scope().Lookup(r.typ).Type()), true, pkg, r.name)
 		if obj == nil {
 			s.t.Fatalf("everyRecordReads names %s.%s.%s, which isn't there: the guard would find none of its uses. Name what it is now.", r.pkg, r.typ, r.name)
@@ -664,7 +664,7 @@ func (s *source) readsEveryRecord() func(ast.Node) bool {
 		}
 		fn, ok := obj.(*types.Func)
 		return ok && slices.Contains(names, fn.Name()) && types.IsInterface(fn.Type().(*types.Signature).Recv().Type()) &&
-			dir != "internal/content" && dir != "internal/shared" && dir != "internal/search"
+			dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/search"
 	}
 }
 
@@ -743,7 +743,7 @@ func TestTheKeptFoldersAreBuiltInOnePlace(t *testing.T) {
 		}
 	}
 	for where, at := range named {
-		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/shared/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
+		if !strings.HasPrefix(where, "internal/wiki/") && !strings.HasPrefix(where, "internal/spaces/") && !strings.HasPrefix(where, "internal/content/") && !strings.HasPrefix(where, "internal/shared/") && !strings.HasPrefix(where, "internal/tasks/") && !strings.HasPrefix(where, "internal/access/") && !strings.HasPrefix(where, "internal/place/") &&
 			!strings.HasPrefix(where, "internal/people/") {
 			t.Errorf("%s names a part of the kept folders (%s): ask the wiki for a folder (UserFolder, SpaceFolder, PlaceOf …), "+
 				"which alone puts one together", where, strings.Join(at, ", "))
@@ -1328,7 +1328,7 @@ func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
 		// internal/spaces: the layer of the wiki's own that writes the
 		// member lists (spaces made, ended, shared; groups; the settings'
 		// edits), as it did in package wiki.
-		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
+		if dir := path.Dir(file); dir != "internal/wiki" && dir != "internal/spaces" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/access" && dir != "internal/people" {
 			t.Errorf("%s: %s, which only the wiki asks: it decides who is in what before the wiki has narrowed the asker "+
 				"(what a connection was given less) or put it under the newest settings. Ask the wiki: Sees, Writes, Own, PlaceSeers, "+
 				"ListMembers, Space, SpaceNames …; what is missing is a method of Wiki that asks here.", at, what)
@@ -1440,7 +1440,7 @@ func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasklogic" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/tasklogic" {
 			t.Errorf("%s: tasklogic.%s, which only the wiki calls: it tells a task's news to whoever its caller says the reader is. "+
 				"Ask the wiki (NewsFor, NewsAll), which asks who they are to the task.", at, what)
 		}
@@ -1534,7 +1534,7 @@ func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
 			continue
 		}
 		at := s.fset.Position(id.Pos())
-		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/store" && dir != "internal/history" {
+		if dir := path.Dir(filepath.ToSlash(at.Filename)); dir != "internal/wiki" && dir != "internal/content" && dir != "internal/shared" && dir != "internal/tasks" && dir != "internal/store" && dir != "internal/history" {
 			t.Errorf("%s: %s, which only the wiki uses: ask the wiki for what the reader sees", at, what)
 		}
 	}
@@ -1577,7 +1577,7 @@ func hiddenStructsMade(t *testing.T, built map[types.Object]string) {
 		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
 	var checked []string
 	for _, dir := range goFolders(t) {
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/store" || dir == "internal/history" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/tasks" || dir == "internal/store" || dir == "internal/history" {
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
@@ -1714,7 +1714,7 @@ func peopleWikiOnlyInterfaces(t *testing.T, s *source, only map[types.Object]str
 	}
 	for name, f := range s.files {
 		dir := path.Dir(name)
-		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/store" {
+		if dir == "internal/wiki" || dir == "internal/content" || dir == "internal/shared" || dir == "internal/tasks" || dir == "internal/store" {
 			continue
 		}
 		ast.Inspect(f, func(n ast.Node) bool {
@@ -1876,6 +1876,9 @@ type source struct {
 	// which Content embeds; its names are the wiki's to the guards, as
 	// content's are.
 	shared *types.Package
+	// tasks: package tasks (content's tasks, which Content embeds); its
+	// names are the wiki's to the guards, as content's are.
+	tasks *types.Package
 	// search: package search (the indexes, the ranking, semantic search),
 	// which Wiki embeds beside content; its names are the wiki's to the
 	// guards, as they were in package wiki.
@@ -1904,7 +1907,7 @@ type source struct {
 // package main writes with the package's name in front (wiki.PlaceOf,
 // place.Everyone).
 func (s *source) held() []*types.Package {
-	return []*types.Package{s.wiki, s.content, s.shared, s.search, s.news, s.spaces, s.store, s.access, s.mcp, s.web, s.place, s.people}
+	return []*types.Package{s.wiki, s.content, s.shared, s.tasks, s.search, s.news, s.spaces, s.store, s.access, s.mcp, s.web, s.place, s.people}
 }
 
 // readSource: the files of package main, the wiki, the tools, the web and
@@ -1915,7 +1918,7 @@ func (s *source) held() []*types.Package {
 func readSource(t *testing.T) *source {
 	t.Helper()
 	typed, _ := readTypedSource(t)
-	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
+	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, tasks: typed.tasks, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
 	}
@@ -2443,7 +2446,7 @@ var reachedThroughLayer = []struct {
 	// the state folder, the clock and git's answers, and sends mail.
 	// internal/spaces: the same (Wiki embeds it too); it reads and takes
 	// the settings, the state folder and the clock, and lands its writes.
-	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
+	{"zonewiki/internal/store", "Store", []string{"internal/wiki", "internal/content", "internal/shared", "internal/tasks", "internal/search", "internal/news", "internal/spaces", "internal/store", "internal/access"}},
 }
 
 // layerMembersToday: today's uses of those members outside, keyed

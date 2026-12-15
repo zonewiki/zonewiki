@@ -88,7 +88,7 @@ var (
 func guardedSources(t *testing.T) map[string]*ast.File {
 	t.Helper()
 	files := map[string]*ast.File{}
-	for _, dir := range []string{".", "../wiki", "../spaces", "../content", "../shared", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
+	for _, dir := range []string{".", "../wiki", "../spaces", "../content", "../shared", "../tasks", "../store", "../access", "../web", "../mcp", "../taskfiles", "../tasklogic", "../history"} {
 		names, err := filepath.Glob(filepath.Join(dir, "*.go"))
 		if err != nil || len(names) == 0 {
 			t.Fatalf("no Go files in %s (%v)", dir, err)
@@ -530,14 +530,14 @@ var listedFolders = map[string]string{
 	"PageCreatedMessage": ".", "Message": "../content", "arrivedOnTop": "../web",
 	"WithTrailers": "../history", "commitMsg": "../mcp",
 	"GitCommit": "../store", "Landing": "../store", "PagesWrite": "../content",
-	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../content",
+	"landTasks": "../taskfiles", "landOrAlso": "../taskfiles", "landAlso": "../taskfiles", "ArchiveOldClosed": "../taskfiles", "FileMendedLocked": "../taskfiles", "CommitFilesLocked": "../taskfiles", "CommitLists": "../tasks",
 	"WriteBothLocked": "../taskfiles", "WriteOpenLocked": "../taskfiles",
-	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "LandPlace": "../shared", "landAppend": "../content", "MoveListTo": "../content",
+	"movePage": "../content", "MoveFolder": "../content", "MoveWithLinks": "../content", "landMove": "../content", "landTheirs": "../content", "LandPlace": "../shared", "landAppend": "../content", "MoveListTo": "../tasks",
 	"deletePlaceFolder": "../spaces", "RemovePlaceFolder": "../access", "placeRemoval": "../access", "moveFolderInto": "../spaces",
-	"LandApart": "../shared", "landListPlace": "../content", "ReorderTasks": "../content", "DeleteTasksLocked": "../content", "ReplacePagesOp": "../content",
-	"commitTasks": "../access", "CreateTask": "../content", "writeNewTaskLocked": "../content", "AddComment": "../content",
-	"DeleteTask": "../content", "TagTasks": "../content", "ReorderMine": "../content", "PositionMine": "../content",
-	"CommitThere": "../shared", "ChangeRegistry": "../content", "changeRegistryLocked": "../content", "landPage": "../content",
+	"LandApart": "../shared", "landListPlace": "../tasks", "ReorderTasks": "../tasks", "DeleteTasksLocked": "../tasks", "ReplacePagesOp": "../content",
+	"commitTasks": "../access", "CreateTask": "../tasks", "writeNewTaskLocked": "../tasks", "AddComment": "../tasks",
+	"DeleteTask": "../tasks", "TagTasks": "../tasks", "ReorderMine": "../tasks", "PositionMine": "../tasks",
+	"CommitThere": "../shared", "ChangeRegistry": "../tasks", "changeRegistryLocked": "../tasks", "landPage": "../content",
 	"landUndo": "../content",
 }
 

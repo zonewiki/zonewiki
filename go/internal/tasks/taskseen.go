@@ -49,6 +49,8 @@ type Look struct {
 	Before *Look `json:"before,omitempty"`
 }
 
+// SeenDir: the folder of the users' files of tasks seen (SeenPath);
+// exported for content's tests (namehistory_test.go) until T1.
 func (tk *Tasks) SeenDir() string { return tk.StatePath("seen") }
 
 // SeenPath: user's file of tasks seen, "" for a name that is no file's;

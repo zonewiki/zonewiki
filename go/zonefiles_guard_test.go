@@ -235,8 +235,8 @@ var zoneFileOwners = map[string]string{
 	"config": "internal/store/", "tmp": "internal/store/", "usage": "internal/store/", "outbox": "internal/store/",
 	"outbox-": "internal/store/", // outbox-<name>.tmp, a spooled mail being written
 	"grants":  "internal/access/", "unsaved-files.json": "internal/access/", "spaces": "internal/access/", "spaces.log": "internal/access/",
-	"watch": "internal/shared/", "seen": "internal/content/", "drafts": "internal/content/", "tasks-checked": "internal/content/",
-	"index/tasks": "internal/content/",
+	"watch": "internal/shared/", "seen": "internal/tasks/", "drafts": "internal/content/", "tasks-checked": "internal/tasks/",
+	"index/tasks": "internal/tasks/",
 	"index":       "internal/search/", "queries.jsonl": "internal/search/",
 	"digest.json": "internal/news/", "wake": "internal/news/",
 	"links": "internal/spaces/", "removed-users": "internal/spaces/",
@@ -250,9 +250,9 @@ var zoneFileOwners = map[string]string{
 var zoneFilePathFuncs = map[string]string{
 	"Store.ConfigPath":       "internal/store/",
 	"Access.GrantsPath":      "internal/access/",
-	"Tasks.TasksCheckedPath": "internal/content/",
+	"Tasks.TasksCheckedPath": "internal/tasks/",
 	"Shared.WatchPath":       "internal/shared/",
-	"Tasks.SeenPath":         "internal/content/",
+	"Tasks.SeenPath":         "internal/tasks/",
 	"Pages.LeftDraftsDir":    "internal/content/",
 	"Search.QueryLogPath":    "internal/search/",
 }
@@ -268,6 +268,7 @@ var zoneFileElsewhere = map[string]struct {
 	"eval.go evalNewQueries":                           {1, "the eval command's input, the query log search writes: a command's own file"},
 	"internal/content/cuttemps.go sweepAsides":         {1, "the start's sweep of what a stopped landing left in gitstore's .zone/aside, by its age"},
 	"internal/content/namehistory.go HasWatchFile":     {1, "whether a name had a watch file, for a name's history beside its seen marks (namehistory.go): shared's WatchPath, which Content embeds"},
+	"internal/content/namehistory.go HasSeenFile":      {1, "whether a name had a file of tasks seen, for a name's history beside its watch file (namehistory.go): the tasks' SeenPath, which Content embeds"},
 	"internal/gitstore/aside.go asides.folder":         {1, "gitstore's own .zone/aside, its landings' folder (the store, below StatePath's Store)"},
 	"internal/spaces/settingsedit.go changeSettings":   {1, zoneSettingsFirstRead},
 	"internal/store/configfile.go Store.StartSettings": {1, "store, the settings' reader, loads the space book with them at load and reload (access writes the spaces' files)"},

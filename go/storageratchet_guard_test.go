@@ -145,7 +145,7 @@ var storageTheStore = []string{"internal/storage/", "internal/gitstore/"}
 // the ratchet counts; package main's files have no folder. taskfiles reads
 // through the store (Store.Storage) and its own writes are counted until
 // they land through it (the storage plan's B6.3b).
-var storageReadsAbove = []string{"internal/access/", "internal/content/", "internal/shared/", "internal/search/", "internal/news/", "internal/spaces/", "internal/wiki/",
+var storageReadsAbove = []string{"internal/access/", "internal/content/", "internal/shared/", "internal/tasks/", "internal/search/", "internal/news/", "internal/spaces/", "internal/wiki/",
 	"internal/mcp/", "internal/web/", "internal/taskfiles/"}
 
 // storageReadAbove: where ("file.go function") is in package main or a
@@ -353,12 +353,12 @@ var storageReadsToday = map[string]int{
 	"internal/shared/placelanding.go LandFiles":               1, // the writes landed (LandWrites), as WritePagesOp's and CreateQuicknote's Land were
 	"internal/content/pageopsimport.go ImportOp":              1,
 	"internal/content/pageopsimport.go importBody":            1, // the converter's folder, not the wiki's
-	"internal/content/taskrecords.go SaveArchiveDocs":         1,
-	"internal/content/taskrecords.go archiveDocs":             1,
-	"internal/content/taskseen.go loadSeen":                   2,
-	"internal/content/taskseen.go setLook":                    1,
-	"internal/content/tasksetup.go TasksChecked":              2,
-	"internal/content/tasksetup.go taskDirs":                  1,
+	"internal/tasks/taskrecords.go SaveArchiveDocs":           1,
+	"internal/tasks/taskrecords.go archiveDocs":               1,
+	"internal/tasks/taskseen.go loadSeen":                     2,
+	"internal/tasks/taskseen.go setLook":                      1,
+	"internal/tasks/tasksetup.go TasksChecked":                2,
+	"internal/tasks/tasksetup.go taskDirs":                    1,
 	"internal/shared/unversioned.go UncommittedFiles":         1, // each file's time on disk (UncommittedFileOf), as UncommittedEntries, pendingSaid and the commit routes had it
 	"internal/shared/watchfile.go ChangeWatches":              1,
 	"internal/shared/watchfile.go loadWatches":                1,
@@ -507,8 +507,8 @@ var storageReadsStay = map[string]string{
 	"internal/content/merge.go LeaveDraft":                    zoneOwnFile,
 	"internal/content/namehistory.go WatchesUnder":            zoneOwnFile,
 	"internal/content/namehistory.go nameHistoryThere":        zoneOwnFile,
-	"internal/content/taskseen.go loadSeen":                   zoneOwnFile,
-	"internal/content/taskseen.go setLook":                    zoneOwnFile,
+	"internal/tasks/taskseen.go loadSeen":                     zoneOwnFile,
+	"internal/tasks/taskseen.go setLook":                      zoneOwnFile,
 	"internal/shared/watchfile.go ChangeWatches":              zoneOwnFile,
 	"internal/shared/watchfile.go loadWatches":                zoneOwnFile,
 	"internal/shared/watchfile.go ReadWatched":                zoneOwnFile,
