@@ -178,7 +178,7 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 // the user still sees it there; else My tasks (/tasks?mine=1). With no
 // list in the wiki /tasks, which is the same tasks.
 func (sv *Server) tasksLinkHref(rq *shared.Req) string {
-	if len(sv.wk.Content.TaskListsFor(rq)) == 0 {
+	if len(sv.wk.Tasks.TaskListsFor(rq)) == 0 {
 		return "/tasks"
 	}
 	place := rq.TasksPlace // on /tasks the view it shows, else the cookie's
@@ -187,7 +187,7 @@ func (sv *Server) tasksLinkHref(rq *shared.Req) string {
 			place, _ = url.QueryUnescape(value)
 		}
 	}
-	if href := sv.wk.Content.PlaceHrefFor(rq, place); href != "" {
+	if href := sv.wk.Tasks.PlaceHrefFor(rq, place); href != "" {
 		return href
 	}
 	return tasklogic.MineHref
@@ -721,7 +721,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
 		sh.Changes = sv.wk.Store.Cfg.Caps.History
-		if sh.Updates = sv.wk.Content.HasUpdatesFor(rq); sh.Updates {
+		if sh.Updates = sv.wk.Tasks.HasUpdatesFor(rq); sh.Updates {
 			sh.UpdatesNew, sh.UpdatesOpen = sv.updatesCount(rq), rq.Asked != nil && rq.Asked.Path == tasklogic.UpdatesHref
 		}
 		sh.Watches = sv.wk.Shared.MayWatch(rq.User) && sv.wk.Store.Cfg.Caps.History
@@ -936,7 +936,7 @@ func (sv *Server) linkSections(rq *shared.Req, backlinks []wiki.PageRef, tasks [
 		sections = append(sections, linkSection{ID: "backlinks", Heading: "Backlinks", Links: pageLinks(backlinks)})
 	}
 	if len(tasks) > 0 {
-		lists := sv.wk.Content.TaskListsFor(rq)
+		lists := sv.wk.Tasks.TaskListsFor(rq)
 		var links []pageLink
 		for _, t := range tasks {
 			l := pageLink{Href: tasksyntax.TaskHref(t.ID, "open", tasksyntax.TaskListRef(tasksyntax.TaskLinkObj(t), lists), ""),
@@ -1272,7 +1272,7 @@ func (sv *Server) quicknoteMenu(rq *shared.Req, slug, title string, q url.Values
 // the reader writes, by slug.
 func (sv *Server) notePages(rq *shared.Req) []wiki.PageRef {
 	var pages []wiki.PageRef
-	for _, p := range rq.PageFiles(sv.wk.Content.Shared) {
+	for _, p := range rq.PageFiles(sv.wk.Shared) {
 		if !sv.wk.Access.IsQuicknote(p.Slug) && !sv.wk.Pages.HiddenPage(rq, p.Slug) && sv.wk.Access.CanWrite(rq.Who(), p.Slug) {
 			t, _ := sv.wk.Pages.PageMeta(p.Path, p.Slug)
 			pages = append(pages, wiki.PageRef{Slug: p.Slug, Title: t})

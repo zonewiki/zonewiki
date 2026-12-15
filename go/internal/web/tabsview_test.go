@@ -337,7 +337,7 @@ func listTabsViewSetup(t *testing.T) (*wiki.Wiki, *Server) {
 // where they don't see it.
 func listTabsViewOf(sv *Server, rq *shared.Req, ref string, embed bool) string {
 	params := tasksyntax.ParseTasksParams("list=" + ref)
-	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Content.TaskListsFor(rq)); ok {
+	if l, ok := tasksyntax.ResolveList(ref, sv.wk.Tasks.TaskListsFor(rq)); ok {
 		params = l.Params
 		if embed {
 			on := tasksyntax.ParseTasksParams("list=" + ref + " tag=x")

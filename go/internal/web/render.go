@@ -43,7 +43,7 @@ import (
 // anchor is made from its code as written ([[Page#Run `make` now]]).
 func (sv *Server) wikilinker(rq *shared.Req, slugs map[string]bool, from string) func(inner string) (open, label, close string) {
 	if slugs == nil {
-		slugs = rq.SlugSet(sv.wk.Content.Shared)
+		slugs = rq.SlugSet(sv.wk.Shared)
 	}
 	return func(inner string) (string, string, string) {
 		page, section, label := mdtext.SplitWikilink(inner)
@@ -253,7 +253,7 @@ func (sv *Server) injectTaskRefs(rq *shared.Req, html string, refs []string) str
 		}
 		html = html[i+4:]
 	}
-	lists := sv.wk.Content.TaskListsFor(rq)
+	lists := sv.wk.Tasks.TaskListsFor(rq)
 	return taskRefTokenRE.ReplaceAllStringFunc(b.String(), func(m string) string {
 		i, err := strconv.Atoi(taskRefTokenRE.FindStringSubmatch(m)[1])
 		if err != nil || i >= len(refs) {
@@ -366,7 +366,7 @@ func (sv *Server) sectionTaskChips(rq *shared.Req, tasks []wiki.TaskLink) map[st
 	if len(order) == 0 {
 		return chips
 	}
-	lists := sv.wk.Content.TaskListsFor(rq)
+	lists := sv.wk.Tasks.TaskListsFor(rq)
 	for _, anchor := range order {
 		ts := byAnchor[anchor]
 		var items strings.Builder

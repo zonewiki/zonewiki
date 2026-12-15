@@ -319,7 +319,7 @@ func (tl *Tools) taskSearchWords(s *taskSearch, tag, query string, user asker.As
 	if bad != "" {
 		return ToolErr(bad + " names no day: a day is today, tomorrow, a weekday, +3, +2w or YYYY-MM-DD")
 	}
-	s.dates = func(t *access.Task) bool { return dates.Matches(tl.wk.Content.Tasks, t, user) }
+	s.dates = func(t *access.Task) bool { return dates.Matches(tl.wk.Tasks, t, user) }
 	s.q = textsearch.ParseQuery(rest)
 	return nil
 }

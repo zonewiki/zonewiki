@@ -142,7 +142,7 @@ func (tl *Tools) listPages(args jsonobj.Obj, base string, user asker.Asker) (str
 	// The pages as the store lists them with their times: a listing that
 	// failed is an error, never a wiki without pages.
 	rq := &shared.Req{User: user}
-	listed, err := tl.wk.Content.ListedFacts(rq)
+	listed, err := tl.wk.Pages.ListedFacts(rq)
 	if err != nil {
 		return "", err
 	}

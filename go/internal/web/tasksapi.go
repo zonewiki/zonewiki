@@ -334,7 +334,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	}
 	user := userOf(r)
 	in, filter := sv.wk.Tasks.ScopeFilter(user, queryScope(r), sv.wk.Tasks.TaskLists(user)), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner)
-	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Content.Tasks, t, user) },
+	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user) },
 		min(limit, closedPageMax), q.Get("task"))
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.wk.Tasks.APITasks(page), "total": total})
 	return nil
@@ -405,7 +405,7 @@ func (sv *Server) apiCreateTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
+	writeJSON(w, http.StatusCreated, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
 	return nil
 }
 
@@ -420,7 +420,7 @@ func (sv *Server) apiUpdateTask(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
+	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
 	return nil
 }
 
@@ -442,7 +442,7 @@ func (sv *Server) apiToggleCheck(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
+	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
 	return nil
 }
 
@@ -461,7 +461,7 @@ func (sv *Server) apiAddComment(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusCreated, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
+	writeJSON(w, http.StatusCreated, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
 	return nil
 }
 
@@ -551,7 +551,7 @@ func (sv *Server) apiEditComment(w http.ResponseWriter, r *http.Request) error {
 	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentEdited.Say()); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
+	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
 	return nil
 }
 
@@ -574,7 +574,7 @@ func (sv *Server) apiDeleteComment(w http.ResponseWriter, r *http.Request) error
 	if err := sv.wk.Access.TaskFiles.WriteBothLocked(userOf(r), active, closed, commitwords.TaskCommentDeleted.Say()); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Content.Tasks})
+	writeJSON(w, http.StatusOK, tasks.APITask{Task: t, Cn: sv.wk.Tasks})
 	return nil
 }
 

@@ -63,7 +63,7 @@ func (sv *Server) doSearch(rq *shared.Req, raw string, unlinked bool, limit int,
 		}
 	}
 	sections := sv.wk.Search.BestSections(rq, q, slugs)
-	names := sv.wk.Content.TaskListsFor(rq)
+	names := sv.wk.Tasks.TaskListsFor(rq)
 	var by func(string, time.Time) string
 	if len(slugs) > 0 {
 		by = sv.wk.Pages.WhoChanged(rq)
@@ -135,7 +135,7 @@ func (sv *Server) relatedSection(rq *shared.Req, slug, path string, backlinks []
 	plain := search.SeesNoTask(rq)
 	files := map[string]string{}
 	known := map[string]bool{}
-	for _, p := range rq.PageFiles(sv.wk.Content.Shared) { // the request's listing, one that failed refused (viewPage)
+	for _, p := range rq.PageFiles(sv.wk.Shared) { // the request's listing, one that failed refused (viewPage)
 		if !sv.wk.Pages.HiddenPage(rq, p.Slug) && !sv.wk.Search.VisitorSkips(rq, p.Slug) { // before the top five, so they are five the user may see
 			files[p.Slug], known[p.Slug] = p.Path, true
 		}
