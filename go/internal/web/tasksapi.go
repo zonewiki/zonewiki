@@ -39,7 +39,7 @@ import (
 // 403 for a viewer's change to a shared task, 409 for a text someone else
 // changed meanwhile), a move to another space that asks first as 409
 // {"error": the question, "confirm": the yes to send back with the same
-// write} (wiki.AskError.Yes),
+// write} (shared.AskError.Yes),
 // 404, or 503 when a task list file is unreadable (the client retries), in
 // ErrCorrupt's own words as MCP says it: what wraps it (a path, by %w or
 // errors.Join) goes to the log, never to the client; a write the store

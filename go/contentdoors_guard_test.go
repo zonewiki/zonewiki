@@ -15,10 +15,11 @@ import (
 // was split into (shared, pages, tasks, content), each with why no package
 // above them but the wiki may name it: it lands, reads or writes without
 // asking the access layer, as its caller has asked (X1's review, M1), or it
-// is exported only so that those four reach each other. Wiki embeds
-// Content, so each is promoted onto *wiki.Wiki with nothing in the
-// compiler to stop the web, the tools, main, search, news or spaces from
-// calling it. Beside these, every name of contentNotUsedAbove,
+// is exported only so that those four reach each other. Wiki's fields
+// Shared, Pages, Tasks and Content are exported (and Content embedded,
+// until boundary step 2's last piece), so each is reachable from
+// *wiki.Wiki (wk.Shared.LandFiles) with nothing in the compiler to stop
+// the web, the tools, main, search, news or spaces from calling it. Beside these, every name of contentNotUsedAbove,
 // sharedNotUsedAbove, pagesNotUsedAbove and tasksNotUsedAbove (exported
 // for a test, an interface, a file), and every method of Shared, Pages,
 // Tasks or Content named Land… or …Locked, is a door too

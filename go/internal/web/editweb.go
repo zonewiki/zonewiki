@@ -37,7 +37,7 @@ type editView struct {
 	Git                         bool
 	RenameError, RenameName     string
 	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
-	RenameConfirm               string   // and the yes to it the form sends (wiki.AskError.Confirm)
+	RenameConfirm               string   // and the yes to it the form sends (shared.AskError.Confirm)
 	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
 	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
 	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)

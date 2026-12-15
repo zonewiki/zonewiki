@@ -517,7 +517,7 @@ func RefusedWith(err error, kind wiki.Refusal) bool {
 }
 
 // ConfirmOf: the yes to the question err asks (a move to another space, a
-// wiki.AskError) of a move to the name to, as a door sends it back
+// shared.AskError) of a move to the name to, as a door sends it back
 // (AskError.Confirm); the test fails where err asks nothing.
 func ConfirmOf(t *testing.T, err error, to string) string {
 	t.Helper()

@@ -76,7 +76,7 @@ func (sv *Server) listReadsWhy(user asker.Asker, l wiki.ListInfo) string {
 // menu offers the user and its dialogs (q: one back from a refusal or a
 // question, with the names it was of alone: what they are refused for or
 // ask is said again here, so no words of a request are shown, and a yes is
-// to the question shown, wiki.ConfirmValue). A dialog opens on a place or
+// to the question shown, shared.ConfirmValue). A dialog opens on a place or
 // a list its select offers, chosen there as the yes names it, so what it
 // says is of what its button sends; on any other it says so alone.
 func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
@@ -351,7 +351,7 @@ func listBack(w http.ResponseWriter, r *http.Request, ref string, params ...stri
 // renameTagRoute: the Rename tag… dialog of /tasks?tag=<tag>. A refusal
 // goes back to the dialog with the name alone, and a new name in use there
 // with the offer to merge, both said again from it (tagRenameAsk). merge:
-// the yes to that offer, of that name (wiki.ConfirmValue).
+// the yes to that offer, of that name (shared.ConfirmValue).
 func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 	tag, name := r.PostFormValue("tag"), strings.TrimSpace(r.PostFormValue("new_name"))
 	back := "/tasks?tag=" + url.QueryEscape(strings.TrimLeft(strings.TrimSpace(tag), "#"))
@@ -379,7 +379,7 @@ func (sv *Server) renameTagRoute(w http.ResponseWriter, r *http.Request) {
 // tagRenameAsk: the tag's rename dialog's refusal of the name it came back
 // with, said again (renameTagRoute sends the name alone); a name in use
 // with the offer to merge, and merge the yes to it the form sends
-// (wiki.ConfirmValue of the name and the offer), which renameTagRoute asks
+// (shared.ConfirmValue of the name and the offer), which renameTagRoute asks
 // again before it merges.
 func (sv *Server) tagRenameAsk(user wiki.Asker, tag, name string) (refused, merge string) {
 	_, err := sv.wk.Content.CheckTagRename(user, tag, name, false)

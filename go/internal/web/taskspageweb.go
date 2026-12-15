@@ -189,10 +189,10 @@ type tasksPageView struct {
 	ListRenameName, ListRenameError string
 	DeleteError, ShareError         string // a refusal or question said again (listMenuOf)
 	DeleteTo                        string // the list Delete… came back with (its tasks to go there)
-	DeleteConfirm                   string // and the yes to its question the form sends (wiki.ConfirmValue)
+	DeleteConfirm                   string // and the yes to its question the form sends (shared.ConfirmValue)
 	DeleteClose                     bool   // the box it came back with
 	ShareFor                        string // the For Make shared… came back with
-	ShareConfirm                    string // and the yes to its question the form sends (wiki.ConfirmValue)
+	ShareConfirm                    string // and the yes to its question the form sends (shared.ConfirmValue)
 	Menu, Write, Users              bool
 	Manage                          bool   // the list is the user's to rename, delete and set (CanManageList)
 	WritesList                      bool   // the user writes its tasks (CanWriteList): its unassigned ones are theirs to take
@@ -203,7 +203,7 @@ type tasksPageView struct {
 	// offers, those the user writes in (SpacesWritten).
 	ForError                  string
 	ForValue                  string // what its For starts with: the list's place, or the one the dialog came back with
-	ForConfirm                string // the yes to its question the form sends (wiki.ConfirmValue): Save again goes on
+	ForConfirm                string // the yes to its question the form sends (shared.ConfirmValue): Save again goes on
 	Members, Groups           []string
 	Main                      bool
 	Mine, MineAssigns         bool

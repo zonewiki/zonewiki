@@ -571,7 +571,7 @@ func (tl *Tools) confirmArg(args jsonobj.Obj, to string) (string, error) {
 
 // confirmHint: a move that asks first (AskError), as a tool says it, with
 // the exact yes to pass with the second try: the name and the question's
-// digest (wiki.AskError.Confirm).
+// digest (shared.AskError.Confirm).
 func confirmHint(err error, to string) error {
 	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		return askedHint(ask, ask.Confirm(to))
@@ -581,7 +581,7 @@ func confirmHint(err error, to string) error {
 
 // moveHint: a task's or a list's move to another space that asks first,
 // as a tool says it (confirmHint), with the yes of the list's address it
-// goes to (wiki.AskError.Yes).
+// goes to (shared.AskError.Yes).
 func moveHint(err error) error {
 	if ask := (*shared.AskError)(nil); errors.As(err, &ask) {
 		return askedHint(ask, ask.Yes())

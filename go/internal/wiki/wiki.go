@@ -3,7 +3,8 @@
 // imports' lock) and embeds its Content (package content: the page writes'
 // locks, the page and task caches, the watches, on the store's config,
 // settings and usage and the access layer's task store and connections;
-// its Pages, package pages', held as Wiki's field Pages too),
+// its Shared, package shared's, and its Pages, package pages', held as
+// Wiki's fields Shared and Pages too),
 // its Search on the same Content (package search: the semantic index, the
 // search caches), its News on it too (package news: the morning mail's
 // state) and its Spaces on it and the News (package spaces: the links'
@@ -74,7 +75,7 @@ import (
 //   - A method of another type that reaches it takes wk *Wiki as its first
 //     parameter, or sh *Shared, pg *Pages or tk *Tasks in content's files
 //     by their layer (rq.PageFiles(sh); a caller above hands it
-//     wk.Content.Shared), or sr *Search in search's
+//     wk.Shared), or sr *Search in search's
 //     (p.SeenBy(sr, user); a caller above hands it wk.Search), or nw *News
 //     in news's (changesSince(w, nw, …); a caller above hands it wk.News),
 //     or sps *Spaces in spaces' (c.Take(sps, key); a caller above hands it

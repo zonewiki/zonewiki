@@ -21,7 +21,7 @@ import (
 
 // servePublic serves the browser code (public/): files only, nothing
 // outside the folder. The binary's copy goes under its stamp
-// (/public/<stamp>/…, wiki.PublicStamp: a hash of its files), which every
+// (/public/<stamp>/…, shared.PublicStamp: a hash of its files), which every
 // page names (publicURL): there the browser keeps it for good without
 // asking, as an update or a rollback that changes a file changes the
 // stamp. Another stamp (a page opened before an update) or none (an old
@@ -66,7 +66,7 @@ func servePublic(w http.ResponseWriter, r *http.Request) {
 	serveFS(w, r, files, name, "")
 }
 
-// isPublicStamp: s has a stamp's form (12 hex digits, wiki.PublicStamp),
+// isPublicStamp: s has a stamp's form (12 hex digits, shared.PublicStamp),
 // which no folder of public/ has.
 func isPublicStamp(s string) bool {
 	return len(s) == 12 && strings.Trim(s, "0123456789abcdef") == ""
