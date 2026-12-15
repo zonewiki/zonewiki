@@ -79,9 +79,10 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /tasks/delete-list", sv.writesPages(sv.deleteListRoute))
 	mux.HandleFunc("POST /tasks/share-list", sv.writesPages(sv.shareListRoute))
 	mux.HandleFunc("POST /tasks/list-for", sv.writesPages(sv.listForRoute))
-	// A pin, a follow and the pins' order are the user's own (their
-	// registry, their watch file), written under the task files' lock
-	// alone, as a list's rename re-points pins under it: no page lock.
+	// A pin and the pins' order are the user's own registry, written
+	// under the task files' lock alone, as a list's rename re-points pins
+	// under it; a follow is their watch file's (ChangeWatches). None of
+	// them writes a page: no page lock.
 	mux.HandleFunc("POST /tasks/pin-list", sv.pinListRoute)
 	mux.HandleFunc("POST /tasks/follow-list", sv.followListRoute)
 	mux.HandleFunc("POST /tasks/pin-order", sv.pinOrderRoute)

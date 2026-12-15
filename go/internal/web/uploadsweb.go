@@ -256,13 +256,14 @@ func (sv *Server) uploadSaver(w http.ResponseWriter, r *http.Request, f multipar
 }
 
 // saveUpload: store (StoreUpload or StoreFreeUpload, handed the page
-// lock's value and via) for the route, which answers what went wrong: a file put at filename since
-// the "replace?" question was asked (UploadedMeanwhile) as the question
-// again (409, the conflict the page's dialog answers). An assistant's
-// upload with its token is marked as an assistant's, as upload_file's is
-// (mcpMark). Under PagesMu, as upload_file is and as the end of a space
-// is (spaceEndRoute): an upload into a space being ended lands before the
-// end, or is refused after it (StoreUpload asks Writes).
+// lock's value and via) for the route, which answers what went wrong: a
+// file put at filename since the "replace?" question was asked
+// (UploadedMeanwhile) as the question again (409, the conflict the page's
+// dialog answers). An assistant's upload with its token is marked as an
+// assistant's, as upload_file's is (mcpMark). Under PagesMu, as
+// upload_file is and as the end of a space is (spaceEndRoute): an upload
+// into a space being ended lands before the end, or is refused after it
+// (StoreUpload asks Writes).
 func (sv *Server) saveUpload(w http.ResponseWriter, r *http.Request, filename string, store func(ph shared.PagesHeld, via string) error) bool {
 	via := ""
 	if byToken(r) {

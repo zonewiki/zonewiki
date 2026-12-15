@@ -446,8 +446,7 @@ func (sv *Server) newListRoute(ph shared.PagesHeld, w http.ResponseWriter, r *ht
 // pinOrderRoute: the pinned lists in a new order (the row's pills, dragged:
 // js/listsrow.js): every list field a ref, in the order wanted.
 func (sv *Server) pinOrderRoute(w http.ResponseWriter, r *http.Request) {
-	if err := r.ParseForm(); err != nil {
-		badRequestPage(w)
+	if !pinFormRead(w, r) {
 		return
 	}
 	if err := sv.wk.Tasks.PinOrderOp(userOf(r), r.PostForm["list"]); err != nil {
@@ -601,7 +600,24 @@ func (sv *Server) followListRoute(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, tasksyntax.ListHref(ref), http.StatusFound)
 }
 
+// pinFormRead: a pin route's form read, or answered why not: a body over
+// the server's limit 413 (as writesPages answers it), another that can't
+// be read 400.
+func pinFormRead(w http.ResponseWriter, r *http.Request) bool {
+	err := r.ParseForm()
+	switch {
+	case tooLarge(err):
+		tooLargeError(w, bodyMax)
+	case err != nil:
+		badRequestPage(w)
+	}
+	return err == nil
+}
+
 func (sv *Server) pinListRoute(w http.ResponseWriter, r *http.Request) {
+	if !pinFormRead(w, r) {
+		return
+	}
 	ref := tasksyntax.CleanList(r.PostFormValue("list"))
 	if err := sv.wk.Tasks.PinListOp(userOf(r), ref, r.PostFormValue("pin")); err != nil {
 		pageFailed(w, r, err)
