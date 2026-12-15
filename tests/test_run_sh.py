@@ -467,7 +467,8 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     repo, env, log = sandbox
     _git(repo, "branch", "-M", "main")
     files = {"go/main.go": "", "go/internal/wiki/wiki.go": "", "go/internal/web/web.go": "",
-             "go/internal/fold/fold.go": "", "tests/test_old.py": ""}
+             "go/internal/fold/fold.go": "", "go/internal/left/a.go": "package left\n",
+             "go/internal/left/b.go": "package left\n", "tests/test_old.py": ""}
     for name, text in files.items():
         (repo / name).parent.mkdir(parents=True, exist_ok=True)
         (repo / name).write_text(text)
@@ -478,6 +479,8 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     (repo / "go/internal/wiki/wiki.go").write_text("package wiki\n")
     (repo / "go/internal/web/templates").mkdir()
     (repo / "go/internal/web/templates/page.html").write_text("x")
+    # Moved out: the package it left is checked too (git sees a rename).
+    _git(repo, "mv", "go/internal/left/b.go", "go/internal/fold/b.go")
     _git(repo, "add", ".")
     _git(repo, "commit", "-q", "--no-verify", "-m", "piece")
     (repo / "go/internal/fold/testdata").mkdir()
@@ -491,16 +494,25 @@ def test_quick_without_names_checks_what_differs_from_main(sandbox):
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     run = _quick_run(log)
-    assert "-e QUICK_PKGS=. ./internal/fold ./internal/web ./internal/wiki -e QUICK_RUN= -e QUICK_PYTEST=1 " in run
+    assert "-e QUICK_PKGS=. ./internal/fold ./internal/left ./internal/web ./internal/wiki -e QUICK_RUN= -e QUICK_PYTEST=1 " in run
     assert run.rstrip().endswith("-- tests/test_js_guards.py tests/test_new.py tests/test_old.py")
 
 
 def test_quick_with_nothing_changed_runs_nothing(sandbox):
     repo, env, log = sandbox
+    _git(repo, "branch", "-M", "main")
     r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
     assert r.returncode == 0, r.stderr
     assert "Nothing to check" in r.stderr
     assert not log.exists()
+
+
+def test_quick_without_main_says_so_rather_than_nothing_changed(sandbox):
+    repo, env, log = sandbox
+    _git(repo, "branch", "-M", "elsewhere")
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 1 and "no merge base with main" in r.stderr
+    assert "Nothing to check" not in r.stderr and not log.exists()
 
 
 def test_quick_refuses_what_it_doesnt_know(sandbox):

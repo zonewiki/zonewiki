@@ -480,18 +480,23 @@ case "${1:-up}" in
       esac
     done
     if [[ -z $named ]]; then
-      base=$(git merge-base HEAD main 2>/dev/null || git rev-parse HEAD)
+      # A failed git is an error, never "nothing changed".
+      base=$(git merge-base HEAD main) || { echo "./run.sh quick: no merge base with main; name what to check." >&2; exit 1; }
+      # --no-renames: a moved file names the package it left too.
+      changed=$(git -c core.quotePath=false diff --name-only --no-renames "$base") &&
+        untracked=$(git -c core.quotePath=false ls-files --others --exclude-standard) || exit 1
       root=
       while IFS= read -r f; do
         case "$f" in
           # The package a file is part of (a template or testdata too): the
           # nearest folder up that still has Go files, the root left to root.
+          go/go.mod|go/go.sum) root=1 pkgs+=(./...) ;;
           go/*)
             root=1 d=${f%%/testdata/*}
             [[ $d != "$f" ]] || d=$(dirname "$f")
             while [[ $d == go/* ]] && ! compgen -G "$d/*.go" >/dev/null; do d=$(dirname "$d"); done
             [[ $d != go/* ]] || pkgs+=("./${d#go/}") ;;
-          docs/*|public/*) root=1 ;;
+          docs/*|public/*|zonefiles.go) root=1 ;;
         esac
         case "$f" in
           tests/e2e/*|tests/test_tasks_core.py) ;;
@@ -499,7 +504,7 @@ case "${1:-up}" in
           public/*.js) pyargs+=(tests/test_js_guards.py) ;;
           docs/manual/*) pyargs+=(tests/test_help.py) ;;
         esac
-      done < <({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+      done < <(printf '%s\n' "$changed" "$untracked" | sort -u)
       [[ -z $root ]] || pkgs+=(.)
     fi
     # Each package and test file once, in a stable order (no mapfile: bash 3.2).
