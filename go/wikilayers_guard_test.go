@@ -462,7 +462,10 @@ var wikiLayerTypes = []string{"access.Access", "content.Content", "news.News", "
 // a field or an embedding of one: a zero wiki, nil layers). Not seen: a
 // write the walk can't tell by its spelling, through a type parameter
 // (func reset[T any](p *T) { var z T; *p = z }; reset(sv.wk)), reflection
-// or a decoder (json.Unmarshal(b, sv.wk)); each takes deliberate code.
+// or a decoder (json.Unmarshal(b, sv.wk)); nor a zero wiki that no
+// declaration or literal names: make([]wiki.Wiki, 1)[0], a chan of one, a
+// named slice or a generic box holding one, new(T) with T = wiki.Wiki.
+// Each takes deliberate code.
 // Only assemble, which makes the layers, is exempt. The wiki's
 // tests aren't read: theirs compare wk.Search.Content == wk.Content on
 // purpose. Files built only with a tag (sqlitestore, faultpoints) aren't
