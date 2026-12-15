@@ -29,7 +29,7 @@ internal/search 844/1006 83.9%
 internal/semantic 516/600 86.0%
 internal/settingsfile 151/158 95.6%
 internal/shared 387/1018 38.0%
-internal/spaces 1790/2201 81.3%
+internal/spaces 1863/2201 84.6%
 internal/storage 307/309 99.4%
 internal/storage/storagetest 0/1450 0.0%
 internal/store 1595/1865 85.5%
