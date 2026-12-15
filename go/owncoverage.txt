@@ -19,7 +19,7 @@ internal/modetest 14/20 70.0%
 internal/news 503/722 69.7%
 internal/oplog 15/17 88.2%
 internal/pagefiles 63/219 28.8%
-internal/pages 0/2937 0.0%
+internal/pages 2363/2937 80.5%
 internal/people 952/1018 93.5%
 internal/place 143/144 99.3%
 internal/refusal 0/8 0.0%
@@ -28,7 +28,7 @@ internal/said 0/2 0.0%
 internal/search 844/1006 83.9%
 internal/semantic 516/600 86.0%
 internal/settingsfile 151/158 95.6%
-internal/shared 38/1018 3.7%
+internal/shared 387/1018 38.0%
 internal/spaces 1790/2201 81.3%
 internal/storage 307/309 99.4%
 internal/storage/storagetest 0/1450 0.0%
@@ -36,7 +36,7 @@ internal/store 1595/1865 85.5%
 internal/taskfiles 1416/1538 92.1%
 internal/tasklogic 424/595 71.3%
 internal/taskmodel 183/190 96.3%
-internal/tasks 9/2882 0.3%
+internal/tasks 2109/2882 73.2%
 internal/tasksyntax 537/646 83.1%
 internal/textdiff 322/324 99.4%
 internal/textmerge 137/137 100.0%
