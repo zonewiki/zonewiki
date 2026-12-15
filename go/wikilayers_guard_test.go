@@ -37,8 +37,8 @@ import (
 //     go/internal/search, on content, which Wiki embeds beside it;
 //     searchnames.go forwards its names), which imports what searchImports
 //     says, and news (watching, mentions, what is told and mailed: package
-//     news, go/internal/news, on content, which Wiki embeds beside it and
-//     search; newsnames.go forwards its names), which imports what
+//     news, go/internal/news, on content, which Wiki holds as its field
+//     News; the doors name its package as news.X), which imports what
 //     newsImports says, and spaces (spaces made, moved and given away,
 //     sign-up, the settings' edits, the naming of a wiki, and their texts:
 //     package spaces, go/internal/spaces, on content and news, which Wiki
@@ -72,7 +72,6 @@ var wikiLayerOf = map[string]string{
 	"accessnames.go":     "base",
 	"contentnames.go":    "base",
 	"searchnames.go":     "base",
-	"newsnames.go":       "base",
 	// start
 	"gettingstarted.go": "start",
 	"imports.go":        "start",
@@ -361,48 +360,31 @@ func TestSearchShadowsNothingOfContent(t *testing.T) {
 }
 
 // TestNewsShadowsNothingBelow: no name of News's own (its fields, its
-// methods, and News itself) is a field or method of content.Content, of the
-// store's or the access layer's, which Content embeds, or of search.Search;
-// and from Wiki each of them selects News's own. Wiki embeds News beside
-// Content and Search, so News's names sit one level deeper than Content's
-// own but above the store's and access's: a News method named like one of
-// theirs (CanSee, Settings) would take its place for every wk.X and nw.X
-// without a word from the compiler; one named like Search's would make
-// wk.X ambiguous; and a method of Wiki's own (a spaces' or start's) named
-// like News's would take every door's wk.Tellables or wk.WatchKey from news
-// unseen.
+// methods, and News itself) is a field or method of content.Content, or of
+// the store's or the access layer's, which Content embeds. News embeds
+// Content, so its names sit one level above theirs: a News method named
+// like one of theirs (CanSee, Settings) would take its place for every
+// nw.X in news' code without a word from the compiler. The wiki holds News
+// as a named field, so from Wiki the compiler keeps them apart
+// (wk.News.X; wk.Tellables doesn't compile).
 func TestNewsShadowsNothingBelow(t *testing.T) {
 	s, _ := readTypedSource(t)
 	news, _ := s.news.Scope().Lookup("News").(*types.TypeName)
-	wiki, _ := s.wiki.Scope().Lookup("Wiki").(*types.TypeName)
-	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
 	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
-	if news == nil || wiki == nil || search == nil || content == nil {
-		t.Fatal("news.News, wiki.Wiki, search.Search or content.Content isn't there: the guard would pass whatever they declare.")
+	if news == nil || content == nil {
+		t.Fatal("news.News or content.Content isn't there: the guard would pass whatever they declare.")
 	}
-	below := map[string]types.Type{"content.Content": types.NewPointer(content.Type()), "search.Search": types.NewPointer(search.Type())}
-	if obj, _, _ := types.LookupFieldOrMethod(below["content.Content"], true, s.news, "CanSee"); obj == nil {
+	below := types.NewPointer(content.Type())
+	if obj, _, _ := types.LookupFieldOrMethod(below, true, s.news, "CanSee"); obj == nil {
 		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
 	}
 	names := searchOwnNames(news.Type().(*types.Named))
 	if len(names) < 50 {
 		t.Fatalf("News has %d names of its own, fewer than its 5 fields and 45 methods: the guard reads the wrong type.", len(names))
 	}
-	ofNews, ofWiki := types.NewPointer(news.Type()), types.NewPointer(wiki.Type())
 	for _, name := range names {
-		for what, in := range below {
-			if obj, index, _ := types.LookupFieldOrMethod(in, true, s.news, name); obj != nil || index != nil {
-				t.Errorf("News.%s: %s has a field or method of that name (%v), so one shadows the other for the wiki's callers. Rename News's.", name, what, obj)
-			}
-		}
-		own, _, _ := types.LookupFieldOrMethod(ofNews, true, s.news, name)
-		got, _, _ := types.LookupFieldOrMethod(ofWiki, true, s.news, name)
-		if name == news.Name() {
-			if v, ok := got.(*types.Var); !ok || !v.Embedded() || !types.Identical(v.Type(), ofNews) {
-				t.Errorf("Wiki.News is %v, not the embedded *News: the wiki's callers wouldn't reach news's names.", got)
-			}
-		} else if own == nil || got != own {
-			t.Errorf("News.%s: Wiki's %s is %v, not News's own (%v): a method or field of the wiki's, or one two embeds share, takes its place for every wk.%s. Rename one.", name, name, got, own, name)
+		if obj, index, _ := types.LookupFieldOrMethod(below, true, s.news, name); obj != nil || index != nil {
+			t.Errorf("News.%s: content.Content has a field or method of that name (%v), so one shadows the other in news' code. Rename News's.", name, obj)
 		}
 	}
 }
