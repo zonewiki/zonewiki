@@ -100,13 +100,13 @@ func TestTheMainTaskFoldersWholePastIsTheMainSpaces(t *testing.T) {
 		t.Fatal(err)
 	}
 	moved := gitOut(wk, "rev-parse", "HEAD")
-	if added == "" || !wk.Access.CanSeeInHistoryAt(AsUser("bob"), rel, added) || !wk.Access.CanSeeInHistory(AsUser("bob"), rel) {
+	if added == "" || !wk.Access.CanSeeInHistoryAt(access.AsUser("bob"), rel, added) || !wk.Access.CanSeeInHistory(access.AsUser("bob"), rel) {
 		t.Errorf("bob doesn't read the main space's task file %s as committed at %.9s", rel, added)
 	}
-	if wk.Access.CanSeeInHistoryAt(AsUser(store.Visitor), rel, added) {
+	if wk.Access.CanSeeInHistoryAt(access.AsUser(store.Visitor), rel, added) {
 		t.Error("a visitor reads a task's file in the past")
 	}
-	if wk.Access.CanSeeInHistoryAt(AsUser("bob"), devRel, moved) || !wk.Access.CanSeeInHistoryAt(AsUser("alice"), devRel, moved) {
+	if wk.Access.CanSeeInHistoryAt(access.AsUser("bob"), devRel, moved) || !wk.Access.CanSeeInHistoryAt(access.AsUser("alice"), devRel, moved) {
 		t.Error("dev's folder's past isn't dev's")
 	}
 	// Made public, a visitor (in the main space as its everyone) neither;
@@ -114,7 +114,7 @@ func TestTheMainTaskFoldersWholePastIsTheMainSpaces(t *testing.T) {
 	wk.Cfg.Public = store.PublicView
 	for members, who := range map[string]string{"everyone": store.Visitor, "alice": "bob"} {
 		writeSpace(t, wk, place.MainSpaceFile, "members = "+members+"\n")
-		if !wk.Access.CanSeeInHistoryAt(AsUser("alice"), rel, added) || wk.Access.CanSeeInHistoryAt(AsUser(who), rel, added) || wk.Access.CanSeeInHistory(AsUser(who), rel) {
+		if !wk.Access.CanSeeInHistoryAt(access.AsUser("alice"), rel, added) || wk.Access.CanSeeInHistoryAt(access.AsUser(who), rel, added) || wk.Access.CanSeeInHistory(access.AsUser(who), rel) {
 			t.Errorf("members = %s: alice doesn't read %s, or %s does", members, rel, who)
 		}
 	}

@@ -16,6 +16,6 @@ const (
 )
 
 func namesList(msg, name string) bool { return access.NamesList(msg, name) }
-func saysListCameTo(msg, name string, owner Owner) bool {
+func saysListCameTo(msg, name string, owner access.Owner) bool {
 	return access.SaysListCameTo(msg, name, owner)
 }

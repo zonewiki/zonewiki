@@ -3,6 +3,7 @@ package wiki
 import (
 	"slices"
 	"testing"
+	"zonewiki/internal/access"
 )
 
 // A page of a private space is marked 🔒 and its space's title, from its
@@ -15,16 +16,16 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	wk := spacesWiki(t)
 	writeSpace(t, wk, "~alice/journal", "title = My <b>journal</b>\n")
 	writeSpace(t, wk, "~alice/papers", "members = bob\n")
-	alice := AsUser("alice")
+	alice := access.AsUser("alice")
 	journal, _ := wk.Access.PlaceAt("spaces/~/alice/journal")
-	want := Mark{Label: "My <b>journal</b>", Href: "/page/spaces/~/alice/journal/index", Title: "My <b>journal</b>: only you see this page"}
+	want := access.Mark{Label: "My <b>journal</b>", Href: "/page/spaces/~/alice/journal/index", Title: "My <b>journal</b>: only you see this page"}
 	if got := wk.Access.PageMark("spaces/~/alice/journal/x", alice); got != want {
 		t.Errorf("the mark: %+v, want %+v", got, want)
 	}
 	if got := wk.Access.PageMark("spaces/~/alice/papers/x", alice).Label; got != "papers" {
 		t.Errorf("a space without a title: %q", got)
 	}
-	if got := wk.Access.PageMark("spaces/~/alice/x", alice); got != (Mark{}) {
+	if got := wk.Access.PageMark("spaces/~/alice/x", alice); got != (access.Mark{}) {
 		t.Errorf("the personal space: %+v", got)
 	}
 	for _, c := range []struct{ slug, want string }{{"spaces/~/alice/journal/x", "🔒 My <b>journal</b>"}, {"spaces/~/alice/x", "🔒 Private"}} {
@@ -35,7 +36,7 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 	if got := wk.Access.FolderLabel(journal, "spaces/~/alice/journal/notes"); got != "🔒 My <b>journal</b>/notes" {
 		t.Errorf("its folder's label: %q", got)
 	}
-	if !slices.Contains(wk.Access.FolderTargets(alice), FolderTarget{Folder: "spaces/~/alice/journal", Title: "🔒 My <b>journal</b>"}) {
+	if !slices.Contains(wk.Access.FolderTargets(alice), access.FolderTarget{Folder: "spaces/~/alice/journal", Title: "🔒 My <b>journal</b>"}) {
 		t.Errorf("Move folder… offers %+v", wk.Access.FolderTargets(alice))
 	}
 	writePages(t, wk, "spaces/~/alice/plan")

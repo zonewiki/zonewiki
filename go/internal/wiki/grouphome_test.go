@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 
 	"zonewiki/internal/pagefiles"
 )
@@ -16,16 +17,16 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	writeSpace(t, wk, "shed", "members = alice:owns, frank:reads\n")
 	home := filepath.Join(wk.Cfg.Data, "spaces/shed/index.md")
 
-	if err := wk.Spaces.MakeGroupHomeOp(AsUser("frank"), "shed"); err == nil || pagefiles.Exists(home) {
+	if err := wk.Spaces.MakeGroupHomeOp(access.AsUser("frank"), "shed"); err == nil || pagefiles.Exists(home) {
 		t.Fatalf("a reader made the home: %v", err)
 	}
-	if err := wk.Spaces.MakeGroupHomeOp(AsUser("bob"), "shed"); err == nil || pagefiles.Exists(home) {
+	if err := wk.Spaces.MakeGroupHomeOp(access.AsUser("bob"), "shed"); err == nil || pagefiles.Exists(home) {
 		t.Fatalf("one not in the space made the home: %v", err)
 	}
-	if err := wk.Spaces.MakeGroupHomeOp(AsUser("alice"), "nowhere"); err == nil || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/nowhere/index.md")) {
+	if err := wk.Spaces.MakeGroupHomeOp(access.AsUser("alice"), "nowhere"); err == nil || pagefiles.Exists(filepath.Join(wk.Cfg.Data, "spaces/nowhere/index.md")) {
 		t.Fatalf("a space that isn't got a home: %v", err)
 	}
-	if err := wk.Spaces.MakeGroupHomeOp(AsUser("alice"), "shed"); err != nil {
+	if err := wk.Spaces.MakeGroupHomeOp(access.AsUser("alice"), "shed"); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, home); got != wk.Spaces.SpaceHomeText("shed") {
@@ -40,7 +41,7 @@ func TestMakeGroupHomeOp(t *testing.T) {
 	if err := pagefiles.WriteText(home, "# Ours\n", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := wk.Spaces.MakeGroupHomeOp(AsUser("alice"), "shed"); err != nil {
+	if err := wk.Spaces.MakeGroupHomeOp(access.AsUser("alice"), "shed"); err != nil {
 		t.Fatal(err)
 	}
 	if got := fileText(t, home); got != "# Ours\n" {

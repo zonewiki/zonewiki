@@ -320,7 +320,7 @@ func TestNamingRefusesACutOffMove(t *testing.T) {
 func TestNamingAtStartEndsTheConnectionsAndLinksFromBefore(t *testing.T) {
 	t.Parallel()
 	wk := namingWiki(t, 1, true)
-	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := wk.Spaces.MakeLink(wk.Settings(), "invite", "carol", people.RoleEditor, "alice"); err != nil {

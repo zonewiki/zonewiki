@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 )
@@ -33,7 +34,7 @@ func TestSettingsTakenIsSetByNewWiki(t *testing.T) {
 func TestANewNoshareTagHidesItsPageBeforeTheConnectionsSweep(t *testing.T) {
 	alice := "[user alice]\npassword = " + people.HashPassword("alice-pw") + "\nrole = admin\n"
 	wk, _ := configWiki(t, "noshare = #other\n"+alice)
-	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", Less{}, func(string) bool { return true }); err != nil {
+	if _, _, err := wk.Access.NewGrant("alice", "C", people.HashToken("c"), "client.example", access.Less{}, func(string) bool { return true }); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(wk.Cfg.Data, "p.md"), []byte("---\ntags: [hush]\n---\n# P\n"), 0o666); err != nil {
