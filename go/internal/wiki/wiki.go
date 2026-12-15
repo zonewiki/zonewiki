@@ -130,7 +130,7 @@ type Wiki struct {
 
 	// Tasks: the wiki's tasks (package tasks), the *tasks.Tasks its
 	// Content embeds, held here by name too: its fields and methods are
-	// reached through it (wk.Tasks.TaskFiles, wk.Tasks.CheckListRename(…)), and a
+	// reached through it (wk.Tasks.CreateTask(…), wk.Tasks.CheckListRename(…)), and a
 	// door names its package's types and functions as tasks.X; set by
 	// NewWiki.
 	Tasks *tasks.Tasks
