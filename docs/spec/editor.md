@@ -728,6 +728,6 @@ So a `- [ ]` line the page shows no box for (in an HTML comment, raw HTML, inden
 
 **The editor's preview, and a task's description preview, tick the box the server rendered too.**
 With what it renders the server says where each box's mark is in the text it was sent (`render.TaskMarkOffsets`, from the same parse, counted in the browser's characters, UTF-16 code units): `/api/preview` in the header `Zone-Task-Marks` (`12,57`), `/api/render-notes` as `marks`, one list a note.
-A click on the Nth box of the preview ticks the textarea at the Nth mark (`toggleCheckboxInTextarea` in `js/surface-markdown.js`, the surface's `toggleCheckboxAt`, `toggleCheckboxText` in `js/mdtext.js` for the description, whose preview is of the trimmed text).
+A click on the Nth box of the preview ticks the textarea at the Nth mark (`toggleCheckboxInTextarea` in `js/surface-markdown.js`, the surface's `toggleCheckboxAt`; for the description `toggleCheckboxText` in `js/mdtext.js`, whose preview is of the trimmed text).
 When the text has changed since the preview was made (typed in the moment before), the click changes nothing and the box goes back: the preview that follows the text has its own marks.
 The browser counts boxes itself only for a card's count of subtasks (`taskCheckboxOffsets` in `js/mdtext.js`, by lines: fenced code, display math and a leading frontmatter block skipped, but not a comment, raw HTML, indented code or a fence in a quote), which ticks nothing.

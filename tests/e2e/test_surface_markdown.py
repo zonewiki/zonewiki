@@ -33,6 +33,17 @@ def surface_md(page, js, arg=None):
     return page.evaluate(f"([arg]) => {{ const s = window.surfaceMd; return {js}; }}", [arg])
 
 
+def surface_md_scroll_page(page, top=200):
+    """Make the page tall (a spacer after the field) and scroll it to top."""
+    page.evaluate("""top => {
+        const d = document.createElement('div');
+        d.style.height = '4000px';
+        document.body.append(d);
+        document.documentElement.scrollTop = top;
+    }""", top)
+    assert surface_md(page, "document.documentElement.scrollTop") == top
+
+
 def surface_md_inputs(page):
     return page.evaluate("window.surfaceMdInputs")
 
@@ -65,6 +76,17 @@ def test_apply_text_is_one_undo_step_keeping_the_caret(page, wiki):
     expect(field).to_have_value("a\nb\nc")
 
 
+def test_apply_text_keeps_the_fields_scroll(page, wiki):
+    # Chromium moves no scroll here even without the restore: this holds
+    # the contract for a browser (or a later Chromium) that does.
+    text = "a\n" + "line\n" * 40 + "z"
+    field = surface_md_make(page, wiki, text)
+    surface_md(page, "(s.focus(), s.placeCaret(arg), s.element.scrollTop = 30)", 12)   # the caret in view
+    surface_md(page, "s.applyText(arg)", text[:-1] + "Z")   # a change far below it
+    expect(field).to_have_value(text[:-1] + "Z")
+    assert surface_md(page, "[s.caretOffset(), s.element.scrollTop]") == [12, 30]
+
+
 def test_apply_text_sets_the_text_where_the_field_cant_have_the_focus(page, wiki):
     field = surface_md_make(page, wiki, "a\nb")
     page.evaluate("""() => {
@@ -94,6 +116,15 @@ def test_toggle_checkbox_at_is_undoable_and_keeps_caret_and_scroll(page, wiki):
     assert surface_md_inputs(page) == 1
     page.keyboard.press("Control+z")
     expect(field).to_have_value(text)
+
+
+def test_toggle_checkbox_at_doesnt_scroll_the_page_to_the_field(page, wiki):
+    text = "- [ ] a"
+    field = surface_md_make(page, wiki, text)
+    surface_md_scroll_page(page)   # the field out of view, above
+    surface_md(page, "s.toggleCheckboxAt(3)")
+    expect(field).to_have_value("- [x] a")
+    assert surface_md(page, "document.documentElement.scrollTop") == 200
 
 
 def test_toggle_checkbox_at_a_mark_not_there_changes_nothing(page, wiki):
@@ -183,10 +214,17 @@ def test_scroll_ratio_and_on_scroll(page, wiki):
 
 
 def test_fit_grows_the_field_keeping_the_scroller(page, wiki):
-    surface_md_make(page, wiki, "line\n" * 30)
+    surface_md_make(page, wiki, "line\n" * 100)
     assert surface_md(page, "s.element.clientHeight < s.element.scrollHeight") is True
-    surface_md(page, "(document.documentElement.scrollTop = 0, s.fit(document.documentElement), 0)")
+    surface_md(page, "(s.fit(document.documentElement), 0)")
     assert surface_md(page, "s.element.clientHeight >= s.element.scrollHeight") is True
+    # Scrolled to the end of a page as long as the field makes it: measuring
+    # lets the height go, which would pull the page back up.
+    bottom = surface_md(page, "(document.documentElement.scrollTop = 1e6, "
+                              "document.documentElement.scrollTop)")
+    assert bottom > 0
+    surface_md(page, "(s.setText(s.getText() + 'more\\n'), s.fit(document.documentElement), 0)")
+    assert surface_md(page, "document.documentElement.scrollTop") == bottom
 
 
 def test_update_completion_offers_pages(page, wiki):
@@ -194,6 +232,25 @@ def test_update_completion_offers_pages(page, wiki):
     surface_md(page, "(s.focus({ atEnd: true }), s.updateCompletion(), 0)")
     expect(page.locator(".wikilink-ac")).to_contain_text("scratch")
     assert surface_md_inputs(page) == 0
+
+
+def test_update_completion_offers_again_after_a_dismissal_left_behind(page, wiki):
+    # A tap in the text closes the list for that completion; refreshed
+    # outside any completion, the dismissal is forgotten, as an input event
+    # forgets it, so back in the same `[[` the list is offered again.
+    field = surface_md_make(page, wiki, "x see [[scr")
+    surface_md(page, "(s.focus({ atEnd: true }), s.updateCompletion(), 0)")
+    ac = page.locator(".wikilink-ac")
+    expect(ac).to_be_visible()
+    field.dispatch_event("pointerdown")
+    field.dispatch_event("click")
+    expect(ac).to_be_hidden()
+    surface_md(page, "(s.updateCompletion(), 0)")
+    expect(ac).to_be_hidden()   # the dismissal holds in the same completion
+    surface_md(page, "(s.placeCaret(1), s.updateCompletion(), 0)")
+    expect(ac).to_be_hidden()
+    surface_md(page, "(s.focus({ atEnd: true }), s.updateCompletion(), 0)")
+    expect(ac).to_be_visible()
 
 
 @pytest.mark.parametrize("dialog", [True, False])
