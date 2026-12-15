@@ -4,9 +4,9 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
+	"zonewiki/internal/tasks"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -214,7 +214,7 @@ func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
 	wk, path := spacesConfig(t, "")
 	alice := access.AsUser("alice")
 	task := &access.Task{Owner: taskmodel.SharedOwner, CreatedBy: "bob"}
-	comment := content.Comment{By: "bob"}
+	comment := tasks.Comment{By: "bob"}
 	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "")) }, func() {
 		if wk.MayDeleteTask(alice, task) {
 			t.Error("alice deletes bob's task for good under the users given")

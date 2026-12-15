@@ -26,6 +26,7 @@ import (
 	"zonewiki/internal/semantic"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -64,7 +65,7 @@ func testSearch(t testing.TB, pages map[string]string) *searchWiki {
 		func(old, s *people.Settings) {
 			_ = cn.EndGoneUsersGrants(old, s)
 		},
-		content.Hooks{TaskWritten: func(content.TaskWrite) {}})
+		tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -41,8 +41,8 @@ const (
 	MsgPeopleCount message = "%d people"
 )
 
-// Renaming what pages name, a tag (CheckTagRename) or a list (scanPages),
-// when a page can't be read, or a list (scanPages) when the pages can't be
+// Renaming what pages name, a tag (CheckTagRename) or a list (ScanPages),
+// when a page can't be read, or a list (ScanPages) when the pages can't be
 // listed.
 const (
 	MsgRenamePageUnreadable message = "Nothing was renamed: a page can't be read (Zonewiki's log says which)"

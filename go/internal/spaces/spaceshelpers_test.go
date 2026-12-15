@@ -37,6 +37,7 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
+	taskspkg "zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -88,7 +89,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 			_ = sps.EndFormerAdminsLinks(old, s)
 			nw.KickDigests()
 		},
-		content.Hooks{TaskWritten: func(w content.TaskWrite) { nw.TaskWritten(w) }})
+		taskspkg.Hooks{TaskWritten: func(w taskspkg.TaskWrite) { nw.TaskWritten(w) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,7 +333,7 @@ func spacesFailingGit(t *testing.T, sub string) {
 // (KickDigests); a task given to someone tells them (TaskWritten). Not in
 // parallel: it shortens content.TaskMarkDelay, which every commit reads.
 func TestTestSpacesHasNewWikisHooks(t *testing.T) {
-	spacesSet(t, &content.TaskMarkDelay, 10*time.Millisecond)
+	spacesSet(t, &taskspkg.TaskMarkDelay, 10*time.Millisecond)
 	user := func(name, more string) string {
 		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\nemail = " + name + "@example.org\n" + more
 	}
@@ -374,7 +375,7 @@ func TestTestSpacesHasNewWikisHooks(t *testing.T) {
 			t.Fatal("the task files aren't checked after a start")
 		}
 		wk.Committed(store.Commit{Changed: []string{taskfiles.DirName + "/tasks.json"}})
-		time.Sleep(20 * content.TaskMarkDelay)
+		time.Sleep(20 * taskspkg.TaskMarkDelay)
 		if !wk.TasksChecked() {
 			t.Error("a commit with no sha moved the task files' mark")
 		}

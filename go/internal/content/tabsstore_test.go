@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -23,7 +24,7 @@ func tabsStoreSet(first string) []tasksyntax.TaskTab {
 func tabsStoreOld(t *testing.T, cn *Content, who string, owner access.Owner) {
 	t.Helper()
 	old := func() map[string]string { return map[string]string{"view": "open", "labels": "Backlog", "limit": "5"} }
-	if err := cn.changeRegistry(access.AsUser(who), owner, "Old settings", func(reg *taskfiles.Registry) error {
+	if err := cn.ChangeRegistry(access.AsUser(who), owner, "Old settings", func(reg *taskfiles.Registry) error {
 		reg.Mine, reg.All = old(), old()
 		return nil
 	}); err != nil {
@@ -175,7 +176,7 @@ func TestTabsWithoutOwnRegistryRefused(t *testing.T) {
 			kind refusal.Refusal
 			said string
 		}{
-			{access.Asker{}, refusal.RefusedInvalid, MsgTaskNoInbox.With().String()},
+			{access.Asker{}, refusal.RefusedInvalid, tasks.MsgTaskNoInbox.With().String()},
 			{access.Asker{Name: "dana", NoPrivate: true}, refusal.RefusedInvalid, access.MsgNoPrivate.With().String()},
 			{access.AsUser("vera"), refusal.RefusedReadOnly, ""},
 			{access.Asker{Name: "alice", ReadOnly: true}, refusal.RefusedReadOnly, ""},

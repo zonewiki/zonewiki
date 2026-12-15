@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/tasks"
 
 	"zonewiki/internal/taskmodel"
 )
@@ -43,12 +44,12 @@ func newsForToldWiki(t *testing.T) *Content {
 func newsForToldTask() *access.Task {
 	return &access.Task{ID: "t1", Title: "T", Owner: taskmodel.SpaceOwner("x"), List: "todo", CreatedBy: "frank",
 		Assignee: "bob", Followers: []string{"alice"},
-		History:  []HistoryEntry{{At: "2026-01-01T10:00:00Z", Event: "created", By: "frank"}},
-		Comments: []Comment{{ID: "c1", At: "2026-01-02T10:00:00Z", By: "frank", Text: "hi"}}}
+		History:  []tasks.HistoryEntry{{At: "2026-01-01T10:00:00Z", Event: "created", By: "frank"}},
+		Comments: []tasks.Comment{{ID: "c1", At: "2026-01-02T10:00:00Z", By: "frank", Text: "hi"}}}
 }
 
 // NewsFor and NewsAll read who has a shared task and who follows it as
-// TaskAsTold says, for every reader, and FollowedBy as followersTold says:
+// TaskAsTold says, for every reader, and FollowedBy as FollowersTold says:
 // a follower or assignee who no longer writes where the task is, or no
 // longer sees it, is told nothing, one who does again is.
 func TestNewsForMatchesToldOf(t *testing.T) {
@@ -136,11 +137,11 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 		}, told: true},
 		{name: "closed, follower writes", reader: "alice", task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
-			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
+			task.History = append(task.History, tasks.HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}, told: true},
 		{name: "closed, follower demoted", reader: "alice", wiki: demote("alice"), task: func(task *access.Task) {
 			task.ClosedAt = "2026-01-03T10:00:00Z"
-			task.History = append(task.History, HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
+			task.History = append(task.History, tasks.HistoryEntry{At: task.ClosedAt, Event: "closed", By: "frank"})
 		}},
 		// A private space's task is nobody's news (NewsFor returns early); only
 		// FollowedBy is compared here. No space file is made, so none is gone.
@@ -170,15 +171,15 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 						t.Errorf("%s has news of a private task", name)
 					}
 				} else {
-					if got, want := cn.NewsFor(task, user), tasklogic.NewsIn(told, cn.historyWithSeen(task), user, since); got != want {
+					if got, want := cn.NewsFor(task, user), tasklogic.NewsIn(told, cn.HistoryWithSeen(task), user, since); got != want {
 						t.Errorf("NewsFor %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
-					if got, want := cn.NewsAll(task, user), tasklogic.NewsAllIn(told, cn.historyWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
+					if got, want := cn.NewsAll(task, user), tasklogic.NewsAllIn(told, cn.HistoryWithSeen(task), user, since); !reflect.DeepEqual(got, want) {
 						t.Errorf("NewsAll %s: %+v, TaskAsTold says %+v", name, got, want)
 					}
 				}
-				if got, want := cn.FollowedBy(task, name), slices.Contains(cn.followersTold(task), name); got != want {
-					t.Errorf("FollowedBy %s: %v, followersTold says %v", name, got, want)
+				if got, want := cn.FollowedBy(task, name), slices.Contains(cn.FollowersTold(task), name); got != want {
+					t.Errorf("FollowedBy %s: %v, FollowersTold says %v", name, got, want)
 				}
 			}
 		})

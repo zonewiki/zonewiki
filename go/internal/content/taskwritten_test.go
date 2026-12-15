@@ -6,6 +6,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/tasks"
 )
 
 // What a task write hands the hook (Hooks.TaskWritten): who wrote, the task
@@ -23,7 +24,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []TaskWrite{{By: "alice", Task: task, Named: []string{"carol"}}}
+	want := []tasks.TaskWrite{{By: "alice", Task: task, Named: []string{"carol"}}}
 	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("after the create, the hook got %+v, want %+v", *got, want)
 	}
@@ -31,7 +32,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = append(want, TaskWrite{By: "alice", Task: updated, Before: AssignedBefore{task.ID: "bob"}})
+	want = append(want, tasks.TaskWrite{By: "alice", Task: updated, Before: tasks.AssignedBefore{task.ID: "bob"}})
 	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("after the update, the hook got %+v, want %+v", *got, want)
 	}
@@ -39,7 +40,7 @@ func TestATaskWriteTellsTheHookWhatItWrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want = append(want, TaskWrite{By: "carol", Task: commented, Named: []string{"bob"}, Comment: "Done, @bob\nsee the file", Commented: true})
+	want = append(want, tasks.TaskWrite{By: "carol", Task: commented, Named: []string{"bob"}, Comment: "Done, @bob\nsee the file", Commented: true})
 	if !reflect.DeepEqual(*got, want) {
 		t.Fatalf("after the comment, the hook got %+v, want %+v", *got, want)
 	}

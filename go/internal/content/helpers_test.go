@@ -24,6 +24,7 @@ import (
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -58,7 +59,7 @@ func testContent(t testing.TB, pages map[string]string) *Content {
 		func(old, s *people.Settings) {
 			cn.EndGoneUsersGrants(old, s)
 		},
-		Hooks{TaskWritten: func(TaskWrite) {}})
+		tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -716,7 +717,7 @@ func viewBackWait[T any](t *testing.T, ch <-chan T, what string) T {
 // list team, whose hook Hooks.TaskWritten
 // records what each task write tells it, in place of testContent's, which
 // tells no one (the wiki's taskWrittenWiki, taskwritten_test.go).
-func taskWrittenContent(t *testing.T) (*Content, *[]TaskWrite) {
+func taskWrittenContent(t *testing.T) (*Content, *[]tasks.TaskWrite) {
 	t.Helper()
 	config := ""
 	for _, name := range []string{"alice", "bob", "carol"} {
@@ -726,8 +727,8 @@ func taskWrittenContent(t *testing.T) (*Content, *[]TaskWrite) {
 	if _, err := cn.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	var got []TaskWrite
-	cn.Hooks.TaskWritten = func(w TaskWrite) { got = append(got, w) }
+	var got []tasks.TaskWrite
+	cn.Hooks.TaskWritten = func(w tasks.TaskWrite) { got = append(got, w) }
 	return cn, &got
 }
 
@@ -758,8 +759,8 @@ func brokenWatchFile(t *testing.T, cn *Content, user string) string {
 
 // taskRecordsByID: every task's record, by its id (search's,
 // taskrecords_test.go).
-func taskRecordsByID(cn *Content) map[string]*TaskRecord {
-	out := map[string]*TaskRecord{}
+func taskRecordsByID(cn *Content) map[string]*tasks.TaskRecord {
+	out := map[string]*tasks.TaskRecord{}
 	for _, r := range cn.TaskRecords() {
 		out[r.Task.ID] = r
 	}

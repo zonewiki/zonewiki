@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"zonewiki/internal/content"
 	"zonewiki/internal/semantic"
+	"zonewiki/internal/tasks"
 )
 
 // Search is a wiki's search: what the process keeps for it beside the
@@ -43,7 +44,7 @@ type Search struct {
 	// is taken before TaskRecs.Mu, never after.
 	TaskDocs struct {
 		Mu   sync.Mutex
-		of   []*content.TaskRecord
+		of   []*tasks.TaskRecord
 		Docs []*SearchDoc
 		Done bool
 	}

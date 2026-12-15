@@ -28,6 +28,7 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -135,7 +136,7 @@ func (sps *Spaces) carriedTasksLocked(user access.Asker, from, to access.Owner, 
 	for _, l := range held.Lists {
 		named := reg.Find(l) != nil
 		if err := refuse(l, named); err != nil || !named {
-			return carriedTasks{}, cmp.Or(err, refusal.RefuseAs(refusal.RefusedConflict, content.MsgListsChanged))
+			return carriedTasks{}, cmp.Or(err, refusal.RefuseAs(refusal.RefusedConflict, tasks.MsgListsChanged))
 		}
 		ct.lists = append(ct.lists, l)
 	}
@@ -228,7 +229,7 @@ func (sps *Spaces) carryList(user access.Asker, from, to access.Owner, n string,
 	}
 	l, ok := sps.TaskLists(user)[tasksyntax.ListRef(from, n)]
 	if !ok {
-		return refusal.RefuseAs(refusal.RefusedConflict, content.MsgListsChanged)
+		return refusal.RefuseAs(refusal.RefusedConflict, tasks.MsgListsChanged)
 	}
 	open, closed, err := sps.TaskFiles.OwnerTasksStrict(from)
 	if err != nil {

@@ -92,7 +92,7 @@ func (tk *Tasks) ParseDateWord(word string, today time.Time) string {
 		return tasksyntax.IsoDay(today.AddDate(0, 0, n))
 	}
 	if tasksyntax.IsoDateRE.MatchString(w) {
-		if d, ok := tk.parseDay(w); ok {
+		if d, ok := tk.ParseDay(w); ok {
 			return tasksyntax.IsoDay(d)
 		}
 		return ""
@@ -108,8 +108,8 @@ func (tk *Tasks) ParseDateWord(word string, today time.Time) string {
 	return ""
 }
 
-// parseDay reads YYYY-MM-DD (ASCII digits, a real day).
-func (tk *Tasks) parseDay(s string) (time.Time, bool) {
+// ParseDay reads YYYY-MM-DD (ASCII digits, a real day).
+func (tk *Tasks) ParseDay(s string) (time.Time, bool) {
 	t, err := time.ParseInLocation("2006-01-02", s, tk.Zone())
 	return t, err == nil
 }

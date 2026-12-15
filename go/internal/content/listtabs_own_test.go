@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -106,7 +107,7 @@ func TestOwnListTabsSaveRefused(t *testing.T) {
 		kind refusal.Refusal
 		said string
 	}{
-		{access.Asker{}, "shop", refusal.RefusedInvalid, MsgTaskNoInbox.With().String()},
+		{access.Asker{}, "shop", refusal.RefusedInvalid, tasks.MsgTaskNoInbox.With().String()},
 		{access.Asker{Name: "dana", NoPrivate: true}, "shop", refusal.RefusedInvalid, access.MsgNoPrivate.With().String()},
 		{access.AsUser("vera"), "shop", refusal.RefusedReadOnly, ""},
 		{access.Asker{Name: "alice", ReadOnly: true}, "shop", refusal.RefusedReadOnly, ""},
@@ -187,7 +188,7 @@ func TestOwnListTabsSaveOfACorruptRegistry(t *testing.T) {
 	cn := membersWiki(t)
 	alice := access.AsUser("alice")
 	mustList(t, cn, "alice", "shop", false)
-	if err := cn.changeRegistry(alice, "alice", "Hand edit", func(reg *taskfiles.Registry) error {
+	if err := cn.ChangeRegistry(alice, "alice", "Hand edit", func(reg *taskfiles.Registry) error {
 		reg.SetRaw("list_tabs", []byte(`"x"`))
 		return nil
 	}); err != nil {

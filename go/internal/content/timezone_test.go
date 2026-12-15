@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -13,7 +14,7 @@ import (
 // zone's, whatever the process's is; without, the process's.
 func TestTheWikisDayIsItsTimezones(t *testing.T) {
 	t.Parallel()
-	cn := New(store.New(func(store.Commit) {}, func() {}, func(_, _ *people.Settings) {}), Hooks{TaskWritten: func(TaskWrite) {}})
+	cn := New(store.New(func(store.Commit) {}, func() {}, func(_, _ *people.Settings) {}), tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
 	old := cn.Current.Load()
 	t.Cleanup(func() { cn.Current.Store(old) })
 	// 23:30 UTC on the 25th: the 26th already in Vienna and in Kiritimati,
@@ -29,7 +30,7 @@ func TestTheWikisDayIsItsTimezones(t *testing.T) {
 		if cn.Zone().String() != name || tasksyntax.IsoDay(cn.Today()) != day || cn.Today().Location().String() != name {
 			t.Errorf("%s: zone %s, today %s in %s", name, cn.Zone(), tasksyntax.IsoDay(cn.Today()), cn.Today().Location())
 		}
-		if d, ok := cn.parseDay(day); !ok || !d.Equal(cn.Today()) {
+		if d, ok := cn.ParseDay(day); !ok || !d.Equal(cn.Today()) {
 			t.Errorf("%s: %s read as %s, today is %s", name, day, d, cn.Today())
 		}
 		if got := cn.FmtDate(at); got != day {

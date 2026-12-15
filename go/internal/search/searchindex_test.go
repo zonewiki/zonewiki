@@ -5,6 +5,7 @@ import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 )
 
 // What the index's docs are split by (placesKey, IndexCache.View) is never
@@ -14,7 +15,7 @@ import (
 func TestSearchsPlacesKeyIsKeptWithoutUsers(t *testing.T) {
 	t.Parallel()
 	cn, err := content.NewIn(t.TempDir(), nil, "", func(store.Commit) {}, func() {}, func(_, _ *store.Settings) {},
-		content.Hooks{TaskWritten: func(content.TaskWrite) {}})
+		tasks.Hooks{TaskWritten: func(tasks.TaskWrite) {}})
 	if err != nil {
 		t.Fatal(err)
 	}

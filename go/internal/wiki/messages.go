@@ -30,9 +30,9 @@ package wiki
 
 import (
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	saidpkg "zonewiki/internal/said"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/tasks"
 )
 
 // message: a text of the catalog, a format its values are put into
@@ -59,5 +59,5 @@ const (
 // FollowListOp).
 const (
 	MsgNoList      = shared.MsgNoList
-	MsgTaskNoInbox = content.MsgTaskNoInbox
+	MsgTaskNoInbox = tasks.MsgTaskNoInbox
 )

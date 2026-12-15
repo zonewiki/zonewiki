@@ -21,6 +21,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 )
 
 // TestMain: a change of the settings file is read at once (no wait of
@@ -70,7 +71,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 			_ = cn.EndGoneUsersGrants(old, s)
 			nw.KickDigests()
 		},
-		content.Hooks{TaskWritten: func(w content.TaskWrite) { nw.TaskWritten(w) }})
+		tasks.Hooks{TaskWritten: func(w tasks.TaskWrite) { nw.TaskWritten(w) }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func testNews(t testing.TB, pages map[string]string) *newsWiki {
 // (ForgetSettingsCaches) and kicks the morning's mail (KickDigests). Not
 // in parallel: it shortens content.TaskMarkDelay, which every commit reads.
 func TestTestNewsHasNewWikisHooks(t *testing.T) {
-	newsSet(t, &content.TaskMarkDelay, 10*time.Millisecond)
+	newsSet(t, &tasks.TaskMarkDelay, 10*time.Millisecond)
 	t.Run("commit", func(t *testing.T) {
 		newsOnDiskOnly(t, "the task files' mark, which a start sets at git's HEAD (SetUpTasks)")
 		wk := testNews(t, nil)

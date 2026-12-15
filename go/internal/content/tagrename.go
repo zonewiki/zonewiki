@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	taskspkg "zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -149,7 +150,7 @@ func (cn *Content) readTagFiles() ([]tagFileTasks, error) {
 	var files []tagFileTasks
 	all, err := cn.TaskFiles.Files(cn.TaskFiles.EveryOwner())
 	if err != nil {
-		return nil, UnlistedTaskFiles(err)
+		return nil, taskspkg.UnlistedTaskFiles(err)
 	}
 	for _, f := range all {
 		tasks, err := cn.TaskFiles.ReadStrict(f.Path)
@@ -281,11 +282,11 @@ func (cn *Content) RenameTagOp(user access.Asker, tag, newName string, merge boo
 	done := &tagRename{Name: plan.name, Merged: plan.merges, Tasks: plan.tasks, Pages: plan.VisibleSlugs(cn, user)}
 	all, err := cn.TaskFiles.Files(plan.owners)
 	if err != nil {
-		return nil, UnlistedTaskFiles(err)
+		return nil, taskspkg.UnlistedTaskFiles(err)
 	}
 	tasks, unread, err := cn.TaskFiles.PlanFilesLocked(all, func(_ access.Owner, t *access.Task) bool { return tagChange(t, plan.Old, plan.name) })
 	if err == nil && unread != nil {
-		err = UnlistedTaskFiles(unread) // never read as a file without the tag
+		err = taskspkg.UnlistedTaskFiles(unread) // never read as a file without the tag
 	}
 	if err != nil {
 		return nil, tasksChangedMeanwhile(err)

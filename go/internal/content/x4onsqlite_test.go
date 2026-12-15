@@ -465,21 +465,21 @@ func TestOnSQLiteUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	cn := importOpContent(t)
 	newTestTask(t, cn, "alice", "first", false)
 	sha, rel := storeHead(t, cn), x4TaskFileOf(t, cn, "first")
-	if at, err := cn.undoOrder(); err != nil || at[sha] != 0 {
+	if at, err := cn.UndoOrder(); err != nil || at[sha] != 0 {
 		t.Fatalf("%v %v", at, err)
 	}
-	if text, ok := cn.taskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
+	if text, ok := cn.TaskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
 		t.Fatalf("%q: %q %v", rel, text, ok)
 	}
-	if text, ok := cn.taskFileAtHead("_tasks/none.json"); !ok || text != "" {
+	if text, ok := cn.TaskFileAtHead("_tasks/none.json"); !ok || text != "" {
 		t.Errorf("a file new since: %q %v", text, ok)
 	}
 	*fault = x4Failing("Log", "Changes")
-	if at, err := cn.undoOrder(); err == nil {
+	if at, err := cn.UndoOrder(); err == nil {
 		t.Errorf("the log failing, no error: %v", at)
 	}
 	*fault = x4FailingAtRel(rel)
-	if text, ok := cn.taskFileAtHead(rel); ok {
+	if text, ok := cn.TaskFileAtHead(rel); ok {
 		t.Errorf("the text failing, read: %q", text)
 	}
 }

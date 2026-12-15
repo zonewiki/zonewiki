@@ -10,16 +10,17 @@ package wiki
 import (
 	"zonewiki/internal/content"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/tasks"
 )
 
 // Content's types (package content).
 type (
 	// APITask: package content's APITask.
-	APITask = content.APITask
+	APITask = tasks.APITask
 	// AskError: package shared's AskError.
 	AskError = shared.AskError
 	// AssignedBefore: package content's AssignedBefore.
-	AssignedBefore = content.AssignedBefore
+	AssignedBefore = tasks.AssignedBefore
 	// DeletedPageShown: package content's DeletedPageShown.
 	DeletedPageShown = content.DeletedPageShown
 	// EditorSave: package content's EditorSave.
@@ -29,7 +30,7 @@ type (
 	// HelpDoc: package shared's HelpDoc.
 	HelpDoc = shared.HelpDoc
 	// Look: package content's Look.
-	Look = content.Look
+	Look = tasks.Look
 	// MergeOutcome: package content's MergeOutcome.
 	MergeOutcome = content.MergeOutcome
 	// PageMention: package shared's PageMention.
@@ -37,7 +38,7 @@ type (
 	// PageNewText: package content's PageNewText.
 	PageNewText = content.PageNewText
 	// Recurrence: package content's Recurrence.
-	Recurrence = content.Recurrence
+	Recurrence = tasks.Recurrence
 	// Req: package shared's Req.
 	Req = shared.Req
 	// SeenAt: package shared's SeenAt.
@@ -77,7 +78,7 @@ var (
 	// DocsRoot: package shared's DocsRoot.
 	DocsRoot = shared.DocsRoot
 	// ErrNotYourComment: package content's ErrNotYourComment.
-	ErrNotYourComment = content.ErrNotYourComment
+	ErrNotYourComment = tasks.ErrNotYourComment
 	// FindPublic: package shared's FindPublic.
 	FindPublic = shared.FindPublic
 	// FolderKey: package shared's FolderKey.

@@ -118,12 +118,12 @@ func (tk *Tasks) FileInGeneral() error {
 // Zonewiki leaves them, in Zonewiki's folder of the wiki (out of git).
 func (tk *Tasks) TasksCheckedPath() string { return tk.StatePath("tasks-checked") }
 
-// tasksCheckedMark: what the mark says: the layout a start leaves (2: each
+// TasksCheckedMark: what the mark says: the layout a start leaves (2: each
 // list's tasks in its folder), that a shared task is always in a list,
 // which a start sees to ("users=true": what it said when that was so only
 // in a wiki with users, so a mark left before the wiki had them doesn't
 // match), and the commit the repository was at.
-func (tk *Tasks) tasksCheckedMark(head string) string {
+func (tk *Tasks) TasksCheckedMark(head string) string {
 	return "2 users=true head=" + head + "\n"
 }
 
@@ -156,7 +156,7 @@ func (tk *Tasks) TasksChecked() bool {
 	if err != nil || !tk.Cfg.Caps.History || !pagefiles.IsDir(filepath.Join(tk.Cfg.Data, ".git")) {
 		return false
 	}
-	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(tk.tasksCheckedMark("")))
+	head, found := strings.CutPrefix(strings.TrimSpace(string(mark)), strings.TrimSpace(tk.TasksCheckedMark("")))
 	h := tk.HistoryStore()
 	if !found || !storage.VersionForm(h, head) {
 		return false
@@ -256,5 +256,5 @@ func (tk *Tasks) markTasksChecked(ok bool) {
 
 func (tk *Tasks) writeTasksMark(commit string) {
 	_ = os.MkdirAll(filepath.Dir(tk.TasksCheckedPath()), 0o777)
-	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(tk.tasksCheckedMark(commit)), 0o666)
+	_ = os.WriteFile(tk.TasksCheckedPath(), []byte(tk.TasksCheckedMark(commit)), 0o666)
 }

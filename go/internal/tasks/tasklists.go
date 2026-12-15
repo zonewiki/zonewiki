@@ -309,7 +309,7 @@ func (tk *Tasks) SetMineParams(user access.Asker, was string, set map[string]str
 	if err != nil {
 		return err
 	}
-	return tk.changeRegistry(user, owner, commitwords.MySettingsChanged.Say(), func(reg *taskfiles.Registry) error {
+	return tk.ChangeRegistry(user, owner, commitwords.MySettingsChanged.Say(), func(reg *taskfiles.Registry) error {
 		if tk.MineParams(user).Src.Raw != was {
 			return tasksyntax.ErrEmbedChanged
 		}
@@ -318,21 +318,21 @@ func (tk *Tasks) SetMineParams(user access.Asker, was string, set map[string]str
 	})
 }
 
-// errRegistryUnchanged: what a change of changeRegistry answers when it
+// errRegistryUnchanged: what a change of ChangeRegistry answers when it
 // changes nothing: no write and no commit, and nil to the caller.
 var errRegistryUnchanged = errors.New("registry unchanged")
 
-// changeRegistry: owner's registry, read strictly under the lock (one that
+// ChangeRegistry: owner's registry, read strictly under the lock (one that
 // can't be read refuses), changed by change (its error refuses;
 // errRegistryUnchanged writes nothing), written and committed by user with
 // words.
-func (tk *Tasks) changeRegistry(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
+func (tk *Tasks) ChangeRegistry(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	return tk.changeRegistryLocked(user, owner, words, change)
 }
 
-// changeRegistryLocked: changeRegistry, under the task files' lock its
+// changeRegistryLocked: ChangeRegistry, under the task files' lock its
 // caller holds.
 func (tk *Tasks) changeRegistryLocked(user access.Asker, owner access.Owner, words string, change func(*taskfiles.Registry) error) error {
 	reg, err := tk.TaskFiles.ReadListsStrict(owner)
@@ -424,7 +424,7 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 	case tasksyntax.OwnAllTabs:
 		words = commitwords.OwnAllTabsChanged.Say()
 	}
-	return tk.changeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
+	return tk.ChangeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
 		if !slices.Equal(tasksyntax.TabsIn(reg, s, tk.TaskFiles.ListsPath(owner)), was) {
 			return tasksyntax.ErrTabsChanged
 		}
@@ -459,7 +459,7 @@ func (tk *Tasks) ReorderMine(user access.Asker, message string, moves func(order
 		return err
 	}
 	if tk.LacksPrivate(user) {
-		return refusal.Refuse(msgListMineNoPrivate)
+		return refusal.Refuse(MsgListMineNoPrivate)
 	}
 	if err := tk.inboxRefused(user); err != nil {
 		return err
@@ -493,7 +493,7 @@ func (tk *Tasks) PositionMine(user access.Asker, ids []string, pos tasklogic.Ord
 	return tk.ReorderMine(user, message, func(order []string) ([]tasksyntax.TaskMove, error) {
 		for _, id := range append(slices.Clone(ids), pos.Task) {
 			if id != "" && !slices.Contains(order, id) {
-				return nil, refusal.Refuse(msgListMineNotInOrder)
+				return nil, refusal.Refuse(MsgListMineNotInOrder)
 			}
 		}
 		if slices.Contains(ids, pos.Task) {
@@ -972,7 +972,7 @@ func (tk *Tasks) ListDeleteAsked(user access.Asker, ref, to string) (tasksyntax.
 			return tasksyntax.ListInfo{}, nil, err
 		}
 		if t.Ref == l.Ref {
-			return tasksyntax.ListInfo{}, nil, refusal.Refuse(msgListDeleteSameTarget)
+			return tasksyntax.ListInfo{}, nil, refusal.Refuse(MsgListDeleteSameTarget)
 		}
 		target = &t
 	}
@@ -1214,7 +1214,7 @@ func (tk *Tasks) MoveListTo(user access.Asker, l tasksyntax.ListInfo, to access.
 	if err := plan.scanTasks(tk); err != nil {
 		return err
 	}
-	if err := plan.scanPages(tk, user); err != nil {
+	if err := plan.ScanPages(tk, user); err != nil {
 		return err
 	}
 	regs, over, err := tk.listPlanAsked(user, plan)

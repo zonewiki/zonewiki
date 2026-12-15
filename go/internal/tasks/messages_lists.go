@@ -7,8 +7,8 @@ import "zonewiki/internal/access"
 
 // Reordering My tasks (ReorderMine, PositionMine).
 const (
-	msgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
-	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
+	MsgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
+	MsgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
 )
 
 // A space's list (cleanGroup).
@@ -32,7 +32,7 @@ const (
 	MsgListGeneralMoveNotOwner message = "#%s would take the tasks of %s that lose their list, so only the space's owners bring a list of that name there: rename the list first, choose another space, or ask one of them"
 )
 
-// Renaming a list (ListRenameAsked, PlanListRename, scanPages).
+// Renaming a list (ListRenameAsked, PlanListRename, ScanPages).
 const (
 	msgListRenameUnchanged message = "The list is already called #%s"
 	msgListRenameExists    message = "There is a list #%s already. To make the two one, delete #%s and move its tasks there."
@@ -41,7 +41,7 @@ const (
 
 // Deleting a list (ListDeleteAsked, planListDelete, listDeleteTarget).
 const (
-	msgListDeleteSameTarget  message = "Move its tasks to another list"
+	MsgListDeleteSameTarget  message = "Move its tasks to another list"
 	msgListDeleteNeedsTarget message = "A shared task is always in a list: name the list the tasks of #%s go to"
 )
 

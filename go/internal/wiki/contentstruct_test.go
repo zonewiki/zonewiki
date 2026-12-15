@@ -3,6 +3,7 @@ package wiki
 import (
 	"testing"
 	"zonewiki/internal/content"
+	"zonewiki/internal/tasks"
 )
 
 // What content.New makes is made: a map left nil would panic at its first
@@ -40,5 +41,5 @@ func TestNewContentRefusesANilHook(t *testing.T) {
 			t.Error("content.New made a content whose TaskWritten is nil")
 		}
 	}()
-	content.New(NewWiki().Store, content.Hooks{})
+	content.New(NewWiki().Store, tasks.Hooks{})
 }

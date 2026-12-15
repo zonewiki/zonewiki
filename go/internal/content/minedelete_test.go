@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -67,13 +68,13 @@ func TestPositionMinePlacesWhatIsInMyTasksOnly(t *testing.T) {
 		pos  tasklogic.OrderPos
 		says string
 	}{
-		"a task of no one":     {alice, []string{"nope"}, tasklogic.OrderPos{At: "top"}, string(msgListMineNotInOrder)},
-		"bob's task":           {alice, []string{bobs}, tasklogic.OrderPos{At: "top"}, string(msgListMineNotInOrder)},
-		"after bob's task":     {alice, []string{a}, tasklogic.OrderPos{At: "after", Task: bobs}, string(msgListMineNotInOrder)},
+		"a task of no one":     {alice, []string{"nope"}, tasklogic.OrderPos{At: "top"}, string(tasks.MsgListMineNotInOrder)},
+		"bob's task":           {alice, []string{bobs}, tasklogic.OrderPos{At: "top"}, string(tasks.MsgListMineNotInOrder)},
+		"after bob's task":     {alice, []string{a}, tasklogic.OrderPos{At: "after", Task: bobs}, string(tasks.MsgListMineNotInOrder)},
 		"after itself":         {alice, []string{a}, tasklogic.OrderPos{At: "after", Task: a}, string(tasklogic.MsgPositionItself)},
 		"a position not known": {alice, []string{a}, tasklogic.OrderPos{At: "sideways"}, string(tasklogic.MsgPositionUnknown)},
 		"a connection without her private tasks": {access.Asker{Name: "alice", NoPrivate: true},
-			[]string{a}, tasklogic.OrderPos{At: "bottom"}, string(msgListMineNoPrivate)},
+			[]string{a}, tasklogic.OrderPos{At: "bottom"}, string(tasks.MsgListMineNoPrivate)},
 		"a read-only connection": {access.Asker{Name: "alice", ReadOnly: true}, []string{a}, tasklogic.OrderPos{At: "bottom"}, ""},
 	} {
 		err := cn.PositionMine(c.user, c.ids, c.pos, "Reorder My tasks")
@@ -153,7 +154,7 @@ func TestCheckListDeleteSaysWhatTheDeleteWould(t *testing.T) {
 	if err := cn.CheckListDelete(alice, "full", "board", true); err != nil {
 		t.Errorf("a list's tasks into another of the main space: %v", err)
 	}
-	pastContentRefusedSays(t, "into itself", cn.CheckListDelete(alice, "board", "board", false), string(msgListDeleteSameTarget))
+	pastContentRefusedSays(t, "into itself", cn.CheckListDelete(alice, "board", "board", false), string(tasks.MsgListDeleteSameTarget))
 	if err := cn.CheckListDelete(access.AsUser("vera"), "board", "", false); err == nil {
 		t.Error("a viewer may delete alice's list")
 	}

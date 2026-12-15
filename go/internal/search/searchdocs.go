@@ -22,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/render"
@@ -30,6 +29,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
+	taskspkg "zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/textsearch"
 )
@@ -57,7 +57,7 @@ type SearchDoc struct {
 	// is read from its file when it is asked for (FullTask): for a hit's
 	// text, its tokens when it is indexed, an assistant's answer.
 	Task *access.Task
-	Tk   *content.TaskRecord // Task is Tk.Task
+	Tk   *taskspkg.TaskRecord // Task is Tk.Task
 
 	Key textsearch.DocKey // what its tokens are made from, hashed (DocKey)
 }
@@ -103,7 +103,7 @@ func (d *SearchDoc) TaskText() (string, bool) {
 	if t == nil {
 		return "", false
 	}
-	return content.TaskSearchText(t), true
+	return taskspkg.TaskSearchText(t), true
 }
 
 // IsTask: the doc is a task's, not a page's or a section's.
@@ -597,7 +597,7 @@ func (sr *Search) TaskSearchDocs() []*SearchDoc {
 	if sr.TaskDocs.Done && len(recs) == len(sr.TaskDocs.of) && (len(recs) == 0 || &recs[0] == &sr.TaskDocs.of[0]) {
 		return sr.TaskDocs.Docs
 	}
-	previous := map[*content.TaskRecord]*SearchDoc{}
+	previous := map[*taskspkg.TaskRecord]*SearchDoc{}
 	for _, d := range sr.TaskDocs.Docs {
 		previous[d.Tk] = d
 	}
@@ -613,18 +613,18 @@ func (sr *Search) TaskSearchDocs() []*SearchDoc {
 
 // taskDoc: the search doc of the task record r, its key made of the task's
 // id, title and its text's sum (what its tokens are made from).
-func taskDoc(r *content.TaskRecord) *SearchDoc {
+func taskDoc(r *taskspkg.TaskRecord) *SearchDoc {
 	return newTaskDoc(r, DocKey("task", r.Task.ID, mdtext.PlainTaskTitle(r.Task.Title), r.Sum))
 }
 
 // newTaskDoc: the doc of a task's record, with its key; its status and year
 // follow from the record.
-func newTaskDoc(r *content.TaskRecord, key textsearch.DocKey) *SearchDoc {
+func newTaskDoc(r *taskspkg.TaskRecord, key textsearch.DocKey) *SearchDoc {
 	rec := r.Task
 	title := mdtext.PlainTaskTitle(rec.Title)
 	var lowTags []string
 	for _, tag := range rec.Tags {
-		lowTags = append(lowTags, content.SharedText(strings.ToLower(tag)))
+		lowTags = append(lowTags, taskspkg.SharedText(strings.ToLower(tag)))
 	}
 	// The record's own tags where they are lowercase already (most are).
 	if slices.Equal(lowTags, rec.Tags) {

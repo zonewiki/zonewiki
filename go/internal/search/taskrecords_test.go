@@ -5,17 +5,17 @@ package search_test
 
 import (
 	"testing"
-	"zonewiki/internal/content"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
+	"zonewiki/internal/tasks"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/semantic"
 )
 
 // taskRecordsByID: every task's record, by its id.
-func taskRecordsByID(wk *searchWiki) map[string]*content.TaskRecord {
-	out := map[string]*content.TaskRecord{}
+func taskRecordsByID(wk *searchWiki) map[string]*tasks.TaskRecord {
+	out := map[string]*tasks.TaskRecord{}
 	for _, r := range wk.TaskRecords() {
 		out[r.Task.ID] = r
 	}

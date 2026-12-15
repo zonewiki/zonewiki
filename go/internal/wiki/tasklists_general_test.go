@@ -4,17 +4,17 @@ import (
 	"os"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
 // generalNameRefusal: err is generalNameRefused's refusal of the name
 // given to a list of owner's place.
 func generalNameRefusal(err error, name string, owner access.Owner) bool {
-	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == content.MsgListGeneralNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
+	return refusedWith(err, refusal.RefusedInvalid) && err.Error() == tasks.MsgListGeneralNotOwner.With(name, tasksyntax.PlaceWords(owner)).String()
 }
 
 // The main space's general is its owners' to make (dana, the admin, by

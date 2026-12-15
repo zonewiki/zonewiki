@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasklogic"
 	"zonewiki/internal/taskmodel"
+	taskspkg "zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -33,7 +34,7 @@ func TestLastActivity(t *testing.T) {
 		{task(`{"created_at": "2026-01-02T10:00:00", "comments": [{"at": "2026-04-01T09:00", "text": "x"}]}`), "2026-04-01"},
 		{task(`{}`), ""},
 	} {
-		if got := LastActivity(c.t); got != c.want {
+		if got := taskspkg.LastActivity(c.t); got != c.want {
 			t.Errorf("LastActivity(%+v) = %q, want %q", c.t, got, c.want)
 		}
 	}
@@ -68,7 +69,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if storeHas(cn, cn.TaskFiles.OpenPath("bob")) {
 		t.Error("bob got files of his own for no task")
 	}
-	b, _ := json.Marshal(APITask{Task: mine, Cn: cn.Tasks})
+	b, _ := json.Marshal(taskspkg.APITask{Task: mine, Cn: cn.Tasks})
 	if !strings.Contains(string(b), `"private":true`) {
 		t.Errorf("API JSON %s", b)
 	}
@@ -275,8 +276,8 @@ func TestNewsCases(t *testing.T) {
 			Followers []string
 			ClosedAt  string `json:"closed_at"`
 			Private   bool
-			History   []HistoryEntry
-			Comments  []Comment
+			History   []taskspkg.HistoryEntry
+			Comments  []taskspkg.Comment
 		}
 		Want string
 		// Text: what tasklogic.NewsText says of all the task has (the cases that have it).

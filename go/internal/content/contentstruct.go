@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/embeds"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 )
 
 // Content is a wiki's pages and tasks: the pages (Pages), the tasks
@@ -18,7 +19,7 @@ import (
 type Content struct {
 	*shared.Shared
 	*Pages
-	*Tasks
+	*tasks.Tasks
 }
 
 // New: the content of a wiki on st, which keeps nothing yet, telling
@@ -27,13 +28,13 @@ type Content struct {
 // that is nil, which would tell no one. The tasks' catch-up is bound here:
 // access calls it only on a write, which none of the constructors makes,
 // so cn.Tasks is set before its first call.
-func New(st *store.Store, hooks Hooks) *Content {
+func New(st *store.Store, hooks tasks.Hooks) *Content {
 	if hooks.TaskWritten == nil {
 		panic("content.New: Hooks.TaskWritten is nil")
 	}
 	cn := &Content{}
 	cn.Shared = shared.New(st, func(paths []string) error { return cn.Tasks.CatchUpTasks(paths) })
-	cn.Tasks = NewTasks(cn.Shared, hooks)
+	cn.Tasks = tasks.New(cn.Shared, hooks)
 	cn.Pages = NewPages(cn.Shared, embeds.Of(cn.Tasks.TaskKinds()...))
 	return cn
 }
@@ -43,7 +44,7 @@ func New(st *store.Store, hooks Hooks) *Content {
 // committed, settingsSwapped and settingsTaken), made as New makes it; content's own tests
 // make theirs with it (testContent), as the wiki's make theirs with
 // NewWikiIn.
-func NewIn(dir string, pages map[string]string, settings string, committed func(store.Commit), settingsSwapped func(), settingsTaken func(old, s *store.Settings), hooks Hooks) (*Content, error) {
+func NewIn(dir string, pages map[string]string, settings string, committed func(store.Commit), settingsSwapped func(), settingsTaken func(old, s *store.Settings), hooks tasks.Hooks) (*Content, error) {
 	st, err := store.NewIn(dir, pages, settings, committed, settingsSwapped, settingsTaken)
 	if err != nil {
 		return nil, err

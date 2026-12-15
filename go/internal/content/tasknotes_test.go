@@ -7,6 +7,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/tasks"
 )
 
 // A checkbox of a task's notes is ticked and unticked by its place among
@@ -78,7 +79,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 		"no tags": {[]string{a}, nil, nil},
 		"a blank": {[]string{a}, []string{" "}, nil},
 	} {
-		if _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(msgTaskTagsMissing)) {
+		if _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(tasks.MsgTaskTagsMissing)) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}

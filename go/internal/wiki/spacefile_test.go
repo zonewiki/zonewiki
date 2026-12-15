@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 )
 
 // spacesWiki: membersWiki (alice in dev and ops, so in product; bob in
@@ -108,8 +108,8 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 		}
 	}
 	for who, want := range map[string]string{
-		"alice": content.MsgTaskAssigneeReads.With("alice", label, "todo").String(),
-		"dana":  content.MsgTaskAssigneeNotInGroup.With("dana", label, "todo").String(),
+		"alice": tasks.MsgTaskAssigneeReads.With("alice", label, "todo").String(),
+		"dana":  tasks.MsgTaskAssigneeNotInGroup.With("dana", label, "todo").String(),
 		"bob":   "",
 	} {
 		task := &Task{Owner: owner, List: "todo"}

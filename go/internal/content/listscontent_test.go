@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -386,10 +387,10 @@ func TestPins(t *testing.T) {
 	// One with no private folder has no pins: the shared registry holds
 	// no one's, and nothing is written there.
 	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(""))
-	if err := cn.PinListOp(access.Asker{}, "shop", "1"); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
+	if err := cn.PinListOp(access.Asker{}, "shop", "1"); err == nil || err.Error() != tasks.MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin: %v", err)
 	}
-	if err := cn.PinOrderOp(access.Asker{}, []string{"shop"}); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
+	if err := cn.PinOrderOp(access.Asker{}, []string{"shop"}); err == nil || err.Error() != tasks.MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin order: %v", err)
 	}
 	if got := listsContentRefsOf(cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))); len(got) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath("")) != shared {

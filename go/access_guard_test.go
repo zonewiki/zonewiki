@@ -403,7 +403,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 	// hand around OpenPath(bob)).
 	records := []string{"internal/content/taskrecords.go"}
 	found = s.outside(records, s.buildsTaskRecord())
-	holdTo(t, records, found, nil, "a content.TaskRecord built, or its Path set, whose FullTask reads the task file at that path asking no one",
+	holdTo(t, records, found, nil, "a tasks.TaskRecord built, or its Path set, whose FullTask reads the task file at that path asking no one",
 		"Take the records TaskRecords makes (a reader keeps those its user sees: CanSeeTask); read a task by its user's Asker.")
 	// Those records, and search's docs of them, are every owner's: each
 	// use outside the package that makes them is listed, with how its

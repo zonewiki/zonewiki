@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -212,7 +213,7 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 		t.Errorf("garden's general to the main space, not alice's: %v", err)
 	}
 	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner)
-	if err := move(""); err == nil || err.Error() != MsgListPlaceTaken.With(tasksyntax.GeneralListName, tasksyntax.PlaceWords(taskmodel.SharedOwner)).String() {
+	if err := move(""); err == nil || err.Error() != tasks.MsgListPlaceTaken.With(tasksyntax.GeneralListName, tasksyntax.PlaceWords(taskmodel.SharedOwner)).String() {
 		t.Errorf("garden's general to the main space, which has one: %v", err)
 	}
 	if err := move("orchard"); err != nil {

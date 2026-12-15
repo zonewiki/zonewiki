@@ -234,7 +234,7 @@ func TestARenameTellsAnUnreadOtherPlaceOnlyWhereSeen(t *testing.T) {
 }
 
 // A listing of the pages that fails as a whole refuses the rename's
-// plan (scanPages), never read as no more pages to re-point.
+// plan (ScanPages), never read as no more pages to re-point.
 func TestARenameRefusesPagesItCantList(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "the wiki's folder its mode makes unlistable")
@@ -255,7 +255,7 @@ func TestARenameRefusesPagesItCantList(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(cn.Cfg.Data, 0o755) })
-	err = plan.scanPages(cn.Tasks, alice)
+	err = plan.ScanPages(cn.Tasks, alice)
 	if err := os.Chmod(cn.Cfg.Data, 0o755); err != nil {
 		t.Fatal(err)
 	}

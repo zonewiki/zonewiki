@@ -34,6 +34,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 )
 
 // Wiki is one wiki as Zonewiki serves it: what the process keeps of it
@@ -154,7 +155,7 @@ type Wiki struct {
 func NewWiki() *Wiki {
 	wk := &Wiki{}
 	st := store.New(wk.committed, wk.settingsSwapped, wk.settingsTaken)
-	wk.Content = content.New(st, content.Hooks{TaskWritten: wk.taskWritten})
+	wk.Content = content.New(st, tasks.Hooks{TaskWritten: wk.taskWritten})
 	wk.Search = search.New(wk.Content)
 	wk.News = news.New(wk.Content)
 	wk.Spaces = spaces.New(wk.Content, wk.News)

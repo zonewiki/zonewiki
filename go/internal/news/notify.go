@@ -16,13 +16,13 @@ import (
 	"sort"
 	"strings"
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
+	taskspkg "zonewiki/internal/tasks"
 )
 
 // Mails: user gets the mails of kind: the deployment sends mail, they have
@@ -95,7 +95,7 @@ func (nw *News) taskMail(s *people.Settings, name, subject, intro string, t *acc
 // taskWritten): a comment is told as one (tellComment); any other write
 // tells who was given the task (TellAssigned), then who its text names
 // (TellMentioned).
-func (nw *News) TaskWritten(w content.TaskWrite) {
+func (nw *News) TaskWritten(w taskspkg.TaskWrite) {
 	if w.Commented {
 		nw.tellComment(w.By, w.Task, w.Comment, w.Named)
 		return
@@ -148,7 +148,7 @@ func (nw *News) tellComment(by string, t *access.Task, text string, named []stri
 // with this write: one mail a user, sent in the background, since a task
 // write doesn't wait for a mail server; a failure is logged. Nothing for a
 // task one takes oneself, or given by no one (by "").
-func (nw *News) TellAssigned(by string, before content.AssignedBefore, tasks ...*access.Task) {
+func (nw *News) TellAssigned(by string, before taskspkg.AssignedBefore, tasks ...*access.Task) {
 	s := nw.Settings()
 	if by == "" || !nw.Cfg.Mail.On() {
 		return

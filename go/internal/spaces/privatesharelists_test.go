@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"zonewiki/internal/content"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
+	taskspkg "zonewiki/internal/tasks"
 
 	"zonewiki/internal/access"
 	"zonewiki/internal/taskfiles"
@@ -33,7 +33,7 @@ func journalToShare(t *testing.T) *spacesTestWiki {
 		t.Fatal(err)
 	}
 	j1 := &access.Task{ID: "j1", Title: "write", List: "todo", CreatedAt: "2026-01-01T10:00:00",
-		Comments: []content.Comment{{ID: "c1", At: "2026-01-02T10:00:00", By: "alice", Text: "a note"}}}
+		Comments: []taskspkg.Comment{{ID: "c1", At: "2026-01-02T10:00:00", By: "alice", Text: "a note"}}}
 	j0 := &access.Task{ID: "j0", Title: "read old", List: "todo", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
 	j3 := &access.Task{ID: "j3", Title: "a book", List: "reading", CreatedAt: "2026-01-01T10:00:00"}
 	for file, tasks := range map[string][]*access.Task{
@@ -124,7 +124,7 @@ func TestSharePrivateCarriesItsListsWithTheirTasks(t *testing.T) {
 		t.Error("the task's file is left behind")
 	}
 	j1 := spaceTask(t, wk, space, "j1")
-	if j1 == nil || len(j1.Comments) != 1 || !slices.ContainsFunc(j1.History, func(h content.HistoryEntry) bool { return h.Event == "shared" && h.By == "alice" }) {
+	if j1 == nil || len(j1.Comments) != 1 || !slices.ContainsFunc(j1.History, func(h taskspkg.HistoryEntry) bool { return h.Event == "shared" && h.By == "alice" }) {
 		t.Fatalf("j1 in the made space: %+v", j1)
 	}
 	if j0 := spaceTask(t, wk, space, "j0"); j0 == nil || j0.List != "todo" {

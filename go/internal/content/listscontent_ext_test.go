@@ -18,6 +18,7 @@ import (
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	taskspkg "zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -225,7 +226,7 @@ func TestFilterCases(t *testing.T) {
 		task := &access.Task{Title: c.Task.Title, Description: c.Task.Description, List: list.Name, Owner: owner(list.Space), Assignee: c.Task.Assignee,
 			Importance: c.Task.Importance, CreatedBy: c.Task.CreatedBy, Tags: c.Task.Tags, Followers: c.Task.Followers,
 			StartDate: c.Task.StartDate, DueDate: c.Task.DueDate}
-		if day, ok := cn.parseDay(c.Today); ok {
+		if day, ok := cn.ParseDay(c.Today); ok {
 			*now = day.Add(12 * time.Hour)
 		}
 		if c.Task.Private {
@@ -353,7 +354,7 @@ func TestInbox(t *testing.T) {
 		if list != "-" {
 			data.Set("list", list)
 		}
-		if _, err := cn.CreateTask(access.Asker{}, data, "Create task"); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
+		if _, err := cn.CreateTask(access.Asker{}, data, "Create task"); err == nil || err.Error() != taskspkg.MsgTaskNoInbox.With().String() {
 			t.Errorf("a nameless asker's task in no list (%v): %v", list, err)
 		}
 	}
@@ -471,8 +472,8 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 	cn := testContent(t, nil)
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
-	TaskMarkDelay = 10 * time.Millisecond
-	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
+	taskspkg.TaskMarkDelay = 10 * time.Millisecond
+	t.Cleanup(func() { taskspkg.TaskMarkDelay = 3 * time.Second })
 	withUsers(t, cn, "alice", "bob")
 	mustList(t, cn, "alice", "shop", false)
 	done := newTestTask(t, cn, "alice", "Milk", false, "list", "shop")

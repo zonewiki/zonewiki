@@ -1,7 +1,7 @@
 // The wiki's tasks (the layer tasks of package content): the type Tasks,
 // which holds what the process keeps beside the task files (the task
 // records, who saw and brought in which tasks, the counts shown, the task
-// files' setup), and NewTasks, which makes it.
+// files' setup), and New, which makes it.
 
 package tasks
 
@@ -14,7 +14,7 @@ import (
 
 // Tasks is a wiki's tasks: what the process keeps of them beside the
 // task files, on what they share with the pages (Shared). Made by
-// NewTasks, embedded in Content, and handed on as a pointer, never
+// New, embedded in Content, and handed on as a pointer, never
 // copied: its locks are its own.
 type Tasks struct {
 	*shared.Shared
@@ -94,9 +94,9 @@ type Tasks struct {
 	}
 }
 
-// NewTasks: the tasks on sh, which keep nothing yet, telling the layers
+// New: the tasks on sh, which keep nothing yet, telling the layers
 // above through hooks.
-func NewTasks(sh *shared.Shared, hooks Hooks) *Tasks {
+func New(sh *shared.Shared, hooks Hooks) *Tasks {
 	tk := &Tasks{Shared: sh, Hooks: hooks, WriteIndexFiles: true}
 	tk.Brought.By = map[string]string{}
 	tk.CountsKept.Of = map[string]*tasklogic.UserCounts{}

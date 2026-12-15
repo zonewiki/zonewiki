@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/tasks"
 )
 
 // deletedB6Gone: a page rel (alice's commit, its text text) committed and
@@ -118,8 +119,8 @@ func TestADeletedVersionTheHistoryCantReadIsRefused(t *testing.T) {
 func TestTasksAreNotCheckedWhereTheHistoryFails(t *testing.T) {
 	storeOnDiskOnly(t, "git failing")
 	cn := lastCommitsWiki(t)
-	TaskMarkDelay = 10 * time.Millisecond
-	t.Cleanup(func() { TaskMarkDelay = 3 * time.Second })
+	tasks.TaskMarkDelay = 10 * time.Millisecond
+	t.Cleanup(func() { tasks.TaskMarkDelay = 3 * time.Second })
 	mustList(t, cn, "alice", "shop", false)
 	newTestTask(t, cn, "alice", "Milk", false, "list", "shop")
 	cn.SetUpTasks()

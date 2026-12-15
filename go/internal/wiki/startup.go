@@ -13,9 +13,9 @@ import (
 	"io/fs"
 	"os"
 	"time"
+	"zonewiki/internal/tasks"
 
 	"zonewiki/internal/access"
-	"zonewiki/internal/content"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/storage"
@@ -149,7 +149,7 @@ var processStart = time.Now()
 // handed to content.New by NewWiki): news tells who it concerns
 // (TaskWritten). Start's own, as committed and settingsTaken are, so the
 // hook is bound to the wiki, whose News is made after its Content.
-func (wk *Wiki) taskWritten(w content.TaskWrite) {
+func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 	wk.News.TaskWritten(w)
 }
 

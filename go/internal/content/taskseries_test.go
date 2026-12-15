@@ -8,6 +8,7 @@ import (
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/tasks"
 )
 
 // seriesContent: a content whose today is Friday 2026-12-11, at noon.
@@ -366,7 +367,7 @@ func TestATaskWritesFields(t *testing.T) {
 	if got.DueDate != "2026-02-09" || got.LastDone != "2025-12-01" || got.StartDate != "2026-02-01" {
 		t.Errorf("updated to %q %q %q", got.DueDate, got.LastDone, got.StartDate)
 	}
-	if h := got.History; !slices.ContainsFunc(h, func(e HistoryEntry) bool { return e.Event == "due" && e.To == "2026-02-09" }) {
+	if h := got.History; !slices.ContainsFunc(h, func(e tasks.HistoryEntry) bool { return e.Event == "due" && e.To == "2026-02-09" }) {
 		t.Errorf("history: %+v", h)
 	}
 	var stored, at string

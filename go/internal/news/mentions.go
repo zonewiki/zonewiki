@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/tasklogic"
+	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -114,7 +115,7 @@ func (nw *News) mentionsBefore(by string, changed []string, parent string) (page
 			oplog.Logf("news: who %s named before %s couldn't be read, so the commit tells no mention: %v", rel, parent, err)
 			return nil, nil, false
 		}
-		for _, name := range content.MentionedNames(text, s.CanBeTold) {
+		for _, name := range tasks.MentionedNames(text, s.CanBeTold) {
 			if !slices.Contains(before, name) {
 				before = append(before, name)
 			}
@@ -135,7 +136,7 @@ func (nw *News) tellMentions(by, sha string, pages map[string]string, before []s
 		if !ok {
 			continue // the page went with this commit
 		}
-		for _, name := range content.MentionedNames(text, s.CanBeTold) {
+		for _, name := range tasks.MentionedNames(text, s.CanBeTold) {
 			if name == by || slices.Contains(before, name) || !nw.CanSee(access.AsUser(name), slug) {
 				continue
 			}

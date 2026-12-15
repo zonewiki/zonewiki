@@ -447,13 +447,13 @@ func (tk *Tasks) applyFollow(user access.Asker, t *access.Task, data jsonobj.Obj
 	return nil
 }
 
-// followersTold: of the task's followers those who write in its space and
+// FollowersTold: of the task's followers those who write in its space and
 // see it (WritesIn, CanSeeTask): who is told of its news, and whose names
 // are shown. One who no longer does (a list narrowed, a group left, a
 // space they only read now, where they couldn't let the task go, which
 // writes it) stays in the file and is told nothing until they do again,
 // as an assignee for whom the task counts as no one's (AssigneeGone).
-func (tk *Tasks) followersTold(t *access.Task) []string {
+func (tk *Tasks) FollowersTold(t *access.Task) []string {
 	var out []string
 	s := tk.Settings()
 	for _, name := range t.Followers {
@@ -465,28 +465,28 @@ func (tk *Tasks) followersTold(t *access.Task) []string {
 }
 
 // followerTold: the follower of that name is told of the task under the
-// settings s (followersTold's rule for one name): a user who writes in its
+// settings s (FollowersTold's rule for one name): a user who writes in its
 // space and sees it.
 func (tk *Tasks) followerTold(s *people.Settings, t *access.Task, name string) bool {
 	return s.Users[name] != nil && tk.WritesIn(s, tk.OwnerPlace(t.Owner), name) && tk.CanSeeTask(access.AsUser(name), t)
 }
 
 // FollowedBy: the user of that name follows the task and is told of it
-// (followersTold): what says to them that they follow it.
+// (FollowersTold): what says to them that they follow it.
 func (tk *Tasks) FollowedBy(t *access.Task, name string) bool {
 	return slices.Contains(t.Followers, name) && tk.followerTold(tk.Settings(), t, name)
 }
 
 // TaskAsTold: the task as its mail reads who has it and who follows it
 // (tellComment): an assignee for whom it counts as no one's is no one, and
-// only the followers who are told (followersTold). The news asks the same
+// only the followers who are told (FollowersTold). The news asks the same
 // of its reader alone (toldRoles).
 func (tk *Tasks) TaskAsTold(t *access.Task) *access.Task {
 	if t.Private() {
 		return t
 	}
 	told := *t
-	told.Followers = tk.followersTold(t)
+	told.Followers = tk.FollowersTold(t)
 	if tk.AssigneeGone(t) {
 		told.Assignee = ""
 	}
@@ -880,7 +880,7 @@ func (tk *Tasks) TagTasks(user access.Asker, ids, add, remove []string, message 
 	set := tasklogic.IDSet(ids)
 	addTags, removeTags := taskmodel.CleanTags(add), taskmodel.CleanTags(remove)
 	if len(set) == 0 || len(addTags) == 0 && len(removeTags) == 0 {
-		return nil, refusal.Refuse(msgTaskTagsMissing)
+		return nil, refusal.Refuse(MsgTaskTagsMissing)
 	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
@@ -1040,7 +1040,7 @@ func (tk *Tasks) TaskUndoPlan(shas []string, files map[string][]history.FileChan
 		if len(steps) > 1 {
 			if at == nil {
 				var err error
-				if at, err = tk.undoOrder(); err != nil {
+				if at, err = tk.UndoOrder(); err != nil {
 					return nil, err
 				}
 			}
@@ -1061,11 +1061,11 @@ func (tk *Tasks) TaskUndoPlan(shas []string, files map[string][]history.FileChan
 	return plan, nil
 }
 
-// undoOrder: where each of the wiki's latest history.UndoWindow versions
+// UndoOrder: where each of the wiki's latest history.UndoWindow versions
 // stands among them, newest first (LatestVersions' order: children before
 // their parents); an error where the history couldn't give them, never an
 // order of none.
-func (tk *Tasks) undoOrder() (map[string]int, error) {
+func (tk *Tasks) UndoOrder() (map[string]int, error) {
 	latest, err := tk.LatestVersions(context.Background(), history.UndoWindow)
 	if err != nil {
 		return nil, err

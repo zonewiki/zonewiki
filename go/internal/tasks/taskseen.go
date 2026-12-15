@@ -49,7 +49,7 @@ type Look struct {
 	Before *Look `json:"before,omitempty"`
 }
 
-func (tk *Tasks) seenDir() string { return tk.StatePath("seen") }
+func (tk *Tasks) SeenDir() string { return tk.StatePath("seen") }
 
 // SeenPath: user's file of tasks seen, "" for a name that is no file's;
 // other packages' tests reach the file by it rather than spell out its
@@ -58,13 +58,13 @@ func (tk *Tasks) SeenPath(user string) string {
 	if user == "" || user != filepath.Base(user) || strings.HasPrefix(user, ".") {
 		return ""
 	}
-	return filepath.Join(tk.seenDir(), user+".json")
+	return filepath.Join(tk.SeenDir(), user+".json")
 }
 
 // loadSeen reads every user's file, once for a wiki's folder (seenStore
 // locked). A file that can't be read is no looks.
 func (tk *Tasks) loadSeen() {
-	dir := tk.seenDir()
+	dir := tk.SeenDir()
 	if tk.seenStore.by != nil && tk.seenStore.dir == dir {
 		return
 	}
@@ -214,12 +214,12 @@ func (tk *Tasks) canHaveNews(user string) map[string]bool {
 	return keep
 }
 
-// historyWithSeen: the task's history with who looked at it (seenStore), as
+// HistoryWithSeen: the task's history with who looked at it (seenStore), as
 // "seen" entries where their time puts them: what the news' rule reads
 // (newsFor) and what the API answers, so the browser's rule and a task's
 // History ("Seen · anna") have them as they always did. A "seen" entry in
 // the task's file (written there by hand or by an import) is none.
-func (tk *Tasks) historyWithSeen(t *access.Task) []HistoryEntry {
+func (tk *Tasks) HistoryWithSeen(t *access.Task) []HistoryEntry {
 	if t.Private() {
 		return t.History
 	}
@@ -281,7 +281,7 @@ func insertByTime(h []HistoryEntry, e HistoryEntry) []HistoryEntry {
 
 // sentHistory: a history a client sent for a task (an undo sends the old
 // one back whole), as it is kept: without the looks, which are not the
-// task's (historyWithSeen added them to what the client was answered), but
+// task's (HistoryWithSeen added them to what the client was answered), but
 // with the "seen" entries its file had.
 func sentHistory(sent, had []HistoryEntry) []HistoryEntry {
 	out := slices.DeleteFunc(sent, func(e HistoryEntry) bool { return e.Event == "seen" })
