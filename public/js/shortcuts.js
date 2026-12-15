@@ -1,7 +1,7 @@
 import { closeOnBackdropClick, keyPrefix } from './util.js';
 import { tasksLinkHref, openDefaultTask, openNewNote, toggleSharing } from './actions.js';
 import { openSearchModal } from './search.js';
-import { togglePreview } from './editor.js';
+import { editorSurface, togglePreview } from './editor.js';
 import { foldAll } from './fold.js';
 
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
@@ -57,7 +57,7 @@ document.addEventListener('keydown', e => {
 
   // F2 — toggle preview (in editor)
   if (e.key === 'F2' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
-    if (document.getElementById('editor-textarea')) { e.preventDefault(); togglePreview(); }
+    if (editorSurface) { e.preventDefault(); togglePreview(); }
     return;
   }
 

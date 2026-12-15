@@ -1,5 +1,5 @@
 import { copyText, hashTarget, localizeDates, putTask, showToast } from './util.js';
-import { toggleCheckboxInTextarea } from './mdedit.js';
+import { editorSurface, tickPreviewBox } from './editor.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 
 // ── Syntax highlighting, math and diagrams ────────────────────────────────────
@@ -85,15 +85,11 @@ document.addEventListener('change', e => {
   const idx = checkboxes.indexOf(e.target);
   if (idx === -1) return;
 
-  const textarea = document.getElementById('editor-textarea');
-  if (textarea) {
-    // Editor: tick the box in the textarea where the server said it is in
-    // the text the preview shows (js/mdedit.js); a text changed since waits
-    // for the preview that follows it.
-    const shown = document.getElementById('editor-preview')?.zoneMarks;
-    if (!shown || shown.text !== textarea.value) { e.target.checked = !e.target.checked; return; }
-    toggleCheckboxInTextarea(textarea, shown.marks[idx]);
-    shown.text = textarea.value;   // a tick changes one character: the marks still hold
+  if (editorSurface) {
+    // Editor: tick the box in the text where the server said it is in the
+    // text the preview shows (js/editor.js); a text changed since waits for
+    // the preview that follows it.
+    if (!tickPreviewBox(idx)) e.target.checked = !e.target.checked;
   } else {
     // Page view: persist the toggle, with an undo toast — a mis-tap on a
     // phone otherwise edits the file silently. Undo is a second toggle.

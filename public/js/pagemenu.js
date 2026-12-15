@@ -1,6 +1,7 @@
 import { closeOnBackdropClick, copyText, showToast } from './util.js';
 import { toSlug } from './mdtext.js';
 import { diagramsForPaper } from './figures.js';
+import { editorSurface } from './editor.js';
 
 // ── Page delete dialog ────────────────────────────────────────────────────────
 
@@ -47,11 +48,11 @@ function promotedSlug(folder, name, date) {
   const copy = hint.querySelector('.paste-hint-copy');
   copy.addEventListener('click', async () => {
     copy.textContent = await copyText(hint.dataset.link) ? 'Copied ✓' : 'Copy failed';
-    document.getElementById('editor-textarea')?.focus();
+    editorSurface?.focus();
   });
   hint.querySelector('.paste-hint-close').addEventListener('click', () => {
     hint.remove();
-    document.getElementById('editor-textarea')?.focus();
+    editorSurface?.focus();
   });
 }());
 

@@ -239,7 +239,7 @@ def test_replace_changed_lines(page, wiki, old, new):
     wiki.write("plans", PAGE)
     page.goto("/edit/plans")
     got = page.evaluate("""async ([old, text]) => {
-        const { replaceChangedLines } = await import('/public/js/editor.js');
+        const { replaceChangedLines } = await import('/public/js/surface-markdown.js');
         const t = document.createElement('textarea');
         document.body.append(t);
         t.value = old;

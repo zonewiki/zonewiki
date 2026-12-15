@@ -565,7 +565,3 @@ function expandSnippet(textarea) {
   }
   return false;
 }
-
-// Moved to the markdown surface; page.js imports it from here until the
-// editor uses its surface.
-export { toggleCheckboxInTextarea } from './surface-markdown.js';

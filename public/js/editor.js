@@ -2,16 +2,16 @@ import TasksCore from '../tasks-core.js';
 import { openTasksEdit } from '../tasks.js';
 import { localDate, localizeDates, showToast } from './util.js';
 import { readTrail } from './chrome.js';
-import { markdownEditor } from './mdedit.js';
-import { replaceChangedLines } from './surface-markdown.js';
-import { taskListDialog } from './tasklist.js';
+import { markdownSurface } from './surface-markdown.js';
 import { mathFence, mathFenceEnd, opensCodeFence, wikilinkHref } from './mdtext.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
 
-export const textarea = document.getElementById('editor-textarea');
+// The page's markdown field (js/surface-markdown.js), null away from the
+// editor. Read and written through it, never through its textarea.
+export let editorSurface = null;
 const previewPane = document.getElementById('editor-preview');
 let previewTimer = null;
 // The live preview follows the text ~300ms after the last change.
@@ -20,22 +20,21 @@ function schedulePreview() {
   previewTimer = setTimeout(fetchPreview, 300);
 }
 
-if (textarea && previewPane) {
-  // Auto-show preview on wide screens
-  if (window.innerWidth >= 1000) togglePreview();
-
+const editorTextarea = document.getElementById('editor-textarea');
+if (editorTextarea && previewPane) {
   const pageSlug = decodeURIComponent((document.getElementById('editor-form')?.getAttribute('action') || '')
     .replace(/^\/edit\//, ''));
-  // The markdown helpers (js/mdedit.js), shared with the task app's task notes;
-  // Enter on a [[wikilink]] follows it (after saving).
-  const { replaceRange, selectedLines, insertBlockAfterLine } = markdownEditor(textarea, {
+  // The markdown surface, shared with the task app's task notes; Enter on
+  // a [[wikilink]] follows it (after saving).
+  const surface = editorSurface = markdownSurface(editorTextarea, {
     bar: document.getElementById('format-bar'),
     attachInput: document.getElementById('fmt-attach-input'),
     onChange: schedulePreview,
-    formats: { maketask: makeTasks, tasklist: () => taskListDialog(textarea, { replaceRange, insertBlockAfterLine }) },
+    formats: { maketask: makeTasks },
+    taskListDialog: true,
     page: pageSlug,
     onEnter: e => {
-      const wlText = wikilinkAtCursor();
+      const wlText = surface.wikilinkAtCaret();
       if (wlText === null) return;
       e.preventDefault();
       let { href } = wikilinkHref(wlText);
@@ -48,7 +47,10 @@ if (textarea && previewPane) {
     },
   });
 
-  textarea.addEventListener('input', schedulePreview);
+  // Auto-show preview on wide screens
+  if (window.innerWidth >= 1000) togglePreview();
+
+  surface.onInput(schedulePreview);
 
   // Make task: the selected text, or the current line, becomes a task,
   // and the text is replaced by its [[task:…]] reference, so the page shows
@@ -62,23 +64,13 @@ if (textarea && previewPane) {
   const TASK_REF_ONLY_RE = /^\[\[task:[^\]]*\]\]$/;
 
   async function makeTasks() {
-    const v = textarea.value, s = textarea.selectionStart, e = textarea.selectionEnd;
-    const sel = v.slice(s, e);
-    let start, end, items, inline = false;
-    if (sel.trim() && !sel.includes('\n')) {
-      inline = true;
-      start = s + (sel.length - sel.trimStart().length);
-      end = e - (sel.length - sel.trimEnd().length);
-      items = [{ text: sel.trim() }];
-    } else {
-      const range = selectedLines();
-      ({ start, end } = range);
-      items = range.lines.map(line => {
-        const m = line.match(LIST_PREFIX_RE);
-        const prefix = m ? m[1] : line.match(/^\s*/)[0];
-        return { line, prefix, text: line.slice(m ? m[0].length : prefix.length).trim() };
-      });
-    }
+    const v = surface.getText();
+    const block = surface.selectedBlock(), { inline } = block;
+    const items = inline ? [{ text: block.lines[0] }] : block.lines.map(line => {
+      const m = line.match(LIST_PREFIX_RE);
+      const prefix = m ? m[1] : line.match(/^\s*/)[0];
+      return { line, prefix, text: line.slice(m ? m[0].length : prefix.length).trim() };
+    });
     // Blank lines, headings and existing references stay as they are.
     const todo = items.filter(it => it.text && !TASK_REF_ONLY_RE.test(it.text)
                                     && !(it.line && /^\s*#{1,6}\s/.test(it.line)));
@@ -88,16 +80,14 @@ if (textarea && previewPane) {
     const replaceWithRefs = created => {
       const text = inline ? ref(items[0])
         : items.map(it => (it.id ? it.prefix + ref(it) : it.line)).join('\n');
-      const original = v.slice(start, end);
-      replaceRange(start, end, text, text.length, text.length);
+      const original = inline ? block.lines[0] : block.lines.join('\n');
+      const placed = block.replace(text);
       const msg = created.length === 1 ? `Task “${todo[0].title}” created` : `${created.length} tasks created`;
       showToast(msg, async () => {
         await fetch('/api/tasks/batch-delete', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: created }),
         });
-        if (textarea.value.slice(start, start + text.length) === text) {
-          replaceRange(start, start + text.length, original, original.length, original.length);
-        }
+        if (placed.text() === text) placed.replace(original);
       });
     };
 
@@ -109,7 +99,7 @@ if (textarea && previewPane) {
         description, start_date: null,
         onCreated: made => {
           const tasks = Array.isArray(made) ? made : [made];
-          if (tasks.some(t => !t) || textarea.value !== v) {
+          if (tasks.some(t => !t) || surface.getText() !== v) {
             const ids = tasks.filter(Boolean).map(t => t.id);
             if (ids.length) {
               fetch('/api/tasks/batch-delete', {
@@ -145,7 +135,7 @@ if (textarea && previewPane) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: created }),
     });
     // Typed on while the tasks were being created: the range is stale.
-    if (created.length < todo.length || textarea.value !== v) {
+    if (created.length < todo.length || surface.getText() !== v) {
       await deleteCreated();
       showToast(created.length < todo.length ? 'Could not create the task'
                                                      : 'The text changed meanwhile; try again');
@@ -155,24 +145,24 @@ if (textarea && previewPane) {
     replaceWithRefs(created);
   }
 
-  textarea.focus();
-  if (textarea.dataset.cursor === 'end') {
-    // A page with only its title (brand-new, or a new note): land
-    // right after the "# Title\n\n" so typing continues the body. Other pages
-    // keep the cursor at the start instead of jumping (and scrolling) to the
-    // end of a possibly long file.
-    textarea.selectionStart = textarea.selectionEnd = textarea.value.length;
-  }
+  // A page with only its title (brand-new, or a new note): land right
+  // after the "# Title\n\n" so typing continues the body. Other pages keep
+  // the cursor at the start instead of jumping (and scrolling) to the end
+  // of a possibly long file.
+  surface.focus({ atEnd: editorTextarea.dataset.cursor === 'end' });
 
   // Sync preview scroll position with editor
   const previewScroller = previewPane.parentElement;
-  textarea.addEventListener('scroll', () => {
-    const ratio = textarea.scrollTop / (textarea.scrollHeight - textarea.clientHeight || 1);
-    previewScroller.scrollTop = ratio * (previewScroller.scrollHeight - previewScroller.clientHeight);
+  surface.onScroll?.(() => {
+    previewScroller.scrollTop = surface.scrollRatio() * (previewScroller.scrollHeight - previewScroller.clientHeight);
   });
+  surface.onCaretMove?.(() => highlightPreviewBlock());
 
   // Auto-save setup
   const editorForm = document.getElementById('editor-form');
+  // What the form posts (Done, Ctrl+S, Enter on a wikilink, new FormData)
+  // is the surface's text.
+  editorForm?.addEventListener('formdata', e => e.formData.set('content', surface.getText()));
   const autoSaveUrl = editorForm?.action.replace('/edit/', '/api/save/');
   const saveDot = document.getElementById('save-dot');
   const sectionHashEl = document.getElementById('section-file-hash');
@@ -182,7 +172,7 @@ if (textarea && previewPane) {
   const sectionHeadingEl = document.getElementById('section-heading');
   const isSectionEdit = !!sectionStartEl;
   let autoSaveTimer = null;
-  let lastSavedContent = textarea.value;
+  let lastSavedContent = surface.getText();
   let formSubmitting = false;
   let sectionConflict = false;
 
@@ -245,11 +235,11 @@ if (textarea && previewPane) {
     }
   }
 
-  // Merge by hand: the textarea holds git's conflict markers; auto-save
+  // Merge by hand: the text holds git’s conflict markers; auto-save
   // waits until none is left, then saves from the file the merge was made with.
   let handMerge = false;
   const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
-  const unresolved = () => handMerge && conflictMarkers.test(textarea.value);
+  const unresolved = () => handMerge && conflictMarkers.test(surface.getText());
 
   // Saves run one at a time. Each sends the file hash the previous one
   // returned; two in flight at once would both send the older hash, and the
@@ -262,25 +252,25 @@ if (textarea && previewPane) {
   }
 
   // Take a successful save's answer: the new hash and section range, and the
-  // content it wrote (not what the textarea holds by now).
+  // content it wrote (not what the field holds by now).
   async function saved(res, content) {
     document.getElementById('left-draft-base')?.remove();
     const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
     if (json?.merged) return takeMerged(json, content);
     noteSavedHeading(content);
     lastSavedContent = content;
-    if (textarea.value === content) saveDot.classList.remove('unsaved');
+    if (surface.getText() === content) saveDot.classList.remove('unsaved');
     if (json) setHash(json.file_hash, json.start_char, json.end_char);
   }
 
   // A save merged with someone else's change: the merged text goes into
-  // the textarea if it still holds what was sent (only the lines that
-  // differ, one undoable step). Typed on meanwhile: the textarea is left
+  // the field if it still holds what was sent (only the lines that
+  // differ, one undoable step). Typed on meanwhile: the field is left
   // alone, and the next save goes from the text this one sent, which the
   // server merges again; it settles at the next pause in typing.
   function takeMerged(json, content) {
-    if (textarea.value === content) {
-      replaceChangedLines(textarea, json.content);
+    if (surface.getText() === content) {
+      surface.applyText(json.content);
       lastSavedContent = json.content;
       setHash(json.file_hash, json.start_char, json.end_char);
       saveDot.classList.remove('unsaved');
@@ -303,7 +293,7 @@ if (textarea && previewPane) {
     return queueSave(async () => {
       if (!autoSaveUrl || sectionConflict || unresolved()) return;
       handMerge = false;
-      const content = textarea.value;
+      const content = surface.getText();
       if (content === lastSavedContent) return;
       const data = new FormData();
       data.append('content', content);
@@ -332,7 +322,7 @@ if (textarea && previewPane) {
   // with markers), for the banner; null if it saved after all (the file
   // changed back meanwhile): then Done goes again.
   async function conflictInfo() {
-    const content = textarea.value;
+    const content = surface.getText();
     const data = new FormData();
     data.append('content', content);
     appendSaveFields(data);
@@ -374,7 +364,7 @@ if (textarea && previewPane) {
     document.getElementById('conflict-reload').addEventListener('click', async () => {
       // Yours first into the page's history, then the page as it is now.
       const data = new FormData();
-      data.append('content', info.left ? info.left.content : textarea.value);
+      data.append('content', info.left ? info.left.content : surface.getText());
       data.append('set_aside', '1');
       appendLeftBase(data);
       appendSectionFields(data, 'force_section');
@@ -397,20 +387,20 @@ if (textarea && previewPane) {
       sectionConflict = false;
       handMerge = true;
       setHash(info.file_hash);
-      replaceChangedLines(textarea, info.conflict);
-      textarea.setSelectionRange(0, 0);
-      const first = textarea.value.search(conflictMarkers);
-      if (first >= 0) textarea.setSelectionRange(first, first);
+      surface.applyText(info.conflict);
+      surface.placeCaret(0);
+      const first = surface.getText().search(conflictMarkers);
+      if (first >= 0) surface.placeCaret(first);
     });
     document.getElementById('conflict-overwrite').addEventListener('click', async () => {
-      if (info.left) replaceChangedLines(textarea, info.left.content);
+      if (info.left) surface.applyText(info.left.content);
       const data = new FormData();
-      data.append('content', textarea.value);
+      data.append('content', surface.getText());
       data.append('overwrite', '1');   // what the page holds and was never in git is committed first
       appendLeftBase(data);
       appendSectionFields(data, 'force_section');   // a whole page: no fields, a plain overwrite
       try {
-        const content = textarea.value;
+        const content = surface.getText();
         const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
         if (res.ok) {
           banner.remove();
@@ -486,7 +476,7 @@ if (textarea && previewPane) {
     });
   }
 
-  textarea.addEventListener('input', () => {
+  surface.onInput(() => {
     saveDot.classList.add('unsaved');
     clearTimeout(autoSaveTimer);
     autoSaveTimer = setTimeout(autoSave, 2000);
@@ -498,9 +488,9 @@ if (textarea && previewPane) {
     // The banner up, or markers left: nothing is written, but the text is
     // kept for the next visit (keep_left), as for a save refused on leaving.
     const inConflict = sectionConflict || unresolved();
-    if (!inConflict && textarea.value === lastSavedContent) return;
+    if (!inConflict && surface.getText() === lastSavedContent) return;
     clearTimeout(autoSaveTimer);
-    const content = textarea.value;
+    const content = surface.getText();
     const data = new FormData();
     data.append('content', content);
     appendSaveFields(data);
@@ -522,9 +512,6 @@ if (textarea && previewPane) {
   });
 }
 
-// Until the editor uses its surface (test_merge.py imports it from here).
-export { replaceChangedLines };
-
 export function togglePreview() {
   if (!previewPane) return;
   const showing = previewPane.parentElement.classList.toggle('visible');
@@ -536,11 +523,11 @@ export function togglePreview() {
 document.getElementById('mobile-preview-btn')?.addEventListener('click', togglePreview);
 
 async function fetchPreview() {
-  if (!previewPane?.parentElement.classList.contains('visible')) return;
+  if (!editorSurface || !previewPane?.parentElement.classList.contains('visible')) return;
   try {
     // The page, so the preview knows where its links are (a private page's).
     const page = (document.getElementById('editor-form')?.getAttribute('action') || '').replace(/^\/edit\//, '');
-    const text = textarea.value;
+    const text = editorSurface.getText();
     const res = await fetch(page ? `/api/preview?page=${encodeURIComponent(decodeURIComponent(page))}` : '/api/preview', {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain' },
@@ -558,12 +545,23 @@ async function fetchPreview() {
   } catch (_) { /* ignore */ }
 }
 
+// A click on the preview's idx-th checkbox ticks its item in the text, where
+// the server said it is in the text the preview shows (js/page.js calls it).
+// False when the text changed since: the preview that follows it is waited for.
+export function tickPreviewBox(idx) {
+  const shown = previewPane?.zoneMarks;
+  if (!editorSurface?.toggleCheckboxAt || !shown || shown.text !== editorSurface.getText()) return false;
+  editorSurface.toggleCheckboxAt(shown.marks[idx]);
+  shown.text = editorSurface.getText();   // a tick changes one character: the marks still hold
+  return true;
+}
+
 let _lastHlLine = -1;
 
 function highlightPreviewBlock(force) {
-  if (!textarea || !previewPane) return;
-  const pos = textarea.selectionStart;
-  const text = textarea.value;
+  if (!editorSurface?.caretOffset || !previewPane) return;
+  const pos = editorSurface.caretOffset();
+  const text = editorSurface.getText();
   const cursorLine = text.slice(0, pos).split('\n').length - 1;
   // selectionchange fires on every caret move — skip the (expensive) block
   // walk when the cursor is still on the same line and the preview is unchanged.
@@ -633,24 +631,6 @@ function highlightPreviewBlock(force) {
   if (blockIdx >= 0 && blockIdx < blockEls.length) {
     blockEls[blockIdx].classList.add('preview-hl');
   }
-}
-
-document.addEventListener('selectionchange', () => {
-  if (document.activeElement === textarea) highlightPreviewBlock();
-});
-
-// The inside of the [[wikilink]] around the cursor, or null.
-function wikilinkAtCursor() {
-  const pos    = textarea.selectionStart;
-  const val    = textarea.value;
-  const before = val.slice(0, pos);
-  const after  = val.slice(pos);
-  const openIdx = before.lastIndexOf('[[');
-  if (openIdx === -1) return null;
-  if (before.slice(openIdx + 2).includes(']]')) return null; // already closed before cursor
-  const closeIdx = after.indexOf(']]');
-  if (closeIdx === -1) return null;
-  return before.slice(openIdx + 2) + after.slice(0, closeIdx);
 }
 
 // ── Delete confirmation ───────────────────────────────────────────────────────
