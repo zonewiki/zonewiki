@@ -563,7 +563,7 @@ func spacesMembersOf(t *testing.T, wk *spacesTestWiki, name string) string {
 // spacesYesTo: the door's yes to what moving the page slug to newSlug
 // asks of user now (AskError.Digest; "" where it asks none).
 func spacesYesTo(wk *spacesTestWiki, user access.Asker, slug, newSlug string) string {
-	_, _, err := wk.CheckRename(user, slug, newSlug, "")
+	_, _, err := wk.Pages.CheckRename(user, slug, newSlug, "")
 	return spacesDigestOf(err)
 }
 
