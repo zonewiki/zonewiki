@@ -2633,13 +2633,16 @@ func goFolders(t *testing.T) []string {
 // checkLayerFolderWithTests: the package in dir type-checked with its tests
 // (those go build takes), its external tests (package x_test) against it,
 // the packages it imports taken from im; what each name is used as, and
-// what each declared name is.
-func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string) *types.Info {
+// what each declared name is. Files built only with one of tags (such as
+// faultpoints) are type-checked too.
+func checkLayerFolderWithTests(t *testing.T, im *internalImporter, dir string, tags ...string) *types.Info {
 	t.Helper()
 	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
 	byName, own := map[string][]*ast.File{}, ""
+	ctx := build.Default
+	ctx.BuildTags = append(slices.Clone(ctx.BuildTags), tags...)
 	for _, name := range names {
-		if match, err := build.Default.MatchFile(dir, filepath.Base(name)); err != nil {
+		if match, err := ctx.MatchFile(dir, filepath.Base(name)); err != nil {
 			t.Fatal(err)
 		} else if !match {
 			// Not built on this system (darwin is released too), so not type-checked: it may hold only code that
