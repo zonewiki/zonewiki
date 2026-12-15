@@ -84,7 +84,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 	deletedB6Gone(t, cn, "v1/_assets/a.bin", "binary")
 	h, _ := deletedB6History(cn)
 	read := func() map[string]string {
-		_, rs, err := DeletedRemovals(context.Background(), h, "")
+		_, rs, err := deletedRemovals(context.Background(), h, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestDeletedPagesTextsAreThePagesAlone(t *testing.T) {
 		}
 		return got
 	}
-	unread := "unread: " + ErrDeletedTextUnread.Error()
+	unread := "unread: " + errDeletedTextUnread.Error()
 	want := map[string]string{"v1/p.md": "# Dotted\n", "top.md": "# Top\n", "v1/_assets/a.bin": unread}
 	if got := read(); !reflect.DeepEqual(got, want) {
 		t.Errorf("texts: %q", got)

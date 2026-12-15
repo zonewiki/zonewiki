@@ -32,7 +32,7 @@ func (pg *Pages) LastCommitsSoon(rq *shared.Req) {
 	}
 	lc := &pg.LastCommits
 	lc.RLock()
-	started := lc.Wiki == pg.Cfg.Data && (lc.Done != nil || lc.Broken)
+	started := lc.Wiki == pg.Cfg.Data && (lc.done != nil || lc.broken)
 	lc.RUnlock()
 	if started {
 		return
@@ -40,13 +40,13 @@ func (pg *Pages) LastCommitsSoon(rq *shared.Req) {
 	lc.Lock()
 	defer lc.Unlock()
 	if lc.Wiki != pg.Cfg.Data {
-		lc.Wiki, lc.Done, lc.Broken = pg.Cfg.Data, nil, false
+		lc.Wiki, lc.done, lc.broken = pg.Cfg.Data, nil, false
 	}
-	if lc.Done == nil && !lc.Broken {
+	if lc.done == nil && !lc.broken {
 		// A listing that failed (the request ended) starts nothing: the
 		// scan's "no page has a last commit" would stay for every request.
 		if files, err := rq.PageListing(pg.Shared); err == nil {
-			pg.StartScan(files)
+			pg.startScan(files)
 		}
 	}
 }
@@ -113,7 +113,7 @@ func (pg *Pages) LastCommitsNow(rq *shared.Req) bool {
 	defer lc.moves.Unlock()
 	pg.LastCommitsSoon(rq)
 	lc.RLock()
-	done, deadline := lc.Done, lc.deadline
+	done, deadline := lc.done, lc.deadline
 	lc.RUnlock()
 	if !pg.scanGave(done, deadline) {
 		return false
@@ -173,10 +173,10 @@ func (pg *Pages) movedSince(h storage.History, head, now string) (rescan, known 
 func (pg *Pages) scanAgain(rq *shared.Req) bool {
 	lc := &pg.LastCommits
 	lc.Lock()
-	if files, err := rq.PageListing(pg.Shared); err == nil && lc.Wiki == pg.Cfg.Data && !lc.Broken {
-		pg.StartScan(files)
+	if files, err := rq.PageListing(pg.Shared); err == nil && lc.Wiki == pg.Cfg.Data && !lc.broken {
+		pg.startScan(files)
 	}
-	done, deadline := lc.Done, lc.deadline
+	done, deadline := lc.done, lc.deadline
 	lc.Unlock()
 	return pg.scanGave(done, deadline)
 }
@@ -191,17 +191,17 @@ func (pg *Pages) scanGave(done chan struct{}, deadline time.Time) bool {
 	lc := &pg.LastCommits
 	lc.RLock()
 	defer lc.RUnlock()
-	return lc.Done == done && !lc.Broken
+	return lc.done == done && !lc.broken
 }
 
-// StartScan starts a scan of the history in the background, for these
+// startScan starts a scan of the history in the background, for these
 // pages (the ones it looks for); under LastCommits' lock. Until it is done
 // the pages' last commits are not known.
-func (pg *Pages) StartScan(pages []pagefiles.PageFile) {
+func (pg *Pages) startScan(pages []pagefiles.PageFile) {
 	lc := &pg.LastCommits
-	lc.Gen++
-	gen, wiki, done := lc.Gen, lc.Wiki, make(chan struct{})
-	lc.Done, lc.deadline, lc.Pages = done, time.Now().Add(history.LastCommitWait), nil
+	lc.gen++
+	gen, wiki, done := lc.gen, lc.Wiki, make(chan struct{})
+	lc.done, lc.deadline, lc.Pages = done, time.Now().Add(history.LastCommitWait), nil
 	want := make(map[string]bool, len(pages))
 	for _, p := range pages {
 		want[p.Slug+".md"] = true
@@ -218,16 +218,16 @@ func (pg *Pages) StartScan(pages []pagefiles.PageFile) {
 		head, pages, err := pg.scanLastCommits(h, want)
 		lc.Lock()
 		defer lc.Unlock()
-		if lc.Gen != gen || lc.Wiki != wiki {
+		if lc.gen != gen || lc.Wiki != wiki {
 			return // another wiki's (a test's), or another scan's
 		}
 		if err == nil && pages == nil {
-			lc.Done = nil // the head not known: the next ask starts the scan again
+			lc.done = nil // the head not known: the next ask starts the scan again
 			return
 		}
 		if err != nil {
 			oplog.Logf("could not read who changed the pages last (%v): search results don't say until Zonewiki starts again", err)
-			lc.Broken = true
+			lc.broken = true
 			return
 		}
 		lc.head, lc.stamp, lc.Pages = head, stamp, pages
@@ -254,11 +254,11 @@ func (pg *Pages) scanLastCommits(h storage.History, want map[string]bool) (strin
 		return head, pages, nil // no commit yet, or no page
 	}
 	names := map[string]string{}
-	pg.LastCommitGits.Add(1)
+	pg.lastCommitGits.Add(1)
 	ctx, cancel := context.WithTimeout(context.Background(), history.ScanTimeout)
 	defer cancel()
 	err := h.Log(ctx, storage.LogAsk{In: storage.Whole(), Upto: storage.Version(head), Files: true}, func(c storage.Change) bool {
-		pg.ScannedCommits.Add(1)
+		pg.scannedCommits.Add(1)
 		if len(c.Parents) > 1 {
 			return true
 		}
@@ -293,7 +293,7 @@ func (pg *Pages) lastCommitsSince(h storage.History, head, now string) error {
 	}
 	changes := map[string]change{}
 	names := map[string]string{}
-	pg.LastCommitGits.Add(1)
+	pg.lastCommitGits.Add(1)
 	ask := storage.LogAsk{In: storage.Whole(), After: storage.Version(head), Upto: storage.Version(now), Files: true}
 	err := h.Log(context.Background(), ask, func(c storage.Change) bool {
 		if len(c.Parents) > 1 {
@@ -330,7 +330,7 @@ func (pg *Pages) lastCommitsSince(h storage.History, head, now string) error {
 // headOf: the version the history is at; "" for none yet, ok false where
 // it couldn't say. Counted.
 func (pg *Pages) headOf(h storage.History) (string, bool) {
-	pg.LastCommitGits.Add(1)
+	pg.lastCommitGits.Add(1)
 	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
 	defer cancel()
 	v, err := h.Head(ctx)

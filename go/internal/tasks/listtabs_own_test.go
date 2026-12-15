@@ -187,7 +187,7 @@ func TestOwnListTabsSaveOfACorruptRegistry(t *testing.T) {
 	cn := membersWiki(t)
 	alice := access.AsUser("alice")
 	mustList(t, cn, "alice", "shop", false)
-	if err := cn.ChangeRegistry(alice, "alice", "Hand edit", func(reg *taskfiles.Registry) error {
+	if err := cn.changeRegistry(alice, "alice", "Hand edit", func(reg *taskfiles.Registry) error {
 		reg.SetRaw("list_tabs", []byte(`"x"`))
 		return nil
 	}); err != nil {

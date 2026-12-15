@@ -78,7 +78,7 @@ func TestTagTasksChangesTheTasksInOneCommit(t *testing.T) {
 		"no tags": {[]string{a}, nil, nil},
 		"a blank": {[]string{a}, []string{" "}, nil},
 	} {
-		if _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(MsgTaskTagsMissing)) {
+		if _, err := cn.TagTasks(alice, c.ids, c.add, c.remove, "Tag tasks"); err == nil || !strings.Contains(err.Error(), string(msgTaskTagsMissing)) {
 			t.Errorf("%s: %v", what, err)
 		}
 	}

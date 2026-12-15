@@ -744,7 +744,7 @@ A file that can't be opened or read to the end of what is shown (an unreadable f
 
 `upload_file(filename, text | content_base64, page)`: a text file from `text`, any other from `content_base64` (line breaks and missing padding are fine), never both; at most 1 MB (`toolUploadMax`, or `upload-max` if that is less), and a bigger one is refused with how to send it over HTTP.
 With neither, nothing is uploaded yet: the answer is a ticket for the file on the assistant's disk (Upload tickets, below).
-The name is the last part of `filename` (no dot files); **a taken name gets a number** (`deck-2.pdf`, `FreeUploadName`), so nothing is ever replaced: there is nobody to ask.
+The name is the last part of `filename` (no dot files); **a taken name gets a number** (`deck-2.pdf`, `freeUploadName`), so nothing is ever replaced: there is nobody to ask.
 
 Where it goes, by `page`:
 

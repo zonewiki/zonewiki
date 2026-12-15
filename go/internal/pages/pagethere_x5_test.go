@@ -40,7 +40,7 @@ func TestOnSQLiteAFailedLookIsNeverFree(t *testing.T) {
 			return err
 		}},
 		{"import home", func(*Pages) string { return "d/memo" }, func(cn *Pages) error {
-			_, _, err := cn.ImportHome(alice, ImportInto{Folder: "d/vault", Home: "d/memo"})
+			_, _, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(cn *Pages) error {
@@ -119,7 +119,7 @@ func TestOnSQLiteAFolderMoveRefusesASkippedPage(t *testing.T) {
 	}
 	*skip = "spaces/~/alice/f/m"
 	_, err = cn.CheckFolderPages(bob, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, MsgNoFolder, "spaces/~/alice/f")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~/alice/f")
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
 	_, err = cn.CheckFolderPages(alice, "spaces/~/alice/f", "g", "")
@@ -143,7 +143,7 @@ func TestOnSQLiteRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/garden/plan")
 	})
 	*slug = ""
-	if err == nil || err.Error() != MsgPageNotLookedFor.With("spaces/garden/plan", "plan").String() || errors.Is(err, errX5Failing) {
+	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/garden/plan", "plan").String() || errors.Is(err, errX5Failing) {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
 	if !strings.Contains(said, "relink: plan couldn't be looked up") || !strings.Contains(said, errX5Failing.Error()) {

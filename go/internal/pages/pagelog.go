@@ -29,8 +29,8 @@ import (
 // moved from (from) and whether the row's file was moved away (away).
 type pageVersion struct {
 	history.GitEntry
-	Files   []history.FileChange
-	Renames map[string]string
+	files   []history.FileChange
+	renames map[string]string
 	from    string
 	away    bool
 }
@@ -69,7 +69,7 @@ func pageVersionOf(c storage.Change, rel string, now time.Time, zone *time.Locat
 	v := pageVersion{GitEntry: history.GitEntry{Sha: string(c.ID), Date: c.AuthorAt.Format("2006-01-02"),
 		Rel: history.RelativeAge(c.AuthorAt, now), Time: c.AuthorAt.In(zone).Format("2006-01-02 15:04"),
 		Msg: history.Subject(c.Message), Author: author(c.Author), Email: c.Email,
-		CommitMark: history.CommitMarkOfMessage(c.Message), Path: rel}, Files: pageFiles(c)}
+		CommitMark: history.CommitMarkOfMessage(c.Message), Path: rel}, files: pageFiles(c)}
 	if len(c.Parents) > 1 {
 		return v
 	}
@@ -85,10 +85,10 @@ func pageVersionOf(c storage.Change, rel string, now time.Time, zone *time.Locat
 			v.away = true
 		}
 		if f.How == storage.Moved {
-			if v.Renames == nil {
-				v.Renames = map[string]string{}
+			if v.renames == nil {
+				v.renames = map[string]string{}
 			}
-			v.Renames[f.From] = f.Rel
+			v.renames[f.From] = f.Rel
 		}
 	}
 	return v
@@ -248,7 +248,7 @@ func (pg *Pages) PageLog(user access.Asker, path string) ([]history.GitEntry, er
 // pageLogSeen: PageLog, of the reader of past.
 func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitEntry, error) {
 	user := past.Seer
-	log, err := pg.PageVersionLog(path, 0)
+	log, err := pg.pageLog(path, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -263,8 +263,8 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 	splits := make([]history.CommitSplit, len(seen))
 	rn := &Renames{got: map[string]map[string]string{}}
 	for i, v := range seen {
-		if splits[i] = SplitSeen(past, v.Sha, v.Files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.Renames != nil {
-			rn.got[v.Sha] = v.Renames
+		if splits[i] = SplitSeen(past, v.Sha, v.files, map[string]bool{v.Path: true}); splits[i].AsksRenames() && v.renames != nil {
+			rn.got[v.Sha] = v.renames
 		}
 	}
 	out := make([]history.GitEntry, len(seen))
@@ -296,7 +296,7 @@ func (pg *Pages) PageLogSeen(past *access.PastSeer, path string) ([]history.GitE
 // A log the history couldn't give is an error, a missing .git too, not a
 // file without commits: that is a repository with none yet.
 func (pg *Pages) GitLog(path string, max int) ([]history.GitEntry, error) {
-	log, err := pg.PageVersionLog(path, max)
+	log, err := pg.pageLog(path, max)
 	entries := make([]history.GitEntry, len(log))
 	for i, v := range log {
 		entries[i] = v.GitEntry
@@ -304,8 +304,8 @@ func (pg *Pages) GitLog(path string, max int) ([]history.GitEntry, error) {
 	return entries, err
 }
 
-// PageVersionLog: GitLog, each version with its files and moves (pageVersion).
-func (pg *Pages) PageVersionLog(path string, max int) ([]pageVersion, error) {
+// pageLog: GitLog, each version with its files and moves (pageVersion).
+func (pg *Pages) pageLog(path string, max int) ([]pageVersion, error) {
 	if !pg.Cfg.Caps.History {
 		return nil, nil
 	}

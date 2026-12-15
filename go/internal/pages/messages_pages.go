@@ -20,9 +20,9 @@ const (
 
 // Writing pages (WritePagesOp).
 const (
-	MsgPageExists     message = "A page named %q already exists"
+	msgPageExists     message = "A page named %q already exists"
 	msgPageNamedTwice message = "“%s” is named twice"
-	MsgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
+	msgPageFileInWay  message = "“%s”: a file is where a folder on its way would be"
 	// MsgPageChangedMeanwhile: a page changed between its read and the
 	// write (storage.ErrChanged).
 	MsgPageChangedMeanwhile message = "Nothing was written: “%s” was changed meanwhile. Open it again and write again."
@@ -30,12 +30,12 @@ const (
 	// file changed between its read and its write (taskfiles.ErrChanged,
 	// storage.ErrChanged), the file not named.
 	MsgTasksChangedMeanwhile message = "Nothing was written: the tasks were changed meanwhile. Try again."
-	// MsgPageChangedCallAgain: the same, said to an assistant
+	// msgPageChangedCallAgain: the same, said to an assistant
 	// (replace_in_pages).
-	MsgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
-	// MsgPageSetAsideNotReloaded: Set aside's text committed, the page
+	msgPageChangedCallAgain message = "Nothing was written: “%s” was changed meanwhile. Read it again and call again."
+	// msgPageSetAsideNotReloaded: Set aside's text committed, the page
 	// changed before it was put back (SetAsideOp's second write).
-	MsgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."
+	msgPageSetAsideNotReloaded message = "Your text is set aside in the history of “%s”, but the page was changed meanwhile and was not reloaded. Open it again."
 )
 
 // Linking to a new page in a folder (LinkNewOp).
@@ -46,7 +46,7 @@ const (
 
 // Pointing a link at another page (RelinkOp).
 const (
-	MsgPageNotLookedFor message = "“%s” isn't a page of the name “%s” was looking for"
+	msgPageNotLookedFor message = "“%s” isn't a page of the name “%s” was looking for"
 )
 
 // Pointing a page's links (pointLinksOp).
@@ -80,7 +80,7 @@ const (
 	msgFolderIntoItself     message = "%s/ can't move into a folder inside itself"
 	msgFolderSpaceTop       message = "Nothing was moved: %s/ is a space's own folder, or holds spaces, and isn't moved: move the folders in it"
 	msgFolderPrivateTop     message = "Nothing was moved: %s/ is a private space's folder: Share… or Remove on Spaces moves a private space"
-	MsgNoFolder             message = "No folder %q"
+	msgNoFolder             message = "No folder %q"
 	MsgFolderMoveNotYours   message = "Nothing was moved: %s/ holds pages that aren't yours to move, or they would land on a guide you may not change, in a space you aren't in, or in a folder of spaces/ that is no one's. Move the pages one by one."
 	msgFolderMoveCantBePage message = "Nothing was moved: %s can't be a page (a folder on the way is a link, or a name the files can't have)"
 	msgFolderMovePagesExist message = "These pages already exist, so nothing was moved: %s"
@@ -130,9 +130,9 @@ const (
 	msgImportBadUploadName     message = "Nothing was imported: %q can't be an upload's name there"
 	msgImportUploadedMeanwhile message = "Nothing was imported: a file named %q was uploaded there meanwhile. Import again."
 	msgImportUploadUnwritable  message = "Nothing was imported: %q can't be written now (see Zonewiki's log)"
-	// MsgImportChangedMeanwhile: a page the import replaces changed
+	// msgImportChangedMeanwhile: a page the import replaces changed
 	// between its look and the write (storage.ErrChanged).
-	MsgImportChangedMeanwhile message = "Nothing was imported: “%s” was changed meanwhile. Import again."
+	msgImportChangedMeanwhile message = "Nothing was imported: “%s” was changed meanwhile. Import again."
 	msgImportNoSuchFile       message = "Nothing was imported: %q is no file of what was imported"
 )
 
@@ -193,6 +193,6 @@ const (
 // Storing an upload (StoreUpload).
 const (
 	msgUploadBadName     message = "%q can't be an upload's name there"
-	MsgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
+	msgUploadUnwritable  message = "%q can't be written now (see Zonewiki's log)"
 	msgUploadedMeanwhile message = "a file named %q was uploaded there meanwhile: nothing was written"
 )

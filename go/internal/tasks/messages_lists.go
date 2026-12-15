@@ -7,8 +7,8 @@ import "zonewiki/internal/access"
 
 // Reordering My tasks (ReorderMine, PositionMine).
 const (
-	MsgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
-	MsgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
+	msgListMineNoPrivate  message = "This connection wasn't given your private tasks, and the order of My tasks is kept with them"
+	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
 )
 
 // A space's list (cleanGroup).
@@ -41,7 +41,7 @@ const (
 
 // Deleting a list (ListDeleteAsked, planListDelete, listDeleteTarget).
 const (
-	MsgListDeleteSameTarget  message = "Move its tasks to another list"
+	msgListDeleteSameTarget  message = "Move its tasks to another list"
 	msgListDeleteNeedsTarget message = "A shared task is always in a list: name the list the tasks of #%s go to"
 )
 

@@ -27,7 +27,7 @@ func TestAnUnreadableFolderHidesNoOtherClosedLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.Chmod(locked, 0o755) })
-	got := cn.ClosedPrivateOwners(cn.TaskFiles.EveryOwner())
+	got := cn.closedPrivateOwners(cn.TaskFiles.EveryOwner())
 	if !slices.Contains(got, taskmodel.PrivateSpaceOwner("alice", "old")) {
 		t.Errorf("closed owners %v: alice's removed space old is lost to an unreadable folder beside it", got)
 	}

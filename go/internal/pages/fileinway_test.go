@@ -38,8 +38,8 @@ func fileInWayAt(t *testing.T, cn *Pages, rel string) {
 // in the way of slug (a page's, or the folder asked for).
 func fileInWayTold(t *testing.T, what, slug string, err error) {
 	t.Helper()
-	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != MsgPageFileInWay.With(slug).String() {
-		t.Errorf("%s past a file on the way: told %v, not %q", what, err, MsgPageFileInWay.With(slug))
+	if _, ok := refusal.RefusalOf(err); !ok || err.Error() != msgPageFileInWay.With(slug).String() {
+		t.Errorf("%s past a file on the way: told %v, not %q", what, err, msgPageFileInWay.With(slug))
 	}
 }
 
@@ -60,7 +60,7 @@ func TestFileInWayIsSaidToEveryWrite(t *testing.T) {
 			return err
 		}},
 		{"import", "raw", "raw/vault", func(cn *Pages) error {
-			_, err := cn.CheckImportFolder(alice, "raw/vault")
+			_, err := cn.checkImportFolder(alice, "raw/vault")
 			return err
 		}},
 		{"private home", "", "", func(cn *Pages) error {

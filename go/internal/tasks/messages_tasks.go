@@ -40,7 +40,7 @@ const (
 
 // Tagging tasks (TagTasks).
 const (
-	MsgTaskTagsMissing message = "Give task ids and tags to add or remove"
+	msgTaskTagsMissing message = "Give task ids and tags to add or remove"
 )
 
 // Undoing changes of tasks (TasksOfCommit, TaskUndoPlan, TaskUndoLocked,

@@ -21,18 +21,18 @@ import (
 func TestReferenceWrites(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"old-page": "# Old\n\ncontent\n", "referencer": "# Ref\n\n[[old-page]]\n", "no-link": "# No Link\n\nbody\n"})
-	got, _, errs := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
+	got, _, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", nil)
 	if len(errs) > 0 || len(got) != 1 || got[0].Path != filepath.Join(cn.Cfg.Data, "referencer.md") || *got[0].Text != "# Ref\n\n[[new-page]]\n" || !got[0].MayFail {
 		t.Errorf("the pages to write: %+v, %v", got, errs)
 	}
 	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "referencer.md")); b != "# Ref\n\n[[old-page]]\n" {
 		t.Errorf("referencer written before its write: %q", b)
 	}
-	if got, _, errs := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
+	if got, _, errs := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"no-link": "elsewhere"}), "no-link", "elsewhere", "", nil); got != nil || errs != nil {
 		t.Errorf("nothing links to no-link: %+v, %v", got, errs)
 	}
 	gone := "# Ref\n"
-	if got, _, _ := cn.ReferenceWrites(access.Asker{}, cn.LinksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(cn.Cfg.Data, "referencer.md"): &gone}); got != nil {
+	if got, _, _ := cn.referenceWrites(access.Asker{}, cn.linksInto(access.Asker{}, map[string]string{"old-page": "new-page"}), "old-page", "new-page", "", map[string]*string{filepath.Join(cn.Cfg.Data, "referencer.md"): &gone}); got != nil {
 		t.Errorf("the text a write gives the page isn't the one re-pointed: %+v", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestAFolderKeepsNoSummaryOnAnOlderEntry(t *testing.T) {
 	p := pagefiles.PageFile{Slug: "a", Path: filepath.Join(cn.Cfg.Data, "a.md")}
 	e := cn.PageMetaEntryOf(p.Slug)
 	storeByHand(t, cn, "a.md", storeText("# A\n\nSecond.\n"))
-	if got := cn.FolderSummary(context.Background(), p.Slug, e); got != "Second." {
+	if got := cn.folderSummary(context.Background(), p.Slug, e); got != "Second." {
 		t.Errorf("summary %q, want the edited text's", got)
 	}
 	cn.MetaMu.Lock()
@@ -167,11 +167,11 @@ func TestGrepReadsNoPageAtTheTopNoOneSees(t *testing.T) {
 	t.Parallel()
 	cn := testPages(t, map[string]string{"index": "# I\n", "private": "# P\n", "Groups": "# G\n", "spaces": "# S\n",
 		"spaces/~/alice/x": "# X\n", "spaces/~/bob/y": "# Y\n", "notes/a": "# A\n"})
-	if in, err := cn.SeenScope(access.AsUser("alice")); err != nil || in.Covers("spaces") || !in.Covers("index") {
+	if in, err := cn.seenScope(access.AsUser("alice")); err != nil || in.Covers("spaces") || !in.Covers("index") {
 		t.Errorf("not named yet: %v", err)
 	}
 	withUsers(t, cn, "alice", "bob")
-	in, err := cn.SeenScope(access.AsUser("alice"))
+	in, err := cn.seenScope(access.AsUser("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +193,7 @@ func TestSpacesStaysTheSpacesFolderOnceTheUsersAreGone(t *testing.T) {
 	if got := cn.NotYoursFolder("spaces/dev/x").String(); got != "that folder is a space's you aren't in" {
 		t.Errorf("spaces/dev/x refused with %q", got)
 	}
-	if got := cn.PageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "notes") {
+	if got := cn.pageFolders(nil); slices.Contains(got, "spaces") || !slices.Contains(got, "notes") {
 		t.Errorf("the folders offered: %q", got)
 	}
 }

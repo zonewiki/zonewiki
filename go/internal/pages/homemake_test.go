@@ -33,7 +33,7 @@ func TestAHomeIsNotMadeWhereItsLookFails(t *testing.T) {
 	refused := homeMakeLooks{cn.PageStore(), func(context.Context, string) (storage.PageInfo, error) {
 		return storage.PageInfo{}, &fs.PathError{Op: "lstat", Path: "notes.md", Err: syscall.EACCES}
 	}}
-	made, err := cn.MakeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", refused, false)
+	made, err := cn.makeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", refused, false)
 	if made || !errors.Is(err, syscall.EACCES) {
 		t.Errorf("made %v, %v: want the look's error, nothing made", made, err)
 	}
@@ -54,7 +54,7 @@ func TestAHomeMadeByHandAfterItsLookIsLeft(t *testing.T) {
 		landFilesWrite(t, cn, "notes.md", hand)
 		return pi, err
 	}}
-	made, err := cn.MakeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", late, false)
+	made, err := cn.makeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", late, false)
 	if r, ok := refusal.RefusalOf(err); made || !ok || r.Kind != refusal.RefusedExists || pagefiles.WrittenAnyway(err) {
 		t.Errorf("made %v, %v: want notes refused as there", made, err)
 	}
@@ -80,7 +80,7 @@ func TestAnEnsuredHomeMadeByHandAfterItsLookIsOpened(t *testing.T) {
 		landFilesWrite(t, cn, "notes.md", hand)
 		return pi, err
 	}}
-	if made, err := cn.MakeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", late, true); made || err != nil {
+	if made, err := cn.makeHomeIn(access.AsUser("alice"), "notes", "# Notes\n", late, true); made || err != nil {
 		t.Errorf("made %v, %v: want the home there, no refusal", made, err)
 	}
 	if got, _ := moveDataFile(t, cn, "notes.md"); got != hand {

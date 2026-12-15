@@ -68,7 +68,7 @@ func TestTasksAreNeverCheckedWithoutARepositoryOnEveryStore(t *testing.T) {
 		if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(p, []byte(cn.TasksCheckedMark("0123456789abcdef0123456789abcdef01234567")), 0o666); err != nil {
+		if err := os.WriteFile(p, []byte(cn.tasksCheckedMark("0123456789abcdef0123456789abcdef01234567")), 0o666); err != nil {
 			t.Fatal(err)
 		}
 		if cn.TasksChecked() {
@@ -97,7 +97,7 @@ func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 				}
 			}
 		}
-		if ids, err := cn.TaskFileChangedIDs(path); err != nil || len(ids) != 0 {
+		if ids, err := cn.taskFileChangedIDs(path); err != nil || len(ids) != 0 {
 			t.Errorf("a file as the newest version has it: changed %v, %v", ids, err)
 		}
 	})

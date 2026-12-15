@@ -216,12 +216,12 @@ func (tk *Tasks) canHaveNews(user string) map[string]bool {
 	return keep
 }
 
-// HistoryWithSeen: the task's history with who looked at it (seenStore), as
+// historyWithSeen: the task's history with who looked at it (seenStore), as
 // "seen" entries where their time puts them: what the news' rule reads
 // (newsFor) and what the API answers, so the browser's rule and a task's
 // History ("Seen · anna") have them as they always did. A "seen" entry in
 // the task's file (written there by hand or by an import) is none.
-func (tk *Tasks) HistoryWithSeen(t *access.Task) []HistoryEntry {
+func (tk *Tasks) historyWithSeen(t *access.Task) []HistoryEntry {
 	if t.Private() {
 		return t.History
 	}

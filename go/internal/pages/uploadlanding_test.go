@@ -66,7 +66,7 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	alice, main := access.AsUser("alice"), cn.PlaceOf("index")
 	putFile(t, cn, "_assets/a.png", []byte("kept"))
 	uploadLandingLocked(t, cn, "_assets", 0)
-	want := MsgUploadUnwritable.With("a.png").String()
+	want := msgUploadUnwritable.With("a.png").String()
 	if _, there, err := cn.SeeUpload(main, "a.png"); err == nil || err.Error() != want {
 		t.Errorf("the question saw there=%v and %v, want %q", there, err, want)
 	}
@@ -76,7 +76,7 @@ func TestUploadLandingRefusesWhatItCantLookAt(t *testing.T) {
 	if name, err := cn.StoreFreeUpload(alice, main, "a.png", strings.NewReader("mine"), ""); err == nil || err.Error() != want {
 		t.Errorf("a free name in a folder it can't look at: %q %v, want %q", name, err, want)
 	}
-	if _, err := cn.FreeUploadName(main, "a.png"); err == nil {
+	if _, err := cn.freeUploadName(main, "a.png"); err == nil {
 		t.Error("a name the store can't look at was free")
 	}
 	_ = os.Chmod(filepath.Join(cn.Cfg.Data, "_assets"), 0o777)

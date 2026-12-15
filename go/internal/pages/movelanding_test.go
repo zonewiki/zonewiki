@@ -173,8 +173,8 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 				l := (*LinksLeft)(nil)
 				if told := errors.As(err, &l); told != (mover == "alice") || err != nil && !told {
 					t.Errorf("%s, %s: told %v", failure, mover, err)
-				} else if told && l.Uncommitted != (failure == "uncommitted") {
-					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.Uncommitted)
+				} else if told && l.uncommitted != (failure == "uncommitted") {
+					t.Errorf("%s, %s: said uncommitted %v", failure, mover, l.uncommitted)
 				}
 				if got := storeFile(t, cn, files["~alice"]); !strings.Contains(got, "[[x2]]") {
 					t.Errorf("%s, %s: alice's page isn't re-pointed: %q", failure, mover, got)
@@ -193,7 +193,7 @@ func TestAnotherPlacesFailureIsToldOnlyWhereSeen(t *testing.T) {
 // first of no moves.
 func TestAMoveNotWrittenOfNoPagesIsToldNotPanicked(t *testing.T) {
 	for _, moves := range []map[string]string{nil, {"a": "b/a", "c": "b/c"}} {
-		err := MoveNotWritten(moves)
+		err := moveNotWritten(moves)
 		if !pagefiles.WrittenAnyway(err) && (err == nil || !strings.Contains(err.Error(), "nothing was moved")) {
 			t.Errorf("%v: %v", moves, err)
 		}

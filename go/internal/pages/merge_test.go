@@ -235,7 +235,7 @@ func TestALeftDraftThatCantBeKeptOrReadIsSaid(t *testing.T) {
 		t.Errorf("a draft that doesn't parse is gone at the save: %q %v", b, err)
 	}
 	for what, b := range map[string][]byte{
-		"too old":  must(json.Marshal(LeftDraft{Content: "old", At: time.Now().AddDate(0, 0, -LeftDraftDays-1)})),
+		"too old":  must(json.Marshal(leftDraft{Content: "old", At: time.Now().AddDate(0, 0, -leftDraftDays-1)})),
 		"no draft": nil,
 	} {
 		os.Remove(draft)
@@ -271,7 +271,7 @@ func TestLeaveDraftReplacesTheFileWhole(t *testing.T) {
 	if d, ok := cn.DraftLeft("alice", path); !ok || d.Content != "# P\n\nshort\n" {
 		t.Errorf("the new draft: %+v %v", d, ok)
 	}
-	var old LeftDraft
+	var old leftDraft
 	if b, err := os.ReadFile(held); err != nil || json.Unmarshal(b, &old) != nil || old.Content != long {
 		t.Errorf("the old file was written over: %q %v", b, err)
 	}
@@ -288,7 +288,7 @@ func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	old, fresh := "old", "deep/fresh"
 	cn.LeaveDraft("alice", old, "old words", "")
 	cn.LeaveDraft("bob", fresh, "fresh words", "")
-	long := time.Now().AddDate(0, 0, -LeftDraftDays-1)
+	long := time.Now().AddDate(0, 0, -leftDraftDays-1)
 	if err := os.Chtimes(filepath.Join(cn.LeftDraftsDir(), "alice", "old.json"), long, long); err != nil {
 		t.Fatal(err)
 	}
@@ -513,7 +513,7 @@ func TestDropDraftKeepsADraftItCantRead(t *testing.T) {
 	if err := cn.LeaveDraft("alice", "p", "newer", ""); err != nil {
 		t.Fatal(err)
 	}
-	p, ok := cn.LeftDraftPath("alice", "p")
+	p, ok := cn.leftDraftPath("alice", "p")
 	if !ok {
 		t.Fatal("no draft path")
 	}

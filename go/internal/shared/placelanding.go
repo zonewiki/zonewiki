@@ -482,10 +482,10 @@ func (sh *Shared) TaskFilesRewritten(rewrite func(owner access.Owner, text strin
 // error where a folder couldn't be listed (its files left out).
 func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
 	every := sh.TaskFiles.EveryOwner()
-	return sh.TaskFiles.Files(append(every, sh.ClosedPrivateOwners(every)...))
+	return sh.TaskFiles.Files(append(every, sh.closedPrivateOwners(every)...))
 }
 
-// ClosedPrivateOwners: the private spaces of the users whose task folder
+// closedPrivateOwners: the private spaces of the users whose task folder
 // is there though every (EveryOwner) leaves them out, their file gone
 // (removed) or unreadable: their lists are closed, kept as they were for
 // Only me of the name to bring back (A private space removed in
@@ -494,7 +494,7 @@ func (sh *Shared) EveryTaskFile() ([]taskfiles.File, error) {
 // (a link on the way) gives none, logged; a user's folder it can't list
 // all folders of is looked through for task folders instead
 // (taskFolderParents), so one folder that can't be read hides only its own.
-func (sh *Shared) ClosedPrivateOwners(every []access.Owner) []access.Owner {
+func (sh *Shared) closedPrivateOwners(every []access.Owner) []access.Owner {
 	var out []access.Owner
 	ctx, pages := context.Background(), sh.PageStore()
 	for _, u := range tasksyntax.SortedKeys(sh.Settings().Users) {

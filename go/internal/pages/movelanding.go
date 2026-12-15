@@ -60,7 +60,7 @@ func (pg *Pages) MoveWithLinks(user access.Asker, pairs [][2]string, moves, path
 	if err := movesChained(pairs, paths); err != nil {
 		return nil, nil, err
 	}
-	into, to := pg.LinksInto(user, moves), pg.placesOf(slices.Collect(maps.Values(moves))...)
+	into, to := pg.linksInto(user, moves), pg.placesOf(slices.Collect(maps.Values(moves))...)
 	m, errs, err := pg.movedFiles(user, pairs, moves, paths, into, to, plan)
 	if err != nil {
 		return nil, nil, err
@@ -87,17 +87,17 @@ func (pg *Pages) MoveWithLinks(user access.Asker, pairs [][2]string, moves, path
 			return nil, nil, err
 		}
 		oplog.Logf("a move by %s, nothing moved: %v", user.Name, err)
-		return nil, nil, MoveNotWritten(moves)
+		return nil, nil, moveNotWritten(moves)
 	}
 	repointed, theirErr := pg.landTheirs(user, theirLinks{pages: m.theirs, at: m.at, rewrite: rewrite,
 		mine: func(o access.Owner) bool { return pg.moverWritesTasks(user, o, to) }}, commitwords.LinksRepointed.Say(repointTo))
 	return append(mine, repointed...), moreLinksLeft(pg.linkErrors(user, errs), theirErr), nil
 }
 
-// MoveNotWritten: the failure of a move's landing with nothing moved,
+// moveNotWritten: the failure of a move's landing with nothing moved,
 // told by where its first page (by slug) goes; by none where it moved no
 // page (a landing of an empty move that failed).
-func MoveNotWritten(moves map[string]string) error {
+func moveNotWritten(moves map[string]string) error {
 	said := msgMoveNotWrittenNoPage.With().String()
 	if keys := slices.Sorted(maps.Keys(moves)); len(keys) > 0 {
 		said = msgMoveNotWritten.With(moves[keys[0]]).String()
@@ -392,7 +392,7 @@ func (pg *Pages) landTheirs(user access.Asker, t theirLinks, message string) (wr
 			oplog.Logf("%s: %v", message, e)
 			if pg.Sees(p, user) {
 				told = append(told, e)
-				left.Uncommitted = left.Uncommitted || pagefiles.WrittenAnyway(e)
+				left.uncommitted = left.uncommitted || pagefiles.WrittenAnyway(e)
 				left.left = left.left || !pagefiles.WrittenAnyway(e)
 			}
 		}

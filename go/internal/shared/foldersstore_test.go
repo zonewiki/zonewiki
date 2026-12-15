@@ -14,7 +14,7 @@ import (
 func TestARemovedPrivateSpacesTasksAreFoundOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Shared) {
 		storeByHand(t, cn, place.UserFolder("alice")+"/old/_tasks/tasks.json", storeText("[]\n"))
-		got := cn.ClosedPrivateOwners(cn.TaskFiles.EveryOwner())
+		got := cn.closedPrivateOwners(cn.TaskFiles.EveryOwner())
 		if !slices.Contains(got, taskmodel.PrivateSpaceOwner("alice", "old")) {
 			t.Errorf("closed owners %v: alice's removed space old isn't among them", got)
 		}

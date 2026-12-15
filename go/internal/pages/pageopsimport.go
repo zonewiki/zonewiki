@@ -31,11 +31,11 @@ import (
 // folder, the home page of its place, which gets the line that links the
 // folder's index, and the place whose uploads take the files.
 type ImportInto struct {
-	Folder, Home string
+	folder, home string
 	Up           place.Place
 }
 
-// CheckImportFolder: folder is one user may import notes into (the
+// checkImportFolder: folder is one user may import notes into (the
 // markdown import, ImportOp): a folder of pages they may write (the shared
 // wiki, their private folder, a group's they are in; a viewer or a
 // read-only connection nowhere), inside its place but not the place's own
@@ -43,7 +43,7 @@ type ImportInto struct {
 // to (UploadPlace), and not there yet, so nothing an import writes clashes
 // with what is there. One that isn't theirs answers as missing, as
 // RefuseNotWritable does.
-func (pg *Pages) CheckImportFolder(user access.Asker, folder string) (ImportInto, error) {
+func (pg *Pages) checkImportFolder(user access.Asker, folder string) (ImportInto, error) {
 	for _, part := range strings.Split(folder, "/") {
 		if part == "" || part == "." || part == ".." {
 			return ImportInto{}, refusal.Refuse(msgImportFolderBadName, folder)
@@ -68,7 +68,7 @@ func (pg *Pages) CheckImportFolder(user access.Asker, folder string) (ImportInto
 	if !ok {
 		return ImportInto{}, refusal.RefuseAs(refusal.RefusedNotFound, msgPageFolderNotYours, folder, pg.NotYoursFolder(folder))
 	}
-	to := ImportInto{Folder: folder, Home: up.Home(), Up: up}
+	to := ImportInto{folder: folder, home: up.Home(), Up: up}
 	if strings.EqualFold(folder, up.Folder()) {
 		return ImportInto{}, refusal.Refuse(msgImportFolderIsPlace, folder)
 	}
@@ -91,7 +91,7 @@ func (pg *Pages) CheckImportFolder(user access.Asker, folder string) (ImportInto
 // given to another file of this import (freeImportName), and its link the
 // place's (uploadURL).
 func (pg *Pages) ImportOptions(user access.Asker, folder string) (mdimport.Options, error) {
-	to, err := pg.CheckImportFolder(user, folder)
+	to, err := pg.checkImportFolder(user, folder)
 	if err != nil {
 		return mdimport.Options{}, err
 	}
@@ -176,7 +176,7 @@ func (pg *Pages) freeImportName(up place.Place, name string, given map[string]bo
 // (CheckRoom). The files land with the pages, in one landing
 // (WritePagesOp's files): all or none. Returns how many pages had text kept (the home).
 func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
-	to, err := pg.CheckImportFolder(user, folder)
+	to, err := pg.checkImportFolder(user, folder)
 	if err != nil {
 		return 0, err
 	}
@@ -220,11 +220,11 @@ func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan,
 	if err := pg.CheckRoom(room); err != nil {
 		return 0, err
 	}
-	home, homeAt, err := pg.ImportHome(user, to)
+	home, homeAt, err := pg.importHome(user, to)
 	if err != nil {
 		return 0, err
 	}
-	pages = append(pages, PageWrite{Slug: to.Home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from)), At: homeAt})
+	pages = append(pages, PageWrite{Slug: to.home, Text: WithLineAdded(home, ImportLine(folder, plan.Index.Slug, from)), At: homeAt})
 	if from == "" {
 		from = pagefiles.BaseName(folder)
 	}
@@ -232,7 +232,7 @@ func (pg *Pages) ImportOp(user access.Asker, folder string, plan *mdimport.Plan,
 	if len(files) > 0 {
 		message += " and " + history.Counted(len(files), "file", "files")
 	}
-	kept, err = pg.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.Home, files: files, quiet: true, door: doorImport})
+	kept, err = pg.WritePagesOp(user, PagesWrite{Pages: pages, Message: commitwords.PagesImported.Say(message, history.OnOneLine(from, len(from))) + suffix, What: to.home, files: files, quiet: true, door: doorImport})
 	return kept, err
 }
 
@@ -251,22 +251,22 @@ func importBody(from fs.FS, src string) func(w io.Writer) error {
 	}
 }
 
-// ImportHome: the text of the import's home page, made first when it
+// importHome: the text of the import's home page, made first when it
 // isn't there, as a visit makes it (EnsurePrivateHome, groupRoute,
 // ensureHomePage), in its own commit "Create <slug>"; and the stamp of
 // the read it came from, which the home's write rests on (PageWrite.At):
 // an edit made while the uploads are copied is not written over.
-func (pg *Pages) ImportHome(user access.Asker, to ImportInto) (string, storage.Stamp, error) {
-	file := pg.PagePathKey(to.Home)
-	if file == "" || !pg.CanWrite(user, to.Home) {
-		return "", storage.Stamp{}, pg.RefuseNotWritable(user, to.Home, msgNoPage.With(to.Home))
+func (pg *Pages) importHome(user access.Asker, to ImportInto) (string, storage.Stamp, error) {
+	file := pg.PagePathKey(to.home)
+	if file == "" || !pg.CanWrite(user, to.home) {
+		return "", storage.Stamp{}, pg.RefuseNotWritable(user, to.home, msgNoPage.With(to.home))
 	}
-	if _, err := pg.MakeHomeOp(user, to.Home, access.HomeText(to.Up)); err != nil {
+	if _, err := pg.MakeHomeOp(user, to.home, access.HomeText(to.Up)); err != nil {
 		return "", storage.Stamp{}, err
 	}
-	text, at, err := pg.PageStore().Read(context.Background(), path.Clean(to.Home))
+	text, at, err := pg.PageStore().Read(context.Background(), path.Clean(to.home))
 	if errors.Is(err, storage.ErrNotExist) {
-		return "", storage.Stamp{}, errors.New(to.Home + " is gone")
+		return "", storage.Stamp{}, errors.New(to.home + " is gone")
 	}
 	return text, at, err
 }

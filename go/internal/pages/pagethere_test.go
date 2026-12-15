@@ -55,7 +55,7 @@ func TestPageThereGuardsTakeNoFailedLookForFree(t *testing.T) {
 		run  func(cn *Pages) error
 	}{
 		{"import home", func(*Pages) string { return "d/memo" }, func(cn *Pages) error {
-			_, _, err := cn.ImportHome(alice, ImportInto{Folder: "d/vault", Home: "d/memo"})
+			_, _, err := cn.importHome(alice, ImportInto{folder: "d/vault", home: "d/memo"})
 			return err
 		}},
 		{"private home", func(cn *Pages) string { return cn.PrivateHomeSlug(alice) }, func(cn *Pages) error {
@@ -104,7 +104,7 @@ func TestPageThereFolderMoveSaysAnUnreadEntryLast(t *testing.T) {
 	moveCommitText(t, cn, "bob", "spaces/~/bob/b.md", "# B\n", "Create b")
 	pageThereBlocked(t, cn, "a socket by its name", "spaces/~/alice/f/m")
 	_, err := cn.CheckFolderPages(bob, "spaces/~/alice/f", "g", "")
-	pageThereRefusedAs(t, err, refusal.RefusedNotFound, MsgNoFolder, "spaces/~/alice/f")
+	pageThereRefusedAs(t, err, refusal.RefusedNotFound, msgNoFolder, "spaces/~/alice/f")
 	_, err = cn.CheckFolderPages(bob, "spaces/~", "g", "")
 	pageThereRefusedAs(t, err, refusal.RefusedInvalid, MsgFolderMoveNotYours, "spaces/~")
 	_, err = cn.CheckFolderPages(access.AsUser("alice"), "spaces/~/alice/f", "g", "")
@@ -126,7 +126,7 @@ func TestPageThereRelinkRefusesAPageItCouldntLookAt(t *testing.T) {
 	said := stderrOf(t, func() {
 		err = cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "spaces/~/alice/notes", "plan", "spaces/dev/plan")
 	})
-	if err == nil || err.Error() != MsgPageNotLookedFor.With("spaces/dev/plan", "plan").String() || strings.Contains(err.Error(), "no file") {
+	if err == nil || err.Error() != msgPageNotLookedFor.With("spaces/dev/plan", "plan").String() || strings.Contains(err.Error(), "no file") {
 		t.Errorf("relink from a page that couldn't be looked at: %v", err)
 	}
 	if !strings.Contains(said, "relink: plan couldn't be looked up") {

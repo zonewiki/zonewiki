@@ -86,15 +86,15 @@ func (pg *Pages) folderPage(ctx context.Context, p pagefiles.PageFile) (pagefile
 		return pagefiles.FolderPage{}, false
 	}
 	e := pg.MetaAt(ctx, p.Slug, pi.At)
-	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: pg.FolderSummary(ctx, p.Slug, e), Edited: pi.Modified}, true
+	return pagefiles.FolderPage{Slug: p.Slug, Title: e.Title, Summary: pg.folderSummary(ctx, p.Slug, e), Edited: pi.Modified}, true
 }
 
-// FolderSummary: e's summary, worked out from the page slug's text when e
+// folderSummary: e's summary, worked out from the page slug's text when e
 // has none yet and kept in the cache's entry, as long as that is still e
 // (the same stamp) and the text read is of that stamp: a summary of older
 // text never goes on a newer entry, nor a newer one on an older. A page
 // that can't be read gives none, kept nowhere.
-func (pg *Pages) FolderSummary(ctx context.Context, slug string, e pagefiles.PageMetaEntry) string {
+func (pg *Pages) folderSummary(ctx context.Context, slug string, e pagefiles.PageMetaEntry) string {
 	if e.Summarized {
 		return e.Summary
 	}

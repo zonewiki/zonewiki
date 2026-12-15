@@ -38,13 +38,13 @@ func (pg *Pages) AppendQuicknote(user access.Asker, slug, target, heading, suffi
 	if err != nil {
 		return "", false, false, err
 	}
-	a, err := pg.AppendAsked(user, slug, oldPath, target, heading)
+	a, err := pg.appendAsked(user, slug, oldPath, target, heading)
 	if err != nil {
 		return "", false, false, err
 	}
 	anchor = mdtext.SectionAnchor(a.heading)
-	into, to := pg.LinksInto(user, map[string]string{slug: target}), pg.placesOf(target)
-	refs, at, errs := pg.ReferenceWrites(user, into, slug, target, a.heading, map[string]*string{a.path: &a.text, oldPath: nil})
+	into, to := pg.linksInto(user, map[string]string{slug: target}), pg.placesOf(target)
+	refs, at, errs := pg.referenceWrites(user, into, slug, target, a.heading, map[string]*string{a.path: &a.text, oldPath: nil})
 	files := []shared.FileLand{{Path: a.path, Text: &a.text, At: a.at}, {Path: oldPath, At: a.noteAt}}
 	var repointed, theirs []pagefiles.FileWrite
 	for _, f := range refs {

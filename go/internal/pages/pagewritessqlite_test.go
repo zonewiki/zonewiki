@@ -184,7 +184,7 @@ func TestOnSQLiteLinksArePointed(t *testing.T) {
 	if err := cn.RelinkOp(&shared.Req{User: access.AsUser("alice")}, "notes", "plan", "spaces/garden/plan"); err != nil || !strings.Contains(pageWritesText(t, cn, "notes"), "spaces/garden/plan") {
 		t.Errorf("relink: %v, %q", err, pageWritesText(t, cn, "notes"))
 	}
-	if text, _ := cn.PointIntoSpace("spaces/garden/notes", "# Notes\n\nSee [[idea]].\n"); !strings.Contains(text, "[[spaces/garden/idea|idea]]") {
+	if text, _ := cn.pointIntoSpace("spaces/garden/notes", "# Notes\n\nSee [[idea]].\n"); !strings.Contains(text, "[[spaces/garden/idea|idea]]") {
 		t.Errorf("a space page's link to a page not there: %q", text)
 	}
 }
@@ -225,10 +225,10 @@ func TestOnSQLiteAPageThatCantBeLookedAtIsNoWrite(t *testing.T) {
 	for what, op := range map[string]func() error{
 		"a change": func() error { _, err := cn.WritablePage(alice, "notes"); return err },
 		"a new page": func() error {
-			_, err := cn.PageToWrite(alice, PageWrite{Slug: "fresh", Text: "# Fresh\n", IsNew: true})
+			_, err := cn.pageToWrite(alice, PageWrite{Slug: "fresh", Text: "# Fresh\n", IsNew: true})
 			return err
 		},
-		"a home":         func() error { _, err := cn.MakeHomeIn(alice, "fresh", "# Fresh\n", cn.PageStore(), false); return err },
+		"a home":         func() error { _, err := cn.makeHomeIn(alice, "fresh", "# Fresh\n", cn.PageStore(), false); return err },
 		"a deleted page": func() error { _, err := cn.RestoreDeletedOp(alice, "gone", log[0].Sha, ""); return err },
 	} {
 		if err := op(); !errors.Is(err, errPageWritesFailing) {

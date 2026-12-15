@@ -196,8 +196,8 @@ func TestAnImportRefusesAHomeChangedDuringItsCopy(t *testing.T) {
 		landFilesStopAtKeep(cn, func() { edit("") })
 	}
 	_, err := cn.ImportOp(access.AsUser("alice"), "my-vault", moveVaultPlan("my-vault"), src, "My Vault", "")
-	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != MsgImportChangedMeanwhile.With("index").String() {
-		t.Errorf("%v: want %q", err, MsgImportChangedMeanwhile.With("index"))
+	if r, ok := refusal.RefusalOf(err); !ok || r.Kind != refusal.RefusedConflict || err.Error() != msgImportChangedMeanwhile.With("index").String() {
+		t.Errorf("%v: want %q", err, msgImportChangedMeanwhile.With("index"))
 	}
 	if !src.edited {
 		t.Fatal("the upload was never opened")
@@ -220,14 +220,14 @@ func TestANoteWhoseNameStaysTakenIsRefused(t *testing.T) {
 	t.Parallel()
 	changed := fmt.Errorf("%q is there: %w", "n.md", storage.ErrChanged)
 	written := pagefiles.NotCommitted(fmt.Errorf("%w: %w", storage.ErrNotCommitted, changed))
-	if retry, err := NoteLanded("n", written, 1); retry || err != written {
+	if retry, err := noteLanded("n", written, 1); retry || err != written {
 		t.Errorf("written all the same: retry %v, %v; want its error, no retry", retry, err)
 	}
-	if retry, err := NoteLanded("n", changed, 1); !retry || err != nil {
+	if retry, err := noteLanded("n", changed, 1); !retry || err != nil {
 		t.Errorf("first try: retry %v, %v", retry, err)
 	}
-	retry, err := NoteLanded("n", changed, 2)
-	if r, ok := refusal.RefusalOf(err); retry || !ok || r.Kind != refusal.RefusedExists || err.Error() != MsgPageExists.With("n").String() {
-		t.Errorf("second try: retry %v, %v: want %q", retry, err, MsgPageExists.With("n"))
+	retry, err := noteLanded("n", changed, 2)
+	if r, ok := refusal.RefusalOf(err); retry || !ok || r.Kind != refusal.RefusedExists || err.Error() != msgPageExists.With("n").String() {
+		t.Errorf("second try: retry %v, %v: want %q", retry, err, msgPageExists.With("n"))
 	}
 }

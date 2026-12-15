@@ -79,10 +79,10 @@ func (pg *Pages) unseenNotCommitted(err error) error {
 	return pagefiles.WriteFailed("nothing was changed: what another user left uncommitted on a page whose links it would re-point couldn't be committed first", errors.New("see Zonewiki's log"))
 }
 
-// OthersDrafts: the files (from the wiki's folder, sorted) of the drafts
+// othersDrafts: the files (from the wiki's folder, sorted) of the drafts
 // Zonewiki knows of other users than user, those the function in takes;
 // an error where the store can't say who wrote them.
-func (pg *Pages) OthersDrafts(user access.Asker, in func(rel string) bool) ([]string, error) {
+func (pg *Pages) othersDrafts(user access.Asker, in func(rel string) bool) ([]string, error) {
 	writers, err := pg.Writers()
 	if err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (pg *Pages) CommitOthersDrafts(user access.Asker, in func(rel string) bool)
 	if in == nil {
 		in = func(string) bool { return true }
 	}
-	others, err := pg.OthersDrafts(user, in)
+	others, err := pg.othersDrafts(user, in)
 	if err != nil {
 		return shared.PendingUnknown(err)
 	}
@@ -459,24 +459,24 @@ func (pg *Pages) OtherAuthor(path, user string) string {
 // no name), with the text it started from, and the user's next /edit of
 // the page offers the banner's choices. A save of the page by the user
 // takes it away; after LeftDraftDays it goes on its own.
-type LeftDraft struct {
+type leftDraft struct {
 	Content string    `json:"content"` // the whole page as the user left it
 	Base    string    `json:"base"`    // the text the editor started from ("": not known)
 	At      time.Time `json:"at"`
 }
 
-// LeftDraftDays: how many days a draft a user left is kept; one older is
+// leftDraftDays: how many days a draft a user left is kept; one older is
 // dropped (DraftLeft, CleanLeftDrafts).
-const LeftDraftDays = 30
+const leftDraftDays = 30
 
 // LeftDraftsDir: the folder of the drafts users left (one folder a user,
 // a file a page), in Zonewiki's state folder; other packages' tests reach
 // it by this rather than spell out its place.
 func (pg *Pages) LeftDraftsDir() string { return pg.StatePath("drafts") }
 
-// LeftDraftPath: the file of user's draft of the page slug; ok false for
+// leftDraftPath: the file of user's draft of the page slug; ok false for
 // a name no page has ("" among them): no draft is kept under it.
-func (pg *Pages) LeftDraftPath(user, slug string) (string, bool) {
+func (pg *Pages) leftDraftPath(user, slug string) (string, bool) {
 	clean, ok := access.SafeSlug(slug)
 	if !ok || slug == "" {
 		return "", false
@@ -509,13 +509,13 @@ func (pg *Pages) LeaveDraft(user, slug, content, base string) error {
 		// folder with them (it isn't counted by storage-max).
 		return nil
 	}
-	p, ok := pg.LeftDraftPath(user, slug)
+	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return fmt.Errorf("%w: no page is named %q", errDraftNotKept, slug)
 	}
 	content, err := pg.withEarlierDraft(user, slug, content, base)
 	if err == nil {
-		b, _ := json.Marshal(LeftDraft{Content: content, Base: base, At: time.Now()})
+		b, _ := json.Marshal(leftDraft{Content: content, Base: base, At: time.Now()})
 		if err = os.MkdirAll(filepath.Dir(p), 0o700); err == nil {
 			err = atomicfile.WriteOwnerOnly(p, string(b))
 		}
@@ -557,11 +557,11 @@ func (pg *Pages) withEarlierDraft(user, slug, content, base string) (string, err
 // the log says so: the text it holds may be saved by hand, until a new
 // draft left for the page replaces it or CleanLeftDrafts, by its file's
 // age, takes it out.
-func (pg *Pages) DraftLeft(user, slug string) (*LeftDraft, bool) {
+func (pg *Pages) DraftLeft(user, slug string) (*leftDraft, bool) {
 	if user == store.Visitor {
 		return nil, false // none are kept (LeaveDraft)
 	}
-	p, ok := pg.LeftDraftPath(user, slug)
+	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return nil, false
 	}
@@ -569,12 +569,12 @@ func (pg *Pages) DraftLeft(user, slug string) (*LeftDraft, bool) {
 	if err != nil {
 		return nil, false
 	}
-	var d LeftDraft
+	var d leftDraft
 	if err := json.Unmarshal(b, &d); err != nil {
 		oplog.Logf("the draft left in %s doesn't parse, kept: %v", p, err)
 		return nil, false
 	}
-	if time.Since(d.At) > LeftDraftDays*24*time.Hour {
+	if time.Since(d.At) > leftDraftDays*24*time.Hour {
 		os.Remove(p)
 		return nil, false
 	}
@@ -594,11 +594,11 @@ func (pg *Pages) DraftLeft(user, slug string) (*LeftDraft, bool) {
 // save door (PagesMu), as LeaveDraft is: no draft is left between its
 // read and its removal.
 func (pg *Pages) DropDraft(user, slug, held, offered string) {
-	p, ok := pg.LeftDraftPath(user, slug)
+	p, ok := pg.leftDraftPath(user, slug)
 	if !ok {
 		return
 	}
-	var d LeftDraft
+	var d leftDraft
 	b, err := os.ReadFile(p)
 	if err != nil || json.Unmarshal(b, &d) != nil {
 		return
@@ -612,7 +612,7 @@ func (pg *Pages) DropDraft(user, slug, held, offered string) {
 func (pg *Pages) CleanLeftDrafts() {
 	_ = filepath.WalkDir(pg.LeftDraftsDir(), func(p string, d os.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
-			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > LeftDraftDays*24*time.Hour {
+			if info, err := d.Info(); err == nil && time.Since(info.ModTime()) > leftDraftDays*24*time.Hour {
 				os.Remove(p)
 			}
 		}

@@ -72,7 +72,7 @@ func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string) error {
 		var ids []string
 		var read, unread []string
 		for _, path := range byAuthor[author] {
-			changed, err := tk.TaskFileChangedIDs(path)
+			changed, err := tk.taskFileChangedIDs(path)
 			if err != nil {
 				oplog.Logf("the change of %s not in git yet is committed without the tasks it changed: %v", path, err)
 				errs = append(errs, err)
@@ -104,10 +104,10 @@ func (tk *Tasks) LandTaskDrafts(byAuthor map[string][]string) error {
 	return errors.Join(errs...)
 }
 
-// TaskFileAtHead: the task file rel as the newest version has it, ""
+// taskFileAtHead: the task file rel as the newest version has it, ""
 // where that has none (new since); ok false where the history couldn't
 // say, or has no version yet (as git could show no HEAD).
-func (tk *Tasks) TaskFileAtHead(rel string) (text string, ok bool) {
+func (tk *Tasks) taskFileAtHead(rel string) (text string, ok bool) {
 	h := tk.HistoryStore()
 	ctx := context.Background()
 	head, err := h.Head(ctx)
@@ -135,12 +135,12 @@ func (tk *Tasks) taskFileNow(rel string) (text string, ok bool) {
 	return string(raw), err == nil
 }
 
-// TaskFileChangedIDs: the ids of the tasks the task file path holds
+// taskFileChangedIDs: the ids of the tasks the task file path holds
 // otherwise than HEAD has it, by the tasks' text (a task added, changed,
 // moved or gone; all of a file new since HEAD), the file read through the
 // task store (taskFileNow). An error where HEAD's text or the file's
 // can't be read or parsed: what changed isn't known.
-func (tk *Tasks) TaskFileChangedIDs(path string) ([]string, error) {
+func (tk *Tasks) taskFileChangedIDs(path string) ([]string, error) {
 	parse := func(text string, ok bool) (map[string]*access.Task, bool) {
 		tasks := map[string]*access.Task{}
 		if !ok || strings.TrimSpace(text) == "" {
@@ -153,7 +153,7 @@ func (tk *Tasks) TaskFileChangedIDs(path string) ([]string, error) {
 		return tasks, ok
 	}
 	rel, _ := tk.WikiRel(path)
-	before, okBefore := parse(tk.TaskFileAtHead(rel))
+	before, okBefore := parse(tk.taskFileAtHead(rel))
 	after, okAfter := parse(tk.taskFileNow(rel))
 	if !okBefore || !okAfter {
 		return nil, fmt.Errorf("%s: its tasks in HEAD or in the store couldn't be read", rel)
@@ -324,7 +324,7 @@ func (tk *Tasks) NewsAll(t *access.Task, user access.Asker) []tasklogic.News {
 	// with who looked at it (taskseen.go): a look is the user's, not the
 	// task's; and so is following its list (listfollow.go).
 	has, made := tk.toldRoles(t, user.Name)
-	return tasklogic.NewsAllAs(t, tk.HistoryWithSeen(t), user, tk.ListSince(t, user.Name), has, made)
+	return tasklogic.NewsAllAs(t, tk.historyWithSeen(t), user, tk.ListSince(t, user.Name), has, made)
 }
 
 // UpdatesFor: the tasks with news for user (NewsFor): of the open tasks

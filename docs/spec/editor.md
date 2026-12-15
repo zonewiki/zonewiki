@@ -273,7 +273,7 @@ and text the page held that wasn't committed yet is committed first (`Save <slug
 
 ### Links
 
-When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`MoveWithLinks` in `go/internal/pages/pages.go`, `LinksInto` in `go/internal/pages/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
+When a page is renamed, the links to it are re-pointed on every page and in every task whose readers all see where the page is now, and nowhere else (`MoveWithLinks` in `go/internal/pages/pages.go`, `linksInto` in `go/internal/pages/repointlinks.go`, which asks `Within`; Who may move a page to another space in `docs/spec/users.md`):
 for a rename inside the main space, those of the main space, of every user's personal space and of each space whose members all see the main space;
 for a rename inside another space, or a move into one, those of that space, of its members' personal spaces and of each other space whose members all see it;
 and always those of the mover's own personal space, which only they read, so that their own notes, pages and tasks keep working links.
@@ -342,7 +342,7 @@ The upload route uses the original filename when available (falling back to MIME
 A pasted image (a screenshot) gets a random name (`unique=1`), so it never clashes.
 If a file with that name already exists in the place's `_assets/`, the route answers 409 `{ conflict, filename }` and the editor asks (`askConflict` in `js/mdedit.js`):
 keep the name to overwrite the file (`overwrite=1`), type another (`filename`), or cancel.
-Only an assistant's upload with its token, which nobody can ask, gets a numeric suffix instead (`FreeUploadName`: `file-2.pdf`, `file-3.pdf`, …); it never replaces a file.
+Only an assistant's upload with its token, which nobody can ask, gets a numeric suffix instead (`freeUploadName`: `file-2.pdf`, `file-3.pdf`, …); it never replaces a file.
 
 ### Where the file goes
 
@@ -497,7 +497,7 @@ A wikilink in a table's row, written with `\|`, keeps `\|` in what it becomes.
 ### Imported files
 
 Only a file a note links to is copied, into the uploads of the place the pages go to (`_assets/`, `spaces/~/<you>/_assets/`, `spaces/<group>/_assets/`).
-It gets its name there once, in the order of the paths: the same file linked twice is one file, and two files of the same name in different folders get `pic.png` and `pic-2.png` (the server's `FreeUploadName`).
+It gets its name there once, in the order of the paths: the same file linked twice is one file, and two files of the same name in different folders get `pic.png` and `pic-2.png` (the server's `freeUploadName`).
 A file with no name an upload can have is left out and reported, and links to it stay as written.
 A file no note links to is left out and reported.
 

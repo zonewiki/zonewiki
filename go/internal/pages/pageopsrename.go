@@ -119,7 +119,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	case !pg.PageNamed(newFolder + "/page"):
 		return nil, pg.UnsafeRefusal(user, newFolder+"/page", newFolder, true)
 	case !pg.PageNamed(folder + "/page"):
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoFolder, folder) // a name with a line break, as PageNamed
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder) // a name with a line break, as PageNamed
 	}
 	pages, listErr := pg.folderPages(context.Background(), folder)
 	if listErr != nil && !storage.OnlySkipped(listErr) {
@@ -147,7 +147,7 @@ func (pg *Pages) CheckFolderPages(user access.Asker, folder, newFolder, yes stri
 	}
 	switch {
 	case len(paths) == 0:
-		return nil, refusal.RefuseAs(refusal.RefusedNotFound, MsgNoFolder, folder)
+		return nil, refusal.RefuseAs(refusal.RefusedNotFound, msgNoFolder, folder)
 	case hidden:
 		// spaces/ itself, say: it holds the spaces of others too.
 		return nil, refusal.Refuse(MsgFolderMoveNotYours, folder)

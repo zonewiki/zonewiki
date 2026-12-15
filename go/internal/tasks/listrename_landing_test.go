@@ -255,7 +255,7 @@ func TestARenameRefusesPagesItCantList(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(cn.Cfg.Data, 0o755) })
-	err = plan.ScanPages(cn, alice)
+	err = plan.scanPages(cn, alice)
 	if err := os.Chmod(cn.Cfg.Data, 0o755); err != nil {
 		t.Fatal(err)
 	}

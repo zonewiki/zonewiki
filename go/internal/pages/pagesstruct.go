@@ -59,31 +59,31 @@ type Pages struct {
 	MetaMu     sync.Mutex
 	MetaCache  map[string]pagefiles.PageMetaEntry
 	metaPruned time.Time
-	// MetaFreed: whether a fill of MetaCache (FillPageMeta) has once
+	// metaFreed: whether a fill of MetaCache (FillPageMeta) has once
 	// started FreeOS, under MetaMu. FreeOS: starts a collection that hands
 	// the fill's garbage back to the system (debug.FreeOSMemory in a
 	// goroutine), so that the start's fill doesn't set the heap the idle
 	// process keeps; a test counts it.
-	MetaFreed bool
-	FreeOS    func()
+	metaFreed bool
+	freeOS    func()
 	// LastCommits: the pages' last commits by their paths in git, as of
 	// head.
 	LastCommits struct {
 		sync.RWMutex
 		Wiki     string // the wiki they are of (cfg.Data then)
-		Gen      int    // the scan filling them; a scan of an older one is dropped
+		gen      int    // the scan filling them; a scan of an older one is dropped
 		head     string // the commit they are as of; "" for an empty repository
 		stamp    string // the history's stamp when head was asked (HistoryReader.Stamp), written down
 		Pages    map[string]history.LastCommit
-		Done     chan struct{} // closed when the scan of gen ended; nil before one started
+		done     chan struct{} // closed when the scan of gen ended; nil before one started
 		deadline time.Time     // how long a search waits for that scan
-		Broken   bool          // a scan failed: none again in this run (it would fail again)
+		broken   bool          // a scan failed: none again in this run (it would fail again)
 
 		moves sync.Mutex // one look at the repository's moves at a time
 	}
-	// LastCommitGits counts the git processes LastCommits started, and
-	// ScannedCommits the commits their scans read (the tests' measures).
-	LastCommitGits, ScannedCommits atomic.Int64
+	// lastCommitGits counts the git processes LastCommits started, and
+	// scannedCommits the commits their scans read (the tests' measures).
+	lastCommitGits, scannedCommits atomic.Int64
 }
 
 // New: the pages on sh, which keep nothing yet, whose texts may hold
@@ -98,6 +98,6 @@ func New(sh *shared.Shared, kinds *embeds.Kinds) *Pages {
 
 		NoshareCache: map[string]pagefiles.NoshareEntry{},
 		MetaCache:    map[string]pagefiles.PageMetaEntry{},
-		FreeOS:       func() { go debug.FreeOSMemory() },
+		freeOS:       func() { go debug.FreeOSMemory() },
 	}
 }

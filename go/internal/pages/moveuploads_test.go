@@ -53,7 +53,7 @@ func TestUntrackedOfMoreFilesThanACommandLineHolds(t *testing.T) {
 	for i := range 30000 {
 		paths = append(paths, filepath.Join(cn.Cfg.Data, "_assets", "."+strings.Repeat("u", 90)+".tmp-"+strconv.Itoa(i)))
 	}
-	left := cn.Untracked(append(paths, tracked))
+	left := cn.untracked(append(paths, tracked))
 	if len(left) != len(paths) || left[0] != paths[0] || left[len(left)-1] != paths[len(paths)-1] {
 		t.Errorf("%d of %d untracked left", len(left), len(paths))
 	}

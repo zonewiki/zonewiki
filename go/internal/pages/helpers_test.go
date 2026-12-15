@@ -208,7 +208,7 @@ func deletedB6Gone(t *testing.T, cn *Pages, rel, text string) string {
 }
 
 // deletedB6History: the wiki's history, as Deleted Pages reads it.
-func deletedB6History(cn *Pages) (storage.History, bool) { return cn.DeletedHistory() }
+func deletedB6History(cn *Pages) (storage.History, bool) { return cn.deletedHistory() }
 
 // deletedB6Slugs: the slugs Deleted Pages lists.
 func deletedB6Slugs(cn *Pages) []string {

@@ -23,7 +23,7 @@ func tabsStoreSet(first string) []tasksyntax.TaskTab {
 func tabsStoreOld(t *testing.T, cn *Tasks, who string, owner access.Owner) {
 	t.Helper()
 	old := func() map[string]string { return map[string]string{"view": "open", "labels": "Backlog", "limit": "5"} }
-	if err := cn.ChangeRegistry(access.AsUser(who), owner, "Old settings", func(reg *taskfiles.Registry) error {
+	if err := cn.changeRegistry(access.AsUser(who), owner, "Old settings", func(reg *taskfiles.Registry) error {
 		reg.Mine, reg.All = old(), old()
 		return nil
 	}); err != nil {

@@ -719,7 +719,7 @@ Refused (no page, the note itself, no heading, a heading with a line break, a he
 its frontmatter tags join the page's (`mdtext.AddFrontmatterTags`, adding the line or block).
 The section goes at the end of the page,
 the note is deleted (so Deleted Pages can restore it),
-and links to it point at the section (`ReferenceWrites`, `taskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
+and links to it point at the section (`referenceWrites`, `taskReferences` → `RewritePageLinks(…, section)`: a link with its own `#anchor` keeps it, since the note's headings keep their text),
 pages and tasks alike, wherever every reader sees the page appended to (elsewhere they keep the note's name, as a move's do: Links in `docs/spec/editor.md`),
 in one landing, all or none, `Append <note> to <page>` (the note's text not committed yet first, `Save <note>`; the links elsewhere than beside the page, or that the user doesn't write, in Zonewiki's `Re-point links to <page>` right after, a landing per space: Who commits the links in `docs/spec/editor.md`); a hand edit of the page or the note after the append read them refuses it, nothing written ("Nothing was written: “<page>” was changed meanwhile. Open it again and write again.");
 the page's history calls it "Note appended".

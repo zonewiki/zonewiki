@@ -50,7 +50,7 @@ var subjectTakers = map[string][]int{
 	"LandApart": {1}, "landListPlace": {3}, "ReorderTasks": {3}, "DeleteTasksLocked": {2}, "ReplacePagesOp": {2},
 	"WriteOpenLocked": {2}, "commitTasks": {1}, "CreateTask": {2}, "writeNewTaskLocked": {3}, "AddComment": {3},
 	"DeleteTask": {2}, "TagTasks": {4}, "ReorderMine": {1}, "PositionMine": {3},
-	"CommitThere": {1}, "ChangeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
+	"CommitThere": {1}, "changeRegistry": {2}, "changeRegistryLocked": {2}, "landPage": {4},
 	"landUndo": {3},
 }
 
@@ -537,7 +537,7 @@ var listedFolders = map[string]string{
 	"LandApart": "../shared", "landListPlace": "../tasks", "ReorderTasks": "../tasks", "DeleteTasksLocked": "../tasks", "ReplacePagesOp": "../pages",
 	"commitTasks": "../access", "CreateTask": "../tasks", "writeNewTaskLocked": "../tasks", "AddComment": "../tasks",
 	"DeleteTask": "../tasks", "TagTasks": "../tasks", "ReorderMine": "../tasks", "PositionMine": "../tasks",
-	"CommitThere": "../shared", "ChangeRegistry": "../tasks", "changeRegistryLocked": "../tasks", "landPage": "../pages",
+	"CommitThere": "../shared", "changeRegistry": "../tasks", "changeRegistryLocked": "../tasks", "landPage": "../pages",
 	"landUndo": "../content",
 }
 

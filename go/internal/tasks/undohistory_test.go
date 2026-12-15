@@ -15,24 +15,24 @@ func TestUndoHistoryTaskReadsFailClosed(t *testing.T) {
 	newTestTask(t, cn, "alice", "first", false)
 	sha := headSHA(t, cn)
 	rel := undoHistoryTaskFile(t, cn, sha, "first")
-	if at, err := cn.UndoOrder(); err != nil || at[sha] != 0 {
+	if at, err := cn.undoOrder(); err != nil || at[sha] != 0 {
 		t.Fatalf("%v %v", at, err)
 	}
-	if text, ok := cn.TaskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
+	if text, ok := cn.taskFileAtHead(rel); !ok || !strings.Contains(text, "first") {
 		t.Fatalf("%q: %q %v", rel, text, ok)
 	}
-	if text, ok := cn.TaskFileAtHead("_tasks/none.json"); !ok || text != "" {
+	if text, ok := cn.taskFileAtHead("_tasks/none.json"); !ok || text != "" {
 		t.Errorf("a file new since: %q %v", text, ok)
 	}
 	t.Run("log", func(t *testing.T) {
 		failingGit(t, "--date-order")
-		if at, err := cn.UndoOrder(); err == nil {
+		if at, err := cn.undoOrder(); err == nil {
 			t.Errorf("no error: %v", at)
 		}
 	})
 	t.Run("text", func(t *testing.T) {
 		failingGit(t, "cat-file")
-		if text, ok := cn.TaskFileAtHead(rel); ok {
+		if text, ok := cn.taskFileAtHead(rel); ok {
 			t.Errorf("read: %q", text)
 		}
 	})

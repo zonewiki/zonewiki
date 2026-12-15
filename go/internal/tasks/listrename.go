@@ -174,7 +174,7 @@ func (tk *Tasks) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name s
 	if err := plan.scanTasks(tk); err != nil {
 		return nil, err
 	}
-	if err := plan.ScanPages(tk, user); err != nil {
+	if err := plan.scanPages(tk, user); err != nil {
 		return nil, err
 	}
 	return plan, nil
@@ -319,14 +319,14 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 	}
 }
 
-// ScanPages: the pages in the plan: those of the places whose text names
+// scanPages: the pages in the plan: those of the places whose text names
 // the list anew (into), but a guide user doesn't write (GuideRefused, as a
 // moved page's links), each with its new text and its read's stamp; those
 // user sees are what the rename will say it changed. A listing of the
 // pages that fails refuses it (IterPagesStrict), as a page that can't be
 // read does: never a rename that leaves pages it didn't see naming the
 // old address.
-func (p *listRenamePlan) ScanPages(tk *Tasks, user access.Asker) error {
+func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 	pages, err := tk.IterPagesStrict()
 	if err != nil {
 		oplog.Logf("rename of list #%s: %v", p.l.Name, err)
