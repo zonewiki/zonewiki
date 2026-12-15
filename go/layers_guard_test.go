@@ -1750,6 +1750,7 @@ var mcpTestImports = map[string]string{
 	"zonewiki/internal/people":        "a user's role, which a test gives the users of its wiki",
 	"zonewiki/internal/spaces":        "a space's members as its file spells them (ParseSpaceEntries), which a test gives a space it makes; only spacesForDoors' names (TestOnlyTheWikiMakesSpaces)",
 	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
+	"zonewiki/internal/tasks":         "a task's repetition, which a test gives a task it writes, as the wiki forwarded it as wiki.X before it held its Tasks as a field: only those on tasksForDoors (TestOnlyTheWikiMakesTasks)",
 }
 
 // TestMCPImportsOnlyThoseBelow: the tools' files, their tests too, import
@@ -1824,6 +1825,7 @@ var webImports = map[string]string{
 	"zonewiki/internal/tasklogic":    "the task logic: a write's fields read and checked, a position in an order, a task's counts and news",
 	"zonewiki/internal/textsearch":   "a search query's words, and a hit's excerpt with the words it matched",
 	"zonewiki/internal/wiki":         "the wiki, whose operations the handlers call",
+	"zonewiki/internal/tasks":        "a task as the API answers it, the assignee before, the error of a comment not one's own, which the wiki forwarded as wiki.X before it held its Tasks as a field: only those on tasksForDoors (TestOnlyTheWikiMakesTasks)",
 }
 
 // webTestImports: what of Zonewiki the web's tests may import besides
@@ -1897,6 +1899,7 @@ var mainImports = map[string]string{
 	"zonewiki/internal/web":          "the web, the server main makes and serves",
 	"zonewiki/internal/wiki":         "the wiki, whose operations the start and the commands call",
 	"zonewiki/internal/wikiarchive":  "a wiki's archive, which a transfer writes and reads",
+	"zonewiki/internal/tasks":        "a task's look as a transfer keeps it (Look), which the wiki forwarded as wiki.X before it held its Tasks as a field: only those on tasksForDoors (TestOnlyTheWikiMakesTasks)",
 }
 
 // TestMainImportsOnlyThoseBelow: package main's files import of Zonewiki
