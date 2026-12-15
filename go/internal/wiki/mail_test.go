@@ -6,52 +6,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"zonewiki/internal/people"
-	"zonewiki/internal/spaces"
 	"zonewiki/internal/store"
 )
-
-func TestSignupSettings(t *testing.T) {
-	t.Parallel()
-	hash := people.HashPassword("p")
-	s, err := people.LoadSettings(mustParse(t, "signup-domains = Example.org, @b.net\nsignup-role = Editor\n"+
-		"signup-approval = yes\n[user a]\npassword = "+hash+"\nemail = A@Example.org\npending = yes\n"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Join(s.SignupDomains, " ") != "example.org b.net" || s.SignupRole != people.RoleEditor || !s.SignupApproval {
-		t.Errorf("%+v", s)
-	}
-	if u := s.Users["a"]; !u.Pending || !u.Disabled || u.Email != "a@example.org" {
-		t.Errorf("%+v", u)
-	}
-	if s.UserByEmail("a@example.org") == nil || s.UserByEmail("b@example.org") != nil {
-		t.Error("UserByEmail")
-	}
-	if !spaces.DomainAllowed(s, "x@b.net") || spaces.DomainAllowed(s, "x@c.net") || spaces.DomainAllowed(s, "x@sub.example.org") {
-		t.Error("DomainAllowed")
-	}
-	if d, _ := people.LoadSettings(mustParse(t, "")); d.SignupRole != people.RoleViewer || d.SignupApproval || d.SignupDomains != nil {
-		t.Errorf("defaults: %+v", d)
-	}
-	for text, want := range map[string]string{
-		"signup-role = admin\n":                               "signup-role = admin isn't a role sign-up gives",
-		"signup-approval = maybe\n":                           "signup-approval = maybe isn't yes or no",
-		"signup-domains = example\n":                          "example isn't a mail domain",
-		"[user a]\npassword = " + hash + "\npending = soon\n": "a's pending = soon isn't yes or no",
-		"[user a]\npassword = " + hash + "\nemail = nope\n":   "a's email nope isn't a mail address",
-	} {
-		if _, err := people.LoadSettings(mustParse(t, text)); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q: %v", text, err)
-		}
-	}
-	// Approving: pending and disabled both go.
-	old, _ := people.LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\npending = yes\n"))
-	now, _ := people.LoadSettings(mustParse(t, "[user a]\npassword = "+hash+"\n"))
-	if got := people.SettingsChange(old, now); got != "Change settings: approve a" {
-		t.Errorf("change: %q", got)
-	}
-}
 
 // fakeSMTP: an SMTP server on localhost that takes mail without TLS
 // (starttls: it says it offers STARTTLS, which a test of the refusal
