@@ -1883,12 +1883,12 @@ type source struct {
 	// names are the wiki's to the guards, as content's are.
 	tasks *types.Package
 	// search: package search (the indexes, the ranking, semantic search),
-	// which Wiki embeds beside content; its names are the wiki's to the
+	// which Wiki holds beside content; its names are the wiki's to the
 	// guards, as they were in package wiki.
 	search *types.Package
 	// news: package news (watching, mentions, what is told and mailed),
-	// which Wiki embeds beside content and search; its names are the
-	// wiki's to the guards, as they were in package wiki.
+	// which Wiki holds as its News field; its names are the wiki's to
+	// the guards, as they were in package wiki.
 	news *types.Package
 	// spaces: package spaces (spaces made, moved and given away, groups,
 	// sign-up, links, the settings' edits, the naming of a wiki), which
