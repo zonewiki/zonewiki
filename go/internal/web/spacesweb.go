@@ -516,14 +516,14 @@ func (sv *Server) spaceEndRoute(w http.ResponseWriter, r *http.Request) {
 	if sv.noGroupsHere(w, r) {
 		return
 	}
-	name, pages, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
-	_, err := sv.wk.Spaces.EndSpaceOp(userOf(r), name, pages, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
+	name, pageFate, to, folder := r.PathValue("space"), r.PostFormValue("pages"), r.PostFormValue("to"), r.PostFormValue("folder")
+	_, err := sv.wk.Spaces.EndSpaceOp(userOf(r), name, pageFate, to, folder, r.PostFormValue("confirmed"), sharingOn(r))
 	if _, err = pages.Partly(err); pagefiles.WrittenAnyway(err) {
 		err = nil // done, but not all of it committed: it shows in Uncommitted
 	}
 	if err != nil {
 		sv.spaceAnswer(w, r, err, func(ask *wiki.AskError) *spaceAsk {
-			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/end", Fields: map[string]string{"pages": pages, "to": to,
+			return &spaceAsk{Text: ask.Text(), Action: "/spaces/" + url.PathEscape(name) + "/end", Fields: map[string]string{"pages": pageFate, "to": to,
 				"folder": folder, "confirmed": ask.Digest()}}
 		})
 		return

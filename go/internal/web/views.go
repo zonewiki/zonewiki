@@ -1235,7 +1235,7 @@ func (sv *Server) menuWatches(rq *wiki.Req, slug string, m *pageMenuView) {
 // quicknoteMenu: what the page menu m of a note offers: Move to wiki… and
 // Append to page…, back from a refusal or a question as q says.
 func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, m *pageMenuView) {
-	pages := sv.notePages(rq)
+	writable := sv.notePages(rq)
 	m.Date = pages.NoteDate(slug)
 	m.Folders = sv.wk.Pages.FolderChoices(rq)
 	// Append to page back from a refusal, with the page and the heading
@@ -1262,7 +1262,7 @@ func (sv *Server) quicknoteMenu(rq *wiki.Req, slug, title string, q url.Values, 
 	if m.AppendError != "" {
 		m.AppendHeading = q.Get("append_heading")
 	}
-	m.WikiPages = pages
+	m.WikiPages = writable
 }
 
 // notePages: the pages a note can be linked from or appended to, those
