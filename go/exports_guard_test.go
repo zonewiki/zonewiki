@@ -38,6 +38,7 @@ var sharedNotUsedAbove = map[string]string{
 	"MsgListsMadeInPart":      forTheOtherLayersTests,
 	"PlaceLanding.TheirPlace": acrossTheLayers,
 	"PublicNear":              forWikiExternalTests,
+	"TicketsPerUser":          forOtherTests,
 	"Shared.SignedIn":         forWikiTests,
 	"Shared.SignedInCopies":   forWikiTests,
 	"Shared.UploadDir":        forTheOtherLayersTests,
