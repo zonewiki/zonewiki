@@ -128,9 +128,11 @@ type Wiki struct {
 	*search.Search
 
 	// News: the wiki's news (package news: the morning mail's state, its
-	// loop's kick) on the same Content. Embedded, so its fields and methods
-	// are the wiki's (wk.DigestsSent, wk.Tellables(…)); made by NewWiki.
-	*news.News
+	// loop's kick) on the same Content. A named field, not embedded: its
+	// fields and methods are reached through it (wk.News.DigestsSent,
+	// wk.News.Tellables(…)), and a door names its package's types and
+	// functions as news.X; made by NewWiki.
+	News *news.News
 
 	// Spaces: the wiki's spaces (package spaces: the links' and removed
 	// users' locks, the hourly caps) on the same Content and News. A named
