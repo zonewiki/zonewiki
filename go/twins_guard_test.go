@@ -317,6 +317,8 @@ var spacesOwnHelpers = map[string]string{
 	"spacesNamingWiki":      "the wiki's namingWiki once, calling helpers of spaces' own that ask the store on SQLite",
 	"spacesOpsWiki":         "the wiki's opsWiki once, calling helpers of spaces' own that ask the store on SQLite",
 	"spacesWritePages":      "the wiki's writePages once, calling helpers of spaces' own that ask the store on SQLite",
+	"spacesEndedUploadsPut": "the wiki's endedUploadsPut, moved with its only test (TestAnEndedSpacesUploadsAreServedToNoOne)",
+	"spacesCopiesSaid":      "the wiki's copiesSaid, moved with its only test (TestAnEndedSpacesUploadsAreServedToNoOne)",
 }
 
 // TestSpacesHelpersAreTheWikis: every helper of spaces' tests named

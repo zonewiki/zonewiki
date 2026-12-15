@@ -1,21 +1,18 @@
-package wiki
+package spaces
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/place"
-	"zonewiki/internal/spaces"
 )
 
-// endedUploadsPut: a.png put in garden's uploads, as a file an ended
+// spacesEndedUploadsPut: a.png put in garden's uploads, as a file an ended
 // space keeps.
-func endedUploadsPut(t *testing.T, wk *Wiki) {
+func spacesEndedUploadsPut(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
-	putTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
+	spacesPutTestFile(t, wk, "spaces/garden/_assets/a.png", "png")
 }
 
 // An ended space's uploads are served to no one: its owner and its member
@@ -24,21 +21,21 @@ func endedUploadsPut(t *testing.T, wk *Wiki) {
 // shows one would take no copy of it along (planUploads). Restore brings them back.
 func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	t.Parallel()
-	wk := opsWiki(t)
-	garden := Place{Kind: place.OfSpace, Name: "garden"}
-	endedUploadsPut(t, wk)
+	wk := spacesOpsWiki(t)
+	garden := place.Place{Kind: place.OfSpace, Name: "garden"}
+	spacesEndedUploadsPut(t, wk)
 	if _, ok := wk.UploadPath(garden, "a.png"); !ok {
 		t.Fatal("a live space's upload is refused")
 	}
-	putTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
+	spacesPutTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
 	moved := map[string]string{"spaces/garden/x": "spaces/~/alice/x"}
 	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 1 {
-		t.Fatalf("a page moving with a live space's file: %q %v", copiesSaid(plan), err)
+		t.Fatalf("a page moving with a live space's file: %q %v", spacesCopiesSaid(plan), err)
 	}
-	if _, err := endIt(t, wk, access.AsUser("alice"), "garden", spaces.SpacePagesDelete, "", ""); err != nil {
+	if _, err := spacesEndIt(t, wk, access.AsUser("alice"), "garden", SpacePagesDelete, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	putTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
+	spacesPutTestFile(t, wk, "spaces/garden/x.md", "![a](/spaces/garden/_assets/a.png)\n")
 	for _, u := range []string{"alice", "bob"} {
 		if !wk.Sees(garden, access.AsUser(u)) {
 			t.Errorf("%s, in the ended space, doesn't read it", u)
@@ -51,9 +48,9 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 		t.Error("a missing upload of an ended space is a file")
 	}
 	if plan, err := wk.PlanUploads(moved); err != nil || len(plan.Copies) != 0 {
-		t.Errorf("its page, moved, takes its file along: %q %v", copiesSaid(plan), err)
+		t.Errorf("its page, moved, takes its file along: %q %v", spacesCopiesSaid(plan), err)
 	}
-	if err := restoreIt(t, wk, access.AsUser("alice"), "garden"); err != nil {
+	if err := wk.RestoreSpaceOp(access.AsUser("alice"), "garden", spacesRestoreSpaceYes(wk, access.AsUser("alice"), "garden")); err != nil {
 		t.Fatal(err)
 	}
 	wk.TakeSpacesNow()
@@ -62,21 +59,9 @@ func TestAnEndedSpacesUploadsAreServedToNoOne(t *testing.T) {
 	}
 }
 
-// putTestFile writes text to rel in wk's data, for a test.
-func putTestFile(t *testing.T, wk *Wiki, rel, text string) {
-	t.Helper()
-	path := filepath.Join(wk.Cfg.Data, rel)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// copiesSaid: a plan's copies, each as the space it goes to names it and
+// spacesCopiesSaid: a plan's copies, each as the space it goes to names it and
 // whether it was there already.
-func copiesSaid(plan pages.UploadPlan) []string {
+func spacesCopiesSaid(plan pages.UploadPlan) []string {
 	var out []string
 	for _, c := range plan.Copies {
 		out = append(out, fmt.Sprintf("%s:%v", c.Rel, c.There))

@@ -1,6 +1,7 @@
 package wiki
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -41,5 +42,17 @@ func TestACommitsHookDoesNotWaitForTheTaskView(t *testing.T) {
 	}
 	if w := wk.WatchesOf("bob"); len(w.Mentions) != 1 {
 		t.Errorf("bob wasn't told (the hook didn't reach CanSee): %+v", w.Mentions)
+	}
+}
+
+// putTestFile writes text to rel in wk's data, for a test.
+func putTestFile(t *testing.T, wk *Wiki, rel, text string) {
+	t.Helper()
+	path := filepath.Join(wk.Cfg.Data, rel)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -15,8 +15,8 @@ import (
 )
 
 // spacesPutTestFile: the wiki's putTestFile for spaces' tests, a copy of
-// it (endeduploads_test.go holds the original, which the wiki's tests
-// that stay call).
+// it (the wiki's viewback_test.go holds the original, which the wiki's
+// tests call).
 func spacesPutTestFile(t *testing.T, wk *spacesTestWiki, rel, text string) {
 	t.Helper()
 	spacesByHand(t, wk, rel, text)
