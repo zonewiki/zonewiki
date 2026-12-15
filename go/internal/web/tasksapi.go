@@ -374,7 +374,7 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 			wiki.TaskCounts
 			Watched int `json:"watched,omitempty"`
 			Updates int `json:"updates,omitempty"`
-		}{sv.taskCounts(rq), sv.wk.WatchCount(rq), sv.updatesCount(rq)})
+		}{sv.taskCounts(rq), sv.wk.News.WatchCount(rq), sv.updatesCount(rq)})
 		return
 	}
 	c := sv.taskCounts(rq)
@@ -386,7 +386,7 @@ func (sv *Server) apiDueCount(w http.ResponseWriter, r *http.Request) {
 	if n := sv.updatesCount(rq); n > 0 {
 		out["updates"] = n
 	}
-	if n := sv.wk.WatchCount(rq); n > 0 {
+	if n := sv.wk.News.WatchCount(rq); n > 0 {
 		out["watched"] = n
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -1198,9 +1198,9 @@ func (sv *Server) apiBatchUpdate(w http.ResponseWriter, r *http.Request) error {
 		if err := sv.wk.TaskFiles.WriteBothLocked(userOf(r), active, closed, msg); err != nil {
 			return err
 		}
-		sv.wk.TellAssigned(userOf(r).Name, before, updated...)
+		sv.wk.News.TellAssigned(userOf(r).Name, before, updated...)
 		for _, t := range updated {
-			sv.wk.TellMentioned(userOf(r).Name, t, mentioned[t])
+			sv.wk.News.TellMentioned(userOf(r).Name, t, mentioned[t])
 		}
 	}
 	writeJSON(w, http.StatusOK, sv.wk.APITasks(updated))

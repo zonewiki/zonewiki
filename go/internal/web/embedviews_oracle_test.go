@@ -53,7 +53,7 @@ func (sv *Server) oracleRenderMd(rq *wiki.Req, text string, o RenderOpts) string
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
 	if o.Page != "" {
-		env.Mention = sv.wk.MentionChips(rq, o.Page)
+		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
 	result := sv.markdown(text, env, false)
 	result = sv.injectTaskRefs(rq, result, refs)
@@ -67,7 +67,7 @@ func (sv *Server) oracleRenderMd(rq *wiki.Req, text string, o RenderOpts) string
 }
 
 func (sv *Server) oracleRenderNotes(rq *wiki.Req, texts []string, lineBreaks bool) []string {
-	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.MentionChips(rq, "")
+	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)

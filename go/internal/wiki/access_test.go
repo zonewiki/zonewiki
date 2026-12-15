@@ -118,7 +118,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	} {
 		var got []string
 		for _, folder := range []string{"plans", "spaces/~/alice", "spaces/dev", "spaces/ops", "spaces/hr", "spaces/~/bob"} {
-			if key := wk.WatchKey(c.user, "", folder); key == folder+"/" {
+			if key := wk.News.WatchKey(c.user, "", folder); key == folder+"/" {
 				got = append(got, folder)
 			} else if key != "" {
 				t.Errorf("WatchKey(%+v, %q) = %q", c.user, folder, key)
@@ -137,7 +137,7 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 		return strings.Join(got, " ")
 	}
 	for _, key := range []string{"spaces/", "spaces/dev/", "spaces/ops/"} {
-		wk.SetWatch(alice, key, true)
+		wk.News.SetWatch(alice, key, true)
 	}
 	onlyDev := alice.WithSpaces([]string{"main", "dev"})
 	moved := map[string]string{"spaces/dev/roadmap": "z/dev/roadmap"}

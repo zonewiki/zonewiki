@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/news"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/wiki"
@@ -64,7 +65,7 @@ func (sv *Server) changesView(w http.ResponseWriter, r *http.Request) {
 	watches := sv.wk.MayWatch(rq.User) && !rq.Sharing
 	var fresh func(wiki.LogEntry) bool
 	if watches {
-		fresh = sv.wk.FreshFor(rq.User, sv.wk.WatchNews(rq))
+		fresh = sv.wk.News.FreshFor(rq.User, sv.wk.News.WatchNews(rq))
 	}
 	if !sv.team(sv.wk.Settings(), rq.User.Name) {
 		users = nil // the By filter is a team's
@@ -112,9 +113,9 @@ func changesFiltered(of wiki.ChangesOf) bool {
 // changesWatchView: what Changes shows of the reader's watches: the news,
 // what they watch, and Watch of the folder shown.
 func (sv *Server) changesWatchView(rq *wiki.Req, of wiki.ChangesOf, v *changesPageView) {
-	v.News = sv.wk.WatchCount(rq)
+	v.News = sv.wk.News.WatchCount(rq)
 	if of.Watched {
-		v.Watching = sv.wk.WatchedItems(rq.User)
+		v.Watching = sv.wk.News.WatchedItems(rq.User)
 	}
 	if of.Under != "" && sv.wk.PageNamed(of.Under+"/page") {
 		_, v.FolderWatched = sv.wk.WatchesOf(rq.User.Name).Watch[wiki.FolderKey(of.Under)]
@@ -217,7 +218,7 @@ type changesPageView struct {
 	Undone         string             // what an undo just did, in words
 	UndoError      string             // or why it didn't
 	Watches        bool               // the reader can watch pages: the Watched filter is offered
-	Watching       []wiki.WatchedItem // what they watch, listed with the watched changes
+	Watching       []news.WatchedItem // what they watch, listed with the watched changes
 	News           int                // how many watched pages have news for them (Mark all read)
 	WatchFolder    string             // the folder the list is of, which they can watch
 	FolderWatched  bool               // and whether they do

@@ -330,8 +330,8 @@ func (sv *Server) diffView(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// What the page's last change did is a look at the page as it is.
-	if sv.wk.LastCommitIs(slug, sha) {
-		sv.wk.LookedAt(rq, slug)
+	if sv.wk.News.LastCommitIs(slug, sha) {
+		sv.wk.News.LookedAt(rq, slug)
 	}
 	when, what := mdtext.RunePrefix(sha, 7), ""
 	if i >= 0 {

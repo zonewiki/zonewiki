@@ -139,7 +139,7 @@ func (sv *Server) renderMd(rq *wiki.Req, text string, o RenderOpts) string {
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
 	if o.Page != "" { // on a page: who reads it is known
-		env.Mention = sv.wk.MentionChips(rq, o.Page)
+		env.Mention = sv.wk.News.MentionChips(rq, o.Page)
 	}
 	result := sv.injectEmbeds(rq, sv.markdown(text, env, false), views, o.TOC)
 	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, o.HeadingIDs, o.TOC)
@@ -183,7 +183,7 @@ func requestHost(rq *wiki.Req) string {
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
 func (sv *Server) renderNotes(rq *wiki.Req, texts []string, lineBreaks bool) []string {
-	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.MentionChips(rq, "")
+	links, chips := sv.wikilinker(rq, nil, ""), sv.wk.News.MentionChips(rq, "")
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)

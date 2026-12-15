@@ -525,7 +525,7 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 	// The pages that mention the user and that they haven't opened since
 	// (news's mentions.go): what their Updates says, for an assistant asked what
 	// is new. Its reading the page is no look of theirs.
-	if mentions := tl.wk.MentionsFor(user); len(mentions) > 0 && under == "" {
+	if mentions := tl.wk.News.MentionsFor(user); len(mentions) > 0 && under == "" {
 		var named []string
 		for _, m := range mentions {
 			named = append(named, m.Slug+" (by "+m.By+", "+m.At.In(tl.wk.Zone()).Format("2006-01-02 15:04")+")")
@@ -544,13 +544,13 @@ func (tl *Tools) recentChanges(of wiki.ChangesOf, limit int, user asker.Asker) (
 	}
 	// What the user watches: of those changes only; and in any list, a
 	// change that is news to them says so.
-	fresh := tl.wk.FreshFor(user, tl.wk.WatchNewsFor(user, nil))
+	fresh := tl.wk.News.FreshFor(user, tl.wk.News.WatchNewsFor(user, nil))
 	if of.Watched {
 		where = " to what the user watches" + where
 		// Of what the asker sees (WatchedItems), as Changes lists it: a
 		// watch of a place it doesn't see is none to it, so the answer
 		// doesn't tell a connection given less that there is one.
-		if len(tl.wk.WatchedItems(user)) == 0 {
+		if len(tl.wk.News.WatchedItems(user)) == 0 {
 			return strings.Join(append(out, "The user watches nothing: watch_page watches a page or a folder for them."), "\n\n"), nil
 		}
 	}

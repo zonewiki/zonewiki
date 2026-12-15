@@ -23,6 +23,7 @@ import (
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/history"
 	"zonewiki/internal/mcp"
+	"zonewiki/internal/news"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/spaces"
@@ -191,7 +192,7 @@ func importedWatch(raw []byte) string {
 		if out.Mentions == nil {
 			out.Mentions = map[string]wiki.PageMention{}
 		}
-		m.Note = wiki.TellNote(m.Note)
+		m.Note = news.TellNote(m.Note)
 		out.Mentions[slug] = m
 	}
 	if out.Empty() {

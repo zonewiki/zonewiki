@@ -13,6 +13,7 @@ import (
 	"bytes"
 	"html/template"
 	"net/http"
+	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/spaces"
 	"zonewiki/internal/tasklogic"
@@ -33,14 +34,14 @@ type updatesView struct {
 	view
 	BreadcrumbHTML template.HTML
 	// Mentions: the pages that mention the user, the latest first.
-	Mentions []wiki.ShownMention
+	Mentions []news.ShownMention
 	// Asks: who asked to join a space the user owns, the latest first.
 	Asks []spaces.ShownAsk
 	// Watches: they can watch pages (MayWatch, with git); Watched: the
 	// watched pages with news, the latest change first, and WatchedMore:
 	// how many more there are.
 	Watches     bool
-	Watched     []wiki.ShownWatched
+	Watched     []news.ShownWatched
 	WatchedMore int
 	// TaskNews: how many tasks have news for them (the Tasks section is
 	// there from the first paint; the task app says how many it shows).
@@ -61,7 +62,7 @@ func (sv *Server) updatesCount(rq *wiki.Req) int {
 	if !sv.wk.Content.HasUpdatesFor(rq) {
 		return 0
 	}
-	return sv.taskCountsOnce(rq).New + len(sv.wk.MentionsFor(rq.Who())) + len(sv.wk.Spaces.AsksFor(rq.Who())) + sv.wk.WatchCount(rq)
+	return sv.taskCountsOnce(rq).New + len(sv.wk.News.MentionsFor(rq.Who())) + len(sv.wk.Spaces.AsksFor(rq.Who())) + sv.wk.News.WatchCount(rq)
 }
 
 // updatesReadRoute: POST /updates/read: the mentions on the pages named
@@ -79,13 +80,13 @@ func (sv *Server) updatesReadRoute(w http.ResponseWriter, r *http.Request) {
 	mentions, watched, asks := r.PostForm["mention"], r.PostForm["watched"], r.PostForm["ask"]
 	all := len(mentions)+len(watched)+len(asks) == 0
 	if all || len(mentions) > 0 {
-		sv.wk.MarkMentionsRead(rq.Who().Name, mentions...)
+		sv.wk.News.MarkMentionsRead(rq.Who().Name, mentions...)
 	}
 	if all || len(asks) > 0 {
 		sv.wk.Spaces.MarkAsksRead(rq.Who().Name, true, asks...)
 	}
 	if all || len(watched) > 0 {
-		sv.wk.ReadWatched(rq, watched...)
+		sv.wk.News.ReadWatched(rq, watched...)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -100,11 +101,11 @@ func (sv *Server) updatesUnreadRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)
+	sv.wk.News.UnreadMentions(rq.Who().Name, r.PostForm["mention"]...)
 	if asks := r.PostForm["ask"]; len(asks) > 0 {
 		sv.wk.Spaces.MarkAsksRead(rq.Who().Name, false, asks...)
 	}
-	sv.wk.UnreadWatched(rq, r.PostForm["watched"]...)
+	sv.wk.News.UnreadWatched(rq, r.PostForm["watched"]...)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -121,11 +122,11 @@ func (sv *Server) updatesPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := &updatesView{
-		Mentions: sv.wk.MentionsShown(rq.Who()),
+		Mentions: sv.wk.News.MentionsShown(rq.Who()),
 		Asks:     sv.wk.Spaces.AsksFor(rq.Who()),
 		Watches:  sv.wk.MayWatch(rq.Who()) && sv.wk.Cfg.Caps.History,
 	}
-	v.Watched, v.WatchedMore = sv.wk.WatchedShown(rq)
+	v.Watched, v.WatchedMore = sv.wk.News.WatchedShown(rq)
 	v.Unread = len(v.Mentions)+len(v.Asks)+len(v.Watched) > 0
 	if r.URL.Query().Get("rows") != "" {
 		var b bytes.Buffer
@@ -154,7 +155,7 @@ func (sv *Server) mentionableRoute(w http.ResponseWriter, r *http.Request) {
 	slug := r.URL.Query().Get("page")
 	names := []string{}
 	if !sharingOn(r) && (slug == "" || sv.wk.PageNamed(slug)) {
-		names = append(names, sv.wk.MentionableOn(userOf(r), slug, false)...)
+		names = append(names, sv.wk.News.MentionableOn(userOf(r), slug, false)...)
 	}
 	writeJSON(w, http.StatusOK, M{"names": names})
 }

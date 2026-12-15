@@ -175,7 +175,7 @@ func (sv *Server) mailChoicesRoute(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Bad Request", http.StatusBadRequest)
 		return
 	}
-	if !sv.wk.SetMails(s, u.Name, r.PostForm["mail"]) {
+	if !sv.wk.News.SetMails(s, u.Name, r.PostForm["mail"]) {
 		sv.showEmail(w, r, http.StatusInternalServerError, u, "", mailChoicesUnread)
 		return
 	}

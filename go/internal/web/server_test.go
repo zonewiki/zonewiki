@@ -76,11 +76,11 @@ func TestAZonewikiNobodyAskedSleepsSoon(t *testing.T) {
 	}
 	// While the morning's mails go out it stays, and its minute counts from
 	// their end.
-	wk.DigestsRunning.Store(true)
+	wk.News.DigestsRunning.Store(true)
 	if web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("idle while the morning's mails go out")
 	}
-	wk.DigestsRunning.Store(false)
+	wk.News.DigestsRunning.Store(false)
 	idle.last.Store(at.UnixNano())
 	if web(wk).idleLongEnough(idleAfter(setting)) {
 		t.Error("idle right after the morning's mails")
@@ -104,12 +104,12 @@ func TestTheServerHearsOfTheMorningsMail(t *testing.T) {
 	at := wikitest.Clock(t, wk, time.Unix(4_000_000, 0))
 	was := idle.last.Load()
 	t.Cleanup(func() { idle.last.Store(was) })
-	if wk.DigestsSent != nil {
+	if wk.News.DigestsSent != nil {
 		t.Fatal("a wiki no server was made for tells someone of its mails")
 	}
 	New(wk)
 	*at = at.Add(time.Minute)
-	wk.DigestsSent()
+	wk.News.DigestsSent()
 	if got := idle.last.Load(); got != at.UnixNano() {
 		t.Errorf("the idle exit counts from %s, want %s", time.Unix(0, got), *at)
 	}

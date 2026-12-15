@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/news"
 )
 
 // watchRoute: POST /watch: the page (page) or folder (folder) is watched
@@ -20,12 +20,12 @@ func (sv *Server) watchRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	key := sv.wk.WatchKey(user, r.PostFormValue("page"), r.PostFormValue("folder"))
+	key := sv.wk.News.WatchKey(user, r.PostFormValue("page"), r.PostFormValue("folder"))
 	if key == "" {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.SetWatch(user, key, r.PostFormValue("on") != "0")
+	sv.wk.News.SetWatch(user, key, r.PostFormValue("on") != "0")
 	http.Redirect(w, r, watchBack(r, key), http.StatusSeeOther)
 }
 
@@ -38,7 +38,7 @@ func watchBack(r *http.Request, key string) string {
 	if key != "" && !strings.HasSuffix(key, "/") {
 		return mdtext.PathURL("page", key)
 	}
-	return wiki.WatchedHref
+	return news.WatchedHref
 }
 
 // watchReadRoute: POST /watch/read: every watched page's news is read.
@@ -48,6 +48,6 @@ func (sv *Server) watchReadRoute(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	sv.wk.ReadWatched(rq)
+	sv.wk.News.ReadWatched(rq)
 	http.Redirect(w, r, watchBack(r, ""), http.StatusSeeOther)
 }

@@ -27,7 +27,7 @@ func TestAWikisTaskHookIsNewsHandler(t *testing.T) {
 	}
 	smtp := startSMTP(t, false)
 	set(t, &wk.Cfg.Mail, smtp.config("none"))
-	wk.SetMails(wk.Settings(), "bob", []string{"assigned"})
+	wk.News.SetMails(wk.Settings(), "bob", []string{"assigned"})
 	if _, err := wk.CreateListOp(access.AsUser("alice"), "team", false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}

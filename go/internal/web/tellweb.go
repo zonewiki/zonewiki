@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"zonewiki/internal/mdtext"
-	"zonewiki/internal/wiki"
+	"zonewiki/internal/news"
 )
 
 // tellRoute: POST /tell/{slug...}: who asks tells the users (user) and
@@ -34,7 +34,7 @@ func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := url.Values{}
-	told, _, err := sv.wk.TellPage(rq.Who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
+	told, _, err := sv.wk.News.TellPage(rq.Who(), slug, formNames(r.PostForm["user"]), formNames(r.PostForm["group"]), r.PostFormValue("note"))
 	if err != nil || len(told) == 0 { // none told: their watch files can't be read
 		q.Set("tell_error", tellErrorCode(err))
 	} else {
@@ -46,11 +46,11 @@ func (sv *Server) tellRoute(w http.ResponseWriter, r *http.Request) {
 // tellErrorCode: why TellPage told nobody, as tell_error names it.
 func tellErrorCode(err error) string {
 	switch {
-	case errors.Is(err, wiki.ErrTellNobodyElse):
+	case errors.Is(err, news.ErrTellNobodyElse):
 		return "nobody-else"
-	case errors.Is(err, wiki.ErrTellNoneNamed):
+	case errors.Is(err, news.ErrTellNoneNamed):
 		return "none-named"
-	case errors.As(err, new(*wiki.TellRefusedError)):
+	case errors.As(err, new(*news.TellRefusedError)):
 		return "refused"
 	}
 	return "failed"

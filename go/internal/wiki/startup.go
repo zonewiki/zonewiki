@@ -127,7 +127,7 @@ func (wk *Wiki) settingsSwapped() { wk.ForgetSettingsCaches() }
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.EndGoneUsersGrants(old, s) // logged
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
-	wk.KickDigests()
+	wk.News.KickDigests()
 }
 
 // committed: what a commit git made does beyond git (Committed, from
@@ -138,7 +138,7 @@ func (wk *Wiki) committed(c store.Commit) {
 	if c.Sha != "" {
 		wk.NoteTaskCommit(c.Changed, c.Sha)
 	}
-	wk.TellCommit(c)
+	wk.News.TellCommit(c)
 }
 
 // processStart: when this process started (as its package was set up):

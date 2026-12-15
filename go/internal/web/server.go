@@ -118,7 +118,7 @@ func newServer(wk *wiki.Wiki) *Server {
 // finds it set.
 func New(wk *wiki.Wiki) *Server {
 	sv := newServer(wk)
-	wk.DigestsSent = func() { idle.last.Store(sv.wk.Now().UnixNano()) }
+	wk.News.DigestsSent = func() { idle.last.Store(sv.wk.Now().UnixNano()) }
 	return sv
 }
 
@@ -429,7 +429,7 @@ func (sv *Server) countRequests(next http.Handler) http.Handler {
 // sends them all first.
 func (sv *Server) idleLongEnough(after time.Duration) bool {
 	return idle.busy.Load() == 0 && sv.wk.Now().Sub(time.Unix(0, idle.last.Load())) >= after &&
-		!sv.loginThrottle.Remembers(sv.wk) && !sv.mcpThrottle.Remembers(sv.wk) && !sv.wk.StoreBusy() && !sv.wk.DigestsRunning.Load()
+		!sv.loginThrottle.Remembers(sv.wk) && !sv.mcpThrottle.Remembers(sv.wk) && !sv.wk.StoreBusy() && !sv.wk.News.DigestsRunning.Load()
 }
 
 // exitWhenIdle ends Zonewiki, with exit code 0, once idleLongEnough: requests
@@ -453,7 +453,7 @@ func (sv *Server) exitWhenIdle(srv *http.Server, after time.Duration) {
 		} else {
 			oplog.Logf("no request since the start, %s ago or more: exiting; the next one starts Zonewiki again", wait)
 		}
-		sv.wk.WriteWake(sv.wk.Now())
+		sv.wk.News.WriteWake(sv.wk.Now())
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		srv.Shutdown(ctx)
 		cancel()

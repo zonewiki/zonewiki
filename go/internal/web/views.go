@@ -25,6 +25,7 @@ import (
 	"time"
 	"unicode/utf8"
 	"zonewiki/internal/mdtext"
+	"zonewiki/internal/news"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
@@ -1141,7 +1142,7 @@ type pageMenuView struct {
 	GroupTitle              string               // what the screen calls that group's space (SpaceTitle)
 	ListHome                string               // the page's space as a list's address names it (ListHomeOf: main, private, a space's name): Discuss…'s List field offers its lists first, and its New list… is for it
 	TellNames               []string             // Tell…: who else reads the page and can be told of it (news's tell.go)
-	TellGroups              []wiki.TellGroup     // and the reader's groups with some of them in
+	TellGroups              []news.TellGroup     // and the reader's groups with some of them in
 	Told                    string               // back from Tell…: who was told, of TellNames alone (toldOf)
 	RenameError, RenameName string               // a refused rename: the refusal, said again from the name alone (renameAsk)
 	RenameAsk               string               // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
@@ -1210,7 +1211,7 @@ func (sv *Server) pageMenu(rq *wiki.Req, slug, title string, q url.Values) *page
 		}
 	}
 	if !rq.Sharing && !sv.wk.IsQuicknote(slug) {
-		m.TellNames, m.TellGroups = sv.wk.Tellables(rq.Who(), slug)
+		m.TellNames, m.TellGroups = sv.wk.News.Tellables(rq.Who(), slug)
 		m.Told = toldOf(q.Get("told"), m.TellNames)
 	}
 	m.SharedTarget, m.ShareTargets = sv.shareOffer(rq, slug, at)

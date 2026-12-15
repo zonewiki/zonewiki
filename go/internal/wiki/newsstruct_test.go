@@ -13,12 +13,12 @@ func TestAWikisNewsIsOnItsContent(t *testing.T) {
 		if wk.News == nil {
 			t.Fatalf("%s: the wiki has no news", when)
 		}
-		wk.KickDigests()
-		wk.KickDigests()
+		wk.News.KickDigests()
+		wk.News.KickDigests()
 		for what, wrong := range map[string]bool{
 			"on the wiki's Content":      wk.News.Content != wk.Content,
 			"on the wiki's Store":        wk.News.Store != wk.Content.Store,
-			"kicked by a channel of one": !wk.Kicked() || wk.Kicked(),
+			"kicked by a channel of one": !wk.News.Kicked() || wk.News.Kicked(),
 		} {
 			if wrong {
 				t.Errorf("%s: the wiki's news isn't %s", when, what)

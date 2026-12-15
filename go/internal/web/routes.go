@@ -305,7 +305,7 @@ func (sv *Server) pageViewOf(rq *wiki.Req, u *url.URL, slug, path, content strin
 		q := u.Query()
 		// The page is before them: its news is read (before the menu and
 		// the shell count it).
-		sv.wk.LookedAt(rq, slug)
+		sv.wk.News.LookedAt(rq, slug)
 		start = sv.gettingStarted(rq, slug, content)
 		menu = sv.pageMenu(rq, slug, title, q)
 		changed, commit := sv.lastChanged(slug, path, title)

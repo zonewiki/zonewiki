@@ -9,8 +9,8 @@ import (
 	"strings"
 	"zonewiki/internal/asker"
 	"zonewiki/internal/jsonobj"
+	"zonewiki/internal/news"
 	"zonewiki/internal/tasksyntax"
-	"zonewiki/internal/wiki"
 )
 
 // followListTool: watch_page with '#name': the user follows the task list
@@ -53,16 +53,16 @@ func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) 
 	}
 	key := ""
 	if strings.HasSuffix(raw, "/") {
-		key = tl.wk.WatchKey(user, "", raw)
+		key = tl.wk.News.WatchKey(user, "", raw)
 	} else if slug, err := tl.mcpPageSlug(raw, user); err != nil {
 		return "", err
 	} else if slug != "" {
-		key = tl.wk.WatchKey(user, slug, "")
+		key = tl.wk.News.WatchKey(user, slug, "")
 	}
 	if key == "" {
 		return "", ToolErr("No page " + strconv.Quote(raw) + ". Use list_pages to find its slug; a folder takes a slash after it ('projects/').")
 	}
-	tl.wk.SetWatch(user, key, on)
+	tl.wk.News.SetWatch(user, key, on)
 	what := "the page " + key
 	if strings.HasSuffix(key, "/") {
 		what = "the folder " + key + " (every page in it, those made later too)"
@@ -70,6 +70,6 @@ func (tl *Tools) watchPageTool(args jsonobj.Obj, base string, user asker.Asker) 
 	if !on {
 		return "The user no longer watches " + what + ".", nil
 	}
-	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + wiki.WatchedHref +
+	return "The user watches " + what + " now: a change someone else makes there is news to them, in " + base + news.WatchedHref +
 		" and in history with watched.", nil
 }

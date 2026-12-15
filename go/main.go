@@ -130,7 +130,7 @@ func main() {
 	wk.StartSemantic(*semanticTest)
 	ln := sv.ListenOn(*addr)
 	wk.StartUsage() // what the start itself committed is no one's use
-	wk.StartDigests()
+	wk.News.StartDigests()
 	srv := sv.HTTPServer()
 	sv.PrintStarted(ln, s.BaseURL)
 	sv.IdleExit(srv, *addr)
