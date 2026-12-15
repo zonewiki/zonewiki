@@ -202,7 +202,7 @@ def test_page_checkbox_click_persists_matching_line(page, wiki):
 
 
 # Pasting a URL makes a markdown link, and Ctrl+Z undoes it (regression: the
-# insert assigned editor.value, which wiped the browser's undo history).
+# insert assigned textarea.value, which wiped the browser's undo history).
 
 PASTE = """(url) => {
     const dt = new DataTransfer();

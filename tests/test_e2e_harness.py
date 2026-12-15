@@ -31,16 +31,31 @@ def test_browser_tests_measure_with_box_of():
         "(box_of(locator, moving=True) to measure while something moves):\n" + "\n".join(raw))
 
 
+# The fields' ids, whole (not task-edit-comments, task-edit-comment-list).
+FIELD_IDS = re.compile(r"(?<![\w-])(editor-textarea|task-edit-desc|task-edit-comment)(?![\w-])")
+# Where a test may name one all the same: a label that points at a field
+# (for=…) is the label, and these lines want the id itself.
+FIELD_IDS_ALLOWED = {
+    # The dialog's tab stops, read as the focused elements' ids.
+    ("test_tasks.py", 'fields = ["task-edit-title", "task-edit-desc", '),
+}
+
+
 def test_browser_tests_reach_the_markdown_fields_through_the_driver():
     """The page editor, a task's notes and its comment field are textareas
     now; a visual editor surface is to take their place, and the same
     tests are to run against both. So a test asks editor_driver for the
     field (page_editor, task_notes, task_comment) and doesn't name the
-    textarea's id, in a selector or in a script."""
+    textarea's id in any form: a selector (#…, [id=…]), a script
+    (getElementById), a bare string."""
+    files = sorted(E2E.glob("*.py"))
+    # Nothing found to read is no pass.
+    assert E2E / "editor_driver.py" in files and len(files) > 2, files
     raw = [f"{path.name}:{n}: {line.strip()}"
-           for path in sorted(E2E.glob("*.py")) if path.name != "editor_driver.py"
+           for path in files if path.name != "editor_driver.py"
            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-           if re.search(r"editor-textarea|#task-edit-(desc|comment)\b(?!-)", line)]
+           if FIELD_IDS.search(re.sub(r"for=[\w-]+", "", line))
+           and not any(path.name == f and part in line for f, part in FIELD_IDS_ALLOWED)]
     assert not raw, (
         "reach the markdown fields through tests/e2e/editor_driver.py (page_editor(page), "
         "task_notes(modal), task_comment(modal); .locator for the element itself):\n" + "\n".join(raw))
