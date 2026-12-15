@@ -1,11 +1,13 @@
 package pages
 
 import (
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/history"
+	"zonewiki/internal/people"
 )
 
 // Before alice writes, the drafts other writers left are committed in
@@ -60,6 +62,33 @@ func TestPageDiffsAreOfTheFilesOwnText(t *testing.T) {
 	for op, want := range map[string]string{"VersionDiff": "-one\n+two", "DiffRange": "-one\n+two", "UncommittedDiff": "-two\n+three"} {
 		if !strings.Contains(got[op], want) {
 			t.Errorf("%s: %q, want it to have %q", op, got[op], want)
+		}
+	}
+}
+
+// What lies uncommitted in a group's folder that the writer isn't in, or
+// in another user's, is committed first, under the folder's name: as
+// Zonewiki's for a group, as the user's for theirs.
+func TestOthersFilesInAGroupsFolderAreSavedUnderItsName(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	for _, c := range []struct{ files, want string }{
+		{"spaces/dev/a.md spaces/dev/b.md", "Save 2 files in spaces/dev"},
+		{"spaces/~/alice/a.md spaces/~/alice/notes/b.md", "Save 2 files in spaces/~/alice"},
+	} {
+		cn, _ := configContent(t, "[user alice]\npassword = "+people.HashPassword("alice-pw")+"\ngroups = dev\n[user bob]\npassword = "+people.HashPassword("bob-pw")+"\n")
+		cn.Cfg.Caps.History = true
+		cn.GitSetup()
+		for _, rel := range strings.Fields(c.files) {
+			writeTestPage(t, cn, rel)
+		}
+		if err := cn.CommitOthersDrafts(access.AsUser("bob"), nil); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%s").Stdout); got != c.want {
+			t.Errorf("the commit of %s: %q, want %q", c.files, got, c.want)
 		}
 	}
 }

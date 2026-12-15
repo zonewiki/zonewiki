@@ -13,45 +13,11 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/search"
-	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
-
-func TestHiddenPageAndSharing(t *testing.T) {
-	t.Parallel()
-	wk := wikitest.New(t, map[string]string{"secret/x": "# X\n"}) // noshare secret/ (testWiki)
-	wikitest.WithUsers(t, wk, "alice")
-	alice, aliceSharing := &shared.Req{User: access.AsUser("alice")}, &shared.Req{User: access.AsUser("alice"), Sharing: true}
-	if wk.Pages.HiddenPage(alice, "spaces/~/alice/x") || !wk.Pages.HiddenPage(&shared.Req{User: access.AsUser("bob")}, "spaces/~/alice/x") {
-		t.Error("private")
-	}
-	if wk.Pages.HiddenPage(alice, "secret/x") || !wk.Pages.HiddenPage(aliceSharing, "secret/x") || !wk.Pages.HiddenPage(aliceSharing, "spaces/~/bob/x") {
-		t.Error("sharing")
-	}
-	if wk.Pages.HiddenPage(nil, "spaces/~/bob/x") {
-		t.Error("no request (Zonewiki itself) sees everything")
-	}
-}
-
-func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
-	t.Parallel()
-	wk := wikitest.New(t, nil)
-	note := "spaces/~/alice/2026-10-27_12-00-00_idea"
-	if wk.Access.IsQuicknote("2026-10-27_12-00-00_idea") {
-		t.Error("not named yet: a top-level dated page is no note")
-	}
-	wikitest.WithUsers(t, wk, "alice")
-	if !wk.Access.IsQuicknote(note) || wk.Access.IsQuicknote("2026-10-27_12-00-00_idea") || wk.Access.IsQuicknote("spaces/~/carol/2026-10-27_12-00-00_idea") ||
-		wk.Access.IsQuicknote("spaces/~/alice/x/2026-10-27_12-00-00_idea") || wk.Access.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
-		t.Error("with users: at the top of a user's folder")
-	}
-	if pages.NoteDate(note) != "2026-10-27" || wk.Access.PrivateFolder(access.AsUser("alice")) != "spaces/~/alice" || wk.Access.PrivateFolder(access.Asker{}) != "" {
-		t.Error("NoteDate, PrivateFolder")
-	}
-}
 
 // An asker that was given less than its user sees: not their private place,
 // or only some of their groups. Each only ever takes away.

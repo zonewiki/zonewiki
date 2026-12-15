@@ -45,3 +45,20 @@ func TestANoteIsOnlyEverInItsUsersFolder(t *testing.T) {
 		t.Errorf("dana's Notes: %v, want only %s", got, mine)
 	}
 }
+
+func TestQuicknoteNotesInPrivateFolders(t *testing.T) {
+	t.Parallel()
+	cn := testPages(t, nil)
+	note := "spaces/~/alice/2026-10-27_12-00-00_idea"
+	if cn.Access.IsQuicknote("2026-10-27_12-00-00_idea") {
+		t.Error("not named yet: a top-level dated page is no note")
+	}
+	withUsers(t, cn, "alice")
+	if !cn.Access.IsQuicknote(note) || cn.Access.IsQuicknote("2026-10-27_12-00-00_idea") || cn.Access.IsQuicknote("spaces/~/carol/2026-10-27_12-00-00_idea") ||
+		cn.Access.IsQuicknote("spaces/~/alice/x/2026-10-27_12-00-00_idea") || cn.Access.IsQuicknote("notes/2026-10-27_12-00-00_idea") {
+		t.Error("with users: at the top of a user's folder")
+	}
+	if NoteDate(note) != "2026-10-27" || cn.Access.PrivateFolder(access.AsUser("alice")) != "spaces/~/alice" || cn.Access.PrivateFolder(access.Asker{}) != "" {
+		t.Error("NoteDate, PrivateFolder")
+	}
+}
