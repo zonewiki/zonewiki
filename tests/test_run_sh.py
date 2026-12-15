@@ -488,6 +488,64 @@ def test_ci_and_no_test_lock_dont_wait(sandbox, var):
     assert len(_engine_calls(log, "run")) == 1
 
 
+def _stub(bin_dir, name, script):
+    path = bin_dir / name
+    path.write_text("#!/bin/sh\n" + script)
+    path.chmod(0o755)
+
+
+@pytest.mark.parametrize("stub, said", [
+    # git can't name the clone's folder (a clone another user owns, its
+    # .git not mounted): the other commands' git still works.
+    ("git", "git can't name this clone's folder"),
+    # flock fails other than by its timeout (a filesystem without locks):
+    # said once, not a loop of "Still waiting".
+    ("flock", "flock failed on"),
+])
+def test_a_lock_that_cant_be_taken_is_said_and_the_run_goes_on(sandbox, tmp_path, stub, said):
+    repo, env, log = sandbox
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    if stub == "git":
+        _stub(stubs, "git", f'[ "$1 $2" = "rev-parse --git-common-dir" ] && exit 128\nexec {shutil.which("git")} "$@"\n')
+    else:
+        _stub(stubs, "flock", '[ "$1" = -n ] && exit 1\nexit 71\n')
+    env = {**env, "PATH": f"{stubs}{os.pathsep}{env['PATH']}"}
+    with _held_test_lock(repo, "./run.sh test in /elsewhere"):
+        r = subprocess.run(["./run.sh", "api"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert r.stderr.count("Not queued behind other test runs: " + said) == 1, r.stderr
+    assert "Still waiting" not in r.stderr
+    assert len(_engine_calls(log, "run")) == 1
+
+
+@pytest.mark.skipif(os.geteuid() == 0 and not shutil.which("setpriv"), reason="root reads past a file's mode")
+def test_a_lock_file_another_user_made_still_queues(sandbox, tmp_path):
+    # Made by another user (a sudo run, a sandbox of another uid): not
+    # writable here, still locked through a descriptor for reading.
+    repo, env, log = sandbox
+    lock = repo / ".git" / "zone-tests.lock"
+    lock.write_text("./run.sh e2e in /elsewhere\n")
+    lock.chmod(0o444)
+    cmd = ["./run.sh", "api"]
+    if os.geteuid() == 0:
+        cmd = ["setpriv", "--bounding-set=-dac_override,-dac_read_search", *cmd]
+    err = tmp_path / "stderr.txt"
+    with open(lock) as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        with open(err, "w") as out:
+            p = subprocess.Popen(cmd, cwd=repo, env=env, stdout=subprocess.DEVNULL, stderr=out)
+        deadline = time.monotonic() + 20
+        while "waiting for it to end" not in err.read_text():
+            assert time.monotonic() < deadline and p.poll() is None, err.read_text()
+            time.sleep(0.1)
+        assert not log.exists()
+    assert p.wait(timeout=30) == 0, err.read_text()
+    assert "Another test run has the machine (./run.sh e2e in /elsewhere)" in err.read_text()
+    assert "Permission denied" not in err.read_text()
+    assert len(_engine_calls(log, "run")) == 1
+
+
 def test_flaky_repeats_the_chosen_browser_tests_on_a_busy_machine(sandbox):
     """./run.sh flaky [N] [pytest args]: the browser tests N times each (20
     without a number), a worker per CPU and busy loops beside them."""

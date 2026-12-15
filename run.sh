@@ -161,9 +161,12 @@ in_image() {
     # runner has little memory, and its disk is no one's SSD. It counts as
     # memory: a full ./run.sh test peaked at 3.4 GB of the 8 GB cap (Go's
     # tests and pytest still one after the other).
-    # The test lock (test_lock, fd 9) stays with this script: a process of
-    # the engine's that outlived the run would hold it.
-    $ENGINE run --rm --tmpfs /tmp:rw,exec,size=8g "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@" 9>&-
+    # The test lock (test_lock, fd 9) goes to the engine too: its conmon
+    # holds it as long as the container runs, so a run.sh killed meanwhile
+    # (a tool's timeout, Ctrl+C) doesn't free it for the next run while its
+    # tests go on (podman, 2026-12-15: held after kill -9, free once the
+    # container ended; podman's pause process doesn't keep it).
+    $ENGINE run --rm --tmpfs /tmp:rw,exec,size=8g "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@"
   fi
 }
 
@@ -210,24 +213,43 @@ needs_checkout() {
 # containers) ran a 64 GB host out of memory (2026-12-14). So the test
 # commands take a lock in the repository's git folder, which every worktree
 # of a clone shares, and a second run waits for the first and says whose it
-# is. The lock is the kernel's (flock): it goes when the run ends, also when
-# it is killed. Not in CI (runs there are queued, One run at a time in
-# docs/spec/deployment.md, and a copy has no shared folder), nor where flock
-# is missing (macOS), nor with ZONE_NO_TEST_LOCK=1.
+# is. The lock is the kernel's (flock): it goes when the run and its
+# container end, also when they are killed. Not in CI (runs there are
+# queued, One run at a time in docs/spec/deployment.md, and a copy has no
+# shared folder), nor with ZONE_NO_TEST_LOCK=1. Where it can't be taken (no
+# flock, as on macOS; git can't name the folder; the file can't be opened;
+# flock fails) the run goes on unqueued and says why.
 test_lock() {
   [[ -z "${CI:-}" && -z "$ZONE_COPY_REPO" && -z "${ZONE_NO_TEST_LOCK:-}" ]] || return 0
-  command -v flock >/dev/null 2>&1 || return 0
-  local dir
-  dir=$(git rev-parse --git-common-dir 2>/dev/null) || return 0
+  local dir rc
+  if ! command -v flock >/dev/null 2>&1; then
+    say "Not queued behind other test runs: there is no flock here."
+    return 0
+  fi
+  if ! dir=$(git rev-parse --git-common-dir 2>/dev/null); then
+    say "Not queued behind other test runs: git can't name this clone's folder (git rev-parse --git-common-dir fails)."
+    return 0
+  fi
   TEST_LOCK="$dir/zone-tests.lock"
-  exec 9>>"$TEST_LOCK"
+  # Anyone's to lock: made writable for all, and a file another user made
+  # is locked through a descriptor for reading (flock needs no more).
+  ( umask 0; : >>"$TEST_LOCK" ) 2>/dev/null || true
+  if ! { exec 9>>"$TEST_LOCK"; } 2>/dev/null && ! { exec 9<"$TEST_LOCK"; } 2>/dev/null; then
+    say "Not queued behind other test runs: $TEST_LOCK can't be opened."
+    return 0
+  fi
   if ! flock -n 9; then
     say "Another test run has the machine ($(cat "$TEST_LOCK" 2>/dev/null)): waiting for it to end (ZONE_NO_TEST_LOCK=1 doesn't wait)…"
-    until flock -w 60 9; do
+    while :; do
+      if flock -w 60 9; then break; else rc=$?; fi
+      if [[ $rc -ne 1 ]]; then
+        say "Not queued behind other test runs: flock failed on $TEST_LOCK (exit $rc)."
+        return 0
+      fi
       say "Still waiting for $(cat "$TEST_LOCK" 2>/dev/null)…"
     done
   fi
-  echo "./run.sh $1 in $(pwd -P), since $(date '+%Y-%m-%d %H:%M:%S')" > "$TEST_LOCK"
+  echo "./run.sh $1 in $(pwd -P), since $(date '+%Y-%m-%d %H:%M:%S')" 2>/dev/null >"$TEST_LOCK" || true
 }
 
 # up and the settings file's commands need the wiki and .env: Zonewiki doesn't
