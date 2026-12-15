@@ -66,6 +66,10 @@ func Of(kinds ...Kind) *Kinds {
 	return &Kinds{kinds: append([]Kind(nil), kinds...)}
 }
 
+// All: the kinds, in their order (a copy): for who keeps a part of its own
+// per kind, as the web its view of each.
+func (ks *Kinds) All() []Kind { return append([]Kind(nil), ks.kinds...) }
+
 // Refs: what the embeds of every kind in text point to, code masked, kind
 // by kind in their order, each kind's in the text's.
 func (ks *Kinds) Refs(text string) []Ref {

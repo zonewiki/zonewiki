@@ -128,27 +128,20 @@ type RenderOpts struct {
 	Links              *[]string          // where the page's link and image targets go, for its Files (pageFiles); nil: not wanted
 }
 
-// renderMd renders a page's markdown.
+// renderMd renders a page's markdown: each kind's embeds masked by its view
+// before markdown and injected after it (maskEmbeds, injectEmbeds).
 func (sv *Server) renderMd(rq *wiki.Req, text string, o RenderOpts) string {
 	meta, text := mdtext.ParseFrontmatter(text)
 	fmHTML := renderFrontmatterHTML(meta, !o.HideTags, !o.HideTldr)
 	text, stash := mdtext.MaskCode(text)
-	text, embeds := sv.processTasksEmbeds(rq, text, o.Page, o.EditSlug != "" && o.EditSlug == o.Page)
-	text, refs := maskTaskRefs(text)
+	text, views := sv.maskEmbeds(rq, text, viewSite{Page: o.Page, Settings: o.EditSlug != "" && o.EditSlug == o.Page}, false)
 	text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 	env := &render.Env{EditSlug: o.EditSlug, SectionKeys: o.SectionKeys, SectionChips: sv.sectionTaskChips(rq, o.SectionTasks), Host: requestHost(rq),
 		HeadingIDs: o.HeadingIDs, Wikilink: sv.wikilinker(rq, nil, o.Page), TOC: o.TOC, Links: o.Links}
 	if o.Page != "" { // on a page: who reads it is known
 		env.Mention = sv.wk.MentionChips(rq, o.Page)
 	}
-	result := sv.markdown(text, env, false)
-	result = sv.injectTaskRefs(rq, result, refs)
-	if o.TOC != nil {
-		sv.tocTaskRefs(rq, *o.TOC, refs)
-	}
-	if len(embeds) > 0 {
-		result = injectTasksEmbeds(result, embeds)
-	}
+	result := sv.injectEmbeds(rq, sv.markdown(text, env, false), views, o.TOC)
 	return fmHTML + result + sv.renderSourcesHTML(rq, meta.Sources, result, o.HeadingIDs, o.TOC)
 }
 
@@ -184,7 +177,8 @@ func requestHost(rq *wiki.Req) string {
 	return rq.Asked.Host
 }
 
-// renderNotes renders task notes or comments as a page is, without what only a page has (frontmatter, [[tasks:]], ✎),
+// renderNotes renders task notes or comments as a page is, without what only a page has (frontmatter, the
+// embeds of kinds not read in notes: [[tasks:]], ✎),
 // without heading ids, which would clash with the page's own, and with a
 // <style> as text (render.Env.NoStyle). With
 // lineBreaks (comments) each line of a paragraph is a line, as it was typed.
@@ -193,10 +187,10 @@ func (sv *Server) renderNotes(rq *wiki.Req, texts []string, lineBreaks bool) []s
 	out := make([]string, len(texts))
 	for i, text := range texts {
 		text, stash := mdtext.MaskCode(text)
-		text, refs := maskTaskRefs(text)
+		text, views := sv.maskEmbeds(rq, text, viewSite{}, true)
 		text = mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash)
 		result := sv.markdown(text, &render.Env{Host: requestHost(rq), HeadingIDs: render.HeadingNoID, Wikilink: links, Mention: chips, LineBreaks: lineBreaks, NoStyle: true}, false)
-		out[i] = sv.injectTaskRefs(rq, result, refs)
+		out[i] = sv.injectEmbeds(rq, result, views, nil)
 	}
 	return out
 }
@@ -205,17 +199,20 @@ func (sv *Server) renderNotes(rq *wiki.Req, texts []string, lineBreaks bool) []s
 // rendering, so markdown never touches a chip, then swapped for it. Text of
 // the page's own that looks like a token is masked too and comes back as
 // written (a ref starting with ).
+// taskRefTokenAlt: a token of maskTaskRefs; Server.taskRefMaskedRE is it
+// or a [[task:…]] (the task kind's pattern, viewsOf).
+const taskRefTokenAlt = "(\\d+)"
+
 var (
-	taskRefTokenRE  = regexp.MustCompile("(\\d+)")
-	taskRefMaskedRE = regexp.MustCompile("(\\d+)|" + `\[\[task:([0-9a-fA-F][0-9a-fA-F-]{3,35})\]\]`)
+	taskRefTokenRE = regexp.MustCompile(taskRefTokenAlt)
 	// A reference alone in a list item is a row of its own.
 	taskRefItemRE = regexp.MustCompile(`^(?:` + mdtext.SpaceClass + `|<p>)*` + "\\d+" + `(?:` + mdtext.SpaceClass + `|</p>)*</li>`)
 )
 
-func maskTaskRefs(text string) (string, []string) {
+func (sv *Server) maskTaskRefs(text string) (string, []string) {
 	var refs []string
-	text = taskRefMaskedRE.ReplaceAllStringFunc(text, func(m string) string {
-		g := taskRefMaskedRE.FindStringSubmatch(m)
+	text = sv.taskRefMaskedRE.ReplaceAllStringFunc(text, func(m string) string {
+		g := sv.taskRefMaskedRE.FindStringSubmatch(m)
 		if g[2] == "" {
 			refs = append(refs, m)
 		} else {

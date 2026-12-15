@@ -1384,6 +1384,7 @@ func TestContentImportsOnlyThoseBelow(t *testing.T) {
 var searchImports = map[string]string{
 	"zonewiki/internal/access":     "the access layer: a place's label and icon in a result, who finds a place's docs",
 	"zonewiki/internal/content":    "content, which Search embeds: the pages and tasks it indexes, who may see each",
+	"zonewiki/internal/embeds":     "the registry of the kinds of embed (Kinds): a page's text with its embeds as their words to its readers (Words), and those of some kinds dropped (Strip)",
 	"zonewiki/internal/shared":     "what content's pages and tasks rest on, which Content embeds: the request (Req), the newest versions",
 	"zonewiki/internal/tasks":      "content's tasks, which Content embeds: a task's record (TaskRecord) and its search text",
 	"zonewiki/internal/jsonobj":    "JSON read a member at a time: the query log's lines",
@@ -1397,7 +1398,7 @@ var searchImports = map[string]string{
 	"zonewiki/internal/store":      "the wiki's store: the settings in effect, the state folder the index files are kept in",
 	"zonewiki/internal/taskfiles":  "the task store, whose owners' files a start of the indexes reads",
 	"zonewiki/internal/taskmodel":  "a task and its owner, as a task's doc names them",
-	"zonewiki/internal/tasksyntax": "the task syntax: list names, references, a task's title in a page",
+	"zonewiki/internal/tasksyntax": "the task syntax: list names, a task's list in a result, sorted keys, the [[task:…]] a doc's flags are read with (searchdocs.go, semantic.go)",
 	"zonewiki/internal/textsearch": "BM25 over a place's docs, its index files, the words of a query",
 }
 
@@ -1789,6 +1790,7 @@ func TestMCPImportsOnlyThoseBelow(t *testing.T) {
 var webImports = map[string]string{
 	"zonewiki/internal/asker":        "who asks: the asker a request's session or token makes, which every question of the wiki takes",
 	"zonewiki/internal/commitwords":  "the words of a task's commit subjects, which a handler's write says",
+	"zonewiki/internal/embeds":       "the kinds of embed in page text and their registry (Kinds), which the web keeps a view of each of (embedviews.go)",
 	"zonewiki/internal/shared":       "shared's PublicDir and DocsDir, the folders the start and help's command set: variables, which the wiki can't forward",
 	"zonewiki/internal/history":      "a commit's message, trailers and mark, a client's name, version labels, which a handler's write and history page say",
 	"zonewiki/internal/jsonobj":      "JSON read a member at a time: a request's body, the task API's requests",

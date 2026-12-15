@@ -17,7 +17,7 @@ var sharing = &wiki.Req{Sharing: true}
 func prepare(wk *wiki.Wiki, text string) (string, []tasksEmbed, []string) {
 	text, stash := mdtext.MaskCode(text)
 	text, embeds := web(wk).processTasksEmbeds(nil, text, "", false)
-	text, refs := maskTaskRefs(text)
+	text, refs := web(wk).maskTaskRefs(text)
 	return mdtext.UnmaskCode(render.EscapeWikilinkPipes(text), stash), embeds, refs
 }
 

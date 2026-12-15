@@ -118,7 +118,6 @@ var pagesNotUsedAbove = map[string]string{
 	"Pages.ImportHome":             forContentsOwnPagesTests,
 	"Pages.InNoshareFolder":        forContentsOwnPagesTests,
 	"Pages.KeepPending":            forWikiTests,
-	"Pages.Kinds":                  forThePages,
 	"Pages.LastCommitGits":         forContentsOwnPagesTests,
 	"Pages.LastCommits.Broken":     forContentsOwnPagesTests,
 	"Pages.LastCommits.Done":       forContentsOwnPagesTests,
@@ -251,6 +250,7 @@ var tasksNotUsedAbove = map[string]string{
 	"Tasks.SeenDir":              forContentsOwnTasksTests,
 	"Tasks.TaskFileAtHead":       forContentsOwnTasksTests,
 	"Tasks.TaskFileChangedIDs":   forContentsOwnTasksTests,
+	"Tasks.TasksEveryReaderSees": forContentsOwnTasksTests,
 	"Tasks.TaskRecs":             forOtherTests,
 	"Tasks.TaskRecs.All":         forOtherTests,
 	"Tasks.TaskRecs.Done":        forOtherTests,
@@ -290,7 +290,6 @@ const (
 	forContentsOwnTasksTests = "content's tests use it, which make their content with content's helpers (testContent, listsContentOpsWiki): exported for them until T1 moves or splits them into tasks"
 	forContentsOwnPagesTests = "content's tests use it, which make their content with content's helpers (testContent, moveWiki): exported for them until T1 moves or splits them into pages"
 	forOtherTests            = "a test outside content uses it (the wiki's, mcp's, news', spaces'…), by its name or promoted through Wiki"
-	forThePages              = "the pages' registry of the kinds of embed, which content.New hands to pages.New and package pages reads"
 	acrossTheLayers          = "used across content's layers (shared, pages, tasks, content), exported in place (X1) for the packages shared, pages and tasks, which V1–V3 move it into"
 	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )

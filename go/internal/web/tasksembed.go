@@ -719,7 +719,7 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 	if rq.Who().Name == wiki.Visitor {
 		// A public wiki's visitor sees no task, so no task list: the page
 		// reads as without its embeds.
-		return tasksyntax.TasksRE.ReplaceAllString(text, ""), nil
+		return sv.tasksRE.ReplaceAllString(text, ""), nil
 	}
 	// What the page's lists show: the tasks it brings along are those
 	// (tasksInitial), in the first list's own element.
@@ -729,8 +729,8 @@ func (sv *Server) processTasksEmbeds(rq *wiki.Req, text, page string, settings b
 	}
 	var found []embedded
 	var scopes []string
-	text = tasksyntax.TasksRE.ReplaceAllStringFunc(text, func(m string) string {
-		g := tasksyntax.TasksRE.FindStringSubmatch(m)
+	text = sv.tasksRE.ReplaceAllStringFunc(text, func(m string) string {
+		g := sv.tasksRE.FindStringSubmatch(m)
 		ph := tasksPlaceholder + "_" + strconv.Itoa(len(found))
 		params := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(g))
 		params.Src = &wiki.EmbedSrc{Index: len(found), Raw: tasksyntax.EmbedArgs(g)}

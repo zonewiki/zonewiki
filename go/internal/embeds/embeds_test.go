@@ -49,6 +49,9 @@ func TestOfRefusesANilKindAndANameTwice(t *testing.T) {
 			Of(kinds...)
 		}()
 	}
+	if ks := embedsTwoKinds(); len(ks.All()) != 2 || ks.All()[0].Name() != "tasks" || ks.All()[1].Name() != "task" {
+		t.Errorf("All: %v", ks.All())
+	}
 	if got := Of().Refs("[[tasks:a]]"); got != nil {
 		t.Errorf("no kinds: refs %v", got)
 	}

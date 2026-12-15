@@ -18,6 +18,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -47,6 +48,12 @@ import (
 // others'); what it keeps lasts as long as that one server.
 type Server struct {
 	wk *wiki.Wiki
+	// views: the web's view of each kind of embed of the wiki's registry
+	// (wk.Kinds), in its order (viewsOf), and the patterns the two task
+	// views take from their kinds: [[tasks: …]]'s, and a [[task:…]] or a
+	// token of one (maskTaskRefs). Set once, by newServer.
+	views                    []kindView
+	tasksRE, taskRefMaskedRE *regexp.Regexp
 
 	// pageChanges: the pages' ChangeFacts by slug. A gone page's entry
 	// stays until the map is emptied, at changesMax. Its own lock.
@@ -94,6 +101,7 @@ type Server struct {
 // newServer: a server of wk, with what it keeps made.
 func newServer(wk *wiki.Wiki) *Server {
 	sv := &Server{wk: wk}
+	sv.views = sv.viewsOf(wk.Kinds)
 	sv.pageChanges.pages = map[string]wiki.ChangeFacts{}
 	sv.forwarders.seen = map[netip.Addr]bool{}
 	sv.refusedHosts.seen = map[string]bool{}
