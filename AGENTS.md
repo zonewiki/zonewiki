@@ -94,11 +94,12 @@ Read it before looking for where something lives.
 ./run.sh            # build the image from the checkout and start Zonewiki (default: "up")
 ./run.sh test       # gofmt + go vet + go test -race and the unit/API tests, in the tools image (extra args go to pytest)
 ./run.sh api        # the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file)
+./run.sh quick      # while building: gofmt, vet and go test (no -race) of the changed packages and the guards, pytest of the changed test files
 ./run.sh e2e        # browser tests + tasks-core.js (Node) tests in the tools image
 ./run.sh ask CMD…   # gopls, ast-grep, a quick go build or go vet in one long-running tools container (ask-stop stops it)
 ```
 
-The test commands run one at a time on a machine: a second one waits for the first, across worktrees too, and says whose it waits for (`ZONE_NO_TEST_LOCK=1` doesn't wait; Commands in `docs/spec/deployment.md`).
+The test commands but `quick` run one at a time on a machine: a second one waits for the first, across worktrees too, and says whose it waits for (`ZONE_NO_TEST_LOCK=1` doesn't wait; Commands in `docs/spec/deployment.md`).
 `./run.sh --help` lists the rest (`flaky`, `bench`, `retrieval`, `owncoverage`, `leaks`, `binaries`, the settings' commands, `export`, `import`; Commands in `docs/spec/deployment.md`).
 Zonewiki is at **http://localhost:5080**.
 The deployment's settings are in `.env` (gitignored, read once into `Cfg`); the wiki's own (users, MCP tokens …) in its settings file `.zone/config`, reloaded when it changes (`Settings()`).
@@ -122,7 +123,10 @@ Before changing the look, read Styling guidelines in `docs/spec/rendering.md` (f
 
 ## Tests
 
-**Always run the full test suite (`./run.sh test`) before and after changing the server (`go/`)**; a change lands only after it passes.
+**Test narrowly while building, fully before landing.**
+While working, run only what the change reaches: `./run.sh quick` (the Go packages and test files changed against main, the guards with them; or name them: `./run.sh quick go/internal/wiki -run TestMove`, `./run.sh quick tests/test_routes.py -k Auth`), in seconds.
+The full suite, `./run.sh test` (about 5 minutes, the race detector, the SQLite and fault builds), runs once before a change lands on main, and `./run.sh e2e` with it when the browser's code, a template or a route the browser calls changed; a change lands only after they pass.
+Don't run the full suite before starting (main passed it) or after every edit.
 
 **A change to search (chunking, tokens, ranking, the model) is held to the retrieval floor**: `./run.sh test` fails when the keyword ranking finds less, or more, than `tests/retrieval/floors.json` says; raise the floor with a gain in the same commit, never tune the sample wiki to a question (The retrieval floor in `docs/spec/testing.md`).
 

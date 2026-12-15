@@ -223,6 +223,7 @@ and where what it makes lands (`binaries`: the `dist/` folder by its full path; 
   A second run says whose run it waits for (the command, its folder and since when, from the lock file) and says so again each minute.
   The container holds the lock too (its conmon has the descriptor), so it goes only when the run and its container have ended, also when `run.sh` is killed while its tests go on (a tool's timeout).
   Not in CI (its runs are queued: One run at a time, below), and not with `ZONE_NO_TEST_LOCK=1`.
+  `quick` takes none: it checks a few packages or test files while building, and waiting minutes behind a full run would undo what it is for.
   Where it can't be taken (no `flock`, as on macOS; git can't name the clone's folder; the file can't be opened; `flock` fails) the run goes on without it and says why; a lock file another user made is locked through a descriptor for reading.
   Clones of their own don't share it.
 - `test`: extra args go to pytest; a tests/… path replaces the default whole suite but the browser tests.

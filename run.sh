@@ -455,6 +455,77 @@ case "${1:-up}" in
     say "Running pytest alone in the tools image; gofmt, go vet and go test were skipped (./run.sh test is the full check)…"
     in_image "$image" ${ZONE_TEST_RACE:+-e ZONE_TEST_RACE=1} -- sh -c "$API_TESTS" -- "${@:2}"
     ;;
+  quick)
+    needs_checkout quick
+    # The check while building, in seconds rather than test's minutes:
+    # gofmt, go vet and go test (without -race) of the Go packages named or
+    # changed, and pytest of the test files named or changed. A change lands
+    # only after ./run.sh test. ./run.sh quick [go/PKG…] [tests/FILE…]
+    # [-run RE] [-k EXPR]: without packages or files, what differs from
+    # main (committed or not) picks them, and the root package, where the
+    # guards live, comes with any change to go/, docs/ or public/. No test
+    # lock: it is small, and waiting minutes behind a full run is what it is
+    # for avoiding. Go's build and test cache is the zt-gocache volume (ask's),
+    # so an unchanged package isn't tested again.
+    pkgs=() pyargs=() kargs=() gorun= named=
+    shift
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        -run) gorun=${2:?./run.sh quick: -run needs a pattern}; shift 2 ;;
+        -k) kargs=(-k "${2:?./run.sh quick: -k needs an expression}"); shift 2 ;;
+        go|go/) pkgs+=(.) named=1; shift ;;
+        go/*) p=${1#go/}; pkgs+=("./${p%/}") named=1; shift ;;
+        tests/*) pyargs+=("$1") named=1; shift ;;
+        *) echo "./run.sh quick: '$1' is neither go/PKG, tests/FILE, -run RE nor -k EXPR." >&2; exit 1 ;;
+      esac
+    done
+    if [[ -z $named ]]; then
+      base=$(git merge-base HEAD main 2>/dev/null || git rev-parse HEAD)
+      root=
+      while IFS= read -r f; do
+        case "$f" in
+          # The package a file is part of (a template or testdata too): the
+          # nearest folder up that still has Go files, the root left to root.
+          go/*)
+            root=1 d=${f%%/testdata/*}
+            [[ $d != "$f" ]] || d=$(dirname "$f")
+            while [[ $d == go/* ]] && ! compgen -G "$d/*.go" >/dev/null; do d=$(dirname "$d"); done
+            [[ $d != go/* ]] || pkgs+=("./${d#go/}") ;;
+          docs/*|public/*) root=1 ;;
+        esac
+        case "$f" in
+          tests/e2e/*|tests/test_tasks_core.py) ;;
+          tests/test_*.py) [[ ! -e $f ]] || pyargs+=("$f") ;;
+          public/*.js) pyargs+=(tests/test_js_guards.py) ;;
+          docs/manual/*) pyargs+=(tests/test_help.py) ;;
+        esac
+      done < <({ git diff --name-only "$base"; git ls-files --others --exclude-standard; } | sort -u)
+      [[ -z $root ]] || pkgs+=(.)
+    fi
+    # Each package and test file once, in a stable order (no mapfile: bash 3.2).
+    list=$(printf '%s\n' "${pkgs[@]}" | sort -u) pkgs=()
+    while IFS= read -r a; do [[ -z $a ]] || pkgs+=("$a"); done <<<"$list"
+    list=$(printf '%s\n' "${pyargs[@]}" | sort -u) pyargs=()
+    while IFS= read -r a; do [[ -z $a ]] || pyargs+=("$a"); done <<<"$list"
+    [[ ${#kargs[@]} -eq 0 ]] || pyargs+=("${kargs[@]}")
+    if [[ ${#pkgs[@]} -eq 0 && ${#pyargs[@]} -eq 0 ]]; then
+      say "Nothing to check: no Go package or test file named, and none changed against main."
+      exit 0
+    fi
+    image=$(build_image zonewiki-tools -f Containerfile.tools)
+    say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
+    in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_RUN=$gorun" \
+      -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
+      'if [ -n "$QUICK_PKGS" ]; then
+         echo "==> gofmt, go vet, go test $QUICK_PKGS (without -race)" >&2
+         (cd go && f=$(gofmt -l . ../zonefiles.go) && if [ -n "$f" ]; then echo "Not gofmt-formatted (gofmt -w them):" $f >&2; exit 1; fi &&
+           go vet $QUICK_PKGS &&
+           setpriv --bounding-set=-dac_override,-dac_read_search go test ${QUICK_RUN:+-run "$QUICK_RUN"} $QUICK_PKGS) || exit 1
+       fi
+       [ -z "$QUICK_PYTEST" ] || {
+         '"$API_TESTS"'
+       }' -- "${pyargs[@]}"
+    ;;
   owncoverage)
     needs_checkout owncoverage
     test_lock owncoverage
@@ -785,6 +856,7 @@ case "${1:-up}" in
     echo "  build  - build the container image only"
     echo "  test   - gofmt, go vet, go test -race and the unit/API tests in the tools image (extra args go to pytest)"
     echo "  api    - the unit/API tests alone, without the Go checks: for narrowed runs while building (-k, a file); a change lands after test"
+    echo "  quick [go/PKG…] [tests/FILE…] [-run RE] [-k EXPR] - while building: gofmt, go vet, go test (no -race) of the packages, pytest of the files; without any, those changed against main; not queued"
     echo "  owncoverage [--lower] - raise go/owncoverage.txt, each package's own coverage, from a run of the Go tests"
     echo "  e2e    - run browser and tasks-core tests in the tools image (extra args go to pytest)"
     echo "  flaky [N] - run chosen browser tests N times each (20) on a busy machine, to find one that fails now and then (extra args go to pytest)"

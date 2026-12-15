@@ -442,6 +442,74 @@ def test_api_runs_pytest_as_test_does_without_the_go_checks(sandbox):
     assert "-n auto" in run and "--ignore=tests/e2e" in run and run.rstrip().endswith("-k Auth")
 
 
+def _quick_run(log):
+    (run,) = [l for l in log.read_text().split("\nrun ") if "QUICK_PKGS=" in l]
+    return run
+
+
+def test_quick_checks_what_it_is_named_without_waiting_for_the_lock(sandbox):
+    # While building: no -race, Go's cache kept, and not queued behind a
+    # full run that holds the machine's test lock.
+    repo, env, log = sandbox
+    with _held_test_lock(repo, "./run.sh test in /elsewhere"):
+        r = subprocess.run(["./run.sh", "quick", "go/internal/wiki/", "go", "tests/test_routes.py", "-run", "Move",
+                            "-k", "Auth"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert "Another test run" not in r.stderr and "./run.sh test is the full check" in r.stderr
+    run = _quick_run(log)
+    assert "-v zt-gocache:/root/.cache/go-build " in run
+    assert "-e QUICK_PKGS=. ./internal/wiki -e QUICK_RUN=Move -e QUICK_PYTEST=1 " in run
+    assert "go test -race" not in run and "go vet $QUICK_PKGS" in run
+    assert run.rstrip().endswith("-- tests/test_routes.py -k Auth")
+
+
+def test_quick_without_names_checks_what_differs_from_main(sandbox):
+    repo, env, log = sandbox
+    _git(repo, "branch", "-M", "main")
+    files = {"go/main.go": "", "go/internal/wiki/wiki.go": "", "go/internal/web/web.go": "",
+             "go/internal/fold/fold.go": "", "tests/test_old.py": ""}
+    for name, text in files.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "main")
+    _git(repo, "switch", "-q", "-c", "piece")
+    # Committed on the branch, changed and not, new and not yet added.
+    (repo / "go/internal/wiki/wiki.go").write_text("package wiki\n")
+    (repo / "go/internal/web/templates").mkdir()
+    (repo / "go/internal/web/templates/page.html").write_text("x")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-q", "--no-verify", "-m", "piece")
+    (repo / "go/internal/fold/testdata").mkdir()
+    (repo / "go/internal/fold/testdata/case.go").write_text("x")
+    (repo / "tests/test_old.py").write_text("x")
+    (repo / "tests/test_new.py").write_text("x")
+    (repo / "tests/e2e").mkdir()
+    (repo / "tests/e2e/test_browser.py").write_text("x")
+    (repo / "public").mkdir()
+    (repo / "public/app.js").write_text("x")
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    run = _quick_run(log)
+    assert "-e QUICK_PKGS=. ./internal/fold ./internal/web ./internal/wiki -e QUICK_RUN= -e QUICK_PYTEST=1 " in run
+    assert run.rstrip().endswith("-- tests/test_js_guards.py tests/test_new.py tests/test_old.py")
+
+
+def test_quick_with_nothing_changed_runs_nothing(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick"], cwd=repo, env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert "Nothing to check" in r.stderr
+    assert not log.exists()
+
+
+def test_quick_refuses_what_it_doesnt_know(sandbox):
+    repo, env, log = sandbox
+    r = subprocess.run(["./run.sh", "quick", "internal/wiki"], cwd=repo, env=env, capture_output=True, text=True)
+    assert r.returncode == 1 and "is neither go/PKG" in r.stderr
+    assert not log.exists()
+
+
 @contextlib.contextmanager
 def _held_test_lock(repo, who):
     """The test lock of repo's clone, held as another run holds it (flock)."""
@@ -785,7 +853,7 @@ def test_in_a_checkout_up_builds_from_it(sandbox, tmp_path):
 
 def test_beside_compose_yaml_the_checkouts_commands_say_they_need_one(beside_compose):
     folder, env, log = beside_compose
-    for cmd in ("build", "test", "api", "e2e", "flaky", "bench", "retrieval", "binaries", "leaks", "ask", "ask-stop",
+    for cmd in ("build", "test", "api", "quick", "e2e", "flaky", "bench", "retrieval", "binaries", "leaks", "ask", "ask-stop",
                 "screenshots", "eval"):
         r = subprocess.run(["./run.sh", cmd], cwd=folder, env=env, capture_output=True, text=True)
         assert r.returncode == 1 and "needs a checkout of Zonewiki" in r.stderr, (cmd, r.stderr)
