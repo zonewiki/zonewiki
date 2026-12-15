@@ -161,7 +161,9 @@ in_image() {
     # runner has little memory, and its disk is no one's SSD. It counts as
     # memory: a full ./run.sh test peaked at 3.4 GB of the 8 GB cap (Go's
     # tests and pytest still one after the other).
-    $ENGINE run --rm --tmpfs /tmp:rw,exec,size=8g "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@"
+    # The test lock (test_lock, fd 9) stays with this script: a process of
+    # the engine's that outlived the run would hold it.
+    $ENGINE run --rm --tmpfs /tmp:rw,exec,size=8g "${opts[@]}" -v "$PWD:/repo:z" -w /repo "$image" "$@" 9>&-
   fi
 }
 
@@ -200,6 +202,32 @@ needs_checkout() {
          "beside compose.yaml alone, run.sh runs the prebuilt image: up, down, logs, update, user, group, space, config, export, import." >&2
     exit 1
   fi
+}
+
+# One test run at a time on the machine: test_lock COMMAND. A full test or
+# e2e run takes most of the machine's threads and gigabytes of memory, and
+# two at once (sessions in worktrees or sandboxes that don't see each other's
+# containers) ran a 64 GB host out of memory (2026-12-14). So the test
+# commands take a lock in the repository's git folder, which every worktree
+# of a clone shares, and a second run waits for the first and says whose it
+# is. The lock is the kernel's (flock): it goes when the run ends, also when
+# it is killed. Not in CI (runs there are queued, One run at a time in
+# docs/spec/deployment.md, and a copy has no shared folder), nor where flock
+# is missing (macOS), nor with ZONE_NO_TEST_LOCK=1.
+test_lock() {
+  [[ -z "${CI:-}" && -z "$ZONE_COPY_REPO" && -z "${ZONE_NO_TEST_LOCK:-}" ]] || return 0
+  command -v flock >/dev/null 2>&1 || return 0
+  local dir
+  dir=$(git rev-parse --git-common-dir 2>/dev/null) || return 0
+  TEST_LOCK="$dir/zone-tests.lock"
+  exec 9>>"$TEST_LOCK"
+  if ! flock -n 9; then
+    say "Another test run has the machine ($(cat "$TEST_LOCK" 2>/dev/null)): waiting for it to end (ZONE_NO_TEST_LOCK=1 doesn't wait)…"
+    until flock -w 60 9; do
+      say "Still waiting for $(cat "$TEST_LOCK" 2>/dev/null)…"
+    done
+  fi
+  echo "./run.sh $1 in $(pwd -P), since $(date '+%Y-%m-%d %H:%M:%S')" > "$TEST_LOCK"
 }
 
 # up and the settings file's commands need the wiki and .env: Zonewiki doesn't
@@ -308,6 +336,7 @@ case "${1:-up}" in
     ;;
   test)
     needs_checkout test
+    test_lock test
     # The server's own checks (gofmt, go vet, go test under the race detector,
     # which needs cgo: the image is without it otherwise; and the model's
     # arithmetic once more as a plain go build has it, without the simd
@@ -395,6 +424,7 @@ case "${1:-up}" in
     ;;
   api)
     needs_checkout api
+    test_lock api
     # The unit/API tests alone, as test runs them, without the Go checks:
     # for narrowed runs while building (-k, a test file). The server they
     # start is built by the tests themselves (tests/goserver.py). A change
@@ -405,6 +435,7 @@ case "${1:-up}" in
     ;;
   owncoverage)
     needs_checkout owncoverage
+    test_lock owncoverage
     # Raise go/owncoverage.txt from a run of the Go tests as test runs them
     # (race, -cover), in the commit that adds tests: a line only upward,
     # unless --lower (its reason then goes in the commit message). The Go
@@ -417,6 +448,7 @@ case "${1:-up}" in
     ;;
   bench)
     needs_checkout bench
+    test_lock bench
     # The tasks at a team's size (tests/bench_tasks.py: 100 users, 40 lists,
     # 5,000 open and 25,000 closed tasks), in the tools image: its table, and
     # a failure where a budget is passed; then once more against a server
@@ -439,6 +471,7 @@ case "${1:-up}" in
     ;;
   e2e)
     needs_checkout e2e
+    test_lock e2e
     # Browser tests (headless Chromium via Playwright) plus the Node-run
     # tasks-core.js tests, in the tools image (Containerfile.tools).
     # Screenshots land in tests/e2e/_screenshots/. In parallel (pytest-xdist),
@@ -454,6 +487,7 @@ case "${1:-up}" in
     ;;
   flaky)
     needs_checkout flaky
+    test_lock flaky
     # Finds a browser test that fails now and then, and shows that its fix
     # holds: the chosen tests N times each (20; ZONE_E2E_REPEAT in
     # tests/e2e/conftest.py) on a machine made busy, as a CI runner with a
@@ -474,6 +508,7 @@ case "${1:-up}" in
     ;;
   retrieval)
     needs_checkout retrieval
+    test_lock retrieval
     # Search's quality against its floor (tests/retrieval: a sample wiki, the
     # questions asked of it and the least each ranking must find; Measuring
     # retrieval in docs/spec/search.md), in the app's image with the model
@@ -739,6 +774,7 @@ case "${1:-up}" in
     echo "  ask-stop - stop that container"
     echo "  screenshots - redo the README's screenshots (docs/screenshots/)"
     echo "  eval [FILE] - measure search on your wiki against questions in FILE (in the wiki)"
+    echo "test, api, owncoverage, e2e, flaky, bench and retrieval run one at a time on a machine, across worktrees: a second waits (ZONE_NO_TEST_LOCK=1 doesn't)."
     exit 1
     ;;
 esac

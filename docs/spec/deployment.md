@@ -219,6 +219,10 @@ its steps (`test`: gofmt and go vet, go test, pytest; `binaries`: each file as i
 and where what it makes lands (`binaries`: the `dist/` folder by its full path; `screenshots`: `docs/screenshots/`).
 `build` and `up` say that the binary is compiled inside the image, not into the checkout, and `build` points to `binaries` for files.
 
+- **One test run at a time on a machine:** `test`, `api`, `e2e`, `flaky`, `bench`, `owncoverage` and `retrieval` take a lock in the clone's git folder (`.git/zone-tests.lock`, `flock`; `test_lock` in `run.sh`), which every worktree of the clone shares, so sessions in different worktrees or sandboxes that don't see each other's containers queue instead of running out of memory together (two full runs at once ran a 64 GB machine out of it, 2026-12-14).
+  A second run says whose run it waits for (the command, its folder and since when, from the lock file) and says so again each minute; the lock goes when the run ends or is killed.
+  Not in CI (its runs are queued: One run at a time, below), not where `flock` is missing (macOS), and not with `ZONE_NO_TEST_LOCK=1`.
+  Clones of their own don't share it.
 - `test`: extra args go to pytest; a tests/… path replaces the default whole suite but the browser tests.
 - `e2e`: extra args go to pytest.
 - `bench`: `tests/bench_tasks.py`, then once more against a server built with the race detector;

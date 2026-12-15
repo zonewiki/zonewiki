@@ -6,10 +6,13 @@ run.sh works in its own folder, and git calls with a temporary index must not
 touch this repo's.
 """
 
+import contextlib
+import fcntl
 import os
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -437,6 +440,52 @@ def test_api_runs_pytest_as_test_does_without_the_go_checks(sandbox):
     (run,) = [l for l in log.read_text().split("\nrun ") if "pytest" in l]
     assert "go test" not in run and "go vet" not in run and "gofmt" not in run
     assert "-n auto" in run and "--ignore=tests/e2e" in run and run.rstrip().endswith("-k Auth")
+
+
+@contextlib.contextmanager
+def _held_test_lock(repo, who):
+    """The test lock of repo's clone, held as another run holds it (flock)."""
+    with open(repo / ".git" / "zone-tests.lock", "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        f.truncate(0)
+        f.write(who + "\n")
+        f.flush()
+        yield
+
+
+def test_a_test_run_in_a_worktree_waits_for_the_clones_other_run(worktree):
+    # Two sessions that don't see each other's containers: the second run
+    # waits, says whose run it waits for, and starts once that one ends.
+    repo, tree, env, log = worktree
+    err = repo.parent / "stderr.txt"
+    with _held_test_lock(repo, "./run.sh e2e in /elsewhere, since 2026-12-15 10:00:00"):
+        with open(err, "w") as out:
+            p = subprocess.Popen(["./run.sh", "api", "-k", "x"], cwd=tree, env=env,
+                                 stdout=subprocess.DEVNULL, stderr=out)
+        deadline = time.monotonic() + 20
+        while "waiting for it to end" not in err.read_text():
+            assert time.monotonic() < deadline and p.poll() is None, err.read_text()
+            time.sleep(0.1)
+        # Nothing built or run while it waits.
+        assert not log.exists()
+    assert p.wait(timeout=30) == 0, err.read_text()
+    assert "Another test run has the machine (./run.sh e2e in /elsewhere, since 2026-12-15 10:00:00)" in err.read_text()
+    assert len(_engine_calls(log, "run")) == 1
+    assert (repo / ".git" / "zone-tests.lock").read_text().startswith(f"./run.sh api in {tree.resolve()}, since ")
+    # Ended, the run holds the lock no longer.
+    with open(repo / ".git" / "zone-tests.lock") as f:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+@pytest.mark.parametrize("var", ["CI", "ZONE_NO_TEST_LOCK"])
+def test_ci_and_no_test_lock_dont_wait(sandbox, var):
+    repo, env, log = sandbox
+    with _held_test_lock(repo, "./run.sh test in /elsewhere"):
+        r = subprocess.run(["./run.sh", "api"], cwd=repo, env={**env, var: "1"},
+                           capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, r.stderr
+    assert "Another test run" not in r.stderr
+    assert len(_engine_calls(log, "run")) == 1
 
 
 def test_flaky_repeats_the_chosen_browser_tests_on_a_busy_machine(sandbox):

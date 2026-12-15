@@ -98,6 +98,7 @@ Read it before looking for where something lives.
 ./run.sh ask CMD…   # gopls, ast-grep, a quick go build or go vet in one long-running tools container (ask-stop stops it)
 ```
 
+The test commands run one at a time on a machine: a second one waits for the first, across worktrees too, and says whose it waits for (`ZONE_NO_TEST_LOCK=1` doesn't wait; Commands in `docs/spec/deployment.md`).
 `./run.sh --help` lists the rest (`flaky`, `bench`, `retrieval`, `owncoverage`, `leaks`, `binaries`, the settings' commands, `export`, `import`; Commands in `docs/spec/deployment.md`).
 Zonewiki is at **http://localhost:5080**.
 The deployment's settings are in `.env` (gitignored, read once into `Cfg`); the wiki's own (users, MCP tokens …) in its settings file `.zone/config`, reloaded when it changes (`Settings()`).
