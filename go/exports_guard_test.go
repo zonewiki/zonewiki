@@ -153,6 +153,7 @@ var tasksNotUsedAbove = map[string]string{
 	"MsgListPlaceTaken":          forWikiTests,
 	"MsgTaskAssigneeNotInGroup":  forWikiTests,
 	"MsgTaskAssigneeReads":       forWikiTests,
+	"Recurrence":                 forMCPsTests,
 	"savedTaskDoc.Edited":        keptInAFile,
 	"savedTaskDoc.Sum":           keptInAFile,
 	"savedTaskDoc.Task":          keptInAFile,
@@ -231,6 +232,7 @@ const (
 	forContentsOwnPagesTests = "content's tests use it, which reach pages and tasks together or content's own code, and so stay in content"
 	forOtherTests            = "a test outside content uses it (the wiki's, mcp's, news', spaces'…), by its name or promoted through Wiki"
 	acrossTheLayers          = "used across content's layers (shared, pages, tasks, content), exported in place (X1) for the packages shared, pages and tasks, which V1–V3 move it into"
+	forMCPsTests             = "the tools' tests name it as tasks.X (a task's repetition), as the wiki forwarded it as wiki.X before it held its Tasks as a field"
 	throughKinds             = "a method of a kind of embed (taskkinds.go), which the registry calls through the interface embeds.Kind, never by its name"
 )
 
