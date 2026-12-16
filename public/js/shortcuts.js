@@ -70,8 +70,9 @@ document.addEventListener('keydown', e => {
     return;
   }
 
-  // Ctrl/Cmd+Delete — delete current page (page view only)
-  if (e.key === 'Delete' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+  // Ctrl/Cmd+Delete — delete current page (page view only: in the editor,
+  // whose ⋯ has the same dialog, it deletes the next word)
+  if (e.key === 'Delete' && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && !editorSurface) {
     const dlg = document.getElementById('page-delete-dialog');
     if (dlg) { e.preventDefault(); dlg.showModal(); }
     return;

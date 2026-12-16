@@ -1105,12 +1105,24 @@ class TestRenamePage:
         resp = client.post("/rename/index", data={"new_name": "homepage"}, headers=HOST)
         assert resp.status_code == 400
 
-    def test_rename_to_existing_slug_returns_redirect_with_error(self, client, wiki_dir):
+    def test_rename_from_the_editor_returns_to_the_editor(self, client, wiki_dir):
+        # The editor's ⋯ renames through the page's dialog (from=edit): an
+        # error reopens it in the editor; no change, or the rename done,
+        # goes on in the editor, under the new name.
         write_page(wiki_dir, "page-a", "# A\n\ncontent\n")
         write_page(wiki_dir, "page-b", "# B\n\ncontent\n")
-        resp = client.post("/rename/page-a", data={"new_name": "page-b"}, headers=HOST)
+        resp = client.post("/rename/page-a", data={"new_name": "page-b", "from": "edit"}, headers=HOST)
         assert resp.status_code in (301, 302) and resp.headers["Location"] == "/edit/page-a?rename_name=page-b"
-        assert 'A page named "page-b" already exists' in html.unescape(client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True))
+        body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
+        assert '<dialog id="page-rename-dialog" class="modal" data-open>' in body
+        assert 'A page named "page-b" already exists' in html.unescape(body)
+        resp = client.post("/rename/page-a", data={"new_name": "page-a", "from": "edit"}, headers=HOST)
+        assert resp.headers["Location"] == "/edit/page-a"
+        resp = client.post("/rename/page-a", data={"new_name": "page-c", "from": "edit"}, headers=HOST)
+        assert resp.headers["Location"] == "/edit/page-c"
+        # Without from=edit: the page view's.
+        resp = client.post("/rename/page-c", data={"new_name": "page-b"}, headers=HOST)
+        assert resp.headers["Location"] == "/page/page-c?rename_name=page-b"
 
     def test_rename_from_page_view_returns_to_the_page(self, client, wiki_dir):
         # The page view's ⋯ menu renames through a dialog (from=page): an

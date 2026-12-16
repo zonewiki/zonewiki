@@ -25,9 +25,9 @@ assistant-token bulk-assign-cancel bulk-assign-find bulk-list-back
 bulk-list-cancel bulk-list-create bulk-list-name bulk-list-private
 bulk-tag-cancel bulk-tag-input bulk-tag-ok commit-all-btn conflict-merge
 conflict-overwrite conflict-reload connection-change-dialog
-connection-change-label delete-btn delete-form dmermaid editor-form
-editor-more editor-more-btn editor-new editor-note editor-preview editor-textarea
-editor-switch-item editor-to-markdown editor-to-visual
+connection-change-label dmermaid editor-form
+editor-new editor-note editor-preview editor-textarea
+editor-switch-item
 fmt-attach-input folder-move-dialog folder-move-path
 folder-move-space folder-move-submit format-bar getting-started-title group-people hljs imermaid img-lightbox
 import-file import-folder import-for katex left-draft
@@ -48,8 +48,8 @@ page-delete-dialog page-for page-menu page-name page-privacy-cancel page-tell-ca
 page-privacy-dialog page-promote-cancel page-promote-dialog
 page-rename-cancel page-rename-dialog page-rename-input pick-menu
 present-btn promote-copied promote-folder promote-folders
-promote-keep-date promote-link-from promote-name promote-slug rename-bar
-rename-cancel rename-input rename-toggle same-name-banner same-name-new
+promote-keep-date promote-link-from promote-name promote-slug
+same-name-banner same-name-new
 save-dot save-failed search-modal search-mode section-end-char section-file-hash
 section-heading section-idx section-start-char shared-new-banner
 shared-new-keep shared-new-there space-new-banner space-new-on space-new-shared space-new-slug shortcuts-modal shortcuts-title

@@ -1135,7 +1135,8 @@ type pageMenuView struct {
 	Slug, Title             string
 	Git                     bool                 // History
 	Quicknote               bool                 // a note: Move to wiki…, Append to page…
-	Renamable               bool                 // Rename…, Delete…
+	Renamable               bool                 // Rename…, Delete… (renamable)
+	Editing                 bool                 // the editor's (editorMenu): the switch, Rename… and Delete… alone
 	Watches                 bool                 // Watch or Unwatch: the reader can watch pages
 	Watching                bool                 // and watches this one
 	WatchedBy               string               // the watched folder it is in, "" for none
@@ -1197,11 +1198,8 @@ func (sv *Server) shareOffer(rq *shared.Req, slug string, at wiki.Place) (shared
 func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pageMenuView {
 	// A visitor moves nothing: no Rename…, Delete… or Move to wiki….
 	visits := rq.Who().Name == store.Visitor
-	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Store.Cfg.Caps.History, Quicknote: sv.wk.Access.IsQuicknote(slug) && !visits,
-		Renamable: !sv.wk.Pages.IsProtected(slug) && sv.wk.Access.CanWrite(rq.Who(), slug) && !visits}
-	if m.Renamable {
-		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
-	}
+	m := &pageMenuView{Slug: slug, Title: title, Git: sv.wk.Store.Cfg.Caps.History, Quicknote: sv.wk.Access.IsQuicknote(slug) && !visits}
+	sv.menuRename(rq, slug, q, m)
 	sv.menuWatches(rq, slug, m)
 	at := sv.wk.Access.PlaceOf(slug)
 	_, group, _ := access.MarkedAs(at)
@@ -1221,6 +1219,15 @@ func (sv *Server) pageMenu(rq *shared.Req, slug, title string, q url.Values) *pa
 		sv.quicknoteMenu(rq, slug, title, q, m)
 	}
 	return m
+}
+
+// menuRename: Rename… and Delete… of the page menu m, for who may move
+// the page (a visitor moves nothing, the home page stays), with a rename
+// asked or refused before as q's rename_name says (renameAsk).
+func (sv *Server) menuRename(rq *shared.Req, slug string, q url.Values, m *pageMenuView) {
+	if m.Renamable = !sv.wk.Pages.IsProtected(slug) && sv.wk.Access.CanWrite(rq.Who(), slug) && rq.Who().Name != store.Visitor; m.Renamable {
+		m.RenameName, m.RenameAsk, m.RenameConfirm, m.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
+	}
 }
 
 // menuWatches: Watch or Unwatch of the page menu m, where its reader can

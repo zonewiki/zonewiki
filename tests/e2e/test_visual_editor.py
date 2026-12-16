@@ -9,7 +9,7 @@ import re
 from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
 from playwright.sync_api import expect
 
-from editor_driver import markdown_field
+from editor_driver import markdown_field, switch_editor
 from tests import settings
 
 # A page whose markdown the visual editor would write otherwise: written
@@ -93,7 +93,7 @@ def test_a_page_opening_in_visual_never_shows_the_preview_on_the_way(page, wiki)
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(page.locator(".preview-pane")).to_be_hidden()
     assert previews == []
-    page.locator("#editor-to-markdown").click()
+    switch_editor(page, "markdown")
     expect(page.locator(".preview-pane")).to_be_visible()
 
 
@@ -118,19 +118,19 @@ def test_the_switch_keeps_the_text_and_the_choice(page, wiki):
     saves = visual_editor_posts(page, "/api/save/")
     visual_editor_open(page, "odd", "markdown")
     with page.expect_response("**/api/editor-choice") as res:
-        page.get_by_role("button", name="Visual", exact=True).click()
+        switch_editor(page, "visual")
     assert res.value.status == 204
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(page.get_by_role("textbox", name="Page text").locator("h1")).to_have_text("Odd page")
     with page.expect_response("**/api/editor-choice"):
-        page.get_by_role("button", name="Markdown", exact=True).click()
+        switch_editor(page, "markdown")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     assert markdown_field(page).locator.input_value() == ODD
     assert choices == ["editor=visual", "editor=markdown"]
     expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
     expect(page.locator("#editor-note")).to_be_hidden()
     # Kept: the next page opens in the last one switched to.
-    page.get_by_role("button", name="Visual", exact=True).click()
+    switch_editor(page, "visual")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     page.goto("/page/odd")
     visual_editor_open(page, "odd")
@@ -142,7 +142,7 @@ def test_a_choice_not_kept_holds_for_the_page_and_says_so(page, wiki):
     wiki.write("odd", ODD)
     page.route("**/api/editor-choice", lambda r: r.fulfill(status=500, body="no"))
     visual_editor_open(page, "odd", "markdown")
-    page.get_by_role("button", name="Visual", exact=True).click()
+    switch_editor(page, "visual")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(page.locator("#editor-note")).to_have_text(re.compile("wasn’t remembered"))
 
@@ -156,90 +156,68 @@ def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
     choices = visual_editor_posts(page, "/api/editor-choice")
     visual_editor_open(page, "odd")
     expect(markdown_field(page).locator).not_to_have_attribute("data-editor-remember", re.compile(".*"))
-    page.get_by_role("button", name="Markdown", exact=True).click()
+    switch_editor(page, "markdown")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    page.get_by_role("button", name="Visual", exact=True).click()
+    switch_editor(page, "visual")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     assert choices == []
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
-def editor_switch_place(page):
-    """The editor switch, its box: in the page header's buttons, just left
-    of Done."""
-    switch = page.locator(".page-header-actions").get_by_role("group", name="Editor")
-    at, done = box_of(switch), box_of(page.locator(".page-header-actions").get_by_role("button", name="Done", exact=True))
-    assert 0 < done["x"] - (at["x"] + at["width"]) < 16 and abs(at["y"] - done["y"]) < 2, (at, done)
-    return switch
+def editor_header(page):
+    """The page header's buttons, Done and the page's ⋯, on one line: their
+    box's width and height."""
+    actions = page.locator(".page-header-actions")
+    expect(actions.locator(".btn:visible")).to_have_text(["Done", "⋯"])
+    done, more = box_of(actions.get_by_role("button", name="Done", exact=True)), box_of(actions.locator(".page-menu-btn"))
+    assert abs(done["y"] - more["y"]) < 2, (done, more)
+    at = box_of(actions)
+    return at["width"], at["height"]
 
 
-def test_one_editor_switch_left_of_done_in_both_editors(page, wiki):
+def test_the_switch_is_an_item_of_the_pages_menu_in_both_editors(page, wiki):
+    # Done and ⋯, as the view's Edit and ⋯, in both editors; the switch
+    # the ⋯'s item naming the other editor, none in the visual toolbar.
     wiki.write("odd", ODD)
     choices = visual_editor_posts(page, "/api/editor-choice")
     visual_editor_open(page, "odd", "markdown")
-    switch = editor_switch_place(page)
-    to_md, to_visual = switch.get_by_role("button", name="Markdown"), switch.get_by_role("button", name="Visual")
-    expect(to_md).to_have_attribute("aria-pressed", "true")
-    expect(to_visual).to_have_attribute("aria-pressed", "false")
-    to_visual.click()
+    at = editor_header(page)
+    page.locator(".page-header .page-menu-btn").click()
+    expect(page.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Edit visually", "Rename…", "Delete…"])
+    page.locator("#editor-switch-item").click()
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
-    expect(to_visual).to_have_attribute("aria-pressed", "true")
-    expect(to_md).to_have_attribute("aria-pressed", "false")
-    # The same place in the visual editor, and none in its own toolbar.
-    editor_switch_place(page)
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit as markdown")
+    assert editor_header(page) == at
     expect(page.locator(".zv-toolbar").get_by_role("button", name="Markdown")).to_have_count(0)
-    expect(page.locator("#editor-to-visual, #editor-to-markdown")).to_have_count(2)
-    # The current one does nothing: the same editor, nothing kept.
-    visual_switch_current_does_nothing(page, to_visual, "visual", choices)
-    to_md.click()
+    switch_editor(page, "markdown")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    visual_switch_current_does_nothing(page, to_md, "markdown", choices)
+    wait_until(page, lambda: len(choices) == 2)
     assert choices == ["editor=visual", "editor=markdown"]
 
 
-def visual_switch_current_does_nothing(page, button, surface, choices):
-    """Presses the editor shown's button: the same editor stays (its
-    element marked before is still the one shown, no other made) and no
-    choice is posted, waited for as long as a posted one would take."""
-    shown = (markdown_field(page).locator if surface == "markdown"
-             else page.locator(".zv-wrap:not([hidden]) .ProseMirror"))
-    shown.evaluate("el => { el.dataset.visualSwitchMark = '1'; }")
-    before = list(choices)
-    button.click()
-    page.wait_for_timeout(400)   # what a choice posted would take to be sent
-    expect(page.locator(f"#editor-form[data-surface={surface}]")).to_have_count(1)
-    expect(shown).to_have_attribute("data-visual-switch-mark", "1")
-    expect(shown).to_be_visible()
-    expect(page.locator(".zv-wrap")).to_have_count(1)
-    assert choices == before
-
-
-def test_on_a_phone_the_more_menu_switches_the_editor(new_page, wiki):
+def test_on_a_phone_the_menu_switches_the_editor(new_page, wiki):
     # The home page can't be renamed or deleted: the menu holds the switch alone.
     phone = new_page(**TOUCH_PHONE)
     visual_editor_open(phone, "index", "markdown")
-    expect(phone.locator(".page-header-actions").get_by_role("group", name="Editor")).to_be_hidden()
     bar = phone.locator(".page-header-actions")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
-    phone.locator("#editor-more-btn").tap()
-    phone.get_by_role("button", name="Edit visually").tap()
+    bar.locator(".page-menu-btn").tap()
+    expect(phone.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Edit visually"])
+    phone.get_by_role("menuitem", name="Edit visually").tap()
     expect(phone.locator("#editor-form[data-surface=visual]")).to_have_count(1)
-    expect(phone.get_by_role("button", name="Edit visually")).to_be_hidden()   # the menu closed
-    phone.locator("#editor-more-btn").tap()
-    phone.locator(".editor-more").get_by_role("button", name="Edit as markdown").tap()
+    expect(phone.locator("#page-menu")).to_be_hidden()   # the menu closed
+    bar.locator(".page-menu-btn").tap()
+    phone.get_by_role("menuitem", name="Edit as markdown").tap()
     expect(phone.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
 
 
-def test_without_the_script_no_switch_and_no_menu(new_page, wiki):
-    # The ⋯ menu opens only with the script: no ⋯ that would do nothing,
-    # on the home page (no Rename or Delete) nor on another page.
+def test_without_the_script_no_switch(new_page, wiki):
+    # The menu's switch item is shown by the script that switches.
     wiki.write("odd", ODD)
     phone = new_page(java_script_enabled=False, **TOUCH_PHONE)
     for name in ("index", "odd"):
         phone.goto(f"/edit/{name}", ready=False, settled=False)   # no page code runs to be ready
-        expect(phone.locator("#editor-more-btn")).to_be_hidden()
-        expect(phone.locator("#editor-switch-item")).to_be_hidden()
-        expect(phone.locator(".editor-switch")).to_be_hidden()
+        expect(phone.locator("#editor-switch-item")).to_have_attribute("hidden", "")
 
 
 def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
@@ -248,17 +226,16 @@ def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
     choices = visual_editor_posts(page, "/api/editor-choice")
     held = visual_switch_held(page)
     page.goto("/edit/odd")
-    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    # It opens in visual: the item names markdown while visual loads.
     with page.expect_response("**/api/editor-choice"):
-        page.locator("#editor-to-markdown").click()
+        switch_editor(page, "markdown")
     assert choices == ["editor=markdown"]
     visual_held_wait(page, held).continue_()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     page.wait_for_timeout(300)   # what a late swap would take
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_be_visible()
-    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit visually")
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
@@ -269,8 +246,7 @@ def visual_switch_one_editor(page, wiki):
     page.wait_for_timeout(300)   # what a second editor would take to be made
     expect(page.locator(".zv-wrap")).to_have_count(1)
     expect(page.locator(".ProseMirror")).to_have_count(1)
-    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit as markdown")
     visual_editor_edit(page, typed=" Typed.")
     page.get_by_role("button", name="Done").click()
     page.wait_for_url("**/page/odd")
@@ -291,14 +267,13 @@ def visual_switch_held(page):
     return held
 
 
-def test_visual_pressed_while_the_page_opens_in_visual_makes_one_editor(page, wiki):
+def test_the_page_opening_in_visual_makes_one_editor(page, wiki):
+    # While it loads the item names markdown: visual is on its way.
     wiki.write("odd", ODD)
     visual_editor_default(page)
     held = visual_switch_held(page)
     page.goto("/edit/odd")
-    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
-    page.locator("#editor-to-visual").click()
-    page.locator("#editor-to-visual").click()
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit as markdown")
     visual_held_wait(page, held).continue_()
     visual_switch_one_editor(page, wiki)
 
@@ -309,15 +284,15 @@ def test_markdown_pressed_after_visual_while_it_loads_keeps_markdown(page, wiki)
     choices = visual_editor_posts(page, "/api/editor-choice")
     held = visual_switch_held(page)
     visual_editor_open(page, "odd", "markdown")
-    page.locator("#editor-to-visual").click()
-    page.locator("#editor-to-markdown").click()
+    switch_editor(page, "visual")
+    switch_editor(page, "markdown")   # the item names the other of the editor last asked for
     visual_held_wait(page, held).continue_()
     page.wait_for_timeout(400)   # what the dropped swap would take
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_be_visible()
-    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit visually")
     assert choices == []
-    page.locator("#editor-to-visual").click()   # loaded now: swaps at once
+    switch_editor(page, "visual")   # loaded now: swaps at once
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(page.locator(".zv-wrap")).to_have_count(1)
 
@@ -326,7 +301,7 @@ def test_text_typed_while_visual_loads_reaches_visual_and_the_save(page, wiki):
     wiki.write("odd", ODD)
     held = visual_switch_held(page)
     visual_editor_open(page, "odd", "markdown")
-    page.locator("#editor-to-visual").click()
+    switch_editor(page, "visual")
     field = markdown_field(page)
     field.caret_after("Last para.")
     field.type(" Early.")
@@ -336,31 +311,6 @@ def test_text_typed_while_visual_loads_reaches_visual_and_the_save(page, wiki):
     page.get_by_role("button", name="Done").click()
     page.wait_for_url("**/page/odd")
     assert "Last para. Early.\n" in wiki.read("odd")
-
-
-def test_visual_double_clicked_makes_one_editor(page, wiki):
-    wiki.write("odd", ODD)
-    held = visual_switch_held(page)
-    visual_editor_open(page, "odd", "markdown")
-    page.locator("#editor-to-visual").dblclick()
-    visual_held_wait(page, held).continue_()
-    visual_switch_one_editor(page, wiki)
-
-
-def test_the_phone_item_while_the_page_opens_in_visual_makes_one_editor(new_page, wiki):
-    wiki.write("odd", ODD)
-    phone = new_page(**TOUCH_PHONE)
-    visual_editor_default(phone)
-    held = visual_switch_held(phone)
-    phone.goto("/edit/odd")
-    for _ in range(2):
-        phone.locator("#editor-more-btn").tap()
-        phone.get_by_role("button", name="Edit visually").tap()
-    visual_held_wait(phone, held).continue_()
-    expect(phone.locator("#editor-form[data-surface=visual]")).to_have_count(1)
-    phone.wait_for_timeout(300)   # what a second editor would take to be made
-    expect(phone.locator(".zv-wrap")).to_have_count(1)
-    expect(phone.locator("#editor-switch-item")).to_have_text("Edit as markdown")
 
 
 def test_the_visual_editor_has_no_frame_and_fills_its_box(page, wiki):
@@ -390,12 +340,11 @@ def test_a_chat_page_stays_in_markdown(page, wiki):
     expect(page.locator("#editor-note")).to_have_text("A chat page is edited in markdown.")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_have_value(chat)
-    # Visual pressed is refused: Markdown stays pressed, nothing kept.
-    page.locator("#editor-to-visual").click()
+    # Edit visually is refused: markdown stays, nothing kept.
+    switch_editor(page, "visual")
     expect(page.locator(".zv-wrap")).to_have_count(1)
     expect(page.locator(".zv-wrap")).to_be_hidden()
-    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit visually")
     expect(page.locator("#editor-note")).to_have_text("A chat page is edited in markdown.")
     assert choices == []
 
@@ -409,13 +358,12 @@ def test_a_page_the_visual_editor_cant_read_opens_in_markdown(page, wiki):
     expect(page.locator("#editor-note")).to_have_text(re.compile("can’t show safely"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_have_value(ODD)
-    # Visual pressed is refused the same way: Markdown stays pressed.
+    # Edit visually is refused the same way: markdown stays.
     page.evaluate("document.getElementById('editor-note').hidden = true")
-    page.locator("#editor-to-visual").click()
+    switch_editor(page, "visual")
     expect(page.locator("#editor-note")).to_have_text(re.compile("can’t show safely"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit visually")
 
 
 def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
@@ -426,8 +374,7 @@ def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
     expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_be_visible()
-    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#editor-switch-item")).to_have_text("Edit visually")
     expect(page.locator(".zv-wrap")).to_have_count(0)
     expect(page.locator(".preview-pane")).to_be_visible()   # the wide screen's, as in markdown
 
@@ -436,13 +383,12 @@ def test_visual_pressed_after_a_failed_load_stays_in_markdown(page, wiki):
     wiki.write("odd", ODD)
     page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: r.abort())
     visual_editor_open(page, "odd", "markdown")
-    for press in ("click", "dblclick"):
+    for _ in range(2):
         page.evaluate("document.getElementById('editor-note').hidden = true")
-        getattr(page.locator("#editor-to-visual"), press)()
+        switch_editor(page, "visual")
         expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
         expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-        expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
-        expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("#editor-switch-item")).to_have_text("Edit visually")
         expect(page.locator(".zv-wrap")).to_have_count(0)
     expect(markdown_field(page).locator).to_be_visible()
 
@@ -1287,7 +1233,7 @@ def test_the_switch_to_markdown_waits_for_an_upload(page, wiki):
     box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee here\n")
     held = visual_editor_hold(page, "/api/upload")
     visual_uploads_held_paste(page, box, "See here", held)
-    page.locator("#editor-to-markdown").click()
+    switch_editor(page, "markdown")
     expect(page.locator("#editor-note")).to_have_text("Switching to markdown once the files are uploaded.")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     held[0].continue_()

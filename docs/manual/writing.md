@@ -32,7 +32,8 @@ Text that's auto-saved but not yet Done counts as an [uncommitted change](histor
 There's no Cancel button.
 To take back what you typed, undo with `Ctrl+Z`, or restore an earlier version from the page's [history](history.md).
 
-The toolbar also has **Rename…** and **Delete**, which work as in the page's ⋯ menu (see [Pages](pages.md#renaming-a-page)).
+The editor's **⋯** menu, beside **Done**, has **Rename…** and **Delete…**, which work as in the page's ⋯ menu (see [Pages](pages.md#renaming-a-page)).
+Your text is saved first, so a renamed page keeps it and you go on editing it under its new name.
 
 ## The formatting bar
 
@@ -138,8 +139,7 @@ Paste or drag a file or screenshot into the editor, or click **Attach**: Zonewik
 ## The editor on a phone
 
 On a phone the editor fills the screen.
-The toolbar has a **Preview** button to switch between the text and its preview,
-and **Rename…** and **Delete** move into a **⋯** menu.
+The toolbar has a **Preview** button to switch between the text and its preview.
 The formatting bar scrolls sideways, with buttons sized for fingers, and keeps the keyboard open.
 
 ## Two people editing at once
@@ -175,8 +175,7 @@ For those, switch to **Markdown**.
 
 ### Switching editors
 
-- The editor's toolbar has **Markdown | Visual** left of **Done**, in the same place in both editors; the one you're in is pressed. Click the other to switch.
-- On a phone, open the **⋯** menu and pick **Edit visually** or **Edit as markdown**.
+Open the **⋯** menu beside **Done** and pick **Edit visually** or **Edit as markdown**.
 
 Your text comes along as it is, saved or not.
 Once you're signed in, the editor remembers your choice: pages open in the editor you last switched to.

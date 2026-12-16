@@ -600,6 +600,29 @@ if (editorTextarea && previewPane) {
       .catch(() => {});
   });
 
+  // Rename… and Delete… of the ⋯ menu (the page's dialogs) leave the
+  // editor: the text is saved first, the uploads waited for, so a rename
+  // takes it along and a delete can be undone from history with it. A
+  // text not saved (a conflict, markers left, a save that failed) keeps
+  // the editor: the dialog closes and the note says why.
+  for (const id of ['page-rename-dialog', 'page-delete-dialog']) {
+    const dialog = document.getElementById(id);
+    const form = dialog?.querySelector('form');
+    form?.addEventListener('submit', async e => {
+      e.preventDefault();
+      await afterUploads('Saving once the files are uploaded.');
+      clearTimeout(autoSaveTimer);
+      await autoSave();
+      if (!holds(lastSaved)) {
+        dialog.close();
+        note(`The text isn’t saved, so the page wasn’t ${id === 'page-rename-dialog' ? 'renamed' : 'deleted'}.`);
+        return;
+      }
+      formSubmitting = true;
+      form.submit();
+    });
+  }
+
   // ── Choosing the editor: markdown or visual (docs/spec/editor.md) ──────────
 
   // Every handler of the editor, on a surface, once per surface; they act
@@ -776,44 +799,48 @@ if (editorTextarea && previewPane) {
     if (res?.status !== 204) note('Your choice of editor wasn’t remembered: it holds for this page only.');
   }
 
-  // The switch between the editors, the same in both: Markdown|Visual in
-  // the toolbar, the current one pressed; on a phone the ⋯ menu's item
-  // naming the other. The current one does nothing, except Markdown
-  // while the page's visual editor still loads (no data-surface yet):
-  // markdown stays, as the user's choice. Markdown once any upload is in.
+  // The switch between the editors, the same in both: the ⋯ menu's item
+  // naming the other editor (#editor-switch-item), the one shown or, until
+  // it is there, the one asked for: the last press, or the visual editor
+  // the page opens in while it loads (no data-surface yet; pressed then,
+  // markdown stays, as the user's choice). Markdown once any upload is in.
   // The last press wins: a swap still waiting (for the visual editor to
   // load, for uploads) is dropped when another press came after it.
-  const toMarkdownBtn = document.getElementById('editor-to-markdown');
-  const toVisualBtn = document.getElementById('editor-to-visual');
   const switchItem = document.getElementById('editor-switch-item');
-  let presses = 0;
+  let presses = 0, pressed = null;
+  const visualComing = () => editorTextarea.dataset.editor === 'visual' && !editorForm.dataset.surface && !markdownForced;
+  const inVisual = () => pressed ?? (surface === visual || visualComing());
   async function switchEditor(toVisual) {
     const press = ++presses;
-    if (toVisual === (surface === visual)) {
-      if (!toVisual && !editorForm.dataset.surface) {
-        markdownForced = true;
-        rememberChoice('markdown');
+    pressed = toVisual;
+    showSwitch();
+    try {
+      if (toVisual === (surface === visual)) {
+        if (!toVisual && !editorForm.dataset.surface) {
+          markdownForced = true;
+          rememberChoice('markdown');
+        }
+        return;
       }
-      return;
+      if (toVisual) {
+        if (await loadVisual() && press === presses) swapTo(visual, { chosen: true });
+        return;
+      }
+      await afterUploads('Switching to markdown once the files are uploaded.');
+      if (press === presses) swapTo(md, { chosen: true });
+    } finally {
+      if (press === presses) {
+        pressed = null;
+        showSwitch();
+      }
     }
-    if (toVisual) {
-      if (await loadVisual() && press === presses) swapTo(visual, { chosen: true });
-      return;
-    }
-    await afterUploads('Switching to markdown once the files are uploaded.');
-    if (press === presses) swapTo(md, { chosen: true });
   }
   function showSwitch() {
-    const inVisual = surface === visual;
-    toMarkdownBtn.setAttribute('aria-pressed', String(!inVisual));
-    toVisualBtn.setAttribute('aria-pressed', String(inVisual));
-    switchItem.textContent = inVisual ? 'Edit as markdown' : 'Edit visually';
+    if (switchItem) switchItem.textContent = inVisual() ? 'Edit as markdown' : 'Edit visually';
   }
-  toMarkdownBtn.addEventListener('click', () => switchEditor(false));
-  toVisualBtn.addEventListener('click', () => switchEditor(true));
-  switchItem.addEventListener('click', () => switchEditor(surface !== visual));
-  toMarkdownBtn.parentElement.hidden = switchItem.hidden = false;
-  document.getElementById('editor-more-btn').hidden = false;
+  switchItem?.addEventListener('click', () => switchEditor(!inVisual()));
+  if (switchItem) switchItem.hidden = false;
+  showSwitch();
 
   // The editor chosen (data-editor): markdown is there at once; visual
   // once loaded, unless something has put the page in markdown since.
@@ -823,6 +850,7 @@ if (editorTextarea && previewPane) {
     }).finally(() => {
       if (editorForm.dataset.surface) return;
       editorForm.dataset.surface = 'markdown';   // stayed in markdown: the preview it would have had
+      showSwitch();
       if (previewWasOn && !previewScroller.classList.contains('visible')) togglePreview();
     });
   }
@@ -971,54 +999,7 @@ function injectNextField(form) {
   form.appendChild(input);
 }
 
-document.getElementById('delete-btn')?.addEventListener('click', e => {
-  const btn = e.currentTarget;
-  const title = btn.dataset.title;
-  const msg = btn.dataset.git
-    ? `Delete "${title}"? It can be restored from history.`
-    : `Delete "${title}"? This cannot be undone.`;
-  if (!confirm(msg)) { e.preventDefault(); return; }
-  const form = document.getElementById('delete-form');
-  if (form) injectNextField(form);
-});
-
 document.getElementById('page-delete-dialog')?.querySelector('form')?.addEventListener('submit', function () {
   injectNextField(this);
 });
 
-// ── Rename bar toggle ─────────────────────────────────────────────────────────
-
-const renameToggle = document.getElementById('rename-toggle');
-const renameBar = document.getElementById('rename-bar');
-const renameCancel = document.getElementById('rename-cancel');
-const renameInput = document.getElementById('rename-input');
-
-if (renameToggle && renameBar) {
-  renameToggle.addEventListener('click', () => {
-    renameBar.classList.remove('hidden');
-    renameInput.focus();
-    renameInput.select();
-  });
-  renameCancel.addEventListener('click', () => {
-    renameBar.classList.add('hidden');
-  });
-}
-
-// ── Editor ⋯ menu (phones) ───────────────────────────────────────────────────
-// Holds Rename…/Delete on small screens; any click closes it again (after the
-// item's own handler has run).
-
-const editorMoreBtn = document.getElementById('editor-more-btn');
-const editorMore = document.getElementById('editor-more');
-if (editorMoreBtn && editorMore) {
-  const setOpen = open => {
-    editorMore.classList.toggle('open', open);
-    editorMoreBtn.setAttribute('aria-expanded', String(open));
-  };
-  editorMoreBtn.addEventListener('click', e => {
-    e.stopPropagation();
-    setOpen(!editorMore.classList.contains('open'));
-  });
-  document.addEventListener('click', () => setOpen(false));
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') setOpen(false); });
-}

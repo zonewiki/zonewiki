@@ -871,7 +871,7 @@ They share code by `import`, not through `window`:
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |
 | `js/surface-markdown.js` | `markdownSurface`: a markdown field behind the editor surface's interface (The editor surface in `editor.md`), over `markdownEditor` |
-| `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, rename bar; which surface is live, the switch, the visual editor's `actions` |
+| `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, the text saved before Rename… or Delete…; which surface is live, the switch, the visual editor's `actions` |
 | `js/visual/surface.js` | `visualSurface`: the visual editor, Tiptap behind the editor surface's interface (The visual surface in `editor.md`); imported by `js/editor.js` only when a page opens in visual or the switch is pressed |
 | `js/visual/blocks.js` | The page cut into its top-level blocks, each keeping its source; what is a box kept as written (`rawKind`); `CantRead` (pure, no Tiptap) |
 | `js/visual/nodes.js` | The schema: StarterKit's nodes written as they were written, the wikilink chip, chips and boxes kept as written, the text writer's escapes, the paste marks |

@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, make_list, quick_touch, still, wait_until
+from editor_driver import page_editor
 
 
 def card(page, title):
@@ -151,30 +152,87 @@ def test_commit_link_shares_the_meta_line_on_phone(new_page, wiki):
     assert abs((link["y"] + link["height"] / 2) - (meta["y"] + meta["height"] / 2)) < 6
 
 
-# ── 6. Phone editor: Rename/Delete behind ⋯ ──────────────────────────────────
+# ── 6. The editor's ⋯: the switch, Rename…, Delete… ─────────────────────────
 
-def test_phone_editor_toolbar_fits_with_more_menu(new_page, wiki):
+def test_the_editor_menu_holds_the_switch_rename_and_delete(new_page, wiki):
     wiki.write("notes", "# Notes\n")
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/edit/notes")
     bar = phone.locator(".page-header-actions")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
-    expect(phone.locator("#delete-btn")).to_be_hidden()
-    more = phone.locator("#editor-more-btn")
+    expect(bar.get_by_role("button")).to_have_text(["Preview", "Done", "⋯"])
+    more = bar.locator(".page-menu-btn")
     more.tap()
     expect(more).to_have_attribute("aria-expanded", "true")
-    expect(phone.locator("#delete-btn")).to_be_visible()
-    phone.locator("#rename-toggle").tap()
-    expect(phone.locator("#rename-bar")).to_be_visible()
-    expect(phone.locator("#delete-btn")).to_be_hidden()   # the menu closed
+    expect(phone.locator("#page-menu [role=menuitem]:visible")).to_have_text(
+        ["Edit visually", "Rename…", "Delete…"])
+    phone.get_by_role("menuitem", name="Rename…").tap()
+    expect(phone.locator("#page-rename-dialog")).to_be_visible()
+    expect(phone.locator("#page-menu")).to_be_hidden()
+    phone.locator("#page-rename-cancel").tap()
+    expect(phone.locator("#page-rename-dialog")).to_be_hidden()
+    expect(phone).to_have_url(re.compile(r"/edit/notes$"))
 
 
-def test_desktop_editor_keeps_inline_buttons(page, wiki):
-    wiki.write("notes", "# Notes\n")
+def editor_menu_item(page, name):
+    """Opens the editor's ⋯ and presses its item name."""
+    page.locator(".page-header .page-menu-btn").click()
+    page.get_by_role("menuitem", name=name).click()
+
+
+def test_a_rename_from_the_editor_takes_the_unsaved_text_and_stays_in_it(page, wiki):
+    wiki.write("notes", "# Notes\n\nOld.\n")
     page.goto("/edit/notes")
-    expect(page.locator("#editor-more-btn")).to_be_hidden()
-    expect(page.locator("#delete-btn")).to_be_visible()
-    expect(page.locator("#rename-toggle")).to_be_visible()
+    editor = page_editor(page)
+    editor.caret_after("Old.")
+    editor.type(" Typed.")   # no auto-save yet: it waits 2 s
+    editor_menu_item(page, "Rename…")
+    page.locator("#page-rename-input").fill("jottings")
+    page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
+    page.wait_for_url("**/edit/jottings")
+    page_editor(page).expect_text("# Notes\n\nOld. Typed.\n")
+    assert wiki.read("jottings") == "# Notes\n\nOld. Typed.\n"
+
+
+def test_a_refused_rename_comes_back_to_the_editor_with_its_dialog(page, wiki):
+    wiki.write("notes", "# Notes\n")
+    wiki.write("taken", "# Taken\n")
+    page.goto("/edit/notes")
+    page_editor(page)
+    editor_menu_item(page, "Rename…")
+    page.locator("#page-rename-input").fill("taken")
+    page.locator("#page-rename-dialog").get_by_role("button", name="Rename").click()
+    page.wait_for_url("**/edit/notes")
+    dialog = page.locator("#page-rename-dialog")
+    expect(dialog).to_be_visible()
+    expect(dialog.locator(".rename-error")).to_contain_text("already exists")
+    page.locator("#page-rename-cancel").click()
+    expect(dialog).to_be_hidden()
+    page_editor(page).expect_text("# Notes\n")
+
+
+def test_a_delete_from_the_editor_saves_the_text_first(page, wiki):
+    wiki.write("notes", "# Notes\n\nOld.\n")
+    page.goto("/edit/notes")
+    editor = page_editor(page)
+    editor.caret_after("Old.")
+    editor.type(" Typed.")
+    editor_menu_item(page, "Delete…")
+    page.locator("#page-delete-dialog").get_by_role("button", name="Delete").click()
+    page.wait_for_url(lambda url: "/edit/notes" not in url)
+    assert not (wiki.root / "notes.md").exists()
+    # The text deleted is the one typed: history has it.
+    assert "Old. Typed." in wiki.git("log", "-p", "--all", "--", "notes.md")
+
+
+def test_ctrl_delete_in_the_editor_deletes_a_word_not_the_page(page, wiki):
+    wiki.write("notes", "# Notes\n\nOne two.\n")
+    page.goto("/edit/notes")
+    editor = page_editor(page)
+    editor.caret_after("One ")
+    editor.press("Control+Delete")
+    editor.expect_text("# Notes\n\nOne .\n")
+    expect(page.locator("#page-delete-dialog")).to_be_hidden()
 
 
 # ── 7a. Swipe a card: in and out of Focus ─────────────────────────────────────

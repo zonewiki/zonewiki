@@ -81,7 +81,7 @@ def dialog_error(client, resp, dialog):
 
 
 def error_in(body, dialog):
-    """The refusal shown in the dialog (or the editor's rename bar) of that id."""
+    """The refusal shown in the dialog of that id."""
     part = body.split(f'id="{dialog}"', 1)[-1].split("</form>", 1)[0] if f'id="{dialog}"' in body else ""
     m = re.search(r'class="rename-error">([^<]*)<', part)
     return html.unescape(m.group(1)) if m else ""
@@ -99,7 +99,7 @@ def refused(client, resp):
     if not query(resp, "rename_name"):
         return ""
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
-    return error_in(body, "page-rename-dialog") or error_in(body, "rename-bar")
+    return error_in(body, "page-rename-dialog")
 
 
 def until(check):
@@ -278,7 +278,7 @@ def test_the_question_is_the_servers_not_the_links(client, wiki):
 
 def test_a_refusal_is_the_servers_not_the_links(client, wiki):
     """Nor can a link put a refusal of its own in the rename dialog, the
-    editor's rename bar or Move to wiki's: what a dialog refuses is said
+    editor's or Move to wiki's: what a dialog refuses is said
     again from the name the redirect carries, and the page to link from
     typed is in its field alone, never in a sentence."""
     fake = "Nobody new will see it: the same people see it there."
@@ -290,7 +290,7 @@ def test_a_refusal_is_the_servers_not_the_links(client, wiki):
     body = client.get("/page/plans?rename_name=spaces/dev/roadmap", headers=HOST).get_data(as_text=True)
     assert error_in(body, "page-rename-dialog") == 'A page named "spaces/dev/roadmap" already exists', body
     body = client.get("/edit/plans?rename_name=spaces/dev/roadmap", headers=HOST).get_data(as_text=True)
-    assert error_in(body, "rename-bar") == 'A page named "spaces/dev/roadmap" already exists', body
+    assert error_in(body, "page-rename-dialog") == 'A page named "spaces/dev/roadmap" already exists', body
     body = client.get(f"/page/{note}?promote_to=standup&promote_link={quote(fake)}", headers=HOST).get_data(as_text=True)
     assert error_in(body, "page-promote-dialog") == "There is no page of that name to link from", body
 

@@ -23,7 +23,7 @@ func editFrameChip(body string) string {
 // does: Bob's private page that links to the shared page x is in neither
 // the view's nor the editor's rails or chip for Alice, who sees the shared
 // page y that links there in both; Bob sees his page in both. The editor
-// has no Commit in its meta row and no page menu. A viewer, who reads x,
+// has no Commit in its meta row, and its own ⋯ menu. A viewer, who reads x,
 // gets no editor and no frame.
 func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
@@ -55,8 +55,21 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 				t.Errorf("%s's %s: chip %q, want %q", c.who, name, got, c.chip)
 			}
 		}
-		if b := edit.Body.String(); strings.Contains(b, "commit-file-form") || strings.Contains(b, `id="page-menu"`) {
-			t.Errorf("%s's editor has Commit or the page menu", c.who)
+		b := edit.Body.String()
+		if strings.Contains(b, "commit-file-form") {
+			t.Errorf("%s's editor has Commit", c.who)
+		}
+		// The ⋯ is the editor's: the switch, Rename… and Delete…, coming
+		// back to the editor; none of the view's other items or dialogs.
+		for _, want := range []string{`id="editor-switch-item"`, `data-action="rename"`, `data-action="delete"`, `name="from" value="edit"`, `id="page-delete-dialog"`} {
+			if !strings.Contains(b, want) {
+				t.Errorf("%s's editor menu: no %s", c.who, want)
+			}
+		}
+		for _, not := range []string{`data-action="print"`, `href="/history/x"`, `id="present-btn"`, "menu-watch", `data-action="tell"`, `data-action="privacy"`, `value="page"`} {
+			if strings.Contains(b, not) {
+				t.Errorf("%s's editor menu has the view's %s", c.who, not)
+			}
 		}
 	}
 	if v := team15aGet(t, wk, "carol", "/page/x"); v.Code != http.StatusOK {

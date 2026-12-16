@@ -115,7 +115,7 @@ def test_a_visitor_edits_a_page(visitor, wiki, monkeypatch):
     for fmt in ("taskref", "tasklist", "maketask", "attach"):
         expect(page.locator(f'#format-bar .fmt-btn[data-fmt="{fmt}"]')).to_be_hidden()
     expect(page.locator('#format-bar .fmt-btn[data-fmt="bold"]')).to_be_visible()
-    expect(page.locator("#rename-toggle, #delete-btn")).to_have_count(0)
+    expect(page.locator("#page-menu [data-action=rename], #page-menu [data-action=delete], #page-delete-dialog")).to_have_count(0)
     editor.press("Control+End")
     editor.type("\nAnd a pond.")
     expect(page.locator("#editor-preview")).to_contain_text("And a pond.")

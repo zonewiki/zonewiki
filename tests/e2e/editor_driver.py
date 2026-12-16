@@ -314,3 +314,18 @@ def task_comment(scope) -> MarkdownField:
     """The task dialog's comment field: the new comment's, or within a
     comment's item the one that edits it."""
     return MarkdownField(scope.locator("#task-edit-comment"))
+
+
+# The ⋯ menu's switch item, by the editor it switches to.
+_SWITCH_ITEM = {"markdown": "Edit as markdown", "visual": "Edit visually"}
+
+
+def switch_editor(page, to: str):
+    """Switches the page editor to `to` ("markdown" or "visual") as a user
+    does: the page's ⋯, then its item naming that editor (#editor-switch-item),
+    which the menu closes on."""
+    page.locator(".page-header .page-menu-btn").click()
+    item = page.locator("#editor-switch-item")
+    expect(item).to_have_text(_SWITCH_ITEM[to])
+    item.click()
+    expect(item).to_be_hidden()

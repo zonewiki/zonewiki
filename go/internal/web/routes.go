@@ -426,7 +426,7 @@ type pageFrame struct {
 	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
 	Outlinks                                      []pageLink    // the right column's Links to
 	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
-	Menu                                          *pageMenuView // the ⋯ menu (pageMenu); nil from the uncommitted list and in the editor
+	Menu                                          *pageMenuView // the ⋯ menu (pageMenu; the editor's frameEditor); nil from the uncommitted list
 	Editing                                       bool          // in the editor (edit.html): its own header, the preview beside it
 }
 

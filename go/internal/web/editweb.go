@@ -34,14 +34,9 @@ type editView struct {
 	HasSection                  bool   // one section (Section, its heading line, its range StartChar–EndChar)
 	Section, StartChar, EndChar int
 	SectionHeading              string
-	FileHash                    string // the file's hash for conflict detection, whole page or section
-	IsNew                       bool   // opened on a page not there: its saves until the first sends new=1 (madeMeanwhile)
-	CanRename, CanDelete        bool
-	CanAssign                   bool // the Task list dialog's Filter by person (canAssign)
-	Git                         bool
-	RenameError, RenameName     string
-	RenameAsk                   string   // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
-	RenameConfirm               string   // and the yes to it the form sends (shared.AskError.Confirm)
+	FileHash                    string   // the file's hash for conflict detection, whole page or section
+	IsNew                       bool     // opened on a page not there: its saves until the first sends new=1 (madeMeanwhile)
+	CanAssign                   bool     // the Task list dialog's Filter by person (canAssign)
 	PrivateOffer                string   // a new shared page from a private one, or a group's: the slug in that folder to link instead
 	OfferGroup                  string   // the group whose folder PrivateOffer is in ("": the user's own)
 	OfferOn                     string   // the page whose link led here, when Make it … can point that link at PrivateOffer ("": the note only says how)
@@ -118,7 +113,8 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 // page there gets its view's (frameLinked, from the saved text, with no
 // contents in the left column while editing, its meta row as the view
 // shows it), a new page frameOf's alone. The breadcrumb says Edit, or the
-// section's number. The error of a listing that failed as a whole.
+// section's number; the ⋯ menu is the editor's (page_menu, Editing). The
+// error of a listing that failed as a whole.
 func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	slug := a.slug
 	f, chip := sv.frameOf(rq, slug, a.content), template.HTML("")
@@ -140,6 +136,15 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 		extra = access.Crumb{Label: "§ " + strconv.Itoa(v.Section), Href: ""}
 	}
 	f.BreadcrumbHTML, f.Editing = sv.buildBreadcrumb(rq, slug, a.title, chip, "", extra), true
+	// The page's ⋯: the switch; Rename… and Delete… of a whole page there
+	// (a visitor, on a public wiki, edits and makes pages, and moves none).
+	f.Menu = &pageMenuView{Slug: slug, Title: a.title, Git: sv.wk.Store.Cfg.Caps.History, Editing: true}
+	if !a.isNew && !v.HasSection {
+		sv.menuRename(rq, slug, a.q, f.Menu)
+	}
+	if f.Menu.Renamable {
+		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, a.title)
+	}
 	v.pageFrame = f
 	return nil
 }
@@ -214,7 +219,6 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 			hasSection = false // no such section: the whole page
 		}
 	}
-	editable := !isNew && !hasSection // a whole existing page
 	// Nothing but the title yet (a new page, a new note): the cursor
 	// starts after it, ready for the body.
 	onlyTitle := !hasSection && onlyTitleRE.MatchString(content)
@@ -228,16 +232,10 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 	v := &editView{pageFrame: pageFrame{Slug: slug},
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Access.PlaceOf(slug).LinkedFolder(),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
-		// A visitor (a public wiki) edits and makes pages, and moves none.
-		CanRename: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != store.Visitor, CanDelete: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != store.Visitor,
-		Git: sv.wk.Store.Cfg.Caps.History, LeftDraft: left,
-		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
+		LeftDraft: left, PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
 		TaskLists: sv.wk.Tasks.ListRefsOn(slug, sv.wk.Tasks.TaskListsFor(rq)),
 		CanAssign: sv.canAssign(rq.Who().Name),
 		TasksHTML: sv.editorTasksHTML(rq, slug)}
-	if v.CanRename {
-		v.RenameName, v.RenameAsk, v.RenameConfirm, v.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
-	}
 	v.Editor, v.RememberEditor, v.EmbedKinds = sv.editorChoiceOf(rq)
 	return v
 }

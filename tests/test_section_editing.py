@@ -63,8 +63,10 @@ class TestEditPageGetSection:
         write_page(wiki_dir, "ns", "pre\n\n## A\n\nbody\n")
         resp = client.get("/edit/ns?section=1", headers=HOST)
         html = resp.data.decode()
-        assert "rename-toggle" not in html
-        assert "delete-btn" not in html
+        # The ⋯ holds the switch alone: no Rename… or Delete… of one section.
+        assert 'id="editor-switch-item"' in html
+        assert 'data-action="rename"' not in html and 'id="page-rename-dialog"' not in html
+        assert 'data-action="delete"' not in html and 'id="page-delete-dialog"' not in html
 
     def test_conflict_query_param_ignored(self, client, wiki_dir):
         """?conflict=1 no longer renders a server-side banner (handled client-side)."""

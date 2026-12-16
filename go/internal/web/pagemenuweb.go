@@ -71,12 +71,14 @@ func (sv *Server) createPage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 
 func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.Request) {
 	slug := r.PathValue("slug")
-	// Back to where the rename was asked for: the editor, or the page view's
-	// ⋯ menu (which reopens its dialog with the error).
-	back := mdtext.PathURL("edit", slug)
-	if r.PostFormValue("from") == "page" {
-		back = mdtext.PathURL("page", slug)
+	// Back to where the rename was asked for, the editor's ⋯ menu (from=edit)
+	// or the page view's, which reopens its dialog with the error; a rename
+	// done goes on there, under the new name.
+	at := "page"
+	if r.PostFormValue("from") == "edit" {
+		at = "edit"
 	}
+	back := mdtext.PathURL(at, slug)
 	// share_to: a space Share… or Make shared… showed with the move's
 	// question (ShareTargets), sent as the yes to it (shared.AskError.Confirm): the name
 	// and the yes at once, while it is one of the spaces offered.
@@ -119,7 +121,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		}
 		return
 	}
-	http.Redirect(w, r, mdtext.PathURL("page", newSlug), http.StatusFound)
+	http.Redirect(w, r, mdtext.PathURL(at, newSlug), http.StatusFound)
 }
 
 // quicknoteArg: the note a Move to wiki or Append route acts on

@@ -93,8 +93,6 @@ body {
 
 /* ── Nav ───────────────────────────────────────────────────────────────────── */
 
-.rename-bar.hidden { display: none; }
-
 /* ── Buttons ───────────────────────────────────────────────────────────────── */
 
 /* Secondary buttons outlined on white, as on zonewiki.com: quiet next to
@@ -937,7 +935,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 
 /* Shared chrome; per-context rules below adjust size/layout. */
 .new-page-form input[type="text"],
-.rename-form input[type="text"],
 #modal-filter,
 .modal input[type="text"],
 .modal select,
@@ -953,7 +950,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   transition: border-color .15s;
 }
 .new-page-form input[type="text"]:focus,
-.rename-form input[type="text"]:focus,
 #modal-filter:focus,
 .modal input[type="text"]:focus,
 .modal select:focus,
@@ -1008,40 +1004,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .import-hint { margin: .4rem 0 1rem; font-size: .875rem; color: var(--muted); }
 .import-lines li { overflow-wrap: anywhere; }
 .import-actions { margin-top: 1.5rem; }
-
-/* ── Rename bar ────────────────────────────────────────────────────────────── */
-
-.rename-bar {
-  display: flex;
-  align-items: center;
-  padding: .5rem 1rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--code-bg);
-  flex-shrink: 0;
-}
-
-.rename-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem;
-  width: 100%;
-}
-/* What a rename to other readers asks: a line of its own under the field. */
-.rename-form .rename-ask { flex-basis: 100%; line-height: 1.45; }
-
-.rename-form label {
-  font-size: .8rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.rename-form input[type="text"] {
-  flex: 1;
-  max-width: 320px;
-  padding: .3rem .6rem;
-  font-size: .875rem;
-}
 
 .rename-error {
   font-size: .8rem;
@@ -2263,15 +2225,6 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
    the editor. */
 .page-grid.editing .rail-left > * { display: none; }
 .page-header-actions [hidden] { display: none; }
-.editor-more { display: contents; }
-/* The switch between the editors (js/editor.js): two .btn joined, the
-   editor shown pressed; shown once its script is there. */
-.editor-switch { display: inline-flex; flex-shrink: 0; }
-.editor-switch[hidden] { display: none; }
-.editor-switch > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.editor-switch > .btn + .btn { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.editor-switch > .btn:hover { position: relative; }
-.editor-switch > .btn[aria-pressed="true"] { background: var(--btn-bg); color: var(--fg); border-color: var(--border); cursor: default; }
 
 .save-dot {
   font-size: .5rem;
@@ -2363,8 +2316,7 @@ body.editing .zone-build { display: none; }
 #editor-textarea:focus { border-color: var(--link); }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
    toolbar above it, sticking to the window's top as the formatting bar
-   does; the switch between the two in the page's header, left of Done
-   (.editor-switch), on a phone in the ⋯ menu.
+   does; the switch between the two an item of the page's ⋯ menu.
    In visual the formatting bar and the phone's Preview are hidden. */
 .zv-wrap { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
@@ -3053,18 +3005,6 @@ main > .sheet > h2.changes-day {
   }
   /* 16px stops iOS Safari from zooming in when the textarea gets focus */
   #editor-textarea { font-size: 16px; }
-  /* The editor switch, Rename… and Delete live in the ⋯ dropdown so the
-     header fits one line. */
-  .page-grid.editing .page-header { position: relative; }
-  .editor-switch { display: none; }
-  .editor-more {
-    display: none; position: absolute; top: 100%; right: .75rem; z-index: 50;
-    flex-direction: column; align-items: stretch; gap: .4rem; min-width: 10rem;
-    padding: .5rem; background: var(--nav-bg);
-    border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.15);
-  }
-  .editor-more.open { display: flex; }
-  .editor-more .btn { text-align: left; }
 }
 
 /* ── Raw page ──────────────────────────────────────────────────────────────── */

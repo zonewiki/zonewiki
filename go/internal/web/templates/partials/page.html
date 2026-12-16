@@ -87,16 +87,23 @@
 {{- end}}
 
 {{- /* The page view's ⋯ menu (Present, History, Print…, Move to wiki… and Append to
-    page… for a note, Rename…, Delete…) and the dialogs behind it.
+    page… for a note, Rename…, Delete…) and the dialogs behind it; the
+    editor's (Editing) has the switch to the other editor, Rename… and
+    Delete…, its rename coming back to the editor (from=edit).
     One hidden element that js/pagemenu.js opens under whichever ⋯ was
     pressed; Present shows only on a page with headings. Outside the page
     grid: the middle column is a size container, which would anchor
     position: fixed. */}}
 {{define "page_menu" -}}
 <div class="page-menu-backdrop" hidden></div><div class="page-menu" id="page-menu" role="menu" aria-label="Page actions" hidden>
+{{- if .Editing}}
+{{- /* The editor's: the switch to the other editor, named by js/editor.js. */}}
+<button type="button" role="menuitem" id="editor-switch-item" hidden>Edit visually</button>
+{{- else}}
 <button type="button" role="menuitem" id="present-btn" hidden>Present<kbd class="menu-key">p</kbd></button>
 {{- if .Git}}<a role="menuitem" href="{{url "history" .Slug}}">History</a>{{end}}
 <button type="button" role="menuitem" data-action="print">Print…</button>
+{{- end}}
 {{- /* Watch: the reader is told when someone else changes the page (watch.go). A page in a watched folder is watched with it: the entry says so, and leads to where the folder is unwatched. */ -}}
 {{- if and .Watches .WatchedBy (not .Watching)}}<a role="menuitem" class="menu-watch" href="/changes?watched=1" title="You watch the folder {{.WatchedBy}}/, and this page with it">Watched with {{.WatchedBy}}/</a>
 {{- else if .Watches}}<form method="post" action="/watch" class="page-menu-form menu-watch"><input type="hidden" name="page" value="{{.Slug}}"><input type="hidden" name="on" value="{{if .Watching}}0{{else}}1{{end}}"><button type="submit" role="menuitem">{{if .Watching}}Unwatch{{else}}Watch{{end}}</button></form>{{end}}
@@ -107,7 +114,7 @@
 {{- if .Quicknote}}<button type="button" role="menuitem" data-action="promote">Move to wiki…</button><button type="button" role="menuitem" data-action="append">Append to page…</button>{{end}}
 {{- if .SharedTarget}}<button type="button" role="menuitem" data-action="privacy">Make shared…</button>{{end -}}
 {{- if .ShareTargets}}<button type="button" role="menuitem" data-action="privacy">Share…</button>{{end -}}
-{{- if .Renamable}}<button type="button" role="menuitem" data-action="rename">Rename…</button><button type="button" role="menuitem" data-action="delete" class="danger">Delete…<kbd class="menu-key">Ctrl+Del</kbd></button>{{end -}}
+{{- if .Renamable}}<button type="button" role="menuitem" data-action="rename">Rename…</button><button type="button" role="menuitem" data-action="delete" class="danger">Delete…{{if not .Editing}}<kbd class="menu-key">Ctrl+Del</kbd>{{end}}</button>{{end -}}
 </div>
 {{- if .Quicknote}}
 <datalist id="wiki-pages">{{range .WikiPages}}<option value="{{.Slug}}">{{.Title}}</option>{{end}}</datalist>
@@ -156,7 +163,7 @@
 {{- if .Renamable}}
 {{- /* A rename to another place (a group's folder, a private one, the wiki) changes who sees the page: it asks
     first, saying who will and who no longer will, and the form sent again carries the yes to that question (its name and digest). */}}
-<dialog id="page-rename-dialog" class="modal"{{if or .RenameError .RenameAsk}} data-open{{end}}><p class="modal-label">Rename page</p><form method="post" action="{{url "rename" .Slug}}"><input type="hidden" name="from" value="page">{{if .RenameAsk}}<input type="hidden" name="confirmed" value="{{.RenameConfirm}}">{{end}}<input type="text" name="new_name" id="page-rename-input" value="{{or .RenameName .Slug}}" aria-label="New name for “{{.Title}}”" autocomplete="off" spellcheck="false" required>{{template "error" (dict "message" .RenameError)}}{{with .RenameAsk}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .RenameAsk}}Yes, move it{{else}}Rename{{end}}</button><button type="button" class="btn" id="page-rename-cancel">Cancel</button></div></form></dialog>
+<dialog id="page-rename-dialog" class="modal"{{if or .RenameError .RenameAsk}} data-open{{end}}><p class="modal-label">Rename page</p><form method="post" action="{{url "rename" .Slug}}"><input type="hidden" name="from" value="{{if .Editing}}edit{{else}}page{{end}}">{{if .RenameAsk}}<input type="hidden" name="confirmed" value="{{.RenameConfirm}}">{{end}}<input type="text" name="new_name" id="page-rename-input" value="{{or .RenameName .Slug}}" aria-label="New name for “{{.Title}}”" autocomplete="off" spellcheck="false" required>{{template "error" (dict "message" .RenameError)}}{{with .RenameAsk}}<p class="modal-desc rename-ask" role="alert">{{.}}</p>{{end}}<div class="modal-actions"><button type="submit" class="btn btn-primary">{{if .RenameAsk}}Yes, move it{{else}}Rename{{end}}</button><button type="button" class="btn" id="page-rename-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 {{- end}}
 

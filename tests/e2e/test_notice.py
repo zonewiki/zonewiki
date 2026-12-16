@@ -6,7 +6,7 @@ from playwright.sync_api import expect
 
 from tests import settings
 from tests.e2e.conftest import box_of
-from tests.e2e.editor_driver import page_editor
+from tests.e2e.editor_driver import page_editor, switch_editor
 
 NOTICE = "This demo is put back at every full hour"
 
@@ -74,7 +74,7 @@ def test_the_editors_sticky_bars_and_preview_stay_under_it(page, wiki, monkeypat
     assert box_of(page.locator("#format-bar"))["y"] >= notice
     assert box_of(page.locator(".preview-pane"))["y"] >= notice
     assert bottom(page.locator(".preview-pane")) <= page.viewport_size["height"]
-    page.locator("#editor-to-visual").click()
+    switch_editor(page, "visual")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     page.evaluate("window.scrollTo(0, 1500)")
     assert box_of(page.locator(".zv-toolbar"))["y"] >= notice
