@@ -84,8 +84,11 @@ func TestParseTasksParams(t *testing.T) {
 		"":         {},
 		"tag=work": {"tag": "work"},
 		"tag=work view=plan limit=5 sort=due_date": {"tag": "work", "view": "plan", "limit": "5", "sort": "due_date"},
-		"list=groceries":     {"list": "groceries"},
-		"Tag=work VIEW=plan": {"tag": "work", "view": "plan"},
+		"list=groceries":       {"list": "groceries"},
+		"list=mine view=Today": {"list": "mine", "view": "Today"},
+		"LIST=all":             {"list": "all"},
+		"mine=1":               {"mine": "1"},
+		"Tag=work VIEW=plan":   {"tag": "work", "view": "plan"},
 	} {
 		if got := ParseTasksParams(raw).M; !reflect.DeepEqual(got, want) {
 			t.Errorf("ParseTasksParams(%q) = %v, want %v", raw, got, want)

@@ -15,17 +15,37 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// tasksPage: /tasks, every task; with ?list= that list (by its ref), with
-// its settings, ?list=none the tasks in no list; with ?mine=1 My tasks,
-// the user's home view (mineFilter); with ?tag= every task, filtered by the tag (tasks.js
-// reads it). Every link to "the tasks" goes here; [[tasks: …]] embeds are
+// tasksPage: /tasks, every task (?list=all too); with ?list= that list
+// (by its ref), with its settings, ?list=none the tasks in no list; with
+// ?list=mine My tasks, the user's home view (mineFilter); with ?tag= every
+// task, filtered by the tag (tasks.js reads it). ?mine=1, the address of
+// before (bookmarks, mails sent), redirects to ?list=mine, the rest kept. Every link to "the tasks" goes here; [[tasks: …]] embeds are
 // for views on ordinary pages.
 func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	rq := sv.newReq(r)
 	q := r.URL.Query()
 	var c tasksCase
+	lists := sv.wk.Tasks.TaskListsFor(rq)
 	switch ref := tasksyntax.CleanList(q.Get("list")); {
-	case ref != "":
+	case q.Get("mine") != "":
+		q.Del("mine")
+		if !q.Has("list") {
+			q.Set("list", tasksyntax.MineRef)
+		}
+		http.Redirect(w, r, (&url.URL{Path: "/tasks", RawQuery: q.Encode()}).String(), http.StatusFound)
+		return
+	case tasksyntax.IsMine(ref, lists):
+		// ?list=mine: My tasks, one task app; with no list in the wiki that
+		// is every task, at /tasks, with the rest of what the link asks (the
+		// tab, the grouping, the filter).
+		if len(lists) == 0 {
+			q.Del("list")
+			to := url.URL{Path: "/tasks", RawQuery: q.Encode()}
+			http.Redirect(w, r, to.String(), http.StatusFound)
+			return
+		}
+		c = sv.mineTasksCase(rq)
+	case ref != "" && !tasksyntax.IsAll(ref, lists):
 		// A list's Backlinks go by the request's listing: one that failed is
 		// an error, not a list no page embeds.
 		if _, err := rq.ListedPages(sv.wk.Shared); err != nil {
@@ -33,17 +53,6 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c = sv.listTasksCase(rq, ref)
-	case q.Get("mine") != "":
-		// ?mine=1: My tasks, one task app; with no list in the wiki that is
-		// every task, at /tasks, with the rest of what the link asks (the
-		// tab, the grouping, the filter).
-		if len(sv.wk.Tasks.TaskListsFor(rq)) == 0 {
-			q.Del("mine")
-			to := url.URL{Path: "/tasks", RawQuery: q.Encode()}
-			http.Redirect(w, r, to.String(), http.StatusFound)
-			return
-		}
-		c = sv.mineTasksCase(rq)
 	case q.Get("updates") != "":
 		// ?updates=1: where Updates was, a view of the tasks until it became
 		// a page of its own (updates.go), which sends who has none on.
@@ -84,7 +93,7 @@ func (sv *Server) allTasksCase(user asker.Asker) tasksCase {
 		crumbs: []access.Crumb{{Label: "Tasks", Href: ""}}, key: "/tasks", place: "all"}
 }
 
-// mineTasksCase: ?mine=1, My tasks.
+// mineTasksCase: ?list=mine, My tasks.
 func (sv *Server) mineTasksCase(rq *shared.Req) tasksCase {
 	return tasksCase{params: sv.wk.Tasks.MineParams(rq.Who()), title: "My tasks", heading: "My tasks", mine: true,
 		crumbs: []access.Crumb{{Label: "Tasks", Href: "/tasks"}, {Label: "My tasks", Href: ""}}, key: tasklogic.MineHref, place: "mine"}
@@ -120,7 +129,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	if c.missing != "" {
 		tasksHTML = sv.noListHTML(rq, c.missing, "", 0)
 	} else {
-		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params)))
+		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params, sv.wk.Tasks.TaskListsFor(rq))))
 	}
 	more, places := sv.taskSwitcher(rq, c.place)
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,

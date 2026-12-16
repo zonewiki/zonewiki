@@ -497,7 +497,7 @@ func taskMoveWiki(t *testing.T) *Content {
 	writeSpace(t, cn, "yard", "members = alice:writes, carol:writes\n")
 	writeSpace(t, cn, "wide", "members = everyone:writes\n")
 	cn.WithPagesLocked(func(ph shared.PagesHeld) {
-		for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"all", "wide"}} {
+		for _, l := range []struct{ name, space string }{{"board", ""}, {"later", ""}, {"devboard", "dev"}, {"beds", "garden"}, {"plots", "yard"}, {"commons", "wide"}} {
 			if _, err := cn.CreateListOp(ph, access.AsUser("alice"), l.name, false, false, l.space, ""); err != nil {
 				t.Fatal(err)
 			}

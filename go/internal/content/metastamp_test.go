@@ -122,7 +122,7 @@ var metaEntryTexts = map[string]string{
 	"both":    "# Both\n\n[[tasks: list=jam]] and [[task:a1b2c3d4]]\n",
 	"fenced":  "# Fenced\n\n```\n[[task:a1b2c3d4]]\n[[tasks: list=jam]]\n```\n",
 	"inline":  "# Inline\n\n`[[task:a1b2c3d4]]` and `[[tasks: list=jam]]`, [[tasks: list=#Jam view=Soon]]\n",
-	"lists":   "# Lists\n\n[[tasks: list=jam]] [[tasks: mine=1]] [[tasks: list=#]] [[TASKS: list=pantry]]\n",
+	"lists":   "# Lists\n\n[[tasks: list=jam]] [[tasks: list=mine]] [[tasks: list=#]] [[TASKS: list=pantry]]\n",
 	"tilde":   "# Tilde\n\n~~~\n[[tasks: list=jam]]\n~~~\n[[task:A1B2C3D4-]]\n",
 	"nothing": "# Nothing\n\n[[task:abc]] [[tasks]] [Tasks](/tasks?list=jam)\n",
 }

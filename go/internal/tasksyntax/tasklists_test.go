@@ -155,6 +155,29 @@ func TestInScopeListsInAndLeavesOut(t *testing.T) {
 	}
 }
 
+// A source's scope by its list=: mine My tasks, all and none every task,
+// inbox and none (the Inbox) and any other name as cleaned; a kept name
+// the user sees a list of (one made before the name was kept) is that list.
+func TestSourceScope(t *testing.T) {
+	t.Parallel()
+	none := map[string]ListInfo{"shop": {Ref: "shop", Name: "shop", Owner: taskmodel.SharedOwner}}
+	for in, want := range map[string]string{"mine": MineScope, " Mine ": MineScope, "#mine": MineScope, "all": "", "ALL": "", "": "",
+		"inbox": "inbox", "none": "none", "Shop": "shop", "mines": "mines", "main/mine": "main/mine"} {
+		if got := SourceScope(in, none); got != want {
+			t.Errorf("SourceScope(%q) = %q, want %q", in, got, want)
+		}
+	}
+	old := map[string]ListInfo{"mine": {Ref: "mine", Name: "mine", Owner: taskmodel.SharedOwner}, "all": {Ref: "all", Name: "all", Owner: taskmodel.SharedOwner}}
+	for _, in := range []string{"mine", "all"} {
+		if got := SourceScope(in, old); got != in {
+			t.Errorf("SourceScope(%q) with a list of that name = %q, want the list", in, got)
+		}
+	}
+	if IsMine("mine", old) || IsAll("all", old) || !IsMine("mine", nil) || !IsAll("all", nil) || IsMine("all", nil) || IsAll("mine", nil) {
+		t.Error("IsMine, IsAll")
+	}
+}
+
 // Moves one after the other: after an id, else before one, else first;
 // an id not in the order isn't moved, and an After or Before not in it
 // puts the id first.
@@ -227,10 +250,10 @@ func TestTaskLinkObj(t *testing.T) {
 
 // A list's name as it is kept (cleaned, composed), or why it can't be
 // one: none, too long, a character that would break an address or an
-// embed, or the Inbox's names.
+// embed, the Inbox's names, or My tasks' and All tasks' (mine, all).
 func TestCheckListName(t *testing.T) {
 	t.Parallel()
-	for in, want := range map[string]string{"Shop": "shop", " #Big  Plans ": "big-plans", "cafe\u0301": "café", strings.Repeat("a", 60): strings.Repeat("a", 60), "inboxes": "inboxes"} {
+	for in, want := range map[string]string{"Shop": "shop", " #Big  Plans ": "big-plans", "cafe\u0301": "café", strings.Repeat("a", 60): strings.Repeat("a", 60), "inboxes": "inboxes", "mine2": "mine2", "all-hands": "all-hands"} {
 		if got, err := CheckListName(in); err != nil || got != want {
 			t.Errorf("%q: %q %v, want %q", in, got, err, want)
 		}
@@ -239,6 +262,7 @@ func TestCheckListName(t *testing.T) {
 		"": "needs a name", " # ": "needs a name", strings.Repeat("a", 61): "at most 60",
 		"a/b": "can't contain", "a|b": "can't contain", "a,b": "can't contain", "a=b": "can't contain", "a]]": "can't contain",
 		"a`b": "can't contain", "Inbox": "can't be called inbox", "none": "can't be called none",
+		"Mine": "can't be called mine: that names My tasks", " #all ": "can't be called all: that names All tasks",
 		"git~1": "keeps its own files", "Zone~2": "keeps its own files",
 	} {
 		if got, err := CheckListName(in); err == nil || !strings.Contains(err.Error(), want) || got != "" {

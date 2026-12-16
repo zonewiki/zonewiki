@@ -21,7 +21,7 @@ export async function openDefaultTask() {
       await loadHeadlessTasks();
     } catch (err) {
       // My tasks, whose New gives the Inbox, not the list the link came back to.
-      window.location.href = tasksLinkHref() === '/tasks' ? '/tasks?new=1' : '/tasks?mine=1&new=1';
+      window.location.href = tasksLinkHref() === '/tasks' ? '/tasks?new=1' : '/tasks?list=mine&new=1';
       return;
     }
     opts.onCreated = task => {
@@ -71,7 +71,7 @@ function loadHeadlessTasks() {
 }
 
 // Where the Tasks module links go: the view /tasks showed last (the
-// server's zone-tasks-place cookie), else My tasks (/tasks?mine=1), or
+// server's zone-tasks-place cookie), else My tasks (/tasks?list=mine), or
 // /tasks in a wiki without lists.
 export const tasksLinkHref = () =>
   document.querySelector('.module-link[data-module="tasks"]')?.getAttribute('href') || '/tasks';

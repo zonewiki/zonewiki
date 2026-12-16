@@ -107,8 +107,9 @@ func TestMyTasks(t *testing.T) {
 		t.Errorf("a nameless asker's My tasks settings: %v", err)
 	}
 	// The scope by its name, as the routes and the counts ask for it.
-	if paramsScope(wk.Tasks.MineParams(access.AsUser("alice"))) != tasksyntax.MineScope || paramsScope(mineScopeParams) != tasksyntax.MineScope {
-		t.Error("mine=1 isn't the scope of My tasks")
+	lists := wk.Tasks.TaskLists(access.AsUser("alice"))
+	if paramsScope(wk.Tasks.MineParams(access.AsUser("alice")), lists) != tasksyntax.MineScope || paramsScope(mineScopeParams, lists) != tasksyntax.MineScope {
+		t.Error("list=mine isn't the scope of My tasks")
 	}
 	in := wk.Tasks.ScopeFilter(access.AsUser("bob"), tasksyntax.MineScope, wk.Tasks.TaskLists(access.AsUser("bob")))
 	if in(&access.Task{List: "work", Owner: taskmodel.SharedOwner()}) || !in(&access.Task{List: "work", Assignee: "bob", Owner: taskmodel.SharedOwner()}) || in(&access.Task{List: "work", Assignee: "alice", Owner: taskmodel.SharedOwner()}) {
@@ -124,14 +125,14 @@ func TestMyTasksSettings(t *testing.T) {
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		wikitest.MustList(ph, t, wk, "alice", "work", false)
 	})
-	if p := wk.Tasks.MineParams(access.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("mine") != "1" {
+	if p := wk.Tasks.MineParams(access.AsUser("alice")); p.Src == nil || p.Src.Raw != "" || p.Get("list") != "mine" {
 		t.Fatalf("unset: %v %+v", p.M, p.Src)
 	}
 	if err := wk.Tasks.SetMineParams(access.AsUser("alice"), "", map[string]string{"view": "open", "group": "none"}); err != nil {
 		t.Fatal(err)
 	}
 	p := wk.Tasks.MineParams(access.AsUser("alice"))
-	if p.Get("view") != "open" || p.Get("group") != "none" || paramsScope(p) != tasksyntax.MineScope {
+	if p.Get("view") != "open" || p.Get("group") != "none" || paramsScope(p, nil) != tasksyntax.MineScope {
 		t.Errorf("alice's: %v", p.M)
 	}
 	if q := wk.Tasks.MineParams(access.AsUser("bob")); q.Has("view") || q.Has("group") {
@@ -193,16 +194,64 @@ func TestInboxScope(t *testing.T) {
 
 // My tasks in a wiki without lists is every task, at /tasks: the link
 // keeps the rest of what it asks (the tab, the grouping, the filter), as
-// the manual's planning link /tasks?mine=1&view=open&group=none&search=by:tomorrow.
+// the manual's planning link /tasks?list=mine&view=open&group=none&search=by:tomorrow.
 func TestMyTasksWithoutListsKeepsTheQuery(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
-	w := team15aGet(t, wk, "alice", "/tasks?mine=1&view=open&group=none&search=by%3Atomorrow")
+	w := team15aGet(t, wk, "alice", "/tasks?list=mine&view=open&group=none&search=by%3Atomorrow")
 	if loc := w.Header().Get("Location"); w.Code != 302 || loc != "/tasks?group=none&search=by%3Atomorrow&view=open" {
 		t.Errorf("%d %q", w.Code, loc)
 	}
-	if loc := team15aGet(t, wk, "alice", "/tasks?mine=1").Header().Get("Location"); loc != "/tasks" {
+	if loc := team15aGet(t, wk, "alice", "/tasks?list=mine").Header().Get("Location"); loc != "/tasks" {
 		t.Errorf("mine alone: %q", loc)
+	}
+}
+
+// A view's scope by its params: list=mine My tasks, list=all and no list=
+// every task, updates=1 Updates; mine=1 is read nowhere: every task; a
+// list called mine or all from before the names were kept is that list.
+func TestParamsScopeOfTheSource(t *testing.T) {
+	t.Parallel()
+	for raw, want := range map[string]string{"list=mine": tasksyntax.MineScope, "list=Mine view=Today": tasksyntax.MineScope, "list=all": "", "": "",
+		"mine=1": "", "mine=1 list=shop": "shop", "updates=1": tasksyntax.UpdatesScope, "list=inbox": "inbox"} {
+		if got := paramsScope(tasksyntax.ParseTasksParams(raw), nil); got != want {
+			t.Errorf("paramsScope(%q) = %q, want %q", raw, got, want)
+		}
+	}
+	old := map[string]wiki.ListInfo{"mine": {Ref: "mine", Name: "mine"}, "all": {Ref: "all", Name: "all"}}
+	if paramsScope(tasksyntax.ParseTasksParams("list=mine"), old) != "mine" || paramsScope(tasksyntax.ParseTasksParams("list=all"), old) != "all" {
+		t.Error("a list called mine or all is that list")
+	}
+}
+
+// /tasks?mine=1, the address of before (bookmarks, mails sent), redirects
+// to /tasks?list=mine with the rest of its query; a list= it has stays.
+func TestTasksMineAddressOfBeforeRedirects(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	for _, c := range []struct{ in, want string }{
+		{"/tasks?mine=1", "/tasks?list=mine"},
+		{"/tasks?mine=1&view=open&group=none&search=by%3Atomorrow", "/tasks?group=none&list=mine&search=by%3Atomorrow&view=open"},
+		{"/tasks?mine=1&new=1", "/tasks?list=mine&new=1"},
+		{"/tasks?mine=1&list=shop", "/tasks?list=shop"},
+	} {
+		if w := team15aGet(t, wk, "alice", c.in); w.Code != 302 || w.Header().Get("Location") != c.want {
+			t.Errorf("%s: %d %q, want %q", c.in, w.Code, w.Header().Get("Location"), c.want)
+		}
+	}
+}
+
+// /tasks?list=mine is My tasks, /tasks?list=all All tasks, as /tasks is.
+func TestTasksPageOfTheSources(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.MustList(ph, t, wk, "alice", "work", false)
+	})
+	for target, heading := range map[string]string{"/tasks?list=mine": ">My tasks<", "/tasks?list=all": ">All tasks<", "/tasks": ">All tasks<"} {
+		if w := team15aGet(t, wk, "alice", target); w.Code != 200 || !strings.Contains(w.Body.String(), heading) {
+			t.Errorf("%s: %d, no %s", target, w.Code, heading)
+		}
 	}
 }
 

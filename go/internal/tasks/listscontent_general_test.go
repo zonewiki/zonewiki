@@ -86,7 +86,7 @@ func TestAStartLeavesAPinOfGeneralAlone(t *testing.T) {
 	cn := importOpContent(t)
 	listsContentMakeGeneral(t, cn, taskmodel.SpaceOwner("dev"))
 	ph := sharedtest.HoldPages(t, cn)
-	mustList(t, ph, cn, "alice", "mine", true)
+	mustList(t, ph, cn, "alice", "todo", true)
 	own := taskmodel.UserOwner("alice")
 	reg := cn.TaskFiles.ReadLists(own)
 	reg.Pinned, reg.PinsSet = []string{"general"}, true
@@ -138,7 +138,7 @@ func TestOnlyItsSpacesOwnersMakeAGeneral(t *testing.T) {
 	if _, err := cn.CreateListOp(ph, alice, tasksyntax.GeneralListName, false, false, "garden", ""); err != nil {
 		t.Fatalf("alice's general in garden: %v", err)
 	}
-	if _, err := cn.RenameListOp(ph, bob, "garden/general", "mine", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := cn.RenameListOp(ph, bob, "garden/general", "todo", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("bob renamed garden's general, its owners' to manage: %v", err)
 	}
 	if _, err := cn.CreateListOp(ph, alice, listsContentGeneralLookalike, false, false, "garden", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
@@ -150,8 +150,8 @@ func TestOnlyItsSpacesOwnersMakeAGeneral(t *testing.T) {
 	if _, err := cn.RenameListOp(ph, alice, "garden/chores", listsContentGeneralLookalike, ""); err != nil {
 		t.Fatalf("renamed to General: %v", err)
 	}
-	mustList(t, ph, cn, "alice", "mine", true)
-	if _, err := cn.RenameListOp(ph, alice, "private/mine", tasksyntax.GeneralListName, ""); err != nil {
+	mustList(t, ph, cn, "alice", "todo", true)
+	if _, err := cn.RenameListOp(ph, alice, "private/todo", tasksyntax.GeneralListName, ""); err != nil {
 		t.Errorf("her private list renamed general: %v", err)
 	}
 	if got := cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("garden")).Lists; len(got) != 1 || got[0].Name != listsContentGeneralLookalike {
@@ -224,8 +224,8 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 	if err := move("orchard"); err != nil {
 		t.Fatalf("garden's general to orchard, alice's: %v", err)
 	}
-	mustList(t, ph, cn, "bob", "mine", true)
-	if _, err := cn.RenameListOp(ph, bob, "private/mine", tasksyntax.GeneralListName, ""); err != nil {
+	mustList(t, ph, cn, "bob", "todo", true)
+	if _, err := cn.RenameListOp(ph, bob, "private/todo", tasksyntax.GeneralListName, ""); err != nil {
 		t.Fatalf("bob's own list renamed general: %v", err)
 	}
 	garden := taskmodel.SpaceOwner("garden")
@@ -238,8 +238,8 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 	}); !listsContentGeneralMoveRefusal(err, tasksyntax.GeneralListName, garden) {
 		t.Errorf("bob's general shared with garden: %v", err)
 	}
-	mustList(t, ph, cn, "alice", "mine", true)
-	if _, err := cn.RenameListOp(ph, alice, "private/mine", listsContentGeneralLookalike, ""); err != nil {
+	mustList(t, ph, cn, "alice", "todo", true)
+	if _, err := cn.RenameListOp(ph, alice, "private/todo", listsContentGeneralLookalike, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cn.ShareListOp(ph, alice, "private/"+listsContentGeneralLookalike, "", "", ""); !listsContentRefusedWith(err, refusal.RefusedExists) {
@@ -344,7 +344,7 @@ func TestALookalikeGeneralIsItsSpacesOwners(t *testing.T) {
 		t.Fatal(err)
 	}
 	unmanaged("with alice's task")
-	if _, err := cn.RenameListOp(ph, bob, ref, "mine", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
+	if _, err := cn.RenameListOp(ph, bob, ref, "todo", ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
 		t.Errorf("bob renamed it: %v", err)
 	}
 	if _, err := cn.RenameListOp(ph, alice, ref, "chores", ""); err != nil {
@@ -389,7 +389,7 @@ func TestAListRenamedToGeneralAndAwayStaysItsSpacesOwners(t *testing.T) {
 		}
 	}
 	listsContentMakeGeneral(t, cn, garden)
-	for _, name := range []string{listsContentGeneralLookalike, "mine"} {
+	for _, name := range []string{listsContentGeneralLookalike, "todo"} {
 		if _, err := cn.RenameListOp(ph, bob, "garden/general", name, ""); !listsContentRefusedWith(err, refusal.RefusedReadOnly) {
 			t.Errorf("bob renamed garden's general to %s: %v", name, err)
 		}

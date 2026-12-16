@@ -64,7 +64,7 @@ func TestSearchTextsAreAsTheOracleSays(t *testing.T) {
 	slugs := []string{"notes/x", "index", "wiki-guide", "spaces/~/alice/x", "spaces/~/bob/x", "spaces/dev/x", "secret/x"}
 	frags := []string{"# Title\n\n", "---\ntldr: The gist\ntags: [a, b]\n---\n", "---\ntags: [c]\n---\n# H\n",
 		"text ", "\n\n", "`", "```\n", "\n```\n", "    indented\n", "[[tasks: list=team view=open]]", "[[Tasks:list=x]]",
-		"[[tasks:]]", "[[tasks: mine=1]]\n", "[[task:ffff0000]]", "[[task:abc]]", "[[task:", "]]", "[[tasks:", "[link](/page/z)",
+		"[[tasks:]]", "[[tasks: list=mine]]\n", "[[task:ffff0000]]", "[[task:abc]]", "[[task:", "]]", "[[tasks:", "[link](/page/z)",
 		"[[Wiki Link]]", "ZONETASKSPLACEHOLDER_0", "" + "0", "- item\n", "## Heading [[task:%s]]\n", "Ünïcode ",
 	}
 	for _, id := range ids {

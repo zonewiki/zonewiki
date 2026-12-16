@@ -144,7 +144,7 @@ A slow, forgiving loaf: mix in the evening, bake the next morning.
 - *A Pattern Language*, Christopher Alexander
 - [[Projects/Garden shed]] links: *The Backyard Builder*
 """,
-    "tasks": "# Tasks\n\n[[tasks: view=today]]\n",
+    "tasks": "# Tasks\n\n[[tasks:]]\n",
 }
 
 TASKS = [

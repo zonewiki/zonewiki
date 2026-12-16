@@ -224,9 +224,9 @@ func (tk *Tasks) mineRegistry(user access.Asker) *taskfiles.Registry {
 	return tk.TaskFiles.ReadLists(tk.MineOwner(user))
 }
 
-// MineParams: the params of My tasks (/tasks?mine=1) for user: its own
+// MineParams: the params of My tasks (/tasks?list=mine) for user: its own
 // settings ("mine" in MineOwner's registry: the tab, Plan, the limit, the
-// tabs' names), of the scope mine=1. A value that can't be read is left
+// tabs' names), of the source list=mine. A value that can't be read is left
 // out, the others stay (ValidSettings).
 func (tk *Tasks) MineParams(user access.Asker) tasksyntax.TasksParams {
 	mine := maps.Clone(tk.mineRegistry(user).Mine)
@@ -236,7 +236,7 @@ func (tk *Tasks) MineParams(user access.Asker) tasksyntax.TasksParams {
 	keys := slices.Concat(tasksyntax.MineSettingKeys, tasksyntax.TabLegacyKeys)
 	set := tasksyntax.ValidSettings(mine, keys, tk.TaskFiles.ListsPath(tk.MineOwner(user)))
 	raw := tasksyntax.SetEmbedArgs("", set)
-	p := tasksyntax.ParseTasksParams(raw).With("mine", "1")
+	p := tasksyntax.ParseTasksParams(raw).With("list", tasksyntax.MineRef)
 	p.Src = &tasksyntax.EmbedSrc{Index: -1, Raw: raw}
 	return p
 }

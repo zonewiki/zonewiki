@@ -52,7 +52,7 @@ func GivenToOthers(user asker.Asker, open []*taskmodel.Task) int {
 const GivenHref = "/tasks?view=open&group=person&from=me&assignee=-me,-none"
 
 // MineHref: My tasks, where the Tasks links go.
-const MineHref = "/tasks?mine=1"
+const MineHref = "/tasks?list=mine"
 
 // UpdatesHref: where Updates is.
 const UpdatesHref = "/updates"

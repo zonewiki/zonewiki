@@ -635,7 +635,7 @@ function inScope(t) {
 }
 // The scope of the server's closed counts, matching inScope.
 function scopeQuery() {
-  return initUpdates ? '?updates=1' : initMine ? '?mine=1' : initList ? `?list=${encodeURIComponent(initList)}` : '';
+  return initUpdates ? '?updates=1' : initMine ? '?list=mine' : initList ? `?list=${encodeURIComponent(initList)}` : '';
 }
 // The list a new task starts in here: in an embed of every task on a page
 // of the main space or a made space, that space's general (data-new-list:

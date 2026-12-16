@@ -25,7 +25,7 @@ func TestATaskMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 		{"board", "garden/beds", "carol and vera will no longer see “Sow”, moved out of the main space: in garden, alice and bob see it."},
 		{"garden/beds", "board", "“Sow” will be seen by everyone and admins (the main space). Now alice and bob see it. New to it: carol and vera."},
 		{"garden/beds", "yard/plots", "bob will no longer see “Sow”, moved out of garden, and carol will: in yard, alice and carol see it."},
-		{"board", "wide/all", "“Sow” moves to wide, and the same people see it there: everyone sees it, as everyone and admins see it now."},
+		{"board", "wide/commons", "“Sow” moves to wide, and the same people see it there: everyone sees it, as everyone and admins see it now."},
 		{"private/own", "board", "“Sow” will be seen by everyone and admins (the main space). Now alice sees it. New to it: bob, carol and vera."},
 		{"board", "dev/devboard", "bob, carol and vera will no longer see “Sow”, moved out of the main space: in dev, @dev sees it."},
 	} {
@@ -209,21 +209,21 @@ func TestAListMovedToAnotherSpaceIsAskedFirst(t *testing.T) {
 		t.Errorf("carol sees %d tasks", got)
 	}
 
-	mustList(t, ph, cn, "alice", "mine", true)
-	newTestTask(t, ph, cn, "alice", "Mine", false, "list", "private/mine")
-	_, err = cn.ShareListOp(ph, access.AsUser("alice"), "private/mine", "yard", "", "")
-	if want := "the list “mine” will be seen by alice and carol (yard). Now alice sees it. New to it: carol."; moveQuestion(err) != want {
+	mustList(t, ph, cn, "alice", "todo", true)
+	newTestTask(t, ph, cn, "alice", "Mine", false, "list", "private/todo")
+	_, err = cn.ShareListOp(ph, access.AsUser("alice"), "private/todo", "yard", "", "")
+	if want := "the list “todo” will be seen by alice and carol (yard). Now alice sees it. New to it: carol."; moveQuestion(err) != want {
 		t.Errorf("Make shared… asks %q", moveQuestion(err))
 	}
-	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/mine", "yard", askDigest(t, err), ""); err != nil {
+	if _, err := cn.ShareListOp(ph, access.AsUser("alice"), "private/todo", "yard", askDigest(t, err), ""); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = cn.DeleteListOp(ph, access.AsUser("alice"), "yard/mine", "board", false, "", "")
-	if want := "every task of “mine” will be seen by everyone and admins (the main space). Now alice and carol see it. New to it: bob and vera."; moveQuestion(err) != want {
+	_, err = cn.DeleteListOp(ph, access.AsUser("alice"), "yard/todo", "board", false, "", "")
+	if want := "every task of “todo” will be seen by everyone and admins (the main space). Now alice and carol see it. New to it: bob and vera."; moveQuestion(err) != want {
 		t.Errorf("Delete… into the main space asks %q", moveQuestion(err))
 	}
-	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "yard/mine", "board", false, askDigest(t, err), ""); err != nil {
+	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "yard/todo", "board", false, askDigest(t, err), ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "later", "board", false, "", ""); err != nil {

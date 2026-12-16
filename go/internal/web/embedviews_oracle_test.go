@@ -126,7 +126,7 @@ func TestEmbedViewsRenderAsTheOracleSays(t *testing.T) {
 	ids := []string{own.ID, team.ID, done.ID}
 	frags := []string{"# Title\n\n", "---\ntldr: The gist\ntags: [a, b]\nsources: [\"[s](http://x)\"]\n---\n", "## Heading\n", "## About [[task:%s]]\n",
 		"text ", "\n\n", "`", "```\n", "\n```\n", "    indented\n", "[[tasks: list=team view=open]]", "[[Tasks:list=nolist]]", "[[tasks:]]",
-		"[[tasks: mine=1]]\n", "[[tasks: list=inbox]]", "\n[[tasks: list=team]]\n", "[[task:ffff0000]]", "[[task:abc]]", "[[task:", "]]",
+		"[[tasks: list=mine]]\n", "[[tasks: list=inbox]]", "\n[[tasks: list=team]]\n", "[[task:ffff0000]]", "[[task:abc]]", "[[task:", "]]",
 		"[link](/page/z)", "[[Wiki Link]]", "[[index|home]]", "ZONETASKSPLACEHOLDER_0", "ZONETASKSPLACEHOLDER_1", "\ue002" + "0\ue003", "\ue002" + "9\ue003",
 		"- item\n", "- [[task:%s]]\n", "- [ ] box\n", "> quote [[task:%s]]\n", "| a | [[task:%s]] |\n|---|---|\n", "@alice ", "Ünïcode ",
 	}

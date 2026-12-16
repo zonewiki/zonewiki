@@ -198,8 +198,8 @@ func TestTabsWhoseIsWhatASavePasses(t *testing.T) {
 	}
 }
 
-// A [[tasks: mine=1]] box on a page draws the viewer's own My tasks tabs,
-// as /tasks?mine=1 does, and offers them to save as that page does: each
+// A [[tasks: list=mine]] box on a page draws the viewer's own My tasks tabs,
+// as /tasks?list=mine does, and offers them to save as that page does: each
 // viewer theirs, never the page's writer's nor another viewer's; one with
 // no saved set the default (from My tasks' old labels where he has them), and one with no own registry the default with
 // nothing to save. view= naming a tab of the drawn set opens on it.
@@ -227,7 +227,7 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 		{dave, "Heap|open,Daily|by:today", "mine"},
 		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Today|by:today", ""},
 	} {
-		_, embeds := sv.processTasksEmbeds(&shared.Req{User: c.who}, "[[tasks: mine=1 view=Soon]]", "index", true)
+		_, embeds := sv.processTasksEmbeds(&shared.Req{User: c.who}, "[[tasks: list=mine view=Soon]]", "index", true)
 		h := embeds[0].html
 		if got := strings.Join(tabsViewButtons(h), ","); got != c.tabs {
 			t.Errorf("%+v: tabs %q", c.who, got)

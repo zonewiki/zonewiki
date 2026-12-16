@@ -260,20 +260,19 @@ func heldScopes(r *http.Request) []string {
 	return out
 }
 
-// queryScope: the scope a request names: ?mine=1 My tasks (MineScope),
-// ?updates=1 Updates (UpdatesScope), ?list= one list (by its ref), ?lists=
-// several ("|" between), as ScopeFilter takes them; "" for every task.
-func queryScope(r *http.Request) string {
-	if tasksyntax.IsTrue(r.URL.Query().Get("mine")) {
-		return tasksyntax.MineScope
-	}
+// queryScope: the scope a request names among the lists the user sees:
+// ?updates=1 Updates (UpdatesScope), ?lists= several ("|" between), ?list=
+// its source (SourceScope: mine My tasks, a list by its ref, all every
+// task), as ScopeFilter takes them; "" for every task. (?mine=1 is no
+// scope: /tasks redirects it, tasksPage.)
+func queryScope(r *http.Request, lists map[string]wiki.ListInfo) string {
 	if tasksyntax.IsTrue(r.URL.Query().Get("updates")) {
 		return tasksyntax.UpdatesScope
 	}
 	if s := strings.TrimSpace(r.URL.Query().Get("lists")); s != "" {
 		return strings.ToLower(s)
 	}
-	return tasksyntax.CleanList(r.URL.Query().Get("list"))
+	return tasksyntax.SourceScope(r.URL.Query().Get("list"), lists)
 }
 
 // apiListTasks answers GET /api/tasks: the tasks the user sees, as a
@@ -282,13 +281,13 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	// Zone-Tasks: the word of the tasks the page holds (TasksWord of ?held=, read
 	// before them: a write in between only shows as one more change).
 	w.Header().Set("Zone-Tasks", sv.wk.Tasks.TasksWord(userOf(r), heldScopes(r)...))
-	// ?list=, ?lists=, ?mine=1, ?updates=1: the tasks a view of that
-	// scope shows (queryScope), which is what a task list asks for;
-	// without, all. Updates' are open and closed (ViewTasks).
+	// ?list= (mine, all among them), ?lists=, ?updates=1: the tasks a
+	// view of that scope shows (queryScope), which is what a task list
+	// asks for; without, all. Updates' are open and closed (ViewTasks).
 	user := userOf(r)
-	tasks := sv.wk.Access.TaskFiles.Open(user)
-	if scope := queryScope(r); scope != "" {
-		tasks = sv.wk.Tasks.ViewTasks(user, tasks, sv.wk.Tasks.TaskLists(user), func() []*access.Task { return sv.wk.Tasks.RecentUpdates(user) }, scope)
+	tasks, lists := sv.wk.Access.TaskFiles.Open(user), sv.wk.Tasks.TaskLists(user)
+	if scope := queryScope(r, lists); scope != "" {
+		tasks = sv.wk.Tasks.ViewTasks(user, tasks, lists, func() []*access.Task { return sv.wk.Tasks.RecentUpdates(user) }, scope)
 	}
 	// ?with=order: {tasks, order}, with the user's own order of My tasks
 	// (MineOrder), which that view lays over the lists' order.
@@ -322,7 +321,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	// ?limit=N: the Closed view's page: {tasks, total}: of the year's
-	// closed tasks of the scope the request names (?list=, ?mine=1:
+	// closed tasks of the scope the request names (?list=, mine too:
 	// queryScope) that the filter field's words take (?q=: taskFilter),
 	// the latest closed first, the first N (more when ?task=<id> is
 	// further down: a link to that task), and how many there are. The
@@ -339,7 +338,8 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 		return refusal.Refuse(wiki.MsgTaskLimitInvalid)
 	}
 	user := userOf(r)
-	in, filter := sv.wk.Tasks.ScopeFilter(user, queryScope(r), sv.wk.Tasks.TaskLists(user)), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
+	lists := sv.wk.Tasks.TaskLists(user)
+	in, filter := sv.wk.Tasks.ScopeFilter(user, queryScope(r, lists), lists), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
 	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user) },
 		min(limit, closedPageMax), q.Get("task"))
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.wk.Tasks.APITasks(page), "total": total})
@@ -349,14 +349,15 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 // apiClosedYears answers GET /api/tasks/closed-years: the years that have
 // closed tasks of the scope the request names.
 func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
-	writeJSON(w, http.StatusOK, map[string]any{"years": sv.wk.Tasks.ClosedYearsIn(userOf(r), queryScope(r))})
+	writeJSON(w, http.StatusOK, map[string]any{"years": sv.wk.Tasks.ClosedYearsIn(userOf(r), queryScope(r, sv.wk.Tasks.TaskLists(userOf(r))))})
 	return nil
 }
 
 // apiClosedCount answers GET /api/tasks/closed-count: how many tasks of the
 // scope the request names were closed this year.
 func (sv *Server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
-	in := sv.wk.Tasks.ScopeFilter(userOf(r), queryScope(r), sv.wk.Tasks.TaskLists(userOf(r)))
+	lists := sv.wk.Tasks.TaskLists(userOf(r))
+	in := sv.wk.Tasks.ScopeFilter(userOf(r), queryScope(r, lists), lists)
 	n := sv.wk.Access.TaskFiles.CountClosedInYear(userOf(r), sv.wk.Access.TaskFiles.CurrentYear(), in)
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 	return nil
@@ -625,13 +626,13 @@ func (sv *Server) apiRestore(ph shared.PagesHeld, w http.ResponseWriter, r *http
 	return nil
 }
 
-// apiExport: the tasks a view shows (?list=, ?lists= or ?mine=1, ?tag=, ?assignee=, as an embed's params;
+// apiExport: the tasks a view shows (?list=, mine and all too, ?lists=, ?tag=, ?assignee=, as an embed's params;
 // none: every task the user sees), open and closed of every year,
 // as a file to save: {zone_tasks: 1, list, tag, exported_at, tasks}, each
 // task as the API shows it (with the list it is in). apiImport reads it back.
 func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
-	list, tag := queryScope(r), strings.TrimSpace(r.URL.Query().Get("tag"))
 	lists := sv.wk.Tasks.TaskLists(userOf(r))
+	list, tag := queryScope(r, lists), strings.TrimSpace(r.URL.Query().Get("tag"))
 	assignee := r.URL.Query().Get("assignee")
 	// As a reader: what the user sees (a task of a list for some lying in
 	// another folder too), without the write lock, so an export of a

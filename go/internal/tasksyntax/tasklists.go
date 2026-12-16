@@ -139,7 +139,33 @@ const InboxRef = "inbox"
 // IsInbox: ref names the Inbox: "inbox" or "none", but for a user who sees
 // a list of that name (one made before the name was kept).
 func IsInbox(ref string, lists map[string]ListInfo) bool {
-	if r := CleanList(ref); r != InboxRef && r != "none" {
+	return namesKept(ref, lists, InboxRef, "none")
+}
+
+// MineRef and AllRef: what names My tasks and All tasks where a list is
+// named (/tasks?list=mine, [[tasks: list=all]]). No list is called so
+// (CheckListName).
+const (
+	MineRef = "mine"
+	AllRef  = "all"
+)
+
+// IsMine: ref names My tasks: "mine", but for a user who sees a list of
+// that name (one made before the name was kept), as IsInbox.
+func IsMine(ref string, lists map[string]ListInfo) bool {
+	return namesKept(ref, lists, MineRef)
+}
+
+// IsAll: ref names All tasks: "all", but for a user who sees a list of
+// that name, as IsInbox.
+func IsAll(ref string, lists map[string]ListInfo) bool {
+	return namesKept(ref, lists, AllRef)
+}
+
+// namesKept: ref is one of the kept names (cleaned), and no list the user
+// sees (lists) has it: for them the name is the list.
+func namesKept(ref string, lists map[string]ListInfo, kept ...string) bool {
+	if !slices.Contains(kept, CleanList(ref)) {
 		return false
 	}
 	_, ok := ResolveList(ref, lists)
@@ -174,6 +200,20 @@ func InMine(t *taskmodel.Task, out bool, user asker.Asker, assigns bool) bool {
 		return t.Assignee == user.Name
 	}
 	return !out
+}
+
+// SourceScope: the scope a list= names among the lists the user sees:
+// "mine" My tasks (MineScope), "all" and none every task (""), any other a
+// list's ref, as CleanList makes it, "inbox" the Inbox's (IsInbox). A kept
+// name the user sees a list of is that list (IsMine, IsAll).
+func SourceScope(list string, lists map[string]ListInfo) string {
+	switch {
+	case IsMine(list, lists):
+		return MineScope
+	case IsAll(list, lists):
+		return ""
+	}
+	return CleanList(list)
 }
 
 // UpdatesScope: the scope of Updates (/updates, updates.go): the tasks with
@@ -282,6 +322,10 @@ func CheckListName(name string) (string, error) {
 		return "", refusal.Refuse(msgListNameBadChars)
 	case list == InboxRef || list == "none":
 		return "", refusal.Refuse(msgListNameInbox, list)
+	case list == MineRef:
+		return "", refusal.Refuse(msgListNameView, list, "My tasks")
+	case list == AllRef:
+		return "", refusal.Refuse(msgListNameView, list, "All tasks")
 	case !taskfiles.ListFolderNameable(list):
 		// git~1 or zone~2: a folder the store won't name, so its tasks
 		// could be neither read nor written.
