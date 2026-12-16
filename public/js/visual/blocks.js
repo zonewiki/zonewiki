@@ -229,13 +229,43 @@ function pairLines(was, now) {
 export function keepLines(raw, md) {
   const was = raw.split('\n'), now = md.split('\n');
   const lvOld = itemLevels(was), lvNew = itemLevels(now);
-  const out = [...now];
-  const keep = (i, j) => { out[j] = keepLine(was[i], now[j], lvOld[i], lvNew[j]); };
+  const out = [...now], kept = new Set();
+  // kept: the item lines whose marker is their source's.
+  const keep = (i, j) => {
+    out[j] = keepLine(was[i], now[j], lvOld[i], lvNew[j]);
+    if (ITEM_RE.exec(out[j])?.[1] === ITEM_RE.exec(was[i])?.[1]) kept.add(j);
+  };
   let i0 = 0, j0 = 0;
   for (const [i, j] of [...pairLines(was, now), [was.length, now.length]]) {
     if (i - i0 === j - j0) for (let k = 0; k < i - i0; k++) keep(i0 + k, j0 + k);
     if (i < was.length) keep(i, j);
     i0 = i + 1; j0 = j + 1;
   }
-  return out.join('\n');
+  return markersKept(out, kept, lvNew).join('\n');
+}
+
+// An item written anew (added, or moved to another level) with its list's
+// marker: the serializer writes - and 1., which in a list of * or 1) would
+// start a list of its own. The marker
+// is that of the nearest kept item of its level and kind, above it or else
+// below, in the same list (no item of a lower level between them).
+function markersKept(lines, kept, levels) {
+  const ordered = m => /\d/.test(m[1]);
+  const donor = (j, step) => {
+    const m = ITEM_RE.exec(lines[j]);
+    for (let k = j + step; k >= 0 && k < lines.length; k += step) {
+      if (levels[k] < 0) continue;
+      if (levels[k] < levels[j]) return null;
+      const d = ITEM_RE.exec(lines[k]);
+      if (levels[k] === levels[j] && kept.has(k) && ordered(d) === ordered(m)) return d;
+    }
+    return null;
+  };
+  return lines.map((line, j) => {
+    const m = kept.has(j) ? null : ITEM_RE.exec(line);
+    const d = m && (donor(j, -1) || donor(j, 1));
+    if (!d) return line;
+    const mark = ordered(m) ? m[1].replace(/[.)]/, /[.)]/.exec(d[1])[0]) : m[1].replace(/[-*+]/, /[-*+]/.exec(d[1])[0]);
+    return mark + m[2];
+  });
 }
