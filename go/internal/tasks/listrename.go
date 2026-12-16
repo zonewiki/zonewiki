@@ -71,6 +71,14 @@ type listRenamePlan struct {
 	Tasks  []listRenameTasks
 	Pages  []listRenamePage
 	Done   *listRename
+
+	// zonewikis: the rename is Zonewiki's own (PlanZonewikisListRename),
+	// by no user: its pages are all those that name the list, a guide's
+	// too, for whether a user writes a guide (GuideRefused) is a question
+	// about a user, and Zonewiki has none. Its re-pointing changes list
+	// addresses alone; what the write adds to the guides' pulls is asked
+	// of it all the same (listPlanAsked).
+	zonewikis bool
 }
 
 // RenameListOp renames the list user names ref to newName: in its
@@ -155,10 +163,24 @@ func (tk *Tasks) ListRenameAsked(user access.Asker, ref, newName string) (tasksy
 // tasks and pages whose text names it (scanTasks, ScanPages). Nothing is
 // written.
 func (tk *Tasks) PlanListRename(user access.Asker, l tasksyntax.ListInfo, name string) (*listRenamePlan, error) {
+	return tk.planListRename(user, l, name, false)
+}
+
+// PlanZonewikisListRename: PlanListRename by Zonewiki itself
+// (access.Asker{}), as a step at start renames a list no user asked to:
+// every page that names the list is in the plan, a guide's too
+// (listRenamePlan.zonewikis). ApplyListRename does it, as Asker{}.
+func (tk *Tasks) PlanZonewikisListRename(l tasksyntax.ListInfo, name string) (*listRenamePlan, error) {
+	return tk.planListRename(access.Asker{}, l, name, true)
+}
+
+// planListRename: PlanListRename, Zonewiki's own where zonewikis.
+func (tk *Tasks) planListRename(user access.Asker, l tasksyntax.ListInfo, name string, zonewikis bool) (*listRenamePlan, error) {
 	plan, err := tk.newListPlan(user, l, l.Owner, name)
 	if err != nil {
 		return nil, err
 	}
+	plan.zonewikis = zonewikis
 	reg := plan.regs[l.Owner]
 	entry := reg.Find(l.Name)
 	if entry == nil || reg.Find(name) != nil {
@@ -324,11 +346,11 @@ func (p *listRenamePlan) ownTextMoved(tasks []*access.Task) {
 
 // scanPages: the pages in the plan: those of the places whose text names
 // the list anew (into), but a guide user doesn't write (GuideRefused, as a
-// moved page's links), each with its new text and its read's stamp; those
-// user sees are what the rename will say it changed. A listing of the
-// pages that fails refuses it (IterPagesStrict), as a page that can't be
-// read does: never a rename that leaves pages it didn't see naming the
-// old address.
+// moved page's links; Zonewiki's own rename skips none: zonewikis), each
+// with its new text and its read's stamp; those user sees are what the
+// rename will say it changed. A listing of the pages that fails refuses
+// it (IterPagesStrict), as a page that can't be read does: never a rename
+// that leaves pages it didn't see naming the old address.
 func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 	pages, err := tk.IterPagesStrict()
 	if err != nil {
@@ -337,7 +359,7 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 	}
 	for _, page := range pages {
 		o := tk.ListsHome(page.Slug)
-		if !p.into(tk.PlaceOf(page.Slug)) || tk.GuideRefused(user, page.Slug) {
+		if !p.into(tk.PlaceOf(page.Slug)) || !p.zonewikis && tk.GuideRefused(user, page.Slug) {
 			continue
 		}
 		text, at, err := tk.PageStore().Read(context.Background(), page.Slug)

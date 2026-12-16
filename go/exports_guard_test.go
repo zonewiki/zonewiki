@@ -211,6 +211,8 @@ var tasksNotUsedAbove = map[string]string{
 	"tasksKind.Refs":             throughKinds,
 	"tasksKind.Rewrite":          throughKinds,
 	"tasksKind.Words":            throughKinds,
+
+	"Tasks.PlanZonewikisListRename": "Zonewiki's own rename of a list, for the start's step (go/internal/wiki) that renames a list named all or mine",
 }
 
 // TestEveryTasksExportIsUsedAbove: TestEveryContentExportIsUsedAbove's

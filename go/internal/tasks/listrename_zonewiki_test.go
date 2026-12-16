@@ -25,10 +25,11 @@ func listRenameZonewikiWiki(t *testing.T, files ...string) *Tasks {
 }
 
 // listRenameZonewikiApply: Zonewiki itself (access.Asker{}, no user)
-// renames #board to board-list, as a step at start would: PlanListRename
-// and ApplyListRename under the task files' lock (RenameListOp asks
-// CanManageList, which refuses Asker{}).
-func listRenameZonewikiApply(t *testing.T, cn *Tasks) error {
+// renames #board to board-list, as a step at start does: its own plan
+// (PlanZonewikisListRename; without own, PlanListRename asked as
+// Asker{}) and ApplyListRename under the task files' lock (RenameListOp
+// asks CanManageList, which refuses Asker{}).
+func listRenameZonewikiApply(t *testing.T, cn *Tasks, own bool) error {
 	t.Helper()
 	lists := cn.TaskLists(access.AsUser("alice"))
 	info, ok := lists["board"]
@@ -38,7 +39,10 @@ func listRenameZonewikiApply(t *testing.T, cn *Tasks) error {
 	ph := sharedtest.HoldPages(t, cn)
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
-	plan, err := cn.PlanListRename(access.Asker{}, info, "board-list")
+	plan, err := cn.PlanZonewikisListRename(info, "board-list")
+	if !own {
+		plan, err = cn.PlanListRename(access.Asker{}, info, "board-list")
+	}
 	if err != nil {
 		return err
 	}
@@ -93,7 +97,7 @@ func TestZonewikisListRenameRepointsEveryPlace(t *testing.T) {
 			if narrowed {
 				writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
 			}
-			if err := listRenameZonewikiApply(t, cn); err != nil {
+			if err := listRenameZonewikiApply(t, cn, true); err != nil {
 				t.Fatalf("Zonewiki's rename refused: %v", err)
 			}
 			listRenameZonewikiRepointed(t, cn, "plans.md", "board")
@@ -105,35 +109,51 @@ func TestZonewikisListRenameRepointsEveryPlace(t *testing.T) {
 	}
 }
 
-// Zonewiki's own rename re-points a list on a page the wiki's guide pulls
-// in, and should on the guides themselves (the wiki's, a space's) and a
-// page a space's guide pulls in: its re-pointing changes no pull, so it
-// steers no one, and a guide skipped keeps naming a list by a name it
-// no longer has.
-func TestZonewikisListRenameRepointsGuides(t *testing.T) {
-	t.Parallel()
-	cn := listRenameZonewikiWiki(t,
+// listRenameZonewikiGuides: a wiki whose guides (the wiki's, dev's) and
+// the pages they pull in name #board.
+func listRenameZonewikiGuides(t *testing.T) *Tasks {
+	t.Helper()
+	return listRenameZonewikiWiki(t,
 		"wiki-guide.md", "# Guide\n\n@notes/style.md\n\n[[tasks: list=board]]\n",
 		"notes/style.md", "# S\n\n[[tasks: list=board]]\n",
 		"spaces/dev/AGENTS.md", "# Dev guide\n\n@style.md\n\n[[tasks: list=main/board]]\n",
 		"spaces/dev/style.md", "# S\n\n[[tasks: list=main/board]]\n")
-	if err := listRenameZonewikiApply(t, cn); err != nil {
+}
+
+// Zonewiki's own rename re-points a list on the guides too (the wiki's, a
+// space's) and on the pages they pull in: its re-pointing changes no
+// pull, and a guide skipped would keep naming a list by a name it no
+// longer has.
+func TestZonewikisListRenameRepointsGuides(t *testing.T) {
+	t.Parallel()
+	cn := listRenameZonewikiGuides(t)
+	if err := listRenameZonewikiApply(t, cn, true); err != nil {
 		t.Fatalf("Zonewiki's rename refused: %v", err)
 	}
-	listRenameZonewikiRepointed(t, cn, "notes/style.md", "board")
-	var skipped []string
-	for _, rel := range []string{"wiki-guide.md", "spaces/dev/AGENTS.md", "spaces/dev/style.md"} {
-		if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))), "-list") {
-			skipped = append(skipped, rel)
-		}
-	}
-	if len(skipped) > 0 {
-		t.Skipf("finding: scanPages skips guide pages for Zonewiki (GuideRefused: writesGuide is false for access.Asker{}): %v keep the old name", skipped)
+	for rel, ref := range map[string]string{"wiki-guide.md": "board", "notes/style.md": "board", "spaces/dev/AGENTS.md": "main/board", "spaces/dev/style.md": "main/board"} {
+		listRenameZonewikiRepointed(t, cn, rel, ref)
 	}
 }
 
-// Where the wiki's guide can't be read, Zonewiki's rename should still
-// re-point the main space's pages, while a user's write there stays
+// Asker{} without Zonewiki's own plan is asked as any asker is: the
+// guides, which it doesn't write (GuideRefused), are left as they were;
+// the own plan (PlanZonewikisListRename) is the only way past that.
+func TestAListRenameAsNoUserSkipsGuidesWithoutZonewikisPlan(t *testing.T) {
+	t.Parallel()
+	cn := listRenameZonewikiGuides(t)
+	if err := listRenameZonewikiApply(t, cn, false); err != nil {
+		t.Fatalf("the rename refused: %v", err)
+	}
+	listRenameZonewikiRepointed(t, cn, "notes/style.md", "board")
+	for _, rel := range []string{"wiki-guide.md", "spaces/dev/AGENTS.md", "spaces/dev/style.md"} {
+		if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))); strings.Contains(b, "-list") {
+			t.Errorf("%s, a guide no user wrote, re-pointed: %q", rel, b)
+		}
+	}
+}
+
+// Where the wiki's guide can't be read, Zonewiki's rename still
+// re-points the main space's pages, while a user's write there stays
 // guarded (GuideRefused, listRenameZonewikiLoop).
 func TestZonewikisListRenamePastAGuideThatCantBeRead(t *testing.T) {
 	storeOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
@@ -142,11 +162,38 @@ func TestZonewikisListRenamePastAGuideThatCantBeRead(t *testing.T) {
 		"wiki-guide.md", "# Guide\n\n@notes/loop.md\n",
 		"plans.md", "# P\n\n[[tasks: list=board]]\n")
 	listRenameZonewikiLoop(t, cn)
-	if err := listRenameZonewikiApply(t, cn); err != nil {
+	if err := listRenameZonewikiApply(t, cn, true); err != nil {
 		t.Fatalf("Zonewiki's rename refused: %v", err)
 	}
-	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "plans.md")); !strings.Contains(b, "list=board-list") {
-		t.Skipf("finding: scanPages skips every main-space page for Zonewiki while the wiki's guide can't be read (GuideRefused, writesUnread): %q", b)
+	listRenameZonewikiRepointed(t, cn, "plans.md", "board")
+}
+
+// Where the main space is narrowed (Zonewiki writes no page there:
+// writesMain) and the wiki's guide can't be read, Zonewiki's rename
+// re-points the main space's pages and leaves a page the guide pulls in
+// as it was: that page is the guide's, read by everyone, not all of whom
+// see the list (FollowsInto). Its write would be refused whole while the
+// reading failed (GuidePullsRefused), never let through as if the guide
+// pulled in nothing.
+func TestZonewikisListRenameInANarrowedMainPastAGuideThatCantBeRead(t *testing.T) {
+	storeOnDiskOnly(t, "a guide's pull that can't be read (a link to itself) only a disk has")
+	t.Parallel()
+	cn := listRenameZonewikiWiki(t,
+		"wiki-guide.md", "# Guide\n\n@notes/loop.md\n@notes/style.md\n",
+		"notes/style.md", "# S\n\n[[tasks: list=board]]\n",
+		"plans.md", "# P\n\n[[tasks: list=board]]\n")
+	writeSpace(t, cn, place.MainSpaceFile, "members = @dev, admins:owns\n")
+	listRenameZonewikiLoop(t, cn)
+	style := filepath.Join(cn.Cfg.Data, "notes", "style.md")
+	if cn.GuidePullRefused(access.Asker{}, style, "# S\n\n[[tasks: list=board-list]]\n") == nil {
+		t.Error("Zonewiki writes a page the guide pulls in while the guide can't be read")
+	}
+	if err := listRenameZonewikiApply(t, cn, true); err != nil {
+		t.Fatalf("Zonewiki's rename refused: %v", err)
+	}
+	listRenameZonewikiRepointed(t, cn, "plans.md", "board")
+	if b := storeFile(t, cn, style); strings.Contains(b, "-list") {
+		t.Errorf("the guide's page, whose readers don't all see the list, re-pointed: %q", b)
 	}
 }
 
