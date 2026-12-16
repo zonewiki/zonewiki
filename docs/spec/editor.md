@@ -283,6 +283,9 @@ All programmatic text insertions (list continuation, formatting bar, snippets, w
 
 Each `##`/`###` directly in the page has a ✎ button linking to `/edit/<slug>?section=N&h=<key>`.
 The editor loads only that section's text, from its heading up to the next `##` or `###`.
+The ✎ is always shown (muted, full on hover), not only on hovering the heading, so a phone has it without a tap first.
+
+- **Back where the reader was:** the page opened again from the section's editor (Done or Cancel) scrolls back to where the ✎ was clicked: the section's heading at the same place in the window, or, its heading renamed or gone, the same scroll position (`page.js`, remembered for the browser's tab in `sessionStorage`). Taken once, and not when the page opens at a `#anchor`, a search's highlight, or from anywhere but its editor.
 
 - **A ✎ from a page view older than the page** still opens its own section: `h` is a short hash of the heading's line (`render.SectionKeys`), and `render.FindSection` takes section N if its heading is still that one, else the one section with that heading.
   Gone, or several and none at N: the whole page opens.

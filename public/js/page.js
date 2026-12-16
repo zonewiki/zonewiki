@@ -9,11 +9,45 @@ document.addEventListener('DOMContentLoaded', () => {
   // What the reader was sent to stays where it is while figures above it render.
   const target = () => {
     const mark = document.querySelector('mark.search-hl.current');
-    return mark || hashTarget(location.hash);
+    return mark || hashTarget(location.hash) || back;
   };
+  const back = backFromSection();
   for (const root of document.querySelectorAll('article.page-content, .rail-toc')) renderFigures(root, target);
   scrollToRawAnchor();
 });
+
+// ── Back from a section's ✎ ───────────────────────────────────────────────────
+
+// A section's ✎ remembers where the reader was (for the browser's tab), and
+// the page, opened again from its editor (Done or Cancel), goes back there:
+// the section's heading where it was in the window, or, its heading renamed
+// or gone, the same scroll position. Taken once; not over a #anchor or a
+// search's highlight, and not when the page was opened from anywhere else.
+const SECTION_RETURN = 'zone_section_return';
+const SECTION_RETURN_AGE = 12 * 3600 * 1000;
+
+document.addEventListener('click', e => {
+  const pencil = e.target.closest?.('article.page-content .section-edit-btn');
+  if (!pencil) return;
+  const h = pencil.closest('.section-header')?.querySelector(':scope > :is(h2, h3)[id]');
+  const spot = { path: location.pathname, y: window.scrollY, id: h?.id || '', top: h ? h.getBoundingClientRect().top : 0, at: Date.now() };
+  try { sessionStorage.setItem(SECTION_RETURN, JSON.stringify(spot)); } catch (_) { /* no storage: the page opens at its top */ }
+});
+
+function backFromSection() {
+  let spot;
+  try { spot = JSON.parse(sessionStorage.getItem(SECTION_RETURN) || 'null'); } catch (_) { return null; }
+  if (!spot || spot.path !== location.pathname) return null;   // the editor's own load, another page
+  sessionStorage.removeItem(SECTION_RETURN);
+  let from = '';
+  try { from = new URL(document.referrer).pathname; } catch (_) { /* none */ }
+  if (!from.startsWith('/edit/') || location.hash || document.querySelector('mark.search-hl.current')
+      || Date.now() - spot.at > SECTION_RETURN_AGE) return null;
+  const h = spot.id && document.getElementById(spot.id);
+  if (h) window.scrollBy(0, h.getBoundingClientRect().top - spot.top);
+  else window.scrollTo(0, spot.y);
+  return h || null;
+}
 
 // ── Anchors of a page's raw HTML ──────────────────────────────────────────────
 

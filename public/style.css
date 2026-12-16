@@ -624,8 +624,10 @@ main {
   margin: 1.5rem 0 .5rem;
 }
 .section-header-h3 h3 { margin: 0; }
+/* A section's ✎ is always shown, muted, so a phone has it without a tap
+   on the heading first; full on hover. */
 .section-edit-btn {
-  opacity: 0;
+  opacity: .55;
   font-size: .8rem;
   color: var(--muted);
   text-decoration: none;
