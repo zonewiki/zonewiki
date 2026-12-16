@@ -331,9 +331,8 @@ class TestMakeShared:
         before = (git_wiki_dir / "plans.md").read_text()
         head = authors(git_wiki_dir)[0]
         for url, back in (("/rename/ideas", "/edit/ideas"), ("/rename/ideas", "/page/ideas")):
-            data = {"new_name": layout.own("alice", "ideas")}
-            if back == "/page/ideas":
-                data["from"] = "page"
+            data = {"new_name": layout.own("alice", "ideas"),
+                    "from": "edit" if back == "/edit/ideas" else "page"}
             resp = alice.post(url, data=data, headers=HOST)
             loc = resp.headers["Location"]
             assert resp.status_code == 302 and loc == back + "?rename_name=spaces/~/alice/ideas"
