@@ -975,6 +975,24 @@ def test_the_task_list_dialog_writes_a_box_in_the_visual_editor(page, wiki):
     assert visual_uploads_text(page) == "# Lists\n\nShopping\n\n[[tasks: view=open group=none]]\n"
 
 
+def test_the_task_list_dialog_leaves_a_box_of_lines_whole(page, wiki):
+    # A box of more than one line whose first is a task list (a definition
+    # list's term here): the dialog changes that line, the others stay.
+    text = "# Lists\n\n[[tasks: view=open]]\n: the list of the week\n"
+    box = visual_uploads_open(page, wiki, "tl", text)
+    assert page.evaluate("""() => { const ed = window.visualEditorSurface.editor; let at = null;
+      ed.state.doc.descendants((n, pos) => { if (at === null && n.type.name === 'blockRaw') at = pos; });
+      ed.commands.setNodeSelection(at); return ed.state.selection.node.attrs.src; }""") \
+        == "[[tasks: view=open]]\n: the list of the week"
+    page.evaluate("window.visualEditorActions.tasklist()")
+    dialog = page.locator("#task-settings-modal-editor")
+    expect(dialog).to_be_visible()
+    dialog.locator("#task-settings-group-editor").select_option("none")
+    dialog.get_by_role("button", name=re.compile("^(Insert|Change)$")).click()
+    expect(dialog).to_be_hidden()
+    assert visual_uploads_text(page) == "# Lists\n\n[[tasks: view=open group=none]]\n: the list of the week\n"
+
+
 def test_enter_on_a_selected_wikilink_in_the_visual_editor_follows_it(page, wiki):
     wiki.write("garden", "# Garden\n")
     box = visual_uploads_open(page, wiki, "links", "# Links\n\nSee [[garden]] now\n")

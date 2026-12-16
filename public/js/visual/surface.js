@@ -557,8 +557,8 @@ function wikilinkAtCaret(selection) {
 
 // What js/tasklist.js's dialog needs of the markdown editor, over the
 // caret's top-level block: field (its line, the caret at its start: a
-// [[tasks: …]] box's source, else empty), replaceRange (the box's source
-// changed) and insertBlockAfterLine (a new box after the block, or in place
+// [[tasks: …]] box's source, else empty), replaceRange (that line
+// changed in the box) and insertBlockAfterLine (a new box after the block, or in place
 // of an empty paragraph), the box selected after.
 function taskListTarget(editor, placedRanges) {
   const { selection } = editor.state;
@@ -583,9 +583,12 @@ function taskListTarget(editor, placedRanges) {
       focus: () => editor.commands.focus(null, { scrollIntoView: false }),
       setSelectionRange: () => {},
     },
-    replaceRange: (_, __, text) => {
+    // Only the line's range (the first): a box's other lines stay.
+    replaceRange: (from, to, text) => {
       const node = now();
-      if (node?.type.name === 'blockRaw') select(editor.state.tr.setNodeMarkup(range.from, undefined, { ...node.attrs, src: text }), range.from);
+      if (node?.type.name !== 'blockRaw') return;
+      const src = node.attrs.src.slice(0, from) + text + node.attrs.src.slice(to);
+      select(editor.state.tr.setNodeMarkup(range.from, undefined, { ...node.attrs, src }), range.from);
     },
     insertBlockAfterLine: block => {
       const node = now(), top = range.from;

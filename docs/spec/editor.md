@@ -768,7 +768,7 @@ Its members beyond the shared ones:
 
 - `markSaved(rev)`: after a save of revision `rev`, if nothing changed since, each edited run becomes a block whose source is its saved text (no undo step, no `onInput`), so saved edits stay as saved and `getText` stays cheap.
 - `attach()`, `uploading()`, `uploadsDone()`: the toolbar's Attach, and whether files still upload (The visual editor's uploads, below).
-- `taskListTarget()`: where the Task list dialog writes: a selected `[[tasks: …]]` box is changed, else a new box goes after the caret's block.
+- `taskListTarget()`: where the Task list dialog writes: a selected `[[tasks: …]]` box is changed (its first line only, as markdown changes the caret's line), else a new box goes after the caret's block.
 - `editor`: the Tiptap editor, for the tests (`tests/e2e/test_visual_roundtrip.py`) and the link action.
 
 It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`, `placeCaret`, `fit` …): in visual the preview is hidden, and conflict markers are sorted out in markdown.
