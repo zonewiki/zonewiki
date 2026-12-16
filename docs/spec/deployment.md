@@ -958,7 +958,7 @@ A wiki without it is taken for a new one: Zonewiki takes nothing over from an ol
 
 | Format | Says |
 |--------|------|
-| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming writes 2, moving nothing, and the step to format 3 (below) writes 3 |
+| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming moves nothing and writes 3: at a reload (/setup) itself, the step to format 3 (below) having run at the start; at a start through that step, the naming writing 2 |
 | 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
 | 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1` (The step to format 3, below) |
 
@@ -982,7 +982,7 @@ The pages themselves, in the wiki, keep the umask's mode, as a file made in an e
 ### The step to format 3
 
 **A wiki of format 2 comes to format 3 at its first start with this Zonewiki**: the step gives every task view its tabs as data, so nothing in the code makes a tab for a kind of view (Views in `docs/spec/tasks.md`), and every view keeps the tabs and the tab it opened on.
-It runs before anything is served, at every start with a format below 3 (`MakeReady` in `go/internal/wiki/startup.go`: after the naming at start and `MendTaskFiles`, before `SetUpTasks`); a wiki below 2 runs it at every start too. The naming notes 2, and only the step notes 3, after every place landed: a step that stops the start that named the wiki runs again at the next start, by format 2's rules.
+It runs before anything is served, at every start with a format below 3 (`MakeReady` in `go/internal/wiki/startup.go`: after the naming at start and `MendTaskFiles`, before `SetUpTasks`); a wiki below 2 runs it at every start too. The naming at a reload notes 3, the step having run at the start; the naming at a start notes 2, and the step that follows it notes 3, after every place landed: a step that stops the start that named the wiki runs again at the next start, by format 2's rules.
 
 | What | Becomes |
 |------|---------|
