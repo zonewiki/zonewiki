@@ -87,15 +87,18 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 // The title is edited in place (TitleInText) where the editor opens a
 // whole page whose text starts with its # title, after frontmatter and
 // blank lines: the frame has no h1, the mark of who sees it goes beside
-// the buttons. A section, a new page and a text without a title first keep
-// the frame's h1. The saved page's page-seen line and meta row (its tags,
-// its tldr) come along, read-only, for a whole page only.
+// the buttons. A section, a new page, a chat page (always in markdown,
+// its frontmatter first) and a text without a title first keep the
+// frame's h1. The saved page's page-seen line and meta row come along,
+// read-only, for a whole page only, without the frontmatter's tags and
+// tldr, which the text shows.
 func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
 		"spaces/~/alice/titled": "# Titled page\n\nText.\n\n## Part\n\nMore.\n",
 		"spaces/~/alice/front":  "---\ntags: [shed]\n---\n\n# Front page\n\nText.\n",
 		"spaces/~/alice/plain":  "---\ntldr: Short.\n---\nJust text.\n\n# Late title\n",
 		"spaces/~/alice/index":  "# Alice\n",
+		"spaces/~/alice/chat":   "---\nchat: true\n---\n# Chat page\n\nMe: hi\n",
 	})
 	wikitest.WithUsers(t, wk, "alice")
 	frameH1 := regexp.MustCompile(`<header class="page-header frame-header">\s*<h1>`)
@@ -106,6 +109,7 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 		{"/edit/spaces/~/alice/titled", "", true, true},
 		{"/edit/spaces/~/alice/front", "shed", true, true},
 		{"/edit/spaces/~/alice/plain", "Short.", false, true},
+		{"/edit/spaces/~/alice/chat", "", false, true},
 		{"/edit/spaces/~/alice/titled?section=1", "", false, false},
 		{"/edit/spaces/~/alice/new-one", "", false, false},
 	} {
@@ -130,10 +134,13 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 			}
 			continue
 		}
-		for _, want := range []string{`<p class="page-seen">🔒 Only you see this page.</p>`, c.tag} {
-			if !strings.Contains(meta[1], want) {
-				t.Errorf("%s: the block has no %s: %s", c.target, want, meta[1])
-			}
+		if !strings.Contains(meta[1], `<p class="page-seen">🔒 Only you see this page.</p>`) {
+			t.Errorf("%s: the block has no page-seen: %s", c.target, meta[1])
+		}
+		// The frontmatter's tags and tldr are the text's, shown and
+		// changed there, not the meta row's (a second, stale copy).
+		if c.tag != "" && (strings.Contains(meta[1], c.tag) || !strings.Contains(b, c.tag)) {
+			t.Errorf("%s: %s in the block, or not in the text: %s", c.target, c.tag, meta[1])
 		}
 	}
 }

@@ -130,7 +130,11 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 			return err
 		}
 		if !v.HasSection {
-			v.MetaRowHTML = sv.metaRowOf(rq, slug, path, a.content, false)
+			// Without the frontmatter's tags and tldr: the editor shows
+			// them in the text (visual's box, markdown's lines), and
+			// they change there.
+			_, body := mdtext.ParseFrontmatter(a.content)
+			v.MetaRowHTML = sv.metaRowOf(rq, slug, path, body, false)
 		}
 	}
 	extra := access.Crumb{Label: "Edit", Href: ""}
@@ -141,7 +145,9 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	// The title edited in place, where the view has it: a whole page whose
 	// text starts with it. A section, a new page or a text without one
 	// keeps the frame's h1.
-	f.TitleInText = !a.isNew && !v.HasSection && titleFirst(a.content)
+	// A chat page, always in markdown, starts with its frontmatter: its
+	// title isn't the text's first line there.
+	f.TitleInText = !a.isNew && !v.HasSection && mdtext.TitleFirst(a.content) && !chatPage(a.content)
 	// The page's ⋯: the switch; Rename… and Delete… of a whole page there
 	// (a visitor, on a public wiki, edits and makes pages, and moves none).
 	f.Menu = &pageMenuView{Slug: slug, Title: a.title, Git: sv.wk.Store.Cfg.Caps.History, Editing: true}
@@ -155,14 +161,17 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	return nil
 }
 
-// titleFirst: content's first line, after its frontmatter and blank
-// lines, is its # title (the visual editor's first H1).
-func titleFirst(content string) bool {
-	_, body := mdtext.ParseFrontmatter(content)
-	return titleFirstRE.MatchString(strings.TrimLeft(body, "\r\n"))
+// chatPage: content's frontmatter says chat: true, a page kept in
+// markdown (as js/editor.js isChat reads it).
+func chatPage(content string) bool {
+	m := frontBlockRE.FindStringSubmatch(content)
+	return m != nil && chatLineRE.MatchString(m[1])
 }
 
-var titleFirstRE = regexp.MustCompile(`^#[ \t]+\S`)
+var (
+	frontBlockRE = regexp.MustCompile(`^---\r?\n((?s:.*?))\r?\n---[ \t]*(?:\r?\n|$)`)
+	chatLineRE   = regexp.MustCompile(`(?m)^chat:\s*true\s*$`)
+)
 
 // editAsked: what the editor is opened on: the page (slug), its text and title now or, a new page, its first line; the
 // section asked for (?section=, ?h=) and the rest of the query.

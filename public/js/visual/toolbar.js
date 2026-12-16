@@ -1,6 +1,7 @@
 // ── The visual editor's toolbar ──────────────────────────────────────────────
-// One bar above the visual surface (docs/spec/editor.md, The visual
-// editor's toolbar): a style menu, the marks, the lists, a table and its
+// One bar for the visual surface, on a wide screen in the site's top bar
+// (js/editor.js placeToolbar; docs/spec/editor.md, The visual editor's
+// toolbar): a style menu, the marks, the lists, a table and its
 // controls, undo and redo, and the editor's own actions (the switch to
 // markdown is the page toolbar's, js/editor.js).
 //
@@ -163,7 +164,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     e.preventDefault();
     openMenu(e.key === 'ArrowUp' ? items.findLastIndex(it => !it.disabled) : undefined);
   });
-  bar.addEventListener('focusout', e => { if (!bar.contains(e.relatedTarget)) closeMenu(false); });
+  bar.addEventListener('focusout', e => { if (!bar.contains(e.relatedTarget)) { closeMenu(false); closeFold(false); } });
   const styleWrap = document.createElement('span');
   styleWrap.className = 'zv-style';
   styleWrap.append(styleBtn, menu);
@@ -213,6 +214,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   ].map(([label, text, cmd]) => button(label, text, run(cmd), { cls: 'fmt-btn zv-text-btn' })));
   updates.push(() => {
     const inTable = editor.isActive('table');
+    if (tableCtl.hidden === inTable) fitLater();   // the bar's buttons change
     tableCtl.hidden = !inTable;
     tableBtn.hidden = inTable;
   });
@@ -227,8 +229,66 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   const own = [action('attach', 'Attach a file or image'), action('maketask', 'Make a task from the line or selection'),
     action('tasklist', 'Task list (embed the tasks)')];
 
+  // Where the bar has no room for all its buttons (the site's top bar on
+  // a narrower window, js/editor.js), all but the style menu and the
+  // marks fold behind More, in a panel under it (fixed, placed
+  // here: the bar's sideways scroll would clip it); with no room even
+  // then, the bar scrolls sideways under More. A phone's bar scrolls
+  // sideways instead.
+  const fold = document.createElement('span');
+  fold.className = 'zv-fold';
+  fold.setAttribute('role', 'group');
+  fold.setAttribute('aria-label', 'More');
+  const more = button('More', '⋯', () => (fold.classList.contains('zv-fold-open') ? closeFold() : openFold()), { cls: 'fmt-btn zv-more-btn' });
+  more.setAttribute('aria-haspopup', 'true');
+  more.setAttribute('aria-expanded', 'false');
+  more.hidden = true;
+  let folded = false;
+  function openFold() {
+    fold.hidden = false;
+    fold.classList.add('zv-fold-open');
+    more.setAttribute('aria-expanded', 'true');
+    const r = more.getBoundingClientRect();
+    fold.style.top = `${r.bottom + 4}px`;
+    fold.style.left = `${Math.max(4, r.right - fold.offsetWidth)}px`;   // its end under More's, in the window
+    rove();
+    controls().find(b => fold.contains(b))?.focus();
+  }
+  function closeFold(refocus = true) {
+    const open = fold.classList.contains('zv-fold-open');
+    fold.classList.remove('zv-fold-open');
+    fold.hidden = folded;
+    more.setAttribute('aria-expanded', 'false');
+    if (open && refocus) more.focus();
+  }
+  const phone = window.matchMedia('(max-width: 640px)');
+  const seen = new ResizeObserver(() => fitLater());
+  let fitFrame = 0, seenIn = null;
+  // Unfolded, then folded if the buttons overflow the bar or the bar its
+  // row's content (into the room it keeps for what is beside it); a frame later, so the observer never sees its own change.
+  function fitLater() {
+    cancelAnimationFrame(fitFrame);
+    fitFrame = requestAnimationFrame(() => {
+      const row = bar.parentElement;
+      if (row !== seenIn) { seen.disconnect(); seen.observe(bar); if (row) seen.observe(row); seenIn = row; }
+      folded = false;
+      bar.classList.remove('zv-folded');
+      more.hidden = true;
+      closeFold(false);
+      if (!row || phone.matches || !bar.offsetParent) return;
+      const end = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+      folded = bar.scrollWidth > bar.clientWidth + 1 || bar.getBoundingClientRect().right > end + 1;
+      bar.classList.toggle('zv-folded', folded);
+      more.hidden = !folded;
+      fold.hidden = folded;
+      rove();
+    });
+  }
+
   const groups = [[styleWrap], marks, lists, [tableBtn, tableCtl, undo, redo], own].map(g => g.filter(Boolean)).filter(g => g.length);
-  groups.forEach((g, i) => bar.append(...(i ? [sep()] : []), ...g));
+  groups.forEach((g, i) => (i < 2 ? bar : fold).append(...(i ? [sep()] : []), ...g));
+  bar.append(more, fold);
+  fold.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFold(); } });
 
   // The roving tabindex: the controls shown and enabled, one of them
   // (the last focused) in the Tab order.
@@ -261,6 +321,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   editor.on('transaction', update);
   editor.on('focus', update);
   update();
+  fitLater();
 
   if (host) keepAboveKeyboard(bar, host);
   return { element: bar, update };

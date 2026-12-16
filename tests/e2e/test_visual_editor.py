@@ -1387,9 +1387,15 @@ export function visualSurface(host, opts) {
 
 def visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE, wrap=VISUAL_EDITOR_WRAP):
     """The page 'tb' in the visual editor, its surface
-    window.visualEditorSurface; returns (toolbar, textbox)."""
+    window.visualEditorSurface; returns (toolbar, textbox). In a window
+    narrower than 641px (a phone's stays), where the bar has all its buttons in one line
+    (below the text, scrolling sideways): what it does is the same in the
+    site's top bar, where a narrower window folds some behind More (the
+    test_the_toolbar_is_in_the_top_bar tests)."""
     wiki.write("tb", text)
     visual_editor_default(page)
+    if page.viewport_size["width"] > 640:
+        page.set_viewport_size({"width": 600, "height": 800})
 
     def handle(route):
         res = route.fetch()
@@ -1605,6 +1611,73 @@ def test_on_a_phone_the_toolbar_sits_above_the_keyboard(new_page, wiki):
         window.visualViewport.dispatchEvent(new Event('resize'));
     }""")
     expect(bar).not_to_have_class(re.compile("zv-over-keyboard"))
+
+
+def visual_top_bar_open(new_page, wiki, width):
+    """The page 'tb' in the visual editor in a window width wide; returns
+    (toolbar, textbox)."""
+    wiki.write("tb", TOOLBAR_PAGE + "\nline\n" * 40)
+    page = new_page(viewport={"width": width, "height": 800})
+    visual_editor_default(page)
+    visual_editor_open(page, "tb")
+    return page, page.get_by_role("toolbar", name="Formatting"), page.get_by_role("textbox", name="Page text")
+
+
+def test_the_toolbar_is_in_the_top_bar_on_a_wide_screen(new_page, wiki):
+    """On a wide screen the toolbar is in the site's top bar, which stays
+    at the window's top while the page scrolls; its buttons act on the
+    text's selection. In markdown the top bar is as it always is."""
+    page, bar, box = visual_top_bar_open(new_page, wiki, 1440)
+    top = page.locator("main > .breadcrumb")
+    expect(top.locator(".zv-toolbar")).to_have_count(1)
+    expect(bar.get_by_role("button", name="More")).to_be_hidden()
+    expect(bar.get_by_role("button", name="Task list (embed the tasks)")).to_be_visible()
+    row, search = box_of(top), box_of(page.locator(".top-actions"))
+    at = box_of(bar)
+    assert row["y"] <= at["y"] and at["y"] + at["height"] <= row["y"] + row["height"], (row, at)
+    assert at["x"] + at["width"] <= search["x"], (at, search)
+    assert at["y"] + at["height"] <= box_of(page.locator(".page-header-actions"))["y"], "above the card"
+    # A word selected in the text, Bold in the top bar: it is bold.
+    box.locator("p", has_text="Plain").dblclick(position={"x": 5, "y": 5})
+    bar.get_by_role("button", name="Bold (Ctrl+B)").click()
+    expect(box.locator("p", has_text="Plain").locator("strong")).to_have_count(2)
+    # Scrolled: still at the window's top.
+    page.mouse.wheel(0, 700)
+    wait_until(page, lambda: page.evaluate("scrollY") > 300)
+    assert 0 <= box_of(bar)["y"] <= 10, box_of(bar)
+    switch_editor(page, "markdown")
+    expect(top.locator(".zv-toolbar")).to_have_count(0)
+    expect(top).to_have_css("position", "static")
+    switch_editor(page, "visual")
+    expect(top.locator(".zv-toolbar")).to_have_count(1)
+
+
+def test_the_toolbar_folds_behind_more_where_the_top_bar_is_narrow(new_page, wiki):
+    """Where the top bar has no room for all the buttons, the lists, the
+    table, undo and redo and the editor's own fold behind More: a panel
+    under it, its buttons acting on the selection; Esc closes it. Wider,
+    they are back in the bar."""
+    page, bar, box = visual_top_bar_open(new_page, wiki, 1000)
+    more = bar.get_by_role("button", name="More")
+    bullets = bar.get_by_role("button", name="Bulleted list")
+    expect(more).to_be_visible()
+    expect(bullets).to_be_hidden()
+    assert box_of(bar)["x"] + box_of(bar)["width"] <= box_of(page.locator(".top-badges, .top-actions").first)["x"]
+    box.locator("p", has_text="Last line.").click()
+    more.click()
+    expect(more).to_have_attribute("aria-expanded", "true")
+    expect(bullets).to_be_visible()
+    expect(bullets).to_be_focused()
+    bullets.click()
+    expect(box.locator("ul li", has_text="Last line.")).to_have_count(1)
+    expect(bullets).to_be_hidden()
+    more.click()
+    page.keyboard.press("Escape")
+    expect(bullets).to_be_hidden()
+    expect(more).to_be_focused()
+    page.set_viewport_size({"width": 1440, "height": 800})
+    expect(more).to_be_hidden()
+    expect(bullets).to_be_visible()
 
 
 # ── What the toolbar refuses: a command that can't keep a block's source ─────

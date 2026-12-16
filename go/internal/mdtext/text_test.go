@@ -38,6 +38,33 @@ func TestPageTitle(t *testing.T) {
 	}
 }
 
+// TestTitleFirst: the first line after the frontmatter and the empty lines
+// after it is a title as PageTitle reads one; nothing else counts.
+func TestTitleFirst(t *testing.T) {
+	for in, want := range map[string]bool{
+		"# x\n\nBody.":                 true,
+		"\n\n# x\n":                    true,
+		"#  x":                         true,
+		"\r\n# x\r\n":                  true,
+		"---\ntags: a\n---\n\n# x\n":   true,
+		"---\ntags: a\n---\n# x\n":     true,
+		"#x":                           false,
+		"# ":                           false,
+		"#":                            false,
+		"   # x":                       false,
+		"# \u00a0x":                    false, // PageTitle's: a title starts with no space of any kind
+		"Intro\n# x":                   false,
+		"## x":                         false,
+		" \n# x":                       false, // a line of spaces is a line
+		"---\ntags: a\n---\nText\n# x": false,
+		"":                             false,
+	} {
+		if got := TitleFirst(in); got != want {
+			t.Errorf("TitleFirst(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
 func TestStripH1(t *testing.T) {
 	for in, want := range map[string]string{
 		"# Title\n\nBody text.\n":                    "\nBody text.\n",

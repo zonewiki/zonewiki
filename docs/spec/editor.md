@@ -14,10 +14,12 @@ Clicking Edit moves nothing on the page; it makes the text editable.
 - The textarea receives focus automatically on page load.
 - It preserves tabs and disables spell-check.
 - **It is as tall as its text** (`field-sizing: content`; where a browser lacks it, `js/editor.js` fits it with the surface's `fit`), at least 60% of the window, and the window scrolls, as on the view.
-  The formatting bar sticks to the window's top while the text scrolls by under it; the visual editor's toolbar is below its text, sticking to the window's bottom while the text goes on below it (on a phone over the keyboard, Mobile editor).
-- **The title in place**: a whole page whose text starts with its `# ` title (after frontmatter and blank lines; `titleFirst`, the frame's `TitleInText`) has no `h1` in the frame.
+  The formatting bar sticks to the window's top while the text scrolls by under it; the visual editor's toolbar is in the middle of the site's top bar, which then sticks to the window's top (on a phone below the text, over the keyboard, Mobile editor).
+- **The title in place**: a whole page whose text starts with its `# ` title (after frontmatter and blank lines; `mdtext.TitleFirst`, the frame's `TitleInText`) has no `h1` in the frame; a chat page (frontmatter `chat: true`, always in markdown) keeps it.
   The visual editor's first H1 is the title, set as the view's (`.page-header h1`'s font, size and the rule under it) in the view's title's place, its end kept as free as the view's: the buttons' room (`--head-actions-w`) and the room the view's mark and its copy-link icon take at its end, so a title breaks at the same word.
   With frontmatter the visual editor's frontmatter box comes first, under the buttons, and the title one box lower.
+  The header is the buttons alone only while the title is the first block: a title made a paragraph, or a block put above it, comes under the buttons, the meta row above the text.
+  The editor's meta row leaves out the frontmatter's tags and tldr: the text shows them, and they change there.
   In markdown the title is the textarea's first line.
   A section (`?section=`), a new page and a text that doesn't start with its title keep the frame's `h1`.
   `tests/e2e/test_visual_page_styles.py` holds the title's box, the meta row and the first paragraph where the view has them, at 1440px and on a phone.
@@ -821,7 +823,7 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 
 ### The visual editor's toolbar
 
-`visualToolbar(editor, {host, actions})` in `js/visual/toolbar.js` puts one bar beside the visual surface, which CSS shows below it (nothing comes between the page's header and the title):
+`visualToolbar(editor, {host, actions})` in `js/visual/toolbar.js` makes one bar for the visual surface:
 
 - **Style** (a menu: Text, Heading 1–3, Quote, Code), **Bold** (`Ctrl+B`), **Italic** (`Ctrl+I`), **Strikethrough**, **Link** (`Ctrl+K`);
 - **Bulleted list**, **Numbered list**, **Checklist**;
@@ -830,6 +832,14 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 - the editor's own: **Attach**, **Make a task**, **Task list**.
 
 The switch back to markdown is not in it: it is the page toolbar's (Choosing the editor, above).
+
+**In the site's top bar.** Wider than 640px, while the visual editor is shown, `js/editor.js` (`placeToolbar`) moves the bar into the site's top bar, the breadcrumb's row, after the path, as a document editor has it: nothing comes between the page's header and the title, so the title and text stay where the view has them.
+While it is there the row sticks to the window's top (below a wiki notice), the actions and badges at its ends scroll away over it, and the path's names give way to it (down to 2.5em each).
+Below 1320px, where the row is the narrow page's, the module switcher makes room too.
+In markdown, and once the editor is left, the bar is back in its wrap and the row as always.
+Where the bar still overflows the row's room, the lists, the table, undo and redo and the editor's own fold behind **More** (`⋯`, `aria-haspopup`), a panel under it (fixed, placed by the script); its buttons act on the selection as the bar's do, and a click, `Esc` or the focus leaving closes it.
+Unfolded first, then measured: on a resize of the bar or its row, and when the table's controls come or go.
+With no room even folded (a window just over 640px), the bar scrolls sideways, More sticking at its end.
 
 **`actions`** are the editor's own buttons, functions `js/editor.js` hands in: `link` (the link dialog), `attach`, `maketask`, `tasklist` and `follow(inner)` (Enter on a selected wikilink chip).
 An action not given has no button, so the toolbar imports none of the pieces behind them.
@@ -841,7 +851,7 @@ The code block's own shortcut (`Ctrl+Alt+C`) does nothing.
 Each toggle's `aria-pressed`, and the style button's name, follow the selection; the style menu is a `role=menu` of `menuitemradio`s.
 In the text, Tab indents a list item or moves to the next cell, so `Esc` then `Tab` leaves the editor (`escapeThenTab`).
 
-**The phone bar.** At 640px and narrower the bar sits below the text and scrolls sideways, its buttons finger-sized.
+**The phone bar.** At 640px and narrower the bar sits below the text and scrolls sideways, its buttons finger-sized; it never folds.
 Where the browser doesn't resize the page for the keyboard (iOS Safari), the bar is fixed at the keyboard's top, from `visualViewport` (`.zv-over-keyboard`), and the text gets room below it.
 A button's `mousedown` is prevented, so the text keeps its selection and the keyboard stays up.
 

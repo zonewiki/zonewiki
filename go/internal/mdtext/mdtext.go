@@ -127,6 +127,20 @@ func PageTitle(content, slug string) string {
 	return SlugDisplayName(slug)
 }
 
+// TitleFirst: content's first line, after its frontmatter and the empty
+// lines after it, is its "# " title (as PageTitle reads one): the page
+// starts with its title, the visual editor's first H1.
+func TitleFirst(content string) bool {
+	lines := SplitLines(content)
+	for i := bodyStart(lines); i < len(lines); i++ {
+		if line := LineBody(lines[i]); line != "" {
+			_, ok := h1Text(line)
+			return ok
+		}
+	}
+	return false
+}
+
 // h1Text: the text of "# Title" (^#[ \t]+(\S.*)$), stripped.
 func h1Text(line string) (string, bool) {
 	if !strings.HasPrefix(line, "#") {

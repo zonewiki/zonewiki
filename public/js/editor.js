@@ -679,7 +679,7 @@ if (editorTextarea && previewPane) {
   }
 
   // The visual surface, made at its first use: its host after the
-  // textarea, its toolbar above it, its text in the
+  // textarea, its toolbar in the site's top bar (placeToolbar), its text in the
   // wiki's locale (body's data-locale); null if it didn't load (the note
   // says so). Made once: a call while it loads gets the same promise (a
   // second surface would take the typing the first one's save never
@@ -794,11 +794,27 @@ if (editorTextarea && previewPane) {
         }
         return;
       }
-      if (pageMeta.parentElement !== wrap) wrap.append(pageMeta);
+      // Before the text: Tab and a screen reader reach it there, not after the whole text.
+      if (pageMeta.parentElement !== wrap) h1.closest('.zv-host').before(pageMeta);
       wrap.style.setProperty('--zv-meta-top', `${h1.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top}px`);
       wrap.style.setProperty('--zv-meta-h', `${pageMeta.offsetHeight}px`);
     });
   }
+
+  // The visual editor's toolbar: on a wide screen, while it is shown, in
+  // the middle of the site's top bar (the breadcrumb's row, style.css),
+  // so nothing comes above the text; else first in its wrap (a phone's
+  // below the text, above the keyboard).
+  const wideScreen = window.matchMedia('(min-width: 641px)');
+  const topBar = document.querySelector('main > .breadcrumb');
+  let visualToolbar = null;
+  function placeToolbar() {
+    const bar = visualToolbar ||= visualWrap?.querySelector(':scope > .zv-toolbar');
+    if (!bar) return;
+    if (surface === visual && wideScreen.matches && topBar) { if (bar.parentElement !== topBar) topBar.append(bar); }
+    else if (bar.parentElement !== visualWrap) visualWrap.prepend(bar);
+  }
+  wideScreen.addEventListener('change', placeToolbar);
 
   // Hide one surface, show the other, and make it the live one. The
   // preview is the markdown editor's: off in visual, back as it was.
@@ -814,6 +830,7 @@ if (editorTextarea && previewPane) {
     previewScroller.classList.toggle('visible', !toVisual && previewWasOn);
     surface = editorSurface = next;
     editorForm.dataset.surface = toVisual ? 'visual' : 'markdown';
+    placeToolbar();
     placePageMeta();
     showSwitch();
     if (!toVisual) { fitText(); fetchPreview(); }

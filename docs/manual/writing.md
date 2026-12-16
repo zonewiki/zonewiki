@@ -199,7 +199,8 @@ Your own choice wins over the default.
 A button is greyed out where it would change more than you asked, such as a heading inside a table cell.
 `Tab` in a list indents the item; press `Esc` and then `Tab` to leave the text for the next control.
 
-The toolbar is below the text, and stays at the bottom of the window while you scroll, so the page keeps its place when you click **Edit**: the title is where the page has it, and you edit it right there.
+The toolbar is in the bar at the top of the window, beside the page's path, and stays there while you scroll, so the page keeps its place when you click **Edit**: the title is where the page has it, and you edit it right there.
+Where the window is too narrow for all the buttons, the lists, the table, undo and redo, Attach, Make a task and Task list are behind **⋯** (More) at the toolbar's end.
 On a phone the toolbar sits below the text, just above the keyboard, and scrolls sideways.
 Tapping a button keeps the keyboard open.
 

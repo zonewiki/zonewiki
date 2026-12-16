@@ -2301,9 +2301,11 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
   transition: color .3s;
 }
 .save-dot.unsaved { color: var(--muted); }
-/* "Merged bob's changes", for a few seconds after a save merged (editor.js takeMerged). */
+/* "Merged bob's changes", for a few seconds after a save merged (editor.js
+   takeMerged): over the text where the title is in place, so on the card's colour. */
 .merge-note {
   position: absolute; top: 100%; right: 0; max-width: 20rem; margin-top: .3rem;
+  padding: 0 .3rem; border-radius: 4px; background: var(--surface);
   font-size: .78rem;
   color: var(--muted);
   white-space: nowrap;
@@ -2331,7 +2333,7 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
   margin-inline: -.25rem; padding: .3rem .25rem 0; background: var(--bg);
 }
 /* A long title breaks, never pushes Done off a phone's screen. */
-.page-grid.editing .page-header h1 { min-width: 0; overflow-wrap: anywhere; }
+.page-grid.editing .page-header h1 { overflow-wrap: anywhere; }
 /* The title in place (title-in-text: a whole page whose text starts with
    it): no h1 in the header. In visual the header is its buttons alone,
    over the editor's first H1, which is where the view has its title, its
@@ -2342,11 +2344,12 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
    buttons' height, the title the text's first line. The mark of who sees
    the page goes left of the buttons, the H1's end free for it too. */
 .page-grid.title-in-text .frame-header { border-bottom: 0; padding-bottom: 0; }
-/* Above the text in visual, the header is no more than its buttons, but
-   where a frontmatter box or a notice comes first, under the buttons. */
-.page-grid.title-in-text:has(#editor-form[data-surface=visual]):not(:has(
-  .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])),
-  .ProseMirror > .zv-box-frontmatter:first-child)) .frame-header { min-height: 0; margin: 0; }
+/* Above the text in visual, the header is no more than its buttons while
+   the title comes first; where a frontmatter box, a notice or another
+   block does (the title made a paragraph, a line put above it), that
+   comes under the buttons. */
+.page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > h1:first-child):not(:has(
+  .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])))) .frame-header { min-height: 0; margin: 0; }
 .page-grid.title-in-text #editor-form[data-surface=visual] { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
@@ -2436,8 +2439,9 @@ body.editing .zone-build { display: none; }
 .zv-wrap { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
 /* Its toolbar (js/visual/toolbar.js): the formatting bar's buttons in one
-   line that scrolls sideways, below the text. On a phone it is fixed at the keyboard's top while a keyboard
-   covers the page (--zv-keyboard, from visualViewport). */
+   line that scrolls sideways. On a wide screen it is in the site's top bar
+   (below); on a phone below the text, and fixed at the keyboard's top
+   while a keyboard covers the page (--zv-keyboard, from visualViewport). */
 .zv-toolbar {
   display: flex;
   align-items: center;
@@ -2448,12 +2452,39 @@ body.editing .zone-build { display: none; }
 }
 .zv-toolbar::-webkit-scrollbar { display: none; }
 .zv-wrap > .zv-toolbar { order: 1; }
+/* On a wide screen, while the visual editor is shown, its toolbar is in
+   the middle of the site's top bar (js/editor.js placeToolbar), as a
+   document editor has it: nothing comes above the text, so the title and
+   text stay where the view has them. The bar sticks to the window's top
+   while the page scrolls; the names in the path give way to it, and where
+   it still has no room (js/visual/toolbar.js) all but the style menu and
+   the marks fold behind More. Below 1320px, where the row
+   is the narrow page's, the module switcher makes room too. */
 @media (min-width: 641px) {
-  .zv-wrap > .zv-toolbar {
-    position: sticky; bottom: 0; z-index: 5;
-    margin-inline: -.25rem; padding: .3rem .25rem; background: var(--bg);
+  main > .breadcrumb:has(> .zv-toolbar) {
+    position: sticky; top: var(--notice-h); z-index: 7;
+    background: var(--bg); box-shadow: 0 0 0 .5rem var(--bg);
   }
+  /* The actions and badges at its ends stay over it, and scroll away. */
+  main:has(> .breadcrumb > .zv-toolbar) > :is(.top-actions, .top-badges, .remote-badge) { z-index: 8; }
+  .breadcrumb > .zv-toolbar { flex: 0 0 auto; margin-inline: auto; color: var(--fg); }
+  .breadcrumb > .zv-toolbar.zv-folded { flex-shrink: 1; min-width: 0; }
+  .breadcrumb:has(> .zv-toolbar) > :is(a, span):not(.breadcrumb-home, .breadcrumb-sep, .breadcrumb-right, .crumb-more) { min-width: 2.5em; flex-shrink: 1000; }
 }
+@media (min-width: 641px) and (max-width: 1319px) {
+  .breadcrumb:has(> .zv-toolbar) > :is(.module-switch, .module-switch + .breadcrumb-sep) { display: none; }
+}
+/* More (folded): its buttons in a panel under it, placed by the script. */
+.zv-fold { display: contents; }
+.zv-folded > .zv-more-btn { position: sticky; right: 0; background: var(--bg); }
+.zv-fold.zv-fold-open {
+  position: fixed; z-index: 500;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .1rem;
+  max-width: min(22rem, calc(100vw - 8px));
+  padding: .25rem; background: var(--nav-bg);
+  border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.15);
+}
+.zv-fold-open > .fmt-sep:first-child { display: none; }
 .zv-toolbar [hidden] { display: none; }
 .zv-toolbar .fmt-btn[aria-pressed="true"] { color: var(--fg); background: var(--nav-bg); border-color: var(--border); }
 .zv-toolbar .fmt-btn:disabled { opacity: .4; cursor: default; }

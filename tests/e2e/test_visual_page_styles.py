@@ -8,12 +8,16 @@ height and height, and the step from one block's top to the next's.
 Absolute tops are compared on a page with its title in place, the line
 of who sees it and its meta row (the last tests)."""
 
+import re
+
 import pytest
 from conftest import SCREENSHOT_DIR, TOUCH_PHONE, box_of, still
 from editor_driver import markdown_field, switch_editor
 from playwright.sync_api import expect
 
+from test_spaces import make_garden
 from test_visual_editor import visual_editor_default, visual_editor_open
+from tests import settings
 
 # Two widths: with the side columns (the view's column 46rem) and without
 # them (main's 800px less its padding). Tall, so the screenshot holds the
@@ -233,16 +237,20 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     assert bool(front) == bool(edit["front"]) == (shift > 0), (front, edit["front"], shift)
     if front:
         assert edit["front"]["y"] >= edit["actions"]["y"] + edit["actions"]["height"], "the box is under the buttons"
+    # The tags are the box's, not the meta row's too: the row is as much
+    # lower, and what follows it by the room its tags took.
+    grow = edit["meta"]["height"] - view["meta"]["height"] if front else 0
     for k in ("title", "meta", "seen", "first"):
         if k == "seen" and not (view[k] or {}).get("height"):
             continue  # a screen that hovers: the mark's tooltip says it
         assert edit[k], f"the editor has no {k}"
         for d in ("x", "y", "width", "height") if k != "first" else ("x", "y"):
-            moved = shift if d == "y" else 0
+            moved = shift + (grow if k == "first" else 0) if d == "y" else grow if (k, d) == ("meta", "height") else 0
             assert abs(view[k][d] + moved - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}, front {moved}"
     assert device == "desktop" or view["seen"], "a phone's view says who sees the page"
     if front:
-        expect(page.locator("#editor-page-meta .page-tags")).to_have_text("gardenplans")
+        expect(page.locator("#editor-page-meta .page-tags")).to_have_count(0)
+        expect(page.locator(".zv-box-frontmatter")).to_contain_text("garden")
     # Never in the text: outside the editable element; the caret goes from
     # the title's end to the first paragraph, by → and by ↓, past it.
     assert page.evaluate("() => !document.querySelector('#editor-page-meta').closest('[contenteditable]')")
@@ -270,7 +278,71 @@ def test_the_markdown_editor_has_the_title_in_its_text_and_the_meta_above(page, 
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(page.locator(".page-header h1")).to_have_count(0)
     expect(page.locator(".page-col > #editor-page-meta")).to_have_count(1)
-    expect(meta).to_contain_text("garden")
+    expect(meta).to_contain_text("Changed")
+    expect(meta).not_to_contain_text("garden")   # the text's, above
     field = markdown_field(page).locator
     assert field.input_value().startswith(FRAME_FRONT + "# The garden shed")
     assert box_of(meta)["y"] < box_of(field)["y"]
+
+
+def test_a_title_made_a_paragraph_comes_under_the_buttons(new_page, wiki):
+    """The header is the buttons alone only while the title is the text's
+    first block: made a paragraph (or a line put above it), the first
+    block and the meta row come under Done and ⋯, none of it under them."""
+    wiki.write(FRAME_SLUG, FRAME_PAGE)
+    page = new_page(viewport={"width": 1440, "height": 900})
+    visual_editor_default(page)
+    visual_editor_open(page, FRAME_SLUG)
+    box = page.get_by_role("textbox", name="Page text")
+    box.locator("h1").click()
+    page.get_by_role("toolbar", name="Formatting").get_by_role("button", name=re.compile("^Style")).click()
+    page.get_by_role("menu", name="Style").get_by_role("menuitemradio", name="Text").click()
+    expect(box.locator("h1")).to_have_count(0)
+    expect(page.locator(".page-col > #editor-page-meta")).to_have_count(1)
+    still(page)
+    actions = box_of(page.locator(".page-header-actions"))
+    under = actions["y"] + actions["height"]
+    first = box_of(box.locator(":scope > p").first)
+    meta = box_of(page.locator("#editor-page-meta .page-meta-wrapper"))
+    assert first["y"] >= under and meta["y"] >= under, (actions, first, meta)
+
+
+def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, monkeypatch):
+    """A made space's page has the space's mark (👥 and its name, the name
+    hidden beside the buttons): its long title breaks where the view's
+    does, in the view's box, the first paragraph where the view has it."""
+    page = new_page(viewport={"width": 1440, "height": 900})
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    page.request.post("/login", form={"username": "bob", "password": "pw"})
+    make_garden(page)
+    slug = "spaces/garden/shed"
+    wiki.write(slug, FRAME_PAGE.replace("winter plan", "winter plan, the beds and the long list of tools"))
+    page.goto("/page/" + slug)
+    expect(page.locator(".page-header .group-mark")).to_contain_text("👥")
+    still(page)
+    view = page.evaluate(FRAME_JS, False)
+    visual_editor_open(page, slug, "markdown")   # the settings bob's users made: markdown first
+    switch_editor(page, "visual")
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(page.locator(".head-mark .group-mark")).to_have_count(1)
+    still(page)
+    edit = page.evaluate(FRAME_JS, True)
+    assert view["title"]["height"] > 60, "the title takes two lines"
+    for k in ("title", "first"):
+        for d in ("x", "y", "width", "height") if k == "title" else ("x", "y"):
+            assert abs(view[k][d] - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}"
+
+
+def test_a_visual_editor_that_didnt_load_shows_the_title_in_markdown(page, wiki):
+    """The visual editor not loaded, the title is markdown's first line,
+    under the buttons: the header keeps their height."""
+    wiki.write(FRAME_SLUG, FRAME_PAGE)
+    visual_editor_default(page)
+    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: r.abort())
+    page.goto("/edit/" + FRAME_SLUG)
+    expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
+    field = markdown_field(page).locator
+    assert field.input_value().startswith("# The garden shed")
+    expect(page.locator(".page-header h1")).to_have_count(0)
+    actions = box_of(page.locator(".page-header-actions"))
+    assert box_of(field)["y"] >= actions["y"] + actions["height"]
