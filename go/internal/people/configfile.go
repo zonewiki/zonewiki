@@ -82,7 +82,7 @@ func LoadZone(name string) (*time.Location, error) {
 var ConfigKeys = []string{"password", "mcp-token", "mcp-read-token", "hosts", "base-url", "git-remote", "noshare", "locale",
 	"date-format", "timezone", "query-log", "semantic-min-score", "trusted-proxies", "upload-max", "storage-max",
 	"external-content", "notice", "imprint", "privacy", "no-login", "mcp-oauth", "oauth-log", "signup-domains", "signup-role",
-	"signup-approval", "require-email", "listed-spaces"}
+	"signup-approval", "require-email", "listed-spaces", "editor"}
 
 // HostKeys: the settings that say where a wiki runs, not what it is: its
 // names, its proxies, its room, its remote, who answers for it, what its
@@ -97,7 +97,7 @@ var HostKeys = []string{"hosts", "base-url", "git-remote", "trusted-proxies", "s
 // it lets its people choose. Every other one changes what the host allows
 // (what pages may load, who may sign up, whether there is a login), and is
 // the host's to set.
-var UsersOnlyKeys = []string{"noshare", "locale", "date-format", "timezone"}
+var UsersOnlyKeys = []string{"noshare", "locale", "date-format", "timezone", "editor"}
 
 // userKeys: the keys of a [user …] section.
 var userKeys = []string{"password", "mcp-token", "mcp-read-token", "role", "disabled", "email", "email-pending", "pending", "groups", "shared"}
@@ -218,6 +218,7 @@ type Settings struct {
 	NoOAuth          bool                // mcp-oauth = no: assistants connect with a static token only (oauth.go)
 	OAuthLog         bool                // oauth-log = yes: a line in the log for each request of an MCP client's connect (oauthlog.go)
 	ListedSpaces     bool                // listed-spaces isn't no: a space its owners mark listed is shown to every user (ListedSpaces)
+	Editor           string              // the editor a page opens in for whoever hasn't chosen: "" (markdown) or EditorVisual
 	// spaces: the spaces' files and their lookups (spacefile.go), carried
 	// with the settings so a request sees one of each from its checks to
 	// its answer; nil: none read, every made space no one's.
@@ -356,6 +357,7 @@ var settingParsers = []settingParser{
 	{"imprint", legalLinkSetting("imprint", func(s *Settings) *string { return &s.Imprint })},
 	{"privacy", legalLinkSetting("privacy", func(s *Settings) *string { return &s.Privacy })},
 	{"date-format", parseDateFormat},
+	{"editor", parseEditor},
 	{"semantic-min-score", parseSemanticMinScore},
 	{"trusted-proxies", parseTrustedProxies},
 	{"upload-max", sizeSetting(func(s *Settings) *int64 { return &s.UploadMax })},
@@ -496,6 +498,27 @@ func legalLinkSetting(key string, field func(s *Settings) *string) func(*Setting
 		}
 		return nil
 	}
+}
+
+// EditorVisual, EditorMarkdown: the editors a page opens in, as the
+// settings file's editor key and a user's choice (the watch file) name them.
+const (
+	EditorVisual   = "visual"
+	EditorMarkdown = "markdown"
+)
+
+// parseEditor: the wiki's default editor; unset or markdown is "", the
+// markdown editor, so no value but visual ever opens the visual one.
+func parseEditor(s *Settings, v setting) error {
+	switch strings.ToLower(strings.TrimSpace(v.text)) {
+	case "", EditorMarkdown:
+		s.Editor = ""
+	case EditorVisual:
+		s.Editor = EditorVisual
+	default:
+		return fmt.Errorf("%s%s isn't an editor. Use visual or markdown, or leave it unset.", v.where, v.text)
+	}
+	return nil
 }
 
 func parseDateFormat(s *Settings, v setting) error {
@@ -916,6 +939,7 @@ func SettingsChange(old, s *Settings) string {
 		{"require-email", old.RequireEmail != s.RequireEmail},
 		{"mcp-oauth", old.NoOAuth != s.NoOAuth}, {"oauth-log", old.OAuthLog != s.OAuthLog},
 		{"listed-spaces", old.ListedSpaces != s.ListedSpaces},
+		{"editor", old.Editor != s.Editor},
 	} {
 		if c.changed {
 			changes = append(changes, c.key)

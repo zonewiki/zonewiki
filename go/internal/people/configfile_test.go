@@ -224,6 +224,29 @@ func TestListedSpacesSetting(t *testing.T) {
 	}
 }
 
+// editor: unset or markdown is the markdown editor (""), visual the
+// visual one; any other value is the file's error, told with its line,
+// and never opens the visual editor.
+func TestEditorSetting(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{"": "", "editor = visual\n": EditorVisual, "editor = Visual\n": EditorVisual,
+		"editor = markdown\n": "", "editor =\n": ""} {
+		s, err := LoadSettings(mustParseConfig(t, text))
+		if err != nil || s.Editor != want {
+			t.Errorf("%q: %q, %v", text, s.Editor, err)
+		}
+	}
+	if _, err := LoadSettings(mustParseConfig(t, "\neditor = wysiwyg\n")); err == nil ||
+		!strings.Contains(err.Error(), ".zone/config line 2: editor = wysiwyg isn't an editor") {
+		t.Errorf("wysiwyg: %v", err)
+	}
+	none, _ := LoadSettings(mustParseConfig(t, ""))
+	visual, _ := LoadSettings(mustParseConfig(t, "editor = visual\n"))
+	if got := SettingsChange(none, visual); got != "Change settings: editor" {
+		t.Errorf("change: %q", got)
+	}
+}
+
 func TestOAuthLogSetting(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]bool{"": false, "oauth-log = yes\n": true, "oauth-log = no\n": false, "oauth-log = 1\n": true} {
