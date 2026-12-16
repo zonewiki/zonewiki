@@ -183,13 +183,15 @@ def visual_switch_current_does_nothing(page, button, surface, choices):
     """Presses the editor shown's button: the same editor stays (its
     element marked before is still the one shown, no other made) and no
     choice is posted, waited for as long as a posted one would take."""
-    shown = "#editor-textarea" if surface == "markdown" else ".zv-wrap:not([hidden]) .ProseMirror"
-    page.locator(shown).evaluate("el => { el.dataset.visualSwitchMark = '1'; }")
+    shown = (markdown_field(page).locator if surface == "markdown"
+             else page.locator(".zv-wrap:not([hidden]) .ProseMirror"))
+    shown.evaluate("el => { el.dataset.visualSwitchMark = '1'; }")
     before = list(choices)
     button.click()
     page.wait_for_timeout(400)   # what a choice posted would take to be sent
     expect(page.locator(f"#editor-form[data-surface={surface}]")).to_have_count(1)
-    expect(page.locator(f"{shown}[data-visual-switch-mark]")).to_be_visible()
+    expect(shown).to_have_attribute("data-visual-switch-mark", "1")
+    expect(shown).to_be_visible()
     expect(page.locator(".zv-wrap")).to_have_count(1)
     assert choices == before
 
