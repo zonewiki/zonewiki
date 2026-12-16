@@ -24,7 +24,7 @@ export function editorToc(nav, headings) {
   let timer = 0;
   function build() {
     // Not shown (a phone, a narrower window, the preview in the columns'
-    // place): nothing made, nothing marked, until a resize shows it.
+    // place): nothing made, nothing marked, until the column shows.
     if (!nav.closest('.rail')?.getClientRects().length) {
       followToc([]);
       return;
@@ -46,11 +46,16 @@ export function editorToc(nav, headings) {
     nav.hidden = list.length < TOC_MIN_HEADINGS;
     followToc(nav.hidden ? [] : entries);
   }
-  return (now = false) => {
+  const update = (now = false) => {
     clearTimeout(timer);
     if (now) build();
     else timer = setTimeout(build, 300);
   };
+  // The column shown again (F2 hiding the preview, a wider window): the
+  // list is made then, as it wasn't while hidden.
+  const rail = nav.closest('.rail');
+  if (rail) new ResizeObserver(() => update()).observe(rail);
+  return update;
 }
 
 // The scroll padding the bars take at the window's top (style.css, Editing).

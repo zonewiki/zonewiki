@@ -111,7 +111,11 @@ def test_the_editor_lists_its_own_headings(new_page, wiki):
     page.goto("/edit/release")
     field = page_editor(page)
     if page.locator(".preview-pane.visible").count():
-        page.keyboard.press("F2")   # markdown's preview takes the columns' place
+        # Markdown's preview takes the columns' place; the list, not made
+        # while the column is hidden, is made once F2 shows it (also when
+        # every pause of the editor's start is long over).
+        page.wait_for_timeout(1000)
+        page.keyboard.press("F2")
     toc = page.locator(".rail-toc")
     expect(toc.locator("li a")).to_have_text([f"Part {i}" for i in range(1, 9)])
     expect(toc.locator("li")).to_have_class([""] * 8)
