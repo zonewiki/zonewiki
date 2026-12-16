@@ -39,7 +39,9 @@ def saved(pg):
     expect(pg.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=6000)
 
 
-def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki):
+@pytest.mark.both_surfaces(visual_xfail="the visual applyText replaces the block she edits, and her caret "
+                                        "leaves it for the next block (js/visual/surface.js)")
+def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_surface):
     alice, bob = editors
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
@@ -51,8 +53,13 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki):
     expect(alice.locator(".conflict-banner")).to_have_count(0)
     assert wiki.read("plans") == editor.text()
     # Her cursor stayed where she typed.
-    assert editor.caret() == \
-        editor.text().index("By Alice.") + len("By Alice.")
+    if editor_surface == "markdown":
+        assert editor.caret() == editor.text().index("By Alice.") + len("By Alice.")
+    else:
+        editor.type("!")
+        editor.expect_text(re.compile(r"First\. By Alice\.!\n"))
+        alice.keyboard.press("Control+z")
+        editor.expect_text(re.compile(r"First\. By Alice\.\n"))
     # bob's next save takes alice's line in the same way.
     type_after(bob, "!", "By Bob.")
     saved(bob)
@@ -62,6 +69,7 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki):
     page_editor(bob).expect_text(PAGE.replace("Second.", "Second. By Bob.!"))
 
 
+@pytest.mark.both_surfaces
 def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
     """alice types on before her save's merged answer is back: her textarea
     is left alone, and her next save merges bob's change in again."""
@@ -97,10 +105,18 @@ def clash(editors):
     return alice, bob, banner
 
 
-def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki):
+@pytest.mark.both_surfaces
+def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki, editor_surface):
     alice, _, banner = clash
     banner.get_by_role("button", name="Merge by hand").click()
     expect(banner).to_have_count(0)
+    # The markers are lines of text: the visual editor swaps to markdown, and says why.
+    expect(alice.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    note = alice.locator("#editor-note")
+    if editor_surface == "visual":
+        expect(note).to_have_text("Merging by hand is done in the markdown editor.")
+    else:
+        expect(note).to_be_hidden()
     editor = page_editor(alice)
     editor.expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
     alice.wait_for_timeout(2500)
@@ -113,6 +129,7 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki):
     expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
+@pytest.mark.both_surfaces
 def test_reload_theirs_keeps_mine_in_the_history(clash, wiki):
     alice, _, banner = clash
     banner.get_by_role("button", name="Reload theirs").click()
@@ -122,6 +139,7 @@ def test_reload_theirs_keeps_mine_in_the_history(clash, wiki):
     assert "First. By Alice." in wiki.git("show", "HEAD~1:plans.md")
 
 
+@pytest.mark.both_surfaces
 def test_keep_mine_overwrites_with_theirs_in_git(clash, wiki):
     alice, _, banner = clash
     banner.get_by_role("button", name="Keep mine").click()
@@ -137,6 +155,7 @@ def test_keep_mine_overwrites_with_theirs_in_git(clash, wiki):
     assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice. Again.")
 
 
+@pytest.mark.both_surfaces
 def test_done_on_a_clash_shows_the_banner_with_its_choices(editors):
     alice, bob = editors
     type_after(bob, " By Bob.", "First.")
@@ -149,6 +168,7 @@ def test_done_on_a_clash_shows_the_banner_with_its_choices(editors):
     assert "/edit/plans" in alice.url
 
 
+@pytest.mark.both_surfaces
 def test_changes_left_in_conflict_come_back_on_the_next_visit(editors, wiki):
     """alice leaves the page before her clashing change is saved: it is kept
     for her (not in the page), and her next visit offers the choices."""
@@ -179,6 +199,7 @@ def wait_for(pg, path):
     return False
 
 
+@pytest.mark.both_surfaces
 @pytest.mark.parametrize("state", ["the banner up", "markers left"])
 def test_leaving_in_a_conflict_keeps_the_text(clash, wiki, state):
     """Leaving the page with the banner up, or in a merge by hand not done:
@@ -193,6 +214,7 @@ def test_leaving_in_a_conflict_keeps_the_text(clash, wiki, state):
     expect(alice.locator(".conflict-banner")).to_contain_text("You left changes here")
 
 
+@pytest.mark.both_surfaces
 def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     """The draft offered, merged by hand into other words: the auto-save
     names it (left_base), so it goes though the page doesn't hold its text."""
@@ -211,6 +233,7 @@ def test_a_left_draft_merged_by_hand_goes_at_its_save(clash, wiki):
     expect(alice.locator("#left-draft-base")).to_have_count(0)
 
 
+@pytest.mark.both_surfaces
 def test_a_merge_under_a_dialog_still_reaches_the_textarea(editors, wiki):
     """The merged answer comes while the search dialog is open (the textarea
     can't take focus): the textarea still gets the merged text, and the
@@ -260,6 +283,7 @@ def section_clash(page, wiki, theirs):
     return banner
 
 
+@pytest.mark.both_surfaces
 def test_keep_mine_finds_its_section_after_one_was_added_above(page, wiki):
     theirs = PAGE.replace("## One", "## New\n\nNew.\n\n## One").replace("Second.", "Second, theirs.")
     banner = section_clash(page, wiki, theirs)
@@ -268,9 +292,39 @@ def test_keep_mine_finds_its_section_after_one_was_added_above(page, wiki):
     assert wiki.read("plans") == theirs.replace("Second, theirs.", "Second. Mine.")
 
 
+@pytest.mark.both_surfaces
 def test_keep_mine_writes_nothing_when_its_section_is_gone(page, wiki):
     theirs = PAGE.replace("## Two\n\nSecond.", "## Renamed\n\nSecond, theirs.")
     banner = section_clash(page, wiki, theirs)
     banner.get_by_role("button", name="Keep mine").click()
     expect(banner).to_contain_text("nothing was overwritten")
     assert wiki.read("plans") == theirs
+
+
+# ── The visual editor: a merged text it can't show ────────────────────────────
+
+# The live surface's applyText fails, as on a text it can't show (CantRead).
+# (When it can't write its own text either, nothing is put in:
+# test_visual_editor.py, test_a_merge_the_editor_cant_show_is_not_taken_as_held.)
+VISUAL_CANT_APPLY = """async () => {
+    const s = (await import('/public/js/editor.js')).editorSurface;
+    s.applyText = () => { throw new Error('a test: the merged text'); };
+}"""
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_merge_the_visual_editor_cant_show_goes_into_markdown(editor_surface, editors, wiki):
+    alice, bob = editors
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    page_editor(alice)
+    alice.evaluate(VISUAL_CANT_APPLY)
+    type_after(alice, " By Alice.", "First.")
+    saved(alice)
+    want = PAGE.replace("First.", "First. By Alice.").replace("Second.", "Second. By Bob.")
+    expect(alice.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(alice.locator("#editor-note")).to_have_text(
+        "This page has text the visual editor can’t show safely, so it is in markdown.")
+    page_editor(alice).expect_text(want)
+    assert wiki.read("plans") == want
+

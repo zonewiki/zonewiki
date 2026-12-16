@@ -122,13 +122,28 @@ def _edit_with_cursor(page, wiki, text, at, end=None):
     page.locator(".tasks-app[data-ready]").wait_for(state="attached")   # the hidden tasks has started
 
 
+def _make_task_at(page, wiki, text, anchor=None):
+    """The editor on notes holding text, the caret after anchor (all the
+    text selected without one), then Make task, on either surface."""
+    wiki.write("notes", "# Notes\n\n" + text)
+    page.goto("/edit/notes")
+    editor = page_editor(page)
+    if anchor:
+        editor.caret_after(anchor)
+    else:
+        editor.select_all()
+    page.locator(".tasks-app[data-ready]").wait_for(state="attached")   # the hidden tasks has started
+    # The visible one: the format bar's, or the visual toolbar's.
+    page.get_by_role("button", name="Make a task from the line or selection").click()
+
+
 def _save_modal(page):
     page.locator("#task-edit-modal").get_by_role("button", name="Save").click()
 
 
+@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's")
 def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
-    _edit_with_cursor(page, wiki, "Action items:\n- [ ] Call Bob tomorrow #work\nend", 20)
-    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    _make_task_at(page, wiki, "Action items:\n- [ ] Call Bob tomorrow #work\nend", "Call")
     modal = page.locator("#task-edit-modal")
     expect(modal).to_be_visible()
     expect(page.locator("#task-edit-title")).to_have_value("Call Bob tomorrow #work")
@@ -196,12 +211,12 @@ def test_make_task_made_but_unanswered_still_writes_the_ref_once(page, wiki):
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
+@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's")
 def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     existing = _task(page, title="Already a task")
     text = (f"## Action items\n- [ ] First thing\n\n1. Second thing tomorrow #home\n"
             f"- [[task:{existing['id'][:8]}]]\nPlain line")
-    _edit_with_cursor(page, wiki, text, 0, len(text))
-    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    _make_task_at(page, wiki, text)         # all of it: the page's heading stays as it is
     batch = page.locator("#task-edit-batch")
     expect(batch).to_be_visible()
     expect(page.locator("#task-edit-title")).to_be_hidden()
@@ -452,9 +467,9 @@ def test_make_task_from_a_selection_inside_a_sentence(page, wiki):
         f"# Notes\n\nWe agreed: [[task:{t['id'][:8]}]] Done.")
 
 
+@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's")
 def test_make_task_undo_deletes_the_task_and_restores_the_text(page, wiki):
-    _edit_with_cursor(page, wiki, "- [ ] Water plants", 3)
-    page.locator('.fmt-btn[data-fmt="maketask"]').click()
+    _make_task_at(page, wiki, "- [ ] Water plants", "Water")
     _save_modal(page)
     expect(page.locator(".task-undo-toast")).to_be_visible()
     assert len(_open_tasks(wiki)) == 1

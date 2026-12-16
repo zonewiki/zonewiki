@@ -1,19 +1,30 @@
 """The browser tests reach Zonewiki's markdown fields through a driver.
 
-The page editor, a task's notes and its comment field are textareas now;
-a visual editor surface is to take their place later, and the same tests
-are to run against both. So a test doesn't address the textarea itself:
-it asks page_editor(page), task_notes(scope) or task_comment(scope) for the
-field's text, to put text in, to type, to select and to press keys, and
-each of those is written once, here, where another surface swaps it.
+The page editor has two surfaces: the markdown one (a textarea) and the
+visual one (js/visual/surface.js); a task's notes and its comment field are
+textareas. So a test doesn't address the field itself: it asks
+page_editor(page), task_notes(scope) or task_comment(scope) for the field's
+text, to put text in, to type, to select and to press keys, and each of
+those is written here, once per surface.
 
-A test that checks the textarea as an element on purpose (its font size,
+page_editor waits until the editor has settled on its surface
+(#editor-form[data-surface], set by js/editor.js once the visual one has
+loaded or fallen back) and gives a MarkdownField or a VisualField. A test
+marked @pytest.mark.both_surfaces runs on each (the editor_surface fixture,
+tests/e2e/conftest.py); what only a textarea has (a caret as an offset in
+the text, a selection by offsets, a value set without an event) raises
+MarkdownOnly on the visual one.
+
+A test that checks the field as an element on purpose (its font size,
 its box, a property only a textarea has) uses the field's locator.
 
 Timing is the textarea's own: set_text is Playwright's fill (one input
 event), type is press_sequentially (key by key at the caret), and the
 expect_… methods wait as expect() does.
 """
+
+import re
+import time
 
 from playwright.sync_api import expect
 
@@ -112,8 +123,140 @@ class MarkdownField:
         self.locator.evaluate(_CARET_AFTER, text)
 
 
-def page_editor(scope) -> MarkdownField:
-    """The page editor's text (/edit/…), in a page or a locator."""
+class MarkdownOnly(Exception):
+    """What only the markdown surface (a textarea) can do, asked of the
+    visual one."""
+
+
+# The live surface, as editor.js exports it (the module the page loaded:
+# zonewiki.js imports ./js/editor.js, so the same URL is the same module).
+_LIVE = "const s = (await import('/public/js/editor.js')).editorSurface;"
+
+# Puts the caret right after the first occurrence of a text in the doc's
+# text (one text node: not across a mark's edge), and focuses the editor.
+_VISUAL_CARET_AFTER = """async text => {
+    %s
+    const ed = s.editor;
+    let at = -1;
+    ed.state.doc.descendants((node, pos) => {
+        if (at >= 0 || !node.isText) return at < 0;
+        const i = node.text.indexOf(text);
+        if (i >= 0) at = pos + i + text.length;
+    });
+    if (at < 0) throw new Error('not in the editor: ' + text);
+    ed.view.focus();   // now: Tiptap's focus command waits for the next frame, and keys before it go elsewhere
+    ed.commands.setTextSelection(at);
+}""" % _LIVE
+
+
+class VisualField:
+    """The page editor's visual surface. Read and changed through the live
+    surface (editor.js's editorSurface), so a swap to markdown meanwhile
+    (Merge by hand) is followed; keys go through the browser."""
+
+    def __init__(self, scope):
+        self.page = getattr(scope, "page", scope)
+        self.locator = scope.locator("#editor-form .zv-host [contenteditable]")
+
+    def _live(self, body: str, arg=None):
+        return self.page.evaluate("async a => { %s %s }" % (_LIVE, body), arg)
+
+    # What it holds.
+
+    def text(self) -> str:
+        return self._live("return s.getText();")
+
+    def _wait_text(self, value, want: bool, timeout: float):
+        match = (lambda t: t is not None and value.search(t) is not None) if isinstance(value, re.Pattern) \
+            else (lambda t: t == value)
+        end = time.monotonic() + timeout / 1000
+        while True:
+            got = self.text()
+            if match(got) == want:
+                return
+            if time.monotonic() > end:
+                raise AssertionError(f"the visual editor's text {'is not' if want else 'is still'} "
+                                     f"{value!r}: {got!r}")
+            self.page.wait_for_timeout(100)
+
+    def expect_text(self, value, timeout: float = 5000):
+        """Waits until the editor's text is value (a string or a pattern,
+        searched as expect's to_have_value does)."""
+        self._wait_text(value, True, timeout)
+
+    def expect_not_text(self, value, timeout: float = 5000):
+        self._wait_text(value, False, timeout)
+
+    def caret(self) -> int:
+        raise MarkdownOnly("caret(): the visual editor's caret is no offset in the text")
+
+    def selected_text(self) -> str:
+        return self._live("const { from, to } = s.editor.state.selection;"
+                          "return s.editor.state.doc.textBetween(from, to, '\\n');")
+
+    # Changing it.
+
+    def set_text(self, value: str):
+        """Replaces all the text as one undoable input, focused: the
+        surface's applyText (Tiptap's paste reads text/plain as plain text,
+        not as markdown, so a paste wouldn't put the markdown in)."""
+        self.select_all()
+        self._live("s.applyText(a);", value)
+
+    def set_text_without_input(self, value: str):
+        raise MarkdownOnly("set_text_without_input(): the visual editor has no value to set behind its back")
+
+    def type(self, text: str):
+        """Types at the caret, key by key (focusing the editor first)."""
+        self.locator.press_sequentially(text)
+
+    def insert(self, text: str):
+        """Puts text in place of the selection as the browser's own edit,
+        focusing the editor first."""
+        self.locator.focus()
+        self.page.keyboard.insert_text(text)
+
+    def press(self, key: str):
+        self.locator.press(key)
+
+    # The caret and the selection.
+
+    def click(self, **kw):
+        self.locator.click(**kw)
+
+    def focus(self):
+        self._live("s.editor.view.focus();")
+
+    def blur(self):
+        self.locator.evaluate("el => el.blur()")
+
+    def select(self, start, end=None, focus: bool = False):
+        raise MarkdownOnly("select(): the visual editor's selection is no offsets in the text")
+
+    def select_all(self):
+        """Focuses the editor and selects all its text."""
+        self._live("s.editor.view.focus(); s.editor.commands.selectAll();")
+
+    def caret_after(self, text: str):
+        """Focuses the editor and puts the caret right after the first
+        occurrence of text (as it reads, not as markdown)."""
+        self.page.evaluate(_VISUAL_CARET_AFTER, text)
+
+
+def page_editor(scope, timeout: float = 10000):
+    """The page editor (/edit/…), in a page or a locator: once it has
+    settled on its surface, a MarkdownField or a VisualField."""
+    form = scope.locator("#editor-form[data-surface]")
+    expect(form).to_have_count(1, timeout=timeout)
+    if form.get_attribute("data-surface") == "visual":
+        return VisualField(scope)
+    return markdown_field(scope)
+
+
+def markdown_field(scope) -> MarkdownField:
+    """The page editor's markdown surface, live or not: behind the visual
+    one it is the hidden textarea, not kept in step (for the visual editor's
+    own tests, which check just that)."""
     return MarkdownField(scope.locator("#editor-textarea"))
 
 

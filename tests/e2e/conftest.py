@@ -433,11 +433,57 @@ def pick_date(picker, d: str, tap: bool = False):
 
 def pytest_generate_tests(metafunc):
     """ZONE_E2E_REPEAT=N runs every chosen test N times (./run.sh flaky): a
-    test that fails once in fifty runs is found, and its fix shown to hold."""
+    test that fails once in fifty runs is found, and its fix shown to hold.
+    A test marked both_surfaces runs once per editor surface (editor_surface)."""
+    both = metafunc.definition.get_closest_marker("both_surfaces")
+    if both:
+        metafunc.parametrize("editor_surface", [both_surfaces_param(s, both.kwargs) for s in SURFACES],
+                             indirect=True)
     n = int(os.environ.get("ZONE_E2E_REPEAT") or 1)
     if n > 1:
         metafunc.fixturenames.append("_again")
         metafunc.parametrize("_again", range(n))
+
+
+# ── Both editor surfaces ──────────────────────────────────────────────────────
+
+# The page editor's surfaces (docs/spec/editor.md, Choosing the editor).
+SURFACES = ["markdown", "visual"]
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "both_surfaces(visual_xfail=None): run the test on each of the page "
+                            "editor's surfaces, markdown and visual (the editor_surface fixture); visual_xfail: "
+                            "why the visual run may fail yet (what it waits for)")
+
+
+def both_surfaces_param(surface, kw):
+    """One surface of a both_surfaces test: the visual one expected to fail
+    (not strictly) while visual_xfail names what it waits for."""
+    why = kw.get("visual_xfail") if surface == "visual" else None
+    return pytest.param(surface, marks=pytest.mark.xfail(reason=why, strict=False)) if why else surface
+
+
+@pytest.fixture(autouse=True)
+def _editor_surface_first(editor_surface):
+    """Every test has its surface, set before the others' fixtures (autouse
+    ones come first): the wiki's default editor is in its settings before
+    its server starts."""
+
+
+@pytest.fixture()
+def editor_surface(request, monkeypatch):
+    """The page editor's surface for the test: the wiki's default editor
+    (editor = … in .zone/config) set to it; "markdown" when the test isn't
+    parametrised. A test marked @pytest.mark.both_surfaces gets each in
+    turn; editor_driver.page_editor gives the field of the one live."""
+    surface = getattr(request, "param", "markdown")
+    if surface not in SURFACES:
+        raise ValueError(f"no editor surface {surface!r}: {SURFACES}")
+    if surface == "visual":
+        # First: before any [section] the test's own settings may open.
+        monkeypatch.setattr(settings, "CONFIG_FILE", "editor = visual\n" + settings.CONFIG_FILE)
+    return surface
 
 
 # ── Browser ───────────────────────────────────────────────────────────────────

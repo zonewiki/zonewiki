@@ -52,8 +52,11 @@ if (editorTextarea && previewPane) {
         .finally(() => { window.location.href = href; });
     },
   });
+  // #editor-form[data-surface] names the live surface once the one chosen
+  // is settled (the browser tests wait for it): markdown at once, visual
+  // when it has loaded or fallen back (below).
   let surface = editorSurface = md;
-  editorForm.dataset.surface = 'markdown';
+  if (editorTextarea.dataset.editor !== 'visual') editorForm.dataset.surface = 'markdown';
 
   // Auto-show preview on wide screens
   if (window.innerWidth >= 1000) togglePreview();
@@ -734,7 +737,7 @@ if (editorTextarea && previewPane) {
   if (editorTextarea.dataset.editor === 'visual') {
     loadVisual().then(v => {
       if (v && !markdownForced && surface === md && swapTo(v) && editorTextarea.dataset.cursor === 'end') v.focus({ atEnd: true });
-    });
+    }).finally(() => { editorForm.dataset.surface ||= 'markdown'; });
   }
 }
 

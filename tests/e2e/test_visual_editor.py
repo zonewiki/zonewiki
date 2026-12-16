@@ -8,6 +8,7 @@ import re
 
 from playwright.sync_api import expect
 
+from editor_driver import markdown_field
 from tests import settings
 
 # A page whose markdown the visual editor would write otherwise: written
@@ -65,7 +66,7 @@ def test_a_page_opens_in_visual_by_the_wikis_default(page, wiki):
     box = page.get_by_role("textbox", name="Page text")
     expect(box).to_be_visible()
     expect(box.locator("h1")).to_have_text("Odd page")
-    expect(page.locator("#editor-textarea")).to_be_hidden()
+    expect(markdown_field(page).locator).to_be_hidden()
     expect(page.locator("#format-bar")).to_be_hidden()
     # No preview in visual: F2 does nothing.
     expect(page.locator(".preview-pane")).to_be_hidden()
@@ -102,7 +103,7 @@ def test_the_switch_keeps_the_text_and_the_choice(page, wiki):
     with page.expect_response("**/api/editor-choice"):
         page.get_by_role("button", name="Markdown", exact=True).click()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    assert page.locator("#editor-textarea").input_value() == ODD
+    assert markdown_field(page).locator.input_value() == ODD
     assert choices == ["editor=visual", "editor=markdown"]
     expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
     expect(page.locator("#editor-note")).to_be_hidden()
@@ -132,7 +133,7 @@ def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
     page.request.post("/logout")
     choices = visual_editor_posts(page, "/api/editor-choice")
     visual_editor_open(page, "odd")
-    expect(page.locator("#editor-textarea")).not_to_have_attribute("data-editor-remember", re.compile(".*"))
+    expect(markdown_field(page).locator).not_to_have_attribute("data-editor-remember", re.compile(".*"))
     page.get_by_role("button", name="Markdown", exact=True).click()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     page.get_by_role("button", name="Visual", exact=True).click()
@@ -149,7 +150,7 @@ def test_a_chat_page_stays_in_markdown(page, wiki):
     page.goto("/edit/talk")
     expect(page.locator("#editor-note")).to_have_text("A chat page is edited in markdown.")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    expect(page.locator("#editor-textarea")).to_have_value(chat)
+    expect(markdown_field(page).locator).to_have_value(chat)
     assert choices == []
 
 
@@ -161,7 +162,7 @@ def test_a_page_the_visual_editor_cant_read_opens_in_markdown(page, wiki):
     page.goto("/edit/odd")
     expect(page.locator("#editor-note")).to_have_text(re.compile("can’t show safely"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    expect(page.locator("#editor-textarea")).to_have_value(ODD)
+    expect(markdown_field(page).locator).to_have_value(ODD)
 
 
 def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
@@ -171,7 +172,7 @@ def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
     page.goto("/edit/odd")
     expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    expect(page.locator("#editor-textarea")).to_be_visible()
+    expect(markdown_field(page).locator).to_be_visible()
 
 
 def test_a_text_that_cant_be_written_is_never_posted(page, wiki):
@@ -317,7 +318,7 @@ def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):
     page.wait_for_timeout(300)
     # Not put into the hidden textarea, nor taken as what the editor holds:
     # once it can write again, the next save merges theirs again.
-    assert "theirs" not in page.locator("#editor-textarea").input_value()
+    assert "theirs" not in markdown_field(page).locator.input_value()
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     page.unroute("**/api/save/odd")
     page.evaluate("() => { const s = window.visualEditorSurface; s.getText = s.realGetText; }")

@@ -10,9 +10,10 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import _new_page, box_of, wait_until
-from editor_driver import END, page_editor, task_notes
+from editor_driver import END, VisualField, page_editor, task_notes
 
 
+@pytest.mark.both_surfaces
 def test_autosave_writes_file_without_commit(page, wiki):
     wiki.write("notes", "# Notes\n\n")
     wiki.git("add", "-A")
@@ -31,7 +32,8 @@ def test_autosave_writes_file_without_commit(page, wiki):
 
     # Debounced ~2s after the last keystroke, then the dot clears.
     expect(dot).not_to_have_class("save-dot unsaved", timeout=5000)
-    assert wiki.read("notes").endswith("typed in the browser")
+    # (The visual editor ends its new paragraph with a line break.)
+    assert wiki.read("notes").rstrip("\n").endswith("typed in the browser")
     assert wiki.head() == head, "auto-save must not commit"
 
 
@@ -47,8 +49,10 @@ def test_live_preview_renders_markdown(page, wiki):
     expect(preview).to_be_visible()
 
 
+@pytest.mark.both_surfaces
 def test_done_commits_and_shows_page(page, wiki):
     page.goto("/edit/fresh")
+    page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("hello from done")
     page.get_by_role("button", name="Done").click()
@@ -57,8 +61,10 @@ def test_done_commits_and_shows_page(page, wiki):
     assert wiki.git("log", "-1", "--format=%s").strip() == "Update fresh"
 
 
+@pytest.mark.both_surfaces
 def test_ctrl_s_is_done(page, wiki):
     page.goto("/edit/keyed")
+    page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("saved by shortcut")
     page.keyboard.press("Control+s")
@@ -66,15 +72,17 @@ def test_ctrl_s_is_done(page, wiki):
     assert "saved by shortcut" in wiki.read("keyed")
 
 
+@pytest.mark.both_surfaces
 def test_navigating_away_saves_pending_edit(page, wiki):
     wiki.write("draft", "# Draft\n\n")
     page.goto("/edit/draft")
+    page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("not yet auto-saved")
     # Leave well inside the 2s debounce: the pagehide beacon must catch it.
     page.goto("/page/index")
     page.wait_for_timeout(300)
-    assert wiki.read("draft").endswith("not yet auto-saved")
+    assert wiki.read("draft").rstrip("\n").endswith("not yet auto-saved")
 
 
 @pytest.fixture()
@@ -116,6 +124,7 @@ def slow_saves(browser, base_url, wiki):
     assert pg.js_errors == [], f"uncaught JS errors: {pg.js_errors}"
 
 
+@pytest.mark.both_surfaces
 def test_overlapping_autosaves_are_no_conflict(slow_saves, wiki):
     # The second auto-save starts while the first one's answer is still out.
     # It used to send the hash from before the first save and be refused:
@@ -123,26 +132,29 @@ def test_overlapping_autosaves_are_no_conflict(slow_saves, wiki):
     page = slow_saves
     wiki.write("notes", "# Notes\n\n")
     page.goto("/edit/notes")
+    page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("one")
     page.wait_for_timeout(2300)
     page.keyboard.type(" two")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=10000)
     expect(page.locator(".conflict-banner")).to_have_count(0)
-    assert wiki.read("notes").endswith("one two")
+    assert wiki.read("notes").rstrip("\n").endswith("one two")
 
 
+@pytest.mark.both_surfaces
 def test_done_waits_for_autosave_in_flight(slow_saves, wiki):
     page = slow_saves
     wiki.write("notes", "# Notes\n\n")
     page.goto("/edit/notes")
+    page_editor(page)
     page.keyboard.press("Control+End")
     page.keyboard.type("one")
     page.wait_for_timeout(2300)
     page.keyboard.type(" two")
     page.keyboard.press("Control+s")
     page.wait_for_url("**/page/notes", timeout=10000)
-    assert wiki.read("notes").endswith("one two")
+    assert wiki.read("notes").rstrip("\n").endswith("one two")
     assert wiki.git("log", "-1", "--format=%s").strip() == "Update notes"
 
 
@@ -305,6 +317,44 @@ def test_an_upload_keeps_the_undo_history(page, wiki, how):
     assert undo_until(page, editor, typed)
     page.keyboard.press("Control+z")                 # the typing before it, too
     editor.expect_not_text(typed)
+
+
+@pytest.mark.both_surfaces(visual_xfail="uploads in the visual editor are V7's (js/visual)")
+def test_a_file_dropped_on_the_editor_is_uploaded_and_linked(page, wiki):
+    wiki.write("files", "# Files\n\nsee\n")
+    page.goto("/edit/files")
+    editor = page_editor(page)
+    editor.caret_after("see")
+    files = page.evaluate_handle("""() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+        return dt;
+    }""")
+    editor.locator.dispatch_event("drop", {"dataTransfer": files})
+    editor.expect_text(re.compile(r"\[notes\.txt\]\(/_assets/notes\.txt\)"))
+    assert (wiki.root / "_assets" / "notes.txt").read_text() == "hello"
+
+
+@pytest.mark.both_surfaces
+def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki, editor_surface):
+    # Written back untouched, a page's markdown would change (the visual
+    # editor's own way of writing it): nothing is posted, nothing written.
+    odd = "# Odd page\n\n* star item\n*  two spaces\n\n1) paren list\n\n__strong__ and *em*\n\n\nLast para.\n"
+    wiki.write("odd", odd)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "seed")
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "/api/save/" in r.url else None)
+    page.goto("/edit/odd")
+    editor = page_editor(page)
+    assert isinstance(editor, VisualField) == (editor_surface == "visual")
+    expect(editor.locator).to_be_focused()
+    expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
+    page.goto("/page/odd")
+    expect(page.locator(".page-header h1")).to_have_text("Odd page")
+    assert posts == []
+    assert wiki.read("odd") == odd
+    assert wiki.git("status", "--porcelain") == ""
 
 
 def test_preview_grows_on_very_wide_screens(new_page, wiki):
