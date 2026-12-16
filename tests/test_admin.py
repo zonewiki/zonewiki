@@ -62,7 +62,8 @@ class TestWhoSeesIt:
         assert resp.status_code == 302 and resp.headers["Location"] == "/admin/users"
 
     @pytest.mark.parametrize("path", ["/admin/users/bob/role", "/admin/users/bob/disable", "/admin/users/bob/enable",
-                                      "/admin/users/bob/remove", "/admin/users/bob/groups", "/groups/includes"])
+                                      "/admin/users/bob/remove", "/admin/users/bob/groups", "/groups/includes",
+                                      "/admin/wiki/editor"])
     def test_anyone_else_gets_a_404_and_nothing_changes(self, client, users, git_wiki_dir, path):
         login(client, "bob")
         before = config(git_wiki_dir)
@@ -228,6 +229,36 @@ class TestChanges:
         assert client.get("/admin/users", headers=HOST).status_code == 200
 
 
+class TestEditor:
+    """The editor a page opens in: the admin's default (editor), and each
+    user's own choice, kept by the editor's switch (docs/spec/editor.md)."""
+
+    def test_the_default_and_a_users_own_choice(self, admin, client, git_wiki_dir):
+        def editor_of(name):
+            login(client, name)
+            body = client.get("/edit/plans", headers=HOST).data.decode()
+            return re.search(r'data-editor="(\w+)"', body).group(1)
+
+        resp = post(admin, "/admin/wiki/editor", editor="visual")
+        assert resp.status_code == 303 and resp.headers["Location"] == "/admin/wiki?done=editor"
+        assert "\neditor = visual" in config(git_wiki_dir)
+        assert "the visual editor for who hasn" in admin.get("/admin/wiki?done=editor", headers=HOST).data.decode()
+        assert editor_of("bob") == "visual"
+        assert post(client, "/api/editor-choice", editor="markdown").status_code == 204
+        assert editor_of("bob") == "markdown" and editor_of("carol") == "visual"
+        login(client, "alice")
+        assert post(client, "/admin/wiki/editor", editor="markdown").status_code == 303
+        assert "editor =" not in config(git_wiki_dir)
+        assert editor_of("carol") == "markdown"
+
+    def test_a_value_that_is_no_editor_is_refused(self, admin, git_wiki_dir):
+        before = config(git_wiki_dir)
+        resp = post(admin, "/admin/wiki/editor", editor="wysiwyg")
+        assert resp.status_code == 400 and "isn&#39;t an editor" in resp.data.decode()
+        assert config(git_wiki_dir) == before
+        assert post(admin, "/api/editor-choice", editor="wysiwyg").status_code == 400
+
+
 class TestRefused:
 
     def test_the_last_admin_cant_step_down(self, admin, git_wiki_dir):
@@ -313,7 +344,8 @@ class TestRefused:
         assert ".zone/config" in body and str(git_wiki_dir) not in body, body
 
     @pytest.mark.parametrize("path,data", [("/admin/wiki/timezone", {"timezone": "Europe/Vienna"}),
-                                           ("/admin/wiki/listed-spaces", {"listed": "no"})])
+                                           ("/admin/wiki/listed-spaces", {"listed": "no"}),
+                                           ("/admin/wiki/editor", {"editor": "visual"})])
     def test_the_wiki_tab_says_a_settings_file_it_cant_read_without_the_path(self, admin, git_wiki_dir, path, data):
         with settings_file_unreadable(git_wiki_dir):
             resp = post(admin, path, **data)

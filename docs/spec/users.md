@@ -99,6 +99,7 @@ Edit it by hand or with the commands (Commands, below); a running Zonewiki takes
 | `signup-approval` | An account made by sign-up can't sign in until an admin approves it | `yes`/`no` (as `query-log`) | no |
 | `require-email` | Every account confirms a mail address before it uses the wiki in the browser (Requiring a mail address, below); without mail in the deployment it does nothing, and the log says so | `yes`/`no` (as `query-log`) | no |
 | `listed-spaces` | `no`: no space is shown to anyone who isn't in it, one its owners marked listed too, and Manage… offers no Listed (A listed space, below; the Admin page's Wiki tab) | `yes`/`no` (as `query-log`); a value that is neither is the file's error, and leaves it off | yes |
+| `editor` | The editor a page opens in for whoever hasn't chosen one with the editor's switch (Choosing the editor in `docs/spec/editor.md`; the Admin page's Wiki tab) | `visual` or `markdown`, any case; another value is the file's error, and never opens the visual editor | `markdown` |
 
 ### The notice
 

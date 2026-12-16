@@ -913,7 +913,7 @@ Zonewiki's own state, none of it in git (`.git/info/exclude` has `/.zone/*`, and
 - `config.lock`, `links.lock`, `grants.lock`, `removed-users.lock` — empty files the writers of those four lock (`LockFile`, flock), so two writers take turns
 - `usage/counts.json`, `usage/users.json` — how much the wiki is used, as counts a day for 8 weeks, and the day each user was last active (Usage in `docs/spec/users.md`); `counts.json` holds no name and is the one file here a host may read
 - `seen/<user>.json` — what each user has seen of the tasks' news (What you have seen, under News on your tasks in `docs/spec/tasks.md`)
-- `watch/<user>.json` — the pages and folders each user watches, what they have seen of them (Watching pages in `docs/spec/navigation.md`), the kinds of mail they turned on (Notifications in `docs/spec/users.md`), the pages that mention them or they were told of (Mentions on pages and Telling someone about a page in `docs/spec/navigation.md`), the task lists they follow and the tasks of them they unfollowed (Following a list in `docs/spec/tasks.md`) and, for a day, what they marked read on Updates (so that it can be unread again)
+- `watch/<user>.json` — the pages and folders each user watches, what they have seen of them (Watching pages in `docs/spec/navigation.md`), the kinds of mail they turned on (Notifications in `docs/spec/users.md`), the pages that mention them or they were told of (Mentions on pages and Telling someone about a page in `docs/spec/navigation.md`), the task lists they follow and the tasks of them they unfollowed (Following a list in `docs/spec/tasks.md`), the editor they last switched to (Choosing the editor in `docs/spec/editor.md`) and, for a day, what they marked read on Updates (so that it can be unread again)
 - `digest.json` — the last morning each user's mail was looked into, and up to when they were told what is new (The morning's mail in `docs/spec/tasks.md`)
 - `wake` — the next moment Zonewiki wants to be started for the morning's mail, one line in UTC; no file when nobody wants it (When to be started, above)
 - `aside/<n>/` — the old files a landing overwrites or removes, set aside for its take-back while it runs (a private space's among them), taken away when it is done; what a stop left is cleared by the next start (How a page write is made in `docs/spec/rendering.md`)
@@ -1113,7 +1113,7 @@ The hosted Zonewiki writes the same file (its account page's export) and takes o
 | `zonewiki export --work FOLDER` | Puts the export together in FOLDER, not beside FILE (for stdout: not in the wiki's `.zone/`) |
 | `zonewiki import FILE` | Makes the wiki in `ZONE_DATA` from FILE; `-` is stdin, which is what `./run.sh import` uses |
 | `zonewiki import --max-size SIZE FILE` | Refuses a wiki that would take more than SIZE on disk (`1GB`), its history and its files |
-| `zonewiki import --users-only FILE` | Of the settings file, takes the users, the groups, `locale`, `date-format`, `timezone` and `noshare` only; a user's mail address comes along not confirmed (Mail addresses in `docs/spec/users.md`) |
+| `zonewiki import --users-only FILE` | Of the settings file, takes the users, the groups, `locale`, `date-format`, `timezone`, `noshare` and `editor` only; a user's mail address comes along not confirmed (Mail addresses in `docs/spec/users.md`) |
 | `zonewiki import --work FOLDER FILE` | Unpacks the archive in FOLDER, not in `ZONE_DATA` |
 
 An import's options come before the file.

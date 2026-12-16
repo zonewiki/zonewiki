@@ -362,6 +362,8 @@ EXEMPT = {
     # The admin page: admins only, names and roles, no page (test_admin.py)
     "GET /admin/wiki", "POST /admin/wiki/timezone",   # the wiki's timezone, an admin's (test_timezone.py)
     "POST /admin/wiki/listed-spaces",   # whether owners may list a space, an admin's (test_spaces_listed.py)
+    "POST /admin/wiki/editor",      # the editor pages open in, an admin's (test_admin.py)
+    "POST /api/editor-choice",      # the caller's own choice of editor, in their watch file, no page (test_admin.py)
     "GET /admin", "GET /admin/users", "POST /admin/users/{name}/role", "POST /admin/users/{name}/groups", "POST /admin/users/{name}/disable", "POST /admin/users/{name}/enable",
     "POST /admin/users/{name}/remove", "POST /admin/users/invite", "POST /admin/users/{name}/reset", "POST /admin/users/{name}/revoke",
     "GET /welcome/{token}", "POST /welcome/{token}",   # a link's own page: sets one password (test_admin.py)

@@ -18,6 +18,18 @@ How it works comes last: saves in order, the code the task app shares, section s
   The slug label shrinks with an ellipsis (full slug in its tooltip) and the buttons keep their size, so a long slug never pushes Done off-screen.
   The toolbar has no Cancel button.
 
+## Choosing the editor
+
+A page opens in the markdown editor or the visual one.
+Which: the one the user last switched to with the editor's switch, else the wiki's default, which an admin sets on the Admin page's Wiki tab (`editor` in the settings file, The wiki's keys in `docs/spec/users.md`), else markdown.
+
+- **A choice is the user's own**: the switch keeps it (`POST /api/editor-choice`) in their watch file (How watching works in `docs/spec/navigation.md`), no commit, nothing of the wiki; a name is taken from the session alone.
+  The editor's page says what it opens in and whether the switch may keep it (`data-editor`, `data-editor-remember` on `#editor-textarea`), and the embeds' kinds the visual editor keeps as they are (`data-embed-kinds`).
+- **A public wiki's visitor** edits in the wiki's default and may switch for the page, but keeps nothing: the page has no `data-editor-remember`, and the route sends a visitor to `/login`; no watch file is made for them, whatever a file of `_visitor` says.
+- **A viewer** edits nothing shared, and keeps no choice (403, `viewerGate`).
+- **What fails goes to the default**: a watch file that can't be read opens the default and refuses the choice (500, the file left as it is); a value in it that is no editor is none, and is kept as it is until the next choice; a settings value that is no editor is the file's error, so the settings before stay in effect.
+- The switch takes only a 204 as kept: a redirect followed to `/login` is no answer.
+
 ## Saving
 
 ### Auto-save while typing

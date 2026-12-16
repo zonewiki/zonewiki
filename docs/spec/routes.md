@@ -31,6 +31,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | POST   | `/edit/<slug>`        | Save edited content to `<slug>.md`               |
 | POST   | `/api/save/<slug>`    | Write page content to disk silently (no git commit, no redirect); used by auto-save; its answers below |
 | POST   | `/api/toggle-checkbox/<slug>` | Toggle the Nth checkbox in a page (`idx` param, with its line's `key`); see Ticking a checkbox, below |
+| POST   | `/api/editor-choice`  | The editor's switch keeps the editor turned to (`editor=visual` or `markdown`) as the signed-in user's, in their watch file, never a name the form gives: 204; 400 another value; 500 when their watch file can't be read (left as it is); 404 for who may not watch, a viewer's 403 (`viewerGate`), a visitor and a token without a session sent to `/login` (Choosing the editor in `docs/spec/editor.md`) |
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |
 | GET    | `/new`                | A form for a new page's name and whom it is for, of the spaces you write in (`SpacesWritten`: the main space and a space you only read aren't offered; `for=group:<name>` or `for=private`: where For starts); no page links to it: a page is made from a link to it, and this is the way without JavaScript |
 | POST   | `/new`                | Create `<slug>.md` (its title the name typed: one with a line break is a 400, `TitleRefused`) and redirect to it; `private=1` or `for=private`: in your private folder; `for=group:<name>`: in the folder of a group you are in |
@@ -194,8 +195,9 @@ To anyone else such a link says nothing, not even that there is such a group (`g
 | GET    | `/usage`              | Usage: how much the wiki is used, as counts a day, for admins; 404 for anyone else (Usage in `docs/spec/users.md`) |
 | GET    | `/admin`, `/admin/users` | The admin page, for admins (Managing users in `docs/spec/users.md`): `/admin` opens its first tab, Users; 404 for everyone else |
 | POST   | `/admin/users/<name>/role`, `/groups`, `/disable`, `/enable`, `/remove`, `/reset`, `/revoke`; `/admin/users/invite` | The Users tab's changes, admins only (404 for anyone else) |
-| GET    | `/admin/wiki` | The admin page's Wiki tab: the wiki's timezone, and what time it is there (The wiki's timezone in `docs/spec/users.md`), and whether owners may list a space (A listed space there); 404 for everyone but admins |
+| GET    | `/admin/wiki` | The admin page's Wiki tab: the wiki's timezone, and what time it is there (The wiki's timezone in `docs/spec/users.md`), whether owners may list a space (A listed space there), and the editor a page opens in (Choosing the editor in `docs/spec/editor.md`); 404 for everyone but admins |
 | POST   | `/admin/wiki/timezone` | Sets it (`timezone`: a name as `Europe/Vienna`; empty: the server's again); a name that is no timezone is a 400 and the page again |
+| POST   | `/admin/wiki/editor`  | The editor a page opens in for who hasn't chosen (`editor=visual` sets `editor = visual`; `markdown`, the default, unsets it; another value a 400, the file untouched); redirects to `?done=editor` |
 | POST   | `/admin/wiki/listed-spaces` | Whether owners may list a space (`listed=yes`: on, the default, which unsets `listed-spaces`; without it `listed-spaces = no`) |
 | POST   | `/admin/users/<name>/email` | An admin sets a user's mail address (`email`; empty: none), not confirmed until its owner did (Mail addresses in `docs/spec/users.md`) |
 
