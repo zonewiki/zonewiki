@@ -2,6 +2,8 @@
 vendored copies (js/figures.js); the fixtures fail a test on a request to
 another host or a Content-Security-Policy violation."""
 
+import re
+
 from playwright.sync_api import expect
 
 from editor_driver import page_editor
@@ -106,7 +108,8 @@ def test_display_math_is_no_checkbox_or_heading(page, wiki):
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
     boxes.nth(1).click()
-    page_editor(page).expect_text(MATH_BOXES.replace("- [ ] second", "- [x] second"))
+    ticked = re.escape(MATH_BOXES).replace(re.escape("- [ ] second"), re.escape("- [x] second") + " <!--d:[^>]*-->")
+    page_editor(page).expect_text(re.compile("^" + ticked + "$"))   # its stamp: when it was ticked
     # The page view's (the server counts them).
     wiki.write("boxes2", MATH_BOXES)
     page.goto("/page/boxes2")

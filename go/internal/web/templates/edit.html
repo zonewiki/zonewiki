@@ -82,6 +82,8 @@
       {{- with .Conflict}}<textarea id="left-draft-conflict" tabindex="-1">{{.}}</textarea>{{end}}
     </div>
     {{- end}}
+    {{- /* Why the page isn't in the editor chosen, or that a choice wasn't kept (js/editor.js). */}}
+    <p id="editor-note" class="editor-note" role="status" hidden></p>
     {{template "format_bar" (dict)}}
     <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
       {{- /* The file's hash, for conflict detection (whole page and section edits). */}}

@@ -11,10 +11,15 @@ import { toggleCheckboxText } from './mdtext.js';
 // opts: those of markdownEditor, and taskListDialog (true: the bar's Task
 // list opens the list settings dialog, js/tasklist.js).
 
-export function markdownSurface(textarea, { taskListDialog: listDialog = false, formats = {}, ...opts } = {}) {
+export function markdownSurface(textarea, { taskListDialog: listDialog = false, formats = {}, onChange = () => {}, ...opts } = {}) {
   let ed = null;
+  // A count that only grows: every input, every change set without one (an
+  // upload's, onChange) and every setText (revision).
+  let rev = 0;
+  textarea.addEventListener('input', () => { rev++; });
+  const changed = () => { rev++; onChange(); };
   const tasklist = () => taskListDialog(textarea, { replaceRange: ed.replaceRange, insertBlockAfterLine: ed.insertBlockAfterLine });
-  ed = markdownEditor(textarea, { ...opts, formats: listDialog ? { ...formats, tasklist } : formats });
+  ed = markdownEditor(textarea, { ...opts, onChange: changed, formats: listDialog ? { ...formats, tasklist } : formats });
 
   // Make task's selection: one line's selected text (inline, trimmed), or
   // the full lines it touches. replace(md) puts md there, undoable, the
@@ -46,7 +51,8 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     element: textarea,
     getText: () => textarea.value,
     // Not undoable, no input event: a load, not an edit.
-    setText: t => { textarea.value = t; },
+    setText: t => { textarea.value = t; rev++; },
+    revision: () => rev,
     applyText: t => replaceChangedLines(textarea, t),
     onInput: cb => textarea.addEventListener('input', cb),
     focus({ atEnd = false, preventScroll = false } = {}) {

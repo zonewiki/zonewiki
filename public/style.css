@@ -2393,6 +2393,25 @@ body.editor-page main {
   transition: border-color .15s;
 }
 #editor-textarea:focus { border-color: var(--link); }
+/* The visual editor (js/visual/surface.js) in the textarea's place, its
+   switch back to markdown above it; the switch to it in the toolbar (the
+   formatting bar has no room left beside the preview on a laptop).
+   In visual the formatting bar and the phone's Preview are hidden. */
+.zv-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
+.zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
+.zv-wrap > .editor-switch { align-self: flex-end; }
+.zv-wrap > .zv-host {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1rem;
+  background: var(--surface);
+}
+.zv-wrap > .zv-host:focus-within { border-color: var(--link); }
+#editor-to-visual[hidden] { display: none; }
+.editor-note { margin: .4rem 1rem 0; font-size: .82rem; color: var(--muted); }
+.editor-note[hidden] { display: none; }
 
 .preview-pane {
   flex: 1;

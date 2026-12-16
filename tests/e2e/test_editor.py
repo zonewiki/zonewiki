@@ -413,6 +413,15 @@ def test_emoji_completion_in_task_title(page, wiki):
     expect(page.locator(".task-item .task-title", has_text="Ship it 🚀")).to_be_visible()
 
 
+def editor_ticked(text, *items):
+    """A pattern of text with each "- [ ] item" line ticked, its stamp after it."""
+    pattern = re.escape(text)
+    for item in items:
+        pattern = pattern.replace(re.escape(f"- [ ] {item}\n"),
+                                  re.escape(f"- [x] {item}") + r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->\n")
+    return re.compile("^" + pattern + "$")
+
+
 HIDDEN_TASKS = (
     "# Häkchen 🎉\n\n"
     "<!--\n- [ ] in a comment\n-->\n\n"
@@ -434,10 +443,10 @@ def test_preview_ticks_the_box_the_server_rendered(page, wiki):
     expect(boxes).to_have_count(2)
     boxes.nth(0).click()
     editor = page_editor(page)
-    editor.expect_text(HIDDEN_TASKS.replace("- [ ] first", "- [x] first"))
+    editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓"))
     expect(boxes.nth(0)).to_be_checked()            # the preview that follows the text
     boxes.nth(1).click()
-    editor.expect_text(HIDDEN_TASKS.replace("- [ ] first", "- [x] first").replace("- [ ] second", "- [x] second"))
+    editor.expect_text(editor_ticked(HIDDEN_TASKS, "first ✓", "second"))
     # A text changed since the preview: the click changes nothing until it follows.
     editor.set_text_without_input(editor.text() + "x")
     boxes.nth(0).click()
@@ -453,7 +462,7 @@ def test_checkbox_after_inline_code_at_a_lines_start(page, wiki):
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(1)
     boxes.first.click()
-    page_editor(page).expect_text(text.replace("- [ ]", "- [x]"))
+    page_editor(page).expect_text(editor_ticked(text, "box"))
 
 
 def test_did_you_mean_points_the_link_at_the_page_of_that_name(page, wiki):

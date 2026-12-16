@@ -1,0 +1,214 @@
+"""The page editor with the visual surface (js/editor.js's choose, load and
+swap; docs/spec/editor.md, Choosing the editor): which editor a page opens
+in, the switch between the two and the choice it keeps, the fallbacks to
+markdown with their note, fail-closed saves, and auto-save of a visual
+edit. The surface itself is tests/e2e/test_visual_roundtrip.py's."""
+
+import re
+
+from playwright.sync_api import expect
+
+from tests import settings
+
+# A page whose markdown the visual editor would write otherwise: written
+# back untouched, it must stay byte for byte.
+ODD = ("# Odd page\n\n"
+       "* star item\n*  two spaces\n\n"
+       "1) paren list\n\n"
+       "Para one\nwith a second line  \n\n"
+       "__strong__ and *em*\n\n\n"
+       "Last para.\n")
+
+# The visual surface module, served with its visualSurface wrapped: the
+# surface made is window.visualEditorSurface, and window.visualEditorCantRead
+# makes its setText throw CantRead, as a text it can't show does.
+VISUAL_EDITOR_WRAP = """
+export function visualSurface(host, opts) {
+  const s = visualSurfaceAsBuilt(host, opts);
+  window.visualEditorSurface = s;
+  if (window.visualEditorCantRead) s.setText = () => { throw new CantRead('a test'); };
+  return s;
+}
+"""
+
+
+def visual_editor_wrap(page):
+    def handle(route):
+        res = route.fetch()
+        body = res.text().replace("export function visualSurface(", "function visualSurfaceAsBuilt(", 1)
+        route.fulfill(response=res, body=body + VISUAL_EDITOR_WRAP)
+    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), handle)
+
+
+def visual_editor_default(page, editor="visual"):
+    """The wiki's default editor, as the admin (the tester) sets it."""
+    res = page.request.post("/admin/wiki/editor", form={"editor": editor}, max_redirects=0)
+    assert res.status == 303, res.status
+
+
+def visual_editor_posts(page, path):
+    """The POSTs the page sends to path, as they go (a list that grows)."""
+    sent = []
+    page.on("request", lambda r: sent.append(r.post_data or "") if r.method == "POST" and path in r.url else None)
+    return sent
+
+
+def visual_editor_open(page, slug, surface="visual"):
+    page.goto(f"/edit/{slug}")
+    expect(page.locator(f"#editor-form[data-surface={surface}]")).to_have_count(1)
+
+
+def test_a_page_opens_in_visual_by_the_wikis_default(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    visual_editor_open(page, "odd")
+    box = page.get_by_role("textbox", name="Page text")
+    expect(box).to_be_visible()
+    expect(box.locator("h1")).to_have_text("Odd page")
+    expect(page.locator("#editor-textarea")).to_be_hidden()
+    expect(page.locator("#format-bar")).to_be_hidden()
+    # No preview in visual: F2 does nothing.
+    expect(page.locator(".preview-pane")).to_be_hidden()
+    page.keyboard.press("F2")
+    expect(page.locator(".preview-pane")).to_be_hidden()
+    expect(page.locator("#editor-note")).to_be_hidden()
+
+
+def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki):
+    wiki.write("odd", ODD)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "seed")
+    visual_editor_default(page)
+    saves = visual_editor_posts(page, "/api/save/")
+    visual_editor_open(page, "odd")
+    expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
+    page.goto("/page/odd")
+    expect(page.locator(".page-header h1")).to_have_text("Odd page")
+    assert saves == []
+    assert wiki.read("odd") == ODD
+    assert wiki.git("status", "--porcelain") == ""
+
+
+def test_the_switch_keeps_the_text_and_the_choice(page, wiki):
+    wiki.write("odd", ODD)
+    choices = visual_editor_posts(page, "/api/editor-choice")
+    saves = visual_editor_posts(page, "/api/save/")
+    visual_editor_open(page, "odd", "markdown")
+    with page.expect_response("**/api/editor-choice") as res:
+        page.get_by_role("button", name="Visual", exact=True).click()
+    assert res.value.status == 204
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(page.get_by_role("textbox", name="Page text").locator("h1")).to_have_text("Odd page")
+    with page.expect_response("**/api/editor-choice"):
+        page.get_by_role("button", name="Markdown", exact=True).click()
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    assert page.locator("#editor-textarea").input_value() == ODD
+    assert choices == ["editor=visual", "editor=markdown"]
+    expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
+    expect(page.locator("#editor-note")).to_be_hidden()
+    # Kept: the next page opens in the last one switched to.
+    page.get_by_role("button", name="Visual", exact=True).click()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    page.goto("/page/odd")
+    visual_editor_open(page, "odd")
+    assert saves == []
+    assert wiki.read("odd") == ODD
+
+
+def test_a_choice_not_kept_holds_for_the_page_and_says_so(page, wiki):
+    wiki.write("odd", ODD)
+    page.route("**/api/editor-choice", lambda r: r.fulfill(status=500, body="no"))
+    visual_editor_open(page, "odd", "markdown")
+    page.get_by_role("button", name="Visual", exact=True).click()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(page.locator("#editor-note")).to_have_text(re.compile("wasn’t remembered"))
+
+
+def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
+    wiki.write("odd", ODD)
+    monkeypatch.setattr(settings, "ENV", {"ZONE_PUBLIC": "edit"})
+    page.request.post("/login", form={"username": settings.TEST_USER, "password": settings.TEST_PASSWORD})
+    visual_editor_default(page)
+    page.request.post("/logout")
+    choices = visual_editor_posts(page, "/api/editor-choice")
+    visual_editor_open(page, "odd")
+    expect(page.locator("#editor-textarea")).not_to_have_attribute("data-editor-remember", re.compile(".*"))
+    page.get_by_role("button", name="Markdown", exact=True).click()
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    page.get_by_role("button", name="Visual", exact=True).click()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    assert choices == []
+    expect(page.locator("#editor-note")).to_be_hidden()
+
+
+def test_a_chat_page_stays_in_markdown(page, wiki):
+    chat = "---\nchat: true\n---\n# Talk\n\nHello.\n"
+    wiki.write("talk", chat)
+    visual_editor_default(page)
+    choices = visual_editor_posts(page, "/api/editor-choice")
+    page.goto("/edit/talk")
+    expect(page.locator("#editor-note")).to_have_text("A chat page is edited in markdown.")
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(page.locator("#editor-textarea")).to_have_value(chat)
+    assert choices == []
+
+
+def test_a_page_the_visual_editor_cant_read_opens_in_markdown(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    page.add_init_script("window.visualEditorCantRead = true")
+    page.goto("/edit/odd")
+    expect(page.locator("#editor-note")).to_have_text(re.compile("can’t show safely"))
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(page.locator("#editor-textarea")).to_have_value(ODD)
+
+
+def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: r.abort())
+    page.goto("/edit/odd")
+    expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(page.locator("#editor-textarea")).to_be_visible()
+
+
+def test_a_text_that_cant_be_written_is_never_posted(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "odd")
+    posts = visual_editor_posts(page, "/")   # from here: the preview's, on the way in, aside
+    page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
+    page.keyboard.press("End")
+    page.keyboard.type(" More")
+    page.evaluate("window.visualEditorSurface.getText = () => null")
+    expect(page.locator("#save-dot")).to_have_class(re.compile("unsaved"))
+    page.wait_for_timeout(2600)   # the auto-save's pause, passed: it skips
+    page.get_by_role("button", name="Done").click()
+    expect(page.locator("#save-failed")).to_contain_text("Not saved")
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    # Leaving doesn't post either.
+    page.goto("/page/odd")
+    assert posts == []
+    assert wiki.read("odd") == ODD
+
+
+def test_auto_save_of_a_visual_edit_writes_only_that_block(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    visual_editor_open(page, "odd")
+    page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
+    page.keyboard.press("End")
+    with page.expect_response("**/api/save/odd") as res:
+        page.keyboard.type(" More")
+    assert res.value.ok
+    expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
+    assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More")
+    # Saved, then another edit: the first block stays as saved.
+    page.get_by_role("textbox", name="Page text").locator("p", has_text="Para one").click()
+    page.keyboard.press("Home")
+    with page.expect_response("**/api/save/odd"):
+        page.keyboard.type("A ")
+    assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More").replace("Para one", "A Para one")

@@ -30,6 +30,18 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 - **What fails goes to the default**: a watch file that can't be read opens the default and refuses the choice (500, the file left as it is); a value in it that is no editor is none, and is kept as it is until the next choice; a settings value that is no editor is the file's error, so the settings before stay in effect.
 - The switch takes only a 204 as kept: a redirect followed to `/login` is no answer.
 
+**In the browser** (`js/editor.js`, under Choosing the editor):
+
+- The markdown editor is always made, as before; when the page opens in visual, `js/visual/surface.js` is imported (the textarea shown until it has loaded), given the markdown editor's text, and shown in its place.
+  `#editor-form` says which editor is live (`data-surface="visual"` or `"markdown"`).
+- **The switch**: "Visual" in the toolbar (the formatting bar has no room left beside the preview on a laptop) and "Markdown" above the visual editor.
+  It hands the text over as it is, byte for byte, so the unsaved dot stays as it was.
+  Where the page has `data-editor-remember`, the switch keeps the choice (`POST /api/editor-choice`, `redirect: 'manual'`); anything but a 204 (a 500, a 403, a redirect to `/login`) keeps the swap for this page only, and a note says the choice wasn't remembered. Without it (a visitor) nothing is posted.
+- **Markdown instead**, a note above the editor (`#editor-note`, `role=status`) saying why: the visual editor can't show the page's text safely (its `setText` threw), a chat page (frontmatter `chat: true`), or the visual editor didn't load.
+  Merge by hand (the conflict banner, or changes left here) is done in markdown: it swaps first, with a note.
+  A swap the editor makes itself is never kept as the user's choice.
+- **In visual**, the formatting bar, the preview and the phone's Preview button are hidden, and F2 does nothing; a section's edit shows the section, as in markdown.
+
 ## Saving
 
 ### Auto-save while typing
@@ -703,7 +715,8 @@ Its `opening` option (the task dialog's) names the dialog's opening: an upload's
 
 A markdown field is to be reached through its surface, `markdownSurface(textarea, opts)` in `js/surface-markdown.js`, not through the textarea: a visual editor can then stand in its place.
 Its opts are `markdownEditor`'s, plus `taskListDialog: true`, which wires the bar's Task list to the list settings dialog (`js/tasklist.js`).
-The page editor's is `editorSurface` in `js/editor.js` (null away from the editor), which `js/page.js`, `js/shortcuts.js` and `js/pagemenu.js` use too; its form posts the surface's text as `content` (a `formdata` listener).
+The page editor's is `editorSurface` in `js/editor.js` (null away from the editor), the live one of its two (the markdown surface, or `visualSurface` in `js/visual/surface.js`, Choosing the editor), which `js/page.js`, `js/shortcuts.js` and `js/pagemenu.js` follow; its form posts the surface's text as `content` (a `formdata` listener).
+Every handler of the editor is put on a surface by one `wire(surface)`, once per surface.
 The task dialog moves onto it next; until then it still uses the textarea.
 
 Every surface has these, each doing exactly what the textarea code did:
@@ -717,6 +730,13 @@ Every surface has these, each doing exactly what the textarea code did:
 - `wikilinkAtCaret()` is the inside of the `[[…]]` around the caret, or null.
 - `updateCompletion()` offers completion for the text at the caret, as an input event would (`refresh` in `js/completion.js`).
 - `uploadsDone()`, `skipUploads()` and `linksFor(t)` are `markdownEditor`'s.
+- `revision()` is a count that only grows: the markdown surface's at every input, every change an upload sets without one (`onChange`) and every `setText`; the visual one's at every change of its document and every `setText`.
+
+**What was saved is a revision.** A save keeps what it sent as `{content, rev, surface}`; whether the editor still holds it (the unsaved dot after a save, `saved()` and `takeMerged()`, Make task's "The text changed meanwhile", auto-save and the save on leaving) compares the surface and its revision, and only after a swap the text, so a large page isn't written out at every check.
+After a save the visual surface's `markSaved(rev)` makes the saved edits blocks of their own (called with `?.`: the markdown surface has none).
+
+**Fail-closed.** The visual surface's `getText()` answers null when it can't write the page.
+Then nothing is posted, never the textarea's stale text: Done and Ctrl+S (the `submit` listener) show the "Not saved" banner, auto-save and the save on leaving skip and the dot stays, and the conflict banner's buttons send nothing.
 
 The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (its scroll), `toggleCheckboxAt(offset)` (a preview's tick, undoable, its `<!--d:…-->` stamp added or taken out by `toggleCheckboxText`, caret and scroll kept; it answers how much longer the text got, so the later marks move), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
 `tests/e2e/test_surface_markdown.py` calls each member on a textarea of its own.

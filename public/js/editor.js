@@ -9,9 +9,12 @@ import { html, putHtml, trusted } from './html.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
 
-// The page's markdown field (js/surface-markdown.js), null away from the
-// editor. Read and written through it, never through its textarea.
+// The page's live editor surface: the markdown one (js/surface-markdown.js)
+// or the visual one (js/visual/surface.js), null away from the editor. Read
+// and written through it, never through its textarea.
 export let editorSurface = null;
+// Whether the page is in the visual editor (which has no preview).
+const inVisual = () => document.getElementById('editor-form')?.dataset.surface === 'visual';
 const previewPane = document.getElementById('editor-preview');
 let previewTimer = null;
 // The live preview follows the text ~300ms after the last change.
@@ -24,9 +27,12 @@ const editorTextarea = document.getElementById('editor-textarea');
 if (editorTextarea && previewPane) {
   const pageSlug = decodeURIComponent((document.getElementById('editor-form')?.getAttribute('action') || '')
     .replace(/^\/edit\//, ''));
-  // The markdown surface, shared with the task app's task notes; Enter on
-  // a [[wikilink]] follows it (after saving).
-  const surface = editorSurface = markdownSurface(editorTextarea, {
+  // The markdown surface, shared with the task app's task notes, always
+  // made; Enter on a [[wikilink]] follows it (after saving). `surface` is
+  // the live one: the visual surface once it is loaded and chosen
+  // (Choosing the editor, below).
+  const editorForm = document.getElementById('editor-form');
+  const md = markdownSurface(editorTextarea, {
     bar: document.getElementById('format-bar'),
     attachInput: document.getElementById('fmt-attach-input'),
     onChange: schedulePreview,
@@ -46,11 +52,11 @@ if (editorTextarea && previewPane) {
         .finally(() => { window.location.href = href; });
     },
   });
+  let surface = editorSurface = md;
+  editorForm.dataset.surface = 'markdown';
 
   // Auto-show preview on wide screens
   if (window.innerWidth >= 1000) togglePreview();
-
-  surface.onInput(schedulePreview);
 
   // Make task: the selected text, or the current line, becomes a task,
   // and the text is replaced by its [[task:…]] reference, so the page shows
@@ -64,7 +70,7 @@ if (editorTextarea && previewPane) {
   const TASK_REF_ONLY_RE = /^\[\[task:[^\]]*\]\]$/;
 
   async function makeTasks() {
-    const v = surface.getText();
+    const at = mark(null);
     const block = surface.selectedBlock(), { inline } = block;
     const items = inline ? [{ text: block.lines[0] }] : block.lines.map(line => {
       const m = line.match(LIST_PREFIX_RE);
@@ -99,7 +105,7 @@ if (editorTextarea && previewPane) {
         description, start_date: null,
         onCreated: made => {
           const tasks = Array.isArray(made) ? made : [made];
-          if (tasks.some(t => !t) || surface.getText() !== v) {
+          if (tasks.some(t => !t) || !holds(at)) {
             const ids = tasks.filter(Boolean).map(t => t.id);
             if (ids.length) {
               fetch('/api/tasks/batch-delete', {
@@ -135,7 +141,7 @@ if (editorTextarea && previewPane) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: created }),
     });
     // Typed on while the tasks were being created: the range is stale.
-    if (created.length < todo.length || surface.getText() !== v) {
+    if (created.length < todo.length || !holds(at)) {
       await deleteCreated();
       showToast(created.length < todo.length ? 'Could not create the task'
                                                      : 'The text changed meanwhile; try again');
@@ -151,18 +157,15 @@ if (editorTextarea && previewPane) {
   // of a possibly long file.
   surface.focus({ atEnd: editorTextarea.dataset.cursor === 'end' });
 
-  // Sync preview scroll position with editor
-  const previewScroller = previewPane.parentElement;
-  surface.onScroll?.(() => {
-    previewScroller.scrollTop = surface.scrollRatio() * (previewScroller.scrollHeight - previewScroller.clientHeight);
-  });
-  surface.onCaretMove?.(() => highlightPreviewBlock());
-
-  // Auto-save setup
-  const editorForm = document.getElementById('editor-form');
   // What the form posts (Done, Ctrl+S, Enter on a wikilink, new FormData)
-  // is the surface's text.
-  editorForm?.addEventListener('formdata', e => e.formData.set('content', surface.getText()));
+  // is the surface's text. Fail-closed: a visual surface that can't write
+  // its text (null) posts none; the submit listener and every other way
+  // into a post check first, so the stale textarea is never sent.
+  editorForm.addEventListener('formdata', e => {
+    const text = surface.getText();
+    if (text !== null) e.formData.set('content', text);
+    else e.formData.delete('content');
+  });
   const autoSaveUrl = editorForm?.action.replace('/edit/', '/api/save/');
   const saveDot = document.getElementById('save-dot');
   const sectionHashEl = document.getElementById('section-file-hash');
@@ -172,7 +175,14 @@ if (editorTextarea && previewPane) {
   const sectionHeadingEl = document.getElementById('section-heading');
   const isSectionEdit = !!sectionStartEl;
   let autoSaveTimer = null;
-  let lastSavedContent = surface.getText();
+  // What was saved last: its text, and the surface and revision it was
+  // taken at (mark), so that whether the editor still holds it is a
+  // comparison of two numbers (holds), not a serialisation of the page.
+  const mark = content => ({ content, rev: surface.revision(), surface });
+  let lastSaved = mark(surface.getText());
+  // Whether the editor holds what `sent` is: the same revision of the
+  // surface it was taken from; after a swap, the same text.
+  const holds = sent => (sent.surface === surface ? sent.rev === surface.revision() : surface.getText() === sent.content);
   let formSubmitting = false;
   let sectionConflict = false;
 
@@ -251,15 +261,16 @@ if (editorTextarea && previewPane) {
     return run;
   }
 
-  // Take a successful save's answer: the new hash and section range, and the
-  // content it wrote (not what the field holds by now).
-  async function saved(res, content) {
+  // Take a successful save's answer: the new hash and section range, and
+  // what it wrote (sent: mark's, not what the field holds by now).
+  async function saved(res, sent) {
     document.getElementById('left-draft-base')?.remove();
     const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-    if (json?.merged) return takeMerged(json, content);
-    noteSavedHeading(content);
-    lastSavedContent = content;
-    if (surface.getText() === content) saveDot.classList.remove('unsaved');
+    if (json?.merged) return takeMerged(json, sent);
+    noteSavedHeading(sent.content);
+    lastSaved = sent;
+    if (holds(sent)) saveDot.classList.remove('unsaved');
+    sent.surface.markSaved?.(sent.rev);
     if (json) setHash(json.file_hash, json.start_char, json.end_char);
   }
 
@@ -268,14 +279,14 @@ if (editorTextarea && previewPane) {
   // differ, one undoable step). Typed on meanwhile: the field is left
   // alone, and the next save goes from the text this one sent, which the
   // server merges again; it settles at the next pause in typing.
-  function takeMerged(json, content) {
-    if (surface.getText() === content) {
-      surface.applyText(json.content);
-      lastSavedContent = json.content;
+  function takeMerged(json, sent) {
+    if (holds(sent)) {
+      applyMerged(json.content);
+      lastSaved = mark(json.content);
       setHash(json.file_hash, json.start_char, json.end_char);
       saveDot.classList.remove('unsaved');
     } else {
-      lastSavedContent = content;
+      lastSaved = sent;
       setHash(json.sent_hash, json.sent_start, json.sent_end);
       clearTimeout(autoSaveTimer);
       autoSaveTimer = setTimeout(autoSave, 2000);
@@ -293,15 +304,23 @@ if (editorTextarea && previewPane) {
     return queueSave(async () => {
       if (!autoSaveUrl || sectionConflict || unresolved()) return;
       handMerge = false;
+      if (holds(lastSaved)) return;
+      // Fail-closed: a text that can't be written is not saved, the dot stays.
       const content = surface.getText();
-      if (content === lastSavedContent) return;
+      if (content === null) return;
+      const sent = mark(content);
+      if (content === lastSaved.content) {
+        lastSaved = sent;
+        saveDot.classList.remove('unsaved');
+        return;
+      }
       const data = new FormData();
       data.append('content', content);
       appendSaveFields(data);
       try {
         const res = await fetch(autoSaveUrl, { method: 'POST', body: data });
         if (res.ok) {
-          await saved(res, content);
+          await saved(res, sent);
         } else if (res.status === 409) {
           showConflictBanner(false, await res.json().catch(() => ({})));
         }
@@ -323,6 +342,8 @@ if (editorTextarea && previewPane) {
   // changed back meanwhile): then Done goes again.
   async function conflictInfo() {
     const content = surface.getText();
+    if (content === null) return {};
+    const sent = mark(content);
     const data = new FormData();
     data.append('content', content);
     appendSaveFields(data);
@@ -331,7 +352,7 @@ if (editorTextarea && previewPane) {
       const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
       if (res.status === 409) return await res.json();
       if (res.ok) {
-        await saved(res, content);
+        await saved(res, sent);
         return null;
       }
     } catch { /* ignore */ }
@@ -363,17 +384,18 @@ if (editorTextarea && previewPane) {
     editorForm.parentElement.insertBefore(banner, editorForm);
     document.getElementById('conflict-reload').addEventListener('click', async () => {
       // Yours first into the page's history, then the page as it is now.
+      const mine = info.left ? info.left.content : surface.getText();
       const data = new FormData();
-      data.append('content', info.left ? info.left.content : surface.getText());
+      data.append('content', mine);
       data.append('set_aside', '1');
       appendLeftBase(data);
       appendSectionFields(data, 'force_section');
       try {
-        const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
-        if (!res.ok) {
+        const res = mine === null ? null : await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
+        if (!res?.ok) {
           // A refusal's words (pageFailed's plain text), such as a page
           // changed between the set aside and the reload.
-          const plain = (res.headers.get('Content-Type') || '').startsWith('text/plain');
+          const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
           const said = plain && [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
           msg.textContent = '⚠ ' + (said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.');
           return;
@@ -383,6 +405,8 @@ if (editorTextarea && previewPane) {
       window.location.reload();
     });
     document.getElementById('conflict-merge')?.addEventListener('click', () => {
+      // By hand is in markdown: the markers are lines of text.
+      if (!toMarkdown('Merging by hand is done in the markdown editor.')) return;
       banner.remove();
       sectionConflict = false;
       handMerge = true;
@@ -393,19 +417,21 @@ if (editorTextarea && previewPane) {
       if (first >= 0) surface.placeCaret(first);
     });
     document.getElementById('conflict-overwrite').addEventListener('click', async () => {
-      if (info.left) surface.applyText(info.left.content);
+      if (info.left) applyMerged(info.left.content);
+      const content = surface.getText();
+      if (content === null) { showSaveFailed(null); return; }
+      const sent = mark(content);
       const data = new FormData();
-      data.append('content', surface.getText());
+      data.append('content', content);
       data.append('overwrite', '1');   // what the page holds and was never in git is committed first
       appendLeftBase(data);
       appendSectionFields(data, 'force_section');   // a whole page: no fields, a plain overwrite
       try {
-        const content = surface.getText();
         const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
         if (res.ok) {
           banner.remove();
           sectionConflict = false;
-          await saved(res, content);
+          await saved(res, sent);
           if (fromDone) {
             editorForm.submit();
           }
@@ -419,9 +445,10 @@ if (editorTextarea && previewPane) {
 
   // Done that wasn't saved: a banner where the conflict banner goes, with
   // the refusal's words when the answer is one (pageFailed's plain text,
-  // not a proxy's HTML page).
+  // not a proxy's HTML page). res null: nothing was sent (the visual
+  // editor couldn't write its text).
   async function showSaveFailed(res) {
-    const plain = (res.headers.get('Content-Type') || '').startsWith('text/plain');
+    const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
     const said = plain && [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
     document.getElementById('save-failed')?.remove();
     const banner = document.createElement('div');
@@ -435,6 +462,11 @@ if (editorTextarea && previewPane) {
 
   // Flag form submission so pagehide beacon doesn't race with the POST
   editorForm?.addEventListener('submit', (e) => {
+    if (surface.getText() === null) {
+      e.preventDefault();
+      showSaveFailed(null);
+      return;
+    }
     if (unresolved() && !confirm('The text still has conflict markers (<<<<<<<, =======, >>>>>>>). Save anyway?')) {
       e.preventDefault();
       return;
@@ -462,7 +494,7 @@ if (editorTextarea && previewPane) {
             window.location.href = res.url;
           }
         })
-        .catch(() => { editorForm.submit(); });
+        .catch(() => { if (surface.getText() !== null) editorForm.submit(); });
     } else {
       formSubmitting = true;
     }
@@ -476,21 +508,17 @@ if (editorTextarea && previewPane) {
     });
   }
 
-  surface.onInput(() => {
-    saveDot.classList.add('unsaved');
-    clearTimeout(autoSaveTimer);
-    autoSaveTimer = setTimeout(autoSave, 2000);
-  });
-
   // Save file on navigation away if content has changed (no git commit)
   window.addEventListener('pagehide', () => {
     if (formSubmitting || !autoSaveUrl) return;
     // The banner up, or markers left: nothing is written, but the text is
     // kept for the next visit (keep_left), as for a save refused on leaving.
     const inConflict = sectionConflict || unresolved();
-    if (!inConflict && surface.getText() === lastSavedContent) return;
-    clearTimeout(autoSaveTimer);
+    if (!inConflict && holds(lastSaved)) return;
     const content = surface.getText();
+    if (content === null || (!inConflict && content === lastSaved.content)) return;
+    clearTimeout(autoSaveTimer);
+    const sent = mark(content);
     const data = new FormData();
     data.append('content', content);
     appendSaveFields(data);
@@ -505,15 +533,183 @@ if (editorTextarea && previewPane) {
     // refused for the change this one made. keepalive outlives the page.
     fetch(autoSaveUrl, { method: 'POST', body: data, keepalive: true })
       .then(async res => {
-        if (res.ok) return saved(res, content);
+        if (res.ok) return saved(res, sent);
         if (res.status === 409) showConflictBanner(false, await res.json().catch(() => ({})));
       })
       .catch(() => {});
   });
+
+  // ── Choosing the editor: markdown or visual (docs/spec/editor.md) ──────────
+
+  // Every handler of the editor, on a surface, once per surface; they act
+  // through `surface`, the live one (a hidden surface fires nothing).
+  const previewScroller = previewPane.parentElement;
+  function wire(s) {
+    s.onInput(schedulePreview);
+    s.onInput(() => {
+      saveDot.classList.add('unsaved');
+      clearTimeout(autoSaveTimer);
+      autoSaveTimer = setTimeout(autoSave, 2000);
+    });
+    // The markdown surface's own: the preview follows its scroll and caret.
+    s.onScroll?.(() => {
+      previewScroller.scrollTop = s.scrollRatio() * (previewScroller.scrollHeight - previewScroller.clientHeight);
+    });
+    s.onCaretMove?.(() => highlightPreviewBlock());
+  }
+  wire(md);
+
+  // The note above the editor (#editor-note): why the page isn't in the
+  // editor chosen, or that a choice wasn't kept.
+  const editorNote = document.getElementById('editor-note');
+  function note(text) {
+    if (!editorNote) return;
+    editorNote.textContent = text;
+    editorNote.hidden = !text;
+  }
+
+  // The visual surface, made at its first use: its host and its switch
+  // back after the textarea; null if it didn't load (the note says so).
+  let visual = null, visualWrap = null, previewWasOn = false;
+  async function loadVisual() {
+    if (visual) return visual;
+    try {
+      const { visualSurface } = await import('./visual/surface.js');
+      visualWrap = document.createElement('div');
+      visualWrap.className = 'zv-wrap';
+      visualWrap.hidden = true;
+      const back = document.createElement('button');
+      back.type = 'button';
+      back.className = 'btn btn-small editor-switch';
+      back.id = 'editor-to-markdown';
+      back.textContent = 'Markdown';
+      back.title = 'Edit the page as markdown';
+      back.addEventListener('click', () => swapTo(md, { chosen: true }));
+      const host = document.createElement('div');
+      host.className = 'zv-host page-content';
+      visualWrap.append(back, host);
+      editorForm.append(visualWrap);
+      const kinds = (editorTextarea.dataset.embedKinds || '').split(',').map(k => k.trim()).filter(Boolean);
+      visual = visualSurface(host, { embedKinds: kinds, label: 'Page text' });
+      wire(visual);
+      return visual;
+    } catch (e) {
+      console.error('visual editor: not loaded', e);
+      visualWrap?.remove();
+      note('The visual editor didn’t load, so this page is in markdown.');
+      return null;
+    }
+  }
+
+  // A chat page (frontmatter chat: true) stays in markdown.
+  const isChat = text => {
+    const front = text.match(/^---\r?\n([\s\S]*?)\r?\n---[ \t]*(\r?\n|$)/);
+    return !!front && /^chat:\s*true\s*$/m.test(front[1]);
+  };
+
+  // The editor shown: next's text the current one's (so the unsaved dot
+  // stays as it was), the other hidden, next focused. False when it can't:
+  // the visual surface can't write its text (the banner says so), or can't
+  // show this text (the note says why). chosen: the user's switch, kept
+  // where they may keep a choice.
+  function swapTo(next, { chosen = false } = {}) {
+    if (next === surface) return true;
+    const text = surface.getText();
+    if (text === null) { showSaveFailed(null); return false; }
+    if (next === visual) {
+      if (isChat(text)) { note('A chat page is edited in markdown.'); return false; }
+      try {
+        visual.setText(text);
+      } catch (e) {
+        console.error('visual editor: the page could not be read', e);
+        note('This page has text the visual editor can’t show safely, so it is in markdown.');
+        return false;
+      }
+    } else {
+      md.setText(text);
+    }
+    const kept = holds(lastSaved);
+    if (chosen) note('');
+    showSurface(next);
+    if (kept) lastSaved = mark(lastSaved.content);
+    next.focus();
+    if (chosen) rememberChoice(next === md ? 'markdown' : 'visual');
+    return true;
+  }
+
+  // Hide one surface, show the other, and make it the live one. The
+  // preview is the markdown editor's: off in visual, back as it was.
+  function showSurface(next) {
+    const toVisual = next === visual;
+    if (toVisual) previewWasOn = previewScroller.classList.contains('visible');
+    md.element.hidden = toVisual;
+    visualWrap.hidden = !toVisual;
+    document.getElementById('format-bar').hidden = toVisual;
+    toVisualBtn.hidden = toVisual;
+    document.getElementById('mobile-preview-btn')?.toggleAttribute('hidden', toVisual);
+    previewScroller.classList.toggle('visible', !toVisual && previewWasOn);
+    surface = editorSurface = next;
+    editorForm.dataset.surface = toVisual ? 'visual' : 'markdown';
+    if (!toVisual) fetchPreview();
+  }
+
+  // Markdown, whatever was chosen (no choice kept), the note saying why.
+  let markdownForced = false;
+  function toMarkdown(why) {
+    markdownForced = true;
+    if (surface === md) return true;
+    if (!swapTo(md)) return false;
+    note(why);
+    return true;
+  }
+
+  // A text merged in (a save merged, Keep mine of changes left): the
+  // visual surface's applyText, or markdown's if it can't show it.
+  function applyMerged(text) {
+    try {
+      surface.applyText(text);
+    } catch (e) {
+      console.error('visual editor: the merged text could not be read', e);
+      toMarkdown('This page has text the visual editor can’t show safely, so it is in markdown.');
+      md.applyText(text);
+    }
+  }
+
+  // The switch keeps the choice only where the page says it may
+  // (data-editor-remember); only a 204 is kept (a redirect to /login, a
+  // 403 or a 500 is not): else the swap holds for this page alone.
+  async function rememberChoice(editor) {
+    if (!('editorRemember' in editorTextarea.dataset)) return;
+    const res = await fetch('/api/editor-choice', {
+      method: 'POST', body: new URLSearchParams({ editor }), redirect: 'manual',
+    }).catch(() => null);
+    if (res?.status !== 204) note('Your choice of editor wasn’t remembered: it holds for this page only.');
+  }
+
+  // The markdown editor's switch to the visual one, in the toolbar (the
+  // formatting bar has no room left beside the preview on a laptop).
+  const toVisualBtn = document.createElement('button');
+  toVisualBtn.type = 'button';
+  toVisualBtn.className = 'btn editor-switch';
+  toVisualBtn.id = 'editor-to-visual';
+  toVisualBtn.textContent = 'Visual';
+  toVisualBtn.title = 'Edit the page as it reads';
+  toVisualBtn.addEventListener('click', async () => {
+    if (await loadVisual()) swapTo(visual, { chosen: true });
+  });
+  document.getElementById('save-dot').after(toVisualBtn);
+
+  // The editor chosen (data-editor): markdown is there at once; visual
+  // once loaded, unless something has put the page in markdown since.
+  if (editorTextarea.dataset.editor === 'visual') {
+    loadVisual().then(v => {
+      if (v && !markdownForced && surface === md && swapTo(v) && editorTextarea.dataset.cursor === 'end') v.focus({ atEnd: true });
+    });
+  }
 }
 
 export function togglePreview() {
-  if (!previewPane) return;
+  if (!previewPane || inVisual()) return;
   const showing = previewPane.parentElement.classList.toggle('visible');
   if (showing) fetchPreview();
 }
