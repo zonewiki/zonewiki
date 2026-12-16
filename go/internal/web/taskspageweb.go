@@ -28,8 +28,10 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 	lists := sv.wk.Tasks.TaskListsFor(rq)
 	switch ref := tasksyntax.CleanList(q.Get("list")); {
 	case q.Get("mine") != "":
+		// A list= it names stays; an empty one names none (CleanList), as
+		// before, when mine=1 was My tasks over it.
 		q.Del("mine")
-		if !q.Has("list") {
+		if ref == "" {
 			q.Set("list", tasksyntax.MineRef)
 		}
 		http.Redirect(w, r, (&url.URL{Path: "/tasks", RawQuery: q.Encode()}).String(), http.StatusFound)

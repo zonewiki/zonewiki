@@ -225,7 +225,8 @@ func TestParamsScopeOfTheSource(t *testing.T) {
 }
 
 // /tasks?mine=1, the address of before (bookmarks, mails sent), redirects
-// to /tasks?list=mine with the rest of its query; a list= it has stays.
+// to /tasks?list=mine with the rest of its query; a list= it names stays,
+// an empty one is none.
 func TestTasksMineAddressOfBeforeRedirects(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice")
@@ -234,6 +235,7 @@ func TestTasksMineAddressOfBeforeRedirects(t *testing.T) {
 		{"/tasks?mine=1&view=open&group=none&search=by%3Atomorrow", "/tasks?group=none&list=mine&search=by%3Atomorrow&view=open"},
 		{"/tasks?mine=1&new=1", "/tasks?list=mine&new=1"},
 		{"/tasks?mine=1&list=shop", "/tasks?list=shop"},
+		{"/tasks?list=&mine=1&view=open", "/tasks?list=mine&view=open"},
 	} {
 		if w := team15aGet(t, wk, "alice", c.in); w.Code != 302 || w.Header().Get("Location") != c.want {
 			t.Errorf("%s: %d %q, want %q", c.in, w.Code, w.Header().Get("Location"), c.want)
