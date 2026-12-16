@@ -82,7 +82,7 @@ def test_new_list_starts_on_the_space_of_the_view(client, wiki):
     assert new_list_for(client, "/tasks?list=recipes/todo")[1] == "group:recipes"
     assert new_list_for(client, "/tasks?list=private/todo")[1] == "private"
     assert new_list_for(client, "/tasks?list=todo")[1] == ""
-    assert new_list_for(client, "/tasks?mine=1")[1] == ""
+    assert new_list_for(client, "/tasks?list=mine")[1] == ""
 
 
 def test_an_embeds_new_list_starts_on_its_pages_space(client, wiki):

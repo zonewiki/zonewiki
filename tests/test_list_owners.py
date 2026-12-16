@@ -51,11 +51,11 @@ def wiki(client, git_wiki_dir, monkeypatch):
 def test_a_shared_list_is_its_makers(client, wiki):
     assert entry(wiki, "ops") == {"name": "ops", "owners": ["bob"]}
     # A private list has no owners to name: it is its user's.
-    assert client.post("/tasks/new-list", data={"name": "mine", "private": "1"}, headers=HOST).status_code == 302
+    assert client.post("/tasks/new-list", data={"name": "todo", "private": "1"}, headers=HOST).status_code == 302
     assert '"owners"' not in (wiki / layout.lists_file(layout.own("bob"))).read_text()
     # Made shared, it is theirs to manage.
-    assert form_yes(client, "/tasks/share-list", {"list": "private/mine"}).status_code == 302
-    assert entry(wiki, "mine") == {"name": "mine", "owners": ["bob"]}
+    assert form_yes(client, "/tasks/share-list", {"list": "private/todo"}).status_code == 302
+    assert entry(wiki, "todo") == {"name": "todo", "owners": ["bob"]}
 
 
 def test_a_member_changes_its_tasks_and_leaves_the_list(client, wiki):
@@ -285,9 +285,9 @@ def test_a_general_made_by_a_members_list_delete_is_not_theirs(client, garden):
     and it is its space's owners', not his, though he managed the list it
     came from: later deletes, restores and imports put others' tasks there."""
     sign_in(client, "dave")
-    assert client.post("/tasks/new-list", data={"name": "mine", "for": "group:garden"}, headers=HOST).status_code == 302
-    assert client.post("/api/tasks", json={"title": "Water", "list": "garden/mine"}, headers=HOST).status_code == 201
-    assert client.post("/tasks/delete-list", data={"list": "garden/mine", "to": ""}, headers=HOST).status_code == 302
+    assert client.post("/tasks/new-list", data={"name": "todo", "for": "group:garden"}, headers=HOST).status_code == 302
+    assert client.post("/api/tasks", json={"title": "Water", "list": "garden/todo"}, headers=HOST).status_code == 201
+    assert client.post("/tasks/delete-list", data={"list": "garden/todo", "to": ""}, headers=HOST).status_code == 302
     general = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "general")
     assert "owners" not in general, general
     resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
@@ -380,7 +380,7 @@ def test_an_embed_of_every_task_starts_a_new_one_in_its_spaces_general(client, g
     write_space(wiki, "~carol/journal", "title = Journal\n")
     pages = {"notes": "[[tasks:]]", layout.space("garden", "beds"): "[[tasks: tag=weed]]",
              layout.own("carol", "mine"): "[[tasks:]]", layout.own("carol", "journal/index"): "[[tasks:]]",
-             layout.space("garden", "lists"): "[[tasks: list=seeds]]\n\n[[tasks: mine=1]]\n\n[[tasks: list=inbox]]",
+             layout.space("garden", "lists"): "[[tasks: list=seeds]]\n\n[[tasks: list=mine]]\n\n[[tasks: list=inbox]]",
              layout.space("commons", "index"): "[[tasks:]]"}
     for slug, text in pages.items():
         write_page(wiki, slug, f"# Page\n\n{text}\n")
@@ -408,7 +408,7 @@ def test_an_embed_filtered_by_person_starts_a_new_task_in_the_inbox(client, gard
     general = ["", "tag=weed", "tag=-weed", "view=open", "group=person", "limit=3",
                "labels=a,b,c", "new=weed", "keep=1", "pin=1"]
     inbox = ["assignee=me", "assignee=carol", "assignee=bob", "assignee=none", "assignee=-bob",
-             "assignee=me|none", "assignee=", "tag=weed assignee=me", "mine=1", "list=inbox"]
+             "assignee=me|none", "assignee=", "tag=weed assignee=me", "list=mine", "list=inbox"]
     embeds = "\n\n".join(f"[[tasks: {o}]]" for o in general + inbox)
     write_page(garden["wiki"], layout.space("garden", "beds"), f"# Beds\n\n{embeds}\n")
     sign_in(client, "carol")
@@ -521,14 +521,14 @@ def test_a_member_renames_no_list_to_general(client, garden):
     dialog says why, his assistant is refused alike; bob, garden's owner,
     renames it so."""
     sign_in(client, "dave")
-    assert client.post("/tasks/new-list", data={"name": "mine", "for": "group:garden"}, headers=HOST).status_code == 302
+    assert client.post("/tasks/new-list", data={"name": "todo", "for": "group:garden"}, headers=HOST).status_code == 302
     before = space_registry(garden["wiki"])
-    refused_in_place(client, client.post("/tasks/rename-list", data={"list": "garden/mine", "new_name": "general"}, headers=HOST), "choose another name")
-    out = tool_as(client, "dave", "rename_task_list", list="garden/mine", new_name="general", summary="x")
+    refused_in_place(client, client.post("/tasks/rename-list", data={"list": "garden/todo", "new_name": "general"}, headers=HOST), "choose another name")
+    out = tool_as(client, "dave", "rename_task_list", list="garden/todo", new_name="general", summary="x")
     assert GENERAL_REFUSED in json.dumps(out), out
     assert space_registry(garden["wiki"]) == before
     sign_in(client, "bob")
-    resp = client.post("/tasks/rename-list", data={"list": "garden/mine", "new_name": "general"}, headers=HOST)
+    resp = client.post("/tasks/rename-list", data={"list": "garden/todo", "new_name": "general"}, headers=HOST)
     assert resp.headers["Location"] == "/tasks?list=garden/general", resp.headers.get("Location")
 
 

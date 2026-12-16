@@ -124,7 +124,7 @@ def test_filing_an_inbox_task_through_the_dialog_shares_it_assigned_to_you(alice
     modal.get_by_role("button", name="Save").click()
     wait_for(alice, "Second thoughts, kept", private=True, list=None, assignee=None)
 
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     titles = alice.locator(".task-item .task-title")
     expect(titles).to_have_count(2)
     assert sorted(titles.all_text_contents()) == ["Idea", "Second thoughts, kept"]
@@ -162,7 +162,7 @@ def test_the_move_dialog_files_inbox_tasks_assigned_to_you(alice):
     expect(alice.get_by_role("button", name="Undo")).to_have_count(0)
     assert task(alice, "Bob's")["assignee"] == "bob"
     # In her My tasks still, by her name.
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     titles = alice.locator(".task-item .task-title")
     expect(titles).to_have_count(2)
     assert sorted(titles.all_text_contents()) == ["One", "Two"]
@@ -250,13 +250,13 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     # The list says so, keeps its pill and its tasks; My tasks and the Tasks link are without them.
     facts = alice.locator(".tasks-list-facts")
     expect(facts).to_have_text("Left out of My tasks.")
-    expect(facts.locator("a")).to_have_attribute("href", "/tasks?mine=1")
+    expect(facts.locator("a")).to_have_attribute("href", "/tasks?list=mine")
     expect(alice.locator('.tasks-place-pinned[data-place="list:private/someday"]')).to_have_count(1)
     expect(card(alice, "Learn the oboe")).to_be_visible()
     expect(link.locator(".module-due")).to_have_text("1")
     expect(alice.locator('.tasks-place[data-place="mine"] .module-due')).to_have_text("1")
     facts.locator("a").click()
-    alice.wait_for_url(re.compile(r"/tasks\?mine=1$"))
+    alice.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(alice.locator(".tasks-mine-line")).to_have_text(
         "Your own tasks and what is assigned to you, but the lists left out of it (Private / someday).")
     alice.locator("#tasks-tabs [data-view='open']").click()
@@ -275,7 +275,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     assert '"home"' not in registry.read_text()
     expect(alice.locator(".tasks-list-facts")).to_have_count(0)
     expect(link.locator(".module-due")).to_have_text("2")
-    alice.goto("/tasks?mine=1")
+    alice.goto("/tasks?list=mine")
     expect(alice.locator(".tasks-mine-line")).to_have_text("Your own tasks and what is assigned to you.")
     # A shared list: not hers to leave out. My tasks and the Inbox have no such setting either.
     alice.goto("/tasks?list=team")
@@ -283,7 +283,7 @@ def test_leave_out_of_my_tasks_is_a_setting_of_your_own_lists(alice, wiki):
     expect(dialog.locator(".task-add-field:visible")).to_have_text(["Tags of a new task", "Keep tasks", "Hide when sharing"])
     expect(box).to_be_hidden()
     alice.keyboard.press("Escape")
-    alice.goto("/tasks?mine=1")
+    alice.goto("/tasks?list=mine")
     dialog = open_list_settings(alice)
     expect(dialog.locator(".task-add-field[data-more=home]")).to_be_hidden()
 
@@ -391,10 +391,10 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
         new(page, title, list="team", assignee="alice")
     titles = page.locator(".tasks-list > .task-item .task-title")
     # On Today, where My tasks opens, the menu is there and says so too.
-    page.goto("/tasks?mine=1&view=focus")
+    page.goto("/tasks?list=mine&view=focus")
     expect(page.locator("select.tasks-sort")).to_be_visible()
     expect(page.locator("select.tasks-sort option").first).to_have_text("My order")
-    page.goto("/tasks?mine=1&view=open&group=none")
+    page.goto("/tasks?list=mine&view=open&group=none")
     expect(titles).to_have_text(["Two", "One"])           # the list's order until ranked here
     # The Order menu says whose order this is.
     order = page.locator("select.tasks-sort")
@@ -420,7 +420,7 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
     expect(order.locator("option").first).to_have_text("Manual")
     expect(order).to_have_attribute("title", "Order (o)")
     # Back in My tasks, One is where it was put.
-    page.goto("/tasks?mine=1&view=open&group=none")
+    page.goto("/tasks?list=mine&view=open&group=none")
     expect(titles).to_have_text(["One", "Two"])
     # A change to the task keeps its place (the answer's sort_order is the list's).
     page.request.put(f"/api/tasks/{one}", data={"due_date": "2031-01-01"})

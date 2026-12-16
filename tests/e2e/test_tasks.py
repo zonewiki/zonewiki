@@ -164,18 +164,18 @@ def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     """A second filter tab saved in My tasks ("Next 2 days", by:+1 #work)
     shows only the tasks its words take; a link names it (?view=, `_` for a
     space), Tab cycles through every tab, and the session keeps it across a
-    reload. (In a wiki without lists ?mine=1 goes to /tasks: make one.)"""
+    reload. (In a wiki without lists ?list=mine goes to /tasks: make one.)"""
     make_list(page, "chores")
     for title, tags, start in (("Work today", ["work"], date.today().isoformat()), ("Work tomorrow", ["work"], tomorrow()),
                                ("Home tomorrow", ["home"], tomorrow()), ("Work later", ["work"], "2099-01-01")):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "start_date": start})
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
             {"name": "Next 2 days", "filter": "by:+1 #work", "group": "none"}]
     assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
 
-    page.goto("/tasks?mine=1&view=next_2_days")
+    page.goto("/tasks?list=mine&view=next_2_days")
     active = page.locator("#tasks-tabs .active")
     expect(active).to_have_text(["Next 2 days"])
     expect(card(page, "Work today")).to_be_visible()
@@ -194,7 +194,7 @@ def test_a_saved_tab_shows_its_tasks_and_is_kept(page, wiki):
     expect(active).to_have_text(["Next 2 days"])
     expect(card(page, "Work tomorrow")).to_be_visible()
 
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     expect(active).to_have_text(["Next 2 days"])
     page.reload()
     expect(active).to_have_text(["Next 2 days"])
@@ -208,13 +208,13 @@ TABS_EDIT = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:toda
 
 def tabs_edit_mine(page, tabs=TABS_EDIT):
     """My tasks with tabs (Open, Today, Work by default), saved as the page
-    would, and the page on it. (In a wiki without lists ?mine=1 goes to
+    would, and the page on it. (In a wiki without lists ?list=mine goes to
     /tasks: make one.)"""
     make_list(page, "chores")
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
 
 
 def tabs_edit_menu(page, name):
@@ -246,7 +246,7 @@ def test_the_filter_saved_as_a_tab_is_there_after_a_reload(page, wiki):
     make_list(page, "chores")
     page.request.post("/api/tasks", data={"title": "Work task", "tags": ["work"]})
     page.request.post("/api/tasks", data={"title": "Home task", "tags": ["home"]})
-    page.goto("/tasks?mine=1&view=open")
+    page.goto("/tasks?list=mine&view=open")
     save = page.locator(".chip-input-save")
     expect(save).to_be_hidden()
     page.locator("#task-filter-search").fill("#work")
@@ -413,21 +413,21 @@ def test_tabs_that_dont_fit_go_under_more(page, wiki):
 
 
 def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
-    """A [[tasks: mine=1]] box on a page draws the viewer's My tasks tabs
+    """A [[tasks: list=mine]] box on a page draws the viewer's My tasks tabs
     and edits them as My tasks does: a rename there is saved in My tasks'
     set, not in the page. Its Opens on offers Open and Today alone, by
     those words: the page's other readers don't have the viewer's tabs."""
     tabs_edit_mine(page, [{"name": "Backlog", "open": "1"}, {"name": "Now", "filter": "by:today"},
                           {"name": "Work", "filter": "#work"}])
-    wiki.write("board", "# Board\n\n[[tasks: mine=1]]\n")
+    wiki.write("board", "# Board\n\n[[tasks: list=mine]]\n")
     page.goto("/page/board")
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Work"])
     tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Rename…").click()
     tabs_edit_save(page, name="Jobs")
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
     assert '"Jobs"' in own_tasks_file(wiki.root, "lists.json").read_text()
-    assert (wiki.root / "board.md").read_text() == "# Board\n\n[[tasks: mine=1]]\n"
-    page.goto("/tasks?mine=1")
+    assert (wiki.root / "board.md").read_text() == "# Board\n\n[[tasks: list=mine]]\n"
+    page.goto("/tasks?list=mine")
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
     page.goto("/page/board")
     open_list_settings(page)
@@ -435,11 +435,11 @@ def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
 
 
 def test_a_save_keeps_the_view_a_box_names_no_drawn_tab_by(page, wiki):
-    """A box's view= that names none of the tabs its dialog offers (a mine=1
+    """A box's view= that names none of the tabs its dialog offers (a list=mine
     box's own tab, a tab no longer there) is kept in Opens on as written,
     and a Save that leaves Opens on alone leaves it in the page."""
     tabs_edit_mine(page, [{"name": "Backlog", "open": "1"}, {"name": "Soon", "filter": "by:today"}])
-    for name, box in (("board", "mine=1 view=Soon"), ("other", "view=Gone")):
+    for name, box in (("board", "list=mine view=Soon"), ("other", "view=Gone")):
         wiki.write(name, f"# Board\n\n[[tasks: {box}]]\n")
         page.goto(f"/page/{name}")
         open_list_settings(page)
@@ -810,12 +810,12 @@ def test_a_later_tab_without_a_group_opens_flat(page, wiki):
     grouping (My tasks' Open opens Plan), and Open keeps the view's."""
     make_list(page, "chores")
     page.request.post("/api/tasks", data={"title": "Work today", "tags": ["work"], "start_date": date.today().isoformat()})
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}]
     assert page.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
 
-    page.goto("/tasks?mine=1&view=work")
+    page.goto("/tasks?list=mine&view=work")
     active, cut = page.locator("#tasks-tabs .active"), page.locator(".tasks-cut")
     expect(active).to_have_text(["Work"])
     expect(cut.locator("[data-group=none]")).to_have_attribute("aria-pressed", "true")
@@ -842,10 +842,10 @@ def test_the_tab_a_page_opens_on_takes_its_group(page, wiki):
 
 def save_mine_tabs(page, *extra):
     """My tasks' tabs: Open, Today, then `extra` (name, words, and more of
-    the tab's fields). (In a wiki without lists ?mine=1 goes to /tasks:
+    the tab's fields). (In a wiki without lists ?list=mine goes to /tasks:
     make one.)"""
     make_list(page, "chores")
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
             *({"name": name, "filter": words, **(more[0] if more else {})} for name, words, *more in extra)]
@@ -868,7 +868,7 @@ def test_a_tabs_rules_come_from_its_days(page, wiki, words, start, empty, plan):
     covers every day, as Open), and a new task made on it starts on its
     first day (none on an undated one) with its single tags."""
     save_mine_tabs(page, ("Work", words))
-    page.goto("/tasks?mine=1&view=work")
+    page.goto("/tasks?list=mine&view=work")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Work"])
     expect(page.locator(".tasks-empty")).to_have_text(re.compile(empty))
     day = page.locator(".tasks-cut [data-group=day]")
@@ -890,7 +890,7 @@ def test_closed_takes_the_tabs_words_but_its_days(page, wiki):
     for title, tags in (("Old work", ["work"]), ("Old home", ["home"])):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "start_date": "2020-01-01"})
         page.request.put(f"/api/tasks/{task_by_title(page, title)['id']}", data={"completed": True})
-    page.goto("/tasks?mine=1&view=work")
+    page.goto("/tasks?list=mine&view=work")
     expect(page.locator("#task-closed-link")).to_have_text("Closed →")
     open_tab(page, "closed")
     expect(card(page, "Old work")).to_be_visible()
@@ -908,7 +908,7 @@ def test_the_board_flags_a_day_at_the_shown_tabs_limit(page, wiki):
     save_mine_tabs(page, ("Work", "by:+3 #work", {"group": "day", "limit": "2"}))
     for title in ("One", "Two"):
         page.request.post("/api/tasks", data={"title": title, "tags": ["work"], "start_date": date.today().isoformat()})
-    page.goto("/tasks?mine=1&view=work")
+    page.goto("/tasks?list=mine&view=work")
     today = page.locator(f".board-day-divider[data-drop-day='{date.today().isoformat()}']")
     expect(today).to_have_class(re.compile(r"\bboard-day--over\b"))
     page.locator("#tasks-tabs [data-view='open']").click()
@@ -1093,7 +1093,7 @@ def test_tasks_link_shows_my_tasks(page, wiki):
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("4")
     tasks.click()
-    page.wait_for_url(re.compile(r"/tasks\?mine=1$"))
+    page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(tasks).to_have_attribute("aria-current", "page")
     expect(page.locator("h1")).to_have_text("My tasks")
     line = page.locator(".tasks-mine-line")
@@ -3904,28 +3904,28 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "token")})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
-    list_page(page, wiki, layout.own("alice", "todo"), "# Todo\n\n[[tasks: list=mine view=open group=none]]\n")
+    list_page(page, wiki, layout.own("alice", "todo"), "# Todo\n\n[[tasks: list=errands view=open group=none]]\n")
     page.goto("/page/spaces/~/alice/todo")
     page.locator("#task-add-btn").click()
     lists, note = page.locator("#task-edit-list"), page.locator("#task-edit-list-note")
-    expect(lists).to_have_value("private/mine")
-    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "team", "Private / mine", "New list…"])
-    expect(page.locator(".task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU, "Private / mine"))
+    expect(lists).to_have_value("private/errands")
+    expect(lists.locator("option")).to_have_text(["🔒 Inbox", "team", "Private / errands", "New list…"])
+    expect(page.locator(".task-edit-target")).to_have_text(say.adds_to(say.ONLY_YOU, "Private / errands"))
     expect(note).to_be_hidden()                                      # a new task: the line under the title says it
     expect(page.locator("#task-edit-private")).to_have_count(0)      # no Private box: the list says it
     page.locator("#task-edit-title").fill("Gift for Bob")
     page.locator("#task-edit-form button[type=submit]").click()
     expect(card(page, "Gift for Bob").locator(".task-private")).to_be_visible()
     wait_for_field(page, "Gift for Bob", "private", True)
-    assert "Gift for Bob" in (wiki.root / layout.tasks_file(layout.own("alice"), "mine")).read_text()
+    assert "Gift for Bob" in (wiki.root / layout.tasks_file(layout.own("alice"), "errands")).read_text()
 
     page.keyboard.press("Enter")   # the new task is selected: edit it
-    expect(lists).to_have_value("private/mine")
+    expect(lists).to_have_value("private/errands")
     lists.select_option("")        # her Inbox: as private as her list
     expect(note).to_have_text(say.PRIVATE_TASK)
     lists.select_option("team")
     expect(note).to_have_text("Who is in the main space will see and change this task. It can’t be made private again.")
-    lists.select_option("private/mine")
+    lists.select_option("private/errands")
     expect(note).to_have_text(say.PRIVATE_TASK)
     lists.select_option("team")
     page.locator("#task-edit-form button[type=submit]").click()
@@ -3939,10 +3939,10 @@ def test_a_task_in_a_private_list_is_private(page, wiki, monkeypatch):
     expect(card(page, "Gift for Bob").locator(".task-private")).to_have_count(0)
     assert "Gift for Bob" in (wiki.root / "_tasks/lists/team/tasks.json").read_text()
     # No undo of a share: the toast that says where it went has none to take it back.
-    assert not (wiki.root / layout.tasks_file(layout.own("alice"), "mine")).exists()
+    assert not (wiki.root / layout.tasks_file(layout.own("alice"), "errands")).exists()
     # A shared task doesn't go back: neither her list nor her Inbox is offered.
     open_edit(page, "Gift for Bob")
-    expect(lists.locator("option[value='private/mine']")).to_have_attribute("disabled", "")
+    expect(lists.locator("option[value='private/errands']")).to_have_attribute("disabled", "")
     expect(lists.locator("option").first).to_have_attribute("disabled", "")
 
 
@@ -4012,7 +4012,7 @@ def test_c_t_makes_a_private_task_in_the_users_inbox(page, wiki, monkeypatch):
     link = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(link.locator(".module-focus")).to_have_text("1")
     link.click()
-    page.wait_for_url(re.compile(r"/tasks\?mine=1$"))
+    page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(card(page, "Call the bank").locator(".task-private")).to_be_visible()
     inbox = page.locator('.tasks-place[data-place="inbox"]')
     expect(inbox.locator(".module-focus")).to_have_text("1")
@@ -4790,12 +4790,12 @@ def test_filter_excludes_tags(page, wiki):
 def test_filter_by_a_day_plans_it(page, wiki):
     # The manual's planning link: Open, filtered by:tomorrow, read on the
     # browser's today: what Today will hold tomorrow, the overdue too. (In
-    # a wiki without lists ?mine=1 goes to /tasks: make one.)
+    # a wiki without lists ?list=mine goes to /tasks: make one.)
     make_list(page, "chores")
     for title, fields in (("Starts tomorrow", {"start_date": tomorrow()}), ("Was due", {"due_date": "2001-01-02"}),
                           ("Far off", {"start_date": "2099-01-01"}), ("Undated", {})):
         page.request.post("/api/tasks", data={"title": title, **fields})
-    page.goto("/tasks?mine=1&view=open&group=none&search=by:tomorrow")
+    page.goto("/tasks?list=mine&view=open&group=none&search=by:tomorrow")
     expect(card(page, "Starts tomorrow")).to_be_visible()
     expect(card(page, "Was due")).to_be_visible()
     expect(card(page, "Far off")).to_have_count(0)

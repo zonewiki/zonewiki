@@ -384,11 +384,11 @@ def test_a_tab_of_more_days_than_today_swipes_as_open(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
     make_list(phone, "chores")
     phone.request.post("/api/tasks", data={"title": "Water plants", "start_date": (date.today() + timedelta(days=2)).isoformat()})
-    phone.goto("/tasks?mine=1")
+    phone.goto("/tasks?list=mine")
     was = json.loads(phone.locator("#tasks-tabs").get_attribute("data-tabs-mine"))
     tabs = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}, {"name": "Soon", "filter": "by:+3"}]
     assert phone.request.post("/api/tasks/settings", data={"mine": True, "tabs": tabs, "was_tabs": was}).ok
-    phone.goto("/tasks?mine=1&view=soon&group=none")
+    phone.goto("/tasks?list=mine&view=soon&group=none")
     c = card(phone, "Water plants")
     send = swipe(phone, c, 200, release=False)
     expect(c).to_have_class(re.compile(r"\btask-swipe-armed\b"))

@@ -25,7 +25,7 @@ def count(client):
 
 
 def mine(client):
-    return {t["id"]: t for t in client.get("/api/tasks?mine=1&with=order", headers=HOST).get_json()["tasks"]}
+    return {t["id"]: t for t in client.get("/api/tasks?list=mine&with=order", headers=HOST).get_json()["tasks"]}
 
 
 def updates(client):
@@ -327,10 +327,10 @@ def test_who_follows_a_list_is_told_of_every_task_in_it(alice, wiki_dir, smtp):
 
 
 def test_only_a_shared_list_by_who_may_change_tasks(alice, wiki_dir, smtp):
-    assert alice.post("/tasks/new-list", data={"name": "mine", "private": "1", "pin": "0"}, headers=HOST).status_code == 302
-    follow_list(alice, "mine")
+    assert alice.post("/tasks/new-list", data={"name": "errands", "private": "1", "pin": "0"}, headers=HOST).status_code == 302
+    follow_list(alice, "errands")
     assert "lists" not in watch_file(wiki_dir, "alice")
-    assert 'id="list-follow-btn"' not in alice.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
+    assert 'id="list-follow-btn"' not in alice.get("/tasks?list=private/errands", headers=HOST).get_data(as_text=True)
     login(alice, "carol")                                                            # a viewer
     follow_list(alice, "team")
     assert "lists" not in watch_file(wiki_dir, "carol")

@@ -445,7 +445,7 @@ def test_new_task_is_the_same_on_every_page(page, wiki):
     # depended on the tab.)
     page.request.post("/api/tasks/lists", data={"name": "shop"})
     today = date.today().isoformat()
-    for url, title in (("/tasks?mine=1&view=open", "From my tasks"), ("/tasks?list=shop&view=open", "From the shop list")):
+    for url, title in (("/tasks?list=mine&view=open", "From my tasks"), ("/tasks?list=shop&view=open", "From the shop list")):
         page.goto(url)
         expect(page.locator(".tasks-app[data-ready]").first).to_be_visible()
         new_task(page)
@@ -472,7 +472,7 @@ def test_new_task_falls_back_to_my_tasks(page, wiki):
     page.route("**/api/tasks/headless", lambda route: route.fulfill(status=500, body="no"))
     page.goto("/page/garden")
     new_task(page)
-    page.wait_for_url(re.compile(r"/tasks\?mine=1(&new=1)?$"))
+    page.wait_for_url(re.compile(r"/tasks\?list=mine(&new=1)?$"))
     modal = page.locator(".task-edit-modal[open]")
     expect(modal).to_be_visible()
     expect(modal.locator("select[id^=task-edit-list]")).to_have_value("")
@@ -545,14 +545,14 @@ def test_g_t_goes_to_my_tasks(page, wiki):
     page.goto("/page/garden")
     page.keyboard.press("g")
     page.keyboard.press("t")
-    page.wait_for_url(re.compile(r"/tasks\?mine=1$"))
+    page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(page.locator("h1")).to_have_text("My tasks")
     # None pinned any more (its redirect to the list not followed: no visit).
     assert page.request.post("/tasks/pin-list", form={"list": "task", "pin": "0"}, max_redirects=0).status == 302
     page.goto("/page/garden")
     page.keyboard.press("g")
     page.keyboard.press("t")
-    page.wait_for_url(re.compile(r"/tasks\?mine=1$"))    # My tasks still: a pin decides nothing about it
+    page.wait_for_url(re.compile(r"/tasks\?list=mine$"))    # My tasks still: a pin decides nothing about it
 
 
 
@@ -666,7 +666,7 @@ def test_my_tasks_is_the_tasks_module(page, wiki):
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(tasks.locator(".module-due")).to_have_text("2")   # not the task of the list left out
     tasks.click()
-    page.wait_for_url(re.compile(r"/tasks\?mine=1$"))
+    page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     expect(tasks).to_have_attribute("aria-current", "page")
     new_task(page)
     modal = page.locator(".task-edit-modal[open]")
@@ -688,7 +688,7 @@ def test_tasks_comes_back_to_the_list_chosen(page, wiki):
     page.goto("/page/garden")
     tasks = page.locator(".breadcrumb .module-link[data-module=tasks]")
     tasks.click()
-    page.wait_for_url(re.compile(r"/tasks\?mine=1$"))
+    page.wait_for_url(re.compile(r"/tasks\?list=mine$"))
     page.locator('.tasks-place[data-place="list:shop"]').click()
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     page.locator(".breadcrumb .module-link[data-module=wiki]").click()
@@ -854,7 +854,7 @@ def test_the_menus_button_is_on_the_breadcrumbs_row_on_a_phone(new_page, wiki, m
     wiki.write("garden/beds/a-page-with-a-rather-long-name", "# A page with a rather long name for a phone's row\n")
     phone = new_page(**TOUCH_PHONE)
     phone.request.post("/login", form={"username": "alice", "password": "pw"})
-    for url in ("/page/index", "/page/garden/beds/a-page-with-a-rather-long-name", "/tasks?mine=1", "/notes"):
+    for url in ("/page/index", "/page/garden/beds/a-page-with-a-rather-long-name", "/tasks?list=mine", "/notes"):
         phone.goto(url)
         btn = phone.locator(".top-user")
         expect(btn).to_be_visible()

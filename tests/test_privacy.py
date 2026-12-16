@@ -290,8 +290,8 @@ def test_alice_sees_her_own(client, wiki):
     # browser session: /tasks above made it come back there), which has
     # her pinned private list's task.
     client.delete_cookie("zone-tasks-place")
-    assert 'href="/tasks?mine=1"' in client.get("/page/index", headers=HOST).data.decode()
-    mine = client.get("/api/tasks/export?mine=1", headers=HOST).get_json()["tasks"]
+    assert 'href="/tasks?list=mine"' in client.get("/page/index", headers=HOST).data.decode()
+    mine = client.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]
     assert {TASK_ID, INBOX_ID} <= {t["id"] for t in mine}
     # Her Inbox is hers: its view and its export have its task, private.
     inbox = client.get("/api/tasks/export?list=inbox", headers=HOST).get_json()["tasks"]
@@ -1408,7 +1408,7 @@ def test_a_new_task_that_names_no_list_goes_to_its_makers_inbox(bob, wiki, named
     assert '"id"' not in shared_tasks(wiki)
     # Nobody else sees them, whatever they ask for.
     sign_in(bob, "alice")
-    for url in ("/api/tasks", "/api/tasks/export?list=inbox", "/api/tasks/export?mine=1", "/tasks?list=inbox", "/tasks",
+    for url in ("/api/tasks", "/api/tasks/export?list=inbox", "/api/tasks/export?list=mine", "/tasks?list=inbox", "/tasks",
                 "/api/tasks?updates=1", "/updates"):
         seen = bob.get(url, headers=HOST).get_data(as_text=True)
         assert "Call the bank" not in seen and "Renew the passport" not in seen, url
@@ -1471,7 +1471,7 @@ def test_a_list_called_private_is_an_ordinary_list(bob, wiki):
     assert made["private"] is True and "list" not in made
     # Unpinned, its tasks are in his My tasks all the same: a pin is a pill.
     listed = bob.post("/api/tasks", json={"title": "Listed", "list": "private/private"}, headers=HOST).get_json()
-    mine = [t["id"] for t in bob.get("/api/tasks/export?mine=1", headers=HOST).get_json()["tasks"]]
+    mine = [t["id"] for t in bob.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]]
     assert sorted(mine) == sorted([made["id"], listed["id"]])
 
 

@@ -116,7 +116,7 @@ def test_its_members_see_it(client, wiki, member):
     assert SECRET in mcp(client, member, "search_tasks", query=SECRET)
     # Carol has a task of it: it is in her My tasks, and counted.
     if member == "carol":
-        mine = client.get("/api/tasks", query_string={"mine": "1"}, headers=HOST).get_json()
+        mine = client.get("/api/tasks", query_string={"list": "mine"}, headers=HOST).get_json()
         assert [t["title"] for t in mine] == [f"Call the {SECRET}"]
         assert client.get("/api/tasks/due-count", headers=HOST).get_json()["count"] == 1
 
@@ -124,12 +124,12 @@ def test_its_members_see_it(client, wiki, member):
 READS = [
     ("GET", "/tasks", {}),
     ("GET", "/tasks", {"query_string": {"list": REF}}),
-    ("GET", "/tasks", {"query_string": {"mine": "1"}}),
+    ("GET", "/tasks", {"query_string": {"list": "mine"}}),
     ("GET", "/tasks", {"query_string": {"tag": "offers"}}),
     ("GET", "/tasks", {"query_string": {"task": "{open}"}}),
     ("GET", "/api/tasks", {}),
     ("GET", "/api/tasks", {"query_string": {"list": REF}}),
-    ("GET", "/api/tasks", {"query_string": {"mine": "1"}}),
+    ("GET", "/api/tasks", {"query_string": {"list": "mine"}}),
     ("GET", "/api/tasks/closed", {}),
     ("GET", "/api/tasks/closed", {"query_string": {"list": REF}}),
     ("GET", "/api/tasks/closed-count", {}),
@@ -940,11 +940,11 @@ def test_narrowing_says_whose_tasks_leave_their_sight(client, wiki):
     resp = place_list(client, "hiring/team", "")
     assert resp.headers["Location"] == "/tasks?list=team"
     sign_in(client, "bob")
-    assert sorted(t["title"] for t in client.get("/api/tasks", query_string={"mine": "1"}, headers=HOST).get_json()) == ["One", "Two"]
+    assert sorted(t["title"] for t in client.get("/api/tasks", query_string={"list": "mine"}, headers=HOST).get_json()) == ["One", "Two"]
     sign_in(client, "alice")
     place_list(client, "team", "group:hiring")
     sign_in(client, "bob")
-    assert client.get("/api/tasks", query_string={"mine": "1"}, headers=HOST).get_json() == []
+    assert client.get("/api/tasks", query_string={"list": "mine"}, headers=HOST).get_json() == []
 
 
 def test_anyone_elses_word_stays_when_the_list_is_written(client, wiki):

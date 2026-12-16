@@ -1682,10 +1682,10 @@ class TestLists:
         assert count("") == 5
         assert count("?list=Groceries") == 2      # a tag of that name is no list
         assert count("?lists=groceries|nope") == 2
-        assert count("?mine=1") == 3     # My tasks: your own lists' (a shared list's by their assignee)
+        assert count("?list=mine") == 3     # My tasks: your own lists' (a shared list's by their assignee)
         assert count("?list=inbox") == 2 and count("?list=none") == 2     # the Inbox: those in no list
         assert client.post("/api/tasks/settings", json={"list": "private/pantry", "set": {"home": "off"}}).status_code == 200
-        assert count("?mine=1") == 2     # but a list left out of it
+        assert count("?list=mine") == 2     # but a list left out of it
         assert count("?all=1") == 5      # the old "show separate lists" scope
 
     def test_a_task_is_in_a_list_by_naming_it(self, client, shop):

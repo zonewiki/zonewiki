@@ -103,7 +103,7 @@ def test_it_makes_nothing_private_and_says_why(client, private_wiki, without_pri
     for tool, args in (("write_page", {"note": True, "slug": "An idea", "content": "x\n"}),
                        ("write_page", {"slug": layout.own("alice", "new"), "content": "# New\n"}),
                        ("create_task", {"title": "Into the Inbox"}),
-                       ("create_task_list", {"name": "mine", "space": "private"})):
+                       ("create_task_list", {"name": "errands", "space": "private"})):
         resp = client.post("/mcp", headers={**HOST, "Authorization": f"Bearer {without_private}"}, json={
             "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}).get_json()["result"]
         assert resp["isError"], (tool, resp)

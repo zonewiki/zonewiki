@@ -431,12 +431,12 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     link = alice.locator(".breadcrumb .module-link[data-module=tasks]")
     expect(link.locator(".module-due")).to_have_text("4")    # what My tasks shows
     link.click()
-    alice.wait_for_url("**/tasks?mine=1")
+    alice.wait_for_url("**/tasks?list=mine")
     expect(alice.locator("h1")).to_have_text("My tasks")
     line = alice.locator(".tasks-mine-line")
     expect(line).to_have_text("Your own tasks and what is assigned to you, but the lists left out of it (Private / someday). Given to others: 1")
     expect(line.locator("a").first).to_have_attribute("href", "/tasks?list=private/someday")
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     titles = alice.locator(".task-item .task-title")
     expect(titles).to_have_count(4)
     assert sorted(titles.all_text_contents()) == ["Alice's", "Hers elsewhere", "Loose", "Own one"]
@@ -448,7 +448,7 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     alice.goto("/tasks?list=team&view=open&group=none")
     expect(alice.locator(".task-item")).to_have_count(3)
     # Given to bob, a task leaves My tasks and its count; undone, it is back.
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     card(alice, "Alice's").locator(".task-title").click()
     alice.keyboard.press("a")
     alice.locator(".bulk-assign-modal .bulk-list-row", has_text="@bob").click()
@@ -465,11 +465,11 @@ def test_my_tasks_holds_what_is_mine(alice, wiki):
     alice.keyboard.press("a")
     alice.locator(".bulk-assign-modal .bulk-list-row", has_text="@alice").click()
     wait_for_assignee(alice, "Nobody's", "alice")
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     expect(card(alice, "Nobody's")).to_be_visible()
     expect(titles).to_have_count(5)
     # Its settings: her own, and what a new task gets is not among them.
-    alice.goto("/tasks?mine=1")
+    alice.goto("/tasks?list=mine")
     more_menu(alice)
     alice.get_by_role("menuitem", name="List settings…").click()
     dialog = alice.locator("#task-settings-modal")
@@ -521,7 +521,7 @@ def test_notifications_turn_the_mails_on(page, wiki, monkeypatch):
                                           "ZONE_MAIL_FROM": "wiki@example.org"})
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team", pin=True)
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     more_menu(page)
     page.get_by_role("menuitem", name="List settings…").click()
     dialog = page.locator("#task-settings-modal")
@@ -586,7 +586,7 @@ def test_the_tasks_link_says_that_something_is_new_for_you(alice):
     expect(alice.locator('.module-link[data-module="tasks"] .module-new').first).to_be_hidden()
     # On the Tasks page the bell has it (no pill counts news: My tasks' counts
     # what is due alone), and it goes when she sets a date, without a reload.
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     expect(alice.locator(".top-updates-count")).to_have_text("1")
     expect(alice.locator('.tasks-place[data-place="mine"] .module-new')).to_be_hidden()
     card(alice, "From bob").locator(".task-title").click()
@@ -602,7 +602,7 @@ def test_opening_a_task_given_to_you_takes_the_new_away(alice):
     new(alice, "With notes", assignee="alice", description="Read **this**")
     new(alice, "Plain", assignee="alice")
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     badge = alice.locator(".top-updates-count")
     expect(badge).to_have_text("2")
     # Its details opened: seen.
@@ -716,7 +716,7 @@ def test_by_list_in_my_tasks_and_a_drop_moves(alice):
     only after asking, and a shared one never into the Inbox."""
     new(alice, "Shared", assignee="alice")
     new(alice, "Private", list=None)
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     assert cut(alice) == ["Flat", "Plan", "By list"]      # My tasks are all yours: not By person
     alice.locator(".tasks-cut [data-group=list]").click()
     expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "team"])
@@ -742,7 +742,7 @@ def test_by_list_names_a_list_renamed_since_the_page_was_drawn(alice, new_page):
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
     make_list(bob, "errands")
     new(bob, "Buy stamps", list="errands", assignee="alice")
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     alice.locator(".tasks-cut [data-group=list]").click()
     expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "errands"])
     resp = bob.request.post("/tasks/rename-list", form={"list": "errands", "new_name": "chores"}, max_redirects=0)
@@ -770,7 +770,7 @@ def test_a_drop_from_a_list_renamed_since_the_page_was_drawn_is_undone_into_it(a
     make_list(bob, "errands")
     new(bob, "Buy stamps", list="errands", assignee="alice")
     new(alice, "Plan the week", assignee="alice")
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     alice.locator(".tasks-cut [data-group=list]").click()
     expect(alice.locator(".board-day-label")).to_have_text(["🔒 Inbox", "errands", "team"])
     resp = bob.request.post("/tasks/rename-list", form={"list": "errands", "new_name": "chores"}, max_redirects=0)
@@ -831,7 +831,7 @@ def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, new_
     expect(alice.locator("#updates-clear")).to_have_text("You're all caught up.")
     expect(alice.locator(".updates-section:visible")).to_have_count(0)
     # It is hers to do: in My tasks, and without a date on Open.
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     expect(card(alice, "From bob")).to_be_visible()
     expect(alice.locator(".updates-heading")).to_have_count(0)
     # The Tasks links keep going to the view before Updates.
@@ -847,7 +847,7 @@ def test_a_shared_list_opens_on_open_and_your_own_on_focus(alice):
     make_list(alice, "diary", private=True)
     alice.goto("/tasks?list=team")
     expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
-    for url in ("/tasks?list=private/diary", "/tasks?mine=1"):         # what is yours to do
+    for url in ("/tasks?list=private/diary", "/tasks?list=mine"):         # what is yours to do
         alice.goto(url)
         expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
     for url in ("/tasks?list=inbox", "/tasks"):                # a place you look into
@@ -865,7 +865,7 @@ def test_what_you_gave_to_others_is_one_click_from_my_tasks(alice):
     new(alice, "Mine", assignee="alice")
     new(alice, "No one's")
     assert task(alice, "For bob")["created_by"] == "alice"
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     expect(card(alice, "For bob")).to_have_count(0)
     link = alice.locator(".tasks-given")
     expect(link).to_have_text("Given to others: 1")
@@ -1066,7 +1066,7 @@ def test_updates_show_what_happened_on_your_tasks(alice, new_page):
     assert bob.request.put(f"/api/tasks/{other['id']}", data={"completed": True}).ok
     # Not hers to do: My tasks has neither. The bell says there are two, and
     # leads to Updates; the list switcher has no entry for it (no view of Tasks).
-    alice.goto("/tasks?mine=1")
+    alice.goto("/tasks?list=mine")
     expect(alice.locator(".tasks-app[data-loaded]")).to_be_visible()
     expect(alice.locator(".task-item")).to_have_count(0)
     expect(alice.locator(".top-updates-count")).to_have_text("2")
@@ -1159,7 +1159,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     make_list(alice, "own", private=True)
     new(alice, "My own", list=None)
     new(alice, "Kept", list="private/own")
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     card(alice, "My own").locator(".task-title").click(button="right")
     alice.get_by_role("menuitem", name="Assign…").click()
     dialog = alice.locator(".bulk-assign-modal")
@@ -1197,7 +1197,7 @@ def test_a_private_task_is_yours_and_assign_gives_it_away_with_a_shared_list(ali
     # Several, a shared one of hers among them: one write gives them all, and
     # the undo takes back what can be (who has the shared one).
     new(alice, "Shared, mine", assignee="alice")
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     card(alice, "Kept").locator(".task-title").click()
     card(alice, "Shared, mine").locator(".task-title").click(modifiers=["ControlOrMeta"])
     alice.locator("#task-selbar [data-sel=assign]").click()
@@ -1235,7 +1235,7 @@ def test_the_dialog_of_a_private_task_names_you_and_another_name_asks_for_a_shar
     assert page.request.post("/tasks/new-list", form={"name": "hiring", "for": "group:hiring", "pin": "0"}, max_redirects=0).status == 302
     new(page, "Ask Sam", list=None)
     new(page, "Ask Zed", list=None)
-    page.goto("/tasks?mine=1&view=open&group=none")
+    page.goto("/tasks?list=mine&view=open&group=none")
     modal = open_edit(page, "Ask Sam")
     field, lists, note = modal.locator("#task-edit-assignee"), modal.locator("#task-edit-list"), modal.locator("#task-edit-list-note")
     chips = modal.locator(".task-field-assignee .tag-chip-label")
@@ -1374,7 +1374,7 @@ def test_the_bell_is_on_every_page_and_follows_what_is_read(alice):
     alice.request.post("/login", form={"username": "bob", "password": "pw"})
     new(alice, "From bob", assignee="alice")
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
-    for where in ("/", "/tasks?mine=1&view=today", "/changes", "/tasks?mine=1&view=open&group=none"):
+    for where in ("/", "/tasks?list=mine&view=today", "/changes", "/tasks?list=mine&view=open&group=none"):
         alice.goto(where)
         expect(alice.locator(".top-updates-count")).to_have_text("1")
         expect(alice.locator(".top-updates")).to_have_attribute("href", "/updates")
@@ -1627,12 +1627,12 @@ def test_follow_a_task_and_its_news_is_under_updates(alice, new_page):
     alice.locator("#task-filter-search").fill("is:following")
     expect(alice.locator(".task-item .task-title")).to_have_text(["Bob's work"])
     # Not hers to do: My tasks has nothing of it, until bob comments.
-    alice.goto("/tasks?mine=1")
+    alice.goto("/tasks?list=mine")
     expect(card(alice, "Bob's work")).to_have_count(0)
     bob = new_page()
     bob.request.post("/login", form={"username": "bob", "password": "pw"})
     assert bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Half done"}).ok
-    alice.goto("/tasks?mine=1")
+    alice.goto("/tasks?list=mine")
     expect(alice.locator(".tasks-app[data-loaded]")).to_be_visible()
     expect(card(alice, "Bob's work")).to_have_count(0)                  # still not hers to do
     alice.goto("/updates")
@@ -1955,6 +1955,6 @@ def test_tell_on_a_task_starts_a_comment_naming_someone(alice):
     wait_until(alice, lambda: any("@bob have a look" in c["text"] for c in task(alice, "Shared work").get("comments", [])))
     # A private task names nobody: no Tell….
     new(alice, "Mine alone", list=None)
-    alice.goto("/tasks?mine=1&view=open&group=none")
+    alice.goto("/tasks?list=mine&view=open&group=none")
     card(alice, "Mine alone").locator(".task-title").click(button="right")
     expect(alice.get_by_role("menuitem", name="Tell…")).to_have_count(0)

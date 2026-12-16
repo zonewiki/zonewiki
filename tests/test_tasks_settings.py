@@ -37,9 +37,9 @@ class TestListSettings:
         assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="shop" '
                 'data-settings-list-set="{&#34;keep&#34;:&#34;1&#34;}">') in html     # shared: no home
         # One's own list: its tasks can be left out of My tasks (home).
-        assert make_list(client, "mine", private=True, headers=HOST).status_code == 302
-        html = client.get("/tasks?list=private/mine", headers=HOST).get_data(as_text=True)
-        assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="private/mine" '
+        assert make_list(client, "todo", private=True, headers=HOST).status_code == 302
+        html = client.get("/tasks?list=private/todo", headers=HOST).get_data(as_text=True)
+        assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="private/todo" '
                 'data-settings-list-set="{}" data-settings-home="1">') in html
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-page="" data-settings-index="-1" data-settings-raw="">' in html
@@ -176,7 +176,7 @@ class TestSave:
         data = json.loads(registry.read_text()) if registry.exists() else {}
         data["mine"] = {"view": "focus", "limit": "5", "labels": "Backlog,Now"}
         registry.write_text(json.dumps(data))
-        html = client.get("/tasks?mine=1", headers=HOST).get_data(as_text=True)
+        html = client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
         assert 'data-settings-raw="limit=5 labels=Backlog,Now"' in html and 'data-init-limit="5"' in html and ">Backlog</button>" in html
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-raw="limit=7"' in html and 'data-init-limit="7"' in html

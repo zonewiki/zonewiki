@@ -133,7 +133,7 @@ def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
     # follows them, and a pinned list is its name alone (no pin glyph).
     page = new_page(viewport=PHONE)
     make_list(page, "shop", pin=True)
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     row = page.locator(".tasks-places")
     expect(row.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "shop", "More"])
     icon = lambda sel: row.locator(sel).evaluate(
@@ -157,7 +157,7 @@ def test_the_rows_views_have_their_icons_and_a_rule_after_them(new_page, wiki):
     page.screenshot(path=str(SCREENSHOT_DIR / "pills-views-phone.png"))
     # Without a pin the rule is before More.
     page.request.post("/tasks/pin-list", form={"list": "shop", "pin": "0"})
-    page.goto("/tasks?mine=1")
+    page.goto("/tasks?list=mine")
     assert rule.evaluate("el => [el.previousElementSibling.dataset.place, el.nextElementSibling.className]") == ["inbox", "lists-more"]
 
 
@@ -213,15 +213,15 @@ def test_your_lists_and_other_lists(new_page, wiki, monkeypatch):
     page = new_page(viewport=BIG)
     page.request.post("/login", form={"username": "alice", "password": "pw"})
     make_list(page, "team")
-    make_list(page, "mine", private=True)
+    make_list(page, "errands", private=True)
     page.goto("/tasks")
     rail = page.locator(".lists-rail")
     expect(rail.locator(".lists-rail-head")).to_have_text(["Your lists", "Other lists"])
     # Hers (a private list) first, then the lists for everyone she has nothing in.
     rest = rail.locator(".lists-rail-rest .lists-rail-item, .lists-rail-rest .lists-rail-head").all_text_contents()
-    assert rest.index("Private / mine") < rest.index("Other lists") < rest.index("team"), rest
+    assert rest.index("Private / errands") < rest.index("Other lists") < rest.index("team"), rest
     # Its lock after the name, which starts where the others' do.
-    mine = rail.locator('[data-place="list:private/mine"]')
+    mine = rail.locator('[data-place="list:private/errands"]')
     expect(mine.locator(".lists-rail-mark")).to_have_count(1)
     assert box_of(mine.locator(".lists-rail-mark"))["x"] > box_of(mine.locator(".lists-rail-name"))["x"]
     assert round(box_of(mine.locator(".lists-rail-name"))["x"]) == round(box_of(rail.locator('[data-place="list:team"] .lists-rail-name'))["x"])

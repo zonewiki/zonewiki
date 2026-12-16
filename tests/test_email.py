@@ -91,7 +91,7 @@ def my_tasks(client):
     if not getattr(client, "has_team", False):
         make_list(client, "team", headers=HOST)
         client.has_team = True
-    resp = client.get("/tasks?mine=1", headers=HOST)
+    resp = client.get("/tasks?list=mine", headers=HOST)
     assert resp.status_code == 200
     return resp.data.decode()
 

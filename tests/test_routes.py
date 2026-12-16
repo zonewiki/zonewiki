@@ -119,14 +119,14 @@ class TestViewPage:
         list_page(client, wiki_dir, "tasks", "# Tasks\n\n[[tasks: list=task view=today pin=1]]\n")
         write_page(wiki_dir, "other", "# Other\n")
         body = client.get("/page/other", headers=HOST).get_data(as_text=True)
-        assert self._tasks_links(body) == ["/tasks?mine=1", "/tasks?mine=1"]
+        assert self._tasks_links(body) == ["/tasks?list=mine", "/tasks?list=mine"]
         assert "data-pinned-pages" not in body
         lv = client.get("/tasks?list=task", headers=HOST).get_data(as_text=True)
         assert re.search(r'data-init-view="(Today)?"', lv) and '<body data-module="tasks"' in lv   # today: the tab named so
         assert 'data-home="1"' not in lv          # the first pinned list takes no new task
         home = client.get("/page/tasks", headers=HOST).get_data(as_text=True)
         assert '<body data-module="wiki"' in home and 'data-home="1"' not in home
-        for url in ("/tasks?mine=1", "/tasks?list=inbox"):
+        for url in ("/tasks?list=mine", "/tasks?list=inbox"):
             view = client.get(url, headers=HOST).get_data(as_text=True)
             assert '<body data-module="tasks"' in view and 'data-home="1"' in view, url
         # /tasks stays the view of every task, in the Tasks module.
@@ -137,10 +137,10 @@ class TestViewPage:
         list_page(client, wiki_dir, "mmm", "# M\n\n[[tasks: list=em pin=1]]\n")
         write_page(wiki_dir, "aaa", "# A\n\n[[tasks: tag=x pin=1]]\n")   # a pin in a page pins nothing
         links = lambda: self._tasks_links(client.get("/page/aaa", headers=HOST).get_data(as_text=True))[0]
-        assert links() == "/tasks?mine=1"
+        assert links() == "/tasks?list=mine"
         for name in ("em", "zed"):
             assert client.post("/tasks/pin-list", data={"list": name, "pin": "0"}, headers=HOST).status_code == 302
-            assert links() == "/tasks?mine=1"   # one pinned, none pinned: My tasks still
+            assert links() == "/tasks?list=mine"   # one pinned, none pinned: My tasks still
         # ?pinned=1, its address until 2026-11, is no view: every task, as any unknown word.
         old = client.get("/tasks?pinned=1", headers=HOST).get_data(as_text=True)
         assert "<h1>My tasks</h1>" not in old and "data-init-mine" not in old
@@ -152,10 +152,10 @@ class TestViewPage:
         list_page(client, wiki_dir, "work", "# Work\n\n[[tasks: list=work]]\n")
         list_page(client, wiki_dir, "home", "# Home\n\n[[tasks: list=home]]\n")
         links = lambda url="/page/work": self._tasks_links(client.get(url, headers=HOST).get_data(as_text=True))
-        assert links() == ["/tasks?mine=1"] * 2
+        assert links() == ["/tasks?list=mine"] * 2
         for url, href in (("/tasks?list=home", "/tasks?list=home"), ("/tasks?list=inbox", "/tasks?list=inbox"),
                           ("/tasks", "/tasks"), ("/tasks?list=work&view=closed", "/tasks?list=work"),
-                          ("/tasks?mine=1", "/tasks?mine=1"), ("/tasks?list=home", "/tasks?list=home")):
+                          ("/tasks?list=mine", "/tasks?list=mine"), ("/tasks?list=home", "/tasks?list=home")):
             assert links(url) == [href] * 2, url   # the view's own switcher and tab bar
             assert links() == [href] * 2, url      # any page after it
         # A list that isn't there is no view to come back to: the last one stays.
@@ -165,14 +165,14 @@ class TestViewPage:
         assert client.post("/api/tasks/settings", json={"list": "home", "set": {"noshare": "1"}},
                            headers=HOST).status_code == 200
         client.set_cookie("zone-sharing", "1")
-        assert links() == ["/tasks?mine=1"] * 2
+        assert links() == ["/tasks?list=mine"] * 2
         client.delete_cookie("zone-sharing")
         assert links() == ["/tasks?list=home"] * 2
         assert client.post("/tasks/delete-list", data={"list": "home", "to": ""}, headers=HOST).status_code == 302
-        assert links() == ["/tasks?mine=1"] * 2
+        assert links() == ["/tasks?list=mine"] * 2
         # Whatever the cookie says, only a view the user sees is linked.
         client.set_cookie("zone-tasks-place", "list%3Asomeone-elses")
-        assert links() == ["/tasks?mine=1"] * 2
+        assert links() == ["/tasks?list=mine"] * 2
 
     def test_bottom_bar_lists_the_modules(self, client, wiki_dir):
         write_page(wiki_dir, "my-page", "# My Page\n")
@@ -243,13 +243,13 @@ class TestViewPage:
         # and whatever that list gives its new tasks.
         write_page(wiki_dir, "my-page", "# My Page\n")
         list_page(client, wiki_dir, "tasks", "# Tasks\n\n[[tasks: list=Task new=work,home pin=1 keep=1]]\n")
-        for url in ("/page/my-page", "/edit/my-page", "/tasks", "/tasks?mine=1", "/tasks?list=task"):
+        for url in ("/page/my-page", "/edit/my-page", "/tasks", "/tasks?list=mine", "/tasks?list=task"):
             tag = client.get(url, headers=HOST).get_data(as_text=True).split("<body", 1)[1].split(">", 1)[0]
             assert "data-tasks-" not in tag, url
         # The list's own view gives its new tasks what it says; My tasks doesn't take them over.
         own = client.get("/tasks?list=task", headers=HOST).get_data(as_text=True)
         assert 'data-init-keep="1"' in own and 'data-new-tags="work,home"' in own
-        mine = client.get("/tasks?mine=1", headers=HOST).get_data(as_text=True)
+        mine = client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
         assert 'data-init-keep=""' in mine and "data-new-tags" not in mine
 
     def test_headless_tasks_for_pages_without_one(self, client, wiki_dir):

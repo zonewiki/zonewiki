@@ -2062,15 +2062,15 @@ class TestCreateTask:
             text, err = call(client, "update_task", id=tid, list=none)
             assert err and "A shared task is always in a list" in text, none
         # A task in one's own list goes back into the Inbox by its name, or by none.
-        assert make_list(client, "mine", private=True, headers=HOST).status_code == 302
-        tid = _task_id(call(client, "create_task", title="Own", list="private/mine")[0])
+        assert make_list(client, "errands", private=True, headers=HOST).status_code == 302
+        tid = _task_id(call(client, "create_task", title="Own", list="private/errands")[0])
         inbox = wiki_dir / layout.tasks_file(layout.own(settings.TEST_USER))
         for none in ("", "inbox"):
             assert "Own" not in [t["title"] for t in json.loads(inbox.read_text())]
             text, err = call(client, "update_task", id=tid, list=none)
             assert not err and "list:" not in text, (none, text)
             assert {t["title"]: t.get("list") for t in json.loads(inbox.read_text())}["Own"] is None
-            assert "list: private/mine" in call(client, "update_task", id=tid, list="private/mine")[0]
+            assert "list: private/errands" in call(client, "update_task", id=tid, list="private/errands")[0]
 
     def test_a_task_list_is_made_once(self, client, wiki_dir):
         text, err = call(client, "create_task_list", name="#Shop runs", summary="for the weekend")
@@ -2092,8 +2092,8 @@ class TestCreateTask:
         assert err and "There is a list #shop-runs already" in text
         assert call(client, "create_task_list", name="a,b")[1] and call(client, "create_task_list", name=" ")[1]
         # A private list is the user's own.
-        text, err = call(client, "create_task_list", name="mine", space="private")
-        assert not err and text.startswith(f"Created the list private/mine, seen with its tasks by only {settings.TEST_USER} ")
+        text, err = call(client, "create_task_list", name="errands", space="private")
+        assert not err and text.startswith(f"Created the list private/errands, seen with its tasks by only {settings.TEST_USER} ")
 
     def test_bad_input_is_a_tool_error(self, client, wiki_dir):
         text, err = call(client, "create_task", title="x", due="next week")

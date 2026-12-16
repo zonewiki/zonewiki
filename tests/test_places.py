@@ -100,7 +100,7 @@ READS = [
     ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {}),
     ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {}),
     ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "secretlist"}}),
-    ("GET /tasks", "GET", "/tasks", {"query_string": {"mine": "1"}}),
+    ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "mine"}}),
     ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "inbox"}}),          # his Inbox, not hers
     ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "none"}}),
     ("GET /tasks", "GET", "/tasks", {"query_string": {"list": "team"}}),
@@ -109,8 +109,8 @@ READS = [
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "inbox"}}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "none"}}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"assignee": "none"}}),
-    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {"query_string": {"mine": "1"}}),
-    ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {"query_string": {"mine": "1"}}),
+    ("GET /api/tasks/closed-count", "GET", "/api/tasks/closed-count", {"query_string": {"list": "mine"}}),
+    ("GET /api/tasks/closed-years", "GET", "/api/tasks/closed-years", {"query_string": {"list": "mine"}}),
     ("GET /api/tasks/due-count", "GET", "/api/tasks/due-count", {}),
     ("GET /api/tasks/headless", "GET", "/api/tasks/headless", {}),
     ("GET /api/tasks/assignable", "GET", "/api/tasks/assignable", {}),
@@ -119,7 +119,7 @@ READS = [
     ("GET /api/mentionable", "GET", "/api/mentionable", {"query_string": {"page": SNEAK}}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {}),
     ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "secretlist"}}),
-    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"mine": "1"}}),
+    ("GET /api/tasks/export", "GET", "/api/tasks/export", {"query_string": {"list": "mine"}}),
     ("POST /api/preview", "POST", "/api/preview", {"data": f"[[{DIARY}]] [[spaces/~/alice/old]] [[spaces/~/alice/draft]]"}),
     ("POST /api/render-notes", "POST", "/api/render-notes", {"json": {"notes": [f"[[{DIARY}]]"], "comments": []}}),
     ("POST /api/render-notes", "POST", "/api/render-notes",
@@ -1576,14 +1576,14 @@ def test_a_move_between_her_own_list_and_her_journals_is_undone(client, journal_
     is refused only for a move between places that see apart). The move's
     question names the journal by its title."""
     wiki = journal_list
-    made = client.post("/api/tasks/lists", json={"name": "mine", "for": "private"}, headers=HOST)
-    assert made.status_code == 201 and made.get_json()["ref"] == "private/mine", made.data
-    mine = client.post("/api/tasks", json={"title": "Her own errand", "list": "private/mine"}, headers=HOST).get_json()["id"]
+    made = client.post("/api/tasks/lists", json={"name": "errands", "for": "private"}, headers=HOST)
+    assert made.status_code == 201 and made.get_json()["ref"] == "private/errands", made.data
+    mine = client.post("/api/tasks", json={"title": "Her own errand", "list": "private/errands"}, headers=HOST).get_json()["id"]
     asked = client.put(f"/api/tasks/{mine}", json={"list": "private/journal/todo"}, headers=HOST)
     # The question names the private space by its title, as its other questions do.
     assert asked.status_code == 409 and asked.get_json()["error"].startswith(
         "“Her own errand” moves to Journal, and the same people see it there"), asked.data
-    for id, there, back in ((mine, "private/journal/todo", "private/mine"), (JOURNAL_LIST_TASK, "private/mine", "private/journal/todo")):
+    for id, there, back in ((mine, "private/journal/todo", "private/errands"), (JOURNAL_LIST_TASK, "private/errands", "private/journal/todo")):
         moved = put_yes(client, id, {"list": there})   # asked first, as a move to another space is
         assert moved.status_code == 200 and moved.get_json()["list"] == there, moved.data
         sha = git(wiki, "rev-parse", "HEAD")

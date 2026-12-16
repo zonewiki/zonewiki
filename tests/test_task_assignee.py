@@ -418,7 +418,7 @@ class TestMyTasks:
         "/api/tasks/settings", json={"list": name, "set": {"home": value}}, headers=HOST))
     count = staticmethod(lambda client: client.get("/api/tasks/due-count", headers=HOST).get_json()["count"])
     page = staticmethod(lambda client, url: client.get(url, headers=HOST).get_data(as_text=True))
-    titles = staticmethod(lambda client, query="mine=1": sorted(t["title"] for t in client.get(
+    titles = staticmethod(lambda client, query="list=mine": sorted(t["title"] for t in client.get(
         "/api/tasks/export?" + query, headers=HOST).get_json()["tasks"]))
 
     @staticmethod
@@ -435,8 +435,8 @@ class TestMyTasks:
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
         assert self.count(team) == 4
         index = self.page(team, "/page/index")
-        assert 'href="/tasks?mine=1"' in index and "data-tasks-assignee" not in index
-        html = self.page(team, "/tasks?mine=1")
+        assert 'href="/tasks?list=mine"' in index and "data-tasks-assignee" not in index
+        html = self.page(team, "/tasks?list=mine")
         assert "<h1>My tasks</h1>" in html and 'data-init-mine="assign" data-init-out="private/someday"' in html
         assert "data-init-assignee" not in html and "mine-on-btn" not in html and "data-init-lists" not in html
         assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (Private / someday). Given to others: 1"
@@ -458,7 +458,7 @@ class TestMyTasks:
         # The closed ones it counts are its own.
         for title in ("A1", "B1", "N2", "P1"):
             assert put(team, tasks[title], completed=True).status_code == 200
-        assert team.get("/api/tasks/closed-count?mine=1", headers=HOST).get_json()["count"] == 2
+        assert team.get("/api/tasks/closed-count?list=mine", headers=HOST).get_json()["count"] == 2
         assert self.count(team) == 2
 
     def test_a_pin_changes_nothing(self, team):
@@ -478,23 +478,23 @@ class TestMyTasks:
         assert self.home(team, "private/own", "off").status_code == 200
         assert '{"name": "own", "home": "off"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         assert self.titles(team) == ["A1", "A2", "I1"] and self.count(team) == 3
-        html = self.page(team, "/tasks?mine=1")
+        html = self.page(team, "/tasks?list=mine")
         assert 'data-init-out="private/own|private/someday"' in html
         assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (Private / own, Private / someday). Given to others: 1"
         # The list says so, and still shows its tasks.
         own = self.page(team, "/tasks?list=private/own")
-        assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in own and self.titles(team, "list=private/own") == ["P1"]
+        assert 'Left out of <a href="/tasks?list=mine">My tasks</a>' in own and self.titles(team, "list=private/own") == ["P1"]
         assert "Left out of" not in self.page(team, "/tasks?list=team")
         for bad in ("on", "yes", "1"):
             assert self.home(team, "private/own", bad).status_code == 400, bad
         assert self.home(team, "private/own", "").status_code == 200
         assert self.home(team, "private/someday", "").status_code == 200
         assert self.titles(team) == ["A1", "A2", "I1", "P1", "S1"] and self.count(team) == 5
-        assert self.line(self.page(team, "/tasks?mine=1")) == "Your own tasks and what is assigned to you. Given to others: 1"
+        assert self.line(self.page(team, "/tasks?list=mine")) == "Your own tasks and what is assigned to you. Given to others: 1"
         # A shared list left out: hers in it stays hers.
         assert self.home(team, "side", "off").status_code == 200
         assert self.titles(team) == ["A1", "A2", "I1", "P1", "S1"]
-        html = self.page(team, "/tasks?mine=1")
+        html = self.page(team, "/tasks?list=mine")
         assert self.line(html) == "Your own tasks and what is assigned to you. Given to others: 1"
         assert "Left out of" not in self.page(team, "/tasks?list=side")
         # The Inbox can't be left out: it is no list with settings.
@@ -505,7 +505,7 @@ class TestMyTasks:
         login(team, "bob")
         # bob: his tasks wherever they are, and his own Inbox; nothing of alice's.
         assert self.titles(team) == ["B1", "BI"] and self.count(team) == 2
-        html = self.page(team, "/tasks?mine=1")
+        html = self.page(team, "/tasks?list=mine")
         assert 'data-init-mine="assign" data-init-out=""' in html and "data-init-lists" not in html
         assert self.line(html) == "Your own tasks and what is assigned to you."
         assert "#someday" not in html and "list=someday" not in html    # alice's private list is nothing he hears of
@@ -519,7 +519,7 @@ class TestMyTasks:
         # task, so no Inbox's.
         login(team, "carol")
         assert self.titles(team) == ["A1", "A2", "B1", "N1", "N2"] and self.count(team) == 5
-        html = self.page(team, "/tasks?mine=1")
+        html = self.page(team, "/tasks?list=mine")
         assert 'data-init-mine="lists" data-init-out=""' in html and "data-settings-" not in html
         assert self.line(html) == "Every open task."
         assert team.post("/api/tasks/settings", json={"mine": True, "was": "", "set": {"view": "open"}},
@@ -530,10 +530,10 @@ class TestMyTasks:
         assert self.home(team, "side", "off").status_code == 200
         login(team, "carol")
         assert self.titles(team) == ["A1", "B1", "N1"] and self.count(team) == 3
-        html = self.page(team, "/tasks?mine=1")
+        html = self.page(team, "/tasks?list=mine")
         assert 'data-init-out="side"' in html
         assert self.line(html) == "Every open task, but the lists left out of it (side)."
-        assert 'Left out of <a href="/tasks?mine=1">My tasks</a>' in self.page(team, "/tasks?list=side")
+        assert 'Left out of <a href="/tasks?list=mine">My tasks</a>' in self.page(team, "/tasks?list=side")
 
     def test_only_my_tasks_is_no_setting_anymore(self, team, wiki_dir):
         # Until 2026-11 "mine": true in a user's registry narrowed Pinned to
@@ -543,7 +543,7 @@ class TestMyTasks:
         path.write_text(path.read_text().replace("\n}\n", ',\n  "mine": true\n}\n'))
         assert '"mine": true' in path.read_text()
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
-        assert team.post("/tasks/pin-list", data={"mine": "1"}, headers=HOST).status_code in (400, 404)
+        assert team.post("/tasks/pin-list", data={"list": "mine"}, headers=HOST).status_code in (400, 404)
         self.pin(team, "side")
         assert '"mine"' not in path.read_text()
 
@@ -552,9 +552,9 @@ class TestMyTasks:
         assert save().status_code == 200
         assert '"mine": {"view": "open"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         assert '"mine"' not in (wiki_dir / layout.lists_file()).read_text()
-        assert 'data-init-view="open"' in self.page(team, "/tasks?mine=1")
+        assert 'data-init-view="open"' in self.page(team, "/tasks?list=mine")
         login(team, "bob")
-        assert 'data-init-view=""' in self.page(team, "/tasks?mine=1")
+        assert 'data-init-view=""' in self.page(team, "/tasks?list=mine")
 
     def test_the_assistants_new_task_is_in_the_inbox(self, team, wiki_dir, monkeypatch):
         # Without a list: the user's Inbox, as c t; Zonewiki assigns it to no
@@ -717,7 +717,7 @@ class TestASharedTaskIsInAList:
         path.write_text(json.dumps([stray]))  # no shared task yet, so no file of them
         assert "list" not in self.tasks(alice)["Stray"] and self.tasks(alice)["Stray"]["private"] is False
         # Until then it is no one's: in nobody's My tasks.
-        assert [t["id"] for t in alice.get("/api/tasks/export?mine=1", headers=HOST).get_json()["tasks"]] == [mine["id"]]
+        assert [t["id"] for t in alice.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]] == [mine["id"]]
         monkeypatch.setattr(settings, "USER_SETTINGS", {**USER_SETTINGS, "bob": {"role": "admin"}})   # a restart
         tasks = self.tasks(alice)
         assert tasks["Stray"]["list"] == "general" and tasks["Stray"]["private"] is False
@@ -916,7 +916,7 @@ class TestTheClosedViewsPage:
         # Its scope: one list, My tasks.
         assert titles(self.closed(client, list="team")) == ["Four", "One", "Three", "Two"]
         assert titles(self.closed(client, list="side")) == ["Aside"]
-        assert titles(self.closed(client, mine="1")) == ["Hers alone"]
+        assert titles(self.closed(client, list="mine")) == ["Hers alone"]
         # The filter field's words, as the browser reads them.
         for q, want in (("#x", ["One", "Three"]), ("-#x", ["Aside", "Four", "Hers alone", "Two"]), ("@bob", ["Three", "Two"]),
                         ("#x @bob", ["Three"]), ("@none", ["Aside", "Four", "One"]), ("@me", ["Hers alone"]), ("list:side", ["Aside"]),

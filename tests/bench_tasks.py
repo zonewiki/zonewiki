@@ -188,7 +188,7 @@ def test_reads_beside_writes(team, client):
 
     clients = [signed_in(u) for u in users[:READERS + WRITERS]]
     for c in clients:                                     # warm: the files parsed, the counts kept
-        assert c.get("/tasks?mine=1", headers=HOST).status_code == 200
+        assert c.get("/tasks?list=mine", headers=HOST).status_code == 200
     times, failed, stop = {}, [], time.monotonic() + SECONDS
     lock = threading.Lock()
 
@@ -203,7 +203,7 @@ def test_reads_beside_writes(team, client):
 
     def reader(c, n):
         urls = [("a page without tasks", "/page/plain"), ("the due count", "/api/tasks/due-count?places=1"),
-                ("My tasks", "/api/tasks?mine=1")]
+                ("My tasks", "/api/tasks?list=mine")]
         i = n
         while time.monotonic() < stop:
             name, url = urls[i % len(urls)]
@@ -211,7 +211,7 @@ def test_reads_beside_writes(team, client):
             i += 1
 
     def writer(c, n):
-        mine = [t for t in c.get("/api/tasks?mine=1", headers=HOST).get_json() if not t.get("private")]
+        mine = [t for t in c.get("/api/tasks?list=mine", headers=HOST).get_json() if not t.get("private")]
         i = 0
         while time.monotonic() < stop:
             t = mine[i % len(mine)]
@@ -291,7 +291,7 @@ def test_a_write_beside_a_join(team, client):
     packs = lambda: len(list((root / ".git/objects/pack").glob("*.pack")))
     before = packs()
     assert client.post("/login", data={"username": users[0], "password": "pw"}, headers=HOST).status_code == 302
-    shared = [t for t in client.get("/api/tasks?mine=1", headers=HOST).get_json() if not t.get("private")]
+    shared = [t for t in client.get("/api/tasks?list=mine", headers=HOST).get_json() if not t.get("private")]
     beside, began, ended, writes = [], None, None, 0
     stop = time.monotonic() + 600
     while time.monotonic() < stop:
@@ -327,7 +327,7 @@ def test_the_tasks_at_a_teams_size(team, client):
     ms, resp = timed(get("/page/plain"))
     assert resp.status_code == 200
     got["a page without tasks (ms)"] = ms
-    ms, resp = timed(get("/tasks?mine=1"))
+    ms, resp = timed(get("/tasks?list=mine"))
     got["My tasks (ms)"], got["My tasks (KB)"] = ms, len(resp.get_data()) / 1024
     ms, resp = timed(get(f"/tasks?list={lists[0]}"))
     got["one list (ms)"], got["one list (KB)"] = ms, len(resp.get_data()) / 1024
@@ -339,7 +339,7 @@ def test_the_tasks_at_a_teams_size(team, client):
     assert resp.headers.get("Content-Encoding") == "gzip"
     got["All tasks' tasks, gzipped (ms)"], got["All tasks' tasks, gzipped (KB)"] = ms, len(resp.get_data()) / 1024
 
-    mine = client.get("/api/tasks?mine=1", headers=HOST).get_json()
+    mine = client.get("/api/tasks?list=mine", headers=HOST).get_json()
     shared = [t for t in mine if not t.get("private")]
     assert len(shared) > 10, "the bench's user has tasks assigned"
     # The wiki as joined (Repo.Join) is what the growth is measured from.

@@ -168,7 +168,7 @@ WRITES = [
     ("POST /tasks/share-list", "POST", "/tasks/share-list", {"data": {"list": "private/carols-own"}}),
     ("POST /tasks/list-for", "POST", "/tasks/list-for", {"data": {"list": "team", "for": "carol"}}),
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "team", "pin": "1"}}),
-    ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"mine": "1"}}),
+    ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "mine"}}),
     ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "team"}}),
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "team", "follow": "1"}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"limit": "3"}}}),
@@ -562,7 +562,7 @@ class TestWhatTheyAreTold:
         page = client.get("/tasks", headers=HOST).data.decode()
         assert 'data-place="mine"' in page and 'data-place="inbox"' not in page
         assert "<h1>Inbox" not in client.get("/tasks?list=inbox", headers=HOST).data.decode()
-        mine = {t["id"] for t in client.get("/api/tasks/export?mine=1", headers=HOST).get_json()["tasks"]}
+        mine = {t["id"] for t in client.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]}
         assert {IDS["inbox"], IDS["mine"], IDS["task"]} <= mine
         login(client, "alice")
         page = client.get("/tasks", headers=HOST).data.decode()

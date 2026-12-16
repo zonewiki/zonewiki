@@ -80,7 +80,7 @@ def test_a_new_task_for_someone_is_mailed_to_them(alice, smtp):
     assert to == "bob@example.org"
     assert "Subject: alice gave you a task: Check the invoice" in text
     assert "alice assigned this task to you on Zonewiki:" in text and "  Check the invoice\n" in text.replace("\r\n", "\n")
-    assert f"{BASE}/tasks?task={task['id']}" in text and f"All your tasks: {BASE}/tasks?mine=1" in text
+    assert f"{BASE}/tasks?task={task['id']}" in text and f"All your tasks: {BASE}/tasks?list=mine" in text
     assert f"To turn it off, open {BASE}/notifications." in text
 
 
@@ -148,7 +148,7 @@ def test_the_mail_is_turned_on_and_off_under_notifications(alice, smtp, wiki_dir
     assert boxes(body) == {"assigned": True, "mentioned": False, "comments": False, "digest": False}
     # My tasks' settings have none of it any more, and refuse it.
     make_list(alice, "team", headers=HOST)
-    page = alice.get("/tasks?mine=1", headers=HOST).get_data(as_text=True)
+    page = alice.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
     assert "data-settings-mine" in page and "Mail me when" not in page and "data-settings-mail" not in page
     resp = alice.post("/api/tasks/settings", headers=HOST, json={"mine": True, "was": "", "set": {"mail": "assigned"}})
     assert resp.status_code == 400
@@ -179,7 +179,7 @@ def test_a_choice_left_in_my_tasks_settings_says_nothing(alice, smtp, wiki_dir):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text('{"lists": {}, "mine": {"mail": "assigned,digest", "limit": "4"}}\n')
     login(alice, "bob")
-    page = alice.get("/tasks?mine=1", headers=HOST).get_data(as_text=True)
+    page = alice.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
     assert 'data-init-limit="4"' in page
     login(alice, "alice")
     new(alice, title="Quietly", assignee="bob")
@@ -309,7 +309,7 @@ def test_the_count_is_of_every_task_with_news_for_you(alice, smtp):
     login(alice, "alice")
     assert count() == 1                                                     # bob commented on what she gave him
     updates = lambda: {t["id"]: t for t in alice.get("/api/tasks?updates=1", headers=HOST).get_json()}
-    mine = lambda: {t["id"] for t in alice.get("/api/tasks?mine=1&with=order", headers=HOST).get_json()["tasks"]}
+    mine = lambda: {t["id"] for t in alice.get("/api/tasks?list=mine&with=order", headers=HOST).get_json()["tasks"]}
     assert set(updates()) == {given["id"]} and given["id"] not in mine()     # in Updates; not hers to do
     assert alice.put(f"/api/tasks/{given['id']}", json={"seen": True}, headers=HOST).status_code == 200
     assert count() == 0
@@ -345,8 +345,8 @@ def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     assert "data-settings-" not in html and 'id="task-more-btn"' not in html
     assert "Check the invoice" not in html and "Hers" not in html
     # The Tasks links don't come back to it: they keep the view before.
-    assert 'href="/tasks?mine=1" class="module-link" data-module="tasks"' in page("/page/index")
-    mine = page("/tasks?mine=1")
+    assert 'href="/tasks?list=mine" class="module-link" data-module="tasks"' in page("/page/index")
+    mine = page("/tasks?list=mine")
     assert "tasks-updates-note" not in mine and "data-init-updates" not in mine
     assert 'href="/updates" class="tasks-place' not in mine and 'data-place="updates"' not in mine   # no entry in the switcher
     # bob has it: on his Updates, with the task in the page.
@@ -364,7 +364,7 @@ def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     alice.set_cookie("zone-sharing", "1")
     resp = alice.get("/updates", headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == "/"
-    assert 'data-place="updates"' not in page("/tasks?mine=1") and "top-updates" not in page("/tasks?mine=1")
+    assert 'data-place="updates"' not in page("/tasks?list=mine") and "top-updates" not in page("/tasks?list=mine")
 
 
 def test_a_look_is_the_users_not_the_tasks(alice, wiki_dir, smtp):
