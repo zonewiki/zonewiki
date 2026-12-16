@@ -468,6 +468,84 @@ def test_a_callout_shows_as_on_the_page_and_edits_as_markdown(page, wiki):
     assert visual_front_text(page) == FRONT_PAGE
 
 
+# What the form refuses to write, and where a frontmatter ends: so Go
+# (mdtext.ParseFrontmatter) reads back what the form shows, and no line
+# the form doesn't understand is lost.
+FRONT_REFUSED = """async () => {
+  const { readFront, writeTags, writeTldr } = await import('/public/js/visual/frontform.js');
+  const { splitFrontmatter } = await import('/public/js/visual/blocks.js');
+  const commented = '---\\ntags:\\n  - a\\n  # why\\n  - b\\nnext: 1\\n---';
+  return {
+    commented: [readFront(commented).tags.unusual, readFront(commented).other, writeTags(commented, ['a', 'b', 'z'])],
+    blank: writeTags('---\\ntags:\\n  - a\\n\\n  - b\\n---', ['a']),
+    fence: writeTldr('---\\ntldr: >\\n  x\\nnext: 1\\n---', ' --- '),
+    bracket: writeTags('---\\ntags: x\\n---', ['x', 'a[b', 'c]']),
+    paren: writeTags('---\\ntags: [x]\\n---', ['x', 'a(b', 'c)']),
+    quoteEnd: writeTags('---\\ntags:\\n  - x\\n---', ['x', 'foo"']),
+    tldrQuotes: writeTldr('---\\ntldr: a\\n---', `'"`),
+    split: splitFrontmatter('---\\na: 1\\n  ---\\nbody\\n---\\n'),
+    splitSpaced: splitFrontmatter(' --- \\r\\na: 1\\r\\n---\\r\\nbody\\n'),
+    splitNone: splitFrontmatter('---\\na: 1\\n'),
+  };
+}"""
+
+
+def test_the_form_refuses_what_it_cant_write_back_as_read(page, wiki):
+    wiki.write("scratch", "# Scratch\n")
+    page.goto("/page/scratch")
+    out = page.evaluate(FRONT_REFUSED)
+    # A tag list with lines that are no items: the form leaves it to markdown.
+    assert out["commented"] == [True, True, None]
+    assert out["blank"] is None
+    # A tldr of --- on a line of its own would end the frontmatter for Go.
+    assert out["fence"] == "---\ntldr: \"---\"\nnext: 1\n---"
+    for k in ("bracket", "paren", "quoteEnd", "tldrQuotes"):
+        assert out[k] is None, k
+    assert out["split"] == ["---\na: 1\n  ---\n", "body\n---\n"]
+    assert out["splitSpaced"] == [" --- \r\na: 1\r\n---\r\n", "body\n"]
+    assert out["splitNone"] == ["", "---\na: 1\n"]
+
+
+def test_a_tag_the_form_cant_keep_stays_typed_with_a_note(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Frontmatter")
+    add = box.get_by_role("textbox", name="Add a tag")
+    add.fill('foo"')
+    add.press("Enter")
+    expect(box.get_by_role("status")).to_contain_text("can’t")
+    expect(add).to_have_value('foo"')
+    expect(box.locator(".zv-front-tag")).to_have_count(2)
+    assert visual_front_text(page) == FRONT_PAGE
+
+
+def test_a_form_made_again_writes_nothing_from_its_old_text(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Frontmatter")
+    box.get_by_role("textbox", name="Add a tag").fill("zz")
+    # Another change of the frontmatter while the input holds its text and the focus.
+    page.evaluate("""() => { const ed = window.visualEditorSurface.editor, n = ed.state.doc.child(0);
+        ed.view.dispatch(ed.state.tr.setNodeMarkup(0, undefined, { ...n.attrs, src: n.attrs.src.replace('Old summary.', 'Theirs.') })); }""")
+    page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
+    assert visual_front_text(page) == FRONT_PAGE.replace("Old summary.", "Theirs.")
+
+
+def test_edit_as_markdown_takes_a_tldr_being_typed(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Frontmatter")
+    box.get_by_role("textbox", name="TL;DR").fill("Typed.")
+    box.get_by_role("button", name="Edit as markdown").click()
+    expect(page.locator(".zv-box-frontmatter textarea")).to_have_value(re.compile("tldr: Typed\\."))
+
+
 # ── Link dialog and completion (js/visual/linkdialog.js, complete.js) ────────
 
 LINKS = "# Notes\n\nSome words here.\n"

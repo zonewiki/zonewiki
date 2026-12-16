@@ -315,7 +315,14 @@ class RawBoxView {
   render() {
     this.dom.replaceChildren();
     if (this.editing) return this.renderRaw();
-    const write = (next, refocus) => { this.refocus = refocus || null; this.put(next); };
+    // A write from a form made for another text (its input's blur after
+    // the box was made again) is no edit of this one.
+    const shown = this.node.attrs.src;
+    const write = (next, refocus) => {
+      if (shown !== this.node.attrs.src) return;
+      this.refocus = refocus || null;
+      this.put(next);
+    };
     const { label } = this.body(this.dom, { node: this.node, editor: this.editor, editable: () => this.editor.isEditable, write });
     this.dom.setAttribute('aria-label', label);
     const edit = document.createElement('button');
@@ -323,7 +330,15 @@ class RawBoxView {
     edit.className = 'btn btn-small zv-box-edit';
     edit.textContent = 'Edit as markdown';
     edit.disabled = !this.editor.isEditable;
-    edit.addEventListener('click', () => { this.editing = true; this.refocus = 'textarea'; this.render(); });
+    // The field being typed in keeps the focus until the click, then gives
+    // its text (its change) before the source is shown.
+    edit.addEventListener('mousedown', e => e.preventDefault());
+    edit.addEventListener('click', () => {
+      if (this.dom.contains(document.activeElement)) document.activeElement.blur();
+      this.editing = true;
+      this.refocus = 'textarea';
+      this.render();
+    });
     this.dom.prepend(edit);
     this.focusAgain();
   }

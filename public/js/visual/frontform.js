@@ -9,6 +9,8 @@
 // A form a key can't be shown in one line (two `tags:` keys, a tldr of
 // paragraphs) is left to "Edit as markdown".
 
+import { goTrim } from './blocks.js';
+
 const ITEM_RE = /^\s*-\s+(.*?)\s*$/;
 const VALUE_RE = /(?:\[[^\]]*\]|\([^)]*\)|[^,])+/g;
 const BLOCK_RE = /^([>|])[+-]?\d?[+-]?$/;
@@ -85,6 +87,9 @@ export function readFront(src) {
     const items = tags.items.map(it => it.value).filter(v => v.trim());
     tags.values = tags.raw ? [...flowValues(tags.raw), ...items] : items;
     if (tags.raw && tags.items.length) tags.unusual = true;
+    // A line in the list that is no item (a comment, a blank line): the
+    // form would lose it, so it leaves the list to markdown.
+    if (plain.slice(tags.start + 1, tags.end).some(l => !ITEM_RE.test(l))) tags.unusual = true;
     tags.style = tags.items.length ? 'block' : tags.raw.startsWith('[') && tags.raw.endsWith(']') && !tags.raw.startsWith('[[') ? 'bracket' : 'plain';
   }
   if (tldr) {
@@ -121,9 +126,28 @@ function splice(front, start, end, fresh) {
 // separator and each kept tag as written. No tags takes the key out; a
 // new key goes after the opening ---, as `tags: a, b` (as
 // mdtext.AddFrontmatterTags writes it).
+// Each writer gives null for what it can't write so it reads back as the
+// form had it (a tag with a quote at an end, an unpaired bracket, a key
+// the form leaves to markdown).
 export function writeTags(src, values) {
+  const next = tagsWritten(src, values);
+  return next !== null && readsBack(next) && same(readFront(next).tags?.values || [], values) ? next : null;
+}
+
+export function writeTldr(src, value) {
+  value = value.replace(/\s+/g, ' ').trim();
+  const next = tldrWritten(src, value);
+  return next !== null && readsBack(next) && (readFront(next).tldr?.value || '') === value ? next : null;
+}
+
+const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+// No line inside that Go would take for the closing --- (mdtext.frontmatterEnd).
+const readsBack = src => src.split('\n').slice(1, -1).every(l => goTrim(l) !== '---');
+
+function tagsWritten(src, values) {
   const front = readFront(src);
   const t = front.tags;
+  if (t?.unusual) return null;
   if (!t) return values.length ? splice(front, 1, 1, [`tags: ${values.map(v => scalar(v)).join(', ')}`]) : src;
   if (!values.length) return splice(front, t.start, t.end, []);
   if (t.style === 'block') {
@@ -144,17 +168,18 @@ export function writeTags(src, values) {
 // The frontmatter with this tldr: a block scalar (`>`, `|`) keeps its
 // header and indent, a quoted value its quotes. An empty one takes the key
 // out; a new one goes after the tags (or the opening ---).
-export function writeTldr(src, value) {
+function tldrWritten(src, value) {
   const front = readFront(src);
   const t = front.tldr;
-  value = value.replace(/\s+/g, ' ').trim();
+  if (t?.unusual) return null;
   if (!t) {
     if (!value) return src;
     const at = front.tags ? front.tags.end : 1;
     return splice(front, at, at, [`tldr: ${scalar(value)}`]);
   }
   if (!value) return splice(front, t.start, t.end, []);
-  const fresh = t.header ? [`${t.key}${t.gap}${t.header}`, t.indent + value] : [`${t.key}${t.gap}${scalar(value, t.quote)}`];
+  // A block's --- on a line of its own would end the frontmatter: plain.
+  const fresh = t.header && value !== '---' ? [`${t.key}${t.gap}${t.header}`, t.indent + value] : [`${t.key}${t.gap}${scalar(value, t.quote)}`];
   return splice(front, t.start, t.end, fresh);
 }
 
@@ -178,8 +203,21 @@ export function frontForm(src, { write, editable }) {
   const off = !editable();
   // One write per form: it is made again from the new text (a blur of the
   // old one's input, after, would write the old text back).
+  // A text the writers refuse (null) is not written: the note says so,
+  // and the field keeps what was typed. True when written.
   let spent = false;
-  const put = (next, refocus) => { if (spent || next === src || !editable()) return; spent = true; write(next, refocus); };
+  const note = el('p', { class: 'zv-front-note', role: 'status', hidden: true });
+  const put = (next, refocus) => {
+    if (next === null) {
+      note.textContent = 'Zonewiki can’t write this so that it reads back the same (a quote at its end, a bracket not closed): edit it as markdown.';
+      note.hidden = false;
+      return false;
+    }
+    if (spent || next === src || !editable()) return true;
+    spent = true;
+    write(next, refocus);
+    return true;
+  };
 
   // Tags: chips, each with its ×, and an input that adds one on Enter or a comma.
   const tags = front.tags?.values || [];
@@ -197,8 +235,7 @@ export function frontForm(src, { write, editable }) {
     const fresh = add.value.split(',').map(v => v.trim()).filter(Boolean)
       .filter((v, i, all) => all.findIndex(w => w.toLowerCase() === v.toLowerCase()) === i)
       .filter(v => !tags.some(t => t.toLowerCase() === v.toLowerCase()));
-    add.value = '';
-    if (fresh.length) put(writeTags(src, [...tags, ...fresh]), '.zv-front-tag-add');
+    if (!fresh.length || put(writeTags(src, [...tags, ...fresh]), '.zv-front-tag-add')) add.value = '';
   };
   add.addEventListener('keydown', e => {
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commitTag(); }
@@ -220,5 +257,6 @@ export function frontForm(src, { write, editable }) {
   });
   line.addEventListener('change', commitTldr);
   form.append(el('label', { class: 'zv-front-row' }, el('span', { class: 'zv-front-label', text: 'TL;DR' }), line));
+  form.append(note);
   return { form, other: front.other || tagsFixed || !!front.tldr?.unusual };
 }

@@ -2513,6 +2513,7 @@ body.editor-page main {
 .zv-front-tag-add { min-width: 7rem; }
 .zv-front-tldr { flex: 1; min-width: 0; }
 .zv-front-tag-add:focus, .zv-front-tldr:focus { outline: none; border-bottom-color: var(--link); }
+.zv-front-note { margin: 0; font-size: .78rem; color: var(--muted); }
 
 .preview-pane {
   flex: 1;

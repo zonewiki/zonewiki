@@ -18,10 +18,22 @@ export class CantRead extends Error {
   }
 }
 
-// A leading frontmatter block, as mdtext.ParseFrontmatter finds it: [it, the rest].
+// Go's strings.TrimSpace (unicode.IsSpace), for lines Go reads.
+const GO_SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+const GO_TRIM = new RegExp(`^${GO_SPACE}+|${GO_SPACE}+$`, 'g');
+export const goTrim = s => s.replace(GO_TRIM, '');
+
+// A leading frontmatter block, as mdtext.frontmatterEnd finds it (its
+// first line and its closing one --- with any space around): [it, the rest].
 export function splitFrontmatter(text) {
-  const m = /^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
-  return m ? [m[0], text.slice(m[0].length)] : ['', text];
+  const lines = text.split('\n');
+  if (goTrim(lines[0]) !== '---') return ['', text];
+  let at = lines[0].length + 1;
+  for (let i = 1; i < lines.length; i++) {
+    at += lines[i].length + 1;
+    if (goTrim(lines[i]) === '---') return [text.slice(0, Math.min(at, text.length)), text.slice(at)];
+  }
+  return ['', text];
 }
 
 // The patterns of the embeds (go/internal/embeds, data-embed-kinds), from
