@@ -307,7 +307,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 		}
 		at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
 		// Left out of My tasks counts for a list that is the user's own.
-		at.Home = list.Private() || !sv.wk.Tasks.MineAssigns(user)
+		at.Home = list.Private()
 	}
 	return at
 }
@@ -932,13 +932,12 @@ var mineScopeParams = wiki.TasksParams{}.With("list", tasksyntax.MineRef)
 type listLink struct{ Href, Label string }
 
 // leftOutLinks: the lists left out of the user's My tasks (LeftOut), as far
-// as that counts for them: their own (private ones; for one no task is
-// assigned to, any), A–Z.
+// as that counts for them: their own (private ones), A–Z.
 func (sv *Server) leftOutLinks(rq *shared.Req) []listLink {
 	var links []listLink
-	lists, assigns := sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.MineAssigns(rq.Who())
+	lists := sv.wk.Tasks.TaskListsFor(rq)
 	for _, ref := range tasksyntax.SortedKeys(lists) {
-		if l := lists[ref]; l.LeftOut() && (l.Private() || !assigns) && !rq.ListHidden(l) {
+		if l := lists[ref]; l.LeftOut() && l.Private() && !rq.ListHidden(l) {
 			links = append(links, listLink{tasksyntax.ListHref(l.Ref), sv.listLabel(l)})
 		}
 	}
@@ -1008,16 +1007,12 @@ type TaskPlace struct {
 func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	user := rq.Who()
 	pinned, lists := sv.wk.Tasks.PinnedListsFor(rq), sv.wk.Tasks.TaskListsFor(rq)
-	title := "Every task but those of the lists left out of My tasks"
-	if sv.wk.Tasks.MineAssigns(user) {
-		title = "Your own tasks and what is assigned to you"
-	}
 	// My tasks: the Tasks links' counts but the news, which is the bell's.
 	var out []TaskPlace
 	if sv.wk.Tasks.HasMine(user) {
 		mine := sv.taskCounts(rq)
 		mine.New = 0
-		out = append(out, TaskPlace{Key: "mine", Label: "My tasks", Title: title, Href: tasklogic.MineHref, Counts: mine})
+		out = append(out, TaskPlace{Key: "mine", Label: "My tasks", Title: "Your own tasks and what is assigned to you", Href: tasklogic.MineHref, Counts: mine})
 	}
 	if sv.wk.Tasks.HasInboxFor(rq) {
 		p := TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),

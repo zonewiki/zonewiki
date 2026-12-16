@@ -2175,7 +2175,7 @@ A connection that wasn't given your private tasks can't change it: it is kept wi
 
 #### One rule in server and browser
 
-The page gets the lists left out (`data-init-out`) and that it is My tasks (`data-init-mine="1"`: only who can be given tasks has it, so assignment counts; the rule's other case, every list one's own, is the viewer's morning mail's alone), the routes take the scope as `?list=mine` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
+The page gets the lists left out (`data-init-out`) and that it is My tasks (`data-init-mine="1"`: only who can be given tasks has it, so assignment always counts), the routes take the scope as `?list=mine` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
 
 ### The list switcher
 

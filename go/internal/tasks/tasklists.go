@@ -167,27 +167,20 @@ func (tk *Tasks) HasMine(user access.Asker) bool {
 	return tk.HasMyTasks(tk.Settings(), user.Name)
 }
 
-// MineAssigns: tasks can be assigned to user, so assignment counts in their
-// My tasks. Not for one no task can be given to (a viewer): there no task
-// is anyone's.
-func (tk *Tasks) MineAssigns(user access.Asker) bool {
-	return tk.Settings().Assignable(user.Name)
-}
-
 // MineFilter: My tasks, the home view the Tasks links open and count: what
 // is user's. A task of their own (a private one: in their Inbox or a
 // private list) unless its list is left out (ListInfo.LeftOut), and a
 // shared task assigned to them, wherever it is, while it is theirs: one
 // that counts as no one's (AssigneeGone: they only read its space now) is
-// in nobody's; a private task has no assignee, whatever name is on it. An unassigned shared task is its list's, not anyone's. Where no task can be assigned (a
-// viewer: MineAssigns) every list is the user's own: every task
-// but those of a list left out. The browser has the same rule
-// (TasksCore.inMine; go/testdata/mine_cases.json runs through both).
+// in nobody's; a private task has no assignee, whatever name is on it. An
+// unassigned shared task is its list's, not anyone's. Only who has My
+// tasks (HasMine: no viewer) is shown it (ScopeFilter), and they can be
+// given tasks. The browser has the same rule (TasksCore.inMine;
+// go/testdata/mine_cases.json runs through both).
 func (tk *Tasks) MineFilter(user access.Asker, lists map[string]tasksyntax.ListInfo) func(*access.Task) bool {
-	assigns := tk.MineAssigns(user)
 	return func(t *access.Task) bool {
 		ref := tasksyntax.TaskListRef(t, lists)
-		return tasksyntax.InMine(t, ref != "" && lists[ref].LeftOut(), user, assigns) && !(assigns && !t.Private() && tk.AssigneeGone(t))
+		return tasksyntax.InMine(t, ref != "" && lists[ref].LeftOut(), user) && (t.Private() || !tk.AssigneeGone(t))
 	}
 }
 

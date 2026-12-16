@@ -306,8 +306,8 @@ func TestWhenToBeStartedInTheWikisTimezone(t *testing.T) {
 }
 
 // A viewer has the morning's mail of the pages they watch, and of nothing
-// else: no task is given to a viewer, and every list counts as theirs, so
-// what is due would be the whole wiki's. The other kinds stay off.
+// else: no task is given to a viewer, and they have no My tasks. The other
+// kinds stay off.
 func TestAViewersMorningsMail(t *testing.T) {
 	t.Parallel()
 	wk, smtp, morning := digestWiki(t)

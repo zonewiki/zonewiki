@@ -97,10 +97,12 @@ func TestMyTasks(t *testing.T) {
 			t.Errorf("alice, pin=%s: %v", pin, got)
 		}
 	}
-	// A viewer, to whom no task is assigned: every task she sees but those of
-	// a list left out.
-	if got := all("vera"); !slices.Equal(got, []string{"Bob's report", "Report"}) {
-		t.Errorf("vera: %v", got)
+	// A viewer, to whom no task is assigned, has no My tasks: its scope is
+	// every task she sees, a list's left out too.
+	vera := access.AsUser("vera")
+	sees, open := wk.Tasks.ScopeFilter(vera, tasksyntax.MineScope, wk.Tasks.TaskLists(vera)), wk.Access.TaskFiles.Open(vera)
+	if len(open) == 0 || slices.ContainsFunc(open, func(t *access.Task) bool { return !sees(t) }) {
+		t.Errorf("vera's My tasks scope isn't every task she sees: %d", len(open))
 	}
 	// One with no private folder has no My tasks of their own to set.
 	if err := wk.Tasks.SetMineParams(asker.Asker{}, "", map[string]string{"view": "open"}); err == nil || err.Error() != wiki.MsgTaskNoInbox.With().String() {

@@ -628,7 +628,7 @@ const inboxView = initList === 'inbox' && !listSet.has('inbox');
 function inScope(t) {
   if (initUpdates) return !!newsOf(t);
   if (initMine) {
-    return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, assigns: true, people });
+    return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, people });
   }
   if (inboxView) return !t.list;
   return !initList || taskList(t) === initList;

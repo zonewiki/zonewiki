@@ -547,12 +547,11 @@ function assigneeIs(t, word, people) {
 // assigned to them, wherever it is, while it is theirs (one that counts as
 // no one's, assigneeGone, is nobody's); an unassigned shared task is its
 // list's. out: the task's list is left out (its setting home=off); who:
-// { me, assigns (assignment counts for this user: not for a
-// viewer, where every list is the user's own), people (who has a
-// task: assigneeGone) }.
+// { me, people (who has a task: assigneeGone) }. Only who can be given
+// tasks has My tasks (no viewer).
 /** @param {Task} t */
 function inMine(t, out, who) {
-  if (who?.assigns && !t.private) return (t.assignee || '').toLowerCase() === who.me && !assigneeGone(t, who.people);
+  if (!t.private) return (t.assignee || '').toLowerCase() === who?.me && !assigneeGone(t, who?.people);
   return !out;
 }
 

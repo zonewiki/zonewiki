@@ -137,7 +137,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	more, places := sv.taskSwitcher(rq, c.place)
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,
 		Menu: !rq.Sharing && (c.missing == "" || sv.wk.Access.MayWriteTasks(rq.Who()) == nil), Write: sv.wk.Access.MayWriteTasks(rq.Who()) == nil, Users: sv.wk.Access.PrivateFolder(rq.User) != "",
-		Mine: c.mine, MineAssigns: c.mine && sv.wk.Tasks.MineAssigns(rq.Who()), Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
+		Mine: c.mine, Inbox: c.inbox, InboxPrivate: c.inbox && !sv.wk.Tasks.InboxOwner(rq.Who()).Shared(),
 		NewListName: q.Get("newlist_name"), Places: places, More: more, TasksHTML: htmlOf(tasksHTML), LinkSections: c.sections,
 		BreadcrumbHTML: sv.breadcrumb(rq, c.crumbs, c.key, true, c.title, c.chip)}
 	v.NewListPlaces = sv.newListPlaces(rq.Who())
@@ -145,9 +145,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	sv.newListDialog(rq, q, v, c.list)
 	if c.mine {
 		v.LeftOutLists = sv.leftOutLinks(rq)
-		if v.MineAssigns {
-			v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), sv.wk.Tasks.OpenTasksFor(rq)), tasklogic.GivenHref
-		}
+		v.Given, v.GivenHref = tasklogic.GivenToOthers(rq.Who(), sv.wk.Tasks.OpenTasksFor(rq)), tasklogic.GivenHref
 	}
 	if c.list != nil {
 		sv.listMenuOf(rq, q, v, c.list)
@@ -175,8 +173,7 @@ func (sv *Server) taskSwitcher(rq *shared.Req, place string) (*TasksMore, []Task
 // all tasks and My tasks; Missing: the name ?list= gave when no
 // list has it; Tag: the one tag ?tag= names; Places: the list switcher's
 // pills and More its last one (nil: no switcher);
-// Mine: the view is My tasks (MineAssigns: assignment counts in it for
-// this user, MineAssigns), LeftOutLists: the lists left out of it; Inbox:
+// Mine: the view is My tasks, LeftOutLists: the lists left out of it; Inbox:
 // the view is the Inbox (InboxPrivate: the user's own);
 // Unassigned: a shared list's open tasks that no one has (in a team);
 // LeftOut: the list is left out of the user's My tasks; DeleteToGeneral: a
@@ -219,7 +216,7 @@ type tasksPageView struct {
 	ForConfirm                string // the yes to its question the form sends (shared.ConfirmValue): Save again goes on
 	Members, Groups           []string
 	Main                      bool
-	Mine, MineAssigns         bool
+	Mine                      bool
 	NewListName, NewListError string
 	NewListFor                string      // what New list…'s For starts with ("group:dev"): the view's space, or what the dialog came back with
 	NewListOpen               bool        // New list… opens with the page: back from a refusal, or a link's ?newlist_for=@dev (New list on a group's entry of Groups)

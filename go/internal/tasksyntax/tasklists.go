@@ -194,9 +194,9 @@ func InScope(t *taskmodel.Task, scope string, lists map[string]ListInfo, inbox t
 const MineScope = "|mine"
 
 // InMine: MineFilter's rule for one task: out, its list is left out of My
-// tasks; assigns, assignment counts for user (MineAssigns).
-func InMine(t *taskmodel.Task, out bool, user asker.Asker, assigns bool) bool {
-	if assigns && !t.Private() {
+// tasks. A shared task is user's by its assignee, a private one unless out.
+func InMine(t *taskmodel.Task, out bool, user asker.Asker) bool {
+	if !t.Private() {
 		return t.Assignee == user.Name
 	}
 	return !out

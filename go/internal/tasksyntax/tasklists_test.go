@@ -25,7 +25,7 @@ func TestInMineCases(t *testing.T) {
 			List, Assignee string
 			Private        bool
 		}
-		Out, Assigns, Want bool
+		Out, Want bool
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) == 0 {
 		t.Fatalf("the cases: %v", err)
@@ -36,7 +36,7 @@ func TestInMineCases(t *testing.T) {
 		if c.Task.Private {
 			task.Owner = taskmodel.UserOwner("anna")
 		}
-		if got := InMine(task, c.Out, asker.User("anna"), c.Assigns); got != c.Want {
+		if got := InMine(task, c.Out, asker.User("anna")); got != c.Want {
 			t.Errorf("%s: %v, want %v", c.Name, got, c.Want)
 		}
 	}

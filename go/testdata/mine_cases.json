@@ -1,17 +1,12 @@
 [
-  {"name": "my Inbox", "task": {"private": true}, "out": false, "assigns": true, "want": true},
-  {"name": "a private list of mine", "task": {"list": "diary", "private": true}, "out": false, "assigns": true, "want": true},
-  {"name": "a private list of mine that is left out", "task": {"list": "someday", "private": true}, "out": true, "assigns": true, "want": false},
-  {"name": "a shared list, mine", "task": {"list": "work", "assignee": "anna"}, "out": false, "assigns": true, "want": true},
-  {"name": "a shared list that is left out, mine: assignment counts, not the list", "task": {"list": "work", "assignee": "anna"}, "out": true, "assigns": true, "want": true},
-  {"name": "a shared list, nobody's: the list's backlog", "task": {"list": "work"}, "out": false, "assigns": true, "want": false},
-  {"name": "a shared list, someone else's", "task": {"list": "work", "assignee": "bob"}, "out": false, "assigns": true, "want": false},
-  {"name": "a shared list, a former user's: no one's", "task": {"list": "work", "assignee": "zoe"}, "out": false, "assigns": true, "want": false},
-  {"name": "a shared task in no list (a stray), nobody's", "task": {}, "out": false, "assigns": true, "want": false},
-  {"name": "a shared task in no list (a stray), mine", "task": {"assignee": "anna"}, "out": false, "assigns": true, "want": true},
-  {"name": "without users: the Inbox", "task": {}, "out": false, "assigns": false, "want": true},
-  {"name": "without users: a list", "task": {"list": "work"}, "out": false, "assigns": false, "want": true},
-  {"name": "without users: a list that is left out", "task": {"list": "shop"}, "out": true, "assigns": false, "want": false},
-  {"name": "someone else's, for one no task can be given to: assignment doesn't count", "task": {"list": "work", "assignee": "bob"}, "out": false, "assigns": false, "want": true},
-  {"name": "theirs by name, for one no task can be given to, in a list left out", "task": {"list": "work", "assignee": "anna"}, "out": true, "assigns": false, "want": false}
+  {"name": "my Inbox", "task": {"private": true}, "out": false, "want": true},
+  {"name": "a private list of mine", "task": {"list": "diary", "private": true}, "out": false, "want": true},
+  {"name": "a private list of mine that is left out", "task": {"list": "someday", "private": true}, "out": true, "want": false},
+  {"name": "a shared list, mine", "task": {"list": "work", "assignee": "anna"}, "out": false, "want": true},
+  {"name": "a shared list that is left out, mine: assignment counts, not the list", "task": {"list": "work", "assignee": "anna"}, "out": true, "want": true},
+  {"name": "a shared list, nobody's: the list's backlog", "task": {"list": "work"}, "out": false, "want": false},
+  {"name": "a shared list, someone else's", "task": {"list": "work", "assignee": "bob"}, "out": false, "want": false},
+  {"name": "a shared list, a former user's: no one's", "task": {"list": "work", "assignee": "zoe"}, "out": false, "want": false},
+  {"name": "a shared task in no list (a stray), nobody's", "task": {}, "out": false, "want": false},
+  {"name": "a shared task in no list (a stray), mine", "task": {"assignee": "anna"}, "out": false, "want": true}
 ]

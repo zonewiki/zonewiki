@@ -707,7 +707,7 @@ class TestAssignee:
                  {"id": "t", "assignee": "alice", "list": "team"}, {"id": "b", "assignee": "bob", "list": "team"},
                  {"id": "o", "assignee": "bob", "list": "ops/x"}]
         assert run_core(f"{json.dumps(tasks)}.map(t => TasksCore.assigneeGone(t, {people}))") == [True, False, True, False, False]
-        mine = run_core(f"{json.dumps(tasks)}.filter(t => TasksCore.inMine(t, false, {{me: 'alice', assigns: true, people: {people}}})).map(t => t.id)")
+        mine = run_core(f"{json.dumps(tasks)}.filter(t => TasksCore.inMine(t, false, {{me: 'alice', people: {people}}})).map(t => t.id)")
         assert mine == ["a"]
 
     def test_the_filter_reads_the_words(self):
@@ -950,14 +950,9 @@ class TestMyTasks:
         # anna asks.
         got = run_core(
             f"{json.dumps(self.CASES)}.map(c => TasksCore.inMine(c.task, c.out, "
-            "{ me: 'anna', assigns: c.assigns }))")
+            "{ me: 'anna' }))")
         wrong = [c["name"] for c, g in zip(self.CASES, got) if g != c["want"]]
-        assert not wrong and len(got) > 10
-
-    def test_without_who_every_list_is_the_users_own(self):
-        # No assignment: every task but those of a list left out.
-        assert run_core("[TasksCore.inMine({assignee: 'bob'}, false), TasksCore.inMine({list: 'a', assignee: 'bob'}, true),"
-                        " TasksCore.inMine({list: 'a', assignee: 'bob'}, false)]") == [True, False, True]
+        assert not wrong and len(got) >= 10
 
     def test_the_filter_words_for_the_inbox(self):
         # list:inbox, and list:none as before: the tasks in no list.

@@ -269,8 +269,7 @@ func (nw *News) digestFor(name string, since, t time.Time) digest {
 	d := digest{user: name, since: since}
 	day, sinceMinute := tasksyntax.IsoDay(t), since.Format("2006-01-02T15:04")
 	// A viewer's is of the pages they watch alone: nothing is given to
-	// them, and every list counts as theirs (MineFilter), so what is due
-	// would be the whole wiki's.
+	// them, and they have no My tasks (MineFilter).
 	tasks := nw.Current.Load().Assignable(name)
 	open := nw.TaskFiles.Open(user)
 	// Updates: by when their latest news came, the latest first.
