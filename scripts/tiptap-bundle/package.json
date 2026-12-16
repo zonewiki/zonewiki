@@ -1,0 +1,16 @@
+{
+  "name": "zonewiki-tiptap-bundle",
+  "private": true,
+  "description": "Tiptap for the visual editor, bundled by build.sh into public/vendor/tiptap/tiptap.js; installed outside the repo, only when the library is updated",
+  "dependencies": {
+    "@tiptap/core": "3.35.2",
+    "@tiptap/extension-code-block": "3.35.2",
+    "@tiptap/extension-list": "3.35.2",
+    "@tiptap/extension-table": "3.35.2",
+    "@tiptap/markdown": "3.35.2",
+    "@tiptap/pm": "3.35.2",
+    "@tiptap/starter-kit": "3.35.2",
+    "@tiptap/suggestion": "3.35.2",
+    "esbuild": "0.28.2"
+  }
+}

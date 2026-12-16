@@ -210,6 +210,45 @@ def test_mermaids_notices_are_for_the_vendored_bundle():
     assert "GNU GENERAL PUBLIC LICENSE" in (folder / "COPYING.GPL-3.0").read_text(encoding="utf-8")
 
 
+def test_the_tiptap_bundle_is_built_from_its_lock():
+    # Tiptap is the one vendored library bundled, not downloaded: build.sh
+    # installs the lock's packages (each by its hash, no install script run)
+    # outside the repo, patches one line and bundles them, naming in the
+    # banner what it was built from. Raising a version without rebuilding,
+    # or a lock entry without a hash, fails here.
+    script = REPO / "scripts" / "tiptap-bundle"
+    package = json.loads((script / "package.json").read_text(encoding="utf-8"))
+    assert package["private"] is True
+    wanted = package["dependencies"]
+    assert {"@tiptap/core", "@tiptap/markdown", "@tiptap/suggestion"} <= wanted.keys()
+    for name, version in wanted.items():
+        assert re.fullmatch(r"\d+\.\d+\.\d+", version), name
+    lock = json.loads((script / "package-lock.json").read_text(encoding="utf-8"))
+    packages = lock["packages"]
+    assert packages[""]["dependencies"] == wanted
+    for name, version in wanted.items():
+        assert packages[f"node_modules/{name}"]["version"] == version
+    for name, entry in packages.items():
+        if name:   # "" is this folder itself
+            assert re.fullmatch(r"\d+\.\d+\.\d+", entry["version"]), name
+            assert entry["integrity"].startswith("sha512-"), name
+            assert entry["resolved"].startswith("https://registry.npmjs.org/"), name
+    build = (script / "build.sh").read_text(encoding="utf-8")
+    assert "npm ci --ignore-scripts" in build
+    assert 'grep -qF "$old" "$f" || {' in build   # the patch no longer applying stops the build
+    folder = REPO / "public" / "vendor" / "tiptap"
+    banner = (folder / "tiptap.js").read_text(encoding="utf-8").split("\n", 1)[0]
+    versions = " ".join(f"{name}@{version}" for name, version in wanted.items())
+    assert banner == ("/*! Tiptap for Zonewiki, made by scripts/tiptap-bundle/build.sh"
+                      f" (contentIndent patched) from: {versions} */")
+    assert (folder / "LICENSE").read_text(encoding="utf-8").startswith("MIT License")
+    notices = (folder / "THIRD_PARTY_LICENSES").read_text(encoding="utf-8")
+    for name, version in wanted.items():
+        if name != "esbuild":   # the bundler, not bundled
+            assert f"== {name} {version} (MIT)\n" in notices, name
+    assert "== esbuild" not in notices and "(no license file in the package)" not in notices
+
+
 def test_the_release_build_packs_the_big_bundles(tmp_path):
     # The bundles are committed raw; the release builds (the Containerfile, run.sh
     # binaries) pack a copy of public/ with scripts/pack-vendor.sh, which keeps the
