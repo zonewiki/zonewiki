@@ -280,8 +280,7 @@ if (editorTextarea && previewPane) {
   // alone, and the next save goes from the text this one sent, which the
   // server merges again; it settles at the next pause in typing.
   function takeMerged(json, sent) {
-    if (holds(sent)) {
-      applyMerged(json.content);
+    if (holds(sent) && applyMerged(json.content)) {
       lastSaved = mark(json.content);
       setHash(json.file_hash, json.start_char, json.end_char);
       saveDot.classList.remove('unsaved');
@@ -340,9 +339,10 @@ if (editorTextarea && previewPane) {
   // After Done's conflict: what an auto-save is told (who, and the lines
   // with markers), for the banner; null if it saved after all (the file
   // changed back meanwhile): then Done goes again.
+  // false: the text can't be written (the Not saved banner says so).
   async function conflictInfo() {
     const content = surface.getText();
-    if (content === null) return {};
+    if (content === null) { showSaveFailed(null); return false; }
     const sent = mark(content);
     const data = new FormData();
     data.append('content', content);
@@ -396,7 +396,7 @@ if (editorTextarea && previewPane) {
           // A refusal's words (pageFailed's plain text), such as a page
           // changed between the set aside and the reload.
           const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
-          const said = plain && [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
+          const said = plain && [400, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
           msg.textContent = '⚠ ' + (said || 'Zonewiki couldn’t set your text aside (its log says why). Your text is still here.');
           return;
         }
@@ -417,7 +417,7 @@ if (editorTextarea && previewPane) {
       if (first >= 0) surface.placeCaret(first);
     });
     document.getElementById('conflict-overwrite').addEventListener('click', async () => {
-      if (info.left) applyMerged(info.left.content);
+      if (info.left && !applyMerged(info.left.content)) return;
       const content = surface.getText();
       if (content === null) { showSaveFailed(null); return; }
       const sent = mark(content);
@@ -432,9 +432,7 @@ if (editorTextarea && previewPane) {
           banner.remove();
           sectionConflict = false;
           await saved(res, sent);
-          if (fromDone) {
-            editorForm.submit();
-          }
+          if (fromDone) submitChecked();
         } else if (res.status === 409) {
           msg.textContent = '\u26a0 This section isn\u2019t in the page as it was any more, so nothing was overwritten. '
             + 'Reload theirs keeps your text in the page\u2019s history.';
@@ -449,7 +447,7 @@ if (editorTextarea && previewPane) {
   // editor couldn't write its text).
   async function showSaveFailed(res) {
     const plain = (res?.headers.get('Content-Type') || '').startsWith('text/plain');
-    const said = plain && [403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
+    const said = plain && [400, 403, 409, 413, 507].includes(res.status) ? (await res.text().catch(() => '')).trim() : '';
     document.getElementById('save-failed')?.remove();
     const banner = document.createElement('div');
     banner.id = 'save-failed';
@@ -458,6 +456,26 @@ if (editorTextarea && previewPane) {
     banner.textContent = '⚠ Not saved: ' + (said || 'Zonewiki couldn’t write the page (its log says why).')
       + ' Your text is still here.';
     editorForm.parentElement.insertBefore(banner, editorForm);
+  }
+
+  // Done's form data, the text as it is now; null (nothing to post) when
+  // the text can't be written, so a post never goes without it.
+  function doneBody() {
+    const text = surface.getText();
+    if (text === null) return null;
+    const body = new FormData(editorForm);
+    body.set('content', text);
+    return body;
+  }
+
+  // The form posted natively (no submit event), only with a text to post.
+  function submitChecked() {
+    if (surface.getText() === null) {
+      formSubmitting = false;
+      showSaveFailed(null);
+      return;
+    }
+    editorForm.submit();
   }
 
   // Flag form submission so pagehide beacon doesn't race with the POST
@@ -477,13 +495,22 @@ if (editorTextarea && previewPane) {
       // Submit via fetch so we can handle conflicts in-place
       e.preventDefault();
       formSubmitting = true;
-      // After any save still in flight, so the form carries its new hash
-      queueSave(() => fetch(editorForm.action,
-                            { method: 'POST', body: new FormData(editorForm), redirect: 'follow' }))
+      // After any save still in flight, so the form carries its new hash;
+      // the text read then (doneBody), not now: none if it can't be written.
+      queueSave(() => {
+        const body = doneBody();
+        return body && fetch(editorForm.action, { method: 'POST', body, redirect: 'follow' });
+      })
         .then(res => {
-          if (res.redirected && res.url.includes('conflict=1')) {
+          if (!res) {
             formSubmitting = false;
-            conflictInfo().then(info => info ? showConflictBanner(true, info) : editorForm.requestSubmit());
+            showSaveFailed(null);
+          } else if (res.redirected && res.url.includes('conflict=1')) {
+            formSubmitting = false;
+            conflictInfo().then(info => {
+              if (info) showConflictBanner(true, info);
+              else if (info === null) editorForm.requestSubmit();
+            });
           } else if (!res.ok && !res.redirected) {
             // Not written or not committed (a git that fails keeps the text
             // as the user's draft): said here, the text left as it is. A
@@ -494,7 +521,7 @@ if (editorTextarea && previewPane) {
             window.location.href = res.url;
           }
         })
-        .catch(() => { if (surface.getText() !== null) editorForm.submit(); });
+        .catch(() => submitChecked());
     } else {
       formSubmitting = true;
     }
@@ -665,14 +692,17 @@ if (editorTextarea && previewPane) {
 
   // A text merged in (a save merged, Keep mine of changes left): the
   // visual surface's applyText, or markdown's if it can't show it.
+  // False when neither can (the visual can't show it, nor hand its own text
+  // to markdown): nothing is put in, and the text stays as the editor shows it.
   function applyMerged(text) {
     try {
       surface.applyText(text);
     } catch (e) {
       console.error('visual editor: the merged text could not be read', e);
-      toMarkdown('This page has text the visual editor can’t show safely, so it is in markdown.');
+      if (!toMarkdown('This page has text the visual editor can’t show safely, so it is in markdown.')) return false;
       md.applyText(text);
     }
+    return true;
   }
 
   // The switch keeps the choice only where the page says it may

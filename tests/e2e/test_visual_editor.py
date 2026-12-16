@@ -212,3 +212,129 @@ def test_auto_save_of_a_visual_edit_writes_only_that_block(page, wiki):
     with page.expect_response("**/api/save/odd"):
         page.keyboard.type("A ")
     assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More").replace("Para one", "A Para one")
+
+
+def visual_editor_edit(page, para="Last para.", typed=" More"):
+    """Types at the end of a paragraph of the visual editor."""
+    page.get_by_role("textbox", name="Page text").locator("p", has_text=para).click()
+    page.keyboard.press("End")
+    page.keyboard.type(typed)
+
+
+def visual_editor_hold(page, path):
+    """Requests to path, held until the test lets each go (continue_)."""
+    held = []
+    page.route(f"**{path}", lambda r: held.append(r) if r.request.method == "POST" else r.continue_())
+    return held
+
+
+def visual_editor_text_unwritable(page):
+    page.evaluate("window.visualEditorSurface.getText = () => null")
+
+
+def test_done_behind_a_save_in_flight_posts_no_text_that_cant_be_written(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "odd")
+    held = visual_editor_hold(page, "/api/save/odd")
+    dones = visual_editor_posts(page, "/edit/odd")
+    visual_editor_edit(page)
+    page.wait_for_timeout(2600)   # the auto-save goes, and is held
+    assert len(held) == 1
+    page.get_by_role("button", name="Done").click()
+    visual_editor_text_unwritable(page)
+    held[0].continue_()
+    expect(page.locator("#save-failed")).to_contain_text("Not saved")
+    assert dones == []
+    assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More")   # the auto-save's
+
+
+def visual_editor_conflict(page, wiki):
+    """A visual edit, then the page changed on disk in the same lines, then
+    Done: the conflict banner, from Done."""
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "odd")
+    visual_editor_edit(page)
+    wiki.write("odd", ODD.replace("Last para.", "Last para. Theirs"))
+
+
+def test_keep_mine_from_done_submits_no_text_that_cant_be_written(page, wiki):
+    visual_editor_conflict(page, wiki)
+    page.get_by_role("button", name="Done").click()
+    expect(page.locator("#conflict-overwrite")).to_be_visible()
+    held = visual_editor_hold(page, "/api/save/odd")
+    dones = visual_editor_posts(page, "/edit/odd")
+    page.locator("#conflict-overwrite").click()
+    wait = 0
+    while not held and wait < 50:
+        page.wait_for_timeout(100)
+        wait += 1
+    visual_editor_text_unwritable(page)
+    held[0].continue_()
+    expect(page.locator("#save-failed")).to_contain_text("Not saved")
+    assert dones == []
+    assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More")   # Keep mine's
+
+
+def test_a_conflict_after_done_with_a_text_that_cant_be_written_says_not_saved(page, wiki):
+    visual_editor_conflict(page, wiki)
+    held = visual_editor_hold(page, "/edit/odd")
+    page.get_by_role("button", name="Done").click()
+    wait = 0
+    while not held and wait < 50:
+        page.wait_for_timeout(100)
+        wait += 1
+    visual_editor_text_unwritable(page)
+    held[0].continue_()
+    expect(page.locator("#save-failed")).to_contain_text("Not saved")
+    expect(page.locator("#conflict-overwrite")).to_have_count(0)
+
+
+def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "odd")
+    held = visual_editor_hold(page, "/api/save/odd")
+    visual_editor_edit(page)
+    page.wait_for_timeout(2600)
+    assert len(held) == 1
+    theirs = ODD.replace("# Odd page", "# Odd page, theirs")
+    wiki.write("odd", theirs)
+    page.evaluate("""() => {
+        const s = window.visualEditorSurface;
+        s.realGetText = s.getText;
+        s.applyText = () => { throw new Error('CantRead: a test'); };
+        s.getText = () => null;
+    }""")
+    with page.expect_response("**/api/save/odd") as res:
+        held[0].continue_()
+    assert res.value.ok
+    expect(page.locator("#save-failed")).to_contain_text("Not saved")
+    page.wait_for_timeout(300)
+    # Not put into the hidden textarea, nor taken as what the editor holds:
+    # once it can write again, the next save merges theirs again.
+    assert "theirs" not in page.locator("#editor-textarea").input_value()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    page.unroute("**/api/save/odd")
+    page.evaluate("() => { const s = window.visualEditorSurface; s.getText = s.realGetText; }")
+    with page.expect_response("**/api/save/odd"):
+        visual_editor_edit(page, "Para one", "")
+        page.keyboard.type("!")
+    expect(page.locator("#save-dot")).not_to_have_class(re.compile("unsaved"))
+    text = wiki.read("odd")
+    assert "# Odd page, theirs" in text and "Last para. More" in text, text
+
+
+def test_a_save_refused_for_no_text_says_so(page, wiki):
+    # The server's 400 for a save without its text: its words in the banner.
+    wiki.write("odd", ODD)
+    visual_editor_open(page, "odd", "markdown")
+    said = "No text came with this save, so nothing was saved."
+    page.route("**/edit/odd", lambda r: r.fulfill(status=400, content_type="text/plain; charset=utf-8", body=said)
+               if r.request.method == "POST" else r.continue_())
+    page.get_by_role("button", name="Done").click()
+    expect(page.locator("#save-failed")).to_contain_text(said)

@@ -736,7 +736,8 @@ Every surface has these, each doing exactly what the textarea code did:
 After a save the visual surface's `markSaved(rev)` makes the saved edits blocks of their own (called with `?.`: the markdown surface has none).
 
 **Fail-closed.** The visual surface's `getText()` answers null when it can't write the page.
-Then nothing is posted, never the textarea's stale text: Done and Ctrl+S (the `submit` listener) show the "Not saved" banner, auto-save and the save on leaving skip and the dot stays, and the conflict banner's buttons send nothing.
+Then nothing is posted, never the textarea's stale text: Done and Ctrl+S show the "Not saved" banner (the text is read both when Done is pressed and when its post goes, after any save in flight; a native submit after Keep mine checks again), auto-save and the save on leaving skip and the dot stays, and the conflict banner's buttons send nothing.
+A merged save the visual editor can't show, when it can't hand its text to markdown either, puts nothing in: the save counts as not taken, and the next one merges again.
 
 The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (its scroll), `toggleCheckboxAt(offset)` (a preview's tick, undoable, its `<!--d:…-->` stamp added or taken out by `toggleCheckboxText`, caret and scroll kept; it answers how much longer the text got, so the later marks move), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
 `tests/e2e/test_surface_markdown.py` calls each member on a textarea of its own.
