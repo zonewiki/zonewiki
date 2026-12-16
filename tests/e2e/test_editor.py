@@ -602,6 +602,23 @@ def test_enter_on_a_wikilink_whose_save_is_refused_stays_and_says_so(page, wiki)
     page_editor(page).expect_text("# Plain\n\nSee [[other]] now")
 
 
+def test_enter_on_a_wikilink_whose_conflict_turns_out_saved_follows_it(page, wiki):
+    # The save before following a link is sent to the conflict page, but the
+    # check after it saves without a clash: the link is followed then too,
+    # and the text is on disk.
+    wiki.write("plain", "# Plain\n\nSee [[other]]")
+    wiki.write("other", "# Other\n")
+    _answer_done(page, status=302, headers={"Location": "/edit/plain?conflict=1"})
+    page.goto("/edit/plain")
+    page.keyboard.press("Control+End")
+    page.keyboard.type(" now")
+    for _ in range(7):
+        page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/page/other")
+    assert wiki.read("plain") == "# Plain\n\nSee [[other]] now"
+
+
 def test_done_redirected_to_a_page_that_fails_was_saved(page, wiki):
     # Saved, then the page shown after it fails: that isn't "Not saved".
     wiki.write("plain", "# Plain\n")
