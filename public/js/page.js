@@ -82,7 +82,8 @@ function backFromEditor() {
   let from = null;
   try { from = new URL(document.referrer); } catch (_) { /* none */ }
   if (!spot || from?.pathname !== path || location.hash || document.querySelector('mark.search-hl.current')) return null;
-  return goToPlace(spot, viewBlocks())?.el || null;
+  // Never in the way of the page's figures (this runs before them).
+  try { return goToPlace(spot, viewBlocks())?.el || null; } catch (_) { return null; }
 }
 
 // ── Anchors of a page's raw HTML ──────────────────────────────────────────────

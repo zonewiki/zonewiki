@@ -649,8 +649,11 @@ if (editorTextarea && previewPane) {
   // The left column's list of the text's headings (js/edittoc.js), made
   // again as the text, the surface or the window's width changes.
   const toc = editorToc(document.querySelector('.page-grid.editing .rail-toc'), () => (surface === visual
-    ? visualHeadings(visualWrap.querySelector(':scope > .zv-host > .ProseMirror')) : markdownHeadings(md)));
+    ? visualHeadings(visualWrap.querySelector(':scope > .zv-host > .ProseMirror'), visual.editor) : markdownHeadings(md)));
+  // The field's width changes with the window and the preview (F2): its
+  // lines wrap anew.
   window.addEventListener('resize', () => toc());
+  new ResizeObserver(() => toc()).observe(editorTextarea);
   function wire(s) {
     s.onInput(schedulePreview);
     s.onInput(() => toc());
@@ -946,11 +949,17 @@ if (editorTextarea && previewPane) {
   const editPath = new URL(editorForm.action, location.href).pathname;
   const wholePage = !document.getElementById('section-idx');   // a section's has its own (js/page.js)
   let placeSpot = wholePage ? takePlace(editPath, 'edit') : null;
+  // The user's first scroll, key or click before it is applied (a slow
+  // visual editor) drops it: nothing moves under them after that.
+  const userActs = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
+  const dropPlace = () => { placeSpot = null; for (const t of userActs) window.removeEventListener(t, dropPlace, true); };
+  if (placeSpot) for (const t of userActs) window.addEventListener(t, dropPlace, { capture: true, passive: true });
   function toPlace() {
-    const spot = placeSpot;
-    placeSpot = null;
     // After the frames the surface's focus and its title's room are set in.
-    if (spot) requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (placeSpot) requestAnimationFrame(() => requestAnimationFrame(() => {
+      const spot = placeSpot;
+      dropPlace();
+      if (!spot) return;
       const block = goToPlace(spot, surfaceBlocks());
       if (!block) return;
       if (surface === visual) visual.editor.commands.setTextSelection(block.at());

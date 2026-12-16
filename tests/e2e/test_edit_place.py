@@ -18,11 +18,13 @@ BLOCKS = "# Long page\n\nIntro.\n\n" + "".join(
 TOC_PAGE = "# Release\n\n" + "".join(
     f"## Part {i}\n\n" + "A paragraph of text that fills the line nicely. " * 12 + "\n\n" for i in range(1, 9))
 
-# A block's top below the site's top bar (its bottom, 0 once it has scrolled
-# away): in the view's article, the visual editor, or the markdown field
-# (measured in a mirror of the field, as the browser lays its text out).
+# A block's top below the lowest bar over the text (the site's top bar, 0
+# once it has scrolled away; the markdown editor's formatting bar under it):
+# in the view's article, the visual editor, or the markdown field (measured
+# in a mirror of the field, as the browser lays its text out).
 PLACE_JS = """
-const barLine = () => Math.max(0, document.querySelector('.top-bar').getBoundingClientRect().bottom);
+const barLine = () => Math.max(0, ...[...document.querySelectorAll('.top-bar, .editor-body > .format-bar:not([hidden])')]
+  .map(b => b.getBoundingClientRect().bottom));
 function topOf(text, ta) {
   if (ta) {
     const cs = getComputedStyle(ta), m = document.createElement('div');
@@ -75,11 +77,13 @@ def test_edit_and_done_keep_the_block_being_read(new_page, wiki, viewport):
     wiki.write("long", BLOCKS)
     page = new_page(viewport=viewport)
     page.goto("/page/long")
-    _scroll_to(page, "Block 17", 37)
+    # 5px: a block at the top bar's edge is under the markdown editor's
+    # formatting bar unless the place is measured from that bar.
+    _scroll_to(page, "Block 17", 5)
     page.keyboard.press("e")
     page.wait_for_url("**/edit/long")
     field = page_editor(page)
-    _expect_offset(page, "Block 17", 37, field)
+    _expect_offset(page, "Block 17", 5, field)
     _scroll_to(page, "Block 25", 60, field)
     page.keyboard.press("Control+s")   # Done, from where the text was scrolled to
     page.wait_for_url("**/page/long")
@@ -121,3 +125,47 @@ def test_the_editor_lists_its_own_headings(new_page, wiki):
     assert abs(top - room) <= 4, (top, room)
     assert page.url.endswith("/edit/release")
     expect(toc.locator("a.active")).to_have_text("Part 3")
+
+
+@pytest.mark.both_surfaces
+def test_done_at_the_top_drops_a_place_kept_before(new_page, wiki):
+    wiki.write("long", BLOCKS)
+    page = new_page(viewport=DESKTOP)
+    page.goto("/edit/long")
+    field = page_editor(page)
+    _scroll_to(page, "Block 20", 60, field)
+    page.reload()   # leaving keeps the place for the view
+    page_editor(page)
+    page.evaluate("window.scrollTo(0, 0)")
+    page.keyboard.press("Control+s")
+    page.wait_for_url("**/page/long")
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => setTimeout(r, 200)))")
+    assert page.evaluate("window.scrollY") == 0
+
+
+def test_a_place_not_as_kept_is_none(new_page, wiki):
+    wiki.write("long", BLOCKS + "$$\nx^2\n$$\n")
+    page = new_page(viewport=DESKTOP)
+    page.add_init_script("""if (location.pathname === '/page/long') sessionStorage.setItem('zone_place',
+      JSON.stringify({ page: '/edit/long', to: 'view', i: 3, print: null, top: 5, at: Date.now() }));""")
+    page.goto("/edit/long")
+    field = page_editor(page)
+    _scroll_to(page, "Block 20", 60, field)
+    page.keyboard.press("Control+s")
+    page.wait_for_url("**/page/long")
+    expect(page.locator("article.page-content .math-display .katex").first).to_be_attached()
+    assert page.evaluate("window.scrollY") == 0
+
+
+@pytest.mark.both_surfaces
+def test_the_editor_lists_no_contents_under_three_headings(new_page, wiki):
+    wiki.write("short", "# Short\n\n## One\n\nText.\n\n## Two\n\nMore.\n")
+    page = new_page(viewport=WIDE)
+    page.goto("/edit/short")
+    field = page_editor(page)
+    if page.locator(".preview-pane.visible").count():
+        page.keyboard.press("F2")
+    toc = page.locator(".rail-toc")
+    expect(toc).to_be_hidden()
+    field.set_text("# Short\n\n## One\n\nText.\n\n## Two\n\nMore.\n\nThree\n---\n\nsnake_case and **bold**\n---\n")
+    expect(toc.locator("li a")).to_have_text(["One", "Two", "Three", "snake_case and bold"])

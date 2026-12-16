@@ -23,6 +23,12 @@ export function editorToc(nav, headings) {
   if (!nav) return () => {};
   let timer = 0;
   function build() {
+    // Not shown (a phone, a narrower window, the preview in the columns'
+    // place): nothing made, nothing marked, until a resize shows it.
+    if (!nav.closest('.rail')?.getClientRects().length) {
+      followToc([]);
+      return;
+    }
     const list = headings();
     const ul = document.createElement('ul');
     const entries = list.map(h => {
@@ -50,30 +56,39 @@ export function editorToc(nav, headings) {
 // The scroll padding the bars take at the window's top (style.css, Editing).
 const barsRoom = () => parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
 
-// The visual editor's top-level ## and ### headings (its ProseMirror's).
-export function visualHeadings(pm) {
+// The visual editor's top-level ## and ### headings (its ProseMirror's); a
+// click scrolls to one and puts the caret there, the focus left on the
+// list, as the view's link leaves it.
+export function visualHeadings(pm, editor) {
   return [...(pm?.querySelectorAll(':scope > :is(h2, h3)') || [])].map(el => ({
     level: el.tagName === 'H3' ? 3 : 2,
     label: el.textContent.trim(),
     top: () => (el.getClientRects().length ? el.getBoundingClientRect().top : null),
-    go: () => el.scrollIntoView({ block: 'start' }),
+    go: () => {
+      el.scrollIntoView({ block: 'start' });
+      editor.commands.setTextSelection(editor.view.posAtDOM(el, 0));
+    },
   })).filter(h => h.label);
 }
 
-// The markdown surface's ## and ### lines (not in code or math: blocks of
-// their own, mdtext.js markdownBlocks), their inline markup left out; a
-// click puts the caret at the line's start.
+// The markdown surface's ## and ### lines and its setext (---) headings
+// (not in code or math: blocks of their own, mdtext.js markdownBlocks),
+// links as their text and paired emphasis left out, as the view's labels
+// are; a click puts the caret at the heading, as the visual editor's.
 export function markdownHeadings(md) {
   const lines = md.getText().split('\n');
   const offsets = [];
   let pos = 0;
   lines.forEach(line => { offsets.push(pos); pos += line.length + 1; });
+  // Not in the frontmatter, whose closing --- would make a setext heading.
+  const body = lines[0]?.trim() === '---' ? lines.findIndex((l, i) => i > 0 && l.trim() === '---') + 1 : 0;
   const found = markdownBlocks(lines).flatMap(i => {
-    const m = /^ {0,3}(#{2,3})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(lines[i]);
-    if (!m) return [];
-    const label = m[2].replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/[*_`~]+/g, '').trim();
-    return label ? [{ level: m[1].length, label, at: offsets[i] }] : [];
+    if (i < body) return [];
+    const atx = /^ {0,3}(#{2,3})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/.exec(lines[i]);
+    const setext = !atx && /^ {0,3}-+[ \t]*$/.test(lines[i + 1] || '') && !/^ {0,3}(?:[-*+>]|\d{1,9}[.)])[ \t]/.test(lines[i]);
+    if (!atx && !setext) return [];
+    const label = headingLabel(atx ? atx[2] : lines[i]);
+    return label ? [{ level: atx ? atx[1].length : 2, label, at: offsets[i] }] : [];
   });
   const at = md.measure(found.map(h => h.at));
   const topOf = k => at.top(k);
@@ -82,10 +97,16 @@ export function markdownHeadings(md) {
     label: h.label,
     top: () => topOf(k),
     go: () => {
-      md.focus({ preventScroll: true });
       md.placeCaret(h.at);
       const top = topOf(k);
       if (top !== null) window.scrollBy(0, top - barsRoom());
     },
   }));
 }
+
+// A heading's text as the view's TOC shows it: wikilinks and links as
+// their text, paired emphasis, strikethrough and code marks left out (a
+// lone _ or * stays, as in snake_case).
+const headingLabel = text => text
+  .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/(\*\*|__|~~|\*|_|`)(?=\S)(.+?)(?<=\S)\1/g, '$2').trim();
