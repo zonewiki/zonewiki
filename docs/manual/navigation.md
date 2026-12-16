@@ -98,7 +98,7 @@ Point at the pill for the details, such as "Tasks: 5 for today · 1 overdue · 1
 The pill goes to **My tasks**: your own tasks and the shared ones assigned to you.
 A viewer has no My tasks: their pill goes to **All tasks**.
 Once you open another list, it brings you back to that list instead, until you close the browser.
-The counts are always of My tasks, and update every minute.
+The counts are always of My tasks (a viewer's of **All tasks**), and update every minute.
 See [Tasks](tasks.md).
 
 ## Updates

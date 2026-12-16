@@ -394,7 +394,7 @@ They replaced the separate due badge at the top left.
 | Today | `.module-focus`, muted | tasks for today by Today's rule (`TasksCore.isFocus`: started, or due today or earlier), whatever tabs My tasks has |
 | New | `.module-new`, filled in the accent | how many tasks have news for you (`UpdatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links** nor on My tasks: it is part of the bell's count (Updates, below) |
 
-`taskCounts()` counts My tasks (`MineFilter`), which is every task in a wiki without lists.
+`taskCounts()` counts My tasks (`MineFilter`), which is every task in a wiki without lists, and, for a viewer, who has no My tasks, what All tasks shows them.
 
 #### How they show
 

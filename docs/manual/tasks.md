@@ -138,7 +138,7 @@ Whose tabs they are:
 - **Use everyone's tabs** in the ⋯ menu takes your own tabs out again.
 
 Where you may change everyone's tabs (on a list you manage, or on **All tasks** as an owner of the main space), a new tab asks who it is for: **Just me** (chosen at first) or **Everyone**.
-**Just me** keeps the tab to yourself; **Everyone** adds it for everyone who sees the list.
+**Just me** keeps the tab to yourself; **Everyone** adds it for everyone who sees the list, or **All tasks**.
 
 The full rules: [Saving and editing tabs](../spec/tasks.md#saving-and-editing-tabs).
 
@@ -420,7 +420,7 @@ Parameters after the colon choose what it shows:
 | `tag` | `tag=work,-urgent` | Tasks with these tags, in any list: `,` both, `\|` either, `-` without |
 | `assignee` | `assignee=me` | Tasks of that person; `me` is whoever looks, `none` no one |
 | `view` | `view=today` | Opens on `open`, `closed` or a tab by its name (`view=next_2_days`); `today` is the tab named Today |
-| `group` | `group=person` | How Open shows its tasks: `none`, `day`, `person`, `list` |
+| `group` | `group=person` | How the tab it opens on shows its tasks: `none`, `day`, `person`, `list` |
 
 For example:
 

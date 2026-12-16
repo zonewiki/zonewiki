@@ -958,7 +958,7 @@ A wiki without it is taken for a new one: Zonewiki takes nothing over from an ol
 
 | Format | Says |
 |--------|------|
-| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming writes 2, moving nothing |
+| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming writes this Zonewiki's format (3), moving nothing |
 | 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
 | 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1` (The step to format 3, below) |
 
