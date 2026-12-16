@@ -167,8 +167,8 @@ function sameLine(line) {
 }
 
 // What pairs a line with its old one: it reads the same, but for its
-// checkbox (a ticked line still pairs, so toggled records when).
-const pairKey = line => sameLine(line).replace(/^- \[[ xX]\] /, '- [ ] ');
+// checkbox and its stamp (a ticked line still pairs, so toggled keeps it).
+const pairKey = line => sameLine(line.replace(STAMP_RE, '')).replace(/^- \[[ xX]\] /, '- [ ] ');
 
 // The lines inside a fenced code block (in a list item too): their text,
 // never an item's marker.
@@ -196,13 +196,17 @@ function itemLevels(lines) {
 }
 
 // A checkbox ticked or unticked, the rest the same: the old line, with
-// when it was ticked recorded (or taken out).
+// when it was ticked recorded as the new line has it (the tick put the
+// stamp in, ticks.js: written again later, it keeps that time), or taken
+// out. A tick the new line has no stamp of is no such line.
 function toggled(old, line) {
   const a = CHECK_RE.exec(old), b = CHECK_RE.exec(line);
   if (!a || !b || (a[2] === ' ') === (b[2] === ' ')) return null;
   const text = t => sameLine(t.replace(STAMP_RE, ''));
   if (text(a[3]) !== text(b[3])) return null;
-  return toggleCheckboxText(old, a[1].length);
+  const when = /\bd:(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)-->/.exec(b[3]);
+  if (a[2] === ' ' && !when) return null;
+  return toggleCheckboxText(old, a[1].length, when?.[1]);
 }
 
 function keepLine(old, line, levelOld, levelNew) {

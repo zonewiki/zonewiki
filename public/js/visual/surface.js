@@ -13,15 +13,19 @@
 //
 // opts: embedKinds (the embeds' names, data-embed-kinds), label (the
 // textbox's aria-label), page and folder (the page's slug and its
-// data-folder: which pages completion and the link dialog offer).
+// data-folder: which pages completion and the link dialog offer; its
+// uploads go to page), actions (the editor's own: follow(inner), Enter on a
+// selected wikilink chip).
 //
 // `editor` is a member for the tests (tests/e2e/test_visual_roundtrip.py):
 // they edit through it as a user's keys would.
-import { Editor, EditorState, Extension, Markdown, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
+import { Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { CantRead, embedPatterns, keepLines, readBlocks, tidyBreaks } from './blocks.js';
 import { WIKILINK_PIPE, holdMarkedAtoms, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
 import { zoneCompletion } from './complete.js';
 import { zoneLinkDialog } from './linkdialog.js';
+import { TickStamp } from './ticks.js';
+import { attachFiles, visualUploads } from './uploads.js';
 
 export { CantRead };
 
@@ -125,12 +129,29 @@ const frontFirst = Extension.create({
   },
 });
 
+// Enter on a selected wikilink chip follows it (actions.follow), as Enter
+// inside a [[wikilink]] does in the markdown editor.
+function followOnEnter(actions) {
+  return Extension.create({
+    name: 'zvFollowOnEnter',
+    addKeyboardShortcuts() {
+      return { Enter: ({ editor }) => {
+        const { node } = editor.state.selection;
+        if (node?.type.name !== 'wikilink' || !actions.follow) return false;
+        actions.follow(node.attrs.inner);
+        return true;
+      } };
+    },
+  });
+}
+
 // The editor: Tiptap with Zonewiki's nodes, its textbox labelled.
-function makeEditor(host, { embedKinds, label, page, folder }) {
+function makeEditor(host, { embedKinds, label, page, folder, actions }) {
   const editor = new Editor({
     element: host,
     extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst,
-      zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder })],
+      zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
+      ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions)],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label } },
   });
@@ -153,8 +174,8 @@ function docOf(editor, blocks) {
 
 // visualSurface: the surface on host (a div.zv-host.page-content), empty
 // until setText.
-export function visualSurface(host, { embedKinds = [], label = 'Page text', page = null, folder } = {}) {
-  const editor = makeEditor(host, { embedKinds, label, page, folder });
+export function visualSurface(host, { embedKinds = [], label = 'Page text', page = null, folder, actions = {} } = {}) {
+  const editor = makeEditor(host, { embedKinds, label, page, folder, actions });
   const map = blockMap(editor, embedPatterns(embedKinds));
   const inputs = [];
   const placedRanges = new Set();
@@ -235,6 +256,8 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', page
     },
     selectedBlock: () => selectedBlock(editor, placedRanges),
     wikilinkAtCaret: () => wikilinkAtCaret(editor.state.selection),
+    attach: () => attachFiles(editor, () => page || ''),
+    taskListTarget: () => taskListTarget(editor),
   };
 }
 
@@ -292,8 +315,7 @@ function retag(tr, run, id) {
 // A textblock's line: its markdown on one line, after its item's marker
 // (- [ ] for a task, - or 1. for an item), its heading's #s or its quote's >.
 function lineOf(editor, node, $pos) {
-  const md = editor.markdown.serialize({ type: 'doc', content: [{ type: 'paragraph', content: node.content.toJSON() || [] }] })
-    .replace(/\s*\n\s*/g, ' ').trim();
+  const md = inlineMarkdown(editor, node.content.toJSON() || []);
   const parent = $pos.parent, grand = $pos.depth > 0 ? $pos.node($pos.depth - 1) : null;
   if (node.type.name === 'heading') return `${'#'.repeat(node.attrs.level)} ${md}`;
   if (parent.type.name === 'taskItem') return `- [${parent.attrs.checked ? 'x' : ' '}] ${md}`;
@@ -337,8 +359,14 @@ function selectedBlock(editor, placedRanges) {
 
 // An inline range as markdown.
 function sliceMarkdown(editor, from, to) {
-  const content = editor.state.doc.slice(from, to).content.toJSON() || [];
-  return editor.markdown.serialize({ type: 'doc', content: [{ type: 'paragraph', content }] }).replace(/\s*\n\s*/g, ' ').trim();
+  return inlineMarkdown(editor, editor.state.doc.slice(from, to).content.toJSON() || []);
+}
+
+// Inline content (JSON) as markdown on one line, as getText writes it
+// (a marked chip keeps its marks, a wikilink's | is |).
+function inlineMarkdown(editor, content) {
+  const { json, put } = holdMarkedAtoms({ type: 'doc', content: [{ type: 'paragraph', content }] });
+  return put(editor.markdown.serialize(json)).split(WIKILINK_PIPE).join('|').replace(/\s*\n\s*/g, ' ').trim();
 }
 
 // The range the textblocks' lines stand for: their items, when all are an
@@ -391,4 +419,38 @@ function wikilinkAtCaret(selection) {
   if (selection.node?.type.name === 'wikilink') return selection.node.attrs.inner;
   const before = selection.empty ? selection.$from.nodeBefore : null;
   return before?.type.name === 'wikilink' ? before.attrs.inner : null;
+}
+
+// ── The task-list dialog's target ───────────────────────────────────────────
+
+// What js/tasklist.js's dialog needs of the markdown editor, over the
+// caret's top-level block: field (its line, the caret at its start: a
+// [[tasks: …]] box's source, else empty), replaceRange (the box's source
+// changed) and insertBlockAfterLine (a new box after the block, or in place
+// of an empty paragraph), the box selected after.
+function taskListTarget(editor) {
+  const { selection } = editor.state;
+  const top = selection.$from.depth ? selection.$from.before(1) : selection.from;
+  const node = editor.state.doc.nodeAt(top);
+  const box = node?.type.name === 'blockRaw' ? node : null;
+  const select = (tr, at) => editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, at)).scrollIntoView());
+  return {
+    field: {
+      value: box ? box.attrs.src : '',
+      selectionStart: 0,
+      selectionEnd: 0,
+      focus: () => editor.commands.focus(null, { scrollIntoView: false }),
+      setSelectionRange: () => {},
+    },
+    replaceRange: (start, end, text) => {
+      if (box) select(editor.state.tr.setNodeMarkup(top, undefined, { ...box.attrs, src: text }), top);
+    },
+    insertBlockAfterLine: block => {
+      const made = editor.schema.nodes.blockRaw.create({ src: block, kind: 'embed' });
+      const empty = node?.type.name === 'paragraph' && !node.childCount;
+      const at = !node ? 0 : empty ? top : top + node.nodeSize;
+      const tr = empty ? editor.state.tr.replaceWith(top, top + node.nodeSize, made) : editor.state.tr.insert(at, made);
+      select(tr, at);
+    },
+  };
 }

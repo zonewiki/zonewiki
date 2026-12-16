@@ -41,6 +41,8 @@ Which: the one the user last switched to with the editor's switch, else the wiki
   Merge by hand (the conflict banner, or changes left here) is done in markdown: it swaps first, with a note.
   A swap the editor makes itself is never kept as the user's choice.
 - **In visual**, the formatting bar, the preview and the phone's Preview button are hidden, and F2 does nothing; a section's edit shows the section, as in markdown.
+  The editor's own buttons reach the visual toolbar as its `actions` (`js/editor.js`): Attach, Make task (the selected text, or a line per block the selection touches; a list item keeps its kind of item, so a checklist item keeps its box beside the task's chip), and Task list (the list settings dialog over the caret's block: a `[[tasks: …]]` box selected is changed, else a new box goes after the block).
+  Enter on a selected wikilink chip follows it after saving, as Enter inside a `[[wikilink]]` does in markdown; with the caret after the chip Enter splits the line.
 - **The frontmatter** is a small form (`js/visual/frontform.js`): its tags as chips (× takes one out; typed in **Add a tag**, Enter or a comma adds it, Backspace in the empty field takes the last) and its **TL;DR** on one line (written on Enter or leaving the field).
   A change rewrites only that key's lines, read as `mdtext.ParseFrontmatter` reads them (Frontmatter in `docs/spec/rendering.md`), in the form they are: a block list keeps its `- item` lines, a flow list its brackets, separator and quotes, a `tldr: >` or `|` its header and indent;
   a new `tags:` goes after the opening `---` as `tags: a, b` (as `mdtext.AddFrontmatterTags` writes it), a new `tldr:` after it; a key emptied goes, and a frontmatter left with no line goes too.
@@ -238,6 +240,7 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 - Ticking also records when: it appends `<!--d:YYYY-MM-DDTHH:MM:SS-->` (or adds ` d:…` to an existing `<!--t:<created>-->`), unticking takes it out again;
   the page shows these comments as small date chips (`taskDates` in `go/internal/render/markdown.go`).
 - In the editor, clicking a checkbox in the live preview edits the textarea via `execCommand('insertText')` (undoable, triggers preview/auto-save), and records when as the page view does (the same stamp, taken out when unticked).
+- In the visual editor, ticking an item puts the stamp's chip into its first line in the same step (`js/visual/ticks.js`, `toggleCheckboxText`'s rule), and unticking takes it out; the stamp is the tick's time however often the text is written after, and an undo takes the tick and its stamp back together.
 
 #### How a tick is saved
 
@@ -356,6 +359,8 @@ the bar's Attach button does the same from a file picker.
 All file types are accepted.
 Images are inserted as `![name](url)`; other files as `[name](url)`.
 Multiple files dropped at once are uploaded sequentially.
+The request and the dialog on a name that exists already are `uploadFile` in `js/uploads.js`, shared by both editors.
+In the visual editor (`js/visual/uploads.js`) a chip ("Uploading name…") stands where the file goes until it is up, writing nothing (a save meanwhile has no half link); then the image or the link takes its place, one undoable step, and on a failure or a cancelled clash the chip goes.
 
 ### Undoing an upload
 

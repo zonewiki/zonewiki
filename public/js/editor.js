@@ -3,6 +3,7 @@ import { openTasksEdit } from '../tasks.js';
 import { localDate, localizeDates, showToast } from './util.js';
 import { readTrail } from './chrome.js';
 import { markdownSurface } from './surface-markdown.js';
+import { taskListDialog } from './tasklist.js';
 import { mathFence, mathFenceEnd, opensCodeFence, wikilinkHref } from './mdtext.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
@@ -43,15 +44,19 @@ if (editorTextarea && previewPane) {
       const wlText = surface.wikilinkAtCaret();
       if (wlText === null) return;
       e.preventDefault();
-      let { href } = wikilinkHref(wlText);
-      if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
-      formSubmitting = true;
-      clearTimeout(autoSaveTimer);
-      queueSave(() => fetch(editorForm.action,
-                            { method: 'POST', body: new FormData(editorForm), redirect: 'follow' }))
-        .finally(() => { window.location.href = href; });
+      followWikilink(wlText);
     },
   });
+  // A wikilink followed, after saving (Enter on it, in either editor).
+  function followWikilink(wlText) {
+    let { href } = wikilinkHref(wlText);
+    if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
+    formSubmitting = true;
+    clearTimeout(autoSaveTimer);
+    queueSave(() => fetch(editorForm.action,
+                          { method: 'POST', body: new FormData(editorForm), redirect: 'follow' }))
+      .finally(() => { window.location.href = href; });
+  }
   // #editor-form[data-surface] names the live surface once the one chosen
   // is settled (the browser tests wait for it): markdown at once, visual
   // when it has loaded or fallen back (below).
@@ -623,6 +628,10 @@ if (editorTextarea && previewPane) {
       // The visual toolbar's buttons the editor owns (a missing one is hidden).
       const actions = {
         link: () => visual.editor.commands.openLinkDialog(),
+        attach: () => visual.attach(),
+        maketask: makeTasks,
+        tasklist: () => { const t = visual.taskListTarget(); taskListDialog(t.field, t); },
+        follow: followWikilink,
       };
       visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', page: pageSlug, folder: editorTextarea.dataset.folder, actions });
       wire(visual);

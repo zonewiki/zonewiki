@@ -21,12 +21,14 @@ ODD = ("# Odd page\n\n"
        "Last para.\n")
 
 # The visual surface module, served with its visualSurface wrapped: the
-# surface made is window.visualEditorSurface, and window.visualEditorCantRead
+# surface made is window.visualEditorSurface (the editor's actions given it
+# window.visualEditorActions), and window.visualEditorCantRead
 # makes its setText throw CantRead, as a text it can't show does.
 VISUAL_EDITOR_WRAP = """
 export function visualSurface(host, opts) {
   const s = visualSurfaceAsBuilt(host, opts);
   window.visualEditorSurface = s;
+  window.visualEditorActions = opts.actions;
   if (window.visualEditorCantRead) s.setText = () => { throw new CantRead('a test'); };
   return s;
 }
@@ -689,3 +691,196 @@ def test_visual_link_dialog_searches_again_when_the_pages_come(page, wiki):
     assert held
     held[0].continue_()
     expect(options.first).to_have_text("garden-plan")
+
+
+# ── Uploads, the tick's stamp, Make task, the task list, Enter on a link ─────
+# (js/visual/uploads.js, ticks.js, surface.js's taskListTarget; editor.js's
+# actions for the visual toolbar.)
+
+VISUAL_STAMP = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->"
+
+
+def visual_uploads_open(page, wiki, slug, text):
+    """The page in the visual editor, the surface wrapped (window.visualEditorSurface)."""
+    wiki.write(slug, text)
+    visual_editor_wrap(page)
+    visual_editor_default(page)
+    visual_editor_open(page, slug)
+    return page.get_by_role("textbox", name="Page text")
+
+
+def visual_uploads_text(page):
+    return page.evaluate("window.visualEditorSurface.getText()")
+
+
+def visual_uploads_caret_end(page, box, para):
+    box.locator("p", has_text=para).click()
+    page.keyboard.press("End")
+
+
+def visual_uploads_tick(box, item):
+    box.locator("li", has_text=item).locator("input[type=checkbox]").click()
+
+
+def test_a_tick_in_the_visual_editor_stamps_it_once(page, wiki):
+    text = "# Ticks\n\n- [ ] Print the agenda\n- [ ] Book the room\n"
+    box = visual_uploads_open(page, wiki, "ticks", text)
+    with page.expect_response("**/api/save/ticks"):
+        visual_uploads_tick(box, "Print the agenda")
+    expect(box.locator(".zv-raw-comment")).to_have_text(re.compile(r"✓ \d{4}-\d\d-\d\d"))
+    ticked = visual_uploads_text(page)
+    assert re.fullmatch(re.escape("# Ticks\n\n- [x] Print the agenda") + VISUAL_STAMP
+                        + re.escape("\n- [ ] Book the room\n"), ticked), ticked
+    assert wiki.read("ticks") == ticked
+    # The stamp is the tick's time: written again a second later it is the same.
+    page.wait_for_timeout(1100)
+    assert visual_uploads_text(page) == ticked
+    # Unticked, the stamp goes; an undo brings the tick back with its stamp.
+    visual_uploads_tick(box, "Print the agenda")
+    assert visual_uploads_text(page) == text
+    page.evaluate("window.visualEditorSurface.editor.commands.undo()")
+    assert visual_uploads_text(page) == ticked
+    page.evaluate("window.visualEditorSurface.editor.commands.undo()")
+    assert visual_uploads_text(page) == text
+
+
+def test_a_tick_of_a_task_item_writes_the_d_of_its_t_stamp(page, wiki):
+    text = "- [ ] Call Bob <!--t:2026-12-01T09:00:00-->\n"
+    box = visual_uploads_open(page, wiki, "ticks", text)
+    visual_uploads_tick(box, "Call Bob")
+    assert re.fullmatch(r"- \[x\] Call Bob <!--t:2026-12-01T09:00:00 d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->\n",
+                        visual_uploads_text(page))
+    visual_uploads_tick(box, "Call Bob")
+    assert visual_uploads_text(page) == text
+
+
+VISUAL_UPLOADS_PASTE = """([name, type]) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File(['hello'], name, {type}));
+    document.activeElement.dispatchEvent(new ClipboardEvent('paste', {clipboardData: dt, bubbles: true, cancelable: true}));
+}"""
+
+
+def test_a_file_pasted_in_the_visual_editor_stands_as_a_chip_until_linked(page, wiki):
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee here\n")
+    held = visual_editor_hold(page, "/api/upload")
+    visual_uploads_caret_end(page, box, "See here")
+    page.keyboard.type(" ")
+    page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
+    expect(box.locator(".zv-uploading")).to_have_text("Uploading notes.txt…")
+    # Written meanwhile: no half link.
+    assert visual_uploads_text(page) == "# Files\n\nSee here\n"
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+    held[0].continue_()
+    expect(box.locator(".zv-uploading")).to_have_count(0)
+    expect(box.locator("a", has_text="notes.txt")).to_have_count(1)
+    assert visual_uploads_text(page) == "# Files\n\nSee here [notes.txt](/_assets/notes.txt)\n"
+    assert (wiki.root / "_assets" / "notes.txt").read_bytes() == b"hello"
+
+
+def test_an_image_attached_or_a_file_dropped_in_the_visual_editor_goes_in(page, wiki):
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nPicture\n")
+    visual_uploads_caret_end(page, box, "Picture")
+    with page.expect_file_chooser() as chooser:
+        page.evaluate("window.visualEditorActions.attach()")
+    chooser.value.set_files({"name": "pic.png", "mimeType": "image/png", "buffer": b"\x89PNG\r\n\x1a\n"})
+    expect(box.locator(".zv-raw-image")).to_have_count(1)
+    assert visual_uploads_text(page) == "# Files\n\nPicture![pic.png](/_assets/pic.png)\n"
+    # Dropped at the heading's end: put where it falls.
+    page.locator(".zv-host h1").evaluate("""h => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(['x'], 'drop.txt', {type: 'text/plain'}));
+      const r = h.getBoundingClientRect();
+      h.dispatchEvent(new DragEvent('drop', {dataTransfer: dt, clientX: r.left + h.firstChild.textContent.length * 40,
+        clientY: r.top + r.height / 2, bubbles: true, cancelable: true}));
+    }""")
+    expect(box.locator("a", has_text="drop.txt")).to_have_count(1)
+    assert visual_uploads_text(page).startswith("# Files[drop.txt](/_assets/drop.txt)\n")
+
+
+def test_a_name_clash_in_the_visual_editor_asks_for_another(page, wiki):
+    (wiki.root / "_assets").mkdir(exist_ok=True)
+    (wiki.root / "_assets" / "notes.txt").write_bytes(b"old")
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee\n")
+    visual_uploads_caret_end(page, box, "See")
+    page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
+    modal = page.locator("#upload-conflict-modal")
+    expect(modal).to_be_visible()
+    page.locator("#upload-conflict-name").fill("notes2.txt")
+    page.locator("#upload-conflict-confirm").click()
+    expect(box.locator("a", has_text="notes2.txt")).to_have_count(1)
+    assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](/_assets/notes2.txt)\n"
+    assert (wiki.root / "_assets" / "notes.txt").read_bytes() == b"old"
+    # Cancelled: the chip goes, nothing is linked.
+    page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
+    expect(modal).to_be_visible()
+    page.locator("#upload-conflict-cancel").click()
+    expect(box.locator(".zv-uploading")).to_have_count(0)
+    assert visual_uploads_text(page) == "# Files\n\nSee[notes2.txt](/_assets/notes2.txt)\n"
+
+
+def test_make_task_in_the_visual_editor_puts_its_reference_there(page, wiki):
+    box = visual_uploads_open(page, wiki, "notes", "# Notes\n\nAction items:\n\n- Call Bob\n- Buy milk\n")
+    page.locator(".tasks-app[data-ready]").wait_for(state="attached")
+    box.locator("li", has_text="Call Bob").click()
+    page.evaluate("window.visualEditorActions.maketask()")
+    modal = page.locator("#task-edit-modal")
+    expect(modal).to_be_visible()
+    expect(page.locator("#task-edit-title")).to_have_value("Call Bob")
+    page.keyboard.press("Enter")
+    expect(modal).to_be_hidden()
+    expect(page.locator(".task-undo-toast")).to_contain_text("Task “Call Bob” created")
+    assert re.fullmatch(r"# Notes\n\nAction items:\n\n- \[\[task:[0-9a-f]{8}\]\]\n- Buy milk\n", visual_uploads_text(page))
+    expect(box.locator(".zv-raw-task")).to_have_count(1)
+
+
+def test_make_tasks_lines_keep_the_marks_on_a_chip(page, wiki):
+    visual_uploads_open(page, wiki, "notes", "# Notes\n\n**[[Garden]]** and _[[Shed|the shed]]_ today\n")
+    page.evaluate("""() => { const ed = window.visualEditorSurface.editor;
+      let at = null; ed.state.doc.descendants((n, pos) => { if (at === null && n.isText && n.text.includes('today')) at = pos; });
+      ed.commands.setTextSelection(at); }""")
+    assert page.evaluate("window.visualEditorSurface.selectedBlock().lines") == \
+        ["**[[Garden]]** and _[[Shed|the shed]]_ today"]
+
+
+def test_the_task_list_dialog_writes_a_box_in_the_visual_editor(page, wiki):
+    box = visual_uploads_open(page, wiki, "tl", "# Lists\n\nShopping\n")
+    visual_uploads_caret_end(page, box, "Shopping")
+    page.evaluate("window.visualEditorActions.tasklist()")
+    dialog = page.locator("#task-settings-modal-editor")
+    expect(dialog).to_be_visible()
+    dialog.locator("#task-settings-view-editor").select_option("open")
+    dialog.get_by_role("button", name="Insert").click()
+    expect(dialog).to_be_hidden()
+    expect(box.locator(".zv-block pre")).to_have_text("[[tasks: view=open]]")
+    assert visual_uploads_text(page) == "# Lists\n\nShopping\n\n[[tasks: view=open]]\n"
+    # The box selected: the dialog changes it.
+    page.evaluate("window.visualEditorActions.tasklist()")
+    expect(dialog.locator(".modal-label")).to_have_text("Change the task list")
+    dialog.locator("#task-settings-group-editor").select_option("none")
+    dialog.get_by_role("button", name="Change").click()
+    expect(dialog).to_be_hidden()
+    assert visual_uploads_text(page) == "# Lists\n\nShopping\n\n[[tasks: view=open group=none]]\n"
+
+
+def test_enter_on_a_selected_wikilink_in_the_visual_editor_follows_it(page, wiki):
+    wiki.write("garden", "# Garden\n")
+    box = visual_uploads_open(page, wiki, "links", "# Links\n\nSee [[garden]] now\n")
+    visual_uploads_caret_end(page, box, "now")
+    page.keyboard.type(" more")   # an edit, saved before it goes
+    # The caret after the chip: Enter splits the line, as typing would.
+    page.evaluate("""() => { const ed = window.visualEditorSurface.editor;
+      let at = null; ed.state.doc.descendants((n, pos) => { if (n.type.name === 'wikilink') at = pos; });
+      window.visualUploadsChip = at; ed.commands.setTextSelection(at + 1); }""")
+    assert page.evaluate("window.visualEditorSurface.wikilinkAtCaret()") == "garden"
+    page.keyboard.press("Enter")
+    assert visual_uploads_text(page) == "# Links\n\nSee [[garden]]\n\n now more\n"
+    page.keyboard.press("Backspace")
+    # The chip selected: Enter follows it.
+    page.evaluate("window.visualEditorSurface.editor.commands.setNodeSelection(window.visualUploadsChip)")
+    page.keyboard.press("Enter")
+    page.wait_for_url("**/page/garden")
+    assert wiki.read("links") == "# Links\n\nSee [[garden]] now more\n"

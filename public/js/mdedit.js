@@ -1,6 +1,7 @@
-import { closeOnBackdropClick, continueList, localDate, pasteUrlAsLink } from './util.js';
+import { continueList, localDate, pasteUrlAsLink } from './util.js';
 import { linkAutocomplete } from './completion.js';
 import { showNotice } from './taskutil.js';
+import { uploadFile, uploadMarkdown } from './uploads.js';
 
 // ── Markdown textarea ─────────────────────────────────────────────────────────
 // What makes a textarea Zonewiki's markdown editor, shared by the page editor
@@ -124,7 +125,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     runs.add(run);
     try {
       while (run.left.length && !run.skipped) {
-        await uploadFileAtCursor(run.left[0], run, null, false, unique);
+        await uploadFileAtCursor(run.left[0], run, unique);
         run.left.shift();
       }
     } finally { runs.delete(run); wake(); }
@@ -163,7 +164,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     return text;
   }
 
-  async function uploadFileAtCursor(file, run, filenameOverride, overwrite, unique) {
+  async function uploadFileAtCursor(file, run, unique) {
     const { forTask, mine } = run;
     const movedOn = () => {
       if (run.skipped) return true;   // said when it was skipped
@@ -173,12 +174,10 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
       if (why && !run.claimed) showNotice(`“${file.name || 'The file'}” wasn’t attached: ${why}.`);
       return !!why;
     };
-    if (movedOn()) return;
-    const start = textarea.selectionStart, end = textarea.selectionEnd;
     const isImage = file.type.startsWith('image/');
-    const name = filenameOverride || file.name || 'file';
-    const placeholder = isImage ? '![uploading…]()' : `[${name}]()`;
-    putText(start, end, placeholder);
+    // The placeholder shown for the file's name (another one chosen on a
+    // clash puts a new one in), and what it became (run.outcomes).
+    let placeholder = '', start = 0, outcome = null;
     // Where the placeholder is now: where it was put, unless text typed
     // before it meanwhile moved it (gone: nothing there to replace).
     const at = () => {
@@ -188,46 +187,38 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
       return i < 0 ? Math.min(start, v.length) : i;
     };
     const replacePlaceholder = text => { const i = at(); putText(i, textarea.value.startsWith(placeholder, i) ? i + placeholder.length : i, text); };
-    const outcome = [placeholder, ''];
-    run.outcomes.push(outcome);
-    run.drop = () => { run.drop = null; replacePlaceholder(''); onChange(); };
-    const fd = new FormData();
-    fd.append('file', file, file.name || 'upload');
-    if (unique) fd.append('unique', '1');
-    if (filenameOverride) fd.append('filename', filenameOverride);
-    if (overwrite) fd.append('overwrite', '1');
+    const putPlaceholder = name => {
+      start = textarea.selectionStart;
+      placeholder = isImage ? '![uploading…]()' : `[${name}]()`;
+      putText(start, textarea.selectionEnd, placeholder);
+      outcome = [placeholder, ''];
+      run.outcomes.push(outcome);
+      run.drop = () => { run.drop = null; replacePlaceholder(''); onChange(); };
+    };
+    if (movedOn()) return;
+    putPlaceholder(file.name || 'file');
     // The page the file goes in: a private page's uploads are private too.
     const into = typeof page === 'function' ? page() : page;
-    if (into) fd.append('page', into);
-    // A task's files are seen by who sees it.
-    if (forTask) fd.append('task', forTask);
-    try {
-      const res = await fetch('/api/upload', { method: 'POST', body: fd });
-      const said = await res.text();
-      let url = '';
-      try { if (res.ok) url = JSON.parse(said).url || ''; } catch (_) { /* no link */ }
-      const link = url && (isImage ? `![${name}](${url})` : `[${name}](${url})`);
-      if (!run.skipped) outcome[1] = link;
-      if (movedOn()) return;
-      run.drop = null;
-      if (res.status === 409) {
-        const { filename } = JSON.parse(said);
-        // Remove placeholder while dialog is open
+    // stopped: moved on at a clash (said then).
+    let stopped = false;
+    const goesOn = () => !(stopped = movedOn());
+    const up = await uploadFile(file, {
+      page: into, task: forTask, unique,
+      // The placeholder goes while the dialog is open.
+      clash: () => {
+        if (!goesOn()) return false;
+        run.drop = null;
         replacePlaceholder('');
         onChange();
-        const choice = await askConflict(filename);
-        if (choice) await uploadFileAtCursor(file, run, choice.name, choice.overwrite);
-        return;
-      }
-      // Too large (413) or the wiki full (507): the server says why.
-      if (res.status === 413 || res.status === 507) alert(said);
-      if (!link) throw new Error();
-      replacePlaceholder(link);
-    } catch (_) {
-      if (movedOn()) return;
-      run.drop = null;
-      replacePlaceholder('');
-    }
+        return true;
+      },
+      retry: name => goesOn() && (putPlaceholder(name), true),
+    });
+    const link = up ? uploadMarkdown(up) : '';
+    if (!run.skipped) outcome[1] = link;
+    if (stopped || movedOn() || !run.drop) return;   // no drop: cancelled at a clash, its placeholder gone then
+    run.drop = null;
+    replacePlaceholder(link);
     onChange();
   }
 
@@ -499,48 +490,6 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
   });
 
   return { applyFormat, replaceRange, selectedLines, insertBlockAfterLine, linkAc, uploadsDone, skipUploads, linksFor };
-}
-
-// ── Upload conflict ───────────────────────────────────────────────────────────
-
-// The dialog (layout.html) when an uploaded file's name exists already;
-// resolves with { name, overwrite } or null on cancel.
-function askConflict(existingName) {
-  const modal = document.getElementById('upload-conflict-modal');
-  const msg = document.getElementById('upload-conflict-msg');
-  const nameInput = document.getElementById('upload-conflict-name');
-  const ok = document.getElementById('upload-conflict-confirm');
-  const cancel = document.getElementById('upload-conflict-cancel');
-  if (!modal) return Promise.resolve(null);
-  if (!modal.dataset.wired) {
-    modal.dataset.wired = '1';
-    closeOnBackdropClick(modal);
-  }
-  return new Promise(resolve => {
-    msg.textContent = `"${existingName}" already exists. Enter a new name or keep it to overwrite.`;
-    nameInput.value = existingName;
-    const updateBtn = () => {
-      ok.textContent = nameInput.value.trim() === existingName ? 'Overwrite' : 'Upload';
-    };
-    updateBtn();
-    nameInput.oninput = updateBtn;
-    modal.showModal();
-    nameInput.focus();
-    nameInput.select();
-
-    function done(result) {
-      modal.close();
-      nameInput.oninput = null;
-      ok.onclick = null;
-      cancel.onclick = null;
-      resolve(result);
-    }
-    ok.onclick = () => {
-      const n = nameInput.value.trim() || existingName;
-      done({ name: n, overwrite: n === existingName });
-    };
-    cancel.onclick = () => done(null);
-  });
 }
 
 // ── Snippets ──────────────────────────────────────────────────────────────────
