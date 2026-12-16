@@ -85,7 +85,7 @@ def visual_paste_live(page, wiki, text):
     page.goto("/page/shown")
     page.wait_for_timeout(100)
     return page.evaluate("""() => !!window.visualPasteHit
-      || document.querySelectorAll('.page-content img, .page-content script, .page-content iframe').length > 0""")
+      || document.querySelectorAll('.page-content img, .page-content script, .page-content iframe, .page-content a[style]').length > 0""")
 
 
 FORGED = [
@@ -113,12 +113,17 @@ FORGED = [
     ('<table><tr><th><p>h</p></th></tr><tr><td><p>x &lt;img src=x onerror="window.visualPasteHit=1" a="</p><p>"&gt;</p></td></tr></table>', None),
     ('<table><tr><th>h</th></tr><tr><td><ul><li>x &lt;img src=x a="</li><li>"&gt;</li></ul></td></tr></table>', None),
     ('<table><tr><th>h</th></tr><tr><td><pre><code>&lt;img src=x onerror="window.visualPasteHit=1"&gt;</code></pre></td></tr></table>', None),
+    # A < in a quoted attribute: the tag is still raw HTML to goldmark.
+    ('<p>x &lt;img src=x onerror="window.visualPasteHit=1" a="&lt;"&gt;</p>', None),
+    ('<table><tr><th>h</th></tr><tr><td>x &lt;img src=x onerror="window.visualPasteHit=1" a="&lt;"&gt;</td></tr></table>', None),
+    ('<p>x &lt;a href="https://evil.example" style="position:fixed;inset:0" t="&lt;"&gt;y&lt;/a&gt;</p>', None),
 ]
 
 
 @pytest.mark.parametrize("html,text", FORGED, ids=["raw-chip", "raw-box", "wikilink", "autolink", "reftail", "title", "href",
                                                    "slice-language", "slice-start", "class-language", "script", "img", "js-iframe", "text",
-                                                   "cell-paragraphs", "cell-list", "cell-code"])
+                                                   "cell-paragraphs", "cell-list", "cell-code",
+                                                   "quoted-lt", "cell-quoted-lt", "quoted-lt-overlay"])
 def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
     # Into an empty page: a slice's wrapper nodes stay (mid-paragraph they dissolve).
     visual_paste_open(page, wiki, "")
@@ -300,6 +305,38 @@ def test_a_tag_typed_across_a_cells_lines_stays_text(page, wiki):
     out = visual_paste_text(page)
     assert "&lt;img" in out and not visual_paste_raw(out), out
     assert not visual_paste_live(page, wiki, out), out
+
+
+def test_a_tag_typed_with_a_quoted_lt_stays_text(page, wiki):
+    visual_paste_open(page, wiki)
+    visual_edits_caret(page, "gamma.")
+    page.keyboard.type(' x <img src=x onerror="window.visualPasteHit=1" a="<"> and <a style="position:fixed" t="<">y</a>')
+    out = visual_paste_text(page)
+    assert "&lt;img" in out and "&lt;a style" in out and not visual_paste_raw(out), out
+    assert not visual_paste_live(page, wiki, out), out
+
+
+def test_a_cells_blocks_keep_their_markers_as_text(page, wiki):
+    """A cell holds one line: its lists keep their markers and ticks, a rule
+    stays as ---, all as text; a backslash break is a break there too."""
+    visual_paste_open(page, wiki)
+    cell = ('<ul><li>b</li></ul><ol start="3"><li>o</li></ol><hr>'
+            '<ul data-type="taskList"><li data-type="taskItem" data-checked="true"><p>done</p></li>'
+            '<li data-type="taskItem" data-checked="false"><p>open</p></li></ul>')
+    visual_rt(page, "ed.commands.setContent(arg)", f"<table><tr><th>h</th></tr><tr><td>{cell}</td></tr></table>")
+    out = visual_paste_text(page)
+    row = out.split("\n")[2]
+    assert row == "| \\- b<br>3\\. o<br>\\---<br>\\- \\[x\\] done<br>\\- \\[ \\] open |", out
+    visual_rt(page, "ed.commands.setContent(arg)", {"type": "doc", "content": [{"type": "table", "content": [
+        {"type": "tableRow", "content": [{"type": "tableHeader", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "h"}]}]}]},
+        {"type": "tableRow", "content": [{"type": "tableCell", "content": [{"type": "paragraph", "content": [
+            {"type": "text", "text": "a"}, {"type": "hardBreak", "attrs": {"delim": "\\"}}, {"type": "text", "text": "b"}]}]}]}]}]})
+    out = visual_paste_text(page)
+    assert "\\<br>" not in out, out
+    wiki.write("shown", out)
+    page.goto("/page/shown")
+    expect(page.locator(".page-content td br")).to_have_count(1)
+    expect(page.locator(".page-content td")).not_to_contain_text("<br>")
 
 
 def test_a_callout_with_html_shows_its_source(page, wiki):

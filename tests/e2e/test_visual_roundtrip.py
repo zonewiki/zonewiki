@@ -131,7 +131,9 @@ CHECK = """orig => {
     const out = s.getText(), edited = doc();
     const pre = orig.slice(0, b.start), post = orig.slice(b.start + b.raw.length);
     const mine = out.slice(pre.length, out.length - post.length);
-    if (!out.startsWith(pre) || !out.endsWith(post) || mine.replace('Wort', was) !== b.raw) {
+    // (A < before a letter, / ! or ? in text is written &lt; once edited: it never looks for its >.)
+    const asRaw = new RegExp('^' + b.raw.split(/<(?=[A-Za-z/!?])/).map(p => p.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')).join('(?:<|&lt;)') + '$');
+    if (!out.startsWith(pre) || !out.endsWith(post) || !asRaw.test(mine.replace('Wort', was))) {
       fail('edit', { block: i, kind: b.kind, raw: b.raw, got: out.slice(b.start, b.start + b.raw.length + 200) });
       continue;
     }

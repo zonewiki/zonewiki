@@ -605,19 +605,41 @@ const ZoneCodeBlock = CodeBlock.extend({
 // cell's blocks with <br>, so a cell of more than one block (from HTML, or
 // Enter in a cell) is written as one paragraph, its blocks' lines joined by
 // hard breaks, and its text escaped as one (a tag begun in one block and
-// ended in the next would be live); a code block's text is text there.
+// ended in the next would be live); a code block's text is text there, a
+// list item's marker and tick and a rule (---) too. Every hard break is
+// written the two-space way, which the writer makes a <br> (after a
+// backslash it would be the text <br>).
+// Not kept: a heading's level, a code block's language and its lines'
+// indentation.
 function oneLineCell(cell) {
   const blocks = cell.content || [];
-  if (blocks.length < 2 && blocks.every(b => b.type === 'paragraph')) return cell;
+  const plainBreaks = content => (content || []).map(n => (n.type === 'hardBreak' ? { ...n, attrs: { ...n.attrs, delim: '  ' } } : n));
+  if (blocks.length < 2 && blocks.every(b => b.type === 'paragraph')) {
+    return { ...cell, content: blocks.map(b => ({ ...b, content: plainBreaks(b.content) })) };
+  }
   const lines = [];
+  let marker = '';
+  const line = nodes => {
+    lines.push(marker ? [{ type: 'text', text: marker }, ...nodes] : nodes);
+    marker = '';
+  };
+  const items = (list, markerOf) => (list.content || []).forEach((item, k) => {
+    marker += markerOf(item, k);
+    (item.content || []).forEach(walk);
+    if (marker) line([]);
+  });
   const walk = n => {
-    if (n.type === 'codeBlock') lines.push((n.content || []).map(c => c.text || '').join('').split('\n').map(text => (text ? [{ type: 'text', text }] : [])));
-    else if (n.type === 'paragraph' || n.type === 'heading') lines.push([n.content || []]);
-    else if (n.attrs?.src) lines.push([[{ type: 'text', text: n.attrs.src }]]);
+    if (n.type === 'codeBlock') (n.content || []).map(c => c.text || '').join('').split('\n').forEach(text => line(text ? [{ type: 'text', text }] : []));
+    else if (n.type === 'paragraph' || n.type === 'heading') line(plainBreaks(n.content));
+    else if (n.type === 'horizontalRule') line([{ type: 'text', text: '---' }]);
+    else if (n.type === 'bulletList') items(n, () => '- ');
+    else if (n.type === 'orderedList') items(n, (_, k) => `${listStart(n.attrs?.start) + k}. `);
+    else if (n.type === 'taskList') items(n, item => `- [${item.attrs?.checked ? 'x' : ' '}] `);
+    else if (n.attrs?.src) line([{ type: 'text', text: n.attrs.src }]);
     else (n.content || []).forEach(walk);
   };
   blocks.forEach(walk);
-  const content = lines.flat().flatMap((l, i) => (i ? [{ type: 'hardBreak' }, ...l] : l));
+  const content = lines.flatMap((l, i) => (i ? [{ type: 'hardBreak' }, ...l] : l));
   return { ...cell, content: [{ type: 'paragraph', content }] };
 }
 
@@ -715,9 +737,11 @@ function escapesOf(text, edges, { heading = false, marked = new Set() } = {}) {
     if (c === '&') {
       if (ENTITY_RE.test(text.slice(i))) out.set(i, '&amp;');
     } else if (c === '<') {
-      // A tag, an autolink, a comment; at a line's start, what could start an HTML block.
-      const blockStart = /^[ \t]*$/.test(text.slice(text.lastIndexOf('\n', i - 1) + 1, i));
-      if (/^<(?:[A-Za-z/][^<>]*>|[!?])/.test(text.slice(i)) || (blockStart && /[A-Za-z/]/.test(next))) out.set(i, '&lt;');
+      // What could start a tag, an autolink, a comment, a processing
+      // instruction, a declaration or CDATA, or at a line's start an HTML
+      // block: escaped without looking for its end (a quoted value may hold
+      // a < or a >, and a cell's lines join into one).
+      if (/[A-Za-z/!?]/.test(text[i + 1] ?? '')) out.set(i, '&lt;');
     } else if (c === '\\') {
       if (edges.has(i + 1) || PUNCT.test(text[i + 1])) out.set(i, '\\\\');
     } else if (c === '`') {
