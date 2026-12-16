@@ -813,6 +813,32 @@ def test_visual_completion_of_people_emoji_and_tasks(page, wiki):
         f"# Notes\n\nSome words here. @alice Done 😄 Note:ab [[task:{t['id'][:8]}]]\n")
 
 
+def test_visual_completion_selects_the_first_match_as_the_query_narrows(page, wiki):
+    """Typed at a person's pace, each letter narrows the list and selects
+    its first match: ":smil" selects 😃, the "e" of ":smile" 😄, which Enter
+    puts in. A selection moved by the arrows stays while it is listed."""
+    visual_links_open(page, wiki)
+    box = page.get_by_role("textbox", name="Page text")
+    options = page.get_by_role("listbox", name="Suggestions").get_by_role("option")
+    selected = page.get_by_role("listbox", name="Suggestions").locator("[aria-selected=true]")
+    page.keyboard.type(" :smil", delay=150)
+    expect(options.first).to_contain_text("😃")
+    expect(selected).to_contain_text("😃")
+    page.wait_for_timeout(400)
+    page.keyboard.type("e")
+    expect(options.first).to_contain_text("😄")
+    expect(selected).to_contain_text("😄")
+    page.keyboard.press("ArrowDown")
+    moved = selected.text_content()
+    page.keyboard.type("y", delay=150)   # a letter more and back: the one moved to stays
+    page.keyboard.press("Backspace")
+    expect(options.first).to_contain_text("😄")
+    expect(selected).to_have_text(moved)
+    page.keyboard.press("Enter")
+    assert box.get_attribute("aria-activedescendant") is None
+    assert moved.split()[0] in visual_links_text(page)
+
+
 def test_visual_completion_waits_for_a_composition_to_end(page, wiki):
     # An IME's composition: the list doesn't open while it runs, nor take
     # a key sent as composing (Safari's right after compositionend); at

@@ -38,7 +38,9 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
   el.setAttribute('aria-label', label);
   el.hidden = true;
   if (inline) Object.assign(el.style, { position: 'static', boxShadow: 'none', maxWidth: 'none' });
-  let items = [], index = 0, rectOf = null;
+  // moved: the selection was moved by the arrows, so it is kept while
+  // listed; else each update selects the first match (a narrower query's).
+  let items = [], index = 0, rectOf = null, moved = false;
   const combo = owner.getAttribute('role') === 'combobox';
 
   function select(i) {
@@ -53,7 +55,7 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
 
   function show(next, rectFn) {
     if (!next.length) { hide(); return; }
-    const keep = items[index]?.value;
+    const keep = moved ? items[index]?.value : undefined;
     items = next;
     el.replaceChildren(...items.map((m, i) => {
       const o = document.createElement('div');
@@ -112,6 +114,7 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
     rectOf = null;
     el.hidden = true;
     items = [];
+    moved = false;
     owner.removeAttribute('aria-activedescendant');
     owner.removeAttribute('aria-controls');
     if (combo) owner.setAttribute('aria-expanded', 'false');
@@ -122,7 +125,7 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
     show,
     hide,
     get open() { return !el.hidden; },
-    move: d => select((index + d + items.length) % items.length),
+    move: d => { moved = true; select((index + d + items.length) % items.length); },
     current: () => items[index]?.value ?? null,
     destroy: () => { hide(); el.remove(); },
   };
