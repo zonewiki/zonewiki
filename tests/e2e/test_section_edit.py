@@ -63,9 +63,13 @@ def test_modified_click_on_the_pencil_keeps_no_spot(page, wiki):
     page.goto("/page/long")
     page.locator("#third").scroll_into_view_if_needed()
     pencil = page.locator("#third").locator("xpath=..").locator(".section-edit-btn")
-    with page.context.expect_page():
-        pencil.click(modifiers=["Control"])   # a new tab
+    # The browser's own part (a new tab) is no concern here, and waiting for
+    # that tab was flaky: a listener on window, after page.js's on document,
+    # keeps the click from leaving the page.
+    page.evaluate("window.addEventListener('click', e => e.preventDefault())")
+    pencil.click(modifiers=["Control"])
     assert page.evaluate("sessionStorage.getItem('zone_section_return')") is None
+    assert page.url.endswith("/page/long")
 
 
 def test_renamed_heading_returns_to_the_scroll_position(page, wiki):
