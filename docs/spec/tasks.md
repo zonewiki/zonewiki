@@ -372,6 +372,7 @@ On a phone the control has the line under the tabs, with the Order (The header).
 ### Which tab a page opens on
 
 Initial view, when a page is opened: URL `?view=` > embed `view=` > tab remembered in `sessionStorage` > the source's Opens on > the leftmost tab.
+The server hands the two apart: the embed's own `view=` as `data-init-view`, the source's Opens on as `data-source-view` (`embedViews` in `web/tasksembed.go`), each matched to the tabs drawn, so the tab remembered comes between them.
 A link's `?view=<name>` also opens the filter tab of that name (`_` or a space, a run of them as one, any case: `?view=next_2_days`; `TasksCore.tabNamed`), with its `&group=` where the tab offers it; an unknown name is passed over.
 An embed's `view=` (and a list's) names a filter tab the same way: the server matches it to the tabs the box draws and hands the browser the tab's name, or nothing for a name no tab has (Which tab and how).
 

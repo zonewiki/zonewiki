@@ -34,7 +34,8 @@ const tasksPlaceholder = "ZONETASKSPLACEHOLDER"
 // tasksEmbedView: what the tasks_embed template shows: a task app as its
 // embed's params and the page it stands on say.
 type tasksEmbedView struct {
-	Tag, View     string           // View: the tab it opens on (openedTab), "" as the browser tab remembers, else the leftmost
+	Tag, View     string           // View: the tab the embed's own view= opens on (openedTab), "" none: the tab the browser tab remembers, else SourceView
+	SourceView    string           // the tab its source's Opens on names (openedTab), "" none: the leftmost
 	List          string           // the list it shows, by its address (a ref); "" none
 	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
 	Out           string           // My tasks: the lists left out of it, their refs, "|" between
@@ -163,9 +164,14 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		keep = "1"
 	}
 	newList, made, choices := sv.embedNewList(rq, page, home, params, headless, lists)
+	// view=: the embed's own and its source's Opens on apart, the tab this
+	// browser tab remembers between them (tasks.js).
+	own, source := sv.embedViews(user, params, list, shown, lists)
+	mine := scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists)
 	v := tasksEmbedView{
+		View: openedTab(own, tabs, sv.openedWhere(rq, params, page, list, shown, mine)), SourceView: openedTab(source, tabs, sv.openedWhere(rq, params, "", list, shown, mine)),
 		NewList: newList, NewListMade: made,
-		Tag: params.Get("tag"), View: openedTab(params, tabs, sv.openedWhere(rq, params, page, list, shown, scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists))), Group: group, Settings: settingsAt, ListHome: home,
+		Tag: params.Get("tag"), Group: group, Settings: settingsAt, ListHome: home,
 		Limit: limit, Tabs: tabs, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
@@ -435,17 +441,37 @@ func (sv *Server) tabsOf(rq *shared.Req, params wiki.TasksParams, list wiki.List
 	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(params), nil)}
 }
 
-// openedTab: the tab the view with params opens on (OpenedTab): view=,
-// the embed's over its source's Opens on, as a view's name or as one of
-// tabs by its name, else "" (the browser tab's, else the leftmost);
-// where: what a name no tab has is logged with, "" not at all
-// (openedWhere).
-func openedTab(params wiki.TasksParams, tabs viewTabs, where string) string {
+// openedTab: the tab view (a view= as written) opens on (OpenedTab): a
+// view's name or one of tabs by its name, else ""; where: what a name no
+// tab has is logged with, "" not at all (openedWhere).
+func openedTab(view string, tabs viewTabs, where string) string {
 	set := make([]tasksyntax.TaskTab, len(tabs.Tabs))
 	for i, t := range tabs.Tabs {
 		set[i] = t.TaskTab
 	}
-	return tasksyntax.OpenedTab(tasksyntax.EmbedView(params), set, where)
+	return tasksyntax.OpenedTab(tasksyntax.EmbedView(wiki.TasksParams{M: map[string]string{"view": view}}), set, where)
+}
+
+// embedViews: the view= of params apart: the embed's own (an embed on a
+// page, its view= as written there; "" elsewhere), and its source's Opens
+// on (the view setting of the list, My tasks, the Inbox or All tasks).
+// Where the page says none, params' view is the source's (onPage); where
+// it says one, the source's is read again.
+func (sv *Server) embedViews(user asker.Asker, params wiki.TasksParams, list wiki.ListInfo, shown bool, lists map[string]wiki.ListInfo) (own, source string) {
+	if params.Src == nil || params.Src.Index < 0 || !tasksyntax.ParseTasksParams(params.Src.Raw).Has("view") {
+		return "", params.Get("view")
+	}
+	switch scope := paramsScope(params, lists); {
+	case scope == tasksyntax.MineScope:
+		source = sv.wk.Tasks.MineParams(user).Get("view")
+	case shown:
+		source = list.Params.Get("view")
+	case tasksyntax.IsInbox(scope, lists):
+		source = sv.inboxParams(user).Get("view")
+	case scope == "":
+		source = sv.allTasksParams(user).Get("view")
+	}
+	return params.Get("view"), source
 }
 
 // openedWhere: what a view= no tab has is logged with (the page, or the

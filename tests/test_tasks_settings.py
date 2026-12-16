@@ -154,7 +154,8 @@ class TestSave:
         assert '  "all": {"view": "open", "limit": "4", "labels": "Backlog,Now"}\n' in registry.read_text()
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
         assert 'data-settings-raw="view=open limit=4 labels=Backlog,Now"' in html
-        assert 'data-init-view="open" data-init-group="" data-init-limit="4"' in html and ">Backlog</button>" in html
+        # All tasks' Opens on is its source's, apart from an embed's own view=.
+        assert 'data-init-view="" data-source-view="open" data-init-group="" data-init-limit="4"' in html and ">Backlog</button>" in html
         # Saved from what it was; a filter isn't All tasks'.
         assert save(client, all=True, was="", set={"view": "today"}).status_code == 409
         assert save(client, all=True, was="view=open limit=4 labels=Backlog,Now", set={"tag": "a"}).status_code == 400

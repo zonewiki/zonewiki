@@ -477,7 +477,7 @@ class TestListSwitcher:
         assert '"mine": {"view": "open", "group": "none"}' in own_tasks_file(wiki_dir, "lists.json").read_text()   # the user's
         assert git_log(wiki_dir)[0] == "Change the settings of My tasks"
         html = self.get(client, "/tasks?list=mine")
-        assert 'data-init-view="open"' in html and 'data-init-group="none"' in html
+        assert 'data-init-view="" data-source-view="open"' in html and 'data-init-group="none"' in html   # My tasks' Opens on
         assert 'data-settings-raw="view=open group=none"' in html
         # A list keeps its own, and so does All tasks.
         assert re.search(r'data-init-view="(Today)?"', self.get(client, "/tasks?list=task"))

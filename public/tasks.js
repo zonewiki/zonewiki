@@ -825,11 +825,11 @@ if (filterSearch) {
   filterChips.set([...tagParamToQuery(initTag).split(' '), ...tagParamToQuery(initAssignee, '@').split(' '), ...initFrom].filter(Boolean), true);
   filterSearch.value = initSearch || '';
 }
-// Precedence when a page is opened: URL ?view= > embed view (the embed's,
-// else its source's Opens on: the server says which) > tab remembered this
-// session > the leftmost tab. So a link and a [[tasks: view=…]] embed open
-// on their tab, and a plain [[tasks:]] on the one last shown in this
-// browser tab. A reload (F5) is not opening the page: it stays on the tab
+// Precedence when a page is opened: URL ?view= > the embed's own view= >
+// tab remembered this session > the source's Opens on (data-source-view)
+// > the leftmost tab. So a link and a [[tasks: view=…]] embed open on
+// their tab, and a plain [[tasks:]] or /tasks on the one last shown in
+// this browser tab. A reload (F5) is not opening the page: it stays on the tab
 // it showed, whatever the URL or the embed say, so the tab it showed comes
 // first. A name that is no tab's is passed over.
 const isReload = performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
@@ -845,8 +845,9 @@ function tabView(name, group) {
 }
 const urlView = tabView(urlViewName, urlGroup);
 const embedView = tabView(embedViewName, appEl?.dataset.initGroup || '');
+const sourceView = tabView(appEl?.dataset.sourceView || '', appEl?.dataset.initGroup || '');
 const leftmost = app.leftmost();
-const asked = [isReload && loadShownTab(), urlView, embedView, loadActiveTab()].find(isWord)
+const asked = [isReload && loadShownTab(), urlView, embedView, loadActiveTab(), sourceView].find(isWord)
   || (leftmost === 'open' ? namedView('open', appEl?.dataset.initGroup || '') : leftmost);
 // The tab the page opens on takes the embed's group= (js/taskview.js
 // defaultGroup), whichever it is.

@@ -12,33 +12,36 @@ import (
 	"zonewiki/internal/wiki"
 )
 
-// openedTabView: the tab the task app h opens on (data-init-view), and
-// that no default by the kind of view is drawn beside it.
+// openedTabView: the tabs the task app h says it opens on, as
+// "<embed's own view=>|<source's Opens on>" (data-init-view,
+// data-source-view), and that no default by the kind of view is drawn.
 func openedTabView(t *testing.T, h string) string {
 	t.Helper()
 	if strings.Contains(h, "data-default-view") {
 		t.Errorf("a default view is drawn:\n%s", h)
 	}
-	view, _ := tabsViewAttr(h, "data-init-view")
-	return view
+	own, _ := tabsViewAttr(h, "data-init-view")
+	source, _ := tabsViewAttr(h, "data-source-view")
+	return own + "|" + source
 }
 
 // A list opens where its Opens on (view) says: a filter tab by its name,
 // open as a keyword; a tab no longer there, or today where no tab is named
-// so, opens as none (""), which the browser takes as this browser tab's
-// tab, else the leftmost; an embed's own view= is over the list's.
+// so, is none (""), which the browser takes as the leftmost tab. An
+// embed's own view= comes apart from it, so that the browser puts the tab
+// it remembers between the two.
 func TestAListOpensOnItsOpensOn(t *testing.T) {
 	wk, sv := listTabsViewSetup(t)
 	for _, c := range []struct{ view, embed, want string }{
-		{"", "", ""},
-		{"Team_secret", "", "Team secret"},
-		{"due_SOON", "", "Due soon"},
-		{"open", "", "open"},
-		{"Gone", "", ""},
-		{"today", "", ""},
-		{"Team_secret", "view=open", "open"},
-		{"open", "view=Due_soon", "Due soon"},
-		{"open", "view=today", ""},
+		{"", "", "|"},
+		{"Team_secret", "", "|Team secret"},
+		{"due_SOON", "", "|Due soon"},
+		{"open", "", "|open"},
+		{"Gone", "", "|"},
+		{"today", "", "|"},
+		{"Team_secret", "view=open", "open|Team secret"},
+		{"open", "view=Due_soon", "Due soon|open"},
+		{"open", "view=today", "|open"},
 	} {
 		if c.view != "" {
 			listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", "", map[string]string{"view": c.view})
@@ -60,7 +63,7 @@ func TestAListOpensOnItsOpensOn(t *testing.T) {
 	}
 	// today is the tab named Today, once there is one.
 	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", `[{"name": "Backlog", "open": "1"}, {"name": "Today", "filter": "by:today"}]`, map[string]string{"view": "today"})
-	if got := openedTabView(t, listTabsViewOf(sv, &shared.Req{User: access.AsUser("bob")}, "team", false)); got != "Today" {
+	if got := openedTabView(t, listTabsViewOf(sv, &shared.Req{User: access.AsUser("bob")}, "team", false)); got != "|Today" {
 		t.Errorf("view=today with a tab Today: %q", got)
 	}
 }
@@ -72,21 +75,21 @@ func TestMyTasksOpensOnItsOpensOnAlone(t *testing.T) {
 	wk, sv := listTabsViewSetup(t)
 	alice := access.AsUser("alice")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Open", "Now=by:today", "Later=by:+7")
-	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "" {
+	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "|" {
 		t.Errorf("My tasks with no Opens on: %q", got)
 	}
 	if err := wk.Tasks.SetMineParams(alice, wk.Tasks.MineParams(alice).Src.Raw, map[string]string{"view": "Later"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "Later" {
+	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "|Later" {
 		t.Errorf("My tasks opening on Later: %q", got)
 	}
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Open", "Now=by:today")
-	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "" {
+	if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")); got != "|" {
 		t.Errorf("My tasks whose Opens on is gone: %q", got)
 	}
 	for name, p := range map[string]wiki.TasksParams{"the Inbox": sv.inboxParams(alice), "All tasks": sv.allTasksParams(alice)} {
-		if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, p, 0, false, "", "", "")); got != "" {
+		if got := openedTabView(t, sv.buildTasksEmbed(&shared.Req{User: alice}, p, 0, false, "", "", "")); got != "|" {
 			t.Errorf("%s opens on %q", name, got)
 		}
 	}

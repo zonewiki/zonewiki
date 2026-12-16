@@ -659,6 +659,35 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     expect(fresh.locator("#task-settings-modal [name=view]")).to_have_value("")
 
 
+def test_a_page_opens_on_its_view_then_the_tab_remembered_then_opens_on(page, wiki):
+    """Which tab a page opens on: the embed's own view= over the tab this
+    browser tab remembers, that over the source's Opens on, and Opens on
+    over the leftmost tab."""
+    make_list(page, "shop")
+    was = list_tabs_e_shared(page)
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"view": "Later"}}).ok
+    active = page.locator("#tasks-tabs .active")
+    fresh = page.context.new_page()
+    fresh.goto("/tasks?list=shop")
+    expect(fresh.locator("#tasks-tabs .active")).to_have_text(["Later"])     # Opens on, not the leftmost
+    fresh.close()
+    page.goto("/tasks?list=shop")
+    page.locator("#tasks-tabs [data-tab='0']").click()                        # Soon, remembered
+    page.goto("/tasks?list=shop")
+    expect(active).to_have_text(["Soon"])                                     # remembered over Opens on
+    wiki.write("board", "# Board\n\n[[tasks: list=shop view=open]]\n")
+    page.goto("/page/board")
+    expect(active).to_have_text(["Open"])
+    page.locator("#tasks-tabs [data-tab='0']").click()                        # remembered for this page
+    page.goto("/page/board")
+    expect(active).to_have_text(["Open"])                                     # the page's view= over it
+    wiki.write("board", "# Board\n\n[[tasks: list=shop]]\n")
+    page.goto("/page/board")
+    expect(active).to_have_text(["Soon"])                                     # no view=: remembered
+
+
 def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
     """All tasks' Opens on is everyone's: it offers everyone's tabs, not
     one of the user's own, nor one named as a view (Closed), whose name

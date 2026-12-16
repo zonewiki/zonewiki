@@ -552,7 +552,7 @@ class TestMyTasks:
         assert save().status_code == 200
         assert '"mine": {"view": "open"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         assert '"mine"' not in (wiki_dir / layout.lists_file()).read_text()
-        assert 'data-init-view="open"' in self.page(team, "/tasks?list=mine")
+        assert 'data-source-view="open"' in self.page(team, "/tasks?list=mine")
         login(team, "bob")
         assert 'data-init-view=""' in self.page(team, "/tasks?list=mine")
 
