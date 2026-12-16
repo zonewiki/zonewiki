@@ -633,10 +633,15 @@ if (editorTextarea && previewPane) {
   // The visual surface, made at its first use: its host after the
   // textarea, its toolbar above it, its text in the
   // wiki's locale (body's data-locale); null if it didn't load (the note
-  // says so).
-  let visual = null, visualWrap = null, previewWasOn = false;
-  async function loadVisual() {
-    if (visual) return visual;
+  // says so). Made once: a call while it loads gets the same promise (a
+  // second surface would take the typing the first one's save never
+  // sees); after a failed load, the next call tries again.
+  let visual = null, visualWrap = null, previewWasOn = false, visualLoading = null;
+  function loadVisual() {
+    visualLoading ||= makeVisual().then(v => { if (!v) visualLoading = null; return v; });
+    return visualLoading;
+  }
+  async function makeVisual() {
     try {
       const { visualSurface } = await import('./visual/surface.js');
       visualWrap = document.createElement('div');
@@ -663,6 +668,7 @@ if (editorTextarea && previewPane) {
     } catch (e) {
       console.error('visual editor: not loaded', e);
       visualWrap?.remove();
+      visual = visualWrap = null;
       note('The visual editor didn’t load, so this page is in markdown.');
       return null;
     }

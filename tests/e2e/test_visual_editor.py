@@ -171,14 +171,27 @@ def test_one_editor_switch_left_of_done_in_both_editors(page, wiki):
     editor_switch_place(page)
     expect(page.locator(".zv-toolbar").get_by_role("button", name="Markdown")).to_have_count(0)
     expect(page.locator("#editor-to-visual, #editor-to-markdown")).to_have_count(2)
-    # The current one does nothing.
-    to_visual.click()
-    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    # The current one does nothing: the same editor, nothing kept.
+    visual_switch_current_does_nothing(page, to_visual, "visual", choices)
     to_md.click()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    to_md.click()
-    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    visual_switch_current_does_nothing(page, to_md, "markdown", choices)
     assert choices == ["editor=visual", "editor=markdown"]
+
+
+def visual_switch_current_does_nothing(page, button, surface, choices):
+    """Presses the editor shown's button: the same editor stays (its
+    element marked before is still the one shown, no other made) and no
+    choice is posted, waited for as long as a posted one would take."""
+    shown = "#editor-textarea" if surface == "markdown" else ".zv-wrap:not([hidden]) .ProseMirror"
+    page.locator(shown).evaluate("el => { el.dataset.visualSwitchMark = '1'; }")
+    before = list(choices)
+    button.click()
+    page.wait_for_timeout(400)   # what a choice posted would take to be sent
+    expect(page.locator(f"#editor-form[data-surface={surface}]")).to_have_count(1)
+    expect(page.locator(f"{shown}[data-visual-switch-mark]")).to_be_visible()
+    expect(page.locator(".zv-wrap")).to_have_count(1)
+    assert choices == before
 
 
 def test_on_a_phone_the_more_menu_switches_the_editor(new_page, wiki):
@@ -218,6 +231,65 @@ def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
+def visual_switch_one_editor(page, wiki):
+    """Once the held visual editor has loaded: one visual editor, shown and
+    pressed, and what is typed in it saved."""
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    page.wait_for_timeout(300)   # what a second editor would take to be made
+    expect(page.locator(".zv-wrap")).to_have_count(1)
+    expect(page.locator(".ProseMirror")).to_have_count(1)
+    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "false")
+    visual_editor_edit(page, typed=" Typed.")
+    page.get_by_role("button", name="Done").click()
+    page.wait_for_url("**/page/odd")
+    assert "Last para. Typed.\n" in wiki.read("odd")
+
+
+def visual_switch_held(page):
+    """surface.js, held until the test lets it go."""
+    held = []
+    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: held.append(r))
+    return held
+
+
+def test_visual_pressed_while_the_page_opens_in_visual_makes_one_editor(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    held = visual_switch_held(page)
+    page.goto("/edit/odd")
+    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    page.locator("#editor-to-visual").click()
+    page.locator("#editor-to-visual").click()
+    held[0].continue_()
+    visual_switch_one_editor(page, wiki)
+
+
+def test_visual_double_clicked_makes_one_editor(page, wiki):
+    wiki.write("odd", ODD)
+    held = visual_switch_held(page)
+    visual_editor_open(page, "odd", "markdown")
+    page.locator("#editor-to-visual").dblclick()
+    held[0].continue_()
+    visual_switch_one_editor(page, wiki)
+
+
+def test_the_phone_item_while_the_page_opens_in_visual_makes_one_editor(new_page, wiki):
+    wiki.write("odd", ODD)
+    phone = new_page(**TOUCH_PHONE)
+    visual_editor_default(phone)
+    held = visual_switch_held(phone)
+    phone.goto("/edit/odd")
+    for _ in range(2):
+        phone.locator("#editor-more-btn").tap()
+        phone.get_by_role("button", name="Edit visually").tap()
+    held[0].continue_()
+    expect(phone.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    phone.wait_for_timeout(300)   # what a second editor would take to be made
+    expect(phone.locator(".zv-wrap")).to_have_count(1)
+    expect(phone.locator("#editor-switch-item")).to_have_text("Edit as markdown")
+
+
 def test_the_visual_editor_has_no_focus_frame_and_fills_its_box(page, wiki):
     wiki.write("odd", "# Odd page\n\nShort.\n")
     visual_editor_default(page)
@@ -250,6 +322,13 @@ def test_a_chat_page_stays_in_markdown(page, wiki):
     expect(page.locator("#editor-note")).to_have_text("A chat page is edited in markdown.")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_have_value(chat)
+    # Visual pressed is refused: Markdown stays pressed, nothing kept.
+    page.locator("#editor-to-visual").click()
+    expect(page.locator(".zv-wrap")).to_have_count(1)
+    expect(page.locator(".zv-wrap")).to_be_hidden()
+    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#editor-note")).to_have_text("A chat page is edited in markdown.")
     assert choices == []
 
 
@@ -262,6 +341,13 @@ def test_a_page_the_visual_editor_cant_read_opens_in_markdown(page, wiki):
     expect(page.locator("#editor-note")).to_have_text(re.compile("can’t show safely"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_have_value(ODD)
+    # Visual pressed is refused the same way: Markdown stays pressed.
+    page.evaluate("document.getElementById('editor-note').hidden = true")
+    page.locator("#editor-to-visual").click()
+    expect(page.locator("#editor-note")).to_have_text(re.compile("can’t show safely"))
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
 
 
 def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
@@ -271,6 +357,24 @@ def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
     page.goto("/edit/odd")
     expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(markdown_field(page).locator).to_be_visible()
+    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator(".zv-wrap")).to_have_count(0)
+
+
+def test_visual_pressed_after_a_failed_load_stays_in_markdown(page, wiki):
+    wiki.write("odd", ODD)
+    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: r.abort())
+    visual_editor_open(page, "odd", "markdown")
+    for press in ("click", "dblclick"):
+        page.evaluate("document.getElementById('editor-note').hidden = true")
+        getattr(page.locator("#editor-to-visual"), press)()
+        expect(page.locator("#editor-note")).to_have_text(re.compile("didn’t load"))
+        expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+        expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+        expect(page.locator(".zv-wrap")).to_have_count(0)
     expect(markdown_field(page).locator).to_be_visible()
 
 
