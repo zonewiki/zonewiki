@@ -769,6 +769,8 @@ The markdown surface's own, which a caller tests for before using: `caretOffset(
 `js/editor.js` imports it only when a page opens in visual or the switch is pressed, and puts its host, a `div.zv-host.page-content`, in a `div.zv-wrap` at the end of `#editor-form`, its toolbar before it.
 Its opts: `embedKinds` (from `data-embed-kinds`), `label` (the textbox's `aria-label`), `lang` (the wiki's locale: the text is spell-checked, autocorrected and capitalized in it), `page` and `folder` (which pages completion and the link dialog offer; where uploads go), and `actions` (The visual editor's toolbar, below).
 The editable element is `role=textbox` with `aria-multiline`.
+Its text looks as on the page: the host's `.page-content` gives it the page's content rules, in the page's 46rem column, and the few rules after `.zv-host > .ProseMirror` in `style.css` fit what Tiptap holds differently (the title set as the page's header shows it, a task item's checkbox at the start of its text, a task list beside a bullet list as one list).
+`tests/e2e/test_visual_page_styles.py` opens a page in the view and in the visual editor and compares each block's left edge, width, height, font size, line height and the step to the next block.
 
 Its members beyond the shared ones:
 
