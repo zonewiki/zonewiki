@@ -175,6 +175,9 @@ PARSED_TODAY = {
     "js/notifications.js": 1,
     "js/page.js": 1,
     "js/updates.js": 1,
+    # Clipboard HTML comes as text: parsed inert to clean it (cleanPastedHTML)
+    # and to see whether it holds text (htmlHasText). Nothing of it is put in the page.
+    "js/visual/paste.js": 2,
 }
 
 

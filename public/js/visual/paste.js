@@ -233,8 +233,8 @@ let pastedFiles = 0;
 
 function fileOfData(m) {
   const type = m[1].toLowerCase();
-  const bytes = Uint8Array.from(atob(m[2].replace(/\s+/g, '')), c => c.charCodeAt(0));
-  return new File([bytes], `pasted-${++pastedFiles}.${type === 'jpeg' ? 'jpg' : type}`, { type: `image/${type}` });
+  const bytes = Uint8Array.from(window.atob(m[2].replace(/\s+/g, '')), c => c.charCodeAt(0));
+  return new window.File([bytes], `pasted-${++pastedFiles}.${type === 'jpeg' ? 'jpg' : type}`, { type: `image/${type}` });
 }
 
 // One img as what the page can hold, or null: one on this wiki an image
