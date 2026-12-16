@@ -16,9 +16,9 @@
 //
 // `editor` is a member for the tests (tests/e2e/test_visual_roundtrip.py):
 // they edit through it as a user's keys would.
-import { Editor, EditorState, Markdown, TextSelection } from '../../vendor/tiptap/tiptap.js';
-import { CantRead, embedPatterns, keepLines, readBlocks } from './blocks.js';
-import { WIKILINK_PIPE, writeTextAsWritten, zoneExtensions } from './nodes.js';
+import { Editor, EditorState, Extension, Markdown, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
+import { CantRead, embedPatterns, keepLines, readBlocks, tidyBreaks } from './blocks.js';
+import { WIKILINK_PIPE, holdMarkedAtoms, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
 
 export { CantRead };
 
@@ -76,7 +76,8 @@ function blockMap(editor, embeds) {
     const b = run.blk === null ? null : map.blocks.get(run.blk);
     if (map.kept(run)) return b.raw;
     if (run.nodes.every(n => n.type.name === 'paragraph' && !n.childCount)) return '';   // as the trailing one
-    let text = md.serialize({ type: 'doc', content: run.nodes.map(n => n.toJSON()) }).replace(/^\n+|\n+$/g, '');
+    const { json, put } = holdMarkedAtoms({ type: 'doc', content: run.nodes.map(n => tidyBreaks(n.toJSON())) });
+    let text = put(md.serialize(json)).replace(/^\n+|\n+$/g, '');
     text = text.split(WIKILINK_PIPE).join(run.nodes.some(n => n.type.name === 'table') ? '\\|' : '|');
     return b ? keepLines(b.raw, text) : text;
   };
@@ -85,6 +86,8 @@ function blockMap(editor, embeds) {
     const pieces = runsOf(editor.state.doc).map(run => ({ run, text: map.write(run), kept: map.kept(run),
       block: run.blk === null ? null : map.blocks.get(run.blk) ?? null }))
       .filter(p => p.kept || p.text.trim());
+    // The frontmatter is read only at the page's start (frontFirst keeps it there).
+    if (pieces.findIndex(p => p.run.nodes.some(isFrontmatter)) > 0) throw new Error('the frontmatter is not first');
     let text = map.head;
     pieces.forEach((p, i) => {
       p.after = afterOf(p, pieces[i + 1]);
@@ -100,20 +103,34 @@ function blockMap(editor, embeds) {
 // run together), or nothing does (one newline).
 function afterOf(p, next) {
   if (!next) return p.block && p.block.next === null ? p.block.after : '\n';
-  if (p.block && next.run.blk === p.block.next) return p.block.after;
+  if (p.block && p.block.next !== null && next.run.blk === p.block.next) return p.block.after;
   const after = p.block ? p.block.after : '';
   return /\n\n$/.test(after) ? after : '\n\n';
 }
+
+const isFrontmatter = n => n.type.name === 'blockRaw' && n.attrs.kind === 'frontmatter';
+
+// The frontmatter box stays the page's first block: an edit that would
+// put anything before it (text typed at the gap cursor above it) is
+// refused. Taking it out is an edit like any other.
+const frontFirst = Extension.create({
+  name: 'zvFrontFirst',
+  addProseMirrorPlugins() {
+    const misplaced = doc => { let at = -1; doc.forEach((n, _, i) => { if (at < 0 && isFrontmatter(n)) at = i; }); return at > 0; };
+    return [new Plugin({ filterTransaction: tr => !tr.docChanged || !misplaced(tr.doc) })];
+  },
+});
 
 // The editor: Tiptap with Zonewiki's nodes, its textbox labelled.
 function makeEditor(host, { embedKinds, label }) {
   const editor = new Editor({
     element: host,
-    extensions: [...zoneExtensions({ embedKinds }), Markdown],
+    extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label } },
   });
   writeTextAsWritten(editor.markdown);
+  readMarksOnAtoms(editor.markdown);
   return editor;
 }
 

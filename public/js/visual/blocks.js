@@ -72,6 +72,23 @@ export function splitSoftBreaks(node) {
   return { ...node, content };
 }
 
+// A textblock's breaks as markdown can write them: a line break after
+// another (or at its start or end) would write an empty line, which ends
+// the paragraph. A soft one there is left out; a hard one after another
+// is written with a backslash (a line of two spaces is an empty one).
+export function tidyBreaks(node) {
+  if (!node || !Array.isArray(node.content) || node.type === 'codeBlock') return node;
+  const isBreak = n => n && (n.type === 'softBreak' || n.type === 'hardBreak');
+  const content = [];
+  node.content.forEach((child, i) => {
+    const before = content[content.length - 1];
+    if (child.type === 'softBreak' && (!before || isBreak(before) || i === node.content.length - 1)) return;
+    if (child.type === 'hardBreak' && isBreak(before)) child = { ...child, attrs: { ...child.attrs, delim: '\\' } };
+    content.push(tidyBreaks(child));
+  });
+  return { ...node, content };
+}
+
 // A list with a blank line before one of its items (Tiptap's list token
 // doesn't say).
 function looseList(raw) {
@@ -136,16 +153,22 @@ const STAMP_RE = /[ \t]*<!--(?:t:\S+(?:\s+d:\S+)?|d:\S+)-->/g;
 
 const cellsOf = row => row.trim().slice(1, -1).split(/(?<!\\)\|/).map(c => c.trim());
 
-// A line as it reads: table padding, list markers and stamps left out.
+// A line as it reads: table padding and list markers left out, a hard
+// break at its end (two spaces) kept.
 function sameLine(line) {
-  let t = line.trim().replace(STAMP_RE, '');
+  const hard = /\S {2,}$/.test(line) ? '  ' : '';
+  let t = line.trim();
   if (/^\|.*\|$/.test(t)) {
     t = '|' + cellsOf(t).map(c => (/^:?-+:?$/.test(c) ? c.replace(/-+/, '-') : c)).join('|') + '|';
   }
   const m = ITEM_RE.exec(t);
   if (m) t = (/\d/.test(m[1]) ? '1.' : '-') + ' ' + m[2];
-  return t.replace(/\s+/g, ' ');
+  return t.replace(/\s+/g, ' ') + hard;
 }
+
+// What pairs a line with its old one: it reads the same, but for its
+// checkbox (a ticked line still pairs, so toggled records when).
+const pairKey = line => sameLine(line).replace(/^- \[[ xX]\] /, '- [ ] ');
 
 // Each item line's nesting level among the block's items (0, 1, …), by
 // the rank of its indent: a list nested by four spaces is level 1 as one
@@ -161,7 +184,8 @@ function itemLevels(lines) {
 function toggled(old, line) {
   const a = CHECK_RE.exec(old), b = CHECK_RE.exec(line);
   if (!a || !b || (a[2] === ' ') === (b[2] === ' ')) return null;
-  if (sameLine(a[3]) !== sameLine(b[3])) return null;
+  const text = t => sameLine(t.replace(STAMP_RE, ''));
+  if (text(a[3]) !== text(b[3])) return null;
   return toggleCheckboxText(old, a[1].length);
 }
 
@@ -185,7 +209,7 @@ function keepLine(old, line, levelOld, levelNew) {
 // out leaves the others paired. Too long a block pairs none.
 function pairLines(was, now) {
   if (was.length * now.length > 250000) return [];
-  const a = was.map(sameLine), b = now.map(sameLine);
+  const a = was.map(pairKey), b = now.map(pairKey);
   const len = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) len[i][j] = a[i] === b[j] ? len[i + 1][j + 1] + 1 : Math.max(len[i + 1][j], len[i][j + 1]);

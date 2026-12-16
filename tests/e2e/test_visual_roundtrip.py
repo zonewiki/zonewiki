@@ -4,14 +4,18 @@ manual, the retrieval sample wiki and tests/e2e/visual_corpus/).
 
 For each page: opened and written back without an edit it is byte for
 byte the original; a one-word edit of any block the editor can edit
-changes that word and nothing else; that block, opened again and written
-again, is stable; and after markSaved, an edit of another block leaves the
+changes that word and nothing else; the text, opened again, reads as the
+doc it was written from; that block, written again, is stable; and after
+markSaved, an edit of another block leaves the
 saved block as saved, written without serializing it again. Edits go
 through surface.editor, the member the surface keeps for tests.
 
 Then the surface's own: a paragraph's lines stay its lines when edited
 (soft breaks), setText is no edit, applyText is one undoable edit of the
-changed blocks, a ticked checkbox records when, and getText fails closed."""
+changed blocks, a ticked checkbox records when, and getText fails closed;
+text that would read as markdown somewhere (TRICKY) is written so it
+reads back as it was, an autolink is live only to the web or mail, an
+entity shows its character and is written as it was."""
 
 import json
 from pathlib import Path
@@ -79,12 +83,37 @@ MOUNT = """async kinds => {
     for (const [node, pos] of runs()[i].nodes) tr.setNodeMarkup(pos, null, { ...node.attrs }, node.marks);
     ed.view.dispatch(tr);
   };
-  window.visualRt = { s, blocks, runs, editWord, touch };
+  // The doc as it reads: block numbers and how a hard break is written left out, an entity as its character
+  // (typed &copy; is written &amp;copy;, read back an entity then text).
+  const decode = src => { const t = document.createElement('textarea'); t.innerHTML = src; return t.value; };
+  const reads = node => {
+    const out = { ...node };
+    if (out.attrs) { out.attrs = { ...out.attrs }; delete out.attrs.blk; if (out.type === 'hardBreak') delete out.attrs.delim; }
+    const text = (t, marks) => ({ type: 'text', text: t, ...(marks?.length ? { marks } : {}) });
+    if (out.type === 'inlineRaw' && out.attrs.kind === 'entity') return text(decode(out.attrs.src), out.marks);
+    if (out.type === 'text') return text(out.text, out.marks);
+    if (!out.content) return out;
+    const content = [];
+    for (const child of out.content.map(reads)) {
+      const last = content[content.length - 1];
+      if (child.type === 'text' && last?.type === 'text' && JSON.stringify(last.marks || []) === JSON.stringify(child.marks || [])) last.text += child.text;
+      else content.push(child);
+    }
+    out.content = content;
+    return out;
+  };
+  // (An empty paragraph last is the editor's own: setText doesn't add it, an edit does.)
+  const doc = () => {
+    const d = reads(ed.state.doc.toJSON()), last = d.content[d.content.length - 1];
+    if (d.content.length > 1 && last.type === 'paragraph' && !last.content?.length) d.content.pop();
+    return JSON.stringify(d);
+  };
+  window.visualRt = { s, blocks, runs, editWord, touch, doc };
 }"""
 
 # One page through the round trip: { failures, edits, blocks }.
 CHECK = """orig => {
-  const { s, blocks, editWord, touch } = window.visualRt;
+  const { s, blocks, editWord, touch, doc } = window.visualRt;
   const r = { failures: [], edits: 0 };
   const fail = (what, more) => r.failures.push({ what, ...more });
   try { s.setText(orig); } catch (e) { fail('setText', { why: String(e) }); return r; }
@@ -99,15 +128,16 @@ CHECK = """orig => {
     const was = editWord(i);
     if (!was) continue;
     r.edits++;
-    const out = s.getText();
+    const out = s.getText(), edited = doc();
     const pre = orig.slice(0, b.start), post = orig.slice(b.start + b.raw.length);
     const mine = out.slice(pre.length, out.length - post.length);
     if (!out.startsWith(pre) || !out.endsWith(post) || mine.replace('Wort', was) !== b.raw) {
       fail('edit', { block: i, kind: b.kind, raw: b.raw, got: out.slice(b.start, b.start + b.raw.length + 200) });
       continue;
     }
-    // Opened again and written again (the block touched): the same.
+    // Opened again: the same doc; written again (the block touched): the same text.
     s.setText(out);
+    if (doc() !== edited) { const d = doc(); let k = 0; while (d[k] === edited[k]) k++; fail('reads', { block: i, kind: b.kind, raw: b.raw, got: mine, was: edited.slice(k - 80, k + 120), now: d.slice(k - 80, k + 120) }); }
     const k = blocks(out).findIndex(x => x.start === b.start);
     touch(k);
     if (s.getText() !== out) fail('stable', { block: i, kind: b.kind, first: mine, second: s.getText().slice(b.start, b.start + mine.length + 200) });
@@ -237,3 +267,76 @@ def test_make_tasks_selection_and_the_wikilink_at_the_caret(page, wiki):
     assert visual_rt(page, "window.visualRtPlaced.text()") == md
     visual_rt(page, "(window.visualRtPlaced.replace('- [ ] one\\n- [ ] two'), 0)")
     assert visual_rt(page, "s.getText()") == text.replace(" now.", " [[task:abc12345]].")
+
+
+# Text that reads as markdown somewhere: typed into a block, at its
+# start, after a soft and a hard break, in a list item, a heading and bold.
+TRICKY = ["# not a heading", "###### six", "1. Mai", "1) x", "- x", "+ b", "* x", "> x", ">x", "---", "***",
+          "___", "- - -", "===", "--", ": a definition", "&copy; &amp; &#32; &x", "&nbsp;x", "<b>x</b>",
+          "<x and a > b", "<ab:cd>", "<!-- c -->", "<?x", "[x](y)", "[x]: /y",
+          "[[Page]]", "[^1]", "$x$ and $y$", "$$", "a $5 and $6", "a_b_c and _x_ and __y__", "*x* and **y**",
+          "a * b", "~~x~~ ~y~", "`x`", "\\", "\\*", "back\\slash", "![a](b)", "~~~", "```js", "x|y", "**", "_",
+          "[", "]", "<", "&", "x #", "x ##", "C#"]
+
+PLACES = {
+    "start": "[{ type: 'paragraph', content: [T] }]",
+    "after-soft": "[{ type: 'paragraph', content: [{ type: 'text', text: 'Lead' }, { type: 'softBreak' }, T] }]",
+    "after-hard": "[{ type: 'paragraph', content: [{ type: 'text', text: 'Lead' }, { type: 'hardBreak' }, T] }]",
+    "item": "[{ type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [T] }] }] }]",
+    "heading": "[{ type: 'heading', attrs: { level: 2 }, content: [T] }]",
+    "bold": "[{ type: 'paragraph', content: [{ type: 'text', text: 'a ' }, { ...T, marks: [{ type: 'bold' }] }, "
+            "{ type: 'text', text: ' b' }] }]",
+}
+
+# Syntax split by marks: each piece alone reads as text, together as syntax.
+SPLIT = {
+    "link": "[{ type: 'text', text: '[' }, { type: 'text', text: 'a', marks: [{ type: 'italic' }] }, "
+            "{ type: 'text', text: '](/x)' }]",
+    "wikilink": "[{ type: 'text', text: '[[Page ' }, { type: 'text', text: 'x', marks: [{ type: 'bold' }] }, "
+                "{ type: 'text', text: ']]' }]",
+    "math": "[{ type: 'text', text: '$' }, { type: 'text', text: 'x', marks: [{ type: 'italic' }] }, "
+            "{ type: 'text', text: '$' }]",
+}
+
+# The doc made of nodes (a JS expression), written and opened again: [its text, whether it reads the same].
+WRITE_READ = """nodes => { const { s, doc } = window.visualRt, ed = s.editor;
+  s.setText('x\\n');
+  ed.view.dispatch(ed.state.tr.replaceWith(0, ed.state.doc.content.size, nodes.map(n => ed.schema.nodeFromJSON(n))));
+  const was = doc(), out = s.getText();
+  s.setText(out);
+  return [out, doc() === was];
+}"""
+
+
+def test_any_text_is_written_so_it_reads_back_the_same(page, wiki):
+    visual_rt_mount(page, wiki)
+    wrong = []
+    for text in TRICKY:
+        for place, nodes in PLACES.items():
+            js = nodes.replace("T", json.dumps({"type": "text", "text": text}))
+            out, same = page.evaluate(f"([n]) => ({WRITE_READ})(n)", [page.evaluate(f"() => {js}")])
+            if not same:
+                wrong.append((place, text, out))
+    for name, content in SPLIT.items():
+        out, same = page.evaluate(f"([n]) => ({WRITE_READ})(n)", [page.evaluate(f"() => [{{ type: 'paragraph', content: {content} }}]")])
+        if not same:
+            wrong.append(("split", name, out))
+    assert not wrong, "\n".join(map(repr, wrong))
+
+
+def test_an_autolink_is_live_only_to_the_web_or_mail(page, wiki):
+    visual_rt_mount(page, wiki)
+    text = "See <javascript:alert(1)>, <https://example.org/a> and <mailto:a@b.org>.\n"
+    visual_rt(page, "s.setText(arg)", text)
+    links = page.locator(".zv-host a.zv-autolink")
+    assert [links.nth(i).get_attribute("href") for i in range(3)] == [None, "https://example.org/a", "mailto:a@b.org"]
+    assert visual_rt(page, "s.getText()") == text
+
+
+def test_an_entity_shows_its_character_and_is_written_as_it_was(page, wiki):
+    visual_rt_mount(page, wiki)
+    text = "Copyright &copy; 2026, &nbsp;x, &#x41; and &unknown;.\n"
+    visual_rt(page, "s.setText(arg)", text)
+    assert page.locator(".zv-host .zv-raw-entity").all_text_contents() == ["©", " ", "A", "&unknown;"]
+    visual_rt(page, "v.editWord(0)")
+    assert visual_rt(page, "s.getText()") == text.replace("Copyright", "Wort")

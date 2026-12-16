@@ -33,6 +33,31 @@ const BlockId = Extension.create({
 
 // ── Inline atoms ─────────────────────────────────────────────────────────────
 
+const ATOMS = new Set(['wikilink', 'inlineRaw', 'autolink']);
+
+// An inline atom's markdown (a node or its JSON).
+function atomMarkdown(node) {
+  return node.type === 'wikilink' || node.type?.name === 'wikilink'
+    ? `[[${node.attrs.inner.replace(/\|/g, WIKILINK_PIPE)}]]` : node.attrs.src;
+}
+
+// Tiptap's writer writes no marks around an inline node that isn't text
+// (**[[Page]]** would lose its bold): a block's JSON with each marked atom
+// made a text of one character HELD, marked so, and put, which puts the
+// atoms' markdown back into the text written from it.
+const HELD = '\uE011';
+export function holdMarkedAtoms(json) {
+  const held = [];
+  const walk = node => {
+    if (ATOMS.has(node.type) && node.marks?.length) {
+      held.push(atomMarkdown(node));
+      return { type: 'text', text: HELD, marks: node.marks };
+    }
+    return node.content ? { ...node, content: node.content.map(walk) } : node;
+  };
+  return { json: walk(json), put: text => text.replace(new RegExp(HELD, 'g'), () => held.shift()) };
+}
+
 function wikilinkNode(embeds) {
   return Node.create({
     name: 'wikilink',
@@ -61,7 +86,7 @@ function wikilinkNode(embeds) {
       },
     },
     parseMarkdown: token => ({ type: 'wikilink', attrs: { inner: token.inner } }),
-    renderMarkdown: node => `[[${node.attrs.inner.replace(/\|/g, WIKILINK_PIPE)}]]`,
+    renderMarkdown: atomMarkdown,
   });
 }
 
@@ -74,9 +99,31 @@ function inlineRawKinds(embeds) {
     { kind: 'image', re: /^!\[[^\]\n]*\]\([^)\n]*\)/ },
     { kind: 'comment', re: /^<!--[\s\S]*?-->/ },
     { kind: 'html', re: /^<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[^<>]*)?\/?>/ },
-    // Pandoc's rule as goldmark's math reads it: no space inside either $, no digit after the closing one.
-    { kind: 'math', re: /^\$(?![\s$])(?:\\.|[^$\\\n])*?(?<![\s\\])\$(?!\d)/ },
+    { kind: 'math', re: MATH_RE },
+    { kind: 'entity', re: ENTITY_RE },
   ];
+}
+
+// Pandoc's rule as goldmark's math reads it: no space inside either $, no digit after the closing one.
+const MATH_RE = /^\$(?![\s$])(?:\\.|[^$\\\n])*?(?<![\s\\])\$(?!\d)/;
+// An entity (&copy;, &#32;): an atom, so it is written as it was, not as
+// the character it stands for (&nbsp; would become an invisible one).
+const ENTITY_RE = /^&(?:#\d{1,7}|#[xX][\da-fA-F]{1,6}|[A-Za-z][A-Za-z\d]{1,31});/;
+
+// What an entity shows: the character it stands for if a number or a
+// common name says it, else the entity as written (only shown, never
+// written).
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', shy: '\u00ad', copy: '©', reg: '®',
+  trade: '™', hellip: '…', mdash: '—', ndash: '–', laquo: '«', raquo: '»', bdquo: '„', ldquo: '“', rdquo: '”',
+  lsquo: '‘', rsquo: '’', euro: '€', deg: '°', times: '×', sect: '§', para: '¶', middot: '·', bull: '•', szlig: 'ß',
+  auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü' };
+function entityChar(src) {
+  const num = /^&#(x?)([\da-f]+);$/i.exec(src);
+  if (num) {
+    const n = parseInt(num[2], num[1] ? 16 : 10);
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd';
+  }
+  return NAMED[src.slice(1, -1)] ?? src;
 }
 
 function rawChipText(kind, src) {
@@ -84,12 +131,13 @@ function rawChipText(kind, src) {
     const d = src.match(/d:(\d{4}-\d\d-\d\d)/);
     return d ? `✓ ${d[1]}` : '<!-- -->';
   }
+  if (kind === 'entity') return entityChar(src);
   return src;
 }
 
 function inlineRawNode(embeds) {
   const kinds = inlineRawKinds(embeds);
-  const start = new RegExp(`${embeds.start.source}|\\[\\^|!\\[|<!--|<\\/?[A-Za-z]|\\$`, 'i');
+  const start = new RegExp(`${embeds.start.source}|\\[\\^|!\\[|<!--|<\\/?[A-Za-z]|\\$|&`, 'i');
   return Node.create({
     name: 'inlineRaw',
     group: 'inline',
@@ -118,8 +166,16 @@ function inlineRawNode(embeds) {
       },
     },
     parseMarkdown: token => ({ type: 'inlineRaw', attrs: { src: token.raw, kind: token.kind } }),
-    renderMarkdown: node => node.attrs.src,
+    renderMarkdown: atomMarkdown,
   });
+}
+
+// A link's href if it goes to a web page, a mail address or a path of
+// this wiki; null (no href: not a live link) for any other scheme
+// (<javascript:…> is an autolink to marked).
+function safeHref(href) {
+  const scheme = /^\s*([A-Za-z][\w+.-]*):/.exec(href || '');
+  return !scheme || /^(https?|mailto)$/i.test(scheme[1]) ? href : null;
 }
 
 // An autolink (<https://…> or a bare URL), as written: the serializer
@@ -132,11 +188,11 @@ const Autolink = Node.create({
   addAttributes() { return { src: { default: '' }, href: { default: '' } }; },
   parseHTML() { return [{ tag: 'a[data-zv-autolink]', getAttrs: el => ({ src: el.getAttribute('data-zv-autolink'), href: el.getAttribute('href') }) }]; },
   renderHTML({ node }) {
-    return ['a', { href: node.attrs.href, class: 'zv-autolink', 'data-zv-autolink': node.attrs.src, contenteditable: 'false' },
+    return ['a', { href: safeHref(node.attrs.href), class: 'zv-autolink', 'data-zv-autolink': node.attrs.src, contenteditable: 'false' },
       node.attrs.src.replace(/^<|>$/g, '')];
   },
   renderText: ({ node }) => node.attrs.src,
-  renderMarkdown: node => node.attrs.src,
+  renderMarkdown: atomMarkdown,
 });
 
 // A paragraph's line break without a blank line: shows as a space (the
@@ -288,33 +344,142 @@ export function zoneExtensions({ embedKinds = [] } = {}) {
 // ── Text as written ──────────────────────────────────────────────────────────
 
 // Tiptap's text writer escapes every \ ` * _ [ ] ~ and writes & < > as
-// entities. Zonewiki's pages write them literally: only what would be read
-// as syntax is escaped (an & that would start an entity, a < a tag, a _
-// or * that isn't inside a word or between spaces, brackets that pair).
-export function escapeText(text) {
+// entities. Zonewiki's pages write them literally, so the writer escapes
+// one thing: a character that would read as markdown at its place. It
+// looks at the textblock's whole text (a text node's neighbours, the
+// lines its breaks make), since syntax runs across marks: a [ in one node
+// pairs with a ] in the next, and a line after a break starts a block.
+
+const OBJ = '￼';   // an inline node that isn't text, in a textblock's text
+const PUNCT = /[!-/:-@[-`{-~]/;
+const WORD = /[\p{L}\p{N}]/u;
+
+// A textblock's inline content as one text (a break '\n', another inline
+// node OBJ), where each text node starts in it, the offsets where a text
+// node starts or ends (a mark may open or close there) and those of marked
+// text.
+function blockText(content) {
+  let text = '';
+  const starts = new Map(), edges = new Set(), marked = new Set();
+  for (const child of content) {
+    if (child.type === 'text') {
+      starts.set(child, text.length);
+      edges.add(text.length);
+      if (child.marks?.length) for (let k = 0; k < (child.text || '').length; k++) marked.add(text.length + k);
+      text += child.text || '';
+      edges.add(text.length);
+    } else {
+      text += child.type === 'softBreak' || child.type === 'hardBreak' ? '\n' : OBJ;
+    }
+  }
+  return { text, starts, edges, marked };
+}
+
+// What the line from p (a line's start) would start as a block: the
+// offset of the character to escape so it doesn't, or -1.
+function lineStartEscape(text, p) {
+  const end = text.indexOf('\n', p);
+  const line = text.slice(p, end < 0 ? text.length : end);
+  const ws = /^[ \t]*/.exec(line)[0].length;
+  const rest = line.slice(ws);
+  const ordered = /^(\d{1,9})[.)](?:[ \t]|$)/.exec(rest);
+  if (ordered) return p + ws + ordered[1].length;
+  if (/^(?:#{1,6}|[-+*]|:)(?:[ \t]|$)|^>/.test(rest)
+    || /^(?:[-*_][ \t]*){3,}$/.test(rest) || /^(?:=+|-+)[ \t]*$/.test(rest)) return p + ws;
+  return -1;
+}
+
+// The characters of a textblock's text to write otherwise: offset → what.
+// A line starts a block only where the text starts it: not in a heading,
+// not after a mark's delimiter (marked: the offsets of marked text). A
+// heading's text ending in #s would end it (its closing sequence).
+function escapesOf(text, edges, { heading = false, marked = new Set() } = {}) {
+  const out = new Map();
   const pairs = text.includes('[') && text.includes(']');
   const tildes = (text.match(/~/g) || []).length > 1;
-  let out = '';
+  // A neighbour across a text node's edge is another node or a mark's
+  // delimiter (not a space, not a letter), unless it is a line's end.
+  const near = (i, d) => {
+    const c = text[i + d];
+    if (c === undefined || c === '\n') return ' ';
+    return edges.has(d < 0 ? i : i + 1) ? OBJ : c;
+  };
   for (let i = 0; i < text.length; i++) {
-    const c = text[i], prev = text[i - 1] || ' ', next = text[i + 1] || ' ';
-    if (c === '&') out += /^&(?:#\d+|#x[\da-f]+|\w+);/i.test(text.slice(i)) ? '&amp;' : '&';
-    else if (c === '<') out += /[A-Za-z/!?]/.test(next) ? '&lt;' : '<';
-    else if (c === '\\') out += /[!-/:-@[-`{-~]/.test(next) || i === text.length - 1 ? '\\\\' : '\\';
-    else if (c === '`') out += '\\`';
-    else if (c === '*') out += /\s/.test(prev) && /\s/.test(next) ? '*' : '\\*';
-    else if (c === '_') out += (/\s/.test(prev) && /\s/.test(next)) || (/[\p{L}\p{N}]/u.test(prev) && /[\p{L}\p{N}]/u.test(next)) ? '_' : '\\_';
-    else if ((c === '[' || c === ']') && pairs) out += `\\${c}`;
-    else if (c === '~' && tildes) out += '\\~';
-    else out += c;
+    const lineStart = i === 0 || text[i - 1] === '\n';
+    if (lineStart && !heading && !marked.has(i + /^[ \t]*/.exec(text.slice(i))[0].length)) {
+      if (/^(?: {4}|\t)/.test(text.slice(i)) && i === 0) out.set(0, '&#32;');   // not indented code
+      const at = lineStartEscape(text, i);
+      if (at >= 0) out.set(at, '\\' + text[at]);
+    }
+    if (out.has(i)) continue;
+    const c = text[i], prev = near(i, -1), next = near(i, 1);
+    if (c === '&') {
+      if (ENTITY_RE.test(text.slice(i))) out.set(i, '&amp;');
+    } else if (c === '<') {
+      // A tag, an autolink, a comment; at a line's start, what could start an HTML block.
+      const blockStart = /^[ \t]*$/.test(text.slice(text.lastIndexOf('\n', i - 1) + 1, i));
+      if (/^<(?:[A-Za-z/][^<>]*>|[!?])/.test(text.slice(i)) || (blockStart && /[A-Za-z/]/.test(next))) out.set(i, '&lt;');
+    } else if (c === '\\') {
+      if (edges.has(i + 1) || PUNCT.test(text[i + 1])) out.set(i, '\\\\');
+    } else if (c === '`') {
+      out.set(i, '\\`');
+    } else if (c === '*') {
+      if (!(/\s/.test(prev) && /\s/.test(next))) out.set(i, '\\*');
+    } else if (c === '_') {
+      if (!((/\s/.test(prev) && /\s/.test(next)) || (WORD.test(prev) && WORD.test(next)))) out.set(i, '\\_');
+    } else if ((c === '[' || c === ']') && pairs) {
+      out.set(i, `\\${c}`);
+    } else if (c === '~' && tildes) {
+      out.set(i, '\\~');
+    } else if (c === '$') {
+      // Both ends of what would read as math ($x$), and $$.
+      const m = MATH_RE.exec(text.slice(i));
+      if (text[i + 1] === '$' || text[i - 1] === '$') out.set(i, '\\$');
+      else if (m) { out.set(i, '\\$'); out.set(i + m[0].length - 1, '\\$'); }
+    }
   }
+  const closing = heading && /(?:^|[ \t])(#+)[ \t]*$/.exec(text);
+  if (closing) out.set(closing.index + closing[0].indexOf('#'), '\\#');
   return out;
 }
 
-// The markdown manager's text writer, made escapeText (code as it is).
+// A text as written alone in its textblock.
+export function escapeText(text) {
+  const plan = escapesOf(text, new Set([0, text.length]));
+  let out = '';
+  for (let i = 0; i < text.length; i++) out += plan.get(i) ?? text[i];
+  return out;
+}
+
+// The markdown manager's text writer, made escapesOf (code as it is),
+// each text node read in its textblock.
 export function writeTextAsWritten(manager) {
+  const blocks = new WeakMap();
   manager.encodeTextForMarkdown = (text, node, parent) => {
     const code = (parent?.type != null && manager.codeTypes.has(parent.type))
       || (node.marks || []).some(m => manager.codeTypes.has(typeof m === 'string' ? m : m.type));
-    return code ? text : escapeText(text);
+    if (code) return text;
+    const content = Array.isArray(parent?.content) ? parent.content : null;
+    if (content && !blocks.has(content)) {
+      const b = blockText(content);
+      blocks.set(content, { starts: b.starts, plan: escapesOf(b.text, b.edges, { heading: parent.type === 'heading', marked: b.marked }) });
+    }
+    const b = content && blocks.get(content);
+    const at = b?.starts.get(node);
+    // A text node not found in its parent: as alone in its textblock.
+    if (at === undefined) return escapeText(text);
+    let out = '';
+    for (let i = 0; i < text.length; i++) out += b.plan.get(at + i) ?? text[i];
+    return out;
   };
 }
+
+// The markdown manager's reader, giving an inline atom the marks around it
+// as it gives text (Tiptap's leaves them out: **[[Page]]** read as a plain
+// chip lost its bold when the block was written again).
+export function readMarksOnAtoms(manager) {
+  const apply = manager.applyMarkToContent.bind(manager);
+  manager.applyMarkToContent = (type, content, attrs) => apply(type, content, attrs).map(n => (n.type !== 'text' && !n.content
+    ? { ...n, marks: [...(n.marks || []), attrs ? { type, attrs } : { type }] } : n));
+}
+
