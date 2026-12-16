@@ -1,0 +1,239 @@
+"""The visual surface (public/js/visual/surface.js), mounted on a div of
+its own through a dynamic import, over a corpus of real pages (the
+manual, the retrieval sample wiki and tests/e2e/visual_corpus/).
+
+For each page: opened and written back without an edit it is byte for
+byte the original; a one-word edit of any block the editor can edit
+changes that word and nothing else; that block, opened again and written
+again, is stable; and after markSaved, an edit of another block leaves the
+saved block as saved, written without serializing it again. Edits go
+through surface.editor, the member the surface keeps for tests.
+
+Then the surface's own: a paragraph's lines stay its lines when edited
+(soft breaks), setText is no edit, applyText is one undoable edit of the
+changed blocks, a ticked checkbox records when, and getText fails closed."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+CORPUS = sorted([*(REPO / "docs/manual").glob("*.md"), *(REPO / "tests/retrieval/wiki").rglob("*.md"),
+                 *(REPO / "tests/e2e/visual_corpus").glob("*.md")])
+EMBED_KINDS = ["tasks", "task"]
+
+# The helpers in the page: window.visualRt = { s (the surface), blocks(text),
+# runs(), editWord(i), touch(i) }. blocks(text) reads the text as the surface
+# does ({ raw, after, start, editable } each); block i's nodes are the i-th
+# run of one blk in the doc, as setText numbers them in order.
+MOUNT = """async kinds => {
+  const { visualSurface } = await import('/public/js/visual/surface.js');
+  const { readBlocks, embedPatterns } = await import('/public/js/visual/blocks.js');
+  const host = document.createElement('div');
+  host.className = 'zv-host page-content';
+  document.body.prepend(host);
+  const s = visualSurface(host, { embedKinds: kinds });
+  const ed = s.editor;
+  window.visualRtInputs = 0;
+  s.onInput(() => { window.visualRtInputs++; });
+  const runs = () => {
+    const out = [];
+    ed.state.doc.forEach((node, pos) => {
+      const last = out[out.length - 1];
+      if (last && last.blk === node.attrs.blk && node.attrs.blk !== null) last.nodes.push([node, pos]);
+      else out.push({ blk: node.attrs.blk, nodes: [[node, pos]] });
+    });
+    return out;
+  };
+  const blocks = text => {
+    const md = ed.markdown;
+    const r = readBlocks(text, { lex: t => md.createLexer().lex(t), parse: t => md.parseTokens([t]), embeds: embedPatterns(kinds) });
+    let start = r.head.length;
+    return r.blocks.map(b => {
+      const out = { raw: b.raw, after: b.after, start, editable: b.content[0].type !== 'blockRaw', kind: b.kind };
+      start += b.raw.length + b.after.length;
+      return out;
+    });
+  };
+  // Block i's first word of four letters or more, made Wort; the word it was.
+  const editWord = (i, word = 'Wort') => {
+    let done = null;
+    for (const [node, pos] of runs()[i].nodes) {
+      node.descendants((child, cpos) => {
+        if (done || !child.isText) return !done;
+        const m = /\\p{L}{4,}/u.exec(child.text);
+        if (m) done = { from: pos + 1 + cpos + m.index, to: pos + 1 + cpos + m.index + m[0].length, was: m[0], marks: child.marks };
+        return false;
+      });
+      if (done) break;
+    }
+    if (!done) return null;
+    // With the word's marks (a link's text replaced whole would lose its link).
+    ed.view.dispatch(ed.state.tr.replaceWith(done.from, done.to, ed.schema.text(word, done.marks)));
+    return done.was;
+  };
+  // Block i's nodes made new objects, the same: the block counts as edited.
+  const touch = i => {
+    const tr = ed.state.tr;
+    for (const [node, pos] of runs()[i].nodes) tr.setNodeMarkup(pos, null, { ...node.attrs }, node.marks);
+    ed.view.dispatch(tr);
+  };
+  window.visualRt = { s, blocks, runs, editWord, touch };
+}"""
+
+# One page through the round trip: { failures, edits, blocks }.
+CHECK = """orig => {
+  const { s, blocks, editWord, touch } = window.visualRt;
+  const r = { failures: [], edits: 0 };
+  const fail = (what, more) => r.failures.push({ what, ...more });
+  try { s.setText(orig); } catch (e) { fail('setText', { why: String(e) }); return r; }
+  if (s.getText() !== orig) { fail('unedited', { got: s.getText() }); return r; }
+  const bs = blocks(orig);
+  r.blocks = bs.length;
+  const editable = bs.map((b, i) => i).filter(i => bs[i].editable);
+  const md = s.editor.markdown, serialize = md.serialize.bind(md);
+  for (const i of editable) {
+    const b = bs[i];
+    s.setText(orig);
+    const was = editWord(i);
+    if (!was) continue;
+    r.edits++;
+    const out = s.getText();
+    const pre = orig.slice(0, b.start), post = orig.slice(b.start + b.raw.length);
+    const mine = out.slice(pre.length, out.length - post.length);
+    if (!out.startsWith(pre) || !out.endsWith(post) || mine.replace('Wort', was) !== b.raw) {
+      fail('edit', { block: i, kind: b.kind, raw: b.raw, got: out.slice(b.start, b.start + b.raw.length + 200) });
+      continue;
+    }
+    // Opened again and written again (the block touched): the same.
+    s.setText(out);
+    const k = blocks(out).findIndex(x => x.start === b.start);
+    touch(k);
+    if (s.getText() !== out) fail('stable', { block: i, kind: b.kind, first: mine, second: s.getText().slice(b.start, b.start + mine.length + 200) });
+    // Saved, then another block edited: the saved one stays as saved, unserialized.
+    s.setText(orig);
+    editWord(i);
+    const saved = s.getText();
+    s.markSaved(s.revision());
+    const j = editable.find(x => x !== i && blocks(saved)[x]?.editable);
+    if (j === undefined) continue;
+    const bj = blocks(saved)[j];
+    let calls = 0;
+    md.serialize = json => { calls++; return serialize(json); };
+    const was2 = editWord(j, 'Zwei');
+    const after = s.getText();
+    md.serialize = serialize;
+    const want = saved.slice(0, bj.start) + bj.raw.replace(was2, 'Zwei') + saved.slice(bj.start + bj.raw.length);
+    if (was2 && (after !== want || calls !== 1)) fail('markSaved', { block: i, other: j, calls, got: after.slice(Math.min(b.start, bj.start), Math.max(b.start, bj.start) + 300) });
+  }
+  return r;
+}"""
+
+
+def visual_rt_mount(page, wiki):
+    """A page with the visual surface on a div of its own (window.visualRt)."""
+    wiki.write("scratch", "# Scratch\n\nNothing here.\n")
+    page.goto("/page/scratch")
+    page.evaluate(MOUNT, EMBED_KINDS)
+
+
+def visual_rt(page, js, arg=None):
+    """The value of js, an expression over s (the surface), ed (its editor), v (the helpers) and arg."""
+    return page.evaluate(f"([arg]) => {{ const v = window.visualRt, s = v.s, ed = s.editor; return {js}; }}", [arg])
+
+
+@pytest.mark.parametrize("path", CORPUS, ids=[str(p.relative_to(REPO)) for p in CORPUS])
+def test_a_page_round_trips(page, wiki, path):
+    visual_rt_mount(page, wiki)
+    r = page.evaluate(CHECK, path.read_text(encoding="utf-8"))
+    if r["failures"]:
+        pytest.fail(json.dumps(r["failures"][:2], ensure_ascii=False, indent=1))
+    assert r["blocks"]
+
+
+SOFT = "# Notes\n\nThe first line of it\nthe second line here\nand the third one.\n\nAfter.\n"
+
+
+def test_a_paragraphs_lines_show_as_one_and_stay_its_lines(page, wiki):
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", SOFT)
+    assert page.locator(".zv-host p").first.inner_text().replace("\n", " ") == \
+        "The first line of it the second line here and the third one."
+    # "second" is in the paragraph's second line.
+    visual_rt(page, """(() => { let at = null;
+      ed.state.doc.descendants((n, pos) => { if (n.isText && n.text.includes('second')) at = pos + n.text.indexOf('second'); });
+      ed.view.dispatch(ed.state.tr.insertText('2nd', at, at + 6)); })()""")
+    assert visual_rt(page, "s.getText()") == SOFT.replace("second", "2nd")
+    # Typed at the end of the first line, the lines stay.
+    visual_rt(page, """(() => { let at = null;
+      ed.state.doc.descendants((n, pos) => { if (n.isText && n.text.endsWith('of it')) at = pos + n.text.length; });
+      ed.view.dispatch(ed.state.tr.insertText(', really', at)); })()""")
+    assert visual_rt(page, "s.getText()") == SOFT.replace("second", "2nd").replace("of it\n", "of it, really\n")
+
+
+def test_set_text_is_no_edit_and_counts_a_revision(page, wiki):
+    visual_rt_mount(page, wiki)
+    rev = visual_rt(page, "s.revision()")
+    visual_rt(page, "s.setText(arg)", SOFT)
+    assert visual_rt(page, "[window.visualRtInputs, s.revision() > arg, ed.can().undo()]", rev) == [0, True, False]
+    visual_rt(page, "v.editWord(1)")
+    assert visual_rt(page, "[window.visualRtInputs, ed.can().undo()]") == [1, True]
+    assert visual_rt(page, "(() => { try { s.setText('a\\r\\nb\\r\\n'); return 'read'; } catch (e) { return e.name; } })()") == "CantRead"
+
+
+def test_apply_text_replaces_only_the_changed_blocks_undoably(page, wiki):
+    visual_rt_mount(page, wiki)
+    text = "# Title\n\nOne paragraph.\n\nTwo paragraph.\n\n- an item\n- another\n"
+    visual_rt(page, "s.setText(arg)", text)
+    # The caret in "Two", the first paragraph's node kept as it is.
+    visual_rt(page, """(() => { let at = null;
+      ed.state.doc.descendants((n, pos) => { if (n.isText && n.text.startsWith('Two')) at = pos + 2; });
+      ed.commands.setTextSelection(at); window.visualRtFirst = ed.state.doc.child(1); })()""")
+    merged = text.replace("# Title", "# Title, theirs").replace("- another", "- another one")
+    visual_rt(page, "s.applyText(arg)", merged)
+    assert visual_rt(page, "s.getText()") == merged
+    assert visual_rt(page, "ed.state.doc.child(1) === window.visualRtFirst") is True
+    assert visual_rt(page, "ed.state.doc.textBetween(ed.state.selection.from - 2, ed.state.selection.from)") == "Tw"
+    visual_rt(page, "ed.commands.undo()")
+    assert visual_rt(page, "s.getText()") == text
+
+
+def test_a_ticked_checkbox_records_when_and_get_text_fails_closed(page, wiki):
+    visual_rt_mount(page, wiki)
+    text = "- [ ] Print the agenda\n- [x] Book the room <!--d:2026-12-01T18:30:00-->\n"
+    visual_rt(page, "s.setText(arg)", text)
+    visual_rt(page, """(() => { const tr = ed.state.tr; ed.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'taskItem') tr.setNodeMarkup(pos, null, { ...n.attrs, checked: !n.attrs.checked }); });
+      ed.view.dispatch(tr); })()""")
+    lines = visual_rt(page, "s.getText()").split("\n")
+    assert lines[0].startswith("- [x] Print the agenda <!--d:20") and lines[1:] == ["- [ ] Book the room", ""]
+    assert visual_rt(page, "s.wikilinkAtCaret()") is None
+    visual_rt(page, "(() => { ed.markdown.serialize = () => { throw new Error('broken'); }; })()")
+    assert visual_rt(page, "s.getText()") is None
+
+
+def test_make_tasks_selection_and_the_wikilink_at_the_caret(page, wiki):
+    visual_rt_mount(page, wiki)
+    text = "See [[Garden Plan|the plan]] now.\n\n- [ ] one\n- [ ] two\n"
+    visual_rt(page, "s.setText(arg)", text)
+    find = """(arg => { let at = null; ed.state.doc.descendants((n, pos) => {
+      if (at === null && n.isText && n.text.includes(arg)) at = pos + n.text.indexOf(arg); }); return at; })"""
+    # The caret just after the chip.
+    visual_rt(page, f"ed.commands.setTextSelection({find}(' now'))")
+    assert visual_rt(page, "s.wikilinkAtCaret()") == "Garden Plan|the plan"
+    # Inline: the selected word, replaced by a task reference (a chip).
+    visual_rt(page, f"ed.commands.setTextSelection({{ from: {find}('now') - 1, to: {find}('now') + 3 }})")
+    assert visual_rt(page, "s.selectedBlock().lines") == ["now"]
+    visual_rt(page, "(window.visualRtPlaced = s.selectedBlock().replace('[[task:abc12345]]'), 0)")
+    assert visual_rt(page, "s.getText()") == text.replace(" now.", " [[task:abc12345]].")
+    assert page.locator(".zv-host .zv-raw-task").count() == 1
+    # Lines: one per item, its checkbox kept; replaced and put back.
+    visual_rt(page, f"ed.commands.setTextSelection({{ from: {find}('one'), to: {find}('two') + 2 }})")
+    assert visual_rt(page, "s.selectedBlock().lines") == ["- [ ] one", "- [ ] two"]
+    md = "- [[task:aaaa1111]]\n- [[task:bbbb2222]]"
+    visual_rt(page, "(window.visualRtPlaced = s.selectedBlock().replace(arg), 0)", md)
+    assert visual_rt(page, "s.getText()").endswith("- [ ] [[task:aaaa1111]]\n- [ ] [[task:bbbb2222]]\n")
+    assert visual_rt(page, "window.visualRtPlaced.text()") == md
+    visual_rt(page, "(window.visualRtPlaced.replace('- [ ] one\\n- [ ] two'), 0)")
+    assert visual_rt(page, "s.getText()") == text.replace(" now.", " [[task:abc12345]].")

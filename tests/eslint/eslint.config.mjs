@@ -1,4 +1,4 @@
-// ESLint for the browser's code: public/*.js and public/js/ (public/vendor/
+// ESLint for the browser's code: public/*.js, public/js/ and public/js/visual/ (public/vendor/
 // is other people's). It runs in the tools image (tests/test_js_lint.py, a
 // part of ./run.sh test), which installs what package-lock.json names.
 //
@@ -22,7 +22,7 @@ const browser = [
 
 export default [
   {
-    files: ['public/*.js', 'public/js/*.js'],
+    files: ['public/*.js', 'public/js/*.js', 'public/js/visual/*.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',

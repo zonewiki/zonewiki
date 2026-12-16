@@ -43,7 +43,8 @@ import pytest
 from tests.settings import REPO
 
 PUBLIC = REPO / "public"
-SOURCES = sorted(PUBLIC.glob("*.js")) + sorted((PUBLIC / "js").glob("*.js"))
+SOURCES = (sorted(PUBLIC.glob("*.js")) + sorted((PUBLIC / "js").glob("*.js"))
+           + sorted((PUBLIC / "js" / "visual").glob("*.js")))
 
 # Where the tools image has ESLint (Containerfile.tools); ZONE_ESLINT names
 # another, and one on the PATH is taken too.

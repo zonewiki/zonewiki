@@ -16,5 +16,6 @@
     "../../public/js/taskdata.js",
     "../../public/js/taskutil.js",
     "../../public/js/html.js"
-  ]
+  ],
+  "include": ["../../public/js/visual/*.js"]
 }

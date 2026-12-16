@@ -1,0 +1,372 @@
+// ── The visual surface ───────────────────────────────────────────────────────
+// The editor surface's interface (docs/spec/editor.md, How it works; the
+// markdown one is surface-markdown.js) over Tiptap: the page shown as it
+// reads, written back as it was written.
+//
+// The page is cut into its top-level blocks (blocks.js). Each block's
+// top-level nodes carry its number (attribute blk); getText writes a run of
+// nodes of one block as the block's source when they are the very nodes it
+// was opened as (ProseMirror keeps an untouched node the same object), and
+// serializes only the runs that changed, keeping their lines where they say
+// the same (keepLines). markSaved makes a saved edit a block of its own, so
+// it stays as saved and getText stays cheap.
+//
+// opts: embedKinds (the embeds' names, data-embed-kinds), label (the
+// textbox's aria-label).
+//
+// `editor` is a member for the tests (tests/e2e/test_visual_roundtrip.py):
+// they edit through it as a user's keys would.
+import { Editor, EditorState, Markdown, TextSelection } from '../../vendor/tiptap/tiptap.js';
+import { CantRead, embedPatterns, keepLines, readBlocks } from './blocks.js';
+import { WIKILINK_PIPE, writeTextAsWritten, zoneExtensions } from './nodes.js';
+
+export { CantRead };
+
+// A transaction of markSaved: it renumbers, it changes no text.
+const SAVED = 'zvMarkSaved';
+
+// The doc's top-level nodes in runs of one block: { blk, nodes, from, to }.
+function runsOf(doc) {
+  const runs = [];
+  doc.forEach((node, pos) => {
+    const blk = node.attrs.blk ?? null;
+    const last = runs[runs.length - 1];
+    if (last && blk !== null && last.blk === blk) {
+      last.nodes.push(node);
+      last.to = pos + node.nodeSize;
+    } else {
+      runs.push({ blk, nodes: [node], from: pos, to: pos + node.nodeSize });
+    }
+  });
+  return runs;
+}
+
+// The surface's block map: blocks by number ({ raw, after, kind, nodes,
+// next }: next the number of the block after it when read), never dropped
+// while the page is open (an undo brings back nodes of old numbers).
+function blockMap(editor, embeds) {
+  const map = { blocks: new Map(), head: '', nextId: 0 };
+  const md = editor.markdown;
+
+  // A text's blocks, numbered, with their nodes as JSON.
+  map.read = text => {
+    const { head, blocks } = readBlocks(text, { lex: s => md.createLexer().lex(s), parse: t => md.parseTokens([t]), embeds });
+    for (const b of blocks) {
+      b.id = map.nextId++;
+      for (const n of b.content) n.attrs = { ...n.attrs, blk: b.id };
+    }
+    blocks.forEach((b, i) => { b.next = blocks[i + 1]?.id ?? null; });
+    return { head, blocks };
+  };
+  map.add = blocks => { for (const b of blocks) map.blocks.set(b.id, { id: b.id, raw: b.raw, after: b.after, kind: b.kind, next: b.next, nodes: [] }); };
+  // Which nodes each of the blocks numbered ids is now.
+  map.snapshot = ids => {
+    for (const id of ids) if (map.blocks.has(id)) map.blocks.get(id).nodes = [];
+    editor.state.doc.forEach(node => {
+      const b = ids.has(node.attrs.blk) ? map.blocks.get(node.attrs.blk) : null;
+      if (b) b.nodes.push(node);
+    });
+  };
+  map.kept = run => {
+    const b = run.blk === null ? null : map.blocks.get(run.blk);
+    return !!b && b.nodes.length === run.nodes.length && b.nodes.every((n, i) => n === run.nodes[i]);
+  };
+  // A run as markdown: its source if kept, else serialized and line-kept.
+  map.write = run => {
+    const b = run.blk === null ? null : map.blocks.get(run.blk);
+    if (map.kept(run)) return b.raw;
+    if (run.nodes.every(n => n.type.name === 'paragraph' && !n.childCount)) return '';   // as the trailing one
+    let text = md.serialize({ type: 'doc', content: run.nodes.map(n => n.toJSON()) }).replace(/^\n+|\n+$/g, '');
+    text = text.split(WIKILINK_PIPE).join(run.nodes.some(n => n.type.name === 'table') ? '\\|' : '|');
+    return b ? keepLines(b.raw, text) : text;
+  };
+  // The page's pieces ({ run, text, kept, block, after }) and its text.
+  map.pieces = () => {
+    const pieces = runsOf(editor.state.doc).map(run => ({ run, text: map.write(run), kept: map.kept(run),
+      block: run.blk === null ? null : map.blocks.get(run.blk) ?? null }))
+      .filter(p => p.kept || p.text.trim());
+    let text = map.head;
+    pieces.forEach((p, i) => {
+      p.after = afterOf(p, pieces[i + 1]);
+      text += p.text + p.after;
+    });
+    return { pieces, text };
+  };
+  return map;
+}
+
+// The blank lines after a piece: its block's, unless what follows it now
+// isn't what followed it (then at least a blank line, so the two don't
+// run together), or nothing does (one newline).
+function afterOf(p, next) {
+  if (!next) return p.block && p.block.next === null ? p.block.after : '\n';
+  if (p.block && next.run.blk === p.block.next) return p.block.after;
+  const after = p.block ? p.block.after : '';
+  return /\n\n$/.test(after) ? after : '\n\n';
+}
+
+// The editor: Tiptap with Zonewiki's nodes, its textbox labelled.
+function makeEditor(host, { embedKinds, label }) {
+  const editor = new Editor({
+    element: host,
+    extensions: [...zoneExtensions({ embedKinds }), Markdown],
+    content: '',
+    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label } },
+  });
+  writeTextAsWritten(editor.markdown);
+  return editor;
+}
+
+// The doc for a map's blocks; CantRead if they make no valid one.
+function docOf(editor, blocks) {
+  const content = blocks.flatMap(b => b.content);
+  try {
+    const doc = editor.schema.nodeFromJSON({ type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] });
+    doc.check();
+    return doc;
+  } catch (e) {
+    throw new CantRead(`a block makes no valid node (${e.message})`);
+  }
+}
+
+// visualSurface: the surface on host (a div.zv-host.page-content), empty
+// until setText.
+export function visualSurface(host, { embedKinds = [], label = 'Page text' } = {}) {
+  const editor = makeEditor(host, { embedKinds, label });
+  const map = blockMap(editor, embedPatterns(embedKinds));
+  const inputs = [];
+  const placedRanges = new Set();
+  let rev = 0, disabled = false;
+
+  editor.on('transaction', ({ transaction: tr }) => {
+    if (!tr.docChanged) return;
+    for (const r of placedRanges) { r.from = tr.mapping.map(r.from, 1); r.to = Math.max(r.from, tr.mapping.map(r.to, -1)); }
+    if (tr.getMeta(SAVED)) return;
+    rev++;
+    for (const cb of inputs) cb();
+  });
+
+  // A new state: not undoable, no onInput.
+  function setText(text) {
+    const { head, blocks } = map.read(text);
+    const doc = docOf(editor, blocks);
+    editor.view.updateState(EditorState.create({ doc, plugins: editor.state.plugins }));
+    map.blocks = new Map();
+    map.head = head;
+    map.add(blocks);
+    map.snapshot(new Set(blocks.map(b => b.id)));
+    rev++;
+  }
+
+  // Never throws: null when the doc can't be written (the caller then
+  // saves nothing, so the visual edits aren't lost to a stale text).
+  function getText() {
+    try {
+      return map.pieces().text;
+    } catch (e) {
+      console.error('visual editor: the page could not be written', e);
+      return null;
+    }
+  }
+
+  // Each edited run a block of its own, its saved text its source, when
+  // nothing changed since the save of revision r.
+  function markSaved(r) {
+    if (r !== rev) return;
+    const { pieces } = map.pieces();
+    const tr = editor.state.tr, ids = new Set();
+    for (const p of pieces) {
+      if (p.kept) continue;
+      const id = map.nextId++;
+      map.blocks.set(id, { id, raw: p.text, after: p.after, kind: p.block?.kind || 'new', next: null, nodes: [] });
+      p.block = map.blocks.get(id);
+      ids.add(id);
+      for (let pos = p.run.from, i = 0; i < p.run.nodes.length; pos += p.run.nodes[i++].nodeSize) {
+        tr.setNodeMarkup(pos, undefined, { ...p.run.nodes[i].attrs, blk: id });
+      }
+    }
+    pieces.forEach((p, i) => { p.block.next = pieces[i + 1]?.block.id ?? null; p.block.after = p.after; });
+    if (!ids.size) return;
+    editor.view.dispatch(tr.setMeta(SAVED, true).setMeta('addToHistory', false));
+    map.snapshot(ids);
+  }
+
+  return {
+    element: host,
+    editor,
+    getText,
+    setText,
+    applyText: text => applyText(editor, map, text),
+    onInput: cb => { inputs.push(cb); },
+    revision: () => rev,
+    markSaved,
+    focus({ atEnd = false, preventScroll = false } = {}) {
+      editor.commands.focus(atEnd ? 'end' : null, { scrollIntoView: !preventScroll });
+    },
+    hasFocus: () => editor.view.hasFocus(),
+    setReadOnly: b => editor.setEditable(!b),
+    get disabled() { return disabled; },
+    set disabled(b) {
+      disabled = !!b;
+      editor.setEditable(!disabled);
+      host.classList.toggle('zv-disabled', disabled);
+    },
+    selectedBlock: () => selectedBlock(editor, placedRanges),
+    wikilinkAtCaret: () => wikilinkAtCaret(editor.state.selection),
+  };
+}
+
+// ── Merge on save ────────────────────────────────────────────────────────────
+
+// The doc made the text's: a block equal to an unedited one keeps its
+// nodes (renumbered if what follows it changed); the rest are replaced, in
+// one undoable transaction that maps the selection. Throws CantRead.
+function applyText(editor, map, text) {
+  const { head, blocks } = map.read(text);
+  const runs = runsOf(editor.state.doc);
+  const byRaw = new Map();
+  runs.forEach((run, i) => {
+    if (!map.kept(run)) return;
+    const raw = map.blocks.get(run.blk).raw;
+    byRaw.set(raw, [...(byRaw.get(raw) || []), i]);
+  });
+  // Each new block: the old run it keeps (in order), or none.
+  let last = -1;
+  const items = blocks.map(b => {
+    const at = (byRaw.get(b.raw) || []).find(i => i > last);
+    if (at === undefined) return { b };
+    last = at;
+    return { b, run: runs[at] };
+  });
+  docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
+  const tr = editor.state.tr;
+  const anchors = [{ run: { to: 0 }, index: -1 }, ...items.map((it, index) => ({ ...it, index })).filter(it => it.run),
+    { run: { from: editor.state.doc.content.size }, index: items.length }];
+  for (let k = anchors.length - 1; k > 0; k--) {
+    const a = anchors[k - 1], z = anchors[k];
+    const fresh = items.slice(a.index + 1, z.index).flatMap(it => it.b.content);
+    if (z.b && map.blocks.get(z.run.blk).after !== z.b.after) retag(tr, z.run, z.b.id);
+    else if (z.b) z.b.id = z.run.blk;
+    if (fresh.length || a.run.to < z.run.from) tr.replaceWith(a.run.to, z.run.from, fresh.map(n => editor.schema.nodeFromJSON(n)));
+  }
+  if (!tr.doc.childCount) tr.insert(0, editor.schema.nodes.paragraph.create());
+  blocks.forEach((b, i) => { b.next = blocks[i + 1]?.id ?? null; });
+  map.head = head;
+  map.add(blocks.filter(b => !map.blocks.has(b.id) || map.blocks.get(b.id).raw !== b.raw));
+  for (const b of blocks) Object.assign(map.blocks.get(b.id), { next: b.next });
+  if (tr.docChanged) editor.view.dispatch(tr);
+  map.snapshot(new Set(blocks.map(b => b.id)));
+}
+
+// A kept run's nodes, numbered id (the blank lines after it changed).
+function retag(tr, run, id) {
+  for (let pos = run.from, i = 0; i < run.nodes.length; pos += run.nodes[i++].nodeSize) {
+    tr.setNodeMarkup(pos, undefined, { ...run.nodes[i].attrs, blk: id });
+  }
+}
+
+// ── Make task's selection and the wikilink at the caret ─────────────────────
+
+// A textblock's line: its markdown on one line, after its item's marker
+// (- [ ] for a task, - or 1. for an item), its heading's #s or its quote's >.
+function lineOf(editor, node, $pos) {
+  const md = editor.markdown.serialize({ type: 'doc', content: [{ type: 'paragraph', content: node.content.toJSON() || [] }] })
+    .replace(/\s*\n\s*/g, ' ').trim();
+  const parent = $pos.parent, grand = $pos.depth > 0 ? $pos.node($pos.depth - 1) : null;
+  if (node.type.name === 'heading') return `${'#'.repeat(node.attrs.level)} ${md}`;
+  if (parent.type.name === 'taskItem') return `- [${parent.attrs.checked ? 'x' : ' '}] ${md}`;
+  if (parent.type.name === 'listItem') return `${grand?.type.name === 'orderedList' ? `${(grand.attrs.start || 1) + $pos.index($pos.depth - 1)}.` : '-'} ${md}`;
+  if (parent.type.name === 'blockquote') return `> ${md}`;
+  return md;
+}
+
+// The lines of the textblocks between from and to: { lines, blocks }
+// (each { node, pos, $pos }).
+function linesBetween(editor, from, to) {
+  const doc = editor.state.doc, blocks = [];
+  doc.nodesBetween(from, Math.max(from, to), (node, pos) => {
+    if (!node.isTextblock) return true;
+    blocks.push({ node, pos, $pos: doc.resolve(pos) });
+    return false;
+  });
+  return { blocks, lines: blocks.map(b => lineOf(editor, b.node, b.$pos)) };
+}
+
+// Make task's selection (as the markdown surface's): one textblock's
+// selected text, inline and trimmed, or a line for each textblock it
+// touches. replace(md) puts md there (parsed: task references become
+// chips), undoable, and says where it went (placed: its text now, and
+// replace for the undo), its range mapped through later edits.
+function selectedBlock(editor, placedRanges) {
+  const { selection } = editor.state;
+  const { $from, $to } = selection;
+  const inlineText = $from.parent === $to.parent && $from.parent.isTextblock && !selection.empty
+    ? editor.state.doc.textBetween(selection.from, selection.to, '\n', ' ') : '';
+  if (inlineText.trim() && !inlineText.includes('\n')) {
+    const from = selection.from + (inlineText.length - inlineText.trimStart().length);
+    const to = selection.to - (inlineText.length - inlineText.trimEnd().length);
+    const md = sliceMarkdown(editor, from, to);
+    return { inline: true, lines: [md], replace: next => place(editor, placedRanges, { from, to }, next, true) };
+  }
+  const { blocks, lines } = linesBetween(editor, selection.from, selection.to);
+  if (!blocks.length) return { inline: false, lines: [], replace: next => place(editor, placedRanges, { from: selection.from, to: selection.from }, next, false) };
+  return { inline: false, lines, replace: next => place(editor, placedRanges, blockRange(blocks), next, false) };
+}
+
+// An inline range as markdown.
+function sliceMarkdown(editor, from, to) {
+  const content = editor.state.doc.slice(from, to).content.toJSON() || [];
+  return editor.markdown.serialize({ type: 'doc', content: [{ type: 'paragraph', content }] }).replace(/\s*\n\s*/g, ' ').trim();
+}
+
+// The range the textblocks' lines stand for: their items, when all are an
+// item's first text in one list (the list kind kept), else the textblocks.
+function blockRange(blocks) {
+  const items = blocks.map(b => b.$pos).filter($p => /^(listItem|taskItem)$/.test($p.parent.type.name) && $p.index() === 0);
+  if (items.length === blocks.length) {
+    const lists = new Set(items.map($p => $p.before($p.depth - 1)));
+    if (lists.size === 1) {
+      const $a = items[0], $z = items[items.length - 1];
+      return { from: $a.before(), to: $z.after(), item: $a.parent.type.name };
+    }
+  }
+  const lastB = blocks[blocks.length - 1];
+  return { from: blocks[0].pos, to: lastB.pos + lastB.node.nodeSize };
+}
+
+// md parsed as the surface reads it, as nodes for the range: inline
+// content, a list's items (as the range's kind of item), or blocks.
+function nodesFor(editor, md, range, inline) {
+  const json = editor.markdown.parse(md);
+  const doc = editor.schema.nodeFromJSON(json);
+  if (inline) return doc.childCount === 1 && doc.firstChild.isTextblock ? doc.firstChild.content : doc.content;
+  if (range.item && doc.childCount === 1 && /List$/.test(doc.firstChild.type.name)) {
+    const type = editor.schema.nodes[range.item];
+    const items = [];
+    doc.firstChild.forEach(item => items.push(item.type === type ? item : type.create(null, item.content)));
+    return items;
+  }
+  return doc.content;
+}
+
+function place(editor, placedRanges, range, md, inline) {
+  const tr = editor.state.tr.replaceWith(range.from, range.to, nodesFor(editor, md, range, inline));
+  const end = tr.mapping.map(range.to, 1);
+  const placed = { from: range.from, to: end };
+  editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1)));
+  placedRanges.add(placed);
+  const now = () => (inline ? sliceMarkdown(editor, placed.from, placed.to) : linesBetween(editor, placed.from, placed.to).lines.join('\n'));
+  const atPlace = now();
+  return {
+    text: () => { const t = now(); return t === atPlace ? md : t; },
+    replace: next => { placedRanges.delete(placed); return place(editor, placedRanges, { ...range, from: placed.from, to: placed.to }, next, inline); },
+  };
+}
+
+// The inside of the selected wikilink chip, or of the one just before the
+// caret; null if none.
+function wikilinkAtCaret(selection) {
+  if (selection.node?.type.name === 'wikilink') return selection.node.attrs.inner;
+  const before = selection.empty ? selection.$from.nodeBefore : null;
+  return before?.type.name === 'wikilink' ? before.attrs.inner : null;
+}
