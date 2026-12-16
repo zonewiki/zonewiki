@@ -1245,7 +1245,7 @@ class TestIterPages:
         for url in (f"/page/{slug}", f"/edit/{slug}", f"/api/page-preview/{slug}"):
             resp = client.get(url, headers=HOST)
             assert b"hidden_token_q" not in resp.data and resp.status_code in (400, 404), url
-        resp = client.post(f"/api/save/{slug}", json={"content": "# x\n"}, headers=HOST)
+        resp = client.post(f"/api/save/{slug}", data={"content": "# x\n"}, headers=HOST)
         assert resp.status_code in (400, 404)
         assert path.read_text(encoding="utf-8") == "# secret\n\nhidden_token_q\n"
 

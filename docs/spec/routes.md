@@ -47,6 +47,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 A clean merge with another's change (`merge=1`) adds `merged`, `by` and the merged `content`.
 A conflict is 409 `{ error: "file_changed", file_hash, by, conflict }` (Merge on save in `docs/spec/editor.md`).
 A page changed on disk between the save's read and its write (by hand) is a conflict too, nothing written: 409 `{ error: "file_changed", file_hash }`, the hash of the text it holds now; Done's save (`POST /edit/<slug>`) then opens the conflict (`?conflict=1`).
+A save with no `content` field at all, on either route (`POST /edit/<slug>` or `/api/save/<slug>`), is refused with 400, nothing written (the visual editor posts none when it can't write its text); an empty `content` empties the page.
 
 #### Ticking a checkbox
 

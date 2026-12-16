@@ -330,12 +330,25 @@ func (sv *Server) editorTasksHTML(rq *shared.Req, slug string) template.HTML {
 	return htmlOf(sv.buildTasksEmbed(rq, wiki.TasksParams{}, 0, true, "", "", ""))
 }
 
-// postedContent: the editor's text, the browser's CRLF line ends as LF.
-func postedContent(r *http.Request) string {
-	return pagefiles.Newlines(r.PostFormValue("content"))
+// postedContent: the editor's text, the browser's CRLF line ends as LF;
+// false when the post has no content field at all (an empty one is a page
+// emptied).
+func postedContent(r *http.Request) (string, bool) {
+	_ = r.ParseMultipartForm(32 << 20)
+	text, present := r.PostForm["content"]
+	if !present || len(text) == 0 {
+		return "", false
+	}
+	return pagefiles.Newlines(text[0]), true
 }
 
-// readEditorSave reads the editor's post, or answers it (bad slug, error).
+// saveNoContent: why a save with no content field is refused. The visual
+// editor posts none when it can't write its text; read as "" it would
+// empty the page.
+const saveNoContent = "No text came with this save, so nothing was saved: reload the editor and try again."
+
+// readEditorSave reads the editor's post, or answers it (bad slug, no
+// content field, error).
 func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages.EditorSave, bool) {
 	slug := r.PathValue("slug")
 	if !sv.wk.Access.PageNamed(slug) {
@@ -345,12 +358,17 @@ func (sv *Server) readEditorSave(w http.ResponseWriter, r *http.Request) (*pages
 	if sv.refuseWrite(w, r, slug) {
 		return nil, false
 	}
+	text, ok := postedContent(r)
+	if !ok {
+		http.Error(w, saveNoContent, http.StatusBadRequest)
+		return nil, false
+	}
 	s, err := sv.wk.Pages.EditorRead(slug) // the text now and the stamp the save rests on
 	if err != nil {
 		serverError(w, r, err)
 		return nil, false
 	}
-	s.Text, s.FileHash, s.LeftBase = postedContent(r), r.PostFormValue("file_hash"), r.PostFormValue("left_base")
+	s.Text, s.FileHash, s.LeftBase = text, r.PostFormValue("file_hash"), r.PostFormValue("left_base")
 	start, okS := formInt(r, "start_char")
 	end, okE := formInt(r, "end_char")
 	s.Start, s.End, s.Section = start, end, s.FileHash != "" && okS && okE

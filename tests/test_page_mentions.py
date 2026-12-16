@@ -136,7 +136,7 @@ def test_what_tells_nobody(alice, smtp, wiki_dir):
     git("-c", "user.name=x", "-c", "user.email=x@x", "commit", "-qm", "By hand")
     assert kept(wiki_dir, "bob") == {}
     # A text not committed yet (an auto-save): nothing until it is.
-    resp = alice.post("/api/save/draft", json={"content": "# Draft\n\n@bob\n"}, headers=HOST)
+    resp = alice.post("/api/save/draft", data={"content": "# Draft\n\n@bob\n"}, headers=HOST)
     assert resp.status_code == 200 and kept(wiki_dir, "bob") == {}
     save(alice, "draft", "# Draft\n\n@bob\n")
     assert list(kept(wiki_dir, "bob")) == ["draft"]
