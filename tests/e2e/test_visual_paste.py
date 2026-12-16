@@ -1,0 +1,286 @@
+"""What a paste or a drop puts in the visual editor (public/js/visual/paste.js
+and the parse rules in nodes.js). Pages render raw HTML, so nothing from a
+clipboard's HTML may end as raw HTML in the page's text: a forged chip or
+box, a link's title or href, a code block's language, a list's start, a
+comment that hides what follows it. Each test drives real paste events (a
+ClipboardEvent with a DataTransfer) or drops, or the parse rules alone (the
+browser's own paste, when a handler fails, reaches only those).
+
+The editor's own copies go as markdown in text/plain and come back as the
+page reads (chips, boxes, how the text was written), across a reload."""
+
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from test_visual_edits import visual_edits_caret
+from test_visual_roundtrip import visual_rt, visual_rt_mount
+
+XSS = '<img src=x onerror="window.visualPasteHit=1">'
+# Raw HTML that would run on the page (tags, not &lt;… nor in a code block).
+LIVE = re.compile(r"<\s*(img|script|iframe|svg|a\s|span|pre)\b|javascript:", re.I)
+
+
+def visual_paste_raw(out):
+    """A match of raw HTML in out, outside its fenced code blocks."""
+    return LIVE.search(re.sub(r"^```[^\n`]*\n.*?^```$", "", out, flags=re.M | re.S))
+
+
+def visual_paste_open(page, wiki, text="Alpha beta gamma.\n"):
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", text)
+
+
+def visual_paste_clipboard(page, html=None, text=None, files=None, extra=None, plain=False):
+    """A paste at the selection of a clipboard holding html, text, files
+    ([name, type, content]) and extra types ({type: data}); plain: as Ctrl+Shift+V."""
+    if plain:
+        page.keyboard.down("Shift")
+    try:
+        return visual_rt(page, """(() => { const dt = new DataTransfer();
+          if (arg.html !== null) dt.setData('text/html', arg.html);
+          if (arg.text !== null) dt.setData('text/plain', arg.text);
+          for (const [k, d] of Object.entries(arg.extra || {})) dt.setData(k, d);
+          for (const [n, t, c] of arg.files || []) dt.items.add(new File([c], n, { type: t }));
+          const e = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true });
+          ed.view.dom.dispatchEvent(e);
+          return { prevented: e.defaultPrevented, uploads: (() => { let n = 0; ed.state.doc.descendants(x => { n += x.type.name === 'zvUpload'; }); return n; })() }; })()""",
+                         {"html": html, "text": text, "files": files, "extra": extra})
+    finally:
+        if plain:
+            page.keyboard.up("Shift")
+
+
+def visual_paste_drop(page, html=None, text=None):
+    """A drop from outside the editor at the end of its first block."""
+    return visual_rt(page, """(() => { const dt = new DataTransfer();
+      if (arg.html !== null) dt.setData('text/html', arg.html);
+      if (arg.text !== null) dt.setData('text/plain', arg.text);
+      const p = ed.view.dom.firstElementChild, r = p.getBoundingClientRect();
+      const e = new DragEvent('drop', { dataTransfer: dt, clientX: r.right - 2, clientY: r.top + r.height / 2, bubbles: true, cancelable: true });
+      ed.view.dom.dispatchEvent(e);
+      return e.defaultPrevented; })()""", {"html": html, "text": text})
+
+
+def visual_paste_text(page):
+    return visual_rt(page, "s.getText()")
+
+
+def visual_paste_nodes(page):
+    """The names of the doc's nodes, in order."""
+    return visual_rt(page, "(() => { const out = []; ed.state.doc.descendants(n => { out.push(n.type.name); }); return out; })()")
+
+
+def visual_paste_copy(page):
+    """The editor's selection copied: {html, text} as a real copy event puts them."""
+    return visual_rt(page, """(() => { const dt = new DataTransfer();
+      ed.view.dom.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
+      return { html: dt.getData('text/html'), text: dt.getData('text/plain') }; })()""")
+
+
+def visual_paste_live(page, wiki, text):
+    """Whether text, saved as a page and shown, runs anything of the forgeries."""
+    wiki.write("shown", text)
+    page.goto("/page/shown")
+    page.wait_for_timeout(100)
+    return page.evaluate("""() => !!window.visualPasteHit
+      || document.querySelectorAll('.page-content img, .page-content script, .page-content iframe').length > 0""")
+
+
+FORGED = [
+    # R1: raw atoms written from their attributes as they are.
+    (f'<p>a <span data-zv-raw=\'{XSS}\' data-kind="html" class="zv-chip">chip</span> b</p>', "a chip b"),
+    (f'<pre data-zv-block="HTML">{XSS.replace("<", "&lt;")}</pre>', "box"),
+    # (With an href the link's rule would take them first.)
+    ('<p><a data-wikilink="x]]<img src=x onerror=window.visualPasteHit=1>[[y" class="wikilink zv-chip">x</a></p>', "x"),
+    (f'<p><a data-zv-autolink=\'<https://x>{XSS}\'>x</a></p>', "x"),
+    # A hidden attribute of a mark read from HTML (Tiptap reads each attribute by its name).
+    (f'<p><a href="https://x" reftail="(https://y) {XSS}">t</a></p>', None),
+    # R2: a title or an href that would end the link's markdown.
+    (f'<p><a href="https://x" title=\'") {XSS}\'>t</a></p>', None),
+    (f'<p><a href="https://x/) {XSS}">t</a></p>', None),
+    # R3: a data-pm-slice whose context makes wrapper nodes with the sender's attributes.
+    ('<span data-pm-slice=\'0 0 ["codeBlock",{"language":"x`<img/src=x/onerror=window.visualPasteHit=1>"}]\'>code</span>', None),
+    ('<p data-pm-slice=\'1 1 ["orderedList",{"start":"' + XSS.replace('"', '\\"') + '"},"listItem",null]\'>item</p>', None),
+    ('<pre><code class="language-x`&lt;img/src=x/onerror=window.visualPasteHit=1&gt;">code</code></pre>', None),
+    # What runs in a browser.
+    ("<p>s<script>window.visualPasteHit=1</script>t</p>", None),
+    (f"<p>i{XSS}j</p>", None),
+    ('<p><a href="javascript:window.visualPasteHit=1">js</a> <iframe src="javascript:1"></iframe></p>', None),
+    ("<p>&lt;img src=x onerror=alert(1)&gt; as text</p>", None),
+]
+
+
+@pytest.mark.parametrize("html,text", FORGED, ids=["raw-chip", "raw-box", "wikilink", "autolink", "reftail", "title", "href",
+                                                   "slice-language", "slice-start", "class-language", "script", "img", "js-iframe", "text"])
+def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
+    # Into an empty page: a slice's wrapper nodes stay (mid-paragraph they dissolve).
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    r = visual_paste_clipboard(page, html=html, text=text if text is not None else "pasted")
+    assert r["prevented"]
+    out = visual_paste_text(page)
+    assert not visual_paste_raw(out), out
+    assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & set(visual_paste_nodes(page)), out
+    assert not visual_paste_live(page, wiki, out), out
+
+
+@pytest.mark.parametrize("html", [h for h, _ in FORGED], ids=[str(i) for i in range(len(FORGED))])
+def test_the_parse_rules_alone_make_no_raw_node(page, wiki, html):
+    """The browser's own paste (a handler threw) parses with the rules alone."""
+    visual_paste_open(page, wiki)
+    visual_rt(page, "ed.commands.setContent(arg)", html)
+    out = visual_paste_text(page)
+    assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & set(visual_paste_nodes(page)), out
+    assert not visual_paste_raw(out), out
+    assert not visual_paste_live(page, wiki, out), out
+
+
+def test_a_failing_handler_still_pastes_no_raw_html(page, wiki):
+    """VS Code's handler parses its JSON unguarded: a broken one must not
+    hand the paste to the browser."""
+    visual_paste_open(page, wiki)
+    visual_edits_caret(page, "gamma.")
+    r = visual_paste_clipboard(page, html=FORGED[0][0], text="a chip b", extra={"vscode-editor-data": "{"})
+    assert r["prevented"]
+    assert visual_paste_text(page) == "Alpha beta gamma.a chip b\n"
+
+
+def test_written_attributes_cant_break_out(page, wiki):
+    """Each writer check, on nodes made with bad attributes directly."""
+    visual_paste_open(page, wiki)
+    bad = XSS
+    doc = {"type": "doc", "content": [
+        {"type": "paragraph", "content": [
+            {"type": "text", "text": "t", "marks": [{"type": "link", "attrs": {"href": f"https://x/) {bad}", "title": f'") {bad}\nx'}}]},
+            {"type": "text", "text": " r", "marks": [{"type": "link", "attrs": {"href": "https://y", "refTail": f"(https://y) {bad}"}}]},
+            {"type": "text", "text": " w", "marks": [{"type": "link", "attrs": {"href": "https://en.wikipedia.org/wiki/A_(b)"}}]},
+        ]},
+        {"type": "codeBlock", "attrs": {"language": f"x\n{bad}"}, "content": [{"type": "text", "text": "a"}]},
+        {"type": "codeBlock", "attrs": {"language": f"x`{bad}"}, "content": [{"type": "text", "text": "b"}]},
+        {"type": "codeBlock", "attrs": {"language": "go title", "fence": f"``\n{bad}"}, "content": [{"type": "text", "text": "c"}]},
+        {"type": "orderedList", "attrs": {"start": bad}, "content": [
+            {"type": "listItem", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "i"}]}]}]},
+    ]}
+    visual_rt(page, "ed.commands.setContent(arg)", doc)
+    out = visual_paste_text(page)
+    assert "[t](https://x/%29%20%3Cimg" in out, out
+    assert '"\\") <img src=x onerror=\\"window.visualPasteHit=1\\"> x")' in out, out
+    assert " [r](https://y) [w](https://en.wikipedia.org/wiki/A_(b))" in out, out
+    assert "```\na\n```" in out and "```\nb\n```" in out and "```go title\nc\n```" in out, out
+    assert "1. i" in out, out
+    # Read again: one link each, no raw chip.
+    visual_rt(page, "s.setText(arg)", out)
+    assert not {"inlineRaw", "blockRaw"} & set(visual_paste_nodes(page)), out
+    assert visual_rt(page, "ed.state.doc.firstChild.firstChild.marks[0].attrs.title") == '") ' + bad + " x"
+    assert not visual_paste_live(page, wiki, out), out
+
+
+def test_a_comment_chip_hides_only_a_stamp(page, wiki):
+    forged = "<!--d:2026-01-01T00:00:00 --!><img src=x onerror=alert(1)> -->"
+    visual_paste_open(page, wiki, f"- [x] done <!--d:2026-01-01T10:00:00-->\n- [ ] odd {forged}\n- [ ] note <!-- hello -->\n")
+    chips = page.locator(".zv-host .zv-raw-comment")
+    expect(chips).to_have_text(["✓ 2026-01-01", forged, "<!-- hello -->"])
+    expect(chips.nth(1)).to_have_attribute("aria-label", f"Comment: {forged}, kept as written")
+
+
+def test_markdown_text_pastes_as_the_page_reads(page, wiki):
+    md = "# Head\n\n- one\n- two\n\n**bold** and [[Page]] and _it_\n\n[[tasks: tag:x]]\n\n- [x] t <!--d:2026-01-01T10:00:00-->\n"
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    visual_paste_clipboard(page, text=md)
+    assert visual_paste_text(page) == md
+    nodes = visual_paste_nodes(page)
+    for n in ["heading", "bulletList", "wikilink", "blockRaw", "taskList", "inlineRaw"]:
+        assert n in nodes, nodes
+
+
+def test_plain_paste_is_text_and_one_line_stays_in_its_paragraph(page, wiki):
+    visual_paste_open(page, wiki)
+    visual_edits_caret(page, "beta ")
+    visual_paste_clipboard(page, text="**b** [[Page]] ", plain=True)
+    assert visual_paste_text(page) == "Alpha beta \\*\\*b\\*\\* \\[\\[Page\\]\\] gamma.\n"
+    assert "wikilink" not in visual_paste_nodes(page)
+    visual_rt(page, "s.setText(arg)", "Alpha beta gamma.\n")
+    visual_edits_caret(page, "beta ")
+    visual_paste_clipboard(page, text="**b** [[Page]] ")
+    assert visual_paste_text(page) == "Alpha beta **b** [[Page]] gamma.\n"
+
+
+def test_own_copy_pastes_back_byte_equal_after_a_reload(page, wiki):
+    md = ("Some _it_ and [[Page|label]] with <kbd>x</kbd> and [ref][r] and <https://a.b/c_d>\n\n"
+          "[[tasks: tag:x]]\n\n[r]: https://r.example\n\n- [ ] a\n  - [x] b <!--d:2026-01-01T10:00:00-->\n\n```go title\ncode\n```\n")
+    visual_paste_open(page, wiki, md)
+    visual_rt(page, "ed.commands.selectAll()")
+    clip = visual_paste_copy(page)
+    assert "data-zv-copy" in clip["html"], clip
+    page.reload()
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    r = visual_paste_clipboard(page, html=clip["html"], text=clip["text"])
+    assert r["prevented"]
+    assert visual_paste_text(page) == md
+    assert visual_paste_nodes(page).count("blockRaw") == 2
+
+
+def test_a_copy_inside_a_code_block_pastes_as_its_text(page, wiki):
+    visual_paste_open(page, wiki, "```\nline one\nline two\n```\n\n```\nend\n```\n")
+    visual_rt(page, "(() => { const p = 2; ed.commands.setTextSelection({ from: p, to: p + 8 }); })()")
+    clip = visual_paste_copy(page)
+    assert clip["text"] == "ine one\n" or clip["text"].startswith("ine one"), clip
+    visual_edits_caret(page, "end")
+    visual_paste_clipboard(page, html=clip["html"], text=clip["text"])
+    assert visual_paste_text(page).endswith("```\nend" + clip["text"] + "\n```\n")
+
+
+def test_cells_pasted_into_a_table_fill_its_cells(page, wiki):
+    table = "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |\n"
+    visual_paste_open(page, wiki, table)
+    visual_edits_caret(page, "3", at_start=True)
+    visual_paste_clipboard(page, html="<table><tr><td>x</td><td>y</td></tr></table>", text="x\ty")
+    assert visual_paste_text(page) == "| a | b |\n|---|---|\n| 1 | 2 |\n| x | y |\n"
+    # Ours: from the markdown text, the chip kept.
+    visual_rt(page, "s.setText(arg)", table)
+    visual_edits_caret(page, "1", at_start=True)
+    visual_paste_clipboard(page, html='<table data-zv-copy=""><tr><td>p</td></tr></table>',
+                           text="| [[P\\|Q]] | z |\n|---|---|\n")
+    assert visual_paste_text(page) == "| a | b |\n|---|---|\n| [[P\\|Q]] | z |\n| 3 | 4 |\n"
+
+
+def test_vscode_paste_is_code_or_markdown(page, wiki):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    visual_paste_clipboard(page, html="<div><span>x = 1</span></div>", text="x = 1",
+                           extra={"vscode-editor-data": '{"mode":"x\\n<img src=x onerror=alert(1)>"}'})
+    assert visual_paste_text(page) == "```\nx = 1\n```\n"
+    visual_rt(page, "s.setText(arg)", "")
+    visual_rt(page, "ed.commands.focus('start')")
+    visual_paste_clipboard(page, html="<div><span># H</span></div>", text="# H\n\n[[Page]]",
+                           extra={"vscode-editor-data": '{"mode":"markdown"}'})
+    assert visual_paste_text(page) == "# H\n\n[[Page]]\n"
+
+
+def test_files_with_html_paste_the_text_and_copy_image_uploads(page, wiki):
+    visual_paste_open(page, wiki)
+    visual_edits_caret(page, "gamma.")
+    r = visual_paste_clipboard(page, html="<table><tr><td>cell</td></tr></table>", text="cell",
+                               files=[["image.png", "image/png", "x"]])
+    assert r["uploads"] == 0
+    assert "cell" in visual_paste_text(page)
+    visual_rt(page, "s.setText(arg)", "Alpha beta gamma.\n")
+    visual_edits_caret(page, "gamma.")
+    r = visual_paste_clipboard(page, html='<meta charset="utf-8"><img src="https://x/a.png">', text=None,
+                               files=[["image.png", "image/png", "x"]])
+    assert r["uploads"] == 1
+
+
+@pytest.mark.parametrize("html,text,want", [
+    (FORGED[0][0], "a [[Page]] b", "Alpha beta gamma.a [[Page]] b\n"),
+    ("<p>x <span data-x='1'>y</span> <b>z</b></p>", "ignored", "Alpha beta gamma.x y **z**\n"),
+], ids=["ours", "foreign"])
+def test_a_drop_takes_the_same_route(page, wiki, html, text, want):
+    visual_paste_open(page, wiki)
+    assert visual_paste_drop(page, html=html, text=text)
+    out = visual_paste_text(page)
+    assert out == want, out

@@ -21,14 +21,23 @@ export const WIKILINK_PIPE = '\uE010';
 
 // A block's number (attribute blk) is kept on every block node (the
 // surface reads it on the top-level ones); a list says if it is loose.
+//
+// What enters from HTML (a paste, a drop, the browser's own paste when one
+// of these fails): every attribute the editor doesn't show takes its
+// default (NO_HTML: Tiptap reads each attribute from the element's
+// attribute of its name unless parseHTML says otherwise), and no node that
+// keeps its source as written (a wikilink, a raw chip or box, an autolink)
+// is made from HTML at all, so a page's HTML can't put raw HTML into the
+// text unseen. The editor's own copies go as markdown (paste.js).
 const INLINE_NODES = new Set(['doc', 'text', 'hardBreak', 'wikilink', 'inlineRaw', 'autolink', 'softBreak']);
+const NO_HTML = () => null;
 
 const BlockId = Extension.create({
   name: 'blockId',
   addGlobalAttributes() {
     const types = this.extensions.filter(e => e.type === 'node' && !INLINE_NODES.has(e.name)).map(e => e.name);
-    return [{ types, attributes: { blk: { default: null, rendered: false, keepOnSplit: false } } },
-      { types: ['bulletList', 'orderedList', 'taskList'], attributes: { loose: { default: false, rendered: false } } }];
+    return [{ types, attributes: { blk: { default: null, rendered: false, keepOnSplit: false, parseHTML: NO_HTML } } },
+      { types: ['bulletList', 'orderedList', 'taskList'], attributes: { loose: { default: false, rendered: false, parseHTML: NO_HTML } } }];
   },
 });
 
@@ -67,7 +76,7 @@ function wikilinkNode(embeds) {
     atom: true,
     selectable: true,
     addAttributes() { return { inner: { default: '' } }; },
-    parseHTML() { return [{ tag: 'a[data-wikilink]', getAttrs: el => ({ inner: el.getAttribute('data-wikilink') }) }]; },
+    parseHTML() { return []; },
     renderHTML({ node, HTMLAttributes }) {
       const { href, label } = wikilinkHref(node.attrs.inner);
       return ['a', mergeAttributes(HTMLAttributes, { href, class: 'wikilink zv-chip', 'data-wikilink': node.attrs.inner,
@@ -127,10 +136,22 @@ function entityChar(src) {
   return NAMED[src.slice(1, -1)] ?? src;
 }
 
+// A tick's stamp exactly as mdtext's toggleCheckboxText writes it (and
+// the server's task meta): the only comment a chip shows otherwise than
+// as written. Any other comment shows its text: a browser may end it
+// earlier than the editor reads it (<!--d:… --!><img …> -->), so what
+// follows would be live on the page.
+const STAMP_TIME = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d';
+const EXACT_STAMP = new RegExp(`^<!--(?:t:${STAMP_TIME}(?: d:(${STAMP_TIME}))?|d:(${STAMP_TIME}))-->$`);
+function stampOf(src) {
+  const m = EXACT_STAMP.exec(src);
+  return m && { done: (m[1] || m[2] || '').slice(0, 10) };
+}
+
 function rawChipText(kind, src) {
   if (kind === 'comment') {
-    const d = src.match(/d:(\d{4}-\d\d-\d\d)/);
-    return d ? `✓ ${d[1]}` : '<!-- -->';
+    const stamp = stampOf(src);
+    if (stamp) return stamp.done ? `✓ ${stamp.done}` : '<!-- -->';
   }
   if (kind === 'entity') return entityChar(src);
   return src;
@@ -143,10 +164,10 @@ const CHIP_NAMES = { footnote: 'Footnote', image: 'Image', comment: 'Comment', h
   tasks: 'Task list', task: 'Task' };
 function rawChipLabel(kind, src) {
   if (kind === 'entity') return {};
-  const d = kind === 'comment' && src.match(/d:(\d{4}-\d\d-\d\d)/);
-  if (d) return { role: 'img', 'aria-label': `Done ${d[1]}` };
+  const stamp = kind === 'comment' && stampOf(src);
+  if (stamp?.done) return { role: 'img', 'aria-label': `Done ${stamp.done}` };
   const held = kind === 'image' ? `: ${src.match(/^!\[([^\]]*)\]/)?.[1] || 'no description'}`
-    : kind === 'footnote' ? ` ${src.slice(2, -1)}` : kind === 'math' || kind === 'html' ? `: ${src}`
+    : kind === 'footnote' ? ` ${src.slice(2, -1)}` : kind === 'math' || kind === 'html' || (kind === 'comment' && !stamp) ? `: ${src}`
       : CHIP_NAMES[kind] || kind === 'comment' ? '' : `: ${src}`;
   return { role: 'img', 'aria-label': `${CHIP_NAMES[kind] || 'Embed'}${held}, kept as written` };
 }
@@ -160,9 +181,7 @@ function inlineRawNode(embeds) {
     inline: true,
     atom: true,
     addAttributes() { return { src: { default: '' }, kind: { default: 'html' } }; },
-    parseHTML() {
-      return [{ tag: 'span[data-zv-raw]', getAttrs: el => ({ src: el.getAttribute('data-zv-raw'), kind: el.getAttribute('data-kind') }) }];
-    },
+    parseHTML() { return []; },
     renderHTML({ node }) {
       return ['span', { class: `zv-chip zv-raw zv-raw-${node.attrs.kind}`, 'data-zv-raw': node.attrs.src,
         'data-kind': node.attrs.kind, title: node.attrs.src, contenteditable: 'false', ...rawChipLabel(node.attrs.kind, node.attrs.src) },
@@ -203,7 +222,7 @@ const Autolink = Node.create({
   inline: true,
   atom: true,
   addAttributes() { return { src: { default: '' }, href: { default: '' } }; },
-  parseHTML() { return [{ tag: 'a[data-zv-autolink]', getAttrs: el => ({ src: el.getAttribute('data-zv-autolink'), href: el.getAttribute('href') }) }]; },
+  parseHTML() { return []; },
   renderHTML({ node }) {
     return ['a', { href: safeHref(node.attrs.href), class: 'zv-autolink', 'data-zv-autolink': node.attrs.src, contenteditable: 'false' },
       node.attrs.src.replace(/^<|>$/g, '')];
@@ -405,7 +424,7 @@ const BlockRaw = Node.create({
   group: 'block',
   atom: true,
   addAttributes() { return { src: { default: '' }, kind: { default: '' } }; },
-  parseHTML() { return [{ tag: 'pre[data-zv-block]', getAttrs: el => ({ src: el.textContent, kind: el.getAttribute('data-zv-block') }) }]; },
+  parseHTML() { return []; },
   renderHTML({ node }) {
     const label = `${(node.attrs.kind === 'embed' && CHIP_NAMES[node.attrs.src.match(/^\s*\[\[([\w-]+):/)?.[1].toLowerCase()]) || node.attrs.kind}, kept as written`;
     return ['div', { class: 'zv-block', contenteditable: 'false', role: 'group', 'aria-label': label },
@@ -432,7 +451,7 @@ function kitParts() {
 // A mark written with the delimiter it was read with (_x_ stays _x_).
 function delimited(mark, token, fallback) {
   return mark.extend({
-    addAttributes() { return { ...this.parent?.(), delim: { default: fallback, rendered: false } }; },
+    addAttributes() { return { ...this.parent?.(), delim: { default: fallback, rendered: false, parseHTML: NO_HTML } }; },
     parseMarkdown: (t, h) => h.applyMark(mark.name, h.parseInline(t.tokens || []), { delim: t.raw.slice(0, fallback.length) }),
     renderMarkdown: (n, h) => {
       const d = /^(\*+|_+)$/.test(n.attrs?.delim || '') ? n.attrs.delim : fallback;
@@ -441,11 +460,36 @@ function delimited(mark, token, fallback) {
   });
 }
 
+// What a link's parts may be written as, so the link stays one link
+// whatever its attributes hold: a reference's tail ([ref] or [] or none),
+// a destination with nothing markdown would end it at (a space, a newline,
+// an unpaired paren, < > \ or a backtick: percent-encoded, as linkHref
+// does), a title on one line with its " and \ escaped.
+const REF_TAIL = /^(?:\[[^[\]\n]*\])?$/;
+export function linkDestination(href) {
+  const h = String(href ?? '');
+  let depth = 0;
+  for (const c of h) {
+    depth += c === '(' ? 1 : c === ')' ? -1 : 0;
+    if (depth < 0) break;
+  }
+  return h.replace(depth === 0 ? /[\s\\<>`]/g : /[\s()\\<>`]/g,
+    c => (c === '(' ? '%28' : c === ')' ? '%29' : encodeURIComponent(c)));
+}
+export function linkTitle(title) {
+  if (title === null || title === undefined || title === '') return '';
+  return String(title).replace(/\s*[\r\n]+\s*/g, ' ').replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\').replace(/"/g, '\\"');
+}
+
 // A link, inline or by reference ([text][ref], kept as written); an
 // autolink is the node above.
 function zoneLink(link) {
   return link.extend({
-    addAttributes() { return { ...this.parent?.(), refTail: { default: null, rendered: false } }; },
+    // A title isn't shown, so none comes from HTML.
+    addAttributes() {
+      const parent = this.parent?.() || {};
+      return { ...parent, title: { ...parent.title, parseHTML: NO_HTML }, refTail: { default: null, rendered: false, parseHTML: NO_HTML } };
+    },
     parseMarkdown: (t, h) => {
       if (t.raw[0] !== '[') return { type: 'autolink', attrs: { src: t.raw, href: t.href } };
       const label = `[${t.text}]`;
@@ -453,10 +497,11 @@ function zoneLink(link) {
       return h.applyMark('link', h.parseInline(t.tokens || []), { href: t.href, title: t.title || null, refTail: tail });
     },
     renderMarkdown: (n, h) => {
-      const { href = '', title, refTail } = n.attrs || {};
+      const { href, title, refTail } = n.attrs || {};
       const text = h.renderChildren(n);
-      if (refTail !== null && refTail !== undefined) return `[${text}]${refTail}`;
-      return title ? `[${text}](${href} "${title}")` : `[${text}](${href})`;
+      if (typeof refTail === 'string' && REF_TAIL.test(refTail)) return `[${text}]${refTail}`;
+      const t = linkTitle(title);
+      return t ? `[${text}](${linkDestination(href)} "${t}")` : `[${text}](${linkDestination(href)})`;
     },
   });
 }
@@ -464,7 +509,7 @@ function zoneLink(link) {
 // A hard break as written: a backslash or two spaces before the newline.
 function zoneHardBreak(br) {
   return br.extend({
-    addAttributes() { return { delim: { default: '  ', rendered: false } }; },
+    addAttributes() { return { delim: { default: '  ', rendered: false, parseHTML: NO_HTML } }; },
     parseMarkdown: t => ({ type: 'hardBreak', attrs: { delim: t.raw.startsWith('\\') ? '\\' : '  ' } }),
     renderMarkdown: n => `${n.attrs?.delim === '\\' ? '\\' : '  '}\n`,
   });
@@ -491,9 +536,16 @@ function renderItem(node, h, ctx, prefix, padWidth = prefix.length) {
   return out;
 }
 
+// An ordered list's first number as written: a whole number of at most
+// nine digits (what markdown reads as one), else 1.
+export function listStart(start) {
+  const n = typeof start === 'string' && /^\d{1,9}$/.test(start) ? Number(start) : start;
+  return Number.isInteger(n) && n >= 0 && n <= 999999999 ? n : 1;
+}
+
 const ZoneListItem = ListItem.extend({
   renderMarkdown(node, h, ctx) {
-    const start = ctx?.meta?.parentAttrs?.start || 1;
+    const start = listStart(ctx?.meta?.parentAttrs?.start);
     const prefix = ctx?.parentType === 'orderedList' ? `${start + (ctx.index || 0)}. ` : '- ';
     return renderItem(node, h, ctx, prefix);
   },
@@ -507,8 +559,19 @@ const ZoneTaskItem = TaskItem.extend({
 // A code block: its text as it is, in the fence it was read with (or
 // indented, if it was), made longer than any run of its characters in the
 // text (a fenced example of a fence would close it early).
+// A code block's language from HTML (a class language-x): a name alone;
+// written: the fence line's info on one line, with no backtick (goldmark
+// would then not read the fence, and the code's text would be live).
+const LANGUAGE_TOKEN = /^[\w+#.-]{1,40}$/;
+export const safeLanguage = lang => (typeof lang === 'string' && LANGUAGE_TOKEN.test(lang) ? lang : null);
+export const codeLanguage = lang => (typeof lang === 'string' && /^[^\r\n`]*$/.test(lang) ? lang.trim() : '');
+
 const ZoneCodeBlock = CodeBlock.extend({
-  addAttributes() { return { ...this.parent?.(), fence: { default: '```', rendered: false } }; },
+  addAttributes() {
+    const parent = this.parent?.() || {};
+    const language = { ...parent.language, parseHTML: el => safeLanguage(parent.language?.parseHTML?.(el) ?? null) };
+    return { ...parent, language, fence: { default: '```', rendered: false, parseHTML: NO_HTML } };
+  },
   // No Ctrl+Alt+C: a code block holds text only, so it would drop a
   // block's chips; the toolbar's Code, refused where they are, stands in.
   addKeyboardShortcuts() { return { ...this.parent?.(), 'Mod-Alt-c': () => true }; },
@@ -518,12 +581,12 @@ const ZoneCodeBlock = CodeBlock.extend({
   },
   renderMarkdown(node) {
     const text = (node.content || []).map(c => c.text || '').join('');
-    const fence = node.attrs?.fence ?? '```';
+    const fence = /^(?:`{3,}|~{3,})?$/.test(node.attrs?.fence ?? '```') ? node.attrs?.fence ?? '```' : '```';
     if (fence === '' && text.trim()) return text.split('\n').map(line => (line ? `    ${line}` : '')).join('\n');
     const ch = fence[0] === '~' ? '~' : '`';
     const longest = Math.max(fence.length - 1, 2, ...[...text.matchAll(ch === '~' ? /~+/g : /`+/g)].map(m => m[0].length));
     const f = ch.repeat(longest + 1);
-    return `${f}${node.attrs?.language || ''}\n${text}\n${f}`;
+    return `${f}${codeLanguage(node.attrs?.language)}\n${text}\n${f}`;
   },
 });
 

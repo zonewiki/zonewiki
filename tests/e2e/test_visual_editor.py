@@ -1266,7 +1266,7 @@ def test_the_toolbar_has_one_tab_stop_moved_by_the_arrows(page, wiki):
 
 def test_the_textbox_is_labelled_in_the_wikis_language(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "LOCALE", "de-AT")
-    bar, box = visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE + "\nDone <!--d:2026-12-01--> and [[tasks: #x]] inline.\n")
+    bar, box = visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE + "\nDone <!--d:2026-12-01T10:00:00--> and [[tasks: #x]] inline.\n")
     expect(box).to_have_attribute("spellcheck", "true")
     expect(box).to_have_attribute("autocorrect", "on")
     expect(box).to_have_attribute("autocapitalize", "sentences")

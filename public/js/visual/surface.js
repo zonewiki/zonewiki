@@ -23,7 +23,8 @@
 import { Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { CantRead, embedPatterns, keepLines, readBlocks, splitSoftBreaks, tidyBreaks } from './blocks.js';
 import { escapeThenTab, visualToolbar } from './toolbar.js';
-import { WIKILINK_PIPE, holdMarkedAtoms, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
+import { WIKILINK_PIPE, holdMarkedAtoms, listStart, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
+import { zvPaste } from './paste.js';
 import { zoneCompletion } from './complete.js';
 import { zoneLinkDialog } from './linkdialog.js';
 import { TickStamp } from './ticks.js';
@@ -183,7 +184,7 @@ function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
     element: host,
     extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst,
       zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
-      ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions)],
+      ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds) })],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'true',
       autocorrect: 'on', autocapitalize: 'sentences', ...(lang ? { lang } : {}) } },
@@ -379,7 +380,7 @@ function linesOf(editor, node, $pos) {
   const parent = $pos.parent, grand = $pos.depth > 0 ? $pos.node($pos.depth - 1) : null;
   const lead = node.type.name === 'heading' ? `${'#'.repeat(node.attrs.level)} `
     : parent.type.name === 'taskItem' ? `- [${parent.attrs.checked ? 'x' : ' '}] `
-      : parent.type.name === 'listItem' ? `${grand?.type.name === 'orderedList' ? `${(grand.attrs.start || 1) + $pos.index($pos.depth - 1)}.` : '-'} `
+      : parent.type.name === 'listItem' ? `${grand?.type.name === 'orderedList' ? `${listStart(grand.attrs.start) + $pos.index($pos.depth - 1)}.` : '-'} `
         : parent.type.name === 'blockquote' ? '> ' : '';
   return [lead + first, ...rest];
 }

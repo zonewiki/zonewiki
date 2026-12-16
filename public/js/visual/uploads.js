@@ -12,6 +12,7 @@
 // upload ended goes again at once.
 import { Extension, Node, Plugin } from '../../vendor/tiptap/tiptap.js';
 import { uploadFile, uploadMarkdown } from '../uploads.js';
+import { htmlHasText } from './paste.js';
 
 const UploadChip = Node.create({
   name: 'zvUpload',
@@ -118,7 +119,8 @@ export function visualUploads(page) {
         props: {
           handlePaste(view, event) {
             const files = filesOf(event.clipboardData);
-            if (!files.length) return false;
+            // Files with HTML that has text (Excel's cells and their picture): the text goes in (paste.js).
+            if (!files.length || htmlHasText(event.clipboardData.getData('text/html'))) return false;
             event.preventDefault();
             // Clipboard images (screenshots) get a name of their own: no clash dialog.
             uploadInto(editor, files, { page, unique: files.every(f => f.type.startsWith('image/')) });

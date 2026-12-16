@@ -230,7 +230,8 @@ def test_a_paste_of_lines_into_a_blocks_middle(page, wiki):
     visual_edits_caret(page, "gamma", at_start=True)
     visual_structure_paste(page, "one\ntwo\n")
     out = visual_structure_text(page)
-    assert out == HEAD + "Alpha beta one\n\ntwo\n\ngamma." + TAIL, out
+    # Read as markdown (paste.js): one paragraph of two lines, ended by the last line break.
+    assert out == HEAD + "Alpha beta one\ntwo\n\ngamma." + TAIL, out
     assert visual_edits_reads_back(page)
 
 
