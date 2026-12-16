@@ -276,7 +276,7 @@ Back up `.zone/config` too where the git remote is the only copy, or add the use
 #### Settings that name no user
 
 Zonewiki doesn't start on settings that name no user (an old `password` or `no-login` line doesn't count) where the wiki is named or had users (`Store.StartKind`, `go/internal/store/startkind.go`).
-In format 2 that is always so, no git asked: it says to restore the file from a backup, or add a user (`zonewiki user add NAME`).
+In a named wiki (format 2 or later) that is always so, no git asked: it says to restore the file from a backup, or add a user (`zonewiki user add NAME`).
 In format 0 or 1 it is so where the history has commits by users (or, without a history, a copy made without its dot-files, its folders say it had users: one in `spaces/` (a made space's or a user's), `private/` or `groups/`):
 the start names one of them,
 and says to restore the file from a backup,
@@ -367,7 +367,7 @@ An import (`zonewiki import`) takes the archive's file as it is, an old `no-logi
 #### The first user and the last
 
 The first `user add` ends the wiki's old `password` and takes out its old `mcp-token` and `mcp-read-token` lines, which opened nothing (each user has their own), and says so.
-The last user never goes: a named wiki keeps one, as it is in format 2 and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file that names no user on a named wiki too (`loginTakenAway`, `StartKind`).
+The last user never goes: a named wiki keeps one, as it is named (format 2 or later) and its spaces/ is theirs, so `user remove` refuses the last ("add another first"); the reload and the start refuse a file that names no user on a named wiki too (`loginTakenAway`, `StartKind`).
 
 #### Never back to no admin
 
@@ -416,7 +416,7 @@ and `GET /api/health` answers 503 with it (without a session: only that there is
 so `zonewiki health` (the container's healthcheck) fails until the file is fixed.
 A broken edit never locks everyone out or opens the wiki.
 A file removed while Zonewiki runs counts the same (taking the users away would open the wiki): Zonewiki keeps its settings until the file is back, or a restart.
-So does a file that names no user where there were (by hand, an emptied or truncated file, an old `password` left or not): a named wiki (format 2) keeps one (`loginTakenAway`), and a start refuses such settings too (Settings that name no user, above).
+So does a file that names no user where there were (by hand, an emptied or truncated file, an old `password` left or not): a named wiki (format 2 or later) keeps one (`loginTakenAway`), and a start refuses such settings too (Settings that name no user, above).
 Before the naming, a file that takes an old `password` away is kept out the same way: only a restart takes that, on purpose (whoever reaches the first-run page first then names the wiki), and not where the history has users' commits.
 The reload asks no git for it: the running wiki had a login a moment ago, so it keeps it whatever the file says, and the log says so.
 A wiki not named yet takes a change that leaves it so: it waits for its first user already, and its next start answers for it.
@@ -451,7 +451,7 @@ A request still running after 10 s (`DrainWait`: a slow download) doesn't hold t
 A write doesn't wait for the change: it is asked under both sets, the one in effect and the one waiting, and must hold under both (`UnderBoth`, A write follows a change at once in `docs/spec/security.md`), so a lowered role or a member taken off a list writes nothing from the change on, while what they read and a role raised wait for the swap.
 What needs no login (`authExempt` but `/mcp`, which acts as its token's user: the login and logout, `/setup`, `/signup`, a welcome link, OAuth's token, register and revoke calls and its metadata, `/api/health`, `/public/`) isn't counted, so anyone on the network can't hold every change back with a login whose body never ends.
 Such a route takes the settings once as it begins and answers from that one set (`login`, `SignedIn`, `oauthToken`, `setupRoute`, `welcomeRoute`), so a change taking effect under it can't mix two in one answer: a login checks the user and password and stamps its session from the same set, and a session the next request finds out of date (its user gone or disabled, its password changed, an old password's session after the naming) is none, as ever; what such a route writes is judged again as it is written: setup against the settings file (it names no user yet, and a password it has is the one the session signed in with), a welcome link against the file and the links (still there, its maker still an admin: `linkOpens`), a sign-up besides that sign-up is still on and with the role and approval the file has now, and an OAuth connection against the newest settings under the connections' lock (`NewGrant`, `RefreshGrant`), so a removal that ends the user's connections after it ends this one too.
-A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`EndGoneUsersGrants`), so none comes alive again for a user later made under that name (not at a start refused because the settings file of a wiki that had users is gone, `Store.StartKind`: nothing is ended before the refusal, so restored from a backup, it finds its users' connections, and its admins' links, as they were); a start that names the wiki (`zonewiki user add` while it was down) ends every user's connection and admin link it finds, as a naming at /setup does, since the wiki had no user before, and where that fails (a file that can't be read or written) stops before format 2, so the next start ends them again; a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
+A user who is no longer in the settings, however they went (the admin page, `zonewiki user remove`, the file edited by hand), loses their connections as the change takes effect, and one taken out of the file while Zonewiki was down at the next start (`EndGoneUsersGrants`), so none comes alive again for a user later made under that name (not at a start refused because the settings file of a wiki that had users is gone, `Store.StartKind`: nothing is ended before the refusal, so restored from a backup, it finds its users' connections, and its admins' links, as they were); a start that names the wiki (`zonewiki user add` while it was down) ends every user's connection and admin link it finds, as a naming at /setup does, since the wiki had no user before, and where that fails (a file that can't be read or written) stops before the format is noted, so the next start ends them again; a disabled user keeps theirs, refused while they are. A file saved for a moment with a user left out ends that user's connections too: they connect again.
 
 ## Roles
 
@@ -490,7 +490,7 @@ and an admin without that access manages them on `/admin`.
 #### The first user is an admin
 
 `user add` of the first user writes `role = admin` and says so, unless `--role` says otherwise; so does the first-run page, so that someone can manage the others.
-The first user names the wiki (format 2) as Zonewiki takes the file, running or at its next start, without a restart; the command tells the first user by the file it read (`c.f`), never by a parse that can come back empty.
+The first user names the wiki (format 3) as Zonewiki takes the file, running or at its next start, without a restart; the command tells the first user by the file it read (`c.f`), never by a parse that can come back empty.
 So one person running their own wiki is its admin without doing anything.
 Every other user is an editor unless `--role` says otherwise.
 A wiki from before roles has no admin until `zonewiki user role NAME admin` makes one; nothing else changes for it.
@@ -561,6 +561,8 @@ No Edit, ✎s, Rename or Delete on a page, checkboxes that don't tick (`pageView
 the editor is a 403 before anything is typed;
 no Private or Notes module, no New note or New task (at the top, in the tab bar, the task app's + New, a comment's field; `body[data-viewer]` in `style.css`), and `c n` / `c t` do nothing (`js/shortcuts.js`).
 The task modal still opens on a task: a change there comes back with the message.
+**No My tasks**: nothing is given to a viewer, so what is theirs would be every task, which is All tasks.
+Their Tasks links go to All tasks, the list switcher shows no My tasks, and `/tasks?list=mine` and a `[[tasks: list=mine]]` box show them All tasks with its tabs (Lists → My tasks in `docs/spec/tasks.md`).
 
 #### Why viewers change nothing
 

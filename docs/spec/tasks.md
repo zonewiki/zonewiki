@@ -26,25 +26,30 @@ Case doesn't matter (`[[Tasks:]]`), nor a space after the colon (`[[tasks:list=s
 [[tasks: tag=urgent view=open group=day]]
 [[tasks: view=open]]
 [[tasks: list=groceries tag=weekly]]
-[[tasks: view=today]]
+[[tasks: list=mine view=today]]
 [[tasks: list=groceries view=open]]
-[[tasks: mine=1 group=list]]
+[[tasks: list=mine group=list]]
 [[tasks: tag=work group=none]]
 [[tasks: list=team view=open group=person]]
 ```
 
 | Parameter | Values | Default | Says |
 |-----------|--------|---------|------|
-| `list` | a list's name | — | Which list it shows (Embedding a list) |
-| `mine` | `1` | — | Shows My tasks, whoever looks their own (Lists → My tasks) |
+| `list` | a list's address, `inbox`, `mine`, `all` | `all` | Its source: which tasks it shows, with whose tabs and settings (Embedding a list) |
 | `tag` | comma-separated tags | — | Only tasks with these tags (Filtering an embed) |
 | `assignee` | `me`, a user's name, `none` | — | Only the tasks of that user (Filtering an embed) |
-| `view` | `today`, `open`, `closed` | by the view (Which tab a page opens on) | Which tab it opens on |
-| `group` | `none`, `day`, `person`, `list` | by the view | How the Open tab shows its tasks (Views) |
+| `view` | `open`, `closed`, a tab's name | the source's Opens on (Which tab a page opens on) | Which tab it opens on |
+| `group` | `none`, `day`, `person`, `list` | by the tab | How the tab it opens on shows its tasks (Views) |
 
-**An embed says which tasks it shows and how this page looks at them, nothing else** (`onPage` in `go/internal/web/tasksembed.go`): which tasks by `list`, `mine`, `tag` and `assignee`; how by `view` and `group`.
-What the tasks shown are, their WIP limit, tab names, a new task's tags and keep (Settings), is said once, where they are: a list's in the list's settings, My tasks' in yours, the Inbox's and every other embed's in All tasks', as `/tasks` shows them.
-An embed's own `limit`, `labels`, `new`, `keep` or `pin` (from before) is ignored, and stays as written.
+**Every task view shows one source**: a list, the Inbox, My tasks or All tasks.
+`list=` names it, in an embed and in an address alike: `list=shop`, `list=inbox`, `list=mine`, `list=all`; **without `list=` it is All tasks**, as `/tasks` is.
+`tag=` and `assignee=` are filters on top of it.
+The source's tabs and settings are the embed's: a box of a source shows its tabs on every page alike (Saving and editing tabs).
+
+**An embed says which tasks it shows and how this page looks at them, nothing else** (`onPage` in `go/internal/web/tasksembed.go`): which tasks by `list`, `tag` and `assignee`; how by `view` and `group`.
+What the tasks shown are, their tabs and WIP limits, a new task's tags and keep (Settings), is said once, where they are: a list's in the list's settings, My tasks' and the Inbox's in yours, All tasks' in All tasks'.
+An embed's own `new`, `keep` or `pin` (from before) is ignored, and stays as written.
+`mine=1`, `labels=` and `limit=` are no params of an embed: the step to format 3 rewrote them in every page and task (The step to format 3 in `docs/spec/deployment.md`), and one written since is ignored, and stays as written.
 
 The params can be changed without editing the page: List settings… in the ⋯ menu of the embed's toolbar (see Settings).
 In the editor, the formatting bar's Task list button shows the same dialog, with which list the embed shows, to write the embed or change the one the cursor is on (Task list dialog in `docs/spec/editor.md`).
@@ -58,7 +63,9 @@ A name no list has shows a line that says so, with a button that makes the list 
 `list=inbox` shows the Inbox, the tasks in no list: whoever looks their own (Lists → The Inbox; `list=none` says the same).
 The name is cleaned like tags, lowercased (`CleanList`).
 
-`mine=1` shows My tasks, with your settings of it, and a new task made there goes into the Inbox; an embed of no list is All tasks, with its settings.
+`list=mine` shows My tasks, whoever looks their own, with their tabs and settings, and a new task made there goes into the Inbox; to a viewer, who has no My tasks, it shows All tasks with its tabs (Viewers in `docs/spec/users.md`).
+`list=all`, and an embed with no `list=`, is All tasks, with its tabs and settings.
+`inbox`, `none`, `mine` and `all` name no list: no list is called so (List names).
 A new task made in an embed of no list (a `tag=` filter, a `view` or `group` too) on a page of the main space or of a made space starts in that space's `general` (`data-new-list`, `embedNewList` in `go/internal/web/tasksembed.go`; `newTaskList` in `tasks.js`), where the reader may put a task there (`MayPutAt`), so that what is typed on a page is seen by its readers; the list is made with the first task when the space has none (The list general), and the List field offers it before (`data-new-list-pending`).
 An embed filtered by person (`assignee=`, whatever it names) is a personal view, as My tasks: a new task made there is its typist's, in their Inbox, wherever the page is.
 On your own pages and your private spaces' pages, for a reader who doesn't write tasks in the page's space (a viewer, who isn't in an everyone-reads space), and in a preview or sharing mode, it is your Inbox, as the line under the title says (Where a new task goes).
@@ -76,14 +83,15 @@ The chip is locked, and a new task here is assigned to the one user it names.
 ### Which tab and how
 
 `view=` opens on that tab whenever the page is opened; a URL `?view=` overrides it, and a reload stays on the tab it showed (Which tab a page opens on).
-`closed` is the Closed view, which has no tab.
+`open` is the Open tab, whatever its name; `closed` is the Closed view, which has no tab.
 Case doesn't matter, also over a tab of that name.
 Any other word (1 to 30 characters, `_` for a space) names one of the filter tabs the box draws, `_` and a space alike, a run of them as one, any case: `view=next_2_days` opens the tab **Next 2 days**, the first of that name.
-A word no tab has (a tab renamed since) is as no `view=`: the tab this browser tab remembers, else the view's default; the server logs it (`OpenedTab`).
-The tabs' old names (`focus`, `plan`) are no tab's: they open the default.
+`today` is no keyword: `view=today` is the tab named **Today**, where the source has one.
+A word no tab has (a tab renamed or deleted since) is as no `view=`: the tab this browser tab remembers, else the source's Opens on; the server logs it (`OpenedTab`), but not for a set the reader isn't shown.
+The tabs' old names (`focus`, `plan`) are no tab's: they open as without `view=`.
 
-`group=` says how the Open tab shows its tasks (Views): one list (`none`), the Plan board by start date (`day`), a section per assignee (`person`) or per list (`list`).
-It says nothing of the tab: `view=open` alone opens the Open tab as `group=` says, or by day.
+`group=` says how the tab the box opens on shows its tasks (Views): one list (`none`), the Plan board by start date (`day`), a section per assignee (`person`) or per list (`list`); over that tab's own grouping, and over the source's The Open tab shows.
+It says nothing of which tab: `view=open` alone opens the Open tab as `group=` says, or as the source sets it.
 The control beside the tabs still changes it, for the browser tab.
 A view that doesn't offer the one named (By person for one alone in the wiki) shows Plan on the Open tab and one list on a filter tab.
 
@@ -284,33 +292,35 @@ one you changed since stays, and completing the reopened task again then spawns 
 
 ## Views
 
-A view's tabs are saved filters: **Open**, every open task, and one or more filter tabs, the first of which is **Today** (`by:today`) until the view's tabs are saved (Saving and editing tabs).
+A view's tabs are its source's (Task list embed): **Open**, every open task, and any number of filter tabs, saved filters such as **Today** (`by:today`), or none (Saving and editing tabs).
 A link under the list opens **Closed**, the closed tasks.
-A view says which tasks each tab shows and how it draws them, and has one name for each: `view=` is `today` (the first filter tab), `open` (the Open tab) or `closed`; `group=` is `none`, `day`, `person` or `list`.
-These are the names in embeds, in links (`/tasks?view=open&group=person`), in the registries and in the settings dialog; `view=` also names a filter tab by its name (Which tab and how).
+A view says which tasks each tab shows and how it draws them, and has one name for each: `view=` is `open` (the Open tab), `closed` or a filter tab's name; `group=` is `none`, `day`, `person` or `list`.
+These are the names in embeds, in links (`/tasks?view=open&group=person`), in the registries and in the settings dialog (Which tab and how).
 The names of before 2026-11 (`view=focus`, `view=plan`, `plan=on|off`) are no view's nor tab's: an embed or a link with one opens the default tab, and a registry's setting with one is left out (The registry).
 
 | Tab or view | Shows | Section |
 |-------------|-------|---------|
 | Open | Every open task: one list, the Plan board, by person or by list | Open as one list, The Plan board, By person and By list |
-| A filter tab | The open tasks its words pass, drawn as Open draws its own; by default Today, what is to do now | A filter tab's rules, The first tab |
+| A filter tab | The open tasks its words pass, drawn as Open draws its own; Today, what is to do now, is one | A filter tab's rules, Today |
 | Closed | The closed tasks, a page at a time; a link under the list, no tab | Closed |
 
 Which tabs a view shows is the server's (`tabsOf` in `web/tasksembed.go`), from the registries (The registry):
 
 | View | Its tabs |
 |------|----------|
-| My tasks (`/tasks?mine=1`), and a `mine=1` embed on any page | Your `mine_tabs`, else the default (`TabsOf`); the default to one with no private folder. In an embed each reader gets their own, never the page writer's: a page is rendered for each request, and no page's HTML is kept (`Cache-Control: no-store`) |
-| All tasks (`/tasks`) | Everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own `all_tabs`: one of yours named as one of everyone's filter tabs (in any case) takes its place, one named as everyone's Open entry is left out (`AllTabs`, `MergeTabs`) |
+| My tasks (`/tasks?list=mine`), and a `list=mine` embed on any page | Your `mine_tabs`, else the default (`TabsOf`); the default to one with no private folder; to a viewer All tasks' (Lists → My tasks). In an embed each reader gets their own, never the page writer's: a page is rendered for each request, and no page's HTML is kept (`Cache-Control: no-store`) |
+| All tasks (`/tasks`, `list=all`), and an embed of no list on any page | Everyone's `all_tabs`, only to who sees the main space (anyone else the default), then your own `all_tabs`: one of yours named as one of everyone's filter tabs (in any case) takes its place, one named as everyone's Open entry is left out (`AllTabs`, `MergeTabs`) |
 | A list's page, and a `list=` embed of it | The list's own set (its entry's `tabs`, else the default), then your own tabs of it (your registry's `list_tabs`, under the list's address), merged as on All tasks (`ListTabs`); a list sharing mode hides draws the default |
-| The Inbox, Updates, any other embed on a page | The default |
+| The Inbox (`/tasks?list=inbox`), and a `list=inbox` embed | Your `inbox_tabs`, else the default |
+| Updates | The default |
 
-The default is Open and Today (`by:today`), named by the view's `labels` and with its `limit` as Today's WIP limit (`DefaultTabs`): a list's own settings, the Inbox's and an embed of no list's those of All tasks, My tasks' those of My tasks (Tab names, The WIP limit).
+**The default is Open alone** (`DefaultTabs`), for every source: a source shows a filter tab only where its set holds one.
+No code makes a filter tab for a kind of source; My tasks' Today is a set written for a new user (Lists → My tasks).
 
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field).
 It draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
 Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number; this browser tab keeps which tab it was (`zone-tasks-back:`), so a reload of Closed still takes its words.
-A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`; a `focus` remembered from before reads as `tab:0`); `namedView` turns the names of links and embeds into that where a page opens.
+A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`; a `focus` remembered from before reads as `tab:0`); `namedView` turns the names of links and embeds into that where a page opens, `open` and `closed` as keywords and any other word as a tab's name.
 
 ### A filter tab's rules
 
@@ -326,12 +336,12 @@ A tab is undated without a `start:` or `by:` word (a `due:`-only one too), with 
 | Plan | Offered but where the tab covers one day (on Today every task is today's) | `oneDay`, `groupsOffered` |
 | Empty | "Nothing planned for today" on today alone, "Nothing planned for <day>" on another single day, "Nothing planned up to <day>" its last day, "Nothing planned from <day>" when it has no end, "Nothing here." undated; where its last day is today a **Plan your day** button opens the Open tab by day (`data-goto-tab`) | `tabEmptyWords`, `renderEmpty` |
 | WIP limit | Drawn as one list, a warning at the tab's limit; on the board a day at it is flagged | The WIP limit |
-| Grouping and sort | The tab's own, as it was saved; else the first tab the view's `group=` and a later one Flat, and the manual order | The tabs and the Open tab's control, Sorting |
+| Grouping and sort | The tab's own, as it was saved, else Flat and the manual order; the tab a page opens on takes the embed's or the link's `group=` | The tabs and the Open tab's control, Sorting |
 
 ### The tabs and the Open tab's control
 
-A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open · Today**.
-The control carries each set the view has as a save's `was_tabs` wants it (`data-tabs-mine`, `data-tabs-shared`, `data-tabs-own`) and which you may save (`data-tabs-whose`: `mine`; `own`, `shared`; each exactly where its save would pass, `TabsRefused`).
+A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open** alone, and after the tabs a **+** where you may add one (Adding a tab).
+The control carries each set the view has as a save's `was_tabs` wants it (`data-tabs-mine`, `data-tabs-inbox`, `data-tabs-shared`, `data-tabs-own`) and which you may save (`data-tabs-whose`: `mine`; `inbox`; `own`, `shared`; each exactly where its save would pass, `TabsRefused`).
 Where the tab shown has a menu (`data-menu` on it), it carries a **▾** (`data-tab-menu` on the control): a click on it opens the menu instead of switching to it again; a tab with no menu for the viewer (everyone's Open, to a member) has no ▾, and a click on it does nothing (Saving and editing tabs). The click still reaches the page, so its popups close as for any other.
 On phones the tabs' control spans the full width.
 
@@ -352,22 +362,23 @@ One person without lists sees Flat and Plan, and **d** flips between them.
 A control of named choices rather than a dropdown: each is one click, the one shown is seen at a glance, and "Plan" names what the board by day is for.
 "Flat", not "List": a list is a place a task is in (Lists), and By list, beside it, means that.
 
-The Open tab's default is the view's `group=` (Plan without it; `data-init-group`), set in the settings dialog (The Open tab shows).
-A filter tab opens with its own `group`; without one the first filter tab takes the view's `group=` and a later one opens Flat (`none`).
+The Open tab's default is the source's `group` (Plan without it; `data-init-group`), set in the settings dialog (The Open tab shows).
+A filter tab opens with its own `group`; without one it opens Flat (`none`).
+An embed's or a link's `group=` is over both, on the tab the page opens on (Which tab and how).
 A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|tab:<i>` after it for a filter tab's: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default, and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
 With more than two choices the control is `.tasks-cut--more`.
 On a phone the control has the line under the tabs, with the Order (The header).
 
 ### Which tab a page opens on
 
-Initial view, when a page is opened: URL `?view=` > embed `view=` > tab remembered in `sessionStorage` > the view's default (`data-default-view`, `DefaultView` in `buildTasksEmbed`).
-`view=today` is the first filter tab.
+Initial view, when a page is opened: URL `?view=` > embed `view=` > tab remembered in `sessionStorage` > the source's Opens on > the leftmost tab.
 A link's `?view=<name>` also opens the filter tab of that name (`_` or a space, a run of them as one, any case: `?view=next_2_days`; `TasksCore.tabNamed`), with its `&group=` where the tab offers it; an unknown name is passed over.
 An embed's `view=` (and a list's) names a filter tab the same way: the server matches it to the tabs the box draws and hands the browser the tab's name, or nothing for a name no tab has (Which tab and how).
 
-**What is yours to do opens on the first tab, a place you look into on Open.**
-The first tab: My tasks, a list of your own, a view of every task on a page, and `/tasks` where the Tasks links go there (a wiki without lists).
-Open: a shared list (a team opens its list for the backlog and what no one has, which Today by its dates leaves out), the Inbox (what was captured, with or without a date), and All tasks beside My tasks.
+**A source opens where its Opens on says** (`view` in its settings: Settings): a list's for everyone who sees it, All tasks' for everyone, My tasks' and the Inbox's for you alone.
+Without one, or when the tab it names is gone (deleted, renamed), it opens on its leftmost tab, Open where nothing moved it.
+No code picks a tab by the kind of source: My tasks opens on Today because its Opens on says so, as a new user's does (Lists → My tasks).
+An embed's `view=` and `group=` are the page's, over the source's (Which tab and how).
 
 **A reload (F5) keeps the tab**: the tab shown is remembered for the browser tab (`sessionStorage` `zone-tasks-shown:<path>#<instance>`, saved when a tab is chosen and when the page opens on one), and on a reload (`performance`'s navigation type `reload`) it comes first, before the URL's and the embed's `view`.
 The tab the user chose is kept apart (`zone-tasks-tab:<path>#<instance>`): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
@@ -383,32 +394,59 @@ My tasks' tabs are yours; All tasks' are everyone's set, changed by the main spa
 A list's page and a `list=` embed draw its own set and yours (`data-tabs-list` its address, `data-tabs-whose` `shared` for who manages it, `own` for who may save tabs of their own, `OwnListTabsRefused`), edited as All tasks' are.
 Their saves name the list by `data-tabs-list` (`{list}`, `{list, own: true}`), never All tasks' sets nor a name taken from elsewhere.
 A list's view whose tab control lacks `data-tabs-list` offers no edit at all, rather than save to All tasks'.
-A `mine=1` embed on a page draws the reader's own My tasks tabs and edits them as My tasks does (`data-tabs-whose` `mine`, saves `{mine: true}`), whoever wrote the page.
-The Inbox and any other embed on a page show their default tabs, which aren't edited.
+A `list=mine` embed on a page draws the reader's own My tasks tabs and edits them as My tasks does (`data-tabs-whose` `mine`, saves `{mine: true}`), whoever wrote the page.
+The Inbox's tabs are yours, as My tasks' are, on `/tasks?list=inbox` and in a `list=inbox` embed alike (`data-tabs-whose` `inbox`, saves `{inbox: true}`).
+An embed of no list draws All tasks' sets and edits them as `/tasks` does.
 What the page offers is what `data-tabs-whose` names, which is where the save would pass (`js/taskeditabs.js`); the save decides (Saving settings).
 
 | Where | You save |
 |-------|----------|
 | My tasks | Its tabs (`mine`), with a private folder and where you may write your own tasks |
-| All tasks, as an owner of the main space | Everyone's tabs (`shared`); your own tabs too, though a new tab goes into everyone's |
+| The Inbox | Its tabs (`inbox`), as My tasks' |
+| All tasks, as an owner of the main space | Everyone's tabs (`shared`), and your own (`own`) with a private folder |
 | All tasks, anyone else with a private folder | Your own tabs (`own`), shown after everyone's |
-| A list, as who manages it | The list's tabs (`shared`, `{list}`); your own of it too, though a new tab goes into the list's |
+| A list, as who manages it | The list's tabs (`shared`, `{list}`), and your own of it (`own`) with a private folder; a private list's tabs are the list's alone |
 | A list, anyone else who sees it, with a private folder and not a viewer | Your own tabs of it (`own`, `{list, own: true}`), shown after the list's |
 
 **Save as tab…** in the list's ⋯ menu, and **Save as tab** at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
-The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last: into My tasks' tabs, on All tasks into everyone's for an owner and into your own for anyone else, on a list into the list's for who manages it and into your own of it for anyone else.
-The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list").
+The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last, into the set it is for (Who a new tab is for).
+The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list", as Just me / Everyone stands).
+
+#### Who a new tab is for
+
+**A new tab asks who it is for** where there is a choice: the **Save as tab** dialog and the **+** (Adding a tab) show **Just me** / **Everyone**, **Just me** chosen when they open.
+There is a choice where you may save both the shared set and your own (`data-tabs-whose` holds `shared` and `own`): who manages a shared list, on the list; an owner of the main space, on All tasks.
+**Just me** puts the tab into your own tabs, shown after the shared ones and to you alone; **Everyone** into the shared set, for everyone who sees the list or All tasks.
+So nothing goes to everyone unasked, and what is shared is a choice made on the screen.
+Where there is no choice the tab goes where it can and the dialog says where: your own, to who may not change the shared set; My tasks' and the Inbox's, which are yours; a private list's, whose set is yours alone; the shared set, to one who may change it but has no private folder (Zonewiki's own account).
+
+#### Adding a tab
+
+**A + at the end of the tabs** (after **More ▾** where tabs fold away) adds a tab from presets:
+
+| Item | Adds |
+|------|------|
+| **Today** | `by:today`: started today or earlier, due today or overdue (Today) |
+| **Tomorrow** | `by:tomorrow` |
+| **Next 7 days** | `by:+7` |
+| **Save the filter…** | The **Save as tab** dialog, with the filter field's words; offered while the field holds words of yours |
+
+A preset is added at once, last, under its name, with no grouping, sort or limit of its own, to the set Just me / Everyone at the top of the menu picks where there is a choice (Who a new tab is for); the page loads again on it, as after any save.
+A preset whose name the set has already (in any case) is refused as any save of a name taken, in a notice.
+The + is where the page offers a save (`data-tabs-whose`), and nowhere else: not to a viewer, not in sharing mode, not on Updates.
+So Today, deleted, is two clicks away again.
 
 A tab's menu is a click on the tab shown (its **▾**), or a right-click, the menu key or Shift+F10 on any tab (`Tab: <name>`):
 
 | Item | Does | Offered |
 |------|------|---------|
 | **Rename…** | Asks a new name | on every tab of a set you save |
-| **Edit…** | The **Edit tab** dialog: Name, Filter (empty: every open task), Shows (As the view does, Flat, Plan, By person, By list), Order (As the view does, Manual, Due date, Created), WIP limit (1–99, empty none) | on a filter tab |
+| **Edit…** | The **Edit tab** dialog: Name, Filter (empty: every open task), Shows (As the view does, Flat, Plan, By person, By list), Order (As the view does, Manual, Due date, Created), WIP limit (1–99, empty none) | on a filter tab; on Open, Name and WIP limit alone |
 | **Move left**, **Move right** | Swaps it with its neighbour in its set | where it has one there; not on, nor toward, a tab of your own in the place of everyone's, where the move would show nothing |
-| **Delete** | Takes it out | not on Open nor on the first filter tab of My tasks' or everyone's set |
+| **Delete** | Takes it out | on every filter tab of a set you save |
 
-Open is an entry of its set like the filter tabs: it is renamed and moved, never edited or deleted.
+Open is an entry of its set like the filter tabs: it is renamed, moved and given a WIP limit (**Edit…** with Name and WIP limit alone), never given a filter, a grouping or a sort, and never deleted.
+Any filter tab can be deleted: a set with Open alone is a set (Today, deleted, stays deleted).
 On All tasks, to who may not change everyone's tabs, a filter tab of everyone's offers **Edit…** alone, with its name fixed: it is saved as a tab of your own of that name, which takes its place for you ("Saved as a tab of yours of this name: it takes the place of everyone’s, for you.").
 Everyone's Open offers nothing there ("This tab is everyone’s: the owners of the main space change it.").
 A list does the same with its own set, to who doesn't manage it ("This tab is everyone’s: who manages the list changes it.").
@@ -517,7 +555,7 @@ What is the day's alone stays the day's: the WIP limit's flag, the due and carri
 **1**–**7** and **0** plan the selected tasks there as on every tab; dragging onto a day needs Plan.
 
 On Today a section holds the tasks of the day: By person is who does what today, a team's morning; By list what each list has on.
-`[[tasks: view=today group=person]]` and `/tasks?view=today&group=person` open it; a view's `group=day` is one list there.
+On a list whose tabs have a Today, `[[tasks: list=team view=today group=person]]` and `/tasks?list=team&view=today&group=person` open it; a view's `group=day` is one list there.
 
 #### Sections by person
 
@@ -537,13 +575,12 @@ a task leaving a group's list for one more people see asks the same (Moving a ta
 A card there has no list chip.
 A task's section is the list its `list` names, known to the page or not: the page reads the lists you see once (`data-lists`) and the tasks again every minute (`zone:tasks-changed`), so a list renamed, made or moved where you see it since then is a section of its own after the others, named as the task names it, with its space as any list (`listLabel`, A list's address), with no lock, taking no drop (the page doesn't know who sees it), and a card dragged out of it goes back into it with Undo; only a task in no list is in the Inbox, and a reload shows the list as any other.
 
-### The first tab
+### Today
 
-The first filter tab of a set is the one `view=today` opens, the one What is yours to do opens on, and the one that can't be deleted: a set keeps one besides Open (Saving and editing tabs).
-It is the first in the set's order but Open, wherever Open stands.
-Until a view's tabs are saved it is **Today** (`by:today`), named by the view's `labels`.
+**Today** is a filter tab like any other, `by:today`: in My tasks' set for a new user (Lists → My tasks), one of the **+**'s presets (Adding a tab), renamed, moved, edited and deleted as any filter tab.
+`view=today` opens the tab named Today, where the source has one (Which tab and how); nothing else looks for it, nor for a set's first filter tab.
 
-**Today** is what you're working on now (`by:today`, as the filter reads it: started today or earlier, or due today or overdue, as `TasksCore.isFocus` says; on the board: Today, its carried-over tasks included, and overdue tasks wherever their start date puts them).
+It is what you're working on now (`by:today`, as the filter reads it: started today or earlier, or due today or overdue, as `TasksCore.isFocus` says; on the board: Today, its carried-over tasks included, and overdue tasks wherever their start date puts them).
 It is Open filtered: one list in the same order (`byOpenOrder`), so there is one manual order, and ordering on Today orders Open (The manual order).
 That fits a shopping list: Open is the shop's order, Today today's list, and an item added on Today (on top) is dragged into place among today's items, which places it in the shop's order.
 Due and overdue tasks have no section of their own: they keep their place in the order, marked by their deadline colour.
@@ -551,7 +588,7 @@ Today has no order of its own besides the start date: a start date is the one co
 
 Its rules are those of a tab of today alone (A filter tab's rules): a new task made there starts today, a swipe left unplans, there is no Plan, and empty it says "Nothing planned for today" with **Plan your day**.
 With a limit it warns when it reaches it ("⚠ 6 tasks in Today (limit: 5)").
-The Tasks links (with the due count) open on a view's first tab unless another tab was used this session; the count goes by Today's rule on the server (`tasklogic.TaskFocus`), whatever a view's first tab says.
+The Tasks links' due count goes by Today's rule on the server (`tasklogic.TaskFocus`), whatever tabs My tasks has (Counts in `docs/spec/navigation.md`).
 
 ### Closed
 
@@ -641,15 +678,13 @@ Dates decide where a task appears, never whether.
 ## Settings
 
 **List settings…**, the first item of the list's **⋯ menu** (on a wiki page the ⋯ of the embed's toolbar, `#task-more-btn`; on the Tasks page the page's own ⋯ beside the heading, which holds the list's actions too: The Tasks page's ⋯ menu), opens **List settings** (`#task-settings-modal`, `js/tasksettings.js`): what the list is and how it opens.
-A setting is kept where it belongs: what the tasks shown are with them (a list's own with the list, My tasks' with you, All tasks' for everyone), how a page looks at them in that page's `[[tasks: …]]`.
-The tabs of My tasks and of All tasks are no field of it: they are saved and edited on the tabs themselves (Saving and editing tabs).
+A setting is kept where it belongs: what the tasks shown are with them (a list's own with the list, My tasks' and the Inbox's with you, All tasks' for everyone), how a page looks at them in that page's `[[tasks: …]]`.
+Tabs are no field of it, their names and WIP limits neither: they are saved and edited on the tabs themselves (Saving and editing tabs).
 
 | Field | Setting | Whose | |
 |-------|---------|-------|---|
-| Opens on | `view` | the page's embed; the list's on `/tasks?list=` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks itself; a `mine=1` embed, which draws them, offers Open and Today alone), by their names: the first as `today`, another as its name (`view=Next_2_days`), none named as a view; Closed is offered only where the page says `view=closed`; on a page a `view=` naming none of these (a `mine=1` box's own tab, a tab no longer there) is offered as written, so a Save leaves it unless Opens on is changed |
-| The Open tab shows | `group` | the page's embed; the list's on `/tasks?list=` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
-| WIP limit (on request) | `limit` | the list's | 1–99, empty for none: its Today tab's (The WIP limit) |
-| Tab names (on request) | `labels` | the list's | The names of its Open and Today tabs; empty keeps Open and Today (Tab names) |
+| Opens on | `view` | the page's embed; the source's on `/tasks` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks and the Inbox; a `list=mine` or `list=inbox` embed, which draws each reader's own, offers Open alone), by their names: Open as `open`, a filter tab as its name (`view=Next_2_days`); Closed is offered only where the page says `view=closed`; empty: the leftmost tab; on a page a `view=` naming none of these (a `list=mine` box's own tab, a tab no longer there) is offered as written, so a Save leaves it unless Opens on is changed |
+| The Open tab shows | `group` | the page's embed; the source's on `/tasks` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | Tags of a new task (on request) | `new` | the list's | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |
 | Hide when sharing (on request) | `noshare` | the list's | The list is left out of the list switcher in sharing mode |
@@ -662,32 +697,31 @@ The tabs of My tasks and of All tasks are no field of it: they are saved and edi
 | View | Fields | For whom |
 |------|--------|----------|
 | A list (`/tasks?list=`, or a page that shows it) | all but the filter on `/tasks?list=`; on a page the tab, the grouping and the filter are the page's (the list's own fields only for who manages it) | everyone who sees the list, or only you for a private list |
-| An embed of no list, of My tasks or of the Inbox (`[[tasks: tag=work]]`) | Opens on, The Open tab shows and the filter, written in its `[[tasks: …]]`; the rest is All tasks' (My tasks' for `mine=1`), set there. A `mine=1` embed's Opens on offers Open and Today alone, by those words: it draws the reader's own tabs, which the page's other readers don't have | everyone who sees the page |
+| An embed of no list, of All tasks, of My tasks or of the Inbox (`[[tasks: tag=work]]`) | Opens on, The Open tab shows and the filter, written in its `[[tasks: …]]`; the rest is its source's, set there. A `list=mine` or `list=inbox` embed's Opens on offers Open alone, by that word: it draws the reader's own tabs, which the page's other readers don't have | everyone who sees the page |
 | All tasks (`/tasks`) | Opens on, The Open tab shows, Tags of a new task | everyone |
-| My tasks (`/tasks?mine=1`) | Opens on, The Open tab shows | you alone |
+| My tasks (`/tasks?list=mine`) | Opens on, The Open tab shows | you alone |
+| The Inbox (`/tasks?list=inbox`) | Opens on, The Open tab shows | you alone |
 
-WIP limit and Tab names are a list's alone: My tasks' and All tasks' tabs each have their own name and limit, and the dialog offers neither there (`has` in `settingsForm`).
-A list with a set of tabs of its own (its entry's `tabs`, `data-settings-list-tabs`) is the same: its tabs have their names and limits, so neither is offered; its stored `labels` and `limit` stay, unused.
+No view offers a WIP limit or tab names: they are each tab's (The WIP limit, Tab names; `has` in `settingsForm`).
 The dialog shows what is changed most: Opens on and The Open tab shows.
 The other fields show only when set as the dialog opens (`[data-field]`, `showField` in `settingsForm`);
-for the rest a line of quiet words under the fields offers each the view has, "+ WIP limit", "+ Tab names", "+ Tags of a new task", "+ Filter by tag", "+ Filter by person", "+ Keep tasks", "+ Hide when sharing", "+ Leave out of My tasks" (`.task-add-fields`, as in the task dialog): a click shows the field and puts the cursor in it, and ticks a box (Keep tasks, Hide when sharing, Leave out of My tasks), since asking for it is asking for that.
+for the rest a line of quiet words under the fields offers each the view has, "+ Tags of a new task", "+ Filter by tag", "+ Filter by person", "+ Keep tasks", "+ Hide when sharing", "+ Leave out of My tasks" (`.task-add-fields`, as in the task dialog): a click shows the field and puts the cursor in it, and ticks a box (Keep tasks, Hide when sharing, Leave out of My tasks), since asking for it is asking for that.
 A list is pinned and unpinned in the Tasks page's ⋯ menu, where this dialog is opened too, not here (The Tasks page's ⋯ menu).
 The line above Save says whose the settings are: the list's, for everyone (or "which only you see" for a private list), or the page's.
 
 ### The WIP limit
 
-A WIP limit (work in progress) is a filter tab's: a list's `limit` is its Today tab's, a saved tab's `limit` its own (Saving and editing tabs).
-The tab shown warns at this many tasks while drawn as one list ("⚠ 6 tasks in Today (limit: 5)", with the tab's name), and on the Plan board a day section with at least this many is flagged amber, with a ⚠ titled "Over the limit (6/5)" (`.board-day--over`): the shown filter tab's limit, on the Open tab the first filter tab's (`LIMIT` in `tasks.js`).
-A list's number outside 1–99 is taken as the nearest of them (`EmbedLimit`); a tab's is refused.
+A WIP limit (work in progress) is a tab's, Open's too: its `limit` in its set, set by **Edit…** on the tab (Saving and editing tabs).
+The tab shown warns at this many tasks while drawn as one list ("⚠ 6 tasks in Today (limit: 5)", with the tab's name), and on the Plan board a day section with at least this many is flagged amber, with a ⚠ titled "Over the limit (6/5)" (`.board-day--over`): the shown tab's limit, on the Open tab Open's own (`LIMIT` in `tasks.js`).
+A tab without one has none: no tab borrows another's.
+A number outside 1–99 is refused (`CheckTabs`).
 
 ### Tab names
 
-A list's `labels` gives its tabs its own names, in on-screen order, e.g. `Catalogue,Shopping` for a shopping list.
-Only the words change: views, `view=` values and links keep their names.
-An empty entry keeps the default, `_` stands for a space (params split on whitespace), and a name is cut to 30 characters (`EmbedLabels`).
-They name the list's default tabs (`DefaultTabs`), which the browser reads back from the buttons (`tabLabel`) for the "← Back to …" link, Opens on and the ⟲ tooltip.
-My tasks' and All tasks' tabs are named where they are saved (Saving and editing tabs).
-The `labels` and `limit` they had before tabs stay in the registry (`TabLegacyKeys`): they name their default tabs until a set is saved (a `mine=1` embed's too, which then draws My tasks' set), and those of the Inbox and an embed of no list, which have no tabs of their own, also after; nothing sets them any more.
+A tab's name is its `name` in its set, Open's too, given by **Rename…** or **Edit…** (Saving and editing tabs): a shopping list's tabs can read **Catalogue** and **Shopping**.
+Only the words change: `view=open` and links keep their names, and `view=` names a filter tab by its name (Which tab and how).
+The browser reads the names back from the buttons (`tabLabel`) for the "← Back to …" link, Opens on and the ⟲ tooltip.
+A list's, My tasks' or All tasks' settings hold no `labels` nor `limit`: the step to format 3 made them the tabs' (The step to format 3 in `docs/spec/deployment.md`), and one written by hand since is kept as a key Zonewiki doesn't know, read by nothing (`ListSettingKeys`).
 
 ### Not which list it shows
 
@@ -706,15 +740,17 @@ Where its tabs go it says on the tabs' control (`data-tabs-*`: The tabs and the 
 
 | What | Kept in | Example |
 |------|---------|---------|
-| A list's own settings | the registry (The registry), wherever the dialog was opened: on `/tasks?list=<name>` or on a page that shows the list; they hold wherever the list shows | `{"name": "shop", "limit": "8"}` |
+| A list's own settings | the registry (The registry), wherever the dialog was opened: on `/tasks?list=<name>` or on a page that shows the list; they hold wherever the list shows | `{"name": "shop", "view": "Shopping"}` |
 | An embed on a page | that `[[tasks: …]]`: the tab, the grouping and the filter, and nothing else | `[[tasks: tag=work view=open]]` |
-| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; changed by the main space's owners (`setsAllTasks`), as they manage its lists; no pin and no filter (`AllSettingKeys`); its `labels` and `limit` from before tabs are read, kept and set no more (Tab names) | `"all": {"view": "open", "group": "none"}` |
+| All tasks (`/tasks`) | the shared registry's `all` (`allTasksParams`), the main space's: for who is in it, anyone else gets the defaults; changed by the main space's owners (`setsAllTasks`), as they manage its lists; no pin and no filter (`AllSettingKeys`) | `"all": {"view": "open", "group": "none"}` |
 | All tasks' tabs | everyone's in the shared registry's `all_tabs`, changed by the main space's owners; your own in your registry's `all_tabs` | `"all_tabs": [{"name": "Open", "open": "1"}, {"name": "This week", "filter": "by:+6"}]` |
-| My tasks (`/tasks?mine=1`) | your registry's `mine` (`MineParams`, `SetMineParams`, `MineSettingKeys`; one with no private folder has none to set: 400), for you alone; no pin and no filter; `labels` and `limit` as All tasks' | `"mine": {"view": "today"}` |
+| My tasks (`/tasks?list=mine`) | your registry's `mine` (`MineParams`, `SetMineParams`, `MineSettingKeys`; one with no private folder has none to set: 400), for you alone; no pin and no filter | `"mine": {"view": "Today"}` |
 | My tasks' tabs | your registry's `mine_tabs` | `"mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today", "limit": "5"}]` |
+| The Inbox (`/tasks?list=inbox`) | your registry's `inbox`, as `mine` | `"inbox": {"view": "open"}` |
+| The Inbox's tabs | your registry's `inbox_tabs`, as `mine_tabs` | `"inbox_tabs": [{"name": "Open", "open": "1"}, {"name": "Next 7 days", "filter": "by:+7"}]` |
 
-My tasks' dialog says "For My tasks: yours alone."
-Unset, it opens on its first tab, with Plan on the Open tab.
+My tasks' dialog says "For My tasks: yours alone.", the Inbox's "For your Inbox: yours alone."
+Unset, a view opens on its leftmost tab, with Plan on the Open tab.
 What Zonewiki mails you about your tasks is not a setting of My tasks or of any list: it is on the **Notifications** tab of your Settings (Mail, under News on your tasks).
 
 ### Saving settings
@@ -728,6 +764,8 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 | `{all: true, was, set}` | All tasks | "Change the settings of All tasks" |
 | `{mine: true, was, set}` | My tasks | "Change the settings of My tasks" |
 | `{mine: true, was_tabs, tabs}` | My tasks' tabs, in your registry's `mine_tabs` (`SetTabs`) | "Change the tabs of My tasks" |
+| `{inbox: true, was, set}` | the Inbox's settings, in your registry's `inbox` | "Change the settings of the Inbox" |
+| `{inbox: true, was_tabs, tabs}` | the Inbox's tabs, in your registry's `inbox_tabs`, as My tasks' | "Change the tabs of the Inbox" |
 | `{all: true, was_tabs, tabs}` | everyone's tabs of All tasks, in the shared registry's `all_tabs`: as `{all: true, was, set}`, its owners alone (`AllTasksRefused`) | "Change the tabs of All tasks" |
 | `{all: true, own: true, was_tabs, tabs}` | your own tabs of All tasks, in your registry's `all_tabs`; `tabs: []` takes the key out (nothing is written where there is none) | "Change your tabs of All tasks" |
 | `{list, was_tabs, tabs}` | a list's shared tabs, in its entry's `tabs` in its registry (`SetListTabs`): as `{list, set}`, who may manage the list alone | "Change the tabs of list #<name>" |
@@ -735,12 +773,12 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
-The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `limit` 1–99, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter, `mail` the kinds of mail, and only where a task can be given to you; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused; My tasks and All tasks no `labels` nor `limit` any more, `MineSettingKeys`, `AllSettingKeys`).
+The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter, `mail` the kinds of mail, and only where a task can be given to you; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused; no view takes `labels` nor `limit`, `MineSettingKeys`, `AllSettingKeys`).
 
-A set of tabs is sent whole: `tabs`, a list of `{name, open, filter, group, sort, limit}` as the registry keeps them (values text, `open` `"1"` or `true`), with `was_tabs`, the set as the page showed it (`data-tabs-*`; the default, made of the view's `labels` and `limit`, until one is saved).
+A set of tabs is sent whole: `tabs`, a list of `{name, open, filter, group, sort, limit}` as the registry keeps them (values text, `open` `"1"` or `true`), with `was_tabs`, the set as the page showed it (`data-tabs-*`; the default, Open alone, until one is saved).
 A body without `was_tabs`, or with something other than such a list in either, is refused (400).
-`tabs` goes with nothing else: with `set`, `page`, `index` or `was`, without exactly one of `mine`, `all` and `list`, or `own` without `all` or `list`, the body is refused (400) before anything is read.
-My tasks' and your own tabs are refused, before any registry is named, to one with no private folder or a connection not given it (400), and to a viewer or a read-only connection (403); everyone's to who isn't in the main space (404) or doesn't own it (403).
+`tabs` goes with nothing else: with `set`, `page`, `index` or `was`, without exactly one of `mine`, `inbox`, `all` and `list`, or `own` without `all` or `list`, the body is refused (400) before anything is read.
+My tasks', the Inbox's and your own tabs are refused, before any registry is named, to one with no private folder or a connection not given it (400), and to a viewer or a read-only connection (403); everyone's to who isn't in the main space (404) or doesn't own it (403).
 A list's shared tabs are refused as its settings are (`listForManage`): a list you don't see, one there is none of and the Inbox are no list (404); one whose tasks you may not write (a viewer, one who reads its space alone) or that you don't manage is refused (403).
 Your own tabs of a list are refused as your own tabs of All tasks are, before any list is read (`OwnListTabsRefused`); then a list you don't see, one there is none of and the Inbox are no list (404), in the same words.
 Who sees a list may save their own tabs of it, one who reads its space alone too: they are in your registry and shown to you alone.
@@ -748,17 +786,16 @@ Such a save changes the list's key alone: every other key stays, also one of a l
 Then the set is checked (`CheckTabs`, below), and under the task files' lock `was_tabs` is compared with a strict read of the one registry written (`TabsIn` of `ReadListsStrict`; a list's, `ListTabsOf` of its entry; your own of a list, `OwnListTabs`): anything else is a conflict (409, "The tabs were changed meanwhile. Reload the page and try again."), and a registry that can't be read is never read as no tabs: the save fails with a 500 ("The settings couldn't be saved"), as a save of My tasks' settings does.
 A list whose entry is gone from its registry meanwhile is a conflict too (409, `MsgListsChanged`), never an entry added; the same set again writes nothing.
 A list's entry whose `tabs` is no set of tabs (a hand edit) shows the default, and a save from it replaces it.
-A save leaves the view's `labels` and `limit` where they are, since the Inbox and an embed of no list still make their default tabs of them (`TabLegacyKeys`).
 
 | A set (`CheckTabs`) | Takes |
 |---------------------|-------|
 | `name` | 1–30 characters, trimmed, without `[`, `]`, a backtick or a line break; unique in the set, in any case |
-| `open` | the Open entry, a name and nothing else |
+| `open` | the Open entry: a name and a `limit`, nothing else |
 | `filter` | at most 300 characters, the same; kept as typed |
-| `group` | `none`, `day`, `person` or `list`; empty: the view's for the first tab, Flat for a later one |
+| `group` | `none`, `day`, `person` or `list`, never on Open; empty: Flat |
 | `sort` | `manual`, `due` or `created`; empty: the manual order |
-| `limit` | 1–99; empty: none |
-| My tasks' and everyone's | the Open entry once and 1–12 filter tabs, the first of which is the first tab |
+| `limit` | 1–99, on Open too; empty: none |
+| My tasks', the Inbox's, a list's and everyone's | the Open entry once and 0–12 filter tabs |
 | Your own of All tasks | 0–12 filter tabs, no Open |
 
 All tasks shows everyone's tabs, then your own (`MergeTabs`): one of yours named as one of everyone's (in any case) takes its place, and one named as everyone's Open entry is left out, though it is saved (the save can't check it: that would read the shared registry).
@@ -767,7 +804,7 @@ An embed's params are rewritten in place (`SetEmbedParams`, `SetEmbedArgs`): a p
 a new one goes last,
 one written twice is written once;
 the rest of the page is untouched.
-Opens on is written as `view=` (`today`, `open`), and what the Open tab shows as `group=`: each when it was changed or was written already (`changedParams`); on a page both are the page's, on `/tasks?list=` the list's.
+Opens on is written as `view=` (`open`, a tab's name), and what the Open tab shows as `group=`: each when it was changed or was written already (`changedParams`); on a page both are the page's, on `/tasks?list=` the list's.
 
 A page is changed in one commit (`ChangePageOp`: what it held uncommitted is committed first), a registry in one commit, each in the words above.
 When the `[[tasks: …]]` is no longer as the dialog saw it (the page was edited meanwhile), nothing is written: 409, "The page has changed since.
@@ -785,7 +822,7 @@ The ⋯ menu is there for whoever sees the tasks, not only where a list has sett
 
 ### Export tasks
 
-**Export tasks** (`GET /api/tasks/export?list=&tag=&assignee=`, `?mine=1` for My tasks, `?lists=` for several; `apiExport`) downloads `zone-tasks-<list>-<date>.json` (`all` for All tasks, `my-tasks` for My tasks;
+**Export tasks** (`GET /api/tasks/export?list=&tag=&assignee=`, `?list=mine` for My tasks, `?lists=` for several; `apiExport`) downloads `zone-tasks-<list>-<date>.json` (`all` for All tasks, `my-tasks` for My tasks;
 the name goes into `Content-Disposition` quoted and escaped, `mime.FormatMediaType`, as the list's name is the request's): the tasks the list shows (its `list=` and `tag=`, not what is typed in the filter field),
 open and closed of every year,
 each as the API shows it,
@@ -1686,7 +1723,7 @@ A user whose address is confirmed in the morning, or who turns the mail on then,
 
 Nothing is given to a viewer, so the mails about tasks have nothing to tell them; the morning's mail does: the pages that mention them, and the pages they watch that changed.
 They tick it where anyone does, on the **Notifications** tab of their Settings: **pages I watch changed, or a page mentions me**.
-Their mail holds **Mentions** and **Pages you watch**, never a task (every list counts as a viewer's in My tasks, so what is due would be the whole wiki's), and goes out only on a morning a watched page changed or a page named them.
+Their mail holds **Mentions** and **Pages you watch**, never a task (a viewer has no My tasks: what is due would be the whole wiki's), and goes out only on a morning a watched page changed or a page named them.
 It goes to a confirmed address, as every mail, and not to a viewer who is disabled or waiting for approval.
 
 How: the choice is kept as anyone's (How the choices are kept in `docs/spec/users.md`); `MailChoices` gives a viewer the kinds `mentioned` and `digest` (`MayViewerDigest` in `go/internal/people/users.go`).
@@ -1738,7 +1775,7 @@ A recurring task's next occurrence keeps it; so does an export.
 ## Keep tasks
 
 A task with `keep: true` is never archived: ticking it off means "done for now, back to the pool".
-It suits a shopping list used with the task app's views: Open is the catalogue of staples, starting items today puts them on Today (the actual shopping list), and ticking one off sends it back to Open.
+It suits a shopping list used with the task app's views: Open is the catalogue of staples, starting items today puts them on a Today tab (the actual shopping list; the list's **+** adds one: Adding a tab), and ticking one off sends it back to Open.
 Cards mark keep tasks with ⟲ (`.task-keep`).
 A list's setting Keep tasks (`keep`, List settings…) makes new tasks there keep tasks.
 
@@ -1758,7 +1795,7 @@ Five sentences say all of it:
 4. **My tasks** is what is yours: the tasks in your own lists, and the shared tasks assigned to you.
 5. A pin is a shortcut: a pill in your list switcher.
 
-A list has a name, an entry in the list switcher with its counts (below), settings of its own (the tab it opens on, a WIP limit, tab names, whether new tasks are keep tasks …), and a place: a private list and the tasks in it are yours alone, a group's its members', a shared one everyone's.
+A list has a name, an entry in the list switcher with its counts (below), settings of its own (the tab it opens on, whether new tasks are keep tasks …), tabs of its own, and a place: a private list and the tasks in it are yours alone, a group's its members', a shared one everyone's.
 You make one with **New list…** on the Tasks page (or in the dialog that moves tasks to a list, or in a task's List field), put a task in it with the **List** field of its dialog (or **Move to list…**), and show it on any page with `[[tasks: list=<name>]]`.
 A page shows a list; it doesn't make one: editing the embed away, or deleting the page, changes nothing of the list, and a list is deleted only by **Delete…**, which asks where its tasks go.
 Tags go across lists: `[[tasks: tag=sam]]` on Sam's page shows every task tagged so, whatever list it is in.
@@ -1791,7 +1828,8 @@ Under an embed of a list that isn't there, **Create the list #<name>** does the 
 ### List names
 
 A list's name (`CleanList`, `checkListName`) is one word, lowercase, spaces `-`, a leading `#` dropped, at most 60 bytes, none of `[ ] , | = / "`, a backtick or a line break (they mean something in an embed or a ref).
-No list can be called `inbox` or `none`: they name the Inbox (below).
+No list can be called `inbox` or `none`, which name the Inbox (below), nor `mine` or `all`, which name My tasks and All tasks (Task list embed); `CheckListName` refuses them as a new name, a rename's or a move's.
+A list a registry already holds under one of them (written by hand, or from before they were kept) is renamed by the step to format 3 to `<name>-list` (or the next name free in its space), its links and pins kept as a rename keeps them; where it is still there (a hand edit since), for who sees it the name is the list, as with `inbox`.
 `general` (or a name that looks the same) is given to a list only by its place's owners (New list…, a rename, Make shared…, Who sees…); anyone else is refused, as the list takes the place's lost tasks (The list general, below).
 A new name is kept composed (NFC: `café` typed with a combining accent is the `café` of a keyboard that has é).
 **A name is unique in its space, not across the wiki** (`regTaken`), and so is its look: names that are one in their compatibility form, in lower case (NFKC, `listNameKey`: a full-width `ｔｅａｍ` is `team`, `ﬁ` is `fi`), are one name, so New list…, a rename, Make shared… or Who sees… refuses a name that looks like a list's of the space it is or goes to ("There is a list #team already").
@@ -2042,11 +2080,11 @@ An Inbox shows only the tasks in no list of its user's own files, their private 
 Into a shared list that shares it (asked first: Moving a task or a list to another space), and Zonewiki then **assigns it to you** unless the write says who has it (`sharedBy`, whatever door shares it: Private tasks in `docs/spec/users.md`; the dialog shows the name, to be taken off; the move dialog sends it), so what was yours stays in your My tasks unless you say otherwise.
 
 Its view is `/tasks?list=inbox`, headed **Inbox** (with 🔒), the second pill of the list switcher; a line under the heading says what it is for ("New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it.", for an Inbox of no one's, `InboxOwner`'s shared owner, "New tasks land here, in no list. Move one to a list to file it.").
-It is All tasks narrowed: All tasks' settings (the tab, Plan, the limit), no settings dialog of its own, a locked chip **Inbox** in the filter field (the filter word `list:inbox`), and a new task made there is in the Inbox.
+It is a source of its own: its own tabs and settings, yours (the tab it opens on, Plan; `inbox_tabs` and `inbox` in your registry, Where settings are kept), Open alone until you add a tab, a locked chip **Inbox** in the filter field (the filter word `list:inbox`), and a new task made there is in the Inbox.
 A task filed from there leaves the view, with the notice a list's view has.
 On a page, `[[tasks: list=inbox]]` shows whoever looks their own.
 
-It can't be renamed, deleted, shared or pinned, and has no entry in a registry.
+It can't be renamed, deleted, shared or pinned, and has no entry in a registry's `lists`.
 **`none`** names it too (`list=none`, `list:none`, `search_tasks(list="none")`).
 In a wiki that has a list called `inbox` or `none` (written by hand into a registry), the name is that list's.
 There is no Inbox for a viewer (they make no task), nor in sharing mode, where what is private isn't shown.
@@ -2074,22 +2112,34 @@ Owners an older Zonewiki wrote into a `general`'s entry (who deleted a list into
 
 ### My tasks
 
-**My tasks** (`/tasks?mine=1`; `mineFilter`, `inMine` in `go/internal/tasks/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
+**My tasks** (`/tasks?list=mine`; `mineFilter`, `inMine` in `go/internal/tasks/tasklists.go`, `TasksCore.inMine` in the browser) is your home view, the one the Tasks links open (until you switch to another view: they come back to that one, The Tasks link in `docs/spec/navigation.md`) and their badge counts.
 It shows **what is yours: the tasks in your own lists (your Inbox, your private lists), and the shared tasks assigned to you**, wherever they are.
-Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", where assignment doesn't count for the user (`MineAssigns`: a viewer) "Every open task.", and the lists left out, as links (`leftOutLinks`).
+Under the heading a line says what it holds: "Your own tasks and what is assigned to you.", and the lists left out, as links (`leftOutLinks`).
 
 An unassigned shared task is its list's, not yours: it is in the list's view and in its pill's counts, and the list's heading says how many there are ("3 unassigned", a link to them; A list's backlog). Taking one (assigning it to yourself: `a`, Enter) puts it in My tasks.
 So My tasks is as short for one of a hundred as for one alone, and nothing is in everyone's.
 Assigned to you is the task's `assignee`; an assignee who is no user anymore (or disabled, or a viewer now) is no one.
 
-For one no task can be given to (a viewer; `MineAssigns`) every list is the user's own: My tasks is every task but those of a list left out.
-With no list in the wiki it is every task, and there is no such view: `/tasks?mine=1` goes to `/tasks`, where the Tasks links go then.
-On a page, `[[tasks: mine=1]]` shows it to whoever looks.
+**A viewer has no My tasks**: no task is given to them, so what is theirs would be every task, which All tasks shows (Viewers in `docs/spec/users.md`).
+One rule says who has My tasks: a signed-in user who isn't a viewer (`access.IsViewer`; a visitor has none).
+Without it My tasks is drawn as All tasks, its tabs, heading and settings: the Tasks links go to All tasks, the list switcher has no My tasks, and `/tasks?list=mine` and a `list=mine` embed show All tasks with its tabs.
+With no list in the wiki it is every task, and there is no such view: `/tasks?list=mine` goes to `/tasks`, where the Tasks links go then.
+On a page, `[[tasks: list=mine]]` shows it to whoever looks.
+`/tasks?mine=1`, the address of before (bookmarks, mails already sent), redirects to `/tasks?list=mine` with the rest of its query.
 
 It is one task app: the cards' list chips say where each task is (a task in the Inbox has none), and a new task there goes into the Inbox.
 A task that leaves by a change of its assignee or its list gets the notice a list's view gives ("Saved; it no longer shows here.").
-Its settings are its own, and yours (Where settings are kept): the tab, Plan, the limit, the tabs' names, the mail.
+Its settings are its own, and yours (Where settings are kept): the tab it opens on, Plan; its tabs are yours too (Saving and editing tabs).
 Zonewiki assigns nothing by itself, but a task of your own that you share: it is yours to do unless you say otherwise.
+
+#### A new user's Today
+
+**A new user's My tasks has Open and Today, and opens on Today**: what is yours to do now first, and everything one click away.
+They are data, written once, not a default: a user who has My tasks and whose registry (`spaces/~/<user>/_tasks/lists.json`) has no `mine_tabs` key gets `mine_tabs` Open and Today (`by:today`) and `mine`'s `view` `Today`, in a commit by Zonewiki ("Give My tasks its tabs").
+The key is the mark, not the file: every save of My tasks' tabs writes it, so a Today renamed, moved or deleted stays so, and a set with Open alone is kept as it is.
+A viewer gets none, nor one with no private folder.
+It runs where Zonewiki takes its settings in (`settingsTaken`, at a reload too, so a user added while Zonewiki runs has it before their first visit), and at a start after the step to format 3; under the task files' lock alone (never the pages' lock: a reload holds `ReloadMu`), committing that one registry.
+A registry that can't be read is left as it is, logged, and asked again at the next start.
 
 #### Leave out of My tasks
 
@@ -2123,7 +2173,7 @@ A connection that wasn't given your private tasks can't change it: it is kept wi
 
 #### One rule in server and browser
 
-The page gets the lists left out and whether assignment counts (`data-init-out`, `data-init-mine`: `assign` or `lists`), the routes take the scope as `?mine=1` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
+The page gets the lists left out and whether assignment counts (`data-init-out`, `data-init-mine`: `assign` or `lists`), the routes take the scope as `?list=mine` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
 
 ### The list switcher
 
@@ -2156,7 +2206,7 @@ On a phone (≤640px) the line under the heading that only says what the view is
 #### The counts on the pills
 
 Each pill but More carries **one number: what is due today or overdue** there (a list's own, `countTasks` over the list: everyone's tasks in it); no pill counts news (The marks and the counts: that is the bell's); the Today count is on the Tasks module links alone, where it is the day's load (`.tasks-place .module-focus` is not shown);
-the current one is shaded (`aria-current`): My tasks on `?mine=1`, the Inbox on `?list=inbox`, the list on `?list=<ref>`, More for a view under it, none for a name no list has.
+the current one is shaded (`aria-current`): My tasks on `?list=mine`, the Inbox on `?list=inbox`, the list on `?list=<ref>`, More for a view under it, none for a name no list has.
 `js/chrome.js` keeps the counts current with the Tasks link's (`refreshDueBadge`: `GET /api/tasks/due-count?places=1` adds `places`, each pill's counts by its key: `list:<ref>`, `mine`, `inbox`).
 
 #### More
@@ -2487,7 +2537,7 @@ A team's All tasks is megabytes of JSON; a page is sent as it is, while **what `
 Only those answers: they hold the user's text and nothing secret beside it (no token, no form's field), which is what compressing the two together would give away; pages go uncompressed.
 
 The lists the page starts with draw from it, each from its own copy, with no request (`initialTasks` in `js/taskdata.js`, `keepRendered` in `js/tasktexts.js`), so the list is there when the page is rather than two round trips later.
-Every later load asks the server for the list's scope (`GET /api/tasks?list=`, `?lists=`, `?mine=1`: `scopeQuery`; the server's rule is the one `inScope` has in the browser), and so does a list that starts later (a preview's, the hidden one a page without a list fetches for its dialog): `initTaskApps` forgets the tasks once the page's lists have started.
+Every later load asks the server for the list's scope (`GET /api/tasks?list=`, `?lists=`, `?list=mine`: `scopeQuery`; the server's rule is the one `inScope` has in the browser), and so does a list that starts later (a preview's, the hidden one a page without a list fetches for its dialog): `initTaskApps` forgets the tasks once the page's lists have started.
 
 ### Keeping lists current
 
@@ -2516,9 +2566,9 @@ Which tasks a view takes (`inScope`, `paramsScope`; `inScope` in `tasks.js`):
 |------|-------|
 | a list (`list=<name>`) | the tasks in that list |
 | the Inbox (`list=inbox`) | those in none |
-| My tasks (`mine=1`, `MineScope`) | what its rule says (My tasks) |
+| My tasks (`list=mine`, `MineScope`) | what its rule says (My tasks); to a viewer every task |
 | several lists as one (`?lists=a\|b`, a request's: the task API's and Export's, no embed's) | those in any of them |
-| the **main task list** (an embed with neither, including `/tasks`, URL `?tag=` notwithstanding), a `tag=` embed, the main Closed count | every task |
+| All tasks (`list=all`, an embed with no `list=`, including `/tasks`, URL `?tag=` notwithstanding), a `tag=` embed, the main Closed count | every task |
 
 A task tagged `sam` belongs on a Sam page whatever list it is in, so a `tag=` embed takes every task.
 `ScopeFilter` gives a scope's tasks for a user.
@@ -2532,14 +2582,18 @@ A group's lists are in its folder's own registry, `spaces/<group>/_tasks/lists.j
 ```json
 {
   "lists": [
-    {"name": "shop", "view": "today", "limit": "8", "keep": "1", "labels": "Catalogue,Shopping", "home": "off"},
+    {"name": "shop", "view": "Shopping", "keep": "1", "home": "off", "tabs": [
+      {"name": "Catalogue", "open": "1"},
+      {"name": "Shopping", "filter": "by:today", "limit": "8"}
+    ]},
     {"name": "task", "tabs": [
       {"name": "Open", "open": "1"},
       {"name": "Today", "filter": "by:today"}
     ]}
   ],
   "pinned": ["task", "shop"],
-  "mine": {"view": "today"},
+  "mine": {"view": "Today"},
+  "inbox": {"view": "open"},
   "order": ["0b7c…", "9e21…"],
   "all_tabs": [
     {"name": "Next 2 days", "filter": "by:+1", "group": "day"}
@@ -2553,13 +2607,16 @@ A group's lists are in its folder's own registry, `spaces/<group>/_tasks/lists.j
     {"name": "Open", "open": "1"},
     {"name": "Today", "filter": "by:today", "limit": "5"},
     {"name": "Work", "filter": "#work", "sort": "due"}
+  ],
+  "inbox_tabs": [
+    {"name": "Open", "open": "1", "limit": "20"}
   ]
 }
 ```
 
-That is a user's registry; the shared one has `all` (All tasks' settings) and `all_tabs` (everyone's, with Open) in place of `mine`, `order` and `mine_tabs`.
+That is a user's registry; the shared one has `all` (All tasks' settings) and `all_tabs` (everyone's, with Open) in place of `mine`, `inbox`, `order`, `mine_tabs` and `inbox_tabs`.
 
-Each list is one line: its name and its settings (`view`, `limit`, `group`, `keep`, `labels`, `new`, `noshare`, `home`), with `owners` where it has them, their values text as an embed writes them, a setting that isn't set no key.
+Each list is one line: its name and its settings (`view`, `group`, `keep`, `new`, `noshare`, `home`), with `owners` where it has them, their values text as an embed writes them, a setting that isn't set no key.
 Each tab is one line too: `name`, `open` (`"1"`, the Open entry) or `filter`, `group`, `sort`, `limit` (`EncodeTabs`), in the order the control shows them; the tabs keys come after the others, A–Z, as unknown keys do.
 So a list or a tab can be added or changed by hand in one line, and a commit shows the one that changed.
 A list's shared set of tabs, `tabs`, is the one part of its entry on lines of its own, a tab a line, so a commit shows the tab that changed.
@@ -2571,11 +2628,13 @@ A list's shared set of tabs, `tabs`, is the one part of its entry on lines of it
 | `mine` | The settings of My tasks (a user's own) |
 | `all` | The settings of All tasks (the shared one) |
 | `order` | The manual order of My tasks, as task ids (the same owner as `mine`) |
-| `mine_tabs` | My tasks' tabs (a user's own), a tab a line |
+| `inbox` | The settings of the Inbox (a user's own) |
+| `mine_tabs` | My tasks' tabs (a user's own), a tab a line; its presence marks that My tasks' Today was given (A new user's Today) |
+| `inbox_tabs` | The Inbox's tabs (a user's own), a tab a line |
 | `all_tabs` | The tabs of All tasks: everyone's in the shared one, a user's own in theirs (no Open entry), a tab a line |
 | `list_tabs` | A user's own tabs of lists (in theirs): an object keyed by the list's address as pins keep it (`todo`, `dev/todo`, `private/todo`), a set a key, a tab a line |
 
-A view without its tabs key shows the default, Open and Today (`by:today`) named by its `labels` and with its `limit` (`TabsIn`, `DefaultTabs`, `ListTabsOf`), and nothing is written for it; a user without `all_tabs` has no tabs of their own on All tasks.
+A view without its tabs key shows the default, Open alone (`TabsIn`, `DefaultTabs`, `ListTabsOf`), and nothing is written for it; a user without `all_tabs` has no tabs of their own on All tasks.
 A list's `tabs` is read as everyone's of All tasks, when the list is drawn (`ListTabsOf`); a key of `list_tabs` as your own of All tasks, with no Open (`OwnListTabs`).
 `list_tabs` is changed a key at a time, never written whole: every other key keeps its value as the file has it, byte for byte, be it no set of tabs (written by hand), and a key is looked up by the address exactly as Zonewiki writes it (another spelling is kept, never shown).
 A `list_tabs` that is no object is left as it is (logged), and a save of your own tabs of a list refuses on it (`SetOwnListTabs`), never replacing it; `null` counts as none.
@@ -2583,10 +2642,9 @@ A list's tabs follow it: its `tabs` go with its entry when it is renamed, moved 
 A key renamed onto one already there (a stale key of a list gone) takes its place.
 The delete of a list in a private space drops its pins and tabs in its user's own registry too.
 A tab that is wrong (written by hand) is left out and logged, and a set is mended as a save would be refused, never dropped whole: of several Open entries the first is kept, of two tabs with one name the first (one left out claims no name), of more than 12 filter tabs the first 12, filter tabs without Open get the default's Open first, your own tabs of All tasks keep no Open; what is left out is logged.
-A set left without a first tab is the default.
+A set with Open alone is a set, kept as it is (`tabsFrom`).
 
-**Older wikis**: `mine_tabs`, `all_tabs`, `list_tabs` and a list's `tabs` are keys an older Zonewiki doesn't read and writes back as they are (unknown keys, below), so no start changes a registry for them and the wiki's format stays.
-An older Zonewiki shows the default tabs, from the `labels` and `limit` a save of tabs leaves in `mine` and `all`; back on this one, the saved tabs are there again.
+**Older wikis**: the step to format 3 makes every view's tabs and Opens on of what a wiki of format 2 kept in `labels`, `limit` and `view` (The step to format 3 in `docs/spec/deployment.md`); a Zonewiki of before refuses a wiki in format 3 (The data format there).
 
 A setting in `mine` or `all` whose value is none of its values (`"view": "focus"`, a name from before, written by hand) is left out and logged, the settings beside it stay (`ValidSettings`: My tasks keeps its mail with a wrong tab); the next save of those settings writes them without it.
 It is read leniently (a value of another kind as text, a list without a name left out, a name twice once, unknown keys kept and written back A–Z: `"mine": true` is no settings, a `default` of before 2026-11 is a key Zonewiki doesn't know) and written in one format; a file that is there but unreadable refuses every write (`ReadListsStrict`: never an empty registry, which would drop every list).
@@ -2745,7 +2803,8 @@ A task file that can't be read stops it before anything is written: Zonewiki run
 
 #### Older data
 
-Zonewiki takes nothing over from what an older Zonewiki wrote: no task file, registry or page is renamed or rewritten at start for it.
+Zonewiki takes nothing over from what an older Zonewiki wrote, but by a step that raises the wiki's format (The data format in `docs/spec/deployment.md`): no task file, registry or page is renamed or rewritten at start for it otherwise.
+The one step over tasks is the step to format 3, which gives every view its tabs (The step to format 3 there).
 Until 2026-11-20 starts did: closed tasks' `completed.json`, `completed-YYYY.json` and `completed_at`; a year's archive, `closed-YYYY.json`; lists declared by pages (`[[tasks: list=…]]`) and pinned by `pin=`, and All tasks' `_tasks/settings.json`; the Inbox (a list `private` that took new tasks, one called `inbox`); the views' names of before 2026-11; a registry's `version`; lists for some (`"for": […]` in a list's `list.json`).
 Such files are no longer read as they were (a `closed-YYYY.json` is no archive, a `completed_at` no field of Zonewiki's, a registry's `version` is dropped).
 A wiki last run by a Zonewiki of then is started once with Zonewiki 1caf0d78 or older (its git history) first.

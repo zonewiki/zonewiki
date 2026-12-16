@@ -272,11 +272,13 @@ A change users see updates its manual page in the same commit, as it updates the
 `/tasks` shows the full main tasks (every open task, whatever list it is in), independent of the wiki's pages.
 Every link to "the tasks" goes here (the Tasks module links without a task list home, search results, Linked tasks, `g a`).
 
-- `?list=<address>` shows that list instead (its address: `todo` the main space's, `recipes/todo`, `private/todo`; A list's address in `docs/spec/tasks.md`), with its own settings (keep, labels, limit, …),
+- `?list=<address>` shows that list instead (its address: `todo` the main space's, `recipes/todo`, `private/todo`; A list's address in `docs/spec/tasks.md`), with its own tabs and settings (the tab it opens on, keep, …),
   and the pages that embed the list as its Backlinks (with a page view's side columns on big screens).
 - `?list=inbox` shows the Inbox, the tasks in no list, your own (Lists → The Inbox in `docs/spec/tasks.md`; `?list=none` too).
 - A name no list has shows a line that says so.
-- `?mine=1` shows My tasks, your home view, as one task app (Lists → My tasks in `docs/spec/tasks.md`; in a wiki without lists a redirect to `/tasks` with the rest of the query: the tab, the grouping, the filter).
+- `?list=mine` shows My tasks, your home view, as one task app (Lists → My tasks in `docs/spec/tasks.md`; in a wiki without lists a redirect to `/tasks` with the rest of the query: the tab, the grouping, the filter); to a viewer, who has none, All tasks.
+- `?list=all` shows All tasks, as `/tasks` does.
+- `?mine=1`, the address of before (bookmarks, mails already sent), redirects to `?list=mine`, the rest of the query kept.
 - `?updates=1` redirects to `/updates`: Updates was a view here until it became a page of its own.
 - `?view=`, `?task=`, `?tag=`, `?search=`, `?new=1` work as for any embed.
 
@@ -323,13 +325,13 @@ A task's fields, views and lists are in `docs/spec/tasks.md`.
 | GET    | `/api/tasks/due-count` | `{ count, overdue, today, focus }`, and `new`: the counts on the Tasks links; see below |
 | POST   | `/api/tasks/settings`  | The settings dialog's Save, for an embed, a list or All tasks; `{ok}` or `{error}`; see below |
 | POST   | `/api/tasks/lists`     | `{name, for}`: make a task list where the page stays, as `/tasks/new-list` does; see below |
-| GET    | `/api/tasks/export`    | The tasks a view shows (`?list=`, `?mine=1` for My tasks, `?tag=`, `?assignee=`; none of them: all), open and closed, as a JSON file to save (Export and import in `docs/spec/tasks.md`) |
+| GET    | `/api/tasks/export`    | The tasks a view shows (`?list=`, `?list=mine` for My tasks, `?tag=`, `?assignee=`; none of them: all), open and closed, as a JSON file to save (Export and import in `docs/spec/tasks.md`) |
 | POST   | `/api/tasks/import`    | `{file, list, tag, new, also, private}`: adds an export's tasks to a list; `{added, skipped, ids}` |
 | GET    | `/api/tasks/headless`  | A hidden task app (the headless embed, without its `<script>` tags), for a page that needs the edit modal (`c t`, the New task button; see Modules in `docs/spec/navigation.md`). |
 | GET    | `/api/tasks/closed`    | Closed tasks of `?year=YYYY` (default this year; earlier years come from their archive file); the Closed view's page, below |
 | GET    | `/api/tasks/assignable` | `{ users, me }`: the users a task can be assigned to, A–Z, and who asks (Assigning tasks in `docs/spec/users.md`). `users` is empty in sharing mode; it holds who asks too where they can be assigned, so one user alone gets their own name (the team's doors don't read it: The team's doors in `docs/spec/navigation.md`). |
-| GET    | `/api/tasks/closed-years` | `{ years }`: years with closed tasks, newest first, this year always included (Closed's year switcher). `?list=<name>` and `?mine=1` as for the count. |
-| GET    | `/api/tasks/closed-count` | `{ count }` of tasks in the Closed view (current year), for its link. `?list=<name>` counts that list's, `?mine=1` My tasks'; without them, every task's (a leftover `?all=1` changes nothing). |
+| GET    | `/api/tasks/closed-years` | `{ years }`: years with closed tasks, newest first, this year always included (Closed's year switcher). `?list=<name>` and `?list=mine` as for the count. |
+| GET    | `/api/tasks/closed-count` | `{ count }` of tasks in the Closed view (current year), for its link. `?list=<name>` counts that list's, `?list=mine` My tasks'; without them, every task's (a leftover `?all=1` changes nothing). |
 | POST   | `/api/render-notes`    | Task descriptions and comments as HTML (`renderNotes`): body `{ notes: [...], comments: [...] }`, answer the same with HTML, and `marks`: where each note's boxes are (Checkbox index mapping in `docs/spec/editor.md`; see Description in `docs/spec/tasks.md`) |
 
 Comments, Keep tasks and Sections, which the rows and sections here name, are in `docs/spec/tasks.md`.
@@ -339,7 +341,7 @@ Comments, Keep tasks and Sections, which the rows and sections here name, are in
 `GET /api/tasks` reads `_tasks/tasks.json` and each list's `_tasks/lists/<name>/tasks.json`.
 
 - `?held=a,b`: the lists the page holds, for the `Zone-Tasks` word.
-- `?list=<ref>`, `?lists=a|b`, `?mine=1`, `?updates=1`: those a view of that scope shows (what a task list loads); Updates' are the tasks with news for who asks, the closed ones of this month and the last among them.
+- `?list=<ref>` (`inbox`, `mine` and `all` among them), `?lists=a|b`, `?updates=1`: those a view of that scope shows (what a task list loads); Updates' are the tasks with news for who asks, the closed ones of this month and the last among them.
 - `?with=order`: `{ tasks, order }`, with the user's own order of My tasks (task ids; Lists → My tasks in `docs/spec/tasks.md`).
 
 ### Updating a task
@@ -402,7 +404,7 @@ It answers 201 `{ref, name, private, space, space_title, pinned}` (pinned beside
 
 ### Closed tasks
 
-`GET /api/tasks/closed` with `?limit=N` is the Closed view's page, `{tasks, total}`: of the scope (`?list=`, `?mine=1`) and the filter field's words (`?q=`), the latest closed first, with `?task=<id>` that task among them (Views → Closed in `docs/spec/tasks.md`).
+`GET /api/tasks/closed` with `?limit=N` is the Closed view's page, `{tasks, total}`: of the scope (`?list=`, `?list=mine`) and the filter field's words (`?q=`), the latest closed first, with `?task=<id>` that task among them (Views → Closed in `docs/spec/tasks.md`).
 
 ## The page view
 

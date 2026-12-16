@@ -96,6 +96,7 @@ The number on the **Tasks** pill (and the phone's Tasks tab) is how many of your
 Point at the pill for the details, such as "Tasks: 5 for today · 1 overdue · 1 due today".
 
 The pill goes to **My tasks**: your own tasks and the shared ones assigned to you.
+A viewer has no My tasks: their pill goes to **All tasks**.
 Once you open another list, it brings you back to that list instead, until you close the browser.
 The counts are always of My tasks, and update every minute.
 See [Tasks](tasks.md).

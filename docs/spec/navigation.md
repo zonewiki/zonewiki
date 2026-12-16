@@ -173,7 +173,7 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 | **Wiki** | pages, home `/`; called by the main space's title | everyone in the main space; who isn't keeps the logo alone, leading to `/` (The main space in `docs/spec/spaces.md`) |
 | **Spaces** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
 | **Private** | your private home `/private` (`docs/spec/users.md`) | signed in, not a viewer |
-| **Tasks** | My tasks (`/tasks?mine=1`), else `/tasks` | signed in, not a visitor |
+| **Tasks** | My tasks (`/tasks?list=mine`), else `/tasks` (a viewer's, a wiki without lists) | signed in, not a visitor |
 | **Notes** | quick notes, `/notes` | signed in, not a viewer |
 
 A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made space (`moduleLinks`).
@@ -212,14 +212,15 @@ The phone's Private tab opens the same menu, as the pill does; without JavaScrip
 
 ### The Tasks link
 
-The Tasks link goes to **My tasks** (`/tasks?mine=1`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
-In a wiki without lists the link goes to `/tasks`, which is the same tasks (`tasksLinkHref`, `moduleLinks`).
+The Tasks link goes to **My tasks** (`/tasks?list=mine`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
+In a wiki without lists the link goes to `/tasks`, which is the same tasks, and a viewer's to All tasks, `/tasks`, since a viewer has no My tasks (`tasksLinkHref`, `moduleLinks`).
+A link or bookmark to `/tasks?mine=1`, the address of before, is redirected to `/tasks?list=mine`.
 Its counts are of My tasks (Counts, below).
 
 **Once you switched lists it comes back to the one you were on.**
 Open a list from the list switcher, go to the wiki, click Tasks: you are on that list again, not on My tasks.
 The link goes to the view of the list switcher `/tasks` showed last in this browser — My tasks, the Inbox, a list or All tasks, without the tab or filter it had; never Updates, which is a page of its own — on every page, the phone's tab bar and **g t** too; the `/tasks` page's own link already names the view it shows.
-It goes to My tasks again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you, one left out in sharing mode.
+It goes to My tasks (a viewer's to All tasks) again in a new browser session, and whenever you no longer see that view there: a list deleted or no longer shared with you, one left out in sharing mode.
 A list's address that names no list (`/tasks?list=nosuch`) changes nothing.
 
 How it works: `tasksPage` sets the cookie `zone-tasks-place` (`__Host-zone-tasks-place` over HTTPS: The preference cookies in `docs/spec/security.md`; `rememberTasksPlace` in `go/internal/web/views.go`; a session cookie, `HttpOnly`, `SameSite=Lax`, `Secure` over HTTPS) to the switcher's key of the view (`mine`, `inbox`, `list:<ref>`, `all`).
@@ -390,7 +391,7 @@ They replaced the separate due badge at the top left.
 | Count | Class | What |
 |-------|-------|------|
 | Due | `.module-due`, orange | tasks due today or overdue |
-| Today | `.module-focus`, muted | tasks in Today (`TasksCore.isFocus`: started, or due today or earlier) |
+| Today | `.module-focus`, muted | tasks for today by Today's rule (`TasksCore.isFocus`: started, or due today or earlier), whatever tabs My tasks has |
 | New | `.module-new`, filled in the accent | how many tasks have news for you (`UpdatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links** nor on My tasks: it is part of the bell's count (Updates, below) |
 
 `taskCounts()` counts My tasks (`MineFilter`), which is every task in a wiki without lists.
@@ -398,7 +399,7 @@ They replaced the separate due badge at the top left.
 #### How they show
 
 **They show one number** (CSS, `.module-link .module-focus`): what is due.
-How much is for today is in the link's tooltip, like "Tasks: 5 for today · 1 overdue · 1 due today" (`taskCountsTitle`), and the Today tab says its own.
+How much is for today is in the link's tooltip, like "Tasks: 5 for today · 1 overdue · 1 due today" (`taskCountsTitle`), and a Today tab, where a view has one, says its own.
 What is new for you is not a count of Tasks: the bell beside the search has it (Updates, below).
 The other counts are still in the page, for the tooltip and the list switcher's pills, which keep their numbers.
 

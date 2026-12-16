@@ -27,7 +27,7 @@ If you plan a task to start after its deadline, Zonewiki asks **Move the deadlin
 ### Keep tasks
 
 A **keep task** isn't archived when you tick it off: it goes back to Open, ready for next time.
-That suits a shopping list: Open is the catalogue of staples, Today is what to buy now, and ticking an item off puts it back in the catalogue.
+That suits a shopping list: Open is the catalogue of staples, Today is what to buy now (add a **Today** tab to the list with its **+**), and ticking an item off puts it back in the catalogue.
 Its card shows ⟲ and when it was last done ("✓ Sep 21").
 Turn it on with **+ Keep after done** in the task's dialog, and use **Won't do** to retire a staple for good.
 
@@ -85,43 +85,60 @@ Changing a field by hand takes its word out of the title.
 
 ## The views
 
-A task list has tabs, **Open** and **Today** at first, and a link to the closed tasks.
+A task list has tabs and a link to the closed tasks.
+A new list starts with one tab, **Open**; your **My tasks** starts with **Open** and **Today**.
 
 - **Open** is every open task.
 - **Today** is what you're working on now: tasks that start today or earlier, are due today, or are overdue.
   It is worked top to bottom.
-  With a work-in-progress limit set, it warns when it gets too full.
+- A tab with a work-in-progress limit (WIP limit) warns when it gets too full.
 - **Closed (N) →** under the list shows the tasks you finished or closed as won't do, latest first, 50 at a time (**Show more**).
   A year switcher reaches older years.
   **← Back to Open** (or the tab you came from) returns.
 
-Every tab but Open is a saved filter: Today is the filter `by:today`, and you can save filters of your own as tabs ([Saving tabs](#saving-tabs)).
+Every tab but Open is a saved filter: Today is the filter `by:today`, and you can add tabs of your own ([Saving tabs](#saving-tabs)).
 Empty, a tab says what it covers ("Nothing planned up to tomorrow").
 
-**My tasks** and your private lists open on the first tab besides Open (Today, unless you changed it); a shared list, your Inbox and **All tasks** open on Open.
-A link can open a tab by its name: `/tasks?mine=1&view=next_2_days` opens a tab you saved as **Next 2 days**.
+A list opens on the tab its **Opens on** setting names ([Pins and list settings](#pins-and-list-settings)), else on its leftmost tab.
+**My tasks** opens on **Today** at first.
+A link can open a tab by its name: `/tasks?list=mine&view=next_2_days` opens a tab you saved as **Next 2 days**.
 `Tab` and `Shift+Tab` switch tabs.
 Tabs that don't fit on the line go under **More ▾** at its end.
 
 ### Saving tabs
 
+The **+** at the end of the tabs adds a tab in one click:
+
+| Pick | Adds a tab that shows |
+|------|-----------------------|
+| **Today** | what starts today or earlier, is due today, or is overdue |
+| **Tomorrow** | the same up to tomorrow |
+| **Next 7 days** | the same for the coming week |
+| **Save the filter…** | what the filter field holds now, under a name you give |
+
+So a Today tab you deleted is back with **+** › **Today**.
+To save a filter of your own:
+
 1. Type a filter, such as `#work by:+1`.
-2. Click **Save as tab** at the end of the filter field (or **Save as tab…** in the ⋯ menu).
+2. Click **Save as tab** at the end of the filter field (or **+** › **Save the filter…**, or **Save as tab…** in the ⋯ menu).
 3. Give it a name.
 
 The tab keeps the filter, and the grouping and order you see.
 A click on the tab you are on (where it has a **▾**), or a right-click on any tab, has **Rename…**, **Edit…**, **Move left**, **Move right** and **Delete**.
-**Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit.
-The first tab besides Open can be renamed, edited and moved, but not deleted; **Open** can be renamed and moved.
+**Edit…** changes the name, the filter, how the tab shows its tasks, its order and its WIP limit; on **Open**, the name and the WIP limit.
+Any tab but **Open** can be deleted, Today too; **Open** can be renamed, moved and given a WIP limit.
 
 Whose tabs they are:
 
-- **My tasks**: the tabs are yours alone.
-  A `[[tasks: mine=1]]` box on a page shows each reader their own My tasks tabs, and edits them there too.
+- **My tasks** and your **Inbox**: the tabs are yours alone.
+  A `[[tasks: list=mine]]` box on a page shows each reader their own My tasks tabs, and edits them there too.
 - **All tasks**: the owners of the main space set everyone's tabs.
   Anyone else can add tabs of their own after them, and **Edit…** on one of everyone's tabs makes your own version of it.
 - **A list**: the same, with the list's managers in place of the owners.
 - **Use everyone's tabs** in the ⋯ menu takes your own tabs out again.
+
+Where you may change everyone's tabs (on a list you manage, or on **All tasks** as an owner of the main space), a new tab asks who it is for: **Just me** (chosen at first) or **Everyone**.
+**Just me** keeps the tab to yourself; **Everyone** adds it for everyone who sees the list.
 
 The full rules: [Saving and editing tabs](../spec/tasks.md#saving-and-editing-tabs).
 
@@ -288,6 +305,7 @@ A plain `todo` is the list of the space the page is in, and on the Tasks page th
 
 The **Inbox** is the list everyone has without making it: a new task goes there unless you make it in a list or name one ([Making tasks](#making-tasks)).
 Your Inbox is yours alone, so what you capture stays private until you file it.
+Its tabs and its **Opens on** are yours too.
 It can't be renamed, deleted or shared.
 
 ### My tasks
@@ -295,7 +313,7 @@ It can't be renamed, deleted or shared.
 **My tasks** is your home view, where the Tasks link in the top bar goes and what its badge counts.
 It holds what is yours to do: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
 An unassigned task in a shared list belongs to that list's backlog, not to everyone's My tasks; the list's heading shows "N unassigned", a link to all of them.
-A viewer, who is given no tasks, has every open task in My tasks, except those of lists left out of it.
+A viewer, who is given no tasks, has no My tasks: their Tasks link opens **All tasks**.
 What you rank in My tasks is your own order, **My order** in the **Order** menu, and changes nothing in the lists.
 A task that is new to you (one just given to you, one you just made) is on top there until you drag it into place.
 "Given to others: N" links to the tasks you made that someone else has.
@@ -311,14 +329,14 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 |---------|--------------|
 | Opens on | The Open tab or any of the tabs everyone has here |
 | The Open tab shows | Flat, Plan, By person or By list |
-| WIP limit | Today warns at this many tasks; Plan's days turn amber (where the tabs were changed, each tab has its own: **Edit…** on the tab) |
-| Tab names | Your own words for the list's tabs, such as Catalogue and Shopping (where the tabs were changed, rename the tabs themselves: [Saving tabs](#saving-tabs)) |
 | Tags of a new task | The tags a new task in this list gets |
 | Keep tasks | New tasks here are keep tasks |
 | Hide when sharing | Leaves the list out while sharing your screen |
 | Leave out of My tasks | Your list's tasks stay out of My tasks and its count (a someday list) |
 
-Only the first two show at first; the others are offered as "+ WIP limit" and so on.
+Only the first two show at first; the others are offered as "+ Tags of a new task" and so on.
+A tab's name and WIP limit are set on the tab itself: **Rename…** or **Edit…** in its menu ([Saving tabs](#saving-tabs)).
+At its WIP limit a tab warns, and on Plan the days with that many tasks turn amber.
 On a wiki page that shows the list, **Opens on**, **The Open tab shows** and the filters belong to that page; the rest is the list's wherever it shows.
 
 The same menu has **Rename…**, **Who sees it…** and **Delete…**, for the list's owners (who made it) and the owners of its space (in the main space at first the admins).
@@ -398,11 +416,10 @@ Parameters after the colon choose what it shows:
 
 | Parameter | Example | Shows |
 |-----------|---------|-------|
-| `list` | `list=shop` | That list, with its settings; new tasks go into it. A plain name is a list of the page's space; another space's is `list=recipes/todo`, the main space's from a space's page `list=main/shop`. `list=inbox` shows each reader their Inbox. |
-| `mine` | `mine=1` | My tasks, for whoever looks, with their own tabs |
+| `list` | `list=shop` | That list, with its tabs and settings; new tasks go into it. A plain name is a list of the page's space; another space's is `list=recipes/todo`, the main space's from a space's page `list=main/shop`. `list=inbox` shows each reader their Inbox, `list=mine` their My tasks with their own tabs, `list=all` All tasks. Without `list`, the box shows All tasks. |
 | `tag` | `tag=work,-urgent` | Tasks with these tags, in any list: `,` both, `\|` either, `-` without |
 | `assignee` | `assignee=me` | Tasks of that person; `me` is whoever looks, `none` no one |
-| `view` | `view=today` | Opens on `today`, `open`, `closed` or a tab by its name (`view=next_2_days`) |
+| `view` | `view=today` | Opens on `open`, `closed` or a tab by its name (`view=next_2_days`); `today` is the tab named Today |
 | `group` | `group=person` | How Open shows its tasks: `none`, `day`, `person`, `list` |
 
 For example:
@@ -410,12 +427,12 @@ For example:
 ```markdown
 [[tasks: list=shop view=open]]
 [[tasks: tag=garden group=none]]
-[[tasks: list=team view=today group=person]]
+[[tasks: list=mine view=today]]
 [[tasks: assignee=me]]
 ```
 
-A `list=` box uses that list's settings and tabs, the same on every page that shows it.
-A box that shows several lists has only Open and Today (a `mine=1` box: your own My tasks tabs), and gives a new task the tags set for **All tasks**.
+A box uses the tabs and settings of what it shows, the same on every page: a list's, your Inbox's, your My tasks', or those of **All tasks**.
+A box without `list` gives a new task the tags set for **All tasks**.
 
 You don't have to type it: the editor's **Task list** button writes it for you, and **List settings…** in the box's ⋯ menu changes it.
 The list's page names each page that shows it; removing the box or the page doesn't touch the list.

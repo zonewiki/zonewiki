@@ -63,6 +63,10 @@ Zonewiki reads it when it starts, to know that it can read them, and writes it i
 It is committed with the files, so going back in the history takes it back with them.
 Leave it as it is.
 
+A newer Zonewiki that changes how the files are kept brings a wiki up to date at its first start, before it shows anything, in commits of its own.
+If that fails, Zonewiki doesn't start, and its log names the file to mend; mend it and start again.
+To take such a change back, revert its commits in git (Undo doesn't).
+
 If Zonewiki won't start because a newer Zonewiki wrote the files, start the newer one again.
 Going back to an older one: [The data format](../spec/deployment.md#the-data-format).
 
