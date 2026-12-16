@@ -525,7 +525,9 @@ def test_visual_completion_of_people_emoji_and_tasks(page, wiki):
 
 def test_visual_completion_waits_for_a_composition_to_end(page, wiki):
     # An IME's composition: the list doesn't open while it runs, nor take
-    # its keys; at its end it is looked at again.
+    # a key sent as composing (Safari's right after compositionend); at
+    # its end it is looked at again.
+    wiki.write("garden-tools", "# Garden tools\n")
     visual_links_open(page, wiki)
     box = page.get_by_role("textbox", name="Page text")
     listbox = page.get_by_role("listbox", name="Suggestions")
@@ -535,17 +537,25 @@ def test_visual_completion_waits_for_a_composition_to_end(page, wiki):
     page.wait_for_timeout(300)
     expect(listbox).to_be_hidden()
     cdp.send("Input.insertText", {"text": "[[gar"})
-    expect(listbox.get_by_role("option").first).to_have_text("garden-plan")
-    # Open, then a composition: arrows sent meanwhile don't move it.
-    page.keyboard.type("de")
+    expect(listbox.get_by_role("option")).to_have_count(2)
     first = box.get_attribute("aria-activedescendant")
-    cdp.send("Input.imeSetComposition", {"text": "n", "selectionStart": 1, "selectionEnd": 1})
     box.dispatch_event("keydown", {"key": "ArrowDown", "isComposing": True})
     assert box.get_attribute("aria-activedescendant") == first
-    cdp.send("Input.insertText", {"text": "n"})
-    expect(listbox.get_by_role("option").first).to_have_text("garden-plan")
+    box.dispatch_event("keydown", {"key": "Tab", "isComposing": True})
+    expect(listbox).to_be_visible()
+    cdp.send("Input.imeSetComposition", {"text": "den-p", "selectionStart": 5, "selectionEnd": 5})
+    cdp.send("Input.insertText", {"text": "den-p"})
+    expect(listbox.get_by_role("option")).to_have_count(1)
     page.keyboard.press("Enter")
     assert visual_links_text(page) == "# Notes\n\nSome words here. [[garden-plan]]\n"
+    # Escape closes it; Enter is then the editor's.
+    page.keyboard.type(" [[gard")
+    expect(listbox).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(listbox).to_be_hidden()
+    page.keyboard.press("Enter")
+    expect(listbox).to_be_hidden()
+    expect(box.locator("p")).to_have_count(2)
 
 
 def test_visual_link_dialog_makes_changes_and_removes_links(page, wiki):
@@ -589,3 +599,93 @@ def test_visual_link_dialog_makes_changes_and_removes_links(page, wiki):
     expect(field).to_have_value("https://example.org/a%20b")
     dialog.get_by_role("button", name="Remove link").click()
     assert visual_links_text(page) == "# Notes\n\nSome words here.garden-plan\n"
+
+
+def test_visual_link_dialog_keeps_a_link_that_is_no_page(page, wiki):
+    # A link to a path, an anchor or another scheme stays a link (it isn't
+    # a page's name); only safe schemes are made links.
+    wiki.write("notes", "# Notes\n\nSee [intro](/page/foo#intro) and [doc](/files/a.pdf).\n")
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "notes")
+    box = page.get_by_role("textbox", name="Page text")
+    dialog = page.get_by_role("dialog", name="Link")
+    field = dialog.get_by_role("combobox", name="Page or web address")
+    box.locator("a", has_text="intro").click()
+    page.keyboard.press("Control+k")
+    expect(field).to_have_value("/page/foo#intro")
+    dialog.get_by_label("Label (optional)").fill("Intro")
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    box.locator("a", has_text="doc").click()
+    page.keyboard.press("Control+k")
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    assert visual_links_text(page) == "# Notes\n\nSee [Intro](/page/foo#intro) and [doc](/files/a.pdf).\n"
+    box.locator("a", has_text="doc").click()
+    page.keyboard.press("Control+k")
+    field.fill("javascript:alert(1)")
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_visible()
+    assert field.evaluate("f => f.validationMessage") != ""
+    page.keyboard.press("Escape")
+    expect(dialog).to_be_hidden()
+    assert visual_links_text(page) == "# Notes\n\nSee [Intro](/page/foo#intro) and [doc](/files/a.pdf).\n"
+
+
+def test_visual_link_hrefs_are_written_whole(page, wiki):
+    visual_links_open(page, wiki)
+    got = page.evaluate("""async () => {
+        const url = performance.getEntriesByType('resource').map(e => e.name).find(n => n.includes('/visual/linkdialog.js'));
+        const { linkHref } = await import(url);
+        return ['https://a.org/x\\\\', 'https://a.org/a b\\t(c)', 'www.x.com/a)', '/page/foo#intro', '#top',
+                'mailto:a@b.org', 'tel:+123', 'javascript:alert(1)', 'data:text/html,x', 'some page'].map(linkHref);
+    }""")
+    assert got == ["https://a.org/x%5C", "https://a.org/a%20b%09%28c%29", "https://www.x.com/a%29", "/page/foo#intro", "#top",
+                   "mailto:a@b.org", "tel:+123", "", "", None]
+
+
+def test_visual_link_dialog_spares_a_selection_it_cant_link(page, wiki):
+    # Across paragraphs, or over a chip: nothing selected is replaced, the
+    # link goes at the selection's end.
+    wiki.write("garden-plan", "# Garden plan\n")
+    wiki.write("notes", "# Notes\n\nOne para.\n\nTwo [[garden-plan]] para.\n")
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "notes")
+    box = page.get_by_role("textbox", name="Page text")
+    dialog = page.get_by_role("dialog", name="Link")
+    field = dialog.get_by_role("combobox", name="Page or web address")
+    box.locator("p", has_text="One para.").click()
+    page.keyboard.press("Home")
+    page.keyboard.press("Shift+ArrowDown")
+    page.keyboard.press("Shift+End")
+    page.keyboard.press("Control+k")
+    expect(dialog.get_by_label("Label (optional)")).to_have_value("")
+    field.fill("garden-plan")
+    dialog.get_by_role("button", name="Insert").click()
+    expect(dialog).to_be_hidden()
+    assert visual_links_text(page) == "# Notes\n\nOne para.\n\nTwo [[garden-plan]] para.[[garden-plan]]\n"
+    # A page typed with its label after |: one label.
+    box.locator("p", has_text="One para.").click()
+    page.keyboard.press("End")
+    page.keyboard.press("Control+k")
+    field.fill("foo|Bar")
+    dialog.get_by_role("button", name="Insert").click()
+    expect(dialog).to_be_hidden()
+    assert visual_links_text(page).startswith("# Notes\n\nOne para.[[foo|Bar]]\n")
+
+
+def test_visual_link_dialog_searches_again_when_the_pages_come(page, wiki):
+    held = []
+    page.route("**/api/pages", lambda r: held.append(r))
+    visual_links_open(page, wiki)
+    page.keyboard.press("Control+k")
+    dialog = page.get_by_role("dialog", name="Link")
+    dialog.get_by_role("combobox", name="Page or web address").press_sequentially("gard")
+    options = dialog.get_by_role("listbox", name="Pages").get_by_role("option")
+    page.wait_for_timeout(200)
+    expect(options).to_have_count(0)
+    assert held
+    held[0].continue_()
+    expect(options.first).to_have_text("garden-plan")

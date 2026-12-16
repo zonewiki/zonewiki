@@ -27,7 +27,8 @@ let listboxes = 0;
 // A listbox of items ({ value, label, meta }), each an option with an id;
 // owner (the field typed in) names the one selected in
 // aria-activedescendant. onPick(value) on a click. inline: shown in place
-// (in a dialog), else floating at a rect.
+// (in a dialog), else floating at the rect rectOf() gives, placed again
+// when the page scrolls or what is visible changes (a phone's keyboard).
 export function completionListbox(owner, { onPick, label, inline = false }) {
   const id = `zv-ac-${++listboxes}`;
   const el = document.createElement('div');
@@ -37,7 +38,7 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
   el.setAttribute('aria-label', label);
   el.hidden = true;
   if (inline) Object.assign(el.style, { position: 'static', boxShadow: 'none', maxWidth: 'none' });
-  let items = [], index = 0;
+  let items = [], index = 0, rectOf = null;
   const combo = owner.getAttribute('role') === 'combobox';
 
   function select(i) {
@@ -50,7 +51,7 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
     if (cur) { owner.setAttribute('aria-activedescendant', cur.id); cur.scrollIntoView({ block: 'nearest' }); }
   }
 
-  function show(next, rect) {
+  function show(next, rectFn) {
     if (!next.length) { hide(); return; }
     const keep = items[index]?.value;
     items = next;
@@ -75,12 +76,23 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
     owner.setAttribute('aria-controls', id);
     if (combo) owner.setAttribute('aria-expanded', 'true');
     select(Math.max(0, items.findIndex(m => m.value === keep)));
-    if (rect) place(rect);
+    if (rectFn && !rectOf) follow(true);
+    rectOf = rectFn || null;
+    place();
+  }
+
+  function follow(on) {
+    const how = on ? 'addEventListener' : 'removeEventListener';
+    window[how]('scroll', place, true);
+    window.visualViewport?.[how]('resize', place);
+    window.visualViewport?.[how]('scroll', place);
   }
 
   // Below the line typed on if it fits in what is visible (a phone's
   // keyboard: visualViewport), else above it; never over it.
-  function place(rect) {
+  function place() {
+    const rect = rectOf?.();
+    if (!rect || el.hidden) return;
     const vv = window.visualViewport;
     const top = vv ? vv.offsetTop : 0, bottom = top + (vv ? vv.height : window.innerHeight);
     el.style.maxHeight = '';
@@ -96,6 +108,8 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
   }
 
   function hide() {
+    if (rectOf) follow(false);
+    rectOf = null;
     el.hidden = true;
     items = [];
     owner.removeAttribute('aria-activedescendant');
@@ -188,7 +202,7 @@ export const zoneCompletion = Extension.create({
       if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(RECHECK, true));
     };
     loadWikiPages();
-    onWikiPages(() => { if (editor.view.hasFocus()) recheck(); });
+    const stopPages = onWikiPages(() => { if (!editor.isDestroyed && editor.view.hasFocus()) recheck(); });
 
     const list = completionListbox(editor.view.dom, { label: 'Suggestions', onPick: v => pick(v) });
 
@@ -225,7 +239,7 @@ export const zoneCompletion = Extension.create({
           const c = completionAt(textBefore(editor.state.doc.resolve(props.range.to)), where);
           const items = c ? itemsFor(c, where, recheck) : [];
           current = c && items.length ? { kind: c.kind, range: props.range, items } : null;
-          if (current) list.show(items, props.clientRect?.() || editor.view.coordsAtPos(props.range.from));
+          if (current) list.show(items, () => props?.clientRect?.() || (current && editor.view.coordsAtPos(current.range.from)));
           else list.hide();
         };
         return {
@@ -258,7 +272,7 @@ export const zoneCompletion = Extension.create({
           return false;
         },
       },
-      view: () => ({ destroy: () => list.destroy() }),
+      view: () => ({ destroy: () => { stopPages(); list.destroy(); } }),
     });
     return [suggestion, around];
   },

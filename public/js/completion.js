@@ -172,9 +172,10 @@ export function pageMatches(q, where) {
 }
 
 // cb when the page list has come (the visual editor's completion: `[[`
-// typed before it did).
+// typed before it did); returns what stops it.
 export function onWikiPages(cb) {
   fields.push(cb);
+  return () => { const i = fields.indexOf(cb); if (i >= 0) fields.splice(i, 1); };
 }
 
 // Measure approximate caret position inside textarea using a mirror div

@@ -6,18 +6,25 @@
 // A click on a chip, or Ctrl+K on one or in a link, opens it to change it
 // or take the link away (its words stay).
 import { Extension, NodeSelection, Plugin } from '../../vendor/tiptap/tiptap.js';
-import { loadWikiPages, newPageOffers, pageMatches } from '../completion.js';
+import { loadWikiPages, newPageOffers, onWikiPages, pageMatches } from '../completion.js';
 import { html, putHtml } from '../html.js';
 import { wikilinkHref } from '../mdtext.js';
 import { completionListbox } from './complete.js';
 
 let dialogs = 0;
 
-// A web address (or a mail one) as a link's href; null if the text is a page.
+// What the field's text links to: a link's href (a web, mail or phone
+// address, www.…, a path or an anchor), '' for an address of another
+// scheme (javascript:, data:: never made a link), null for a page's name.
+// What markdown would read otherwise in a link's destination (a space, a
+// paren, a backslash, < >) is percent-encoded.
 export function linkHref(text) {
   const t = text.trim();
-  if (/^(https?:\/\/|mailto:)\S/i.test(t)) return t.replace(/[ ()]/g, c => encodeURIComponent(c));
-  if (/^www\.[^\s/]+\.[^\s]+$/i.test(t)) return `https://${t}`;
+  const enc = h => h.replace(/[\s()\\<>]/g, c => encodeURIComponent(c).replace(/^[()]$/, x => `%${x.charCodeAt(0).toString(16).toUpperCase()}`));
+  const scheme = /^([a-z][\w+.-]*):(?=\S)/i.exec(t);
+  if (scheme) return /^(https?|mailto|tel)$/i.test(scheme[1]) ? enc(t) : '';
+  if (/^(\/|#|\.\.?\/)/.test(t)) return enc(t);
+  if (/^www\.[^\s/]+\.\S+$/i.test(t)) return enc(`https://${t}`);
   return null;
 }
 
@@ -50,8 +57,13 @@ function targetOf(editor) {
     const { from, to } = linkRange($pos, type, href);
     return { link: { from, to }, href, text: state.doc.textBetween(from, to, ' ', ' ') };
   }
-  const text = sel.$from.sameParent(sel.$to) ? state.doc.textBetween(sel.from, sel.to, ' ', ' ') : '';
-  return { from: sel.from, to: sel.to, text };
+  // Only plain text in one textblock is made the link's words; any other
+  // selection (across blocks, over a chip, a block's box) is left as it is
+  // and the link goes at its end.
+  let plain = sel.$from.sameParent(sel.$to) && sel.$from.parent.isTextblock;
+  state.doc.nodesBetween(sel.from, sel.to, n => { if (n.isInline && !n.isText) plain = false; });
+  if (!plain) return { from: sel.to, to: sel.to, text: '' };
+  return { from: sel.from, to: sel.to, text: state.doc.textBetween(sel.from, sel.to) };
 }
 
 // The dialog's element, made once per editor.
@@ -79,14 +91,16 @@ function makeDialog(n) {
 // { page, folder } (which pages are offered: completion.js).
 export function linkDialog(editor, where) {
   const n = ++dialogs;
-  let d = null, to, label, list, target = null;
+  let d = null, to, label, list, target = null, stopPages = null;
 
   function build() {
     d = makeDialog(n);
     to = d.querySelector(`#zv-link-to-${n}`);
     label = d.querySelector(`#zv-link-label-${n}`);
     list = completionListbox(to, { label: 'Pages', inline: true, onPick: v => choose(v) });
-    to.addEventListener('input', search);
+    to.addEventListener('input', () => { to.setCustomValidity(''); search(); });
+    // The page list come after the field was typed in: found again.
+    stopPages = onWikiPages(() => { if (d.open) search(); });
     to.addEventListener('keydown', e => {
       if (!list.open || e.isComposing) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list.move(e.key === 'ArrowDown' ? 1 : -1); }
@@ -144,14 +158,22 @@ export function linkDialog(editor, where) {
   function apply() {
     const dest = to.value.trim(), words = label.value.replace(/\s+/g, ' ').trim();
     if (!dest) { d.close(); return; }
-    const href = linkHref(dest);
+    // A link's address left as it was stays, whatever it is.
+    const href = target.link && dest === target.href ? target.href : linkHref(dest);
+    if (href === '') {
+      to.setCustomValidity('Only web, mail and phone addresses, paths and pages can be linked.');
+      to.reportValidity();
+      return;
+    }
     const range = target.chip !== undefined ? { from: target.chip, to: target.chip + 1 } : target.link || { from: target.from, to: target.to };
     let content;
     if (href) {
       content = [{ type: 'text', text: words || dest, marks: [{ type: 'link', attrs: { href } }] }];
     } else {
-      // A wikilink can hold no [ ] or line break.
-      const pagePart = dest.replace(/[[\]\n]/g, ''), name = words.replace(/[[\]|]/g, '');
+      // A wikilink can hold no [ ] or line break; a | typed in the field
+      // starts its label.
+      const [typed, ...rest] = dest.split('|');
+      const pagePart = typed.replace(/[[\]\n]/g, '').trim(), name = (words || rest.join(' ')).replace(/[[\]|]/g, '').trim();
       if (!pagePart) { d.close(); return; }
       content = [{ type: 'wikilink', attrs: { inner: name ? `${pagePart}|${name}` : pagePart } }];
     }
@@ -175,7 +197,7 @@ export function linkDialog(editor, where) {
     }
   }
 
-  return { open, destroy: () => { list?.destroy(); d?.remove(); } };
+  return { open, destroy: () => { stopPages?.(); list?.destroy(); d?.remove(); } };
 }
 
 // The extension: Ctrl+K, the command openLinkDialog, a chip's click.
