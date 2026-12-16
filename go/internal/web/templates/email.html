@@ -6,8 +6,8 @@
     template is the link's page (/email/confirm/…): one button, or why the
     link doesn't work. js/notifications.js saves the boxes without loading
     the page anew. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet settings email-page">
 {{- if or .Confirm .Dead}}
 <h1>Confirm your mail address</h1>

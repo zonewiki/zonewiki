@@ -312,8 +312,13 @@ The trail is its user's: it is kept in `sessionStorage` with who visited (the bo
 
 ### Top actions
 
-The **top actions** (desktop, `templates/partials/top_actions.html`, `.top-actions`, first in `<main>`) sit at the top right of the page,
-in line with the breadcrumb (absolutely positioned in `main`; the breadcrumb gets `min-height: 2.25rem` and right padding so its own end stays clear),
+The **top bar** (`.top-bar` in `layout.html`, first in `<main>`) is one row of flex items: the breadcrumb (a view's block `crumbs`), the status badges and the top actions, which end on the content's right edge; the path takes the room they leave.
+The breadcrumb comes last in the markup and first in the row (`order`), so Tab reaches the uncommitted count and the top actions before the path.
+Its height is one CSS variable, `--top-bar-h` (the 2.25rem row and a .5rem band above and below it, which its margins take back).
+While the editor is open (`body.editing`, wider than 640px) the whole bar sticks to the window's top, below a wiki notice; what sticks under it (the side columns, the markdown format bar, the preview) starts below it, and what the browser scrolls to, the visual editor's caret too, stops below it (the root's `scroll-padding-top`).
+A view without a path (search, a new page) has the bar over its top, out of the flow; a view without the top actions has no bar row (`display: contents`).
+
+The **top actions** (desktop, `templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end,
 in this order:
 
 - **Sharing** (`.top-sharing`, an amber chip with the eye, `aria-pressed="true"`), only while sharing mode is on: a click turns it off (see Sharing mode);
@@ -322,9 +327,9 @@ in this order:
 
 Sharing mode takes no room here while it is off: it is switched now and then, so the top row's place goes to Search, and the switch on is **S**.
 There are no "new" buttons on desktop: a new note is `c n` (`openNewNote`), a new task `c t` (`openDefaultTask`); the row stays calm, and phones have both in the action bar.
-The pill and the chip have fixed widths, so the row's width (`--top-actions-w`, which the breadcrumb's padding and the status badges' position use) doesn't depend on the font; its border ends on the content's right edge.
+The pill and the chip have fixed widths, so the row's width doesn't depend on the font; its border ends on the content's right edge.
 **On a phone (≤640px) only the menu's button shows** (a visitor's **Sign in**), signed in with the bell (Updates) beside it, at the right end of the breadcrumb's row: Search is in the tab bar, and the Sharing chip is a desktop's.
-So a phone's page starts with the breadcrumb, with no row above it: the breadcrumb is as high as the button (2.25rem, a finger's size) and keeps its room free (`--top-actions-w` is the bell's and the button's width there).
+So a phone's page starts with the top bar, with no row above it: the row is as high as the button (2.25rem, a finger's size).
 They replaced the round New and Search buttons in the bottom-right corner, so desktop toasts and Sign out have the bottom corners to themselves again.
 
 ### New task from anywhere
@@ -406,16 +411,13 @@ The **status badges** (`.top-badges`) are the uncommitted count and, in a view w
 The uncommitted count is asked from `/api/uncommitted` when a page loads, when its tab comes back and every 30 seconds while someone uses the page (`whileUsed`, as the Tasks counts above).
 The tasks' due count is on the Tasks module links (Counts, above).
 
-They are the first thing in `<main>`, after the remote 🌐 `.remote-badge`, which on desktop sits left of the module switcher, in the margin outside the content's edge, on the row's centre line, and in the editor at the top right.
-On desktop they sit in the top row,
-left of the top actions,
-centred on the row (the breadcrumb keeps their room free);
-in the editor fixed at the top right, since its breadcrumb starts at the window's left edge.
+They are in the top bar (Top actions, above), after the remote 🌐 `.remote-badge`, which on desktop sits left of the module switcher, in the margin outside the content's edge (an item whose margins take its room back).
+On desktop they sit in the top row, left of the top actions, centred on the row.
 The row aligns to `main`'s side padding (`--main-pad`): the switcher starts on the content's left edge, the search pill ends on its right edge.
 At ≤640px they are in the breadcrumb's row too, left of the menu's button, and 🌐 is hidden, since on a phone remote access is a given.
-The breadcrumb keeps the count's room free once it shows, and the row keeps its height, so nothing moves down or up when the count comes after the page is drawn.
+The path gives the count its room once it shows, and the row keeps its height, so nothing moves down or up when the count comes after the page is drawn.
 
-**A view without the top actions** (the editor, the pages before a login: Top actions are not there) has no menu, so there the badges hold what the menu would:
+**A view without the top actions** (the pages before a login: Top actions are not there) has no menu, so there the badges hold what the menu would:
 **Sign in** for a public wiki's visitor, and **Sign out** (`.signout-form`) for a session of an old wiki password before the wiki is named (the setup page), fixed to the bottom-right corner on desktop.
 On a phone such a view keeps a row of its own for them above its content (the bottom edge is the keyboard's or the tab bar's), Sign out on its right, out of sight while typing; the row keeps its height whether the count shows or not.
 Anyone signed in by name has no Sign out there: it is in the menu of the page one comes back to.

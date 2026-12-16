@@ -126,6 +126,12 @@
     </div>
   </dialog>
   <main{{if .Shell.Wide}} class="wide"{{end}}>
+  {{- /* The site's top bar, one row (style.css, Top bar): the view's
+      breadcrumb (the block crumbs, which a view defines), the badges and
+      the top actions. The breadcrumb comes last, so Tab reaches the badge
+      and the actions first; the row shows it first. While the editor is
+      open the row sticks to the window's top. */}}
+  <div class="top-bar">
   {{- /* The login page shows it in its form instead (badge_in_form): it has
       no breadcrumb row for it to sit beside. */}}
   {{- if and .Shell.AllowRemote (not .Shell.BadgeInForm)}}
@@ -153,6 +159,8 @@
     {{- end}}
   </div>
   {{- if .Shell.ShowActions}}{{template "top_actions" .Shell}}{{end}}
+  {{- block "crumbs" .}}{{end}}
+  </div>
   {{- block "body" .}}{{end}}
   </main>
   {{- /* The imprint and privacy settings (docs/spec/users.md): who runs this

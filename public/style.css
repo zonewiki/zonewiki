@@ -152,20 +152,45 @@ body {
 .action-buttons button:hover { color: var(--fg); box-shadow: 0 4px 14px rgba(0,0,0,.18); }
 @media (min-width: 641px) { .action-buttons { display: none; } }
 
-/* Top actions (top_actions.html): on desktop, at the top right of the
-   page in line with the breadcrumb: Search as a labelled pill, before it
-   the Sharing chip while sharing mode is on.
-   The breadcrumb and the status badges keep their room free
-   (--top-actions-w, its width). Phones have the tab bar. */
-/* The pill's margin and fixed width, the chip's and the user button's when
-   they are there: fixed widths, so the row's width doesn't depend on the font. */
-main {
-  --top-actions-w: calc(8.75rem + var(--top-sharing-w, 0rem) + var(--top-updates-w, 0rem) + var(--top-user-w, 0rem));
+/* ── Top bar ──────────────────────────────────────────────────────────────── */
+/* The site's top bar (layout.html): one row of flex items, the breadcrumb
+   (the module switcher and the path) first, then the status badges and the
+   top actions, which end on the content's edge; the path takes what they
+   leave. Its height, --top-bar-h, is set here and nowhere else: a band of
+   .5rem above and below the 2.25rem row, which the margins take back, so
+   the row sits where it would without it. While the editor is open the bar
+   sticks to the window's top (the band its background), and what sticks
+   under it or scrolls to the top keeps clear by --top-bar-h (Editing, below).
+   A view without a path (search, a new page) has the bar in the corner, out
+   of the page's flow; one without the top actions (the pages before a login)
+   has no row: the badges are where they were before the bar. */
+:root { --top-bar-h: 3.25rem; }
+.top-bar {
+  display: flex; align-items: center; gap: .5rem;
+  box-sizing: border-box; height: var(--top-bar-h);
+  padding-block: .5rem; margin-block: -.5rem .5rem;
 }
-main:has(> .top-actions .top-sharing) { --top-sharing-w: 6.25rem; }
+.top-bar:not(:has(> .top-actions)) { display: contents; }
+.top-bar > .breadcrumb { order: -1; flex: 1 1 0; align-self: stretch; min-width: 0; margin: 0 .5rem 0 0; }
+/* Without a path the bar lies over the view's top, as wide as the row, and
+   lets clicks through to it but on its items. */
+.top-bar:not(:has(> .breadcrumb)) {
+  position: absolute; top: 1.5rem; left: var(--main-pad); right: var(--main-pad);
+  pointer-events: none;
+}
+.top-bar:not(:has(> .breadcrumb)) > * { pointer-events: auto; }
+.top-bar:not(:has(> .breadcrumb)) > .top-badges { margin-left: auto; }
+@media (min-width: 641px) {
+  body.editing .top-bar { position: sticky; top: var(--notice-h); z-index: 7; background: var(--bg); }
+  /* What the browser scrolls to stops below it (the visual editor's caret
+     too: js/visual/surface.js reads this). */
+  :root:has(> body.editing) { scroll-padding-top: calc(var(--notice-h) + var(--top-bar-h)); }
+}
+
+/* Top actions (top_actions.html): on desktop Search as a labelled pill,
+   before it the Sharing chip while sharing mode is on. Phones have the
+   tab bar. */
 .top-actions {
-  /* The search pill's border on the content's edge. */
-  position: absolute; top: 1.5rem; right: var(--main-pad);
   display: flex; align-items: center; gap: .25rem;
 }
 .top-actions .top-search {
@@ -187,13 +212,11 @@ main:has(> .top-actions .top-sharing) { --top-sharing-w: 6.25rem; }
 .top-actions button:hover, .top-actions a.top-updates:hover { color: var(--fg); background: var(--btn-bg); }
 .top-actions button:focus-visible, .top-actions a.top-updates:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 /* Updates: a bell after the pill, with how many things are new on its corner. */
-main:has(> .top-actions .top-updates) { --top-updates-w: 2.75rem; }
 .top-actions a.top-updates { position: relative; margin-left: .25rem; text-decoration: none; }
 .top-actions a.top-updates[aria-current] { color: var(--fg); background: var(--btn-bg); }
 .top-updates-count { position: absolute; top: -.1rem; right: -.2rem; box-shadow: 0 0 0 2px var(--bg); }
 /* The menu's button, after the pill (2.25rem and a gap): a round initial
    (the user button). */
-main:has(> .top-actions .top-user) { --top-user-w: 2.6rem; }
 .top-actions .top-user {
   margin-left: .35rem; border-radius: 50%; border-color: var(--border);
   background: var(--surface); font: inherit; font-size: .85rem; font-weight: 600; color: var(--fg);
@@ -205,7 +228,6 @@ main:has(> .top-actions .top-user) { --top-user-w: 2.6rem; }
 }
 .menu-count[hidden] { display: none; }
 .top-actions .top-user[aria-current], .top-actions .top-user[aria-expanded="true"] { background: var(--btn-bg); }
-main:has(> .top-actions) > .breadcrumb { min-height: 2.25rem; padding-right: calc(var(--top-actions-w) + 1.25rem); }
 
 /* ── Sharing mode ─────────────────────────────────────────────────────────── */
 /* For sharing the screen (zonewiki.js toggleSharing, html.sharing): the page
@@ -339,6 +361,11 @@ main {
     position: sticky; top: 1.5rem; align-self: start;
     max-height: calc(100vh - 3rem); overflow-y: auto; padding-top: .25rem;
   }
+  /* In the editor, below the top bar, which sticks there. */
+  body.editing .rail {
+    top: calc(var(--notice-h) + var(--top-bar-h) + .75rem);
+    max-height: calc(100vh - var(--notice-h) - var(--top-bar-h) - 2.25rem);
+  }
   /* A column taller than the window scrolls; a fade marks the edge with
      more (js/chrome.js sets the classes). */
   .rail.rail-more-below { mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent); }
@@ -374,7 +401,7 @@ main {
   /* Every view gets that top row (breadcrumb and top actions), so it stays
      put when switching modules; the views without side columns (tasks,
      notes, search, …) keep their content at its usual width, centred. */
-  main:not(.wide) > :not(.breadcrumb, .top-actions, .top-badges, .remote-badge) {
+  main:not(.wide) > :not(.top-bar) {
     max-width: 46rem; margin-inline: auto;
   }
   .page-grid {
@@ -2157,8 +2184,10 @@ kbd {
 
 /* The notice setting's line (layout.html): fixed across the top, and what
    is fixed at the top (the badges, the editor) moves down by its height. */
-body { --notice-h: 0px; }
-body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
+/* On the root, for its scroll padding (Editing). */
+:root { --notice-h: 0px; }
+:root:has(> body.has-notice) { --notice-h: 2rem; }
+body.has-notice { padding-top: var(--notice-h); }
 .wiki-notice {
   position: fixed; inset: 0 0 auto; z-index: 300; height: var(--notice-h);
   padding: 0 1rem; line-height: var(--notice-h); text-align: center;
@@ -2186,21 +2215,19 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
   align-items: center;
   gap: .5rem;
 }
-/* Every view has the badges in its top row, left of the top actions
-   (--top-actions-w), centred on the row, and the breadcrumb keeps their
-   room free. */
+/* In the top bar (Top bar) the badges are items of its row, left of the
+   top actions. */
+.top-bar:has(> .top-actions) > .top-badges { position: static; }
 @media (min-width: 641px) {
   /* 🌐 left of the module switcher, in the margin outside the content's
-     edge, on the row's centre line. */
-  main > .remote-badge {
-    position: absolute; top: 1.5rem; height: 2.25rem; display: flex; align-items: center;
-    left: calc(var(--main-pad) - 1.6rem);
-  }
-  main > .top-badges {
+     edge: an item before the path, its room taken back by its margins. */
+  .top-bar > .remote-badge { order: -2; width: 1.6rem; margin: 0 -.5rem 0 -1.6rem; }
+  /* Without the top actions (the pages before a login): where the row's
+     badges would be. */
+  .top-bar:not(:has(> .top-actions)) > .top-badges {
     position: absolute; left: auto; top: 1.5rem; height: 2.25rem;
-    right: calc(var(--main-pad) + var(--top-actions-w) + .75rem);
+    right: calc(var(--main-pad) + 9.5rem);
   }
-  main:has(> .top-badges > [style*="inline-flex"]) > .breadcrumb { padding-right: calc(var(--top-actions-w) + 5.75rem); }
 }
 
 .remote-badge {
@@ -2332,6 +2359,7 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
   position: sticky; top: var(--notice-h); z-index: 5;
   margin-inline: -.25rem; padding: .3rem .25rem 0; background: var(--bg);
 }
+@media (min-width: 641px) { .editor-body > .format-bar { top: calc(var(--notice-h) + var(--top-bar-h)); } }
 /* A long title breaks, never pushes Done off a phone's screen. */
 .page-grid.editing .page-header h1 { overflow-wrap: anywhere; }
 /* The title in place (title-in-text: a whole page whose text starts with
@@ -2461,12 +2489,6 @@ body.editing .zone-build { display: none; }
    the marks fold behind More. Below 1320px, where the row
    is the narrow page's, the module switcher makes room too. */
 @media (min-width: 641px) {
-  main > .breadcrumb:has(> .zv-toolbar) {
-    position: sticky; top: var(--notice-h); z-index: 7;
-    background: var(--bg); box-shadow: 0 0 0 .5rem var(--bg);
-  }
-  /* The actions and badges at its ends stay over it, and scroll away. */
-  main:has(> .breadcrumb > .zv-toolbar) > :is(.top-actions, .top-badges, .remote-badge) { z-index: 8; }
   .breadcrumb > .zv-toolbar { flex: 0 0 auto; margin-inline: auto; color: var(--fg); }
   .breadcrumb > .zv-toolbar.zv-folded { flex-shrink: 1; min-width: 0; }
   .breadcrumb:has(> .zv-toolbar) > :is(a, span):not(.breadcrumb-home, .breadcrumb-sep, .breadcrumb-right, .crumb-more) { min-width: 2.5em; flex-shrink: 1000; }
@@ -2620,8 +2642,8 @@ body.editing .zone-build { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .rail { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .page-col { justify-self: stretch; margin-inline: 0; }
   .page-grid.editing > .preview-pane.visible {
-    position: sticky; top: var(--notice-h); align-self: start;
-    max-height: calc(100vh - var(--notice-h)); box-sizing: border-box; overflow-y: auto;
+    position: sticky; top: calc(var(--notice-h) + var(--top-bar-h)); align-self: start;
+    max-height: calc(100vh - var(--notice-h) - var(--top-bar-h)); box-sizing: border-box; overflow-y: auto;
   }
   #editor-preview { container-type: inline-size; }
   #editor-preview > * { max-width: 46rem; }
@@ -3107,29 +3129,20 @@ main > .sheet > h2.changes-day {
      own top padding shrinks: always, not when the badge shows (that moved
      the page up as it came). */
   body:has(.top-badges > *) main { padding-top: .5rem; }
-  /* That row is only for a view without the top actions (the editor, the
-     pages before a login). Every other view starts with the breadcrumb,
-     and has the menu's button at its right end, as on desktop: the round
-     initial, Sign in for a visitor, and
-     nothing else of the top actions (Search is the bar's, sharing mode a
-     desktop's). The uncommitted count sits left of it on the same row, and
-     the breadcrumb keeps the room of both free, so nothing moves when the
-     count comes. */
-  main { --top-actions-w: calc(var(--top-updates-w, 0rem) + var(--top-user-w, 0rem)); }
-  main:has(> .top-actions .top-user) { --top-user-w: 2.25rem; }
-  main:has(> .top-actions .top-signin) { --top-actions-w: 5.25rem; }
-  body main:has(> .top-actions) { padding-top: .75rem; }
-  .top-actions { top: .75rem; right: 1rem; height: 2.25rem; }
+  /* That row is only for a view without the top actions (the pages
+     before a login). Every other view has the top bar, as on desktop:
+     the breadcrumb, the uncommitted count, and at the right end the
+     menu's button, the round initial or Sign in for a visitor, with the
+     bell; nothing else of the top actions (Search is the tab bar's,
+     sharing mode a desktop's). */
+  body main:has(> .top-bar > .top-actions) { padding-top: .75rem; }
+  .top-bar:not(:has(> .breadcrumb)) { top: .75rem; left: 1rem; right: 1rem; }
+  .top-bar > .breadcrumb { margin-right: 0; }
   .top-actions :is(.top-search, .top-sharing) { display: none; }
   .top-actions .top-user { margin-left: 0; }
   .top-actions .top-signin { padding-block: .3rem; }   /* inside the row's height */
-  main:has(> .top-actions) > .breadcrumb { min-height: 2.25rem; padding-right: calc(var(--top-actions-w) + .5rem); }
-  main:has(> .top-actions) > .top-badges {
-    position: absolute; top: .75rem; left: auto; right: calc(1rem + var(--top-actions-w) + .5rem);
-    height: 2.25rem; min-height: 0;
-  }
-  main:has(> .top-actions) > .top-badges > * { margin-top: 0; }
-  main:has(> .top-actions):has(> .top-badges > [style*="inline-flex"]) > .breadcrumb { padding-right: calc(var(--top-actions-w) + 4.5rem); }
+  .top-bar:has(> .top-actions) > .top-badges { min-height: 0; }
+  .top-bar:has(> .top-actions) > .top-badges > * { margin-top: 0; }
 
   /* Bigger touch targets */
   .btn { padding: .45rem 1rem; }
@@ -3290,7 +3303,7 @@ a.external-image::before { content: "🖼 "; }
   :root { --bg: #fff; --surface: #fff; }
   /* A hair of room at the sides: a border on the sheet's very edge is cut off. */
   main, main.wide { max-width: none; margin: 0; padding: 0 1px; }
-  #img-lightbox, .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,
+  #img-lightbox, .top-bar, .breadcrumb, .top-actions, .top-badges, .remote-badge, .action-buttons,
   .rail, .page-foot, .page-header-actions, .page-menu, .page-menu-backdrop,
   .commit-file-form, .section-edit-btn, .section-tasks, .raw-toast,
   .paste-hint { display: none !important; }

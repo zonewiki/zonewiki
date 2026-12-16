@@ -6,8 +6,8 @@
     to a user now and then (Disable, Reset password, Remove…) is in the row's ⋯ menu, a <details>
     that js/admin.js closes again; Approve and Enable stand beside it. Remove asks first: in the dialog at the end
     (js/admin.js), or without JavaScript in its <details>. A link just made is a line to copy (js/copyline.js). */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 {{- /* On the sheet, as every page's content (style.css, The sheet). */}}
 <div class="sheet settings">
 <nav class="admin-tabs settings-tabs" aria-label="Admin sections">

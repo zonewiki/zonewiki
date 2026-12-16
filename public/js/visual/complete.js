@@ -77,7 +77,10 @@ export function completionListbox(owner, { onPick, label, inline = false }) {
     el.hidden = false;
     owner.setAttribute('aria-controls', id);
     if (combo) owner.setAttribute('aria-expanded', 'true');
-    select(Math.max(0, items.findIndex(m => m.value === keep)));
+    // A choice the list no longer holds is no choice: the first match then.
+    const kept = items.findIndex(m => m.value === keep);
+    if (kept < 0) moved = false;
+    select(Math.max(0, kept));
     if (rectFn && !rectOf) follow(true);
     rectOf = rectFn || null;
     place();

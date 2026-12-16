@@ -1,7 +1,8 @@
 {{- /* Parts of the page view (view.html) and the editor (edit.html). */ -}}
 
 {{- /* The frame of a page, its view's (view.html) and its editor's: the
-    breadcrumb, then from 1320px wide three columns: the page's contents
+    breadcrumb (in the site's top bar: the files that call it define
+    crumbs), then from 1320px wide three columns: the page's contents
     on the left, the page, and what links to it on the right, both sides
     sticky (style.css, Side columns). The right column copies the sections
     smaller screens show at the page's end. Go's templates have no slots:
@@ -11,7 +12,7 @@
     and frame_after (after the page's column, in the grid). Its data is a
     pageFrame (frameOf) with the view's own fields. */}}
 {{define "page_frame" -}}
-{{.BreadcrumbHTML}}{{.DeleteDialogHTML}}
+{{.DeleteDialogHTML}}
 <div class="page-grid{{if .Editing}} editing{{end}}{{if .TitleInText}} title-in-text{{end}}">
 {{template "rail_toc" .RailTocHTML}}
 <div class="page-col{{if .ReadOnly}} read-only{{end}}">

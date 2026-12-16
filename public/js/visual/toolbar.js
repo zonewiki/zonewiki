@@ -134,12 +134,15 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   function openMenu(focusAt = STYLES.findIndex(s => s.active(editor))) {
     menu.hidden = false;
     styleBtn.setAttribute('aria-expanded', 'true');
-    // Below the button, or above it where there is no room (a phone's bar
-    // at the keyboard).
+    placeMenu();
+    (items[focusAt] && !items[focusAt].disabled ? items[focusAt] : items[0]).focus();
+  }
+  // Below the button, or above it where there is no room (a phone's bar
+  // at the keyboard).
+  function placeMenu() {
     const r = styleBtn.getBoundingClientRect(), room = window.visualViewport?.height ?? window.innerHeight;
     menu.style.left = `${r.left}px`;
     menu.style.top = `${r.bottom + menu.offsetHeight > room ? r.top - menu.offsetHeight : r.bottom}px`;
-    (items[focusAt] && !items[focusAt].disabled ? items[focusAt] : items[0]).focus();
   }
   function closeMenu(refocus = true) {
     if (menu.hidden) return;
@@ -231,15 +234,15 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
 
   // Where the bar has no room for all its buttons (the site's top bar on
   // a narrower window, js/editor.js), all but the style menu and the
-  // marks fold behind More, in a panel under it (fixed, placed
-  // here: the bar's sideways scroll would clip it); with no room even
-  // then, the bar scrolls sideways under More. A phone's bar scrolls
-  // sideways instead.
+  // marks fold behind More formatting (not the page's More actions), in a
+  // panel under it (fixed, placed here: the bar's sideways scroll would
+  // clip it); with no room even then, the bar scrolls sideways under
+  // More. A phone's bar scrolls sideways instead.
   const fold = document.createElement('span');
   fold.className = 'zv-fold';
   fold.setAttribute('role', 'group');
-  fold.setAttribute('aria-label', 'More');
-  const more = button('More', '⋯', () => (fold.classList.contains('zv-fold-open') ? closeFold() : openFold()), { cls: 'fmt-btn zv-more-btn' });
+  fold.setAttribute('aria-label', 'More formatting');
+  const more = button('More formatting', '⋯', () => (fold.classList.contains('zv-fold-open') ? closeFold() : openFold()), { cls: 'fmt-btn zv-more-btn' });
   more.setAttribute('aria-haspopup', 'true');
   more.setAttribute('aria-expanded', 'false');
   more.hidden = true;
@@ -248,12 +251,21 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     fold.hidden = false;
     fold.classList.add('zv-fold-open');
     more.setAttribute('aria-expanded', 'true');
-    const r = more.getBoundingClientRect();
-    fold.style.top = `${r.bottom + 4}px`;
-    fold.style.left = `${Math.max(4, r.right - fold.offsetWidth)}px`;   // its end under More's, in the window
+    placeFold();
     rove();
     controls().find(b => fold.contains(b))?.focus();
   }
+  function placeFold() {
+    const r = more.getBoundingClientRect();
+    fold.style.top = `${r.bottom + 4}px`;
+    fold.style.left = `${Math.max(4, r.right - fold.offsetWidth)}px`;   // its end under More's, in the window
+  }
+  // The page scrolled with one open: under its button still (the top bar
+  // moves until it sticks at the window's top).
+  window.addEventListener('scroll', () => {
+    if (!menu.hidden) placeMenu();
+    if (fold.classList.contains('zv-fold-open')) placeFold();
+  }, { passive: true });
   function closeFold(refocus = true) {
     const open = fold.classList.contains('zv-fold-open');
     fold.classList.remove('zv-fold-open');
@@ -269,7 +281,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   function fitLater() {
     cancelAnimationFrame(fitFrame);
     fitFrame = requestAnimationFrame(() => {
-      const row = bar.parentElement;
+      const row = bar.parentElement, focusIn = fold.contains(document.activeElement);
       if (row !== seenIn) { seen.disconnect(); seen.observe(bar); if (row) seen.observe(row); seenIn = row; }
       folded = false;
       bar.classList.remove('zv-folded');
@@ -282,6 +294,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
       more.hidden = !folded;
       fold.hidden = folded;
       rove();
+      if (focusIn && folded) more.focus();   // its panel closed: not on a hidden button
     });
   }
 

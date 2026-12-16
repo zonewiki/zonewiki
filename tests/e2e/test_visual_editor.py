@@ -839,6 +839,26 @@ def test_visual_completion_selects_the_first_match_as_the_query_narrows(page, wi
     assert moved.split()[0] in visual_links_text(page)
 
 
+def test_visual_completion_drops_an_arrow_choice_that_leaves_the_list(page, wiki):
+    """A choice moved to by the arrows that a letter drops from the list
+    is no choice any more: the letters after it select their first match.
+    ":bo" ArrowDown is 🦴, the "w" of ":bow" drops it; the "i" of ":bowi"
+    selects its first match, not the 🙇 the "w" selected."""
+    visual_links_open(page, wiki)
+    listbox = page.get_by_role("listbox", name="Suggestions")
+    options, selected = listbox.get_by_role("option"), listbox.locator("[aria-selected=true]")
+    page.keyboard.type(" :bo", delay=150)
+    expect(options.nth(1)).to_contain_text("🦴")
+    page.keyboard.press("ArrowDown")
+    expect(selected).to_contain_text("🦴")
+    page.keyboard.type("w", delay=150)
+    expect(options.first).to_contain_text("bow")
+    page.wait_for_timeout(300)
+    page.keyboard.type("i", delay=150)
+    expect(options.first).to_contain_text("\u200d♂")
+    expect(selected).to_have_text(options.first.text_content())
+
+
 def test_visual_completion_waits_for_a_composition_to_end(page, wiki):
     # An IME's composition: the list doesn't open while it runs, nor take
     # a key sent as composing (Safari's right after compositionend); at
@@ -1628,9 +1648,9 @@ def test_the_toolbar_is_in_the_top_bar_on_a_wide_screen(new_page, wiki):
     at the window's top while the page scrolls; its buttons act on the
     text's selection. In markdown the top bar is as it always is."""
     page, bar, box = visual_top_bar_open(new_page, wiki, 1440)
-    top = page.locator("main > .breadcrumb")
+    top = page.locator(".top-bar > .breadcrumb")
     expect(top.locator(".zv-toolbar")).to_have_count(1)
-    expect(bar.get_by_role("button", name="More")).to_be_hidden()
+    expect(bar.get_by_role("button", name="More formatting")).to_be_hidden()
     expect(bar.get_by_role("button", name="Task list (embed the tasks)")).to_be_visible()
     row, search = box_of(top), box_of(page.locator(".top-actions"))
     at = box_of(bar)
@@ -1647,7 +1667,7 @@ def test_the_toolbar_is_in_the_top_bar_on_a_wide_screen(new_page, wiki):
     assert 0 <= box_of(bar)["y"] <= 10, box_of(bar)
     switch_editor(page, "markdown")
     expect(top.locator(".zv-toolbar")).to_have_count(0)
-    expect(top).to_have_css("position", "static")
+    expect(page.locator(".top-bar")).to_have_css("position", "sticky")   # the editor's, either surface
     switch_editor(page, "visual")
     expect(top.locator(".zv-toolbar")).to_have_count(1)
 
@@ -1658,7 +1678,7 @@ def test_the_toolbar_folds_behind_more_where_the_top_bar_is_narrow(new_page, wik
     under it, its buttons acting on the selection; Esc closes it. Wider,
     they are back in the bar."""
     page, bar, box = visual_top_bar_open(new_page, wiki, 1000)
-    more = bar.get_by_role("button", name="More")
+    more = bar.get_by_role("button", name="More formatting")
     bullets = bar.get_by_role("button", name="Bulleted list")
     expect(more).to_be_visible()
     expect(bullets).to_be_hidden()
@@ -1678,6 +1698,56 @@ def test_the_toolbar_folds_behind_more_where_the_top_bar_is_narrow(new_page, wik
     page.set_viewport_size({"width": 1440, "height": 800})
     expect(more).to_be_hidden()
     expect(bullets).to_be_visible()
+
+
+def test_the_whole_top_bar_sticks_and_keeps_the_rail_and_the_caret_clear(new_page, wiki):
+    """While editing, the whole top bar (path, toolbar, badges, Search,
+    bell, user) sticks to the window's top, one row; the Links column
+    sticks below it, and the line typed on, scrolled to, stops below it,
+    never under it."""
+    wiki.write("tb-friend", "# Friend\n\nSee [[tb]].\n")
+    page, bar, box = visual_top_bar_open(new_page, wiki, 1440)
+    top = page.locator(".top-bar")
+    page.mouse.wheel(0, 900)
+    wait_until(page, lambda: page.evaluate("scrollY") > 600)
+    row = box_of(top)
+    assert row["y"] == 0, row
+    for sel in (".top-actions .top-search", ".top-user", ".zv-toolbar", ".breadcrumb .module-switch"):
+        at = box_of(page.locator(sel))
+        assert row["y"] <= at["y"] and at["y"] + at["height"] <= row["y"] + row["height"], (sel, at, row)
+    rail = box_of(page.locator(".rail-context"))
+    assert rail["y"] >= row["y"] + row["height"], (rail, row)
+    # The caret on a line just above the window's top, under the bar: a
+    # letter typed scrolls it out from under the bar.
+    line = box.locator("p", has_text=re.compile("^line$")).nth(20).element_handle()
+    line.click()
+    top_of = lambda: line.evaluate("el => el.getBoundingClientRect().top")
+    page.evaluate("y => window.scrollBy(0, y)", top_of() - 12)
+    wait_until(page, lambda: top_of() < 20)
+    page.keyboard.type("x")
+    wait_until(page, lambda: line.text_content() == "linex")
+    assert top_of() >= row["y"] + row["height"], (top_of(), row)
+
+
+def test_the_more_formatting_panel_follows_and_keeps_the_focus(new_page, wiki):
+    """More formatting (not the page's More actions): its panel stays
+    under it while the page scrolls the bar to the window's top; a
+    resize that folds the bar anew gives the focus in the panel back to
+    More formatting, never to a hidden button."""
+    page, bar, box = visual_top_bar_open(new_page, wiki, 1000)
+    more = bar.get_by_role("button", name="More formatting")
+    panel = page.get_by_role("group", name="More formatting")
+    box.locator("p", has_text="Last line.").click()
+    page.evaluate("window.scrollTo(0, 0)")
+    more.click()
+    expect(panel).to_be_visible()
+    page.evaluate("window.scrollBy(0, 40)")
+    wait_until(page, lambda: page.evaluate("scrollY") >= 40)
+    wait_until(page, lambda: abs(box_of(panel)["y"] - (box_of(more)["y"] + box_of(more)["height"] + 4)) <= 1)
+    expect(bar.get_by_role("button", name="Bulleted list")).to_be_focused()
+    page.set_viewport_size({"width": 760, "height": 800})   # a narrower row: folded anew
+    expect(more).to_be_focused()
+    expect(more).to_have_attribute("aria-expanded", "false")
 
 
 # ── What the toolbar refuses: a command that can't keep a block's source ─────

@@ -147,7 +147,8 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	// keeps the frame's h1.
 	// A chat page, always in markdown, starts with its frontmatter: its
 	// title isn't the text's first line there.
-	f.TitleInText = !a.isNew && !v.HasSection && mdtext.TitleFirst(a.content) && !chatPage(a.content)
+	front, _ := mdtext.ParseFrontmatter(a.content)
+	f.TitleInText = !a.isNew && !v.HasSection && mdtext.TitleFirst(a.content) && !front.Chat
 	// The page's ⋯: the switch; Rename… and Delete… of a whole page there
 	// (a visitor, on a public wiki, edits and makes pages, and moves none).
 	f.Menu = &pageMenuView{Slug: slug, Title: a.title, Git: sv.wk.Store.Cfg.Caps.History, Editing: true}
@@ -160,18 +161,6 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	v.pageFrame = f
 	return nil
 }
-
-// chatPage: content's frontmatter says chat: true, a page kept in
-// markdown (as js/editor.js isChat reads it).
-func chatPage(content string) bool {
-	m := frontBlockRE.FindStringSubmatch(content)
-	return m != nil && chatLineRE.MatchString(m[1])
-}
-
-var (
-	frontBlockRE = regexp.MustCompile(`^---\r?\n((?s:.*?))\r?\n---[ \t]*(?:\r?\n|$)`)
-	chatLineRE   = regexp.MustCompile(`(?m)^chat:\s*true\s*$`)
-)
 
 // editAsked: what the editor is opened on: the page (slug), its text and title now or, a new page, its first line; the
 // section asked for (?section=, ?h=) and the rest of the query.

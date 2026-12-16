@@ -1,8 +1,8 @@
 {{- /* /import: Import pages (imports.go, Importing pages in docs/spec/editor.md).
     The form takes a zip and the folder its pages go into; the upload answers
     with the report of what would be imported, and Import and Cancel. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 {{- with .Report}}
 <h1>Import “{{.Name}}”</h1>
 {{- with $.Error}}

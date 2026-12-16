@@ -4,8 +4,8 @@
     commit's pages and tasks back (POST /changes/undo, UndoChangesOp); on the latest of an assistant's
     run of work, Undo all N takes the run back together, asked first. The filters are a GET form,
     so a filtered list has an address. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet">
 <header class="page-header"><h1>Changes</h1>
 {{- if and .Of.Watched .News}}<div class="page-header-actions"><form method="post" action="/watch/read"><input type="hidden" name="back" value="{{.Back}}"><button type="submit" class="btn" id="watch-read-btn">Mark all read</button></form></div>{{end -}}

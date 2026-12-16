@@ -13,8 +13,8 @@
     end, on big screens in the right column. From 1024px wide the left
     column holds the lists (lists_rail, .lists-grid when there are any) and
     the row of pills hides; the right column comes from 1320px. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="page-grid{{if .More}} lists-grid{{end}}">
 <aside class="rail rail-left rail-lists">{{template "lists_rail" .}}<a class="rail-top" href="#" hidden>↑ Back to top</a></aside>
 <div class="page-col">

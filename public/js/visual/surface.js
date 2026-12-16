@@ -177,6 +177,17 @@ function followOnEnter(actions) {
   });
 }
 
+// The caret scrolled to stops below what sticks at the window's top while
+// editing, the site's top bar: the root's scroll-padding-top (style.css,
+// Top bar). ProseMirror's own scrolling, which runs after (false), would
+// leave a line typed on just above the window under the bar.
+function scrollBelowTopBar(view) {
+  const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const { top } = view.coordsAtPos(view.state.selection.head);
+  if (pad && top < pad) window.scrollBy(0, top - pad - 5);
+  return false;
+}
+
 // The editor: Tiptap with Zonewiki's nodes, its textbox labelled, in the
 // text's language, spell-checked and its sentences capitalized.
 function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
@@ -187,7 +198,8 @@ function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
       ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'true',
-      autocorrect: 'on', autocapitalize: 'sentences', ...(lang ? { lang } : {}) } },
+      autocorrect: 'on', autocapitalize: 'sentences', ...(lang ? { lang } : {}) },
+      handleScrollToSelection: scrollBelowTopBar },
   });
   writeTextAsWritten(editor.markdown);
   readMarksOnAtoms(editor.markdown);

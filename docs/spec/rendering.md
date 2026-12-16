@@ -840,7 +840,7 @@ not by regexes over the HTML (`go/internal/render/markdown.go`):
 
 ### Templates
 
-Every view is a Go `html/template` in `go/internal/web/templates` (embedded in the binary) that fills the blocks of `layout.html` (head, the dialogs the client code opens, the status badges, top actions and action bar), rendered by `page(w, rq, status, template, title, …)` (`go/internal/web/views.go`).
+Every view is a Go `html/template` in `go/internal/web/templates` (embedded in the binary) that fills the blocks of `layout.html` (head, the dialogs the client code opens, the top bar with the status badges and top actions, and action bar): `body`, and `crumbs`, its breadcrumb in the top bar, rendered by `page(w, rq, status, template, title, …)` (`go/internal/web/views.go`).
 What every page's layout shows is a typed `pageShell` (`.Shell`), a view's data a struct embedding `view` (`pageView`, `editView`, `historyListView` …); `page()` takes nothing else.
 Templates escape by context; their functions (`funcs`) include `url` (`mdtext.PathURL`) and `dict` (a template's arguments).
 HTML that Zonewiki built itself is passed as `template.HTML` (rendered markdown, an excerpt with `<mark>`s), anything else is escaped.

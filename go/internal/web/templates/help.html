@@ -1,8 +1,8 @@
 {{- /* /help: Zonewiki's manual, and the spec beside it (help.go). A document
     laid out as a page is: its headings on the left from 1320px, the text,
     and at its end the manual's pages before and after it. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 {{- if .Missing}}
 <div class="sheet">
 <h1>Help</h1>

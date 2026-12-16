@@ -5,8 +5,8 @@
     a heading, a line on what it does, then its field with Save beside it
     (.setting-form in style.css): plain forms; js/admin.js offers the
     browser's own timezone to fill in. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet settings">
 <nav class="admin-tabs settings-tabs" aria-label="Admin sections">
   {{- range .Tabs}}

@@ -8,8 +8,8 @@
     copy: a click selects it, and its Copy button (hidden without
     JavaScript, js/copyline.js) copies it. */ -}}
 {{define "copy"}}<button type="button" class="btn btn-sm copy-btn" hidden>Copy</button>{{end}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet settings assistant">
 {{- template "settings_tabs" .Shell}}
 <h1>Connect an assistant</h1>

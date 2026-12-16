@@ -704,11 +704,13 @@ func frontmatterEnd(lines []string) int {
 // bodyStart: the index of the first line after a leading frontmatter block.
 func bodyStart(lines []string) int { return frontmatterEnd(lines) + 1 }
 
-// Frontmatter is what a page's leading --- block says: tags, tldr, sources.
+// Frontmatter is what a page's leading --- block says: tags, tldr, sources,
+// and whether it is a chat page (chat: true), which is edited in markdown.
 type Frontmatter struct {
 	Tags    []string
 	Tldr    string
 	Sources []string
+	Chat    bool
 }
 
 var (
@@ -718,7 +720,7 @@ var (
 	fmParaRE  = regexp.MustCompile(`\n[ \t]*\n`)
 )
 
-// ParseFrontmatter: a leading --- block's tags, tldr and sources, and the
+// ParseFrontmatter: a leading --- block's tags, tldr, sources and chat, and the
 // content without the block (and one blank line after it). Without a block
 // (or one never closed) the content is as it was.
 func ParseFrontmatter(content string) (Frontmatter, string) {
@@ -770,6 +772,8 @@ func ParseFrontmatter(content string) (Frontmatter, string) {
 			}
 		case "tldr":
 			tldr, open = []string{value}, true
+		case "chat": // as js/editor.js isChat reads it: the key at the line's start, in small letters
+			meta.Chat = k == "chat" && value == "true"
 		}
 	}
 	rest := lines[end+1:]

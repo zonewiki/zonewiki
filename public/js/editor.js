@@ -3,6 +3,7 @@ import { openTasksEdit } from '../tasks.js';
 import { localDate, localizeDates, showToast } from './util.js';
 import { readTrail } from './chrome.js';
 import { markdownSurface } from './surface-markdown.js';
+import { getCaretCoords } from './completion.js';
 import { taskListDialog } from './tasklist.js';
 import { mathFence, mathFenceEnd, opensCodeFence, wikilinkHref } from './mdtext.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
@@ -85,6 +86,20 @@ if (editorTextarea && previewPane) {
   md.onInput(fitText);
   window.addEventListener('resize', fitText);
   fitText();
+  // The line typed on, or moved to by the keys, stops below what sticks at
+  // the window's top, the site's top bar and the format bar under it
+  // (style.css): the browser scrolls it only into the window, under them.
+  // Measured only while the text's top is under the bars.
+  const formatBar = document.getElementById('format-bar');
+  function lineBelowBars() {
+    if (formatBar.hidden) return;
+    const limit = formatBar.getBoundingClientRect().bottom, top = editorTextarea.getBoundingClientRect().top;
+    if (top >= limit) return;
+    const caret = top + getCaretCoords(editorTextarea).top - editorTextarea.scrollTop;
+    if (caret < limit) window.scrollBy(0, caret - limit - 8);
+  }
+  md.onInput(lineBelowBars);
+  editorTextarea.addEventListener('keyup', e => { if (/^(Arrow|Page)/.test(e.key)) lineBelowBars(); });
 
   // Make task: the selected text, or the current line, becomes a task,
   // and the text is replaced by its [[task:…]] reference, so the page shows
@@ -802,11 +817,11 @@ if (editorTextarea && previewPane) {
   }
 
   // The visual editor's toolbar: on a wide screen, while it is shown, in
-  // the middle of the site's top bar (the breadcrumb's row, style.css),
+  // the middle of the site's top bar (in its breadcrumb, style.css),
   // so nothing comes above the text; else first in its wrap (a phone's
   // below the text, above the keyboard).
   const wideScreen = window.matchMedia('(min-width: 641px)');
-  const topBar = document.querySelector('main > .breadcrumb');
+  const topBar = document.querySelector('.top-bar > .breadcrumb');
   let visualToolbar = null;
   function placeToolbar() {
     const bar = visualToolbar ||= visualWrap?.querySelector(':scope > .zv-toolbar');

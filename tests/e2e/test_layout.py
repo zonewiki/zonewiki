@@ -818,7 +818,7 @@ def test_top_row_is_one_aligned_row(new_page, wiki, monkeypatch, width):
     for sel in (".remote-badge", "#uncommitted-badge", ".top-actions button"):
         assert abs(centre(sel) - row) < 1.5, sel
     last = box_of(page.locator(".top-actions button").last)     # the search pill's border
-    edge = box_of(page.locator("main > .breadcrumb"))
+    edge = box_of(page.locator(".top-bar"))
     assert abs(last["x"] + last["width"] - (edge["x"] + edge["width"])) < 1
     badges = box_of(page.locator("#uncommitted-badge"))
     assert badges["x"] + badges["width"] < box_of(page.locator(".top-actions"))["x"]

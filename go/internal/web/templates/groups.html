@@ -66,8 +66,8 @@
     {{- end}}
   </li>
 {{- end}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet settings groups-page">
 {{- template "settings_tabs" .Shell}}
 <h1>Groups</h1>

@@ -6,6 +6,7 @@
     Done, and the page's ⋯ with the switch, Rename… and Delete…); the live
     preview after the card; the task list dialog and a hidden task app for
     Make task after the frame. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
 {{template "page_frame" .}}
 {{- /* The formatting bar's Task list: the list settings dialog, as a list's

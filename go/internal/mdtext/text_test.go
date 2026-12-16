@@ -101,6 +101,14 @@ func TestParseFrontmatterCases(t *testing.T) {
 		{"---\ntags:\n  - work\n  - 'urgent'\nsources:\n- https://a.example/x?q=1:2\n- [[index]]\ntldr: Short.\n- stray item\n---\nBody.\n",
 			Frontmatter{Tags: []string{"work", "urgent"}, Sources: []string{"https://a.example/x?q=1:2", "[[index]]"}, Tldr: "Short."}, ""},
 		{"---\nsources: [[index]]\n---\nBody.\n", Frontmatter{Sources: []string{"[[index]]"}}, ""},
+		// chat: true, as js/editor.js isChat reads it: the key at the line's
+		// start, in small letters; CRLF too.
+		{"---\nchat: true\n---\n# Talk\n", Frontmatter{Chat: true}, "# Talk\n"},
+		{"---\r\nchat:  true \r\ntags: a\r\n---\r\n# Talk\r\n", Frontmatter{Chat: true, Tags: []string{"a"}}, ""},
+		{"---\nchat: false\n---\nBody.\n", Frontmatter{}, ""},
+		{"---\nChat: true\n---\nBody.\n", Frontmatter{}, ""},
+		{"---\ntags: a\n  chat: true\n---\nBody.\n", Frontmatter{Tags: []string{"a"}}, ""},
+		{"# Talk\n\nchat: true\n", Frontmatter{}, ""},
 		{"---\ntldr: >-\n  One line\n  goes on.\n\n  Second: part.\ntags: a\n---\nBody.\n",
 			Frontmatter{Tldr: "One line goes on.\nSecond: part.", Tags: []string{"a"}}, ""},
 		{"---\ntldr: |\n  - first\n    more\n  - second\n---\nBody.\n", Frontmatter{Tldr: "- first\n  more\n- second"}, ""},

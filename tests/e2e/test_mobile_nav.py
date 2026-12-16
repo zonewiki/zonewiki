@@ -334,7 +334,7 @@ def test_top_actions_on_desktop(page, wiki):
     assert page.locator(".top-actions > *").evaluate_all("els => els.map(e => e.ariaLabel)") == \
         ["Search", "Updates", f"{settings.TEST_USER}: account menu"]
     buttons = page.locator(".top-actions .top-search")
-    crumb = box_of(page.locator("main > .breadcrumb"))
+    crumb = box_of(page.locator(".top-bar > .breadcrumb"))
     vw = page.viewport_size["width"]
     main = box_of(page.locator("main"))
     b = box_of(buttons)
@@ -363,7 +363,7 @@ def test_top_actions_on_desktop(page, wiki):
 def _clear_of_the_breadcrumb(page, box):
     """The breadcrumb's own right end (the backlinks chip) keeps clear of the
     top actions, whose leftmost box is box."""
-    crumb = page.locator("main > .breadcrumb")
+    crumb = page.locator(".top-bar > .breadcrumb")
     b = box_of(crumb)
     pad = float(crumb.evaluate("el => getComputedStyle(el).paddingRight").rstrip("px"))
     assert b["x"] + b["width"] - pad <= box["x"]
@@ -866,7 +866,9 @@ def test_the_menus_button_is_on_the_breadcrumbs_row_on_a_phone(new_page, wiki, m
         assert abs((b["y"] + b["height"] / 2) - (row["y"] + row["height"] / 2)) <= 1, (url, b, row)
         _clear_of_the_crumbs(phone, btn)
         # Nothing above the row but the page's edge; nothing else of the top actions.
-        assert row["y"] <= 14 and phone.locator(".top-badges").evaluate("el => getComputedStyle(el).position") == "absolute", (url, row)
+        # The badges are an item of the same row (the top bar), not a row of their own.
+        badges = box_of(phone.locator(".top-bar > .top-badges"))
+        assert row["y"] <= 14 and abs((badges["y"] + badges["height"] / 2) - (row["y"] + row["height"] / 2)) <= 1, (url, row, badges)
         expect(phone.locator(".top-search")).to_be_hidden()
     phone.screenshot(path=str(SCREENSHOT_DIR / "phone-user-button.png"))
 

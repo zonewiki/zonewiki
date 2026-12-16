@@ -1,8 +1,8 @@
 {{- /* A page's saved versions, newest first. A row opens that version; the
     page as it is now is marked Current and opens the page itself;
     "Changes" shows what that save changed. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet">
 <header class="page-header">
   <h1>History — {{.PageTitle}}</h1>

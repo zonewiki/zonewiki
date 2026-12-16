@@ -1,8 +1,8 @@
 {{- /* Files with uncommitted changes (pages and uploads), each with Diff and
     View when it is a page; Commit All commits each file on its own, offered
     where one of them is the user's to commit (mayCommit). */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet">
 <header class="page-header">
   <h1>Uncommitted Changes</h1>

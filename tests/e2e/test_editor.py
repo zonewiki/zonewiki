@@ -387,7 +387,8 @@ def test_the_preview_takes_the_side_columns_place(new_page, wiki):
     assert markdown_field(page).locator.evaluate("t => t.scrollHeight <= t.clientHeight + 1")
     page.mouse.wheel(0, 600)
     expect(page.locator(".preview-pane")).to_have_css("position", "sticky")
-    page.wait_for_function("() => document.querySelector('.preview-pane').getBoundingClientRect().top === 0")
+    page.wait_for_function("() => document.querySelector('.preview-pane').getBoundingClientRect().top"
+                           " === document.querySelector('.top-bar').getBoundingClientRect().bottom")   # under the top bar
     page.wait_for_function("() => document.querySelector('.preview-pane').scrollTop > 0")
     # Narrower: the preview under the card.
     page.set_viewport_size({"width": 900, "height": 900})
@@ -766,3 +767,34 @@ def test_completion_closed_by_a_tap_opens_again_after_leaving_the_field(new_page
     page.keyboard.press("Control+End")
     page.keyboard.type("id")
     expect(ac).to_be_visible()
+
+
+# Where the caret's line is in the window: a mirror of the field's text up
+# to the caret (the textarea has no caret box of its own).
+CARET_TOP = """t => { const cs = getComputedStyle(t), div = document.createElement('div');
+    for (const k of ['width', 'font', 'padding', 'border', 'boxSizing', 'letterSpacing', 'tabSize', 'lineHeight']) div.style[k] = cs[k];
+    Object.assign(div.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'break-word' });
+    div.textContent = t.value.slice(0, t.selectionStart);
+    const mark = div.appendChild(document.createElement('span'));
+    mark.textContent = '\\u200b';
+    document.body.append(div);
+    const top = mark.offsetTop;
+    div.remove();
+    return t.getBoundingClientRect().top + top; }"""
+
+
+def test_the_line_typed_on_stops_below_the_bars(new_page, wiki):
+    """In markdown, the site's top bar and the format bar under it stick
+    to the window's top; a letter typed on a line under them scrolls it
+    out from under them."""
+    wiki.write("long", "# Long\n\n" + "".join(f"## Part {i}\n\n" + "Words here. " * 60 + "\n\n" for i in range(8)))
+    page = new_page(viewport={"width": 1440, "height": 800})
+    page.goto("/edit/long")
+    field = markdown_field(page).locator
+    field.click()
+    field.evaluate("t => { const at = t.value.indexOf('## Part 4'); t.setSelectionRange(at, at); }")
+    page.evaluate("y => window.scrollBy(0, y)", field.evaluate(CARET_TOP) - 40)
+    wait_until(page, lambda: field.evaluate(CARET_TOP) < 50)
+    page.keyboard.type("x")
+    bar = box_of(page.locator("#format-bar"))
+    wait_until(page, lambda: field.evaluate(CARET_TOP) >= bar["y"] + bar["height"])

@@ -2,6 +2,7 @@
     editor (page_frame in partials/page.html): its title, its actions
     (Edit and ⋯, or Commit from the uncommitted list) and the page; nothing
     after the page's column. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
 {{template "page_frame" .}}
 {{end}}

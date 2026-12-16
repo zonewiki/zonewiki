@@ -1,8 +1,8 @@
 {{- /* A page that was deleted: when, and a button to bring back its last
     version (Deleted Pages' Restore, by the deleting commit), or why it
     can't come back yet (NoRestore: an ended space). */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <header class="page-header"><h1>{{.Shell.Title}}</h1></header>
 <article class="page-content">
 <p>This page was deleted on {{.Date}}.</p>

@@ -1,7 +1,7 @@
 {{- /* One saved version of a page, read-only, with where it stands, what its
     save changed, Restore and ← Older / Newer →. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet">
 <header class="page-header">
   <h1>{{.PageTitle}}</h1>

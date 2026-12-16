@@ -1,8 +1,8 @@
 {{- /* A folder (foldersweb.go folderPage): its subfolders with how many
     pages each holds, then its pages, the index first, by name or by last
     edit; New page here where the asker writes. */ -}}
+{{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
-{{.BreadcrumbHTML}}
 <div class="sheet folder-view">
 <header class="page-header"><h1>{{.Shell.Title}}</h1>
   <div class="page-header-actions">
