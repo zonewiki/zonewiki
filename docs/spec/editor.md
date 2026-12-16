@@ -34,7 +34,9 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 - The markdown editor is always made, as before; when the page opens in visual, `js/visual/surface.js` is imported (the textarea shown until it has loaded), given the markdown editor's text, and shown in its place.
   `#editor-form` says which editor is live (`data-surface="visual"` or `"markdown"`).
-- **The switch**: "Visual" in the toolbar (the formatting bar has no room left beside the preview on a laptop) and "Markdown" at the right end of the visual editor's toolbar (The visual editor's toolbar, below).
+- **The switch**: one pair, **Markdown | Visual**, in the page's toolbar left of Done, the same in both editors (`role=group` "Editor", `#editor-to-markdown`, `#editor-to-visual`); the editor shown is pressed (`aria-pressed`), and pressing it does nothing.
+  On a phone the pair is hidden and the ⋯ menu has one item naming the other editor, "Edit as markdown" or "Edit visually" (`#editor-switch-item`; Mobile editor, below).
+  The switch to markdown waits for any upload to be in.
   It hands the text over as it is, byte for byte, so the unsaved dot stays as it was.
   Where the page has `data-editor-remember`, the switch keeps the choice (`POST /api/editor-choice`, `redirect: 'manual'`); anything but a 204 (a 500, a 403, a redirect to `/login`) keeps the swap for this page only, and a note says the choice wasn't remembered. Without it (a visitor) nothing is posted.
 - **Markdown instead**, a note above the editor (`#editor-note`, `role=status`) saying why: the visual editor can't show the page's text safely (its `setText` threw), a chat page (frontmatter `chat: true`), or the visual editor didn't load.
@@ -589,7 +591,7 @@ On screens ≤640px the editor is not hidden; it becomes a full-screen stacked l
 
 - The toolbar gains a **Preview** button (`#mobile-preview-btn`, class `mobile-only`) that calls the same `togglePreview()` as F2.
 - The textarea font is 16px on mobile so iOS Safari doesn't zoom in on focus.
-- Rename… and Delete move into a **⋯ dropdown** (`#editor-more-btn`, `.editor-more`) so the toolbar fits on one line;
+- The editor switch, Rename… and Delete move into a **⋯ dropdown** (`#editor-more-btn`, `.editor-more`) so the toolbar fits on one line; the switch is one item naming the other editor, so the ⋯ is there on every page;
   on wider screens `.editor-more` is `display: contents`, so the buttons stay inline.
 - The formatting bar scrolls sideways, its buttons finger-sized, and keeps the keyboard up (How the bar fits, above).
 - The visual editor's bar sits below its text, above the keyboard (The phone bar under The visual editor's toolbar, below); what to try by hand on phones: Phones, by hand in `docs/spec/testing.md`.
@@ -795,10 +797,11 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 - **Bulleted list**, **Numbered list**, **Checklist**;
 - **Table** (3×3 with a header row); while the caret is in a table, its controls take its place: **+ Row**, **+ Column**, **− Row**, **− Column**, **− Table** (no merge: markdown can't hold merged cells);
 - **Undo** (`Ctrl+Z`), **Redo** (`Ctrl+Shift+Z`);
-- the editor's own: **Attach**, **Make a task**, **Task list**;
-- at the far right, **Markdown**, the switch (`#editor-to-markdown`).
+- the editor's own: **Attach**, **Make a task**, **Task list**.
 
-**`actions`** are the editor's own buttons, functions `js/editor.js` hands in: `link` (the link dialog), `attach`, `maketask`, `tasklist`, `markdown` (the switch, once any upload is in) and `follow(inner)` (Enter on a selected wikilink chip).
+The switch back to markdown is not in it: it is the page toolbar's (Choosing the editor, above).
+
+**`actions`** are the editor's own buttons, functions `js/editor.js` hands in: `link` (the link dialog), `attach`, `maketask`, `tasklist` and `follow(inner)` (Enter on a selected wikilink chip).
 An action not given has no button, so the toolbar imports none of the pieces behind them.
 
 **What is refused.** A style or list that can't keep a block's source is disabled: in a table cell (one line of markdown) no block style and no list; in a task item no block style (it would lose its box); no Code over chips (a code block holds text only); no Quote over a box kept as written.

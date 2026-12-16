@@ -730,7 +730,7 @@ So the visual editor (The visual surface in `docs/spec/editor.md`) has a gate by
 9. **The frontmatter form, and rotation**: add and remove a tag, change the TL;DR; turn the phone while typing.
 10. **Dialogs and lists over the keyboard**: the **Link** dialog with its page list, and the completion list after `[[`, stay above the keyboard and can be picked from.
 11. **Edit as markdown** in a callout's box: its textarea takes the keyboard, **Apply** puts the text back.
-12. **Markdown** at the end of the bar: reached by scrolling the bar sideways.
+12. **The switch in the ⋯ menu**: **Edit as markdown** and **Edit visually** switch, the menu closes, the text and the unsaved dot as they were.
 
 ## Secret scanning
 

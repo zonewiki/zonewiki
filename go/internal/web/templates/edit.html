@@ -45,13 +45,18 @@
       <span id="save-dot" class="save-dot">●</span>
       <span id="merge-note" class="merge-note" role="status" hidden></span>
       <button type="button" class="btn mobile-only" id="mobile-preview-btn">Preview</button>
+      {{- /* The switch between the editors, the current one pressed (js/editor.js shows it). */}}
+      <span class="editor-switch" role="group" aria-label="Editor" hidden>
+        <button type="button" class="btn" id="editor-to-markdown" aria-pressed="true" title="Edit the page as markdown">Markdown</button>
+        <button type="button" class="btn" id="editor-to-visual" aria-pressed="false" title="Edit the page as it reads">Visual</button>
+      </span>
       <button type="submit" form="editor-form" class="btn btn-primary">Done</button>
-      {{- /* Phones: Rename and Delete fold into a ⋯ menu so Preview and Done
-          keep the toolbar; on wider screens .editor-more is display:contents. */}}
-      {{- if or .CanRename .CanDelete}}
+      {{- /* Phones: the editor switch, Rename and Delete fold into a ⋯ menu
+          so Preview and Done keep the toolbar; on wider screens
+          .editor-more is display:contents and the menu's switch hidden. */}}
       <button type="button" class="btn mobile-only" id="editor-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="editor-more" title="More actions">⋯</button>
-      {{- end}}
       <span class="editor-more" id="editor-more">
+        <button type="button" class="btn mobile-only" id="editor-switch-item" hidden>Edit visually</button>
         {{- if .CanRename}}<button type="button" class="btn" id="rename-toggle">Rename…</button>{{end -}}
         {{- if .CanDelete}}<button type="submit" form="delete-form" class="btn btn-danger" id="delete-btn" data-title="{{.PageTitle}}" data-git="{{if .Git}}1{{end}}">Delete</button>{{end -}}
       </span>

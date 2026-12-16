@@ -1,8 +1,8 @@
 // ── The visual editor's toolbar ──────────────────────────────────────────────
 // One bar above the visual surface (docs/spec/editor.md, The visual
 // editor's toolbar): a style menu, the marks, the lists, a table and its
-// controls, undo and redo, the editor's own actions, and the switch to
-// markdown at the far right.
+// controls, undo and redo, and the editor's own actions (the switch to
+// markdown is the page toolbar's, js/editor.js).
 //
 // It is a role=toolbar with a roving tabindex: Tab enters it at the control
 // last used, the arrow keys, Home and End move within it. Each button's
@@ -11,7 +11,7 @@
 // since markdown can't hold merged cells.
 //
 // The editor's own buttons come in through actions (link, attach, maketask,
-// tasklist, markdown: functions called on a click); one not given isn't
+// tasklist: functions called on a click); one not given isn't
 // shown, so the toolbar imports none of the pieces behind them.
 //
 // On a phone the bar sits below the text and stays above the keyboard: a
@@ -227,17 +227,8 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   const own = [action('attach', 'Attach a file or image'), action('maketask', 'Make a task from the line or selection'),
     action('tasklist', 'Task list (embed the tasks)')];
 
-  // The switch to markdown, at the far right (its id is the editor's).
-  let toMarkdown = null;
-  if (typeof actions.markdown === 'function') {
-    toMarkdown = button('Edit the page as markdown', 'Markdown', () => actions.markdown(), { cls: 'btn btn-small editor-switch' });
-    toMarkdown.id = 'editor-to-markdown';
-    toMarkdown.removeAttribute('aria-label');
-  }
-
   const groups = [[styleWrap], marks, lists, [tableBtn, tableCtl, undo, redo], own].map(g => g.filter(Boolean)).filter(g => g.length);
   groups.forEach((g, i) => bar.append(...(i ? [sep()] : []), ...g));
-  if (toMarkdown) bar.append(Object.assign(document.createElement('span'), { className: 'zv-toolbar-gap' }), toMarkdown);
 
   // The roving tabindex: the controls shown and enabled, one of them
   // (the last focused) in the Tab order.

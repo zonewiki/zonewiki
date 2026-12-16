@@ -631,7 +631,7 @@ if (editorTextarea && previewPane) {
   }
 
   // The visual surface, made at its first use: its host after the
-  // textarea, its toolbar (with the switch back) above it, its text in the
+  // textarea, its toolbar above it, its text in the
   // wiki's locale (body's data-locale); null if it didn't load (the note
   // says so).
   let visual = null, visualWrap = null, previewWasOn = false;
@@ -647,18 +647,14 @@ if (editorTextarea && previewPane) {
       visualWrap.append(host);
       editorForm.append(visualWrap);
       const kinds = (editorTextarea.dataset.embedKinds || '').split(',').map(k => k.trim()).filter(Boolean);
-      // The editor's own toolbar buttons (visual/toolbar.js); "Markdown" is
-      // the switch back; follow is Enter on a selected wikilink chip.
+      // The editor's own toolbar buttons (visual/toolbar.js); follow is
+      // Enter on a selected wikilink chip.
       const actions = {
         link: () => visual.editor.commands.openLinkDialog(),
         attach: () => visual.attach(),
         maketask: makeTasks,
         tasklist: () => { const t = visual.taskListTarget(); taskListDialog(t.field, t); },
         follow: followWikilink,
-        markdown: async () => {
-          await afterUploads('Switching to markdown once the files are uploaded.');
-          swapTo(md, { chosen: true });
-        },
       };
       visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', lang: document.body.dataset.locale || '',
         page: pageSlug, folder: editorTextarea.dataset.folder, actions });
@@ -717,11 +713,11 @@ if (editorTextarea && previewPane) {
     md.element.hidden = toVisual;
     visualWrap.hidden = !toVisual;
     document.getElementById('format-bar').hidden = toVisual;
-    toVisualBtn.hidden = toVisual;
     document.getElementById('mobile-preview-btn')?.toggleAttribute('hidden', toVisual);
     previewScroller.classList.toggle('visible', !toVisual && previewWasOn);
     surface = editorSurface = next;
     editorForm.dataset.surface = toVisual ? 'visual' : 'markdown';
+    showSwitch();
     if (!toVisual) fetchPreview();
   }
 
@@ -761,18 +757,32 @@ if (editorTextarea && previewPane) {
     if (res?.status !== 204) note('Your choice of editor wasn’t remembered: it holds for this page only.');
   }
 
-  // The markdown editor's switch to the visual one, in the toolbar (the
-  // formatting bar has no room left beside the preview on a laptop).
-  const toVisualBtn = document.createElement('button');
-  toVisualBtn.type = 'button';
-  toVisualBtn.className = 'btn editor-switch';
-  toVisualBtn.id = 'editor-to-visual';
-  toVisualBtn.textContent = 'Visual';
-  toVisualBtn.title = 'Edit the page as it reads';
-  toVisualBtn.addEventListener('click', async () => {
-    if (await loadVisual()) swapTo(visual, { chosen: true });
-  });
-  document.getElementById('save-dot').after(toVisualBtn);
+  // The switch between the editors, the same in both: Markdown|Visual in
+  // the toolbar, the current one pressed; on a phone the ⋯ menu's item
+  // naming the other. The current one does nothing; markdown once any
+  // upload is in.
+  const toMarkdownBtn = document.getElementById('editor-to-markdown');
+  const toVisualBtn = document.getElementById('editor-to-visual');
+  const switchItem = document.getElementById('editor-switch-item');
+  async function switchEditor(toVisual) {
+    if (toVisual === (surface === visual)) return;
+    if (toVisual) {
+      if (await loadVisual()) swapTo(visual, { chosen: true });
+      return;
+    }
+    await afterUploads('Switching to markdown once the files are uploaded.');
+    swapTo(md, { chosen: true });
+  }
+  function showSwitch() {
+    const inVisual = surface === visual;
+    toMarkdownBtn.setAttribute('aria-pressed', String(!inVisual));
+    toVisualBtn.setAttribute('aria-pressed', String(inVisual));
+    switchItem.textContent = inVisual ? 'Edit as markdown' : 'Edit visually';
+  }
+  toMarkdownBtn.addEventListener('click', () => switchEditor(false));
+  toVisualBtn.addEventListener('click', () => switchEditor(true));
+  switchItem.addEventListener('click', () => switchEditor(surface !== visual));
+  toMarkdownBtn.parentElement.hidden = switchItem.hidden = false;
 
   // The editor chosen (data-editor): markdown is there at once; visual
   // once loaded, unless something has put the page in markdown since.

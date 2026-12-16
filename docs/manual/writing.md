@@ -175,8 +175,8 @@ For those, switch to **Markdown**.
 
 ### Switching editors
 
-- In the editor, click **Visual** in the toolbar to switch to the visual editor.
-- Click **Markdown** at the right end of the visual editor's toolbar to switch back.
+- The editor's toolbar has **Markdown | Visual** left of **Done**, in the same place in both editors; the one you're in is pressed. Click the other to switch.
+- On a phone, open the **⋯** menu and pick **Edit visually** or **Edit as markdown**.
 
 Your text comes along as it is, saved or not.
 Once you're signed in, the editor remembers your choice: pages open in the editor you last switched to.

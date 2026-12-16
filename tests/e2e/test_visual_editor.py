@@ -145,6 +145,81 @@ def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
+def editor_switch_place(page):
+    """The editor switch, its box: in the toolbar's top row, just left of
+    Done (the toolbar is as wide as the editor's pane, wider in visual
+    with no preview beside it)."""
+    switch = page.locator(".editor-toolbar").get_by_role("group", name="Editor")
+    at, done = box_of(switch), box_of(page.locator(".editor-toolbar").get_by_role("button", name="Done", exact=True))
+    assert 0 < done["x"] - (at["x"] + at["width"]) < 16 and abs(at["y"] - done["y"]) < 2, (at, done)
+    return switch
+
+
+def test_one_editor_switch_left_of_done_in_both_editors(page, wiki):
+    wiki.write("odd", ODD)
+    choices = visual_editor_posts(page, "/api/editor-choice")
+    visual_editor_open(page, "odd", "markdown")
+    switch = editor_switch_place(page)
+    to_md, to_visual = switch.get_by_role("button", name="Markdown"), switch.get_by_role("button", name="Visual")
+    expect(to_md).to_have_attribute("aria-pressed", "true")
+    expect(to_visual).to_have_attribute("aria-pressed", "false")
+    to_visual.click()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(to_visual).to_have_attribute("aria-pressed", "true")
+    expect(to_md).to_have_attribute("aria-pressed", "false")
+    # The same place in the visual editor, and none in its own toolbar.
+    editor_switch_place(page)
+    expect(page.locator(".zv-toolbar").get_by_role("button", name="Markdown")).to_have_count(0)
+    expect(page.locator("#editor-to-visual, #editor-to-markdown")).to_have_count(2)
+    # The current one does nothing.
+    to_visual.click()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    to_md.click()
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    to_md.click()
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    assert choices == ["editor=visual", "editor=markdown"]
+
+
+def test_on_a_phone_the_more_menu_switches_the_editor(new_page, wiki):
+    # The home page can't be renamed or deleted: the menu holds the switch alone.
+    phone = new_page(**TOUCH_PHONE)
+    visual_editor_open(phone, "index", "markdown")
+    expect(phone.locator(".editor-toolbar").get_by_role("group", name="Editor")).to_be_hidden()
+    bar = phone.locator(".editor-toolbar")
+    assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
+    phone.locator("#editor-more-btn").tap()
+    phone.get_by_role("button", name="Edit visually").tap()
+    expect(phone.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(phone.get_by_role("button", name="Edit visually")).to_be_hidden()   # the menu closed
+    phone.locator("#editor-more-btn").tap()
+    phone.locator(".editor-more").get_by_role("button", name="Edit as markdown").tap()
+    expect(phone.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+
+
+def test_the_visual_editor_has_no_focus_frame_and_fills_its_box(page, wiki):
+    wiki.write("odd", "# Odd page\n\nShort.\n")
+    visual_editor_default(page)
+    visual_editor_open(page, "odd")
+    box = page.get_by_role("textbox", name="Page text")
+    host = page.locator(".zv-wrap > .zv-host")
+    hb, h1 = box_of(host), box_of(box.locator("h1"))
+    # The first heading at the padding, as the textarea's first line.
+    assert h1["y"] - hb["y"] < 20, (h1, hb)
+    # A click in the empty lower part of the box is in the text.
+    page.mouse.click(hb["x"] + hb["width"] / 2, hb["y"] + hb["height"] - 12)
+    expect(box).to_be_focused()
+    expect(box).to_have_css("outline-style", "none")
+    link = page.evaluate("""() => {
+        const d = document.body.appendChild(document.createElement('div'));
+        d.style.color = 'var(--link)';
+        const c = getComputedStyle(d).color;
+        d.remove();
+        return c;
+    }""")
+    expect(host).to_have_css("border-top-color", link)
+
+
 def test_a_chat_page_stays_in_markdown(page, wiki):
     chat = "---\nchat: true\n---\n# Talk\n\nHello.\n"
     wiki.write("talk", chat)
@@ -1276,8 +1351,6 @@ def test_an_action_not_given_has_no_button_and_one_given_has(page, wiki):
     for name in ("Link (Ctrl+K)", "Attach a file or image", "Make a task from the line or selection",
                  "Task list (embed the tasks)"):
         expect(bar.get_by_role("button", name=name)).to_have_count(0)
-    # The switch is the bar's last control.
-    expect(bar.locator("button").last).to_have_text("Markdown")
     page.goto("/page/tb")
     page.unroute(re.compile(r"/js/visual/surface\.js(\?.*)?$"))
     bar, box = visual_toolbar_open(page, wiki, wrap=VISUAL_TOOLBAR_ATTACH)
@@ -1300,7 +1373,7 @@ def test_the_toolbar_has_one_tab_stop_moved_by_the_arrows(page, wiki):
     page.keyboard.press("ArrowLeft")
     expect(style).to_be_focused()
     page.keyboard.press("ArrowLeft")   # round to the last
-    expect(bar.get_by_role("button", name="Markdown")).to_be_focused()
+    expect(bar.get_by_role("button", name="Task list (embed the tasks)")).to_be_focused()
     page.keyboard.press("Home")
     page.keyboard.press("ArrowRight")
     expect(bold).to_be_focused()

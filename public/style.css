@@ -2298,6 +2298,14 @@ body.editor-page main {
 }
 
 .editor-more { display: contents; }
+/* The switch between the editors (js/editor.js): two .btn joined, the
+   editor shown pressed; shown once its script is there. */
+.editor-switch { display: inline-flex; flex-shrink: 0; }
+.editor-switch > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.editor-switch > .btn + .btn { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.editor-switch > .btn:hover { position: relative; }
+.editor-switch > .btn[aria-pressed="true"] { background: var(--btn-bg); color: var(--fg); border-color: var(--border); cursor: default; }
+.editor-toolbar [hidden] { display: none; }
 
 .slug-label {
   font-size: .8rem;
@@ -2394,14 +2402,13 @@ body.editor-page main {
 }
 #editor-textarea:focus { border-color: var(--link); }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
-   toolbar with the switch back to markdown above it; the switch to it in
-   the page's toolbar (the formatting bar has no room left beside the
-   preview on a laptop).
+   toolbar above it; the switch between the two in the page's toolbar, left
+   of Done (.editor-switch), on a phone in the ⋯ menu.
    In visual the formatting bar and the phone's Preview are hidden. */
 .zv-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
 /* Its toolbar (js/visual/toolbar.js): the formatting bar's buttons in one
-   line that scrolls sideways, "Markdown" at the far right. On a phone it
+   line that scrolls sideways. On a phone it
    is below the text, and fixed at the keyboard's top while a keyboard
    covers the page (--zv-keyboard, from visualViewport). */
 .zv-toolbar {
@@ -2420,8 +2427,6 @@ body.editor-page main {
 .zv-style-btn { min-width: 6.5rem; justify-content: flex-start; }
 .zv-style-btn::after { content: "▾"; margin-left: auto; padding-left: .3rem; font-size: .7rem; }
 .zv-table-controls { display: inline-flex; gap: .1rem; flex-shrink: 0; }
-.zv-toolbar-gap { flex: 1; min-width: .5rem; }
-.zv-toolbar > .editor-switch { flex-shrink: 0; }
 .zv-style { flex-shrink: 0; }
 /* Fixed, placed by the script: the bar's sideways scroll would clip it. */
 .zv-style-menu {
@@ -2468,16 +2473,22 @@ body.editor-page main {
     border-top: 1px solid var(--border);
   }
 }
+/* The editable element fills the box, its padding inside, so a click
+   anywhere within the border is in the text; the first block starts at
+   the padding, as the textarea's first line. No focus outline: the
+   border shows focus, as the textarea's does. */
 .zv-wrap > .zv-host {
   flex: 1;
+  display: flex;
+  flex-direction: column;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: 6px;
-  padding: 1rem;
   background: var(--surface);
 }
 .zv-wrap > .zv-host:focus-within { border-color: var(--link); }
-#editor-to-visual[hidden] { display: none; }
+.zv-host > .ProseMirror { flex: 1 0 auto; padding: 1rem; outline: none; }
+.zv-host > .ProseMirror > :first-child { margin-top: 0; }
 .editor-note { margin: .4rem 1rem 0; font-size: .82rem; color: var(--muted); }
 .editor-note[hidden] { display: none; }
 /* The visual editor's frontmatter form and callout box (js/visual/nodes.js,
@@ -3059,8 +3070,10 @@ main > .sheet > h2.changes-day {
   }
   /* 16px stops iOS Safari from zooming in when the textarea gets focus */
   #editor-textarea { font-size: 16px; }
-  /* Rename…/Delete live in the ⋯ dropdown so the toolbar fits one line. */
+  /* The editor switch, Rename… and Delete live in the ⋯ dropdown so the
+     toolbar fits one line. */
   .editor-toolbar { position: relative; }
+  .editor-switch { display: none; }
   .editor-more {
     display: none; position: absolute; top: 100%; right: .75rem; z-index: 50;
     flex-direction: column; align-items: stretch; gap: .4rem; min-width: 10rem;
