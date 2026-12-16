@@ -6,12 +6,12 @@ import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   if (window.hljs) document.querySelectorAll(HIGHLIGHT_CODE).forEach(el => hljs.highlightElement(el));
+  const back = backFromSection();
   // What the reader was sent to stays where it is while figures above it render.
   const target = () => {
     const mark = document.querySelector('mark.search-hl.current');
     return mark || hashTarget(location.hash) || back;
   };
-  const back = backFromSection();
   for (const root of document.querySelectorAll('article.page-content, .rail-toc')) renderFigures(root, target);
   scrollToRawAnchor();
 });
@@ -22,15 +22,18 @@ document.addEventListener('DOMContentLoaded', () => {
 // the page, opened again from its editor (Done or Cancel), goes back there:
 // the section's heading where it was in the window, or, its heading renamed
 // or gone, the same scroll position. Taken once; not over a #anchor or a
-// search's highlight, and not when the page was opened from anywhere else.
+// search's highlight, and only from that section's editor: not from the
+// whole page's, nor when the page was opened from anywhere else. A ✎ opened
+// in another tab (a middle or modified click) leaves this tab's spot alone.
 const SECTION_RETURN = 'zone_section_return';
 const SECTION_RETURN_AGE = 12 * 3600 * 1000;
 
 document.addEventListener('click', e => {
   const pencil = e.target.closest?.('article.page-content .section-edit-btn');
-  if (!pencil) return;
+  if (!pencil || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const edit = new URL(pencil.href, location.href);
   const h = pencil.closest('.section-header')?.querySelector(':scope > :is(h2, h3)[id]');
-  const spot = { path: location.pathname, y: window.scrollY, id: h?.id || '', top: h ? h.getBoundingClientRect().top : 0, at: Date.now() };
+  const spot = { path: location.pathname, edit: edit.pathname, section: edit.searchParams.get('section') || '', y: window.scrollY, id: h?.id || '', top: h ? h.getBoundingClientRect().top : 0, at: Date.now() };
   try { sessionStorage.setItem(SECTION_RETURN, JSON.stringify(spot)); } catch (_) { /* no storage: the page opens at its top */ }
 });
 
@@ -39,9 +42,11 @@ function backFromSection() {
   try { spot = JSON.parse(sessionStorage.getItem(SECTION_RETURN) || 'null'); } catch (_) { return null; }
   if (!spot || spot.path !== location.pathname) return null;   // the editor's own load, another page
   sessionStorage.removeItem(SECTION_RETURN);
-  let from = '';
-  try { from = new URL(document.referrer).pathname; } catch (_) { /* none */ }
-  if (!from.startsWith('/edit/') || location.hash || document.querySelector('mark.search-hl.current')
+  let from = null;
+  try { from = new URL(document.referrer); } catch (_) { /* none */ }
+  if (!from || from.origin !== location.origin || from.pathname !== spot.edit
+      || !spot.section || from.searchParams.get('section') !== spot.section
+      || location.hash || document.querySelector('mark.search-hl.current')
       || Date.now() - spot.at > SECTION_RETURN_AGE) return null;
   const h = spot.id && document.getElementById(spot.id);
   if (h) window.scrollBy(0, h.getBoundingClientRect().top - spot.top);

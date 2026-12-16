@@ -40,9 +40,32 @@ def test_done_on_a_section_returns_to_it(page, wiki):
     page.wait_for_url("**/page/long")
     expect(page.locator("article.page-content")).to_contain_text("Added at the end.")
     assert abs(_heading_top(page, "third") - top) < 3
-    # Taken once: opening the page again starts at its top.
+    # Taken once.
+    assert page.evaluate("sessionStorage.getItem('zone_section_return')") is None
+
+
+def test_whole_page_edit_after_a_section_starts_at_top(page, wiki):
+    wiki.write("long", LONG)
     page.goto("/page/long")
+    page.locator("#third").scroll_into_view_if_needed()
+    page.locator("#third").locator("xpath=..").locator(".section-edit-btn").click()
+    page.wait_for_url("**/edit/long?section=3*")
+    # Left for the whole page's editor: the section's spot isn't its.
+    page.goto("/edit/long")
+    page_editor(page)
+    page.get_by_role("button", name="Done").click()
+    page.wait_for_url("**/page/long")
     assert page.evaluate("window.scrollY") == 0
+
+
+def test_modified_click_on_the_pencil_keeps_no_spot(page, wiki):
+    wiki.write("long", LONG)
+    page.goto("/page/long")
+    page.locator("#third").scroll_into_view_if_needed()
+    pencil = page.locator("#third").locator("xpath=..").locator(".section-edit-btn")
+    with page.context.expect_page():
+        pencil.click(modifiers=["Control"])   # a new tab
+    assert page.evaluate("sessionStorage.getItem('zone_section_return')") is None
 
 
 def test_renamed_heading_returns_to_the_scroll_position(page, wiki):
