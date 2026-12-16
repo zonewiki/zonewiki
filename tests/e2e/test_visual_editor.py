@@ -210,6 +210,20 @@ def test_on_a_phone_the_more_menu_switches_the_editor(new_page, wiki):
     expect(phone.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
 
 
+def test_without_the_script_no_switch_and_no_empty_menu(new_page, wiki):
+    # The home page has no Rename or Delete: no ⋯ at all; another page
+    # keeps it for those, without the switch's item.
+    wiki.write("odd", ODD)
+    phone = new_page(java_script_enabled=False, **TOUCH_PHONE)
+    phone.goto("/edit/index", ready=False, settled=False)   # no page code runs to be ready
+    expect(phone.locator("#editor-more-btn")).to_be_hidden()
+    expect(phone.locator("#editor-switch-item")).to_be_hidden()
+    expect(phone.locator(".editor-switch")).to_be_hidden()
+    phone.goto("/edit/odd", ready=False, settled=False)   # no page code runs to be ready
+    expect(phone.locator("#editor-more-btn")).to_be_visible()
+    expect(phone.locator("#editor-switch-item")).to_be_hidden()
+
+
 def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
     wiki.write("odd", ODD)
     visual_editor_default(page)

@@ -796,6 +796,7 @@ if (editorTextarea && previewPane) {
   toVisualBtn.addEventListener('click', () => switchEditor(true));
   switchItem.addEventListener('click', () => switchEditor(surface !== visual));
   toMarkdownBtn.parentElement.hidden = switchItem.hidden = false;
+  document.getElementById('editor-more-btn').hidden = false;
 
   // The editor chosen (data-editor): markdown is there at once; visual
   // once loaded, unless something has put the page in markdown since.

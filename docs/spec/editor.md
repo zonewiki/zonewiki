@@ -35,6 +35,9 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 - The markdown editor is always made, as before; when the page opens in visual, `js/visual/surface.js` is imported (the textarea shown until it has loaded), given the markdown editor's text, and shown in its place.
   `#editor-form` says which editor is live (`data-surface="visual"` or `"markdown"`).
 - **The switch**: one pair, **Markdown | Visual**, in the page's toolbar left of Done, the same in both editors (`role=group` "Editor", `#editor-to-markdown`, `#editor-to-visual`); the editor shown is pressed (`aria-pressed`), and pressing it does nothing.
+  While a page that opens in visual still loads it, Markdown is pressed: pressing it keeps the page in markdown, as the user's choice (kept as below), and pressing Visual swaps once it has loaded.
+  The visual editor is loaded once, however often it is asked for while it loads; after it failed to load, the next press tries again.
+  Without the script the switch isn't shown, nor its menu item, and the ⋯ button only where the page has Rename or Delete.
   On a phone the pair is hidden and the ⋯ menu has one item naming the other editor, "Edit as markdown" or "Edit visually" (`#editor-switch-item`; Mobile editor, below).
   The switch to markdown waits for any upload to be in.
   It hands the text over as it is, byte for byte, so the unsaved dot stays as it was.
