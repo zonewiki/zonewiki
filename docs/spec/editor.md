@@ -219,7 +219,7 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 - Clicking a checkbox in page view toggles the `[ ]`/`[x]` in the `.md` file and shows an **undo toast** ("Checked “…” · Undo"; undo is a second toggle).
 - Ticking also records when: it appends `<!--d:YYYY-MM-DDTHH:MM:SS-->` (or adds ` d:…` to an existing `<!--t:<created>-->`), unticking takes it out again;
   the page shows these comments as small date chips (`taskDates` in `go/internal/render/markdown.go`).
-- In the editor, clicking a checkbox in the live preview edits the textarea via `execCommand('insertText')` (undoable, triggers preview/auto-save).
+- In the editor, clicking a checkbox in the live preview edits the textarea via `execCommand('insertText')` (undoable, triggers preview/auto-save), and records when as the page view does (the same stamp, taken out when unticked).
 
 #### How a tick is saved
 
@@ -718,7 +718,7 @@ Every surface has these, each doing exactly what the textarea code did:
 - `updateCompletion()` offers completion for the text at the caret, as an input event would (`refresh` in `js/completion.js`).
 - `uploadsDone()`, `skipUploads()` and `linksFor(t)` are `markdownEditor`'s.
 
-The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (its scroll), `toggleCheckboxAt(offset)` (a preview's tick, undoable, no `<!--d:…-->` stamp, caret and scroll kept), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
+The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (its scroll), `toggleCheckboxAt(offset)` (a preview's tick, undoable, its `<!--d:…-->` stamp added or taken out by `toggleCheckboxText`, caret and scroll kept; it answers how much longer the text got, so the later marks move), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
 `tests/e2e/test_surface_markdown.py` calls each member on a textarea of its own.
 
 ### Section saves

@@ -175,14 +175,22 @@ def test_preview_checkbox_toggles_matching_line(page, wiki):
     page.goto("/edit/tasks")
     boxes = page.locator("#editor-preview .task-list-item-checkbox")
     expect(boxes).to_have_count(2)
-    boxes.nth(1).click()
+    boxes.nth(0).click()
     editor = page_editor(page)
-    editor.expect_text(TRICKY_TASKS.replace("- [ ] second", "- [x] second"))
+    # Ticked, it records when, as the page view does; the next box, after
+    # the stamp, is still found where it is now.
+    stamp = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->"
+    first = re.escape("- [x] first [x] note") + stamp + "\n"
+    editor.expect_text(re.compile(first))
+    boxes.nth(1).click()
+    editor.expect_text(re.compile("^" + re.escape(TRICKY_TASKS.split("- [ ] first")[0]) + first
+                                  + re.escape("- [x] second") + stamp + "\n$"))
     # A real edit: marks unsaved, auto-saves, and is undoable.
     expect(page.locator("#save-dot")).to_have_class("save-dot unsaved")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=5000)
-    assert "- [x] second" in wiki.read("tasks")
+    assert re.search(re.escape("- [x] second") + stamp, wiki.read("tasks"))
     editor.focus()
+    page.keyboard.press("Control+z")
     page.keyboard.press("Control+z")
     editor.expect_text(TRICKY_TASKS)
 

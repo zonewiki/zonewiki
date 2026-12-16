@@ -3,10 +3,15 @@ the editor surface's interface, called on a throwaway textarea of its own,
 behaves as the textarea code it stands for did (docs/spec/editor.md, How it
 works). Undo goes through the browser's own Ctrl+Z."""
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
 from conftest import wait_until
+
+# The stamp a tick adds: when it was ticked.
+STAMP = r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->"
 
 
 def surface_md_make(page, wiki, text="", opts="{}"):
@@ -110,11 +115,16 @@ def test_toggle_checkbox_at_is_undoable_and_keeps_caret_and_scroll(page, wiki):
     surface_md(page, "(s.focus(), s.placeCaret(2), s.element.scrollTop = 30)")
     at = text.rindex("[ ]") + 1
     surface_md(page, "s.toggleCheckboxAt(arg)", at)
-    want = text[:at] + "x" + text[at + 1:]
-    expect(field).to_have_value(want)   # no <!--d:…--> stamp
+    # Ticked, it records when, as the page view and a task's notes do.
+    want = re.compile("^" + re.escape(text[:at] + "x" + text[at + 1:]) + STAMP + "$")
+    expect(field).to_have_value(want)
     assert surface_md(page, "[s.caretOffset(), s.element.scrollTop]") == [2, 30]
     assert surface_md_inputs(page) == 1
     page.keyboard.press("Control+z")
+    expect(field).to_have_value(text)
+    # Unticked, the stamp goes again.
+    surface_md(page, "s.setText(arg)", text.replace("- [ ] b", "- [x] b <!--d:2026-12-01T10:00:00-->"))
+    surface_md(page, "s.toggleCheckboxAt(arg)", at)
     expect(field).to_have_value(text)
 
 
@@ -123,7 +133,7 @@ def test_toggle_checkbox_at_doesnt_scroll_the_page_to_the_field(page, wiki):
     field = surface_md_make(page, wiki, text)
     surface_md_scroll_page(page)   # the field out of view, above
     surface_md(page, "s.toggleCheckboxAt(3)")
-    expect(field).to_have_value("- [x] a")
+    expect(field).to_have_value(re.compile("^- \\[x\\] a" + STAMP + "$"))
     assert surface_md(page, "document.documentElement.scrollTop") == 200
 
 

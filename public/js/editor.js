@@ -551,8 +551,11 @@ async function fetchPreview() {
 export function tickPreviewBox(idx) {
   const shown = previewPane?.zoneMarks;
   if (!editorSurface?.toggleCheckboxAt || !shown || shown.text !== editorSurface.getText()) return false;
-  editorSurface.toggleCheckboxAt(shown.marks[idx]);
-  shown.text = editorSurface.getText();   // a tick changes one character: the marks still hold
+  const at = shown.marks[idx];
+  const delta = editorSurface.toggleCheckboxAt(at);
+  // A tick changes its line from the mark on (its stamp): the marks after it move.
+  shown.marks = shown.marks.map(m => (m > at ? m + delta : m));
+  shown.text = editorSurface.getText();
   return true;
 }
 

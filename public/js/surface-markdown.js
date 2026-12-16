@@ -1,5 +1,6 @@
 import { markdownEditor } from './mdedit.js';
 import { taskListDialog } from './tasklist.js';
+import { toggleCheckboxText } from './mdtext.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -110,18 +111,27 @@ export function replaceChangedLines(textarea, text) {
 }
 
 // A click on a checkbox of the preview ticks its item in the textarea, at
-// the mark the server said it is at (`at`: the preview's marks). Through
-// execCommand, so it lands on the undo stack and fires `input` (preview,
-// unsaved dot, auto-save) like any other edit. No `<!--d:…-->` stamp.
+// the mark the server said it is at (`at`: the preview's marks), and
+// records when as the page view does (toggleCheckboxText: a `<!--d:…-->`
+// stamp ticked, taken out unticked). Through execCommand over the line's
+// rest from the mark, so it lands on the undo stack and fires `input`
+// (preview, unsaved dot, auto-save) like any other edit. Answers how much
+// longer the text got (a later mark moves by it).
 export function toggleCheckboxInTextarea(textarea, at) {
-  if (at === undefined || !' xX'.includes(textarea.value[at] || '!')) return;
-  const newChar = textarea.value[at] === ' ' ? 'x' : ' ';
+  const old = textarea.value;
+  if (at === undefined || !' xX'.includes(old[at] || '!')) return 0;
+  const text = toggleCheckboxText(old, at);
+  const end = old.indexOf('\n', at) < 0 ? old.length : old.indexOf('\n', at);
+  const delta = text.length - old.length;
   const { selectionStart, selectionEnd, scrollTop } = textarea;
+  const shift = pos => (pos <= at ? pos : pos >= end ? pos + delta : Math.min(pos, end + delta));
   textarea.focus({ preventScroll: true });
-  textarea.setSelectionRange(at, at + 1);
-  document.execCommand('insertText', false, newChar);
-  textarea.setSelectionRange(selectionStart, selectionEnd);
+  textarea.setSelectionRange(at, end);
+  document.execCommand('insertText', false, text.slice(at, end + delta));
+  if (textarea.value !== text) textarea.value = text;
+  textarea.setSelectionRange(shift(selectionStart), shift(selectionEnd));
   textarea.scrollTop = scrollTop;
+  return delta;
 }
 
 // The inside of the [[wikilink]] around the cursor, or null.
