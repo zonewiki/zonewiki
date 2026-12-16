@@ -210,18 +210,16 @@ def test_on_a_phone_the_more_menu_switches_the_editor(new_page, wiki):
     expect(phone.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
 
 
-def test_without_the_script_no_switch_and_no_empty_menu(new_page, wiki):
-    # The home page has no Rename or Delete: no ⋯ at all; another page
-    # keeps it for those, without the switch's item.
+def test_without_the_script_no_switch_and_no_menu(new_page, wiki):
+    # The ⋯ menu opens only with the script: no ⋯ that would do nothing,
+    # on the home page (no Rename or Delete) nor on another page.
     wiki.write("odd", ODD)
     phone = new_page(java_script_enabled=False, **TOUCH_PHONE)
-    phone.goto("/edit/index", ready=False, settled=False)   # no page code runs to be ready
-    expect(phone.locator("#editor-more-btn")).to_be_hidden()
-    expect(phone.locator("#editor-switch-item")).to_be_hidden()
-    expect(phone.locator(".editor-switch")).to_be_hidden()
-    phone.goto("/edit/odd", ready=False, settled=False)   # no page code runs to be ready
-    expect(phone.locator("#editor-more-btn")).to_be_visible()
-    expect(phone.locator("#editor-switch-item")).to_be_hidden()
+    for name in ("index", "odd"):
+        phone.goto(f"/edit/{name}", ready=False, settled=False)   # no page code runs to be ready
+        expect(phone.locator("#editor-more-btn")).to_be_hidden()
+        expect(phone.locator("#editor-switch-item")).to_be_hidden()
+        expect(phone.locator(".editor-switch")).to_be_hidden()
 
 
 def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
@@ -277,6 +275,41 @@ def test_visual_pressed_while_the_page_opens_in_visual_makes_one_editor(page, wi
     page.locator("#editor-to-visual").click()
     held[0].continue_()
     visual_switch_one_editor(page, wiki)
+
+
+def test_markdown_pressed_after_visual_while_it_loads_keeps_markdown(page, wiki):
+    # The last press wins: Visual, then Markdown before visual has loaded.
+    wiki.write("odd", ODD)
+    choices = visual_editor_posts(page, "/api/editor-choice")
+    held = visual_switch_held(page)
+    visual_editor_open(page, "odd", "markdown")
+    page.locator("#editor-to-visual").click()
+    page.locator("#editor-to-markdown").click()
+    held[0].continue_()
+    page.wait_for_timeout(400)   # what the dropped swap would take
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(markdown_field(page).locator).to_be_visible()
+    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    assert choices == []
+    page.locator("#editor-to-visual").click()   # loaded now: swaps at once
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(page.locator(".zv-wrap")).to_have_count(1)
+
+
+def test_text_typed_while_visual_loads_reaches_visual_and_the_save(page, wiki):
+    wiki.write("odd", ODD)
+    held = visual_switch_held(page)
+    visual_editor_open(page, "odd", "markdown")
+    page.locator("#editor-to-visual").click()
+    field = markdown_field(page)
+    field.caret_after("Last para.")
+    field.type(" Early.")
+    held[0].continue_()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(page.locator(".ProseMirror")).to_contain_text("Last para. Early.")
+    page.get_by_role("button", name="Done").click()
+    page.wait_for_url("**/page/odd")
+    assert "Last para. Early.\n" in wiki.read("odd")
 
 
 def test_visual_double_clicked_makes_one_editor(page, wiki):

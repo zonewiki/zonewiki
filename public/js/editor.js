@@ -768,10 +768,14 @@ if (editorTextarea && previewPane) {
   // naming the other. The current one does nothing, except Markdown
   // while the page's visual editor still loads (no data-surface yet):
   // markdown stays, as the user's choice. Markdown once any upload is in.
+  // The last press wins: a swap still waiting (for the visual editor to
+  // load, for uploads) is dropped when another press came after it.
   const toMarkdownBtn = document.getElementById('editor-to-markdown');
   const toVisualBtn = document.getElementById('editor-to-visual');
   const switchItem = document.getElementById('editor-switch-item');
+  let presses = 0;
   async function switchEditor(toVisual) {
+    const press = ++presses;
     if (toVisual === (surface === visual)) {
       if (!toVisual && !editorForm.dataset.surface) {
         markdownForced = true;
@@ -780,11 +784,11 @@ if (editorTextarea && previewPane) {
       return;
     }
     if (toVisual) {
-      if (await loadVisual()) swapTo(visual, { chosen: true });
+      if (await loadVisual() && press === presses) swapTo(visual, { chosen: true });
       return;
     }
     await afterUploads('Switching to markdown once the files are uploaded.');
-    swapTo(md, { chosen: true });
+    if (press === presses) swapTo(md, { chosen: true });
   }
   function showSwitch() {
     const inVisual = surface === visual;

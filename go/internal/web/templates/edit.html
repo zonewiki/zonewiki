@@ -54,9 +54,9 @@
       {{- /* Phones: the editor switch, Rename and Delete fold into a ⋯ menu
           so Preview and Done keep the toolbar; on wider screens
           .editor-more is display:contents and the menu's switch hidden.
-          Without the script neither the switch nor its item shows, so ⋯
-          only where Rename or Delete is (js/editor.js shows it with the switch). */}}
-      <button type="button" class="btn mobile-only" id="editor-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="editor-more" title="More actions"{{if not (or .CanRename .CanDelete)}} hidden{{end}}>⋯</button>
+          The menu opens only with the script, so ⋯ is hidden until
+          js/editor.js shows it with the switch. */}}
+      <button type="button" class="btn mobile-only" id="editor-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="editor-more" title="More actions" hidden>⋯</button>
       <span class="editor-more" id="editor-more">
         <button type="button" class="btn mobile-only" id="editor-switch-item" hidden>Edit visually</button>
         {{- if .CanRename}}<button type="button" class="btn" id="rename-toggle">Rename…</button>{{end -}}
