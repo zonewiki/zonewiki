@@ -985,7 +985,7 @@ def test_the_switch_to_markdown_waits_for_an_upload(page, wiki):
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     held[0].continue_()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    assert page.locator("#editor-textarea").input_value() == "# Files\n\nSee here[notes.txt](/_assets/notes.txt)\n"
+    assert markdown_field(page).text() == "# Files\n\nSee here[notes.txt](/_assets/notes.txt)\n"
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
@@ -1086,6 +1086,16 @@ VISUAL_TOOLBAR_ATTACH = """
 export function visualSurface(host, opts) {
   window.visualToolbarAttached = 0;
   const s = visualSurfaceAsBuilt(host, { ...opts, actions: { ...opts.actions, attach: () => window.visualToolbarAttached++ } });
+  window.visualEditorSurface = s;
+  return s;
+}
+"""
+
+
+# The surface given only the switch among the editor's actions.
+VISUAL_TOOLBAR_BARE = """
+export function visualSurface(host, opts) {
+  const s = visualSurfaceAsBuilt(host, { ...opts, actions: { markdown: opts.actions.markdown } });
   window.visualEditorSurface = s;
   return s;
 }
@@ -1214,7 +1224,7 @@ def test_the_table_controls_show_in_a_table_and_merge_none(page, wiki):
 
 
 def test_an_action_not_given_has_no_button_and_one_given_has(page, wiki):
-    bar, box = visual_toolbar_open(page, wiki)
+    bar, box = visual_toolbar_open(page, wiki, wrap=VISUAL_TOOLBAR_BARE)
     for name in ("Link (Ctrl+K)", "Attach a file or image", "Make a task from the line or selection",
                  "Task list (embed the tasks)"):
         expect(bar.get_by_role("button", name=name)).to_have_count(0)
@@ -1338,6 +1348,14 @@ def test_code_is_refused_where_a_block_holds_chips(page, wiki):
     box.locator("p", has_text="Plain line.").click()
     menu = visual_toolbar_menu(page, bar)
     expect(menu.get_by_role("menuitemradio", name="Code")).to_be_enabled()
+
+
+def test_the_code_block_shortcut_keeps_a_blocks_chips(page, wiki):
+    text = "Para with [[Home]] and <b>x</b> $x$.\n\nPlain line.\n"
+    bar, box = visual_toolbar_open(page, wiki, text=text)
+    box.locator("p", has_text="Para with").click()
+    page.keyboard.press("Control+Alt+c")
+    assert visual_toolbar_text(page) == text
 
 
 def test_a_table_cell_takes_no_block_style_nor_list(page, wiki):

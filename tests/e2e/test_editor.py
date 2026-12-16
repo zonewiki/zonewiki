@@ -324,8 +324,7 @@ def test_an_upload_keeps_the_undo_history(page, wiki, how):
     editor.expect_not_text(typed)
 
 
-@pytest.mark.both_surfaces(visual_xfail="uploads in the visual editor are V7's (js/visual)",
-                           visual_raises=AssertionError)
+@pytest.mark.both_surfaces
 def test_a_file_dropped_on_the_editor_is_uploaded_and_linked(page, wiki):
     wiki.write("files", "# Files\n\nsee\n")
     page.goto("/edit/files")

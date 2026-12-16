@@ -509,6 +509,9 @@ const ZoneTaskItem = TaskItem.extend({
 // text (a fenced example of a fence would close it early).
 const ZoneCodeBlock = CodeBlock.extend({
   addAttributes() { return { ...this.parent?.(), fence: { default: '```', rendered: false } }; },
+  // No Ctrl+Alt+C: a code block holds text only, so it would drop a
+  // block's chips; the toolbar's Code, refused where they are, stands in.
+  addKeyboardShortcuts() { return { ...this.parent?.(), 'Mod-Alt-c': () => true }; },
   parseMarkdown: t => {
     const fence = t.codeBlockStyle === 'indented' ? '' : (/^[ \t]*(`{3,}|~{3,})/.exec(t.raw) || [, '```'])[1];
     return { type: 'codeBlock', attrs: { language: t.lang || null, fence }, content: t.text ? [{ type: 'text', text: t.text }] : [] };

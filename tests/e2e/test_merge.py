@@ -39,9 +39,7 @@ def saved(pg):
     expect(pg.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=6000)
 
 
-@pytest.mark.both_surfaces(visual_xfail="the visual applyText replaces the block she edits, and her caret "
-                                        "leaves it for the next block (js/visual/surface.js)",
-                           visual_raises=AssertionError)
+@pytest.mark.both_surfaces
 def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_surface):
     alice, bob = editors
     type_after(bob, " By Bob.", "Second.")

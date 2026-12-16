@@ -7,7 +7,7 @@ import re
 from datetime import date, timedelta
 
 import pytest
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect
+from playwright.sync_api import expect
 
 from conftest import make_list, pick_date
 from editor_driver import END, MarkdownField, page_editor, task_notes
@@ -145,8 +145,7 @@ def _save_modal(page):
     page.locator("#task-edit-modal").get_by_role("button", name="Save").click()
 
 
-@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's",
-                           visual_raises=PlaywrightTimeoutError)
+@pytest.mark.both_surfaces
 def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
     _make_task_at(page, wiki, "Action items:\n- [ ] Call Bob tomorrow #work\nend", "Call")
     modal = page.locator("#task-edit-modal")
@@ -216,8 +215,7 @@ def test_make_task_made_but_unanswered_still_writes_the_ref_once(page, wiki):
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
-@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's",
-                           visual_raises=PlaywrightTimeoutError)
+@pytest.mark.both_surfaces
 def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     existing = _task(page, title="Already a task")
     text = (f"## Action items\n- [ ] First thing\n\n1. Second thing tomorrow #home\n"
@@ -473,8 +471,7 @@ def test_make_task_from_a_selection_inside_a_sentence(page, wiki):
         f"# Notes\n\nWe agreed: [[task:{t['id'][:8]}]] Done.")
 
 
-@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's",
-                           visual_raises=PlaywrightTimeoutError)
+@pytest.mark.both_surfaces
 def test_make_task_undo_deletes_the_task_and_restores_the_text(page, wiki):
     _make_task_at(page, wiki, "- [ ] Water plants", "Water")
     _save_modal(page)
