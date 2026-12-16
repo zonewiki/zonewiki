@@ -67,6 +67,49 @@ def test_enter_in_a_nested_list_item_keeps_its_marker(page, wiki):
     assert visual_edits_reads_back(page)
 
 
+def test_a_new_first_item_takes_the_marker_of_the_one_below(page, wiki):
+    visual_structure_open(page, wiki, "+ one\n+ two\n")
+    visual_edits_caret(page, "one", at_start=True)
+    page.keyboard.type("new")
+    page.keyboard.press("Enter")
+    assert visual_structure_text(page) == "+ new\n+ one\n+ two\n"
+    assert visual_edits_reads_back(page)
+
+
+def test_a_line_typed_in_code_in_a_list_item_stays_as_typed(page, wiki):
+    visual_structure_open(page, wiki, "* a\n  * y\n\n  ```\n  old\n  ```\n")
+    visual_edits_caret(page, "old")
+    page.keyboard.press("Enter")
+    page.keyboard.type("- x")
+    out = visual_structure_text(page)
+    assert out == "* a\n  * y\n\n  ```\n  old\n  - x\n  ```\n", out
+    assert visual_edits_reads_back(page)
+
+
+@pytest.mark.parametrize("text,after,want", [
+    ("-   a\n    -   b\n", "b", "-   a\n    -   b\n    -   c\n"),
+    ("1.  a\n    * b\n", "b", "1.  a\n    * b\n    * c\n"),
+    ("10. a\n    - b\n\nend\n", "b", "10. a\n    - b\n    - c\n\nend\n"),
+], ids=["pandoc-bullets", "wide-ordered", "two-digits"])
+def test_a_new_nested_item_stays_under_its_parent(page, wiki, text, after, want):
+    visual_structure_open(page, wiki, text)
+    visual_edits_caret(page, after)
+    page.keyboard.press("Enter")
+    page.keyboard.type("c")
+    out = visual_structure_text(page)
+    assert out == want, out
+    assert visual_edits_reads_back(page)
+
+
+def test_an_item_nested_with_tab_under_a_wide_item_stays_under_it(page, wiki):
+    visual_structure_open(page, wiki, "-   a\n-   b\n")
+    visual_edits_caret(page, "b")
+    page.keyboard.press("Tab")
+    out = visual_structure_text(page)
+    assert out == "-   a\n    - b\n", out
+    assert visual_edits_reads_back(page)
+
+
 @pytest.mark.parametrize("which", ["middle", "last", "first"])
 @pytest.mark.parametrize("gap", ["\n\n", "\n\n\n"], ids=["one-blank", "two-blank"])
 def test_a_deleted_block_leaves_one_blank_line(page, wiki, which, gap):
@@ -145,8 +188,9 @@ def test_undo_back_to_the_opened_page_is_byte_identical(page, wiki):
 def test_a_labelled_wikilink_in_a_table_cell(page, wiki):
     escaped = "| page | note |\n|------|------|\n| [[Home\\|the home]] | stale |\n"
     visual_structure_open(page, wiki, HEAD + escaped)
-    assert visual_rt(page, "ed.state.doc.descendants(n => n.type.name !== 'wikilink') === undefined && "
-                           "JSON.stringify(ed.getJSON()).includes('wikilink')")
+    # The cell's link is a wikilink node in the table.
+    assert visual_rt(page, "(() => { const t = ed.state.doc.child(2); let n = 0; t.descendants(x => { "
+                           "if (x.type.name === 'wikilink') n++; }); return t.type.name + ' ' + n; })()") == "table 1"
     visual_edits_caret(page, "stale", at_start=True)
     page.keyboard.type("not ")
     out = visual_structure_text(page)

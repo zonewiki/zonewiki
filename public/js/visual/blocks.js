@@ -170,13 +170,29 @@ function sameLine(line) {
 // checkbox (a ticked line still pairs, so toggled records when).
 const pairKey = line => sameLine(line).replace(/^- \[[ xX]\] /, '- [ ] ');
 
+// The lines inside a fenced code block (in a list item too): their text,
+// never an item's marker.
+function inFences(lines) {
+  let fence = null;
+  return lines.map(line => {
+    const m = /^[ \t]*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!fence) {
+      if (m && !(m[1][0] === '`' && m[2].includes('`'))) fence = m[1];
+      return false;
+    }
+    if (m && m[1][0] === fence[0] && m[1].length >= fence.length && !m[2].trim()) fence = null;
+    return true;
+  });
+}
+
 // Each item line's nesting level among the block's items (0, 1, …), by
 // the rank of its indent: a list nested by four spaces is level 1 as one
-// nested by two.
+// nested by two. -1 for a line that is no item's (one in code too).
 function itemLevels(lines) {
-  const leads = [...new Set(lines.map(l => ITEM_RE.exec(l)).filter(Boolean)
-    .map(m => /^[ \t]*/.exec(m[1])[0].length))].sort((a, b) => a - b);
-  return lines.map(l => { const m = ITEM_RE.exec(l); return m ? leads.indexOf(/^[ \t]*/.exec(m[1])[0].length) : -1; });
+  const code = inFences(lines);
+  const items = lines.map((l, i) => (code[i] ? null : ITEM_RE.exec(l)));
+  const leads = [...new Set(items.filter(Boolean).map(m => /^[ \t]*/.exec(m[1])[0].length))].sort((a, b) => a - b);
+  return items.map(m => (m ? leads.indexOf(/^[ \t]*/.exec(m[1])[0].length) : -1));
 }
 
 // A checkbox ticked or unticked, the rest the same: the old line, with
@@ -191,9 +207,9 @@ function toggled(old, line) {
 
 function keepLine(old, line, levelOld, levelNew) {
   if (line === old) return line;
-  const flip = toggled(old, line);
+  const flip = levelOld >= 0 && levelNew >= 0 ? toggled(old, line) : null;
   if (flip !== null) return flip;
-  const a = ITEM_RE.exec(old), b = ITEM_RE.exec(line);
+  const a = levelOld >= 0 && ITEM_RE.exec(old), b = levelNew >= 0 && ITEM_RE.exec(line);
   const sameItem = a && b && levelOld === levelNew && /\d/.test(a[1]) === /\d/.test(b[1]);
   if (sameLine(line) === sameLine(old) && (!a === !b) && (!a || sameItem)) return old;
   if (sameItem) return a[1] + b[2];
@@ -233,7 +249,7 @@ export function keepLines(raw, md) {
   // kept: the item lines whose marker is their source's.
   const keep = (i, j) => {
     out[j] = keepLine(was[i], now[j], lvOld[i], lvNew[j]);
-    if (ITEM_RE.exec(out[j])?.[1] === ITEM_RE.exec(was[i])?.[1]) kept.add(j);
+    if (lvNew[j] >= 0 && lvOld[i] >= 0 && ITEM_RE.exec(out[j])[1] === ITEM_RE.exec(was[i])[1]) kept.add(j);
   };
   let i0 = 0, j0 = 0;
   for (const [i, j] of [...pairLines(was, now), [was.length, now.length]]) {
@@ -241,31 +257,55 @@ export function keepLines(raw, md) {
     if (i < was.length) keep(i, j);
     i0 = i + 1; j0 = j + 1;
   }
-  return markersKept(out, kept, lvNew).join('\n');
+  return itemsKept(out, now, kept, lvNew).join('\n');
 }
 
-// An item written anew (added, or moved to another level) with its list's
-// marker: the serializer writes - and 1., which in a list of * or 1) would
-// start a list of its own. The marker
-// is that of the nearest kept item of its level and kind, above it or else
-// below, in the same list (no item of a lower level between them).
-function markersKept(lines, kept, levels) {
+// An item written anew (added, or moved to another level) as its list
+// writes them: the serializer writes - and 1., which in a list of * or 1)
+// would start a list of its own, indented by its own markers' width, which
+// under a wider one ("-   a", "10. a") is outside it. The item takes the
+// indent and marker of the nearest kept item of its level and kind, above
+// it or else below, in the same list (no item of a lower level between
+// them); with none, it moves with its parent item's text. Lines in code
+// are no items (levels -1).
+function itemsKept(lines, now, kept, levels) {
+  const out = [...lines], shift = [];
   const ordered = m => /\d/.test(m[1]);
-  const donor = (j, step) => {
-    const m = ITEM_RE.exec(lines[j]);
-    for (let k = j + step; k >= 0 && k < lines.length; k += step) {
+  const lead = line => ITEM_RE.exec(line)[1];
+  const donor = (j, step, m) => {
+    for (let k = j + step; k >= 0 && k < out.length; k += step) {
       if (levels[k] < 0) continue;
       if (levels[k] < levels[j]) return null;
-      const d = ITEM_RE.exec(lines[k]);
+      const d = ITEM_RE.exec(out[k]);
       if (levels[k] === levels[j] && kept.has(k) && ordered(d) === ordered(m)) return d;
     }
     return null;
   };
-  return lines.map((line, j) => {
-    const m = kept.has(j) ? null : ITEM_RE.exec(line);
-    const d = m && (donor(j, -1) || donor(j, 1));
-    if (!d) return line;
-    const mark = ordered(m) ? m[1].replace(/[.)]/, /[.)]/.exec(d[1])[0]) : m[1].replace(/[-*+]/, /[-*+]/.exec(d[1])[0]);
-    return mark + m[2];
+  const parentOf = j => { for (let k = j - 1; k >= 0; k--) if (levels[k] >= 0 && levels[k] < levels[j]) return k; return -1; };
+  levels.forEach((level, j) => {
+    if (level < 0) return;
+    const m = ITEM_RE.exec(out[j]);
+    if (!kept.has(j)) {
+      const d = donor(j, -1, m) || donor(j, 1, m);
+      const p = parentOf(j);
+      out[j] = (d ? leadAs(m[1], d[1]) : indented(m[1], p < 0 ? 0 : shift[p])) + m[2];
+    }
+    shift[j] = lead(out[j]).length - lead(now[j]).length;
   });
+  return out;
+}
+
+// An item's lead (indent, marker, spaces) as another's of its list: its
+// indent and marker, an ordered item's number kept, its text where the
+// other's starts if there's room.
+function leadAs(mine, other) {
+  const indent = /^[ \t]*/.exec(other)[0];
+  const marker = /\d/.test(mine) ? /\d+/.exec(mine)[0] + /[.)]/.exec(other)[0] : /[-*+]/.exec(other)[0];
+  return indent + marker + ' '.repeat(Math.max(1, other.length - indent.length - marker.length));
+}
+
+// A lead moved by n columns (not before the line's start).
+function indented(lead, n) {
+  const indent = /^[ \t]*/.exec(lead)[0];
+  return ' '.repeat(Math.max(0, indent.length + n)) + lead.slice(indent.length);
 }
