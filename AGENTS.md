@@ -49,7 +49,7 @@ Links are written for the files (`tasks.md#lists`); `tests/test_help.py` fails f
 
 ## Goals & Principles
 
-- **Simple over clever** — minimal dependencies, no build step: the browser runs its code as written; the one vendored bundle, Tiptap, is made by a pinned script only when the library is updated, and committed
+- **Simple over clever** — minimal dependencies, no build step (Tiptap aside)
 - **Markdown is the source of truth** — `.md` files in the data directory (`$ZONE_DATA`) are the wiki content.
   Deliberate exception: tasks and their lists are JSON in `_tasks/` (structured fields, concurrency-safe writes): still plain files in git, but not markdown.
 - **Editable two ways** — edit files in any text editor, or click "Edit" in the browser
@@ -147,7 +147,7 @@ A new route or tool gets its probes: `tests/test_places.py` and `tests/test_narr
 ## Dependencies
 
 `go/go.mod` has `goldmark`, `golang.org/x/text` and the SQLite driver (tag `sqlitestore`); add a dependency only when it clearly pays for itself.
-Everything is pinned to an exact version (never a tag alone) and shipped code keeps its license notices (`tests/test_image.py` checks both); the browser's libraries are vendored as downloaded and committed raw, except Tiptap, bundled from `scripts/tiptap-bundle/package-lock.json` by its `build.sh`, committed with its notices; no CDN, no npm at build or run time, and pages load nothing from other hosts.
+Everything is pinned to an exact version (never a tag alone) and shipped code keeps its license notices (`tests/test_image.py` checks both); the browser's libraries are vendored as downloaded (Tiptap: bundled by `scripts/tiptap-bundle/build.sh`); no CDN or npm at run time; pages load nothing from other hosts.
 Before adding or updating a dependency, a vendored library, the model or a pin, read Pins and vendored libraries in `docs/spec/security.md`.
 A path, redirect or HTML check renamed or moved takes its row in `.github/codeql/extensions/zone-go/models.yml` along (Code scanning in `docs/spec/security.md`).
 
@@ -161,7 +161,7 @@ When a guard fails, do what its message asks (Guards in `docs/spec/testing.md`).
 
 ### Every change
 
-- No database, files are the only storage; no build step or bundler for the browser code (Tiptap's committed bundle, made by `scripts/tiptap-bundle/build.sh` only when it is updated, is the one exception).
+- No database, files are the only storage; no build step or bundler for the browser code (Tiptap aside).
 - **One process.** The locks, caches, throttles and the semantic-search worker live in its memory, so two processes on one wiki lose writes.
 - **Paths**: check every path with `SafePath()` before reading or writing (inside the wiki, no `_…`/`.…` folders, no symlinks, no control character or backslash); a path handed to git names one file (`GIT_LITERAL_PATHSPECS`), don't turn that off.
   Slugs are paths relative to `ZONE_DATA` without `.md`, lowercase with hyphens and `/` (`mdtext.ToSlug()`), and a `~` only as the users' folder, `spaces/~/<user>/` (`UserMarkPlaced`); `IterPages()` skips `_*` and hidden folders.

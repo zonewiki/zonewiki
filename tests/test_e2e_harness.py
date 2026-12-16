@@ -38,6 +38,9 @@ FIELD_IDS = re.compile(r"(?<![\w-])(editor-textarea|task-edit-desc|task-edit-com
 FIELD_IDS_ALLOWED = {
     # The dialog's tab stops, read as the focused elements' ids.
     ("test_tasks.py", 'fields = ["task-edit-title", "task-edit-desc", '),
+    # The visual editor's own tests: the textarea behind it (hidden, kept
+    # in step, shown by a fallback) is what they check.
+    ("test_visual_editor.py", 'locator("#editor-textarea")'),
 }
 
 
