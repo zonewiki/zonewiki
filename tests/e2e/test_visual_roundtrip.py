@@ -402,6 +402,30 @@ def test_make_task_from_a_caret_in_a_paragraph_of_lines_takes_its_line(page, wik
         assert visual_rt(page, "s.getText()") == text
 
 
+def test_make_task_in_a_table_cell_of_lines_keeps_the_row_on_one_line(page, wiki):
+    """The line put back is read with a soft break, which the table's
+    writer makes a <br> as it does a hard one: the row stays one line."""
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", "| Head |\n| --- |\n| LeadCall Bob |\n")
+    at = """(arg => { let at = null; ed.state.doc.descendants((n, pos) => {
+      if (at === null && n.isText && n.text.includes(arg)) at = pos + n.text.indexOf(arg); }); return at; })"""
+    visual_rt(page, f"(ed.commands.setTextSelection({at}('Call')), ed.commands.setHardBreak())")   # Shift+Enter
+    text = visual_rt(page, "s.getText()")
+    assert text == "| Head |\n| --- |\n| Lead<br>Call Bob |\n"
+    visual_rt(page, f"ed.commands.setTextSelection({at}('Bob'))")
+    assert visual_rt(page, "s.selectedBlock().lines") == ["Call Bob"]
+    visual_rt(page, "(window.rtL = s.selectedBlock().replace('[[task:abcd1234]]'), 0)")
+    assert visual_rt(page, "s.getText()") == "| Head |\n| --- |\n| Lead<br>[[task:abcd1234]] |\n"
+    assert visual_rt(page, "window.rtL.text()") == "[[task:abcd1234]]"
+    visual_rt(page, "(window.rtL.replace('Call Bob'), 0)")
+    assert visual_rt(page, "s.getText()") == text
+    # Both lines selected: one task, in the line's place.
+    visual_rt(page, f"ed.commands.setTextSelection({{ from: {at}('Lead'), to: {at}('Bob') + 3 }})")
+    assert visual_rt(page, "s.selectedBlock().lines") == ["Lead Call Bob"]
+    visual_rt(page, "(window.rtL = s.selectedBlock().replace('[[task:aaaa1111]]'), 0)")
+    assert visual_rt(page, "s.getText()") == "| Head |\n| --- |\n| [[task:aaaa1111]] |\n"
+
+
 def test_a_changed_lazy_line_keeps_its_indent_only_where_its_item_stays(page, wiki):
     visual_rt_mount(page, wiki)
     keep = "(async ([raw, md]) => (await import('/public/js/visual/blocks.js')).keepLines(raw, md))"
