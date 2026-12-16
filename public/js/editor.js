@@ -624,8 +624,10 @@ if (editorTextarea && previewPane) {
     note('');
   }
 
-  // The visual surface, made at its first use: its host and its switch
-  // back after the textarea; null if it didn't load (the note says so).
+  // The visual surface, made at its first use: its host after the
+  // textarea, its toolbar (with the switch back) above it, its text in the
+  // wiki's locale (body's data-locale); null if it didn't load (the note
+  // says so).
   let visual = null, visualWrap = null, previewWasOn = false;
   async function loadVisual() {
     if (visual) return visual;
@@ -634,30 +636,26 @@ if (editorTextarea && previewPane) {
       visualWrap = document.createElement('div');
       visualWrap.className = 'zv-wrap';
       visualWrap.hidden = true;
-      const back = document.createElement('button');
-      back.type = 'button';
-      back.className = 'btn btn-small editor-switch';
-      back.id = 'editor-to-markdown';
-      back.textContent = 'Markdown';
-      back.title = 'Edit the page as markdown';
-      back.addEventListener('click', async () => {
-        await afterUploads('Switching to markdown once the files are uploaded.');
-        swapTo(md, { chosen: true });
-      });
       const host = document.createElement('div');
       host.className = 'zv-host page-content';
-      visualWrap.append(back, host);
+      visualWrap.append(host);
       editorForm.append(visualWrap);
       const kinds = (editorTextarea.dataset.embedKinds || '').split(',').map(k => k.trim()).filter(Boolean);
-      // The visual toolbar's buttons the editor owns (a missing one is hidden).
+      // The editor's own toolbar buttons (visual/toolbar.js); "Markdown" is
+      // the switch back; follow is Enter on a selected wikilink chip.
       const actions = {
         link: () => visual.editor.commands.openLinkDialog(),
         attach: () => visual.attach(),
         maketask: makeTasks,
         tasklist: () => { const t = visual.taskListTarget(); taskListDialog(t.field, t); },
         follow: followWikilink,
+        markdown: async () => {
+          await afterUploads('Switching to markdown once the files are uploaded.');
+          swapTo(md, { chosen: true });
+        },
       };
-      visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', page: pageSlug, folder: editorTextarea.dataset.folder, actions });
+      visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', lang: document.body.dataset.locale || '',
+        page: pageSlug, folder: editorTextarea.dataset.folder, actions });
       wire(visual);
       return visual;
     } catch (e) {

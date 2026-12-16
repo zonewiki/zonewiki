@@ -136,6 +136,17 @@ function rawChipText(kind, src) {
   return src;
 }
 
+// What a screen reader says for a chip: what it is (an entity is read as
+// the character it shows; an embed's kind is its name).
+const CHIP_NAMES = { footnote: 'Footnote', image: 'Image', comment: 'Comment', html: 'HTML', math: 'Math',
+  tasks: 'Task list', task: 'Task' };
+function rawChipLabel(kind, src) {
+  if (kind === 'entity') return {};
+  const d = kind === 'comment' && src.match(/d:(\d{4}-\d\d-\d\d)/);
+  const name = CHIP_NAMES[kind] || 'Embed';
+  return { role: 'img', 'aria-label': d ? `Done ${d[1]}` : `${name}, kept as written` };
+}
+
 function inlineRawNode(embeds) {
   const kinds = inlineRawKinds(embeds);
   const start = new RegExp(`${embeds.start.source}|\\[\\^|!\\[|<!--|<\\/?[A-Za-z]|\\$|&`, 'i');
@@ -150,7 +161,8 @@ function inlineRawNode(embeds) {
     },
     renderHTML({ node }) {
       return ['span', { class: `zv-chip zv-raw zv-raw-${node.attrs.kind}`, 'data-zv-raw': node.attrs.src,
-        'data-kind': node.attrs.kind, title: node.attrs.src, contenteditable: 'false' }, rawChipText(node.attrs.kind, node.attrs.src)];
+        'data-kind': node.attrs.kind, title: node.attrs.src, contenteditable: 'false', ...rawChipLabel(node.attrs.kind, node.attrs.src) },
+      rawChipText(node.attrs.kind, node.attrs.src)];
     },
     renderText: ({ node }) => node.attrs.src,
     markdownTokenName: 'inlineRaw',

@@ -6,6 +6,7 @@ edit. The surface itself is tests/e2e/test_visual_roundtrip.py's."""
 
 import re
 
+from conftest import PHONE, TOUCH_PHONE, box_of
 from playwright.sync_api import expect
 
 from editor_driver import markdown_field
@@ -991,3 +992,247 @@ def test_a_merge_keeps_the_block_typed_in_and_the_caret(page, wiki):
     assert page.evaluate("window.visualEditorSurface.editor.state.selection.from") == caret
     page.keyboard.type("y")
     assert visual_uploads_text(page) == "# Files\n\nSee here xy\n\nOther changed elsewhere\n"
+
+
+# ── The toolbar and accessibility (js/visual/toolbar.js) ─────────────────────
+
+TOOLBAR_PAGE = ("# Title\n\n"
+                "Plain **bold** text\n\n"
+                "- one\n- two\n\n"
+                "| a | b |\n|---|---|\n| 1 | 2 |\n\n"
+                "Last line.\n")
+
+# The surface made with an attach action of a test's: a click counts in
+# window.visualToolbarAttached.
+VISUAL_TOOLBAR_ATTACH = """
+export function visualSurface(host, opts) {
+  window.visualToolbarAttached = 0;
+  const s = visualSurfaceAsBuilt(host, { ...opts, actions: { ...opts.actions, attach: () => window.visualToolbarAttached++ } });
+  window.visualEditorSurface = s;
+  return s;
+}
+"""
+
+
+def visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE, wrap=VISUAL_EDITOR_WRAP):
+    """The page 'tb' in the visual editor, its surface
+    window.visualEditorSurface; returns (toolbar, textbox)."""
+    wiki.write("tb", text)
+    visual_editor_default(page)
+
+    def handle(route):
+        res = route.fetch()
+        body = res.text().replace("export function visualSurface(", "function visualSurfaceAsBuilt(", 1)
+        route.fulfill(response=res, body=body + wrap)
+    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), handle)
+    visual_editor_open(page, "tb")
+    return page.get_by_role("toolbar", name="Formatting"), page.get_by_role("textbox", name="Page text")
+
+
+def visual_toolbar_text(page):
+    return page.evaluate("window.visualEditorSurface.getText()")
+
+
+def test_the_toolbars_buttons_follow_the_selection(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    bold = bar.get_by_role("button", name="Bold (Ctrl+B)")
+    bullets = bar.get_by_role("button", name="Bulleted list")
+    expect(bold.locator("svg path")).to_have_count(2)
+    box.locator("strong").click()
+    expect(bold).to_have_attribute("aria-pressed", "true")
+    expect(bar.get_by_role("button", name="Italic (Ctrl+I)")).to_have_attribute("aria-pressed", "false")
+    expect(bullets).to_have_attribute("aria-pressed", "false")
+    box.locator("li", has_text="two").click()
+    expect(bold).to_have_attribute("aria-pressed", "false")
+    expect(bullets).to_have_attribute("aria-pressed", "true")
+    expect(bar.get_by_role("button", name="Checklist")).to_have_attribute("aria-pressed", "false")
+    # A toggle acts on the selection: the list becomes a numbered one.
+    bar.get_by_role("button", name="Numbered list").click()
+    expect(box.locator("ol li")).to_have_count(2)
+    expect(bar.get_by_role("button", name="Numbered list")).to_have_attribute("aria-pressed", "true")
+    assert "1. one\n2. two" in visual_toolbar_text(page)
+    # Undo is there once there is something to undo.
+    undo = bar.get_by_role("button", name="Undo (Ctrl+Z)")
+    expect(undo).to_be_enabled()
+    undo.click()
+    assert visual_toolbar_text(page) == TOOLBAR_PAGE
+    expect(bar.get_by_role("button", name="Redo (Ctrl+Shift+Z)")).to_be_enabled()
+
+
+def test_the_style_menu_names_and_sets_the_blocks_style(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    style = bar.get_by_role("button", name=re.compile("^Style"))
+    box.locator("h1").click()
+    expect(style).to_have_accessible_name("Style: Heading 1")
+    box.locator("p", has_text="Plain").click()
+    expect(style).to_have_accessible_name("Style: Text")
+    style.click()
+    menu = page.get_by_role("menu", name="Style")
+    expect(menu).to_be_visible()
+    expect(menu.get_by_role("menuitemradio", name="Text")).to_have_attribute("aria-checked", "true")
+    expect(menu.get_by_role("menuitemradio", name="Text")).to_be_focused()
+    menu.get_by_role("menuitemradio", name="Heading 2").click()
+    expect(menu).to_be_hidden()
+    expect(box.locator("h2")).to_have_text("Plain bold text")
+    expect(style).to_have_accessible_name("Style: Heading 2")
+    assert "\n## Plain **bold** text\n" in visual_toolbar_text(page)
+    # By keys: Down opens it at the style checked, Down moves, Enter picks.
+    style.focus()
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitemradio", name="Heading 2")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("ArrowDown")
+    expect(menu.get_by_role("menuitemradio", name="Quote")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(box.locator("blockquote p")).to_have_text("Plain bold text")
+    assert "\n> Plain **bold** text\n" in visual_toolbar_text(page)
+    # Esc closes it, back on the button.
+    style.focus()
+    page.keyboard.press("ArrowDown")
+    expect(menu).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(style).to_be_focused()
+    # Text takes the quote away again; Code makes a code block.
+    style.click()
+    menu.get_by_role("menuitemradio", name="Text").click()
+    expect(box.locator("blockquote")).to_have_count(0)
+    assert "\nPlain **bold** text\n" in visual_toolbar_text(page)
+    box.locator("p", has_text="Last line.").click()
+    style.click()
+    menu.get_by_role("menuitemradio", name="Code").click()
+    expect(box.locator("pre", has_text="Last line.")).to_have_count(1)
+    expect(style).to_have_accessible_name("Style: Code")
+
+
+def test_the_table_controls_show_in_a_table_and_merge_none(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    controls = bar.get_by_role("group", name="Table")
+    insert = bar.get_by_role("button", name="Table", exact=True)
+    box.locator("p", has_text="Last line.").click()
+    expect(controls).to_be_hidden()
+    expect(insert).to_be_visible()
+    box.locator("td", has_text="1").click()
+    expect(controls).to_be_visible()
+    expect(insert).to_be_hidden()
+    expect(bar.get_by_role("button", name=re.compile("merge", re.I))).to_have_count(0)
+    controls.get_by_role("button", name="Add a row").click()
+    expect(box.locator("tr")).to_have_count(3)
+    controls.get_by_role("button", name="Add a column").click()
+    expect(box.locator("tr").first.locator("th")).to_have_count(3)
+    controls.get_by_role("button", name="Delete the column").click()
+    controls.get_by_role("button", name="Delete the row").click()
+    expect(box.locator("tr")).to_have_count(2)
+    expect(box.locator("tr").first.locator("th")).to_have_count(2)
+    controls.get_by_role("button", name="Delete the table").click()
+    expect(box.locator("table")).to_have_count(0)
+    expect(controls).to_be_hidden()
+    assert "|" not in visual_toolbar_text(page)
+    # A new table, from a paragraph: with a header row, as markdown needs.
+    box.locator("p", has_text="Last line.").click()
+    insert.click()
+    expect(box.locator("table th")).to_have_count(3)
+    expect(controls).to_be_visible()
+
+
+def test_an_action_not_given_has_no_button_and_one_given_has(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    for name in ("Link (Ctrl+K)", "Attach a file or image", "Make a task from the line or selection",
+                 "Task list (embed the tasks)"):
+        expect(bar.get_by_role("button", name=name)).to_have_count(0)
+    # The switch is the bar's last control.
+    expect(bar.locator("button").last).to_have_text("Markdown")
+    page.goto("/page/tb")
+    page.unroute(re.compile(r"/js/visual/surface\.js(\?.*)?$"))
+    bar, box = visual_toolbar_open(page, wiki, wrap=VISUAL_TOOLBAR_ATTACH)
+    bar.get_by_role("button", name="Attach a file or image").click()
+    assert page.evaluate("window.visualToolbarAttached") == 1
+
+
+def test_the_toolbar_has_one_tab_stop_moved_by_the_arrows(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    stops = bar.locator("button[tabindex='0']")
+    expect(stops).to_have_count(1)
+    style = bar.get_by_role("button", name=re.compile("^Style"))
+    expect(stops).to_have_accessible_name(re.compile("^Style"))
+    # Undo, disabled, is no stop.
+    expect(bar.get_by_role("button", name="Undo (Ctrl+Z)")).to_be_disabled()
+    style.focus()
+    page.keyboard.press("ArrowRight")
+    bold = bar.get_by_role("button", name="Bold (Ctrl+B)")
+    expect(bold).to_be_focused()
+    page.keyboard.press("ArrowLeft")
+    expect(style).to_be_focused()
+    page.keyboard.press("ArrowLeft")   # round to the last
+    expect(bar.get_by_role("button", name="Markdown")).to_be_focused()
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowRight")
+    expect(bold).to_be_focused()
+    expect(stops).to_have_count(1)
+    expect(stops).to_have_accessible_name("Bold (Ctrl+B)")
+    # Back into the bar from the text: at the control last used.
+    box.locator("h1").click()
+    page.keyboard.press("Shift+Tab")
+    expect(bold).to_be_focused()
+
+
+def test_the_textbox_is_labelled_in_the_wikis_language(page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "LOCALE", "de-AT")
+    bar, box = visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE + "\nDone <!--d:2026-12-01--> and [[tasks: #x]] inline.\n")
+    expect(box).to_have_attribute("spellcheck", "true")
+    expect(box).to_have_attribute("autocorrect", "on")
+    expect(box).to_have_attribute("autocapitalize", "sentences")
+    expect(box).to_have_attribute("lang", "de-AT")
+    expect(box).to_have_attribute("aria-multiline", "true")
+    expect(box.get_by_role("img", name="Done 2026-12-01")).to_have_count(1)
+    expect(box.get_by_role("img", name="Task list, kept as written")).to_have_count(1)
+
+
+def test_tab_indents_in_a_list_and_moves_in_a_table_and_esc_tab_leaves(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    box.locator("li", has_text="two").click()
+    page.keyboard.press("End")
+    page.keyboard.press("Tab")
+    assert re.search(r"- one\n +- two", visual_toolbar_text(page)), visual_toolbar_text(page)
+    page.keyboard.press("Shift+Tab")
+    assert "- one\n- two" in visual_toolbar_text(page)
+    box.locator("td", has_text="1").click()
+    page.keyboard.press("Tab")
+    assert page.evaluate("getSelection().anchorNode.parentElement.closest('td, th').textContent") == "2"
+    # Esc, then Tab: out of the editor, the list as it was.
+    box.locator("li", has_text="two").click()
+    page.keyboard.press("Escape")
+    page.keyboard.press("Tab")
+    expect(box).not_to_be_focused()
+    assert visual_toolbar_text(page) == TOOLBAR_PAGE
+    # Esc and another key between: Tab is the editor's again.
+    box.locator("li", has_text="two").click()
+    page.keyboard.press("Escape")
+    page.keyboard.press("End")
+    page.keyboard.press("Tab")
+    expect(box).to_be_focused()
+    assert re.search(r"- one\n +- two", visual_toolbar_text(page))
+
+
+def test_on_a_phone_the_toolbar_sits_above_the_keyboard(new_page, wiki):
+    page = new_page(**TOUCH_PHONE)
+    bar, box = visual_toolbar_open(page, wiki)
+    # Below the text, in one line that scrolls sideways.
+    assert box_of(bar)["y"] > box_of(box)["y"]
+    assert bar.evaluate("b => b.scrollWidth > b.clientWidth")
+    expect(bar).to_have_css("overflow-x", "auto")
+    # A keyboard covering 300px of a page it doesn't resize: the bar at its top.
+    box.locator("h1").tap()
+    page.evaluate("""() => {
+        const vv = window.visualViewport;
+        Object.defineProperty(vv, 'height', { configurable: true, get: () => window.innerHeight - 300 });
+        vv.dispatchEvent(new Event('resize'));
+    }""")
+    expect(bar).to_have_class(re.compile("zv-over-keyboard"))
+    lifted = box_of(bar)
+    assert abs(lifted["y"] + lifted["height"] - (PHONE["height"] - 300)) <= 1, lifted
+    page.evaluate("""() => {
+        delete window.visualViewport.height;
+        window.visualViewport.dispatchEvent(new Event('resize'));
+    }""")
+    expect(bar).not_to_have_class(re.compile("zv-over-keyboard"))

@@ -12,15 +12,17 @@
 // it stays as saved and getText stays cheap.
 //
 // opts: embedKinds (the embeds' names, data-embed-kinds), label (the
-// textbox's aria-label), page and folder (the page's slug and its
-// data-folder: which pages completion and the link dialog offer; its
-// uploads go to page), actions (the editor's own: follow(inner), Enter on a
-// selected wikilink chip).
+// textbox's aria-label), lang (the wiki's locale, the text's language),
+// page and folder (the page's slug and its data-folder: which pages
+// completion and the link dialog offer; its uploads go to page), actions
+// (the editor's own: the toolbar's buttons, toolbar.js, and follow(inner),
+// Enter on a selected wikilink chip).
 //
 // `editor` is a member for the tests (tests/e2e/test_visual_roundtrip.py):
 // they edit through it as a user's keys would.
 import { Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { CantRead, embedPatterns, keepLines, readBlocks, tidyBreaks } from './blocks.js';
+import { escapeThenTab, visualToolbar } from './toolbar.js';
 import { WIKILINK_PIPE, holdMarkedAtoms, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
 import { zoneCompletion } from './complete.js';
 import { zoneLinkDialog } from './linkdialog.js';
@@ -145,15 +147,17 @@ function followOnEnter(actions) {
   });
 }
 
-// The editor: Tiptap with Zonewiki's nodes, its textbox labelled.
-function makeEditor(host, { embedKinds, label, page, folder, actions }) {
+// The editor: Tiptap with Zonewiki's nodes, its textbox labelled, in the
+// text's language, spell-checked and its sentences capitalized.
+function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
   const editor = new Editor({
     element: host,
     extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst,
       zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
       ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions)],
     content: '',
-    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label } },
+    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'true',
+      autocorrect: 'on', autocapitalize: 'sentences', ...(lang ? { lang } : {}) } },
   });
   writeTextAsWritten(editor.markdown);
   readMarksOnAtoms(editor.markdown);
@@ -174,8 +178,10 @@ function docOf(editor, blocks) {
 
 // visualSurface: the surface on host (a div.zv-host.page-content), empty
 // until setText.
-export function visualSurface(host, { embedKinds = [], label = 'Page text', page = null, folder, actions = {} } = {}) {
-  const editor = makeEditor(host, { embedKinds, label, page, folder, actions });
+export function visualSurface(host, { embedKinds = [], label = 'Page text', lang = '', page = null, folder, actions = {} } = {}) {
+  const editor = makeEditor(host, { embedKinds, label, lang, page, folder, actions });
+  host.before(visualToolbar(editor, { host, actions }).element);
+  escapeThenTab(host);
   const map = blockMap(editor, embedPatterns(embedKinds));
   const inputs = [];
   const placedRanges = new Set();
