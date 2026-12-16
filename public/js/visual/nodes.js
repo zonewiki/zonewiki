@@ -8,10 +8,11 @@
 // for is a box keeping its source (blocks.js decides which). Emphasis,
 // hard breaks, reference links and code fences keep how they were written
 // in attributes, and a paragraph's line breaks are softBreak nodes.
-import { CodeBlock, Extension, ListItem, Node, StarterKit, TaskItem, TaskList, TableKit, mergeAttributes }
+import { CodeBlock, DOMSerializer, Extension, ListItem, Node, StarterKit, TaskItem, TaskList, TableKit, mergeAttributes }
   from '../../vendor/tiptap/tiptap.js';
 import { wikilinkHref } from '../mdtext.js';
 import { embedPatterns } from './blocks.js';
+import { frontForm } from './frontform.js';
 
 // A wikilink's | inside a table's cell must be written \| (GFM splits the
 // row at it first): the serializer writes this mark, the surface turns it
@@ -209,6 +210,164 @@ const SoftBreak = Node.create({
   renderMarkdown: () => '\n',
 });
 
+// ── The frontmatter's and a callout's boxes ─────────────────────────────────
+
+const CALLOUTS = ['NOTE', 'TIP', 'IMPORTANT', 'WARNING', 'CAUTION'];
+
+// A callout's kind (as render's alertTransformer reads it: the marker
+// alone on the first line) and its text without the > marks; kind null
+// when the page shows it as a plain quote.
+export function calloutParts(src) {
+  const [first, ...rest] = src.split('\n');
+  const m = /^[ \t]*>[ \t]*\[!(\w+)\][ \t]*\r?$/.exec(first);
+  const kind = m && CALLOUTS.includes(m[1].toUpperCase()) ? m[1].toUpperCase() : null;
+  const lines = kind ? rest : [first, ...rest];
+  return { kind, body: lines.map(l => l.replace(/^[ \t]*>[ \t]?/, '')).join('\n') };
+}
+
+// The callout's text as the editor reads it, shown (links don't go: a
+// click in the box is the editor's).
+function calloutBody(box, { node, editor }) {
+  const { kind, body } = calloutParts(node.attrs.src);
+  const out = document.createElement('div');
+  out.className = kind ? `markdown-alert markdown-alert-${kind.toLowerCase()}` : 'zv-quote';
+  if (kind) {
+    const title = document.createElement('p');
+    title.className = 'markdown-alert-title';
+    title.textContent = kind[0] + kind.slice(1).toLowerCase();
+    out.append(title);
+  }
+  try {
+    const doc = editor.schema.nodeFromJSON(editor.markdown.parse(body));
+    out.append(DOMSerializer.fromSchema(editor.schema).serializeFragment(doc.content));
+  } catch {
+    const pre = document.createElement('pre');
+    pre.textContent = body;
+    out.append(pre);
+  }
+  out.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault(); });
+  box.append(out);
+  return { label: kind ? `${kind[0]}${kind.slice(1).toLowerCase()} callout` : 'Quote' };
+}
+
+// The frontmatter's form, and its text when it has more than the form
+// shows (other keys, or a tag list or tldr the form can't hold).
+function frontBody(box, { node, editable, write }) {
+  // A frontmatter left with no line goes (the editor reads "---\n---" as none).
+  const put = (next, refocus) => write(/^---[^\n]*\n(?:[ \t]*\r?\n)*---[ \t]*\r?$/.test(next) ? '' : next, refocus);
+  const { form, other } = frontForm(node.attrs.src, { write: put, editable });
+  box.append(form);
+  if (other) {
+    const pre = document.createElement('pre');
+    pre.dataset.zvBlock = 'frontmatter';
+    pre.textContent = node.attrs.src;
+    box.append(pre);
+  }
+  return { label: 'Frontmatter' };
+}
+
+const BOXES = { frontmatter: frontBody, callout: calloutBody };
+
+// A blockRaw's box with a body of its kind (BOXES) and "Edit as
+// markdown": its source in a textarea, put back as the block's new source
+// (one undoable edit) on Apply or Ctrl+Enter, left as it was on Cancel or Escape;
+// emptied, the block goes.
+class RawBoxView {
+  constructor({ node, editor, getPos }, body) {
+    Object.assign(this, { node, editor, getPos, body, editing: false, refocus: null });
+    this.dom = document.createElement('div');
+    this.dom.className = `zv-block zv-box zv-box-${node.attrs.kind}`;
+    this.dom.contentEditable = 'false';
+    this.dom.setAttribute('role', 'group');
+    this.editable = editor.isEditable;
+    this.onUpdate = () => { if (editor.isEditable !== this.editable && !this.editing) { this.editable = editor.isEditable; this.render(); } };
+    editor.on('update', this.onUpdate);
+    this.render();
+  }
+
+  // The block's source made next: one transaction, undoable.
+  put(next) {
+    const pos = this.getPos();
+    if (typeof pos !== 'number' || !this.editor.isEditable) return false;
+    const tr = this.editor.state.tr;
+    if (next.trim()) tr.setNodeMarkup(pos, undefined, { ...this.node.attrs, src: next });
+    else tr.delete(pos, pos + this.node.nodeSize);
+    this.editor.view.dispatch(tr);
+    return true;
+  }
+
+  render() {
+    this.dom.replaceChildren();
+    if (this.editing) return this.renderRaw();
+    const write = (next, refocus) => { this.refocus = refocus || null; this.put(next); };
+    const { label } = this.body(this.dom, { node: this.node, editor: this.editor, editable: () => this.editor.isEditable, write });
+    this.dom.setAttribute('aria-label', label);
+    const edit = document.createElement('button');
+    edit.type = 'button';
+    edit.className = 'btn btn-small zv-box-edit';
+    edit.textContent = 'Edit as markdown';
+    edit.disabled = !this.editor.isEditable;
+    edit.addEventListener('click', () => { this.editing = true; this.refocus = 'textarea'; this.render(); });
+    this.dom.prepend(edit);
+    this.focusAgain();
+  }
+
+  renderRaw() {
+    const area = document.createElement('textarea');
+    area.className = 'zv-box-raw';
+    area.value = this.node.attrs.src;
+    area.rows = Math.min(20, this.node.attrs.src.split('\n').length + 1);
+    area.spellcheck = false;
+    area.setAttribute('aria-label', `${this.dom.getAttribute('aria-label') || 'Block'}, as markdown`);
+    const bar = document.createElement('div');
+    bar.className = 'zv-box-bar';
+    const button = (text, cls, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.textContent = text;
+      b.addEventListener('click', fn);
+      bar.append(b);
+    };
+    const leave = () => { this.editing = false; this.render(); this.editor.commands.focus(); };
+    const done = () => {
+      const next = area.value.replace(/^(?:[ \t]*\r?\n)+|(?:\r?\n)+$/g, '');
+      this.editing = false;
+      if (next === this.node.attrs.src || !this.put(next)) this.render();
+      this.editor.commands.focus();
+    };
+    button('Apply', 'btn btn-small btn-primary', done);
+    button('Cancel', 'btn btn-small', leave);
+    area.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.preventDefault(); leave(); }
+      else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); done(); }
+    });
+    this.dom.append(area, bar);
+    this.focusAgain();
+  }
+
+  focusAgain() {
+    const sel = this.refocus;
+    this.refocus = null;
+    if (sel) queueMicrotask(() => this.dom.querySelector(sel)?.focus());
+  }
+
+  update(node) {
+    if (node.type !== this.node.type || node.attrs.kind !== this.node.attrs.kind) return false;
+    const changed = node.attrs.src !== this.node.attrs.src;
+    this.node = node;
+    if (changed && !this.editing) this.render();
+    return true;
+  }
+
+  // The box's own controls take their events; the rest are the editor's.
+  stopEvent(e) { return !!e.target.closest?.('input, textarea, button, select'); }
+  ignoreMutation() { return true; }
+  selectNode() { this.dom.classList.add('ProseMirror-selectednode'); }
+  deselectNode() { this.dom.classList.remove('ProseMirror-selectednode'); }
+  destroy() { this.editor.off('update', this.onUpdate); }
+}
+
 // A top-level block kept as written: made by the surface, never by marked.
 const BlockRaw = Node.create({
   name: 'blockRaw',
@@ -223,6 +382,11 @@ const BlockRaw = Node.create({
       ['pre', { 'data-zv-block': node.attrs.kind }, node.attrs.src]];
   },
   renderMarkdown: node => node.attrs.src,
+  // The frontmatter as its form, a callout as the page shows it (each
+  // with "Edit as markdown"); any other kind as renderHTML has it.
+  addNodeView() {
+    return props => (BOXES[props.node.attrs.kind] ? new RawBoxView(props, BOXES[props.node.attrs.kind]) : null);
+  },
 });
 
 // ── StarterKit's parts, written as they were ─────────────────────────────────

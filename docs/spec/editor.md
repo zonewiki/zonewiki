@@ -41,6 +41,12 @@ Which: the one the user last switched to with the editor's switch, else the wiki
   Merge by hand (the conflict banner, or changes left here) is done in markdown: it swaps first, with a note.
   A swap the editor makes itself is never kept as the user's choice.
 - **In visual**, the formatting bar, the preview and the phone's Preview button are hidden, and F2 does nothing; a section's edit shows the section, as in markdown.
+- **The frontmatter** is a small form (`js/visual/frontform.js`): its tags as chips (× takes one out; typed in **Add a tag**, Enter or a comma adds it, Backspace in the empty field takes the last) and its **TL;DR** on one line (written on Enter or leaving the field).
+  A change rewrites only that key's lines, read as `mdtext.ParseFrontmatter` reads them (Frontmatter in `docs/spec/rendering.md`), in the form they are: a block list keeps its `- item` lines, a flow list its brackets, separator and quotes, a `tldr: >` or `|` its header and indent;
+  a new `tags:` goes after the opening `---` as `tags: a, b` (as `mdtext.AddFrontmatterTags` writes it), a new `tldr:` after it; a key emptied goes, and a frontmatter left with no line goes too.
+  Other keys show under the form as written; a form the line can't hold (two `tags:` keys, a tldr of paragraphs) is shown but fixed.
+- **A callout** (`> [!NOTE]` …) shows as the page shows it (`.markdown-alert`, its text read by the editor), not editable in place.
+- **Edit as markdown**, on the frontmatter's and a callout's box: the block's text in a textarea, put back as one undoable edit by **Apply** (Ctrl+Enter), left as it was by **Cancel** (Escape); emptied, the block goes.
 
 ## Saving
 

@@ -75,6 +75,7 @@ function blockMap(editor, embeds) {
   map.write = run => {
     const b = run.blk === null ? null : map.blocks.get(run.blk);
     if (map.kept(run)) return b.raw;
+    if (run.nodes.length === 1 && run.nodes[0].type.name === 'blockRaw') return run.nodes[0].attrs.src;   // as written in its box
     if (run.nodes.every(n => n.type.name === 'paragraph' && !n.childCount)) return '';   // as the trailing one
     const { json, put } = holdMarkedAtoms({ type: 'doc', content: run.nodes.map(n => tidyBreaks(n.toJSON())) });
     let text = put(md.serialize(json)).replace(/^\n+|\n+$/g, '');

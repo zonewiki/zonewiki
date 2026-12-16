@@ -2412,6 +2412,39 @@ body.editor-page main {
 #editor-to-visual[hidden] { display: none; }
 .editor-note { margin: .4rem 1rem 0; font-size: .82rem; color: var(--muted); }
 .editor-note[hidden] { display: none; }
+/* The visual editor's frontmatter form and callout box (js/visual/nodes.js,
+   frontform.js): "Edit as markdown" at the top right, the source in a
+   textarea while it is edited. The callout is the page's .markdown-alert. */
+.zv-host .zv-box { position: relative; margin: 0 0 1rem; }
+.zv-host .zv-box-frontmatter { border: 1px solid var(--border); border-radius: 6px; padding: .5rem .75rem; }
+.zv-host .zv-box-callout > .markdown-alert, .zv-host .zv-box-callout > .zv-quote { margin: 0; }
+.zv-host .zv-box-callout > .zv-quote { border-left: 3px solid var(--border); padding: .2rem 1rem; color: var(--muted); }
+.zv-host .zv-box-edit { position: absolute; top: .35rem; right: .4rem; opacity: .55; }
+.zv-host .zv-box:hover > .zv-box-edit, .zv-host .zv-box-edit:focus-visible { opacity: 1; }
+.zv-host .zv-box.ProseMirror-selectednode { outline: 2px solid var(--link); outline-offset: 2px; }
+.zv-host .zv-box > pre { margin: .5rem 0 0; font-size: .82rem; white-space: pre-wrap; }
+.zv-box-raw {
+  width: 100%; box-sizing: border-box; font: .85rem/1.5 var(--mono, monospace);
+  border: 1px solid var(--border); border-radius: 6px; padding: .5rem; background: var(--bg); color: var(--fg);
+}
+.zv-box-bar { display: flex; gap: .4rem; margin-top: .3rem; }
+.zv-front-form { display: flex; flex-direction: column; gap: .35rem; margin-right: 8.5rem; font-size: .88rem; }
+.zv-front-row { display: flex; align-items: baseline; gap: .6rem; }
+.zv-front-label { flex: 0 0 3.5rem; color: var(--muted); font-size: .8rem; }
+.zv-front-tags { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; margin: 0; padding: 0; flex: 1; }
+.zv-front-tags > li { margin: 0; }
+.zv-front-tag {
+  display: inline-flex; align-items: center; gap: .15rem; padding: .05rem .2rem .05rem .5rem;
+  border: 1px solid var(--border); border-radius: 999px; font-size: .8rem;
+}
+.zv-front-tag-rm { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 .25rem; font-size: .9rem; line-height: 1; }
+.zv-front-tag-rm:hover { color: var(--fg); }
+.zv-front-tag-add, .zv-front-tldr {
+  border: 0; border-bottom: 1px dashed var(--border); background: transparent; color: inherit; font: inherit; padding: .1rem 0;
+}
+.zv-front-tag-add { min-width: 7rem; }
+.zv-front-tldr { flex: 1; min-width: 0; }
+.zv-front-tag-add:focus, .zv-front-tldr:focus { outline: none; border-bottom-color: var(--link); }
 
 .preview-pane {
   flex: 1;

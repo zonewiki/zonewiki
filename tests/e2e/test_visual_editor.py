@@ -339,3 +339,127 @@ def test_a_save_refused_for_no_text_says_so(page, wiki):
                if r.request.method == "POST" else r.continue_())
     page.get_by_role("button", name="Done").click()
     expect(page.locator("#save-failed")).to_contain_text(said)
+
+
+# ── The frontmatter's form and the callout's box (js/visual/frontform.js, nodes.js) ──
+
+FRONT_PAGE = ("---\ntitle: Board\ntags: [alpha, beta]\ntldr: Old summary.\n---\n\n"
+              "# Board\n\n> [!WARNING]\n> Mind the **gap**.\n\nLast para.\n")
+
+
+def visual_front_text(page):
+    return page.evaluate("window.visualEditorSurface.getText()")
+
+
+def test_the_frontmatter_form_writes_only_its_lines(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Frontmatter")
+    expect(box.locator(".zv-front-tag")).to_have_text(["alpha×", "beta×"])
+    expect(box.get_by_role("textbox", name="TL;DR")).to_have_value("Old summary.")
+    # Its other key shows, as written.
+    expect(box.locator("pre")).to_contain_text("title: Board")
+    add = box.get_by_role("textbox", name="Add a tag")
+    add.fill("gamma")
+    add.press("Enter")
+    expect(box.locator(".zv-front-tag")).to_have_count(3)
+    # The input is made again, focused: a second tag goes on.
+    page.keyboard.type("delta,")
+    expect(box.locator(".zv-front-tag")).to_have_count(4)
+    box.get_by_role("button", name="Remove tag alpha").click()
+    tldr = box.get_by_role("textbox", name="TL;DR")
+    tldr.fill("New summary")
+    tldr.press("Enter")
+    want = FRONT_PAGE.replace("[alpha, beta]", "[beta, gamma, delta]").replace("Old summary.", "New summary")
+    assert visual_front_text(page) == want
+    expect(page.locator("#save-dot")).to_have_class(re.compile("unsaved"))
+    # The editor's undo and redo take the form's edits (quick ones as one).
+    page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
+    page.keyboard.press("Control+z")
+    assert visual_front_text(page) != want
+    page.keyboard.press("Control+Shift+z")
+    assert visual_front_text(page) == want
+    expect(box.get_by_role("textbox", name="TL;DR")).to_have_value("New summary")
+    page.get_by_role("button", name="Done").click()
+    expect(page).to_have_url(re.compile("/page/board"))
+    assert wiki.read("board") == want
+
+
+def test_the_last_tag_and_tldr_taken_out_take_the_frontmatter(page, wiki):
+    wiki.write("board", "---\ntags: solo\n---\n\n# Board\n\nText.\n")
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Frontmatter")
+    expect(box.locator("pre")).to_have_count(0)
+    box.get_by_role("button", name="Remove tag solo").click()
+    expect(page.get_by_role("group", name="Frontmatter")).to_have_count(0)
+    assert visual_front_text(page) == "# Board\n\nText.\n"
+
+
+# What the form writes, for each way a frontmatter can hold its tags and
+# tldr (as go/internal/mdtext's ParseFrontmatter reads them).
+FRONT_CASES = """async () => {
+  const { readFront, writeTags, writeTldr } = await import('/public/js/visual/frontform.js');
+  const out = {};
+  const block = '---\\nTags:\\n  - a\\n  - "b c"\\ntldr: >\\n  folded one\\n  two\\nother: x\\n---';
+  out.blockAdd = writeTags(block, ['a', 'b c', 'd']);
+  out.blockRemove = writeTags(block, ['b c']);
+  out.blockTldr = writeTldr(block, 'New one');
+  out.blockRead = [readFront(block).tags.values, readFront(block).tldr.value, readFront(block).other];
+  out.tight = writeTags('---\\ntags: a,b\\n---', ['a', 'b', 'c']);
+  out.quoted = writeTags("---\\ntags: ['a', b]\\n---", ['a', 'b', 'x: y']);
+  out.crlf = writeTldr('---\\r\\ntags: a\\r\\n---', 'Sum');
+  out.newTags = writeTags('---\\ndraft: true\\n---', ['x']);
+  out.keptQuote = writeTldr("---\\ntldr: 'old'\\n---", 'new');
+  out.literal = readFront('---\\ntldr: |\\n  one\\n\\n  two\\n---').tldr.unusual;
+  out.twoKeys = readFront('---\\ntags: a\\ntags: b\\n---').tags.unusual;
+  out.same = writeTags(block, ['a', 'b c']) === block;
+  return out;
+}"""
+
+
+def test_the_form_writes_tags_and_tldr_in_the_form_they_are(page, wiki):
+    wiki.write("scratch", "# Scratch\n")
+    page.goto("/page/scratch")
+    out = page.evaluate(FRONT_CASES)
+    assert out["blockAdd"] == '---\nTags:\n  - a\n  - "b c"\n  - d\ntldr: >\n  folded one\n  two\nother: x\n---'
+    assert out["blockRemove"] == '---\nTags:\n  - "b c"\ntldr: >\n  folded one\n  two\nother: x\n---'
+    assert out["blockTldr"] == '---\nTags:\n  - a\n  - "b c"\ntldr: >\n  New one\nother: x\n---'
+    assert out["blockRead"] == [["a", "b c"], "folded one two", True]
+    assert out["tight"] == "---\ntags: a,b,c\n---"
+    assert out["quoted"] == "---\ntags: ['a', b, \"x: y\"]\n---"
+    assert out["crlf"] == "---\r\ntags: a\r\ntldr: Sum\r\n---"
+    assert out["newTags"] == "---\ntags: x\ndraft: true\n---"
+    assert out["keptQuote"] == "---\ntldr: 'new'\n---"
+    assert out["literal"] is True and out["twoKeys"] is True and out["same"] is True
+
+
+def test_a_callout_shows_as_on_the_page_and_edits_as_markdown(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Warning callout")
+    expect(box.locator(".markdown-alert-warning .markdown-alert-title")).to_have_text("Warning")
+    expect(box.locator(".markdown-alert-warning strong")).to_have_text("gap")
+    # Cancelled (Escape): as it was.
+    box.get_by_role("button", name="Edit as markdown").click()
+    raw = box.get_by_role("textbox")
+    expect(raw).to_be_focused()
+    expect(raw).to_have_value("> [!WARNING]\n> Mind the **gap**.")
+    raw.fill("> [!TIP]\n> Gone.")
+    raw.press("Escape")
+    assert visual_front_text(page) == FRONT_PAGE
+    page.get_by_role("group", name="Warning callout").get_by_role("button", name="Edit as markdown").click()
+    raw = page.get_by_role("group", name="Warning callout").get_by_role("textbox")
+    raw.fill("> [!TIP]\n> Mind the step.\n\n")
+    page.get_by_role("button", name="Apply").click()
+    expect(page.get_by_role("group", name="Tip callout").locator(".markdown-alert-tip")).to_contain_text("Mind the step.")
+    assert visual_front_text(page) == FRONT_PAGE.replace("> [!WARNING]\n> Mind the **gap**.", "> [!TIP]\n> Mind the step.")
+    # Undone as one edit.
+    page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
+    page.keyboard.press("Control+z")
+    assert visual_front_text(page) == FRONT_PAGE
