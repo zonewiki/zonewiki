@@ -8,7 +8,7 @@
 // for is a box keeping its source (blocks.js decides which). Emphasis,
 // hard breaks, reference links and code fences keep how they were written
 // in attributes, and a paragraph's line breaks are softBreak nodes.
-import { CodeBlock, DOMSerializer, Extension, ListItem, Node, StarterKit, TaskItem, TaskList, TableKit, mergeAttributes }
+import { CodeBlock, DOMSerializer, Extension, ListItem, Node, StarterKit, Table, TaskItem, TaskList, TableKit, mergeAttributes }
   from '../../vendor/tiptap/tiptap.js';
 import { wikilinkHref } from '../mdtext.js';
 import { embedPatterns } from './blocks.js';
@@ -143,6 +143,7 @@ function entityChar(src) {
 // follows would be live on the page.
 const STAMP_TIME = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d';
 const EXACT_STAMP = new RegExp(`^<!--(?:t:${STAMP_TIME}(?: d:(${STAMP_TIME}))?|d:(${STAMP_TIME}))-->$`);
+export const isExactStamp = src => EXACT_STAMP.test(src);
 function stampOf(src) {
   const m = EXACT_STAMP.exec(src);
   return m && { done: (m[1] || m[2] || '').slice(0, 10) };
@@ -239,7 +240,8 @@ const SoftBreak = Node.create({
   group: 'inline',
   inline: true,
   selectable: false,
-  parseHTML() { return [{ tag: 'span.zv-soft' }]; },
+  // None from HTML: it would show a space and write a line break.
+  parseHTML() { return []; },
   renderHTML() { return ['span', { class: 'zv-soft' }, ' ']; },
   renderText: () => ' ',
   renderMarkdown: () => '\n',
@@ -260,6 +262,12 @@ export function calloutParts(src) {
   return { kind, body: lines.map(l => l.replace(/^[ \t]*>[ \t]?/, '')).join('\n') };
 }
 
+// Whether marked's tokens hold HTML, at any depth.
+function hasHtml(tokens) {
+  return (tokens || []).some(t => t.type === 'html' || hasHtml(t.tokens) || hasHtml(t.items)
+    || (t.rows || []).flat().concat(t.header || []).some(c => hasHtml(c.tokens)));
+}
+
 // The callout's text as the editor reads it, shown (links don't go: a
 // click in the box is the editor's).
 function calloutBody(box, { node, editor }) {
@@ -273,6 +281,9 @@ function calloutBody(box, { node, editor }) {
     out.append(title);
   }
   try {
+    // HTML in it shows as written: the box would show what the tags make
+    // (a link, a styled block) and hide their attributes, written as they are.
+    if (hasHtml(editor.markdown.createLexer().lex(body))) throw new Error('HTML in the callout');
     const doc = editor.schema.nodeFromJSON(editor.markdown.parse(body));
     out.append(DOMSerializer.fromSchema(editor.schema).serializeFragment(doc.content));
   } catch {
@@ -590,6 +601,33 @@ const ZoneCodeBlock = CodeBlock.extend({
   },
 });
 
+// A table whose cells are each written on one line: the writer joins a
+// cell's blocks with <br>, so a cell of more than one block (from HTML, or
+// Enter in a cell) is written as one paragraph, its blocks' lines joined by
+// hard breaks, and its text escaped as one (a tag begun in one block and
+// ended in the next would be live); a code block's text is text there.
+function oneLineCell(cell) {
+  const blocks = cell.content || [];
+  if (blocks.length < 2 && blocks.every(b => b.type === 'paragraph')) return cell;
+  const lines = [];
+  const walk = n => {
+    if (n.type === 'codeBlock') lines.push((n.content || []).map(c => c.text || '').join('').split('\n').map(text => (text ? [{ type: 'text', text }] : [])));
+    else if (n.type === 'paragraph' || n.type === 'heading') lines.push([n.content || []]);
+    else if (n.attrs?.src) lines.push([[{ type: 'text', text: n.attrs.src }]]);
+    else (n.content || []).forEach(walk);
+  };
+  blocks.forEach(walk);
+  const content = lines.flat().flatMap((l, i) => (i ? [{ type: 'hardBreak' }, ...l] : l));
+  return { ...cell, content: [{ type: 'paragraph', content }] };
+}
+
+const ZoneTable = Table.extend({
+  renderMarkdown(node, h, ctx) {
+    const rows = (node.content || []).map(row => ({ ...row, content: (row.content || []).map(oneLineCell) }));
+    return this.parent({ ...node, content: rows }, h, ctx);
+  },
+});
+
 // The editor's extensions, the embeds' patterns built from embedKinds.
 export function zoneExtensions({ embedKinds = [] } = {}) {
   const embeds = embedPatterns(embedKinds);
@@ -598,7 +636,7 @@ export function zoneExtensions({ embedKinds = [] } = {}) {
     link: zoneLink(kit.link), hardBreak: zoneHardBreak(kit.hardBreak), listItem: ZoneListItem, codeBlock: ZoneCodeBlock,
     // Code inside a link or bold (**`x`**, [`x`](y)), as the pages have it.
     code: kit.code.extend({ excludes: '' }) };
-  return [...Object.values({ ...kit, ...own }), TableKit, TaskList, ZoneTaskItem.configure({ nested: true }),
+  return [...Object.values({ ...kit, ...own }), TableKit.configure({ table: false }), ZoneTable, TaskList, ZoneTaskItem.configure({ nested: true }),
     wikilinkNode(embeds), inlineRawNode(embeds), Autolink, SoftBreak, BlockRaw, BlockId];
 }
 

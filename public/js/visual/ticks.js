@@ -7,10 +7,11 @@
 // tick (blocks.js's keepLines takes it from there).
 import { Extension, Plugin } from '../../vendor/tiptap/tiptap.js';
 import { toggleCheckboxText } from '../mdtext.js';
+import { isExactStamp } from './nodes.js';
 
-// A chip that is a tick's record (as blocks.js's STAMP_RE reads one).
-const STAMP_CHIP = /^<!--(?:t:\S+(?:\s+d:\S+)?|d:\S+)-->$/;
-const isStamp = n => n.type.name === 'inlineRaw' && n.attrs.kind === 'comment' && STAMP_CHIP.test(n.attrs.src);
+// A chip that is a tick's record: exactly as toggleCheckboxText writes
+// one (the form whose chip hides its text, nodes.js).
+const isStamp = n => n.type.name === 'inlineRaw' && n.attrs.kind === 'comment' && isExactStamp(n.attrs.src);
 const isBreak = n => n.type.name === 'softBreak' || n.type.name === 'hardBreak';
 
 // The task items whose box alone changed in tr: [pos, item] in tr.doc

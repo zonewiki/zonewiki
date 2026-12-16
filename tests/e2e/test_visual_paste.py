@@ -109,11 +109,16 @@ FORGED = [
     (f"<p>i{XSS}j</p>", None),
     ('<p><a href="javascript:window.visualPasteHit=1">js</a> <iframe src="javascript:1"></iframe></p>', None),
     ("<p>&lt;img src=x onerror=alert(1)&gt; as text</p>", None),
+    # A cell's blocks are written on one line joined by <br>: a tag split across them.
+    ('<table><tr><th><p>h</p></th></tr><tr><td><p>x &lt;img src=x onerror="window.visualPasteHit=1" a="</p><p>"&gt;</p></td></tr></table>', None),
+    ('<table><tr><th>h</th></tr><tr><td><ul><li>x &lt;img src=x a="</li><li>"&gt;</li></ul></td></tr></table>', None),
+    ('<table><tr><th>h</th></tr><tr><td><pre><code>&lt;img src=x onerror="window.visualPasteHit=1"&gt;</code></pre></td></tr></table>', None),
 ]
 
 
 @pytest.mark.parametrize("html,text", FORGED, ids=["raw-chip", "raw-box", "wikilink", "autolink", "reftail", "title", "href",
-                                                   "slice-language", "slice-start", "class-language", "script", "img", "js-iframe", "text"])
+                                                   "slice-language", "slice-start", "class-language", "script", "img", "js-iframe", "text",
+                                                   "cell-paragraphs", "cell-list", "cell-code"])
 def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
     # Into an empty page: a slice's wrapper nodes stay (mid-paragraph they dissolve).
     visual_paste_open(page, wiki, "")
@@ -284,3 +289,42 @@ def test_a_drop_takes_the_same_route(page, wiki, html, text, want):
     assert visual_paste_drop(page, html=html, text=text)
     out = visual_paste_text(page)
     assert out == want, out
+
+
+def test_a_tag_typed_across_a_cells_lines_stays_text(page, wiki):
+    visual_paste_open(page, wiki, "| a | b |\n|---|---|\n| 1 | 2 |\n")
+    visual_edits_caret(page, "1")
+    page.keyboard.type(' x <img src=x onerror="window.visualPasteHit=1" a="')
+    page.keyboard.press("Enter")
+    page.keyboard.type('">')
+    out = visual_paste_text(page)
+    assert "&lt;img" in out and not visual_paste_raw(out), out
+    assert not visual_paste_live(page, wiki, out), out
+
+
+def test_a_callout_with_html_shows_its_source(page, wiki):
+    md = '> [!NOTE]\n> hi\n>\n> <p><a href="https://evil.example" style="position:fixed;inset:0">x</a></p>\n'
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    visual_paste_clipboard(page, text=md)
+    box = page.locator(".zv-host .zv-box-callout")
+    expect(box).to_contain_text('style="position:fixed;inset:0"')
+    expect(box.locator("a")).to_have_count(0)
+
+
+def test_ticking_keeps_a_forged_comment_apart(page, wiki):
+    forged = "<!--d:2026-01-01T00:00:00--!><img/src=x>-->"
+    visual_paste_open(page, wiki, f"- [ ] t {forged}\n")
+    visual_rt(page, """(() => { const tr = ed.state.tr; ed.state.doc.descendants((n, pos) => {
+      if (n.type.name === 'taskItem') tr.setNodeMarkup(pos, null, { ...n.attrs, checked: true }); });
+      ed.view.dispatch(tr); })()""")
+    out = visual_paste_text(page)
+    assert re.fullmatch(r"- \[x\] t " + re.escape(forged) + r" <!--d:\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d-->\n", out), out
+    chips = page.locator(".zv-host .zv-raw-comment")
+    expect(chips.first).to_have_text(forged)
+
+
+def test_a_soft_break_from_html_is_the_space_it_shows(page, wiki):
+    visual_paste_open(page, wiki)
+    visual_rt(page, "ed.commands.setContent(arg)", '<p>a<span class="zv-soft"> </span>b</p>')
+    assert visual_paste_text(page) == "a b\n"
