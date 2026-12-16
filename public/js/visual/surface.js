@@ -25,7 +25,7 @@ import { WIKILINK_PIPE, holdMarkedAtoms, readMarksOnAtoms, writeTextAsWritten, z
 import { zoneCompletion } from './complete.js';
 import { zoneLinkDialog } from './linkdialog.js';
 import { TickStamp } from './ticks.js';
-import { attachFiles, visualUploads } from './uploads.js';
+import { attachFiles, uploading, uploadsDone, visualUploads } from './uploads.js';
 
 export { CantRead };
 
@@ -257,22 +257,27 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', page
     selectedBlock: () => selectedBlock(editor, placedRanges),
     wikilinkAtCaret: () => wikilinkAtCaret(editor.state.selection),
     attach: () => attachFiles(editor, () => page || ''),
-    taskListTarget: () => taskListTarget(editor),
+    uploading: () => uploading(editor),
+    uploadsDone: () => uploadsDone(editor),
+    taskListTarget: () => taskListTarget(editor, placedRanges),
   };
 }
 
 // ── Merge on save ────────────────────────────────────────────────────────────
 
-// The doc made the text's: a block equal to an unedited one keeps its
-// nodes (renumbered if what follows it changed); the rest are replaced, in
-// one undoable transaction that maps the selection. Throws CantRead.
+// The doc made the text's: a block equal to a run's text keeps the run's
+// nodes (an unedited one renumbered if what follows it changed, an edited
+// one, the block typed in, taking the block's number: its nodes are that
+// text now); the rest are replaced, in one undoable transaction that maps
+// the selection. A pending upload's chip in a replaced run goes where its
+// place maps to. Throws CantRead.
 function applyText(editor, map, text) {
   const { head, blocks } = map.read(text);
   const runs = runsOf(editor.state.doc);
   const byRaw = new Map();
   runs.forEach((run, i) => {
-    if (!map.kept(run)) return;
-    const raw = map.blocks.get(run.blk).raw;
+    run.edited = !map.kept(run);
+    const raw = run.edited ? map.write(run) : map.blocks.get(run.blk).raw;
     byRaw.set(raw, [...(byRaw.get(raw) || []), i]);
   });
   // Each new block: the old run it keeps (in order), or none.
@@ -290,17 +295,30 @@ function applyText(editor, map, text) {
   for (let k = anchors.length - 1; k > 0; k--) {
     const a = anchors[k - 1], z = anchors[k];
     const fresh = items.slice(a.index + 1, z.index).flatMap(it => it.b.content);
-    if (z.b && map.blocks.get(z.run.blk).after !== z.b.after) retag(tr, z.run, z.b.id);
+    if (z.b && (z.run.edited || map.blocks.get(z.run.blk).after !== z.b.after)) retag(tr, z.run, z.b.id);
     else if (z.b) z.b.id = z.run.blk;
     if (fresh.length || a.run.to < z.run.from) tr.replaceWith(a.run.to, z.run.from, fresh.map(n => editor.schema.nodeFromJSON(n)));
   }
   if (!tr.doc.childCount) tr.insert(0, editor.schema.nodes.paragraph.create());
+  keepUploadChips(editor.state.doc, tr);
   blocks.forEach((b, i) => { b.next = blocks[i + 1]?.id ?? null; });
   map.head = head;
   map.add(blocks.filter(b => !map.blocks.has(b.id) || map.blocks.get(b.id).raw !== b.raw));
   for (const b of blocks) Object.assign(map.blocks.get(b.id), { next: b.next });
   if (tr.docChanged) editor.view.dispatch(tr);
   map.snapshot(new Set(blocks.map(b => b.id)));
+}
+
+// The upload chips of doc that tr took out, put back where their place
+// maps to (at the nearest place for text).
+function keepUploadChips(doc, tr) {
+  const chips = [];
+  doc.descendants((n, pos) => { if (n.type.name === 'zvUpload') chips.push([n, pos]); });
+  for (const [chip, pos] of chips) {
+    let there = false;
+    tr.doc.descendants(n => { there ||= n.type.name === 'zvUpload' && n.attrs.id === chip.attrs.id; return !there; });
+    if (!there) tr.insert(TextSelection.near(tr.doc.resolve(tr.mapping.map(pos))).head, chip);
+  }
 }
 
 // A kept run's nodes, numbered id (the blank lines after it changed).
@@ -428,11 +446,20 @@ function wikilinkAtCaret(selection) {
 // [[tasks: …]] box's source, else empty), replaceRange (the box's source
 // changed) and insertBlockAfterLine (a new box after the block, or in place
 // of an empty paragraph), the box selected after.
-function taskListTarget(editor) {
+function taskListTarget(editor, placedRanges) {
   const { selection } = editor.state;
-  const top = selection.$from.depth ? selection.$from.before(1) : selection.from;
-  const node = editor.state.doc.nodeAt(top);
-  const box = node?.type.name === 'blockRaw' ? node : null;
+  const start = selection.$from.depth ? selection.$from.before(1) : selection.from;
+  const first = editor.state.doc.nodeAt(start);
+  const box = first?.type.name === 'blockRaw' ? first : null;
+  // The block's range, mapped while the dialog is open (an upload done, a
+  // merge); the block there then, null if it went.
+  const range = { from: start, to: start + (first?.nodeSize || 0) };
+  placedRanges.add(range);
+  const now = () => {
+    placedRanges.delete(range);
+    const n = editor.state.doc.nodeAt(range.from);
+    return n && range.from + n.nodeSize === range.to ? n : null;
+  };
   const select = (tr, at) => editor.view.dispatch(tr.setSelection(NodeSelection.create(tr.doc, at)).scrollIntoView());
   return {
     field: {
@@ -442,14 +469,16 @@ function taskListTarget(editor) {
       focus: () => editor.commands.focus(null, { scrollIntoView: false }),
       setSelectionRange: () => {},
     },
-    replaceRange: (start, end, text) => {
-      if (box) select(editor.state.tr.setNodeMarkup(top, undefined, { ...box.attrs, src: text }), top);
+    replaceRange: (_, __, text) => {
+      const node = now();
+      if (node?.type.name === 'blockRaw') select(editor.state.tr.setNodeMarkup(range.from, undefined, { ...node.attrs, src: text }), range.from);
     },
     insertBlockAfterLine: block => {
+      const node = now(), top = range.from;
       const made = editor.schema.nodes.blockRaw.create({ src: block, kind: 'embed' });
       const empty = node?.type.name === 'paragraph' && !node.childCount;
-      const at = !node ? 0 : empty ? top : top + node.nodeSize;
-      const tr = empty ? editor.state.tr.replaceWith(top, top + node.nodeSize, made) : editor.state.tr.insert(at, made);
+      const at = empty ? top : Math.min(range.to, editor.state.doc.content.size);
+      const tr = empty ? editor.state.tr.replaceWith(top, range.to, made) : editor.state.tr.insert(at, made);
       select(tr, at);
     },
   };

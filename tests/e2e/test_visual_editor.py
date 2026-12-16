@@ -884,3 +884,110 @@ def test_enter_on_a_selected_wikilink_in_the_visual_editor_follows_it(page, wiki
     page.keyboard.press("Enter")
     page.wait_for_url("**/page/garden")
     assert wiki.read("links") == "# Links\n\nSee [[garden]] now more\n"
+
+
+def visual_uploads_held_paste(page, box, para, held):
+    """notes.txt pasted at the end of para, its upload held (in held once sent)."""
+    visual_uploads_caret_end(page, box, para)
+    page.evaluate(VISUAL_UPLOADS_PASTE, ["notes.txt", "text/plain"])
+    expect(box.locator(".zv-uploading")).to_have_count(1)
+    for _ in range(100):
+        if held:
+            break
+        page.wait_for_timeout(50)
+
+
+def test_the_switch_to_markdown_waits_for_an_upload(page, wiki):
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee here\n")
+    held = visual_editor_hold(page, "/api/upload")
+    visual_uploads_held_paste(page, box, "See here", held)
+    page.locator("#editor-to-markdown").click()
+    expect(page.locator("#editor-note")).to_have_text("Switching to markdown once the files are uploaded.")
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    held[0].continue_()
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    assert page.locator("#editor-textarea").input_value() == "# Files\n\nSee here[notes.txt](/_assets/notes.txt)\n"
+    expect(page.locator("#editor-note")).to_be_hidden()
+
+
+def test_a_save_merged_while_a_file_uploads_keeps_its_place(page, wiki):
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee here\n\nOther\n")
+    held = visual_editor_hold(page, "/api/upload")
+    visual_uploads_caret_end(page, box, "See here")
+    page.keyboard.type(" x")
+    visual_uploads_held_paste(page, box, "See here x", held)
+    wiki.write("files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
+    with page.expect_response("**/api/save/files") as res:
+        pass
+    assert res.value.json().get("merged")
+    expect(box.locator("p", has_text="Other changed elsewhere")).to_have_count(1)
+    expect(box.locator(".zv-uploading")).to_have_count(1)
+    held[0].continue_()
+    expect(box.locator("a", has_text="notes.txt")).to_have_count(1)
+    assert visual_uploads_text(page) == \
+        "# Files\n\nSee here x[notes.txt](/_assets/notes.txt)\n\nOther changed elsewhere\n"
+
+
+def test_an_undo_after_a_slow_upload_leaves_no_chip(page, wiki):
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee here\n")
+    held = visual_editor_hold(page, "/api/upload")
+    visual_uploads_held_paste(page, box, "See here", held)
+    page.wait_for_timeout(800)   # longer than an undo step's grouping
+    held[0].continue_()
+    expect(box.locator("a", has_text="notes.txt")).to_have_count(1)
+    page.evaluate("window.visualEditorSurface.editor.commands.undo()")
+    expect(box.locator("a", has_text="notes.txt")).to_have_count(0)
+    expect(box.locator(".zv-uploading")).to_have_count(0)
+    assert visual_uploads_text(page) == "# Files\n\nSee here\n"
+
+
+def test_done_waits_for_an_upload_in_the_visual_editor(page, wiki):
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee here\n")
+    held = visual_editor_hold(page, "/api/upload")
+    visual_uploads_held_paste(page, box, "See here", held)
+    page.get_by_role("button", name="Done").click()
+    expect(page.locator("#editor-note")).to_have_text("Saving once the files are uploaded.")
+    held[0].continue_()
+    page.wait_for_url("**/page/files")
+    assert wiki.read("files") == "# Files\n\nSee here[notes.txt](/_assets/notes.txt)\n"
+
+
+def test_enter_on_a_wikilink_with_a_text_that_cant_be_written_stays(page, wiki):
+    wiki.write("garden", "# Garden\n")
+    visual_uploads_open(page, wiki, "links", "# Links\n\nSee [[garden]] now\n")
+    visual_editor_text_unwritable(page)
+    page.evaluate("""() => { const ed = window.visualEditorSurface.editor;
+      let at = null; ed.state.doc.descendants((n, pos) => { if (n.type.name === 'wikilink') at = pos; });
+      ed.commands.setNodeSelection(at); ed.view.focus(); }""")
+    page.keyboard.press("Enter")
+    expect(page.locator("#save-failed")).to_be_visible()
+    assert "/edit/links" in page.url
+
+
+def test_the_task_list_dialog_writes_where_the_block_is_now(page, wiki):
+    box = visual_uploads_open(page, wiki, "tl", "# Lists\n\nShopping\n")
+    visual_uploads_caret_end(page, box, "Shopping")
+    page.evaluate("window.visualEditorActions.tasklist()")
+    dialog = page.locator("#task-settings-modal-editor")
+    expect(dialog).to_be_visible()
+    # The doc changes while the dialog is open (an upload done, a merge).
+    page.evaluate("window.visualEditorSurface.editor.commands.insertContentAt(0, '<p>New first</p>')")
+    dialog.locator("#task-settings-view-editor").select_option("open")
+    dialog.get_by_role("button", name="Insert").click()
+    expect(dialog).to_be_hidden()
+    assert visual_uploads_text(page) == "New first\n\n# Lists\n\nShopping\n\n[[tasks: view=open]]\n"
+
+
+def test_a_merge_keeps_the_block_typed_in_and_the_caret(page, wiki):
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee here\n\nOther\n")
+    visual_uploads_caret_end(page, box, "See here")
+    page.keyboard.type(" x")
+    caret = page.evaluate("window.visualEditorSurface.editor.state.selection.from")
+    wiki.write("files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
+    with page.expect_response("**/api/save/files") as res:
+        pass
+    assert res.value.json().get("merged")
+    expect(box.locator("p", has_text="Other changed elsewhere")).to_have_count(1)
+    assert page.evaluate("window.visualEditorSurface.editor.state.selection.from") == caret
+    page.keyboard.type("y")
+    assert visual_uploads_text(page) == "# Files\n\nSee here xy\n\nOther changed elsewhere\n"

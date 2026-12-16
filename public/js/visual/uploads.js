@@ -5,7 +5,11 @@
 // meanwhile saves no half link. Then the image or the link, read as the
 // surface reads markdown, takes its place, in one undoable step; on a
 // failure (or a clash cancelled) the chip goes. A chip undone or deleted
-// meanwhile leaves the file on the server, linked nowhere.
+// meanwhile leaves the file on the server, linked nowhere. The editor
+// knows which run (uploading, uploadsDone): the page editor waits for them
+// before a switch to markdown or a save on leaving, a merge keeps their
+// chips (surface.js's applyText), and a chip an undo brings back after its
+// upload ended goes again at once.
 import { Extension, Node, Plugin } from '../../vendor/tiptap/tiptap.js';
 import { uploadFile, uploadMarkdown } from '../uploads.js';
 
@@ -26,6 +30,20 @@ const UploadChip = Node.create({
 
 let uploadIds = 0;
 
+// Each editor's uploads: ids (of the chips whose upload runs), runs (the
+// promises of the pastes, drops and attaches under way).
+const going = new WeakMap();
+const goingOf = editor => {
+  if (!going.has(editor)) going.set(editor, { ids: new Set(), runs: new Set() });
+  return going.get(editor);
+};
+export const uploading = editor => goingOf(editor).runs.size > 0;
+// Settles once no upload runs, also those started while it waits.
+export async function uploadsDone(editor) {
+  const { runs } = goingOf(editor);
+  while (runs.size) await Promise.allSettled([...runs]);
+}
+
 // The chip of an upload: its position, or -1 once gone.
 function chipAt(doc, id) {
   let at = -1;
@@ -40,26 +58,49 @@ function chipAt(doc, id) {
 // files uploaded into the editor at pos (the selection's, if none), one
 // after the other, each chip in place at once. unique: a clipboard image's
 // own name (no clash). page(): the page the files go in.
-export async function uploadInto(editor, files, { page = () => '', pos = null, unique = false } = {}) {
+export function uploadInto(editor, files, opts) {
+  const { ids, runs } = goingOf(editor);
+  const run = uploadAll(editor, files, opts, ids).finally(() => runs.delete(run));
+  runs.add(run);
+  return run;
+}
+
+async function uploadAll(editor, files, { page = () => '', pos = null, unique = false }, ids) {
   const chips = files.map(f => ({ file: f, id: `u${++uploadIds}` }));
   const { schema } = editor.state;
   const nodes = chips.map(c => schema.nodes.zvUpload.create({ id: c.id, name: c.file.name || 'file' }));
   const tr = editor.state.tr;
   if (pos === null) tr.replaceSelectionWith(nodes[0], false).insert(tr.selection.to, nodes.slice(1));
   else tr.insert(pos, nodes);
+  for (const c of chips) ids.add(c.id);
   editor.view.dispatch(tr);
   for (const { file, id } of chips) {
-    const gone = () => chipAt(editor.state.doc, id) < 0;
-    const drop = () => { const at = chipAt(editor.state.doc, id); if (at >= 0) editor.view.dispatch(editor.state.tr.delete(at, at + 1)); };
-    const up = await uploadFile(file, { page: page(), unique, clash: () => !gone(), retry: () => !gone() });
-    const at = chipAt(editor.state.doc, id);
-    if (at < 0) continue;
-    if (!up) { drop(); continue; }
-    const doc = schema.nodeFromJSON(editor.markdown.parse(uploadMarkdown(up)));
-    const content = doc.childCount === 1 && doc.firstChild.isTextblock ? doc.firstChild.content : null;
-    if (!content) { drop(); continue; }
-    editor.view.dispatch(editor.state.tr.replaceWith(at, at + 1, content));
+    try { await uploadOne(editor, file, id, page, unique); } finally { ids.delete(id); }
   }
+}
+
+async function uploadOne(editor, file, id, page, unique) {
+  const { schema } = editor.state;
+  const gone = () => chipAt(editor.state.doc, id) < 0;
+  const drop = () => { const at = chipAt(editor.state.doc, id); if (at >= 0) editor.view.dispatch(editor.state.tr.delete(at, at + 1)); };
+  const up = await uploadFile(file, { page: page(), unique, clash: () => !gone(), retry: () => !gone() });
+  const at = chipAt(editor.state.doc, id);
+  if (at < 0) return;
+  if (!up) { drop(); return; }
+  const doc = schema.nodeFromJSON(editor.markdown.parse(uploadMarkdown(up)));
+  const content = doc.childCount === 1 && doc.firstChild.isTextblock ? doc.firstChild.content : null;
+  if (!content) { drop(); return; }
+  editor.view.dispatch(editor.state.tr.replaceWith(at, at + 1, content));
+}
+
+// The chips whose upload no longer runs (an undo brought one back), on tr: taken out.
+function dropDead(state, ids) {
+  const dead = [];
+  state.doc.descendants((n, pos) => { if (n.type.name === 'zvUpload' && !ids.has(n.attrs.id)) dead.push(pos); });
+  if (!dead.length) return null;
+  const tr = state.tr;
+  for (const pos of dead.reverse()) tr.delete(pos, pos + 1);
+  return tr;
 }
 
 // The files a paste or drop carries ([] for none).
@@ -72,6 +113,8 @@ export function visualUploads(page) {
     addProseMirrorPlugins() {
       const editor = this.editor;
       return [new Plugin({
+        // Only an undo or a redo brings a chip back.
+        appendTransaction: (trs, _, state) => (trs.some(t => t.getMeta('history$')) ? dropDead(state, goingOf(editor).ids) : null),
         props: {
           handlePaste(view, event) {
             const files = filesOf(event.clipboardData);

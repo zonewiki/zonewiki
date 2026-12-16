@@ -47,8 +47,12 @@ if (editorTextarea && previewPane) {
       followWikilink(wlText);
     },
   });
-  // A wikilink followed, after saving (Enter on it, in either editor).
-  function followWikilink(wlText) {
+  // A wikilink followed, after saving (Enter on it, in either editor),
+  // the visual editor's uploads first; not with a text that can't be
+  // written (the banner says so).
+  async function followWikilink(wlText) {
+    await afterUploads('Following the link once the files are uploaded.');
+    if (surface.getText() === null) { showSaveFailed(null); return; }
     let { href } = wikilinkHref(wlText);
     if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
     formSubmitting = true;
@@ -488,6 +492,12 @@ if (editorTextarea && previewPane) {
 
   // Flag form submission so pagehide beacon doesn't race with the POST
   editorForm?.addEventListener('submit', (e) => {
+    // Done while the visual editor's files upload: once they are in.
+    if (surface.uploading?.()) {
+      e.preventDefault();
+      if (!uploadWait) uploadWait = afterUploads('Saving once the files are uploaded.').then(() => { uploadWait = null; editorForm.requestSubmit(e.submitter); });
+      return;
+    }
     if (surface.getText() === null) {
       e.preventDefault();
       showSaveFailed(null);
@@ -603,6 +613,17 @@ if (editorTextarea && previewPane) {
     editorNote.hidden = !text;
   }
 
+  // The visual editor's uploads still running, waited for, the note
+  // saying what waits (why); a file uploading is never left out of the
+  // text by a switch, Done or a link followed.
+  let uploadWait = null;
+  async function afterUploads(why) {
+    if (!surface.uploading?.()) return;
+    note(why);
+    await surface.uploadsDone();
+    note('');
+  }
+
   // The visual surface, made at its first use: its host and its switch
   // back after the textarea; null if it didn't load (the note says so).
   let visual = null, visualWrap = null, previewWasOn = false;
@@ -619,7 +640,10 @@ if (editorTextarea && previewPane) {
       back.id = 'editor-to-markdown';
       back.textContent = 'Markdown';
       back.title = 'Edit the page as markdown';
-      back.addEventListener('click', () => swapTo(md, { chosen: true }));
+      back.addEventListener('click', async () => {
+        await afterUploads('Switching to markdown once the files are uploaded.');
+        swapTo(md, { chosen: true });
+      });
       const host = document.createElement('div');
       host.className = 'zv-host page-content';
       visualWrap.append(back, host);
@@ -657,6 +681,7 @@ if (editorTextarea && previewPane) {
   // where they may keep a choice.
   function swapTo(next, { chosen = false } = {}) {
     if (next === surface) return true;
+    if (surface.uploading?.()) { note('A file is still uploading: the page stays in the visual editor until it is in.'); return false; }
     const text = surface.getText();
     if (text === null) { showSaveFailed(null); return false; }
     if (next === visual) {
