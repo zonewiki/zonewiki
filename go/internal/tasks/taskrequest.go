@@ -122,11 +122,15 @@ func (tk *Tasks) HasInboxFor(rq *shared.Req) bool {
 
 // PlaceHrefFor: where a view of the list switcher is, if the user sees it now
 // ("" if not: a list deleted or no longer theirs to see, one left out in
-// sharing mode, the Inbox where they have none).
+// sharing mode, the Inbox where they have none, My tasks where they have
+// none: HasMine).
 func (tk *Tasks) PlaceHrefFor(rq *shared.Req, place string) string {
 	switch place {
 	case "mine":
-		return tasklogic.MineHref
+		if tk.HasMine(rq.Who()) {
+			return tasklogic.MineHref
+		}
+		return ""
 	case "all":
 		return "/tasks"
 	case tasksyntax.InboxRef:

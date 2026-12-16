@@ -157,19 +157,26 @@ func TestInScopeListsInAndLeavesOut(t *testing.T) {
 
 // A source's scope by its list=: mine My tasks, all and none every task,
 // inbox and none (the Inbox) and any other name as cleaned; a kept name
-// the user sees a list of (one made before the name was kept) is that list.
+// the user sees a list of (one made before the name was kept) is that list;
+// mine is All tasks to who has no My tasks.
 func TestSourceScope(t *testing.T) {
 	t.Parallel()
 	none := map[string]ListInfo{"shop": {Ref: "shop", Name: "shop", Owner: taskmodel.SharedOwner}}
 	for in, want := range map[string]string{"mine": MineScope, " Mine ": MineScope, "#mine": MineScope, "all": "", "ALL": "", "": "",
 		"inbox": "inbox", "none": "none", "Shop": "shop", "mines": "mines", "main/mine": "main/mine"} {
-		if got := SourceScope(in, none); got != want {
+		if got := SourceScope(in, none, true); got != want {
 			t.Errorf("SourceScope(%q) = %q, want %q", in, got, want)
+		}
+	}
+	// Who has no My tasks (a viewer) gets All tasks for list=mine.
+	for in, want := range map[string]string{"mine": "", " Mine ": "", "all": "", "Shop": "shop", "inbox": "inbox"} {
+		if got := SourceScope(in, none, false); got != want {
+			t.Errorf("SourceScope(%q) without My tasks = %q, want %q", in, got, want)
 		}
 	}
 	old := map[string]ListInfo{"mine": {Ref: "mine", Name: "mine", Owner: taskmodel.SharedOwner}, "all": {Ref: "all", Name: "all", Owner: taskmodel.SharedOwner}}
 	for _, in := range []string{"mine", "all"} {
-		if got := SourceScope(in, old); got != in {
+		if got := SourceScope(in, old, false); got != in {
 			t.Errorf("SourceScope(%q) with a list of that name = %q, want the list", in, got)
 		}
 	}

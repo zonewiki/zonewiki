@@ -88,7 +88,7 @@ func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, lis
 	sv.listPlaceDialogs(rq, q, v, list)
 	sv.listFollowAndPin(rq, v, list)
 	sv.listOpenCounts(rq, v, list)
-	v.LeftOut = list.LeftOut() && (list.Private() || !sv.wk.Tasks.MineAssigns(rq.Who()))
+	v.LeftOut = list.LeftOut() && sv.wk.Tasks.HasMine(rq.Who()) && (list.Private() || !sv.wk.Tasks.MineAssigns(rq.Who()))
 	sv.listDeleteChoices(rq, v, list)
 	if q.Has("delete_to") {
 		sv.listDeleteBack(rq, q, v, list)

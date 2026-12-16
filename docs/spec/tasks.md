@@ -2122,8 +2122,9 @@ So My tasks is as short for one of a hundred as for one alone, and nothing is in
 Assigned to you is the task's `assignee`; an assignee who is no user anymore (or disabled, or a viewer now) is no one.
 
 **A viewer has no My tasks**: no task is given to them, so what is theirs would be every task, which All tasks shows (Viewers in `docs/spec/users.md`).
-One rule says who has My tasks: a signed-in user who isn't a viewer (`access.IsViewer`; a visitor has none).
-Without it My tasks is drawn as All tasks, its tabs, heading and settings: the Tasks links go to All tasks, the list switcher has no My tasks, and `/tasks?list=mine` and a `list=mine` embed show All tasks with its tabs.
+One rule says who has My tasks: an admin or an editor (`access.HasMyTasks`, asked as `Tasks.HasMine`); a viewer, a visitor and a name the settings don't know have none.
+Without it My tasks is drawn as All tasks, its tabs, heading and settings (`SourceScope` reads `list=mine` as every task): the Tasks links go to All tasks and count it, the list switcher has no My tasks, a list says nothing of being left out of it, `/tasks?list=mine` goes to `/tasks` with the rest of its query, a `list=mine` embed shows All tasks with its tabs, and an export or `GET /api/tasks` of `list=mine` answers All tasks.
+My tasks' settings and tabs stay refused to a viewer (403), as every write of theirs.
 With no list in the wiki it is every task, and there is no such view: `/tasks?list=mine` goes to `/tasks`, where the Tasks links go then.
 On a page, `[[tasks: list=mine]]` shows it to whoever looks.
 `/tasks?mine=1`, the address of before (bookmarks, mails already sent), redirects to `/tasks?list=mine` with the rest of its query.
@@ -2174,7 +2175,7 @@ A connection that wasn't given your private tasks can't change it: it is kept wi
 
 #### One rule in server and browser
 
-The page gets the lists left out and whether assignment counts (`data-init-out`, `data-init-mine`: `assign` or `lists`), the routes take the scope as `?list=mine` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
+The page gets the lists left out (`data-init-out`) and that it is My tasks (`data-init-mine="1"`: only who can be given tasks has it, so assignment counts; the rule's other case, every list one's own, is the viewer's morning mail's alone), the routes take the scope as `?list=mine` (the closed tasks' count and years, the export), and one table of cases runs through both (`go/testdata/mine_cases.json`).
 
 ### The list switcher
 

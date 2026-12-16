@@ -56,13 +56,14 @@ func New(t testing.TB, pages map[string]string) *wiki.Wiki {
 	return wk
 }
 
-// WithUsers: the wiki's users are these names alone, without groups or
-// roles, as a settings file with a [user …] section each would give them.
+// WithUsers: the wiki's users are these names alone, without groups, each
+// an editor, as a settings file with a [user …] section each would give
+// them (a role unset is editor there).
 func WithUsers(t *testing.T, wk *wiki.Wiki, names ...string) {
 	t.Helper()
 	wk.Store.Settings().Users = map[string]*wiki.User{}
 	for _, n := range names {
-		wk.Store.Settings().Users[n] = &wiki.User{Name: n}
+		wk.Store.Settings().Users[n] = &wiki.User{Name: n, Role: people.RoleEditor}
 	}
 }
 
@@ -76,7 +77,7 @@ func WithGroups(t *testing.T, wk *wiki.Wiki, includes map[string][]string, users
 	s.Users, s.Includes = map[string]*wiki.User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &wiki.User{Name: name}
+		s.Users[name] = &wiki.User{Name: name, Role: people.RoleEditor}
 		if groups != "" {
 			s.Users[name].Groups = strings.Split(groups, ",")
 		}

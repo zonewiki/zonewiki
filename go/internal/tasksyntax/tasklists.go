@@ -203,13 +203,16 @@ func InMine(t *taskmodel.Task, out bool, user asker.Asker, assigns bool) bool {
 }
 
 // SourceScope: the scope a list= names among the lists the user sees:
-// "mine" My tasks (MineScope), "all" and none every task (""), any other a
-// list's ref, as CleanList makes it, "inbox" the Inbox's (IsInbox). A kept
-// name the user sees a list of is that list (IsMine, IsAll).
-func SourceScope(list string, lists map[string]ListInfo) string {
+// "mine" My tasks (MineScope) to who has them (hasMine), All tasks to who
+// hasn't, "all" and none every task (""), any other a list's ref, as
+// CleanList makes it, "inbox" the Inbox's (IsInbox). A kept name the user
+// sees a list of is that list (IsMine, IsAll).
+func SourceScope(list string, lists map[string]ListInfo, hasMine bool) string {
 	switch {
-	case IsMine(list, lists):
+	case IsMine(list, lists) && hasMine:
 		return MineScope
+	case IsMine(list, lists):
+		return ""
 	case IsAll(list, lists):
 		return ""
 	}

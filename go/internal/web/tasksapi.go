@@ -262,17 +262,17 @@ func heldScopes(r *http.Request) []string {
 
 // queryScope: the scope a request names among the lists the user sees:
 // ?updates=1 Updates (UpdatesScope), ?lists= several ("|" between), ?list=
-// its source (SourceScope: mine My tasks, a list by its ref, all every
-// task), as ScopeFilter takes them; "" for every task. (?mine=1 is no
-// scope: /tasks redirects it, tasksPage.)
-func queryScope(r *http.Request, lists map[string]wiki.ListInfo) string {
+// its source (SourceScope: mine My tasks, to who has them, a list by its
+// ref, all every task), as ScopeFilter takes them; "" for every task.
+// (?mine=1 is no scope: /tasks redirects it, tasksPage.)
+func (sv *Server) queryScope(r *http.Request, lists map[string]wiki.ListInfo) string {
 	if tasksyntax.IsTrue(r.URL.Query().Get("updates")) {
 		return tasksyntax.UpdatesScope
 	}
 	if s := strings.TrimSpace(r.URL.Query().Get("lists")); s != "" {
 		return strings.ToLower(s)
 	}
-	return tasksyntax.SourceScope(r.URL.Query().Get("list"), lists)
+	return tasksyntax.SourceScope(r.URL.Query().Get("list"), lists, sv.wk.Tasks.HasMine(userOf(r)))
 }
 
 // apiListTasks answers GET /api/tasks: the tasks the user sees, as a
@@ -286,7 +286,7 @@ func (sv *Server) apiListTasks(w http.ResponseWriter, r *http.Request) error {
 	// asks for; without, all. Updates' are open and closed (ViewTasks).
 	user := userOf(r)
 	tasks, lists := sv.wk.Access.TaskFiles.Open(user), sv.wk.Tasks.TaskLists(user)
-	if scope := queryScope(r, lists); scope != "" {
+	if scope := sv.queryScope(r, lists); scope != "" {
 		tasks = sv.wk.Tasks.ViewTasks(user, tasks, lists, func() []*access.Task { return sv.wk.Tasks.RecentUpdates(user) }, scope)
 	}
 	// ?with=order: {tasks, order}, with the user's own order of My tasks
@@ -339,7 +339,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 	}
 	user := userOf(r)
 	lists := sv.wk.Tasks.TaskLists(user)
-	in, filter := sv.wk.Tasks.ScopeFilter(user, queryScope(r, lists), lists), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
+	in, filter := sv.wk.Tasks.ScopeFilter(user, sv.queryScope(r, lists), lists), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
 	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user) },
 		min(limit, closedPageMax), q.Get("task"))
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.wk.Tasks.APITasks(page), "total": total})
@@ -349,7 +349,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 // apiClosedYears answers GET /api/tasks/closed-years: the years that have
 // closed tasks of the scope the request names.
 func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
-	writeJSON(w, http.StatusOK, map[string]any{"years": sv.wk.Tasks.ClosedYearsIn(userOf(r), queryScope(r, sv.wk.Tasks.TaskLists(userOf(r))))})
+	writeJSON(w, http.StatusOK, map[string]any{"years": sv.wk.Tasks.ClosedYearsIn(userOf(r), sv.queryScope(r, sv.wk.Tasks.TaskLists(userOf(r))))})
 	return nil
 }
 
@@ -357,7 +357,7 @@ func (sv *Server) apiClosedYears(w http.ResponseWriter, r *http.Request) error {
 // scope the request names were closed this year.
 func (sv *Server) apiClosedCount(w http.ResponseWriter, r *http.Request) error {
 	lists := sv.wk.Tasks.TaskLists(userOf(r))
-	in := sv.wk.Tasks.ScopeFilter(userOf(r), queryScope(r, lists), lists)
+	in := sv.wk.Tasks.ScopeFilter(userOf(r), sv.queryScope(r, lists), lists)
 	n := sv.wk.Access.TaskFiles.CountClosedInYear(userOf(r), sv.wk.Access.TaskFiles.CurrentYear(), in)
 	writeJSON(w, http.StatusOK, map[string]int{"count": n})
 	return nil
@@ -632,7 +632,7 @@ func (sv *Server) apiRestore(ph shared.PagesHeld, w http.ResponseWriter, r *http
 // task as the API shows it (with the list it is in). apiImport reads it back.
 func (sv *Server) apiExport(w http.ResponseWriter, r *http.Request) error {
 	lists := sv.wk.Tasks.TaskLists(userOf(r))
-	list, tag := queryScope(r, lists), strings.TrimSpace(r.URL.Query().Get("tag"))
+	list, tag := sv.queryScope(r, lists), strings.TrimSpace(r.URL.Query().Get("tag"))
 	assignee := r.URL.Query().Get("assignee")
 	// As a reader: what the user sees (a task of a list for some lying in
 	// another folder too), without the write lock, so an export of a

@@ -108,7 +108,7 @@ func TestMyTasks(t *testing.T) {
 	}
 	// The scope by its name, as the routes and the counts ask for it.
 	lists := wk.Tasks.TaskLists(access.AsUser("alice"))
-	if paramsScope(wk.Tasks.MineParams(access.AsUser("alice")), lists) != tasksyntax.MineScope || paramsScope(mineScopeParams, lists) != tasksyntax.MineScope {
+	if paramsScope(wk.Tasks.MineParams(access.AsUser("alice")), lists, true) != tasksyntax.MineScope || paramsScope(mineScopeParams, lists, true) != tasksyntax.MineScope {
 		t.Error("list=mine isn't the scope of My tasks")
 	}
 	in := wk.Tasks.ScopeFilter(access.AsUser("bob"), tasksyntax.MineScope, wk.Tasks.TaskLists(access.AsUser("bob")))
@@ -132,7 +132,7 @@ func TestMyTasksSettings(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := wk.Tasks.MineParams(access.AsUser("alice"))
-	if p.Get("view") != "open" || p.Get("group") != "none" || paramsScope(p, nil) != tasksyntax.MineScope {
+	if p.Get("view") != "open" || p.Get("group") != "none" || paramsScope(p, nil, true) != tasksyntax.MineScope {
 		t.Errorf("alice's: %v", p.M)
 	}
 	if q := wk.Tasks.MineParams(access.AsUser("bob")); q.Has("view") || q.Has("group") {
@@ -214,12 +214,12 @@ func TestParamsScopeOfTheSource(t *testing.T) {
 	t.Parallel()
 	for raw, want := range map[string]string{"list=mine": tasksyntax.MineScope, "list=Mine view=Today": tasksyntax.MineScope, "list=all": "", "": "",
 		"mine=1": "", "mine=1 list=shop": "shop", "updates=1": tasksyntax.UpdatesScope, "list=inbox": "inbox"} {
-		if got := paramsScope(tasksyntax.ParseTasksParams(raw), nil); got != want {
+		if got := paramsScope(tasksyntax.ParseTasksParams(raw), nil, true); got != want {
 			t.Errorf("paramsScope(%q) = %q, want %q", raw, got, want)
 		}
 	}
 	old := map[string]wiki.ListInfo{"mine": {Ref: "mine", Name: "mine"}, "all": {Ref: "all", Name: "all"}}
-	if paramsScope(tasksyntax.ParseTasksParams("list=mine"), old) != "mine" || paramsScope(tasksyntax.ParseTasksParams("list=all"), old) != "all" {
+	if paramsScope(tasksyntax.ParseTasksParams("list=mine"), old, true) != "mine" || paramsScope(tasksyntax.ParseTasksParams("list=all"), old, true) != "all" {
 		t.Error("a list called mine or all is that list")
 	}
 }

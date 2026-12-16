@@ -38,9 +38,10 @@ func (sv *Server) tasksPage(w http.ResponseWriter, r *http.Request) {
 		return
 	case tasksyntax.IsMine(ref, lists):
 		// ?list=mine: My tasks, one task app; with no list in the wiki that
-		// is every task, at /tasks, with the rest of what the link asks (the
-		// tab, the grouping, the filter).
-		if len(lists) == 0 {
+		// is every task, and to who has no My tasks (a viewer: HasMine) All
+		// tasks: at /tasks, with the rest of what the link asks (the tab,
+		// the grouping, the filter).
+		if len(lists) == 0 || !sv.wk.Tasks.HasMine(rq.Who()) {
 			q.Del("list")
 			to := url.URL{Path: "/tasks", RawQuery: q.Encode()}
 			http.Redirect(w, r, to.String(), http.StatusFound)
@@ -131,7 +132,7 @@ func (sv *Server) tasksPageViewOf(rq *shared.Req, q url.Values, c tasksCase) *ta
 	if c.missing != "" {
 		tasksHTML = sv.noListHTML(rq, c.missing, "", 0)
 	} else {
-		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params, sv.wk.Tasks.TaskListsFor(rq))))
+		tasksHTML = sv.buildTasksEmbed(rq, c.params, 0, false, "", "", sv.tasksInitial(rq, paramsScope(c.params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(rq.Who()))))
 	}
 	more, places := sv.taskSwitcher(rq, c.place)
 	v := &tasksPageView{Heading: c.heading, Missing: c.missing,

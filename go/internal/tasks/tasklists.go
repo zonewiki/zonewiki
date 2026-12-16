@@ -160,6 +160,13 @@ func (tk *Tasks) PinnedLists(user access.Asker, lists map[string]tasksyntax.List
 
 // ---- My tasks ----
 
+// HasMine: user has My tasks (access.HasMyTasks, by the settings now): an
+// admin or an editor; a viewer, the visitor and a name the settings don't
+// know have none, and list=mine shows them All tasks.
+func (tk *Tasks) HasMine(user access.Asker) bool {
+	return tk.HasMyTasks(tk.Settings(), user.Name)
+}
+
 // MineAssigns: tasks can be assigned to user, so assignment counts in their
 // My tasks. Not for one no task can be given to (a viewer): there no task
 // is anyone's.

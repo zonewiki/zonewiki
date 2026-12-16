@@ -39,7 +39,7 @@ type tasksEmbedView struct {
 	List          string           // the list it shows, by its address (a ref); "" none
 	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
 	Out           string           // My tasks: the lists left out of it, their refs, "|" between
-	Mine          string           // My tasks (list=mine): "assign" where assignment counts for the user, else "lists"
+	Mine          string           // My tasks (list=mine, to who has it: HasMine): "1"; assignment counts there
 	Updates       bool             // Updates (/updates): the tasks with news for the user, in no tab and no order
 	Group         string           // none, day, person, list (tasksGroups) or "": the embed doesn't say
 	Limit         string           // the view's WIP limit, "" none (data-init-limit, which route tests read; the browser reads each tab's, data-tab-limit)
@@ -114,13 +114,14 @@ func onPage(shown, embed wiki.TasksParams) wiki.TasksParams {
 // paramsScope: which tasks a view with these params shows, among the lists
 // the user sees: Updates (updates=1: UpdatesScope, the Updates page's
 // alone: no embed's), else its source (SourceScope): My tasks (list=mine:
-// MineScope), one list's ref, or "" for every task (list=all, no list=).
-// (Several lists as one are a request's, ?lists=: queryScope.)
-func paramsScope(p wiki.TasksParams, lists map[string]wiki.ListInfo) string {
+// MineScope) to who has them (hasMine: Tasks.HasMine), one list's ref, or
+// "" for every task (list=all, no list=, and list=mine to who has no My
+// tasks). (Several lists as one are a request's, ?lists=: queryScope.)
+func paramsScope(p wiki.TasksParams, lists map[string]wiki.ListInfo, hasMine bool) string {
 	if tasksyntax.IsTrue(p.Get("updates")) {
 		return tasksyntax.UpdatesScope
 	}
-	return tasksyntax.SourceScope(p.Get("list"), lists)
+	return tasksyntax.SourceScope(p.Get("list"), lists, hasMine)
 }
 
 // canAssign: Assign and its kin (the Assignee field, Assign…, the a key,
@@ -154,7 +155,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 	// view=: the tab (a view's name or one of the tabs drawn: openedTab);
 	// group=: how the Open tab shows its tasks.
 	tabs, group := sv.tabsOf(rq, params, list, shown), tasksyntax.EmbedGroup(params)
-	limit, scope := tasksyntax.EmbedLimit(params), paramsScope(params, lists)
+	limit, scope := tasksyntax.EmbedLimit(params), paramsScope(params, lists, sv.wk.Tasks.HasMine(user))
 	sfx := ""
 	if instance > 0 {
 		sfx = "-" + strconv.Itoa(instance)
@@ -204,18 +205,16 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 		v.Updates, v.Menu, v.Settings = true, false, nil
 		v.Writes = !headless && rq != nil && sv.wk.Access.MayWriteTasks(user) == nil
 	} else if scope == tasksyntax.MineScope {
-		// My tasks: the browser needs the lists left out of it and whether
-		// assignment counts (TasksCore.inMine, as mineFilter).
+		// My tasks: the browser needs the lists left out of it
+		// (TasksCore.inMine, as mineFilter). Who has My tasks (HasMine: no
+		// viewer) is one a task can be assigned to, so assignment counts.
 		refs := []string{}
 		for _, ref := range tasksyntax.SortedKeys(lists) {
 			if lists[ref].LeftOut() {
 				refs = append(refs, ref)
 			}
 		}
-		v.Out, v.Mine = strings.Join(refs, "|"), "lists"
-		if sv.wk.Tasks.MineAssigns(user) {
-			v.Mine = "assign"
-		}
+		v.Out, v.Mine = strings.Join(refs, "|"), "1"
 	} else if shown {
 		v.List = list.Ref
 	} else if tasksyntax.IsInbox(scope, lists) {
@@ -250,7 +249,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 // by person (assignee=, whatever it names: a personal view, as My tasks,
 // whose new task stays its typist's), c t's hidden app, and sharing mode.
 func (sv *Server) embedNewList(rq *shared.Req, page, home string, params wiki.TasksParams, headless bool, lists map[string]wiki.ListInfo) (ref string, made bool, choices map[string]wiki.ListInfo) {
-	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params, lists) != "" || params.Has("assignee") || sv.wk.Access.PrivateFolder(rq.Who()) == "" {
+	if rq == nil || rq.Sharing || headless || page == "" || paramsScope(params, lists, sv.wk.Tasks.HasMine(rq.Who())) != "" || params.Has("assignee") || sv.wk.Access.PrivateFolder(rq.Who()) == "" {
 		return "", false, lists
 	}
 	owner, ok := sv.wk.Tasks.ListSpaceOwner(rq.Who(), home)
@@ -280,7 +279,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 	// with the user's own lists (SetMineParams), All tasks' in the shared
 	// registry, the main space's, its owners' to set (setAllTasksParams,
 	// allTasksParams).
-	mine := paramsScope(params, sv.wk.Tasks.TaskLists(user)) == tasksyntax.MineScope
+	mine := paramsScope(params, sv.wk.Tasks.TaskLists(user), sv.wk.Tasks.HasMine(user)) == tasksyntax.MineScope
 	sets := sv.setsAllTasks(user)
 	if mine {
 		sets = sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(sv.wk.Tasks.MineOwner(user))) == nil
@@ -426,7 +425,7 @@ type viewTabs struct {
 // on a page (its Src.Index >= 0), a list hidden and My tasks of one with no
 // own registry: the default of its params (DefaultTabs).
 func (sv *Server) tabsOf(rq *shared.Req, params wiki.TasksParams, list wiki.ListInfo, shown bool) viewTabs {
-	user, scope := rq.Who(), paramsScope(params, sv.wk.Tasks.TaskListsFor(rq))
+	user, scope := rq.Who(), paramsScope(params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(rq.Who()))
 	if scope == tasksyntax.MineScope {
 		if mine := sv.wk.Tasks.TabsOf(user, tasksyntax.MineTabs); mine != nil {
 			return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine, 4)), Whose: sv.tabsWhose(user, tasksyntax.MineTabs)}
@@ -461,7 +460,7 @@ func (sv *Server) embedViews(user asker.Asker, params wiki.TasksParams, list wik
 	if params.Src == nil || params.Src.Index < 0 || !tasksyntax.ParseTasksParams(params.Src.Raw).Has("view") {
 		return "", params.Get("view")
 	}
-	switch scope := paramsScope(params, lists); {
+	switch scope := paramsScope(params, lists, sv.wk.Tasks.HasMine(user)); {
 	case scope == tasksyntax.MineScope:
 		source = sv.wk.Tasks.MineParams(user).Get("view")
 	case shown:
@@ -479,7 +478,7 @@ func (sv *Server) embedViews(user asker.Asker, params wiki.TasksParams, list wik
 // for: a box on a page of each reader's own tabs (My tasks', the Inbox's:
 // own), a list hidden or not seen, All tasks to who isn't shown everyone's.
 func (sv *Server) openedWhere(rq *shared.Req, params wiki.TasksParams, page string, list wiki.ListInfo, shown, own bool) string {
-	scope := paramsScope(params, sv.wk.Tasks.TaskListsFor(rq))
+	scope := paramsScope(params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(rq.Who()))
 	switch {
 	case own && page != "", shown && rq.ListHidden(list), scope != "" && !shown && !own && scope != tasksyntax.UpdatesScope,
 		scope == "" && !sv.wk.Tasks.SeesShared(rq.Who()):
@@ -766,23 +765,24 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 		params := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(g))
 		params.Src = &wiki.EmbedSrc{Index: len(found), Raw: tasksyntax.EmbedArgs(g)}
 		if name := tasksyntax.CleanList(params.Get("list")); name == "" || tasksyntax.IsInbox(name, lists) || tasksyntax.IsMine(name, lists) || tasksyntax.IsAll(name, lists) {
-			// No list= or list=all: All tasks; list=mine: My tasks;
-			// list=inbox: the Inbox (the tasks in no list). Each with its
-			// own settings, as /tasks shows it.
+			// No list= or list=all: All tasks; list=mine: My tasks, to who
+			// has them (HasMine; All tasks to who hasn't); list=inbox: the
+			// Inbox (the tasks in no list). Each with its own settings, as
+			// /tasks shows it.
 			shown := sv.allTasksParams(rq.Who())
 			switch {
-			case tasksyntax.IsMine(name, lists):
+			case tasksyntax.IsMine(name, lists) && sv.wk.Tasks.HasMine(rq.Who()):
 				shown = sv.wk.Tasks.MineParams(rq.Who())
 			case tasksyntax.IsInbox(name, lists):
 				shown = sv.inboxParams(rq.Who())
 			}
 			shown = onPage(shown, params)
 			found = append(found, embedded{params: shown})
-			scopes = append(scopes, paramsScope(shown, lists))
+			scopes = append(scopes, paramsScope(shown, lists, sv.wk.Tasks.HasMine(rq.Who())))
 		} else if l, ok := sv.wk.Tasks.ListOnPage(name, page, lists); ok {
 			shown := listEmbedParams(l, params)
 			found = append(found, embedded{params: shown})
-			scopes = append(scopes, paramsScope(shown, lists))
+			scopes = append(scopes, paramsScope(shown, lists, sv.wk.Tasks.HasMine(rq.Who())))
 		} else {
 			found = append(found, embedded{missing: name})
 		}
@@ -957,7 +957,7 @@ func (sv *Server) countTasks(user asker.Asker, tasks []*access.Task, lists map[s
 	day := tasksyntax.IsoDay(sv.wk.Tasks.Today())
 	in := make([]func(*access.Task) bool, len(params))
 	for i, p := range params {
-		in[i] = sv.wk.Tasks.ScopeFilter(user, paramsScope(p, lists), lists)
+		in[i] = sv.wk.Tasks.ScopeFilter(user, paramsScope(p, lists, sv.wk.Tasks.HasMine(user)), lists)
 	}
 	shows := func(t *access.Task) bool {
 		for i, p := range params {
@@ -997,9 +997,10 @@ type TaskPlace struct {
 	Counts                   wiki.TaskCounts
 }
 
-// taskPlaces: the pills of the list switcher: My tasks (/tasks?list=mine,
-// with the counts the Tasks links have, but the news: that is the bell's,
-// Updates being a page of its own, not a place of Tasks), the Inbox (for who has one: not a
+// taskPlaces: the pills of the list switcher: My tasks for who has it
+// (HasMine; /tasks?list=mine, with the counts the Tasks links have, but
+// the news: that is the bell's, Updates being a page of its own, not a
+// place of Tasks), the Inbox (for who has one: not a
 // viewer among users), then the pinned lists in their order, each at
 // /tasks?list=, each with its counts; in sharing mode not a list that is
 // not for sharing, nor a user's Inbox. What isn't pinned is under More
@@ -1012,9 +1013,12 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 		title = "Your own tasks and what is assigned to you"
 	}
 	// My tasks: the Tasks links' counts but the news, which is the bell's.
-	mine := sv.taskCounts(rq)
-	mine.New = 0
-	out := []TaskPlace{{Key: "mine", Label: "My tasks", Title: title, Href: tasklogic.MineHref, Counts: mine}}
+	var out []TaskPlace
+	if sv.wk.Tasks.HasMine(user) {
+		mine := sv.taskCounts(rq)
+		mine.New = 0
+		out = append(out, TaskPlace{Key: "mine", Label: "My tasks", Title: title, Href: tasklogic.MineHref, Counts: mine})
+	}
 	if sv.wk.Tasks.HasInboxFor(rq) {
 		p := TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),
 			Private: !sv.wk.Tasks.InboxOwner(user).Shared(),

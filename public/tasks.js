@@ -444,8 +444,8 @@ const initAssignee = appEl?.dataset.initAssignee || urlParams.get('assignee') ||
 // its page's space (data-list-home).
 const initList = cleanList(appEl?.dataset.initList);
 const listHome = appEl?.dataset.listHome || '';
-// My tasks: 'assign' where assignment counts for the user, else 'lists';
-// and the lists left out of it.
+// My tasks ('1': only who has it gets it, no viewer, so assignment
+// counts); and the lists left out of it.
 const initMine = appEl?.dataset.initMine || '';
 const initOut = (appEl?.dataset.initOut || '').split('|').filter(Boolean);
 // Updates (/tasks?updates=1, data-init-updates): the tasks with news for
@@ -628,7 +628,7 @@ const inboxView = initList === 'inbox' && !listSet.has('inbox');
 function inScope(t) {
   if (initUpdates) return !!newsOf(t);
   if (initMine) {
-    return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, assigns: initMine === 'assign', people });
+    return TasksCore.inMine(t, initOut.includes(taskList(t)), { me: people.me, assigns: true, people });
   }
   if (inboxView) return !t.list;
   return !initList || taskList(t) === initList;

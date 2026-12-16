@@ -437,7 +437,7 @@ class TestMyTasks:
         index = self.page(team, "/page/index")
         assert 'href="/tasks?list=mine"' in index and "data-tasks-assignee" not in index
         html = self.page(team, "/tasks?list=mine")
-        assert "<h1>My tasks</h1>" in html and 'data-init-mine="assign" data-init-out="private/someday"' in html
+        assert "<h1>My tasks</h1>" in html and 'data-init-mine="1" data-init-out="private/someday"' in html
         assert "data-init-assignee" not in html and "mine-on-btn" not in html and "data-init-lists" not in html
         assert self.line(html) == "Your own tasks and what is assigned to you, but the lists left out of it (Private / someday). Given to others: 1"
         assert '<a href="/tasks?list=private/someday">Private / someday</a>' in html
@@ -506,7 +506,7 @@ class TestMyTasks:
         # bob: his tasks wherever they are, and his own Inbox; nothing of alice's.
         assert self.titles(team) == ["B1", "BI"] and self.count(team) == 2
         html = self.page(team, "/tasks?list=mine")
-        assert 'data-init-mine="assign" data-init-out=""' in html and "data-init-lists" not in html
+        assert 'data-init-mine="1" data-init-out=""' in html and "data-init-lists" not in html
         assert self.line(html) == "Your own tasks and what is assigned to you."
         assert "#someday" not in html and "list=someday" not in html    # alice's private list is nothing he hears of
         self.pin(team, "side")
@@ -514,26 +514,39 @@ class TestMyTasks:
         login(team, "alice")
         assert self.titles(team) == ["A1", "A2", "I1", "P1"]
 
-    def test_assignment_doesnt_count_for_who_cant_be_given_tasks(self, team):
-        # A viewer: every task she sees, whoever has it; no one's private
-        # task, so no Inbox's.
-        login(team, "carol")
-        assert self.titles(team) == ["A1", "A2", "B1", "N1", "N2"] and self.count(team) == 5
-        html = self.page(team, "/tasks?list=mine")
-        assert 'data-init-mine="lists" data-init-out=""' in html and "data-settings-" not in html
-        assert self.line(html) == "Every open task."
-        assert team.post("/api/tasks/settings", json={"mine": True, "was": "", "set": {"view": "open"}},
-                         headers=HOST).status_code == 403
-        assert self.home(team, "side", "off").status_code == 403
-        # For her a shared list that is left out is: no task is hers by assignment.
-        login(team, "alice")
+    def test_a_viewer_has_no_my_tasks(self, team, wiki_dir):
+        """A viewer (carol) has no My tasks: list=mine is All tasks to her,
+        on /tasks, in an embed, in an export; the Tasks links go to All
+        tasks and count it, even what a list left out holds; My tasks'
+        settings and tabs are not hers to save. alice's are as they were."""
+        (wiki_dir / "board.md").write_text("# Board\n\n[[tasks: list=mine]]\n")
         assert self.home(team, "side", "off").status_code == 200
         login(team, "carol")
-        assert self.titles(team) == ["A1", "B1", "N1"] and self.count(team) == 3
+        every = ["A1", "A2", "B1", "N1", "N2"]
+        assert self.titles(team, "list=all") == every
+        assert self.titles(team) == every and self.count(team) == 5
+        assert team.get("/tasks?list=mine&view=open", headers=HOST).headers["Location"] == "/tasks?view=open"
+        for url in ("/tasks?list=mine&view=open", "/tasks?mine=1&view=open"):
+            html = team.get(url, headers=HOST, follow_redirects=True).get_data(as_text=True)
+            assert "<h1>All tasks</h1>" in html and "tasks-mine-line" not in html, url
+            assert "data-init-mine" not in html and 'data-place="mine"' not in html, url
+            assert 'href="/tasks?list=mine"' not in html and 'href="/tasks" class="module-link" data-module="tasks"' in html, url
+        board = self.page(team, "/page/board")
+        assert 'data-init-list=""' in board and "data-init-mine" not in board and "data-settings-mine" not in board
+        assert 'href="/tasks" class="module-link" data-module="tasks"' in board
+        assert "Left out of" not in self.page(team, "/tasks?list=side")
+        assert team.post("/api/tasks/settings", json={"mine": True, "was": "", "set": {"view": "open"}},
+                         headers=HOST).status_code == 403
+        assert team.post("/api/tasks/settings", json={"mine": True, "was_tabs": '[{"name": "Open", "open": "1"}]',
+                                                      "tabs": '[{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "due:<+3"}]'},
+                         headers=HOST).status_code == 403
+        assert self.home(team, "side", "").status_code == 403
+        # alice, an admin: her My tasks, its link and its count, as before.
+        login(team, "alice")
+        assert self.titles(team) == ["A1", "A2", "I1", "P1"] and self.count(team) == 4
         html = self.page(team, "/tasks?list=mine")
-        assert 'data-init-out="side"' in html
-        assert self.line(html) == "Every open task, but the lists left out of it (side)."
-        assert 'Left out of <a href="/tasks?list=mine">My tasks</a>' in self.page(team, "/tasks?list=side")
+        assert "<h1>My tasks</h1>" in html and 'data-init-mine="1"' in html and 'data-place="mine"' in html
+        assert 'data-init-mine="1"' in self.page(team, "/page/board")
 
     def test_only_my_tasks_is_no_setting_anymore(self, team, wiki_dir):
         # Until 2026-11 "mine": true in a user's registry narrowed Pinned to

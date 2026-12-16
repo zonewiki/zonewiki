@@ -557,10 +557,11 @@ class TestWhatTheyAreTold:
         assert "only your own folder" in mcp(client, "history", slug=layout.own("alice", "x"))
 
     def test_she_has_no_inbox_to_fill(self, client, wiki):
-        """A viewer makes no task, so the switcher offers her no Inbox; what
-        she captured as an editor is still hers, in her My tasks."""
+        """A viewer makes no task, so the switcher offers her no Inbox, nor
+        My tasks; what she captured as an editor is still hers, in All
+        tasks (list=mine is All tasks to her)."""
         page = client.get("/tasks", headers=HOST).data.decode()
-        assert 'data-place="mine"' in page and 'data-place="inbox"' not in page
+        assert 'data-place="mine"' not in page and 'data-place="inbox"' not in page
         assert "<h1>Inbox" not in client.get("/tasks?list=inbox", headers=HOST).data.decode()
         mine = {t["id"] for t in client.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]}
         assert {IDS["inbox"], IDS["mine"], IDS["task"]} <= mine

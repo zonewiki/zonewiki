@@ -433,7 +433,7 @@ class TestListSwitcher:
         # One task app: its own settings (none yet: not a list's view=today
         # or keep), new tasks into the Inbox.
         assert html.count('class="tasks-app"') == 1
-        assert 'data-init-tag="" data-init-list="" data-init-mine="assign" data-init-out="private/gifts"' in html
+        assert 'data-init-tag="" data-init-list="" data-init-mine="1" data-init-out="private/gifts"' in html
         assert "data-init-lists" not in html
         assert 'data-init-view=""' in html and 'data-init-keep=""' in html and "data-new-tags" not in html
         assert "data-default-list" not in html and 'data-home="1"' in html and 'data-inbox-private="1"' in html   # tester's own Inbox
@@ -460,7 +460,7 @@ class TestListSwitcher:
         assert client.post("/tasks/pin-list", data={"list": "shop", "pin": "0"}, headers=HOST).status_code == 302
         assert client.post("/tasks/pin-list", data={"list": "private/gifts", "pin": "1"}, headers=HOST).status_code == 302
         html = self.get(client, "/tasks?list=mine")
-        assert "<h1>My tasks</h1>" in html and 'data-init-mine="assign" data-init-out="private/gifts"' in html
+        assert "<h1>My tasks</h1>" in html and 'data-init-mine="1" data-init-out="private/gifts"' in html
         assert [k for k, _, _ in places(html)] == ["mine", "inbox", "list:task", "list:private/gifts"]
         assert titles("/api/tasks/export?list=mine") == ["Also", "Loose", "Milk", "Report"]
         assert client.get("/api/tasks/due-count").get_json()["count"] == 3
@@ -492,7 +492,7 @@ class TestListSwitcher:
         self.wiki(client, wiki_dir)
         write_page(wiki_dir, "desk", "# Desk\n\n[[tasks: list=mine view=open]]\n")
         html = self.get(client, "/page/desk")
-        assert 'data-init-mine="assign" data-init-out=""' in html and 'data-init-view="open"' in html   # tester's: by assignment too
+        assert 'data-init-mine="1" data-init-out=""' in html and 'data-init-view="open"' in html   # tester's: by assignment too
         assert "data-init-lists" not in html
         assert 'data-home="1"' in html                       # the phone's Task tab clicks its + New
         assert 'data-settings-embed="1"' in html and "data-settings-mine" not in html
