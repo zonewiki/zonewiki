@@ -1,5 +1,34 @@
 {{- /* Parts of the page view (view.html) and the editor (edit.html). */ -}}
 
+{{- /* The frame of a page, its view's (view.html) and its editor's: the
+    breadcrumb, then from 1320px wide three columns: the page's contents
+    on the left, the page, and what links to it on the right, both sides
+    sticky (style.css, Side columns). The right column copies the sections
+    smaller screens show at the page's end. Go's templates have no slots:
+    each file that calls it defines what goes in, frame_title (the h1),
+    frame_actions (the header's buttons), frame_main (below the header)
+    and frame_after (after the page's column, in the grid). Its data is a
+    pageFrame (frameOf) with the view's own fields. */}}
+{{define "page_frame" -}}
+{{.BreadcrumbHTML}}{{.DeleteDialogHTML}}
+<div class="page-grid">
+{{template "rail_toc" .RailTocHTML}}
+<div class="page-col{{if .ReadOnly}} read-only{{end}}">
+<header class="page-header">
+  {{template "frame_title" .}}
+  <div class="page-header-actions">{{template "frame_actions" .}}
+  </div>
+</header>{{template "frame_main" .}}
+</div>{{template "frame_after" .}}
+<aside class="rail rail-context" aria-label="Links">
+{{- template "link_sections" (dict "sections" .LinkSections "copy" true)}}
+{{- if .Outlinks}}{{template "link_section" (dict "id" "outlinks" "heading" "Links to" "links" .Outlinks "copy" true)}}{{end -}}
+{{- template "files_section" (dict "files" .Files "copy" true)}}
+</aside>
+</div>
+{{- with .Menu}}{{template "page_menu" .}}{{end}}
+{{- end}}
+
 {{- /* Commit form wired up by js/git.js (posts to /api/commit-file). inline:
     a link-styled word at the end of "Changed … — uncommitted". */}}
 {{define "commit_form" -}}

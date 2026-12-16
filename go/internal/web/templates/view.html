@@ -1,15 +1,14 @@
-{{- /* A page (server.go viewPage). From 1320px wide three columns: the
-    page's contents on the left, the page, and what links to it on the
-    right, both sides sticky (style.css, Side columns). The right column
-    copies the sections smaller screens show at the page's end. */ -}}
+{{- /* A page (server.go viewPage), in the frame it shares with the
+    editor (page_frame in partials/page.html): its title, its actions
+    (Edit and ⋯, or Commit from the uncommitted list) and the page; nothing
+    after the page's column. */ -}}
 {{define "body"}}
-{{.BreadcrumbHTML}}{{.DeleteDialogHTML}}
-<div class="page-grid">
-{{template "rail_toc" .RailTocHTML}}
-<div class="page-col{{if .ReadOnly}} read-only{{end}}">
-<header class="page-header">
-  <h1>{{.Title}}{{if and .Private (not .Mark.Label)}} <span class="lock" title="Private: only you see this page" aria-label="Private">🔒</span>{{end}}{{with .Mark.Label}} <a class="lock group-mark" href="{{$.Mark.Href}}" title="{{$.Mark.Title}}" aria-label="A page of the space {{.}}">{{if $.Private}}🔒{{else}}👥{{end}} <span class="group-mark-name">{{.}}</span></a>{{end}}</h1>
-  <div class="page-header-actions">
+{{template "page_frame" .}}
+{{end}}
+
+{{define "frame_title"}}<h1>{{.Title}}{{if and .Private (not .Mark.Label)}} <span class="lock" title="Private: only you see this page" aria-label="Private">🔒</span>{{end}}{{with .Mark.Label}} <a class="lock group-mark" href="{{$.Mark.Href}}" title="{{$.Mark.Title}}" aria-label="A page of the space {{.}}">{{if $.Private}}🔒{{else}}👥{{end}} <span class="group-mark-name">{{.}}</span></a>{{end}}</h1>{{end}}
+
+{{define "frame_actions"}}
   {{- if .FromUncommitted}}
     {{- if .Commits}}{{template "commit_form" (dict "filepath" (print .Slug ".md") "title" .Title "on_success" "/uncommitted")}}{{end}}
     <a href="/uncommitted" class="btn">← Uncommitted</a>
@@ -19,9 +18,11 @@
     {{- end}}
     {{template "menu_button"}}
   {{- end}}
-  </div>
-</header>
-{{- /* Who sees the page, in words: the mark's tooltip, for a screen that has no hover (CSS). */}}
+{{- end}}
+
+{{- /* Who sees the page, in words: the mark's tooltip, for a screen that
+    has no hover (CSS); the meta row, the page, its end. */}}
+{{define "frame_main"}}
 {{- if .Private}}<p class="page-seen">🔒 Only you see this page.</p>{{end}}
 {{- if not .Private}}{{with .Mark.Title}}<p class="page-seen">👥 {{.}}.</p>{{end}}{{end}}
 {{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-seen page-reads">{{.}}</p>{{end}}{{end}}
@@ -33,15 +34,9 @@
 </article>
 {{- with .Start}}{{template "getting_started" (dict "start" . "slug" $.Slug)}}{{end}}
 <div class="page-foot">{{template "link_sections" (dict "sections" .LinkSections)}}{{template "files_section" (dict "files" .Files)}}</div>
-</div>
-<aside class="rail rail-context" aria-label="Links">
-{{- template "link_sections" (dict "sections" .LinkSections "copy" true)}}
-{{- if .Outlinks}}{{template "link_section" (dict "id" "outlinks" "heading" "Links to" "links" .Outlinks "copy" true)}}{{end -}}
-{{- template "files_section" (dict "files" .Files "copy" true)}}
-</aside>
-</div>
-{{- with .Menu}}{{template "page_menu" .}}{{end}}
-{{end}}
+{{- end}}
+
+{{define "frame_after"}}{{end}}
 
 {{- /* Getting started: an empty home page's ways in (gettingstarted.go),
     shown, never written into the page; gone once the page says anything. */ -}}

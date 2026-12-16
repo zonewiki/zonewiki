@@ -283,7 +283,8 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 // error of a listing that failed as a whole (visibleBacklinks), never a
 // page nothing links to.
 func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content string) (*pageView, error) {
-	title := mdtext.PageTitle(content, slug)
+	f := sv.frameOf(rq, slug, content)
+	title := f.Title
 	backlinks, err := sv.visibleBacklinks(rq, slug)
 	if err != nil {
 		return nil, err
@@ -328,20 +329,18 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, HideTags: true, HideTldr: true,
 			EditSlug: slug, SectionKeys: render.SectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
 	}
-	private, _, _ := access.MarkedAs(sv.wk.Access.PlaceOf(slug))
-	var deleteDialog template.HTML
 	if menu != nil && menu.Renamable {
-		deleteDialog = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
+		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
 	}
-	readOnly, readsAlone := sv.wk.Access.ReadOnly(rq.User, slug), ""
-	if readOnly {
+	readsAlone := ""
+	if f.ReadOnly {
 		readsAlone = sv.wk.Access.ReadOnlyWhy(rq.User, slug).String()
 	}
-	return &pageView{Title: title, Slug: slug,
-		FromUncommitted: fromUncommitted, Private: private, Mark: sv.wk.Access.PageMark(slug, rq.Who()), ReadOnly: readOnly, ReadsAlone: readsAlone,
+	f.BreadcrumbHTML, f.RailTocHTML, f.LinkSections, f.Menu = bc, railToc(toc), sections, menu
+	f.Outlinks, f.Files = sv.outlinks(rq, slug, path), sv.pageFiles(rq, links)
+	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone,
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
-		BreadcrumbHTML: bc, DeleteDialogHTML: deleteDialog, RailTocHTML: railToc(toc),
-		MetaRowHTML: metaRow, ArticleHTML: article, LinkSections: sections, Outlinks: sv.outlinks(rq, slug, path), Files: sv.pageFiles(rq, links), Menu: menu, Start: start}, nil
+		MetaRowHTML: metaRow, ArticleHTML: article, Start: start}, nil
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the
@@ -385,23 +384,42 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 	return tasks
 }
 
-// pageView: a page's view (view.html).
+// pageFrame: what a page shows around it, in its view and, to come, its
+// editor (page_frame in partials/page.html): the title and the marks of
+// who sees it, the breadcrumb, the contents on the left, what links to it
+// and its files on the right and at its end, and the ⋯ menu with its
+// dialogs. Built by frameOf; the parts that come of the page's render are
+// filled in by its view.
+type pageFrame struct {
+	Title, Slug                                   string
+	Private                                       bool        // in a private folder (the lock)
+	Mark                                          access.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
+	ReadOnly                                      bool        // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
+	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML template.HTML
+	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
+	Outlinks                                      []pageLink    // the right column's Links to
+	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
+	Menu                                          *pageMenuView // the ⋯ menu (pageMenu); nil from the uncommitted list
+}
+
+// frameOf: the frame of the page slug, its text content, as the asker of
+// rq sees it: its title, who sees it and whether they may change it.
+func (sv *Server) frameOf(rq *shared.Req, slug, content string) pageFrame {
+	private, _, _ := access.MarkedAs(sv.wk.Access.PlaceOf(slug))
+	return pageFrame{Title: mdtext.PageTitle(content, slug), Slug: slug, Private: private,
+		Mark: sv.wk.Access.PageMark(slug, rq.Who()), ReadOnly: sv.wk.Access.ReadOnly(rq.User, slug)}
+}
+
+// pageView: a page's view (view.html), in its frame.
 type pageView struct {
 	view
-	Title, Slug                                                             string
-	FromUncommitted                                                         bool        // opened from the uncommitted list: Commit instead of Edit
-	Private                                                                 bool        // in a private folder (the lock)
-	Mark                                                                    access.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
-	ReadOnly                                                                bool        // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
-	ReadsAlone                                                              string      // and why (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
-	Commits                                                                 bool        // the page is the user's to commit (mayCommit): Commit from the uncommitted list
-	TaskKeys                                                                string      // a key per checkbox (render.TaskLineKeys), comma-separated
-	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML, MetaRowHTML, ArticleHTML template.HTML
-	LinkSections                                                            []linkSection       // Backlinks, Linked tasks, Related (linkSections)
-	Outlinks                                                                []pageLink          // the right column's Links to
-	Files                                                                   []shownFile         // Files: the uploads the page links to or shows (pageFiles)
-	Menu                                                                    *pageMenuView       // the ⋯ menu (pageMenu); nil from the uncommitted list
-	Start                                                                   *gettingStartedView // the Getting started panel of an empty home page (gettingStarted); nil elsewhere
+	pageFrame
+	FromUncommitted          bool   // opened from the uncommitted list: Commit instead of Edit
+	ReadsAlone               string // why it is ReadOnly (ReadOnlyWhy: they read its space alone, it is an ended space's, a guide that is its owners'), said once below the title but to a viewer or a visitor, whose account changes nothing anywhere
+	Commits                  bool   // the page is the user's to commit (mayCommit): Commit from the uncommitted list
+	TaskKeys                 string // a key per checkbox (render.TaskLineKeys), comma-separated
+	MetaRowHTML, ArticleHTML template.HTML
+	Start                    *gettingStartedView // the Getting started panel of an empty home page (gettingStarted); nil elsewhere
 }
 
 // deletedPageView: a page deleted in git history, Sha the commit that

@@ -861,7 +861,7 @@ func TestAPlacesKindIsNamedInOnePlace(t *testing.T) {
 		"internal/search/searchindex.go IndexCache.PlacePath": 1, // IndexName: where a group's index files are kept
 		"internal/web/pagemenuweb.go Server.apiPagesList":     1, // MarkedAs: the page list's marks
 		"internal/web/editweb.go Server.newPageOfferOf":       1, // NewFrom: is the offer the one the link made
-		"internal/web/routes.go Server.pageViewOf":            1, // MarkedAs: the page view's marks
+		"internal/web/routes.go Server.frameOf":               1, // MarkedAs: the page frame's marks
 		"internal/web/views.go Server.pageMenu":               1, // MarkedAs: the page menu's group, for Discuss…
 	}
 	found = s.outside(kindFiles, func(n ast.Node) bool {

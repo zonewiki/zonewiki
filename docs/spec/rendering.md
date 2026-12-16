@@ -844,7 +844,7 @@ Every view is a Go `html/template` in `go/internal/web/templates` (embedded in t
 What every page's layout shows is a typed `pageShell` (`.Shell`), a view's data a struct embedding `view` (`pageView`, `editView`, `historyListView` …); `page()` takes nothing else.
 Templates escape by context; their functions (`funcs`) include `url` (`mdtext.PathURL`) and `dict` (a template's arguments).
 HTML that Zonewiki built itself is passed as `template.HTML` (rendered markdown, an excerpt with `<mark>`s), anything else is escaped.
-Reusable parts are named templates in `templates/partials/` (`page.html`: the ⋯ menu and dialogs, link sections, side columns, meta row; `history.html`; `modules.html`; `icons.html`), which Go code renders with `macro(name, data)` (the breadcrumb, the task list embed).
+Reusable parts are named templates in `templates/partials/` (`page.html`: the page's frame (`page_frame`, whose parts `frame_title`, `frame_actions`, `frame_main` and `frame_after` the file calling it defines; its data a `pageFrame`, `frameOf`), the ⋯ menu and dialogs, link sections, side columns, meta row; `history.html`; `modules.html`; `icons.html`), which Go code renders with `macro(name, data)` (the breadcrumb, the task list embed).
 Markdown-level fragments (task chips, ☑ chips) stay in `go/internal/web/render.go`.
 
 ## Client code
