@@ -31,10 +31,12 @@ OUTSIDERS = ("bob", "dana")
 
 
 def git(wiki, *args):
-    """git's output; a failed git raises with what it said on stderr."""
+    """git's output; a failed git raises with what it said (a failed
+    commit says why on stdout, most else on stderr)."""
     r = subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, env=settings.GIT_ENV)
     if r.returncode:
-        raise AssertionError(f"git {' '.join(args)} exited {r.returncode}: {r.stderr.strip()}")
+        said = "\n".join(t for t in (r.stderr.strip(), r.stdout.strip()) if t)
+        raise AssertionError(f"git {' '.join(args)} exited {r.returncode}: {said}")
     return r.stdout.strip()
 
 
