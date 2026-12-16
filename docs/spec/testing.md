@@ -717,7 +717,7 @@ A dependency or a test command changes in one place, `run.sh` or the tools image
 ## Phones, by hand
 
 The browser tests run Chromium on a desktop: a phone's keyboard, its IME and autocorrect, and iOS Safari aren't in them.
-So the visual editor (The visual surface in `docs/spec/editor.md`) has a gate by hand: before a wiki's default may be visual, and after a change to the visual editor's input, toolbar, paste or uploads, try these on an iPhone (Safari) and an Android phone (Chrome with Gboard), and write down in the change what failed:
+So for the visual editor (The visual surface in `docs/spec/editor.md`) there is a checklist by hand, not a gate: nothing waits for it, and phones are assumed to work (2026-12-16: no devices to try them on). When an iPhone (Safari) or an Android phone (Chrome with Gboard) is at hand, after a change to the visual editor's input, toolbar, paste or uploads, try these and write down in the change what failed:
 
 1. **Typing**: a paragraph with autocorrect on; a word corrected, a suggestion picked; words with accents or umlauts; on Android, `[[ho` completes once the word is done, and a pick puts in the chip.
 2. **IME**: a Japanese or Chinese phrase composed and committed; Enter while composing ends the composition and neither splits the line nor picks a completion.
