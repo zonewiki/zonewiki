@@ -3,7 +3,7 @@
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
 The in-browser editor, as a user meets it: opening it, saving (auto-save and Done), the formatting bar, the smart helpers (completion, emoji, lists, snippets, the task list dialog, checkboxes), section editing, renaming a page, pasting and dropping files, importing a folder of notes (an Obsidian vault), the editor on a phone, and several editors on one page (merge on save, conflicts).
-How it works comes last: saves in order, the code the task app shares, section saves, the checkbox index.
+How it works comes last: saves in order, the code the task app shares, the editor surface, the visual editor (its surface, toolbar, paste and uploads), section saves, the checkbox index.
 
 ## Opening the editor
 
@@ -34,7 +34,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 - The markdown editor is always made, as before; when the page opens in visual, `js/visual/surface.js` is imported (the textarea shown until it has loaded), given the markdown editor's text, and shown in its place.
   `#editor-form` says which editor is live (`data-surface="visual"` or `"markdown"`).
-- **The switch**: "Visual" in the toolbar (the formatting bar has no room left beside the preview on a laptop) and "Markdown" above the visual editor.
+- **The switch**: "Visual" in the toolbar (the formatting bar has no room left beside the preview on a laptop) and "Markdown" at the right end of the visual editor's toolbar (The visual editor's toolbar, below).
   It hands the text over as it is, byte for byte, so the unsaved dot stays as it was.
   Where the page has `data-editor-remember`, the switch keeps the choice (`POST /api/editor-choice`, `redirect: 'manual'`); anything but a 204 (a 500, a 403, a redirect to `/login`) keeps the swap for this page only, and a note says the choice wasn't remembered. Without it (a visitor) nothing is posted.
 - **Markdown instead**, a note above the editor (`#editor-note`, `role=status`) saying why: the visual editor can't show the page's text safely (its `setText` threw), a chat page (frontmatter `chat: true`), or the visual editor didn't load.
@@ -592,6 +592,7 @@ On screens ≤640px the editor is not hidden; it becomes a full-screen stacked l
 - Rename… and Delete move into a **⋯ dropdown** (`#editor-more-btn`, `.editor-more`) so the toolbar fits on one line;
   on wider screens `.editor-more` is `display: contents`, so the buttons stay inline.
 - The formatting bar scrolls sideways, its buttons finger-sized, and keeps the keyboard up (How the bar fits, above).
+- The visual editor's bar sits below its text, above the keyboard (The phone bar under The visual editor's toolbar, below); what to try by hand on phones: Phones, by hand in `docs/spec/testing.md`.
 
 ## Several editors
 
@@ -755,6 +756,92 @@ A merged save the visual editor can't show, when it can't hand its text to markd
 
 The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (its scroll), `toggleCheckboxAt(offset)` (a preview's tick, undoable, its `<!--d:…-->` stamp added or taken out by `toggleCheckboxText`, caret and scroll kept; it answers how much longer the text got, so the later marks move), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
 `tests/e2e/test_surface_markdown.py` calls each member on a textarea of its own.
+
+### The visual surface
+
+`visualSurface(host, opts)` in `js/visual/surface.js` is the editor surface's interface (above) over Tiptap, vendored as one bundle (`public/vendor/tiptap/tiptap.js`, Pins and vendored libraries in `docs/spec/security.md`).
+`js/editor.js` imports it only when a page opens in visual or the switch is pressed, and puts its host, a `div.zv-host.page-content`, after the textarea.
+Its opts: `embedKinds` (from `data-embed-kinds`), `label` (the textbox's `aria-label`), `lang` (the wiki's locale: the text is spell-checked, autocorrected and capitalized in it), `page` and `folder` (which pages completion and the link dialog offer; where uploads go), and `actions` (The visual editor's toolbar, below).
+The editable element is `role=textbox` with `aria-multiline`.
+
+Its members beyond the shared ones:
+
+- `markSaved(rev)`: after a save of revision `rev`, if nothing changed since, each edited run becomes a block whose source is its saved text (no undo step, no `onInput`), so saved edits stay as saved and `getText` stays cheap.
+- `attach()`, `uploading()`, `uploadsDone()`: the toolbar's Attach, and whether files still upload (The visual editor's uploads, below).
+- `taskListTarget()`: where the Task list dialog writes: a selected `[[tasks: …]]` box is changed, else a new box goes after the caret's block.
+- `editor`: the Tiptap editor, for the tests (`tests/e2e/test_visual_roundtrip.py`) and the link action.
+
+It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`, `placeCaret`, `fit` …): in visual the preview is hidden, and conflict markers are sorted out in markdown.
+
+**Each block keeps its source** (`js/visual/blocks.js`, pure, no Tiptap):
+
+- `setText` cuts the page into its top-level blocks as marked's lexer reads them; each keeps its source (`raw`) and the blank lines after it, and its nodes carry its number (attribute `blk`).
+- `getText` writes a run of top-level nodes of one block as the block's source, byte for byte, when they are the very nodes it was opened as (ProseMirror keeps an untouched node the same object).
+  Only a run that changed is serialized, and its lines are kept where they say the same (`keepLines`: an edited line keeps its item marker), so one word typed changes one line of the file.
+- A block the editor has no node for, or that Zonewiki reads otherwise than marked (`rawKind`: HTML, a comment, a link definition, `$$` math, a footnote, a callout, an embed alone on its line, a definition list, a table with an unescaped `|` in a wikilink), is a box (`blockRaw`) that writes its source.
+  Inline the same (`inlineRaw` chips): an embed, a footnote mark, an image, a comment, an inline tag, `$…$` math, an entity.
+  Emphasis, hard breaks, reference links and code fences keep how they were written in attributes.
+- `setText` and `applyText` throw `CantRead` when the blocks don't add up to the text or a block makes no valid node; the page then stays in markdown with a note (Choosing the editor, above).
+- The text writer escapes only what would read as markdown at its place (`escapesOf` in `js/visual/nodes.js`); every `<` that could start a tag, a comment or an autolink is written `&lt;`, so text typed or pasted never becomes raw HTML on the page.
+- The frontmatter box stays the page's first block: an edit that would put anything before it, or put it inside another block, is refused.
+
+**`getText` fails closed.** It never throws: when the document can't be written it answers null (and logs why), and `js/editor.js` posts nothing, never the textarea's stale text (Fail-closed, above).
+
+### The visual editor's toolbar
+
+`visualToolbar(editor, {host, actions})` in `js/visual/toolbar.js` puts one bar above the visual surface:
+
+- **Style** (a menu: Text, Heading 1–3, Quote, Code), **Bold** (`Ctrl+B`), **Italic** (`Ctrl+I`), **Strikethrough**, **Link** (`Ctrl+K`);
+- **Bulleted list**, **Numbered list**, **Checklist**;
+- **Table** (3×3 with a header row); while the caret is in a table, its controls take its place: **+ Row**, **+ Column**, **− Row**, **− Column**, **− Table** (no merge: markdown can't hold merged cells);
+- **Undo** (`Ctrl+Z`), **Redo** (`Ctrl+Shift+Z`);
+- the editor's own: **Attach**, **Make a task**, **Task list**;
+- at the far right, **Markdown**, the switch (`#editor-to-markdown`).
+
+**`actions`** are the editor's own buttons, functions `js/editor.js` hands in: `link` (the link dialog), `attach`, `maketask`, `tasklist`, `markdown` (the switch, once any upload is in) and `follow(inner)` (Enter on a selected wikilink chip).
+An action not given has no button, so the toolbar imports none of the pieces behind them.
+
+**What is refused.** A style or list that can't keep a block's source is disabled: in a table cell (one line of markdown) no block style and no list; in a task item no block style (it would lose its box); no Code over chips (a code block holds text only); no Quote over a box kept as written.
+The code block's own shortcut (`Ctrl+Alt+C`) does nothing.
+
+**Accessibility.** `role=toolbar`, `aria-label="Formatting"`, with a roving tabindex: Tab enters at the control last used; the arrow keys, Home and End move within it.
+Each toggle's `aria-pressed`, and the style button's name, follow the selection; the style menu is a `role=menu` of `menuitemradio`s.
+In the text, Tab indents a list item or moves to the next cell, so `Esc` then `Tab` leaves the editor (`escapeThenTab`).
+
+**The phone bar.** At 640px and narrower the bar sits below the text and scrolls sideways, its buttons finger-sized.
+Where the browser doesn't resize the page for the keyboard (iOS Safari), the bar is fixed at the keyboard's top, from `visualViewport` (`.zv-over-keyboard`), and the text gets room below it.
+A button's `mousedown` is prevented, so the text keeps its selection and the keyboard stays up.
+
+### The visual editor's paste
+
+Pages render raw HTML, so a paste or a drop never puts in raw HTML the user didn't see (`js/visual/paste.js`, `zvPaste`, ahead of the kit's handlers):
+
+- **No raw atom from clipboard HTML.** The nodes that write their source as it is (a wikilink, `inlineRaw`, `blockRaw`, an autolink) have no HTML parse rule.
+  The one door is a paste mark, `span[data-zv-paste=key]`, whose random key `paste.js` made for this paste's images alone; any other key makes nothing.
+- **No hidden attribute from clipboard HTML.** Every attribute the editor doesn't show (`blk`, a list's looseness, an emphasis's or a hard break's delimiter, a link's reference tail and title, a code fence) takes its default from HTML; a code block's language must be a name.
+  The writer checks them too, on every path: a link's destination is percent-encoded where it would end, its title is one escaped line, a reference tail must be `[ref]`, a fence's info has no newline or backtick, a list's start is a number.
+- **Foreign HTML is cleaned** in an inert document first: no script, style, comment, `svg`, `iframe` …; no `data-pm-slice` and no Zonewiki attribute; an allow-list of attributes; a link's `href` made as the link dialog makes one, any other link left as its text.
+  Office HTML (Word, Google Docs, LibreOffice) is made plain first: Word's `mso-list` paragraphs become nested lists; bold, italic and strikethrough kept in styles become their elements; Docs' sibling lists are nested; a table is filled out to a grid (a merged cell keeps its text, the cells it spanned are empty; with no header row the first row is one; a cell's lists and headings become paragraphs); an `h1` becomes an `h2`.
+- **Images in clipboard HTML**: one on this wiki becomes its markdown; one given as data (PNG, JPEG, GIF, WebP) a placeholder chip whose file is uploaded; one from another site a link to it; any other goes.
+  A toast says how many became links or couldn't be pasted. No request is made for an image.
+- **Text is read as markdown**, as a page is read on opening (a leading `---` is text, not frontmatter); `Ctrl+Shift+V` pastes paragraphs of plain text; in a code block the text goes in as it is; VS Code's copy is a code block in its language, or markdown.
+- **The editor's own copies** carry the selection as markdown in `text/plain` and mark their HTML (`data-zv-copy`); a paste of HTML that is ours is read from that text, so chips, boxes and how the text was written survive across pages and tabs.
+  Forging the mark gains only the text route.
+- **Handed on**: only cells pasted into a table (the table's handler fills them), a web address over a selection (Link makes it a link) and files whose HTML has no text (uploads).
+- **Fallbacks**: HTML whose cleanup fails is read from its text; any other failure pastes the text as plain paragraphs. Nothing falls through to the browser's own paste.
+
+`tests/e2e/test_visual_paste.py` drives real paste, copy and drop events, office fixtures among them.
+
+### The visual editor's uploads
+
+A file pasted, dropped or picked by Attach goes up through `uploadFile` (`js/uploads.js`: the markdown editor's request and clash dialog; File paste and drag & drop, above), from `js/visual/uploads.js`:
+
+- Until it is up, a placeholder chip (`zvUpload`) stands where it goes; it writes nothing, so a save meanwhile saves no half link.
+- Then the image or link, read as the surface reads markdown, takes its place in one undoable step; on a failure, or a clash cancelled, the chip goes.
+- A chip undone or deleted meanwhile leaves the file on the server, linked nowhere; a chip an undo brings back after its upload ended goes again at once.
+- Clipboard images (screenshots) get a name of their own, with no clash dialog. Files whose clipboard HTML has text (Excel's cells with a picture of them) paste as the text.
+- A read-only surface takes no drop.
+- Done, Enter on a wikilink and the switch to markdown wait for running uploads, with a note; a merged save keeps their chips (`applyText`).
 
 ### Section saves
 

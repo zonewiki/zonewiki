@@ -25,7 +25,7 @@ short (TestReadFirstDocsStaySmall).
 ├── Containerfile.tools     # Tools image: Go with gcc (race detector), Playwright + Chromium, the tests' Python packages, Node, ESLint and TypeScript, gitleaks, git, pngquant, gopls and ast-grep
 ├── compose.yaml            # Runs the prebuilt ghcr.io image, no checkout or build (docs/spec/deployment.md); compose.build.yaml builds from the checkout; compose.podman.yaml: rootless podman's userns keep-id (run.sh adds it)
 ├── run.sh                  # The helper: up/down/logs/update, user/config, build, test/e2e/bench/retrieval/binaries/leaks (CI runs these too), ask; bash 3.2-compatible (macOS)
-├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for release builds
+├── scripts/pack-vendor.sh  # Gzips the vendored bundles over 100 KB in a copy of public/ for release builds; scripts/tiptap-bundle/ builds Tiptap's
 ├── .githooks/              # pre-commit refuses a secret (gitleaks; on with core.hooksPath .githooks); pre-push, post-commit, post-rewrite run the clone's own .git/hooks/ of the same name
 ├── .gitleaks.toml, .gitattributes  # gitleaks' rules (the generic key rule skips public/vendor/); LF endings for *.sh and .githooks/*
 ├── .env.example, .env      # Every setting, commented; your copy (gitignored)
@@ -182,10 +182,11 @@ and tasks.css; zonewiki.js, the entry module every page loads, imports
 js/ (ES modules: the editor, search, menus, the page's parts, and the task
 app's parts js/task*.js, which tasks.js puts together; see Client code in
 `docs/spec/rendering.md`); tasks-core.js, pure task logic shared with the
-editor and the Node-run tests. Icons (favicon.svg, icon.svg and the PNGs
+editor and the Node-run tests; js/visual/, the visual editor (The visual
+surface in `docs/spec/editor.md`). Icons (favicon.svg, icon.svg and the PNGs
 rendered from it), manifest.json. vendor/: highlight.js, gemoji, KaTeX,
 Mermaid (with its THIRD_PARTY_LICENSES and COPYING.GPL-3.0), Source Serif
-4, each vendored with its version and license, no CDN.
+4, Tiptap, each vendored with its version and license, no CDN.
 
 ## Tech stack
 
@@ -195,12 +196,12 @@ What each concern is built with (Tech Stack in `AGENTS.md` is the short form).
 |---------------------|----------------------------------------------|
 | Server              | Go (`net/http`), one process, one binary (`go/`) |
 | Markdown render     | `goldmark` (server renders to HTML), with Zonewiki's rules (`go/internal/render/markdown.go`) |
-| HTML views          | Go `html/template` in `go/internal/web/templates` (embedded in the binary), auto-escaped; what every page's layout shows is a typed `pageShell` (`.Shell`), a view's data a struct embedding `view` (`pageView`, `editView`, `historyListView` …; `page()` takes nothing else) |
+| HTML views          | Go `html/template` in `go/internal/web/templates`, auto-escaped (Templates in `docs/spec/rendering.md`) |
 | Syntax highlight    | `highlight.js` (vendored in `public/vendor/`, no CDN) |
 | Math, diagrams      | KaTeX and Mermaid, vendored in `public/vendor/`, loaded by a page that has math or a diagram |
 | Fonts               | The system's sans for text; Source Serif 4 for headings, vendored in `public/vendor/source-serif/` (variable weight, Latin and Latin Extended) |
 | Styling             | Custom CSS (classless, semantic HTML); the look (warm paper and ink, a deep green accent, serif headings) is shared with zonewiki.com and Zonewiki CP's pages: its tokens are the `:root` variables at the top of `public/style.css` |
-| In-browser editor   | Plain `<textarea>` with live preview         |
+| In-browser editor   | A `<textarea>` with live preview, or the visual editor on Tiptap |
 | Search              | BM25 in `go/internal/textsearch`, optionally fused with semantic search (`go/internal/semantic`; its model run in Go, `go/internal/encoder`); search modal (Ctrl+P) and `/search` |
 | Storage             | Plain `.md` files in `$ZONE_DATA` (tasks in `_tasks/*.json`) |
 | Container           | Compose with Podman or Docker (Ubuntu 26.04 LTS base image) |

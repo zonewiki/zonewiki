@@ -2,7 +2,7 @@
 
 Part of Zonewiki's spec (see `AGENTS.md` for the index).
 
-How the suite is set up, which tests guard against a forgotten step, where each area's tests live and how the suites run.
+How the suite is set up, which tests guard against a forgotten step, where each area's tests live, how the suites run, and what is tried by hand on phones.
 The rules (run it, add tests with every change) are in `AGENTS.md`.
 What a test checks is said by its name and its docstring: this file names modules, not cases.
 
@@ -713,6 +713,21 @@ A rename changes identifiers only: the guards' lists that name functions as text
 Forgejo and GitHub run the same `run.sh` commands in the image `Containerfile.tools` builds (CI in `docs/spec/deployment.md`): the checks (`test`, `e2e`, `leaks`), the retrieval floor (`./run.sh retrieval`), and the image;
 the bench (`./run.sh bench` with `ZONE_BENCH_SLACK=3`) only Forgejo, on the same runner every time (Forgejo's jobs in `docs/spec/deployment.md`).
 A dependency or a test command changes in one place, `run.sh` or the tools image.
+
+## Phones, by hand
+
+The browser tests run Chromium on a desktop: a phone's keyboard, its IME and autocorrect, and iOS Safari aren't in them.
+So the visual editor (The visual surface in `docs/spec/editor.md`) has a gate by hand: before a wiki's default may be visual, and after a change to the visual editor's input, toolbar, paste or uploads, try these on an iPhone (Safari) and an Android phone (Chrome with Gboard), and write down in the change what failed:
+
+1. **Typing**: a paragraph with autocorrect on; a word corrected, a suggestion picked; words with accents or umlauts; on Android, `[[ho` completes once the word is done, and a pick puts in the chip.
+2. **IME**: a Japanese or Chinese phrase composed and committed; Enter while composing ends the composition and neither splits the line nor picks a completion.
+3. **Selection**: a word selected by a long press, its handles dragged across bold text and a chip; Bold from the bar keeps the selection; a chip deleted with Backspace.
+4. **The phone bar**: below the text and above the keyboard while it is up (Safari too, after scrolling); it scrolls sideways; a tap on a button keeps the keyboard up; the Style menu opens above the bar; table controls appear in a table.
+5. **Paste**: text from another app, a web page's paragraph with a link, a table from a spreadsheet or office app, a screenshot (uploaded as an image).
+6. **Upload from the camera**: Attach, then take a photo; its chip shows, then the image; Done while it uploads waits for it.
+7. **Switching**: Visual to Markdown and back with unsaved text: the text and the unsaved dot as they were; the choice kept at the next page opened.
+8. **Done**: saves and goes back to the page; the page's history has the text as typed, untouched blocks byte for byte.
+9. **The frontmatter form, and rotation**: add and remove a tag, change the TL;DR; turn the phone while typing.
 
 ## Secret scanning
 

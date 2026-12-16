@@ -1,6 +1,7 @@
 # Writing
 
 Zonewiki's editor is a plain Markdown editor with a live preview: you write text, Zonewiki saves it as you go and shows how it will look.
+If you'd rather not see the Markdown, switch to the [visual editor](#the-visual-editor).
 This page covers the editor first, then the Markdown Zonewiki understands.
 
 ## Opening the editor
@@ -162,6 +163,104 @@ After **Merge by hand**, Zonewiki saves only once the marker lines are gone, and
 
 If you leave the editor while a clash is open, Zonewiki keeps your text for 30 days.
 The next time you edit the page, the banner comes back with the same choices.
+
+## The visual editor
+
+The visual editor shows the page as it reads, with bold text, headings, lists and tables as you'll see them, instead of the Markdown behind them.
+It writes Markdown all the same: what you don't touch stays exactly as it was written.
+
+### Switching editors
+
+- In the editor, click **Visual** in the toolbar to switch to the visual editor.
+- Click **Markdown** at the right end of the visual editor's toolbar to switch back.
+
+Your text comes along as it is, saved or not.
+Once you're signed in, the editor remembers your choice: pages open in the editor you last switched to.
+
+Until you switch, pages open in the wiki's default editor.
+An admin sets it under **Admin** › **Wiki** › **Editor**: **Pages open in** the markdown editor or the visual editor.
+Your own choice wins over the default.
+
+### The visual toolbar
+
+| Button | What it does | Key |
+|---|---|---|
+| **Style** | makes the line text, a heading (1 to 3), a quote or code | |
+| Bold, Italic, Strikethrough | formats the selection | `Ctrl+B`, `Ctrl+I` |
+| Link | links the selection to a page or a web address | `Ctrl+K` |
+| Bulleted list, Numbered list, Checklist | makes the line a list, or removes the list | |
+| Table | inserts a table; inside one, **+ Row**, **+ Column**, **− Row**, **− Column** and **− Table** take its place | |
+| Undo, Redo | | `Ctrl+Z`, `Ctrl+Shift+Z` |
+| Attach, Make a task, Task list | as in the markdown editor's [formatting bar](#the-formatting-bar) | |
+
+A button is greyed out where it would change more than you asked, such as a heading inside a table cell.
+`Tab` in a list indents the item; press `Esc` and then `Tab` to leave the text for the next control.
+
+On a phone the toolbar sits below the text, just above the keyboard, and scrolls sideways.
+Tapping a button keeps the keyboard open.
+
+### Links and completion in the visual editor
+
+- `Ctrl+K` or **Link** opens **Link**: type a page's name and pick it, or paste a web address, and give an optional **Label**.
+- Click a link to a page, or press `Ctrl+K` in any link, to change it or take it away with **Remove link** (its words stay).
+- Select a link to a page and press `Enter` to follow it, after your text is saved.
+- As you type, `[[` offers pages, `[[task:` open tasks, `@` people to mention and `:` with two letters emoji, as in the markdown editor (see [Completing links](#completing-links)).
+
+### Files and pasting in the visual editor
+
+Paste, drop or **Attach** a file as in the markdown editor.
+A placeholder stands in its place until the file is uploaded, then becomes the image or link.
+**Done** and switching to Markdown wait until every file is in.
+
+Pasted text keeps its formatting where Markdown can hold it:
+
+- From Word, Google Docs or LibreOffice: headings, bold, italic, lists, links and tables come along; colours and fonts don't, and merged table cells are split again.
+- Images in what you paste: an image carried in the copied content itself is uploaded to the page, an image from this wiki stays an image, and an image from another website becomes a link to it (a message says so).
+- Plain text is read as Markdown, so `**bold**` comes out bold.
+  `Ctrl+Shift+V` pastes it as plain text.
+- Copying from one Zonewiki page to another keeps everything as it was written.
+
+### Checklists and tasks in the visual editor
+
+Tick a checklist item's box and Zonewiki notes when, as a small date chip beside it, as it does everywhere.
+**Make a task** works on the selected text, or on each line the selection touches; the task references become chips.
+
+### The frontmatter form
+
+A page's [frontmatter](pages.md#frontmatter) shows as a small form at the top:
+
+- **Tags** as chips: type in **Add a tag** and press `Enter` or a comma to add one, click its **×** to remove it.
+- **TL;DR** on one line: your change is written when you press `Enter` or leave the field.
+
+Other keys show below the form as written.
+If the form can't write a value so that it reads back the same, it says so: change it with **Edit as markdown**.
+
+### What the visual editor keeps as written
+
+Some things the visual editor can't edit in place.
+It shows them as they are written and leaves them exactly so:
+
+- **A box** for a block: raw HTML, an HTML comment, `$$` math, a footnote, a task list (`[[tasks: …]]`), a definition list.
+- **A chip** in a line: inline HTML, `$…$` math, an image, a task reference, a footnote mark.
+- **A callout** shows as on the page.
+  It and the frontmatter have **Edit as markdown**, which opens their text: **Apply** (`Ctrl+Enter`) puts it back, **Cancel** (`Esc`) leaves it.
+
+To change a task list, select its box and click **Task list**.
+To change any other box or chip, switch to Markdown.
+You can still delete one, and copy it to another page.
+
+### When a page opens in Markdown
+
+Some pages open in the markdown editor even when you chose the visual one, with a note above the text saying why:
+
+- the page has text the visual editor can't show safely;
+- it is a chat page;
+- the visual editor didn't load.
+
+**Merge by hand**, when two people's changes clash, also switches to Markdown.
+None of these changes your choice: the next page opens in the visual editor again.
+
+The full rules: [Choosing the editor](../spec/editor.md#choosing-the-editor).
 
 ## Zonewiki's Markdown
 

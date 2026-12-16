@@ -841,6 +841,7 @@ not by regexes over the HTML (`go/internal/render/markdown.go`):
 ### Templates
 
 Every view is a Go `html/template` in `go/internal/web/templates` (embedded in the binary) that fills the blocks of `layout.html` (head, the dialogs the client code opens, the status badges, top actions and action bar), rendered by `page(w, rq, status, template, title, …)` (`go/internal/web/views.go`).
+What every page's layout shows is a typed `pageShell` (`.Shell`), a view's data a struct embedding `view` (`pageView`, `editView`, `historyListView` …); `page()` takes nothing else.
 Templates escape by context; their functions (`funcs`) include `url` (`mdtext.PathURL`) and `dict` (a template's arguments).
 HTML that Zonewiki built itself is passed as `template.HTML` (rendered markdown, an excerpt with `<mark>`s), anything else is escaped.
 Reusable parts are named templates in `templates/partials/` (`page.html`: the ⋯ menu and dialogs, link sections, side columns, meta row; `history.html`; `modules.html`; `icons.html`), which Go code renders with `macro(name, data)` (the breadcrumb, the task list embed).
@@ -869,7 +870,16 @@ They share code by `import`, not through `window`:
 | `js/shortcuts.js` | Keyboard shortcuts |
 | `js/mdedit.js` | `markdownEditor`: the markdown helpers of the editor and the task app's task description (formatting bar, completion, snippets, lists, uploads) |
 | `js/surface-markdown.js` | `markdownSurface`: a markdown field behind the editor surface's interface (The editor surface in `editor.md`), over `markdownEditor` |
-| `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, rename bar |
+| `js/editor.js` | The editor: auto-save, preview, Enter on a wikilink, Make task, rename bar; which surface is live, the switch, the visual editor's `actions` |
+| `js/visual/surface.js` | `visualSurface`: the visual editor, Tiptap behind the editor surface's interface (The visual surface in `editor.md`); imported by `js/editor.js` only when a page opens in visual or the switch is pressed |
+| `js/visual/blocks.js` | The page cut into its top-level blocks, each keeping its source; what is a box kept as written (`rawKind`); `CantRead` (pure, no Tiptap) |
+| `js/visual/nodes.js` | The schema: StarterKit's nodes written as they were written, the wikilink chip, chips and boxes kept as written, the text writer's escapes, the paste marks |
+| `js/visual/toolbar.js` | `visualToolbar`: the toolbar and the phone bar; `escapeThenTab` (The visual editor's toolbar in `editor.md`) |
+| `js/visual/linkdialog.js`, `js/visual/complete.js` | The link dialog (`Ctrl+K`) and completion (`[[`, `[[task:`, `@`, `:emoji`) on `js/completion.js`'s data |
+| `js/visual/uploads.js` | Files pasted, dropped or attached: a placeholder chip, then the link, through `uploadFile` (`js/uploads.js`) |
+| `js/visual/ticks.js` | A task item's tick stamped (`<!--d:…-->`) in the same transaction, as `toggleCheckboxText` does |
+| `js/visual/frontform.js` | The frontmatter's form (tags, TL;DR), writing only the key's lines |
+| `js/visual/paste.js` | The paste gate: clipboard HTML cleaned, office HTML made plain, images (The visual editor's paste in `editor.md`) |
 | `js/page.js` | Page view: checkboxes, `[[task:…]]` chips, sortable tables, syntax highlighting |
 | `js/figures.js` | `renderFigures`: math (KaTeX) and Mermaid diagrams, loading each library on first use (Math and diagrams) |
 | `js/enlarge.js` | An image or a diagram opened over the window, zoomed and dragged (`enlargeable`, `openEnlarged`; Enlarging an image or a diagram) |
