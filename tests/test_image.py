@@ -247,6 +247,17 @@ def test_the_tiptap_bundle_is_built_from_its_lock():
         if name != "esbuild":   # the bundler, not bundled
             assert f"== {name} {version} (MIT)\n" in notices, name
     assert "== esbuild" not in notices and "(no license file in the package)" not in notices
+    # Every package the lock installs has its notice, but the bundler and
+    # those esbuild found no import of (re-exported by StarterKit's own
+    # copies, or unused): a bundled one without its notice fails here.
+    not_bundled = {"@tiptap/extension-bullet-list", "@tiptap/extension-dropcursor",
+                   "@tiptap/extension-gapcursor", "@tiptap/extension-list-item",
+                   "@tiptap/extension-list-keymap", "@tiptap/extension-ordered-list",
+                   "prosemirror-changeset", "prosemirror-inputrules"}
+    for name, entry in packages.items():
+        name = name.removeprefix("node_modules/")
+        if name and "esbuild" not in name and name not in not_bundled:
+            assert f"== {name} {entry['version']} (MIT)\n" in notices, name
 
 
 def test_the_release_build_packs_the_big_bundles(tmp_path):

@@ -5,16 +5,17 @@
 # in package.json, regenerate package-lock.json, run this, commit its output
 # (Pins and vendored libraries in docs/spec/security.md). The packages are
 # installed as the lock names them (each by its hash), without install
-# scripts, outside the repository: in DIR, or a new temp folder.
+# scripts, outside the repository, in a new temp folder removed at the end.
+# The three files are written there first and moved into place only when all
+# three are made, so a failed run leaves the committed ones as they were.
 #
-#   scripts/tiptap-bundle/build.sh [DIR]
+#   scripts/tiptap-bundle/build.sh
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 out="$repo/public/vendor/tiptap"
-work=${1:-$(mktemp -d)}
-mkdir -p "$work"
-work=$(cd "$work" && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
 case "$work/" in "$repo"/*) echo "$0: $work is inside the repository" >&2; exit 2 ;; esac
 cp "$here/package.json" "$here/package-lock.json" "$here/entry.js" "$here/licenses.js" "$work/"
 (cd "$work" && npm ci --ignore-scripts --no-audit --no-fund >/dev/null)
@@ -35,12 +36,13 @@ done
 versions=$(cd "$work" && node -e '
 const d = require("./package.json").dependencies;
 console.log(Object.keys(d).map(n => `${n}@${d[n]}`).join(" "))')
-mkdir -p "$out"
+mkdir -p "$work/out"
 (cd "$work" && ./node_modules/.bin/esbuild entry.js --bundle --format=esm --minify \
   --legal-comments=eof --target=es2020 --metafile=meta.json \
   --banner:js="/*! Tiptap for Zonewiki, made by scripts/tiptap-bundle/build.sh (contentIndent patched) from: $versions */" \
-  --outfile="$out/tiptap.js")
-cp "$work/node_modules/@tiptap/core/LICENSE.md" "$out/LICENSE"
-(cd "$work" && node licenses.js meta.json) > "$out/THIRD_PARTY_LICENSES"
-[ $# -ge 1 ] || rm -rf "${work:?}"
+  --outfile="$work/out/tiptap.js")
+cp "$work/node_modules/@tiptap/core/LICENSE.md" "$work/out/LICENSE"
+(cd "$work" && node licenses.js meta.json) > "$work/out/THIRD_PARTY_LICENSES"
+mkdir -p "$out"
+mv "$work/out/tiptap.js" "$work/out/LICENSE" "$work/out/THIRD_PARTY_LICENSES" "$out/"
 ls -l "$out"
