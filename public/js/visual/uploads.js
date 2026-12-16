@@ -21,7 +21,7 @@ const UploadChip = Node.create({
   inline: true,
   atom: true,
   selectable: false,
-  // alt: a pasted image's description (paste.js), its link's text once up.
+  // alt: a pasted image's description, escaped as text by paste.js, its link's text once up.
   addAttributes() { return { id: { default: '' }, name: { default: '' }, alt: { default: '' } }; },
   // Only an image pasted as data (paste.js's mark: its file is uploaded once it is in).
   parseHTML() {

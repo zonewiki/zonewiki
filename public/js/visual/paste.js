@@ -34,7 +34,7 @@
 import { DOMSerializer, Extension, Fragment, Plugin, PluginKey, Slice, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { readBlocks, splitFrontmatter, tidyBreaks } from './blocks.js';
 import { linkHref } from './linkdialog.js';
-import { WIKILINK_PIPE, addPasteMark, clearPasteMarks, holdMarkedAtoms, safeLanguage } from './nodes.js';
+import { WIKILINK_PIPE, addPasteMark, clearPasteMarks, escapeText, holdMarkedAtoms, safeLanguage } from './nodes.js';
 import { uploadChips } from './uploads.js';
 import { showToast } from '../util.js';
 
@@ -100,7 +100,7 @@ function wordLists(doc) {
     const run = [];
     for (let p = first; isWordItem(p); p = p.nextElementSibling) run.push(p);
     const stack = [];   // [{ level, list }]
-    let root = null;
+    const roots = [];   // a run that starts at a sub-item has more than one
     for (const p of run) {
       const level = +WORD_LIST.exec(styleOf(p))[2];
       const marker = [...p.querySelectorAll('span')].find(sp => /mso-list:\s*ignore/.test(styleOf(sp)));
@@ -112,14 +112,14 @@ function wordLists(doc) {
         const parent = stack[stack.length - 1]?.list.lastElementChild;
         if (parent) parent.append(list);
         else if (stack.length) stack[stack.length - 1].list.append(list);
-        else root = list;
+        else roots.push(list);
         stack.push({ level, list });
       }
       const li = doc.createElement('li');
       li.append(...p.childNodes);
       stack[stack.length - 1].list.append(li);
     }
-    first.before(root);
+    first.before(...roots);
     run.forEach(p => p.remove());
   }
 }
@@ -205,7 +205,8 @@ function cellParagraphs(doc, cell) {
 
 // What markdown can't hold or the parse rules would take wrongly: an h1
 // (the page's title) is an h2; font, u and span are their text; a
-// paragraph of white space (Word's spacing) and a br between blocks go.
+// paragraph of white space (Word's spacing) and a br beside a block go
+// (one between two runs of text is a line break).
 function plainBlocks(doc) {
   for (const h of doc.querySelectorAll('h1')) {
     const h2 = doc.createElement('h2');
@@ -214,7 +215,15 @@ function plainBlocks(doc) {
   }
   for (const el of [...doc.body.querySelectorAll('font, u, span')]) unwrap(el);
   for (const p of doc.body.querySelectorAll('p')) if (!p.textContent.replace(/[\s ]/g, '') && !p.querySelector('img, br')) p.remove();
-  for (const br of doc.body.querySelectorAll(':scope > br, div > br:only-child')) br.remove();
+  for (const br of doc.body.querySelectorAll(':scope > br, div > br')) if (besideBlock(br)) br.remove();
+}
+
+// Whether a br has a block (or nothing) next to it: it breaks no line of text.
+const BLOCK = /^(p|div|h[1-6]|ul|ol|li|table|blockquote|pre|hr)$/;
+function besideBlock(br) {
+  const next = n => { while (n && n.nodeType === 3 && !n.textContent.trim()) n = n.nextSibling; return n; };
+  const prev = n => { while (n && n.nodeType === 3 && !n.textContent.trim()) n = n.previousSibling; return n; };
+  return [prev(br.previousSibling), next(br.nextSibling)].some(n => !n || BLOCK.test(n.localName || ''));
 }
 
 // ── Images ───────────────────────────────────────────────────────────────────
@@ -234,7 +243,8 @@ function fileOfData(m) {
 // No request is made.
 function pastedImage(doc, img, files) {
   const src = (img.getAttribute('src') || '').trim();
-  const alt = (img.getAttribute('alt') || '').replace(/[[\]\\\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+  const said = (img.getAttribute('alt') || '').replace(/[[\]\\\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+  const alt = escapeText(said);   // as text is written: no tag, comment or entity of its own
   const mark = entry => { const s = doc.createElement('span'); s.setAttribute('data-zv-paste', addPasteMark(entry)); return s; };
   const data = DATA_IMAGE.exec(src);
   if (data) {
@@ -247,14 +257,16 @@ function pastedImage(doc, img, files) {
   try { url = new URL(src, location.href); } catch { return null; }
   if (!/^https?:$/.test(url.protocol)) return null;
   if (url.origin === location.origin) {
-    const path = linkHref(url.pathname + url.search + url.hash);
-    return path ? mark({ md: `![${alt}](${path})` }) : null;
+    // The path as written must lead here too (/.//host/x has this origin and the path //host/x).
+    const path = url.pathname + url.search + url.hash;
+    if (new URL(path, location.origin).origin !== location.origin) return null;
+    return linkHref(path) ? mark({ md: `![${alt}](${linkHref(path)})` }) : null;
   }
   const a = doc.createElement('a');
   a.setAttribute('href', linkHref(url.href));
   let name = '';
   try { name = decodeURIComponent(url.pathname.split('/').pop()); } catch { /* as it is */ }
-  a.textContent = alt || name || url.hostname;
+  a.textContent = said || name || url.hostname;
   return a;
 }
 

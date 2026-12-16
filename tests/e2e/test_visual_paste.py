@@ -86,7 +86,7 @@ def visual_paste_live(page, wiki, text):
     page.goto("/page/shown")
     page.wait_for_timeout(100)
     return page.evaluate("""() => !!window.visualPasteHit
-      || document.querySelectorAll('.page-content img[onerror], .page-content img:not([src^="/"]), .page-content script, .page-content iframe, .page-content a[style]').length > 0""")
+      || document.querySelectorAll('.page-content img[onerror], .page-content img:not([src^="/"]), .page-content img[src^="//"], .page-content script, .page-content iframe, .page-content a[style]').length > 0""")
 
 
 FORGED = [
@@ -108,6 +108,8 @@ FORGED = [
     # What runs in a browser.
     ("<p>s<script>window.visualPasteHit=1</script>t</p>", None),
     (f"<p>i{XSS}j</p>", None),
+    # A path of this wiki that is another host's address (//host).
+    ('<p>i<img src="/.//evil.example/x.png">j</p>', None),
     ('<p><a href="javascript:window.visualPasteHit=1">js</a> <iframe src="javascript:1"></iframe></p>', None),
     ("<p>&lt;img src=x onerror=alert(1)&gt; as text</p>", None),
     # A cell's blocks are written on one line joined by <br>: a tag split across them.
@@ -122,7 +124,7 @@ FORGED = [
 
 
 @pytest.mark.parametrize("html,text", FORGED, ids=["raw-chip", "raw-box", "wikilink", "autolink", "reftail", "title", "href",
-                                                   "slice-language", "slice-start", "class-language", "script", "img", "js-iframe", "text",
+                                                   "slice-language", "slice-start", "class-language", "script", "img", "img-path", "js-iframe", "text",
                                                    "cell-paragraphs", "cell-list", "cell-code",
                                                    "quoted-lt", "cell-quoted-lt", "quoted-lt-overlay"])
 def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
@@ -134,7 +136,7 @@ def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
     out = visual_paste_text(page)
     assert not visual_paste_raw(out), out
     # An img on this wiki is its image's markdown (paste.js), nothing more.
-    image = re.fullmatch(r"[^<]*!\[\]\(/[^)\s]*\)[^<]*\n", out)
+    image = re.fullmatch(r"[^<]*!\[\]\(/(?!/)[^)\s]*\)[^<]*\n", out)
     assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & (set(visual_paste_nodes(page)) - ({"inlineRaw"} if image else set())), out
     assert not visual_paste_live(page, wiki, out), out
 
@@ -459,3 +461,51 @@ def test_copy_image_uploads_its_file_and_says_nothing(page, wiki):
     page.wait_for_timeout(100)
     assert page.locator(".raw-toast").count() == 0   # (expect would wait for a toast to go)
     assert "x.example" not in visual_paste_text(page)
+
+
+ALT_XSS = "<img src=x onerror='window.visualPasteHit=1' a=&quot;"
+
+
+@pytest.mark.parametrize("src", ["/_assets/a.png", f"data:image/png;base64,{PNG}"], ids=["wiki", "data"])
+def test_an_images_description_is_written_as_text(page, wiki, src):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    visual_paste_clipboard(page, html=f'<p><img src="{src}" alt="{ALT_XSS}">"&gt;</p>', text="x")
+    page.wait_for_function("() => !document.querySelector('.zv-host .zv-uploading')")
+    out = visual_paste_text(page)
+    assert out.startswith("![&lt;img src=x onerror="), out
+    assert not visual_paste_raw(out), out
+    assert not visual_paste_live(page, wiki, out), out
+
+
+def test_a_word_list_copied_from_a_sub_item_keeps_it(page, wiki):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    item = '<p style="mso-list:l0 level{} lfo1"><span style="mso-list:Ignore">{}&nbsp;</span>{}</p>'
+    html = item.format(2, "o", "sub") + item.format(1, "·", "top") + item.format(2, "o", "under")
+    visual_paste_clipboard(page, html=html, text="sub top under")
+    out = visual_paste_text(page)
+    assert re.fullmatch(r"- sub\n\n?- top\n  - under\n", out), out
+
+
+@pytest.mark.parametrize("html", ["<span>line1</span><br><span>line2</span>",
+                                  '<b style="font-weight:normal;" id="docs-internal-guid-1"><span>line1</span><br><span>line2</span></b>'],
+                         ids=["inline", "gdocs"])
+def test_a_line_break_in_a_paragraph_stays(page, wiki, html):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    visual_paste_clipboard(page, html=html, text="line1\nline2")
+    out = visual_paste_text(page)
+    assert re.fullmatch(r"line1(\\|  )?\nline2\n", out), out
+
+
+def test_an_image_path_to_another_host_is_not_this_wikis(page, wiki):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    origin = page.evaluate("location.origin")
+    for src in ["/.//evil.example/t.png", f"{origin}//evil.example/t.png", "/x/..//evil.example/a.png"]:
+        visual_rt(page, "s.setText('')")
+        visual_rt(page, "ed.commands.focus('start')")
+        visual_paste_clipboard(page, html=f'<p>a <img src="{src}"> b</p>', text="a b")
+        out = visual_paste_text(page)
+        assert not re.search(r"\]\(//", out), (src, out)
