@@ -1468,6 +1468,9 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .task-list-item, .zv-host li[data-checked] { list-style: none; margin-left: -1.25rem; }
 .task-list-item-checkbox, .zv-host li[data-checked] > label > input { cursor: pointer; margin-right: .4rem; accent-color: var(--link); }
 .zv-host li[data-checked] > label { float: left; }
+/* Tiptap's task item starts with a paragraph; a block after it starts
+   under the checkbox, never beside it. */
+.zv-host li[data-checked] > div > :not(:first-child) { clear: left; }
 
 /* ── Task references ([[task:…]], taskRefHTML in go/internal/web/render.go) ─────────────────── */
 
@@ -2494,7 +2497,11 @@ body.editor-page main {
 }
 .zv-wrap > .zv-host:focus-within { border-color: var(--link); }
 /* Its text is set by the page's content rules (the host is a
-   .page-content), in the page's column: 46rem, centred in a wider box.
+   .page-content), in the page's column: its padding leaves the text as
+   wide as the view's (46rem from 1320px, with the side columns; below,
+   main's 800px less its padding, which the editor's pane less its own
+   borders, its form's padding and this padding also leaves; on a phone
+   1rem as before).
    What the editor holds differently is fitted here: the title (its first
    H1) as the page's header shows it, with the rule under it; a code
    block's code a block, as highlight.js's .hljs makes it on the page (else
@@ -2502,7 +2509,9 @@ body.editor-page main {
    paragraphs as the item's and the cell's text; a task list
    next to a bullet list (Tiptap keeps them apart) as the one list the
    markdown has. tests/e2e/test_visual_page_styles.py holds it. */
-.zv-host > .ProseMirror { flex: 1 0 auto; width: 100%; max-width: calc(46rem + 2rem); margin-inline: auto; padding: 1rem; outline: none; }
+.zv-host > .ProseMirror { flex: 1 0 auto; padding: 1rem; outline: none; }
+@media (min-width: 641px) and (max-width: 1319px) { .zv-host > .ProseMirror { padding-inline: .625rem; } }
+@media (min-width: 1320px) { .zv-host > .ProseMirror { padding-inline: max(1rem, (100% - 46rem) / 2); } }
 .zv-host > .ProseMirror > :first-child { margin-top: 0; }
 .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) { margin: 0 0 1.5rem; padding-bottom: .35rem; }
 .zv-host pre > code { display: block; }
