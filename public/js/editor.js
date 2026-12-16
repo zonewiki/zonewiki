@@ -64,7 +64,7 @@ if (editorTextarea && previewPane) {
     const conflict = res?.redirected && res.url.includes('conflict=1');
     if (res && (res.ok || res.redirected) && !conflict) { window.location.href = href; return; }
     formSubmitting = false;
-    if (conflict) conflictInfo().then(info => { if (info) showConflictBanner(true, info); else if (info === null) { formSubmitting = true; window.location.href = href; } });
+    if (conflict) conflictInfo().then(info => { if (info) showConflictBanner(true, info); else if (info === null) window.location.href = href; });
     else showSaveFailed(res);
   }
   // #editor-form[data-surface] names the live surface once the one chosen
