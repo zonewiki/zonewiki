@@ -661,7 +661,7 @@ func (tl *Tools) mcpListsText(user asker.Asker) string {
 		if said := tl.wk.Access.ListSpaceSaid(lists[ref].Owner); said != "" {
 			facts = append(facts, said)
 		}
-		if lists[ref].LeftOut() && (lists[ref].Private() || !tl.wk.Tasks.MineAssigns(user)) {
+		if lists[ref].LeftOut() && lists[ref].Private() && tl.wk.Tasks.HasMine(user) {
 			facts = append(facts, "left out of My tasks")
 		}
 		lines = append(lines, "- "+ref+" ("+strings.Join(facts, "; ")+")")

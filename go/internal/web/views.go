@@ -175,11 +175,11 @@ func (sv *Server) taskCountsOnce(rq *shared.Req) wiki.TaskCounts {
 
 // tasksLinkHref: where the Tasks links go: back to the view of the list
 // switcher /tasks showed last in this browser (tasksPlaceCookie), while
-// the user still sees it there; else My tasks (/tasks?list=mine). With no
-// list in the wiki /tasks, which is the same tasks; to who has no My tasks
-// (a viewer: HasMine) /tasks, All tasks.
+// the user still sees it there; else My tasks (/tasks?list=mine), or All
+// tasks (/tasks) to who has none (a viewer: HasMine). With no list in the
+// wiki /tasks, which is the same tasks.
 func (sv *Server) tasksLinkHref(rq *shared.Req) string {
-	if len(sv.wk.Tasks.TaskListsFor(rq)) == 0 || !sv.wk.Tasks.HasMine(rq.Who()) {
+	if len(sv.wk.Tasks.TaskListsFor(rq)) == 0 {
 		return "/tasks"
 	}
 	place := rq.TasksPlace // on /tasks the view it shows, else the cookie's
@@ -190,6 +190,9 @@ func (sv *Server) tasksLinkHref(rq *shared.Req) string {
 	}
 	if href := sv.wk.Tasks.PlaceHrefFor(rq, place); href != "" {
 		return href
+	}
+	if !sv.wk.Tasks.HasMine(rq.Who()) {
+		return "/tasks"
 	}
 	return tasklogic.MineHref
 }

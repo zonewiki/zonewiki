@@ -197,12 +197,15 @@ func (tk *Tasks) hasUpdates(user access.Asker) bool {
 	return user.Name != "" && user.Name != store.Visitor
 }
 
-// ScopeFilter: the tasks a view of scope shows user: My tasks (MineScope),
-// Updates (UpdatesScope: those with news for them), or what InScope says
-// of a list's ref, "none" or "".
+// ScopeFilter: the tasks a view of scope shows user: My tasks (MineScope;
+// every task to who has none, HasMine, whatever door named it), Updates
+// (UpdatesScope: those with news for them), or what InScope says of a
+// list's ref, "none" or "".
 func (tk *Tasks) ScopeFilter(user access.Asker, scope string, lists map[string]tasksyntax.ListInfo) func(*access.Task) bool {
-	if scope == tasksyntax.MineScope {
+	if scope == tasksyntax.MineScope && tk.HasMine(user) {
 		return tk.MineFilter(user, lists)
+	} else if scope == tasksyntax.MineScope {
+		scope = ""
 	}
 	if scope == tasksyntax.UpdatesScope {
 		has := tk.hasUpdates(user)

@@ -53,6 +53,34 @@ func TestAViewerHasNoMyTasks(t *testing.T) {
 			t.Errorf("%s: a list=mine embed offers My tasks' settings", c.name)
 		}
 	}
+	// The Tasks links go back to the list /tasks showed last, for a viewer
+	// too; else to All tasks.
+	for name, want := range map[string]string{"carol": "/tasks?list=team", "alice": "/tasks?list=team"} {
+		rq := &shared.Req{User: access.AsUser(name), TasksPlace: "list:team"}
+		if got := sv.tasksLinkHref(rq); got != want {
+			t.Errorf("%s's Tasks links from team: %q", name, got)
+		}
+	}
+	// What the routes answer for list=mine (and ?lists= naming it): All
+	// tasks to a viewer, even a list's tasks left out of My tasks.
+	if err := wk.Tasks.SetListSettingsOp(access.AsUser("bob"), "team", map[string]string{"home": "off"}); err != nil {
+		t.Fatal(err)
+	}
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		wikitest.NewTask(ph, t, wk, "bob", "Plan the week", false, "list", "team")
+	})
+	for _, target := range []string{"/api/tasks?list=mine", "/api/tasks?lists=%7Cmine", "/api/tasks/export?list=mine", "/api/tasks?list=all"} {
+		w := team15aGet(t, wk, "carol", target)
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "Plan the week") {
+			t.Errorf("a viewer's %s: %d %.200s", target, w.Code, w.Body.String())
+		}
+	}
+	if cd := team15aGet(t, wk, "carol", "/api/tasks/export?list=mine").Header().Get("Content-Disposition"); !strings.Contains(cd, "zone-tasks-all-") {
+		t.Errorf("a viewer's export of list=mine: %q", cd)
+	}
+	if w := team15aGet(t, wk, "alice", "/api/tasks?list=mine"); w.Code != 200 || strings.Contains(w.Body.String(), "Plan the week") {
+		t.Errorf("an editor's My tasks holds the list's backlog: %d", w.Code)
+	}
 	// /tasks?list=mine: All tasks, at /tasks, for a viewer; My tasks for an editor.
 	if w := team15aGet(t, wk, "carol", "/tasks?list=mine&view=open"); w.Code != 302 || w.Header().Get("Location") != "/tasks?view=open" {
 		t.Errorf("a viewer's /tasks?list=mine: %d %q", w.Code, w.Header().Get("Location"))

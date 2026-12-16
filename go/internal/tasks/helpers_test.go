@@ -1309,7 +1309,7 @@ func withGroups(t *testing.T, cn *Tasks, includes map[string][]string, users ...
 	s.Users, s.Includes = map[string]*people.User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &people.User{Name: name}
+		s.Users[name] = &people.User{Name: name, Role: people.RoleEditor}
 		if groups != "" {
 			s.Users[name].Groups = strings.Split(groups, ",")
 		}
@@ -1320,11 +1320,13 @@ func withGroups(t *testing.T, cn *Tasks, includes map[string][]string, users ...
 	}
 }
 
+// withUsers: the users are these names alone, each an editor, as a
+// settings file gives a user with no role.
 func withUsers(t *testing.T, cn *Tasks, names ...string) {
 	t.Helper()
 	cn.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
-		cn.Settings().Users[n] = &people.User{Name: n}
+		cn.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
 	}
 }
 
