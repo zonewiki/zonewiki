@@ -122,12 +122,14 @@ func (wk *Wiki) settingsSwapped() { wk.Pages.ForgetSettingsCaches() }
 // the git remote (SettingsTaken, from tookSettings): the connections of who is no user any
 // more, however they went (the admin page ends them too, at once), else
 // one came alive again for a user later made under that name; the links
-// of who is no admin; and the morning's mail, whose loop looks again now
+// of who is no admin; My tasks' tabs given to who has none yet
+// (SeedMineTabs); and the morning's mail, whose loop looks again now
 // (who has an address, and the wiki's timezone, say when it is due) and
 // says so in .zone/wake.
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.Access.EndGoneUsersGrants(old, s) // logged
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
+	wk.Tasks.SeedMineTabs(s) // a user added has My tasks' tabs before their first visit (mineseed.go)
 	wk.News.KickDigests()
 }
 
@@ -160,7 +162,7 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // (NameAtStart: the wiki named, or a new one noted as format 1), the home
 // page, what an earlier run left (drafts, imports, and where the store has
 // upkeep staged copies and cut-off writes' temp files; the start's warning
-// of "~" in names), the task files and the store's work for later
+// of "~" in names), My tasks' tabs (SeedMineTabs), the task files and the store's work for later
 // (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.SessionKey = store.SecretKey(wk.Store.Cfg.Data)
@@ -180,7 +182,8 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	if err := wk.Spaces.NameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
-	wk.Tasks.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
+	wk.Tasks.MendTaskFiles()                   // a task's files outside its space's folder go there (taskfilesmend.go)
+	wk.Tasks.SeedMineTabs(wk.Store.Settings()) // My tasks' tabs, to who has none yet (mineseed.go)
 	if up != nil {
 		wk.Pages.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill

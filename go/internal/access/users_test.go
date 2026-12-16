@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/settingsfile"
+	"zonewiki/internal/store"
 )
 
 // movedMustParse, a copy of wikitest.MustParse: the settings file text
@@ -73,5 +74,32 @@ func TestRolesInTheFile(t *testing.T) {
 	}
 	if got := people.SettingsChange(many, one); got != "Change settings: d is no longer shared" {
 		t.Errorf("change from shared: %q", got)
+	}
+}
+
+// Who has My tasks: an admin and an editor; a viewer, the visitor (of a
+// wiki public to edit too), Zonewiki itself, a name the settings don't
+// know and a role access doesn't know have none (HasMyTasks fails closed).
+func TestHasMyTasksIsAnAdminsOrAnEditors(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	hash := people.HashPassword("p")
+	s, err := people.LoadSettings(movedMustParse(t, "[user a]\npassword = "+hash+"\nrole = admin\n\n[user e]\npassword = "+hash+
+		"\n\n[user v]\npassword = "+hash+"\nrole = viewer\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"a": true, "e": true, "v": false, store.Visitor: false, "": false, "nobody": false} {
+		if got := ac.HasMyTasks(s, name); got != want {
+			t.Errorf("%q has My tasks: %v", name, got)
+		}
+	}
+	s.Users["e"].Role = "boss" // a role written past the file's check
+	if ac.HasMyTasks(s, "e") {
+		t.Error("an unknown role has My tasks")
+	}
+	ac.Cfg.Public = store.PublicEdit
+	if ac.HasMyTasks(s, store.Visitor) {
+		t.Error("the visitor of a wiki public to edit has My tasks")
 	}
 }

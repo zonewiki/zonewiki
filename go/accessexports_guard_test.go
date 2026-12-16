@@ -157,6 +157,9 @@ var accessForDoors = []string{
 	// access's guide checks and the writes name a page alike): the web's
 	// history and mcp's write tools name a page by it.
 	"Access.PageNamed", "Access.PagePathKey",
+	// Who has My tasks, one rule for the tasks' seed and the doors that
+	// draw My tasks, its links and its views (a viewer has none).
+	"Access.HasMyTasks",
 }
 
 // TestOnlyTheWikiAsksTheAccessLayer: no package of go/ but go/internal/wiki

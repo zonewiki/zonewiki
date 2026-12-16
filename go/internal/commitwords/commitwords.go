@@ -274,6 +274,7 @@ var (
 	ExamplesAdded       = commitWords("Add the example pages")
 	FormatNoted         = commitWords("Note the format of the wiki's files")
 	TaskFilesMended     = commitWords("Move tasks' files to their tasks' spaces")
+	MineTabsGiven       = commitWords("Give My tasks its tabs")
 	OwnFilesUntracked   = commitWords("Stop keeping Zonewiki's own files in git")
 	FoldersMoved        = commitWords("Move the users' and the groups' folders into spaces/")
 	FoldersRepointed    = commitWords("Re-point links, list names and pins to the folders in spaces/")
@@ -295,7 +296,7 @@ var saidWordings = []Word{
 	TasksCompleted, TasksUpdated, TasksUncommittedSaved, TasksReordered, MyTasksReordered, AllSettingsChanged,
 	SpacePagesDeleted, SpaceLeftRemoved, SpacePagesMovedIn, FileUploaded, TagRenamed, TagMerged,
 	LinksRepointed, RenamedListPointed, MovedListPointed, PrivateListsPointed, NewListPinned, DeletedListUnpinned,
-	PagesReplaced, ExamplesAdded, FormatNoted, TaskFilesMended, OwnFilesUntracked,
+	PagesReplaced, ExamplesAdded, FormatNoted, TaskFilesMended, MineTabsGiven, OwnFilesUntracked,
 	FoldersMoved, FoldersRepointed, SavedBeforeMove,
 }
 
