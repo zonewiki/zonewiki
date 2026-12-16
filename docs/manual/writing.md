@@ -21,7 +21,7 @@ The [visual editor](#the-visual-editor) shows the page as it reads instead, with
 You don't need to save by hand.
 
 - **Auto-save**: two seconds after you stop typing, Zonewiki writes your text to the page's file.
-  A dot ● in the toolbar shows while there are changes not yet written.
+  A dot ● beside **Done** shows while there are changes not yet written.
 - **Done** (or `Ctrl+S`) saves, records the page as a new version in its history and takes you back to the page.
   If it can't, a banner says **Not saved** and why; your text stays in the editor, and **Done** tries again.
 - Leaving the editor any other way, by a link or the browser's Back button, saves what you typed too.
@@ -199,6 +199,7 @@ Your own choice wins over the default.
 A button is greyed out where it would change more than you asked, such as a heading inside a table cell.
 `Tab` in a list indents the item; press `Esc` and then `Tab` to leave the text for the next control.
 
+The toolbar is below the text, and stays at the bottom of the window while you scroll, so the page keeps its place when you click **Edit**: the title is where the page has it, and you edit it right there.
 On a phone the toolbar sits below the text, just above the keyboard, and scrolls sideways.
 Tapping a button keeps the keyboard open.
 

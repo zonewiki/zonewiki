@@ -259,7 +259,7 @@ def test_backlinks_chip_tap_opens_list_without_scrolling(new_page, wiki):
     chip.tap()                                  # a second tap closes it
     expect(tip).to_be_hidden()
     chip.tap()
-    phone.locator("h1").first.tap()             # so does a tap elsewhere
+    phone.locator("h1").first.tap(position={"x": 10, "y": 10})  # so does a tap elsewhere (the title, clear of the list)
     expect(tip).to_be_hidden()
     chip.tap()
     tip.get_by_role("link", name="Beta").tap()  # and its links navigate

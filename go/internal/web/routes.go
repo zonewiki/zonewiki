@@ -428,6 +428,7 @@ type pageFrame struct {
 	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
 	Menu                                          *pageMenuView // the ⋯ menu (pageMenu; the editor's frameEditor); nil from the uncommitted list
 	Editing                                       bool          // in the editor (edit.html): its own header, the preview beside it
+	TitleInText                                   bool          // in the editor, a whole page whose text starts with its # title (titleFirst): the text's first line is the title, the frame has no h1
 }
 
 // frameOf: the frame of the page slug, its text content, as the asker of

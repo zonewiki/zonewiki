@@ -14,7 +14,7 @@
     <a href="/uncommitted" class="btn">← Uncommitted</a>
   {{- else}}
     {{- if not .ReadOnly}}
-    <a href="{{url "edit" .Slug}}" class="btn">Edit</a>
+    <a href="{{url "edit" .Slug}}" class="btn btn-head">Edit</a>
     {{- end}}
     {{template "menu_button"}}
   {{- end}}

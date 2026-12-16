@@ -534,7 +534,7 @@ class TestViewPage:
         write_page(wiki_dir, "garden", "# Garden\n\n## Beds\n")
         body = client.get("/page/garden", headers=HOST).get_data(as_text=True)
         header = body.split('<div class="page-header-actions">', 1)[1].split("</div>", 1)[0]
-        assert '<a href="/edit/garden" class="btn">Edit</a>' in header
+        assert '<a href="/edit/garden" class="btn btn-head">Edit</a>' in header
         assert body.count('class="btn page-menu-btn"') == 1
         menu = body.split('<div class="page-menu" id="page-menu"', 1)[1].split("</div>", 1)[0]
         assert re.findall(r'role="menuitem"[^>]*>([^<]+)', menu) == ["Present"] + ["History"] * settings.GIT_ENABLED + ["Print…", "Watch", "Share…", "Rename…", "Delete…"]

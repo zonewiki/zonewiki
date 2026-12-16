@@ -165,23 +165,27 @@ def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
 
 
 def editor_header(page):
-    """The page header's buttons, Done and the page's ⋯, on one line: their
-    box's width and height."""
+    """The page header's buttons, Done and the page's ⋯, on one line (their
+    middles): their box's width and height."""
     actions = page.locator(".page-header-actions")
     expect(actions.locator(".btn:visible")).to_have_text(["Done", "⋯"])
     done, more = box_of(actions.get_by_role("button", name="Done", exact=True)), box_of(actions.locator(".page-menu-btn"))
-    assert abs(done["y"] - more["y"]) < 2, (done, more)
+    assert abs(done["y"] + done["height"] / 2 - more["y"] - more["height"] / 2) < 1, (done, more)
     at = box_of(actions)
     return at["width"], at["height"]
 
 
 def test_the_switch_is_an_item_of_the_pages_menu_in_both_editors(page, wiki):
-    # Done and ⋯, as the view's Edit and ⋯, in both editors; the switch
-    # the ⋯'s item naming the other editor, none in the visual toolbar.
+    # Done and ⋯, the view's Edit and ⋯ in their place and size, in both
+    # editors; the switch the ⋯'s item naming the other editor, none in the
+    # visual toolbar.
     wiki.write("odd", ODD)
     choices = visual_editor_posts(page, "/api/editor-choice")
+    page.goto("/page/odd")
+    seen = box_of(page.locator(".page-header-actions"))
     visual_editor_open(page, "odd", "markdown")
     at = editor_header(page)
+    assert at == (seen["width"], seen["height"]), (at, seen)
     page.locator(".page-header .page-menu-btn").click()
     expect(page.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Edit visually", "Rename…", "Delete…"])
     page.locator("#editor-switch-item").click()

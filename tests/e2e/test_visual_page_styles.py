@@ -5,11 +5,12 @@ page in the view and in the visual editor and compares, block by block,
 where each block's left edge is (from its column's edge, and in the
 window: the editor is in the view's frame), its width, font size, line
 height and height, and the step from one block's top to the next's.
-Absolute tops are not compared: the editor's formatting bar sits above the
-text."""
+Absolute tops are compared on a page with its title in place, the line
+of who sees it and its meta row (the last tests)."""
 
 import pytest
-from conftest import SCREENSHOT_DIR, TOUCH_PHONE, still
+from conftest import SCREENSHOT_DIR, TOUCH_PHONE, box_of, still
+from editor_driver import markdown_field, switch_editor
 from playwright.sync_api import expect
 
 from test_visual_editor import visual_editor_default, visual_editor_open
@@ -186,3 +187,90 @@ def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page,
     assert abs(text["left"] - view["left"]) <= 1 and abs(text["width"] - view["width"]) <= 1, (view, text)
     assert size == "16px"
     page.screenshot(path=str(SCREENSHOT_DIR / "visual-styles-edit-phone.png"))
+
+
+# A page with its title (35 characters, two lines on a phone), the line of
+# who sees it (a private page; shown where nothing hovers) and a meta row
+# (when it changed; its tags with frontmatter).
+FRAME_PAGE = "# The garden shed and its winter plan\n\nThe first paragraph.\n\n## Later\n\nMore.\n"
+FRAME_FRONT = "---\ntags: [garden, plans]\n---\n"
+FRAME_SLUG = "spaces/~/tester/shed"
+
+FRAME_JS = """(edit) => {
+  const box = sel => { const el = document.querySelector(sel); if (!el) return null;
+    const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
+  const root = edit ? '.zv-host .ProseMirror' : 'article.page-content';
+  return { title: box(edit ? root + ' > h1' : '.page-header'), meta: box('.page-meta-wrapper'),
+    seen: box('.page-seen'), first: box(root + ' > p'), frameH1: !!document.querySelector('.page-header h1'),
+    front: box('.zv-box-frontmatter'), actions: box('.page-header-actions') };
+}"""
+
+
+@pytest.mark.parametrize("front", ["", FRAME_FRONT], ids=["plain", "frontmatter"])
+@pytest.mark.parametrize("device", ["desktop", "phone"])
+def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_page, wiki, device, front):
+    """Edit makes the text editable and moves nothing: the title is the
+    editor's first H1, in the view's title's box (the view's header, with
+    the rule under it), the buttons beside it as wide as the view's; the
+    page's line of who sees it and its meta row, read-only and outside the
+    editable text, under it; the first paragraph where the view has it.
+    With frontmatter its box comes first, under the buttons, and all of
+    it is as much lower."""
+    wiki.write(FRAME_SLUG, front + FRAME_PAGE)
+    page = new_page(**({"viewport": {"width": 1440, "height": 900}} if device == "desktop" else TOUCH_PHONE))
+    page.goto("/page/" + FRAME_SLUG)
+    still(page)
+    view = page.evaluate(FRAME_JS, False)
+    page.screenshot(path=str(SCREENSHOT_DIR / f"visual-frame-view-{device}{front and '-front'}.png"))
+    visual_editor_default(page)
+    visual_editor_open(page, FRAME_SLUG)
+    expect(page.locator(".zv-host .ProseMirror > h1")).to_have_text("The garden shed and its winter plan")
+    still(page)
+    edit = page.evaluate(FRAME_JS, True)
+    page.screenshot(path=str(SCREENSHOT_DIR / f"visual-frame-edit-{device}{front and '-front'}.png"))
+    assert not edit["frameH1"], "the frame keeps its h1 while the title is the text's"
+    shift = edit["title"]["y"] - view["title"]["y"]
+    assert bool(front) == bool(edit["front"]) == (shift > 0), (front, edit["front"], shift)
+    if front:
+        assert edit["front"]["y"] >= edit["actions"]["y"] + edit["actions"]["height"], "the box is under the buttons"
+    for k in ("title", "meta", "seen", "first"):
+        if k == "seen" and not (view[k] or {}).get("height"):
+            continue  # a screen that hovers: the mark's tooltip says it
+        assert edit[k], f"the editor has no {k}"
+        for d in ("x", "y", "width", "height") if k != "first" else ("x", "y"):
+            moved = shift if d == "y" else 0
+            assert abs(view[k][d] + moved - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}, front {moved}"
+    assert device == "desktop" or view["seen"], "a phone's view says who sees the page"
+    if front:
+        expect(page.locator("#editor-page-meta .page-tags")).to_have_text("gardenplans")
+    # Never in the text: outside the editable element; the caret goes from
+    # the title's end to the first paragraph, by → and by ↓, past it.
+    assert page.evaluate("() => !document.querySelector('#editor-page-meta').closest('[contenteditable]')")
+    h1 = page.locator(".zv-host .ProseMirror > h1")
+    for key in ("ArrowRight", "ArrowDown"):
+        h1.click()
+        h1.evaluate("h => { const t = h.firstChild; getSelection().collapse(t, t.length); }")
+        page.keyboard.press(key)
+        assert page.evaluate("() => getSelection().anchorNode.parentElement.closest('p')?.textContent") == "The first paragraph.", key
+    page.keyboard.press("Home")
+    page.keyboard.type("Then ")
+    expect(page.locator(".zv-host .ProseMirror > p").first).to_have_text("Then The first paragraph.")
+    expect(page.locator("#editor-page-meta .page-meta-wrapper")).to_contain_text("Changed")
+
+
+def test_the_markdown_editor_has_the_title_in_its_text_and_the_meta_above(page, wiki):
+    """In markdown the title is the text's first line, the frame has no h1;
+    the meta row is above the text, and comes back there from visual."""
+    wiki.write(FRAME_SLUG, FRAME_FRONT + FRAME_PAGE)
+    visual_editor_default(page)
+    visual_editor_open(page, FRAME_SLUG)
+    meta = page.locator("#editor-page-meta .page-meta-wrapper")
+    expect(page.locator(".zv-wrap > #editor-page-meta")).to_have_count(1)
+    switch_editor(page, "markdown")
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(page.locator(".page-header h1")).to_have_count(0)
+    expect(page.locator(".page-col > #editor-page-meta")).to_have_count(1)
+    expect(meta).to_contain_text("garden")
+    field = markdown_field(page).locator
+    assert field.input_value().startswith(FRAME_FRONT + "# The garden shed")
+    assert box_of(meta)["y"] < box_of(field)["y"]

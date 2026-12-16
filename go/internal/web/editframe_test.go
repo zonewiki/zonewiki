@@ -83,3 +83,57 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 		t.Error("carol's refused editor shows a frame or the editor")
 	}
 }
+
+// The title is edited in place (TitleInText) where the editor opens a
+// whole page whose text starts with its # title, after frontmatter and
+// blank lines: the frame has no h1, the mark of who sees it goes beside
+// the buttons. A section, a new page and a text without a title first keep
+// the frame's h1. The saved page's page-seen line and meta row (its tags,
+// its tldr) come along, read-only, for a whole page only.
+func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
+	wk := wikitest.New(t, map[string]string{
+		"spaces/~/alice/titled": "# Titled page\n\nText.\n\n## Part\n\nMore.\n",
+		"spaces/~/alice/front":  "---\ntags: [shed]\n---\n\n# Front page\n\nText.\n",
+		"spaces/~/alice/plain":  "---\ntldr: Short.\n---\nJust text.\n\n# Late title\n",
+		"spaces/~/alice/index":  "# Alice\n",
+	})
+	wikitest.WithUsers(t, wk, "alice")
+	frameH1 := regexp.MustCompile(`<header class="page-header frame-header">\s*<h1>`)
+	for _, c := range []struct {
+		target, tag     string
+		inText, hasMeta bool
+	}{
+		{"/edit/spaces/~/alice/titled", "", true, true},
+		{"/edit/spaces/~/alice/front", "shed", true, true},
+		{"/edit/spaces/~/alice/plain", "Short.", false, true},
+		{"/edit/spaces/~/alice/titled?section=1", "", false, false},
+		{"/edit/spaces/~/alice/new-one", "", false, false},
+	} {
+		w := team15aGet(t, wk, "alice", c.target)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: %d", c.target, w.Code)
+		}
+		b := w.Body.String()
+		if got := !frameH1.MatchString(b); got != c.inText {
+			t.Errorf("%s: frame's h1 left out %v, want %v", c.target, got, c.inText)
+		}
+		if got := strings.Contains(b, " title-in-text") && strings.Contains(b, `class="head-mark"> <span class="lock"`); got != c.inText {
+			t.Errorf("%s: title in text with the mark beside the buttons %v, want %v", c.target, got, c.inText)
+		}
+		meta := regexp.MustCompile(`(?s)<div class="editor-page-meta" id="editor-page-meta">(.*?)</div>\n`).FindStringSubmatch(b)
+		if (meta != nil) != c.hasMeta {
+			t.Fatalf("%s: page-seen and meta row shown %v, want %v", c.target, meta != nil, c.hasMeta)
+		}
+		if meta == nil {
+			if strings.Contains(b, `class="page-seen"`) || strings.Contains(b, "page-meta-wrapper") {
+				t.Errorf("%s: page-seen or meta row outside the block", c.target)
+			}
+			continue
+		}
+		for _, want := range []string{`<p class="page-seen">🔒 Only you see this page.</p>`, c.tag} {
+			if !strings.Contains(meta[1], want) {
+				t.Errorf("%s: the block has no %s: %s", c.target, want, meta[1])
+			}
+		}
+	}
+}

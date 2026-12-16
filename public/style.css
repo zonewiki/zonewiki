@@ -388,7 +388,8 @@ main {
   }
   .rail { display: block; }
   .page-col { min-width: 0; container-type: inline-size; }
-  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started) {
+  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started),
+  .page-col > .editor-page-meta > :is(.page-meta-wrapper, .page-tldr) {
     max-width: 46rem; margin-inline: auto;
   }
   .page-foot { display: none; }
@@ -477,6 +478,34 @@ main {
   padding-bottom: .35rem;
   border-bottom: 1px solid color-mix(in srgb, var(--muted) 60%, var(--border));
 }
+
+/* The page frame's header (page_frame): the title the card's width, its
+   end kept free (--head-actions-w) of the buttons, which sit at its top
+   right out of its flow. The view's Edit and ⋯ and the editor's Done and ⋯
+   take one room, so a title breaks at the same word in both, and the
+   editor's own title (its first H1, Editor layout) keeps the same end. A
+   page from the uncommitted list (Commit, ← Uncommitted) has its row. */
+.page-col {
+  --head-main-w: 3.25rem; --head-menu-w: 2.1rem;
+  --head-actions-w: calc(var(--head-main-w) + .5rem + var(--head-menu-w) + 1rem);
+  --head-actions-top: .6375rem; --head-actions-h: calc(1.6 * .8125rem + .6rem + 2px);
+}
+.page-col.read-only { --head-actions-w: calc(var(--head-menu-w) + 1rem); }
+.frame-header {
+  display: block; position: relative;
+  min-height: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);  /* border-box: with the padding and rule under it */
+}
+.frame-header > h1 { padding-inline-end: var(--head-actions-w); }
+/* At the top, the buttons' text on the title's first line; the header
+   (and the editor's title) as tall as they reach. */
+.frame-header > .page-header-actions { position: absolute; top: var(--head-actions-top); right: 0; }
+/* Over the editor's text, which is positioned (its meta row's place). */
+.page-grid.editing .frame-header > .page-header-actions { z-index: 6; }
+.frame-header .btn-head { width: var(--head-main-w); padding-inline: 0; text-align: center; line-height: 1.6; }
+.frame-header .page-menu-btn { width: var(--head-menu-w); padding-inline: 0; }
+.frame-header:has(a[href="/uncommitted"]) { display: flex; }
+.frame-header:has(a[href="/uncommitted"]) > h1 { padding-inline-end: 0; }
+.frame-header:has(a[href="/uncommitted"]) > .page-header-actions { position: static; }
 
 /* The visual editor's title (its first H1) is set as this one. */
 .page-header h1, .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
@@ -2265,7 +2294,8 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
 .page-header-actions [hidden] { display: none; }
 
 .save-dot {
-  font-size: .5rem;
+  position: absolute; top: 50%; right: calc(var(--head-menu-w) + .25rem); transform: translate(50%, -50%);
+  font-size: .5rem; line-height: 1;
   color: transparent;
   user-select: none;
   transition: color .3s;
@@ -2273,6 +2303,7 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
 .save-dot.unsaved { color: var(--muted); }
 /* "Merged bob's changes", for a few seconds after a save merged (editor.js takeMerged). */
 .merge-note {
+  position: absolute; top: 100%; right: 0; max-width: 20rem; margin-top: .3rem;
   font-size: .78rem;
   color: var(--muted);
   white-space: nowrap;
@@ -2301,6 +2332,51 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
 }
 /* A long title breaks, never pushes Done off a phone's screen. */
 .page-grid.editing .page-header h1 { min-width: 0; overflow-wrap: anywhere; }
+/* The title in place (title-in-text: a whole page whose text starts with
+   it): no h1 in the header. In visual the header is its buttons alone,
+   over the editor's first H1, which is where the view has its title, its
+   end as free; under it the saved page's lines of who sees it and its meta
+   row (#editor-page-meta, moved there by js/editor.js placePageMeta, read-only
+   and outside the editable element), in the room the H1's margin makes
+   (--zv-meta-h), as the view has them. In markdown the header keeps the
+   buttons' height, the title the text's first line. The mark of who sees
+   the page goes left of the buttons, the H1's end free for it too. */
+.page-grid.title-in-text .frame-header { border-bottom: 0; padding-bottom: 0; }
+/* Above the text in visual, the header is no more than its buttons, but
+   where a frontmatter box or a notice comes first, under the buttons. */
+.page-grid.title-in-text:has(#editor-form[data-surface=visual]):not(:has(
+  .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])),
+  .ProseMirror > .zv-box-frontmatter:first-child)) .frame-header { min-height: 0; margin: 0; }
+.page-grid.title-in-text #editor-form[data-surface=visual] { padding-top: 0; }
+.page-grid.title-in-text .zv-host > .ProseMirror { padding-top: 0; }
+.page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
+  padding-inline-end: var(--head-actions-w);
+  min-height: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);  /* border-box: with the padding and rule under it */
+  margin-bottom: calc(1.5rem + var(--zv-meta-h, 0px));
+}
+/* At the view's title's end are the mark of who sees the page (after a
+   space) and the link that copies its address (.heading-link, 1.3em,
+   js/page.js): the H1's end keeps their room (--head-mark-w, the view's
+   mark's width, from js/editor.js), so a title breaks where the view's
+   does. The mark itself is beside the buttons, its space's name in its
+   tooltip. */
+.page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1)::after {
+  content: ""; display: inline-block; width: 1.3em;
+}
+.page-grid.title-in-text:has(.head-mark) .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1)::after {
+  width: calc(var(--head-mark-w, 1em) + .25em + 1.3em);
+}
+.head-mark {
+  position: absolute; right: 100%; top: 50%; transform: translateY(-50%); margin-right: .25rem;
+  font-family: var(--serif); font-size: 2rem; font-weight: 500; line-height: 1; white-space: nowrap;
+}
+.head-mark .group-mark-name { position: absolute; visibility: hidden; }
+.editor-page-meta { display: contents; }
+.zv-wrap { position: relative; }
+.zv-wrap > .editor-page-meta {
+  display: flow-root; position: absolute; left: 0; right: 0;
+  top: calc(var(--zv-meta-top, 0px) + 1.5rem);
+}
 /* The build's corner would sit on the card when the preview moves it left. */
 body.editing .zone-build { display: none; }
 .format-bar::-webkit-scrollbar { display: none; }
@@ -2353,14 +2429,14 @@ body.editing .zone-build { display: none; }
 }
 #editor-textarea:focus { border-color: var(--link); }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
-   toolbar above it, sticking to the window's top as the formatting bar
-   does; the switch between the two an item of the page's ⋯ menu.
+   toolbar below it, sticking to the window's bottom while the text goes on
+   below (nothing comes above the title, so a page's text stays where its
+   view has it); the switch between the two an item of the page's ⋯ menu.
    In visual the formatting bar and the phone's Preview are hidden. */
 .zv-wrap { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
 /* Its toolbar (js/visual/toolbar.js): the formatting bar's buttons in one
-   line that scrolls sideways. On a phone it
-   is below the text, and fixed at the keyboard's top while a keyboard
+   line that scrolls sideways, below the text. On a phone it is fixed at the keyboard's top while a keyboard
    covers the page (--zv-keyboard, from visualViewport). */
 .zv-toolbar {
   display: flex;
@@ -2371,9 +2447,10 @@ body.editing .zone-build { display: none; }
   flex-shrink: 0;
 }
 .zv-toolbar::-webkit-scrollbar { display: none; }
+.zv-wrap > .zv-toolbar { order: 1; }
 @media (min-width: 641px) {
   .zv-wrap > .zv-toolbar {
-    position: sticky; top: var(--notice-h); z-index: 5;
+    position: sticky; bottom: 0; z-index: 5;
     margin-inline: -.25rem; padding: .3rem .25rem; background: var(--bg);
   }
 }
@@ -2418,7 +2495,6 @@ body.editing .zone-build { display: none; }
   .zv-toolbar .zv-text-btn, .zv-style-btn { height: 2.6rem; }
 }
 @media (max-width: 640px) {
-  .zv-wrap > .zv-toolbar { order: 1; }
   .zv-toolbar.zv-over-keyboard {
     position: fixed;
     left: 0;
@@ -3026,6 +3102,13 @@ main > .sheet > h2.changes-day {
 
   /* Bigger touch targets */
   .btn { padding: .45rem 1rem; }
+  .page-col {
+    --head-main-w: 3.75rem; --head-menu-w: 2.75rem;
+    --head-actions-top: .4875rem; --head-actions-h: calc(1.6 * .8125rem + .9rem + 2px);
+  }
+  /* Preview (markdown) beside Done and ⋯: the title's end gives it room. */
+  #mobile-preview-btn { width: 4.75rem; padding-inline: 0; }
+  .frame-header:has(#mobile-preview-btn:not([hidden])) { --head-actions-w: calc(var(--head-main-w) + 4.75rem + 1rem + var(--head-menu-w) + 1rem); }
 
   /* Tables scroll horizontally instead of overflowing */
   .page-content table { display: block; overflow-x: auto; }
@@ -3187,6 +3270,8 @@ a.external-image::before { content: "🖼 "; }
     border: none; border-radius: 0; box-shadow: none; padding: 0; margin: 0; background: none;
   }
   .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content) { max-width: none; }
+  .frame-header { min-height: 0; }
+  .frame-header > h1 { padding-inline-end: 0; }
   .page-col .page-content > :is(pre, table, p.img-block) { width: auto; max-width: 100%; position: static; translate: none; }
   /* The tldr is on the paper, not behind its switch. */
   .tldr-label { display: none; }

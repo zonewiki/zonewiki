@@ -112,8 +112,8 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 // frameEditor puts the editor v of what a asks in its page's frame: a
 // page there gets its view's (frameLinked, from the saved text, with no
 // contents in the left column while editing, its meta row as the view
-// shows it), a new page frameOf's alone. The breadcrumb says Edit, or the
-// section's number; the ⋯ menu is the editor's (page_menu, Editing). The
+// shows it, a section none), a new page frameOf's alone. The breadcrumb
+// says Edit, or the section's number; the ⋯ menu is the editor's (page_menu, Editing). The
 // error of a listing that failed as a whole.
 func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	slug := a.slug
@@ -129,13 +129,19 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 		if err != nil {
 			return err
 		}
-		v.MetaRowHTML = sv.metaRowOf(rq, slug, path, a.content, false)
+		if !v.HasSection {
+			v.MetaRowHTML = sv.metaRowOf(rq, slug, path, a.content, false)
+		}
 	}
 	extra := access.Crumb{Label: "Edit", Href: ""}
 	if v.HasSection {
 		extra = access.Crumb{Label: "§ " + strconv.Itoa(v.Section), Href: ""}
 	}
 	f.BreadcrumbHTML, f.Editing = sv.buildBreadcrumb(rq, slug, a.title, chip, "", extra), true
+	// The title edited in place, where the view has it: a whole page whose
+	// text starts with it. A section, a new page or a text without one
+	// keeps the frame's h1.
+	f.TitleInText = !a.isNew && !v.HasSection && titleFirst(a.content)
 	// The page's ⋯: the switch; Rename… and Delete… of a whole page there
 	// (a visitor, on a public wiki, edits and makes pages, and moves none).
 	f.Menu = &pageMenuView{Slug: slug, Title: a.title, Git: sv.wk.Store.Cfg.Caps.History, Editing: true}
@@ -148,6 +154,15 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	v.pageFrame = f
 	return nil
 }
+
+// titleFirst: content's first line, after its frontmatter and blank
+// lines, is its # title (the visual editor's first H1).
+func titleFirst(content string) bool {
+	_, body := mdtext.ParseFrontmatter(content)
+	return titleFirstRE.MatchString(strings.TrimLeft(body, "\r\n"))
+}
+
+var titleFirstRE = regexp.MustCompile(`^#[ \t]+\S`)
 
 // editAsked: what the editor is opened on: the page (slug), its text and title now or, a new page, its first line; the
 // section asked for (?section=, ?h=) and the rest of the query.

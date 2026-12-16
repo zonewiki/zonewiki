@@ -18,26 +18,36 @@
 {{.TasksHTML}}
 {{end}}
 
-{{define "frame_title"}}{{template "page_h1" .}}{{end}}
+{{- /* The frame's h1, but where the title is the text's first line
+    (TitleInText): then the visual editor's first H1 is set as the view's,
+    in its place, and markdown's is the textarea's first line. */}}
+{{define "frame_title"}}{{if not .TitleInText}}{{template "page_h1" .}}{{end}}{{end}}
 
+{{- /* The view's Edit and ⋯ in their place and size: Done with the dot of
+    unsaved text, and ⋯; the mark of who sees the page left of them while
+    the title is the text's. */}}
 {{define "frame_actions"}}
+  {{- if .TitleInText}}<span class="head-mark">{{template "page_mark" .}}</span>{{end}}
   <span id="save-dot" class="save-dot">●</span>
   <span id="merge-note" class="merge-note" role="status" hidden></span>
   <button type="button" class="btn mobile-only" id="mobile-preview-btn">Preview</button>
-  <button type="submit" form="editor-form" class="btn btn-primary">Done</button>
+  <button type="submit" form="editor-form" class="btn btn-primary btn-head">Done</button>
   {{- /* The page's own ⋯ (page_menu, Editing): the switch between the
       editors, and Rename… and Delete… of a whole page. */}}
   {{template "menu_button"}}
 {{- end}}
 
-{{- /* In the card: who sees the page and its meta row as its view shows
-    them (not edited here: tags and tldr are the text's frontmatter); a new
+{{- /* In the card: a whole page's lines of who sees it and its meta row,
+    read-only as its view shows them, from the saved page (tags and tldr
+    are the text's frontmatter): in markdown above the text, in visual
+    moved under its title (js/editor.js placePageMeta); a new
     page's banners (a new page from a link on a private page, or a
     group's, would be shared: say so, and how to make it there; js/editor.js
     dismisses the note), the hints, and the text. */}}
 {{define "frame_main"}}
-{{- template "page_seen" .}}
-{{.MetaRowHTML}}
+{{- if not (or .IsNew .HasSection)}}
+<div class="editor-page-meta" id="editor-page-meta">{{template "page_seen" .}}{{.MetaRowHTML}}</div>
+{{- end}}
   {{- /* A new page from a link, with pages of its name elsewhere: one click
       points the link at one of them (POST /relink) and opens it. */}}
   {{- if .SameName}}
