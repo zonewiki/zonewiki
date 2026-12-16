@@ -682,6 +682,25 @@ def test_visual_link_dialog_makes_changes_and_removes_links(page, wiki):
     assert visual_links_text(page) == "# Notes\n\nSome words here.garden-plan\n"
 
 
+def test_visual_link_dialog_lists_no_pages_before_two_letters_while_sharing(page, wiki):
+    """Sharing mode: as completion, no page list for one letter."""
+    page.goto("/page/index")
+    with page.expect_navigation():
+        page.keyboard.press("Shift+S")
+    expect(page.locator("html.sharing")).to_have_count(1)
+    visual_links_open(page, wiki)
+    expect(page.locator("html.sharing")).to_have_count(1)
+    page.keyboard.press("Control+k")
+    dialog = page.get_by_role("dialog", name="Link")
+    field = dialog.get_by_role("combobox", name="Page or web address")
+    field.press_sequentially("g")
+    listbox = dialog.get_by_role("listbox", name="Pages")
+    page.wait_for_timeout(300)
+    expect(listbox.get_by_role("option")).to_have_count(0)
+    field.press_sequentially("a")
+    expect(listbox.get_by_role("option").first).to_have_text("garden-plan")
+
+
 def test_visual_link_dialog_keeps_a_link_that_is_no_page(page, wiki):
     # A link to a path, an anchor or another scheme stays a link (it isn't
     # a page's name); only safe schemes are made links.

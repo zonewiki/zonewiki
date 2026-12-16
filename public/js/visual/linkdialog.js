@@ -6,6 +6,7 @@
 // A click on a chip, or Ctrl+K on one or in a link, opens it to change it
 // or take the link away (its words stay).
 import { Extension, NodeSelection, Plugin } from '../../vendor/tiptap/tiptap.js';
+import { sharingOn } from '../actions.js';
 import { loadWikiPages, newPageOffers, onWikiPages, pageMatches } from '../completion.js';
 import { html, putHtml } from '../html.js';
 import { wikilinkHref } from '../mdtext.js';
@@ -115,7 +116,8 @@ export function linkDialog(editor, where) {
 
   function search() {
     const q = to.value.trim();
-    if (!q || linkHref(q)) { list.hide(); return; }
+    // Sharing mode: no list of pages before two letters are typed (as completion).
+    if (!q || linkHref(q) || (sharingOn() && q.length < 2)) { list.hide(); return; }
     const items = newPageOffers(q, pageMatches(q, where), where).map(m => (typeof m === 'string' ? { value: m, label: m } : m));
     list.show(items);
   }
