@@ -382,7 +382,7 @@ No code picks a tab by the kind of source: My tasks opens on Today because its O
 An embed's `view=` and `group=` are the page's, over the source's (Which tab and how).
 
 **A reload (F5) keeps the tab**: the tab shown is remembered for the browser tab (`sessionStorage` `zone-tasks-shown:<path>#<instance>`, saved when a tab is chosen and when the page opens on one), and on a reload (`performance`'s navigation type `reload`) it comes first, before the URL's and the embed's `view`.
-The tab the user chose is kept apart (`zone-tasks-tab:<path>#<instance>`): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
+The tab the user chose is kept apart (`zone-tasks-tab:<path>|<source>#<instance>`, the source the list's ref, `mine` or none, as `/tasks` shows each at one path): it is what a page without a `view` opens on, and a tab a link chose doesn't become that.
 So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
 Opening the page anew (a link, the address bar, another browser tab) follows the URL and the embed as before.
 Any save of a set of tabs forgets both (`forgetSession`), so a remembered index never outlives its set.

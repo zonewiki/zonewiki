@@ -688,6 +688,26 @@ def test_a_page_opens_on_its_view_then_the_tab_remembered_then_opens_on(page, wi
     expect(active).to_have_text(["Soon"])                                     # no view=: remembered
 
 
+def test_a_tab_remembered_in_one_list_leaves_another_on_its_opens_on(page, wiki):
+    """The tab this browser tab remembers is the source's: a tab chosen in
+    one list on /tasks doesn't move another list, on the same path, off
+    its Opens on."""
+    for name in ("shop", "garden"):
+        make_list(page, name)
+        page.goto(f"/tasks?list={name}")
+        was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))
+        tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
+        assert page.request.post("/api/tasks/settings", data={"list": name, "tabs": tabs, "was_tabs": was}).ok
+    assert page.request.post("/api/tasks/settings", data={"list": "garden", "set": {"view": "Later"}}).ok
+    active = page.locator("#tasks-tabs .active")
+    page.goto("/tasks?list=shop")
+    page.locator("#tasks-tabs [data-tab='0']").click()                        # Soon, in shop
+    page.goto("/tasks?list=garden")
+    expect(active).to_have_text(["Later"])                                    # garden's Opens on
+    page.goto("/tasks?list=shop")
+    expect(active).to_have_text(["Soon"])                                     # shop's still remembered
+
+
 def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
     """All tasks' Opens on is everyone's: it offers everyone's tabs, not
     one of the user's own, nor one named as a view (Closed), whose name

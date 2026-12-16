@@ -680,7 +680,10 @@ st.closedYears = [];   // years Closed can show (/api/tasks/closed-years)
 // Remember the active tab per page + embed instance for the current tab only
 // (sessionStorage): a reload lands on the tab it left, but a fresh load
 // in a new tab / next day starts empty so the embed's configured filter loads.
-const tabStorageKey = `zone-tasks-tab:${location.pathname}#${instanceId}`;
+// It is the source's (the list, mine, or none for All tasks): /tasks shows
+// each by ?list=, and a tab chosen in one must not move another off its
+// Opens on, which comes after it.
+const tabStorageKey = `zone-tasks-tab:${location.pathname}|${initList || (initMine ? 'mine' : '')}#${instanceId}`;
 // The tab shown, whoever chose it (the user, a link's ?view=, the embed): what
 // a reload comes back to. The tab the user chose is what a plain [[tasks:]]
 // opens on; a link's tab isn't remembered for that.
