@@ -296,8 +296,8 @@ def test_a_tab_is_moved(page, wiki):
     expect(menu.get_by_role("menuitem", name="Move right")).to_have_count(0)
     menu.get_by_role("menuitem", name="Move left").click()
     expect(tabs_edit_names(page)).to_have_text(["Open", "Work", "Today"])
-    # Work is the first tab now: it can't be deleted, Today can.
-    expect(tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Delete")).to_have_count(0)
+    # Work is the first filter tab now: deleted as any other.
+    expect(tabs_edit_menu(page, "Work").get_by_role("menuitem", name="Delete")).to_have_count(1)
 
 
 def test_a_tab_is_deleted(page, wiki):
@@ -307,18 +307,53 @@ def test_a_tab_is_deleted(page, wiki):
     assert '"Work"' not in own_tasks_file(wiki.root, "lists.json").read_text()
 
 
-def test_the_first_tab_offers_no_delete(page, wiki):
-    """Nor Open, which has Rename and Move alone; the tab's menu is the
-    keyboard's too (Shift+F10 on a tab) and a click's on the tab shown."""
+def test_the_first_filter_tab_offers_delete_and_open_none(page, wiki):
+    """The first filter tab is deleted as any other; Open has Rename, Edit
+    and Move, never Delete; the tab's menu is the keyboard's too (Shift+F10
+    on a tab) and a click's on the tab shown."""
     tabs_edit_mine(page)
     page.locator("#tasks-tabs [data-tab='0']").focus()
     page.keyboard.press("Shift+F10")
-    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Move right"])
+    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Move right", "Delete"])
     page.keyboard.press("Escape")
-    page.locator("#tasks-tabs [data-view=open]").click()
+    page.goto("/tasks?mine=1&view=open")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
     page.locator("#tasks-tabs [data-view=open]").click()
-    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Move right"])
+    expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move right"])
+
+
+def test_the_last_filter_tab_is_deleted(page, wiki):
+    """Open alone is a set: Today, the only filter tab, goes, and stays
+    gone after a load."""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}])
+    tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Delete").click()
+    expect(tabs_edit_names(page)).to_have_text(["Open"])
+    assert '"Today"' not in own_tasks_file(wiki.root, "lists.json").read_text()
+    page.reload()
+    expect(tabs_edit_names(page)).to_have_text(["Open"])
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
+
+
+def test_opens_edit_holds_its_name_and_wip_limit(page, wiki):
+    """Edit… on Open asks its name and WIP limit alone, and the board on
+    Open flags a day at Open's own limit."""
+    tabs_edit_mine(page)
+    for title in ("One", "Two"):
+        page.request.post("/api/tasks", data={"title": title, "start_date": date.today().isoformat()})
+    tabs_edit_menu(page, "Open").get_by_role("menuitem", name="Edit…").click()
+    dialog = page.locator("#task-tab-modal")
+    for name in ("filter", "group", "sort"):
+        expect(dialog.locator(f"[name={name}]")).to_be_hidden()
+    expect(dialog.locator("[name=limit]")).to_be_visible()
+    tabs_edit_save(page, name="Everything", limit="2")
+    open_btn = page.locator("#tasks-tabs [data-view='open']")
+    expect(open_btn).to_have_text("Everything")
+    expect(open_btn).to_have_attribute("data-tab-limit", "2")
+    assert '{"name": "Everything", "open": "1", "limit": "2"}' in own_tasks_file(wiki.root, "lists.json").read_text()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Everything"])   # the page again on Open
+    page.locator(".tasks-cut [data-group=day]").click()
+    today = page.locator(f".board-day-divider[data-drop-day='{date.today().isoformat()}']")
+    expect(today).to_have_class(re.compile(r"\bboard-day--over\b"))
 
 
 def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, wiki):
@@ -327,6 +362,7 @@ def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, w
     another tab switches, with no menu."""
     tabs_edit_mine(page)
     active = page.locator("#tasks-tabs .active")
+    page.goto("/tasks?mine=1&view=today")
     expect(active).to_have_text(["Today"])
     content = active.evaluate("b => getComputedStyle(b, '::after').content")
     assert "▾" in content, content
@@ -395,7 +431,7 @@ def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
     expect(tabs_edit_names(page)).to_have_text(["Backlog", "Now", "Jobs"])
     page.goto("/page/board")
     open_list_settings(page)
-    expect(page.locator("#task-settings-modal [name=view] option")).to_have_text(["Open", "Today"])
+    expect(page.locator("#task-settings-modal [name=view] option")).to_have_text(["Default", "Open"])
 
 
 def test_a_save_keeps_the_view_a_box_names_no_drawn_tab_by(page, wiki):
@@ -561,37 +597,31 @@ def test_a_list_view_without_its_address_offers_no_tab_edit(page, wiki):
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
 
 
-def test_a_list_with_saved_tabs_offers_no_tab_names_nor_limit(page, wiki):
-    """Once a list has a set of tabs, each tab has its name and WIP limit
-    (Edit… on it): List settings offers neither, as on All tasks; the
-    list's labels and limit stay as stored."""
+def test_list_settings_offer_no_tab_names_nor_limit(page, wiki):
+    """Each tab has its name and WIP limit (Edit… on it): List settings
+    offers neither, with or without a set of tabs of the list's own."""
     make_list(page, "shop")
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"limit": "4", "labels": "To_buy"}}).ok
     was = list_tabs_e_shared(page)
-    open_list_settings(page)
     dialog = page.locator("#task-settings-modal")
-    expect(dialog.locator("[name=limit]")).to_be_visible()        # no set of tabs yet: the list's
-    page.keyboard.press("Escape")
-    tabs = [dict(t, name="Buy") if not t.get("open") else t for t in was]
-    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
-    page.goto("/tasks?list=shop")
-    open_list_settings(page)
-    expect(dialog).to_be_visible()
-    for name in ("label_open", "limit"):
-        expect(dialog.locator(f"[name={name}]")).to_be_hidden()
-    expect(dialog.locator(".task-add-field", has_text="Tab names")).to_be_hidden()
-    expect(dialog.locator(".task-add-field", has_text="WIP limit")).to_be_hidden()
-    dialog.locator("[name=group]").select_option("none")
-    with page.expect_navigation():
-        dialog.get_by_role("button", name="Save").click()
-    text = (wiki.root / "_tasks/lists.json").read_text()
-    assert '"limit": "4"' in text and '"labels": "To_buy"' in text
+    for tabs in (None, [dict(t, name="Buy") if not t.get("open") else t for t in was]):
+        if tabs:
+            assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+        page.goto("/tasks?list=shop")
+        open_list_settings(page)
+        expect(dialog).to_be_visible()
+        for name in ("label_open", "label_focus", "limit"):
+            expect(dialog.locator(f"[name={name}]")).to_have_count(0)
+        expect(dialog.locator(".task-add-field", has_text="Tab names")).to_have_count(0)
+        expect(dialog.locator(".task-add-field", has_text="WIP limit")).to_have_count(0)
+        page.keyboard.press("Escape")
 
 
 def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
-    """List settings… offers each of the list's tabs as Opens on: one
-    other than the first is written as its name (`_` for a space) and the
-    list opens on it; a view= no tab has opens the first filter tab."""
+    """List settings… offers each of the list's tabs as Opens on, in their
+    order, the leftmost chosen while none is set: a filter tab is written
+    as its name (`_` for a space) and the list opens on it; a view= no tab
+    has opens as none: the tab this browser tab remembers, else the
+    leftmost."""
     make_list(page, "shop")
     for title, tags in (("Milk", ["food"]), ("Nails", ["tools"])):
         page.request.post("/api/tasks", data={"title": title, "tags": tags, "list": "shop"})
@@ -603,8 +633,8 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     page.goto("/tasks?list=shop")
     open_list_settings(page)
     dialog = page.locator("#task-settings-modal")
-    expect(dialog.locator("[name=view] option")).to_have_text(["Open", "Today", "Food stuff"])
-    expect(dialog.locator("[name=view]")).to_have_value("open")
+    expect(dialog.locator("[name=view] option")).to_have_text(["The leftmost tab", "Open", "Today", "Food stuff"])
+    expect(dialog.locator("[name=view]")).to_have_value("")
     dialog.locator("[name=view]").select_option("Food_stuff")
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
@@ -626,7 +656,7 @@ def test_a_lists_settings_open_it_on_a_tab_by_name(page, wiki):
     fresh.goto("/tasks?list=shop")
     expect(fresh.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
     open_list_settings(fresh)
-    expect(fresh.locator("#task-settings-modal [name=view]")).to_have_value("open")
+    expect(fresh.locator("#task-settings-modal [name=view]")).to_have_value("")
 
 
 def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
@@ -647,7 +677,7 @@ def test_opens_on_offers_only_the_tabs_everyone_sees(page, wiki):
     page.goto("/tasks?view=open")
     expect(bar.locator("[role=tab]")).to_have_text(["Open", "Today", "Team", "Closed", "Mine"])
     open_list_settings(page)
-    expect(page.locator("#task-settings-modal [name=view] option")).to_have_text(["Open", "Today", "Team"])
+    expect(page.locator("#task-settings-modal [name=view] option")).to_have_text(["The leftmost tab", "Open", "Today", "Team"])
 
 
 def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
@@ -776,10 +806,8 @@ def test_a_second_save_waits_for_the_first(page, wiki):
 
 
 def test_a_later_tab_without_a_group_opens_flat(page, wiki):
-    """A filter tab after the first saved without a group opens Flat, not
-    the view's grouping (My tasks' Open opens Plan), and Open keeps the
-    view's. Today's grouping kept under the session's old key (`|today`,
-    until 2026-12) is the first filter tab's after a load."""
+    """A filter tab saved without a group opens Flat, not the view's
+    grouping (My tasks' Open opens Plan), and Open keeps the view's."""
     make_list(page, "chores")
     page.request.post("/api/tasks", data={"title": "Work today", "tags": ["work"], "start_date": date.today().isoformat()})
     page.goto("/tasks?mine=1")
@@ -794,24 +822,22 @@ def test_a_later_tab_without_a_group_opens_flat(page, wiki):
     page.locator("#tasks-tabs [data-view='open']").click()
     expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
 
-    old = "zone-tasks-group:/tasks|||0|today"
-    page.evaluate(f"sessionStorage.clear(); sessionStorage.setItem('{old}', 'lists')")
-    page.goto("/tasks?mine=1&view=today")
-    expect(active).to_have_text(["Today"])
-    expect(cut.locator("[data-group=list]")).to_have_attribute("aria-pressed", "true")
-    assert page.evaluate(f"sessionStorage.getItem('{old}')") is None
 
-
-def test_the_first_tab_takes_the_views_group(page, wiki):
-    """The first filter tab (Today) opens as the view's group= says, where
-    it offers it (By list here), as before filter tabs had groups of their
-    own; only a later tab without a group opens Flat."""
-    make_list(page, "chores")
-    page.request.post("/api/tasks", data={"title": "Some task", "start_date": date.today().isoformat()})
-    wiki.write("board", "# Board\n\n[[tasks: group=list]]\n")
+def test_the_tab_a_page_opens_on_takes_its_group(page, wiki):
+    """The filter tab a page opens on, whichever it is, shows its tasks as
+    the page's group= says where the tab has no grouping of its own (Plan
+    here); another such tab opens Flat."""
+    make_list(page, "shop")
+    page.request.post("/api/tasks", data={"title": "Some task", "list": "shop", "start_date": date.today().isoformat()})
+    was = list_tabs_e_shared(page)
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+7"}, {"name": "Later", "filter": "by:+30"}]
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
+    wiki.write("board", "# Board\n\n[[tasks: list=shop view=Later group=day]]\n")
     page.goto("/page/board")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Later"])
+    expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "true")
     page.locator("#tasks-tabs [data-tab='0']").click()
-    expect(page.locator(".tasks-cut [data-group=list]")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator(".tasks-cut [data-group=none]")).to_have_attribute("aria-pressed", "true")
 
 
 def save_mine_tabs(page, *extra):
@@ -878,7 +904,7 @@ def test_closed_takes_the_tabs_words_but_its_days(page, wiki):
 
 def test_the_board_flags_a_day_at_the_shown_tabs_limit(page, wiki):
     """A filter tab's board flags a day at the tab's own limit; Open's at
-    the first filter tab's (Today's, none here)."""
+    its own (none here), never another tab's."""
     save_mine_tabs(page, ("Work", "by:+3 #work", {"group": "day", "limit": "2"}))
     for title in ("One", "Two"):
         page.request.post("/api/tasks", data={"title": title, "tags": ["work"], "start_date": date.today().isoformat()})
@@ -6993,21 +7019,25 @@ def test_rename_tag_dialog(page, wiki):
 
 
 def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, page, wiki):
-    """List settings… in the toolbar's ⋯ menu: the tabs' names, the limit
-    and the tags are the list's own, kept with the list; the tab and the
-    grouping a page opens it with are the page's, written into its
-    [[tasks: …]]; the pin is yours."""
+    """List settings… in the toolbar's ⋯ menu: the tags of a new task are
+    the list's own, kept with the list; the tab and the grouping a page
+    opens it with are the page's, written into its [[tasks: …]]; the pin
+    is yours. Opens on offers the list's tabs in their order."""
     list_page(page, wiki, "shopping", "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1]]\n\nAfter.\n")
     page.request.post("/api/tasks", data={"title": "Milk", "list": "shop"})
+    was = list_tabs_e_shared(page)
+    tabs = [{"name": "To buy", "open": "1"}, {"name": "Cart", "filter": "#cart"}]
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": tabs, "was_tabs": was}).ok
     registry = wiki.root / "_tasks/lists.json"
     page.goto("/page/shopping")
-    # With users a shared list opens on Open (The tabs in docs/spec/tasks.md).
-    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
+    # A list with no Opens on opens on its leftmost tab.
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["To buy"])
     open_list_settings(page)
     dialog = page.locator("#task-settings-modal")
     expect(dialog).to_be_visible()
     # It opens with what the list and the page say.
-    expect(dialog.locator("[name=view]")).to_have_value("open")
+    expect(dialog.locator("[name=view] option")).to_have_text(["Default", "To buy", "Cart"])
+    expect(dialog.locator("[name=view]")).to_have_value("")
     expect(dialog.locator("[name=group]")).to_have_value("day")
     expect(dialog.locator("[name=keep]")).to_be_checked()   # shown: the list makes keep tasks
     expect(dialog.locator("[name=list]")).to_have_count(0)   # which list it shows is the page's to say
@@ -7015,39 +7045,30 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     expect(dialog.locator(".task-settings-where")).to_contain_text("The list’s settings hold wherever it shows")
     # What is rarely changed shows only when set, so the line under the
     # fields offers each.
-    for name in ("label_open", "tag", "limit", "new", "noshare", "homeout"):
+    for name in ("tag", "new", "noshare", "homeout"):
         expect(dialog.locator(f"[name={name}]")).to_be_hidden()
     more = dialog.locator(".task-add-field:visible")
-    expect(more).to_have_text(["WIP limit", "Tab names", "Tags of a new task", "Filter by tag", "Filter by person", "Hide when sharing"])
-    more.filter(has_text="Tab names").click()
-    expect(dialog.locator("[name=label_open]")).to_be_focused()
-    more.filter(has_text="WIP limit").click()
+    expect(more).to_have_text(["Tags of a new task", "Filter by tag", "Filter by person", "Hide when sharing"])
     more.filter(has_text="Tags of a new task").click()
+    expect(dialog.locator("[name=new]")).to_be_focused()
     expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Filter by person", "Hide when sharing"])
     # The app's shortcuts leave the dialog's typing alone.
-    dialog.locator("[name=label_open]").fill("To buy")
-    dialog.locator("[name=label_focus]").fill("Cart")
-    dialog.locator("[name=view]").select_option("today")      # not the list's first tab: written
+    dialog.locator("[name=view]").select_option("Cart")      # not the list's leftmost tab: written
     dialog.locator("[name=group]").select_option("none")
-    dialog.locator("[name=limit]").fill("6")
     dialog.locator("[name=new]").fill("weekly, fresh")
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
     # The list's own to the registry; the tab and the grouping, the page's, into its embed.
-    assert '{"name": "shop", "limit": "6", "keep": "1", "labels": "To_buy,Cart", "new": "weekly,fresh", "owners": ["tester"]}' in registry.read_text()
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=today group=none]]\n\nAfter.\n"
-    # The page opens as set: the second tab, by its new name, as one list.
-    expect(page.locator("#tasks-tabs [role='tab']")).to_have_text(["To buy", "Cart"])
+    assert '"new": "weekly,fresh"' in registry.read_text()
+    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=Cart group=none]]\n\nAfter.\n"
+    # The page opens as set: on Cart, as one list.
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Cart"])
     expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "false")
 
     # Saving without a change writes nothing; one change leaves the rest.
     open_list_settings(page)
-    expect(dialog.locator("[name=view] option")).to_have_text(["To buy", "Cart"])
-    expect(dialog.locator("[name=label_open]")).to_be_visible()   # shown: names are set
-    expect(dialog.locator(".task-add-field:visible")).to_have_text(["Filter by tag", "Filter by person", "Hide when sharing"])
-    expect(dialog.locator("[name=label_open]")).to_have_value("To buy")
-    expect(dialog.locator("[name=limit]")).to_have_value("6")
+    expect(dialog.locator("[name=view]")).to_have_value("Cart")
+    expect(dialog.locator("[name=new]")).to_have_value("weekly,fresh")
     before = registry.read_text(), wiki.read("shopping")
     dialog.get_by_role("button", name="Save").click()
     expect(dialog).to_be_hidden()
@@ -7058,30 +7079,24 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
     assert page.request.post("/tasks/pin-list", form={"list": "shop", "pin": "1"}, max_redirects=0).status == 302   # no visit
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    text = registry.read_text()
-    assert '"group"' not in text and "default" not in text
     assert '"pinned": ["shop"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
-    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=today group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
+    assert wiki.read("shopping") == "# Shopping\n\nBefore.\n\n[[tasks: list=shop keep=1 view=Cart group=day]]\n\nAfter.\n"   # no pin=: the pin is no param of a page
     before = registry.read_text(), wiki.read("shopping")
-    page.locator('#tasks-tabs [data-view="open"]').click()           # Plan is the Open tab's (To buy)
-    expect(page.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "true")
-    expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?mine=1")
 
     # The list on /tasks has the same settings; there the tab is the list's own.
     page.goto("/tasks?list=shop")
     open_list_settings(page)
     expect(dialog.locator(".task-settings-where")).to_contain_text("For this list, for everyone")
     expect(dialog.locator(".task-add-field:visible")).to_have_text(["Hide when sharing"])    # no page here: no filter
-    expect(dialog.locator("[name=view]")).to_have_value("open")     # the list's own tab (a shared list's first), not the page's
-    dialog.locator("[name=view]").select_option("today")
+    expect(dialog.locator("[name=view]")).to_have_value("")     # the list's own: none, its leftmost tab
+    dialog.locator("[name=view]").select_option("Cart")
     assert page.request.post("/tasks/pin-list", form={"list": "shop", "pin": "0"}).ok     # unpinned
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    text = registry.read_text()
-    assert '{"name": "shop", "view": "today", "limit": "6", "keep": "1"' in text
+    assert '"view": "Cart"' in registry.read_text()
     assert '"pinned": []' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
     assert wiki.read("shopping") == before[1]                        # the page keeps its own tab
-    # /tasks?list=shop opens on the list's own tab, now the one named Cart.
+    # /tasks?list=shop opens on the list's own tab, Cart.
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Cart"])
     expect(page.locator(".tasks-place-pinned")).to_have_count(0)
 
@@ -7118,11 +7133,11 @@ def test_plan_default_and_all_tasks_settings(page, wiki):
     dialog.locator(".task-add-field", has_text="Tags of a new task").click()
     expect(dialog.locator("[name=new]")).to_be_visible()
     expect(dialog.locator("[name=tag]")).to_be_hidden()
-    dialog.locator("[name=view]").select_option("open")
+    expect(dialog.locator("[name=view]")).to_have_value("")    # none set: the leftmost tab, Open
     dialog.locator("[name=group]").select_option("none")
     with page.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '"all": {"view": "open", "group": "none"}' in (wiki.root / "_tasks" / "lists.json").read_text()
+    assert '"all": {"group": "none"}' in (wiki.root / "_tasks" / "lists.json").read_text()
     expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
     expect(plan).to_have_attribute("aria-pressed", "false")
 
@@ -7140,11 +7155,11 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     phone.get_by_role("menuitem", name="List settings…").click()
     dialog = phone.locator("#task-settings-modal")
     expect(dialog).to_be_visible()
-    dialog.locator(".task-add-field", has_text="WIP limit").tap()
-    dialog.locator("[name=limit]").fill("4")
+    dialog.locator(".task-add-field", has_text="Tags of a new task").tap()
+    dialog.locator("[name=new]").fill("food")
     with phone.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '{"name": "shop", "limit": "4", "owners": ["tester"]}' in (wiki.root / "_tasks/lists.json").read_text()
+    assert '{"name": "shop", "new": "food", "owners": ["tester"]}' in (wiki.root / "_tasks/lists.json").read_text()
     assert "[[tasks: list=shop]]" in wiki.read("shopping")
 
 

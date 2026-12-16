@@ -174,10 +174,10 @@ const app = {
   get listChoices() { return listChoices; },
   get titleInput() { return titleInput; },
   get descTextarea() { return descTextarea; },
-  // WIP limit: Plan flags a day at >= LIMIT tasks, the shown filter tab's,
-  // on Open the first filter tab's (a filter tab warns at its own too:
-  // taskrender.js); null none.
-  get LIMIT() { return (app.st.tab || app.tabs[0])?.limit || null; },
+  // WIP limit: Plan flags a day at >= LIMIT tasks, the shown tab's, on
+  // Open Open's own (a filter tab warns at its own too: taskrender.js);
+  // null none.
+  get LIMIT() { return app.st.tab ? app.st.tab.limit : app.openLimit; },
   get tabLabel() { return tabLabel; },
   get thisYear() { return thisYear; },
   get initList() { return initList; },
@@ -655,13 +655,13 @@ function pendingList(ref) {
 // Inbox: the task is (or will be) the user's alone.
 function isPrivateList(ref) { return ref ? privateLists.has(ref) : inboxPrivate; }
 function editPrivate() { return isPrivateList(listSelect?.value || ''); }
-// ?view= / [[tasks: view=…]] pick the tab, by the views' names: today (the
-// first filter tab), open, closed, and with open group= how it shows its
-// tasks (none, day, person, list; without it as the view's own group=
-// says); a link's also a filter tab by its name (tabNamed). The app keeps a
-// tab by a word (namedView: 'tab:<i>' a filter tab, 'open' the Open tab as
-// one list, 'plan' as the board, 'closed'; tasktabs.js); any other name is
-// none.
+// ?view= / [[tasks: view=…]] pick the tab, by the views' names: open,
+// closed, and with open group= how it shows its tasks (none, day, person,
+// list; without it as the view's own group= says); any other word is a
+// filter tab's name (tabNamed: a link's as written, an embed's as the
+// server matched it). The app keeps a tab by a word (namedView: 'tab:<i>'
+// a filter tab, 'open' the Open tab as one list, 'plan' as the board,
+// 'closed'; tasktabs.js); a name no tab has is none.
 const urlViewName = urlParams.get('view') || '';   // explicit per-navigation override
 const urlGroup = urlParams.get('group') || '';
 const embedViewName = appEl?.dataset.initView || '';   // [[tasks: view=…]] — always wins when specified
@@ -825,16 +825,16 @@ if (filterSearch) {
   filterChips.set([...tagParamToQuery(initTag).split(' '), ...tagParamToQuery(initAssignee, '@').split(' '), ...initFrom].filter(Boolean), true);
   filterSearch.value = initSearch || '';
 }
-// Precedence when a page is opened: URL ?view= > embed view > tab remembered
-// this session > Focus default. So a link and a [[tasks: view=…]] embed open
-// on their tab, and a plain [[tasks:]] on the one last shown in this browser
-// tab. A reload (F5) is not opening the page: it stays on the tab it showed,
-// whatever the URL or the embed say, so the tab it showed comes first. A
-// name that is no tab's is passed over.
+// Precedence when a page is opened: URL ?view= > embed view (the embed's,
+// else its source's Opens on: the server says which) > tab remembered this
+// session > the leftmost tab. So a link and a [[tasks: view=…]] embed open
+// on their tab, and a plain [[tasks:]] on the one last shown in this
+// browser tab. A reload (F5) is not opening the page: it stays on the tab
+// it showed, whatever the URL or the embed say, so the tab it showed comes
+// first. A name that is no tab's is passed over.
 const isReload = performance.getEntriesByType?.('navigation')[0]?.type === 'reload';
-// What nothing else says: the view's own default (data-default-view: today
-// for what is the user's to do, open for a place they look into).
-const namedView = (name, group) => name === 'today' ? 'tab:0' : name === 'closed' ? 'closed' : name !== 'open' ? ''
+// open and closed by those words, the Open tab drawn as group= says.
+const namedView = (name, group) => name === 'closed' ? 'closed' : name !== 'open' ? ''
   : group === 'none' ? 'open' : ['day', 'person', 'list'].includes(group) ? 'plan' : app.openView();
 // A link's view names a filter tab too, and so does an embed's (the
 // server gives it the tab's name, "" for one no tab has); an unknown name
@@ -845,13 +845,15 @@ function tabView(name, group) {
 }
 const urlView = tabView(urlViewName, urlGroup);
 const embedView = tabView(embedViewName, appEl?.dataset.initGroup || '');
-// A word this browser tab kept as 'focus' (Today's until 2026-12) is the first filter tab's.
-const kept = word => word === 'focus' ? 'tab:0' : word;
-const asked = [isReload && kept(loadShownTab()), urlView, embedView, kept(loadActiveTab()),
-  namedView(appEl?.dataset.defaultView || '', appEl?.dataset.initGroup || '')].find(isWord) || (app.tabs.length ? 'tab:0' : 'open');
+const leftmost = app.leftmost();
+const asked = [isReload && loadShownTab(), urlView, embedView, loadActiveTab()].find(isWord)
+  || (leftmost === 'open' ? namedView('open', appEl?.dataset.initGroup || '') : leftmost);
+// The tab the page opens on takes the embed's group= (js/taskview.js
+// defaultGroup), whichever it is.
+st.openedOn = app.tabOf(asked);
 // The board's sections on the Open tab: what a link's ?view=open&group=
 // says, else what the view or this browser tab says.
-const byLink = !(isReload && isWord(kept(loadShownTab())));
+const byLink = !(isReload && isWord(loadShownTab()));
 initCut(urlView === 'plan' && ['day', 'person', 'list'].includes(urlGroup) && byLink, urlGroup);
 // A filter tab is the Open tab's tasks filtered (st.tab), drawn as its own
 // grouping says: a link's ?view=<name>&group=, else this browser tab's, the

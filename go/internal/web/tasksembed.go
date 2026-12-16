@@ -34,8 +34,7 @@ const tasksPlaceholder = "ZONETASKSPLACEHOLDER"
 // tasksEmbedView: what the tasks_embed template shows: a task app as its
 // embed's params and the page it stands on say.
 type tasksEmbedView struct {
-	Tag, View     string
-	DefaultView   string           // the tab the view opens on when nothing says: "open", "" Today
+	Tag, View     string           // View: the tab it opens on (openedTab), "" as the browser tab remembers, else the leftmost
 	List          string           // the list it shows, by its address (a ref); "" none
 	ListHome      string           // the space a plain list name is read in (ListSpace; data-list-home): an embed's page's, "" where there is no page
 	Out           string           // My tasks: the lists left out of it, their refs, "|" between
@@ -83,7 +82,6 @@ type embedSettingsAt struct {
 	List         string
 	ListSettings string
 	Home         bool // the list can be left out of the user's My tasks (its setting home)
-	ListTabs     bool // the list has a set of tabs of its own (ListInfo.Tabs): each tab its name and limit
 }
 
 // listEmbedParams: what an embed of the list l shows: the list's own
@@ -169,7 +167,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 	newList, made, choices := sv.embedNewList(rq, page, home, params, headless, lists)
 	v := tasksEmbedView{
 		NewList: newList, NewListMade: made,
-		Tag: params.Get("tag"), View: openedTab(params, tabs, page), Group: group, Settings: settingsAt, ListHome: home,
+		Tag: params.Get("tag"), View: openedTab(params, tabs, sv.openedWhere(rq, params, page, list, shown, scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists))), Group: group, Settings: settingsAt, ListHome: home,
 		Limit: limit, Tabs: tabs, InstanceID: instance, Sfx: sfx, Headless: headless,
 		Keep: keep, Home: scope == tasksyntax.MineScope || tasksyntax.IsInbox(scope, lists),
 		NewTags:       strings.Join(tasksyntax.NewTaskTags(params), ","),
@@ -195,21 +193,11 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 	} else {
 		v.Writes = v.Menu && sv.wk.Access.MayWriteTasks(user) == nil
 	}
-	// What is yours to do opens on Today: My tasks, a list of your own, a
-	// view of every task where that is the Tasks links' (a wiki without
-	// lists) or a page's. A place you look into opens on Open: a shared list
-	// (a team's backlog, and what no one has), the Inbox (what was captured,
-	// with or without a date), and All tasks beside My tasks.
-	allTasksPage := page == "" && !headless && scope == "" && len(lists) > 0 // /tasks, where the Tasks links go to My tasks
-	switch {
-	case shown && !list.Private(), tasksyntax.IsInbox(scope, lists), allTasksPage:
-		v.DefaultView = "open"
-	}
 	if scope == tasksyntax.UpdatesScope {
 		// Updates: news, in no tab; nothing to set, export or import.
 		// Writes: Mark all read, for who may write tasks (what they have read
 		// is kept with no list, in Zonewiki's own folder: no place's).
-		v.Updates, v.Menu, v.Settings, v.DefaultView = true, false, nil, "open"
+		v.Updates, v.Menu, v.Settings = true, false, nil
 		v.Writes = !headless && rq != nil && sv.wk.Access.MayWriteTasks(user) == nil
 	} else if scope == tasksyntax.MineScope {
 		// My tasks: the browser needs the lists left out of it and whether
@@ -314,7 +302,7 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 		if list.NoShare {
 			set["noshare"] = "1"
 		}
-		at.List, at.ListSettings, at.ListTabs = list.Ref, jsonobj.Text(set), list.Tabs != nil
+		at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
 		// Left out of My tasks counts for a list that is the user's own.
 		at.Home = list.Private() || !sv.wk.Tasks.MineAssigns(user)
 	}
@@ -449,15 +437,31 @@ func (sv *Server) tabsOf(rq *shared.Req, params wiki.TasksParams, list wiki.List
 	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(params), nil)}
 }
 
-// openedTab: the tab the view with params opens on (OpenedTab): view=
-// as a view's name or as one of tabs by its name, else the first filter
-// tab, logged with the page (or the list) it is written in.
-func openedTab(params wiki.TasksParams, tabs viewTabs, page string) string {
+// openedTab: the tab the view with params opens on (OpenedTab): view=,
+// the embed's over its source's Opens on, as a view's name or as one of
+// tabs by its name, else "" (the browser tab's, else the leftmost);
+// where: what a name no tab has is logged with, "" not at all
+// (openedWhere).
+func openedTab(params wiki.TasksParams, tabs viewTabs, where string) string {
 	set := make([]tasksyntax.TaskTab, len(tabs.Tabs))
 	for i, t := range tabs.Tabs {
 		set[i] = t.TaskTab
 	}
-	return tasksyntax.OpenedTab(tasksyntax.EmbedView(params), set, cmp.Or(page, "/tasks list="+params.Get("list")))
+	return tasksyntax.OpenedTab(tasksyntax.EmbedView(params), set, where)
+}
+
+// openedWhere: what a view= no tab has is logged with (the page, or the
+// list on /tasks), "" where the reader isn't shown the set it was written
+// for: a box on a page of each reader's own tabs (My tasks', the Inbox's:
+// own), a list hidden or not seen, All tasks to who isn't shown everyone's.
+func (sv *Server) openedWhere(rq *shared.Req, params wiki.TasksParams, page string, list wiki.ListInfo, shown, own bool) string {
+	scope := paramsScope(params)
+	switch {
+	case own && page != "", shown && rq.ListHidden(list), scope != "" && !shown && !own && scope != tasksyntax.UpdatesScope,
+		scope == "" && !sv.wk.Tasks.SeesShared(rq.Who()):
+		return ""
+	}
+	return cmp.Or(page, "/tasks list="+params.Get("list"))
 }
 
 // listTabs: the tabs of the list l for user: its shared set, then their

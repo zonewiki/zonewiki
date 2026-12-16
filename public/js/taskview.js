@@ -69,8 +69,6 @@ const sortKey = () => 'zone-tasks-sort:' + [location.pathname, app.appEl?.datase
 const sortReset = app.sortSel?.parentElement.querySelector('.tasks-sort-reset');
 let sortModes = {};   // sortTab() → 'manual' | 'due' | 'created'; missing: the tab's own
 try { sortModes = JSON.parse(sessionStorage.getItem(sortKey())) || {}; } catch (_) {}
-// Today's sort was kept as 'focus' until 2026-12: the first filter tab's.
-if ('focus' in sortModes) { sortModes['tab:0'] ??= sortModes.focus; delete sortModes.focus; }
 // The shown tab's sort, when not the manual order. A filter tab's is its
 // own ('tab:<i>'), however it is drawn, and starts as the tab says (its
 // sort): Open sorted by deadline leaves Today, which is worked top to
@@ -121,12 +119,6 @@ const isOpenTab = view => view === 'open' || view === 'plan';
 const groupKey = (tab = st.tab) => 'zone-tasks-group:' + [location.pathname, app.appEl?.dataset.initList || '',
   app.appEl?.dataset.initTag || '', app.instanceId].join('|') + (tab ? `|tab:${tab.index}` : '');
 const initGroup = app.appEl?.dataset.initGroup || '';   // [[tasks: group=none|day|person|list]]
-// Today's choice was kept under '|today' until 2026-12: the first filter tab's.
-try {
-  const old = groupKey(null) + '|today', was = sessionStorage.getItem(old);
-  if (was !== null && sessionStorage.getItem(groupKey({ index: 0 })) === null) sessionStorage.setItem(groupKey({ index: 0 }), was);
-  sessionStorage.removeItem(old);
-} catch (_) {}
 // What the session remembers, by the control's names ('days' and 'list'
 // are from when it was the Plan switch).
 const STORED = { list: 'none', days: 'day', person: 'person', lists: 'list' };
@@ -146,13 +138,14 @@ function groupsOffered(tab = st.tab) {
     ...(several && app.listSet.size ? ['list'] : [])];
 }
 // The grouping a tab opens with: what this browser tab chose there, else
-// a filter tab's own, the first one's else the view's (group=) and a
-// later one's else one list; Open's the view's, else Plan; one the tab doesn't offer is Plan on Open and one
-// list on a filter tab.
+// a filter tab's own, else the view's (group=) on the tab the page opened
+// on (st.openedOn: tasks.js) and one list on another; Open's the view's,
+// else Plan; one the tab doesn't offer is Plan on Open and one list on a
+// filter tab.
 function defaultGroup(tab = null) {
   let stored = null;
   try { stored = sessionStorage.getItem(groupKey(tab)); } catch (_) {}
-  const group = STORED[stored] || (tab ? tab.group || (tab.index === 0 ? initGroup : 'none') : initGroup || 'day');
+  const group = STORED[stored] || (tab ? tab.group || (tab === st.openedOn && initGroup) || 'none' : initGroup || 'day');
   return groupsOffered(tab).includes(group) ? group : tab ? 'none' : 'day';
 }
 const viewOf = group => group === 'none' ? 'open' : 'plan';

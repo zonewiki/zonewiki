@@ -235,13 +235,14 @@ def test_task_list_asks_what_the_list_shows_and_writes_the_embed(page, wiki):
     expect(field("where")).to_have_text("[[tasks:]]")
     more = lambda name: dialog.locator(".task-add-field", has_text=name)
     # A page says which tasks and how it looks at them (the tab, the
-    # grouping, the filter); what they are (a WIP limit, tab names, keep, a
-    # new task's tags) is set on the list, My tasks or All tasks, never here.
-    for name in ("WIP limit", "Tab names", "Keep tasks", "Tags of a new task"):
+    # grouping, the filter); what they are (keep, a new task's tags) is set
+    # on the list, My tasks or All tasks, never here; WIP limits and tab
+    # names are the tabs', in no dialog of settings.
+    for name in ("Keep tasks", "Tags of a new task"):
         expect(more(name)).to_be_hidden()
     expect(more("Filter by tag")).to_be_visible()
     field("list").fill("#Garden work")                                # cleaned as a list's name is
-    for name in ("WIP limit", "Tab names", "Keep tasks", "Tags of a new task"):
+    for name in ("Keep tasks", "Tags of a new task"):
         expect(more(name)).to_be_hidden()
     field("view").select_option("open")
     expect(field("where")).to_have_text("[[tasks: list=garden-work view=open]]")   # Open, with Plan
@@ -252,7 +253,7 @@ def test_task_list_asks_what_the_list_shows_and_writes_the_embed(page, wiki):
     expect(field("where")).to_have_text("[[tasks: list=garden-work view=open group=none tag=urgent,-later]]")
     # Without the list it is All tasks, and still only the page's.
     field("list").fill("")
-    for name in ("WIP limit", "Tab names", "Keep tasks", "Tags of a new task"):
+    for name in ("Keep tasks", "Tags of a new task"):
         expect(more(name)).to_be_hidden()
     line = "[[tasks: view=open group=none tag=urgent,-later]]"
     expect(field("where")).to_have_text(line)
@@ -298,7 +299,7 @@ def test_task_list_on_an_embeds_line_changes_that_embed(page, wiki):
     expect(dialog.locator(".modal-label")).to_have_text("Change the task list")
     expect(field("list")).to_have_value("")
     expect(field("view")).to_have_value("closed")
-    for name in ("keep", "label-open", "new", "limit"):
+    for name in ("keep", "new"):
         expect(field(name)).to_be_hidden()
     dialog.locator(".task-add-field", has_text="Filter by tag").click()
     field("tag").fill("weekly")
@@ -324,7 +325,7 @@ def test_task_list_on_a_lists_embed_changes_what_is_the_pages(page, wiki):
     dialog, field = _list_dialog(page)
     expect(field("list")).to_have_value("shop")
     expect(field("view")).to_have_value("today")
-    for name in ("keep", "label-open", "new", "limit"):
+    for name in ("keep", "new"):
         expect(field(name)).to_be_hidden()
     field("view").select_option("open")
     field("group").select_option("none")
@@ -349,7 +350,7 @@ def test_task_list_keeps_a_tab_named_by_view(page, wiki):
     _edit(page, wiki, "[[tasks: list=shop view=focus]]", 5)
     _click(page, "tasklist")
     dialog, field = _list_dialog(page)
-    expect(field("view").locator("option")).to_have_text(["Open", "Today"])
+    expect(field("view").locator("option")).to_have_text(["Default", "Open"])
 
 
 def test_inserted_block_keeps_a_blank_line_to_the_text_above(page, wiki):

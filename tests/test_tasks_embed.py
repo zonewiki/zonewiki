@@ -54,10 +54,14 @@ class TestTasksLinkRender:
         assert 'data-init-tag="q3-launch,BUG-10002"' in html
 
     def test_embed_view_param(self, client, wiki_dir):
-        """[[tasks: view=…]] passes the view as a data attribute, any case."""
-        for name in ("today", "open", "closed"):
+        """[[tasks: view=…]] passes the view as a data attribute, any case:
+        open and closed as keywords; today is none, but the tab named Today
+        where the box draws one."""
+        for name in ("open", "closed"):
             html = preview(client, f"[[tasks: view={name.upper()}]]\n")
             assert f'data-init-view="{name}"' in html, name
+        html = preview(client, "[[tasks: view=TODAY]]\n")
+        assert f'data-init-view="{"Today" if ">Today</button>" in html else ""}"' in html
 
     def test_view_tabs_are_a_segmented_control_in_order(self, client, wiki_dir):
         html = preview(client, "[[tasks:]]\n")
@@ -373,7 +377,7 @@ class TestListSwitcher:
         html = self.get(client, "/tasks?list=task")
         assert [k for k, _, _ in places(html)] == ["mine", "inbox", "list:task"]
         assert self.current(client, "/tasks?list=task") == ["list:task"]
-        assert 'data-init-view="today"' in html   # the list's view=today
+        assert re.search(r'data-init-view="(Today)?"', html)   # the list's view=today: its tab Today, where it has one
         assert "A separate list" not in html and "tasks-list-home" not in html
         foot = html.split('<div class="page-foot">', 1)[1].split("</div>", 1)[0]
         assert re.findall(r'<li><a href="([^"]+)">', foot) == ["/page/tasks", "/page/aaa-scratch"]
@@ -476,7 +480,7 @@ class TestListSwitcher:
         assert 'data-init-view="open"' in html and 'data-init-group="none"' in html
         assert 'data-settings-raw="view=open group=none"' in html
         # A list keeps its own, and so does All tasks.
-        assert 'data-init-view="today"' in self.get(client, "/tasks?list=task")
+        assert re.search(r'data-init-view="(Today)?"', self.get(client, "/tasks?list=task"))
         assert 'data-init-limit=""' in self.get(client, "/tasks")
         assert save("", group="day").status_code == 409            # from a dialog opened before
         for bad in ({"new": "x"}, {"keep": "1"}, {"tag": "x"}, {"limit": "4"}, {"labels": "A,B"}):

@@ -53,7 +53,7 @@ class TestListSettings:
 
 class TestViewAndGroup:
     def test_view_says_the_tab_and_group_what_the_open_tab_shows(self, client, wiki_dir):
-        """view= (today, open, closed) says which tasks, group= (none, day,
+        """view= (open, closed, a tab's name) says which tasks, group= (none, day,
         person, list) how the Open tab shows them; each reaches the app as
         written, and neither says anything of the other."""
         assert 'data-init-view="" data-init-group="person"' in preview(client, "[[tasks: group=person]]\n")
@@ -61,7 +61,7 @@ class TestViewAndGroup:
         assert 'data-init-view="open" data-init-group=""' in preview(client, "[[tasks: view=open]]\n")
         assert 'data-init-view="open" data-init-group="list"' in preview(client, "[[tasks: view=open group=list]]\n")
         assert 'data-init-view="open" data-init-group="none"' in preview(client, "[[tasks: view=Open group=NONE]]\n")
-        assert 'data-init-view="today" data-init-group="day"' in preview(client, "[[tasks: view=today group=day]]\n")
+        assert 'data-init-view="closed" data-init-group="day"' in preview(client, "[[tasks: view=closed group=day]]\n")
 
     def test_the_names_of_before_are_unknown(self, client, wiki_dir):
         """view=focus, view=plan and plan=on|off said this until 2026-11:
@@ -128,7 +128,7 @@ class TestSave:
             assert ">To buy</button>" in html and ">Cart</button>" in html, url
             assert 'data-init-limit="5" data-init-keep="1"' in html and 'data-new-tags="weekly"' in html, url
         html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
-        assert 'data-init-view="open" data-default-view="open" data-init-group="none"' in html
+        assert 'data-init-view="open" data-init-group="none"' in html
         # "" takes a setting out; hiding in sharing mode is one too.
         assert save(client, list="shop", set={"limit": "", "noshare": "1"}).status_code == 200
         assert ('{"name": "shop", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", "noshare": "1", '

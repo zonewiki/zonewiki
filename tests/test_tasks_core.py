@@ -1230,9 +1230,12 @@ class TestTabsAfter:
     def test_edit(self):
         tab = {"name": "Work", "filter": "#work -#later", "group": "list", "sort": "created", "limit": "3"}
         assert tabs_after("edit", {"name": "Work", "tab": tab})["tabs"][2] == tab
-        # Open keeps a name alone.
-        got = tabs_after("edit", {"name": "Open", "tab": {"name": "All", "filter": "#x"}})["tabs"][0]
+        # Open keeps a name and a WIP limit alone.
+        got = tabs_after("edit", {"name": "Open", "tab": {"name": "All", "filter": "#x", "group": "day", "limit": "6"}})["tabs"][0]
+        assert got == {"name": "All", "open": "1", "limit": "6"}
+        got = tabs_after("edit", {"name": "Open", "tab": {"name": "All", "limit": ""}})["tabs"][0]
         assert got == {"name": "All", "open": "1"}
+        assert tabs_after("edit", {"name": "Open", "tab": {"name": "All", "limit": "100"}}) == {"error": "The limit is a number from 1 to 99"}
 
     def test_edit_refuses_a_bad_filter(self):
         assert "filter" in tabs_after("edit", {"name": "Work", "tab": {"name": "Work", "filter": "[[x]]"}})["error"]
@@ -1246,12 +1249,13 @@ class TestTabsAfter:
     def test_delete(self):
         assert [t["name"] for t in tabs_after("delete", {"name": "work"})["tabs"]] == ["Open", "Today"]
 
-    def test_delete_refuses_the_first_tab_and_open(self):
-        first = "The first tab can’t be deleted: a set of tabs keeps one besides Open"
-        assert tabs_after("delete", {"name": "Today"}) == {"error": first}
-        moved = tabs_after("move", {"name": "Work", "by": -1})["tabs"]
-        assert tabs_after("delete", {"name": "Work"}, tabs=moved) == {"error": first}
-        assert "error" in tabs_after("delete", {"name": "Open"})
+    def test_delete_takes_any_filter_tab_never_open(self):
+        # Today, the first filter tab, goes as any other; so does the last:
+        # Open alone is a set.
+        assert [t["name"] for t in tabs_after("delete", {"name": "Today"})["tabs"]] == ["Open", "Work"]
+        last = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
+        assert tabs_after("delete", {"name": "today"}, tabs=last) == {"tabs": [{"name": "Open", "open": "1"}]}
+        assert tabs_after("delete", {"name": "Open"}) == {"error": "A set of tabs has the Open tab once"}
 
     def test_ones_own_tabs(self):
         own = [{"name": "Mine", "filter": "@me"}]

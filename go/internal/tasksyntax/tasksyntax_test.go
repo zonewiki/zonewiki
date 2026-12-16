@@ -253,7 +253,7 @@ func TestRetag(t *testing.T) {
 func TestEmbedViewNamesATab(t *testing.T) {
 	t.Parallel()
 	for raw, want := range map[string]string{
-		"view=Today": "today", "view=CLOSED": "closed", "view=Next_2_days": "Next_2_days",
+		"view=Today": "Today", "view=today": "today", "view=CLOSED": "closed", "view=Next_2_days": "Next_2_days",
 		"view=focus": "", "view=Plan": "", "": "", "view=a_tab_name_of_thirty_one_runes_": "",
 	} {
 		if got := EmbedView(ParseTasksParams(raw)); got != want {
@@ -262,20 +262,27 @@ func TestEmbedViewNamesATab(t *testing.T) {
 	}
 }
 
-// The tab view= opens: today, open and closed keep their meaning over a
-// tab of that name; another word is the first filter tab of its name
+// The tab view= opens: open and closed keep their meaning over a tab of
+// that name; another word, today too, is the first filter tab of its name
 // ("_" and a space alike, runs of spaces as one, any case), never the
-// Open tab; an unknown one is as no view= ("").
+// Open tab; an unknown one is as no view= (""), and so is today where no
+// tab is named so.
 func TestOpenedTabMatchesTheTabsDrawn(t *testing.T) {
 	t.Parallel()
 	tabs := []TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "Open", Filter: "#x"},
 		{Name: "Next  2\u00a0days", Filter: "by:+2d"}, {Name: "next_2 DAYS", Filter: "#y"}, {Name: "Closed", Filter: "#z"}}
 	for view, want := range map[string]string{
-		"": "", "today": "today", "open": "open", "closed": "closed",
+		"": "", "today": "Today", "TODAY": "Today", "open": "open", "closed": "closed",
 		"next_2_days": "Next  2\u00a0days", "NEXT__2_DAYS": "Next  2\u00a0days", "backlog": "", "gone": "",
 	} {
 		if got := OpenedTab(view, tabs, "page"); got != want {
 			t.Errorf("OpenedTab(%q) = %q, want %q", view, got, want)
+		}
+	}
+	// Today is no keyword: without a tab of that name it opens as without view=.
+	for _, set := range [][]TaskTab{{{Name: "Open", Open: true}}, {{Name: "Today", Open: true}, {Name: "Soon", Filter: "by:+7"}}} {
+		if got := OpenedTab("today", set, ""); got != "" {
+			t.Errorf("OpenedTab(today) of %v = %q, want none", set, got)
 		}
 	}
 }

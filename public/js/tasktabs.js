@@ -46,8 +46,12 @@ const closedTabWords = () => st.activeView === 'closed' && st.tab ? TasksCore.un
 const shown = () => st.activeView !== 'closed' && st.tab ? `tab:${st.tab.index}` : st.activeView;
 const tabWord = () => st.activeView === 'closed' ? 'closed' : st.tab ? `tab:${st.tab.index}` : 'open';
 const wordOf = b => b.dataset.tab != null ? `tab:${b.dataset.tab}` : b.dataset.view;
+// The leftmost tab's word, Open's 'open' (a page opens on it where
+// nothing else says: tasks.js); Open's WIP limit, null none (LIMIT).
+const leftmost = () => { const b = tabButtons()[0]; return b ? wordOf(b) : 'open'; };
+const openLimit = parseInt(app.tabsEl.querySelector('[data-view="open"]')?.dataset.tabLimit, 10) || null;
 // The tab to return to from Closed (the link's "back" state).
-st.lastTab = tabs.length ? 'tab:0' : 'open';
+st.lastTab = leftmost();
 
 // While the filter field is in use (or the embed has a tag), the link has
 // no number: the total would read as the number of closed tasks the filter
@@ -201,5 +205,5 @@ if (app.filterSearch) {
   });
 }
 
-return { tabButtons, tabs, tabOf, isWord, daysOf, shownDays, closedTabWords, tabWord, wordOf, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, userFiltering, shown, showFilter, syncFilterShown };
+return { tabButtons, tabs, leftmost, openLimit, tabOf, isWord, daysOf, shownDays, closedTabWords, tabWord, wordOf, syncClosedLink, markActiveTab, switchTab, embedFilterWords, filterChips, filterQuery, userFiltering, shown, showFilter, syncFilterShown };
 }

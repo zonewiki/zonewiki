@@ -329,10 +329,11 @@ func EmbedGroup(p TasksParams) string {
 	return ""
 }
 
-// The tasks' views, by the names [[tasks: view=…]] and ?view= use: which
-// tasks a view shows. Today: what is to do now; open: every open task (how,
-// group= says); closed: the closed ones.
-var tasksViews = []string{"today", "open", "closed"}
+// The tasks' views, by the names [[tasks: …]] and ?view= use beside the
+// tabs' own: open, the Open tab whatever its name; closed, the closed
+// tasks. Any other word is a tab's name (today is the tab named Today,
+// where there is one).
+var tasksViews = []string{"open", "closed"}
 
 // tasksViewsRetired: the views' names of before 2026-11, no view's and no
 // tab's: an embed with one opens the default, a registry's is left out.
@@ -358,12 +359,14 @@ func viewWord(v string) string {
 // that can be neither.
 func EmbedView(p TasksParams) string { return viewWord(p.Get("view")) }
 
-// OpenedTab: view (EmbedView) as the box with tabs opens on it: a view's
-// name or "" as it is (today, open and closed over a tab of that name),
-// else the name of the first filter tab it names ("_" and a space alike,
-// runs of them as one, any case), else "", as no view= (the view's
-// default, or the tab the browser tab remembers), logged with where (the
-// page or list) for a view= no tab has.
+// OpenedTab: view (EmbedView) as the box with tabs opens on it: open,
+// closed or "" as it is (over a tab of that name), else the name of the
+// first filter tab it names ("_" and a space alike, runs of them as one,
+// any case), else "", as no view= (the tab the browser tab remembers, else
+// the leftmost). A view= no tab has is logged with where (the page or
+// list); where "": the reader isn't shown the set it was written for (a
+// box of each reader's own tabs, the default drawn in a set's place), so
+// a name missing there is no mistake of the page's.
 func OpenedTab(view string, tabs []TaskTab, where string) string {
 	if view == "" || slices.Contains(tasksViews, view) {
 		return view
@@ -376,7 +379,9 @@ func OpenedTab(view string, tabs []TaskTab, where string) string {
 			return t.Name
 		}
 	}
-	oplog.Logf("%s: view=%s names no tab: it opens as without one", where, view)
+	if where != "" {
+		oplog.Logf("%s: view=%s names no tab: it opens as without one", where, view)
+	}
 	return ""
 }
 

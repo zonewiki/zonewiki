@@ -1,8 +1,7 @@
 // A task app's settings dialog (tasks.js initTasksInstance): List settings…
 // in the list's ⋯ menu in the toolbar. It changes the settings where they
-// are kept: a list's own (its limit, Plan, tab names, new tasks' tags, keep,
-// the first two not of My tasks and All tasks, whose tabs have them),
-// whether it hides in sharing mode) in the lists' registry, wherever the
+// are kept: a list's own (Plan, new tasks' tags, keep, whether it hides in
+// sharing mode) in the lists' registry, wherever the
 // list is shown; how a page looks at what it shows (the tab it opens on, the
 // grouping, a filter) in that page's [[tasks: …]], and nothing else there;
 // those of All tasks and My tasks in the registry too. The pin is the user's own. The
@@ -33,24 +32,19 @@ const GROUPS = ['none', 'day', 'person', 'list'];
 
 const isTrue = v => ['1', 'true', 'yes', 'on'].includes((v || '').trim().toLowerCase());
 
-// The views' names view= takes (tasksViews in go/internal/tasksyntax/tasksyntax.go).
-const VIEWS = ['today', 'open', 'closed'];
+// The views' names view= takes beside the tabs' (tasksViews in go/internal/tasksyntax/tasksyntax.go).
+const VIEWS = ['open', 'closed'];
 
-// What the dialog shows for params: its fields' values.
-function fieldsOf(p, defaultView = 'today') {
+// What the dialog shows for params: its fields' values; view '' where
+// none is set (the leftmost tab).
+function fieldsOf(p) {
   const view = (p.view || '').toLowerCase();
   const group = (p.group || '').toLowerCase();
-  const names = (p.labels || '').split(',');
-  const name = i => (names[i] || '').replace(/_/g, ' ').trim();
-  const limit = parseInt(p.limit, 10);
   return {
     // A tab's name as written (view=Next_2_days), matched to the tabs by fill.
-    view: VIEWS.includes(view) ? view : (p.view || defaultView),
+    view: VIEWS.includes(view) ? view : (p.view || ''),
     // What the Open tab shows: group=, else the board by day.
     group: GROUPS.includes(group) ? group : 'day',
-    label_open: name(0),
-    label_focus: name(1),
-    limit: Number.isNaN(limit) ? '' : String(Math.max(1, Math.min(99, limit))),
     new: p.new || '',
     tag: p.tag || '',
     assignee: p.assignee || '',
@@ -67,8 +61,6 @@ function fieldsOf(p, defaultView = 'today') {
 // hold taken out, then the name as everywhere (cleanList in js/mdtext.js).
 const cleanList = name => listName(name.replace(/[[\]`]/g, ''));
 
-// A tab's name as labels= takes it: no commas or brackets, "_" for a space.
-const labelWord = s => s.replace(/[,[\]`_]/g, ' ').trim().replace(/\s+/g, '_');
 // A tag filter or a list of tags as a param: one word.
 const oneWord = s => s.replace(/[[\]`]/g, '').replace(/\s*([,|])\s*/g, '$1').trim().replace(/\s+/g, '-');
 
@@ -83,11 +75,6 @@ export function changedParams(was, now, p) {
   if (now.group !== was.group || p.group) set.group = now.group;
   if (set.view?.toLowerCase() === (p.view || '').toLowerCase()) delete set.view;
   if (set.group === (p.group || '').toLowerCase()) delete set.group;
-  if (now.label_open !== was.label_open || now.label_focus !== was.label_focus) {
-    const a = labelWord(now.label_open), b = labelWord(now.label_focus);
-    set.labels = b ? `${a},${b}` : a;
-  }
-  if (now.limit !== was.limit) set.limit = now.limit;
   for (const k of ['new', 'tag']) if (now[k] !== was[k]) set[k] = oneWord(now[k]);
   if ('assignee' in now && now.assignee !== was.assignee) set.assignee = oneWord(now.assignee).toLowerCase().replace(/@/g, '');
   if ('keep' in now && now.keep !== was.keep) set.keep = now.keep ? '1' : '';
@@ -106,21 +93,20 @@ export function changedParams(was, now, p) {
 // fill(params, mode): the fields as the params have them; mode says what
 // the dialog is for: all (All tasks: no filter, no pin), mine (My tasks:
 // as All tasks, less the tags of a new task, which are its list's), list
-// (a list: its pin, keep, hide when sharing; listTabs: it has a set of
-// tabs, so no tab names nor limit), embed (an embed on a page:
+// (a list: its pin, keep, hide when sharing), embed (an embed on a page:
 // its filter).
 // Returns what read() then gives.
 // The settings that are a list's own, wherever it shows (the fields' names).
-export const LIST_OWN = ['limit', 'labels', 'new', 'keep'];
-// tabNames: the filter tabs' names in order, null for one view= may not
-// name here (a user's own where the setting is everyone's); none where the
-// dialog makes an embed.
-export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Today'), tabNames = () => []) {
+export const LIST_OWN = ['new', 'keep'];
+// tabsOffered: the tabs Opens on offers, in the tabs' order, as
+// [value, name]: Open as 'open', a filter tab as its name ("_" for a
+// space); just Open where the dialog makes an embed, which knows no tabs.
+export function settingsForm(form, tabsOffered = () => [['open', 'Open']]) {
   const f = form.elements;
   const moreEl = form.querySelector('.task-add-fields');
   const fieldEl = name => form.querySelector(`[data-field="${name}"]`);
   // (What a click needs later is the form's own: the handlers are wired once.)
-  const mode = () => ({ all: form.dataset.all === '1', mine: form.dataset.mine === '1', list: form.dataset.list === '1', embed: form.dataset.embed === '1', home: form.dataset.home === '1', listTabs: form.dataset.listTabs === '1' });
+  const mode = () => ({ all: form.dataset.all === '1', mine: form.dataset.mine === '1', list: form.dataset.list === '1', embed: form.dataset.embed === '1', home: form.dataset.home === '1' });
   // Which fields the dialog has here: a filter where there is an embed to
   // write it in (the editor's always is one), keep where a list is named
   // or made, hiding in sharing mode on a list.
@@ -130,14 +116,11 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     // looks at the list (its tab, grouping and filter); the list's own
     // settings are set in the list's dialog, and written here they would
     // mean nothing.
-    // What the tasks shown are (a WIP limit, tab names, a new task's tags,
-    // keep) is said where they are: a list's, All tasks' or My tasks' own,
-    // never a page's [[tasks: …]], which the editor's dialog writes alone.
+    // What the tasks shown are (a new task's tags, keep) is said where
+    // they are: a list's, All tasks' or My tasks' own, never a page's
+    // [[tasks: …]], which the editor's dialog writes alone. A WIP limit
+    // and the tabs' names are no field: each tab's (js/taskeditabs.js).
     if (LIST_OWN.includes(name) && (f.list || (m.embed && !m.list))) return false;
-    // My tasks' and All tasks' tabs have their names and limits, and so do a
-    // list's once it has a set of its own (js/taskeditabs.js); its stored
-    // labels and limit stay, unused.
-    if ((name === 'labels' || name === 'limit') && (m.all || m.listTabs)) return false;
     if (name === 'tag' || name === 'assignee') return !!f.list || m.embed;
     if (name === 'keep') return m.list;
     if (name === 'noshare') return m.list;
@@ -178,38 +161,37 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
   }
   const read = () => ({
     view: f.view.value, group: f.group.value,
-    label_open: f.label_open.value.trim(), label_focus: f.label_focus.value.trim(),
-    limit: f.limit.value.trim(), new: f.new.value.trim(),
+    new: f.new.value.trim(),
     tag: f.tag.value.trim(), keep: f.keep.checked,
     ...(f.list ? { list: cleanList(f.list.value) } : {}),
     ...(f.noshare ? { noshare: f.noshare.checked } : {}),
     ...(f.homeout ? { home: f.homeout.checked } : {}),
     ...(f.assignee ? { assignee: f.assignee.value.trim() } : {}),
   });
-  const fill = (params, { all = false, mine = false, list = false, embed = false, home = false, listTabs = false, ownList = false, defaultView = 'today' } = {}) => {
-    const fields = fieldsOf(params, defaultView);
+  const fill = (params, { all = false, mine = false, list = false, embed = false, home = false, ownList = false } = {}) => {
+    const fields = fieldsOf(params);
     form.dataset.home = home ? '1' : '';
     form.dataset.all = all ? '1' : '';
     form.dataset.mine = mine ? '1' : '';
     form.dataset.list = list ? '1' : '';
     form.dataset.embed = embed ? '1' : '';
-    form.dataset.listTabs = listTabs ? '1' : '';
-    // Opens on: the tabs by their names here (null: one not offered), the
-    // first as today, each other as its name ("_" for a space:
-    // view=Next_2_days) unless named as a view; Closed only where a page
-    // says so. A view= no tab offered has is as none: the default; where it
-    // is written in a page (an embed's, the editor's, which knows no tabs),
-    // it stays as written, but for an old name, so that a Save leaves it
-    // unless Opens on is changed (a mine=1 box's view= names the writer's
-    // own tab, which its dialog doesn't offer).
-    const names = tabNames(), key = v => v.replace(/[_\s]+/g, ' ').trim().toLowerCase();
-    const others = names.slice(1).filter(n => n && !VIEWS.includes(key(n))).map(n => [n.trim().replace(/\s+/g, '_'), n]);
-    const named = [names[0] || '', ...others.map(([v]) => v)].some(n => key(n) === key(fields.view));
-    const kept = (!names.length || embed) && !named && ![...VIEWS, 'focus', 'plan'].includes(key(fields.view)) && [fields.view, fields.view.replace(/_/g, ' ')];
-    f.view.replaceChildren(...[['open', tabLabel('open')], ['today', tabLabel('tab:0')], ...others, kept,
+    // Opens on: none ('': on a page the source's Opens on, else the
+    // leftmost tab), then the tabs offered here in their order (Open as
+    // open, a filter tab as its name, "_" for a space: view=Next_2_days);
+    // Closed only where a page says so. A view= no tab offered has is as
+    // none; where it is written
+    // in a page (an embed's, the editor's, which knows no tabs), it stays as
+    // written, but for an old name, so that a Save leaves it unless Opens on
+    // is changed (a list=mine box's view= names the writer's own tab, which
+    // its dialog doesn't offer).
+    const tabs = tabsOffered(), key = v => v.replace(/[_\s]+/g, ' ').trim().toLowerCase();
+    const named = tabs.some(([v]) => key(v) === key(fields.view));
+    const kept = (tabs.length < 2 || embed) && fields.view && !named && ![...VIEWS, 'focus', 'plan'].includes(key(fields.view))
+      && [fields.view, fields.view.replace(/_/g, ' ')];
+    f.view.replaceChildren(...[['', embed || f.list ? 'Default' : 'The leftmost tab'], ...tabs, kept,
       fields.view === 'closed' && ['closed', 'Closed']].filter(Boolean).map(([v, name]) => new Option(name, v)));
-    fields.view = [...f.view.options].find(o => key(o.value) === key(fields.view))?.value || defaultView;
-    for (const k of ['view', 'label_open', 'label_focus', 'limit', 'new', 'tag']) f[k].value = fields[k];
+    fields.view = [...f.view.options].find(o => key(o.value) === key(fields.view))?.value || '';
+    for (const k of ['view', 'new', 'tag']) f[k].value = fields[k];
     // By person where tasks have assignees (in a team; not My tasks nor a
     // list of the user's own), By list where the view holds several lists;
     // what is set stays to be seen.
@@ -223,8 +205,6 @@ export function settingsForm(form, tabLabel = v => (v === 'open' ? 'Open' : 'Tod
     if (f.list) f.list.value = fields.list;
     if (f.assignee) f.assignee.value = fields.assignee;
     // The rarer fields: shown when set.
-    showField('limit', !!fields.limit);
-    showField('labels', !!(fields.label_open || fields.label_focus));
     showField('new', !!fields.new);
     showField('tag', !!fields.tag);
     showField('assignee', !!fields.assignee);
@@ -266,20 +246,25 @@ export function initTaskSettings(app) {
   // own over them; else what the embed (or All tasks) has.
   const params = !list ? written
     : { ...listSet, ...(embed ? Object.fromEntries(PAGE_KEYS.filter(k => k in written).map(k => [k, written[k]])) : {}) };
-  // Opens on offers the tabs every viewer of the setting has: a user's own
-  // only on My tasks, theirs alone; one in the place of everyone's of its
-  // name (over) is everyone's name. A mine=1 embed on a page draws the
-  // viewer's own My tasks tabs (data-tabs-mine), which its other readers
-  // don't have: it offers Open and Today alone, by those words.
+  // Opens on offers the tabs every viewer of the setting has, in their
+  // order: a user's own only on My tasks, theirs alone; one in the place of
+  // everyone's of its name (over) is everyone's name. A list=mine embed on
+  // a page draws the viewer's own My tasks tabs (data-tabs-mine), which its
+  // other readers don't have: it offers Open alone, by that word.
   const mineEmbed = !mine && app.tabsEl?.dataset.tabsMine !== undefined;
-  const offered = () => app.tabs.map(t => (mine || !mineEmbed && (!t.own || t.over) ? t.name : null));
+  const offered = () => (mineEmbed ? [['open', 'Open']] : app.tabButtons().flatMap(b => {
+    if (b.dataset.view === 'open') return [['open', b.textContent.trim()]];
+    const t = app.tabOf(app.wordOf(b));
+    const word = t?.name.trim().replace(/\s+/g, '_');
+    return t && (mine || !t.own || t.over) && !VIEWS.includes(word.toLowerCase()) ? [[word, t.name]] : [];
+  }));
   const errorEl = document.getElementById('task-settings-error' + sfx);
   const whereEl = document.getElementById('task-settings-where' + sfx);
-  const { read, fill } = hasSettings ? settingsForm(form, mineEmbed ? undefined : app.tabLabel, offered) : {};
+  const { read, fill } = hasSettings ? settingsForm(form, offered) : {};
   let was = null;
 
   function open() {
-    was = fill(params, { all, mine, list: !!list, embed, ownList: !!list && app.privateLists.has(list), defaultView: appEl.dataset.defaultView === 'open' ? 'open' : 'today', home: appEl.dataset.settingsHome === '1', listTabs: !!list && appEl.dataset.settingsListTabs === '1' });
+    was = fill(params, { all, mine, list: !!list, embed, ownList: !!list && app.privateLists.has(list), home: appEl.dataset.settingsHome === '1' });
     const who = app.privateLists.has(list) ? 'which only you see' : 'for everyone';
     whereEl.textContent = mine ? 'For My tasks: yours alone.'
       : all ? 'For All tasks, for everyone.'

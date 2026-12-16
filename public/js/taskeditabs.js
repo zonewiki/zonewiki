@@ -49,11 +49,15 @@ const titleEl = document.getElementById('task-tab-title' + sfx);
 const whereEl = document.getElementById('task-tab-where' + sfx);
 const errorEl = document.getElementById('task-tab-error' + sfx);
 let onSave = null;
-function ask(title, tab, { more = false, fixedName = false, where = '' }, save) {
+// more: the filter, grouping and order; limit: the WIP limit (Open's Edit
+// has it alone, a filter tab's with more).
+function ask(title, tab, { more = false, limit = more, fixedName = false, where = '' }, save) {
   titleEl.textContent = title;
   for (const k of ['name', 'filter', 'group', 'sort', 'limit']) f[k].value = tab[k] || '';
   f.name.readOnly = fixedName;
   for (const el of form.querySelectorAll('[data-tab-more]')) el.hidden = !more;
+  for (const el of form.querySelectorAll('[data-tab-limit-field]')) el.hidden = !limit;
+  for (const el of form.querySelectorAll('[data-tab-row]')) el.hidden = !more && !limit;
   whereEl.textContent = where;
   whereEl.hidden = !where;
   errorEl.hidden = true;
@@ -78,7 +82,8 @@ document.getElementById('task-tab-cancel' + sfx).addEventListener('click', () =>
 closeOnBackdropClick(dialog);
 
 // ── Saving ──
-// The page again, on the tab named view (none: as the view opens).
+// The page again, on the tab named view (open: Open, whatever its name;
+// none: as the view opens).
 function reload(view) {
   app.forgetSession();
   const url = new URL(location.href);
@@ -135,22 +140,22 @@ function tabOf(btn) {
 // (MergeTabs: data-tab-over).
 const overriding = () => new Set([...tabsEl.querySelectorAll('[data-tab-over]')].map(b => b.textContent.trim().toLowerCase()));
 // What tab t offers: all of it in a set the viewer may save, but Delete
-// on Open and the first filter tab, Move where there is a neighbour in its
-// set; Edit alone (as one's own) on a tab of everyone's to who may not. An
-// own tab in everyone's place, and its neighbour, move nowhere one sees.
+// on Open (any filter tab goes, the last too), Move where there is a
+// neighbour in its set; Edit alone (as one's own) on a tab of everyone's to
+// who may not. An own tab in everyone's place, and its neighbour, move
+// nowhere one sees.
 function tabItems(t) {
   if (!whose.has(t.set)) return t.set === 'shared' && whose.has('own') && !t.open ? [['edit', 'Edit…']] : [];
   const set = sets[t.set] || [];
   const at = set.findIndex(x => same(x.name, t.name));
-  const first = t.set !== 'own' && at === set.findIndex(x => !x.open);
   const fixed = t.set === 'own' ? overriding() : new Set();
   const moves = i => at >= 0 && i >= 0 && i < set.length && ![set[at], set[i]].some(x => fixed.has(x.name.trim().toLowerCase()));
   return [
     ['rename', 'Rename…'],
-    ...(t.open ? [] : [['edit', 'Edit…']]),
+    ['edit', 'Edit…'],
     ...(moves(at - 1) ? [['left', 'Move left']] : []),
     ...(moves(at + 1) ? [['right', 'Move right']] : []),
-    ...(t.open || first ? [] : [['delete', 'Delete']]),
+    ...(t.open ? [] : [['delete', 'Delete']]),
   ];
 }
 function editTab(t) {
@@ -159,13 +164,13 @@ function editTab(t) {
   const which = asOwn ? 'own' : t.set;
   const tab = (sets[t.set] || []).find(x => same(x.name, t.name)) || { name: t.name, ...t.shown };
   const where = asOwn ? 'Saved as a tab of yours of this name: it takes the place of everyone’s, for you.' : '';
-  ask('Edit tab', tab, { more: true, fixedName: asOwn, where }, v => save(which,
-    asOwn ? tabsAfter('add', sets.own, { tab: v }, true) : tabsAfter('edit', sets[which], { name: t.name, tab: v }, which === 'own'), v.name));
+  ask('Edit tab', tab, { more: !t.open, limit: true, fixedName: asOwn, where }, v => save(which,
+    asOwn ? tabsAfter('add', sets.own, { tab: v }, true) : tabsAfter('edit', sets[which], { name: t.name, tab: v }, which === 'own'), t.open ? 'open' : v.name));
 }
 function runTab(t, action) {
   const set = sets[t.set] || [], own = t.set === 'own';
   if (action === 'rename') {
-    ask('Rename tab', { name: t.name }, {}, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }, own), v.name));
+    ask('Rename tab', { name: t.name }, {}, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }, own), t.open ? 'open' : v.name));
   } else if (action === 'edit') {
     editTab(t);
   } else if (action === 'left' || action === 'right') {

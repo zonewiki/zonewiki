@@ -347,12 +347,11 @@ const TAB_SORTS = ['manual', 'due', 'created'];
 const TABS_MAX = 12;
 const TAB_WORDS = {
   name: 'A tab’s name has 1 to 30 characters, without [ ] ` or a line break',
-  open: 'The Open tab shows every open task: it has a name and nothing else',
+  open: 'The Open tab shows every open task: it has a name and a WIP limit, nothing else',
   filter: 'A tab’s filter has at most 300 characters, without [ ] ` or a line break',
   limit: 'The limit is a number from 1 to 99',
   ownOpen: 'Your own tabs of All tasks are filter tabs: the Open tab is everyone’s',
   openOnce: 'A set of tabs has the Open tab once',
-  first: 'The first tab can’t be deleted: a set of tabs keeps one besides Open',
   none: 'No tab of that name',
 };
 const value = (k, v) => `Not a value for ${k}: "${v}"`;
@@ -369,7 +368,7 @@ function checkTab(t) {
     group: s('group').toLowerCase(), sort: s('sort').toLowerCase(), limit: s('limit') };
   const n = Number(tab.limit);
   const error = !tab.name || !tabText(tab.name, 30) ? TAB_WORDS.name
-    : tab.open && tab.filter + tab.group + tab.sort + tab.limit ? TAB_WORDS.open
+    : tab.open && tab.filter + tab.group + tab.sort ? TAB_WORDS.open
     : !tabText(tab.filter, 300) ? TAB_WORDS.filter
     : tab.group && !TAB_GROUPS.includes(tab.group) ? value('group', tab.group)
     : tab.sort && !TAB_SORTS.includes(tab.sort) ? value('sort', tab.sort)
@@ -381,7 +380,7 @@ function checkTab(t) {
 
 // A set of tabs as a save takes it ({ tabs }), or { error }: each tab as
 // checkTab says, names unique in any case; own (one's own of All tasks):
-// filter tabs only, none too; else Open once and a first tab besides.
+// filter tabs only, none too; else Open once, with filter tabs or none.
 function checkTabs(set, own = false) {
   const tabs = [], names = new Set();
   for (const t of set) {
@@ -395,7 +394,6 @@ function checkTabs(set, own = false) {
   const opens = tabs.filter(t => t.open).length;
   const error = own && opens ? TAB_WORDS.ownOpen
     : !own && opens !== 1 ? TAB_WORDS.openOnce
-    : !own && tabs.length === opens ? TAB_WORDS.first
     : tabs.length - opens > TABS_MAX ? `A set has at most ${TABS_MAX} tabs besides Open` : '';
   return error ? { error } : { tabs };
 }
@@ -403,23 +401,20 @@ function checkTabs(set, own = false) {
 // The set after op ({ tabs } or { error }), set as the page has it (data-tabs-*):
 // 'add' arg.tab last; 'rename' the tab arg.name to arg.to; 'edit' the tab
 // arg.name replaced by arg.tab (Open stays Open); 'move' it arg.by places
-// (-1 left, 1 right); 'delete' it, never the first filter tab of a set
-// with Open. Tabs are found by name, in any case. own: as checkTabs.
+// (-1 left, 1 right); 'delete' it, any filter tab (Open stays: checkTabs).
+// Tabs are found by name, in any case. own: as checkTabs.
 function tabsAfter(op, set, arg = {}, own = false) {
   const tabs = (set || []).map(t => ({ ...t }));
   const at = tabs.findIndex(t => String(t.name).toLowerCase() === String(arg.name ?? '').trim().toLowerCase());
   if (op !== 'add' && at < 0) return { error: TAB_WORDS.none };
   if (op === 'add') tabs.push({ ...arg.tab });
   else if (op === 'rename') tabs[at].name = arg.to;
-  else if (op === 'edit') tabs[at] = tabs[at].open ? { name: arg.tab.name, open: '1' } : { ...arg.tab };
+  else if (op === 'edit') tabs[at] = tabs[at].open ? { name: arg.tab.name, open: '1', limit: arg.tab.limit } : { ...arg.tab };
   else if (op === 'move') {
     const to = at + arg.by;
     if (to < 0 || to >= tabs.length) return { tabs: set };
     [tabs[at], tabs[to]] = [tabs[to], tabs[at]];
-  } else if (op === 'delete') {
-    if (!own && at === tabs.findIndex(t => !t.open)) return { error: TAB_WORDS.first };
-    tabs.splice(at, 1);
-  }
+  } else if (op === 'delete') tabs.splice(at, 1);
   return checkTabs(tabs, own);
 }
 

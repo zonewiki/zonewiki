@@ -25,5 +25,5 @@
   {"name": "limit not a number", "tab": {"name": "x", "limit": "many"}, "ok": false},
   {"name": "Open with a name", "tab": {"name": "Backlog", "open": "1"}, "ok": true},
   {"name": "Open with a filter", "tab": {"name": "Backlog", "open": "1", "filter": "#work"}, "ok": false},
-  {"name": "Open with a limit", "tab": {"name": "Backlog", "open": "1", "limit": "3"}, "ok": false}
+  {"name": "Open with a limit", "tab": {"name": "Backlog", "open": "1", "limit": "3"}, "ok": true}
 ]

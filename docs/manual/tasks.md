@@ -327,7 +327,7 @@ Pins are your own: a list you make is pinned for you, and a list someone else ma
 
 | Setting | What it does |
 |---------|--------------|
-| Opens on | The Open tab or any of the tabs everyone has here |
+| Opens on | The Open tab or any of the tabs everyone has here; **The leftmost tab** where none is chosen |
 | The Open tab shows | Flat, Plan, By person or By list |
 | Tags of a new task | The tags a new task in this list gets |
 | Keep tasks | New tasks here are keep tasks |

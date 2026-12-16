@@ -320,7 +320,7 @@ No code makes a filter tab for a kind of source; My tasks' Today is a set writte
 A filter tab is Open with a filter (`st.tab`, set in `tasks.js` and `js/tasktabs.js`: its index, name, words, limit, grouping and sort): it shows the Open tab's tasks that pass its words and the filter field's both (its words are no chips in the field).
 It draws them as the Open tab draws its own (`st.activeView`: `open` one list, `plan` the board by what `st.cut` says, `closed`), so the grouping below works on every tab, each keeping its own choice.
 Closed, opened from a filter tab, takes its words but its date words (`undatedWords`): it shows those tags, lists and people, and its link has no number; this browser tab keeps which tab it was (`zone-tasks-back:`), so a reload of Closed still takes its words.
-A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`; a `focus` remembered from before reads as `tab:0`); `namedView` turns the names of links and embeds into that where a page opens, `open` and `closed` as keywords and any other word as a tab's name.
+A tab is asked for and remembered by a word (`tab:<i>` the filter tab of that index, from 0; `open` or `plan` the Open tab drawn that way, `closed`; a word no tab has, `focus` from before 2026-12 too, is none); `namedView` turns the names of links and embeds into that where a page opens, `open` and `closed` as keywords and any other word as a tab's name.
 
 ### A filter tab's rules
 
@@ -683,7 +683,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 
 | Field | Setting | Whose | |
 |-------|---------|-------|---|
-| Opens on | `view` | the page's embed; the source's on `/tasks` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks and the Inbox; a `list=mine` or `list=inbox` embed, which draws each reader's own, offers Open alone), by their names: Open as `open`, a filter tab as its name (`view=Next_2_days`); Closed is offered only where the page says `view=closed`; empty: the leftmost tab; on a page a `view=` naming none of these (a `list=mine` box's own tab, a tab no longer there) is offered as written, so a Save leaves it unless Opens on is changed |
+| Opens on | `view` | the page's embed; the source's on `/tasks` | The Open tab or a filter tab every viewer of the setting has (your own only on My tasks and the Inbox; a `list=mine` or `list=inbox` embed, which draws each reader's own, offers Open alone), by their names: Open as `open`, a filter tab as its name (`view=Next_2_days`); Closed is offered only where the page says `view=closed`; empty (**The leftmost tab**; on a page **Default**, the source's Opens on): the leftmost tab; on a page a `view=` naming none of these (a `list=mine` box's own tab, a tab no longer there) is offered as written, so a Save leaves it unless Opens on is changed |
 | The Open tab shows | `group` | the page's embed; the source's on `/tasks` | Flat (one list), Plan (the board by start date), By person or By list: those the view offers (and the one set) |
 | Tags of a new task (on request) | `new` | the list's | Comma-separated, in place of the filter's single tags; empty: the single tags the view shows |
 | Keep tasks (on request) | `keep` | the list's | New tasks there are keep tasks: the edit modal's box starts ticked (Keep tasks) |

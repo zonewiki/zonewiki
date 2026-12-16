@@ -122,7 +122,7 @@ class TestViewPage:
         assert self._tasks_links(body) == ["/tasks?mine=1", "/tasks?mine=1"]
         assert "data-pinned-pages" not in body
         lv = client.get("/tasks?list=task", headers=HOST).get_data(as_text=True)
-        assert 'data-init-view="today"' in lv and '<body data-module="tasks"' in lv
+        assert re.search(r'data-init-view="(Today)?"', lv) and '<body data-module="tasks"' in lv   # today: the tab named so
         assert 'data-home="1"' not in lv          # the first pinned list takes no new task
         home = client.get("/page/tasks", headers=HOST).get_data(as_text=True)
         assert '<body data-module="wiki"' in home and 'data-home="1"' not in home
@@ -2630,7 +2630,7 @@ class TestTasksPage:
         assert body.count('class="tasks-app"') == 1
         assert 'data-init-list=""' in body
         assert 'data-init-tag=""' in body
-        assert 'data-init-view=""' in body   # ?view= / session / Today decide
+        assert 'data-init-view=""' in body   # ?view= / session / the leftmost tab decide
         assert "<h1>All tasks</h1>" in body
 
     def test_does_not_depend_on_pages(self, client, wiki_dir):
