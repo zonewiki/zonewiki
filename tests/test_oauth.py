@@ -179,9 +179,8 @@ class TestRegister:
 
     def test_a_client_registers_and_zone_keeps_nothing(self, client, users, wiki_dir):
         client.get("/login", headers=HOST)
-        # The start's prune writes its mark (.zone/pruned, through a .pruned.tmp-*) in the background, maybe during the request.
         def zone_files():
-            return sorted(p.name for p in (wiki_dir / ".zone").iterdir() if not p.name.lstrip(".").startswith("pruned"))
+            return sorted(p.name for p in (wiki_dir / ".zone").iterdir())
         before = zone_files()
         resp = client.post("/oauth/register", headers={**HOST, "Origin": "https://claude.ai"}, json={
             "client_name": "  Claude\n<b>x</b> ", "redirect_uris": [CALLBACK, "http://127.0.0.1:3118/callback"],

@@ -7,6 +7,7 @@ import html
 import io
 import re
 import shutil
+import time
 import zipfile
 from pathlib import Path
 
@@ -35,9 +36,18 @@ def fresh_wiki(monkeypatch, path: Path, pages: dict[str, str] | None = None) -> 
     """A new wiki at path (index.md and pages, by slug), that the server
     points at from the next request on, never started: its first start
     names it with the users in the settings then (TEST_USER by default),
-    or leaves it without users where a test set USERS = {} before."""
+    or leaves it without users where a test set USERS = {} before.
+
+    Its start's prune is not due (the mark .zone/pruned, now): a new wiki
+    has nothing old to prune, yet the prune's count of what nothing
+    reaches, taken while a test commits by hand, can find some, and its
+    repack and prune beside that test's git add can take away the folder
+    git is writing an object into (git 2.43: "unable to create temporary
+    file", exit 128)."""
     monkeypatch.setattr(settings, "ZONE_DATA", path)
     path.mkdir(parents=True, exist_ok=True)
+    (path / ".zone").mkdir()
+    (path / ".zone/pruned").write_text(f"{int(time.time())}\n")
     (path / "_assets").mkdir()
     (path / "_tasks").mkdir()   # tests write tasks files directly
     (path / "index.md").write_text("# Home\n\nWelcome.\n", encoding="utf-8")

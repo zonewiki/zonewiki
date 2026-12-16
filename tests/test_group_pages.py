@@ -31,8 +31,11 @@ OUTSIDERS = ("bob", "dana")
 
 
 def git(wiki, *args):
-    return subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, check=True,
-                          env=settings.GIT_ENV).stdout.strip()
+    """git's output; a failed git raises with what it said on stderr."""
+    r = subprocess.run(["git", *args], cwd=wiki, capture_output=True, text=True, env=settings.GIT_ENV)
+    if r.returncode:
+        raise AssertionError(f"git {' '.join(args)} exited {r.returncode}: {r.stderr.strip()}")
+    return r.stdout.strip()
 
 
 def make_wiki(git_wiki_dir, monkeypatch):
