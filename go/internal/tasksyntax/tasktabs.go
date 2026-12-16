@@ -1,7 +1,7 @@
-// This file: a view's tabs as saved filters (My tasks', All tasks', a
-// list's): a tab, a set of them, how a registry keeps a set, a user's own
-// tabs of each list (list_tabs), and the default set an older view's
-// labels= and limit= make.
+// This file: a view's tabs as saved filters (My tasks', the Inbox's, All
+// tasks', a list's): a tab, a set of them, how a registry keeps a set, a
+// user's own tabs of each list (list_tabs), and the default set, Open
+// alone.
 
 package tasksyntax
 
@@ -16,7 +16,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 	"zonewiki/internal/jsonobj"
-	"zonewiki/internal/mdtext"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/taskfiles"
@@ -24,8 +23,8 @@ import (
 
 // TaskTab: a tab of a view's tab control: its name and the filter words it
 // shows (Filter, as typed), its grouping, sort and WIP limit ("" none).
-// Open: the entry of the Open tab, every open task, which has a name and
-// nothing else.
+// Open: the entry of the Open tab, every open task, which has a name and a
+// WIP limit and nothing else.
 type TaskTab struct {
 	Name   string
 	Open   bool
@@ -36,10 +35,11 @@ type TaskTab struct {
 }
 
 // TabSet: which set of tabs is meant, by where it is kept: MineTabs, a
-// user's My tasks (mine_tabs in their registry); SharedAllTabs, everyone's
-// of All tasks (all_tabs in the shared registry); OwnAllTabs, a user's own
-// tabs of All tasks (all_tabs in their registry), shown after the shared
-// ones (MergeTabs).
+// user's My tasks (mine_tabs in their registry); InboxTabs, a user's Inbox
+// (inbox_tabs in their registry, kept as My tasks' are); SharedAllTabs,
+// everyone's of All tasks (all_tabs in the shared registry); OwnAllTabs, a
+// user's own tabs of All tasks (all_tabs in their registry), shown after
+// the shared ones (MergeTabs).
 type TabSet int
 
 // The sets of tabs, by where they are kept (TabSet).
@@ -47,12 +47,16 @@ const (
 	MineTabs TabSet = iota
 	SharedAllTabs
 	OwnAllTabs
+	InboxTabs
 )
 
 // Key: the registry's key the set is kept under.
 func (s TabSet) Key() string {
-	if s == MineTabs {
+	switch s {
+	case MineTabs:
 		return "mine_tabs"
+	case InboxTabs:
+		return "inbox_tabs"
 	}
 	return "all_tabs"
 }
@@ -63,15 +67,6 @@ var (
 	tabSorts = []string{"manual", "due", "created"}
 	tabKeys  = []string{"name", "open", "filter", "group", "sort", "limit"}
 )
-
-// TabLegacyKeys: the settings of My tasks and All tasks from before tabs,
-// the names of Open and Today and Today's WIP limit. The dialog sets them
-// no more (MineSettingKeys, AllSettingKeys); they are read as they are
-// (the view's params keep them, so a save of its settings does too) for
-// the default set (defaultTabsIn) until a set of tabs is saved, and stay
-// after it: the Inbox and an embed of no list, which have no tabs of
-// their own, take their default tabs from them.
-var TabLegacyKeys = []string{"labels", "limit"}
 
 // tabsMax: the filter tabs a set holds at most.
 const tabsMax = 12
@@ -95,7 +90,7 @@ func checkTab(t TaskTab) (TaskTab, error) {
 	switch {
 	case t.Name == "" || !tabText(t.Name, 30):
 		return t, refusal.Refuse(msgTabNameInvalid)
-	case t.Open && t.Filter+t.Group+t.Sort+t.Limit != "":
+	case t.Open && t.Filter+t.Group+t.Sort != "":
 		return t, refusal.Refuse(msgTabOpenHasMore)
 	case !tabText(t.Filter, 300):
 		return t, refusal.Refuse(msgTabFilterInvalid)
@@ -113,11 +108,10 @@ func checkTab(t TaskTab) (TaskTab, error) {
 }
 
 // CheckTabs: tabs as set s keeps them (each as checkTab says), or why they
-// can't be it. My tasks' and everyone's set of All tasks hold the Open
-// entry once and 1 to 12 filter tabs, the first of which is the first tab
-// (which can't be deleted); a user's own tabs of All tasks are 0 to 12
-// filter tabs, no Open (which is the shared set's). Names are unique, in
-// any case.
+// can't be it. My tasks', the Inbox's and everyone's set of All tasks (a
+// list's too) hold the Open entry once and 0 to 12 filter tabs: Open alone
+// is a set; a user's own tabs of All tasks are 0 to 12 filter tabs, no
+// Open (which is the shared set's). Names are unique, in any case.
 func CheckTabs(tabs []TaskTab, s TabSet) ([]TaskTab, error) {
 	out := make([]TaskTab, 0, len(tabs))
 	names := map[string]bool{}
@@ -141,8 +135,6 @@ func CheckTabs(tabs []TaskTab, s TabSet) ([]TaskTab, error) {
 		return nil, refusal.Refuse(msgTabsOwnNoOpen)
 	case s != OwnAllTabs && opens != 1:
 		return nil, refusal.Refuse(msgTabsOpenOnce)
-	case s != OwnAllTabs && filters == 0:
-		return nil, refusal.Refuse(msgTabsFirstTab)
 	case filters > tabsMax:
 		return nil, refusal.Refuse(msgTabsTooMany, tabsMax)
 	}
@@ -212,37 +204,10 @@ func EncodeTabs(tabs []TaskTab, indent int) json.RawMessage {
 	return b.Bytes()
 }
 
-// EmbedLimit: limit=N, the WIP limit (Focus warning, Plan day flags),
-// kept between 1 and 99; "" none.
-func EmbedLimit(params TasksParams) string {
-	if n, err := strconv.Atoi(strings.TrimSpace(params.Get("limit"))); err == nil {
-		return strconv.Itoa(max(1, min(99, n)))
-	}
-	return ""
-}
-
-// EmbedLabels: labels=Catalogue,Shopping, the embed's own names for Open
-// and Today; "_" stands for a space, an empty entry keeps the default.
-func EmbedLabels(params TasksParams) []string {
-	labels := []string{"Open", "Today"}
-	names := strings.Split(params.Get("labels"), ",")
-	for i, name := range names {
-		if i >= 2 {
-			break
-		}
-		if name = mdtext.RunePrefix(strings.TrimSpace(strings.ReplaceAll(name, "_", " ")), 30); name != "" {
-			labels[i] = name
-		}
-	}
-	return labels
-}
-
-// DefaultTabs: the tabs of a view that saved none, from its params as
-// before tabs (labels=, limit=): Open, then the first tab, Today (by:today)
-// with the view's limit.
-func DefaultTabs(params TasksParams) []TaskTab {
-	labels := EmbedLabels(params)
-	return []TaskTab{{Name: labels[0], Open: true}, {Name: labels[1], Filter: "by:today", Limit: EmbedLimit(params)}}
+// DefaultTabs: the tabs of a view that saved none, whatever its source:
+// Open alone. No code makes a filter tab for a kind of source.
+func DefaultTabs() []TaskTab {
+	return []TaskTab{{Name: "Open", Open: true}}
 }
 
 // lenientTabs: of raw's tabs, those checkTab takes, each on its own: one
@@ -264,10 +229,9 @@ func lenientTabs(raw json.RawMessage, where string) []TaskTab {
 }
 
 // TabsIn: set s as reg keeps it (tabsFrom, with s's rules and the
-// default from the view's labels and limit there, defaultTabsIn). where:
-// the file, for the log.
+// default, DefaultTabs). where: the file, for the log.
 func TabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
-	return tabsFrom(reg.Raw(s.Key()), defaultTabsIn(reg, s, where), s, where+": "+s.Key())
+	return tabsFrom(reg.Raw(s.Key()), DefaultTabs(), s, where+": "+s.Key())
 }
 
 // tabsFrom: the set of tabs raw holds, read leniently (lenientTabs), as
@@ -276,10 +240,11 @@ func TabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
 // first kept (a tab left out claims no name), of filter tabs the first 12
 // (tabsMax). rules: the set whose rules it follows. One's own tabs
 // (OwnAllTabs: of All tasks, of a list) keep no Open, and are none when
-// there are none. A set with Open (MineTabs, SharedAllTabs: My tasks',
-// everyone's of All tasks, a list's shared set) is def when nothing is
-// left of it; filter tabs without Open get def's Open first. label: the
-// file and key, for the log.
+// there are none. A set with Open (MineTabs, InboxTabs, SharedAllTabs: My
+// tasks', the Inbox's, everyone's of All tasks, a list's shared set) is
+// def when no Open is left of it, and Open alone where that is all it
+// holds; filter tabs without Open get def's Open first. label: the file
+// and key, for the log.
 func tabsFrom(raw json.RawMessage, def []TaskTab, rules TabSet, label string) []TaskTab {
 	read := lenientTabs(raw, label)
 	if rules != OwnAllTabs && len(read) > 0 && !slices.ContainsFunc(read, func(t TaskTab) bool { return t.Open }) {
@@ -287,24 +252,13 @@ func tabsFrom(raw json.RawMessage, def []TaskTab, rules TabSet, label string) []
 		read = append([]TaskTab{def[0]}, read...)
 	}
 	tabs, opens := mendTabs(read, rules, label)
-	if rules == OwnAllTabs || opens == 1 && len(tabs) > 1 {
+	if rules == OwnAllTabs || opens == 1 {
 		return tabs
 	}
 	if raw != nil {
-		oplog.Logf("%s: no first tab left, the default shown", label)
+		oplog.Logf("%s: no tab left, the default shown", label)
 	}
 	return def
-}
-
-// defaultTabsIn: set s's default (DefaultTabs) from the labels and limit
-// of its view's settings in reg.
-func defaultTabsIn(reg *taskfiles.Registry, s TabSet, where string) []TaskTab {
-	settings := reg.Mine
-	if s == SharedAllTabs {
-		settings = reg.All
-	}
-	old := map[string]string{"labels": settings["labels"], "limit": settings["limit"]}
-	return DefaultTabs(ParseTasksParams(SetEmbedArgs("", ValidSettings(old, TabLegacyKeys, where))))
 }
 
 // mendTabs: of read, what a save of a set of s's rules would take, in
@@ -346,10 +300,10 @@ func MergeTabs(shared, own []TaskTab) []TaskTab {
 
 // ListTabsOf: the list l's shared set of tabs as its view shows it: the
 // "tabs" of its registry's entry (ListInfo.Tabs) read as everyone's of All
-// tasks are (tabsFrom, its default from the list's labels and limit), a
-// wrong one logged when drawn.
+// tasks are (tabsFrom, its default Open alone), a wrong one logged when
+// drawn.
 func ListTabsOf(l ListInfo) []TaskTab {
-	return tabsFrom(l.Tabs, DefaultTabs(l.Params), SharedAllTabs, "list "+l.Ref+": tabs")
+	return tabsFrom(l.Tabs, DefaultTabs(), SharedAllTabs, "list "+l.Ref+": tabs")
 }
 
 // listTabsKey: the key of a user's registry that holds their own tabs of

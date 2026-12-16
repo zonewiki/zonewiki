@@ -228,18 +228,32 @@ func (tk *Tasks) mineRegistry(user access.Asker) *taskfiles.Registry {
 }
 
 // MineParams: the params of My tasks (/tasks?list=mine) for user: its own
-// settings ("mine" in MineOwner's registry: the tab, Plan, the limit, the
-// tabs' names), of the source list=mine. A value that can't be read is left
-// out, the others stay (ValidSettings).
+// settings ("mine" in MineOwner's registry: the tab, Plan), of the source
+// list=mine. A value that can't be read is left out, the others stay
+// (ValidSettings).
 func (tk *Tasks) MineParams(user access.Asker) tasksyntax.TasksParams {
-	mine := maps.Clone(tk.mineRegistry(user).Mine)
+	return tk.ownViewParams(user, tk.mineRegistry(user).Mine).With("list", tasksyntax.MineRef)
+}
+
+// InboxParams: the params of user's Inbox (/tasks?list=inbox): its own
+// settings ("inbox" in the registry My tasks' are in: the tab, Plan), of
+// the list inbox; as MineParams.
+func (tk *Tasks) InboxParams(user access.Asker) tasksyntax.TasksParams {
+	return tk.ownViewParams(user, tk.mineRegistry(user).Inbox).With("list", tasksyntax.InboxRef)
+}
+
+// ownViewParams: the params of a view whose settings are user's own (My
+// tasks', the Inbox's), from those settings as their registry has them:
+// MineSettingKeys alone, a value that can't be read left out; Src a view
+// that is no page's embed, with the params as the dialog sees them.
+func (tk *Tasks) ownViewParams(user access.Asker, settings map[string]string) tasksyntax.TasksParams {
+	settings = maps.Clone(settings)
 	// What mail a user wants was kept here once; it is in their watch file
 	// now (news's notify.go), and what is left here says nothing.
-	delete(mine, "mail")
-	keys := slices.Concat(tasksyntax.MineSettingKeys, tasksyntax.TabLegacyKeys)
-	set := tasksyntax.ValidSettings(mine, keys, tk.TaskFiles.ListsPath(tk.MineOwner(user)))
+	delete(settings, "mail")
+	set := tasksyntax.ValidSettings(settings, tasksyntax.MineSettingKeys, tk.TaskFiles.ListsPath(tk.MineOwner(user)))
 	raw := tasksyntax.SetEmbedArgs("", set)
-	p := tasksyntax.ParseTasksParams(raw).With("list", tasksyntax.MineRef)
+	p := tasksyntax.ParseTasksParams(raw)
 	p.Src = &tasksyntax.EmbedSrc{Index: -1, Raw: raw}
 	return p
 }
@@ -252,13 +266,13 @@ func (tk *Tasks) SeesShared(user access.Asker) bool {
 }
 
 // TabsOf: set s of user's tabs as a view shows them (TabsIn), what the page
-// draws and a save of them compares with (SetTabs' was): My tasks' from
-// user's own registry, to who has one (inboxRefused: never the shared
-// registry's, where MineOwner would point one with no private folder);
-// those of All tasks as AllTabs gives them. nil: not user's to see, whom
-// the view shows its default (or nothing of their own) instead.
+// draws and a save of them compares with (SetTabs' was): My tasks' and the
+// Inbox's from user's own registry, to who has one (inboxRefused: never the
+// shared registry's, where MineOwner would point one with no private
+// folder); those of All tasks as AllTabs gives them. nil: not user's to
+// see, whom the view shows its default (or nothing of their own) instead.
 func (tk *Tasks) TabsOf(user access.Asker, s tasksyntax.TabSet) []tasksyntax.TaskTab {
-	if s == tasksyntax.MineTabs {
+	if s == tasksyntax.MineTabs || s == tasksyntax.InboxTabs {
 		if tk.inboxRefused(user) != nil {
 			return nil
 		}
@@ -301,6 +315,20 @@ func (tk *Tasks) ListTabs(user access.Asker, l tasksyntax.ListInfo) (shared, own
 // SetMineParams writes user's settings of My tasks with those of set
 // changed, in a commit by user; was: the params as the dialog saw them.
 func (tk *Tasks) SetMineParams(user access.Asker, was string, set map[string]string) error {
+	return tk.setOwnViewParams(user, was, set, false)
+}
+
+// SetInboxParams writes user's settings of their Inbox ("inbox" in their
+// registry) as SetMineParams does My tasks'.
+func (tk *Tasks) SetInboxParams(user access.Asker, was string, set map[string]string) error {
+	return tk.setOwnViewParams(user, was, set, true)
+}
+
+// setOwnViewParams: SetMineParams, or SetInboxParams with inbox: who may
+// (their own registry, MineOwner's, written where CapRefused and
+// inboxRefused let them), the settings checked (MineSettingKeys), was
+// compared under the lock, in a commit by user.
+func (tk *Tasks) setOwnViewParams(user access.Asker, was string, set map[string]string, inbox bool) error {
 	owner := tk.MineOwner(user)
 	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
 		return err
@@ -312,11 +340,20 @@ func (tk *Tasks) SetMineParams(user access.Asker, was string, set map[string]str
 	if err != nil {
 		return err
 	}
-	return tk.changeRegistry(user, owner, commitwords.MySettingsChanged.Say(), func(reg *taskfiles.Registry) error {
-		if tk.MineParams(user).Src.Raw != was {
+	words, shown := commitwords.MySettingsChanged.Say(), tk.MineParams
+	if inbox {
+		words, shown = commitwords.InboxSettingsChanged.Say(), tk.InboxParams
+	}
+	return tk.changeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
+		if shown(user).Src.Raw != was {
 			return tasksyntax.ErrEmbedChanged
 		}
-		reg.Mine = tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
+		m := tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
+		if inbox {
+			reg.Inbox = tasksyntax.KeepOtherSettings(m, reg.Inbox, tasksyntax.MineSettingKeys)
+		} else {
+			reg.Mine = tasksyntax.KeepOtherSettings(m, reg.Mine, tasksyntax.MineSettingKeys)
+		}
 		return nil
 	})
 }
@@ -377,7 +414,7 @@ func (tk *Tasks) AllTasksRefused(user access.Asker) error {
 // TabsRefused: why user may not change set s of their tabs, nil when they
 // may; what a save asks (SetTabs) and the page offers by (data-tabs-whose).
 // Everyone's of All tasks are the shared registry's (AllTasksRefused); My
-// tasks' and one's own of All tasks are in user's registry, so one with
+// tasks', the Inbox's and one's own of All tasks are in user's registry, so one with
 // no private folder, or not given it, has none and is refused before any
 // registry is named (MineOwner would name the shared one).
 func (tk *Tasks) TabsRefused(user access.Asker, s tasksyntax.TabSet) error {
@@ -400,11 +437,10 @@ func (tk *Tasks) OwnListTabsRefused(user access.Asker) error {
 	return tk.CapRefused(user, tk.OwnerPlace(taskmodel.UserOwner(user.Name)))
 }
 
-// SetTabs writes set s of user's tabs (My tasks', everyone's of All tasks,
-// their own of All tasks) as tabs, in a commit by user (the view's old
-// labels and limit stay: TabLegacyKeys); own tabs of none
-// take the key out (everyone's tabs alone then), and write nothing where
-// there is none. was: the set as the page
+// SetTabs writes set s of user's tabs (My tasks', the Inbox's, everyone's
+// of All tasks, their own of All tasks) as tabs, in a commit by user; own
+// tabs of none take the key out (everyone's tabs alone then), and write
+// nothing where there is none. was: the set as the page
 // showed it (TabsIn), compared under the lock with a strict read of the one
 // registry written: anything else is ErrTabsChanged, a registry that can't
 // be read refuses (never "no tabs").
@@ -426,6 +462,8 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 		words = commitwords.AllTabsChanged.Say()
 	case tasksyntax.OwnAllTabs:
 		words = commitwords.OwnAllTabsChanged.Say()
+	case tasksyntax.InboxTabs:
+		words = commitwords.InboxTabsChanged.Say()
 	}
 	return tk.changeRegistry(user, owner, words, func(reg *taskfiles.Registry) error {
 		if !slices.Equal(tasksyntax.TabsIn(reg, s, tk.TaskFiles.ListsPath(owner)), was) {
@@ -792,7 +830,9 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 	if err != nil {
 		return "", err
 	}
-	made := &taskfiles.List{Name: list, Settings: map[string]string{}, Owner: owner}
+	// Its set of tabs is stored from the start: the default, Open alone.
+	made := &taskfiles.List{Name: list, Settings: map[string]string{}, Owner: owner,
+		Extra: map[string]json.RawMessage{"tabs": tasksyntax.EncodeTabs(tasksyntax.DefaultTabs(), 6)}}
 	// A shared or group's list belongs to who made it.
 	if !owner.Personal() && tk.PrivateFolder(user) != "" {
 		made.SetOwners([]string{user.Name})
@@ -1497,8 +1537,7 @@ func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l ta
 // (its entry's "tabs"), in a commit by user, as its settings are
 // (changeListEntry): was, the set as the page showed it (ListTabsOf), is
 // compared with the entry under the lock, another set ErrTabsChanged; the
-// same set again writes nothing. The list's labels and limit stay (its
-// default's).
+// same set again writes nothing.
 func (tk *Tasks) SetListTabs(user access.Asker, ref string, was, tabs []tasksyntax.TaskTab) error {
 	tabs, err := tasksyntax.CheckTabs(tabs, tasksyntax.SharedAllTabs)
 	if err != nil {

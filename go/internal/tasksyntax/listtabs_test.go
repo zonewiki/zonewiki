@@ -28,8 +28,8 @@ func TestEncodeTabsIndent(t *testing.T) {
 
 // A list's shared set is its entry's "tabs", kept raw by ListInfoOf and
 // read when drawn: as saved, mended as everyone's of All tasks (Open
-// first), and the default from the list's labels and limit when there is
-// none or nothing is left of it.
+// first), and the default, Open alone, when there is none or nothing is
+// left of it (a labels or limit of before format 3 makes nothing).
 func TestListTabsOf(t *testing.T) {
 	reg := tabsStoreRegistry(t, `{"lists": [
 		{"name": "todo", "labels": "Backlog,Now", "limit": "4", "tabs": [{"name": "Open", "open": "1"}, {"name": "Work", "filter": "#work"}]},
@@ -40,13 +40,13 @@ func TestListTabsOf(t *testing.T) {
 	if got := of("todo"); !slices.Equal(got, []TaskTab{{Name: "Open", Open: true}, {Name: "Work", Filter: "#work"}}) {
 		t.Errorf("saved: %+v", got)
 	}
-	if got := of("bare"); !slices.Equal(got, []TaskTab{{Name: "Backlog", Open: true}, {Name: "Now", Filter: "by:today"}}) {
+	if got := of("bare"); !slices.Equal(got, DefaultTabs()) {
 		t.Errorf("none: %+v", got)
 	}
 	if got := of("nopen"); !slices.Equal(got, []TaskTab{{Name: "Open", Open: true}, {Name: "Work", Filter: "#work"}}) {
 		t.Errorf("mended: %+v", got)
 	}
-	if got := of("junk"); !slices.Equal(got, []TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today"}}) {
+	if got := of("junk"); !slices.Equal(got, DefaultTabs()) {
 		t.Errorf("no list: %+v", got)
 	}
 	if l := ListInfoOf(reg.Find("bare"), "bare"); l.Tabs != nil {

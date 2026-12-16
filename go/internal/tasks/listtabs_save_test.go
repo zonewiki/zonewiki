@@ -19,8 +19,8 @@ func listTabsSaveShown(cn *Tasks, user, ref string) []tasksyntax.TaskTab {
 }
 
 // A list's shared tabs are its entry's, one tab per line, written from the
-// set the page showed (the default, of the list's labels and limit, until
-// one is saved) in a commit by its owner; its settings stay. The same set
+// set the page showed (the one stored when the list was made, Open alone)
+// in a commit by its owner; its settings stay. The same set
 // again writes nothing and commits nothing; a save from a page before is
 // refused and writes nothing.
 func TestListTabsSaveWritesTheEntry(t *testing.T) {
@@ -29,11 +29,11 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"labels": "Basket", "limit": "4"}); err != nil {
+	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"keep": "1", "new": "food"}); err != nil {
 		t.Fatal(err)
 	}
 	def := listTabsSaveShown(cn, "alice", "shop")
-	if want := []tasksyntax.TaskTab{{Name: "Basket", Open: true}, {Name: "Today", Filter: "by:today", Limit: "4"}}; !slices.Equal(def, want) {
+	if want := tasksyntax.DefaultTabs(); !slices.Equal(def, want) {
 		t.Fatalf("the default: %+v", def)
 	}
 	if err := cn.SetListTabs(alice, "shop", def, tabsStoreSet("Next")); err != nil {
@@ -42,7 +42,7 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	text := storeFile(t, cn, path)
 	if !strings.Contains(text, "\"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"},\n      {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n    ]") ||
-		!strings.Contains(text, `"limit": "4", "labels": "Basket"`) {
+		!strings.Contains(text, `"keep": "1", "new": "food"`) {
 		t.Errorf("the registry:\n%s", text)
 	}
 	if got := listTabsSaveShown(cn, "alice", "shop"); !slices.Equal(got, tabsStoreSet("Next")) {
@@ -100,7 +100,7 @@ func TestListTabsSaveOnlyByItsManagers(t *testing.T) {
 	for _, p := range paths {
 		before = append(before, storeFile(t, cn, p))
 	}
-	def := tasksyntax.DefaultTabs(tasksyntax.ParseTasksParams(""))
+	def := tasksyntax.DefaultTabs()
 	for _, c := range []struct {
 		who, ref string
 		kind     refusal.Refusal

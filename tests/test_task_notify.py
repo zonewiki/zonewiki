@@ -177,10 +177,10 @@ def test_a_choice_left_in_my_tasks_settings_says_nothing(alice, smtp, wiki_dir):
     mail_on(alice, "bob", "")
     path = wiki_dir / layout.lists_file(layout.own("bob"))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('{"lists": {}, "mine": {"mail": "assigned,digest", "limit": "4"}}\n')
+    path.write_text('{"lists": {}, "mine": {"mail": "assigned,digest", "group": "none"}}\n')
     login(alice, "bob")
     page = alice.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
-    assert 'data-init-limit="4"' in page
+    assert 'data-init-group="none"' in page
     login(alice, "alice")
     new(alice, title="Quietly", assignee="bob")
     mails(smtp, 0)

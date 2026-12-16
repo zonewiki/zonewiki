@@ -1129,7 +1129,7 @@ def test_a_private_new_list_is_its_makers_alone(alice, client, wiki):
     to make, and she then has both."""
     resp = alice.post("/tasks/new-list", data={"name": "Gifts", "private": "1"}, headers=HOST)
     assert resp.headers["Location"] == "/tasks?list=private/gifts"
-    assert '{"name": "gifts"}' in (wiki / layout.lists_file(layout.own("alice"))).read_text()
+    assert '{"name": "gifts", "tabs": [' in (wiki / layout.lists_file(layout.own("alice"))).read_text()
     assert not (wiki / layout.own("alice", "lists")).exists() and "gifts" not in (wiki / layout.lists_file()).read_text()
     page = alice.get("/tasks", headers=HOST).get_data(as_text=True)
     assert 'data-place="list:private/gifts"' in page and '<option value="private">Only you</option>' in page
@@ -1137,7 +1137,7 @@ def test_a_private_new_list_is_its_makers_alone(alice, client, wiki):
     sign_in(client, "bob")
     assert 'data-place="list:private/gifts"' not in client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert client.post("/tasks/new-list", data={"name": "gifts"}, headers=HOST).headers["Location"] == "/tasks?list=gifts"
-    assert '{"name": "gifts", "owners": ["bob"]}' in (wiki / layout.lists_file()).read_text()
+    assert '{"name": "gifts", "owners": ["bob"], "tabs": [' in (wiki / layout.lists_file()).read_text()
     sign_in(client, "alice")
     page = client.get("/tasks", headers=HOST).get_data(as_text=True)
     assert 'data-place="list:private/gifts"' in page and 'data-place="list:gifts"' in page
@@ -1149,7 +1149,7 @@ def test_a_private_list_made_where_the_page_stays_is_its_makers_alone(alice, cli
     resp = alice.post("/api/tasks/lists", json={"name": "Gifts", "private": True}, headers=HOST)
     assert resp.status_code == 201 and resp.get_json()["ref"] == "private/gifts" and resp.get_json()["private"] is True
     assert (resp.get_json()["space"], resp.get_json()["space_title"]) == ("private", "Private")   # as the List field says it
-    assert '{"name": "gifts"}' in (wiki / layout.lists_file(layout.own("alice"))).read_text()
+    assert '{"name": "gifts", "tabs": [' in (wiki / layout.lists_file(layout.own("alice"))).read_text()
     assert "gifts" not in (wiki / layout.lists_file()).read_text()
     assert alice.post("/api/tasks/lists", json={"name": "gifts", "private": True}, headers=HOST).status_code == 400
     sign_in(client, "bob")

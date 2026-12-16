@@ -59,7 +59,6 @@ const (
 	msgTabNameTaken     said.Message = "Two tabs are called %s: each tab has a name of its own"
 	msgTabsOwnNoOpen    said.Message = "Your own tabs of All tasks are filter tabs: the Open tab is everyone's"
 	msgTabsOpenOnce     said.Message = "A set of tabs has the Open tab once"
-	msgTabsFirstTab     said.Message = "The first tab can't be deleted: a set of tabs keeps one besides Open"
 	msgTabsTooMany      said.Message = "A set has at most %d tabs besides Open"
 	msgTabsChanged      said.Message = "The tabs were changed meanwhile. Reload the page and try again."
 )

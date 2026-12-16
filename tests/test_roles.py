@@ -124,10 +124,12 @@ def fill(value, wiki):
 
 # A set of tabs (POST /api/tasks/settings with tabs): the default a view
 # that saved none shows, and one to save.
-DEFAULT_TABS = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
+DEFAULT_TABS = [{"name": "Open", "open": "1"}]
+SEEDED_MINE_TABS = [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]   # a new user's My tasks
 TABS = [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2 #work", "sort": "due"}]
 TAB_BODIES = {
-    "mine": {"mine": True, "was_tabs": DEFAULT_TABS, "tabs": TABS},
+    "mine": {"mine": True, "was_tabs": SEEDED_MINE_TABS, "tabs": TABS},
+    "inbox": {"inbox": True, "was_tabs": DEFAULT_TABS, "tabs": TABS},
     "own": {"all": True, "own": True, "was_tabs": [], "tabs": TABS[1:]},
     "everyone's": {"all": True, "was_tabs": DEFAULT_TABS, "tabs": TABS},
 }
@@ -171,11 +173,13 @@ WRITES = [
     ("POST /tasks/pin-list", "POST", "/tasks/pin-list", {"data": {"list": "mine"}}),
     ("POST /tasks/pin-order", "POST", "/tasks/pin-order", {"data": {"list": "team"}}),
     ("POST /tasks/follow-list", "POST", "/tasks/follow-list", {"data": {"list": "team", "follow": "1"}}),
-    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"limit": "3"}}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "set": {"keep": "1"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was": "", "set": {"view": "open"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"page": "plans", "index": 0, "was": "", "set": {"view": "open"}}}),
-    # A set of tabs: My tasks', her own of All tasks, everyone's of All tasks (TAB_BODIES), a list's shared set, her own of it.
+    # A set of tabs: My tasks', the Inbox's (and its settings), her own of All tasks, everyone's of All tasks (TAB_BODIES), a list's shared set, her own of it.
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"mine": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"inbox": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
+    ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"inbox": True, "was": "", "set": {"view": "open"}}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"all": True, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST /api/tasks/settings", "POST", "/api/tasks/settings", {"json": {"list": "team", "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
@@ -746,6 +750,7 @@ def test_who_reads_the_main_space_marks_a_task_seen_in_her_own_file(client, memb
 @pytest.mark.parametrize("member", ["reads-and-writes"], indirect=True)
 @pytest.mark.parametrize("who,body,status", [
     ("alice", "mine", 200), ("alice", "own", 200), ("alice", "everyone's", 200),   # an owner of the main space
+    ("alice", "inbox", 200), ("carol", "inbox", 200),   # the Inbox's are one's own, as My tasks'
     ("carol", "mine", 200), ("carol", "own", 200), ("carol", "everyone's", 403),  # who writes there, no owner
 ])
 def test_who_saves_which_tabs(client, member, who, body, status):
@@ -768,7 +773,7 @@ def test_who_saves_which_tabs(client, member, who, body, status):
         resp = client.post("/api/tasks/settings", json=TAB_BODIES[body], headers=HOST)
         assert resp.status_code == 409 and "tabs were changed" in resp.get_json()["error"] and path.read_text() == before
     before = shared_state(member)
-    resp = client.post("/api/tasks/settings", json={**TAB_BODIES[body], "set": {"limit": "3"}}, headers=HOST)
+    resp = client.post("/api/tasks/settings", json={**TAB_BODIES[body], "set": {"keep": "1"}}, headers=HOST)
     assert resp.status_code == 400 and shared_state(member) == before
 
 

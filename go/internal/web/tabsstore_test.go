@@ -7,15 +7,17 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
 // A set of tabs is saved alone: a body that has set, page, index or was
-// too, or isn't one of mine, all, all with own, list and list with own,
+// too, or isn't one of mine, inbox, all, all with own, list and list with own,
 // or whose tabs are no list of tabs, is refused and reaches no write; one
 // that is reaches SetTabs, or SetListTabs and SetOwnListTabs for a list.
 func TestTabsBodyGoesAlone(t *testing.T) {
@@ -38,6 +40,11 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 		`{"mine": true, "tabs": ` + set + `, "list": "work"}`,
 		`{"mine": true, "tabs": ` + set + `, "page": "plans"}`,
 		`{"mine": true, "all": true, "tabs": ` + set + `}`,
+		`{"inbox": true, "mine": true, "tabs": ` + set + `, "was_tabs": []}`,
+		`{"inbox": true, "all": true, "tabs": ` + set + `, "was_tabs": []}`,
+		`{"inbox": true, "own": true, "tabs": ` + set + `, "was_tabs": []}`,
+		`{"inbox": true, "tabs": ` + set + `, "was_tabs": [], "set": {"view": "open"}}`,
+		`{"inbox": true, "tabs": ` + set + `}`,
 		`{"tabs": ` + set + `}`,
 		`{"mine": true, "own": true, "tabs": ` + set + `}`,
 		`{"all": true, "own": true, "set": {"view": "open"}}`,
@@ -119,5 +126,57 @@ func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 	underPagesLock(sv, sv.tasksSettingsRoute)(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(`{"list": "work", "own": true, "set": {"limit": "3"}}`)), "alice"))
 	if w.Code != http.StatusBadRequest || suiteStoreText(t, wk, shared) != before {
 		t.Errorf("%d %s\n%s", w.Code, w.Body.String(), suiteStoreText(t, wk, shared))
+	}
+}
+
+// tabsStoreInboxPost: body posted to the settings route as user, its
+// status.
+func tabsStoreInboxPost(sv *Server, user, body string) int {
+	w := httptest.NewRecorder()
+	underPagesLock(sv, sv.tasksSettingsRoute)(w, withUser(httptest.NewRequest("POST", "/api/tasks/settings", strings.NewReader(body)), user))
+	return w.Code
+}
+
+// The Inbox's tabs ({inbox: true, was_tabs, tabs}) and settings ({inbox:
+// true, was, set}) are saved through the route into the asker's own
+// registry alone: bob's save never reaches alice's, a viewer's is refused,
+// and its dialog writes there (embedSettingsFor's Inbox).
+func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
+	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
+	sv := web(wk)
+	alices, bobs := wk.Access.TaskFiles.ListsPath("alice"), wk.Access.TaskFiles.ListsPath("bob")
+	set := `[{"name": "Open", "open": "1", "limit": "20"}, {"name": "Soon", "filter": "by:+7"}]`
+	def := `[{"name": "Open", "open": "1"}]`
+	if code := tabsStoreInboxPost(sv, "alice", `{"inbox": true, "was_tabs": `+def+`, "tabs": `+set+`}`); code != http.StatusOK ||
+		!strings.Contains(suiteStoreText(t, wk, alices), "\"inbox_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\", \"limit\": \"20\"},") {
+		t.Errorf("alice's tabs: %d\n%s", code, suiteStoreText(t, wk, alices))
+	}
+	if code := tabsStoreInboxPost(sv, "alice", `{"inbox": true, "was": "", "set": {"view": "Soon", "group": "day"}}`); code != http.StatusOK ||
+		!strings.Contains(suiteStoreText(t, wk, alices), `"inbox": {"view": "Soon", "group": "day"}`) {
+		t.Errorf("alice's settings: %d\n%s", code, suiteStoreText(t, wk, alices))
+	}
+	before := suiteStoreText(t, wk, alices)
+	if code := tabsStoreInboxPost(sv, "bob", `{"inbox": true, "was_tabs": `+def+`, "tabs": `+set+`}`); code != http.StatusOK ||
+		!strings.Contains(suiteStoreText(t, wk, bobs), "inbox_tabs") || suiteStoreText(t, wk, alices) != before {
+		t.Errorf("bob's tabs: %d", code)
+	}
+	if code := tabsStoreInboxPost(sv, "bob", `{"inbox": true, "was": "view=Soon group=day", "set": {"view": "open"}}`); code != http.StatusConflict || suiteStoreText(t, wk, alices) != before {
+		t.Errorf("bob's save from alice's settings: %d", code)
+	}
+	for _, body := range []string{`{"inbox": true, "was_tabs": ` + def + `, "tabs": ` + set + `}`, `{"inbox": true, "was": "", "set": {"view": "open"}}`} {
+		if code := tabsStoreInboxPost(sv, "vera", body); code != http.StatusForbidden || suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath("vera")) != "" {
+			t.Errorf("a viewer's %s: %d", body, code)
+		}
+	}
+	for _, body := range []string{`{"inbox": true, "was": "", "set": {"limit": "5"}}`, `{"inbox": true, "was": "", "set": {"labels": "In"}}`} {
+		if code := tabsStoreInboxPost(sv, "bob", body); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, code)
+		}
+	}
+	alice := access.AsUser("alice")
+	if at := sv.embedSettingsFor(alice, wk.Tasks.InboxParams(alice), "", wiki.ListInfo{}, false); at == nil || !at.Inbox || at.Mine || at.Raw != "view=Soon group=day" {
+		t.Errorf("the Inbox's dialog: %+v", at)
 	}
 }

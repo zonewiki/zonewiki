@@ -76,7 +76,12 @@ func TestCheckTabs(t *testing.T) {
 		{"Open placed after", append(tabsStoreSet("Today")[1:], TaskTab{Name: "Open", Open: true}), SharedAllTabs, true},
 		{"twelve", tabsStoreSet(many[:12]...), MineTabs, true},
 		{"thirteen", tabsStoreSet(many...), MineTabs, false},
-		{"no first tab", tabsStoreSet(), MineTabs, false},
+		{"Open alone", tabsStoreSet(), MineTabs, true},
+		{"the Inbox's: Open alone", tabsStoreSet(), InboxTabs, true},
+		{"the Inbox's: Open with a limit", []TaskTab{{Name: "Open", Open: true, Limit: "20"}}, InboxTabs, true},
+		{"a list's: Open alone", tabsStoreSet(), SharedAllTabs, true},
+		{"Open with a filter", []TaskTab{{Name: "Open", Open: true, Filter: "#a"}}, MineTabs, false},
+		{"the Inbox's: no Open", tabsStoreSet("Soon")[1:], InboxTabs, false},
 		{"none", nil, SharedAllTabs, false},
 		{"no Open", tabsStoreSet("Today")[1:], MineTabs, false},
 		{"Open twice", append(tabsStoreSet("Today"), TaskTab{Name: "Backlog", Open: true}), MineTabs, false},
@@ -141,37 +146,46 @@ func tabsStoreRegistry(t *testing.T, text string) *taskfiles.Registry {
 	return reg
 }
 
-// A view that saved no tabs shows the default made of its labels and
-// limit (as its two tabs were before), read and nothing written; a set as
-// saved; one edited by hand loses only its bad tabs, and the default comes
-// back when what is left is no set. One's own tabs of All tasks: none,
-// or the good ones, never Open.
+// A view that saved no tabs shows the default, Open alone, whatever the
+// view's settings hold (a labels or limit of before format 3 is read by
+// nothing), and nothing is written; a set as saved, Open alone too; one
+// edited by hand loses only its bad tabs, and the default comes back when
+// no Open is left of it. One's own tabs of All tasks: none, or the good
+// ones, never Open. The Inbox's set is its own key, read as My tasks' is.
 func TestTabsIn(t *testing.T) {
+	def := []TaskTab{{Name: "Open", Open: true}}
 	reg := tabsStoreRegistry(t, `{"mine": {"labels": "Backlog,This_week", "limit": "5"}, "all": {"limit": "300"}}`)
-	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Backlog", Open: true}, {Name: "This week", Filter: "by:today", Limit: "5"}}; !slices.Equal(got, want) {
-		t.Errorf("My tasks' default: %+v", got)
-	}
-	if got, want := TabsIn(reg, SharedAllTabs, "x"), []TaskTab{{Name: "Open", Open: true}, {Name: "Today", Filter: "by:today"}}; !slices.Equal(got, want) {
-		t.Errorf("All tasks' default, its bad limit left out: %+v", got)
+	for _, s := range []TabSet{MineTabs, InboxTabs, SharedAllTabs} {
+		if got := TabsIn(reg, s, "x"); !slices.Equal(got, def) {
+			t.Errorf("%s's default: %+v", s.Key(), got)
+		}
 	}
 	if got := TabsIn(reg, OwnAllTabs, "x"); got == nil || len(got) != 0 {
 		t.Errorf("own, none saved: %+v", got)
 	}
 	reg = tabsStoreRegistry(t, `{"mine": {"labels": "Backlog"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2", "sort": "Due"},
 		{"name": "soon"}, {"name": "Bad", "group": "week"}, "x"],
-		"all_tabs": [{"name": "Open", "open": "1"}, {"name": "Mine", "filter": "#me"}]}`)
+		"all_tabs": [{"name": "Open", "open": "1"}, {"name": "Mine", "filter": "#me"}],
+		"inbox_tabs": [{"name": "Captured", "open": "1", "limit": "20"}]}`)
 	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Open", Open: true}, {Name: "Soon", Filter: "by:+2", Sort: "due"}}; !slices.Equal(got, want) {
 		t.Errorf("as saved, the bad left out: %+v", got)
 	}
 	if got, want := TabsIn(reg, OwnAllTabs, "x"), []TaskTab{{Name: "Mine", Filter: "#me"}}; !slices.Equal(got, want) {
 		t.Errorf("own, Open left out: %+v", got)
 	}
-	reg = tabsStoreRegistry(t, `{"mine": {"labels": "Backlog"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Bad", "group": "week"}], "all_tabs": {}}`)
-	if got := TabsIn(reg, MineTabs, "x"); len(got) != 2 || got[0].Name != "Backlog" || got[1].Filter != "by:today" {
-		t.Errorf("no set left: the default, %+v", got)
+	if got, want := TabsIn(reg, InboxTabs, "x"), []TaskTab{{Name: "Captured", Open: true, Limit: "20"}}; !slices.Equal(got, want) {
+		t.Errorf("the Inbox's, Open alone with a limit: %+v", got)
 	}
-	if got := TabsIn(reg, SharedAllTabs, "x"); len(got) != 2 || got[1].Name != "Today" {
+	reg = tabsStoreRegistry(t, `{"mine_tabs": [{"name": "Backlog", "open": "1"}, {"name": "Bad", "group": "week"}], "all_tabs": {}}`)
+	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Backlog", Open: true}}; !slices.Equal(got, want) {
+		t.Errorf("Open alone left: kept, %+v", got)
+	}
+	if got := TabsIn(reg, SharedAllTabs, "x"); !slices.Equal(got, def) {
 		t.Errorf("not a list: the default, %+v", got)
+	}
+	reg = tabsStoreRegistry(t, `{"mine_tabs": [{"name": "Open", "open": "1", "group": "day"}]}`)
+	if got := TabsIn(reg, MineTabs, "x"); !slices.Equal(got, def) {
+		t.Errorf("no Open left: the default, %+v", got)
 	}
 	many := []string{}
 	for i := range 13 {
@@ -185,9 +199,9 @@ func TestTabsIn(t *testing.T) {
 	if got, want := TabsIn(reg, SharedAllTabs, "x"), []TaskTab{{Name: "First", Filter: "#a"}, {Name: "Open", Open: true}}; !slices.Equal(got, want) {
 		t.Errorf("Open twice: the first kept, %+v", got)
 	}
-	reg = tabsStoreRegistry(t, `{"mine": {"labels": "Backlog"}, "mine_tabs": [{"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}, {"name": "backlog", "filter": "#b"}],
+	reg = tabsStoreRegistry(t, `{"mine_tabs": [{"name": "Today", "filter": "by:today"}, {"name": "Work", "filter": "#work"}, {"name": "open", "filter": "#b"}],
 		"all_tabs": [{"name": "Open", "open": "1"}, {"name": "Later", "open": "1"}, {"name": "later", "filter": "#later"}]}`)
-	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "Work", Filter: "#work"}}; !slices.Equal(got, want) {
+	if got, want := TabsIn(reg, MineTabs, "x"), []TaskTab{{Name: "Open", Open: true}, {Name: "Today", Filter: "by:today"}, {Name: "Work", Filter: "#work"}}; !slices.Equal(got, want) {
 		t.Errorf("no Open: the default's put first, the filter tabs kept, %+v", got)
 	}
 	if got, want := TabsIn(reg, SharedAllTabs, "x"), []TaskTab{{Name: "Open", Open: true}, {Name: "later", Filter: "#later"}}; !slices.Equal(got, want) {

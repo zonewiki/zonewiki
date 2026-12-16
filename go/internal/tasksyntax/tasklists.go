@@ -56,7 +56,7 @@ func (l ListInfo) LeftOut() bool { return strings.EqualFold(l.Params.Get("home")
 
 // ListSettingKeys: what List settings… sets on a list (the registry's
 // keys), in the order they are kept.
-var ListSettingKeys = []string{"view", "group", "limit", "labels", "new", "keep", "noshare", "home"}
+var ListSettingKeys = []string{"view", "group", "new", "keep", "noshare", "home"}
 
 // ListInfoOf: a registry's list as the user who names it ref sees it. A
 // general's owners are none (a name that looks the same too, IsGeneral), whatever its entry says (an older Zonewiki
@@ -224,8 +224,8 @@ func SourceScope(list string, lists map[string]ListInfo, hasMine bool) string {
 // month and the last among them (UpdatesFor). No list's ref, as MineScope.
 const UpdatesScope = "|updates"
 
-// MineSettingKeys: what My tasks' settings dialog sets (its tabs' names
-// and limits are its tabs': TabLegacyKeys).
+// MineSettingKeys: what My tasks' and the Inbox's settings dialogs set
+// (their tabs' names and limits are their tabs').
 var MineSettingKeys = []string{"view", "group"}
 
 // MineOrderOf: My tasks' order as reg keeps it, of the open tasks open,

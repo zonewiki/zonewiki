@@ -17,7 +17,6 @@ import (
 	"regexp"
 	"slices"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -180,9 +179,9 @@ func RenameTagInText(text, old, name string) string {
 
 // The params the settings dialog sets on an embed (js/tasksettings.js): how
 // the page looks at what it shows (the tab, the grouping, a filter); what
-// that is (its limit, tab names, new tasks' tags) is its own, the list's, My
+// that is (new tasks' tags, keep tasks) is its own, the list's, My
 // tasks' or All tasks' (onPage). Those of All tasks, which has no filter
-// (its tabs' names and limits are its tabs': TabLegacyKeys).
+// (its tabs' names and limits are its tabs').
 // Not list=: which list an embed shows is the page's to say, and a list is
 // renamed by RenameListOp. A list's own settings are ListSettingKeys.
 // paramOrder: the order new params are written in (SetEmbedArgs), wherever
@@ -190,7 +189,7 @@ func RenameTagInText(text, old, name string) string {
 var (
 	EmbedSettingKeys = []string{"tag", "assignee", "view", "group"}
 	AllSettingKeys   = []string{"new", "view", "group"}
-	paramOrder       = []string{"tag", "assignee", "new", "view", "group", "limit", "labels"}
+	paramOrder       = []string{"tag", "assignee", "new", "view", "group"}
 	embedValueRE     = regexp.MustCompile(`^[^\[\]` + "`" + `]*$`)
 )
 
@@ -221,10 +220,6 @@ func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string
 				if v = strings.ToLower(v); !slices.Contains(tasksGroups, v) {
 					return nil, bad()
 				}
-			case "limit":
-				if n, err := strconv.Atoi(v); err != nil || n < 1 || n > 99 {
-					return nil, refusal.Refuse(msgTaskEmbedLimitInvalid)
-				}
 			case "keep", "noshare":
 				if !IsTrue(v) {
 					return nil, bad()
@@ -254,6 +249,9 @@ func CheckEmbedSettings(set map[string]string, keys []string) (map[string]string
 func ValidSettings(set map[string]string, keys []string, where string) map[string]string {
 	out := map[string]string{}
 	for _, k := range slices.Sorted(maps.Keys(set)) {
+		if !slices.Contains(keys, k) {
+			continue // a key read by nothing (KeepOtherSettings)
+		}
 		one, err := CheckEmbedSettings(map[string]string{k: set[k]}, keys)
 		if err != nil {
 			oplog.Logf("%s: %v", where, err)
@@ -262,6 +260,19 @@ func ValidSettings(set map[string]string, keys []string, where string) map[strin
 		out[k] = one[k]
 	}
 	return out
+}
+
+// KeepOtherSettings: settings, a view's as a save writes them, with those
+// of old (as its registry had them) that aren't among keys: a labels or
+// limit of before format 3, a key written by hand, which nothing reads and
+// a save keeps as it is.
+func KeepOtherSettings(settings, old map[string]string, keys []string) map[string]string {
+	for k, v := range old {
+		if !slices.Contains(keys, k) {
+			settings[k] = v
+		}
+	}
+	return settings
 }
 
 // SetEmbedArgs: an embed's params as written with those of set changed: a

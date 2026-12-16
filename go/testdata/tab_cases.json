@@ -25,5 +25,8 @@
   {"name": "limit not a number", "tab": {"name": "x", "limit": "many"}, "ok": false},
   {"name": "Open with a name", "tab": {"name": "Backlog", "open": "1"}, "ok": true},
   {"name": "Open with a filter", "tab": {"name": "Backlog", "open": "1", "filter": "#work"}, "ok": false},
-  {"name": "Open with a limit", "tab": {"name": "Backlog", "open": "1", "limit": "3"}, "ok": true}
+  {"name": "Open with a limit", "tab": {"name": "Backlog", "open": "1", "limit": "3"}, "ok": true},
+  {"name": "Open with a bad limit", "tab": {"name": "Backlog", "open": "1", "limit": "100"}, "ok": false},
+  {"name": "Open with a group", "tab": {"name": "Backlog", "open": "1", "group": "day"}, "ok": false},
+  {"name": "Open with a sort", "tab": {"name": "Backlog", "open": "1", "sort": "due"}, "ok": false}
 ]

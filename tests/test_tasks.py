@@ -11,7 +11,7 @@ import pytest
 
 from tests import layout
 from tests import settings
-from tests.conftest import create_task, git_setup, own_tasks_file, list_page, make_list, preview
+from tests.conftest import create_task, git_setup, own_tasks_file, list_page, make_list, preview, tabs_of_labels
 
 
 # ---------- CRUD Basics ----------
@@ -1061,16 +1061,17 @@ class TestLimitParam:
         # An embed's own limit= is ignored: the limit is the list's, or All
         # tasks' for an embed of no list (a tag's view of every task).
         assert 'data-init-limit=""' in self._embed(client, wiki_dir, "[[tasks: limit=7]]")
-        # All tasks' limit from before tabs (the dialog sets it no more: a
-        # tab's limit is the tab's).
+        # A limit is a tab's (Open's too), never a setting: an embed of no
+        # list draws All tasks' tabs, Open's limit with them.
         assert client.post("/api/tasks/settings", json={"all": True, "was": "", "set": {"limit": "7"}}).status_code == 400
         registry = wiki_dir / layout.lists_file()
         old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
         registry.parent.mkdir(parents=True, exist_ok=True)
-        registry.write_text(json.dumps({**old, "all": {"limit": "7"}}))
+        registry.write_text(json.dumps({**old, "all_tabs": [{"name": "Open", "open": "1", "limit": "7"}]}))
         assert 'data-init-limit="7"' in self._embed(client, wiki_dir, "[[tasks: tag=work]]")
         list_page(client, wiki_dir, "board", "# Board\n\n[[tasks: list=work limit=4]]\n")
-        assert 'data-init-limit="4"' in client.get("/page/board").get_data(as_text=True)
+        board = client.get("/page/board").get_data(as_text=True)
+        assert 'data-tab-limit="4"' in board and 'data-init-limit=""' in board
         # A page can't set them in its embed.
         assert client.post("/api/tasks/settings", json={"page": "board", "index": 0, "was": "list=work limit=4", "set": {"limit": "2"}}).status_code == 400
 
@@ -1921,11 +1922,15 @@ class TestEmbedLabels:
         return [(view or f"tab:{tab}", name) for view, tab, name in tabs]
 
     def test_default_labels(self, client, wiki_dir):
-        assert self._tabs(client, wiki_dir, "[[tasks:]]") == [("open", "Open"), ("tab:0", "Today")]
+        assert self._tabs(client, wiki_dir, "[[tasks:]]") == [("open", "Open")]
 
-    def _named(self, client, labels):
+    def _named(self, client, labels, was=""):
+        # The tab names are the list's tabs': labels as a set of tabs
+        # (tabs_of_labels), saved over the set of was's labels ("" the new
+        # list's, Open alone).
         client.post("/tasks/new-list", data={"name": "shop", "pin": "0"})
-        assert client.post("/api/tasks/settings", json={"list": "shop", "set": {"labels": labels}}).status_code == 200
+        before = tabs_of_labels(was) if was else [{"name": "Open", "open": "1"}]
+        assert client.post("/api/tasks/settings", json={"list": "shop", "was_tabs": before, "tabs": tabs_of_labels(labels)}).status_code == 200
 
     def test_custom_labels_keep_the_views(self, client, wiki_dir):
         # The tab names are the list's, on every page that shows it; an
@@ -1933,9 +1938,8 @@ class TestEmbedLabels:
         self._named(client, "Catalogue,Shopping_list")
         assert self._tabs(client, wiki_dir, "[[tasks: list=shop]]") == [
             ("open", "Catalogue"), ("tab:0", "Shopping list")]
-        assert self._tabs(client, wiki_dir, "[[tasks: labels=Catalogue,Shopping]]") == [
-            ("open", "Open"), ("tab:0", "Today")]
-        self._named(client, ",Shopping")
+        assert self._tabs(client, wiki_dir, "[[tasks: labels=Catalogue,Shopping]]") == [("open", "Open")]
+        self._named(client, ",Shopping", was="Catalogue,Shopping_list")
         assert self._tabs(client, wiki_dir, "[[tasks: list=shop]]") == [
             ("open", "Open"), ("tab:0", "Shopping")]
 

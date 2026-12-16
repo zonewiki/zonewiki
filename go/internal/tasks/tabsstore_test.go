@@ -37,17 +37,17 @@ func tabsStoreNow(cn *Tasks, owner access.Owner, s tasksyntax.TabSet) []tasksynt
 }
 
 // My tasks' tabs are the user's own, in their registry, one tab per line:
-// written from the set the page showed (the default, made of the old
-// labels and limit, until one is saved, which leaves them in "mine" for
-// the views without tabs), refused when it changed since; another user's
-// write reaches only their own registry.
+// written from the set the page showed (the default, Open alone, whatever
+// old labels and limit "mine" holds, which a save leaves as they are),
+// refused when it changed since; another user's write reaches only their
+// own registry.
 func TestMyTabsAreTheirOwn(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tabsStoreOld(t, cn, "alice", taskmodel.UserOwner("alice"))
 	def := tabsStoreNow(cn, taskmodel.UserOwner("alice"), tasksyntax.MineTabs)
-	if want := []tasksyntax.TaskTab{{Name: "Backlog", Open: true}, {Name: "Today", Filter: "by:today", Limit: "5"}}; !slices.Equal(def, want) {
+	if want := tasksyntax.DefaultTabs(); !slices.Equal(def, want) {
 		t.Fatalf("the default: %+v", def)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet(" Next ")); err != nil {
@@ -55,7 +55,7 @@ func TestMyTabsAreTheirOwn(t *testing.T) {
 	}
 	text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
 	if !strings.Contains(text, "\"mine_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\"},\n    {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n  ]") ||
-		strings.Count(text, `"limit": "5", "labels": "Backlog"`) != 2 {
+		strings.Count(text, `"labels": "Backlog", "limit": "5"`) != 2 {
 		t.Errorf("her registry:\n%s", text)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.MineTabs, def, tabsStoreSet("Other")); !listsContentRefusedWith(err, refusal.RefusedConflict) ||
@@ -81,7 +81,7 @@ func msgTabsChangedText() string {
 // Everyone's tabs of All tasks are in the shared registry, the main
 // space's owners' to change (dana): a member is refused (alice), one
 // outside it finds none (bob, vera), and the file stays as it was. A save
-// leaves the old labels and limit in "all", for the views without tabs.
+// leaves old labels and limit in "all" as they are; Open alone is a set.
 func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
@@ -101,11 +101,16 @@ func TestEveryonesTabsAreTheMainSpaceOwners(t *testing.T) {
 	if got := tabsStoreNow(cn, taskmodel.SharedOwner(), tasksyntax.SharedAllTabs); got[1].Name != "Team" {
 		t.Errorf("everyone's: %+v", got)
 	}
-	if text := storeFile(t, cn, shared); strings.Count(text, `"limit": "5", "labels": "Backlog"`) != 2 {
+	if text := storeFile(t, cn, shared); strings.Count(text, `"labels": "Backlog", "limit": "5"`) != 2 {
 		t.Errorf("the shared registry:\n%s", text)
 	}
-	if err := cn.SetTabs(access.AsUser("dana"), tasksyntax.SharedAllTabs, tabsStoreSet("Team"), tabsStoreSet("Team")[:1]); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
-		t.Errorf("the first tab deleted: %v", err)
+	alone := []tasksyntax.TaskTab{{Name: "Open", Open: true, Limit: "9"}}
+	if err := cn.SetTabs(access.AsUser("dana"), tasksyntax.SharedAllTabs, tabsStoreSet("Team"), alone); err != nil {
+		t.Errorf("the last filter tab deleted: %v", err)
+	}
+	if got := tabsStoreNow(cn, taskmodel.SharedOwner(), tasksyntax.SharedAllTabs); !slices.Equal(got, alone) ||
+		!strings.Contains(storeFile(t, cn, shared), "\"all_tabs\": [\n    {\"name\": \"Open\", \"open\": \"1\", \"limit\": \"9\"}\n  ]") {
+		t.Errorf("Open alone, read back: %+v\n%s", got, storeFile(t, cn, shared))
 	}
 }
 
@@ -127,7 +132,7 @@ func TestOwnTabsOfAllTasks(t *testing.T) {
 	}
 	if got := tabsStoreNow(cn, taskmodel.UserOwner("alice"), tasksyntax.OwnAllTabs); !slices.Equal(got, own) ||
 		storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != shared ||
-		strings.Count(storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), `"limit": "5", "labels": "Backlog"`) != 2 {
+		strings.Count(storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), `"labels": "Backlog", "limit": "5"`) != 2 {
 		t.Errorf("hers: %+v", got)
 	}
 	if err := cn.SetTabs(alice, tasksyntax.OwnAllTabs, nil, nil); !listsContentRefusedWith(err, refusal.RefusedConflict) {
@@ -165,7 +170,7 @@ func TestTabsWithoutOwnRegistryRefused(t *testing.T) {
 	cn := narrowedMain(t)
 	shared, danas := cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), cn.TaskFiles.ListsPath(taskmodel.UserOwner("dana"))
 	before, danaBefore := storeFile(t, cn, shared), storeFile(t, cn, danas)
-	for _, s := range []tasksyntax.TabSet{tasksyntax.MineTabs, tasksyntax.OwnAllTabs} {
+	for _, s := range []tasksyntax.TabSet{tasksyntax.MineTabs, tasksyntax.InboxTabs, tasksyntax.OwnAllTabs} {
 		set := tabsStoreSet("x")
 		if s == tasksyntax.OwnAllTabs {
 			set = set[1:]
@@ -260,14 +265,14 @@ func TestMyTabsOfNoPrivateFolderNone(t *testing.T) {
 			t.Errorf("%+v: %+v", who, got)
 		}
 	}
-	if got := cn.TabsOf(access.AsUser("alice"), tasksyntax.MineTabs); len(got) != 2 || got[1].Name != "Today" {
+	if got := cn.TabsOf(access.AsUser("alice"), tasksyntax.MineTabs); !slices.Equal(got, tasksyntax.DefaultTabs()) {
 		t.Errorf("alice's, the default: %+v", got)
 	}
 }
 
-// My tasks' settings saved after tabs keep the old labels and limit they
-// can no longer set (the views without tabs still read them); a save from
-// settings that changed since is refused and writes nothing.
+// My tasks' settings saved after tabs keep old labels and limit, which
+// nothing reads, as keys Zonewiki doesn't know; a save from settings that
+// changed since is refused and writes nothing.
 func TestMySettingsKeepTheOldTabNames(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
@@ -286,5 +291,61 @@ func TestMySettingsKeepTheOldTabNames(t *testing.T) {
 	}
 	if storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text {
 		t.Error("a stale save wrote")
+	}
+}
+
+// The Inbox's tabs and settings are the user's own, in their registry
+// (inbox_tabs, inbox), written as My tasks' are: Open alone until a set is
+// saved, Open alone with a limit a set; a save from a page before is
+// refused; bob's save reaches his registry alone, and one with no own
+// registry, a viewer and a read-only connection change no one's settings
+// (the tabs: TestTabsWithoutOwnRegistryRefused). My tasks' stay as they
+// were.
+func TestInboxTabsAndSettingsAreTheirOwn(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	alice, bob := access.AsUser("alice"), access.AsUser("bob")
+	if got := cn.TabsOf(alice, tasksyntax.InboxTabs); !slices.Equal(got, tasksyntax.DefaultTabs()) {
+		t.Fatalf("the default: %+v", got)
+	}
+	alone := []tasksyntax.TaskTab{{Name: "Captured", Open: true, Limit: "20"}}
+	if err := cn.SetTabs(alice, tasksyntax.InboxTabs, tasksyntax.DefaultTabs(), alone); err != nil {
+		t.Fatal(err)
+	}
+	text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
+	if !strings.Contains(text, "\"inbox_tabs\": [\n    {\"name\": \"Captured\", \"open\": \"1\", \"limit\": \"20\"}\n  ]") || strings.Contains(text, "mine_tabs") ||
+		!slices.Equal(cn.TabsOf(alice, tasksyntax.InboxTabs), alone) || !slices.Equal(cn.TabsOf(alice, tasksyntax.MineTabs), tasksyntax.DefaultTabs()) {
+		t.Errorf("her registry:\n%s", text)
+	}
+	if err := cn.SetTabs(alice, tasksyntax.InboxTabs, tasksyntax.DefaultTabs(), tabsStoreSet("Soon")); !listsContentRefusedWith(err, refusal.RefusedConflict) {
+		t.Errorf("a save from a page before: %v", err)
+	}
+	if err := cn.SetTabs(bob, tasksyntax.InboxTabs, tasksyntax.DefaultTabs(), tabsStoreSet("Bob's")); err != nil {
+		t.Fatal(err)
+	}
+	was := cn.InboxParams(alice).Src.Raw
+	if err := cn.SetInboxParams(alice, was, map[string]string{"view": "Captured", "group": "none"}); err != nil {
+		t.Fatal(err)
+	}
+	text = storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")))
+	if p := cn.InboxParams(alice); p.Get("view") != "Captured" || p.Get("group") != "none" || p.Get("list") != tasksyntax.InboxRef ||
+		!strings.Contains(text, `"inbox": {"view": "Captured", "group": "none"}`) || strings.Contains(text, "Bob's") || cn.MineParams(alice).Has("view") {
+		t.Errorf("her Inbox's settings %v:\n%s", p.M, text)
+	}
+	if err := cn.SetInboxParams(alice, was, map[string]string{"view": "open"}); !errors.Is(err, tasksyntax.ErrEmbedChanged) {
+		t.Errorf("a stale save: %v", err)
+	}
+	for _, bad := range []map[string]string{{"limit": "5"}, {"labels": "In"}, {"tag": "x"}} {
+		if err := cn.SetInboxParams(alice, cn.InboxParams(alice).Src.Raw, bad); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
+			t.Errorf("%v: %v", bad, err)
+		}
+	}
+	for _, who := range []access.Asker{{}, {Name: "alice", NoPrivate: true}, access.AsUser("vera"), {Name: "alice", ReadOnly: true}} {
+		if err := cn.SetInboxParams(who, "", map[string]string{"view": "open"}); err == nil {
+			t.Errorf("%+v: saved", who)
+		}
+	}
+	if storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != text || strings.Contains(storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), "inbox") {
+		t.Errorf("a refused save wrote")
 	}
 }

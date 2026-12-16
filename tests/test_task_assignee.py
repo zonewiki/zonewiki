@@ -476,7 +476,7 @@ class TestMyTasks:
         in it again. On a shared list it changes nothing for who can be
         given tasks: a shared task is in My tasks by its assignee."""
         assert self.home(team, "private/own", "off").status_code == 200
-        assert '{"name": "own", "home": "off"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
+        assert '{"name": "own", "home": "off", "tabs": [' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         assert self.titles(team) == ["A1", "A2", "I1"] and self.count(team) == 3
         html = self.page(team, "/tasks?list=mine")
         assert 'data-init-out="private/own|private/someday"' in html

@@ -97,7 +97,7 @@ def test_a_list_named_outside_ascii_is_named_to_no_one_else(client, wiki):
 
 def test_it_is_kept_in_the_groups_folder(wiki):
     assert LIST not in (wiki / layout.lists_file()).read_text()
-    assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / layout.lists_file(layout.space("hiring"))).read_text())["lists"]
+    assert {"name": LIST, "owners": ["alice"], "tabs": DEFAULT_TABS} in json.loads((wiki / layout.lists_file(layout.space("hiring"))).read_text())["lists"]
     assert SECRET in (wiki / FOLDER / "tasks.json").read_text() and SECRET in (wiki / FOLDER / "closed.json").read_text()
     assert not (wiki / layout.list_dir(layout.MAIN, LIST)).exists()
 
@@ -218,7 +218,7 @@ WRITES = [
     ("POST", "/tasks/delete-list", {"data": {"list": REF, "to": ""}}),
     ("POST", "/tasks/list-for", {"data": {"list": REF, "for": ""}}),
     ("POST", "/tasks/pin-list", {"data": {"list": REF, "pin": "1"}}),
-    ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"limit": "3"}}}),
+    ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"keep": "1"}}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "was_tabs": DEFAULT_TABS, "tabs": TABS}}),
     ("POST", "/api/tasks/settings", {"json": {"list": REF, "own": True, "was_tabs": [], "tabs": TABS[1:]}}),
     ("POST", "/api/tasks/import", {"json": {"zone_tasks": 1, "list": REF, "tasks": [{"title": "Imported"}]}}),
@@ -367,7 +367,7 @@ def test_who_reads_its_space_is_told_so_of_its_list(client, readers):
                                  ("PUT", f"/api/tasks/{IDS['shared']}", {"json": {"list": REF}}),
                                  ("POST", "/api/tasks/batch-update", {"json": {"tasks": [{"id": own["id"], "list": REF}]}}),
                                  ("POST", "/api/tasks/import", {"json": {"file": {"tasks": [{"title": "Imported"}]}, "list": REF}}),
-                                 ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"limit": "3"}}}),
+                                 ("POST", "/api/tasks/settings", {"json": {"list": REF, "set": {"keep": "1"}}}),
                                  ("POST", "/api/tasks/settings", {"json": {"list": REF, "was_tabs": DEFAULT_TABS, "tabs": TABS}})):
         said = client.open(path, method=method, headers=HOST, **kwargs).get_data(as_text=True)
         assert "you read it alone" in said, (path, said)
@@ -474,7 +474,7 @@ def test_who_sees_it_is_its_owners_to_say(client, wiki):
     # Everyone's, asked first: its entry in the shared registry, its files
     # in the shared folder, its tasks with it, one commit.
     assert place_list(client, REF, "").headers["Location"] == f"/tasks?list={LIST}"
-    assert {"name": LIST, "owners": ["alice"]} in json.loads((wiki / layout.lists_file()).read_text())["lists"]
+    assert {"name": LIST, "owners": ["alice"], "tabs": DEFAULT_TABS} in json.loads((wiki / layout.lists_file()).read_text())["lists"]
     assert LIST not in (wiki / layout.lists_file(layout.space("hiring"))).read_text()
     assert SECRET in (wiki / layout.tasks_file(layout.MAIN, LIST)).read_text() and not (wiki / FOLDER / "tasks.json").exists()
     assert git(wiki, "log", "-2", "--format=%s").strip() == f"{say.REPOINT_MOVED_LIST}\n{say.move_list(LIST, say.MAIN)}"

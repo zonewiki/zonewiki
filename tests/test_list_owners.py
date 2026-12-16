@@ -49,13 +49,13 @@ def wiki(client, git_wiki_dir, monkeypatch):
 
 
 def test_a_shared_list_is_its_makers(client, wiki):
-    assert entry(wiki, "ops") == {"name": "ops", "owners": ["bob"]}
+    assert entry(wiki, "ops") == {"name": "ops", "owners": ["bob"], "tabs": [{"name": "Open", "open": "1"}]}
     # A private list has no owners to name: it is its user's.
     assert client.post("/tasks/new-list", data={"name": "todo", "private": "1"}, headers=HOST).status_code == 302
     assert '"owners"' not in (wiki / layout.lists_file(layout.own("bob"))).read_text()
     # Made shared, it is theirs to manage.
     assert form_yes(client, "/tasks/share-list", {"list": "private/todo"}).status_code == 302
-    assert entry(wiki, "todo") == {"name": "todo", "owners": ["bob"]}
+    assert entry(wiki, "todo") == {"name": "todo", "owners": ["bob"], "tabs": [{"name": "Open", "open": "1"}]}
 
 
 def test_a_member_changes_its_tasks_and_leaves_the_list(client, wiki):
@@ -72,7 +72,7 @@ def test_a_member_changes_its_tasks_and_leaves_the_list(client, wiki):
     resp = client.post("/tasks/rename-list", data={"list": "ops", "new_name": "daves"}, headers=HOST)
     assert resp.status_code == 403 and "bob's list" in resp.get_data(as_text=True)
     assert client.post("/tasks/delete-list", data={"list": "ops", "to": ""}, headers=HOST).status_code == 403
-    resp = client.post("/api/tasks/settings", json={"list": "ops", "set": {"limit": "3"}}, headers=HOST)
+    resp = client.post("/api/tasks/settings", json={"list": "ops", "set": {"keep": "1"}}, headers=HOST)
     assert resp.status_code == 403 and "bob's list" in resp.get_json()["error"]
     assert (wiki / layout.lists_file()).read_text() == before
     # An assistant of his is refused the same way.
@@ -87,10 +87,10 @@ def test_its_owner_and_an_admin_manage_it(client, wiki, who):
     login(client, who)
     html = page(client, "ops")
     assert 'id="list-rename-btn"' in html and 'id="list-delete-btn"' in html and 'data-settings-list="ops"' in html
-    assert client.post("/api/tasks/settings", json={"list": "ops", "set": {"limit": "3"}}, headers=HOST).status_code == 200
+    assert client.post("/api/tasks/settings", json={"list": "ops", "set": {"keep": "1"}}, headers=HOST).status_code == 200
     resp = client.post("/tasks/rename-list", data={"list": "ops", "new_name": "operations"}, headers=HOST)
     assert resp.headers["Location"] == "/tasks?list=operations"
-    assert entry(wiki, "operations") == {"name": "operations", "limit": "3", "owners": ["bob"]}   # still bob's
+    assert entry(wiki, "operations") == {"name": "operations", "keep": "1", "owners": ["bob"], "tabs": [{"name": "Open", "open": "1"}]}   # still bob's
     assert client.post("/tasks/delete-list", data={"list": "operations", "to": ""}, headers=HOST).headers["Location"] == "/tasks"
     assert all(l["name"] != "operations" for l in registry(wiki)["lists"])
 
@@ -197,7 +197,7 @@ def test_a_spaces_owner_manages_its_lists_tasks_and_comments(client, garden, who
     html_text = page(client, "garden/seeds")
     assert 'id="list-rename-btn"' in html_text and 'id="list-delete-btn"' in html_text and 'data-settings-list="garden/seeds"' in html_text
     assert choices(html_text)["garden/seeds"].get("owns") is True
-    assert client.post("/api/tasks/settings", json={"list": "garden/seeds", "set": {"limit": "3"}}, headers=HOST).status_code == 200
+    assert client.post("/api/tasks/settings", json={"list": "garden/seeds", "set": {"keep": "1"}}, headers=HOST).status_code == 200
     resp = client.post("/tasks/rename-list", data={"list": "garden/seeds", "new_name": "sowing"}, headers=HOST)
     assert resp.headers["Location"] == "/tasks?list=garden/sowing", resp.headers["Location"]
     t, c = garden["task"], garden["comment"]
@@ -220,7 +220,7 @@ def test_a_member_who_writes_manages_none_of_it(client, garden):
     resp = client.post("/tasks/rename-list", data={"list": "garden/seeds", "new_name": "daves"}, headers=HOST)
     assert resp.status_code == 403 and "carol's list" in resp.get_data(as_text=True) and "owners" in resp.get_data(as_text=True)
     assert client.post("/tasks/delete-list", data={"list": "garden/seeds", "to": ""}, headers=HOST).status_code == 403
-    assert client.post("/api/tasks/settings", json={"list": "garden/seeds", "set": {"limit": "3"}}, headers=HOST).status_code == 403
+    assert client.post("/api/tasks/settings", json={"list": "garden/seeds", "set": {"keep": "1"}}, headers=HOST).status_code == 403
     assert (garden["wiki"] / layout.lists_file(layout.space("garden"))).read_text() == before
     resp = client.delete(f"/api/tasks/{t}/comments/{c}", headers=HOST)
     assert resp.status_code == 403
@@ -238,7 +238,7 @@ def test_an_admin_outside_the_space_manages_none_of_it(client, garden):
     answers = []
     for name, task, comment in (("garden/seeds", t, c), ("garden/nosuch", ghost, c)):
         rename = client.post("/tasks/rename-list", data={"list": name, "new_name": "alices"}, headers=HOST)
-        settings_ = client.post("/api/tasks/settings", json={"list": name, "set": {"limit": "3"}}, headers=HOST)
+        settings_ = client.post("/api/tasks/settings", json={"list": name, "set": {"keep": "1"}}, headers=HOST)
         drop = client.delete(f"/api/tasks/{task}/comments/{comment}", headers=HOST)
         delete = client.delete(f"/api/tasks/{task}", headers=HOST)
         answers.append([(r.status_code, r.headers.get("Location", "").replace(name, "?"), r.get_data(as_text=True).replace(name, "?").replace(task, "?"))
@@ -275,7 +275,7 @@ def test_a_general_made_by_a_members_restore_is_not_theirs(client, garden):
     resp = client.post("/tasks/rename-list", data={"list": "garden/general", "new_name": "daves"}, headers=HOST)
     assert resp.status_code == 403, resp.headers.get("Location")
     sign_in(client, "bob")
-    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"keep": "1"}}, headers=HOST)
     assert resp.status_code == 200, resp.get_data(as_text=True)
 
 
@@ -290,10 +290,10 @@ def test_a_general_made_by_a_members_list_delete_is_not_theirs(client, garden):
     assert client.post("/tasks/delete-list", data={"list": "garden/todo", "to": ""}, headers=HOST).status_code == 302
     general = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "general")
     assert "owners" not in general, general
-    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"keep": "1"}}, headers=HOST)
     assert resp.status_code == 403, resp.get_data(as_text=True)
     sign_in(client, "bob")
-    assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST).status_code == 200
+    assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"keep": "1"}}, headers=HOST).status_code == 200
 
 
 def test_a_generals_own_owners_from_before_manage_nothing(client, garden):
@@ -304,11 +304,11 @@ def test_a_generals_own_owners_from_before_manage_nothing(client, garden):
     (garden["wiki"] / layout.lists_file(layout.space("garden"))).write_text(json.dumps(reg))
     sign_in(client, "dave")
     assert 'id="list-rename-btn"' not in page(client, "garden/general")
-    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+    resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"keep": "1"}}, headers=HOST)
     assert resp.status_code == 403, resp.get_data(as_text=True)
     assert client.post("/tasks/delete-list", data={"list": "garden/general", "to": ""}, headers=HOST).status_code == 403
     sign_in(client, "bob")
-    assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST).status_code == 200
+    assert client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"keep": "1"}}, headers=HOST).status_code == 200
 
 
 def test_a_generals_owners_from_before_go_with_its_name(client, garden):
@@ -324,7 +324,7 @@ def test_a_generals_owners_from_before_go_with_its_name(client, garden):
     chores = next(l for l in space_registry(garden["wiki"])["lists"] if l["name"] == "chores")
     assert "owners" not in chores, chores
     sign_in(client, "dave")
-    resp = client.post("/api/tasks/settings", json={"list": "garden/chores", "set": {"limit": "3"}}, headers=HOST)
+    resp = client.post("/api/tasks/settings", json={"list": "garden/chores", "set": {"keep": "1"}}, headers=HOST)
     assert resp.status_code == 403, resp.get_data(as_text=True)
 
 
@@ -476,7 +476,7 @@ def test_a_generals_owners_from_before_are_not_named_in_its_refusal(client, gard
     (garden["wiki"] / layout.lists_file(layout.space("garden"))).write_text(json.dumps(reg))
     for who in ("dave", "carol"):
         sign_in(client, who)
-        resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"limit": "3"}}, headers=HOST)
+        resp = client.post("/api/tasks/settings", json={"list": "garden/general", "set": {"keep": "1"}}, headers=HOST)
         assert resp.status_code == 403
         said = resp.get_json()["error"]
         assert "dave" not in said and "changed by the owners of its space" in said, f"{who}: {said}"

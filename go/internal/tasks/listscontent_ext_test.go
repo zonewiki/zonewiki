@@ -249,7 +249,9 @@ func TestFilterCases(t *testing.T) {
 }
 
 // A list's settings are its registry's: what List settings… may set, each
-// checked as an embed's would be.
+// checked as an embed's would be; its tabs' names and limits are its
+// tabs', no setting. A new list's set of tabs is stored with it, Open
+// alone.
 func TestListSettings(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
@@ -257,28 +259,28 @@ func TestListSettings(t *testing.T) {
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"limit": "8", "keep": "yes", "labels": "Catalogue,Shopping", "noshare": "1"}); err != nil {
+	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"group": "day", "keep": "yes", "new": "food", "noshare": "1"}); err != nil {
 		t.Fatal(err)
 	}
 	l := cn.TaskLists(alice)["shop"]
-	if l.Params.Get("limit") != "8" || l.Params.Get("keep") != "1" || l.Params.Get("labels") != "Catalogue,Shopping" || !l.NoShare {
+	if l.Params.Get("group") != "day" || l.Params.Get("keep") != "1" || l.Params.Get("new") != "food" || !l.NoShare {
 		t.Errorf("settings %v noshare %v", l.Params.M, l.NoShare)
 	}
-	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"limit": "", "noshare": ""}); err != nil {
+	if err := cn.SetListSettingsOp(alice, "shop", map[string]string{"group": "", "noshare": ""}); err != nil {
 		t.Fatal(err)
 	}
-	if l := cn.TaskLists(alice)["shop"]; l.Params.Has("limit") || l.NoShare || l.Params.Get("keep") != "1" {
+	if l := cn.TaskLists(alice)["shop"]; l.Params.Has("group") || l.NoShare || l.Params.Get("keep") != "1" {
 		t.Errorf("after taking two out: %v", l.Params.M)
 	}
-	for _, bad := range []map[string]string{{"limit": "0"}, {"view": "plan"}, {"tag": "x"}, {"list": "other"}, {"pin": "1"}} {
+	for _, bad := range []map[string]string{{"limit": "8"}, {"labels": "Catalogue,Shopping"}, {"group": "week"}, {"view": "plan"}, {"tag": "x"}, {"list": "other"}, {"pin": "1"}} {
 		if err := cn.SetListSettingsOp(alice, "shop", bad); !listsContentRefusedWith(err, refusal.RefusedInvalid) {
 			t.Errorf("%v: %v", bad, err)
 		}
 	}
-	if err := cn.SetListSettingsOp(alice, "nope", map[string]string{"limit": "3"}); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
+	if err := cn.SetListSettingsOp(alice, "nope", map[string]string{"keep": "1"}); !listsContentRefusedWith(err, refusal.RefusedNotFound) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
-	if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping", "owners": ["alice"]}`) {
+	if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "_tasks", "lists.json")), "{\"name\": \"shop\", \"keep\": \"1\", \"new\": \"food\", \"owners\": [\"alice\"], \"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"}\n    ]}") {
 		t.Errorf("the registry:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
 	}
 }

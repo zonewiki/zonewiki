@@ -14,17 +14,19 @@ import (
 
 const registryText = `{
   "lists": [
-    {"name": "shop", "view": "focus", "limit": "8", "keep": "1", "labels": "Catalogue,Shopping"},
+    {"name": "shop", "view": "focus", "group": "day", "keep": "1", "labels": "Catalogue,Shopping", "limit": "8"},
     {"name": "task"}
   ],
   "pinned": ["task", "shop"],
   "mine": {"view": "focus", "limit": "5"},
+  "inbox": {"view": "open", "group": "none"},
   "all": {"view": "open"}
 }
 `
 
 // A registry is written as it was read: the lists a line each, their
-// settings in one order.
+// settings in one order; a list's labels and limit of before format 3 are
+// no settings, kept as keys Zonewiki doesn't know.
 func TestRegistryRoundTrips(t *testing.T) {
 	r, ok := ParseRegistry([]byte(registryText))
 	if !ok {
@@ -34,11 +36,11 @@ func TestRegistryRoundTrips(t *testing.T) {
 		t.Errorf("written as\n%s\nwant\n%s", got, registryText)
 	}
 	shop := r.Find("shop")
-	if shop == nil || shop.Settings["limit"] != "8" || shop.Settings["view"] != "focus" || r.Find("nope") != nil {
+	if shop == nil || shop.Settings["limit"] != "" || string(shop.Extra["limit"]) != `"8"` || shop.Settings["view"] != "focus" || r.Find("nope") != nil {
 		t.Errorf("shop = %+v", shop)
 	}
-	if !reflect.DeepEqual(r.Pinned, []string{"task", "shop"}) || r.All["view"] != "open" || r.Mine["view"] != "focus" || r.Mine["limit"] != "5" {
-		t.Errorf("pins %v, all %v, mine %v", r.Pinned, r.All, r.Mine)
+	if !reflect.DeepEqual(r.Pinned, []string{"task", "shop"}) || r.All["view"] != "open" || r.Mine["view"] != "focus" || r.Mine["limit"] != "5" || r.Inbox["group"] != "none" {
+		t.Errorf("pins %v, all %v, mine %v, inbox %v", r.Pinned, r.All, r.Mine, r.Inbox)
 	}
 }
 
@@ -129,11 +131,11 @@ func TestRegistryHasNoVersion(t *testing.T) {
 	if got := (&Registry{}).Encode(); strings.Contains(got, "version") {
 		t.Errorf("a new registry:\n%s", got)
 	}
-	r, _ := ParseRegistry([]byte(`{"version": 2, "lists": [{"home": "off", "name": "someday", "limit": 3}]}`))
+	r, _ := ParseRegistry([]byte(`{"version": 2, "lists": [{"home": "off", "name": "someday", "group": "day"}]}`))
 	if l := r.Find("someday"); l == nil || l.Settings["home"] != "off" || len(l.Extra) != 0 || len(r.Extra) != 0 {
 		t.Fatalf("someday = %+v, extra %v", l, r.Extra)
 	}
-	if got := r.Encode(); got != "{\n  \"lists\": [\n    {\"name\": \"someday\", \"limit\": \"3\", \"home\": \"off\"}\n  ]\n}\n" {
+	if got := r.Encode(); got != "{\n  \"lists\": [\n    {\"name\": \"someday\", \"group\": \"day\", \"home\": \"off\"}\n  ]\n}\n" {
 		t.Errorf("written as\n%s", got)
 	}
 }
@@ -144,7 +146,7 @@ func TestRegistryHasNoVersion(t *testing.T) {
 // is a key Zonewiki doesn't know, and "mine": true no settings of My tasks.
 func TestRegistryReadLeniently(t *testing.T) {
 	r, ok := ParseRegistry([]byte(`{"lists": [
-		{"name": " Shop ", "limit": 8, "keep": true, "colour": "red", "view": ["x"]},
+		{"name": " Shop ", "group": 8, "keep": true, "colour": "red", "view": ["x"]},
 		{"limit": "3"}, "junk", {"name": "shop", "view": "open"}, {"name": "b"}],
 		"pinned": ["Shop", "shop", 7], "default": "b", "mine": true, "all": "no", "theme": {"dark": true}}`))
 	if !ok {
@@ -155,7 +157,7 @@ func TestRegistryReadLeniently(t *testing.T) {
 	}
 	want := `{
   "lists": [
-    {"name": "shop", "limit": "8", "keep": "true", "colour": "red"},
+    {"name": "shop", "group": "8", "keep": "true", "colour": "red"},
     {"name": "b"}
   ],
   "pinned": ["shop", "7"],

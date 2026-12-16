@@ -42,7 +42,7 @@ type tasksEmbedView struct {
 	Mine          string           // My tasks (list=mine, to who has it: HasMine): "1"; assignment counts there
 	Updates       bool             // Updates (/updates): the tasks with news for the user, in no tab and no order
 	Group         string           // none, day, person, list (tasksGroups) or "": the embed doesn't say
-	Limit         string           // the view's WIP limit, "" none (data-init-limit, which route tests read; the browser reads each tab's, data-tab-limit)
+	Limit         string           // the Open tab's WIP limit, "" none (data-init-limit; the browser reads each filter tab's, data-tab-limit)
 	Tabs          viewTabs         // the tabs it shows (tabsOf)
 	InstanceID    int              // which embed of the page
 	Sfx           string           // "-<InstanceID>" after the first: its elements' ids end in it
@@ -70,7 +70,8 @@ type tasksEmbedView struct {
 
 // embedSettingsAt: where a task app's settings are written, for its
 // dialog: the Index-th embed of Page as written (Raw; Index < 0: All
-// tasks', or My tasks' with Mine), and the list it shows (List, a ref; its
+// tasks', My tasks' with Mine, the Inbox's with Inbox), and the list it
+// shows (List, a ref; its
 // settings as JSON), "" for none.
 // A list's own settings go to its registry, the embed's (the tab, a
 // filter) to the page.
@@ -80,6 +81,7 @@ type embedSettingsAt struct {
 	Raw          string
 	Embed        bool // an embed on a page, whose params can be written there
 	Mine         bool // My tasks on /tasks: its settings are the user's (MineParams)
+	Inbox        bool // the Inbox on /tasks: its settings are the user's (InboxParams)
 	List         string
 	ListSettings string
 	Home         bool // the list can be left out of the user's My tasks (its setting home)
@@ -88,7 +90,7 @@ type embedSettingsAt struct {
 // listEmbedParams: what an embed of the list l shows: the list's own
 // settings, and of the embed's params how the page looks at the list: the
 // tab it opens on (view), how the Open tab shows its tasks (group) and a
-// filter (tag, assignee). What the list is (limit, keep, labels, new) is
+// filter (tag, assignee). What the list is (keep, new, its tabs) is
 // said on the list alone.
 func listEmbedParams(l wiki.ListInfo, embed wiki.TasksParams) wiki.TasksParams {
 	return onPage(l.Params, embed)
@@ -155,7 +157,7 @@ func (sv *Server) buildTasksEmbed(rq *shared.Req, params wiki.TasksParams, insta
 	// view=: the tab (a view's name or one of the tabs drawn: openedTab);
 	// group=: how the Open tab shows its tasks.
 	tabs, group := sv.tabsOf(rq, params, list, shown), tasksyntax.EmbedGroup(params)
-	limit, scope := tasksyntax.EmbedLimit(params), paramsScope(params, lists, sv.wk.Tasks.HasMine(user))
+	limit, scope := openLimit(tabs), paramsScope(params, lists, sv.wk.Tasks.HasMine(user))
 	sfx := ""
 	if instance > 0 {
 		sfx = "-" + strconv.Itoa(instance)
@@ -275,20 +277,22 @@ func (sv *Server) embedNewList(rq *shared.Req, page, home string, params wiki.Ta
 func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, page string, list wiki.ListInfo, shown bool) *embedSettingsAt {
 	at := &embedSettingsAt{Index: -1}
 	src := params.Src
-	// The settings of a view that is no page's embed: My tasks' are kept
-	// with the user's own lists (SetMineParams), All tasks' in the shared
-	// registry, the main space's, its owners' to set (setAllTasksParams,
-	// allTasksParams).
-	mine := paramsScope(params, sv.wk.Tasks.TaskLists(user), sv.wk.Tasks.HasMine(user)) == tasksyntax.MineScope
+	// The settings of a view that is no page's embed: My tasks' and the
+	// Inbox's are kept with the user's own lists (SetMineParams,
+	// SetInboxParams), All tasks' in the shared registry, the main space's,
+	// its owners' to set (setAllTasksParams, allTasksParams).
+	scope := paramsScope(params, sv.wk.Tasks.TaskLists(user), sv.wk.Tasks.HasMine(user))
+	mine := scope == tasksyntax.MineScope
+	inbox := !shown && scope == tasksyntax.InboxRef
 	sets := sv.setsAllTasks(user)
-	if mine {
+	if mine || inbox {
 		sets = sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(sv.wk.Tasks.MineOwner(user))) == nil
 	}
 	switch {
 	case src != nil && src.Index >= 0 && page != "" && sv.wk.Access.CanWrite(user, page):
 		at.Page, at.Index, at.Raw, at.Embed = page, src.Index, src.Raw, true
 	case src != nil && src.Index < 0 && page == "" && sets:
-		at.Raw, at.Mine = src.Raw, mine
+		at.Raw, at.Mine, at.Inbox = src.Raw, mine, inbox
 	default:
 		at = nil
 	}
@@ -402,42 +406,64 @@ type viewTab struct {
 
 // viewTabs: the tabs a view shows (tabsOf), and for the save of a set of
 // them (P4's dialog) each set the view has, as the save's was_tabs wants it
-// (EncodeTabs; "" not this view's): Mine My tasks', Shared everyone's of
-// All tasks or of the list shown, Own the user's own of it; Whose: the
-// sets the user may save here, by name ("mine"; "own", "shared"), spaces
+// (EncodeTabs; "" not this view's): Mine My tasks', Inbox the Inbox's,
+// Shared everyone's of All tasks or of the list shown, Own the user's own
+// of it; Whose: the sets the user may save here, by name ("mine"; "inbox";
+// "own", "shared"), spaces
 // between; List: the list shown (ListInfo.Ref, data-tabs-list), whose sets
 // these are, "" for any other view.
 type viewTabs struct {
-	Tabs              []viewTab
-	Mine, Shared, Own string
-	Whose             string
-	List              string
+	Tabs        []viewTab
+	Mine, Inbox string
+	Shared, Own string
+	Whose       string
+	List        string
 }
 
 // tabsOf: the tabs the view with params shows user. My tasks, on its page
-// or in a list=mine embed on any page: the viewer's own set (MineTabs), to who
-// has one, never the page writer's. All tasks: everyone's (the shared
-// registry's) to who sees the main space (SeesShared), else the default of
-// the params they get (allTasksParams), then their own (OwnAllTabs) where
-// they have a private place, MergeTabs. The list shown (list, when shown:
-// one of rq's TaskLists), on its page or in a list= embed: listTabs, unless
-// sharing mode hides it (ListHidden). The Inbox, Updates, any other embed
-// on a page (its Src.Index >= 0), a list hidden and My tasks of one with no
-// own registry: the default of its params (DefaultTabs).
+// or in a list=mine embed on any page, and the Inbox, on its page or in a
+// list=inbox embed: the viewer's own set (MineTabs, InboxTabs), to who has
+// one, never the page writer's. All tasks, on /tasks or in an embed of no
+// list on any page: everyone's (the shared registry's) to who sees the
+// main space (SeesShared), else the default, then their own (OwnAllTabs)
+// where they have a private place, MergeTabs. The list shown (list, when
+// shown: one of rq's TaskLists), on its page or in a list= embed:
+// listTabs, unless sharing mode hides it (ListHidden). Updates, the
+// headless app (no Src), a list hidden and My tasks or the Inbox of one
+// with no own registry: the default (DefaultTabs).
 func (sv *Server) tabsOf(rq *shared.Req, params wiki.TasksParams, list wiki.ListInfo, shown bool) viewTabs {
-	user, scope := rq.Who(), paramsScope(params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(rq.Who()))
-	if scope == tasksyntax.MineScope {
-		if mine := sv.wk.Tasks.TabsOf(user, tasksyntax.MineTabs); mine != nil {
-			return viewTabs{Tabs: tabViews(mine, nil), Mine: string(tasksyntax.EncodeTabs(mine, 4)), Whose: sv.tabsWhose(user, tasksyntax.MineTabs)}
+	user := rq.Who()
+	switch scope := paramsScope(params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(user)); {
+	case scope == tasksyntax.MineScope || !shown && scope == tasksyntax.InboxRef:
+		s := tasksyntax.MineTabs
+		if scope != tasksyntax.MineScope {
+			s = tasksyntax.InboxTabs
 		}
-	}
-	if params.Src != nil && params.Src.Index < 0 && scope == "" {
-		return sv.allTasksTabs(user, params)
-	}
-	if shown && scope != tasksyntax.MineScope && scope != tasksyntax.UpdatesScope && !rq.ListHidden(list) {
+		if tabs := sv.wk.Tasks.TabsOf(user, s); tabs != nil {
+			v := viewTabs{Tabs: tabViews(tabs, nil), Whose: sv.tabsWhose(user, s)}
+			if s == tasksyntax.MineTabs {
+				v.Mine = string(tasksyntax.EncodeTabs(tabs, 4))
+			} else {
+				v.Inbox = string(tasksyntax.EncodeTabs(tabs, 4))
+			}
+			return v
+		}
+	case scope == "" && params.Src != nil:
+		return sv.allTasksTabs(user)
+	case shown && scope != tasksyntax.UpdatesScope && !rq.ListHidden(list):
 		return sv.listTabs(user, list)
 	}
-	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(params), nil)}
+	return viewTabs{Tabs: tabViews(tasksyntax.DefaultTabs(), nil)}
+}
+
+// openLimit: the WIP limit of the Open tab of tabs, "" none.
+func openLimit(tabs viewTabs) string {
+	for _, t := range tabs.Tabs {
+		if t.Open {
+			return t.Limit
+		}
+	}
+	return ""
 }
 
 // openedTab: the tab view (a view= as written) opens on (OpenedTab): a
@@ -508,15 +534,14 @@ func (sv *Server) listTabs(user asker.Asker, l wiki.ListInfo) viewTabs {
 	return v
 }
 
-// allTasksTabs: the tabs of All tasks (params: allTasksParams) for user, as
-// tabsOf says.
-func (sv *Server) allTasksTabs(user asker.Asker, params wiki.TasksParams) viewTabs {
+// allTasksTabs: the tabs of All tasks for user, as tabsOf says.
+func (sv *Server) allTasksTabs(user asker.Asker) viewTabs {
 	var v viewTabs
 	shared, own := sv.wk.Tasks.AllTabs(user)
 	if shared != nil {
 		v.Shared = string(tasksyntax.EncodeTabs(shared, 4))
 	} else {
-		shared = tasksyntax.DefaultTabs(params)
+		shared = tasksyntax.DefaultTabs()
 	}
 	if own != nil {
 		v.Own = string(tasksyntax.EncodeTabs(own, 4))
@@ -539,7 +564,7 @@ func tabsOver(merged, shared, own []tasksyntax.TaskTab) []viewTab {
 // tabsWhose: of sets, those user may save (TabsRefused, which the save
 // asks), by name as data-tabs-whose has them, spaces between.
 func (sv *Server) tabsWhose(user asker.Asker, sets ...tasksyntax.TabSet) string {
-	names := map[tasksyntax.TabSet]string{tasksyntax.MineTabs: "mine", tasksyntax.OwnAllTabs: "own", tasksyntax.SharedAllTabs: "shared"}
+	names := map[tasksyntax.TabSet]string{tasksyntax.MineTabs: "mine", tasksyntax.InboxTabs: "inbox", tasksyntax.OwnAllTabs: "own", tasksyntax.SharedAllTabs: "shared"}
 	var whose []string
 	for _, s := range sets {
 		if sv.wk.Tasks.TabsRefused(user, s) == nil {
@@ -575,8 +600,7 @@ func tabViews(tabs, own []tasksyntax.TaskTab) []viewTab {
 func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
 	var set map[string]string
 	if sv.wk.Tasks.SeesShared(user) {
-		keys := slices.Concat(tasksyntax.AllSettingKeys, tasksyntax.TabLegacyKeys)
-		set = tasksyntax.ValidSettings(sv.wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner()).All, keys, sv.wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner()))
+		set = tasksyntax.ValidSettings(sv.wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner()).All, tasksyntax.AllSettingKeys, sv.wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	}
 	raw := tasksyntax.SetEmbedArgs("", set)
 	p := tasksyntax.ParseTasksParams(raw)
@@ -603,7 +627,7 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	if err != nil {
 		return err
 	}
-	reg.All = tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
+	reg.All = tasksyntax.KeepOtherSettings(tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M, reg.All, tasksyntax.AllSettingKeys)
 	path, err := sv.wk.Access.TaskFiles.WriteListsLocked(user, taskmodel.SharedOwner(), reg)
 	if err != nil {
 		return err
@@ -637,6 +661,7 @@ type tasksSettingsBody struct {
 	Index   int               `json:"index"`
 	All     bool              `json:"all"`
 	Mine    bool              `json:"mine"`
+	Inbox   bool              `json:"inbox"`
 	Own     bool              `json:"own"`
 	List    string            `json:"list"`
 	Was     string            `json:"was"`
@@ -646,7 +671,8 @@ type tasksSettingsBody struct {
 }
 
 // setTabsOp writes a set of tabs as body names it: {mine: true} My
-// tasks', {all: true} everyone's of All tasks, {all: true, own: true} the
+// tasks', {inbox: true} the Inbox's, {all: true} everyone's of All tasks,
+// {all: true, own: true} the
 // user's own of All tasks ([] takes them out) (SetTabs), {list: ref} the
 // list's shared set (SetListTabs), {list: ref, own: true} the user's own
 // tabs of it ([] takes them out) (SetOwnListTabs), each with tabs and
@@ -668,20 +694,23 @@ func (sv *Server) setTabsOp(user asker.Asker, body tasksSettingsBody) error {
 		return sv.wk.Tasks.SetListTabs(user, body.List, was, tabs)
 	}
 	set := tasksyntax.MineTabs
-	if body.Own {
+	switch {
+	case body.Own:
 		set = tasksyntax.OwnAllTabs
-	} else if body.All {
+	case body.All:
 		set = tasksyntax.SharedAllTabs
+	case body.Inbox:
+		set = tasksyntax.InboxTabs
 	}
 	return sv.wk.Tasks.SetTabs(user, set, was, tabs)
 }
 
 // namesOneTabSet: body is a set of tabs alone (setTabsOp): tabs, exactly
-// one of mine, all and list, own only with all or list, and none of set,
+// one of mine, inbox, all and list, own only with all or list, and none of set,
 // page, index and was.
 func (body tasksSettingsBody) namesOneTabSet() bool {
 	shapes := 0
-	for _, is := range []bool{body.Mine, body.All, body.List != ""} {
+	for _, is := range []bool{body.Mine, body.Inbox, body.All, body.List != ""} {
 		if is {
 			shapes++
 		}
@@ -692,7 +721,8 @@ func (body tasksSettingsBody) namesOneTabSet() bool {
 
 // tasksSettingsRoute: the settings dialog's Save: {page, index, was, set}
 // for an embed on a page, {all: true, was, set} for All tasks, {mine: true,
-// was, set} for the user's My tasks, {list, set} for a list's own settings
+// was, set} for the user's My tasks, {inbox: true, was, set} for their
+// Inbox, {list, set} for a list's own settings
 // (list: its ref); set: the params to change, "" taking one out. A set of
 // tabs, with tabs and was_tabs (of a list too): setTabsOp. Answers {ok} or
 // {error}.
@@ -710,6 +740,8 @@ func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter,
 		err = sv.wk.Tasks.SetListSettingsOp(user, body.List, body.Set)
 	} else if body.Mine {
 		err = sv.wk.Tasks.SetMineParams(user, body.Was, body.Set)
+	} else if body.Inbox {
+		err = sv.wk.Tasks.SetInboxParams(user, body.Was, body.Set)
 	} else if body.All {
 		err = sv.setAllTasksParams(user, body.Was, body.Set)
 	} else {
@@ -1141,13 +1173,10 @@ func (sv *Server) taskMore(rq *shared.Req, place string) *TasksMore {
 	return more
 }
 
-// inboxParams: the params of the Inbox's view (/tasks?list=inbox): All
-// tasks' own, of the tasks in no list. It has no settings of its own, so no
-// settings dialog (no src).
+// inboxParams: the params of the Inbox's view (/tasks?list=inbox): the
+// user's own settings of it (InboxParams), of the tasks in no list.
 func (sv *Server) inboxParams(user asker.Asker) wiki.TasksParams {
-	p := sv.allTasksParams(user).With("list", tasksyntax.InboxRef)
-	p.Src = nil
-	return p
+	return sv.wk.Tasks.InboxParams(user)
 }
 
 // placeCounts: each place's counts by its key (GET /api/tasks/due-count?places=1):

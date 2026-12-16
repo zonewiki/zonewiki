@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"html"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -88,9 +87,9 @@ func TestMyTasksShowsItsSavedTabs(t *testing.T) {
 	if raw, _ := tabsViewAttr(h, "data-tabs-mine"); raw != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(alice, tasksyntax.MineTabs), 4)) || !strings.Contains(raw, `"Next 2 days"`) {
 		t.Errorf("mine's text: %q", raw)
 	}
-	list := tasksyntax.ParseTasksParams("list=x labels=All,Soon")
+	list := tasksyntax.ParseTasksParams("list=x")
 	h = sv.buildTasksEmbed(&shared.Req{User: alice}, list, 0, false, "", "", "")
-	if got := tabsViewButtons(h); strings.Join(got, ",") != "All|open,Soon|by:today" {
+	if got := tabsViewButtons(h); strings.Join(got, ",") != "Open|open" {
 		t.Errorf("a list's tabs: %q", got)
 	}
 	for _, a := range []string{"data-tabs-whose", "data-tabs-mine", "data-tabs-shared", "data-tabs-own"} {
@@ -141,8 +140,8 @@ func TestAllTasksMergesEveryonesTabsWithOnesOwn(t *testing.T) {
 		who  asker.Asker
 		want string
 	}{
-		{narrowed, "Open|open,Today|by:today,Mine first|@me|own,due soon|due:today|own"},
-		{asker.User(store.Visitor), "Open|open,Today|by:today"},
+		{narrowed, "Open|open,Mine first|@me|own,due soon|due:today|own"},
+		{asker.User(store.Visitor), "Open|open"},
 	} {
 		who, want := c.who, c.want
 		h := all(who)
@@ -209,7 +208,8 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
 	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Backlog", "Now=by:today")
 	tabsViewSave(t, wk, bob, tasksyntax.MineTabs, "Inbox zero", "Calls=#call", "Soon=by:+2")
-	// dave has no saved set, only My tasks' old labels: his default takes them.
+	// dave has no saved set, only My tasks' old labels, which nothing reads:
+	// his default is Open alone.
 	dave := access.AsUser("dave")
 	reg := wk.Access.TaskFiles.ReadLists(wk.Tasks.MineOwner(dave))
 	reg.Mine = map[string]string{"labels": "Heap,Daily", "limit": "5"}
@@ -223,9 +223,9 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	}{
 		{alice, "Backlog|open,Now|by:today", "mine"},
 		{bob, "Inbox zero|open,Calls|#call,Soon|by:+2", "mine"},
-		{access.AsUser("carol"), "Open|open,Today|by:today", "mine"},
-		{dave, "Heap|open,Daily|by:today", "mine"},
-		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open,Today|by:today", ""},
+		{access.AsUser("carol"), "Open|open", "mine"},
+		{dave, "Open|open", "mine"},
+		{asker.Asker{Name: "bob", NoPrivate: true}, "Open|open", ""},
 	} {
 		_, embeds := sv.processTasksEmbeds(&shared.Req{User: c.who}, "[[tasks: list=mine view=Soon]]", "index", true)
 		h := embeds[0].html
@@ -244,33 +244,43 @@ func TestMineTabsEmbedDrawsEachViewersOwn(t *testing.T) {
 	}
 }
 
-// A saved set of tabs leaves the old labels and limit of My tasks and All
-// tasks where they were: the Inbox and an embed of no list, which have
-// no tabs of their own, still take their default tabs from them.
-func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
+// The Inbox draws the user's inbox_tabs, Open alone until one is saved,
+// on /tasks?list=inbox and in a list=inbox embed alike, saved as
+// data-tabs-whose "inbox" says; an embed of All tasks on a page draws All
+// tasks' stored sets (everyone's, then one's own), not the default.
+func TestTabsViewInboxAndAllTasksEmbed(t *testing.T) {
 	wk := wikitest.New(t, nil)
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner(), wk.Tasks.MineOwner(alice)} {
-		reg := wk.Access.TaskFiles.ReadLists(owner)
-		reg.All, reg.Mine = map[string]string{"labels": "Backlog,Now", "limit": "5"}, map[string]string{"labels": "Backlog,Now", "limit": "5"}
-		if _, err := pendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
-			t.Fatal(err)
+	sv := web(wk)
+	rq := &shared.Req{User: alice}
+	inbox := sv.inboxParams(alice)
+	if got := tabsViewButtons(sv.buildTasksEmbed(rq, inbox, 0, false, "", "", "")); strings.Join(got, ",") != "Open|open" {
+		t.Errorf("the Inbox unsaved: %q", got)
+	}
+	tabsViewSave(t, wk, alice, tasksyntax.InboxTabs, "Captured", "Soon=by:+7")
+	h := sv.buildTasksEmbed(rq, sv.inboxParams(alice), 0, false, "", "", "")
+	_, embeds := sv.processTasksEmbeds(rq, "[[tasks: list=inbox]]", "index", true)
+	for where, h := range map[string]string{"/tasks?list=inbox": h, "a list=inbox embed": embeds[0].html} {
+		if got := tabsViewButtons(h); strings.Join(got, ",") != "Captured|open,Soon|by:+7" {
+			t.Errorf("%s: tabs %q", where, got)
+		}
+		if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != "inbox" {
+			t.Errorf("%s: whose %q", where, whose)
 		}
 	}
+	if v := sv.tabsOf(rq, sv.inboxParams(alice), wiki.ListInfo{}, false); v.Inbox != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(alice, tasksyntax.InboxTabs), 4)) || v.Mine != "" {
+		t.Errorf("the Inbox's set to save: %+v", v)
+	}
+	if got := tabsViewButtons(sv.buildTasksEmbed(&shared.Req{User: bob}, sv.inboxParams(bob), 0, false, "", "", "")); strings.Join(got, ",") != "Open|open" {
+		t.Errorf("bob sees alice's Inbox tabs: %q", got)
+	}
 	tabsViewSave(t, wk, bob, tasksyntax.SharedAllTabs, "Everything", "Team=#team")
-	tabsViewSave(t, wk, alice, tasksyntax.MineTabs, "Everything", "Soon=by:+2")
-	sv := web(wk)
-	want := []tasksyntax.TaskTab{{Name: "Backlog", Open: true}, {Name: "Now", Filter: "by:today", Limit: "5"}}
-	embed := tasksyntax.ParseTasksParams("tag=work")
-	for name, p := range map[string]wiki.TasksParams{
-		"the Inbox":           sv.inboxParams(alice),
-		"an embed of no list": onPage(sv.allTasksParams(alice), embed),
-	} {
-		if got := tasksyntax.DefaultTabs(p); !slices.Equal(got, want) {
-			t.Errorf("%s: %+v", name, got)
-		}
+	tabsViewSave(t, wk, alice, tasksyntax.OwnAllTabs, "Mine=@me")
+	_, embeds = sv.processTasksEmbeds(rq, "[[tasks: tag=work]]", "index", true)
+	if got := tabsViewButtons(embeds[0].html); strings.Join(got, ",") != "Everything|open,Team|#team,Mine|@me|own" {
+		t.Errorf("an embed of All tasks: %q", got)
 	}
 }
 
@@ -423,7 +433,7 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
 	for _, embed := range []bool{false, true} {
 		h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice"), Sharing: true}, "team", embed)
-		if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Today|by:today" {
+		if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open" {
 			t.Errorf("sharing mode, a noshare list (embed %v): %q", embed, got)
 		}
 		for _, s := range []string{"Team secret", "#hush", "Mine first", "data-tabs-list", "data-tabs-whose", "data-tabs-shared", "data-tabs-own"} {

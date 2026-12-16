@@ -188,25 +188,27 @@ const ListMark = "#"
 // place they see are ListMovedTo, ListShared and ListSharedWith
 // (saysListCameTo).
 var (
-	ListCreated         = commitWords("Create list #%s", aList)
-	ListDeleted         = commitWords("Delete list #%s", aList)
-	ListShared          = commitWords("Share list #%s", aList)
-	ListSharedWith      = commitWords("Share list #%s with the group %s", aList, aName)
-	ListMovedTo         = commitWords("Move list #%s to %s", aList, aPhrase)
-	ListRenamed         = commitWords("Rename list #%s to #%s", aList, aList)
-	ListSettingsChanged = commitWords("Change the settings of list #%s", aList)
-	ListTabsChanged     = commitWords("Change the tabs of list #%s", aList)
-	OwnListTabsChanged  = commitWords("Change your tabs of list #%s", aList)
-	MySettingsChanged   = commitWords("Change the settings of My tasks")
-	MyTabsChanged       = commitWords("Change the tabs of My tasks")
-	AllTabsChanged      = commitWords("Change the tabs of All tasks")
-	OwnAllTabsChanged   = commitWords("Change your tabs of All tasks")
-	ListPinned          = commitWords("Pin list #%s", aList)
-	ListPinnedFirst     = commitWords("Pin list #%s first", aList)
-	ListUnpinned        = commitWords("Unpin list #%s", aList)
-	PinsReordered       = commitWords("Reorder the pinned lists")
-	GeneralPinsNamed    = commitWords("Name the pins of a space's #%s with its space", aList)
-	GeneralFilled       = commitWords("Put the shared tasks without a list in #%s", aList)
+	ListCreated          = commitWords("Create list #%s", aList)
+	ListDeleted          = commitWords("Delete list #%s", aList)
+	ListShared           = commitWords("Share list #%s", aList)
+	ListSharedWith       = commitWords("Share list #%s with the group %s", aList, aName)
+	ListMovedTo          = commitWords("Move list #%s to %s", aList, aPhrase)
+	ListRenamed          = commitWords("Rename list #%s to #%s", aList, aList)
+	ListSettingsChanged  = commitWords("Change the settings of list #%s", aList)
+	ListTabsChanged      = commitWords("Change the tabs of list #%s", aList)
+	OwnListTabsChanged   = commitWords("Change your tabs of list #%s", aList)
+	MySettingsChanged    = commitWords("Change the settings of My tasks")
+	MyTabsChanged        = commitWords("Change the tabs of My tasks")
+	InboxSettingsChanged = commitWords("Change the settings of the Inbox")
+	InboxTabsChanged     = commitWords("Change the tabs of the Inbox")
+	AllTabsChanged       = commitWords("Change the tabs of All tasks")
+	OwnAllTabsChanged    = commitWords("Change your tabs of All tasks")
+	ListPinned           = commitWords("Pin list #%s", aList)
+	ListPinnedFirst      = commitWords("Pin list #%s first", aList)
+	ListUnpinned         = commitWords("Unpin list #%s", aList)
+	PinsReordered        = commitWords("Reorder the pinned lists")
+	GeneralPinsNamed     = commitWords("Name the pins of a space's #%s with its space", aList)
+	GeneralFilled        = commitWords("Put the shared tasks without a list in #%s", aList)
 )
 
 // The wordings of a task's commits written in this package: a task's
@@ -287,7 +289,7 @@ var (
 // a page's edit there, as it always was.
 var saidWordings = []Word{
 	ListCreated, ListDeleted, ListShared, ListSharedWith, ListMovedTo, ListRenamed,
-	ListSettingsChanged, ListTabsChanged, OwnListTabsChanged, MySettingsChanged, MyTabsChanged, AllTabsChanged, OwnAllTabsChanged, ListPinned, ListPinnedFirst, ListUnpinned,
+	ListSettingsChanged, ListTabsChanged, OwnListTabsChanged, MySettingsChanged, MyTabsChanged, InboxSettingsChanged, InboxTabsChanged, AllTabsChanged, OwnAllTabsChanged, ListPinned, ListPinnedFirst, ListUnpinned,
 	PinsReordered, GeneralPinsNamed, GeneralFilled,
 	TaskUpdated, TaskSkipped, TaskReopened, TaskClosedWontDo, TaskUncompleted, TaskCompleted,
 	TaskMoved, TasksMoved, TaskMovedAnd, TasksMovedAnd, TasksArchived, TaskFilesRewritten,

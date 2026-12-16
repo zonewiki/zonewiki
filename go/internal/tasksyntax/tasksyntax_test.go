@@ -107,7 +107,7 @@ func TestSetEmbedArgs(t *testing.T) {
 		{"tag=work view=focus", map[string]string{"view": "plan"}, "tag=work view=plan"},
 		{"tag=work view=focus limit=5", map[string]string{"view": ""}, "tag=work limit=5"},
 		// New ones go last, in the keys' order; what it doesn't know stays.
-		{"keep=1 odd", map[string]string{"limit": "3", "tag": "a|b"}, "keep=1 odd tag=a|b limit=3"},
+		{"keep=1 odd", map[string]string{"group": "day", "tag": "a|b"}, "keep=1 odd tag=a|b group=day"},
 		// A param written twice is written once, where it first was.
 		{"View=open list=shop view=plan", map[string]string{"view": "focus"}, "view=focus list=shop"},
 	}
@@ -128,7 +128,7 @@ func TestSetEmbedParams(t *testing.T) {
 		want string
 	}{
 		{0, "", map[string]string{"view": "open"}, "[[tasks: view=open]]"},
-		{1, "list=shop  keep=1 ", map[string]string{"limit": "4"}, "[[Tasks: list=shop keep=1 limit=4]]"},
+		{1, "list=shop  keep=1 ", map[string]string{"group": "day"}, "[[Tasks: list=shop keep=1 group=day]]"},
 		{1, "list=shop  keep=1 ", map[string]string{"keep": ""}, "[[Tasks: list=shop]]"},
 		{2, "", map[string]string{"group": "none"}, "[[TASKS: group=none]]"},
 		{3, "tag=a", map[string]string{"tag": ""}, "[[tasks:]]"},
@@ -190,9 +190,12 @@ func TestCheckEmbedSettings(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("CheckEmbedSettings for All tasks = %v, %v, want %v", got, err, want)
 	}
-	// The tabs' names and limits are the tabs' (SetTabs), of All tasks and
-	// of My tasks.
+	// The tabs' names and limits are the tabs' (SetTabs), of All tasks, of
+	// My tasks and the Inbox, and of a list.
 	for _, bad := range []map[string]string{{"group": "week"}, {"limit": "7"}, {"labels": "To_buy,Cart"}} {
+		if _, err := CheckEmbedSettings(bad, ListSettingKeys); err == nil {
+			t.Errorf("CheckEmbedSettings(%v) passed for a list", bad)
+		}
 		if _, err := CheckEmbedSettings(bad, AllSettingKeys); err == nil {
 			t.Errorf("CheckEmbedSettings(%v) passed for All tasks", bad)
 		}

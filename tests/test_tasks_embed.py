@@ -61,13 +61,14 @@ class TestTasksLinkRender:
             html = preview(client, f"[[tasks: view={name.upper()}]]\n")
             assert f'data-init-view="{name}"' in html, name
         html = preview(client, "[[tasks: view=TODAY]]\n")
-        assert f'data-init-view="{"Today" if ">Today</button>" in html else ""}"' in html
+        drawn = re.search(r'role="tab"[^>]*>Today</button>', html)
+        assert f'data-init-view="{"Today" if drawn else ""}"' in html
 
     def test_view_tabs_are_a_segmented_control_in_order(self, client, wiki_dir):
         html = preview(client, "[[tasks:]]\n")
         assert 'class="view-tabs" id="tasks-tabs" role="tablist"' in html
         tabs = re.findall(r'<button type="button" role="tab" data-(view="\w+"|tab="\d+")[^>]*>([^<]+)</button>', html)
-        assert tabs == [('view="open"', "Open"), ('tab="0"', "Today")]
+        assert tabs == [('view="open"', "Open")]     # the default: Open alone
         # Completed is a link under the list, not a tab.
         assert 'id="task-closed-link"' in html
 
@@ -565,7 +566,7 @@ class TestListSwitcher:
             assert '<h1>Inbox <span class="lock" title="Your Inbox: only you see its tasks">🔒</span></h1>' in html, url   # tester's own
             assert "<title>Inbox" in html and "There is no list" not in html, url
             assert html.count('class="tasks-app"') == 1 and 'data-init-list="inbox"' in html, url
-            assert "data-settings-" not in html, url   # nothing of its own to set
+            assert 'data-settings-index="-1" data-settings-raw=""' in html, url   # its own settings, the user's
             assert 'data-home="1"' in html, url      # the phone's Task tab clicks its + New
         line = html.split('class="tasks-list-home tasks-inbox-line">', 1)[1].split("</p>", 1)[0]
         assert line == "New tasks land here, and only you see them. Move one to a list to file it; in a shared list who is in its space sees it."

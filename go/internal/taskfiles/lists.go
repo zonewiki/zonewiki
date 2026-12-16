@@ -31,9 +31,10 @@ import (
 const ListsName = "lists.json"
 
 // ListSettings: a list's settings, in the order its line keeps them. Their
-// values are text, as an embed writes them (limit "8", keep "1").
-// home "off": the list's tasks are left out of My tasks.
-var ListSettings = []string{"view", "limit", "group", "keep", "labels", "new", "noshare", "home"}
+// values are text, as an embed writes them (keep "1"). home "off": the
+// list's tasks are left out of My tasks. Any other key of an entry (a
+// labels or limit of before format 3) is kept as the file has it (Extra).
+var ListSettings = []string{"view", "group", "keep", "new", "noshare", "home"}
 
 // List: a list as its registry keeps it. Owner is not in the file: whose
 // registry it was read from (Store.ReadLists).
@@ -50,6 +51,7 @@ type Registry struct {
 	Pinned  []string          // the pinned lists' names, in order: the pills of the list switcher
 	PinsSet bool              // the file says which are pinned, be it none ("pinned": [])
 	Mine    map[string]string // the settings of My tasks: a user's own
+	Inbox   map[string]string // the settings of the Inbox: a user's own
 	All     map[string]string // the settings of All tasks (the shared registry)
 	// Order: the manual order of My tasks, task ids, first to last: a user's
 	// own. OrderSet: the file has one (be it
@@ -107,7 +109,7 @@ func (r *Registry) SetRaw(key string, raw json.RawMessage) {
 // registryKeys: the keys Zonewiki reads; any other is kept as it is. "version"
 // (until 2026-11-20 the registry's format, which .zone-format says now) is
 // no longer read or written.
-var registryKeys = map[string]bool{"version": true, "lists": true, "pinned": true, "mine": true, "all": true, "order": true}
+var registryKeys = map[string]bool{"version": true, "lists": true, "pinned": true, "mine": true, "inbox": true, "all": true, "order": true}
 
 // textMap: an object's members that are text, a number or a bool, as text.
 func textMap(raw json.RawMessage) map[string]string {
@@ -129,7 +131,7 @@ func ParseRegistry(raw []byte) (*Registry, bool) {
 	if !ok {
 		return nil, false
 	}
-	r := &Registry{All: textMap(o["all"]), Mine: textMap(o["mine"]), PinsSet: o.Has("pinned"), OrderSet: o.Has("order")}
+	r := &Registry{All: textMap(o["all"]), Mine: textMap(o["mine"]), Inbox: textMap(o["inbox"]), PinsSet: o.Has("pinned"), OrderSet: o.Has("order")}
 	for _, id := range jsonobj.TextList(o["order"]) {
 		if id = strings.TrimSpace(id); id != "" && !slices.Contains(r.Order, id) {
 			r.Order = append(r.Order, id)
@@ -222,7 +224,8 @@ func textObject(order []string, m map[string]string, extra map[string]json.RawMe
 // Encode: the registry's text: each list on a line of its own (so a list
 // is added or changed by hand in one line, and a commit shows the list
 // that changed), but for its shared set of tabs ("tabs", a tab a line
-// below it), the pins, the settings of My tasks and All tasks, the order,
+// below it), the pins, the settings of My tasks, the Inbox and All tasks,
+// the order,
 // and the keys no field holds, A–Z, each as it is (the views' tabs, a
 // user's own tabs of lists, list_tabs, keys Zonewiki doesn't know). What
 // is empty has no key.
@@ -250,6 +253,10 @@ func (r *Registry) Encode() string {
 	if len(r.Mine) > 0 {
 		b.WriteString(",\n  \"mine\": ")
 		b.Write(textObject(ListSettings, r.Mine, nil))
+	}
+	if len(r.Inbox) > 0 {
+		b.WriteString(",\n  \"inbox\": ")
+		b.Write(textObject(ListSettings, r.Inbox, nil))
 	}
 	if len(r.All) > 0 {
 		b.WriteString(",\n  \"all\": ")

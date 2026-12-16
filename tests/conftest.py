@@ -214,11 +214,23 @@ def share_choice(body: str, name: str) -> str:
 _EMBED_RE = re.compile(r"\[\[tasks:\s*([^\]]*)\]\]", re.I)
 
 
+def tabs_of_labels(labels: str = "", limit: str = "") -> list[dict]:
+    """A set of tabs as the labels= and limit= of before format 3 made it:
+    Open, then Today (by:today) with the limit, named by labels (a,b; "_"
+    a space, an empty entry the default name)."""
+    names = [n.strip().replace("_", " ") for n in labels.split(",")] + ["", ""]
+    today = {"name": names[1] or "Today", "filter": "by:today"}
+    if limit:
+        today["limit"] = limit
+    return [{"name": names[0] or "Open", "open": "1"}, today]
+
+
 def list_page(client, wiki_dir: Path, slug: str, content: str, **kwargs) -> Path:
     """write_page, and the lists the page's [[tasks: list=…]] embeds show,
     made through the routes the browser uses: each list if it isn't there
     yet (private for a page in spaces/~/<you>/), with the embed's list settings
-    (view, keep, limit, plan, labels, new) when it was made here, and pinned
+    (view, keep, plan, new) when it was made here, its labels= and limit=
+    as the list's tabs (tabs_of_labels), and pinned
     as a pin= in the embed says (pin=1; pin=default: pinned first). A list is no longer
     declared by a page nor pinned by one: pin= in the text means nothing to
     Zonewiki, it tells this helper what the test wants. Code is skipped."""
@@ -232,9 +244,14 @@ def list_page(client, wiki_dir: Path, slug: str, content: str, **kwargs) -> Path
             continue
         made = client.post("/tasks/new-list", data={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~/") else {})}, **kwargs)
         ref = f"private/{name}" if slug.startswith("spaces/~/") and "/" not in name else name   # its address
-        own = {k: p[k] for k in ("view", "keep", "limit", "plan", "labels", "new") if k in p}
-        if own and "newlist_name=" not in made.headers.get("Location", ""):
+        own = {k: p[k] for k in ("view", "keep", "plan", "new") if k in p}
+        fresh = "newlist_name=" not in made.headers.get("Location", "")
+        if own and fresh:
             assert client.post("/api/tasks/settings", json={"list": ref, "set": own}, **kwargs).status_code == 200
+        if fresh and ("labels" in p or "limit" in p):
+            assert client.post("/api/tasks/settings", json={"list": ref, "was_tabs": [{"name": "Open", "open": "1"}],
+                                                            "tabs": tabs_of_labels(p.get("labels", ""), p.get("limit", ""))},
+                               **kwargs).status_code == 200
         if p.get("pin"):
             pin = "first" if p["pin"].lower() == "default" else "1"
             assert client.post("/tasks/pin-list", data={"list": ref, "pin": pin}, **kwargs).status_code == 302

@@ -5,7 +5,7 @@ page's [[tasks: …]], a list's own settings or those of All tasks."""
 import json
 
 from tests import layout, settings
-from tests.conftest import HOST, own_tasks_file, list_page, make_list, preview, rendered, write_page
+from tests.conftest import HOST, own_tasks_file, list_page, make_list, preview, rendered, tabs_of_labels, write_page
 
 
 def save(client, **body):
@@ -27,7 +27,7 @@ class TestListSettings:
 
     def test_a_preview_has_none(self, client, wiki_dir):
         html = preview(client, "[[tasks: tag=a]]\n")
-        assert "task-settings" not in html and "data-settings" not in html
+        assert 'id="task-settings-modal"' not in html and "data-settings" not in html
         assert "task-more-btn" not in html and "task-import" not in html
 
     def test_tasks_page_all_and_a_list(self, client, wiki_dir):
@@ -79,16 +79,15 @@ class TestSave:
         assert resp.status_code == 200 and resp.get_json() == {"ok": True}
         assert path.read_text() == text.replace(
             "[[tasks: tag=shop keep=1]]", "[[tasks: tag=shop keep=1 assignee=me view=open group=none]]")
-        # What the tasks shown are isn't the page's to say: the WIP limit, tab
-        # names and a new task's tags are All tasks' here (the first two
-        # from before tabs, which the dialog sets no more).
+        # What the tasks shown are isn't the page's to say: a new task's tags
+        # are All tasks' here, its tabs' names and WIP limits All tasks' tabs'.
         for own in ({"limit": "5"}, {"labels": "To_buy,Cart"}, {"new": "weekly"}):
             assert save(client, page="lists", index=1, was="tag=shop keep=1 assignee=me view=open group=none", set=own).status_code == 400
         registry = wiki_dir / layout.tasks() / "lists.json"
         old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
-        registry.write_text(json.dumps({**old, "all": {"limit": "5", "labels": "To_buy,Cart"}}))
+        registry.write_text(json.dumps({**old, "all_tabs": tabs_of_labels("To_buy,Cart", "5")}))
         html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
-        assert ">To buy</button>" in html and ">Cart</button>" in html and 'data-init-limit="5"' in html
+        assert ">To buy</button>" in html and ">Cart</button>" in html and 'data-tab-limit="5"' in html
 
     def test_an_empty_value_takes_the_param_out(self, client, wiki_dir):
         path = write_page(wiki_dir, "lists", "[[tasks: tag=a view=open group=day]]\n")
@@ -105,7 +104,7 @@ class TestSave:
     def test_bad_values_and_pages(self, client, wiki_dir):
         path = write_page(wiki_dir, "lists", "[[tasks:]]\n")
         # (pin is no param: a pin is the user's, of a list.)
-        for bad in ({"limit": "0"}, {"tag": "a]] x"}, {"keep": "1"}, {"list": "other"}, {"plan": "off"}, {"view": "focus"}, {"group": "week"}, {"pin": "1"}):
+        for bad in ({"limit": "5"}, {"tag": "a]] x"}, {"keep": "1"}, {"list": "other"}, {"plan": "off"}, {"view": "focus"}, {"group": "week"}, {"pin": "1"}):
             resp = save(client, page="lists", index=0, was="", set=bad)
             assert resp.status_code == 400 and resp.get_json()["error"], bad
         assert save(client, page="nope", index=0, was="", set={"view": "open"}).status_code == 404
@@ -116,51 +115,56 @@ class TestSave:
         make_list(client, "shop", headers=HOST)
         text = "# Lists\n\n[[tasks: list=shop view=open]]\n"
         path = write_page(wiki_dir, "lists", text)
-        resp = save(client, list="Shop", set={"limit": "5", "labels": "To_buy,Cart", "keep": "yes", "new": "#weekly", "group": "none"})
+        resp = save(client, list="Shop", set={"keep": "yes", "new": "#weekly", "group": "none"})
         assert resp.status_code == 200 and resp.get_json() == {"ok": True}
+        # Its tabs' names and limits are its tabs', saved as a set.
+        for own in ({"limit": "5"}, {"labels": "To_buy,Cart"}):
+            assert save(client, list="shop", set=own).status_code == 400
+        assert save(client, list="shop", was_tabs=[{"name": "Open", "open": "1"}], tabs=tabs_of_labels("To_buy,Cart", "5")).status_code == 200
         registry = wiki_dir / layout.tasks() / "lists.json"
-        assert ('    {"name": "shop", "limit": "5", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", '
-                f'"owners": ["{settings.TEST_USER}"]}}\n') in registry.read_text()
+        assert ('    {"name": "shop", "group": "none", "keep": "1", "new": "weekly", '
+                f'"owners": ["{settings.TEST_USER}"], "tabs": [\n') in registry.read_text()
         assert path.read_text() == text             # no page is written
         # Wherever the list shows: its page, with the page's own tab, and /tasks?list=.
         for url in ("/page/lists", "/tasks?list=shop"):
             html = client.get(url, headers=HOST).get_data(as_text=True)
             assert ">To buy</button>" in html and ">Cart</button>" in html, url
-            assert 'data-init-limit="5" data-init-keep="1"' in html and 'data-new-tags="weekly"' in html, url
+            assert 'data-tab-limit="5"' in html and 'data-init-keep="1"' in html and 'data-new-tags="weekly"' in html, url
         html = client.get("/page/lists", headers=HOST).get_data(as_text=True)
         assert 'data-init-view="open" data-init-group="none"' in html
         # "" takes a setting out; hiding in sharing mode is one too.
-        assert save(client, list="shop", set={"limit": "", "noshare": "1"}).status_code == 200
-        assert ('{"name": "shop", "group": "none", "keep": "1", "labels": "To_buy,Cart", "new": "weekly", "noshare": "1", '
-                f'"owners": ["{settings.TEST_USER}"]}}') in registry.read_text()
+        assert save(client, list="shop", set={"new": "", "noshare": "1"}).status_code == 200
+        assert ('{"name": "shop", "group": "none", "keep": "1", "noshare": "1", '
+                f'"owners": ["{settings.TEST_USER}"], "tabs": [') in registry.read_text()
         # What is no setting of a list, and a list that isn't there.
         before = registry.read_text()
-        for bad in ({"tag": "x"}, {"assignee": "me"}, {"pin": "1"}, {"limit": "0"}, {"list": "other"}, {"keep": "maybe"}):
+        for bad in ({"tag": "x"}, {"assignee": "me"}, {"pin": "1"}, {"limit": "5"}, {"list": "other"}, {"keep": "maybe"}):
             resp = save(client, list="shop", set=bad)
             assert resp.status_code == 400 and resp.get_json()["error"], bad
-        assert save(client, list="nosuch", set={"limit": "3"}).status_code == 404
+        assert save(client, list="nosuch", set={"keep": "1"}).status_code == 404
         assert registry.read_text() == before
 
     def test_all_tasks_keeps_its_settings_in_the_registry(self, client, wiki_dir):
-        # The tabs' names and limit are the tabs' (all_tabs); those from
-        # before tabs stay through a save of the others.
+        # The tabs' names and limits are the tabs' (all_tabs); a labels or
+        # limit of before format 3 is a key read by nothing, which a save
+        # of the others leaves as it is.
         assert save(client, all=True, was="", set={"limit": "4"}).status_code == 400
         assert save(client, all=True, was="", set={"labels": "Backlog,Now"}).status_code == 400
         registry = wiki_dir / layout.tasks() / "lists.json"
         old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
         registry.write_text(json.dumps({**old, "all": {"limit": "4", "labels": "Backlog,Now"}}))
-        resp = save(client, all=True, was="limit=4 labels=Backlog,Now", set={"view": "open"})
+        resp = save(client, all=True, was="", set={"view": "open"})
         assert resp.status_code == 200
-        assert '  "all": {"view": "open", "limit": "4", "labels": "Backlog,Now"}\n' in registry.read_text()
+        assert '  "all": {"view": "open", "labels": "Backlog,Now", "limit": "4"}\n' in registry.read_text()
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
-        assert 'data-settings-raw="view=open limit=4 labels=Backlog,Now"' in html
+        assert 'data-settings-raw="view=open"' in html
         # All tasks' Opens on is its source's, apart from an embed's own view=.
-        assert 'data-init-view="" data-source-view="open" data-init-group="" data-init-limit="4"' in html and ">Backlog</button>" in html
+        assert 'data-init-view="" data-source-view="open" data-init-group="" data-init-limit=""' in html and ">Backlog</button>" not in html
         # Saved from what it was; a filter isn't All tasks'.
         assert save(client, all=True, was="", set={"view": "today"}).status_code == 409
-        assert save(client, all=True, was="view=open limit=4 labels=Backlog,Now", set={"tag": "a"}).status_code == 400
-        assert save(client, all=True, was="view=open limit=4 labels=Backlog,Now", set={"view": ""}).status_code == 200
-        assert '  "all": {"limit": "4", "labels": "Backlog,Now"}\n' in registry.read_text()
+        assert save(client, all=True, was="view=open", set={"tag": "a"}).status_code == 400
+        assert save(client, all=True, was="view=open", set={"view": ""}).status_code == 200
+        assert '  "all": {"labels": "Backlog,Now", "limit": "4"}\n' in registry.read_text()
         # The tasks are as they were.
         assert client.get("/api/tasks", headers=HOST).get_json() == []
 
@@ -171,19 +175,34 @@ class TestSave:
         make_list(client, "shop", headers=HOST)
         registry = wiki_dir / layout.tasks() / "lists.json"
         data = json.loads(registry.read_text())
-        data["all"] = {"group": "week", "limit": "7"}
+        data["all"] = {"group": "week", "view": "open"}
         registry.write_text(json.dumps(data))
         registry = own_tasks_file(wiki_dir, "lists.json")      # My tasks' are the user's own
         data = json.loads(registry.read_text()) if registry.exists() else {}
-        data["mine"] = {"view": "focus", "limit": "5", "labels": "Backlog,Now"}
+        data["mine"] = {"view": "focus", "group": "day"}
         registry.write_text(json.dumps(data))
         html = client.get("/tasks?list=mine", headers=HOST).get_data(as_text=True)
-        assert 'data-settings-raw="limit=5 labels=Backlog,Now"' in html and 'data-init-limit="5"' in html and ">Backlog</button>" in html
+        assert 'data-settings-raw="group=day"' in html
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
-        assert 'data-settings-raw="limit=7"' in html and 'data-init-limit="7"' in html
+        assert 'data-settings-raw="view=open"' in html
         # Saved from what the dialog saw, the wrong one goes from the file.
-        assert save(client, mine=True, was="limit=5 labels=Backlog,Now", set={"group": "none"}).status_code == 200
-        assert json.loads(registry.read_text())["mine"] == {"group": "none", "limit": "5", "labels": "Backlog,Now"}
+        assert save(client, mine=True, was="group=day", set={"group": "none"}).status_code == 200
+        assert json.loads(registry.read_text())["mine"] == {"group": "none"}
+
+    def test_the_inbox_keeps_its_settings_and_tabs_in_ones_registry(self, client, wiki_dir):
+        # {inbox: true, was, set} and {inbox: true, was_tabs, tabs}: the
+        # user's own registry's inbox and inbox_tabs, as My tasks' are.
+        assert save(client, inbox=True, was="", set={"view": "open", "group": "none"}).status_code == 200
+        assert save(client, inbox=True, was_tabs=[{"name": "Open", "open": "1"}],
+                    tabs=[{"name": "Open", "open": "1", "limit": "20"}, {"name": "Soon", "filter": "by:+7"}]).status_code == 200
+        data = json.loads(own_tasks_file(wiki_dir, "lists.json").read_text())
+        assert data["inbox"] == {"view": "open", "group": "none"} and data["inbox_tabs"][1] == {"name": "Soon", "filter": "by:+7"}
+        shared = wiki_dir / layout.tasks() / "lists.json"
+        assert not shared.exists() or "inbox" not in json.loads(shared.read_text())
+        html = client.get("/tasks?list=inbox", headers=HOST).get_data(as_text=True)
+        assert ">Soon</button>" in html and 'data-tabs-whose="inbox"' in html and 'data-init-limit="20"' in html
+        for bad in ({"limit": "5"}, {"labels": "In"}, {"new": "x"}):
+            assert save(client, inbox=True, was="view=open group=none", set=bad).status_code == 400
 
 
 def test_a_save_is_one_commit(client, git_wiki_dir):
@@ -199,7 +218,7 @@ def test_a_save_is_one_commit(client, git_wiki_dir):
     assert save(client, all=True, was="", set={"group": "none"}).status_code == 200
     assert " ".join(log()).startswith("Change the settings of All tasks _tasks/lists.json")
     make_list(client, "shop", headers=HOST)
-    assert save(client, list="shop", set={"limit": "3"}).status_code == 200
+    assert save(client, list="shop", set={"keep": "1"}).status_code == 200
     assert " ".join(log()).startswith("Change the settings of list #shop _tasks/lists.json Create list #shop _tasks/lists.json")
     # Nothing changed: nothing written, no commit.
     head = log()
