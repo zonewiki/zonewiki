@@ -4,6 +4,7 @@ import re
 import json
 from datetime import date, timedelta
 
+import pytest
 from playwright.sync_api import expect
 
 from conftest import TOUCH_PHONE, box_of, make_list, quick_touch, still, wait_until
@@ -223,6 +224,59 @@ def test_a_delete_from_the_editor_saves_the_text_first(page, wiki):
     assert not (wiki.root / "notes.md").exists()
     # The text deleted is the one typed: history has it.
     assert "Old. Typed." in wiki.git("log", "-p", "--all", "--", "notes.md")
+
+
+LEAVING = [("Rename…", "Rename", "/rename/"), ("Delete…", "Delete", "/delete/")]
+
+
+def leave_with_text_typed(page, wiki, item, button, held=None, saves=None):
+    """The editor of notes with " Typed." not saved yet, item's dialog
+    opened from its ⋯ and its button pressed. held: the auto-save is held
+    back (its routes go there); saves: the auto-save answers that.
+    Returns the rename and delete POSTs the page sends."""
+    wiki.write("notes", "# Notes\n\nOld.\n")
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and ("/rename/" in r.url or "/delete/" in r.url) else None)
+    if held is not None:
+        page.route("**/api/save/**", lambda r: held.append(r))
+    if saves is not None:
+        page.route("**/api/save/**", lambda r: r.fulfill(**saves))
+    page.goto("/edit/notes")
+    editor = page_editor(page)
+    editor.caret_after("Old.")
+    editor.type(" Typed.")
+    editor_menu_item(page, item)
+    if item == "Rename…":
+        page.locator("#page-rename-input").fill("jottings")
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("button", name=button, exact=True).click()
+    return posts
+
+
+@pytest.mark.parametrize("item,button,_", LEAVING)
+def test_a_rename_or_delete_cancelled_while_the_text_saves_is_not_sent(page, wiki, item, button, _):
+    held = []
+    posts = leave_with_text_typed(page, wiki, item, button, held=held)
+    wait_until(page, lambda: held, settled=False)
+    page.get_by_role("dialog").get_by_role("button", name="Cancel").click()
+    held[0].continue_()
+    wait_until(page, lambda: "Typed." in wiki.read("notes"))
+    page.wait_for_timeout(300)
+    assert posts == []
+    expect(page).to_have_url(re.compile(r"/edit/notes$"))
+    assert not (wiki.root / "jottings.md").exists()
+
+
+@pytest.mark.parametrize("item,button,_", LEAVING)
+def test_a_rename_or_delete_is_not_sent_when_the_text_fails_to_save(page, wiki, item, button, _):
+    posts = leave_with_text_typed(page, wiki, item, button, saves={"status": 500, "body": "down"})
+    expect(page.locator("#editor-note")).to_contain_text("isn’t saved")
+    expect(page.get_by_role("dialog")).to_be_hidden()
+    page.wait_for_timeout(300)
+    assert posts == []
+    expect(page).to_have_url(re.compile(r"/edit/notes$"))
+    assert wiki.read("notes") == "# Notes\n\nOld.\n"
+    assert not (wiki.root / "jottings.md").exists()
 
 
 def test_ctrl_delete_in_the_editor_deletes_a_word_not_the_page(page, wiki):

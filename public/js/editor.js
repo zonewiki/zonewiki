@@ -604,15 +604,29 @@ if (editorTextarea && previewPane) {
   // editor: the text is saved first, the uploads waited for, so a rename
   // takes it along and a delete can be undone from history with it. A
   // text not saved (a conflict, markers left, a save that failed) keeps
-  // the editor: the dialog closes and the note says why.
+  // the editor: the dialog closes and the note says why. Closed while it
+  // waits (Cancel, Esc), nothing is sent; a second submit meanwhile is
+  // ignored.
   for (const id of ['page-rename-dialog', 'page-delete-dialog']) {
     const dialog = document.getElementById(id);
     const form = dialog?.querySelector('form');
+    let pending = false;
     form?.addEventListener('submit', async e => {
       e.preventDefault();
-      await afterUploads('Saving once the files are uploaded.');
-      clearTimeout(autoSaveTimer);
-      await autoSave();
+      if (pending || formSubmitting) return;
+      pending = true;
+      let aborted = false;
+      const abort = () => { aborted = true; };
+      dialog.addEventListener('close', abort);
+      try {
+        await afterUploads('Saving once the files are uploaded.');
+        clearTimeout(autoSaveTimer);
+        await autoSave();
+      } finally {
+        dialog.removeEventListener('close', abort);
+        pending = false;
+      }
+      if (aborted || !dialog.open) return;
       if (!holds(lastSaved)) {
         dialog.close();
         note(`The text isn’t saved, so the page wasn’t ${id === 'page-rename-dialog' ? 'renamed' : 'deleted'}.`);
@@ -809,7 +823,7 @@ if (editorTextarea && previewPane) {
   const switchItem = document.getElementById('editor-switch-item');
   let presses = 0, pressed = null;
   const visualComing = () => editorTextarea.dataset.editor === 'visual' && !editorForm.dataset.surface && !markdownForced;
-  const inVisual = () => pressed ?? (surface === visual || visualComing());
+  const askedVisual = () => pressed ?? (surface === visual || visualComing());
   async function switchEditor(toVisual) {
     const press = ++presses;
     pressed = toVisual;
@@ -836,9 +850,9 @@ if (editorTextarea && previewPane) {
     }
   }
   function showSwitch() {
-    if (switchItem) switchItem.textContent = inVisual() ? 'Edit as markdown' : 'Edit visually';
+    if (switchItem) switchItem.textContent = askedVisual() ? 'Edit as markdown' : 'Edit visually';
   }
-  switchItem?.addEventListener('click', () => switchEditor(!inVisual()));
+  switchItem?.addEventListener('click', () => switchEditor(!askedVisual()));
   if (switchItem) switchItem.hidden = false;
   showSwitch();
 

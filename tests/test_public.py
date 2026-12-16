@@ -252,7 +252,7 @@ def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
     assert 'data-action="rename"' not in page and 'data-action="delete"' not in page
     editor = text(client.get("/edit/garden", headers=HOST))
     assert 'id="editor-textarea"' in editor and "Beds and paths." in editor
-    for gone in ('id="rename-toggle"', 'id="delete-btn"', "tasks-app", "task-settings-modal"):
+    for gone in ('data-action="rename"', 'data-action="delete"', 'id="page-delete-dialog"', "tasks-app", "task-settings-modal"):
         assert gone not in editor, gone
     # An auto-save, then Done: committed, by anonymous.
     assert client.post("/api/save/garden", data={"content": "# Garden\n\nNew beds.\n"}, headers=HOST).status_code == 200
