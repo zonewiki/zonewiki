@@ -7,16 +7,23 @@ How it works comes last: saves in order, the code the task app shares, the edito
 
 ## Opening the editor
 
-`/edit/<slug>` renders a split-pane view: a `<textarea>` on the left, a live preview on the right.
+`/edit/<slug>` shows the page in its view's frame (`page_frame` in `partials/page.html`, the view's `pageFrame` from `frameLinked`): the top bar, the breadcrumb (ending in **Edit**, or the section's **§ n**), the left column, the card with the page's title row, and the right column.
+Only the card's page is the editor: the formatting bar, then the `<textarea>` (or the visual editor).
 
 - The textarea receives focus automatically on page load.
 - It preserves tabs and disables spell-check.
-- The live preview updates as the user types (debounced, ~300ms) by calling `POST /api/preview`, which returns rendered HTML.
-- **Very wide screens** (≥1800px): the preview pane may grow to 1100px (the writing pane keeps 800px);
-  its text keeps the reading width (46rem), and wide tables, code blocks and images alone in a paragraph use the rest.
-- **Toolbar**: one line on every screen.
-  The slug label shrinks with an ellipsis (full slug in its tooltip) and the buttons keep their size, so a long slug never pushes Done off-screen.
-  The toolbar has no Cancel button.
+- **It is as tall as its text** (`field-sizing: content`; where a browser lacks it, `js/editor.js` fits it with the surface's `fit`), at least 60% of the window, and the window scrolls, as on the view.
+  The formatting bar, and the visual editor's toolbar on a wider screen than a phone's, stick to the window's top while the text scrolls by under them.
+- **Above the text** the card shows who sees the page and its meta row (tags, tldr, when it changed) as the view shows them, not editable there: tags and tldr are the text's frontmatter. A new page's banners, the rename bar and the hints come after them.
+- **The columns** are the saved page's: the right one its backlinks, linked tasks, related pages, links and files as the view has them; the left one keeps its width but stays empty while editing (the saved page's contents would lead nowhere in the editor). A new page's are empty.
+- **The live preview** updates as the user types (debounced, ~300ms) by calling `POST /api/preview`, which returns rendered HTML.
+  It is a grid child after the card (`.preview-pane`, `frame_after` in `edit.html`), shown at first from a 1000px window in markdown, F2 toggling it.
+  From 1000px wide, shown, it takes both columns' place: the card moves left at its width and the preview fills the rest, sticking to the window's top and scrolling on its own; its text keeps the reading width (46rem), wide tables, code blocks and images alone in a paragraph use the rest.
+  It follows the window's scroll over the text (the markdown surface's `scrollRatio` and `onScroll`) and the caret's block.
+  Narrower, it stacks under the card.
+- **The header's buttons** (where the view has Edit and ⋯): the unsaved dot, the editor switch, **Done**, and Rename… and Delete; on a phone Preview, Done and ⋯ (Mobile editor, below).
+  A long title wraps, so it never pushes Done off-screen. There is no Cancel button.
+- The task list dialog and the hidden task app for Make task come after the frame, not in the card (fixed popups must not sit in `.page-col`, a size container on a wide screen).
 
 ## Choosing the editor
 
@@ -34,7 +41,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 - The markdown editor is always made, as before; when the page opens in visual, `js/visual/surface.js` is imported (the textarea shown until it has loaded), given the markdown editor's text, and shown in its place.
   `#editor-form` says which editor is live (`data-surface="visual"` or `"markdown"`).
-- **The switch**: one pair, **Markdown | Visual**, in the page's toolbar left of Done, the same in both editors (`role=group` "Editor", `#editor-to-markdown`, `#editor-to-visual`); the editor shown is pressed (`aria-pressed`), and pressing it does nothing.
+- **The switch**: one pair, **Markdown | Visual**, in the page's header left of Done, the same in both editors (`role=group` "Editor", `#editor-to-markdown`, `#editor-to-visual`); the editor shown is pressed (`aria-pressed`), and pressing it does nothing.
   While a page that opens in visual still loads it, Markdown is pressed: pressing it keeps the page in markdown, as the user's choice (kept as below), and pressing Visual swaps once it has loaded.
   The visual editor is loaded once, however often it is asked for while it loads; after it failed to load, the next press tries again (the browser may keep the failed import until the page is loaded again: the note then shows again).
   The last press wins: a swap still waiting (for the visual editor to load, or for uploads to be in) is dropped when another press came after it.
@@ -63,7 +70,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 ### Auto-save while typing
 
 Debounced ~2s after the user stops typing, the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
-An unsaved-changes indicator (`●` dot in the toolbar) appears while there are unsaved changes and disappears when auto-save completes.
+An unsaved-changes indicator (`●` dot in the page's header) appears while there are unsaved changes and disappears when auto-save completes.
 
 ### The Done button
 
@@ -82,7 +89,7 @@ Not `sendBeacon`: a page restored from the back/forward cache still gets the ans
 
 ## Formatting bar
 
-One line of buttons between the toolbar and the textarea:
+One line of buttons between the page's header and the textarea, sticking to the window's top:
 not WYSIWYG,
 just markdown help.
 The task app's task description has it too, without Task list and Make task (see Description in `docs/spec/tasks.md`).
@@ -122,7 +129,7 @@ The task app's task description has it too, without Task list and Make task (see
 
 ### How the bar fits
 
-The whole bar fits beside the preview from a 1280px window up (compact buttons, the wikilink button `[[]]`);
+The whole bar fits in the card from a 1280px window up (compact buttons, the wikilink button `[[]]`);
 on narrower screens it scrolls sideways;
 under `(pointer: coarse)` the buttons are finger-sized.
 Buttons `preventDefault` on pointer/mouse down so the textarea keeps focus and selection (on a phone, the keyboard stays up).
@@ -287,7 +294,7 @@ How a section's save finds its place is under Section saves, in How it works.
 
 ## Rename
 
-The editor toolbar includes a "Rename" button that reveals an inline rename form (hidden by default);
+The editor's header includes a "Rename" button that reveals an inline rename form (hidden by default);
 the page view's ⋯ menu has **Rename…**, which opens a dialog (`#page-rename-dialog`) with the same form plus `from=page`.
 
 - The form has a single text input pre-filled with the current slug, and a "Rename" submit button.
@@ -591,11 +598,12 @@ The pages and files of the plan are in that order too.
 
 ## Mobile editor
 
-On screens ≤640px the editor is not hidden; it becomes a full-screen stacked layout (textarea on top, preview below when toggled).
+On screens ≤640px the editor is the page's phone view: no card, the title row with the editor's buttons where the view has Edit and ⋯, the text below, the preview under it when shown.
 
-- The toolbar gains a **Preview** button (`#mobile-preview-btn`, class `mobile-only`) that calls the same `togglePreview()` as F2.
+- The header has **Preview** (`#mobile-preview-btn`, class `mobile-only`, markdown only), which calls the same `togglePreview()` as F2, **Done** and **⋯**.
+- The bottom action bar is hidden while editing (`body.editing`): the keyboard and the visual editor's bar use that room.
 - The textarea font is 16px on mobile so iOS Safari doesn't zoom in on focus.
-- The editor switch, Rename… and Delete move into a **⋯ dropdown** (`#editor-more-btn`, `.editor-more`) so the toolbar fits on one line; the switch is one item naming the other editor, so the ⋯ is there on every page;
+- The editor switch, Rename… and Delete move into a **⋯ dropdown** (`#editor-more-btn`, `.editor-more`) so the header's buttons fit on one line; the switch is one item naming the other editor, so the ⋯ is there on every page;
   on wider screens `.editor-more` is `display: contents`, so the buttons stay inline.
 - The formatting bar scrolls sideways, its buttons finger-sized, and keeps the keyboard up (How the bar fits, above).
 - The visual editor's bar sits below its text, above the keyboard (The phone bar under The visual editor's toolbar, below); what to try by hand on phones: Phones, by hand in `docs/spec/testing.md`.
@@ -641,7 +649,7 @@ Its texts' lines end in `"\n"`, as every page's do (the stores and the doors nor
 
 A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ (common start and end kept),
 the cursor and selection where they were relative to the text around (`takeMerged`, `replaceChangedLines` in `js/surface-markdown.js`);
-a note in the toolbar says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
+a note in the header says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
 Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
 it settles at the first pause in typing.
 
@@ -760,7 +768,7 @@ After a save the visual surface's `markSaved(rev)` makes the saved edits blocks 
 Then nothing is posted, never the textarea's stale text: Done and Ctrl+S show the "Not saved" banner (the text is read both when Done is pressed and when its post goes, after any save in flight; a native submit after Keep mine checks again), auto-save and the save on leaving skip and the dot stays, and the conflict banner's buttons send nothing.
 A merged save the visual editor can't show, when it can't hand its text to markdown either, puts nothing in: the save counts as not taken, and the next one merges again.
 
-The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (its scroll), `toggleCheckboxAt(offset)` (a preview's tick, undoable, its `<!--d:…-->` stamp added or taken out by `toggleCheckboxText`, caret and scroll kept; it answers how much longer the text got, so the later marks move), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
+The markdown surface's own, which a caller tests for before using: `caretOffset()` and `onCaretMove(cb)` (the preview's highlight), `scrollRatio()` and `onScroll(cb)` (how far the window has scrolled through the field, which is as tall as its text), `toggleCheckboxAt(offset)` (a preview's tick, undoable, its `<!--d:…-->` stamp added or taken out by `toggleCheckboxText`, caret and scroll kept; it answers how much longer the text got, so the later marks move), `placeCaret(offset)` (the first conflict marker) and `fit(scroller)` (the field as tall as its text, the scroller's position kept).
 `tests/e2e/test_surface_markdown.py` calls each member on a textarea of its own.
 
 ### The visual surface

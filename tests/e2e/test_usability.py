@@ -157,7 +157,7 @@ def test_phone_editor_toolbar_fits_with_more_menu(new_page, wiki):
     wiki.write("notes", "# Notes\n")
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/edit/notes")
-    bar = phone.locator(".editor-toolbar")
+    bar = phone.locator(".page-header-actions")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
     expect(phone.locator("#delete-btn")).to_be_hidden()
     more = phone.locator("#editor-more-btn")

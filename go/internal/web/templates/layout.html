@@ -24,7 +24,7 @@
   <script type="module" src="{{public "zonewiki.js"}}"></script>
 </head>
 <body
-  {{- if or .Shell.Editor .Shell.Notice}} class="{{if .Shell.Editor}}editor-page{{end}}{{if and .Shell.Editor .Shell.Notice}} {{end}}{{if .Shell.Notice}}has-notice{{end}}"{{end}}
+  {{- if or .Shell.Editing .Shell.Notice}} class="{{if .Shell.Editing}}editing{{end}}{{if and .Shell.Editing .Shell.Notice}} {{end}}{{if .Shell.Notice}}has-notice{{end}}"{{end}}
   {{- if .Shell.Module}} data-module="{{.Shell.Module}}"{{end}}
   {{- /* How dates read and the week starts (locale, date-format in the
       settings file; tasks-core.js). */}}
@@ -139,7 +139,7 @@
       <span id="uncommitted-count">0</span>
     </a>
     {{- end}}
-    {{- /* A view without the top actions (the editor, the pages before a
+    {{- /* A view without the top actions (the pages before a
         login): Sign in for a public wiki's visitor, and Sign out for a
         session with the wiki's password before naming (the setup page).
         Every other view has both at the top right, on every

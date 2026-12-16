@@ -27,7 +27,8 @@ import (
 // editView: the editor (edit.html).
 type editView struct {
 	view
-	Slug, PageTitle, Content    string
+	pageFrame                   // the saved page's frame (frameLinked); a new page's only frameOf's
+	PageTitle, Content          string
 	OnlyTitle                   bool   // nothing but the title yet: the cursor starts after it
 	Folder                      string // its place's folder where that is a user's or a group's ("spaces/~/alice/journal"), "" elsewhere: where `[[` offers a new page (completion.js)
 	HasSection                  bool   // one section (Section, its heading line, its range StartChar–EndChar)
@@ -54,7 +55,7 @@ type editView struct {
 	Editor                      string         // the editor it opens in, visual or markdown (EditorOf)
 	RememberEditor              bool           // the editor's switch keeps the choice (POST /api/editor-choice): who may make it
 	EmbedKinds                  string         // the embeds' kinds, comma-separated, which the visual editor keeps as they are
-	BreadcrumbHTML, TasksHTML   template.HTML
+	MetaRowHTML, TasksHTML      template.HTML  // the saved page's meta row, shown as on its view
 }
 
 // leftDraftView: changes the user left here in conflict, offered again.
@@ -105,7 +106,42 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	sv.page(w, rq, http.StatusOK, "edit.html", "Edit — "+a.title, shell{editor: true}, sv.editViewOf(rq, a, left))
+	v := sv.editViewOf(rq, a, left)
+	if err := sv.frameEditor(rq, a, v); err != nil {
+		serverError(w, r, err)
+		return
+	}
+	sv.page(w, rq, http.StatusOK, "edit.html", "Edit — "+a.title, shell{wide: true, editing: true}, v)
+}
+
+// frameEditor puts the editor v of what a asks in its page's frame: a
+// page there gets its view's (frameLinked, from the saved text, with no
+// contents in the left column while editing, its meta row as the view
+// shows it), a new page frameOf's alone. The breadcrumb says Edit, or the
+// section's number. The error of a listing that failed as a whole.
+func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
+	slug := a.slug
+	f, chip := sv.frameOf(rq, slug, a.content), template.HTML("")
+	if !a.isNew {
+		path := sv.wk.Access.PagePathKey(slug)
+		var err error
+		f, chip, err = sv.frameLinked(rq, slug, path, a.content, func([]wiki.TaskLink, []render.PageHeading) []string {
+			var links []string
+			sv.renderMd(rq, a.content, RenderOpts{Page: slug, Links: &links})
+			return links
+		})
+		if err != nil {
+			return err
+		}
+		v.MetaRowHTML = sv.metaRowOf(rq, slug, path, a.content, false)
+	}
+	extra := access.Crumb{Label: "Edit", Href: ""}
+	if v.HasSection {
+		extra = access.Crumb{Label: "§ " + strconv.Itoa(v.Section), Href: ""}
+	}
+	f.BreadcrumbHTML, f.Editing = sv.buildBreadcrumb(rq, slug, a.title, chip, "", extra), true
+	v.pageFrame = f
+	return nil
 }
 
 // editAsked: what the editor is opened on: the page (slug), its text and title now or, a new page, its first line; the
@@ -189,21 +225,16 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 	if isNew && !hasSection {
 		offer = sv.newPageOfferOf(rq, slug, q)
 	}
-	extra := access.Crumb{Label: "Edit", Href: ""}
-	if hasSection {
-		extra = access.Crumb{Label: "§ " + strconv.Itoa(section), Href: ""}
-	}
-	v := &editView{Slug: slug,
+	v := &editView{pageFrame: pageFrame{Slug: slug},
 		PageTitle: a.title, Content: content, OnlyTitle: onlyTitle, Folder: sv.wk.Access.PlaceOf(slug).LinkedFolder(),
 		HasSection: hasSection, Section: section, SectionHeading: heading, StartChar: start, EndChar: end, FileHash: fileHash, IsNew: isNew,
 		// A visitor (a public wiki) edits and makes pages, and moves none.
 		CanRename: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != store.Visitor, CanDelete: editable && !sv.wk.Pages.IsProtected(slug) && rq.User.Name != store.Visitor,
 		Git: sv.wk.Store.Cfg.Caps.History, LeftDraft: left,
 		PrivateOffer: offer.private, OfferGroup: offer.group, OfferOn: offer.on, SameName: offer.sameName, LinkOn: q.Get("on"), SpaceNew: offer.spaceNew, SharedHref: offer.sharedHref, Paste: sv.pasteHint(rq, q.Get("paste"), q.Get("copied") == "1"),
-		TaskLists:      sv.wk.Tasks.ListRefsOn(slug, sv.wk.Tasks.TaskListsFor(rq)),
-		BreadcrumbHTML: sv.buildBreadcrumb(rq, slug, a.title, "", "", extra),
-		CanAssign:      sv.canAssign(rq.Who().Name),
-		TasksHTML:      sv.editorTasksHTML(rq, slug)}
+		TaskLists: sv.wk.Tasks.ListRefsOn(slug, sv.wk.Tasks.TaskListsFor(rq)),
+		CanAssign: sv.canAssign(rq.Who().Name),
+		TasksHTML: sv.editorTasksHTML(rq, slug)}
 	if v.CanRename {
 		v.RenameName, v.RenameAsk, v.RenameConfirm, v.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
 	}

@@ -283,64 +283,95 @@ func (sv *Server) pageNotThere(w http.ResponseWriter, r *http.Request, rq *share
 // error of a listing that failed as a whole (visibleBacklinks), never a
 // page nothing links to.
 func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content string) (*pageView, error) {
-	f := sv.frameOf(rq, slug, content)
-	title := f.Title
-	backlinks, err := sv.visibleBacklinks(rq, slug)
+	// Viewing a page from the uncommitted-changes list: Commit instead of Edit.
+	fromUncommitted := u.Query().Get("from") == "uncommitted" && sv.wk.Store.Cfg.Caps.History && rq.User.Name != store.Visitor
+	var article template.HTML
+	var toc []render.TOCEntry
+	f, chip, err := sv.frameLinked(rq, slug, path, content, func(tasks []wiki.TaskLink, headings []render.PageHeading) []string {
+		var links []string
+		o := RenderOpts{Page: slug, TOC: &toc, Links: &links}
+		if !fromUncommitted {
+			o.HideTags, o.HideTldr, o.EditSlug = true, true, slug
+			o.SectionKeys, o.SectionTasks = render.SectionKeys(content, headings), tasks
+		}
+		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), o))
+		return links
+	})
 	if err != nil {
 		return nil, err
 	}
-	headings := render.PageHeadings(content)
-	tasks := sv.pageLinkedTasks(rq, slug, content, headings)
-	sections := sv.linkSections(rq, backlinks, tasks)
-	if rel := sv.relatedSection(rq, slug, path, backlinks); rel != nil {
-		sections = append(sections, *rel)
-	}
-	chip := macro("backlinks_chip", pageLinks(backlinks))
-
-	// Viewing a page from the uncommitted-changes list: Commit instead of Edit.
-	fromUncommitted := u.Query().Get("from") == "uncommitted" && sv.wk.Store.Cfg.Caps.History && rq.User.Name != store.Visitor
-	var bc, metaRow, article template.HTML
-	var menu *pageMenuView
+	title := f.Title
+	var metaRow template.HTML
 	var start *gettingStartedView
-	var toc []render.TOCEntry
-	var links []string
 	if fromUncommitted {
-		bc = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, access.Crumb{Label: title, Href: ""})
-		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, TOC: &toc, Links: &links}))
+		f.BreadcrumbHTML = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, access.Crumb{Label: title, Href: ""})
 	} else {
 		qs := ""
 		if u.RawQuery != "" {
 			qs = "?" + u.RawQuery
 		}
-		bc = sv.buildBreadcrumb(rq, slug, title, chip, qs)
-		q := u.Query()
+		f.BreadcrumbHTML = sv.buildBreadcrumb(rq, slug, title, chip, qs)
 		// The page is before them: its news is read (before the menu and
 		// the shell count it).
 		sv.wk.News.LookedAt(rq, slug)
 		start = sv.gettingStarted(rq, slug, content)
-		menu = sv.pageMenu(rq, slug, title, q)
-		changed, commit := sv.lastChanged(slug, path, title)
-		if !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
-			commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
-		}
-		meta, _ := mdtext.ParseFrontmatter(content)
-		metaRow = macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr,
-			Changed: changed, Commit: commit})
-		article = htmlOf(sv.renderMd(rq, mdtext.StripH1(content), RenderOpts{Page: slug, HideTags: true, HideTldr: true,
-			EditSlug: slug, SectionKeys: render.SectionKeys(content, headings), SectionTasks: tasks, TOC: &toc, Links: &links}))
+		f.Menu = sv.pageMenu(rq, slug, title, u.Query())
+		metaRow = sv.metaRowOf(rq, slug, path, content, true)
 	}
-	if menu != nil && menu.Renamable {
+	if f.Menu != nil && f.Menu.Renamable {
 		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
 	}
 	readsAlone := ""
 	if f.ReadOnly {
 		readsAlone = sv.wk.Access.ReadOnlyWhy(rq.User, slug).String()
 	}
-	f.BreadcrumbHTML, f.RailTocHTML, f.LinkSections, f.Menu = bc, railToc(toc), sections, menu
-	f.Outlinks, f.Files = sv.outlinks(rq, slug, path), sv.pageFiles(rq, links)
+	f.RailTocHTML = railToc(toc)
 	return &pageView{pageFrame: f, FromUncommitted: fromUncommitted, ReadsAlone: readsAlone,
 		Commits: sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}), TaskKeys: strings.Join(render.TaskLineKeys(content, oplog.Logf), ","),
 		MetaRowHTML: metaRow, ArticleHTML: article, Start: start}, nil
+}
+
+// frameLinked: the frame of the page slug (frameOf), its file at path, its
+// saved text content, with what links to it and what it links to, as the
+// asker of rq sees them: the link sections (Backlinks, Linked tasks,
+// Related), Links to, and Files. draw renders the text, given the open
+// tasks that link to it and its headings (its sections' tasks), and gives
+// the links the render found (Files). chip: the breadcrumb's of the
+// backlinks. The view and the editor both frame a page with it; the
+// breadcrumb, the contents and the menu are theirs. The error of a listing
+// that failed as a whole (ListedStats, visibleBacklinks), never a page
+// nothing links to.
+func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw func([]wiki.TaskLink, []render.PageHeading) []string) (pageFrame, template.HTML, error) {
+	f := sv.frameOf(rq, slug, content)
+	if _, err := rq.ListedStats(sv.wk.Shared); err != nil {
+		return f, "", err
+	}
+	backlinks, err := sv.visibleBacklinks(rq, slug)
+	if err != nil {
+		return f, "", err
+	}
+	headings := render.PageHeadings(content)
+	tasks := sv.pageLinkedTasks(rq, slug, content, headings)
+	f.LinkSections = sv.linkSections(rq, backlinks, tasks)
+	if rel := sv.relatedSection(rq, slug, path, backlinks); rel != nil {
+		f.LinkSections = append(f.LinkSections, *rel)
+	}
+	links := draw(tasks, headings)
+	f.Outlinks, f.Files = sv.outlinks(rq, slug, path), sv.pageFiles(rq, links)
+	return f, macro("backlinks_chip", pageLinks(backlinks)), nil
+}
+
+// metaRowOf: the meta row under a page's title (meta_row): its tags, its
+// tldr and when it last changed, with Commit where it is uncommitted and
+// commits is set (and the user may commit it).
+func (sv *Server) metaRowOf(rq *shared.Req, slug, path, content string, commits bool) template.HTML {
+	changed, commit := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
+	if !commits || !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
+		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
+	}
+	meta, _ := mdtext.ParseFrontmatter(content)
+	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr,
+		Changed: changed, Commit: commit})
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the
@@ -384,12 +415,12 @@ func (sv *Server) pageLinkedTasks(rq *shared.Req, slug, content string, headings
 	return tasks
 }
 
-// pageFrame: what a page shows around it, in its view and, to come, its
-// editor (page_frame in partials/page.html): the title and the marks of
+// pageFrame: what a page shows around it, in its view and its editor
+// (page_frame in partials/page.html): the title and the marks of
 // who sees it, the breadcrumb, the contents on the left, what links to it
 // and its files on the right and at its end, and the ⋯ menu with its
-// dialogs. Built by frameOf; the parts that come of the page's render are
-// filled in by its view.
+// dialogs. Built by frameOf, and frameLinked of the saved page; a new
+// page's editor has only frameOf's.
 type pageFrame struct {
 	Title, Slug                                   string
 	Private                                       bool        // in a private folder (the lock)
@@ -399,7 +430,8 @@ type pageFrame struct {
 	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
 	Outlinks                                      []pageLink    // the right column's Links to
 	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)
-	Menu                                          *pageMenuView // the ⋯ menu (pageMenu); nil from the uncommitted list
+	Menu                                          *pageMenuView // the ⋯ menu (pageMenu); nil from the uncommitted list and in the editor
+	Editing                                       bool          // in the editor (edit.html): its own header, the preview beside it
 }
 
 // frameOf: the frame of the page slug, its text content, as the asker of

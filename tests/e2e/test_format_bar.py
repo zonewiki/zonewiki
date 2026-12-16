@@ -435,7 +435,7 @@ def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):
 
 
 def test_bar_sits_close_above_the_textarea(page, wiki):
-    # Regression: `.editor-pane form`'s padding overrode the smaller gap.
+    # Regression: the form's padding overrode the smaller gap.
     wiki.write("fmt", "# Fmt\n")
     page.goto("/edit/fmt")
     bar = box_of(page.locator("#format-bar .fmt-btn").first)

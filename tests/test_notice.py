@@ -32,7 +32,7 @@ def test_every_view_shows_it(client, wiki_dir, monkeypatch):
         body = resp.data.decode()
         assert re.search(r'<body class="[^"]*has-notice', body), path
     # The editor's page keeps its own class beside it.
-    assert '<body class="editor-page has-notice"' in client.get("/edit/garden", headers=HOST).data.decode()
+    assert '<body class="editing has-notice"' in client.get("/edit/garden", headers=HOST).data.decode()
 
 
 def test_the_login_page_shows_it_before_anyone_signs_in(client, wiki_dir, monkeypatch):

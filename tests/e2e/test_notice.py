@@ -28,9 +28,7 @@ def test_it_covers_nothing_on_a_page_or_in_the_editor(page, wiki, monkeypatch):
     assert box_of(page.locator(".breadcrumb"))["y"] >= bottom(notice)
     page.goto("/edit/garden")
     expect(page.locator(".wiki-notice")).to_have_text(NOTICE)
-    wrap = box_of(page.locator(".editor-wrap"))
-    assert abs(wrap["y"] - bottom(page.locator(".wiki-notice"))) < 1
-    assert wrap["y"] + wrap["height"] <= page.viewport_size["height"] + 1   # still fills the screen, no more
+    assert box_of(page.locator(".breadcrumb"))["y"] >= bottom(page.locator(".wiki-notice"))
     assert box_of(page_editor(page).locator)["y"] >= bottom(page.locator(".wiki-notice"))
 
 
@@ -56,6 +54,8 @@ def test_a_long_one_stays_one_line(page, wiki, monkeypatch):
 
 
 def test_without_one_nothing_moves(page, wiki):
+    page.goto("/page/index")
+    at = box_of(page.locator(".breadcrumb"))["y"]
     page.goto("/edit/index")
     expect(page.locator(".wiki-notice")).to_have_count(0)
-    assert box_of(page.locator(".editor-wrap"))["y"] == 0
+    assert box_of(page.locator(".breadcrumb"))["y"] == at

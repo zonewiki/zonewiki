@@ -6,7 +6,7 @@ edit. The surface itself is tests/e2e/test_visual_roundtrip.py's."""
 
 import re
 
-from conftest import PHONE, TOUCH_PHONE, box_of
+from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
 from playwright.sync_api import expect
 
 from editor_driver import markdown_field
@@ -146,11 +146,10 @@ def test_a_visitor_switches_and_keeps_nothing(page, wiki, monkeypatch):
 
 
 def editor_switch_place(page):
-    """The editor switch, its box: in the toolbar's top row, just left of
-    Done (the toolbar is as wide as the editor's pane, wider in visual
-    with no preview beside it)."""
-    switch = page.locator(".editor-toolbar").get_by_role("group", name="Editor")
-    at, done = box_of(switch), box_of(page.locator(".editor-toolbar").get_by_role("button", name="Done", exact=True))
+    """The editor switch, its box: in the page header's buttons, just left
+    of Done."""
+    switch = page.locator(".page-header-actions").get_by_role("group", name="Editor")
+    at, done = box_of(switch), box_of(page.locator(".page-header-actions").get_by_role("button", name="Done", exact=True))
     assert 0 < done["x"] - (at["x"] + at["width"]) < 16 and abs(at["y"] - done["y"]) < 2, (at, done)
     return switch
 
@@ -200,8 +199,8 @@ def test_on_a_phone_the_more_menu_switches_the_editor(new_page, wiki):
     # The home page can't be renamed or deleted: the menu holds the switch alone.
     phone = new_page(**TOUCH_PHONE)
     visual_editor_open(phone, "index", "markdown")
-    expect(phone.locator(".editor-toolbar").get_by_role("group", name="Editor")).to_be_hidden()
-    bar = phone.locator(".editor-toolbar")
+    expect(phone.locator(".page-header-actions").get_by_role("group", name="Editor")).to_be_hidden()
+    bar = phone.locator(".page-header-actions")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
     phone.locator("#editor-more-btn").tap()
     phone.get_by_role("button", name="Edit visually").tap()
@@ -260,9 +259,21 @@ def visual_switch_one_editor(page, wiki):
     assert "Last para. Typed.\n" in wiki.read("odd")
 
 
+class VisualSwitchHeld(list):
+    """The requests held back; held[i] waits for the i-th to come (a click
+    starts the import, which reaches the route a moment later)."""
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+
+    def __getitem__(self, i):
+        wait_until(self.page, lambda: len(self) > i, settled=False)
+        return super().__getitem__(i)
+
+
 def visual_switch_held(page):
     """surface.js, held until the test lets it go."""
-    held = []
+    held = VisualSwitchHeld(page)
     page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: held.append(r))
     return held
 
@@ -339,7 +350,9 @@ def test_the_phone_item_while_the_page_opens_in_visual_makes_one_editor(new_page
     expect(phone.locator("#editor-switch-item")).to_have_text("Edit as markdown")
 
 
-def test_the_visual_editor_has_no_focus_frame_and_fills_its_box(page, wiki):
+def test_the_visual_editor_has_no_frame_and_fills_its_box(page, wiki):
+    # The text sits in the card where the view has its article: no border
+    # around it, focused or not, and no outline.
     wiki.write("odd", "# Odd page\n\nShort.\n")
     visual_editor_default(page)
     visual_editor_open(page, "odd")
@@ -352,14 +365,7 @@ def test_the_visual_editor_has_no_focus_frame_and_fills_its_box(page, wiki):
     page.mouse.click(hb["x"] + hb["width"] / 2, hb["y"] + hb["height"] - 12)
     expect(box).to_be_focused()
     expect(box).to_have_css("outline-style", "none")
-    link = page.evaluate("""() => {
-        const d = document.body.appendChild(document.createElement('div'));
-        d.style.color = 'var(--link)';
-        const c = getComputedStyle(d).color;
-        d.remove();
-        return c;
-    }""")
-    expect(host).to_have_css("border-top-color", link)
+    expect(host).to_have_css("border-top-width", "0px")
 
 
 def test_a_chat_page_stays_in_markdown(page, wiki):

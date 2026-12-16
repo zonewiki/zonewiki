@@ -553,7 +553,6 @@ var complexFuncs = map[string]int{
 	"internal/web/uploadsweb.go Server.apiUpload":           21,
 	"internal/web/views.go Server.currentModule":            17,
 	"internal/web/views.go Server.moduleLinks":              24,
-	"internal/web/views.go Server.page":                     16,
 	"internal/content/changes.go UndoOffers":                18,
 	"internal/content/changes.go UndoneTogether":            20,
 	"internal/people/configfile.go fileGroups":              16,

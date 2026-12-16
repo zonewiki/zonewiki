@@ -362,23 +362,38 @@ def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki, editor_su
     assert wiki.git("status", "--porcelain") == ""
 
 
-def test_preview_grows_on_very_wide_screens(new_page, wiki):
-    # From 1800px the preview may be 1100px wide (the writing pane stays
-    # 800px); its text keeps the reading width, a wide table uses the rest.
+def test_the_preview_takes_the_side_columns_place(new_page, wiki):
+    # From 1000px wide the preview, shown, takes both side columns' place:
+    # the card moves left at its width, the preview fills the rest, its text
+    # at the reading width, a wide table wider. Narrower, it stacks under
+    # the card.
     wide_table = "| " + " | ".join(f"Column {i} with a long header" for i in range(8)) + " |\n|" + "---|" * 8 + "\n"
-    wiki.write("wide", "# Wide\n\n" + "Words to fill a line. " * 30 + "\n\n" + wide_table)
+    # Long, so the window scrolls the text and not the preview.
+    wiki.write("wide", "# Wide\n\n" + ("Words to fill a line. " * 30 + "\n\n") * 12 + wide_table)
+    wiki.write("other", "# Other\n\n[[wide]]\n")   # a backlink: the right column has something
     page = new_page(viewport={"width": 2200, "height": 900})
     page.goto("/edit/wide")
     preview = page.locator("#editor-preview")
     expect(preview.locator("table")).to_be_visible()
-    assert box_of(page.locator(".preview-pane"))["width"] == 1100
-    assert box_of(page.locator(".editor-pane"))["width"] == 800
+    card, pane = box_of(page.locator(".page-col")), box_of(page.locator(".preview-pane"))
+    assert card["width"] == (46 + 2 * 2.25) * 16 + 2 and pane["x"] > card["x"] + card["width"], (card, pane)
+    expect(page.locator(".rail-context")).to_be_hidden()
+    expect(page.locator(".rail-left")).to_be_hidden()
     text = box_of(preview.locator("p").first)
     table = box_of(preview.locator("table"))
     assert abs(text["width"] - 46 * 16) < 1 and table["width"] > text["width"] + 100
-    # Below 1800px: both panes as before.
-    page.set_viewport_size({"width": 1700, "height": 900})
-    assert box_of(page.locator(".preview-pane"))["width"] <= 800
+    # The text is as tall as it is, the window scrolls it; the preview
+    # stays in view and follows.
+    assert page.evaluate("() => { const t = document.getElementById('editor-textarea'); return t.scrollHeight <= t.clientHeight + 1; }")
+    page.mouse.wheel(0, 600)
+    expect(page.locator(".preview-pane")).to_have_css("position", "sticky")
+    page.wait_for_function("() => document.querySelector('.preview-pane').getBoundingClientRect().top === 0")
+    page.wait_for_function("() => document.querySelector('.preview-pane').scrollTop > 0")
+    # Narrower: the preview under the card.
+    page.set_viewport_size({"width": 900, "height": 900})
+    card, pane = box_of(page.locator(".page-col")), box_of(page.locator(".preview-pane"))
+    assert pane["y"] >= card["y"] + card["height"] and abs(pane["x"] - card["x"]) < 40, (card, pane)
+
 
 
 def test_date_snippets_use_local_time(new_page, wiki):
@@ -680,8 +695,10 @@ def test_completion_closes_on_a_tap_in_the_text(new_page, wiki):
     ac = page.locator(".wikilink-ac")
     page.keyboard.type("see [[")
     expect(ac).to_be_visible()
+    # The field is as tall as its text, the window scrolled to its end:
+    # a tap where it shows, below the formatting bar stuck at the top.
     box = box_of(editor.locator)
-    page.touchscreen.tap(box["x"] + box["width"] - 20, box["y"] + 10)
+    page.touchscreen.tap(box["x"] + box["width"] - 20, max(box["y"], 0) + 70)
     expect(ac).to_have_count(0)
     page.keyboard.press("Control+End")
     page.keyboard.type("id")
@@ -726,7 +743,7 @@ def test_completion_survives_a_finger_scroll_in_the_text(new_page, wiki):
     page.keyboard.type("see [[")
     expect(ac).to_be_visible()
     box = box_of(editor.locator)
-    x, y = box["x"] + box["width"] / 2, box["y"] + 60
+    x, y = box["x"] + box["width"] / 2, max(box["y"], 0) + 100   # where the field shows (above)
     cdp = page.context.new_cdp_session(page)
     cdp.send("Input.synthesizeScrollGesture", {"x": x, "y": y, "yDistance": 120,
                                                "gestureSourceType": "touch", "speed": 2000})

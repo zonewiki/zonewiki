@@ -2,10 +2,11 @@
 (docs/spec/editor.md, The visual surface): the editable element is a
 .page-content, so the page's content rules set its blocks. The test opens a
 page in the view and in the visual editor and compares, block by block,
-where each block's left edge is (from its column's edge), its width, font
-size, line height and height, and the step from one block's top to the
-next's. Absolute tops are not compared: the edit page's chrome above the
-text is not the view's."""
+where each block's left edge is (from its column's edge, and in the
+window: the editor is in the view's frame), its width, font size, line
+height and height, and the step from one block's top to the next's.
+Absolute tops are not compared: the editor's formatting bar sits above the
+text."""
 
 import pytest
 from conftest import SCREENSHOT_DIR, TOUCH_PHONE, still
@@ -14,8 +15,8 @@ from playwright.sync_api import expect
 from test_visual_editor import visual_editor_default, visual_editor_open
 
 # Two widths: with the side columns (the view's column 46rem) and without
-# them (main's 800px less its padding). Tall, so the editor's box holds the
-# whole page for the screenshot.
+# them (main's 800px less its padding). Tall, so the screenshot holds the
+# whole page.
 WIDTHS = [1400, 1000]
 
 STYLES_PAGE = """# Styles page
@@ -103,7 +104,7 @@ VISUAL_STYLES_JS = """([rootSel, titleSel]) => {
     const box = el.closest('.page-header, .section-header-h2') || el;
     const r = box.getBoundingClientRect(), s = getComputedStyle(el);
     return { name: el.tagName.toLowerCase() + ' ' + el.textContent.trim().slice(0, 24),
-      left: r.left - origin, width: r.width, top: r.top, height: r.height,
+      left: r.left - origin, x: r.left, width: r.width, top: r.top, height: r.height,
       fontSize: parseFloat(s.fontSize), lineHeight: parseFloat(s.lineHeight),
       marker: el.matches('li') ? s.listStyleType : '',
       accent: (box => box ? getComputedStyle(box).accentColor : '')(
@@ -127,10 +128,10 @@ def visual_styles_diffs(view, edit, tol=2):
     if [v["name"][:2] for v in view] != [e["name"][:2] for e in edit]:
         return [f"blocks differ: view {[v['name'] for v in view]}\n edit {[e['name'] for e in edit]}"]
     for i, (v, e) in enumerate(zip(view, edit)):
-        for k in ("left", "width", "height", "fontSize", "lineHeight"):
+        for k in ("left", "x", "width", "height", "fontSize", "lineHeight"):
             if (k == "width" and v["name"].startswith("h3")) or (k == "height" and i == 0):
                 continue
-            if abs(v[k] - e[k]) > (tol if k in ("left", "width", "height") else .5):
+            if abs(v[k] - e[k]) > (tol if k in ("left", "x", "width", "height") else .5):
                 out.append(f"{v['name']!r}: {k} view {v[k]:.1f}, editor {e[k]:.1f}")
         for k in ("marker", "accent"):  # a task item's: no bullet, the box in the wiki's accent
             if v[k] != e[k]:
@@ -165,19 +166,23 @@ def test_the_visual_editor_sets_a_pages_blocks_as_the_view_does(new_page, wiki, 
     assert not diffs, "the visual editor's blocks differ from the view's:\n" + "\n".join(diffs)
 
 
-def test_the_visual_editors_text_fills_a_phones_box_at_16px(new_page, wiki):
-    """On a phone the text has the box's whole width less its 1rem
-    padding, at 16px (smaller, iOS would zoom in on a tap)."""
+def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page, wiki):
+    """On a phone the text has the box's whole width, where the view has
+    its article's, at 16px (smaller, iOS would zoom in on a tap)."""
     wiki.write("styles", STYLES_PAGE)
     page = new_page(**TOUCH_PHONE)
+    page.goto("/page/styles")
+    still(page)
+    view = page.evaluate("() => document.querySelector('article.page-content > p').getBoundingClientRect().toJSON()")
     visual_editor_default(page)
     visual_editor_open(page, "styles")
     expect(page.locator(".zv-host .ProseMirror h1")).to_have_text("Styles page")
     still(page)
     host, text, size = page.evaluate("""() => {
-      const host = document.querySelector('.zv-host'), pm = host.querySelector('.ProseMirror');
-      return [host.clientWidth, pm.querySelector('p').getBoundingClientRect().width, getComputedStyle(pm.querySelector('p')).fontSize];
+      const host = document.querySelector('.zv-host'), p = host.querySelector('.ProseMirror > p');
+      return [host.getBoundingClientRect().toJSON(), p.getBoundingClientRect().toJSON(), getComputedStyle(p).fontSize];
     }""")
-    assert abs(host - 32 - text) <= 1, (host, text)
+    assert abs(host["width"] - text["width"]) <= 1, (host, text)
+    assert abs(text["left"] - view["left"]) <= 1 and abs(text["width"] - view["width"]) <= 1, (view, text)
     assert size == "16px"
     page.screenshot(path=str(SCREENSHOT_DIR / "visual-styles-edit-phone.png"))

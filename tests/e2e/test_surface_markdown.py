@@ -216,9 +216,13 @@ def test_read_only_and_disabled(page, wiki):
 
 
 def test_scroll_ratio_and_on_scroll(page, wiki):
+    # The editor's field is as tall as its text and the window scrolls: the
+    # ratio is how far the window has scrolled through the field.
     surface_md_make(page, wiki, "line\n" * 100)
+    surface_md(page, "(s.fit(document.documentElement), 0)")
+    assert surface_md(page, "s.scrollRatio()") == 0
     page.evaluate("() => { window.surfaceMdScrolls = 0; window.surfaceMd.onScroll(() => window.surfaceMdScrolls++); }")
-    surface_md(page, "(s.element.scrollTop = s.element.scrollHeight, 0)")
+    surface_md(page, "(window.scrollTo(0, s.element.getBoundingClientRect().bottom), 0)")
     wait_until(page, lambda: page.evaluate("window.surfaceMdScrolls") > 0)
     assert surface_md(page, "s.scrollRatio()") == 1
 

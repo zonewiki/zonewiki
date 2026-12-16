@@ -76,6 +76,13 @@ if (editorTextarea && previewPane) {
   // Auto-show preview on wide screens
   if (window.innerWidth >= 1000) togglePreview();
 
+  // The field is as tall as its text (CSS field-sizing), the window
+  // scrolling; a browser without field-sizing is fitted here.
+  const fitText = CSS.supports('field-sizing', 'content') ? () => {} : () => md.fit(document.scrollingElement);
+  md.onInput(fitText);
+  window.addEventListener('resize', fitText);
+  fitText();
+
   // Make task: the selected text, or the current line, becomes a task,
   // and the text is replaced by its [[task:…]] reference, so the page shows
   // the live task where the text was. It opens the task app's edit modal (from
@@ -399,7 +406,7 @@ if (editorTextarea && previewPane) {
       info.conflict ? html`<button type="button" class="btn btn-small" id="conflict-merge">Merge by hand</button>` : ''
     }<button type="button" class="btn btn-small btn-primary" id="conflict-overwrite">Keep mine</button>`);
     banner.append(actions);
-    editorForm.parentElement.insertBefore(banner, editorForm);
+    editorForm.closest('.editor-body').before(banner);   // above the formatting bar
     document.getElementById('conflict-reload').addEventListener('click', async () => {
       // Yours first into the page's history, then the page as it is now.
       const mine = info.left ? info.left.content : surface.getText();
@@ -473,7 +480,7 @@ if (editorTextarea && previewPane) {
     banner.setAttribute('role', 'alert');
     banner.textContent = '⚠ Not saved: ' + (said || 'Zonewiki couldn’t write the page (its log says why).')
       + ' Your text is still here.';
-    editorForm.parentElement.insertBefore(banner, editorForm);
+    editorForm.closest('.editor-body').before(banner);   // above the formatting bar
   }
 
   // Done's form data, the text as it is now; null (nothing to post) when
@@ -602,7 +609,8 @@ if (editorTextarea && previewPane) {
       clearTimeout(autoSaveTimer);
       autoSaveTimer = setTimeout(autoSave, 2000);
     });
-    // The markdown surface's own: the preview follows its scroll and caret.
+    // The markdown surface's own: the preview follows the window's scroll
+    // over the text, and its caret.
     s.onScroll?.(() => {
       previewScroller.scrollTop = s.scrollRatio() * (previewScroller.scrollHeight - previewScroller.clientHeight);
     });
@@ -724,7 +732,7 @@ if (editorTextarea && previewPane) {
     surface = editorSurface = next;
     editorForm.dataset.surface = toVisual ? 'visual' : 'markdown';
     showSwitch();
-    if (!toVisual) fetchPreview();
+    if (!toVisual) { fitText(); fetchPreview(); }
   }
 
   // Markdown, whatever was chosen (no choice kept), the note saying why.

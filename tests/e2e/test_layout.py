@@ -384,8 +384,8 @@ def test_editor_toolbar_fits_on_phone_with_long_title(new_page, wiki, slug, titl
     assert horizontal_overflow(pg) <= 0
     done = box_of(pg.get_by_role("button", name="Done"))
     assert done["x"] >= 0 and done["x"] + done["width"] <= PHONE["width"], done
-    # One line: the slug is cut off rather than wrapped into a tall column.
-    assert box_of(pg.locator(".editor-toolbar"))["height"] < 60
+    # The buttons on one line: the title wraps instead.
+    assert box_of(pg.locator(".page-header-actions"))["height"] < 60
 
 
 def test_a_folder_crumb_stays_after_other_pages(page, wiki):
@@ -598,7 +598,7 @@ def test_editor_badges_clear_of_the_breadcrumb(page, wiki):
     badge = page.locator("#uncommitted-badge")
     expect(badge).to_be_visible()
     b = box_of(badge)
-    for sel in (page.locator(".editor-pane .breadcrumb > *"), page.locator(".editor-toolbar button, .editor-toolbar a"),
+    for sel in (page.locator(".breadcrumb > *"), page.locator(".page-header-actions :is(button, a)"),
                 page_editor(page).locator):
         for el in sel.all():
             if el.is_visible():      # a button the toolbar hides has no box

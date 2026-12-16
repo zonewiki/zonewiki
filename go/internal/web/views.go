@@ -592,10 +592,10 @@ func (sv *Server) builtInBreadcrumb(rq *shared.Req, key, title, href string, rig
 // for every view. Templates reach it as .Shell.
 type pageShell struct {
 	Title              string       // the window's title, and a view's heading
-	Editor, Wide       bool         // the editor's page; a page view's side columns
-	ShowActions        bool         // new note, new task, search (not on the login page, nor in the editor)
+	Editing, Wide      bool         // the editor's page (body.editing), in its page's frame; a page view's side columns
+	ShowActions        bool         // new note, new task, search (not on the login page)
 	BadgeInForm        bool         // the remote badge in the view's form (the login page), not the corner
-	Module             string       // the module the page is in (currentModule); "" in the editor
+	Module             string       // the module the page is in (currentModule)
 	ModuleLinks        []moduleLink // the module switcher's and the action bar's links (moduleLinks)
 	Sharing, Users     bool
 	SharingCookie      string // the sharing mode cookie's name for the scheme (hostCookieName), for the script to write
@@ -685,12 +685,12 @@ func (sv *Server) shellSpaces(rq *shared.Req, sh *pageShell, spaces []string) {
 
 // page renders a view (its template) in the page shell. noActions drops
 // the action buttons, new note and search (the login page has nothing to
-// search or write); the editor has its own toolbar instead. wide: a page
-// view with side columns on big screens.
+// search or write). wide: a page view with side columns on big screens;
+// editing: the editor, in its page's frame (no imprint).
 func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, title string, o shell, data viewData) {
 	s := sv.wk.Store.Settings()
 	sh := &pageShell{
-		Title: title, Editor: o.editor, Wide: o.wide, ShowActions: !o.noActions && !o.editor,
+		Title: title, Editing: o.editing, Wide: o.wide, ShowActions: !o.noActions,
 		BadgeInForm: o.badgeInForm, Sharing: rq.Sharing, Semantic: sv.wk.Search.SemanticStatus(),
 		AppName: store.AppName, Version: store.Version, Build: sv.wk.Store.Cfg.Build, SourceURL: store.SourceURL, AllowRemote: sv.wk.Store.Cfg.AllowRemote,
 		Locale: s.Locale, DateFormat: s.DateFormat,
@@ -698,7 +698,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 		SignOut: s.AuthOn() && rq.SignedIn(), ChangePassword: sv.mayChangePassword(rq), User: rq.User.Name, Users: s.Users != nil, Admin: s.IsAdmin(rq.User.Name),
 		Viewer: sv.wk.Access.IsViewer(s, rq.User.Name), Notice: s.Notice,
 	}
-	if !o.editor && !rq.SignedIn() {
+	if !o.editing && !rq.SignedIn() {
 		sh.Imprint, sh.Privacy = s.Imprint, s.Privacy
 	}
 	if rq.User.Name == store.Visitor {
@@ -715,9 +715,7 @@ func (sv *Server) page(w http.ResponseWriter, rq *shared.Req, status int, name, 
 	}
 	sh.Settings, sh.SettingsTab = sv.settingsTabs(rq), o.settings
 	sh.Usage = sv.seesUsage(rq)
-	if !o.editor {
-		sh.Module = sv.currentModule(rq)
-	}
+	sh.Module = sv.currentModule(rq)
 	if sh.ShowActions {
 		sh.ModuleLinks = sv.moduleLinks(rq)
 		sh.Changes = sv.wk.Store.Cfg.Caps.History
@@ -766,8 +764,8 @@ func (sv *Server) team(s *wiki.Settings, me string) bool {
 // settings: the view is one of the settings pages, this tab of theirs
 // (settingsTabs).
 type shell struct {
-	editor, noActions, wide, badgeInForm bool
-	settings                             string
+	editing, noActions, wide, badgeInForm bool
+	settings                              string
 }
 
 // settingsTab: one of the settings pages, a tab of the row they share.

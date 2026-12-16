@@ -46,8 +46,9 @@ def test_search_button_opens_search_and_steps_aside_while_typing(new_page, wiki)
 
 def test_no_action_buttons_in_editor(new_page, wiki):
     phone = new_page(**TOUCH_PHONE)
+    # The keyboard and the visual editor's bar use its room.
     phone.goto("/edit/index")
-    expect(phone.locator(".action-buttons")).to_have_count(0)
+    expect(phone.locator(".action-buttons")).to_be_hidden()
 
 
 def test_page_end_not_hidden_behind_search_button(new_page, wiki):
@@ -706,12 +707,13 @@ def test_tasks_comes_back_to_the_list_chosen(page, wiki):
     expect(page.locator(".task-edit-modal[open] select[id^=task-edit-list]")).to_have_value("")
 
 
-def test_editor_breadcrumb_keeps_only_the_logo(page, wiki):
+def test_editor_has_the_views_top_row(page, wiki):
+    # The editor is in the page's frame: the module switcher and the top
+    # actions as on the view.
     page.goto("/edit/index")
     expect(page.locator(".breadcrumb .module-link[data-module=wiki] svg")).to_be_visible()
-    expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_be_hidden()
-    for label in page.locator(".breadcrumb .module-label").all():
-        expect(label).to_be_hidden()
+    expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_be_visible()
+    expect(page.locator(".top-actions .top-search")).to_be_visible()
 
 
 def test_desktop_toast_clear_of_the_buttons(page, wiki):
@@ -725,7 +727,7 @@ def test_desktop_toast_clear_of_the_buttons(page, wiki):
 
 def test_no_action_buttons_in_desktop_editor(page, wiki):
     page.goto("/edit/index")
-    expect(page.locator(".action-buttons")).to_have_count(0)
+    expect(page.locator(".action-buttons")).to_be_hidden()
 
 
 # ── Status badges on phones ──────────────────────────────────────────────────

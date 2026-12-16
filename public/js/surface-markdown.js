@@ -75,8 +75,14 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     onCaretMove: cb => document.addEventListener('selectionchange', () => {
       if (document.activeElement === textarea) cb();
     }),
-    scrollRatio: () => textarea.scrollTop / (textarea.scrollHeight - textarea.clientHeight || 1),
-    onScroll: cb => textarea.addEventListener('scroll', cb),
+    // How far the window has scrolled through the field, 0 at its top to
+    // 1 at its end: the editor's field is as tall as its text (#editor-textarea),
+    // and the window scrolls. Not while the field is hidden.
+    scrollRatio: () => {
+      const r = textarea.getBoundingClientRect();
+      return Math.min(1, Math.max(0, -r.top / (r.height - window.innerHeight || 1)));
+    },
+    onScroll: cb => window.addEventListener('scroll', () => { if (textarea.offsetParent) cb(); }, { passive: true }),
     toggleCheckboxAt: at => toggleCheckboxInTextarea(textarea, at),
     placeCaret: at => textarea.setSelectionRange(at, at),
     fit: scroller => fitTextarea(textarea, scroller),

@@ -46,5 +46,5 @@ def test_under_a_page_for_a_public_wikis_visitor(page, wiki, monkeypatch):
     expect(page.locator("article.page-content")).to_contain_text("Beds.")
     expect(page.locator(".wiki-legal")).to_have_count(0)
     page.goto("/edit/garden")
-    expect(page.locator(".editor-wrap")).to_be_visible()
+    expect(page.locator("#editor-form")).to_be_visible()
     expect(page.locator(".wiki-legal")).to_have_count(0)

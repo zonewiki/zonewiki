@@ -356,7 +356,7 @@ main {
    the sheet, which may be narrower than a page's (task cards, not lines of
    text), the row of pills hidden. */
 @media (min-width: 1024px) and (max-width: 1319px) {
-  body:not(.editor-page) main:has(> .lists-grid) { max-width: calc(3rem + 13rem + 2rem + 46rem + 2 * 2.25rem + 2px); }
+  main:has(> .lists-grid) { max-width: calc(3rem + 13rem + 2rem + 46rem + 2 * 2.25rem + 2px); }
   .lists-grid { display: grid; grid-template-columns: 13rem minmax(0, 1fr); column-gap: 2rem; }
   .lists-grid > .rail-lists { display: block; padding-top: 2rem; }
   .lists-grid > .page-col { min-width: 0; }
@@ -368,15 +368,15 @@ main {
   /* The wide page, with wider side padding: on a window not much wider
      than the page, the badges fixed at the top left would otherwise touch
      the breadcrumb. */
-  body:not(.editor-page) main {
+  main {
     max-width: calc(14rem + 60rem + 14rem + 2 * 3rem + 2 * 3.5rem);
     padding-inline: 3.5rem;
   }
-  body:not(.editor-page) main { --main-pad: 3.5rem; }
+  main { --main-pad: 3.5rem; }
   /* Every view gets that top row (breadcrumb and top actions), so it stays
      put when switching modules; the views without side columns (tasks,
      notes, search, …) keep their content at its usual width, centred. */
-  body:not(.editor-page) main:not(.wide) > :not(.breadcrumb, .top-actions, .top-badges, .remote-badge) {
+  main:not(.wide) > :not(.breadcrumb, .top-actions, .top-badges, .remote-badge) {
     max-width: 46rem; margin-inline: auto;
   }
   .page-grid {
@@ -449,7 +449,7 @@ main {
   .page-grid > .rail { padding-top: 2rem; }
   /* A view without side columns: the sheet is the text's width and its own
      padding (after the 46rem of main:not(.wide) > … above, same weight). */
-  body:not(.editor-page) main:not(.wide) > .sheet { max-width: calc(46rem + 2 * 2.25rem + 2px); }
+  main:not(.wide) > .sheet { max-width: calc(46rem + 2 * 2.25rem + 2px); }
   /* A page's sheet: as wide as other views' (the text and the sheet's
      padding), centred in the middle column; the whole column only when the
      page has something wider than the text (.sheet-wide, js/chrome.js), so
@@ -1307,13 +1307,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   color: var(--muted);
   margin-bottom: 1rem;
 }
-.editor-pane > .breadcrumb {
-  margin-bottom: 0;
-  padding: .4rem 1rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--nav-bg);
-  flex-shrink: 0;
-}
 .breadcrumb a { color: var(--muted); text-decoration: none; }
 .breadcrumb a:hover { color: var(--link); }
 /* The breadcrumb's root is the module switcher (modules.html): the logo
@@ -1321,7 +1314,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
    outside the main space the logo alone, before the pills). It is a control, not part
    of the path: a pill group with the current module shaded, and a thin
    vertical divider (the first separator) between it and the pages. Phones
-   and the editor show the logo only, followed by a plain "›". */
+   show the logo only, followed by a plain "›". */
 .breadcrumb-home {
   display: inline-flex;
   align-items: center;
@@ -1329,7 +1322,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 }
 .breadcrumb .module-link { display: inline-flex; align-items: center; gap: .4rem; }
 @media (min-width: 641px) {
-  body:not(.editor-page) .module-group {
+  .module-group {
     display: inline-flex; align-items: center; padding: 2px;
     border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
   }
@@ -1346,18 +1339,18 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
      capitals: the letters sit in the middle whatever the font's metrics
      (padding tuned for one font, Segoe UI, put them high with another).
      A browser without text-box centres the line box instead. */
-  body:not(.editor-page) .module-switch .module-link {
+  .module-switch .module-link {
     height: 1.5rem; padding: 0 .65rem; border-radius: 999px;
     transition: background .15s, color .15s;
   }
-  body:not(.editor-page) .module-switch .module-label { text-box: trim-both cap alphabetic; }
-  body:not(.editor-page) .module-switch .module-link:hover,
-  body:not(.editor-page) .module-switch .module-menu-btn:hover { background: var(--btn-bg); color: var(--fg); }
-  body:not(.editor-page) .module-switch .module-link[aria-current],
-  body:not(.editor-page) .module-switch .module-menu-btn[aria-current] {
+  .module-switch .module-label { text-box: trim-both cap alphabetic; }
+  .module-switch .module-link:hover,
+  .module-switch .module-menu-btn:hover { background: var(--btn-bg); color: var(--fg); }
+  .module-switch .module-link[aria-current],
+  .module-switch .module-menu-btn[aria-current] {
     background: color-mix(in srgb, var(--fg) 8%, var(--btn-bg)); color: var(--fg); font-weight: 600;
   }
-  body:not(.editor-page) .module-switch + .breadcrumb-sep {
+  .module-switch + .breadcrumb-sep {
     align-self: stretch; width: 1px; margin: .2rem .5rem;
     background: var(--border); opacity: 1; font-size: 0;
   }
@@ -1392,12 +1385,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   .module-menu [data-key]::after { content: attr(data-key) / ""; color: var(--muted); font-size: .75rem; }
 }
 .module-menu a[aria-current] { font-weight: 600; }
-/* The editor keeps its focus: the logo only, as the way home. */
-.editor-page .module-link:not([data-module="wiki"]),
-.editor-page .module-group + .module-group,
-.editor-page .module-logo ~ .module-group,
-.editor-page .module-menu-btn,
-.editor-page .module-label { display: none; }
 .breadcrumb-sep { opacity: .5; }
 /* The breadcrumb stays on one line, and the names shrink with an ellipsis
    instead of pushing the page wider than a phone (which also pushed the
@@ -1709,7 +1696,6 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   color: var(--muted); opacity: .55; white-space: nowrap;
 }
 .zone-build:hover { opacity: 1; }
-body.editor-page .zone-build { display: none; }   /* the editor fills the screen */
 /* Only where the margin beside the 720px column has room for it. */
 @media (max-width: 1139px) { .zone-build { display: none; } }
 @media print { .zone-build { display: none; } }
@@ -2171,21 +2157,17 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
   align-items: center;
   gap: .5rem;
 }
-/* The editor's breadcrumb starts at the window's left edge, where the
-   badges would cover it; its right end is free. Every other view has them
-   in its top row, left of the top actions (--top-actions-w), centred
-   on the row, and the breadcrumb keeps their room free. */
+/* Every view has the badges in its top row, left of the top actions
+   (--top-actions-w), centred on the row, and the breadcrumb keeps their
+   room free. */
 @media (min-width: 641px) {
-  body.editor-page .top-badges { left: auto; right: .6rem; }
-  body.editor-page:has(.remote-badge) .top-badges { right: 2.4rem; }
-  body.editor-page .remote-badge { position: fixed; top: calc(.6rem + var(--notice-h)); right: .6rem; z-index: 200; line-height: 24px; }
   /* 🌐 left of the module switcher, in the margin outside the content's
      edge, on the row's centre line. */
-  body:not(.editor-page) main > .remote-badge {
+  main > .remote-badge {
     position: absolute; top: 1.5rem; height: 2.25rem; display: flex; align-items: center;
     left: calc(var(--main-pad) - 1.6rem);
   }
-  body:not(.editor-page) main > .top-badges {
+  main > .top-badges {
     position: absolute; left: auto; top: 1.5rem; height: 2.25rem;
     right: calc(var(--main-pad) + var(--top-actions-w) + .75rem);
   }
@@ -2274,60 +2256,22 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
 
 /* ── Editor layout ─────────────────────────────────────────────────────────── */
 
-body.editor-page main {
-  max-width: 100%;
-  padding: 0;
-}
-
-.editor-wrap {
-  display: flex;
-  position: fixed;
-  inset: var(--notice-h) 0 0;
-  justify-content: center;
-}
-
-.editor-pane {
-  flex: 1;
-  max-width: 800px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--border);
-  border-right: 1px solid var(--border);
-}
-
-.editor-toolbar {
-  display: flex;
-  align-items: center;
-  gap: .5rem;
-  padding: .6rem 1rem;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-  background: var(--nav-bg);
-}
-
+/* The editor is its page's view (page_frame, .page-grid.editing): the
+   breadcrumb, the columns and the card, the card's page the text under the
+   formatting bar, the window scrolling as on the view. The left column
+   keeps its place, empty: the saved page's contents would lead nowhere in
+   the editor. */
+.page-grid.editing .rail-left > * { display: none; }
+.page-header-actions [hidden] { display: none; }
 .editor-more { display: contents; }
 /* The switch between the editors (js/editor.js): two .btn joined, the
    editor shown pressed; shown once its script is there. */
 .editor-switch { display: inline-flex; flex-shrink: 0; }
+.editor-switch[hidden] { display: none; }
 .editor-switch > .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .editor-switch > .btn + .btn { margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .editor-switch > .btn:hover { position: relative; }
 .editor-switch > .btn[aria-pressed="true"] { background: var(--btn-bg); color: var(--fg); border-color: var(--border); cursor: default; }
-.editor-toolbar [hidden] { display: none; }
-
-.slug-label {
-  font-size: .8rem;
-  color: var(--muted);
-  font-family: var(--mono);
-  margin-right: auto;
-  /* A long slug is cut off, never pushes the buttons (Done) off-screen. */
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.editor-toolbar > :not(.slug-label) { flex-shrink: 0; }
 
 .save-dot {
   font-size: .5rem;
@@ -2349,7 +2293,8 @@ body.editor-page main {
 
 /* Formatting bar (templates/partials/format_bar.html, applyFormat in js/mdedit.js): one
    line of quiet buttons above the textarea; on a narrow screen it scrolls
-   sideways instead of wrapping. */
+   sideways instead of wrapping. In the editor it sticks to the window's top
+   while the text below it scrolls by (.editor-body). */
 .format-bar {
   display: flex;
   align-items: center;
@@ -2359,6 +2304,14 @@ body.editor-page main {
   scrollbar-width: none;
   flex-shrink: 0;
 }
+.editor-body > .format-bar {
+  position: sticky; top: 0; z-index: 5;
+  margin-inline: -.25rem; padding: .3rem .25rem 0; background: var(--bg);
+}
+/* A long title breaks, never pushes Done off a phone's screen. */
+.page-grid.editing .page-header h1 { min-width: 0; overflow-wrap: anywhere; }
+/* The build's corner would sit on the card when the preview moves it left. */
+body.editing .zone-build { display: none; }
 .format-bar::-webkit-scrollbar { display: none; }
 .fmt-btn {
   display: inline-flex;
@@ -2385,17 +2338,15 @@ body.editor-page main {
   .fmt-btn { min-width: 2.6rem; height: 2.6rem; }
 }
 
-.editor-pane form {
-  flex: 1;
-  display: flex;
-  padding: .75rem;
-  min-height: 0;
-}
-/* The formatting bar already spaces the textarea from the toolbar. */
-.editor-pane .format-bar + form { padding-top: .2rem; }
-
+#editor-form { display: flex; flex-direction: column; padding-top: .2rem; }
+/* As tall as its text (field-sizing; js/editor.js fits it where that is
+   missing), the window scrolling, never the field. */
 #editor-textarea {
-  flex: 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60vh;
+  field-sizing: content;
+  overflow: hidden;
   resize: none;
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -2411,10 +2362,11 @@ body.editor-page main {
 }
 #editor-textarea:focus { border-color: var(--link); }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
-   toolbar above it; the switch between the two in the page's toolbar, left
-   of Done (.editor-switch), on a phone in the ⋯ menu.
+   toolbar above it, sticking to the window's top as the formatting bar
+   does; the switch between the two in the page's header, left of Done
+   (.editor-switch), on a phone in the ⋯ menu.
    In visual the formatting bar and the phone's Preview are hidden. */
-.zv-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
+.zv-wrap { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
 /* Its toolbar (js/visual/toolbar.js): the formatting bar's buttons in one
    line that scrolls sideways. On a phone it
@@ -2429,6 +2381,12 @@ body.editor-page main {
   flex-shrink: 0;
 }
 .zv-toolbar::-webkit-scrollbar { display: none; }
+@media (min-width: 641px) {
+  .zv-wrap > .zv-toolbar {
+    position: sticky; top: 0; z-index: 5;
+    margin-inline: -.25rem; padding: .3rem .25rem; background: var(--bg);
+  }
+}
 .zv-toolbar [hidden] { display: none; }
 .zv-toolbar .fmt-btn[aria-pressed="true"] { color: var(--fg); background: var(--nav-bg); border-color: var(--border); }
 .zv-toolbar .fmt-btn:disabled { opacity: .4; cursor: default; }
@@ -2487,21 +2445,14 @@ body.editor-page main {
    the padding, as the textarea's first line. No focus outline: the
    border shows focus, as the textarea's does. */
 .zv-wrap > .zv-host {
-  flex: 1;
   display: flex;
   flex-direction: column;
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
+  min-height: 60vh;
 }
-.zv-wrap > .zv-host:focus-within { border-color: var(--link); }
 /* Its text is set by the page's content rules (the host is a
-   .page-content), in the page's column: its padding leaves the text as
-   wide as the view's (46rem from 1320px, with the side columns; below,
-   main's 800px less its padding, which the editor's pane less its own
-   borders, its form's padding and this padding also leaves; on a phone
-   1rem as before).
+   .page-content), in the page's card where the view has its article: no
+   border and no padding at its sides, so each block is where the view
+   has it, on a phone too.
    What the editor holds differently is fitted here: the title (its first
    H1) as the page's header shows it, with the rule under it; a code
    block's code a block, as highlight.js's .hljs makes it on the page (else
@@ -2509,9 +2460,7 @@ body.editor-page main {
    paragraphs as the item's and the cell's text; a task list
    next to a bullet list (Tiptap keeps them apart) as the one list the
    markdown has. tests/e2e/test_visual_page_styles.py holds it. */
-.zv-host > .ProseMirror { flex: 1 0 auto; padding: 1rem; outline: none; }
-@media (min-width: 641px) and (max-width: 1319px) { .zv-host > .ProseMirror { padding-inline: .625rem; } }
-@media (min-width: 1320px) { .zv-host > .ProseMirror { padding-inline: max(1rem, (100% - 46rem) / 2); } }
+.zv-host > .ProseMirror { flex: 1 0 auto; padding: .5rem 0 1rem; outline: none; }
 .zv-host > .ProseMirror > :first-child { margin-top: 0; }
 .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) { margin: 0 0 1.5rem; padding-bottom: .35rem; }
 .zv-host pre > code { display: block; }
@@ -2558,22 +2507,25 @@ body.editor-page main {
 .zv-front-tag-add:focus, .zv-front-tldr:focus { outline: none; border-bottom-color: var(--link); }
 .zv-front-note { margin: 0; font-size: .78rem; color: var(--muted); }
 
-.preview-pane {
-  flex: 1;
-  max-width: 800px;
-  min-width: 0;
-  display: none;
-}
-.preview-pane.visible {
-  display: block;
-  overflow-y: auto;
-  padding: 1.25rem 1.75rem;
-}
-/* Very wide screens: the preview grows (the writing pane keeps its width);
-   its text keeps the reading width, wide tables, code and images use the
-   rest, as on a page view's middle column. */
-@media (min-width: 1800px) {
-  .preview-pane { max-width: 1100px; }
+/* The live preview (frame_after in edit.html), a child of the page's grid
+   after the card. From 1000px wide, shown, it takes both side columns'
+   place: the card moves left, keeping its width, and the preview fills the
+   rest, sticking to the window's top and scrolling on its own as a side
+   column does. Narrower, it stacks under the card. */
+.preview-pane { display: none; min-width: 0; }
+.preview-pane.visible { display: block; padding: 1.25rem 1.75rem; }
+@media (min-width: 1000px) {
+  main.wide:has(> .page-grid.editing > .preview-pane.visible) { max-width: none; }
+  .page-grid.editing:has(> .preview-pane.visible) {
+    display: grid; column-gap: 1.5rem;
+    grid-template-columns: minmax(0, calc(46rem + 2 * 2.25rem + 2px)) minmax(0, 1fr);
+  }
+  .page-grid.editing:has(> .preview-pane.visible) > .rail { display: none; }
+  .page-grid.editing:has(> .preview-pane.visible) > .page-col { justify-self: stretch; margin-inline: 0; }
+  .page-grid.editing > .preview-pane.visible {
+    position: sticky; top: 0; align-self: start;
+    max-height: 100vh; box-sizing: border-box; overflow-y: auto;
+  }
   #editor-preview { container-type: inline-size; }
   #editor-preview > * { max-width: 46rem; }
   #editor-preview > :is(pre, table, p.img-block) {
@@ -3088,21 +3040,22 @@ main > .sheet > h2.changes-day {
   /* Tables scroll horizontally instead of overflowing */
   .page-content table { display: block; overflow-x: auto; }
 
-  /* Editor — full-screen; preview stacks under the textarea and is toggled
-     with the toolbar's Preview button (.mobile-only) or F2. */
+  /* Editor: Preview, Done and ⋯ in the header where the view has Edit and
+     ⋯; the preview stacks under the text, toggled by Preview
+     (.mobile-only) or F2. The bottom bar gives its room to the keyboard
+     and the visual editor's bar. */
   .mobile-only { display: inline-block; }
-  .editor-wrap { flex-direction: column; }
-  .editor-pane { max-width: none; border: none; }
+  body.editing .action-buttons { display: none; }
+  body.editing:has(.action-buttons) main { padding-bottom: 4rem; }
   .preview-pane.visible {
-    max-width: none;
     border-top: 1px solid var(--border);
-    padding: 1rem;
+    padding: 1rem 0;
   }
   /* 16px stops iOS Safari from zooming in when the textarea gets focus */
   #editor-textarea { font-size: 16px; }
   /* The editor switch, Rename… and Delete live in the ⋯ dropdown so the
-     toolbar fits one line. */
-  .editor-toolbar { position: relative; }
+     header fits one line. */
+  .page-grid.editing .page-header { position: relative; }
   .editor-switch { display: none; }
   .editor-more {
     display: none; position: absolute; top: 100%; right: .75rem; z-index: 50;
@@ -3222,7 +3175,7 @@ mark.search-hl.current {
    in the editor; the editor's bar has nothing of tasks or uploads. */
 .top-signin { flex: none; text-decoration: none; }
 .signin-link { text-decoration: none; }
-@media (min-width: 641px) { body:not(.editor-page) .signin-link { display: none; } }
+@media (min-width: 641px) { .signin-link { display: none; } }
 body[data-visitor] .version-restore { display: none; }
 body[data-visitor] .fmt-btn:is([data-fmt="taskref"], [data-fmt="tasklist"], [data-fmt="maketask"], [data-fmt="attach"]) { display: none; }
 /* A viewer (body[data-viewer]; view.html .read-only): nothing to make, edit or tick. */

@@ -1,128 +1,12 @@
-{{- /* The editor (server.go editPage): the text (a whole page or one
-    section, with the hash and range a save checks against), the toolbar,
-    the formatting bar, the live preview, and a hidden task app for Make
-    task. */ -}}
+{{- /* The editor (editweb.go editPage), in its page's frame (page_frame in
+    partials/page.html): the breadcrumb, the columns and the card as the
+    page's view has them, the card's page the text (a whole page or one
+    section, with the hash and range a save checks against) under the
+    formatting bar; the header's buttons the editor's (save dot, Preview,
+    the switch, Done, ⋯); the live preview after the card; the task list
+    dialog and a hidden task app for Make task after the frame. */ -}}
 {{define "body"}}
-<div class="editor-wrap">
-  <div class="editor-pane">
-    {{.BreadcrumbHTML}}
-    {{- /* A new page from a link on a private page, or a group's, would be
-        shared: say so, and say how to make it there (js/editor.js dismisses the note). */}}
-    {{- /* A new page from a link, with pages of its name elsewhere: one click
-        points the link at one of them (POST /relink) and opens it. */}}
-    {{- if .SameName}}
-    <div class="shared-new-banner" id="same-name-banner" role="note">
-      <span>Did you mean {{range $i, $s := .SameName}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}? The link points at <code>{{or .SpaceNew .Slug}}</code>, which isn't there.</span>
-      <form method="post" action="/relink" class="conflict-actions"><input type="hidden" name="slug" value="{{or .SpaceNew .Slug}}"><input type="hidden" name="on" value="{{.LinkOn}}">
-        {{- range .SameName}}<button type="submit" class="btn btn-small btn-primary" name="target" value="{{.}}">Link to {{.}}</button>{{end -}}
-        <button type="button" class="btn btn-small" id="same-name-new">Write a new page</button></form>
-    </div>
-    {{- end}}
-    {{- /* A new page from a missing link on a page of a space they write in
-        is made in that space (pageNotThere sent the link here): say so, and
-        offer the shared page instead. The link is pointed here at the first
-        save (link_on, link_slug below; pointMadeLink). */}}
-    {{- if .SpaceNew}}
-    <div class="shared-new-banner" id="space-new-banner" role="note">
-      <span>{{if .OfferGroup}}👥 This new page will be a page of @{{.OfferGroup}}{{else}}🔒 This new page will be in your private space{{end}}: the link on <code>{{.LinkOn}}</code> points here once it is saved.</span>
-      <span class="conflict-actions"><a class="btn btn-small" id="space-new-shared" href="{{.SharedHref}}">Make it shared instead</a></span>
-    </div>
-    {{- end}}
-    {{- if .PrivateOffer}}
-    <div class="shared-new-banner" id="shared-new-banner" role="note">
-      {{- if .OfferOn}}
-      {{- /* One click makes it there: the link that led here is pointed at it (POST /link-new). */}}
-      <span>🌐 This new page is shared: everyone who uses the wiki will see it.</span>
-      <form method="post" action="/link-new" class="conflict-actions"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="on" value="{{.OfferOn}}"><button type="submit" class="btn btn-small btn-primary" id="shared-new-there">{{if .OfferGroup}}Make it a page of @{{.OfferGroup}}{{else}}Make it private{{end}}</button><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></form>
-      {{- else}}
-      <span>🌐 This new page is shared: everyone who uses the wiki will see it. For a {{if .OfferGroup}}page of @{{.OfferGroup}}{{else}}private page{{end}}, link to <code>{{.PrivateOffer}}</code> instead.</span>
-      <span class="conflict-actions"><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></span>
-      {{- end}}
-    </div>
-    {{- end}}
-    <div class="editor-toolbar">
-      <span class="slug-label" title="{{.Slug}}">{{.Slug}}</span>
-      <span id="save-dot" class="save-dot">●</span>
-      <span id="merge-note" class="merge-note" role="status" hidden></span>
-      <button type="button" class="btn mobile-only" id="mobile-preview-btn">Preview</button>
-      {{- /* The switch between the editors, the current one pressed (js/editor.js shows it). */}}
-      <span class="editor-switch" role="group" aria-label="Editor" hidden>
-        <button type="button" class="btn" id="editor-to-markdown" aria-pressed="true" title="Edit the page as markdown">Markdown</button>
-        <button type="button" class="btn" id="editor-to-visual" aria-pressed="false" title="Edit the page as it reads">Visual</button>
-      </span>
-      <button type="submit" form="editor-form" class="btn btn-primary">Done</button>
-      {{- /* Phones: the editor switch, Rename and Delete fold into a ⋯ menu
-          so Preview and Done keep the toolbar; on wider screens
-          .editor-more is display:contents and the menu's switch hidden.
-          The menu opens only with the script, so ⋯ is hidden until
-          js/editor.js shows it with the switch. */}}
-      <button type="button" class="btn mobile-only" id="editor-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="editor-more" title="More actions" hidden>⋯</button>
-      <span class="editor-more" id="editor-more">
-        <button type="button" class="btn mobile-only" id="editor-switch-item" hidden>Edit visually</button>
-        {{- if .CanRename}}<button type="button" class="btn" id="rename-toggle">Rename…</button>{{end -}}
-        {{- if .CanDelete}}<button type="submit" form="delete-form" class="btn btn-danger" id="delete-btn" data-title="{{.PageTitle}}" data-git="{{if .Git}}1{{end}}">Delete</button>{{end -}}
-      </span>
-    </div>
-    {{- if .CanDelete}}
-    <form id="delete-form" method="post" action="{{url "delete" .Slug}}" style="display:none"></form>
-    {{- end}}
-    {{- if .CanRename}}
-    <div class="rename-bar{{if not (or .RenameError .RenameAsk)}} hidden{{end}}" id="rename-bar">
-      <form method="post" action="{{url "rename" .Slug}}" class="rename-form">
-        <label>New name</label>
-        <input type="text" name="new_name" id="rename-input" value="{{or .RenameName .Slug}}" autocomplete="off">
-        {{- /* A move to another space asks first: sent again with the yes to that question (its name and digest), it goes. */}}
-        {{- if .RenameAsk}}<input type="hidden" name="confirmed" value="{{.RenameConfirm}}">{{end}}
-        <button type="submit" class="btn btn-primary">{{if .RenameAsk}}Yes, move it{{else}}Rename{{end}}</button>
-        <button type="button" class="btn" id="rename-cancel">Cancel</button>
-        {{template "error" (dict "message" .RenameError "tag" "span")}}
-        {{- with .RenameAsk}}<span class="rename-ask" role="alert">{{.}}</span>{{end}}
-      </form>
-    </div>
-    {{- end}}
-    {{- with .Paste}}{{template "paste_hint" .}}{{end}}
-    {{- with .LeftDraft}}
-    {{- /* Changes the user left here in conflict (pages' merge.go LeftDraft):
-        editor.js offers the conflict banner's choices for them. */}}
-    <div id="left-draft" hidden data-at="{{.At}}">
-      <textarea id="left-draft-content" tabindex="-1">{{.Content}}</textarea>
-      {{- with .Conflict}}<textarea id="left-draft-conflict" tabindex="-1">{{.}}</textarea>{{end}}
-    </div>
-    {{- end}}
-    {{- /* Why the page isn't in the editor chosen, or that a choice wasn't kept (js/editor.js). */}}
-    <p id="editor-note" class="editor-note" role="status" hidden></p>
-    {{template "format_bar" (dict)}}
-    <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
-      {{- /* The file's hash, for conflict detection (whole page and section edits). */}}
-      <input type="hidden" name="file_hash" id="section-file-hash" value="{{.FileHash}}">
-      {{- /* A new page's editor: a save before its first one made the page is a conflict where someone else made it meanwhile. */}}
-      {{- /* The draft left offered here (LeftDraft): its base's hash, so a save from this editor drops it and not one left since (DropDraft). */}}
-      {{- with .LeftDraft}}{{with .Base}}
-      <input type="hidden" name="left_base" id="left-draft-base" value="{{.}}">
-      {{- end}}{{end}}
-      {{- if .IsNew}}
-      <input type="hidden" name="new" id="editor-new" value="1">
-      {{- end}}
-      {{- if .SpaceNew}}
-      <input type="hidden" name="link_on" id="space-new-on" value="{{.LinkOn}}">
-      <input type="hidden" name="link_slug" id="space-new-slug" value="{{.SpaceNew}}">
-      {{- end}}
-      {{- if .HasSection}}
-      <input type="hidden" name="start_char" id="section-start-char" value="{{.StartChar}}">
-      <input type="hidden" name="end_char" id="section-end-char" value="{{.EndChar}}">
-      <input type="hidden" name="section_idx" id="section-idx" value="{{.Section}}">
-      <input type="hidden" name="section_heading" id="section-heading" value="{{.SectionHeading}}">
-      {{- end}}
-      <textarea id="editor-textarea" name="content" data-cursor="{{if .OnlyTitle}}end{{end}}" data-folder="{{.Folder}}"
-                data-editor="{{.Editor}}"{{if .RememberEditor}} data-editor-remember="1"{{end}} data-embed-kinds="{{.EmbedKinds}}"
-                spellcheck="false" autocorrect="off" autocapitalize="off">{{.Content}}</textarea>
-    </form>
-  </div>
-  <div class="preview-pane">
-    <p class="pane-label">Preview</p>
-    <div id="editor-preview" class="page-content" data-rendered></div>
-  </div>
-</div>
+{{template "page_frame" .}}
 {{- /* The formatting bar's Task list: the list settings dialog, as a list's
     ⋯ menu shows it, with the fields that make a list. It writes the
     [[tasks: …]] into the text, or changes the one the cursor is on
@@ -132,3 +16,137 @@
     uses the task app's quick-add parser (tasks-core.js) for several lines at once. */}}
 {{.TasksHTML}}
 {{end}}
+
+{{define "frame_title"}}{{template "page_h1" .}}{{end}}
+
+{{define "frame_actions"}}
+  <span id="save-dot" class="save-dot">●</span>
+  <span id="merge-note" class="merge-note" role="status" hidden></span>
+  <button type="button" class="btn mobile-only" id="mobile-preview-btn">Preview</button>
+  {{- /* The switch between the editors, the current one pressed (js/editor.js shows it). */}}
+  <span class="editor-switch" role="group" aria-label="Editor" hidden>
+    <button type="button" class="btn" id="editor-to-markdown" aria-pressed="true" title="Edit the page as markdown">Markdown</button>
+    <button type="button" class="btn" id="editor-to-visual" aria-pressed="false" title="Edit the page as it reads">Visual</button>
+  </span>
+  <button type="submit" form="editor-form" class="btn btn-primary">Done</button>
+  {{- /* Phones: the editor switch, Rename and Delete fold into a ⋯ menu
+      so Preview and Done keep the header; on wider screens
+      .editor-more is display:contents and the menu's switch hidden.
+      The menu opens only with the script, so ⋯ is hidden until
+      js/editor.js shows it with the switch. */}}
+  <button type="button" class="btn mobile-only" id="editor-more-btn" aria-haspopup="true" aria-expanded="false" aria-controls="editor-more" title="More actions" hidden>⋯</button>
+  <span class="editor-more" id="editor-more">
+    <button type="button" class="btn mobile-only" id="editor-switch-item" hidden>Edit visually</button>
+    {{- if .CanRename}}<button type="button" class="btn" id="rename-toggle">Rename…</button>{{end -}}
+    {{- if .CanDelete}}<button type="submit" form="delete-form" class="btn btn-danger" id="delete-btn" data-title="{{.PageTitle}}" data-git="{{if .Git}}1{{end}}">Delete</button>{{end -}}
+  </span>
+{{- end}}
+
+{{- /* In the card: who sees the page and its meta row as its view shows
+    them (not edited here: tags and tldr are the text's frontmatter); a new
+    page's banners (a new page from a link on a private page, or a
+    group's, would be shared: say so, and how to make it there; js/editor.js
+    dismisses the note), the rename bar, the hints, and the text. */}}
+{{define "frame_main"}}
+{{- template "page_seen" .}}
+{{.MetaRowHTML}}
+  {{- /* A new page from a link, with pages of its name elsewhere: one click
+      points the link at one of them (POST /relink) and opens it. */}}
+  {{- if .SameName}}
+  <div class="shared-new-banner" id="same-name-banner" role="note">
+    <span>Did you mean {{range $i, $s := .SameName}}{{if $i}}, {{end}}<code>{{$s}}</code>{{end}}? The link points at <code>{{or .SpaceNew .Slug}}</code>, which isn't there.</span>
+    <form method="post" action="/relink" class="conflict-actions"><input type="hidden" name="slug" value="{{or .SpaceNew .Slug}}"><input type="hidden" name="on" value="{{.LinkOn}}">
+      {{- range .SameName}}<button type="submit" class="btn btn-small btn-primary" name="target" value="{{.}}">Link to {{.}}</button>{{end -}}
+      <button type="button" class="btn btn-small" id="same-name-new">Write a new page</button></form>
+  </div>
+  {{- end}}
+  {{- /* A new page from a missing link on a page of a space they write in
+      is made in that space (pageNotThere sent the link here): say so, and
+      offer the shared page instead. The link is pointed here at the first
+      save (link_on, link_slug below; pointMadeLink). */}}
+  {{- if .SpaceNew}}
+  <div class="shared-new-banner" id="space-new-banner" role="note">
+    <span>{{if .OfferGroup}}👥 This new page will be a page of @{{.OfferGroup}}{{else}}🔒 This new page will be in your private space{{end}}: the link on <code>{{.LinkOn}}</code> points here once it is saved.</span>
+    <span class="conflict-actions"><a class="btn btn-small" id="space-new-shared" href="{{.SharedHref}}">Make it shared instead</a></span>
+  </div>
+  {{- end}}
+  {{- if .PrivateOffer}}
+  <div class="shared-new-banner" id="shared-new-banner" role="note">
+    {{- if .OfferOn}}
+    {{- /* One click makes it there: the link that led here is pointed at it (POST /link-new). */}}
+    <span>🌐 This new page is shared: everyone who uses the wiki will see it.</span>
+    <form method="post" action="/link-new" class="conflict-actions"><input type="hidden" name="slug" value="{{.Slug}}"><input type="hidden" name="on" value="{{.OfferOn}}"><button type="submit" class="btn btn-small btn-primary" id="shared-new-there">{{if .OfferGroup}}Make it a page of @{{.OfferGroup}}{{else}}Make it private{{end}}</button><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></form>
+    {{- else}}
+    <span>🌐 This new page is shared: everyone who uses the wiki will see it. For a {{if .OfferGroup}}page of @{{.OfferGroup}}{{else}}private page{{end}}, link to <code>{{.PrivateOffer}}</code> instead.</span>
+    <span class="conflict-actions"><button type="button" class="btn btn-small" id="shared-new-keep">Keep shared</button></span>
+    {{- end}}
+  </div>
+  {{- end}}
+  {{- if .CanDelete}}
+  <form id="delete-form" method="post" action="{{url "delete" .Slug}}" style="display:none"></form>
+  {{- end}}
+  {{- if .CanRename}}
+  <div class="rename-bar{{if not (or .RenameError .RenameAsk)}} hidden{{end}}" id="rename-bar">
+    <form method="post" action="{{url "rename" .Slug}}" class="rename-form">
+      <label>New name</label>
+      <input type="text" name="new_name" id="rename-input" value="{{or .RenameName .Slug}}" autocomplete="off">
+      {{- /* A move to another space asks first: sent again with the yes to that question (its name and digest), it goes. */}}
+      {{- if .RenameAsk}}<input type="hidden" name="confirmed" value="{{.RenameConfirm}}">{{end}}
+      <button type="submit" class="btn btn-primary">{{if .RenameAsk}}Yes, move it{{else}}Rename{{end}}</button>
+      <button type="button" class="btn" id="rename-cancel">Cancel</button>
+      {{template "error" (dict "message" .RenameError "tag" "span")}}
+      {{- with .RenameAsk}}<span class="rename-ask" role="alert">{{.}}</span>{{end}}
+    </form>
+  </div>
+  {{- end}}
+  {{- with .Paste}}{{template "paste_hint" .}}{{end}}
+  {{- with .LeftDraft}}
+  {{- /* Changes the user left here in conflict (pages' merge.go LeftDraft):
+      editor.js offers the conflict banner's choices for them. */}}
+  <div id="left-draft" hidden data-at="{{.At}}">
+    <textarea id="left-draft-content" tabindex="-1">{{.Content}}</textarea>
+    {{- with .Conflict}}<textarea id="left-draft-conflict" tabindex="-1">{{.}}</textarea>{{end}}
+  </div>
+  {{- end}}
+  {{- /* Why the page isn't in the editor chosen, or that a choice wasn't kept (js/editor.js). */}}
+  <p id="editor-note" class="editor-note" role="status" hidden></p>
+  {{- /* The formatting bar sticks to the card's top while the text, as tall as
+      it is, scrolls with the window. */}}
+  <div class="editor-body">
+  {{template "format_bar" (dict)}}
+  <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
+    {{- /* The file's hash, for conflict detection (whole page and section edits). */}}
+    <input type="hidden" name="file_hash" id="section-file-hash" value="{{.FileHash}}">
+    {{- /* A new page's editor: a save before its first one made the page is a conflict where someone else made it meanwhile. */}}
+    {{- /* The draft left offered here (LeftDraft): its base's hash, so a save from this editor drops it and not one left since (DropDraft). */}}
+    {{- with .LeftDraft}}{{with .Base}}
+    <input type="hidden" name="left_base" id="left-draft-base" value="{{.}}">
+    {{- end}}{{end}}
+    {{- if .IsNew}}
+    <input type="hidden" name="new" id="editor-new" value="1">
+    {{- end}}
+    {{- if .SpaceNew}}
+    <input type="hidden" name="link_on" id="space-new-on" value="{{.LinkOn}}">
+    <input type="hidden" name="link_slug" id="space-new-slug" value="{{.SpaceNew}}">
+    {{- end}}
+    {{- if .HasSection}}
+    <input type="hidden" name="start_char" id="section-start-char" value="{{.StartChar}}">
+    <input type="hidden" name="end_char" id="section-end-char" value="{{.EndChar}}">
+    <input type="hidden" name="section_idx" id="section-idx" value="{{.Section}}">
+    <input type="hidden" name="section_heading" id="section-heading" value="{{.SectionHeading}}">
+    {{- end}}
+    <textarea id="editor-textarea" name="content" data-cursor="{{if .OnlyTitle}}end{{end}}" data-folder="{{.Folder}}"
+              data-editor="{{.Editor}}"{{if .RememberEditor}} data-editor-remember="1"{{end}} data-embed-kinds="{{.EmbedKinds}}"
+              spellcheck="false" autocorrect="off" autocapitalize="off">{{.Content}}</textarea>
+  </form>
+  </div>
+{{- end}}
+
+{{- /* The live preview (js/editor.js): beside the card from 1000px wide,
+    in both side columns' place; below it on a narrower screen. */}}
+{{define "frame_after"}}
+<div class="preview-pane">
+  <p class="pane-label">Preview</p>
+  <div id="editor-preview" class="page-content" data-rendered></div>
+</div>
+{{- end}}

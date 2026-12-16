@@ -11,7 +11,7 @@
     pageFrame (frameOf) with the view's own fields. */}}
 {{define "page_frame" -}}
 {{.BreadcrumbHTML}}{{.DeleteDialogHTML}}
-<div class="page-grid">
+<div class="page-grid{{if .Editing}} editing{{end}}">
 {{template "rail_toc" .RailTocHTML}}
 <div class="page-col{{if .ReadOnly}} read-only{{end}}">
 <header class="page-header">
@@ -27,6 +27,17 @@
 </aside>
 </div>
 {{- with .Menu}}{{template "page_menu" .}}{{end}}
+{{- end}}
+
+{{- /* The page's title, with the mark of who sees it (the lock, or its
+    space's 👥 and name): the view's and the editor's frame_title. */}}
+{{define "page_h1"}}<h1>{{.Title}}{{if and .Private (not .Mark.Label)}} <span class="lock" title="Private: only you see this page" aria-label="Private">🔒</span>{{end}}{{with .Mark.Label}} <a class="lock group-mark" href="{{$.Mark.Href}}" title="{{$.Mark.Title}}" aria-label="A page of the space {{.}}">{{if $.Private}}🔒{{else}}👥{{end}} <span class="group-mark-name">{{.}}</span></a>{{end}}</h1>{{end}}
+
+{{- /* Who sees the page, in words, below its title in the view and the
+    editor: the mark's tooltip, for a screen that has no hover (CSS). */}}
+{{define "page_seen"}}
+{{- if .Private}}<p class="page-seen">🔒 Only you see this page.</p>{{end}}
+{{- if not .Private}}{{with .Mark.Title}}<p class="page-seen">👥 {{.}}.</p>{{end}}{{end}}
 {{- end}}
 
 {{- /* Commit form wired up by js/git.js (posts to /api/commit-file). inline:
