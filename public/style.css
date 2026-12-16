@@ -1889,10 +1889,10 @@ kbd {
 .user-email { display: block; font-size: .8rem; color: var(--muted); font-weight: normal; overflow-wrap: anywhere; }
 /* A user's mail address under their name: a field as quiet as the text it
    replaces, its Save below it and taking no room until it is edited. */
-.users-table .user-email-form { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; margin-top: .25rem; width: 100%; }
+.users-table .user-email-form { display: flex; flex-direction: column; align-items: flex-start; gap: .25rem; margin-top: .05rem; width: 100%; }
 .user-email-form input {
-  font: inherit; font-size: .8rem; color: var(--muted); width: 100%; max-width: 11rem; padding: .15rem .35rem;
-  border: 1px solid var(--border); border-radius: 6px; background: var(--bg);
+  font: inherit; font-size: .8rem; color: var(--muted); width: 100%; padding: .15rem .35rem;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); text-overflow: ellipsis;
 }
 .user-email-form input:focus { color: var(--fg); }
 .user-email-form.saves-when-edited:not(.edited) [type=submit] { display: none; }
@@ -1941,10 +1941,11 @@ kbd {
 .user-remove > summary::-webkit-details-marker { display: none; }
 .user-remove-body { padding: 0 .6rem .4rem; width: 18rem; max-width: 70vw; font-weight: normal; }
 /* The roles, a line each. */
-.users-roles { margin: .5rem 0; }
-.users-roles > div { display: flex; gap: .75rem; padding: .15rem 0; }
+.users-roles { margin: .5rem 0; font-size: .85rem; }
+.users-roles > div { display: flex; gap: .75rem; padding: .3rem 0; }
+.users-roles > div + div { border-top: 1px solid var(--border); }
 .users-roles dt { flex: none; width: 4rem; font-weight: 600; }
-.users-roles dd { color: var(--muted); }
+.users-roles dd { margin: 0; color: var(--muted); }
 .users-done .copy-line { margin-top: .4rem; background: var(--surface); }
 .groups-list .group-via { font-weight: 600; }
 .user-remove-body { margin-top: .4rem; font-size: .85rem; }
@@ -2056,6 +2057,41 @@ kbd {
 .usage-days { font-size: .85rem; }
 .usage-days tbody th, .usage-days td { white-space: nowrap; }
 .users-invite { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .5rem 0 0; }
+/* Invite someone, above the list: what an admin comes for most, in a box of
+   its own so that the list under it isn't read as part of it. */
+.users-invite-box { margin: 1rem 0 1.5rem; padding: .85rem 1rem; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
+.users-invite-box h2 { margin: 0; font-size: .95rem; font-weight: 600; }
+.users-invite-box .users-invite input { background: var(--surface); }
+.users-invite-box > :last-child { margin-bottom: 0; }
+.users-invite-box .users-invite .btn { padding-block: .4rem; }
+/* The list at rest is names, roles and groups: where there is a mouse, the
+   Groups box and the mail field show their frame once the pointer is on the
+   row or the focus in them (a touch screen keeps the frames: nothing hovers
+   there). The Groups' Save takes no room until there is something to save, so
+   the pills have the column's whole width; the role's keeps its place. */
+@media (min-width: 641px) {
+  .users-list .user-groups-form.saves-when-edited:not(.edited) [type=submit] { display: none; }
+  .users-list td.user-role { width: 1px; white-space: nowrap; }
+  .users-links td.link-revoke { width: 1px; text-align: right; }
+  .users-list tbody tr:last-child td, .users-links tbody tr:last-child td { border-bottom: 0; }
+}
+@media (hover: hover) and (min-width: 641px) {
+  /* The address under the name, in line with it: the field's frame stands out to the left. */
+  .user-email-form input { width: calc(100% + .35rem); margin-left: calc(-.35rem - 1px); }
+  .users-list .pick:not(:focus-within), .user-email-form input:not(:focus) { border-color: transparent; background: transparent; }
+  .users-list tr:hover .pick, .users-list tr:hover .user-email-form input { border-color: var(--border); background: var(--surface); }
+}
+/* A setting on the admin page's Wiki tab (admin_wiki.html): its field with
+   Save beside it, both of one height; a checkbox before its words. */
+.setting-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem; margin: .75rem 0 .5rem; }
+.setting-form label { display: flex; flex-direction: column; gap: .2rem; flex: 0 1 22rem; min-width: 0; font-size: .8rem; color: var(--muted); }
+.setting-form :is(input:not([type=checkbox]), select) { font: inherit; font-size: .9rem; line-height: 1.4; padding: .35rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); }
+.setting-form .btn { font-size: .85rem; line-height: 1.5; padding-block: .35rem; }
+.setting-form :is(input:not([type=checkbox]), select, .btn) { box-sizing: border-box; min-height: 2.15rem; }
+.setting-form label.setting-check { flex-direction: row; align-items: center; gap: .5rem; flex: none; align-self: center; margin-right: .5rem; font-size: 1rem; color: var(--fg); cursor: pointer; }
+.setting-check input { flex: none; margin: 0; width: 1rem; height: 1rem; accent-color: var(--accent); }
+.wiki-time { margin: .6rem 0; }
+@media (max-width: 640px) { .setting-form :is(input:not([type=checkbox]), select) { font-size: 16px; } .setting-form label:not(.setting-check) { flex-basis: 100%; } }
 .users-invite input { font: inherit; font-size: .9rem; padding: .3rem .5rem; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--fg); min-width: 12rem; }
 @media (max-width: 640px) {
   .users-table thead { display: none; }

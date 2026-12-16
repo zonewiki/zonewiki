@@ -1,8 +1,10 @@
 {{- /* /admin/wiki: the admin page's Wiki tab (admin.go; The wiki's
     timezone in docs/spec/users.md): what an admin sets of the wiki itself
     in the browser: its timezone, whether owners may list a space
-    (listed-spaces), and the editor a page opens in (editor). A plain form; js/admin.js offers the browser's own
-    timezone to fill in. */ -}}
+    (listed-spaces), and the editor a page opens in (editor). A setting is
+    a heading, a line on what it does, then its field with Save beside it
+    (.setting-form in style.css): plain forms; js/admin.js offers the
+    browser's own timezone to fill in. */ -}}
 {{define "body"}}
 {{.BreadcrumbHTML}}
 <div class="sheet settings">
@@ -19,33 +21,31 @@
 <p class="users-error" role="alert">{{.}}</p>
 {{- end}}
 <h2>Timezone</h2>
-<p>The wiki's day begins at midnight in its timezone: what is due today, the dates Zonewiki writes, and the morning its mail goes out are reckoned there, for everyone who uses the wiki.</p>
+<p class="users-help">The wiki's day begins at midnight in its timezone: what is due today, the dates Zonewiki writes, and the morning its mail goes out are reckoned there, for everyone who uses the wiki.</p>
 <p class="wiki-time">In the wiki it is now <strong>{{.Now}}</strong>{{if .Timezone}} ({{.Timezone}}){{else}} (the server's time, {{.ServerZone}}: no timezone is set){{end}}.</p>
-<form method="post" action="/admin/wiki/timezone" class="password-form timezone-form">
+<form method="post" action="/admin/wiki/timezone" class="setting-form timezone-form">
   <label>Timezone
     <input type="text" name="timezone" value="{{.Typed}}" list="timezones" maxlength="64" placeholder="Europe/Vienna" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
   <datalist id="timezones">{{range .Zones}}<option value="{{.}}">{{end}}</datalist>
-  <div class="email-actions">
-    <button type="submit" class="btn btn-primary">Save</button>
-    <button type="button" class="btn" data-browser-zone hidden>Use this browser's</button>
-  </div>
+  <button type="submit" class="btn btn-primary">Save</button>
+  <button type="button" class="btn" data-browser-zone hidden>Use this browser's</button>
 </form>
 <p class="users-help">A name as <code>Europe/Vienna</code> or <code>America/New_York</code>, which follows summer time by itself, or <code>UTC</code>. Empty, the wiki keeps the server's time.</p>
 <h2>Listed spaces</h2>
-<form method="post" action="/admin/wiki/listed-spaces" class="password-form listed-spaces-form">
-  <label><input type="checkbox" name="listed" value="yes"{{if .ListedSpaces}} checked{{end}}> Owners may list a space</label>
-  <div class="email-actions"><button type="submit" class="btn btn-primary">Save</button></div>
-</form>
 <p class="users-help">A listed space shows every user its name, its title and its owners on Spaces, and nothing in it. Off, no space is shown to anyone who isn't in it, one already listed too.</p>
+<form method="post" action="/admin/wiki/listed-spaces" class="setting-form listed-spaces-form">
+  <label class="setting-check"><input type="checkbox" name="listed" value="yes"{{if .ListedSpaces}} checked{{end}}> Owners may list a space</label>
+  <button type="submit" class="btn btn-primary">Save</button>
+</form>
 <h2>Editor</h2>
-<form method="post" action="/admin/wiki/editor" class="password-form editor-default-form">
+<p class="users-help">The editor a page opens in for whoever hasn't chosen: the editor's switch keeps each user's own choice, which wins over this one.</p>
+<form method="post" action="/admin/wiki/editor" class="setting-form editor-default-form">
   <label>Pages open in
     <select name="editor">
       <option value="markdown"{{if eq .Editor "markdown"}} selected{{end}}>the markdown editor</option>
       <option value="visual"{{if eq .Editor "visual"}} selected{{end}}>the visual editor</option>
     </select></label>
-  <div class="email-actions"><button type="submit" class="btn btn-primary">Save</button></div>
+  <button type="submit" class="btn btn-primary">Save</button>
 </form>
-<p class="users-help">For whoever hasn't chosen: the editor's switch keeps each user's own choice, which wins over this one.</p>
 </div>
 {{end}}

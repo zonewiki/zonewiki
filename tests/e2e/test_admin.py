@@ -222,3 +222,57 @@ def test_the_wiki_tab_takes_this_browsers_timezone(new_page, wiki, monkeypatch):
     expect(page.get_by_role("status")).to_have_text("The wiki's timezone is Pacific/Auckland now.")
     expect(page.locator(".wiki-time")).to_contain_text("(Pacific/Auckland)")
     expect(page.locator("[data-browser-zone]")).to_be_hidden()
+
+
+def test_the_list_at_rest_is_names_roles_and_groups(admin, wiki):
+    """Invite someone stands above the list. A row's Groups box has no frame
+    until the pointer is on the row or the focus in it, and two groups stand
+    on one line: their Save takes no room until there is something to save."""
+    for group in ("design", "dev"):
+        admin.request.post("/groups", form={"name": group, "people": "bob"})
+    admin.goto("/admin/users")
+    invite, table = box_of(admin.locator(".users-invite-box")), box_of(admin.locator(".users-list"))
+    assert invite["y"] + invite["height"] <= table["y"]
+    row = admin.locator(".users-list tr", has_text="bob")
+    pick, pills = row.locator(".pick"), row.locator(".pick-pill")
+    expect(pills).to_have_count(2)
+    assert len({round(box_of(pill)["y"]) for pill in pills.all()}) == 1
+    assert box_of(pick)["height"] < 2 * box_of(pills.first)["height"]
+    admin.mouse.move(0, 0)
+    border, none = "e => getComputedStyle(e).borderTopColor", "rgba(0, 0, 0, 0)"
+    expect(pick).to_have_css("border-top-color", none)
+    row.hover()
+    assert pick.evaluate(border) != none
+    admin.mouse.move(0, 0)
+    row.get_by_role("combobox", name="Groups of bob").focus()
+    assert pick.evaluate(border) != none                        # the focus shows it too
+
+
+def test_a_wiki_setting_is_its_field_with_save_beside_it(new_page, wiki, monkeypatch):
+    """Admin, Wiki: the checkbox stands before its words on their line (it
+    stood above them, at the far end), a select looks as a field does, and
+    Save stands beside its field at the field's height; on a phone under it."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1")})
+    monkeypatch.setattr(settings, "USER_SETTINGS", {"alice": {"role": "admin"}})
+    page = new_page()
+    page.request.post("/login", form={"username": "alice", "password": "pw"})
+    page.goto("/admin/wiki")
+    label = page.locator(".listed-spaces-form label")
+    box, words = box_of(label.locator("input")), box_of(label)
+    assert box["x"] == words["x"] and words["height"] < 2 * box["height"]
+    assert box["y"] >= words["y"] and box["y"] + box["height"] <= words["y"] + words["height"]
+    looks = set()
+    for form, name in ((".timezone-form", "input[name=timezone]"), (".editor-default-form", "select")):
+        field, save = page.locator(form).locator(name), page.locator(form).get_by_role("button", name="Save")
+        f, b = box_of(field), box_of(save)
+        assert b["x"] >= f["x"] + f["width"] and abs(b["y"] - f["y"]) < 1 and abs(b["height"] - f["height"]) < 1, form
+        looks.add(field.evaluate(
+            "e => { const s = getComputedStyle(e); return [s.fontFamily, s.fontSize, s.borderTopColor, s.borderRadius].join() }"))
+    assert len(looks) == 1
+    phone = new_page(viewport=PHONE)
+    phone.request.post("/login", form={"username": "alice", "password": "pw"})
+    phone.goto("/admin/wiki")
+    form = phone.locator(".editor-default-form")
+    f, b = box_of(form.locator("select")), box_of(form.get_by_role("button", name="Save"))
+    assert b["y"] >= f["y"] + f["height"]
+    assert phone.evaluate("document.documentElement.scrollWidth <= innerWidth")

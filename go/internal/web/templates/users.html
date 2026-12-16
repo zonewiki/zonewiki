@@ -28,6 +28,22 @@
   <div class="copy-line"><code class="users-link">{{.}}</code><button type="button" class="btn btn-sm copy-btn" hidden>Copy</button></div>
 </div>
 {{- end}}
+<section class="users-invite-box" aria-label="Invite someone">
+<h2>Invite someone</h2>
+<form method="post" action="/admin/users/invite" class="users-invite">
+  <input type="text" name="name" placeholder="User name" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="User name">
+  <select name="role" aria-label="Role">
+    {{- range .Roles}}
+    <option value="{{.}}"{{if eq . "editor"}} selected{{end}}>{{.}}</option>
+    {{- end}}
+  </select>
+  <button type="submit" class="btn btn-primary">Make an invite link</button>
+</form>
+<p class="users-help">You get a link to send them: with it they choose their password, once, within 7 days.</p>
+{{- if .Signup}}
+<p class="users-help users-signup">Anyone{{with .SignupDomains}} with an address at {{range $i, $d := .}}{{if $i}}, {{end}}{{$d}}{{end}}{{end}} can sign up at <a href="/signup">/signup</a>, as {{.SignupRole}}{{if .SignupApproval}}; you approve each account here before they can sign in{{end}}. The settings <code>signup-role</code>, <code>signup-domains</code> and <code>signup-approval</code> change that; to turn sign-up off, take <code>ZONE_SIGNUP</code> out of the deployment's <code>.env</code>.</p>
+{{- end}}
+</section>
 <datalist id="user-groups">{{range .Groups}}<option value="{{.}}">{{end}}</datalist>
 <table class="users-table users-list">
   <thead><tr><th>Name</th><th>Role</th><th>Groups</th><th></th></tr></thead>
@@ -40,7 +56,7 @@
       {{- /* Their mail address: where the wiki sends mail an admin sets it, and its owner confirms it by the link Zonewiki mails (email.go). */}}
       {{- if $.Mail}}
       <form method="post" action="/admin/users/{{.Name}}/email" class="user-role-form user-email-form">
-        <input type="email" name="email" value="{{or .EmailPending .Email}}" aria-label="Mail address of {{.Name}}" placeholder="no mail address" maxlength="254" autocomplete="off" spellcheck="false" size="18">
+        <input type="email" name="email" value="{{or .EmailPending .Email}}" aria-label="Mail address of {{.Name}}" placeholder="Add a mail address" maxlength="254" autocomplete="off" spellcheck="false" size="18">
         <button type="submit" class="btn" aria-label="Save the mail address of {{.Name}}">Save</button>
       </form>
       {{- if .EmailPending}}<span class="user-also" title="No mail goes to an address until its owner confirmed it, by the link Zonewiki mailed there">not confirmed yet</span>
@@ -101,20 +117,6 @@
 <p class="users-help">Groups are made and managed on <a href="/groups">Groups</a>.</p>
 {{- with .Stray}}
 <p class="users-help groups-stray" role="note"><strong>Seen by no one:</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<code>{{$p}}</code>{{end}}. A folder <code>spaces/~/&lt;name&gt;/</code> is for the user of that name: add that user, or move the folder on the host.</p>
-{{- end}}
-<h2>Invite someone</h2>
-<form method="post" action="/admin/users/invite" class="users-invite">
-  <input type="text" name="name" placeholder="User name" required pattern="[a-z0-9]+(-[a-z0-9]+)*" title="Lowercase letters, digits and hyphens" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="User name">
-  <select name="role" aria-label="Role">
-    {{- range .Roles}}
-    <option value="{{.}}"{{if eq . "editor"}} selected{{end}}>{{.}}</option>
-    {{- end}}
-  </select>
-  <button type="submit" class="btn btn-primary">Make an invite link</button>
-</form>
-<p class="users-help">You get a link to send them: with it they choose their password, once, within 7 days.</p>
-{{- if .Signup}}
-<p class="users-help users-signup">Anyone{{with .SignupDomains}} with an address at {{range $i, $d := .}}{{if $i}}, {{end}}{{$d}}{{end}}{{end}} can sign up at <a href="/signup">/signup</a>, as {{.SignupRole}}{{if .SignupApproval}}; you approve each account here before they can sign in{{end}}. The settings <code>signup-role</code>, <code>signup-domains</code> and <code>signup-approval</code> change that; to turn sign-up off, take <code>ZONE_SIGNUP</code> out of the deployment's <code>.env</code>.</p>
 {{- end}}
 {{- with .Links}}
 <h2>Open links</h2>

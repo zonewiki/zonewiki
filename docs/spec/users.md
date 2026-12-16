@@ -828,11 +828,12 @@ It has section tabs (`adminTabs`): **Users** (`/admin/users`, `users.html`), whi
 ### The Users tab
 
 The top row is every view's: the module switcher and `Admin › Users` (`breadcrumb`, not in the navigation trail), then the tabs and the tab's heading, as on the settings pages (The settings pages in `docs/spec/navigation.md`).
+Then **Invite someone**, in a box of its own above the list (`.users-invite-box`): it is what an admin comes for most, and under a long list it was out of sight.
 Then the list, a line a user: their name, "(you)", "MCP" if they have a token, and under the name their address;
 their role; their groups; and at the row's end what to do with them.
 "Active" isn't said, as most users are: **Disabled** and **Waiting for approval** stand beside the name as a badge,
 and "2 open tasks to hand on" under the name of a disabled user or a viewer who has any (Handing on someone's tasks, below).
-Then the invite form, the open links (Invite and reset links, below) and what the roles mean, a line a role.
+Then the open links (Invite and reset links, below) and what the roles mean, a line a role.
 
 **A row's ⋯ menu** holds what is done to a user now and then: **Disable**, **Reset password** and **Remove…**.
 **Approve** (a pending sign-up) and **Enable** (a disabled user) stand beside it, as they are what such a row waits for.
@@ -842,6 +843,9 @@ The menu is a `<details>` (`.user-more`), so it opens without JavaScript;
 **The list fits its sheet**: the Groups field takes the room the other columns leave,
 and no column has a width in percent (a table grows past its box to keep one; `.users-list` in `style.css`).
 The Groups box's text field has a width of its own, as a field's default one (twenty characters) would be the least the column can be.
+
+**The list at rest is names, roles and groups**: where there is a mouse (`hover: hover`), the Groups box and the mail field show their frame once the pointer is on their row or the focus in them; a touch screen keeps the frames.
+The Groups' Save takes no room until there is something to save, so the pills have the column's whole width and two groups stand on one line; the role's Save keeps its place, so nothing moves when it shows.
 
 **On a phone** (up to 640px) the table is a short card per user, not a line per column:
 the name with the role's select and the ⋯ menu at its right, the groups on one line under them (after the word "Groups", the table's head being gone).
@@ -910,6 +914,7 @@ A wiki has one timezone, for everyone who uses it: its day begins at midnight th
 An admin sets it on the admin page's **Wiki** tab: the field **Timezone** takes a name as `Europe/Vienna` or `America/New_York`, which follows summer time by itself, or `UTC`;
 it offers the common ones to pick from, and **Use this browser's** fills in the one the admin's own browser is in.
 The page says what time it is in the wiki now, so a wrong choice shows.
+A setting on the Wiki tab is a heading, a line on what it does, then its field with **Save** beside it, both of one height; the timezone has the wiki's time above its field and the form of a name below it (`.setting-form` in `style.css`); a checkbox stands before its words.
 **Save** with the field empty takes the setting away: the wiki keeps the server's time again.
 On the host it is `zonewiki config set timezone Europe/Vienna`, or the line `timezone = Europe/Vienna` in the settings file.
 
