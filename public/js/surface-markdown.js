@@ -1,4 +1,5 @@
 import { markdownEditor } from './mdedit.js';
+import { textCoords } from './completion.js';
 import { taskListDialog } from './tasklist.js';
 import { toggleCheckboxText } from './mdtext.js';
 
@@ -88,6 +89,22 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     toggleCheckboxAt: at => toggleCheckboxInTextarea(textarea, at),
     placeCaret: at => textarea.setSelectionRange(at, at),
     fit: scroller => fitTextarea(textarea, scroller),
+    // Where the text's offsets (ascending) are in the window: top(k), the
+    // k-th's top (null while the field is hidden), end(), the field's
+    // bottom; laid out once, in a mirror of the field (textCoords), at the
+    // first ask, the field's own place read at each.
+    measure: offsets => {
+      let coords = null;
+      const shown = () => !textarea.hidden && textarea.offsetParent;
+      return {
+        top: k => {
+          if (!shown()) return null;
+          coords ||= textCoords(textarea, offsets);
+          return textarea.getBoundingClientRect().top + coords[k].top;
+        },
+        end: () => (shown() ? textarea.getBoundingClientRect().bottom : null),
+      };
+    },
   };
 }
 

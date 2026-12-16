@@ -504,7 +504,7 @@ a heading written as raw HTML (`<h2>` in an HTML block) is none.
 (Cut out of the article, with its links taken out by a pattern, a heading's raw HTML came out joined anew, past the defusing: `<<a>form` a form, No form in a page posts to Zonewiki in `docs/spec/security.md`.)
 Otherwise it is empty; the column stays so the page keeps its place.
 At its end **↑ Back to top** (`.rail-top`), shown once the page has scrolled a screen down; it scrolls up and drops a `#hash` from the URL.
-`js/chrome.js` marks the section being read (`.active`, `aria-current="location"`): the last heading scrolled past (120px from the top), at the end of the page the last one in view.
+`js/chrome.js` marks the section being read (`.active`, `aria-current="location"`): the last heading scrolled past (120px from the top, or below the bars where they take more: the markdown editor's), at the end of the page the last one in view.
 A column taller than the window scrolls on its own: a fade marks the edge with more (`.rail-more-above`/`-below`, set by `js/chrome.js`, CSS `mask-image`), and the TOC scrolls its column (never the page) to keep the marked entry in view.
 
 ### Right: the page's connections

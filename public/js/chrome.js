@@ -94,40 +94,51 @@ function writeTrail(pages) {
 // ── Side columns: the section being read ─────────────────────────────────────
 // On big screens a page's table of contents is the left column (railToc in
 // go/internal/web/views.go, templates/partials/page.html); it marks the section whose heading was scrolled past
-// last, and at the end of the page the last one that came into view.
+// last, and at the end of the page the last one that came into view. The
+// editor's list changes as its text does: it hands its entries over
+// (followToc, js/edittoc.js), each a link and where its heading is in the
+// window (null: not shown).
 
-(function () {
-  const links = [...document.querySelectorAll('.rail-toc a[href^="#"]')];
-  if (!links.length) return;
-  const heads = links.map(a => document.getElementById(decodeURIComponent(a.hash.slice(1))));
-  let queued = false;
-  function mark() {
-    queued = false;
-    const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
-    const line = atEnd ? window.innerHeight : 120;
-    let current = 0;
-    // A heading in a folded section has no box: it counts as not reached.
-    heads.forEach((h, i) => { if (h?.getClientRects().length && h.getBoundingClientRect().top < line) current = i; });
-    links.forEach((a, i) => {
-      a.classList.toggle('active', i === current);
-      if (i === current) a.setAttribute('aria-current', 'location');
-      else a.removeAttribute('aria-current');
-    });
-    // A long TOC scrolls in its column: keep the marked entry in view
-    // (by scrolling the column only, never the page).
-    const rail = links[current].closest('.rail'), a = links[current];
-    if (rail && rail.scrollHeight > rail.clientHeight) {
-      const top = a.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop, margin = 32;
-      if (top < rail.scrollTop + margin) rail.scrollTop = top - margin;
-      else if (top + a.offsetHeight > rail.scrollTop + rail.clientHeight - margin)
-        rail.scrollTop = top + a.offsetHeight - rail.clientHeight + margin;
-    }
+let tocEntries = [...document.querySelectorAll('.rail-toc a[href^="#"]')].map(a => {
+  const h = document.getElementById(decodeURIComponent(a.hash.slice(1)));
+  // A heading in a folded section has no box: it counts as not reached.
+  return [a, () => (h?.getClientRects().length ? h.getBoundingClientRect().top : null)];
+});
+let tocQueued = false;
+function markToc() {
+  tocQueued = false;
+  if (!tocEntries.length) return;
+  const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+  // 120px down, or below the bars where they take more (the markdown
+  // editor's: a heading the TOC scrolled to is there).
+  const room = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  const line = atEnd ? window.innerHeight : Math.max(120, room + 2);
+  let current = 0;
+  tocEntries.forEach(([, top], i) => { const t = top(); if (t !== null && t < line) current = i; });
+  tocEntries.forEach(([a], i) => {
+    a.classList.toggle('active', i === current);
+    if (i === current) a.setAttribute('aria-current', 'location');
+    else a.removeAttribute('aria-current');
+  });
+  // A long TOC scrolls in its column: keep the marked entry in view
+  // (by scrolling the column only, never the page).
+  const a = tocEntries[current][0], rail = a.closest('.rail');
+  if (rail && rail.scrollHeight > rail.clientHeight) {
+    const top = a.getBoundingClientRect().top - rail.getBoundingClientRect().top + rail.scrollTop, margin = 32;
+    if (top < rail.scrollTop + margin) rail.scrollTop = top - margin;
+    else if (top + a.offsetHeight > rail.scrollTop + rail.clientHeight - margin)
+      rail.scrollTop = top + a.offsetHeight - rail.clientHeight + margin;
   }
-  const queue = () => { if (!queued) { queued = true; requestAnimationFrame(mark); } };
-  window.addEventListener('scroll', queue, { passive: true });
-  window.addEventListener('resize', queue);
-  mark();
-}());
+}
+const queueToc = () => { if (!tocQueued) { tocQueued = true; requestAnimationFrame(markToc); } };
+window.addEventListener('scroll', queueToc, { passive: true });
+window.addEventListener('resize', queueToc);
+markToc();
+
+export function followToc(entries) {
+  tocEntries = entries;
+  queueToc();
+}
 
 // "Back to top" under the left column's TOC, once the page has scrolled a
 // screen down.

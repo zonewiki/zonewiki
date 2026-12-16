@@ -2322,9 +2322,9 @@ body.has-notice { padding-top: var(--notice-h); }
 /* The editor is its page's view (page_frame, .page-grid.editing): the
    breadcrumb, the columns and the card, the card's page the text under the
    formatting bar, the window scrolling as on the view. The left column
-   keeps its place, empty: the saved page's contents would lead nowhere in
-   the editor. */
-.page-grid.editing .rail-left > * { display: none; }
+   keeps its place with the text's own contents (js/edittoc.js), not the
+   saved page's, which would lead nowhere in the editor. */
+.page-grid.editing .rail-left > :not(.rail-toc) { display: none; }
 .page-header-actions [hidden] { display: none; }
 
 .save-dot {

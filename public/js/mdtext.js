@@ -166,6 +166,53 @@ export function opensCodeFence(t) {
   return t.startsWith('~~~') || (t.startsWith('```') && !t.replace(/^`+/, '').includes('`'));
 }
 
+// ── Blocks ───────────────────────────────────────────────────────────────────
+
+// The first line of each block the server's markdown (goldmark) makes of
+// lines, as top-level elements: a blank line ends a block; an ATX heading
+// (# …) is a block of its own; a code fence (``` / ~~~) and display math
+// ($$ … $$, $$tex$$ on its line, mathFence) are one block whatever they
+// hold. The preview's block of the caret and the reader's place (js/place.js)
+// go by it.
+export function markdownBlocks(lines) {
+  const starts = [];
+  let inBlock = false, inFence = false, inMath = false;
+  lines.forEach((line, i) => {
+    const trimmed = line.trim();
+    if (inMath) {
+      if (mathFenceEnd(line)) inMath = false;
+      return;
+    }
+    if (!inFence) {
+      const { opens, whole } = mathFence(line);
+      if (opens || whole) {
+        starts.push(i);
+        inBlock = false;
+        inMath = opens;
+        return;
+      }
+    }
+    if (!inFence && opensCodeFence(trimmed)) {
+      inFence = true;
+      if (!inBlock) { starts.push(i); inBlock = true; }
+      return;
+    }
+    if (inFence) {
+      if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) inFence = false;
+      return;
+    }
+    if (trimmed === '') { inBlock = false; return; }
+    // A heading ends its block: the next line opens one even without a blank.
+    if (/^#{1,6}\s/.test(trimmed)) {
+      starts.push(i);
+      inBlock = false;
+      return;
+    }
+    if (!inBlock) { starts.push(i); inBlock = true; }
+  });
+  return starts;
+}
+
 // ── Checkboxes ───────────────────────────────────────────────────────────────
 
 // Character offsets of the mark inside each task-list checkbox ("[ ]"/"[x]"),

@@ -1,12 +1,13 @@
 import { copyText, hashTarget, localizeDates, putTask, showToast } from './util.js';
 import { editorSurface, tickPreviewBox } from './editor.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
+import { elementBlock, goToPlace, keepPlace, takePlace } from './place.js';
 
 // ── Syntax highlighting, math and diagrams ────────────────────────────────────
 
 document.addEventListener('DOMContentLoaded', () => {
   if (window.hljs) document.querySelectorAll(HIGHLIGHT_CODE).forEach(el => hljs.highlightElement(el));
-  const back = backFromSection();
+  const back = backFromSection() || backFromEditor();
   // What the reader was sent to stays where it is while figures above it render.
   const target = () => {
     const mark = document.querySelector('mark.search-hl.current');
@@ -52,6 +53,36 @@ function backFromSection() {
   if (h) window.scrollBy(0, h.getBoundingClientRect().top - spot.top);
   else window.scrollTo(0, spot.y);
   return h || null;
+}
+
+// ── The reader's place, to the editor and back ───────────────────────────────
+
+// Edit (clicked, or E) keeps the first block the reader sees, and the page
+// opened from its editor scrolls it back to where the editor showed it
+// (js/place.js); not over a #anchor or a search's highlight.
+const editPath = () => {
+  const edit = document.querySelector('.page-header a[href^="/edit/"]');
+  return edit && new URL(edit.href).pathname;
+};
+// The view's blocks: its article's, a section's heading by its text alone.
+const viewBlocks = () => [...document.querySelectorAll('article.page-content > *')]
+  .map(el => elementBlock(el, (el.matches('.section-header') ? el.querySelector(':scope > :is(h2, h3)') || el : el).textContent));
+
+document.addEventListener('click', e => {
+  const edit = e.target.closest?.('a[href^="/edit/"]');
+  if (!edit || e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  const to = new URL(edit.href);
+  if (to.search || to.pathname !== editPath()) return;
+  keepPlace(to.pathname, 'edit', viewBlocks());
+});
+
+function backFromEditor() {
+  const path = editPath();
+  const spot = path && takePlace(path, 'view');
+  let from = null;
+  try { from = new URL(document.referrer); } catch (_) { /* none */ }
+  if (!spot || from?.pathname !== path || location.hash || document.querySelector('mark.search-hl.current')) return null;
+  return goToPlace(spot, viewBlocks())?.el || null;
 }
 
 // ── Anchors of a page's raw HTML ──────────────────────────────────────────────

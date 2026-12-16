@@ -4,7 +4,9 @@ import { localDate, localizeDates, showToast } from './util.js';
 import { readTrail } from './chrome.js';
 import { markdownSurface } from './surface-markdown.js';
 import { taskListDialog } from './tasklist.js';
-import { mathFence, mathFenceEnd, opensCodeFence, wikilinkHref } from './mdtext.js';
+import { markdownBlocks, wikilinkHref } from './mdtext.js';
+import { elementBlock, goToPlace, keepPlace, markdownPrint, takePlace } from './place.js';
+import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
 import { html, putHtml, trusted } from './html.js';
 
@@ -644,8 +646,14 @@ if (editorTextarea && previewPane) {
   // Every handler of the editor, on a surface, once per surface; they act
   // through `surface`, the live one (a hidden surface fires nothing).
   const previewScroller = previewPane.parentElement;
+  // The left column's list of the text's headings (js/edittoc.js), made
+  // again as the text, the surface or the window's width changes.
+  const toc = editorToc(document.querySelector('.page-grid.editing .rail-toc'), () => (surface === visual
+    ? visualHeadings(visualWrap.querySelector(':scope > .zv-host > .ProseMirror')) : markdownHeadings(md)));
+  window.addEventListener('resize', () => toc());
   function wire(s) {
     s.onInput(schedulePreview);
+    s.onInput(() => toc());
     s.onInput(() => {
       saveDot.classList.add('unsaved');
       clearTimeout(autoSaveTimer);
@@ -835,6 +843,7 @@ if (editorTextarea && previewPane) {
     placeToolbar();
     placePageMeta();
     showSwitch();
+    toc(true);
     if (!toVisual) { fitText(); fetchPreview(); }
   }
 
@@ -917,18 +926,78 @@ if (editorTextarea && previewPane) {
   if (switchItem) switchItem.hidden = false;
   showSwitch();
 
+  toc(true);
+
+  // ── The reader's place (js/place.js) ──
+  // A whole page's editor opens where its view was read (Edit kept the
+  // place) once its surface is there, the caret at the start of that
+  // block, and leaving it (Done, or any other way) keeps the place for
+  // the view. The surface's blocks are counted as the view's: after the
+  // frontmatter and the title, which the view shows elsewhere.
+  function surfaceBlocks() {
+    if (surface === visual) {
+      const els = [...visualWrap.querySelectorAll(':scope > .zv-host > .ProseMirror > *')];
+      let k = els[0]?.matches('.zv-box-frontmatter') ? 1 : 0;
+      if (els[k]?.matches('h1')) k++;
+      return els.slice(k).map(el => ({ ...elementBlock(el), at: () => visual.editor.view.posAtDOM(el, 0) }));
+    }
+    return markdownLineBlocks(md);
+  }
+  const editPath = new URL(editorForm.action, location.href).pathname;
+  const wholePage = !document.getElementById('section-idx');   // a section's has its own (js/page.js)
+  let placeSpot = wholePage ? takePlace(editPath, 'edit') : null;
+  function toPlace() {
+    const spot = placeSpot;
+    placeSpot = null;
+    // After the frames the surface's focus and its title's room are set in.
+    if (spot) requestAnimationFrame(() => requestAnimationFrame(() => {
+      const block = goToPlace(spot, surfaceBlocks());
+      if (!block) return;
+      if (surface === visual) visual.editor.commands.setTextSelection(block.at());
+      else md.placeCaret(block.at());
+    }));
+  }
+  if (wholePage) window.addEventListener('pagehide', () => keepPlace(editPath, 'view', surfaceBlocks()));
+
   // The editor chosen (data-editor): markdown is there at once; visual
   // once loaded, unless something has put the page in markdown since.
   if (editorTextarea.dataset.editor === 'visual') {
     loadVisual().then(v => {
       if (v && !markdownForced && surface === md && swapTo(v) && editorTextarea.dataset.cursor === 'end') v.focus({ atEnd: true });
     }).finally(() => {
-      if (editorForm.dataset.surface) return;
-      editorForm.dataset.surface = 'markdown';   // stayed in markdown: the preview it would have had
-      showSwitch();
-      if (previewWasOn && !previewScroller.classList.contains('visible')) togglePreview();
+      if (!editorForm.dataset.surface) {
+        editorForm.dataset.surface = 'markdown';   // stayed in markdown: the preview it would have had
+        showSwitch();
+        if (previewWasOn && !previewScroller.classList.contains('visible')) togglePreview();
+      }
+      toPlace();
     });
+  } else {
+    toPlace();
   }
+}
+
+// The markdown surface's blocks (mdtext.js markdownBlocks) after its
+// frontmatter and its # title (as mdtext.StripH1 leaves them out of the
+// view), where its field shows them, measured in one go.
+function markdownLineBlocks(md) {
+  const lines = md.getText().split('\n');
+  let body = 0;
+  if (lines[0]?.trim() === '---') body = lines.findIndex((l, i) => i > 0 && l.trim() === '---') + 1;
+  let starts = markdownBlocks(lines.slice(body)).map(i => i + body);
+  const first = lines.findIndex((l, i) => i >= body && l.trim() !== '');
+  if (starts[0] === first && /^#[ \t]+/.test(lines[first])) starts = starts.slice(1);
+  const offsets = [];
+  let pos = 0, n = 0;
+  lines.forEach((line, i) => { if (i === starts[n]) { offsets.push(pos); n++; } pos += line.length + 1; });
+  const at = md.measure(offsets);
+  const topOf = k => (k < offsets.length ? at.top(k) : at.end()) ?? 0;
+  return starts.map((start, k) => ({
+    top: () => topOf(k),
+    bottom: () => topOf(k + 1),
+    print: markdownPrint(lines.slice(start, starts[k + 1] ?? lines.length).join('\n')),
+    at: () => offsets[k],
+  }));
 }
 
 export function togglePreview() {
@@ -989,60 +1058,8 @@ function highlightPreviewBlock(force) {
   // walk when the cursor is still on the same line and the preview is unchanged.
   if (!force && cursorLine === _lastHlLine) return;
   _lastHlLine = cursorLine;
-  const lines = text.split('\n');
-
-  // Walk lines up to cursor, counting rendered block elements.
-  // Rules that mirror how the server's markdown (goldmark) produces block elements:
-  //  - blank line ends the current block
-  //  - ATX headings (# …) always occupy their own block, regardless of surrounding blank lines
-  //  - fenced code blocks (``` / ~~~) are one block regardless of their interior content
-  //  - display math ($$ … $$, $$tex$$ on its line) is one block of its own (mathFence)
-  let blockIdx = -1;
-  let inBlock = false;
-  let inFence = false;
-  let inMath = false;
-  for (let i = 0; i <= cursorLine; i++) {
-    const trimmed = lines[i].trim();
-
-    if (inMath) {
-      if (mathFenceEnd(lines[i])) inMath = false;
-      continue;
-    }
-    if (!inFence) {
-      const { opens, whole } = mathFence(lines[i]);
-      if (opens || whole) {
-        blockIdx++;
-        inBlock = false;
-        inMath = opens;
-        continue;
-      }
-    }
-
-    // Fenced code block toggle
-    if (!inFence && opensCodeFence(trimmed)) {
-      inFence = true;
-      if (!inBlock) { blockIdx++; inBlock = true; }
-      continue;
-    }
-    if (inFence) {
-      if (trimmed.startsWith('```') || trimmed.startsWith('~~~')) inFence = false;
-      continue;
-    }
-
-    // Blank line → end current block
-    if (trimmed === '') { inBlock = false; continue; }
-
-    // ATX heading → always its own block; reset inBlock so the next
-    // non-blank line (if not separated by a blank) also opens a new block
-    if (/^#{1,6}\s/.test(trimmed)) {
-      blockIdx++;
-      inBlock = false;
-      continue;
-    }
-
-    // Regular content line
-    if (!inBlock) { blockIdx++; inBlock = true; }
-  }
+  // The blocks started up to the caret's line (mdtext.js markdownBlocks).
+  const blockIdx = markdownBlocks(text.split('\n')).filter(start => start <= cursorLine).length - 1;
 
   const blockEls = previewPane.querySelectorAll(
     ':scope > p, :scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6, ' +

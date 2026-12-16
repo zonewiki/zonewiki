@@ -10,6 +10,10 @@ This page covers the editor first, then the Markdown Zonewiki understands.
 - To change just one part of a long page, click the ✎ beside a section's heading (see [Editing one section](#editing-one-section)).
 - Click a red link to start a new page.
 
+The editor opens where you were reading: the paragraph at the top of your window stays there.
+**Done** takes you back the same way, to the part you were editing.
+On a big screen the column on the left lists the text's headings as you write them; click one to go there.
+
 The markdown editor shows your text on the left and a live **Preview** on the right, updated as you type.
 `F2` hides or shows the preview.
 The [visual editor](#the-visual-editor) shows the page as it reads instead, with no preview.

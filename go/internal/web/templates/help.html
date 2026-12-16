@@ -10,7 +10,7 @@
 </div>
 {{- else}}
 <div class="page-grid">
-{{template "rail_toc" .RailTocHTML}}
+{{template "rail_toc" (dict "toc" .RailTocHTML)}}
 <div class="page-col read-only">
 <article class="page-content help-content" data-rendered>
   {{.ArticleHTML}}

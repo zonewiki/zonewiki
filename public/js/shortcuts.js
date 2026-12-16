@@ -135,10 +135,10 @@ document.addEventListener('keydown', e => {
     return;
   }
 
-  // E — go to edit
+  // E — go to edit, as a click on Edit does (keeping the place, js/page.js)
   if (e.key === 'e') {
     const editLink = document.querySelector('a[href^="/edit/"]');
-    if (editLink) window.location.href = editLink.href;
+    if (editLink) editLink.click();
   }
 
   // Z — fold / unfold every section

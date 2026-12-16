@@ -14,7 +14,7 @@
 {{define "page_frame" -}}
 {{.DeleteDialogHTML}}
 <div class="page-grid{{if .Editing}} editing{{end}}{{if .TitleInText}} title-in-text{{end}}">
-{{template "rail_toc" .RailTocHTML}}
+{{template "rail_toc" (dict "toc" .RailTocHTML "live" .Editing)}}
 <div class="page-col{{if .ReadOnly}} read-only{{end}}">
 <header class="page-header frame-header">
   {{template "frame_title" .}}
@@ -200,11 +200,13 @@
 {{if .}}<a href="#backlinks" class="bl-count">← {{len .}}</a><div class="bl-tooltip">{{range .}}<a href="{{.Href}}">{{.Title}}</a>{{end}}</div>{{end}}
 {{- end}}
 
-{{- /* The left column on big screens: "On this page" (the page's headings),
-    and ↑ Back to top, which js/chrome.js shows once the page has scrolled
-    a screen down. */}}
+{{- /* The left column on big screens: "On this page" (the page's headings,
+    toc), and ↑ Back to top, which js/chrome.js shows once the page has
+    scrolled a screen down. live: the editor's, whose list js/edittoc.js
+    makes of the text's headings as they are typed (hidden while it has
+    too few). */}}
 {{define "rail_toc" -}}
-<aside class="rail rail-left">{{if .}}<nav class="rail-toc" aria-label="On this page"><p class="rail-label">On this page</p>{{.}}</nav>{{end}}<a class="rail-top" href="#" hidden>↑ Back to top</a></aside>
+<aside class="rail rail-left">{{if or .toc .live}}<nav class="rail-toc" aria-label="On this page"{{if not .toc}} hidden{{end}}><p class="rail-label">On this page</p>{{.toc}}</nav>{{end}}<a class="rail-top" href="#" hidden>↑ Back to top</a></aside>
 {{- end}}
 
 {{- /* The editor's hint after Move to wiki (?paste=<slug>): the moved page's

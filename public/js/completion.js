@@ -181,6 +181,13 @@ export function onWikiPages(cb) {
 // Measure approximate caret position inside textarea using a mirror div
 // (js/editor.js too: the line typed on, below the bars).
 function getCaretCoords(el) {
+  return textCoords(el, [el.selectionStart])[0];
+}
+
+// Where each of the offsets (ascending) is in the textarea, from its top
+// and left, measured in one mirror div of its text: the caret's place, a
+// line's (the markdown surface's measure).
+export function textCoords(el, offsets) {
   const computed = window.getComputedStyle(el);
   const mirror = document.createElement('div');
   Object.assign(mirror.style, {
@@ -195,12 +202,18 @@ function getCaretCoords(el) {
     fontWeight: computed.fontWeight, lineHeight: computed.lineHeight,
     letterSpacing: computed.letterSpacing,
   });
+  const spans = [];
+  let from = 0;
+  for (const at of offsets) {
+    mirror.append(el.value.slice(from, at));
+    const span = document.createElement('span');
+    span.textContent = '\u200b';
+    mirror.append(span);
+    spans.push(span);
+    from = at;
+  }
   document.body.appendChild(mirror);
-  mirror.textContent = el.value.slice(0, el.selectionStart);
-  const span = document.createElement('span');
-  span.textContent = '\u200b';
-  mirror.appendChild(span);
-  const coords = { top: span.offsetTop, left: span.offsetLeft, height: span.offsetHeight };
+  const coords = spans.map(span => ({ top: span.offsetTop, left: span.offsetLeft, height: span.offsetHeight }));
   document.body.removeChild(mirror);
   return coords;
 }

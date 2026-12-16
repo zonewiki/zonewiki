@@ -1,0 +1,123 @@
+"""The reader's place between a page's view and its editor, and the
+editor's live "On this page" (docs/spec/editor.md, The reader's place and
+The contents while editing)."""
+
+import time
+
+import pytest
+from playwright.sync_api import expect
+
+from conftest import DESKTOP, PHONE, box_of
+from editor_driver import MarkdownField, page_editor
+
+WIDE = {"width": 1600, "height": 900}
+
+BLOCKS = "# Long page\n\nIntro.\n\n" + "".join(
+    f"Block {i} says something about the garden and its beds, line after line. " * 3 + "\n\n" for i in range(1, 41))
+
+TOC_PAGE = "# Release\n\n" + "".join(
+    f"## Part {i}\n\n" + "A paragraph of text that fills the line nicely. " * 12 + "\n\n" for i in range(1, 9))
+
+# A block's top below the site's top bar (its bottom, 0 once it has scrolled
+# away): in the view's article, the visual editor, or the markdown field
+# (measured in a mirror of the field, as the browser lays its text out).
+PLACE_JS = """
+const barLine = () => Math.max(0, document.querySelector('.top-bar').getBoundingClientRect().bottom);
+function topOf(text, ta) {
+  if (ta) {
+    const cs = getComputedStyle(ta), m = document.createElement('div');
+    for (const p of ['boxSizing', 'width', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft',
+      'fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']) m.style[p] = cs[p];
+    Object.assign(m.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre-wrap', wordWrap: 'break-word' });
+    const at = ta.value.indexOf(text), span = document.createElement('span');
+    m.append(ta.value.slice(0, at), span);
+    span.textContent = 'x';
+    document.body.append(m);
+    const top = span.offsetTop;
+    m.remove();
+    return ta.getBoundingClientRect().top + top;
+  }
+  const el = [...document.querySelectorAll('article.page-content > *, .ProseMirror > *')]
+    .find(e => e.textContent.trim().startsWith(text) && e.getClientRects().length);
+  return el.getBoundingClientRect().top;
+}
+"""
+
+
+def _offset(page, text, field=None):
+    """How far below the top bar the block starting with text is: in the
+    markdown field (field, measured through its element) or the page."""
+    if isinstance(field, MarkdownField):
+        return field.locator.evaluate(f"(ta, t) => {{ {PLACE_JS} return topOf(t, ta) - barLine(); }}", text)
+    return page.evaluate(f"t => {{ {PLACE_JS} return topOf(t, null) - barLine(); }}", text)
+
+
+def _scroll_to(page, text, offset, field=None):
+    # Twice: the view's top bar scrolls away.
+    for _ in range(2):
+        page.evaluate("d => window.scrollBy(0, d)", _offset(page, text, field) - offset)
+    assert abs(_offset(page, text, field) - offset) < 2
+
+
+def _expect_offset(page, text, want, field=None, timeout=5.0):
+    end = time.monotonic() + timeout
+    while True:
+        got = _offset(page, text, field)
+        if abs(got - want) <= 4 or time.monotonic() > end:
+            break
+        time.sleep(0.1)
+    assert abs(got - want) <= 4, f"{text!r} is {got:.0f}px below the top bar, not {want}"
+
+
+@pytest.mark.both_surfaces
+@pytest.mark.parametrize("viewport", [DESKTOP, PHONE], ids=["desktop", "phone"])
+def test_edit_and_done_keep_the_block_being_read(new_page, wiki, viewport):
+    wiki.write("long", BLOCKS)
+    page = new_page(viewport=viewport)
+    page.goto("/page/long")
+    _scroll_to(page, "Block 17", 37)
+    page.keyboard.press("e")
+    page.wait_for_url("**/edit/long")
+    field = page_editor(page)
+    _expect_offset(page, "Block 17", 37, field)
+    _scroll_to(page, "Block 25", 60, field)
+    page.keyboard.press("Control+s")   # Done, from where the text was scrolled to
+    page.wait_for_url("**/page/long")
+    _expect_offset(page, "Block 25", 60)
+
+
+@pytest.mark.both_surfaces
+def test_a_block_gone_opens_the_editor_at_the_top(new_page, wiki):
+    wiki.write("long", BLOCKS)
+    page = new_page(viewport=DESKTOP)
+    page.goto("/page/long")
+    _scroll_to(page, "Block 17", 37)
+    wiki.write("long", BLOCKS.replace("Block 17 says", "Something else says"))
+    page.locator(".page-header a.btn-head").click()
+    page.wait_for_url("**/edit/long")
+    page_editor(page)
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 200))))")
+    assert page.evaluate("window.scrollY") == 0
+
+
+@pytest.mark.both_surfaces
+def test_the_editor_lists_its_own_headings(new_page, wiki):
+    wiki.write("release", TOC_PAGE)
+    page = new_page(viewport=WIDE)
+    page.goto("/edit/release")
+    field = page_editor(page)
+    if page.locator(".preview-pane.visible").count():
+        page.keyboard.press("F2")   # markdown's preview takes the columns' place
+    toc = page.locator(".rail-toc")
+    expect(toc.locator("li a")).to_have_text([f"Part {i}" for i in range(1, 9)])
+    expect(toc.locator("li")).to_have_class([""] * 8)
+    field.set_text(TOC_PAGE + "### Fresh part\n\nMore.\n")
+    expect(toc.locator("li a")).to_have_text([f"Part {i}" for i in range(1, 9)] + ["Fresh part"])
+    expect(toc.locator("li").last).to_have_class("toc-h3")
+    toc.locator("a", has_text="Part 3").click()
+    room = page.evaluate("parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)")
+    top = _offset(page, "## Part 3", field) + page.evaluate(f"() => {{ {PLACE_JS} return barLine(); }}") \
+        if isinstance(field, MarkdownField) else box_of(page.locator(".ProseMirror > h2", has_text="Part 3"))["y"]
+    assert abs(top - room) <= 4, (top, room)
+    assert page.url.endswith("/edit/release")
+    expect(toc.locator("a.active")).to_have_text("Part 3")
