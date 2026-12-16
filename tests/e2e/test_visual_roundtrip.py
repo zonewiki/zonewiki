@@ -345,3 +345,68 @@ def test_an_entity_shows_its_character_and_is_written_as_it_was(page, wiki):
     assert page.locator(".zv-host .zv-raw-entity").all_text_contents() == ["©", " ", "A", "&unknown;"]
     visual_rt(page, "v.editWord(0)")
     assert visual_rt(page, "s.getText()") == text.replace("Copyright", "Wort")
+
+
+def test_a_file_dropped_on_a_read_only_or_disabled_surface_is_not_uploaded(page, wiki):
+    visual_rt_mount(page, wiki)
+    posts = []
+    page.on("request", lambda r: posts.append(r.url) if r.method == "POST" and "/api/upload" in r.url else None)
+    visual_rt(page, "s.setText(arg)", "Some text.\n")
+    drop = """(() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'n.txt', { type: 'text/plain' }));
+      const e = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true });
+      ed.view.dom.dispatchEvent(e); return e.defaultPrevented; })()"""
+    visual_rt(page, "s.setReadOnly(true)")
+    assert visual_rt(page, drop) is True          # not opened by the browser either
+    visual_rt(page, "(s.setReadOnly(false), s.disabled = true)")
+    assert visual_rt(page, drop) is True
+    page.wait_for_timeout(300)
+    assert posts == []
+    assert visual_rt(page, "s.getText()") == "Some text.\n"
+    assert page.locator(".zv-host .zv-upload, .zv-host [data-upload]").count() == 0
+
+
+def test_make_task_runs_side_by_side_and_their_undo_keep_the_list_tight(page, wiki):
+    visual_rt_mount(page, wiki)
+    text = "- [ ] a\n- [ ] b\n- [ ] c\n- [ ] d\n"
+    visual_rt(page, "s.setText(arg)", text)
+    find = """(arg => { let at = null; ed.state.doc.descendants((n, pos) => {
+      if (at === null && n.isText && n.text === arg) at = pos; }); return at; })"""
+    visual_rt(page, f"ed.commands.setTextSelection({find}('b') + 1)")
+    visual_rt(page, "(window.rtB = s.selectedBlock().replace('- [[task:bbbb1111]]'), 0)")
+    visual_rt(page, f"ed.commands.setTextSelection({find}('c') + 1)")
+    visual_rt(page, "(window.rtC = s.selectedBlock().replace('- [[task:cccc1111]]'), 0)")
+    assert visual_rt(page, "s.getText()") == "- [ ] a\n- [[task:bbbb1111]]\n- [[task:cccc1111]]\n- [ ] d\n"
+    visual_rt(page, "(window.rtC.replace('- [ ] c'), 0)")
+    assert visual_rt(page, "s.getText()") == "- [ ] a\n- [[task:bbbb1111]]\n- [ ] c\n- [ ] d\n"
+    visual_rt(page, "(window.rtB.replace('- [ ] b'), 0)")
+    assert visual_rt(page, "s.getText()") == text
+
+
+def test_make_task_from_a_caret_in_a_paragraph_of_lines_takes_its_line(page, wiki):
+    visual_rt_mount(page, wiki)
+    for text, word, line, want in [
+            ("Lead line\nCall Bob\nlast\n", "Call", "Call Bob", "Lead line\n[[task:abcd1234]]\nlast\n"),
+            ("- [ ] Call Bob\nmore\n", "Call", "- [ ] Call Bob", "- [[task:abcd1234]]\nmore\n")]:
+        visual_rt(page, "s.setText(arg)", text)
+        visual_rt(page, """(arg => { let at = null; ed.state.doc.descendants((n, pos) => {
+          if (at === null && n.isText && n.text.includes(arg)) at = pos + n.text.indexOf(arg) + 1; });
+          ed.commands.setTextSelection(at); })(arg)""", word)
+        assert visual_rt(page, "s.selectedBlock().lines") == [line]
+        ref = "- [[task:abcd1234]]" if line.startswith("-") else "[[task:abcd1234]]"
+        visual_rt(page, "(window.rtL = s.selectedBlock().replace(arg), 0)", ref)
+        assert visual_rt(page, "s.getText()") == want
+        assert visual_rt(page, "window.rtL.text()") == ref
+        visual_rt(page, "(window.rtL.replace(arg), 0)", line)
+        assert visual_rt(page, "s.getText()") == text
+
+
+def test_a_changed_lazy_line_keeps_its_indent_only_where_its_item_stays(page, wiki):
+    visual_rt_mount(page, wiki)
+    keep = "(async ([raw, md]) => (await import('/public/js/visual/blocks.js')).keepLines(raw, md))"
+    run = lambda raw, md: page.evaluate(keep, [raw, md])
+    assert run("- [[task:aaaa1111]]\nPlain line", "- [[task:aaaa1111]]\n  [[task:bbbb1111]]") \
+        == "- [[task:aaaa1111]]\n[[task:bbbb1111]]"
+    # The item moved a level in (sunk) in the same edit: the line stays in it.
+    assert run("- a\n- ## b\n  text", "- a\n  - ## b\n    textX") == "- a\n  - ## b\n    textX"
+    # After code moved into the item: not taken out of it.
+    assert run("- a\n  ```\n  x\n  ```\ntext", "- a\n  ```\n  x\n  ```\n  textX").endswith("\n  textX")

@@ -52,16 +52,17 @@ function runsOf(doc) {
   return runs;
 }
 
-// A block's nodes in parts serialized each, joined by a newline: a tight
-// checklist next to a tight bullet list is one list in markdown (as the
-// reader has it, or a checklist cut around a task reference), written
-// without the blank line between them that would make it loose.
+// A block's nodes in parts serialized each, joined by a newline: tight
+// checklists and bullet lists next to each other in one block are one list
+// in markdown (as the reader has it, or a checklist cut around task
+// references and put back), written without the blank line between them
+// that would make it loose.
 const tightBullets = n => /^(bulletList|taskList)$/.test(n.type.name) && !n.attrs.loose;
 function writeParts(nodes) {
   const parts = [];
   nodes.forEach((n, i) => {
     const prev = nodes[i - 1];
-    if (prev && !(tightBullets(n) && tightBullets(prev) && n.type !== prev.type)) parts[parts.length - 1].push(n);
+    if (prev && !(tightBullets(n) && tightBullets(prev))) parts[parts.length - 1].push(n);
     else parts.push([n]);
   });
   return parts;
@@ -413,7 +414,28 @@ function selectedBlock(editor, placedRanges) {
   }
   const { blocks, lines } = linesBetween(editor, selection.from, selection.to);
   if (!blocks.length) return { inline: false, lines: [], replace: next => place(editor, placedRanges, { from: selection.from, to: selection.from }, next, false) };
-  return { inline: false, lines, replace: next => place(editor, placedRanges, blockRange(blocks), next, false) };
+  const all = next => place(editor, placedRanges, blockRange(blocks), next, false);
+  // A caret in a paragraph of lines: its line, as markdown's (the
+  // textblock's lines put back with that one replaced).
+  if (selection.empty && lines.length > 1) return caretLine(lines, breaksBefore($from), all);
+  return { inline: false, lines, replace: all };
+}
+
+// The line breaks before $pos in its textblock: the number of its line.
+function breaksBefore($pos) {
+  let n = 0;
+  $pos.parent.forEach((child, offset) => { if (offset < $pos.parentOffset && /^(softBreak|hardBreak)$/.test(child.type.name)) n++; });
+  return n;
+}
+
+// Line i of lines, as selectedBlock gives it; replace(md) puts all the
+// lines back with that one md, its placed text and replace that line's.
+function caretLine(lines, i, all) {
+  const one = placed => ({
+    text: () => placed.text().split('\n')[i],
+    replace: next => { const now = placed.text().split('\n'); now[i] = next; return one(placed.replace(now.join('\n'))); },
+  });
+  return { inline: false, lines: [lines[i]], replace: next => one(all(lines.map((l, k) => (k === i ? next : l)).join('\n'))) };
 }
 
 // An inline range as markdown.

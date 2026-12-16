@@ -267,9 +267,13 @@ export function keepLines(raw, md) {
   const keep = (i, j) => {
     out[j] = keepLine(was[i], now[j], lvOld[i], lvNew[j]);
     // A paragraph's next line, changed, keeps its indent: an item's line
-    // the page wrote lazily (unindented) stays so.
+    // the page wrote lazily (unindented) stays so. Only after a line that
+    // stayed where it was (same indent and level, no code): else the item
+    // moved, and the line moves with it.
     const lead = s => /^[ \t]*/.exec(s)[0];
-    if (lvOld[i] < 0 && lvNew[j] < 0 && !codeOld[i] && !codeNew[j] && j > 0 && now[j - 1].trim() && out[j] === now[j]
+    const before = i > 0 && j > 0 && now[j - 1].trim() && !codeOld[i - 1] && !codeNew[j - 1]
+      && pairKey(was[i - 1]) === pairKey(now[j - 1]) && lvOld[i - 1] === lvNew[j - 1] && lead(was[i - 1]) === lead(now[j - 1]);
+    if (before && lvOld[i] < 0 && lvNew[j] < 0 && !codeOld[i] && !codeNew[j] && out[j] === now[j]
         && lead(was[i]).length < lead(now[j]).length && !/^(?:[#>|`~]|[-*+][ \t]|\d+[.)][ \t])/.test(now[j].trim())) {
       out[j] = lead(was[i]) + now[j].trimStart();
     }

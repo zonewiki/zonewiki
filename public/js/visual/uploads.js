@@ -132,6 +132,9 @@ export function visualUploads(page) {
               const files = view.dragging ? [] : filesOf(event.dataTransfer);
               if (!files.length) return false;
               event.preventDefault();
+              // This handler runs ahead of ProseMirror's check: a read-only
+              // or disabled surface takes no file (nor does the browser open it).
+              if (!view.editable) return true;
               const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
               uploadInto(editor, files, { page, pos: at ? at.pos : null });
               return true;
