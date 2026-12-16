@@ -620,7 +620,8 @@ if (editorTextarea && previewPane) {
       visualWrap.append(back, host);
       editorForm.append(visualWrap);
       const kinds = (editorTextarea.dataset.embedKinds || '').split(',').map(k => k.trim()).filter(Boolean);
-      visual = visualSurface(host, { embedKinds: kinds, label: 'Page text' });
+      visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', page: pageSlug, folder: editorTextarea.dataset.folder,
+        actions: { link: () => visual.editor.commands.openLinkDialog() } });
       wire(visual);
       return visual;
     } catch (e) {

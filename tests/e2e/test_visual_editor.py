@@ -463,3 +463,129 @@ def test_a_callout_shows_as_on_the_page_and_edits_as_markdown(page, wiki):
     page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
     page.keyboard.press("Control+z")
     assert visual_front_text(page) == FRONT_PAGE
+
+
+# ── Link dialog and completion (js/visual/linkdialog.js, complete.js) ────────
+
+LINKS = "# Notes\n\nSome words here.\n"
+
+
+def visual_links_open(page, wiki):
+    """The notes page in the visual editor, its pages there to be found,
+    the caret at the end of its paragraph; the surface is
+    window.visualEditorSurface."""
+    wiki.write("garden-plan", "# Garden plan\n")
+    wiki.write("notes", LINKS)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "notes")
+    visual_editor_edit(page, "Some words here.", "")
+
+
+def visual_links_text(page):
+    return page.evaluate("window.visualEditorSurface.getText()")
+
+
+def test_visual_completion_of_a_page_is_a_listbox_and_writes_a_wikilink(page, wiki):
+    visual_links_open(page, wiki)
+    box = page.get_by_role("textbox", name="Page text")
+    page.keyboard.type(" see [[gard")
+    options = page.get_by_role("listbox", name="Suggestions").get_by_role("option")
+    expect(options.first).to_have_text("garden-plan")
+    expect(box).to_have_attribute("aria-activedescendant", options.first.get_attribute("id"))
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("listbox", name="Suggestions")).to_be_hidden()
+    expect(box.locator("a.wikilink")).to_have_text("garden-plan")
+    assert visual_links_text(page) == "# Notes\n\nSome words here. see [[garden-plan]]\n"
+    # Not in code.
+    page.keyboard.type(" ")
+    page.keyboard.press("Control+e")
+    page.keyboard.type("[[gard")
+    page.wait_for_timeout(200)
+    expect(page.get_by_role("listbox", name="Suggestions")).to_be_hidden()
+
+
+def test_visual_completion_of_people_emoji_and_tasks(page, wiki):
+    t = page.request.post("/api/tasks", data={"title": "Renew passport"}).json()
+    page.route("**/api/mentionable*", lambda r: r.fulfill(json={"names": ["alice", "bob"]}))
+    visual_links_open(page, wiki)
+    options = page.get_by_role("listbox", name="Suggestions").get_by_role("option")
+    page.keyboard.type(" @al")
+    expect(options.first).to_have_text("@alice")
+    page.keyboard.press("Enter")
+    page.keyboard.type("Done :smile")
+    expect(options.first).to_contain_text("😄")
+    page.keyboard.press("Enter")
+    page.keyboard.type(" Note:ab [[task:pass")
+    expect(options.first).to_contain_text("Renew passport")
+    page.keyboard.press("Tab")
+    assert visual_links_text(page) == (
+        f"# Notes\n\nSome words here. @alice Done 😄 Note:ab [[task:{t['id'][:8]}]]\n")
+
+
+def test_visual_completion_waits_for_a_composition_to_end(page, wiki):
+    # An IME's composition: the list doesn't open while it runs, nor take
+    # its keys; at its end it is looked at again.
+    visual_links_open(page, wiki)
+    box = page.get_by_role("textbox", name="Page text")
+    listbox = page.get_by_role("listbox", name="Suggestions")
+    cdp = page.context.new_cdp_session(page)
+    page.keyboard.type(" ")
+    cdp.send("Input.imeSetComposition", {"text": "[[gar", "selectionStart": 5, "selectionEnd": 5})
+    page.wait_for_timeout(300)
+    expect(listbox).to_be_hidden()
+    cdp.send("Input.insertText", {"text": "[[gar"})
+    expect(listbox.get_by_role("option").first).to_have_text("garden-plan")
+    # Open, then a composition: arrows sent meanwhile don't move it.
+    page.keyboard.type("de")
+    first = box.get_attribute("aria-activedescendant")
+    cdp.send("Input.imeSetComposition", {"text": "n", "selectionStart": 1, "selectionEnd": 1})
+    box.dispatch_event("keydown", {"key": "ArrowDown", "isComposing": True})
+    assert box.get_attribute("aria-activedescendant") == first
+    cdp.send("Input.insertText", {"text": "n"})
+    expect(listbox.get_by_role("option").first).to_have_text("garden-plan")
+    page.keyboard.press("Enter")
+    assert visual_links_text(page) == "# Notes\n\nSome words here. [[garden-plan]]\n"
+
+
+def test_visual_link_dialog_makes_changes_and_removes_links(page, wiki):
+    visual_links_open(page, wiki)
+    box = page.get_by_role("textbox", name="Page text")
+    page.keyboard.press("Control+k")
+    dialog = page.get_by_role("dialog", name="Link")
+    field = dialog.get_by_role("combobox", name="Page or web address")
+    expect(field).to_be_focused()
+    field.press_sequentially("gard")
+    option = dialog.get_by_role("listbox", name="Pages").get_by_role("option").first
+    expect(option).to_have_text("garden-plan")
+    expect(field).to_have_attribute("aria-activedescendant", option.get_attribute("id"))
+    page.keyboard.press("Enter")
+    expect(field).to_have_value("garden-plan")
+    expect(dialog.get_by_label("Label (optional)")).to_be_focused()
+    page.keyboard.type("Plan")
+    page.keyboard.press("Enter")
+    expect(dialog).to_be_hidden()
+    assert visual_links_text(page) == "# Notes\n\nSome words here.[[garden-plan|Plan]]\n"
+    # A click on the chip opens it: the label taken out.
+    box.locator("a.wikilink").click()
+    expect(field).to_have_value("garden-plan")
+    dialog.get_by_label("Label (optional)").fill("")
+    dialog.get_by_role("button", name="Save").click()
+    assert visual_links_text(page) == "# Notes\n\nSome words here.[[garden-plan]]\n"
+    # Removed: its words stay.
+    box.locator("a.wikilink").click()
+    dialog.get_by_role("button", name="Remove link").click()
+    expect(box.locator("a.wikilink")).to_have_count(0)
+    assert visual_links_text(page) == "# Notes\n\nSome words here.garden-plan\n"
+    # Words selected and a web address: a link on them; Ctrl+K in it changes it.
+    box.locator("p", has_text="Some words").dblclick(position={"x": 5, "y": 5})
+    page.keyboard.press("Control+k")
+    expect(dialog.get_by_label("Label (optional)")).to_have_value("Some")
+    field.fill("https://example.org/a b")
+    page.keyboard.press("Enter")
+    assert visual_links_text(page) == "# Notes\n\n[Some](https://example.org/a%20b) words here.garden-plan\n"
+    page.keyboard.press("ArrowLeft")
+    page.keyboard.press("Control+k")
+    expect(field).to_have_value("https://example.org/a%20b")
+    dialog.get_by_role("button", name="Remove link").click()
+    assert visual_links_text(page) == "# Notes\n\nSome words here.garden-plan\n"

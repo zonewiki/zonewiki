@@ -17,7 +17,7 @@ let wikiPages = null;   // page slugs, fetched once when first needed
 
 const fields = [];      // the update() of every field with completion
 
-function loadWikiPages() {
+export function loadWikiPages() {
   if (wikiPages) return;
   wikiPages = [];
   fetch('/api/pages').then(r => r.json()).then(p => {
@@ -32,7 +32,7 @@ function loadWikiPages() {
 // a fetch it started has come back.
 let acTasks = null, acTasksAt = 0, acTasksLoading = false;
 
-function taskAcMatches(query, onLoad) {
+export function taskAcMatches(query, onLoad) {
   if (!acTasks || Date.now() - acTasksAt > 60000) {
     if (!acTasksLoading) {
       acTasksLoading = true;
@@ -61,7 +61,7 @@ function taskAcMatches(query, onLoad) {
 // come back. Best first: a name that starts with what is typed, then one
 // that holds it.
 const mentionable = new Map();   // slug → { names, at, loading }
-function mentionMatches(slug, query, onLoad) {
+export function mentionMatches(slug, query, onLoad) {
   let m = mentionable.get(slug);
   if (!m) mentionable.set(slug, m = { names: [], at: 0, loading: false });
   if (!m.loading && Date.now() - m.at > 60000) {
@@ -96,7 +96,7 @@ function emojiNamed(name) {
 
 // Best first: the exact name, one that starts with the query, then one
 // containing it, then a tag (`:happy` finds 😀) or the description.
-function emojiMatches(query, onLoad) {
+export function emojiMatches(query, onLoad) {
   if (!emojiList) { loadEmoji(onLoad); return []; }
   const q = query.toLowerCase();
   const rank = e =>
@@ -121,6 +121,60 @@ function inCode(before) {
   const fences = (before.match(/^ {0,3}(`{3,}[^`\n]*$|~~~)/gm) || []).length;
   const line = before.slice(before.lastIndexOf('\n') + 1);
   return fences % 2 === 1 || (line.match(/`/g) || []).length % 2 === 1;
+}
+
+// Page slugs to offer: those every reader of the text sees. On a private
+// page all the user sees; on a group's page the shared ones and that
+// group's; on a shared page (or text on no page) the shared ones. where:
+// { page (the text's page: its slug, '' for none, null: not known),
+// folder (the editor's data-folder, or undefined) }.
+function offered(where) {
+  const slug = where.page;
+  if (slug === null || slug.startsWith('spaces/~/')) return wikiPages;
+  const own = privateFolder(where);   // a group's folder here, or ''
+  return wikiPages.filter(p => !p.startsWith('spaces/') || own && p.startsWith(own + '/'));
+}
+
+// The folder of the private or the group's page being edited
+// ("spaces/~/alice", "spaces/dev"), or ''. The editor names its page's
+// (data-folder): a private space's ("spaces/~/alice/journal") is no part
+// of the path a slug alone tells.
+function privateFolder(where) {
+  if (where.folder !== undefined) return where.folder;
+  const m = /^spaces\/(?:~\/[^/]+|[^~/][^/]*)(?=\/)/.exec(where.page || '');
+  return m ? m[0] : '';
+}
+
+// `[[idea` on a private page or a group's: a new page in its folder. It comes first (so
+// Enter makes it), unless what is typed names a page exactly: then that
+// page stays first and the offer follows. Left out for a name that exists
+// in the folder. After it, a new shared page of the name, as [[/idea|idea]]
+// (a leading / is the wiki's top: mdtext.ToSlug), left out where that
+// page exists (it is among the pages found).
+export function newPageOffers(q, found, where) {
+  const folder = privateFolder(where), name = q.trim();
+  if (!folder || !name || /[|#]/.test(name) || /^[/]|^spaces\//i.test(name)) return found;
+  const exact = toSlug(name), slug = `${folder}/${exact}`;
+  if (!exact) return found;
+  const shared = wikiPages.includes(exact) ? [] : [{ value: `/${exact}|${name}`, label: `New shared page: ${name}`, meta: exact }];
+  if (wikiPages.includes(slug)) return [...found, ...shared];
+  const space = folder.slice('spaces/'.length), group = space.startsWith('~') ? '' : space;
+  const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
+  return found.includes(exact) ? [exact, offer, ...shared, ...found.filter(p => p !== exact)] : [offer, ...shared, ...found];
+}
+
+// The pages offered that match q, the current space's first (its folder:
+// privateFolder), at most eight.
+export function pageMatches(q, where) {
+  const folder = privateFolder(where), mine = p => !!folder && p.startsWith(folder + '/');
+  const found = offered(where).filter(p => p.includes(q.toLowerCase()));
+  return [...found.filter(mine), ...found.filter(p => !mine(p))].slice(0, 8);
+}
+
+// cb when the page list has come (the visual editor's completion: `[[`
+// typed before it did).
+export function onWikiPages(cb) {
+  fields.push(cb);
 }
 
 // Measure approximate caret position inside textarea using a mirror div
@@ -190,52 +244,10 @@ export function linkAutocomplete(ta, { tasks = false, page = null } = {}) {
   // The page the text is on ('' for none, null: not known).
   const slugNow = () => typeof page === 'function' ? page() : page;
 
-  // Page slugs to offer: those every reader of the text sees. On a private
-  // page all the user sees; on a group's page the shared ones and that
-  // group's; on a shared page (or text on no page) the shared ones.
-  function offered() {
-    const slug = typeof page === 'function' ? page() : page;
-    if (slug === null || slug.startsWith('spaces/~/')) return wikiPages;
-    const own = privateFolder();   // a group's folder here, or ''
-    return wikiPages.filter(p => !p.startsWith('spaces/') || own && p.startsWith(own + '/'));
-  }
-
-  // The folder of the private or the group's page being edited
-  // ("spaces/~/alice", "spaces/dev"), or ''. The editor names its page's
-  // (data-folder): a private space's ("spaces/~/alice/journal") is no part
-  // of the path a slug alone tells.
-  function privateFolder() {
-    if (ta.dataset.folder !== undefined) return ta.dataset.folder;
-    const slug = typeof page === 'function' ? page() : page;
-    const m = /^spaces\/(?:~\/[^/]+|[^~/][^/]*)(?=\/)/.exec(slug || '');
-    return m ? m[0] : '';
-  }
-
-  // `[[idea` on a private page or a group's: a new page in its folder. It comes first (so
-  // Enter makes it), unless what is typed names a page exactly: then that
-  // page stays first and the offer follows. Left out for a name that exists
-  // in the folder. After it, a new shared page of the name, as [[/idea|idea]]
-  // (a leading / is the wiki's top: mdtext.ToSlug), left out where that
-  // page exists (it is among the pages found).
-  function newPrivate(q, found) {
-    const folder = privateFolder(), name = q.trim();
-    if (!folder || !name || /[|#]/.test(name) || /^[/]|^spaces\//i.test(name)) return found;
-    const exact = toSlug(name), slug = `${folder}/${exact}`;
-    if (!exact) return found;
-    const shared = wikiPages.includes(exact) ? [] : [{ value: `/${exact}|${name}`, label: `New shared page: ${name}`, meta: exact }];
-    if (wikiPages.includes(slug)) return [...found, ...shared];
-    const space = folder.slice('spaces/'.length), group = space.startsWith('~') ? '' : space;
-    const offer = { value: `${slug}|${name}`, label: group ? `New page for @${group}: ${name}` : `New private page: ${name}`, meta: slug };
-    return found.includes(exact) ? [exact, offer, ...shared, ...found.filter(p => p !== exact)] : [offer, ...shared, ...found];
-  }
-
-  // The pages offered that match q, the current space's first (its folder:
-  // privateFolder), at most eight.
-  function matching(q) {
-    const folder = privateFolder(), mine = p => !!folder && p.startsWith(folder + '/');
-    const found = offered().filter(p => p.includes(q.toLowerCase()));
-    return [...found.filter(mine), ...found.filter(p => !mine(p))].slice(0, 8);
-  }
+  // Where the text is, for the pages offered: its page and its folder.
+  const where = () => ({ page: slugNow(), folder: ta.dataset.folder });
+  const matching = q => pageMatches(q, where());
+  const newPrivate = (q, found) => newPageOffers(q, found, where());
 
   function update(onlyIfFocused = false) {
     if (onlyIfFocused && document.activeElement !== ta) return;

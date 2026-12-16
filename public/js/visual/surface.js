@@ -12,13 +12,16 @@
 // it stays as saved and getText stays cheap.
 //
 // opts: embedKinds (the embeds' names, data-embed-kinds), label (the
-// textbox's aria-label).
+// textbox's aria-label), page and folder (the page's slug and its
+// data-folder: which pages completion and the link dialog offer).
 //
 // `editor` is a member for the tests (tests/e2e/test_visual_roundtrip.py):
 // they edit through it as a user's keys would.
 import { Editor, EditorState, Extension, Markdown, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { CantRead, embedPatterns, keepLines, readBlocks, tidyBreaks } from './blocks.js';
 import { WIKILINK_PIPE, holdMarkedAtoms, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
+import { zoneCompletion } from './complete.js';
+import { zoneLinkDialog } from './linkdialog.js';
 
 export { CantRead };
 
@@ -123,10 +126,11 @@ const frontFirst = Extension.create({
 });
 
 // The editor: Tiptap with Zonewiki's nodes, its textbox labelled.
-function makeEditor(host, { embedKinds, label }) {
+function makeEditor(host, { embedKinds, label, page, folder }) {
   const editor = new Editor({
     element: host,
-    extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst],
+    extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst,
+      zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder })],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label } },
   });
@@ -149,8 +153,8 @@ function docOf(editor, blocks) {
 
 // visualSurface: the surface on host (a div.zv-host.page-content), empty
 // until setText.
-export function visualSurface(host, { embedKinds = [], label = 'Page text' } = {}) {
-  const editor = makeEditor(host, { embedKinds, label });
+export function visualSurface(host, { embedKinds = [], label = 'Page text', page = null, folder } = {}) {
+  const editor = makeEditor(host, { embedKinds, label, page, folder });
   const map = blockMap(editor, embedPatterns(embedKinds));
   const inputs = [];
   const placedRanges = new Set();
