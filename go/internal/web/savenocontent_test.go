@@ -5,6 +5,7 @@ package web
 // an empty content still empties the page.
 
 import (
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,6 +23,43 @@ func saveNoContentPost(sv *Server, h func(http.ResponseWriter, *http.Request), t
 	w := httptest.NewRecorder()
 	h(w, r)
 	return w
+}
+
+// The browser's FormData post (multipart) without content is refused as
+// the urlencoded one; so is a body without a length read past the limit
+// (an earlier read of the form took its error: 400, not 413, nothing
+// written).
+func TestASaveWithoutContentIsRefusedMultipartAndPastTheLimit(t *testing.T) {
+	t.Parallel()
+	const text = "# Plain\n\nKept words.\n"
+	wk := wikitest.New(t, map[string]string{"plain": text})
+	wikitest.WithUsers(t, wk, "alice")
+	sv := web(wk)
+	save := underPagesLock(sv, sv.savePage)
+	var body strings.Builder
+	mw := multipart.NewWriter(&body)
+	_ = mw.WriteField("merge", "1")
+	_ = mw.Close()
+	r := withUser(httptest.NewRequest("POST", "/edit/plain", strings.NewReader(body.String())), "alice")
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	r.SetPathValue("slug", "plain")
+	w := httptest.NewRecorder()
+	save(w, r)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "nothing was saved") {
+		t.Errorf("multipart without content: %d %q", w.Code, w.Body.String())
+	}
+	r = withUser(httptest.NewRequest("POST", "/edit/plain", strings.NewReader(url.Values{"content": {"x"}}.Encode())), "alice")
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("slug", "plain")
+	w = httptest.NewRecorder()
+	r.Body = http.MaxBytesReader(w, r.Body, 3)
+	save(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("past the limit: %d %q", w.Code, w.Body.String())
+	}
+	if got, err := wk.Pages.PageText(nil, "plain"); err != nil || got != text {
+		t.Errorf("the page is %q (%v)", got, err)
+	}
 }
 
 func TestASaveWithoutContentIsRefusedAndAnEmptyOneEmpties(t *testing.T) {
