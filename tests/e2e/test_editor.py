@@ -783,12 +783,14 @@ CARET_TOP = """t => { const cs = getComputedStyle(t), div = document.createEleme
     return t.getBoundingClientRect().top + top; }"""
 
 
-def test_the_line_typed_on_stops_below_the_bars(new_page, wiki):
+@pytest.mark.parametrize("width", [1440, 390])
+def test_the_line_typed_on_stops_below_the_bars(new_page, wiki, width):
     """In markdown, the site's top bar and the format bar under it stick
-    to the window's top; a letter typed on a line under them scrolls it
-    out from under them."""
+    to the window's top (a phone's format bar alone); a letter typed on a
+    line under them scrolls it out from under them, and so does a line
+    moved to with the arrows (the root's scroll padding, style.css)."""
     wiki.write("long", "# Long\n\n" + "".join(f"## Part {i}\n\n" + "Words here. " * 60 + "\n\n" for i in range(8)))
-    page = new_page(viewport={"width": 1440, "height": 800})
+    page = new_page(viewport={"width": width, "height": 800})
     page.goto("/edit/long")
     field = markdown_field(page).locator
     field.click()
@@ -797,4 +799,7 @@ def test_the_line_typed_on_stops_below_the_bars(new_page, wiki):
     wait_until(page, lambda: field.evaluate(CARET_TOP) < 50)
     page.keyboard.type("x")
     bar = box_of(page.locator("#format-bar"))
+    wait_until(page, lambda: field.evaluate(CARET_TOP) >= bar["y"] + bar["height"])
+    for _ in range(6):
+        page.keyboard.press("ArrowUp")
     wait_until(page, lambda: field.evaluate(CARET_TOP) >= bar["y"] + bar["height"])

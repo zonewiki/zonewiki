@@ -172,10 +172,17 @@ body {
 }
 .top-bar:not(:has(> .top-actions)) { display: contents; }
 .top-bar > .breadcrumb { order: -1; flex: 1 1 0; align-self: stretch; min-width: 0; margin: 0 .5rem 0 0; }
+/* Where the path has less room than its separators and "…" need (about
+   641px), it runs on under the badges and the top actions: they lie over
+   it, positioned, on the page's colour up to the gap before them, so they
+   keep their clicks. */
+.top-bar:has(> .breadcrumb) > :is(.top-badges, .top-actions) {
+  position: relative; align-self: stretch; background: var(--bg); box-shadow: -.5rem 0 var(--bg);
+}
 /* Without a path the bar lies over the view's top, as wide as the row, and
    lets clicks through to it but on its items. */
 .top-bar:not(:has(> .breadcrumb)) {
-  position: absolute; top: 1.5rem; left: var(--main-pad); right: var(--main-pad);
+  position: absolute; top: var(--main-pad-top); left: var(--main-pad); right: var(--main-pad);
   pointer-events: none;
 }
 .top-bar:not(:has(> .breadcrumb)) > * { pointer-events: auto; }
@@ -292,9 +299,10 @@ html.sharing :is(
 main {
   position: relative;
   --main-pad: 1.5rem;   /* its side padding; the top row aligns to it */
+  --main-pad-top: 1.5rem;   /* and its top padding: what lies over the row too */
   max-width: 800px;
   margin: 0 auto;
-  padding: 1.5rem 1.5rem 4rem;
+  padding: var(--main-pad-top) var(--main-pad) 4rem;
 }
 
 /* ── Side columns ──────────────────────────────────────────────────────────── */
@@ -1372,7 +1380,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   }
   .module-switch + .breadcrumb-sep {
     align-self: stretch; width: 1px; margin: .2rem .5rem;
-    background: var(--border); opacity: 1; font-size: 0;
+    background: var(--border); font-size: 0;
   }
 }
 /* The user button: opens the menu of who is signed in and Sign
@@ -1405,7 +1413,9 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
   .module-menu [data-key]::after { content: attr(data-key) / ""; color: var(--muted); font-size: .75rem; }
 }
 .module-menu a[aria-current] { font-weight: 600; }
-.breadcrumb-sep { opacity: .5; }
+/* Half its colour, not opacity: opacity would lift it over the badges and
+   the top actions it can run under (Top bar). */
+.breadcrumb-sep { color: color-mix(in srgb, currentColor 50%, transparent); }
 /* The breadcrumb stays on one line, and the names shrink with an ellipsis
    instead of pushing the page wider than a phone (which also pushed the
    full-screen tasks modal's buttons off-screen). */
@@ -2206,18 +2216,13 @@ body.has-notice { padding-top: var(--notice-h); }
 .wiki-legal a:hover { color: var(--link); }
 @media print { .wiki-legal { display: none; } }
 
+/* In the top bar (Top bar) the badges are items of its row, left of the
+   top actions. */
 .top-badges {
-  position: fixed;
-  top: calc(.6rem + var(--notice-h));
-  left: .6rem;
-  z-index: 200;
   display: flex;
   align-items: center;
   gap: .5rem;
 }
-/* In the top bar (Top bar) the badges are items of its row, left of the
-   top actions. */
-.top-bar:has(> .top-actions) > .top-badges { position: static; }
 @media (min-width: 641px) {
   /* 🌐 left of the module switcher, in the margin outside the content's
      edge: an item before the path, its room taken back by its margins. */
@@ -2225,8 +2230,10 @@ body.has-notice { padding-top: var(--notice-h); }
   /* Without the top actions (the pages before a login): where the row's
      badges would be. */
   .top-bar:not(:has(> .top-actions)) > .top-badges {
-    position: absolute; left: auto; top: 1.5rem; height: 2.25rem;
-    right: calc(var(--main-pad) + 9.5rem);
+    position: absolute; z-index: 200; top: var(--main-pad-top); height: 2.25rem; right: var(--main-pad);
+  }
+  .top-bar:not(:has(> .top-actions)) > .remote-badge {
+    position: absolute; top: var(--main-pad-top); height: 2.25rem; left: calc(var(--main-pad) - 1.6rem); margin: 0;
   }
 }
 
@@ -2355,11 +2362,25 @@ body.has-notice { padding-top: var(--notice-h); }
   scrollbar-width: none;
   flex-shrink: 0;
 }
+/* One row that scrolls sideways, so its height holds: --format-bar-h. The
+   line typed on, or moved to with the keys, stops below it and a line more (2em,
+   a line of the text at its line height)
+   (for the arrows, which reveal only the caret): the root's scroll padding,
+   which the browser honours when it reveals a textarea's caret. */
+:root { --format-bar-h: 2.3rem; }
 .editor-body > .format-bar {
-  position: sticky; top: var(--notice-h); z-index: 5;
+  position: sticky; top: var(--notice-h); z-index: 5; box-sizing: border-box; height: var(--format-bar-h);
   margin-inline: -.25rem; padding: .3rem .25rem 0; background: var(--bg);
 }
-@media (min-width: 641px) { .editor-body > .format-bar { top: calc(var(--notice-h) + var(--top-bar-h)); } }
+:root:has(> body.editing .editor-body > .format-bar:not([hidden])) {
+  scroll-padding-top: calc(var(--notice-h) + var(--format-bar-h) + 2em);
+}
+@media (min-width: 641px) {
+  .editor-body > .format-bar { top: calc(var(--notice-h) + var(--top-bar-h)); }
+  :root:has(> body.editing .editor-body > .format-bar:not([hidden])) {
+    scroll-padding-top: calc(var(--notice-h) + var(--top-bar-h) + var(--format-bar-h) + 2em);
+  }
+}
 /* A long title breaks, never pushes Done off a phone's screen. */
 .page-grid.editing .page-header h1 { overflow-wrap: anywhere; }
 /* The title in place (title-in-text: a whole page whose text starts with
@@ -3045,7 +3066,7 @@ main > .sheet > h2.changes-day {
   /* 16px on phones too: smaller reads poorly held in the hand (iOS uses 17). */
   body { font-size: 16px; }
 
-  main { padding: 1.5rem 1rem 3rem; }
+  main { --main-pad: 1rem; padding: var(--main-pad-top) var(--main-pad) 3rem; }
   /* What is scrolled to (a field focused, a button found) stops above the
      bottom tab bar below, not under it. */
   html { scroll-padding-bottom: 4.5rem; }
@@ -3120,7 +3141,7 @@ main > .sheet > h2.changes-day {
      that appeared then moved the whole page down under the reader's
      finger. Only a page with nothing that could show there (a visitor
      without Sign in) has no row. */
-  .top-badges { position: static; margin: 0; }
+  .top-badges { margin: 0; }
   .top-badges > * { margin-top: .1rem; }
   .top-badges:has(> *) { min-height: 1.6rem; }
   .remote-badge { display: none; }
@@ -3128,15 +3149,14 @@ main > .sheet > h2.changes-day {
   /* The badges' row already spaces the page from the top edge, so main's
      own top padding shrinks: always, not when the badge shows (that moved
      the page up as it came). */
-  body:has(.top-badges > *) main { padding-top: .5rem; }
+  body:has(.top-badges > *) main { --main-pad-top: .5rem; }
   /* That row is only for a view without the top actions (the pages
      before a login). Every other view has the top bar, as on desktop:
      the breadcrumb, the uncommitted count, and at the right end the
      menu's button, the round initial or Sign in for a visitor, with the
      bell; nothing else of the top actions (Search is the tab bar's,
      sharing mode a desktop's). */
-  body main:has(> .top-bar > .top-actions) { padding-top: .75rem; }
-  .top-bar:not(:has(> .breadcrumb)) { top: .75rem; left: 1rem; right: 1rem; }
+  body main:has(> .top-bar > .top-actions) { --main-pad-top: .75rem; }
   .top-bar > .breadcrumb { margin-right: 0; }
   .top-actions :is(.top-search, .top-sharing) { display: none; }
   .top-actions .top-user { margin-left: 0; }

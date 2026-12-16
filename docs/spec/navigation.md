@@ -316,7 +316,9 @@ The **top bar** (`.top-bar` in `layout.html`, first in `<main>`) is one row of f
 The breadcrumb comes last in the markup and first in the row (`order`), so Tab reaches the uncommitted count and the top actions before the path.
 Its height is one CSS variable, `--top-bar-h` (the 2.25rem row and a .5rem band above and below it, which its margins take back).
 While the editor is open (`body.editing`, wider than 640px) the whole bar sticks to the window's top, below a wiki notice; what sticks under it (the side columns, the markdown format bar, the preview) starts below it, and what the browser scrolls to, the visual editor's caret too, stops below it (the root's `scroll-padding-top`).
-A view without a path (search, a new page) has the bar over its top, out of the flow; a view without the top actions has no bar row (`display: contents`).
+In markdown that padding also takes the format bar (one row, `--format-bar-h`, on a phone too) and a line more, so the line typed on or moved to with the arrows stays in view; no script measures the caret.
+Where the path has less room than its separators and "…" need (about 641px), it runs on under the badges and the top actions, which lie over it on the page's colour and keep their clicks.
+A view without a path (search, a new page) has the bar over its top, out of the flow, at `main`'s padding (`--main-pad-top`, `--main-pad`); a view without the top actions has no bar row (`display: contents`): on desktop its badges and 🌐 lie over the row's place, out of the flow, so its content starts where it would without them.
 
 The **top actions** (desktop, `templates/partials/top_actions.html`, `.top-actions`) sit at the top bar's right end,
 in this order:

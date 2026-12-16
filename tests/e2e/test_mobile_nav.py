@@ -867,6 +867,7 @@ def test_the_menus_button_is_on_the_breadcrumbs_row_on_a_phone(new_page, wiki, m
         _clear_of_the_crumbs(phone, btn)
         # Nothing above the row but the page's edge; nothing else of the top actions.
         # The badges are an item of the same row (the top bar), not a row of their own.
+        expect(phone.locator("#uncommitted-badge")).to_be_visible()     # not an empty box, centred whatever its place
         badges = box_of(phone.locator(".top-bar > .top-badges"))
         assert row["y"] <= 14 and abs((badges["y"] + badges["height"] / 2) - (row["y"] + row["height"] / 2)) <= 1, (url, row, badges)
         expect(phone.locator(".top-search")).to_be_hidden()

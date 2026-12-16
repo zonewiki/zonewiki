@@ -1004,3 +1004,40 @@ def test_rename_into_private_asks_first(page, wiki, monkeypatch):
     assert (wiki.root / "ideas.md").exists()
     dialog.get_by_role("button", name="Yes, move it").click()
     page.wait_for_url("**/page/spaces/~/alice/ideas")
+
+
+def test_the_remote_badge_leaves_a_page_before_the_login_in_place(no_users, new_page, wiki, monkeypatch):
+    # Regression: on the pages before a login (setup, forgot, signup, oauth,
+    # welcome) the top bar has no row, and 🌐 fell into the page's flow, a
+    # line of its own that pushed the form down. It sits in the margin left
+    # of the content's edge, out of the flow.
+    page = new_page(viewport={"width": 1000, "height": 700})
+    tops = {}
+    for remote in (False, True):
+        monkeypatch.setattr(settings, "ZONE_ALLOW_REMOTE", remote)
+        page.goto("/setup")
+        tops[remote] = box_of(page.locator("form.login-form"))["y"]
+    globe, form = box_of(page.locator(".remote-badge")), box_of(page.locator("form.login-form"))
+    assert tops[True] == tops[False], tops
+    assert globe["x"] >= 0 and globe["y"] < form["y"], (globe, form)
+
+
+def test_an_overflowing_path_stays_under_the_badges(new_page, wiki):
+    # Regression: at about 641px the module switcher leaves the path less
+    # room than its "…" and separators need; they overflowed over the
+    # uncommitted badge and the Search pill, and the "…" took the badge's
+    # clicks. The badges and the top actions lie over the path's overflow.
+    _side_wiki(wiki)
+    wiki.write("garden/beds/a-long-page-name-here", "# A long page name here\n")
+    page = new_page(viewport={"width": 641, "height": 700})
+    page.goto("/page/garden/beds/a-long-page-name-here")
+    for sel in ("#uncommitted-badge", ".top-search"):
+        expect(page.locator(sel)).to_be_visible()
+        # Every point of the box, across its centre line, is the item's own.
+        missed = page.locator(sel).evaluate(
+            "el => { const b = el.getBoundingClientRect(), y = b.y + b.height / 2, out = [];"
+            " for (let x = Math.ceil(b.x) + 1; x < b.right - 1; x += 2)"
+            "   if (!el.contains(document.elementFromPoint(x, y))) out.push([x, document.elementFromPoint(x, y)?.className]);"
+            " return out; }")
+        assert missed == [], (sel, missed)
+    page.screenshot(path=str(SCREENSHOT_DIR / "top-bar-641-overflow.png"), clip={"x": 0, "y": 0, "width": 641, "height": 90})

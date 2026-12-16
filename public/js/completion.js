@@ -180,7 +180,7 @@ export function onWikiPages(cb) {
 
 // Measure approximate caret position inside textarea using a mirror div
 // (js/editor.js too: the line typed on, below the bars).
-export function getCaretCoords(el) {
+function getCaretCoords(el) {
   const computed = window.getComputedStyle(el);
   const mirror = document.createElement('div');
   Object.assign(mirror.style, {
