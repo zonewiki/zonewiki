@@ -7,10 +7,10 @@ import re
 from datetime import date, timedelta
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError, expect
 
 from conftest import make_list, pick_date
-from editor_driver import END, page_editor, task_notes
+from editor_driver import END, MarkdownField, page_editor, task_notes
 from tests import settings
 from tests.conftest import own_tasks_file
 from test_usability import wait_until
@@ -123,13 +123,17 @@ def _edit_with_cursor(page, wiki, text, at, end=None):
 
 
 def _make_task_at(page, wiki, text, anchor=None):
-    """The editor on notes holding text, the caret after anchor (all the
-    text selected without one), then Make task, on either surface."""
+    """The editor on notes holding text, the caret after anchor, then Make
+    task, on either surface. Without an anchor: text selected, from its
+    start in the page's middle (markdown), or all of it (visual, which
+    selects by blocks: the page's heading stays as it is)."""
     wiki.write("notes", "# Notes\n\n" + text)
     page.goto("/edit/notes")
     editor = page_editor(page)
     if anchor:
         editor.caret_after(anchor)
+    elif isinstance(editor, MarkdownField):
+        editor.select(len("# Notes\n\n"), END)
     else:
         editor.select_all()
     page.locator(".tasks-app[data-ready]").wait_for(state="attached")   # the hidden tasks has started
@@ -141,7 +145,8 @@ def _save_modal(page):
     page.locator("#task-edit-modal").get_by_role("button", name="Save").click()
 
 
-@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's")
+@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's",
+                           visual_raises=PlaywrightTimeoutError)
 def test_make_task_from_the_current_line_opens_the_tasks_modal(page, wiki):
     _make_task_at(page, wiki, "Action items:\n- [ ] Call Bob tomorrow #work\nend", "Call")
     modal = page.locator("#task-edit-modal")
@@ -211,12 +216,13 @@ def test_make_task_made_but_unanswered_still_writes_the_ref_once(page, wiki):
         f"# Notes\n\nAction items:\n- [[task:{t['id'][:8]}]]\nend")
 
 
-@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's")
+@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's",
+                           visual_raises=PlaywrightTimeoutError)
 def test_make_tasks_from_selected_lines_shares_the_modal_fields(page, wiki):
     existing = _task(page, title="Already a task")
     text = (f"## Action items\n- [ ] First thing\n\n1. Second thing tomorrow #home\n"
             f"- [[task:{existing['id'][:8]}]]\nPlain line")
-    _make_task_at(page, wiki, text)         # all of it: the page's heading stays as it is
+    _make_task_at(page, wiki, text)
     batch = page.locator("#task-edit-batch")
     expect(batch).to_be_visible()
     expect(page.locator("#task-edit-title")).to_be_hidden()
@@ -467,7 +473,8 @@ def test_make_task_from_a_selection_inside_a_sentence(page, wiki):
         f"# Notes\n\nWe agreed: [[task:{t['id'][:8]}]] Done.")
 
 
-@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's")
+@pytest.mark.both_surfaces(visual_xfail="Make task in the visual editor is V5's toolbar and V7's",
+                           visual_raises=PlaywrightTimeoutError)
 def test_make_task_undo_deletes_the_task_and_restores_the_text(page, wiki):
     _make_task_at(page, wiki, "- [ ] Water plants", "Water")
     _save_modal(page)

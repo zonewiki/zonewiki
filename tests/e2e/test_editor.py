@@ -13,8 +13,14 @@ from conftest import _new_page, box_of, wait_until
 from editor_driver import END, VisualField, page_editor, task_notes
 
 
+def typed_end(typed, surface):
+    """What a page typed at its end ends with: the visual editor ends its
+    new paragraph with a line break, the markdown one adds nothing."""
+    return typed + "\n" if surface == "visual" else typed
+
+
 @pytest.mark.both_surfaces
-def test_autosave_writes_file_without_commit(page, wiki):
+def test_autosave_writes_file_without_commit(page, wiki, editor_surface):
     wiki.write("notes", "# Notes\n\n")
     wiki.git("add", "-A")
     wiki.git("commit", "-qm", "seed")
@@ -32,8 +38,7 @@ def test_autosave_writes_file_without_commit(page, wiki):
 
     # Debounced ~2s after the last keystroke, then the dot clears.
     expect(dot).not_to_have_class("save-dot unsaved", timeout=5000)
-    # (The visual editor ends its new paragraph with a line break.)
-    assert wiki.read("notes").rstrip("\n").endswith("typed in the browser")
+    assert wiki.read("notes").endswith(typed_end("typed in the browser", editor_surface))
     assert wiki.head() == head, "auto-save must not commit"
 
 
@@ -73,7 +78,7 @@ def test_ctrl_s_is_done(page, wiki):
 
 
 @pytest.mark.both_surfaces
-def test_navigating_away_saves_pending_edit(page, wiki):
+def test_navigating_away_saves_pending_edit(page, wiki, editor_surface):
     wiki.write("draft", "# Draft\n\n")
     page.goto("/edit/draft")
     page_editor(page)
@@ -82,7 +87,7 @@ def test_navigating_away_saves_pending_edit(page, wiki):
     # Leave well inside the 2s debounce: the pagehide beacon must catch it.
     page.goto("/page/index")
     page.wait_for_timeout(300)
-    assert wiki.read("draft").rstrip("\n").endswith("not yet auto-saved")
+    assert wiki.read("draft").endswith(typed_end("not yet auto-saved", editor_surface))
 
 
 @pytest.fixture()
@@ -125,7 +130,7 @@ def slow_saves(browser, base_url, wiki):
 
 
 @pytest.mark.both_surfaces
-def test_overlapping_autosaves_are_no_conflict(slow_saves, wiki):
+def test_overlapping_autosaves_are_no_conflict(slow_saves, wiki, editor_surface):
     # The second auto-save starts while the first one's answer is still out.
     # It used to send the hash from before the first save and be refused:
     # "File was modified on disk while you were editing."
@@ -139,11 +144,11 @@ def test_overlapping_autosaves_are_no_conflict(slow_saves, wiki):
     page.keyboard.type(" two")
     expect(page.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=10000)
     expect(page.locator(".conflict-banner")).to_have_count(0)
-    assert wiki.read("notes").rstrip("\n").endswith("one two")
+    assert wiki.read("notes").endswith(typed_end("one two", editor_surface))
 
 
 @pytest.mark.both_surfaces
-def test_done_waits_for_autosave_in_flight(slow_saves, wiki):
+def test_done_waits_for_autosave_in_flight(slow_saves, wiki, editor_surface):
     page = slow_saves
     wiki.write("notes", "# Notes\n\n")
     page.goto("/edit/notes")
@@ -154,7 +159,7 @@ def test_done_waits_for_autosave_in_flight(slow_saves, wiki):
     page.keyboard.type(" two")
     page.keyboard.press("Control+s")
     page.wait_for_url("**/page/notes", timeout=10000)
-    assert wiki.read("notes").rstrip("\n").endswith("one two")
+    assert wiki.read("notes").endswith(typed_end("one two", editor_surface))
     assert wiki.git("log", "-1", "--format=%s").strip() == "Update notes"
 
 
@@ -319,7 +324,8 @@ def test_an_upload_keeps_the_undo_history(page, wiki, how):
     editor.expect_not_text(typed)
 
 
-@pytest.mark.both_surfaces(visual_xfail="uploads in the visual editor are V7's (js/visual)")
+@pytest.mark.both_surfaces(visual_xfail="uploads in the visual editor are V7's (js/visual)",
+                           visual_raises=AssertionError)
 def test_a_file_dropped_on_the_editor_is_uploaded_and_linked(page, wiki):
     wiki.write("files", "# Files\n\nsee\n")
     page.goto("/edit/files")

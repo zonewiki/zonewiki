@@ -26,7 +26,7 @@ expect_… methods wait as expect() does.
 import re
 import time
 
-from playwright.sync_api import expect
+from playwright.sync_api import Error as PlaywrightError, expect
 
 # select(…, END): the end of the text.
 END = "end"
@@ -164,14 +164,19 @@ class VisualField:
     # What it holds.
 
     def text(self) -> str:
-        return self._live("return s.getText();")
+        return self._live("return s ? s.getText() : null;")   # null while a reloaded page loads
 
     def _wait_text(self, value, want: bool, timeout: float):
         match = (lambda t: t is not None and value.search(t) is not None) if isinstance(value, re.Pattern) \
             else (lambda t: t == value)
         end = time.monotonic() + timeout / 1000
         while True:
-            got = self.text()
+            try:
+                got = self.text()
+            except PlaywrightError as e:   # the page left meanwhile (Reload theirs)
+                if "context was destroyed" not in str(e):
+                    raise
+                got = None
             if match(got) == want:
                 return
             if time.monotonic() > end:
@@ -197,9 +202,13 @@ class VisualField:
     # Changing it.
 
     def set_text(self, value: str):
-        """Replaces all the text as one undoable input, focused: the
-        surface's applyText (Tiptap's paste reads text/plain as plain text,
-        not as markdown, so a paste wouldn't put the markdown in)."""
+        """Replaces all the text as one undoable input (the unsaved dot,
+        auto-save), focused: the surface's applyText. A merge, not an edit:
+        each block is kept as given and written back byte for byte, never
+        through the serializer, and the selection isn't one a user made. So
+        a test of what the visual editor writes types (type, press) instead.
+        (Not a paste: Tiptap reads a pasted text/plain as plain paragraphs,
+        not markdown.)"""
         self.select_all()
         self._live("s.applyText(a);", value)
 
@@ -243,12 +252,48 @@ class VisualField:
         self.page.evaluate(_VISUAL_CARET_AFTER, text)
 
 
+# The surface a test runs on (the editor_surface fixture, when the test
+# is parametrised over it), None otherwise: page_editor checks the page
+# opened in it, so a visual run that fell back to markdown can't pass as
+# a second markdown run.
+WANTED = None
+
+# Whether page_editor has seen this document before (set on its first look).
+_SEEN = "() => { const seen = !!window.zoneDriverSeen; window.zoneDriverSeen = true; return seen; }"
+
+# Merge by hand's swap: the one way a visual run is in markdown by design.
+_HAND_MERGE_NOTE = "Merging by hand is done in the markdown editor."
+
+# Two frames: what the editor put off to the next one (Tiptap's focus
+# command focuses in a requestAnimationFrame) has happened, so keys
+# pressed after it reach the editor, not the page's shortcuts.
+_FRAMES = "() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))"
+
+
 def page_editor(scope, timeout: float = 10000):
     """The page editor (/edit/…), in a page or a locator: once it has
-    settled on its surface, a MarkdownField or a VisualField."""
+    settled on its surface and taken the focus it was given, a
+    MarkdownField or a VisualField. The first look at a page checks it
+    opened in the surface the test runs on (WANTED)."""
     form = scope.locator("#editor-form[data-surface]")
-    expect(form).to_have_count(1, timeout=timeout)
-    if form.get_attribute("data-surface") == "visual":
+    page = getattr(scope, "page", scope)
+    for tries in range(3):
+        expect(form).to_have_count(1, timeout=timeout)
+        try:
+            page.evaluate(_FRAMES)
+            surface = form.get_attribute("data-surface")
+            seen = page.evaluate(_SEEN)
+            break
+        except PlaywrightError as e:
+            # The page left meanwhile (Reload theirs reloads it): look at the next one.
+            if "context was destroyed" not in str(e) or tries == 2:
+                raise
+    if WANTED and not seen and surface != WANTED:
+        note = scope.locator("#editor-note")
+        assert WANTED == "visual" and note.is_visible() and note.text_content() == _HAND_MERGE_NOTE, (
+            f"the test runs on the {WANTED} editor, the page is in {surface}"
+            + (f" ({note.text_content()})" if note.is_visible() else ""))
+    if surface == "visual":
         return VisualField(scope)
     return markdown_field(scope)
 

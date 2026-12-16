@@ -452,16 +452,19 @@ SURFACES = ["markdown", "visual"]
 
 
 def pytest_configure(config):
-    config.addinivalue_line("markers", "both_surfaces(visual_xfail=None): run the test on each of the page "
+    config.addinivalue_line("markers", "both_surfaces(visual_xfail=None, visual_raises=None): run the test on each of the page "
                             "editor's surfaces, markdown and visual (the editor_surface fixture); visual_xfail: "
-                            "why the visual run may fail yet (what it waits for)")
+                            "why the visual run may fail yet (what it waits for), visual_raises: with which exception")
 
 
 def both_surfaces_param(surface, kw):
     """One surface of a both_surfaces test: the visual one expected to fail
-    (not strictly) while visual_xfail names what it waits for."""
+    (not strictly, and only with visual_raises, the failure it waits for)
+    while visual_xfail names what it waits for."""
     why = kw.get("visual_xfail") if surface == "visual" else None
-    return pytest.param(surface, marks=pytest.mark.xfail(reason=why, strict=False)) if why else surface
+    if not why:
+        return surface
+    return pytest.param(surface, marks=pytest.mark.xfail(reason=why, raises=kw["visual_raises"], strict=False))
 
 
 @pytest.fixture(autouse=True)
@@ -476,10 +479,18 @@ def editor_surface(request, monkeypatch):
     """The page editor's surface for the test: the wiki's default editor
     (editor = … in .zone/config) set to it; "markdown" when the test isn't
     parametrised. A test marked @pytest.mark.both_surfaces gets each in
-    turn; editor_driver.page_editor gives the field of the one live."""
+    turn; editor_driver.page_editor gives the field of the one live, and
+    fails when the page didn't open in it. A test that changes
+    settings.CONFIG_FILE adds to it: replaced, the editor key is gone."""
     surface = getattr(request, "param", "markdown")
     if surface not in SURFACES:
         raise ValueError(f"no editor surface {surface!r}: {SURFACES}")
+    # page_editor checks the page opened in it (the driver: imported by
+    # the tests that use it, not here, where it isn't on the path when this
+    # file is loaded as tests.e2e.conftest).
+    driver = sys.modules.get("editor_driver")
+    if driver:
+        monkeypatch.setattr(driver, "WANTED", surface if hasattr(request, "param") else None)
     if surface == "visual":
         # First: before any [section] the test's own settings may open.
         monkeypatch.setattr(settings, "CONFIG_FILE", "editor = visual\n" + settings.CONFIG_FILE)

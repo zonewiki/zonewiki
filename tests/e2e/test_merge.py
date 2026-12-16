@@ -40,7 +40,8 @@ def saved(pg):
 
 
 @pytest.mark.both_surfaces(visual_xfail="the visual applyText replaces the block she edits, and her caret "
-                                        "leaves it for the next block (js/visual/surface.js)")
+                                        "leaves it for the next block (js/visual/surface.js)",
+                           visual_raises=AssertionError)
 def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_surface):
     alice, bob = editors
     type_after(bob, " By Bob.", "Second.")
