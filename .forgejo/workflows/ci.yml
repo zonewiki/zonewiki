@@ -154,7 +154,7 @@ jobs:
             refs/tags/v*)    tags="$tags $image:${GITHUB_REF_NAME#v}" ;;
           esac
           # Same format as run.sh's.
-          build=$(git log -1 --format='%h %cd' --date=format:'%Y-%m-%d %H:%M')
+          build=$(TZ=UTC git log -1 --format='%h %cd' --date=format-local:'%Y-%m-%d %H:%M UTC')
           echo "registry=$registry" >> "$GITHUB_OUTPUT"
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
           echo "build=$build" >> "$GITHUB_OUTPUT"

@@ -278,7 +278,7 @@ A port another program has stops Zonewiki with what to do (`portTaken` in `go/in
 The message asks whether a Zonewiki runs already, and names AirPlay Receiver only for port 5000.
 `zonewiki --help` lists the flags, the commands (`user`, `group`, `config`, `eval`, `health`, `manual`, `licenses`; each takes `--help` too) and the environment.
 A word left after the flags is refused with exit 2 and nothing starts (`noCommand` in `go/main.go`): a typo, `upgrade` (0.8's), or a command written after a flag.
-`zonewiki version` (or `--version`) prints the version and the build, as the start-up line does (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22)`), without a wiki.
+`zonewiki version` (or `--version`) prints the version and the build, as the start-up line does (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22 UTC)`), without a wiki.
 
 ### What the binary holds
 
@@ -793,17 +793,18 @@ Between releases the version carries `-dev` and names the next release (`0.6.0-d
 The release commit drops the suffix and gets the tag; the commit after it starts the next `-dev`.
 1.0 will promise that a newer Zonewiki takes an older wiki over by itself (a step for each change of The data format, below) and that the MCP tools and settings don't break without notice.
 (The numbers 1.0 to 2.0 in the history from before Zonewiki was published were never released.)
-Next to it the build is shown: the commit it was built from plus that commit's date, e.g. `c28ec9e 2026-09-26 19:22`, with ` +dirty` when `go/` or `public/` had uncommitted changes
+Next to it the build is shown: the commit it was built from plus that commit's date with its time zone, e.g. `c28ec9e 2026-09-26 19:22 UTC`, with ` +dirty` when `go/` or `public/` had uncommitted changes
 (a commit can't contain its own hash, so this part can't be a committed constant).
 
 | Where | What it shows |
 |-------|---------------|
-| The shortcuts modal (`?`) | Both (`Zonewiki 0.5.0 · c28ec9e 2026-09-26 19:22`) |
+| The shortcuts modal (`?`) | Both (`Zonewiki 0.5.0 · c28ec9e 2026-09-26 19:22 UTC`) |
 | Every page's bottom-left corner | The version and short hash (`Zonewiki 0.5.0 · c28ec9e`, `+dirty` when so) |
 | The `<meta name="generator">` tag | The version |
 | `/api/version` | `{ version, build }` |
-| `zonewiki version`, `--version` | Both, as the start-up line (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22)`) |
+| `zonewiki version`, `--version` | Both, as the start-up line (`Zonewiki 0.5.0 (c28ec9e 2026-09-26 19:22 UTC)`) |
 
+The date is always in UTC, which it names: run.sh, CI and a binary built from a checkout write it so.
 The corner shows the full build on hover (`.zone-build` in `layout.html`); it is faint, only from 1140px wide where the margin beside the text column has room, and not in the editor.
 
 The image has no `.git`, so `run.sh` computes the build string and passes it as the `ZONE_BUILD` build arg

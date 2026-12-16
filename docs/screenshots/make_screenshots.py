@@ -36,8 +36,8 @@ os.environ.pop("ZONE_ALLOW_REMOTE", None)
 USER, PASSWORD = "anna", "screenshots-pw"
 # The commit the screenshots show at the bottom left, without "+dirty".
 os.environ["ZONE_BUILD"] = subprocess.run(
-    ["git", "-c", "safe.directory=*", "-C", str(ROOT), "log", "-1", "--format=%h %cd", "--date=format:%Y-%m-%d %H:%M"],
-    capture_output=True, text=True).stdout.strip() or "unknown"
+    ["git", "-c", "safe.directory=*", "-C", str(ROOT), "log", "-1", "--format=%h %cd", "--date=format-local:%Y-%m-%d %H:%M UTC"],
+    capture_output=True, text=True, env={**os.environ, "TZ": "UTC"}).stdout.strip() or "unknown"
 sys.path.insert(0, str(ROOT))
 
 TODAY = date.today()

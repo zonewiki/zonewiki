@@ -950,3 +950,19 @@ def test_run_sh_alone_says_what_it_needs(tmp_path, sandbox):
     shutil.copy(REPO / "run.sh", tmp_path / "run.sh")
     r = subprocess.run(["./run.sh", "up"], cwd=tmp_path, env=env, capture_output=True, text=True)
     assert r.returncode == 1 and "needs compose.yaml beside it" in r.stderr
+
+
+def test_the_build_label_is_the_commits_time_in_utc_and_says_so(sandbox, tmp_path):
+    """ZONE_BUILD names its time zone: a commit made at 20:32 in Vienna (+0100)
+    is labelled 19:32 UTC, whatever zone the commit or the machine is in."""
+    repo, env, log = sandbox
+    wiki = tmp_path / "wiki"
+    wiki.mkdir()
+    (repo / ".env").write_text(f"ZONE_DATA={wiki}\n")
+    when = {**env, "GIT_COMMITTER_DATE": "2026-12-16T20:32:00+01:00", "TZ": "Europe/Vienna"}
+    _git(repo, "commit", "-q", "--no-verify", "--allow-empty", "-m", "dated", env=when)
+    head = _git(repo, "log", "-1", "--format=%h").stdout.strip()
+    r = subprocess.run(["./run.sh", "up"], cwd=repo, env={**env, "TZ": "Europe/Vienna"},
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    assert f"ZONE_BUILD={head} 2026-12-16 19:32 UTC" in log.read_text()

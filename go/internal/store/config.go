@@ -439,6 +439,7 @@ func (st *Store) BuildOf(getenv func(string) string) string {
 }
 
 // sourceBuild is the build Zonewiki runs from, as "<short hash> <commit date>"
+// (in UTC, named: "abc1234 2026-09-26 19:22 UTC")
 // ("+dirty" when built with uncommitted changes), from what go build
 // recorded. The container image is built without .git, so run.sh passes
 // the same string in ZONE_BUILD instead. Shown next to the version.
@@ -464,7 +465,7 @@ func (st *Store) sourceBuild() string {
 	}
 	build := rev[:7]
 	if t, err := time.Parse(time.RFC3339, at); err == nil {
-		build += " " + t.In(st.Zone()).Format("2006-01-02 15:04")
+		build += " " + t.UTC().Format("2006-01-02 15:04") + " UTC"
 	}
 	if dirty {
 		build += " +dirty"

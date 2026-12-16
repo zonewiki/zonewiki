@@ -93,13 +93,13 @@ elif [[ $ENGINE == docker && "$(id -u)" -ne 0 && -z "$(env_val ZONE_UID)" ]] &&
   export ZONE_UID=0 ZONE_GID=0
 fi
 
-# The build Zonewiki's image comes from ("<hash> <commit date>", "+dirty" with
+# The build Zonewiki's image comes from ("<hash> <commit date> UTC", "+dirty" with
 # uncommitted source changes), shown next to Zonewiki's version; same format as
 # a local go build's (go/internal/store/config.go sourceBuild).
 # Only a checkout's: the prebuilt image carries CI's.
 ZONE_BUILD=
 [[ -z "$CHECKOUT" ]] ||
-  ZONE_BUILD=$(git log -1 --format='%h %cd' --date=format:'%Y-%m-%d %H:%M' 2>/dev/null || true)
+  ZONE_BUILD=$(TZ=UTC git log -1 --format='%h %cd' --date=format-local:'%Y-%m-%d %H:%M UTC' 2>/dev/null || true)
 if [[ -n "$ZONE_BUILD" && -n "$(git status --porcelain -- go public 2>/dev/null)" ]]; then
   ZONE_BUILD="$ZONE_BUILD +dirty"
 fi
