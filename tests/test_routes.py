@@ -83,11 +83,14 @@ class TestViewPage:
             # server, so the highlight is there at first paint.
             assert len(re.findall(rf'data-module="{module}"[^>]*aria-current="page"', body)) == 2, url
             assert body.count('aria-current="page"') == 2, url
-        # Search results belong to no module; the editor has none either.
+        # The editor is in its page's frame: the page's module, marked alike.
+        edit = client.get("/edit/my-page", headers=HOST).get_data(as_text=True)
+        assert 'data-module="wiki"' in edit.split("<body", 1)[1].split(">", 1)[0]
+        assert len(re.findall(r'data-module="wiki"[^>]*aria-current="page"', edit)) == 2
+        assert edit.count('aria-current="page"') == 2
+        # Search results belong to no module.
         search = client.get("/search?q=page", headers=HOST).get_data(as_text=True)
         assert "data-module=" not in search.split("<body", 1)[1].split(">", 1)[0]
-        assert 'data-module=' not in client.get("/edit/my-page", headers=HOST).get_data(
-            as_text=True).split("<body", 1)[1].split(">", 1)[0]
 
     def test_breadcrumb_root_is_the_module_switcher(self, client, wiki_dir):
         write_page(wiki_dir, "my-page", "# My Page\n")
@@ -184,15 +187,17 @@ class TestViewPage:
         wiki = bar.split('data-module="wiki"', 1)[1].split("</a>", 1)[0]
         assert '<path d="M12 7.25v6.25H2.5V4h6.25"' in wiki and '<rect x="10.5" y="2.5" width="3" height="3"' in wiki
 
-    def test_phone_action_buttons_on_views_not_in_editor(self, client, wiki_dir):
+    def test_phone_action_buttons_on_views_hidden_in_editor(self, client, wiki_dir):
         write_page(wiki_dir, "my-page", "# My Page\n")
-        for url in ("/page/my-page", "/tasks"):
+        for url in ("/page/my-page", "/tasks", "/edit/my-page"):
             body = client.get(url, headers=HOST).data.decode()
-            assert all(f'class="action-{a}"' in body for a in ("new-note", "task", "search"))
-        # The editor has its own toolbar and the keyboard owns the bottom edge.
-        assert 'class="action-buttons"' not in client.get("/edit/my-page", headers=HOST).data.decode()
+            assert all(f'class="action-{a}"' in body for a in ("new-note", "task", "search")), url
+        # The editor is in its page's frame, the bar with it, but on a phone
+        # the keyboard owns the bottom edge: the bar is hidden while editing.
+        css = client.get("/public/style.css", headers=HOST).data.decode()
+        assert "body.editing .action-buttons { display: none; }" in css
 
-    def test_desktop_top_actions_on_views_not_in_editor(self, client, wiki_dir):
+    def test_desktop_top_actions_on_views_and_in_editor(self, client, wiki_dir):
         # Search, at the start of <main> so the CSS can put it at the top
         # right, in line with the breadcrumb; while sharing mode is on, the
         # Sharing chip before it, which turns it off (off, it takes no room).
@@ -208,14 +213,15 @@ class TestViewPage:
             return re.findall(r'<button type="button" class="top-([\w-]+)"(?: aria-pressed="true")? aria-label="([^"]+)" title="([^"]+)"',
                               top[1].split("</div>", 1)[0])
 
-        for url in ("/page/my-page", "/tasks", "/notes"):
+        # The editor is in its page's frame: the same buttons.
+        urls = ("/page/my-page", "/tasks", "/notes", "/edit/my-page")
+        for url in urls:
             assert top_buttons(url) == [("search", "Search", "Search (Ctrl+P)")], url
         client.set_cookie("zone-sharing", "1")
-        for url in ("/page/my-page", "/tasks", "/notes"):
+        for url in urls:
             assert top_buttons(url) == [
                 ("sharing", "Sharing mode is on: turn it off", "Sharing mode is on: click to show everything again (S)"),
                 ("search", "Search", "Search (Ctrl+P)")], url
-        assert 'class="top-actions"' not in client.get("/edit/my-page", headers=HOST).data.decode()
 
     def test_sharing_mode_is_rendered_from_the_cookie(self, client, wiki_dir):
         # The server renders html.sharing from the cookie: from the first
@@ -540,11 +546,13 @@ class TestViewPage:
             "Print…", "Watch"]
         assert 'id="page-rename-dialog"' not in body
 
-    def test_only_page_views_and_the_tasks_are_wide(self, client, wiki_dir):
-        # The Tasks page has its lists in the left column (docs/spec/tasks.md).
+    def test_only_pages_their_editor_and_the_tasks_are_wide(self, client, wiki_dir):
+        # The Tasks page has its lists in the left column (docs/spec/tasks.md);
+        # the editor is in its page's frame, rails and all.
         write_page(wiki_dir, "garden", "# Garden\n")
-        assert 'class="wide"' in client.get("/tasks", headers=HOST).get_data(as_text=True)
-        for url in ("/notes", "/search?q=garden", "/edit/garden"):
+        for url in ("/tasks", "/edit/garden"):
+            assert 'class="wide"' in client.get(url, headers=HOST).get_data(as_text=True), url
+        for url in ("/notes", "/search?q=garden"):
             assert 'class="wide"' not in client.get(url, headers=HOST).get_data(as_text=True), url
 
 

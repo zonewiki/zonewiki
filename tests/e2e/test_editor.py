@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import _new_page, box_of, wait_until
-from editor_driver import END, VisualField, page_editor, task_notes
+from editor_driver import END, VisualField, markdown_field, page_editor, task_notes
 
 
 def typed_end(typed, surface):
@@ -384,7 +384,7 @@ def test_the_preview_takes_the_side_columns_place(new_page, wiki):
     assert abs(text["width"] - 46 * 16) < 1 and table["width"] > text["width"] + 100
     # The text is as tall as it is, the window scrolls it; the preview
     # stays in view and follows.
-    assert page.evaluate("() => { const t = document.getElementById('editor-textarea'); return t.scrollHeight <= t.clientHeight + 1; }")
+    assert markdown_field(page).locator.evaluate("t => t.scrollHeight <= t.clientHeight + 1")
     page.mouse.wheel(0, 600)
     expect(page.locator(".preview-pane")).to_have_css("position", "sticky")
     page.wait_for_function("() => document.querySelector('.preview-pane').getBoundingClientRect().top === 0")
