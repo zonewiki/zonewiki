@@ -77,10 +77,12 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     }),
     // How far the window has scrolled through the field, 0 at its top to
     // 1 at its end: the editor's field is as tall as its text (#editor-textarea),
-    // and the window scrolls. Not while the field is hidden.
+    // and the window scrolls. Not while the field is hidden. A field the
+    // window shows whole has nowhere to scroll through: 0.
     scrollRatio: () => {
       const r = textarea.getBoundingClientRect();
-      return Math.min(1, Math.max(0, -r.top / (r.height - window.innerHeight || 1)));
+      if (r.height <= window.innerHeight) return 0;
+      return Math.min(1, Math.max(0, -r.top / (r.height - window.innerHeight)));
     },
     onScroll: cb => window.addEventListener('scroll', () => { if (textarea.offsetParent) cb(); }, { passive: true }),
     toggleCheckboxAt: at => toggleCheckboxInTextarea(textarea, at),

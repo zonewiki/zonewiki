@@ -2305,7 +2305,7 @@ body.has-notice { --notice-h: 2rem; padding-top: var(--notice-h); }
   flex-shrink: 0;
 }
 .editor-body > .format-bar {
-  position: sticky; top: 0; z-index: 5;
+  position: sticky; top: var(--notice-h); z-index: 5;
   margin-inline: -.25rem; padding: .3rem .25rem 0; background: var(--bg);
 }
 /* A long title breaks, never pushes Done off a phone's screen. */
@@ -2383,7 +2383,7 @@ body.editing .zone-build { display: none; }
 .zv-toolbar::-webkit-scrollbar { display: none; }
 @media (min-width: 641px) {
   .zv-wrap > .zv-toolbar {
-    position: sticky; top: 0; z-index: 5;
+    position: sticky; top: var(--notice-h); z-index: 5;
     margin-inline: -.25rem; padding: .3rem .25rem; background: var(--bg);
   }
 }
@@ -2523,8 +2523,8 @@ body.editing .zone-build { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .rail { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .page-col { justify-self: stretch; margin-inline: 0; }
   .page-grid.editing > .preview-pane.visible {
-    position: sticky; top: 0; align-self: start;
-    max-height: 100vh; box-sizing: border-box; overflow-y: auto;
+    position: sticky; top: var(--notice-h); align-self: start;
+    max-height: calc(100vh - var(--notice-h)); box-sizing: border-box; overflow-y: auto;
   }
   #editor-preview { container-type: inline-size; }
   #editor-preview > * { max-width: 46rem; }

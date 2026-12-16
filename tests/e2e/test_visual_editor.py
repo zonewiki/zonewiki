@@ -78,6 +78,25 @@ def test_a_page_opens_in_visual_by_the_wikis_default(page, wiki):
     expect(page.locator("#editor-note")).to_be_hidden()
 
 
+def test_a_page_opening_in_visual_never_shows_the_preview_on_the_way(page, wiki):
+    # On a wide screen the preview is the markdown editor's: not shown
+    # while the visual editor loads (the page's columns would jump), and
+    # there once the user switches to markdown.
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    previews = visual_editor_posts(page, "/api/preview")
+    held = visual_switch_held(page)
+    page.goto("/edit/odd")
+    visual_held_wait(page, held)
+    expect(page.locator(".preview-pane")).to_be_hidden()
+    held[0].continue_()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    expect(page.locator(".preview-pane")).to_be_hidden()
+    assert previews == []
+    page.locator("#editor-to-markdown").click()
+    expect(page.locator(".preview-pane")).to_be_visible()
+
+
 def test_opening_and_leaving_without_an_edit_saves_nothing(page, wiki):
     wiki.write("odd", ODD)
     wiki.git("add", "-A")
@@ -227,15 +246,14 @@ def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
     wiki.write("odd", ODD)
     visual_editor_default(page)
     choices = visual_editor_posts(page, "/api/editor-choice")
-    held = []
-    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: held.append(r))
+    held = visual_switch_held(page)
     page.goto("/edit/odd")
     expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
     with page.expect_response("**/api/editor-choice"):
         page.locator("#editor-to-markdown").click()
     assert choices == ["editor=markdown"]
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     page.wait_for_timeout(300)   # what a late swap would take
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
@@ -259,21 +277,16 @@ def visual_switch_one_editor(page, wiki):
     assert "Last para. Typed.\n" in wiki.read("odd")
 
 
-class VisualSwitchHeld(list):
-    """The requests held back; held[i] waits for the i-th to come (a click
-    starts the import, which reaches the route a moment later)."""
-    def __init__(self, page):
-        super().__init__()
-        self.page = page
-
-    def __getitem__(self, i):
-        wait_until(self.page, lambda: len(self) > i, settled=False)
-        return super().__getitem__(i)
+def visual_held_wait(page, held, i=0):
+    """held[i], once it has come: a list of held requests (visual_switch_held,
+    visual_editor_hold) grows a moment after the click that sends one."""
+    wait_until(page, lambda: len(held) > i, settled=False)
+    return held[i]
 
 
 def visual_switch_held(page):
     """surface.js, held until the test lets it go."""
-    held = VisualSwitchHeld(page)
+    held = []
     page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: held.append(r))
     return held
 
@@ -286,7 +299,7 @@ def test_visual_pressed_while_the_page_opens_in_visual_makes_one_editor(page, wi
     expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
     page.locator("#editor-to-visual").click()
     page.locator("#editor-to-visual").click()
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     visual_switch_one_editor(page, wiki)
 
 
@@ -298,7 +311,7 @@ def test_markdown_pressed_after_visual_while_it_loads_keeps_markdown(page, wiki)
     visual_editor_open(page, "odd", "markdown")
     page.locator("#editor-to-visual").click()
     page.locator("#editor-to-markdown").click()
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     page.wait_for_timeout(400)   # what the dropped swap would take
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(markdown_field(page).locator).to_be_visible()
@@ -317,7 +330,7 @@ def test_text_typed_while_visual_loads_reaches_visual_and_the_save(page, wiki):
     field = markdown_field(page)
     field.caret_after("Last para.")
     field.type(" Early.")
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     expect(page.locator(".ProseMirror")).to_contain_text("Last para. Early.")
     page.get_by_role("button", name="Done").click()
@@ -330,7 +343,7 @@ def test_visual_double_clicked_makes_one_editor(page, wiki):
     held = visual_switch_held(page)
     visual_editor_open(page, "odd", "markdown")
     page.locator("#editor-to-visual").dblclick()
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     visual_switch_one_editor(page, wiki)
 
 
@@ -343,7 +356,7 @@ def test_the_phone_item_while_the_page_opens_in_visual_makes_one_editor(new_page
     for _ in range(2):
         phone.locator("#editor-more-btn").tap()
         phone.get_by_role("button", name="Edit visually").tap()
-    held[0].continue_()
+    visual_held_wait(phone, held).continue_()
     expect(phone.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     phone.wait_for_timeout(300)   # what a second editor would take to be made
     expect(phone.locator(".zv-wrap")).to_have_count(1)
@@ -416,6 +429,7 @@ def test_a_visual_editor_that_doesnt_load_leaves_markdown(page, wiki):
     expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
     expect(page.locator(".zv-wrap")).to_have_count(0)
+    expect(page.locator(".preview-pane")).to_be_visible()   # the wide screen's, as in markdown
 
 
 def test_visual_pressed_after_a_failed_load_stays_in_markdown(page, wiki):
@@ -499,11 +513,10 @@ def test_done_behind_a_save_in_flight_posts_no_text_that_cant_be_written(page, w
     held = visual_editor_hold(page, "/api/save/odd")
     dones = visual_editor_posts(page, "/edit/odd")
     visual_editor_edit(page)
-    page.wait_for_timeout(2600)   # the auto-save goes, and is held
-    assert len(held) == 1
+    visual_held_wait(page, held)   # the auto-save goes, and is held
     page.get_by_role("button", name="Done").click()
     visual_editor_text_unwritable(page)
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
     assert dones == []
     assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More")   # the auto-save's
@@ -527,12 +540,8 @@ def test_keep_mine_from_done_submits_no_text_that_cant_be_written(page, wiki):
     held = visual_editor_hold(page, "/api/save/odd")
     dones = visual_editor_posts(page, "/edit/odd")
     page.locator("#conflict-overwrite").click()
-    wait = 0
-    while not held and wait < 50:
-        page.wait_for_timeout(100)
-        wait += 1
     visual_editor_text_unwritable(page)
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
     assert dones == []
     assert wiki.read("odd") == ODD.replace("Last para.", "Last para. More")   # Keep mine's
@@ -542,12 +551,8 @@ def test_a_conflict_after_done_with_a_text_that_cant_be_written_says_not_saved(p
     visual_editor_conflict(page, wiki)
     held = visual_editor_hold(page, "/edit/odd")
     page.get_by_role("button", name="Done").click()
-    wait = 0
-    while not held and wait < 50:
-        page.wait_for_timeout(100)
-        wait += 1
     visual_editor_text_unwritable(page)
-    held[0].continue_()
+    visual_held_wait(page, held).continue_()
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
     expect(page.locator("#conflict-overwrite")).to_have_count(0)
 
@@ -559,8 +564,7 @@ def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):
     visual_editor_open(page, "odd")
     held = visual_editor_hold(page, "/api/save/odd")
     visual_editor_edit(page)
-    page.wait_for_timeout(2600)
-    assert len(held) == 1
+    visual_held_wait(page, held)   # the auto-save goes, and is held
     theirs = ODD.replace("# Odd page", "# Odd page, theirs")
     wiki.write("odd", theirs)
     page.evaluate("""() => {
@@ -570,7 +574,7 @@ def test_a_merge_the_editor_cant_show_is_not_taken_as_held(page, wiki):
         s.getText = () => null;
     }""")
     with page.expect_response("**/api/save/odd") as res:
-        held[0].continue_()
+        visual_held_wait(page, held).continue_()
     assert res.value.ok
     expect(page.locator("#save-failed")).to_contain_text("Not saved")
     page.wait_for_timeout(300)

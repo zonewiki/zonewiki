@@ -73,8 +73,11 @@ if (editorTextarea && previewPane) {
   let surface = editorSurface = md;
   if (editorTextarea.dataset.editor !== 'visual') editorForm.dataset.surface = 'markdown';
 
-  // Auto-show preview on wide screens
-  if (window.innerWidth >= 1000) togglePreview();
+  // The preview shows at once on a wide screen, in markdown: a page
+  // opening in visual shows it only once in markdown (showSurface, or the
+  // fallback below), never while the visual editor loads.
+  const previewAtStart = window.innerWidth >= 1000;
+  if (previewAtStart && editorTextarea.dataset.editor !== 'visual') togglePreview();
 
   // The field is as tall as its text (CSS field-sizing), the window
   // scrolling; a browser without field-sizing is fitted here.
@@ -644,7 +647,7 @@ if (editorTextarea && previewPane) {
   // says so). Made once: a call while it loads gets the same promise (a
   // second surface would take the typing the first one's save never
   // sees); after a failed load, the next call tries again.
-  let visual = null, visualWrap = null, previewWasOn = false, visualLoading = null;
+  let visual = null, visualWrap = null, previewWasOn = previewAtStart, visualLoading = null;
   function loadVisual() {
     visualLoading ||= makeVisual().then(v => { if (!v) visualLoading = null; return v; });
     return visualLoading;
@@ -723,7 +726,9 @@ if (editorTextarea && previewPane) {
   // preview is the markdown editor's: off in visual, back as it was.
   function showSurface(next) {
     const toVisual = next === visual;
-    if (toVisual) previewWasOn = previewScroller.classList.contains('visible');
+    // From markdown as it opened, before any surface was settled, the
+    // preview kept is the wide screen's (it wasn't shown while loading).
+    if (toVisual && editorForm.dataset.surface) previewWasOn = previewScroller.classList.contains('visible');
     md.element.hidden = toVisual;
     visualWrap.hidden = !toVisual;
     document.getElementById('format-bar').hidden = toVisual;
@@ -815,7 +820,11 @@ if (editorTextarea && previewPane) {
   if (editorTextarea.dataset.editor === 'visual') {
     loadVisual().then(v => {
       if (v && !markdownForced && surface === md && swapTo(v) && editorTextarea.dataset.cursor === 'end') v.focus({ atEnd: true });
-    }).finally(() => { editorForm.dataset.surface ||= 'markdown'; });
+    }).finally(() => {
+      if (editorForm.dataset.surface) return;
+      editorForm.dataset.surface = 'markdown';   // stayed in markdown: the preview it would have had
+      if (previewWasOn && !previewScroller.classList.contains('visible')) togglePreview();
+    });
   }
 }
 

@@ -59,3 +59,22 @@ def test_without_one_nothing_moves(page, wiki):
     page.goto("/edit/index")
     expect(page.locator(".wiki-notice")).to_have_count(0)
     assert box_of(page.locator(".breadcrumb"))["y"] == at
+
+
+def test_the_editors_sticky_bars_and_preview_stay_under_it(page, wiki, monkeypatch):
+    # Scrolled down a long page, the format bar, the preview beside it and
+    # the visual editor's toolbar stick below the notice, never behind it,
+    # and the preview's end can be seen.
+    monkeypatch.setattr(settings, "CONFIG_FILE", f"notice = {NOTICE}\n")
+    wiki.write("long", "# Long\n\n" + "".join(f"Line {i}.\n\n" for i in range(150)))
+    page.goto("/edit/long")
+    expect(page.locator(".preview-pane")).to_be_visible()
+    page.evaluate("window.scrollTo(0, 1500)")
+    notice = bottom(page.locator(".wiki-notice"))
+    assert box_of(page.locator("#format-bar"))["y"] >= notice
+    assert box_of(page.locator(".preview-pane"))["y"] >= notice
+    assert bottom(page.locator(".preview-pane")) <= page.viewport_size["height"]
+    page.locator("#editor-to-visual").click()
+    expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
+    page.evaluate("window.scrollTo(0, 1500)")
+    assert box_of(page.locator(".zv-toolbar"))["y"] >= notice

@@ -227,6 +227,19 @@ def test_scroll_ratio_and_on_scroll(page, wiki):
     assert surface_md(page, "s.scrollRatio()") == 1
 
 
+def test_scroll_ratio_of_a_field_shorter_than_the_window_stays_at_its_top(page, wiki):
+    # A short field in a window that still scrolls: the preview stays at
+    # its top, never runs back up as the window scrolls down.
+    surface_md_make(page, wiki, "line\n" * 3)
+    page.evaluate("() => { const d = document.createElement('div'); d.style.height = '300px'; document.body.prepend(d); }")
+    surface_md_scroll_page(page, 100)
+    assert surface_md(page, "s.element.getBoundingClientRect().height < window.innerHeight") is True
+    assert surface_md(page, "Math.round(s.element.getBoundingClientRect().top)") == 200
+    assert surface_md(page, "s.scrollRatio()") == 0
+    surface_md(page, "(document.documentElement.scrollTop = 600, 0)")
+    assert surface_md(page, "s.scrollRatio()") == 0
+
+
 def test_fit_grows_the_field_keeping_the_scroller(page, wiki):
     surface_md_make(page, wiki, "line\n" * 100)
     assert surface_md(page, "s.element.clientHeight < s.element.scrollHeight") is True

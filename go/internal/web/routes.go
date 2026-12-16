@@ -226,14 +226,6 @@ func (sv *Server) viewPage(w http.ResponseWriter, r *http.Request) {
 		serverError(w, r, err)
 		return
 	}
-	// The view's backlinks, the note's pages to link from and the related
-	// pages go by the request's listing: one that failed is an error, not a
-	// page nothing links to. With each page's stamp, by which the
-	// backlinks take the pages' entries (Content.Backlinks).
-	if _, err := rq.ListedStats(sv.wk.Shared); err != nil {
-		serverError(w, r, err)
-		return
-	}
 	sv.rememberSpace(w, r, rq.Who(), sv.wk.Access.PlaceOf(slug))
 	v, err := sv.pageViewOf(rq, r.URL, slug, path, content)
 	if err != nil {
@@ -343,6 +335,10 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 // nothing links to.
 func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw func([]wiki.TaskLink, []render.PageHeading) []string) (pageFrame, template.HTML, error) {
 	f := sv.frameOf(rq, slug, content)
+	// The backlinks, the note's pages to link from and the related pages
+	// go by the request's listing: one that failed is an error, not a page
+	// nothing links to. With each page's stamp, by which the backlinks
+	// take the pages' entries (Content.Backlinks).
 	if _, err := rq.ListedStats(sv.wk.Shared); err != nil {
 		return f, "", err
 	}

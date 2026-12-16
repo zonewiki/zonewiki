@@ -18,7 +18,8 @@ Only the card's page is the editor: the formatting bar, then the `<textarea>` (o
 - **The columns** are the saved page's: the right one its backlinks, linked tasks, related pages, links and files as the view has them; the left one keeps its width but stays empty while editing (the saved page's contents would lead nowhere in the editor). A new page's are empty.
 - **The live preview** updates as the user types (debounced, ~300ms) by calling `POST /api/preview`, which returns rendered HTML.
   It is a grid child after the card (`.preview-pane`, `frame_after` in `edit.html`), shown at first from a 1000px window in markdown, F2 toggling it.
-  From 1000px wide, shown, it takes both columns' place: the card moves left at its width and the preview fills the rest, sticking to the window's top and scrolling on its own; its text keeps the reading width (46rem), wide tables, code blocks and images alone in a paragraph use the rest.
+  A page opening in the visual editor shows it only once in markdown (a switch, a fallback), never while the visual editor loads.
+  From 1000px wide, shown, it takes both columns' place: the card moves left at its width and the preview fills the rest, sticking to the window's top (below a wiki notice, as the format bar and the visual toolbar do) and scrolling on its own; its text keeps the reading width (46rem), wide tables, code blocks and images alone in a paragraph use the rest.
   It follows the window's scroll over the text (the markdown surface's `scrollRatio` and `onScroll`) and the caret's block.
   Narrower, it stacks under the card.
 - **The header's buttons** (where the view has Edit and ⋯): the unsaved dot, the editor switch, **Done**, and Rename… and Delete; on a phone Preview, Done and ⋯ (Mobile editor, below).
