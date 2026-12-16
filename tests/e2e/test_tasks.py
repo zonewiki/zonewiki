@@ -316,7 +316,7 @@ def test_the_first_filter_tab_offers_delete_and_open_none(page, wiki):
     page.keyboard.press("Shift+F10")
     expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Move right", "Delete"])
     page.keyboard.press("Escape")
-    page.goto("/tasks?mine=1&view=open")
+    page.goto("/tasks?list=mine&view=open")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
     page.locator("#tasks-tabs [data-view=open]").click()
     expect(page.locator(".task-menu [role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move right"])
@@ -362,7 +362,7 @@ def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, w
     another tab switches, with no menu."""
     tabs_edit_mine(page)
     active = page.locator("#tasks-tabs .active")
-    page.goto("/tasks?mine=1&view=today")
+    page.goto("/tasks?list=mine&view=today")
     expect(active).to_have_text(["Today"])
     content = active.evaluate("b => getComputedStyle(b, '::after').content")
     assert "▾" in content, content

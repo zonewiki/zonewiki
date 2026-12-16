@@ -453,7 +453,7 @@ func openedTab(params wiki.TasksParams, tabs viewTabs, where string) string {
 // for: a box on a page of each reader's own tabs (My tasks', the Inbox's:
 // own), a list hidden or not seen, All tasks to who isn't shown everyone's.
 func (sv *Server) openedWhere(rq *shared.Req, params wiki.TasksParams, page string, list wiki.ListInfo, shown, own bool) string {
-	scope := paramsScope(params)
+	scope := paramsScope(params, sv.wk.Tasks.TaskListsFor(rq))
 	switch {
 	case own && page != "", shown && rq.ListHidden(list), scope != "" && !shown && !own && scope != tasksyntax.UpdatesScope,
 		scope == "" && !sv.wk.Tasks.SeesShared(rq.Who()):

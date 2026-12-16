@@ -322,8 +322,9 @@ export function initTaskSettings(app) {
   const importTitle = document.getElementById('task-import-title' + sfx);
   const importTag = document.getElementById('task-import-tag' + sfx);
   const importError = document.getElementById('task-import-error' + sfx);
+  // The export's list is the view's source (list=mine on My tasks); an
+  // import goes into the list shown, none on My tasks.
   const scope = { list: appEl.dataset.initList || '',
-                  ...(appEl.dataset.initMine ? { mine: '1' } : {}),
                   tag: appEl.dataset.initTag || '',
                   ...(appEl.dataset.initAssignee ? { assignee: appEl.dataset.initAssignee } : {}) };
   const n = count => `${count} task${count === 1 ? '' : 's'}`;
@@ -341,7 +342,7 @@ export function initTaskSettings(app) {
     if (app.runTabAction?.(action)) return;
     if (action === 'import') { importFile.click(); return; }
     const a = document.createElement('a');
-    a.href = '/api/tasks/export?' + new URLSearchParams(scope);
+    a.href = '/api/tasks/export?' + new URLSearchParams(appEl.dataset.initMine ? { ...scope, list: 'mine' } : scope);
     a.download = '';
     document.body.append(a);
     a.click();
