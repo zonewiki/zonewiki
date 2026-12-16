@@ -197,6 +197,27 @@ def test_on_a_phone_the_more_menu_switches_the_editor(new_page, wiki):
     expect(phone.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
 
 
+def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    choices = visual_editor_posts(page, "/api/editor-choice")
+    held = []
+    page.route(re.compile(r"/js/visual/surface\.js(\?.*)?$"), lambda r: held.append(r))
+    page.goto("/edit/odd")
+    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-to-visual")).to_have_attribute("aria-pressed", "false")
+    with page.expect_response("**/api/editor-choice"):
+        page.locator("#editor-to-markdown").click()
+    assert choices == ["editor=markdown"]
+    held[0].continue_()
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    page.wait_for_timeout(300)   # what a late swap would take
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    expect(markdown_field(page).locator).to_be_visible()
+    expect(page.locator("#editor-to-markdown")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#editor-note")).to_be_hidden()
+
+
 def test_the_visual_editor_has_no_focus_frame_and_fills_its_box(page, wiki):
     wiki.write("odd", "# Odd page\n\nShort.\n")
     visual_editor_default(page)

@@ -759,13 +759,20 @@ if (editorTextarea && previewPane) {
 
   // The switch between the editors, the same in both: Markdown|Visual in
   // the toolbar, the current one pressed; on a phone the ⋯ menu's item
-  // naming the other. The current one does nothing; markdown once any
-  // upload is in.
+  // naming the other. The current one does nothing, except Markdown
+  // while the page's visual editor still loads (no data-surface yet):
+  // markdown stays, as the user's choice. Markdown once any upload is in.
   const toMarkdownBtn = document.getElementById('editor-to-markdown');
   const toVisualBtn = document.getElementById('editor-to-visual');
   const switchItem = document.getElementById('editor-switch-item');
   async function switchEditor(toVisual) {
-    if (toVisual === (surface === visual)) return;
+    if (toVisual === (surface === visual)) {
+      if (!toVisual && !editorForm.dataset.surface) {
+        markdownForced = true;
+        rememberChoice('markdown');
+      }
+      return;
+    }
     if (toVisual) {
       if (await loadVisual()) swapTo(visual, { chosen: true });
       return;
