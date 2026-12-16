@@ -240,6 +240,11 @@ func TestEditorSetting(t *testing.T) {
 		!strings.Contains(err.Error(), ".zone/config line 2: editor = wysiwyg isn't an editor") {
 		t.Errorf("wysiwyg: %v", err)
 	}
+	for v, want := range map[string]string{"visual": EditorVisual, "markdown": EditorMarkdown, "": "", "Visual": "", "<b>": ""} {
+		if got := EditorChoice(v); got != want {
+			t.Errorf("EditorChoice(%q): %q, want %q", v, got, want)
+		}
+	}
 	none, _ := LoadSettings(mustParseConfig(t, ""))
 	visual, _ := LoadSettings(mustParseConfig(t, "editor = visual\n"))
 	if got := SettingsChange(none, visual); got != "Change settings: editor" {

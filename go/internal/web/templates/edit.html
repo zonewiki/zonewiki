@@ -105,6 +105,7 @@
       <input type="hidden" name="section_heading" id="section-heading" value="{{.SectionHeading}}">
       {{- end}}
       <textarea id="editor-textarea" name="content" data-cursor="{{if .OnlyTitle}}end{{end}}" data-folder="{{.Folder}}"
+                data-editor="{{.Editor}}"{{if .RememberEditor}} data-editor-remember="1"{{end}} data-embed-kinds="{{.EmbedKinds}}"
                 spellcheck="false" autocorrect="off" autocapitalize="off">{{.Content}}</textarea>
     </form>
   </div>

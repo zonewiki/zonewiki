@@ -12,6 +12,7 @@
 package web
 
 import (
+	"cmp"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -47,6 +48,7 @@ func (sv *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/wiki", sv.adminOnly(sv.adminWikiPage))
 	mux.HandleFunc("POST /admin/wiki/timezone", sv.adminOnly(sv.timezoneRoute))
 	mux.HandleFunc("POST /admin/wiki/listed-spaces", sv.adminOnly(sv.listedSpacesRoute))
+	mux.HandleFunc("POST /admin/wiki/editor", sv.adminOnly(sv.editorDefaultRoute))
 	mux.HandleFunc("GET /welcome/{token}", sv.welcomeRoute)
 	mux.HandleFunc("POST /welcome/{token}", sv.welcomeRoute)
 }
@@ -349,7 +351,8 @@ type adminWikiView struct {
 	Timezone, Typed, Now, ServerZone string
 	Zones                            []string
 	BreadcrumbHTML                   template.HTML
-	ListedSpaces                     bool // listed-spaces: a space its owners mark listed is shown to every user
+	ListedSpaces                     bool   // listed-spaces: a space its owners mark listed is shown to every user
+	Editor                           string // editor: the editor a page opens in for who hasn't chosen, visual or markdown
 }
 
 // commonZones: what the timezone field offers to pick from; it takes any
@@ -373,6 +376,12 @@ func (sv *Server) adminWikiPage(w http.ResponseWriter, r *http.Request) {
 			done = "Spaces their owners mark listed are shown to every user now."
 		}
 	}
+	if r.URL.Query().Get("done") == "editor" {
+		done = "Pages open in the markdown editor for who hasn't chosen one."
+		if sv.wk.Store.LatestSettings().Editor == people.EditorVisual {
+			done = "Pages open in the visual editor for who hasn't chosen one."
+		}
+	}
 	if r.URL.Query().Get("done") == "timezone" {
 		if tz := sv.wk.Store.LatestSettings().Timezone; tz != "" {
 			done = "The wiki's timezone is " + tz + " now."
@@ -391,6 +400,7 @@ func (sv *Server) showAdminWiki(w http.ResponseWriter, r *http.Request, status i
 	}
 	v := &adminWikiView{Tabs: adminTabs, Tab: "wiki", Done: done, Error: refused, Timezone: s.Timezone, Typed: typed, Zones: commonZones,
 		ListedSpaces:   s.ListedSpaces,
+		Editor:         cmp.Or(s.Editor, people.EditorMarkdown),
 		Now:            time.Now().In(loc).Format("Monday 2 January 2006, 15:04"),
 		ServerZone:     time.Now().In(store.ServerZone()).Format("UTC-07:00"),
 		BreadcrumbHTML: sv.breadcrumb(sv.newReq(r), []access.Crumb{{Label: "Admin", Href: "/admin"}, {Label: "Wiki", Href: ""}}, "", false, "", "")}
@@ -444,6 +454,31 @@ func (sv *Server) listedSpacesRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Redirect(w, r, "/admin/wiki?done=listed-spaces", http.StatusSeeOther)
+}
+
+// editorDefaultRoute: POST /admin/wiki/editor: the editor a page opens in
+// for who hasn't chosen one with the editor's switch (editor = visual;
+// markdown, the default, unsets it). Another value is refused before the
+// settings file is touched.
+func (sv *Server) editorDefaultRoute(w http.ResponseWriter, r *http.Request) {
+	editor := people.EditorChoice(r.PostFormValue("editor"))
+	if editor == "" {
+		sv.showAdminWiki(w, r, http.StatusBadRequest, "", "That isn't an editor: choose visual or markdown.", "")
+		return
+	}
+	err := sv.wk.Spaces.ChangeSettings(userOf(r).Name, func(f *settingsfile.File) error {
+		if editor == people.EditorVisual {
+			f.Set("", "editor", editor)
+		} else {
+			f.Unset("", "editor")
+		}
+		return nil
+	})
+	if err != nil {
+		sv.showAdminWiki(w, r, http.StatusConflict, "", sv.withoutDataPath(err), "")
+		return
+	}
+	http.Redirect(w, r, "/admin/wiki?done=editor", http.StatusSeeOther)
 }
 
 // privateFolders: the users' folders that hold something

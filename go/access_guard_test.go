@@ -1231,6 +1231,9 @@ var peopleForAnyone = map[string]string{
 	"FileEmailOwner":           "the user of a settings file whose confirmed address one is, for the doors that write one",
 	"NonASCIIEmailLines":       "the start's warnings of addresses from before the ASCII rule, by user name",
 	"MailKinds":                "the kinds of mail",
+	"EditorVisual":             "an editor's name",
+	"EditorMarkdown":           "an editor's name",
+	"EditorChoice":             "a value that names an editor, or none",
 	// Passwords and tokens: hashing and comparing, no settings asked.
 	"AskPassword":   "a password asked on the terminal",
 	"EchoOff":       "the terminal's echo off",

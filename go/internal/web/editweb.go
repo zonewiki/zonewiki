@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/pages"
+	"zonewiki/internal/people"
 	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
@@ -50,6 +51,9 @@ type editView struct {
 	LeftDraft                   *leftDraftView
 	Paste                       *pasteHintView // after Move to wiki (pasteHint)
 	TaskLists                   []string       // the lists there are as this page names them, for the Task list dialog
+	Editor                      string         // the editor it opens in, visual or markdown (EditorOf)
+	RememberEditor              bool           // the editor's switch keeps the choice (POST /api/editor-choice): who may make it
+	EmbedKinds                  string         // the embeds' kinds, comma-separated, which the visual editor keeps as they are
 	BreadcrumbHTML, TasksHTML   template.HTML
 }
 
@@ -203,8 +207,55 @@ func (sv *Server) editViewOf(rq *shared.Req, a *editAsked, left *leftDraftView) 
 	if v.CanRename {
 		v.RenameName, v.RenameAsk, v.RenameConfirm, v.RenameError = sv.renameAsk(rq.Who(), slug, q.Get("rename_name"))
 	}
+	v.Editor, v.RememberEditor, v.EmbedKinds = sv.editorChoiceOf(rq)
 	return v
 }
+
+// editorChoiceOf: the editor the page opens in for who asks (EditorOf),
+// whether its switch keeps a choice (as the gates let them post one:
+// someone who may watch and isn't a viewer; a public wiki's visitor edits
+// and switches, and keeps nothing), and the embeds' kinds by name.
+func (sv *Server) editorChoiceOf(rq *shared.Req) (editor string, remember bool, kinds string) {
+	s := sv.wk.Store.Settings()
+	names := []string{}
+	for _, k := range sv.wk.Pages.Kinds.All() {
+		names = append(names, k.Name())
+	}
+	return sv.wk.Shared.EditorOf(rq.User, s), sv.wk.Shared.MayWatch(rq.User) && !sv.wk.Access.IsViewer(s, rq.User.Name),
+		strings.Join(names, ",")
+}
+
+// editorChoiceRoute: POST /api/editor-choice, the editor's switch keeps
+// the editor a user turned to (editor=visual or markdown) as theirs, in
+// their watch file: their own, no commit, nothing of the wiki. Whose file
+// is the session's alone, never a name the form gives; who may not watch
+// (no one, a visitor) gets a 404, a viewer the viewer gate's 403. 204 when
+// kept; 500 when their file can't be read, which is left as it is.
+func (sv *Server) editorChoiceRoute(w http.ResponseWriter, r *http.Request) {
+	user := userOf(r)
+	if !sv.wk.Shared.MayWatch(user) {
+		http.NotFound(w, r)
+		return
+	}
+	editor := people.EditorChoice(r.PostFormValue("editor"))
+	if editor == "" {
+		http.Error(w, "editor is visual or markdown.", http.StatusBadRequest)
+		return
+	}
+	if !sv.wk.Shared.ChangeWatches(user.Name, func(wt *shared.Watched) bool {
+		changed := wt.Editor != editor
+		wt.Editor = editor
+		return changed
+	}) {
+		http.Error(w, editorChoiceUnread, http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// editorChoiceUnread: why the editor chosen wasn't kept.
+const editorChoiceUnread = "Your choice of editor wasn't kept: the file this wiki keeps it in can't be read. " +
+	"Tell whoever runs this wiki: its log says why."
 
 // newPageOffer: what the editor of a new page offers besides making it
 // where its name says (editView's PrivateOffer, OfferGroup, OfferOn and
