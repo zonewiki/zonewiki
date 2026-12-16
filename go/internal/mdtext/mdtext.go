@@ -761,19 +761,10 @@ func ParseFrontmatter(content string) (Frontmatter, string) {
 		}
 		key = strings.ToLower(strings.TrimSpace(k))
 		value = strings.TrimSpace(value)
-		switch key {
-		case "tags", "sources":
-			if values := frontmatterValues(value); values != nil {
-				if key == "tags" {
-					meta.Tags = values
-				} else {
-					meta.Sources = values
-				}
-			}
-		case "tldr":
+		if key == "tldr" {
 			tldr, open = []string{value}, true
-		case "chat": // as js/editor.js isChat reads it: the key at the line's start, in small letters
-			meta.Chat = k == "chat" && value == "true"
+		} else {
+			meta.set(key, k, value)
 		}
 	}
 	rest := lines[end+1:]
@@ -781,6 +772,22 @@ func ParseFrontmatter(content string) (Frontmatter, string) {
 		rest = rest[1:]
 	}
 	return meta, strings.Join(rest, "\n")
+}
+
+// set: a one-line key of the block (key in small letters, k as written).
+func (meta *Frontmatter) set(key, k, value string) {
+	switch key {
+	case "tags", "sources":
+		if values := frontmatterValues(value); values != nil {
+			if key == "tags" {
+				meta.Tags = values
+			} else {
+				meta.Sources = values
+			}
+		}
+	case "chat": // as js/editor.js isChat reads it: the key at the line's start, in small letters
+		meta.Chat = k == "chat" && value == "true"
+	}
 }
 
 // frontmatterValues: `a, b` or `[a, b]`; a comma inside [...] or (...)

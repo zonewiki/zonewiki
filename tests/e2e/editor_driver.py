@@ -320,6 +320,17 @@ def task_comment(scope) -> MarkdownField:
 _SWITCH_ITEM = {"markdown": "Edit as markdown", "visual": "Edit visually"}
 
 
+def press_tool(page, name: str):
+    """Presses the editor's formatting button `name` as a user does: the
+    markdown format bar's, or the visual toolbar's, opening its More
+    formatting panel first when the bar is folded (too narrow for all)."""
+    tool = page.get_by_role("button", name=name).locator("visible=true")
+    more = page.get_by_role("button", name="More formatting")
+    if tool.count() == 0 and more.is_visible():
+        more.click()
+    page.get_by_role("button", name=name).locator("visible=true").click()
+
+
 def switch_editor(page, to: str):
     """Switches the page editor to `to` ("markdown" or "visual") as a user
     does: the page's ⋯, then its item naming that editor (#editor-switch-item),

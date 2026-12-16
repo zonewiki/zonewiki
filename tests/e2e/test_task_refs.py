@@ -10,7 +10,7 @@ import pytest
 from playwright.sync_api import expect
 
 from conftest import make_list, pick_date
-from editor_driver import END, MarkdownField, page_editor, task_notes
+from editor_driver import END, MarkdownField, page_editor, press_tool, task_notes
 from tests import settings
 from tests.conftest import own_tasks_file
 from test_usability import wait_until
@@ -137,8 +137,7 @@ def _make_task_at(page, wiki, text, anchor=None):
     else:
         editor.select_all()
     page.locator(".tasks-app[data-ready]").wait_for(state="attached")   # the hidden tasks has started
-    # The visible one: the format bar's, or the visual toolbar's.
-    page.get_by_role("button", name="Make a task from the line or selection").click()
+    press_tool(page, "Make a task from the line or selection")
 
 
 def _save_modal(page):
