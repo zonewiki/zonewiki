@@ -958,7 +958,7 @@ A wiki without it is taken for a new one: Zonewiki takes nothing over from an ol
 
 | Format | Says |
 |--------|------|
-| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming writes this Zonewiki's format (3), moving nothing |
+| 1 | The first. A wiki not named yet stays in it, whichever Zonewiki runs it; its naming writes 2, moving nothing, and the step to format 3 (below) writes 3 |
 | 2 | Named: a user's pages are in `spaces/~/<user>/` and a group's in `spaces/<group>/`, not in `private/` and `groups/`; Zonewiki 0.8 moved them; this release refuses a wiki in format 1 that had users (The move into spaces/, below) |
 | 3 | Named, and every task view's tabs are its source's: a view's tab names, WIP limits and the tab it opens on are in its tabs and its `view`, not in `labels` and `limit`; embeds say `list=mine`, not `mine=1` (The step to format 3, below) |
 
@@ -982,7 +982,7 @@ The pages themselves, in the wiki, keep the umask's mode, as a file made in an e
 ### The step to format 3
 
 **A wiki of format 2 comes to format 3 at its first start with this Zonewiki**: the step gives every task view its tabs as data, so nothing in the code makes a tab for a kind of view (Views in `docs/spec/tasks.md`), and every view keeps the tabs and the tab it opened on.
-It runs before anything is served, at every start with a format below 3 (`MakeReady` in `go/internal/wiki/startup.go`: after the naming at start and `MendTaskFiles`, before `SetUpTasks`); a wiki below 2 runs it until it is named, and its naming notes 3.
+It runs before anything is served, at every start with a format below 3 (`MakeReady` in `go/internal/wiki/startup.go`: after the naming at start and `MendTaskFiles`, before `SetUpTasks`); a wiki below 2 runs it at every start too. The naming notes 2, and only the step notes 3, after every place landed: a step that stops the start that named the wiki runs again at the next start, by format 2's rules.
 
 | What | Becomes |
 |------|---------|
@@ -1005,7 +1005,7 @@ The text of every page and every task is read for embeds, code left alone (as a 
 **How it lands**: it reads every place's registries, pages and task files under the pages' lock and the task files' lock (the order a list's rename takes them in), the kept names first, and works out what changes, writing nothing; then it lands each place as one commit by Zonewiki, quiet (no news, no mail), with a fixed message that names nothing private ("Give every task view its tabs").
 `.zone-format` says 3 in a commit of its own, only when every place landed.
 Every rule writes only what differs, so **a second run writes nothing**, and **a start cut off between two landings does the rest at the next start**.
-A registry that can't be read (`ReadListsStrict`), or a landing that fails, **stops the start**, the format left as it was, with the path in the log and "mend and start again": nothing is served from a wiki half taken over.
+A registry that can't be read (`ReadListsStrict`), or whose presence can't be told (listing the owners or a stat fails, other than for a missing file), or a landing that fails, **stops the start**, the format left as it was, with the path in the log and "mend and start again": nothing is served from a wiki half taken over.
 
 **Going back** is `git revert` of the step's commits and of the format's, newest first (Why it is refused, above), not Undo: Undo takes back a user's write, and the step is no one's.
 An older Zonewiki refuses a wiki in format 3 (`CheckWikiFormat`), so it never misreads the tabs as defaults and writes over them.
