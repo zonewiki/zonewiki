@@ -2491,6 +2491,8 @@ body.editor-page main {
 .zv-host .zv-box:hover > .zv-box-edit, .zv-host .zv-box-edit:focus-visible { opacity: 1; }
 .zv-host .zv-box.ProseMirror-selectednode { outline: 2px solid var(--link); outline-offset: 2px; }
 .zv-host .zv-box > pre { margin: .5rem 0 0; font-size: .82rem; white-space: pre-wrap; }
+/* A file on its way up (visual/uploads.js): a dashed chip until its link takes its place. */
+.zv-host .zv-uploading { display: inline-block; padding: 0 .4rem; border: 1px dashed var(--border); border-radius: 4px; color: var(--muted); font-size: .85em; white-space: nowrap; }
 .zv-box-raw {
   width: 100%; box-sizing: border-box; font: .85rem/1.5 var(--mono, monospace);
   border: 1px solid var(--border); border-radius: 6px; padding: .5rem; background: var(--bg); color: var(--fg);

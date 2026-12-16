@@ -32,6 +32,21 @@ export const WIKILINK_PIPE = '\uE010';
 const INLINE_NODES = new Set(['doc', 'text', 'hardBreak', 'wikilink', 'inlineRaw', 'autolink', 'softBreak']);
 const NO_HTML = () => null;
 
+// The one door from clipboard HTML to an atom: paste.js puts a
+// span[data-zv-paste=key] where a pasted image goes, and keeps what it
+// stands for under that key (an image's markdown, made by paste.js from
+// the image's address on this wiki; or a file to upload, uploads.js's
+// chip) for that paste only. A key that isn't there (any other HTML, any
+// other time) makes nothing.
+const pasteMarks = new Map();
+export function addPasteMark(entry) {
+  const key = [...crypto.getRandomValues(new Uint32Array(4))].map(n => n.toString(36)).join('');
+  pasteMarks.set(key, entry);
+  return key;
+}
+export const pasteMark = el => pasteMarks.get(el.getAttribute('data-zv-paste') || '') || null;
+export const clearPasteMarks = () => pasteMarks.clear();
+
 const BlockId = Extension.create({
   name: 'blockId',
   addGlobalAttributes() {
@@ -182,7 +197,8 @@ function inlineRawNode(embeds) {
     inline: true,
     atom: true,
     addAttributes() { return { src: { default: '' }, kind: { default: 'html' } }; },
-    parseHTML() { return []; },
+    // Only a pasted image on this wiki (paste.js's mark), never any other HTML.
+    parseHTML() { return [{ tag: 'span[data-zv-paste]', getAttrs: el => (pasteMark(el)?.md ? { src: pasteMark(el).md, kind: 'image' } : false) }]; },
     renderHTML({ node }) {
       return ['span', { class: `zv-chip zv-raw zv-raw-${node.attrs.kind}`, 'data-zv-raw': node.attrs.src,
         'data-kind': node.attrs.kind, title: node.attrs.src, contenteditable: 'false', ...rawChipLabel(node.attrs.kind, node.attrs.src) },

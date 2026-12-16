@@ -15,7 +15,12 @@
 //   data-pm-slice (whose JSON would give wrapper nodes the sender's
 //   attributes), no Zonewiki attribute (their shown text stays text), an
 //   allow-list of attributes; a link's href made as the link dialog makes
-//   one (linkHref), any other link left as its text.
+//   one (linkHref), any other link left as its text. Office's lists,
+//   styles, merged cells and wrappers become plain HTML first. An image
+//   on this wiki becomes its markdown, one given as data a chip whose
+//   file is uploaded (uploads.js's uploadChips), one from another site a
+//   link (a toast says so); each through a paste mark (nodes.js), the one
+//   way from clipboard HTML to an atom, valid for that paste only.
 // - Text with no HTML is read as markdown (clipboardTextParser), but
 //   Ctrl+Shift+V (plain: paragraphs of text) and in a code block (as it is).
 // - This handlePaste runs before the kit's (VS Code, ordered list, Link,
@@ -29,7 +34,9 @@
 import { DOMSerializer, Extension, Fragment, Plugin, PluginKey, Slice, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { readBlocks, splitFrontmatter, tidyBreaks } from './blocks.js';
 import { linkHref } from './linkdialog.js';
-import { WIKILINK_PIPE, holdMarkedAtoms, safeLanguage } from './nodes.js';
+import { WIKILINK_PIPE, addPasteMark, clearPasteMarks, holdMarkedAtoms, safeLanguage } from './nodes.js';
+import { uploadChips } from './uploads.js';
+import { showToast } from '../util.js';
 
 const KEY = new PluginKey('zvPaste');
 
@@ -75,20 +82,218 @@ function keepAttributes(doc) {
   }
 }
 
-// The steps a foreign HTML goes through, in order. (Office's lists, styles
-// and images go before keepAttributes, which takes away what they read.)
+// ── Office ───────────────────────────────────────────────────────────────────
+// Word, Google Docs and LibreOffice put their formatting in styles, classes
+// and wrappers; what of it markdown can hold is made the plain HTML the
+// parse rules read, before keepAttributes takes the styles away.
+
+const styleOf = el => (el?.getAttribute?.('style') || '').toLowerCase();
+const WORD_LIST = /mso-list:\s*l(\d+)\s+level(\d+)/;
+const isWordItem = el => el?.localName === 'p' && WORD_LIST.test(styleOf(el));
+
+// Word's list paragraphs (p style="mso-list:l0 level2 lfo1", the marker
+// in a span style="mso-list:Ignore") as nested lists; a marker of a digit
+// or letter and . or ) makes the list ordered.
+function wordLists(doc) {
+  for (const first of [...doc.querySelectorAll('p')]) {
+    if (!first.isConnected || !isWordItem(first) || isWordItem(first.previousElementSibling)) continue;
+    const run = [];
+    for (let p = first; isWordItem(p); p = p.nextElementSibling) run.push(p);
+    const stack = [];   // [{ level, list }]
+    let root = null;
+    for (const p of run) {
+      const level = +WORD_LIST.exec(styleOf(p))[2];
+      const marker = [...p.querySelectorAll('span')].find(sp => /mso-list:\s*ignore/.test(styleOf(sp)));
+      const ordered = /^\s*\w+[.)]/.test(marker?.textContent || '');
+      marker?.remove();
+      while (stack.length && stack[stack.length - 1].level > level) stack.pop();
+      if (!stack.length || stack[stack.length - 1].level < level) {
+        const list = doc.createElement(ordered ? 'ol' : 'ul');
+        const parent = stack[stack.length - 1]?.list.lastElementChild;
+        if (parent) parent.append(list);
+        else if (stack.length) stack[stack.length - 1].list.append(list);
+        else root = list;
+        stack.push({ level, list });
+      }
+      const li = doc.createElement('li');
+      li.append(...p.childNodes);
+      stack[stack.length - 1].list.append(li);
+    }
+    first.before(root);
+    run.forEach(p => p.remove());
+  }
+}
+
+// Formatting kept in styles (Google Docs' spans, Word's runs) as the marks'
+// elements; a b or i whose style says normal (Docs' wrapper b) unwrapped.
+function styleMarks(doc) {
+  for (const b of doc.querySelectorAll('b[id^="docs-internal-guid"]')) unwrap(b);
+  for (const el of [...doc.body.querySelectorAll('b, strong, i, em, span')]) {
+    const { fontWeight, fontStyle, textDecorationLine, textDecoration } = el.style;
+    if (/^(b|strong)$/.test(el.localName) && /^(normal|[1-5]00)$/.test(fontWeight)) { unwrap(el); continue; }
+    if (/^(i|em)$/.test(el.localName) && fontStyle === 'normal') { unwrap(el); continue; }
+    if (el.localName !== 'span') continue;
+    const wrap = [fontWeight === 'bold' || fontWeight === 'bolder' || +fontWeight >= 600 ? 'strong' : '',
+      fontStyle === 'italic' ? 'em' : '', /line-through/.test(`${textDecorationLine} ${textDecoration}`) ? 's' : ''].filter(Boolean);
+    for (const tag of wrap) {
+      const m = doc.createElement(tag);
+      m.append(...el.childNodes);
+      el.append(m);
+    }
+  }
+}
+
+// A list nested as a sibling of its parent's items (Google Docs) put into
+// the item before it.
+function nestLists(doc) {
+  for (const list of doc.querySelectorAll('ul > ul, ul > ol, ol > ul, ol > ol')) {
+    const li = list.previousElementSibling;
+    if (li?.localName === 'li') li.append(list);
+  }
+}
+
+// A table as the grid markdown has: a merged cell keeps its text, the
+// cells it spanned are empty; a cell's lists and headings are paragraphs
+// (an item's marker as text), since a cell is one line of the table.
+function tableGrids(doc) {
+  for (const table of doc.querySelectorAll('table')) {
+    const rows = [...table.rows];
+    const taken = rows.map(() => []);   // per row, the columns a rowspan above holds (their tag)
+    rows.forEach((tr, r) => {
+      let col = 0;
+      for (const cell of [...tr.cells]) {
+        for (; taken[r][col]; col++) cell.before(doc.createElement(taken[r][col]));
+        const span = Math.max(1, Math.min(+cell.getAttribute('colspan') || 1, 100));
+        const down = Math.max(1, Math.min(+cell.getAttribute('rowspan') || 1, rows.length - r));
+        cell.removeAttribute('colspan');
+        cell.removeAttribute('rowspan');
+        for (let k = 1; k < span; k++) cell.after(doc.createElement(cell.localName));
+        for (let d = 1; d < down; d++) for (let k = 0; k < span; k++) taken[r + d][col + k] = cell.localName;
+        col += span;
+      }
+      for (; taken[r][col]; col++) tr.append(doc.createElement(taken[r][col]));
+    });
+    const width = Math.max(0, ...rows.map(tr => tr.cells.length));
+    for (const tr of rows) while (tr.cells.length < width) tr.append(doc.createElement(tr.cells[tr.cells.length - 1]?.localName || 'td'));
+    // No header row (Word, Docs, LibreOffice have none): the first row is it, as markdown's table has one.
+    if (rows.length && !table.querySelector('th')) for (const td of [...rows[0].cells]) td.replaceWith(asHeader(doc, td));
+    for (const cell of table.querySelectorAll('td, th')) cellParagraphs(doc, cell);
+  }
+}
+
+const asParagraph = (doc, el) => { const p = doc.createElement('p'); p.append(...el.childNodes); return p; };
+const asHeader = (doc, el) => { const th = doc.createElement('th'); th.append(...el.childNodes); return th; };
+
+function cellParagraphs(doc, cell) {
+  for (const h of cell.querySelectorAll('h1, h2, h3, h4, h5, h6')) h.replaceWith(asParagraph(doc, h));
+  for (const list of [...cell.querySelectorAll('ul, ol')].filter(l => !l.parentElement.closest('ul, ol'))) {
+    const paras = [];
+    const items = l => [...l.children].filter(c => c.localName === 'li').forEach((li, i) => {
+      const nested = [...li.children].filter(c => /^(ul|ol)$/.test(c.localName));
+      nested.forEach(n => n.remove());
+      li.querySelectorAll('p').forEach(x => { x.after(doc.createElement('br')); unwrap(x); });
+      if (li.lastChild?.localName === 'br') li.lastChild.remove();
+      const p = asParagraph(doc, li);
+      p.prepend(l.localName === 'ol' ? `${(parseInt(l.getAttribute('start'), 10) || 1) + i}. ` : '- ');
+      paras.push(p);
+      nested.forEach(items);
+    });
+    items(list);
+    list.replaceWith(...paras);
+  }
+}
+
+// What markdown can't hold or the parse rules would take wrongly: an h1
+// (the page's title) is an h2; font, u and span are their text; a
+// paragraph of white space (Word's spacing) and a br between blocks go.
+function plainBlocks(doc) {
+  for (const h of doc.querySelectorAll('h1')) {
+    const h2 = doc.createElement('h2');
+    h2.append(...h.childNodes);
+    h.replaceWith(h2);
+  }
+  for (const el of [...doc.body.querySelectorAll('font, u, span')]) unwrap(el);
+  for (const p of doc.body.querySelectorAll('p')) if (!p.textContent.replace(/[\s ]/g, '') && !p.querySelector('img, br')) p.remove();
+  for (const br of doc.body.querySelectorAll(':scope > br, div > br:only-child')) br.remove();
+}
+
+// ── Images ───────────────────────────────────────────────────────────────────
+
+const DATA_IMAGE = /^data:image\/(png|jpeg|gif|webp);base64,([a-z0-9+/=\s]+)$/i;
+let pastedFiles = 0;
+
+function fileOfData(m) {
+  const type = m[1].toLowerCase();
+  const bytes = Uint8Array.from(atob(m[2].replace(/\s+/g, '')), c => c.charCodeAt(0));
+  return new File([bytes], `pasted-${++pastedFiles}.${type === 'jpeg' ? 'jpg' : type}`, { type: `image/${type}` });
+}
+
+// One img as what the page can hold, or null: one on this wiki an image
+// chip (its markdown), one given as data a chip whose file is uploaded
+// (uploads.js; files: id → file), one from another site a link to it.
+// No request is made.
+function pastedImage(doc, img, files) {
+  const src = (img.getAttribute('src') || '').trim();
+  const alt = (img.getAttribute('alt') || '').replace(/[[\]\\\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+  const mark = entry => { const s = doc.createElement('span'); s.setAttribute('data-zv-paste', addPasteMark(entry)); return s; };
+  const data = DATA_IMAGE.exec(src);
+  if (data) {
+    let file;
+    try { file = fileOfData(data); } catch { return null; }   // not base64
+    files.set(`p${pastedFiles}`, file);
+    return mark({ file, id: `p${pastedFiles}`, alt });
+  }
+  let url;
+  try { url = new URL(src, location.href); } catch { return null; }
+  if (!/^https?:$/.test(url.protocol)) return null;
+  if (url.origin === location.origin) {
+    const path = linkHref(url.pathname + url.search + url.hash);
+    return path ? mark({ md: `![${alt}](${path})` }) : null;
+  }
+  const a = doc.createElement('a');
+  a.setAttribute('href', linkHref(url.href));
+  let name = '';
+  try { name = decodeURIComponent(url.pathname.split('/').pop()); } catch { /* as it is */ }
+  a.textContent = alt || name || url.hostname;
+  return a;
+}
+
+// Each img (StarterKit has none) as pastedImage makes it; the others (an
+// svg, a file on the sender's disk) go. Counted in out: remote, dropped;
+// the files to upload in out.files.
+function pastedImages(doc, out) {
+  for (const img of [...doc.querySelectorAll('img')]) {
+    const made = pastedImage(doc, img, out.files);
+    if (made?.localName === 'a') out.remote++;
+    else if (!made) out.dropped++;
+    if (made) img.replaceWith(made);
+    else img.remove();
+  }
+}
+
+// The steps a foreign HTML goes through, in order (office's before
+// keepAttributes, which takes away the styles they read).
 const CLEAN = [
   doc => doc.querySelectorAll(`${DROP_TAGS}, o\\:p`).forEach(el => el.remove()),
   dropComments,
+  wordLists,
+  styleMarks,
+  nestLists,
+  tableGrids,
   cleanLinks,
   keepAttributes,
+  plainBlocks,
 ];
 
-// html as the editor may parse it, and whether it is ours.
-export function cleanPastedHTML(html) {
+// html as the editor may parse it, and whether it is ours. images: the
+// counts ({ remote, dropped, files }) of a paste whose images are kept (each img
+// a paste mark, nodes.js's addPasteMark, or a link); without, every img goes.
+export function cleanPastedHTML(html, images = null) {
   const doc = new window.DOMParser().parseFromString(html, 'text/html');   // inert: nothing runs or loads
   const ours = [...doc.body.querySelectorAll('*')].some(isOurs);
   for (const step of CLEAN) step(doc);
+  if (images && !ours) pastedImages(doc, images);
+  else doc.querySelectorAll('img').forEach(el => el.remove());
   return { html: doc.body.innerHTML, ours };
 }
 
@@ -216,13 +421,40 @@ function passOn(view, event, slice) {
 export const zvPaste = Extension.create({
   name: 'zvPaste',
   priority: 1000,
-  addOptions() { return { embeds: undefined }; },
+  addOptions() { return { embeds: undefined, page: () => '' }; },
   addProseMirrorPlugins() {
     const { editor } = this;
-    const embeds = this.options.embeds;
+    const { embeds, page } = this.options;
     const routes = new WeakMap();   // view → { ours, failed } of the HTML just cleaned
     const read = (text, $ctx, keepBlocks) => readPasted(editor, embeds, text, $ctx, keepBlocks) || plainSlice(editor.schema, text);
-    const fresh = view => { routes.delete(view); return false; };
+    const images = new WeakMap();   // view → the counts of the paste's images, when its HTML's are kept
+    // A new paste or drop. Its HTML's images are kept unless its files go up instead (uploads.js).
+    const fresh = (view, event) => {
+      routes.delete(view);
+      clearPasteMarks();
+      images.delete(view);
+      const data = event.clipboardData || event.dataTransfer;
+      try {
+        if (data && !(filesOf(data).length && !htmlHasText(data.getData('text/html')))) images.set(view, { remote: 0, dropped: 0, files: new Map() });
+      } catch (e) {
+        console.error('visual editor: a paste could not be read', e);   // its images go
+      }
+      return false;
+    };
+    // After the paste's transaction (dispatched in the event): its chips
+    // that are in the page go up, what became of its images is said, and
+    // its marks go.
+    const landed = (view, chips, counts) => {
+      clearPasteMarks();
+      const doc = view.state.doc, inDoc = new Set();
+      doc.descendants(n => { if (n.type.name === 'zvUpload') inDoc.add(n.attrs.id); });
+      const up = chips.filter(c => inDoc.has(c.id));
+      if (up.length) uploadChips(editor, up, { page, unique: true });
+      if (doc === counts.before) return;   // nothing pasted (the text route, another handler's files)
+      const said = [counts.remote && (counts.remote > 1 ? `${counts.remote} images from other sites became links` : '1 image from another site became a link'),
+        counts.dropped && `${counts.dropped} image${counts.dropped > 1 ? 's' : ''} could not be pasted`].filter(Boolean);
+      if (said.length) showToast(`${said.join('; ')}.`);
+    };
     let serializer = null;
 
     function route(view, event, slice) {
@@ -261,7 +493,7 @@ export const zvPaste = Extension.create({
         handleDOMEvents: { paste: fresh, drop: fresh },
         transformPastedHTML(html, view) {
           try {
-            const { html: clean, ours } = cleanPastedHTML(html);
+            const { html: clean, ours } = cleanPastedHTML(html, images.get(view));
             routes.set(view, { ours, failed: false });
             return clean;
           } catch (e) {
@@ -269,6 +501,16 @@ export const zvPaste = Extension.create({
             routes.set(view, { ours: false, failed: true });
             return '';
           }
+        },
+        transformPasted(slice, view) {
+          const counts = images.get(view);
+          images.delete(view);
+          if (!counts) { clearPasteMarks(); return slice; }
+          const chips = [];
+          slice.content.descendants(n => { if (n.type.name === 'zvUpload') chips.push({ id: n.attrs.id, file: counts.files.get(n.attrs.id) }); });
+          counts.before = view.state.doc;
+          queueMicrotask(() => landed(view, chips.filter(c => c.file), counts));
+          return slice;
         },
         clipboardTextParser(text, $ctx, plain) {
           try {

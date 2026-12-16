@@ -184,7 +184,7 @@ function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
     element: host,
     extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst,
       zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
-      ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds) })],
+      ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'true',
       autocorrect: 'on', autocapitalize: 'sentences', ...(lang ? { lang } : {}) } },

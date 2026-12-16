@@ -12,6 +12,7 @@
 // upload ended goes again at once.
 import { Extension, Node, Plugin } from '../../vendor/tiptap/tiptap.js';
 import { uploadFile, uploadMarkdown } from '../uploads.js';
+import { pasteMark } from './nodes.js';
 import { htmlHasText } from './paste.js';
 
 const UploadChip = Node.create({
@@ -20,7 +21,12 @@ const UploadChip = Node.create({
   inline: true,
   atom: true,
   selectable: false,
-  addAttributes() { return { id: { default: '' }, name: { default: '' } }; },
+  // alt: a pasted image's description (paste.js), its link's text once up.
+  addAttributes() { return { id: { default: '' }, name: { default: '' }, alt: { default: '' } }; },
+  // Only an image pasted as data (paste.js's mark: its file is uploaded once it is in).
+  parseHTML() {
+    return [{ tag: 'span[data-zv-paste]', getAttrs: el => { const m = pasteMark(el); return m?.file ? { id: m.id, name: m.file.name, alt: m.alt || '' } : false; } }];
+  },
   renderHTML({ node }) {
     return ['span', { class: 'zv-chip zv-uploading', contenteditable: 'false', 'data-zv-upload': node.attrs.id },
       `Uploading ${node.attrs.name}…`];
@@ -59,25 +65,29 @@ function chipAt(doc, id) {
 // files uploaded into the editor at pos (the selection's, if none), one
 // after the other, each chip in place at once. unique: a clipboard image's
 // own name (no clash). page(): the page the files go in.
-export function uploadInto(editor, files, opts) {
-  const { ids, runs } = goingOf(editor);
-  const run = uploadAll(editor, files, opts, ids).finally(() => runs.delete(run));
-  runs.add(run);
-  return run;
-}
-
-async function uploadAll(editor, files, { page = () => '', pos = null, unique = false }, ids) {
+export function uploadInto(editor, files, { page = () => '', pos = null, unique = false }) {
   const chips = files.map(f => ({ file: f, id: `u${++uploadIds}` }));
   const { schema } = editor.state;
   const nodes = chips.map(c => schema.nodes.zvUpload.create({ id: c.id, name: c.file.name || 'file' }));
   const tr = editor.state.tr;
   if (pos === null) tr.replaceSelectionWith(nodes[0], false).insert(tr.selection.to, nodes.slice(1));
   else tr.insert(pos, nodes);
-  for (const c of chips) ids.add(c.id);
   editor.view.dispatch(tr);
-  for (const { file, id } of chips) {
-    try { await uploadOne(editor, file, id, page, unique); } finally { ids.delete(id); }
-  }
+  return uploadChips(editor, chips, { page, unique });
+}
+
+// The chips in the editor ([{id, file}], from uploadInto or a paste),
+// their files uploaded one after the other, as one run.
+export function uploadChips(editor, chips, { page = () => '', unique = false }) {
+  const { ids, runs } = goingOf(editor);
+  for (const c of chips) ids.add(c.id);
+  const run = (async () => {
+    for (const { file, id } of chips) {
+      try { await uploadOne(editor, file, id, page, unique); } finally { ids.delete(id); }
+    }
+  })().finally(() => runs.delete(run));
+  runs.add(run);
+  return run;
 }
 
 async function uploadOne(editor, file, id, page, unique) {
@@ -88,7 +98,8 @@ async function uploadOne(editor, file, id, page, unique) {
   const at = chipAt(editor.state.doc, id);
   if (at < 0) return;
   if (!up) { drop(); return; }
-  const doc = schema.nodeFromJSON(editor.markdown.parse(uploadMarkdown(up)));
+  const alt = editor.state.doc.nodeAt(at)?.attrs.alt;
+  const doc = schema.nodeFromJSON(editor.markdown.parse(uploadMarkdown(alt ? { ...up, name: alt } : up)));
   const content = doc.childCount === 1 && doc.firstChild.isTextblock ? doc.firstChild.content : null;
   if (!content) { drop(); return; }
   editor.view.dispatch(editor.state.tr.replaceWith(at, at + 1, content));

@@ -10,6 +10,7 @@ The editor's own copies go as markdown in text/plain and come back as the
 page reads (chips, boxes, how the text was written), across a reload."""
 
 import re
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import expect
@@ -85,7 +86,7 @@ def visual_paste_live(page, wiki, text):
     page.goto("/page/shown")
     page.wait_for_timeout(100)
     return page.evaluate("""() => !!window.visualPasteHit
-      || document.querySelectorAll('.page-content img, .page-content script, .page-content iframe, .page-content a[style]').length > 0""")
+      || document.querySelectorAll('.page-content img[onerror], .page-content img:not([src^="/"]), .page-content script, .page-content iframe, .page-content a[style]').length > 0""")
 
 
 FORGED = [
@@ -132,7 +133,9 @@ def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
     assert r["prevented"]
     out = visual_paste_text(page)
     assert not visual_paste_raw(out), out
-    assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & set(visual_paste_nodes(page)), out
+    # An img on this wiki is its image's markdown (paste.js), nothing more.
+    image = re.fullmatch(r"[^<]*!\[\]\(/[^)\s]*\)[^<]*\n", out)
+    assert not {"inlineRaw", "blockRaw", "wikilink", "autolink"} & (set(visual_paste_nodes(page)) - ({"inlineRaw"} if image else set())), out
     assert not visual_paste_live(page, wiki, out), out
 
 
@@ -365,3 +368,94 @@ def test_a_soft_break_from_html_is_the_space_it_shows(page, wiki):
     visual_paste_open(page, wiki)
     visual_rt(page, "ed.commands.setContent(arg)", '<p>a<span class="zv-soft"> </span>b</p>')
     assert visual_paste_text(page) == "a b\n"
+
+
+FIXTURES = Path(__file__).parent / "paste_fixtures"
+
+
+def visual_paste_office(page, wiki, name):
+    """The fixture name's HTML (and its text) pasted into an empty page, its uploads done: the text."""
+    html = (FIXTURES / f"{name}.html").read_text(encoding="utf-8")
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    r = visual_paste_clipboard(page, html=html, text="Garden plan (as text)")
+    assert r["prevented"] and r["uploads"] == 1   # the data image's chip, at once
+    page.wait_for_function("() => !document.querySelector('.zv-host .zv-uploading')")
+    return visual_paste_text(page)
+
+
+@pytest.mark.parametrize("name", ["word", "gdocs", "libreoffice"])
+def test_office_html_pastes_as_the_markdown_it_shows(page, wiki, name):
+    out = visual_paste_office(page, wiki, name)
+    # The uploaded file's name is the server's own (unique).
+    shown = re.sub(r"\(/_assets/[^)\s]+\.png\)", "(/_assets/UPLOADED.png)", out)
+    assert shown == (FIXTURES / f"{name}.md").read_text(encoding="utf-8"), out
+    expect(page.locator(".raw-toast")).to_have_text("1 image from another site became a link.")
+    assert not visual_paste_raw(out), out
+
+
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+
+def test_an_image_on_this_wiki_is_its_markdown_and_others_go(page, wiki):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    html = ('<p>a <img src="/_assets/x%20y.png" alt="A [b]\nc"> b'
+            ' <img src="data:image/svg+xml;base64,PHN2Zy8+"> <img src="file:///C:/Temp/clip_image001.png"> c</p>')
+    r = visual_paste_clipboard(page, html=html, text="a b c")
+    assert r["uploads"] == 0
+    assert visual_paste_text(page) == "a ![A b c](/_assets/x%20y.png) b c\n"
+    assert visual_paste_nodes(page).count("inlineRaw") == 1
+    expect(page.locator(".raw-toast")).to_have_text("2 images could not be pasted.")
+
+
+@pytest.mark.parametrize("how", ["paste", "parse"])
+def test_a_forged_paste_mark_makes_nothing(page, wiki, how):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    # A mark of an earlier paste, kept by the sender: its key is gone with that paste.
+    visual_paste_clipboard(page, html=f'<p>x <img src="/_assets/a.png" alt="a"> <img src="data:image/png;base64,{PNG}"></p>', text="x")
+    page.wait_for_function("() => !document.querySelector('.zv-host .zv-uploading')")
+    keys = visual_rt(page, "[...document.querySelectorAll('[data-zv-paste]')].map(e => e.getAttribute('data-zv-paste'))")
+    assert keys == []
+    visual_rt(page, "s.setText('')")
+    forged = '<p>y <span data-zv-paste="k1">m</span> z</p>'
+    if how == "paste":
+        visual_paste_clipboard(page, html=forged, text="y m z")
+    else:
+        visual_rt(page, "ed.commands.setContent(arg)", forged)
+    nodes = visual_paste_nodes(page)
+    assert "inlineRaw" not in nodes and "zvUpload" not in nodes, nodes
+
+
+def test_cells_merged_across_rows_are_filled_out(page, wiki):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    html = ('<table><tr><td>a</td><td>b</td><td>c</td></tr>'
+            '<tr><td rowspan="2">d</td><td colspan="2"><h1>e</h1><ul><li>f<ul><li>g</li></ul></li></ul></td></tr>'
+            '<tr><td>h</td></tr></table>')
+    visual_paste_clipboard(page, html=html, text="a b c")
+    out = visual_paste_text(page)
+    rows = [[c.strip() for c in line.strip("|").split("|")] for line in out.strip().split("\n")]
+    rows = [[c.replace("\\-", "-") for c in row] for row in rows]   # (the writer may escape a line's -)
+    assert rows[0] == ["a", "b", "c"] and rows[2] == ["d", "e<br>- f<br>- g", ""] and rows[3] == ["", "h", ""], out
+
+
+def test_a_failed_upload_leaves_the_text_and_no_chip(page, wiki):
+    visual_paste_open(page, wiki, "")
+    visual_rt(page, "ed.commands.focus('start')")
+    page.route("**/api/upload", lambda r: r.fulfill(status=500, body="no"))
+    r = visual_paste_clipboard(page, html=f'<p>before <img src="data:image/png;base64,{PNG}"> after</p>', text="before after")
+    assert r["uploads"] == 1
+    page.wait_for_function("() => !document.querySelector('.zv-host .zv-uploading')")
+    assert visual_paste_text(page) == "before  after\n"
+
+
+def test_copy_image_uploads_its_file_and_says_nothing(page, wiki):
+    visual_paste_open(page, wiki)
+    visual_edits_caret(page, "gamma.")
+    r = visual_paste_clipboard(page, html='<img src="https://x.example/a.png">', text=None, files=[["image.png", "image/png", "x"]])
+    assert r["uploads"] == 1
+    page.wait_for_timeout(100)
+    assert page.locator(".raw-toast").count() == 0   # (expect would wait for a toast to go)
+    assert "x.example" not in visual_paste_text(page)
