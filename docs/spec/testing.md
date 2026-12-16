@@ -723,11 +723,14 @@ So the visual editor (The visual surface in `docs/spec/editor.md`) has a gate by
 2. **IME**: a Japanese or Chinese phrase composed and committed; Enter while composing ends the composition and neither splits the line nor picks a completion.
 3. **Selection**: a word selected by a long press, its handles dragged across bold text and a chip; Bold from the bar keeps the selection; a chip deleted with Backspace.
 4. **The phone bar**: below the text and above the keyboard while it is up (Safari too, after scrolling); it scrolls sideways; a tap on a button keeps the keyboard up; the Style menu opens above the bar; table controls appear in a table.
-5. **Paste**: text from another app, a web page's paragraph with a link, a table from a spreadsheet or office app, a screenshot (uploaded as an image).
+5. **Paste**, from the long-press menu (a phone has no `Ctrl+Shift+V`): text from another app, a web page's paragraph with a link, a table from a spreadsheet or office app, a screenshot (uploaded as an image).
 6. **Upload from the camera**: Attach, then take a photo; its chip shows, then the image; Done while it uploads waits for it.
 7. **Switching**: Visual to Markdown and back with unsaved text: the text and the unsaved dot as they were; the choice kept at the next page opened.
 8. **Done**: saves and goes back to the page; the page's history has the text as typed, untouched blocks byte for byte.
 9. **The frontmatter form, and rotation**: add and remove a tag, change the TL;DR; turn the phone while typing.
+10. **Dialogs and lists over the keyboard**: the **Link** dialog with its page list, and the completion list after `[[`, stay above the keyboard and can be picked from.
+11. **Edit as markdown** in a callout's box: its textarea takes the keyboard, **Apply** puts the text back.
+12. **Markdown** at the end of the bar: reached by scrolling the bar sideways.
 
 ## Secret scanning
 

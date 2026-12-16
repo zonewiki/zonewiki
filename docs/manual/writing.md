@@ -10,8 +10,9 @@ This page covers the editor first, then the Markdown Zonewiki understands.
 - To change just one part of a long page, click the ✎ beside a section's heading (see [Editing one section](#editing-one-section)).
 - Click a red link to start a new page.
 
-The editor shows your text on the left and a live **Preview** on the right, updated as you type.
+The markdown editor shows your text on the left and a live **Preview** on the right, updated as you type.
 `F2` hides or shows the preview.
+The [visual editor](#the-visual-editor) shows the page as it reads instead, with no preview.
 
 ![The editor: the Markdown text with frontmatter, a table and a tip on the left, its preview on the right](../screenshots/editor.png)
 
@@ -169,6 +170,9 @@ The next time you edit the page, the banner comes back with the same choices.
 The visual editor shows the page as it reads, with bold text, headings, lists and tables as you'll see them, instead of the Markdown behind them.
 It writes Markdown all the same: what you don't touch stays exactly as it was written.
 
+It has no preview, and no buttons for inline code, math, diagrams, wikilinks or task references (type `[[` or `[[task:`); **Style** offers headings 1 to 3 only.
+For those, switch to **Markdown**.
+
 ### Switching editors
 
 - In the editor, click **Visual** in the toolbar to switch to the visual editor.
@@ -178,7 +182,7 @@ Your text comes along as it is, saved or not.
 Once you're signed in, the editor remembers your choice: pages open in the editor you last switched to.
 
 Until you switch, pages open in the wiki's default editor.
-An admin sets it under **Admin** › **Wiki** › **Editor**: **Pages open in** the markdown editor or the visual editor.
+An admin sets it under **Admin › Wiki**, in **Editor**: **Pages open in** the markdown editor or the visual editor.
 Your own choice wins over the default.
 
 ### The visual toolbar
@@ -203,8 +207,9 @@ Tapping a button keeps the keyboard open.
 
 - `Ctrl+K` or **Link** opens **Link**: type a page's name and pick it, or paste a web address, and give an optional **Label**.
 - Click a link to a page, or press `Ctrl+K` in any link, to change it or take it away with **Remove link** (its words stay).
-- Select a link to a page and press `Enter` to follow it, after your text is saved.
-- As you type, `[[` offers pages, `[[task:` open tasks, `@` people to mention and `:` with two letters emoji, as in the markdown editor (see [Completing links](#completing-links)).
+- To follow a link to a page, click it, press `Esc` to close **Link**, then press `Enter` with the link still selected; your text is saved first.
+- As you type, `[[` offers pages, `[[task:` open tasks, `@` people to mention and `:` with two letters emoji.
+  Unlike the markdown editor, `[text](` offers no pages, a full name like `:tada:` stays text, and `Enter` on selected text doesn't make it a link.
 
 ### Files and pasting in the visual editor
 
@@ -215,10 +220,13 @@ A placeholder stands in its place until the file is uploaded, then becomes the i
 Pasted text keeps its formatting where Markdown can hold it:
 
 - From Word, Google Docs or LibreOffice: headings, bold, italic, lists, links and tables come along; colours and fonts don't, and merged table cells are split again.
-- Images in what you paste: an image carried in the copied content itself is uploaded to the page, an image from this wiki stays an image, and an image from another website becomes a link to it (a message says so).
+- Images in what you paste: a PNG, JPEG, GIF or WebP carried in the copied content itself is uploaded to the page, an image from this wiki stays an image, and an image from another website becomes a link to it.
+  Any other image (an SVG, a file on the sender's disk) is left out.
+  A message says how many became links or were left out.
 - Plain text is read as Markdown, so `**bold**` comes out bold.
   `Ctrl+Shift+V` pastes it as plain text.
-- Copying from one Zonewiki page to another keeps everything as it was written.
+- Copying from one page's editor to another's (visual or markdown) keeps everything as it was written.
+  A copy from a page as you read it loses what only the editor shows: wikilinks become plain links, and raw HTML, comments and math's source are lost.
 
 ### Checklists and tasks in the visual editor
 
@@ -227,13 +235,13 @@ Tick a checklist item's box and Zonewiki notes when, as a small date chip beside
 
 ### The frontmatter form
 
-A page's [frontmatter](pages.md#frontmatter) shows as a small form at the top:
+A page's [frontmatter](pages.md#frontmatter) shows as a small form at the top.
+A page without frontmatter has no form: add tags in Markdown.
 
 - **Tags** as chips: type in **Add a tag** and press `Enter` or a comma to add one, click its **×** to remove it.
 - **TL;DR** on one line: your change is written when you press `Enter` or leave the field.
 
-Other keys show below the form as written.
-If the form can't write a value so that it reads back the same, it says so: change it with **Edit as markdown**.
+When the frontmatter has more than tags and a TL;DR, its full text shows below the form; change the rest with **Edit as markdown**.
 
 ### What the visual editor keeps as written
 

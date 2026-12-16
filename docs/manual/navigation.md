@@ -158,13 +158,22 @@ Where it says `g` then `h`, press the two keys one after the other.
 | Keys | Does |
 |------|------|
 | `Ctrl+S` | Done |
-| `F2` | Preview on and off |
+| `F2` | Preview on and off (markdown editor) |
 | `Ctrl+B` / `Ctrl+I` | Bold / italic |
 | `Ctrl+K` | Link |
 | `Ctrl+Shift+X` | Tick or untick a checkbox |
 | `Enter` | Follow the `[[link]]` at the cursor; turn a selection into a `[[link]]`; in a list, start the next item |
 | `Tab` | Indent, or expand a snippet |
 | `/date`, `/time`, `/datetime`, then `Tab` | Insert today's date, the time, or both |
+
+In the [visual editor](writing.md#the-visual-editor), also:
+
+| Keys | Does |
+|------|------|
+| `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / redo |
+| `Ctrl+Shift+V` | Paste as plain text |
+| `Enter` on a selected link to a page | Follow it |
+| `Esc`, then `Tab` | Leave the text for the next control |
 
 ### In a presentation
 

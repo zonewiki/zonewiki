@@ -760,7 +760,7 @@ The markdown surface's own, which a caller tests for before using: `caretOffset(
 ### The visual surface
 
 `visualSurface(host, opts)` in `js/visual/surface.js` is the editor surface's interface (above) over Tiptap, vendored as one bundle (`public/vendor/tiptap/tiptap.js`, Pins and vendored libraries in `docs/spec/security.md`).
-`js/editor.js` imports it only when a page opens in visual or the switch is pressed, and puts its host, a `div.zv-host.page-content`, after the textarea.
+`js/editor.js` imports it only when a page opens in visual or the switch is pressed, and puts its host, a `div.zv-host.page-content`, in a `div.zv-wrap` at the end of `#editor-form`, its toolbar before it.
 Its opts: `embedKinds` (from `data-embed-kinds`), `label` (the textbox's `aria-label`), `lang` (the wiki's locale: the text is spell-checked, autocorrected and capitalized in it), `page` and `folder` (which pages completion and the link dialog offer; where uploads go), and `actions` (The visual editor's toolbar, below).
 The editable element is `role=textbox` with `aria-multiline`.
 
@@ -822,8 +822,8 @@ Pages render raw HTML, so a paste or a drop never puts in raw HTML the user didn
   The writer checks them too, on every path: a link's destination is percent-encoded where it would end, its title is one escaped line, a reference tail must be `[ref]`, a fence's info has no newline or backtick, a list's start is a number.
 - **Foreign HTML is cleaned** in an inert document first: no script, style, comment, `svg`, `iframe` …; no `data-pm-slice` and no Zonewiki attribute; an allow-list of attributes; a link's `href` made as the link dialog makes one, any other link left as its text.
   Office HTML (Word, Google Docs, LibreOffice) is made plain first: Word's `mso-list` paragraphs become nested lists; bold, italic and strikethrough kept in styles become their elements; Docs' sibling lists are nested; a table is filled out to a grid (a merged cell keeps its text, the cells it spanned are empty; with no header row the first row is one; a cell's lists and headings become paragraphs); an `h1` becomes an `h2`.
-- **Images in clipboard HTML**: one on this wiki becomes its markdown; one given as data (PNG, JPEG, GIF, WebP) a placeholder chip whose file is uploaded; one from another site a link to it; any other goes.
-  A toast says how many became links or couldn't be pasted. No request is made for an image.
+- **Images in clipboard HTML**: one on this wiki becomes its markdown (a path that doesn't lead to this wiki's origin goes); one given as data (PNG, JPEG, GIF, WebP) a placeholder chip whose file is uploaded; one from another site a link to it; any other goes.
+  The alt text is written as any text is (`escapeText`), so a tag in it stays text. A toast says how many became links or couldn't be pasted. No request is made for an image.
 - **Text is read as markdown**, as a page is read on opening (a leading `---` is text, not frontmatter); `Ctrl+Shift+V` pastes paragraphs of plain text; in a code block the text goes in as it is; VS Code's copy is a code block in its language, or markdown.
 - **The editor's own copies** carry the selection as markdown in `text/plain` and mark their HTML (`data-zv-copy`); a paste of HTML that is ours is read from that text, so chips, boxes and how the text was written survive across pages and tabs.
   Forging the mark gains only the text route.
@@ -842,6 +842,7 @@ A file pasted, dropped or picked by Attach goes up through `uploadFile` (`js/upl
 - Clipboard images (screenshots) get a name of their own, with no clash dialog. Files whose clipboard HTML has text (Excel's cells with a picture of them) paste as the text.
 - A read-only surface takes no drop.
 - Done, Enter on a wikilink and the switch to markdown wait for running uploads, with a note; a merged save keeps their chips (`applyText`).
+  Leaving otherwise (a link, Back) doesn't wait: the save on `pagehide` writes the text without the chip (it writes nothing), so the file is uploaded but linked nowhere.
 
 ### Section saves
 
