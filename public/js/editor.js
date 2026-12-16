@@ -49,7 +49,8 @@ if (editorTextarea && previewPane) {
   });
   // A wikilink followed, after saving (Enter on it, in either editor),
   // the visual editor's uploads first; not with a text that can't be
-  // written (the banner says so).
+  // written (the banner says so). Left only once saved: a save refused or
+  // failed stays, as Done does (the banner, or the conflict's).
   async function followWikilink(wlText) {
     await afterUploads('Following the link once the files are uploaded.');
     if (surface.getText() === null) { showSaveFailed(null); return; }
@@ -57,9 +58,14 @@ if (editorTextarea && previewPane) {
     if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
     formSubmitting = true;
     clearTimeout(autoSaveTimer);
-    queueSave(() => fetch(editorForm.action,
-                          { method: 'POST', body: new FormData(editorForm), redirect: 'follow' }))
-      .finally(() => { window.location.href = href; });
+    const res = await queueSave(() => fetch(editorForm.action,
+                                            { method: 'POST', body: new FormData(editorForm), redirect: 'follow' }))
+      .catch(() => null);
+    const conflict = res?.redirected && res.url.includes('conflict=1');
+    if (res && (res.ok || res.redirected) && !conflict) { window.location.href = href; return; }
+    formSubmitting = false;
+    if (conflict) conflictInfo().then(info => { if (info) showConflictBanner(true, info); });
+    else showSaveFailed(res);
   }
   // #editor-form[data-surface] names the live surface once the one chosen
   // is settled (the browser tests wait for it): markdown at once, visual
