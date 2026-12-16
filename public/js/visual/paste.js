@@ -260,7 +260,9 @@ function pastedImage(doc, img, files) {
     // The path as written must lead here too (/.//host/x has this origin and the path //host/x).
     const path = url.pathname + url.search + url.hash;
     if (new URL(path, location.origin).origin !== location.origin) return null;
-    return linkHref(path) ? mark({ md: `![${alt}](${linkHref(path)})` }) : null;
+    // & as &amp;: goldmark decodes entities in a destination (/&sol;host is //host).
+    const dest = linkHref(path)?.replace(/&/g, '&amp;');
+    return dest ? mark({ md: `![${alt}](${dest})` }) : null;
   }
   const a = doc.createElement('a');
   a.setAttribute('href', linkHref(url.href));

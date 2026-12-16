@@ -110,6 +110,8 @@ FORGED = [
     (f"<p>i{XSS}j</p>", None),
     # A path of this wiki that is another host's address (//host).
     ('<p>i<img src="/.//evil.example/x.png">j</p>', None),
+    # Entities in the path, which goldmark decodes on render (/&sol; is //).
+    ('<p>i<img src="/&amp;sol;evil.example/x.png"> <img src="/&amp;#47;evil.example/y.png">j</p>', None),
     ('<p><a href="javascript:window.visualPasteHit=1">js</a> <iframe src="javascript:1"></iframe></p>', None),
     ("<p>&lt;img src=x onerror=alert(1)&gt; as text</p>", None),
     # A cell's blocks are written on one line joined by <br>: a tag split across them.
@@ -124,7 +126,7 @@ FORGED = [
 
 
 @pytest.mark.parametrize("html,text", FORGED, ids=["raw-chip", "raw-box", "wikilink", "autolink", "reftail", "title", "href",
-                                                   "slice-language", "slice-start", "class-language", "script", "img", "img-path", "js-iframe", "text",
+                                                   "slice-language", "slice-start", "class-language", "script", "img", "img-path", "img-entity", "js-iframe", "text",
                                                    "cell-paragraphs", "cell-list", "cell-code",
                                                    "quoted-lt", "cell-quoted-lt", "quoted-lt-overlay"])
 def test_pasted_html_never_becomes_raw_html(page, wiki, html, text):
@@ -509,3 +511,12 @@ def test_an_image_path_to_another_host_is_not_this_wikis(page, wiki):
         visual_paste_clipboard(page, html=f'<p>a <img src="{src}"> b</p>', text="a b")
         out = visual_paste_text(page)
         assert not re.search(r"\]\(//", out), (src, out)
+
+
+def test_a_bar_in_an_images_description_or_path_keeps_a_cell_whole(page, wiki):
+    visual_paste_open(page, wiki, "| a | b |\n|---|---|\n| x | y |\n")
+    visual_rt(page, "ed.commands.focus('end')")
+    visual_paste_clipboard(page, html='<p><img src="/_assets/a|b.png" alt="c|d"></p>', text="x")
+    out = visual_paste_text(page)
+    row = [l for l in out.splitlines() if "_assets" in l][0]
+    assert len(re.findall(r"(?<!\\)\|", row)) == 3, out
