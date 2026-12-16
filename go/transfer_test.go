@@ -48,6 +48,18 @@ func folderNames(t *testing.T, dir string) []string {
 	return names
 }
 
+// An import keeps the editor a user chose when it is one and drops
+// another value; a file holding only a choice is still written.
+func TestImportedWatchKeepsTheEditorChosen(t *testing.T) {
+	t.Parallel()
+	if got := importedWatch([]byte(`{"watch": {}, "editor": "visual"}`)); !strings.Contains(got, `"editor": "visual"`) {
+		t.Errorf("visual: %q", got)
+	}
+	if got := importedWatch([]byte(`{"watch": {"a": 1}, "editor": "<b>"}`)); got == "" || strings.Contains(got, "editor") {
+		t.Errorf("not an editor: %q", got)
+	}
+}
+
 // An import goes into an empty folder only: one that holds anything is
 // refused as it is, without a stage made in it.
 func TestImportRefusesAFolderThatIsNotEmpty(t *testing.T) {

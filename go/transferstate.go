@@ -159,14 +159,15 @@ var (
 // importedWatch: a watch file as an import writes it, from an archive's
 // bytes: the watches that could be one, what was seen of those, and the
 // kinds of mail Zonewiki knows, in its order, and the mentions unread, each
-// of what could be a page, by what could be a user. "" for nothing to keep.
+// of what could be a page, by what could be a user, and the editor chosen
+// if it is one. "" for nothing to keep.
 // (Which kinds a user may have is asked when a mail goes out: mails.)
 func importedWatch(raw []byte) string {
 	var in shared.Watched
 	if json.Unmarshal(raw, &in) != nil {
 		return ""
 	}
-	out := shared.Watched{Watch: map[string]int64{}, Seen: map[string]shared.SeenAt{}}
+	out := shared.Watched{Watch: map[string]int64{}, Seen: map[string]shared.SeenAt{}, Editor: people.EditorChoice(in.Editor)}
 	for _, key := range slices.Sorted(maps.Keys(in.Watch)) {
 		if at := in.Watch[key]; watchKeyOK(key) && at > 0 && len(out.Watch) < importedWatches {
 			out.Watch[key] = at

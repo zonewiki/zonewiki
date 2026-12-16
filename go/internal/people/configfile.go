@@ -507,6 +507,16 @@ const (
 	EditorMarkdown = "markdown"
 )
 
+// EditorChoice: v if it names an editor (visual, markdown), else "": a
+// watch file's choice of another value (a hand edit, a newer version) is
+// no choice, and the wiki's default holds.
+func EditorChoice(v string) string {
+	if v == EditorVisual || v == EditorMarkdown {
+		return v
+	}
+	return ""
+}
+
 // parseEditor: the wiki's default editor; unset or markdown is "", the
 // markdown editor, so no value but visual ever opens the visual one.
 func parseEditor(s *Settings, v setting) error {

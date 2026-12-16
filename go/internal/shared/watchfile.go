@@ -55,6 +55,11 @@ type Watched struct {
 	// Asks: who asked to join a space the user owns (spaces' spaceask.go), by
 	// askKey: the message and what stops a second ask, kept for a day.
 	Asks map[string]SpaceAsk `json:"asks,omitempty"`
+	// Editor: the editor the user last switched to (people.EditorVisual
+	// or people.EditorMarkdown), which overrides the wiki's default
+	// (EditorOf); "": none chosen. Another value is kept as it is and read
+	// as none.
+	Editor string `json:"editor,omitempty"`
 	// extra: keys this version doesn't know (a newer one wrote them), as
 	// the file had them, written back as they were.
 	extra map[string]json.RawMessage `json:"-"`
@@ -202,13 +207,13 @@ func (sh *Shared) rereadWatched(user, path string) (w *Watched, ok bool) {
 // Empty: the file holds nothing: no watch, no mail turned on, no mention.
 func (w Watched) Empty() bool {
 	return len(w.Watch) == 0 && len(w.Mail) == 0 && len(w.Mentions) == 0 && w.Read == nil && len(w.Lists) == 0 && len(w.Unfollowed) == 0 &&
-		len(w.Asks) == 0 && len(w.extra) == 0
+		len(w.Asks) == 0 && len(w.extra) == 0 && w.Editor == ""
 }
 
 func (w Watched) clone() Watched {
 	out := Watched{Watch: make(map[string]int64, len(w.Watch)), Seen: make(map[string]SeenAt, len(w.Seen)), Mail: slices.Clone(w.Mail),
 		Mentions: maps.Clone(w.Mentions), Asks: maps.Clone(w.Asks), Lists: maps.Clone(w.Lists), Unfollowed: slices.Clone(w.Unfollowed),
-		extra: maps.Clone(w.extra)}
+		extra: maps.Clone(w.extra), Editor: w.Editor}
 	for k, v := range w.Watch {
 		out.Watch[k] = v
 	}
@@ -384,6 +389,25 @@ func (w Watched) Pathspecs(under string) []string {
 // anyone: it changes nothing of the wiki.
 func (sh *Shared) MayWatch(user access.Asker) bool {
 	return user.Name != "" && user.Name != store.Visitor
+}
+
+// EditorOf: the editor a page opens in for user, people.EditorVisual or
+// people.EditorMarkdown: the one they chose (their watch file's), else the
+// wiki's default (s.Editor), else markdown. Who may not watch (a visitor,
+// no one) has no file to choose by, so gets the default: "_visitor" would
+// be a file's name (WatchPath), and none is read for it.
+func (sh *Shared) EditorOf(user access.Asker, s *people.Settings) string {
+	chosen := ""
+	if sh.MayWatch(user) {
+		chosen = people.EditorChoice(sh.WatchesOf(user.Name).Editor)
+	}
+	if chosen == "" {
+		chosen = people.EditorChoice(s.Editor)
+	}
+	if chosen == "" {
+		return people.EditorMarkdown
+	}
+	return chosen
 }
 
 // OwnChange: a commit by this author (name and email as git has them),
