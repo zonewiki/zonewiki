@@ -173,7 +173,7 @@ They are, in this order (`modules` in `go/internal/web/views.go`):
 | **Wiki** | pages, home `/`; called by the main space's title | everyone in the main space; who isn't keeps the logo alone, leading to `/` (The main space in `docs/spec/spaces.md`) |
 | **Spaces** | a made space's home `/groups/<name>`, or `/spaces` | whoever is in a made space (Group pages in `docs/spec/users.md`) |
 | **Private** | your private home `/private` (`docs/spec/users.md`) | signed in, not a viewer |
-| **Tasks** | My tasks (`/tasks?list=mine`), else `/tasks` (a viewer's, a wiki without lists) | signed in, not a visitor |
+| **Tasks** | My tasks (`/tasks?list=mine`), else `/tasks` (a viewer's, a wiki without lists); once you switched lists, the one you were on | signed in, not a visitor |
 | **Notes** | quick notes, `/notes` | signed in, not a viewer |
 
 A visitor has Wiki alone; a viewer has Wiki and Tasks, and Spaces when in a made space (`moduleLinks`).
@@ -213,7 +213,7 @@ The phone's Private tab opens the same menu, as the pill does; without JavaScrip
 ### The Tasks link
 
 The Tasks link goes to **My tasks** (`/tasks?list=mine`; Lists → My tasks in `docs/spec/tasks.md`): one task app of what is yours: the tasks in your own lists (your Inbox, your private lists) and the shared tasks assigned to you.
-In a wiki without lists the link goes to `/tasks`, which is the same tasks, and a viewer's to All tasks, `/tasks`, since a viewer has no My tasks (`tasksLinkHref`, `moduleLinks`).
+In a wiki without lists the link goes to `/tasks`, which is the same tasks, and a viewer's to All tasks, `/tasks`, since a viewer has no My tasks (once they switched lists, it comes back to the one they were on, as below) (`tasksLinkHref`, `moduleLinks`).
 A link or bookmark to `/tasks?mine=1`, the address of before, is redirected to `/tasks?list=mine`.
 Its counts are of My tasks (Counts, below).
 

@@ -75,8 +75,10 @@ func TestAViewerHasNoMyTasks(t *testing.T) {
 			t.Errorf("a viewer's %s: %d %.200s", target, w.Code, w.Body.String())
 		}
 	}
-	if cd := team15aGet(t, wk, "carol", "/api/tasks/export?list=mine").Header().Get("Content-Disposition"); !strings.Contains(cd, "zone-tasks-all-") {
-		t.Errorf("a viewer's export of list=mine: %q", cd)
+	for _, target := range []string{"/api/tasks/export?list=mine", "/api/tasks/export?lists=%7Cmine"} {
+		if cd := team15aGet(t, wk, "carol", target).Header().Get("Content-Disposition"); !strings.Contains(cd, "zone-tasks-all-") {
+			t.Errorf("a viewer's export of %s: %q", target, cd)
+		}
 	}
 	if w := team15aGet(t, wk, "alice", "/api/tasks?list=mine"); w.Code != 200 || strings.Contains(w.Body.String(), "Plan the week") {
 		t.Errorf("an editor's My tasks holds the list's backlog: %d", w.Code)

@@ -269,8 +269,10 @@ func (sv *Server) queryScope(r *http.Request, lists map[string]wiki.ListInfo) st
 	if tasksyntax.IsTrue(r.URL.Query().Get("updates")) {
 		return tasksyntax.UpdatesScope
 	}
-	if s := strings.TrimSpace(r.URL.Query().Get("lists")); s != "" {
-		return strings.ToLower(s)
+	if s := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("lists"))); s == tasksyntax.MineScope && !sv.wk.Tasks.HasMine(userOf(r)) {
+		return "" // All tasks, as SourceScope gives list=mine to who has no My tasks
+	} else if s != "" {
+		return s
 	}
 	return tasksyntax.SourceScope(r.URL.Query().Get("list"), lists, sv.wk.Tasks.HasMine(userOf(r)))
 }
