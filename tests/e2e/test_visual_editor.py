@@ -1236,3 +1236,92 @@ def test_on_a_phone_the_toolbar_sits_above_the_keyboard(new_page, wiki):
         window.visualViewport.dispatchEvent(new Event('resize'));
     }""")
     expect(bar).not_to_have_class(re.compile("zv-over-keyboard"))
+
+
+# ── What the toolbar refuses: a command that can't keep a block's source ─────
+
+def visual_toolbar_menu(page, bar):
+    """Opens the style menu; returns it."""
+    bar.get_by_role("button", name=re.compile("^Style")).click()
+    menu = page.get_by_role("menu", name="Style")
+    expect(menu).to_be_visible()
+    return menu
+
+
+def test_code_is_refused_where_a_block_holds_chips(page, wiki):
+    text = "Para with [[Home]] and <b>x</b> $x$.\n\nPlain line.\n"
+    bar, box = visual_toolbar_open(page, wiki, text=text)
+    box.locator("p", has_text="Para with").click()
+    menu = visual_toolbar_menu(page, bar)
+    expect(menu.get_by_role("menuitemradio", name="Code")).to_be_disabled()
+    expect(menu.get_by_role("menuitemradio", name="Heading 2")).to_be_enabled()
+    page.keyboard.press("Escape")
+    assert visual_toolbar_text(page) == text
+    box.locator("p", has_text="Plain line.").click()
+    menu = visual_toolbar_menu(page, bar)
+    expect(menu.get_by_role("menuitemradio", name="Code")).to_be_enabled()
+
+
+def test_a_table_cell_takes_no_block_style_nor_list(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    box.locator("td", has_text="1").click()
+    menu = visual_toolbar_menu(page, bar)
+    for name in ("Heading 1", "Heading 2", "Heading 3", "Quote", "Code"):
+        expect(menu.get_by_role("menuitemradio", name=name)).to_be_disabled()
+    expect(menu.get_by_role("menuitemradio", name="Text")).to_be_enabled()
+    page.keyboard.press("Escape")
+    for name in ("Bulleted list", "Numbered list", "Checklist"):
+        expect(bar.get_by_role("button", name=name)).to_be_disabled()
+    box.locator("li", has_text="two").click()
+    expect(bar.get_by_role("button", name="Numbered list")).to_be_enabled()
+
+
+def test_a_task_item_keeps_its_box_heading_and_quote_refused(page, wiki):
+    text = "- [x] one\n- [ ] two <!--d:2026-12-01-->\n"
+    bar, box = visual_toolbar_open(page, wiki, text=text)
+    box.locator("li", has_text="two").click()
+    menu = visual_toolbar_menu(page, bar)
+    for name in ("Heading 1", "Heading 2", "Heading 3", "Quote", "Code"):
+        expect(menu.get_by_role("menuitemradio", name=name)).to_be_disabled()
+    page.keyboard.press("Escape")
+    assert visual_toolbar_text(page) == text
+
+
+def test_the_frontmatter_is_never_quoted(page, wiki):
+    text = "---\ntags: [a]\n---\n\nHello\n\nWorld\n"
+    bar, box = visual_toolbar_open(page, wiki, text=text)
+    box.locator("p", has_text="Hello").click()
+    page.keyboard.press("Control+a")
+    menu = visual_toolbar_menu(page, bar)
+    expect(menu.get_by_role("menuitemradio", name="Quote")).to_be_disabled()
+    page.keyboard.press("Escape")
+    # Nor by any other way: the frontmatter box stays the page's first block, at the top.
+    page.evaluate("window.visualEditorSurface.editor.chain().selectAll().wrapIn('blockquote').run()")
+    assert visual_toolbar_text(page) == text
+
+
+def test_tab_in_the_style_menu_goes_on(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    box.locator("h1").click()
+    menu = visual_toolbar_menu(page, bar)
+    page.keyboard.press("Tab")
+    expect(menu).to_be_hidden()
+    expect(box).to_be_focused()
+
+
+def test_deleting_the_header_row_makes_the_next_the_header(page, wiki):
+    bar, box = visual_toolbar_open(page, wiki)
+    box.locator("th", has_text="a").click()
+    bar.get_by_role("group", name="Table").get_by_role("button", name="Delete the row").click()
+    expect(box.locator("tr")).to_have_count(1)
+    expect(box.locator("th")).to_have_text(["1", "2"])
+    assert re.search(r"\| *1 *\| *2 *\|\n\|[ -]*\|[ -]*\|", visual_toolbar_text(page)), visual_toolbar_text(page)
+
+
+def test_a_chips_label_says_what_it_holds(page, wiki):
+    text = "A ![a cat](a.png) and note[^1] and $x^2$.\n\n[^1]: The note.\n\n[[tasks: #x]]\n"
+    bar, box = visual_toolbar_open(page, wiki, text=text)
+    expect(box.get_by_role("img", name="Image: a cat, kept as written")).to_have_count(1)
+    expect(box.get_by_role("img", name="Footnote 1, kept as written")).to_have_count(1)
+    expect(box.get_by_role("img", name="Math: $x^2$, kept as written")).to_have_count(1)
+    expect(box.get_by_role("group", name="Task list, kept as written")).to_have_count(1)

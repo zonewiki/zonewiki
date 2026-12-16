@@ -38,16 +38,39 @@ const ICONS = {
   tasklist: svg(html`<rect x="1.5" y="1.5" width="13" height="13" rx="2"/><path d="m4 5 1 1 1.5-2"/><line x1="8.5" y1="5" x2="12" y2="5"/><path d="m4 10.5 1 1 1.5-2"/><line x1="8.5" y1="10.5" x2="12" y2="10.5"/>`),
 };
 
-// The style menu's styles: its name, whether the caret's block is it, and
-// how to make the caret's blocks it (a chain, focused).
+// Where a block style can't keep what the blocks hold, it is refused (its
+// item disabled): a table cell is one line of markdown, so it takes no
+// block style nor list; a task item would lose its box; a code block holds
+// text only, so chips (a link, an image, a Done stamp) would go; a quote
+// over a box kept as written (the frontmatter) would change its source.
+const inTable = e => e.isActive('table');
+const inTask = e => e.isActive('taskItem');
+// Whether the selection's textblocks hold a node test says yes to.
+function holds(e, test) {
+  const { $from, $to } = e.state.selection;
+  let found = false;
+  e.state.doc.nodesBetween($from.start(), Math.max($to.end(), $from.start()), node => {
+    if (!found && test(node)) found = true;
+    return !found;
+  });
+  return found;
+}
+const holdsChips = e => holds(e, n => n.isInline && !n.isText);
+const holdsBoxes = e => holds(e, n => n.type.name === 'blockRaw');
+const blockStyleOk = e => !inTable(e) && !inTask(e);
+
+// The style menu's styles: its name, whether the caret's block is it,
+// whether it may be set here, and how to make the caret's blocks it (a
+// chain, focused).
 const STYLES = [
-  { name: 'Text', active: e => !STYLES.slice(1).some(s => s.active(e)),
+  { name: 'Text', active: e => !STYLES.slice(1).some(s => s.active(e)), can: () => true,
     apply: (c, e) => (e.isActive('blockquote') ? c.setParagraph().lift('blockquote') : c.setParagraph()) },
-  ...[1, 2, 3].map(level => ({ name: `Heading ${level}`, active: e => e.isActive('heading', { level }),
+  ...[1, 2, 3].map(level => ({ name: `Heading ${level}`, active: e => e.isActive('heading', { level }), can: blockStyleOk,
     apply: c => c.setHeading({ level }) })),
   { name: 'Quote', active: e => e.isActive('blockquote') && !e.isActive('heading') && !e.isActive('codeBlock'),
+    can: e => blockStyleOk(e) && !holdsBoxes(e),
     apply: (c, e) => (e.isActive('blockquote') ? c.setParagraph() : c.setParagraph().wrapIn('blockquote')) },
-  { name: 'Code', active: e => e.isActive('codeBlock'), apply: c => c.setCodeBlock() },
+  { name: 'Code', active: e => e.isActive('codeBlock'), can: e => blockStyleOk(e) && !holdsChips(e), apply: c => c.setCodeBlock() },
 ];
 
 // A button: its label (aria-label and title), the icon or text, the click.
@@ -100,7 +123,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     it.tabIndex = -1;
     it.textContent = s.name;
     it.addEventListener('mousedown', e => e.preventDefault());
-    it.addEventListener('click', () => { closeMenu(false); run(s.apply)(); });
+    it.addEventListener('click', () => { closeMenu(false); if (s.can(editor)) run(s.apply)(); });
     menu.append(it);
     return it;
   });
@@ -112,7 +135,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     const r = styleBtn.getBoundingClientRect(), room = window.visualViewport?.height ?? window.innerHeight;
     menu.style.left = `${r.left}px`;
     menu.style.top = `${r.bottom + menu.offsetHeight > room ? r.top - menu.offsetHeight : r.bottom}px`;
-    items[Math.max(0, focusAt)].focus();
+    (items[focusAt] && !items[focusAt].disabled ? items[focusAt] : items[0]).focus();
   }
   function closeMenu(refocus = true) {
     if (menu.hidden) return;
@@ -122,11 +145,12 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   }
   const toggleMenu = () => (menu.hidden ? openMenu() : closeMenu());
   menu.addEventListener('keydown', e => {
-    const at = items.indexOf(document.activeElement);
-    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];
-    if (to !== undefined) items[(to + items.length) % items.length].focus();
+    const on = items.filter(it => !it.disabled), at = on.indexOf(document.activeElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: on.length - 1 }[e.key];
+    if (to !== undefined) on[(to + on.length) % on.length].focus();
     else if (e.key === 'Escape') closeMenu();
-    else if (e.key === 'Tab') closeMenu(false);
+    // Tab goes on from the style button (the menu's items are no stops).
+    else if (e.key === 'Tab') { closeMenu(); return; }
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -134,7 +158,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   styleBtn.addEventListener('keydown', e => {
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
-    openMenu(e.key === 'ArrowUp' ? items.length - 1 : undefined);
+    openMenu(e.key === 'ArrowUp' ? items.findLastIndex(it => !it.disabled) : undefined);
   });
   bar.addEventListener('focusout', e => { if (!bar.contains(e.relatedTarget)) closeMenu(false); });
   const styleWrap = document.createElement('span');
@@ -144,13 +168,16 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     const at = STYLES.findIndex(s => s.active(editor));
     styleBtn.textContent = STYLES[at].name;
     styleBtn.setAttribute('aria-label', `Style: ${STYLES[at].name}`);
-    items.forEach((it, i) => it.setAttribute('aria-checked', String(i === at)));
+    items.forEach((it, i) => { it.setAttribute('aria-checked', String(i === at)); it.disabled = !STYLES[i].can(editor); });
   });
 
   // A toggle whose aria-pressed follows isActive(name).
-  const toggle = (label, icon, name, cmd) => {
-    const b = button(label, ICONS[icon], run(cmd), { pressed: true });
-    updates.push(() => b.setAttribute('aria-pressed', String(editor.isActive(name))));
+  const toggle = (label, icon, name, cmd, can = () => true) => {
+    const b = button(label, ICONS[icon], () => { if (can(editor)) run(cmd)(); }, { pressed: true });
+    updates.push(() => {
+      b.setAttribute('aria-pressed', String(editor.isActive(name)));
+      b.disabled = !can(editor);
+    });
     return b;
   };
   // An editor's own action, or nothing.
@@ -163,9 +190,9 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     action('link', 'Link (Ctrl+K)'),
   ];
   const lists = [
-    toggle('Bulleted list', 'bulletList', 'bulletList', c => c.toggleBulletList()),
-    toggle('Numbered list', 'orderedList', 'orderedList', c => c.toggleOrderedList()),
-    toggle('Checklist', 'taskList', 'taskList', c => c.toggleTaskList()),
+    toggle('Bulleted list', 'bulletList', 'bulletList', c => c.toggleBulletList(), e => !inTable(e)),
+    toggle('Numbered list', 'orderedList', 'orderedList', c => c.toggleOrderedList(), e => !inTable(e)),
+    toggle('Checklist', 'taskList', 'taskList', c => c.toggleTaskList(), e => !inTable(e)),
   ];
 
   // The table, and its controls while the caret is in one.
@@ -177,7 +204,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   tableCtl.append(...[
     ['Add a row', '+ Row', c => c.addRowAfter()],
     ['Add a column', '+ Column', c => c.addColumnAfter()],
-    ['Delete the row', '− Row', c => c.deleteRow()],
+    ['Delete the row', '− Row', (c, e) => (e.isActive('tableHeader') ? c.deleteRow().toggleHeaderRow() : c.deleteRow())],
     ['Delete the column', '− Column', c => c.deleteColumn()],
     ['Delete the table', '− Table', c => c.deleteTable()],
   ].map(([label, text, cmd]) => button(label, text, run(cmd), { cls: 'fmt-btn zv-text-btn' })));

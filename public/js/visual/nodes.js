@@ -136,15 +136,19 @@ function rawChipText(kind, src) {
   return src;
 }
 
-// What a screen reader says for a chip: what it is (an entity is read as
-// the character it shows; an embed's kind is its name).
+// What a screen reader says for a chip: what it is and what it holds (an
+// image's alt text, a footnote's name, math or HTML as written); an entity
+// is read as the character it shows; an embed's kind is its name.
 const CHIP_NAMES = { footnote: 'Footnote', image: 'Image', comment: 'Comment', html: 'HTML', math: 'Math',
   tasks: 'Task list', task: 'Task' };
 function rawChipLabel(kind, src) {
   if (kind === 'entity') return {};
   const d = kind === 'comment' && src.match(/d:(\d{4}-\d\d-\d\d)/);
-  const name = CHIP_NAMES[kind] || 'Embed';
-  return { role: 'img', 'aria-label': d ? `Done ${d[1]}` : `${name}, kept as written` };
+  if (d) return { role: 'img', 'aria-label': `Done ${d[1]}` };
+  const held = kind === 'image' ? `: ${src.match(/^!\[([^\]]*)\]/)?.[1] || 'no description'}`
+    : kind === 'footnote' ? ` ${src.slice(2, -1)}` : kind === 'math' || kind === 'html' ? `: ${src}`
+      : CHIP_NAMES[kind] || kind === 'comment' ? '' : `: ${src}`;
+  return { role: 'img', 'aria-label': `${CHIP_NAMES[kind] || 'Embed'}${held}, kept as written` };
 }
 
 function inlineRawNode(embeds) {
@@ -388,7 +392,7 @@ const BlockRaw = Node.create({
   addAttributes() { return { src: { default: '' }, kind: { default: '' } }; },
   parseHTML() { return [{ tag: 'pre[data-zv-block]', getAttrs: el => ({ src: el.textContent, kind: el.getAttribute('data-zv-block') }) }]; },
   renderHTML({ node }) {
-    const label = `${node.attrs.kind}, kept as written`;
+    const label = `${(node.attrs.kind === 'embed' && CHIP_NAMES[node.attrs.src.match(/^\s*\[\[([\w-]+):/)?.[1].toLowerCase()]) || node.attrs.kind}, kept as written`;
     return ['div', { class: 'zv-block', contenteditable: 'false', role: 'group', 'aria-label': label },
       ['div', { class: 'zv-block-label', 'aria-hidden': 'true' }, label],
       ['pre', { 'data-zv-block': node.attrs.kind }, node.attrs.src]];

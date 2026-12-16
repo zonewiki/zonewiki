@@ -122,11 +122,20 @@ const isFrontmatter = n => n.type.name === 'blockRaw' && n.attrs.kind === 'front
 
 // The frontmatter box stays the page's first block: an edit that would
 // put anything before it (text typed at the gap cursor above it) is
-// refused. Taking it out is an edit like any other.
+// refused, as is one that puts it inside another block (a quote or a list
+// around it would make it text). Taking it out is an edit like any other.
 const frontFirst = Extension.create({
   name: 'zvFrontFirst',
   addProseMirrorPlugins() {
-    const misplaced = doc => { let at = -1; doc.forEach((n, _, i) => { if (at < 0 && isFrontmatter(n)) at = i; }); return at > 0; };
+    const misplaced = doc => {
+      let bad = false;
+      doc.descendants((n, pos, parent, i) => {
+        if (bad || n.isTextblock) return false;
+        if (isFrontmatter(n) && (parent !== doc || i > 0)) bad = true;
+        return !bad;
+      });
+      return bad;
+    };
     return [new Plugin({ filterTransaction: tr => !tr.docChanged || !misplaced(tr.doc) })];
   },
 });
