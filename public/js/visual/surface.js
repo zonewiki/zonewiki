@@ -21,7 +21,7 @@
 // `editor` is a member for the tests (tests/e2e/test_visual_roundtrip.py):
 // they edit through it as a user's keys would.
 import { Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
-import { CantRead, embedPatterns, keepLines, readBlocks, tidyBreaks } from './blocks.js';
+import { CantRead, embedPatterns, keepLines, readBlocks, splitSoftBreaks, tidyBreaks } from './blocks.js';
 import { escapeThenTab, visualToolbar } from './toolbar.js';
 import { WIKILINK_PIPE, holdMarkedAtoms, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
 import { zoneCompletion } from './complete.js';
@@ -33,6 +33,8 @@ export { CantRead };
 
 // A transaction of markSaved: it renumbers, it changes no text.
 const SAVED = 'zvMarkSaved';
+// prosemirror-history's closeHistory key (not exported by the bundle).
+const CLOSE_HISTORY = 'closeHistory$';
 
 // The doc's top-level nodes in runs of one block: { blk, nodes, from, to }.
 function runsOf(doc) {
@@ -48,6 +50,21 @@ function runsOf(doc) {
     }
   });
   return runs;
+}
+
+// A block's nodes in parts serialized each, joined by a newline: a tight
+// checklist next to a tight bullet list is one list in markdown (as the
+// reader has it, or a checklist cut around a task reference), written
+// without the blank line between them that would make it loose.
+const tightBullets = n => /^(bulletList|taskList)$/.test(n.type.name) && !n.attrs.loose;
+function writeParts(nodes) {
+  const parts = [];
+  nodes.forEach((n, i) => {
+    const prev = nodes[i - 1];
+    if (prev && !(tightBullets(n) && tightBullets(prev) && n.type !== prev.type)) parts[parts.length - 1].push(n);
+    else parts.push([n]);
+  });
+  return parts;
 }
 
 // The surface's block map: blocks by number ({ raw, after, kind, nodes,
@@ -86,8 +103,10 @@ function blockMap(editor, embeds) {
     if (map.kept(run)) return b.raw;
     if (run.nodes.length === 1 && run.nodes[0].type.name === 'blockRaw') return run.nodes[0].attrs.src;   // as written in its box
     if (run.nodes.every(n => n.type.name === 'paragraph' && !n.childCount)) return '';   // as the trailing one
-    const { json, put } = holdMarkedAtoms({ type: 'doc', content: run.nodes.map(n => tidyBreaks(n.toJSON())) });
-    let text = put(md.serialize(json)).replace(/^\n+|\n+$/g, '');
+    let text = writeParts(run.nodes).map(nodes => {
+      const { json, put } = holdMarkedAtoms({ type: 'doc', content: nodes.map(n => tidyBreaks(n.toJSON())) });
+      return put(md.serialize(json)).replace(/^\n+|\n+$/g, '');
+    }).join('\n');
     text = text.split(WIKILINK_PIPE).join(run.nodes.some(n => n.type.name === 'table') ? '\\|' : '|');
     return b ? keepLines(b.raw, text) : text;
   };
@@ -320,7 +339,13 @@ function applyText(editor, map, text) {
   map.head = head;
   map.add(blocks.filter(b => !map.blocks.has(b.id) || map.blocks.get(b.id).raw !== b.raw));
   for (const b of blocks) Object.assign(map.blocks.get(b.id), { next: b.next });
-  if (tr.docChanged) editor.view.dispatch(tr);
+  // One undo step of its own: not joined to the typing before it, nor to
+  // what is typed right after (prosemirror-history's closeHistory meta),
+  // so an undo of that typing leaves the merged lines in, as markdown's.
+  if (tr.docChanged) {
+    editor.view.dispatch(tr.setMeta(CLOSE_HISTORY, true));
+    editor.view.dispatch(editor.state.tr.setMeta(CLOSE_HISTORY, true));
+  }
   map.snapshot(new Set(blocks.map(b => b.id)));
 }
 
@@ -345,16 +370,17 @@ function retag(tr, run, id) {
 
 // ── Make task's selection and the wikilink at the caret ─────────────────────
 
-// A textblock's line: its markdown on one line, after its item's marker
-// (- [ ] for a task, - or 1. for an item), its heading's #s or its quote's >.
-function lineOf(editor, node, $pos) {
-  const md = inlineMarkdown(editor, node.content.toJSON() || []);
+// A textblock's lines: its markdown, a line for each of its line breaks
+// (as the page has them), the first after its item's marker (- [ ] for a
+// task, - or 1. for an item), its heading's #s or its quote's >.
+function linesOf(editor, node, $pos) {
+  const [first, ...rest] = inlineLines(editor, node.content.toJSON() || []);
   const parent = $pos.parent, grand = $pos.depth > 0 ? $pos.node($pos.depth - 1) : null;
-  if (node.type.name === 'heading') return `${'#'.repeat(node.attrs.level)} ${md}`;
-  if (parent.type.name === 'taskItem') return `- [${parent.attrs.checked ? 'x' : ' '}] ${md}`;
-  if (parent.type.name === 'listItem') return `${grand?.type.name === 'orderedList' ? `${(grand.attrs.start || 1) + $pos.index($pos.depth - 1)}.` : '-'} ${md}`;
-  if (parent.type.name === 'blockquote') return `> ${md}`;
-  return md;
+  const lead = node.type.name === 'heading' ? `${'#'.repeat(node.attrs.level)} `
+    : parent.type.name === 'taskItem' ? `- [${parent.attrs.checked ? 'x' : ' '}] `
+      : parent.type.name === 'listItem' ? `${grand?.type.name === 'orderedList' ? `${(grand.attrs.start || 1) + $pos.index($pos.depth - 1)}.` : '-'} `
+        : parent.type.name === 'blockquote' ? '> ' : '';
+  return [lead + first, ...rest];
 }
 
 // The lines of the textblocks between from and to: { lines, blocks }
@@ -366,7 +392,7 @@ function linesBetween(editor, from, to) {
     blocks.push({ node, pos, $pos: doc.resolve(pos) });
     return false;
   });
-  return { blocks, lines: blocks.map(b => lineOf(editor, b.node, b.$pos)) };
+  return { blocks, lines: blocks.flatMap(b => linesOf(editor, b.node, b.$pos)) };
 }
 
 // Make task's selection (as the markdown surface's): one textblock's
@@ -398,8 +424,13 @@ function sliceMarkdown(editor, from, to) {
 // Inline content (JSON) as markdown on one line, as getText writes it
 // (a marked chip keeps its marks, a wikilink's | is |).
 function inlineMarkdown(editor, content) {
+  return inlineLines(editor, content).join(' ');
+}
+
+// Inline content (JSON) as markdown, a line for each line break.
+function inlineLines(editor, content) {
   const { json, put } = holdMarkedAtoms({ type: 'doc', content: [{ type: 'paragraph', content }] });
-  return put(editor.markdown.serialize(json)).split(WIKILINK_PIPE).join('|').replace(/\s*\n\s*/g, ' ').trim();
+  return put(editor.markdown.serialize(json)).split(WIKILINK_PIPE).join('|').trim().split(/\s*\n\s*/);
 }
 
 // The range the textblocks' lines stand for: their items, when all are an
@@ -417,11 +448,13 @@ function blockRange(blocks) {
   return { from: blocks[0].pos, to: lastB.pos + lastB.node.nodeSize };
 }
 
+// md as a doc, its line breaks softBreaks as the surface reads them.
+const parsed = (editor, md) => editor.schema.nodeFromJSON(splitSoftBreaks(editor.markdown.parse(md)));
+
 // md parsed as the surface reads it, as nodes for the range: inline
 // content, a list's items (as the range's kind of item), or blocks.
 function nodesFor(editor, md, range, inline) {
-  const json = editor.markdown.parse(md);
-  const doc = editor.schema.nodeFromJSON(json);
+  const doc = parsed(editor, md);
   if (inline) return doc.childCount === 1 && doc.firstChild.isTextblock ? doc.firstChild.content : doc.content;
   if (range.item && doc.childCount === 1 && /List$/.test(doc.firstChild.type.name)) {
     const type = editor.schema.nodes[range.item];
@@ -432,10 +465,53 @@ function nodesFor(editor, md, range, inline) {
   return doc.content;
 }
 
+// md's list of another kind than the range's items' list (a checklist's
+// items made task references: plain items, as markdown writes them): the
+// list cut around them, { from, to, nodes } to replace, start where md's
+// list goes; null for a list of the same kind, or no list.
+function cutList(editor, md, range) {
+  const doc = parsed(editor, md);
+  const $a = editor.state.doc.resolve(range.from), list = $a.parent;
+  if (!range.item || doc.childCount !== 1 || !/List$/.test(doc.firstChild.type.name) || doc.firstChild.type === list.type) return null;
+  const at = $a.before(), before = [], after = [];
+  list.forEach((item, off) => {
+    if (at + 1 + off < range.from) before.push(item);
+    else if (at + 1 + off >= range.to) after.push(item);
+  });
+  const made = doc.firstChild.type.create({ ...doc.firstChild.attrs, blk: list.attrs.blk, loose: list.attrs.loose }, doc.firstChild.content);
+  const head = before.length ? [list.type.create(list.attrs, before)] : [];
+  const tail = after.length ? [list.type.create(list.attrs, after)] : [];
+  return { from: at, to: at + list.nodeSize, nodes: [...head, made, ...tail], start: at + (head[0]?.nodeSize || 0), size: made.nodeSize };
+}
+
+// The top-level nodes tr put in place of as many, numbered as those were
+// (their blocks' sources then keep their lines and the blank lines
+// between them, as the markdown surface's lines do).
+function keepNumbers(doc, range, tr, placed) {
+  const touched = (d, from, to) => {
+    const out = [];
+    d.forEach((node, pos) => {
+      if (pos < to && pos + node.nodeSize > from && (node.type.name !== 'paragraph' || node.childCount)) out.push({ node, pos });
+    });
+    return out;
+  };
+  const was = touched(doc, range.from, range.to), now = touched(tr.doc, placed.from, placed.to);
+  if (was.length !== now.length) return;
+  now.forEach(({ node, pos }, i) => {
+    const old = was[i].node.attrs;
+    if (node.attrs.blk !== null || old.blk === null) return;
+    tr.setNodeMarkup(pos, undefined, { ...node.attrs, blk: old.blk, ...('loose' in node.attrs && 'loose' in old ? { loose: old.loose } : {}) });
+  });
+}
+
 function place(editor, placedRanges, range, md, inline) {
-  const tr = editor.state.tr.replaceWith(range.from, range.to, nodesFor(editor, md, range, inline));
-  const end = tr.mapping.map(range.to, 1);
-  const placed = { from: range.from, to: end };
+  const cut = inline ? null : cutList(editor, md, range);
+  const tr = cut ? editor.state.tr.replaceWith(cut.from, cut.to, cut.nodes)
+    : editor.state.tr.replaceWith(range.from, range.to, nodesFor(editor, md, range, inline));
+  const end = cut ? cut.start + cut.size : tr.mapping.map(range.to, 1);
+  const placed = { from: cut ? cut.start : range.from, to: end };
+  if (!inline && !cut) keepNumbers(editor.state.doc, range, tr, placed);
+  if (cut) range = { from: placed.from, to: placed.to };
   editor.view.dispatch(tr.setSelection(TextSelection.near(tr.doc.resolve(end), -1)));
   placedRanges.add(placed);
   const now = () => (inline ? sliceMarkdown(editor, placed.from, placed.to) : linesBetween(editor, placed.from, placed.to).lines.join('\n'));

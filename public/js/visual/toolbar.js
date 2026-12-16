@@ -102,7 +102,10 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   bar.className = 'zv-toolbar';
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', 'Formatting');
-  const run = fn => () => fn(editor.chain().focus(), editor).run();
+  // The text focused now: Tiptap's focus() would focus it a frame later,
+  // taking the focus from where the keys went meanwhile (the style menu
+  // opened again).
+  const run = fn => () => { editor.view.focus(); fn(editor.chain().focus(), editor).run(); };
   const updates = [];
 
   // The style menu: a button naming the caret's style, a menu of them.

@@ -258,15 +258,20 @@ def test_make_tasks_selection_and_the_wikilink_at_the_caret(page, wiki):
     visual_rt(page, "(window.visualRtPlaced = s.selectedBlock().replace('[[task:abc12345]]'), 0)")
     assert visual_rt(page, "s.getText()") == text.replace(" now.", " [[task:abc12345]].")
     assert page.locator(".zv-host .zv-raw-task").count() == 1
-    # Lines: one per item, its checkbox kept; replaced and put back.
+    # Lines: one per item; a checklist's items made references are plain items
+    # (the chip has its own box), as markdown writes them; replaced and put back.
     visual_rt(page, f"ed.commands.setTextSelection({{ from: {find}('one'), to: {find}('two') + 2 }})")
     assert visual_rt(page, "s.selectedBlock().lines") == ["- [ ] one", "- [ ] two"]
     md = "- [[task:aaaa1111]]\n- [[task:bbbb2222]]"
     visual_rt(page, "(window.visualRtPlaced = s.selectedBlock().replace(arg), 0)", md)
-    assert visual_rt(page, "s.getText()").endswith("- [ ] [[task:aaaa1111]]\n- [ ] [[task:bbbb2222]]\n")
+    assert visual_rt(page, "s.getText()").endswith("\n\n- [[task:aaaa1111]]\n- [[task:bbbb2222]]\n")
     assert visual_rt(page, "window.visualRtPlaced.text()") == md
     visual_rt(page, "(window.visualRtPlaced.replace('- [ ] one\\n- [ ] two'), 0)")
     assert visual_rt(page, "s.getText()") == text.replace(" now.", " [[task:abc12345]].")
+    # One item of the checklist: the list cut around it, its lines kept.
+    visual_rt(page, f"ed.commands.setTextSelection({find}('one') + 1)")
+    visual_rt(page, "(s.selectedBlock().replace('- [[task:cccc3333]]'), 0)")
+    assert visual_rt(page, "s.getText()").endswith("\n\n- [[task:cccc3333]]\n- [ ] two\n")
 
 
 # Text that reads as markdown somewhere: typed into a block, at its

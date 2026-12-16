@@ -262,9 +262,17 @@ export function keepLines(raw, md) {
   const was = raw.split('\n'), now = md.split('\n');
   const lvOld = itemLevels(was), lvNew = itemLevels(now);
   const out = [...now], kept = new Set();
+  const codeOld = inFences(was), codeNew = inFences(now);
   // kept: the item lines whose marker is their source's.
   const keep = (i, j) => {
     out[j] = keepLine(was[i], now[j], lvOld[i], lvNew[j]);
+    // A paragraph's next line, changed, keeps its indent: an item's line
+    // the page wrote lazily (unindented) stays so.
+    const lead = s => /^[ \t]*/.exec(s)[0];
+    if (lvOld[i] < 0 && lvNew[j] < 0 && !codeOld[i] && !codeNew[j] && j > 0 && now[j - 1].trim() && out[j] === now[j]
+        && lead(was[i]).length < lead(now[j]).length && !/^(?:[#>|`~]|[-*+][ \t]|\d+[.)][ \t])/.test(now[j].trim())) {
+      out[j] = lead(was[i]) + now[j].trimStart();
+    }
     if (lvNew[j] >= 0 && lvOld[i] >= 0 && ITEM_RE.exec(out[j])[1] === ITEM_RE.exec(was[i])[1]) kept.add(j);
   };
   let i0 = 0, j0 = 0;

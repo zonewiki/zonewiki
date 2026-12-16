@@ -124,13 +124,18 @@ export function visualUploads(page) {
             uploadInto(editor, files, { page, unique: files.every(f => f.type.startsWith('image/')) });
             return true;
           },
-          handleDrop(view, event, slice, moved) {
-            const files = moved ? [] : filesOf(event.dataTransfer);
-            if (!files.length) return false;
-            event.preventDefault();
-            const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
-            uploadInto(editor, files, { page, pos: at ? at.pos : null });
-            return true;
+          // Before ProseMirror's own drop, which drops nothing where no text
+          // is under the pointer (the editor's margin): there the files go
+          // in at the selection, as the markdown editor's do.
+          handleDOMEvents: {
+            drop(view, event) {
+              const files = view.dragging ? [] : filesOf(event.dataTransfer);
+              if (!files.length) return false;
+              event.preventDefault();
+              const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+              uploadInto(editor, files, { page, pos: at ? at.pos : null });
+              return true;
+            },
           },
         },
       })];
