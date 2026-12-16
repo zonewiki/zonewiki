@@ -880,6 +880,17 @@ def test_an_image_attached_or_a_file_dropped_in_the_visual_editor_goes_in(page, 
     assert visual_uploads_text(page).startswith("# Files[drop.txt](/_assets/drop.txt)\n")
 
 
+def test_a_files_name_goes_into_the_visual_editor_as_text(page, wiki):
+    """A file's name is its link's text: no link, tag or image of its own."""
+    box = visual_uploads_open(page, wiki, "files", "# Files\n\nSee\n")
+    visual_uploads_caret_end(page, box, "See")
+    page.evaluate(VISUAL_UPLOADS_PASTE, ["r](https://evil.example/x) <b>[r.txt", "text/plain"])
+    expect(box.locator("a")).to_have_count(1)
+    expect(box.locator("a")).to_have_text("r (https://evil.example/x) <b> r.txt")
+    assert re.fullmatch(r"# Files\n\nSee\[r \(https://evil\.example/x\) &lt;b> r\.txt\]\(/_assets/[^()\s]+\)\n",
+                        visual_uploads_text(page))
+
+
 def test_a_name_clash_in_the_visual_editor_asks_for_another(page, wiki):
     (wiki.root / "_assets").mkdir(exist_ok=True)
     (wiki.root / "_assets" / "notes.txt").write_bytes(b"old")

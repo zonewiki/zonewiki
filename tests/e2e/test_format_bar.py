@@ -376,6 +376,14 @@ def test_attach_uploads_and_inserts_a_link(page, wiki):
     assert (wiki.root / "_assets" / "notes.txt").read_bytes() == b"hello"
 
 
+def test_an_uploaded_files_name_goes_in_as_text(page, wiki):
+    """A file's name is its link's text: no bracket, link or tag of its own."""
+    editor = _edit(page, wiki, "File: ", 6)
+    page.locator("#fmt-attach-input").set_input_files(
+        {"name": "r](https://evil.example/x) <b>[r.txt", "mimeType": "text/plain", "buffer": b"hello"})
+    editor.expect_text(re.compile(r"^# Fmt\n\nFile: \[r \(https://evil\.example/x\) &lt;b> r\.txt\]\(/_assets/[^()\s]+\)$"))
+
+
 def test_a_refused_upload_says_why(page, wiki, monkeypatch):
     """Over upload-max (413) or with the wiki full (507): the placeholder
     goes and an alert gives the server's message."""

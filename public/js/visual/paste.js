@@ -34,7 +34,8 @@
 import { DOMSerializer, Extension, Fragment, Plugin, PluginKey, Slice, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { readBlocks, splitFrontmatter, tidyBreaks } from './blocks.js';
 import { linkHref } from './linkdialog.js';
-import { WIKILINK_PIPE, addPasteMark, clearPasteMarks, escapeText, holdMarkedAtoms, safeLanguage } from './nodes.js';
+import { WIKILINK_PIPE, addPasteMark, clearPasteMarks, holdMarkedAtoms, safeLanguage } from './nodes.js';
+import { escapeText, labelText } from '../textescape.js';
 import { uploadChips } from './uploads.js';
 import { showToast } from '../util.js';
 
@@ -243,7 +244,7 @@ function fileOfData(m) {
 // No request is made.
 function pastedImage(doc, img, files) {
   const src = (img.getAttribute('src') || '').trim();
-  const said = (img.getAttribute('alt') || '').replace(/[[\]\\\r\n]/g, ' ').replace(/\s+/g, ' ').trim();
+  const said = labelText(img.getAttribute('alt') || '');
   const alt = escapeText(said);   // as text is written: no tag, comment or entity of its own
   const mark = entry => { const s = doc.createElement('span'); s.setAttribute('data-zv-paste', addPasteMark(entry)); return s; };
   const data = DATA_IMAGE.exec(src);
@@ -251,7 +252,7 @@ function pastedImage(doc, img, files) {
     let file;
     try { file = fileOfData(data); } catch { return null; }   // not base64
     files.set(`p${pastedFiles}`, file);
-    return mark({ file, id: `p${pastedFiles}`, alt });
+    return mark({ file, id: `p${pastedFiles}`, alt: said });   // uploadMarkdown escapes it
   }
   let url;
   try { url = new URL(src, location.href); } catch { return null; }

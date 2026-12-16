@@ -858,6 +858,7 @@ They share code by `import`, not through `window`:
 | `js/forms.js` | Imported first: a submit only from a form where Zonewiki puts one (`submitAllowed`: not from a closed `<dialog>`, nor from a form in rendered text, `[data-rendered]`, but Zonewiki's own task lists'; A click submits only a form Zonewiki put there in `docs/spec/security.md`) |
 | `js/util.js` | Small shared helpers: `he`, `localDate`, `pasteUrlAsLink`, `continueList`, `showToast`, `putTask`, `hashTarget`, … |
 | `js/mdtext.js` | The text functions the browser shares with the server (Shared text functions, below) |
+| `js/textescape.js` | Text written as markdown text: the visual editor's text writer's escapes, an upload's or a pasted image's link text (no Tiptap) |
 | `js/completion.js` | `linkAutocomplete`: `[[`, `[[task:` and `[text](` completion (editor and the task app's task fields) |
 | `js/chrome.js` | Around the page: the navigation trail's record, a narrow breadcrumb's folders, backlinks chip, side columns, the Tasks links' counts (`refreshDueBadge`), the menu at the top right (the user menu) |
 | `js/git.js` | Uncommitted badge, Commit buttons, forms that confirm first (`data-confirm`) |

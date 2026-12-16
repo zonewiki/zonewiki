@@ -359,7 +359,7 @@ When one of Zonewiki's landings is refused or fails, that space's links stay as 
 In the editor, pasting a file from the clipboard or dropping a file onto the textarea automatically uploads it via `POST /api/upload`;
 the bar's Attach button does the same from a file picker.
 All file types are accepted.
-Images are inserted as `![name](url)`; other files as `[name](url)`.
+Images are inserted as `![name](url)`; other files as `[name](url)`; the name (the file's, or the one typed on a clash) as text, without `[ ] \` or a line break and escaped (`js/textescape.js`), so it makes no link, tag or image of its own.
 Multiple files dropped at once are uploaded sequentially.
 The request and the dialog on a name that exists already are `uploadFile` in `js/uploads.js`, shared by both editors.
 In the visual editor (`js/visual/uploads.js`) a chip ("Uploading name…") stands where the file goes until it is up, writing nothing (a save meanwhile has no half link); then the image or the link takes its place, one undoable step, and on a failure or a cancelled clash the chip goes.
