@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/access"
 	"zonewiki/internal/people"
+	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -209,4 +211,30 @@ func TestEditorChoiceOverTheWikisDefault(t *testing.T) {
 		t.Errorf("unreadable: %d %s", w.Code, w.Body)
 	}
 	editorChoiceSame(t, alice, "{not json")
+}
+
+// The page tells the switch to keep a choice only for who may post one: a
+// user, not a viewer (the viewer gate refuses their POST) nor a visitor.
+func TestEditorChoiceRememberedOnlyForWhoMayPost(t *testing.T) {
+	wk, _, _ := editorChoiceWiki(t, "")
+	sv := web(wk)
+	for who, want := range map[string]bool{"alice": true, "vera": false, store.Visitor: false} {
+		if _, remember, _ := sv.editorChoiceOf(&shared.Req{User: access.AsUser(who)}); remember != want {
+			t.Errorf("%s: remember %v", who, remember)
+		}
+	}
+}
+
+// Where the wiki requires a confirmed address, a user without one keeps no
+// choice: the email gate refuses the POST, and nothing is written.
+func TestEditorChoiceWaitsForAConfirmedAddress(t *testing.T) {
+	wk, h, _ := editorChoiceWiki(t, "require-email = yes\n")
+	wikitest.Set(t, &wk.Store.Cfg.Mail.Spool, true)
+	w := editorChoiceDo(t, wk, h, "bob", "POST", "/api/editor-choice", url.Values{"editor": {"visual"}}, nil)
+	if w.Code != http.StatusForbidden {
+		t.Errorf("unconfirmed: %d", w.Code)
+	}
+	if _, err := os.Stat(wk.Shared.WatchPath("bob")); !os.IsNotExist(err) {
+		t.Errorf("bob's file: %v", err)
+	}
 }
