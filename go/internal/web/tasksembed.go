@@ -970,8 +970,8 @@ type TaskPlace struct {
 }
 
 // taskPlaces: the pills of the list switcher: My tasks (/tasks?mine=1,
-// with the counts the Tasks links have, but the news), Updates
-// (/tasks?updates=1, with how many tasks have news), the Inbox (for who has one: not a
+// with the counts the Tasks links have, but the news: that is the bell's,
+// Updates being a page of its own, not a place of Tasks), the Inbox (for who has one: not a
 // viewer among users), then the pinned lists in their order, each at
 // /tasks?list=, each with its counts; in sharing mode not a list that is
 // not for sharing, nor a user's Inbox. What isn't pinned is under More
@@ -983,14 +983,10 @@ func (sv *Server) taskPlaces(rq *shared.Req) []TaskPlace {
 	if sv.wk.Tasks.MineAssigns(user) {
 		title = "Your own tasks and what is assigned to you"
 	}
-	// My tasks: the Tasks links' counts but the news, which is Updates'.
+	// My tasks: the Tasks links' counts but the news, which is the bell's.
 	mine := sv.taskCounts(rq)
-	updates := wiki.TaskCounts{New: mine.New}
 	mine.New = 0
 	out := []TaskPlace{{Key: "mine", Label: "My tasks", Title: title, Href: tasklogic.MineHref, Counts: mine}}
-	if sv.wk.Tasks.HasUpdatesFor(rq) {
-		out = append(out, TaskPlace{Key: updatesPlace, Label: "Updates", Title: "What is new for you: opens Updates, a page of its own", Href: tasklogic.UpdatesHref, Counts: updates})
-	}
 	if sv.wk.Tasks.HasInboxFor(rq) {
 		p := TaskPlace{Key: tasksyntax.InboxRef, Label: "Inbox", Title: "Inbox: new tasks land here", Href: tasksyntax.ListHref(tasksyntax.InboxRef),
 			Private: !sv.wk.Tasks.InboxOwner(user).Shared(),
@@ -1031,9 +1027,6 @@ func (sv *Server) groupSpaceTitle(l wiki.ListInfo) string {
 	}
 	return sv.wk.Access.SpaceTitle(sv.wk.Access.OwnerPlace(l.Owner))
 }
-
-// updatesPlace: Updates' key among the switcher's places.
-const updatesPlace = "updates"
 
 // TasksMore: the switcher's last pill, More: the lists the user sees and
 // hasn't pinned (Lists, A–Z, their own before the shared one of a name; no

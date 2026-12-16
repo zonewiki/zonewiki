@@ -1422,7 +1422,7 @@ def test_the_inbox_is_a_pill_and_a_view(bob, wiki):
     made = bob.post("/api/tasks", json={"title": "Call the bank", "due_date": "2020-01-01"}, headers=HOST).get_json()
     page = bob.get("/tasks?list=inbox", headers=HOST).get_data(as_text=True)
     places = re.findall(r'data-place="([^"]+)"', page)
-    assert places[:3] == ["mine", "updates", "inbox"]
+    assert places[:2] == ["mine", "inbox"]
     pill = page.split('data-place="inbox"', 1)[1].split("</a>", 1)[0]
     assert 'aria-current="page"' in pill and f"({say.ONLY_YOU})" in pill and ">Inbox<" in pill
     assert '<a href="/tasks?list=inbox" class="tasks-place tasks-place-view" data-place="inbox"' in page

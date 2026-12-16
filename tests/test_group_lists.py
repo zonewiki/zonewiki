@@ -840,19 +840,19 @@ def test_a_list_you_are_one_of_is_under_your_lists_until_you_pin_it(client, wiki
     # among her lists, and a pill once she pins it.
     sign_in(client, "carol")
     pills, more = places(client)
-    assert pills == ["mine", "updates", "inbox"] and more == ["Your lists", LABEL, "Other lists", "team"]
+    assert pills == ["mine", "inbox"] and more == ["Your lists", LABEL, "Other lists", "team"]
     page = client.get(f"/tasks?list={REF}", headers=HOST).get_data(as_text=True)
     assert 'id="list-pin-btn"' in page and 'id="list-unpin-btn"' not in page
     assert client.post("/tasks/pin-list", data={"list": REF, "pin": "1"}, headers=HOST).status_code == 302
     own = json.loads((wiki / layout.lists_file(layout.own("carol"))).read_text())
     assert own["pinned"] == [REF]
-    assert places(client)[0] == ["mine", "updates", "inbox", f"list:{REF}"]
+    assert places(client)[0] == ["mine", "inbox", f"list:{REF}"]
     # Renamed, her pin follows it.
     sign_in(client, "alice")
     assert client.post("/tasks/rename-list", data={"list": REF, "new_name": "recruiting"}, headers=HOST).status_code == 302
     sign_in(client, "carol")
     assert json.loads((wiki / layout.lists_file(layout.own("carol"))).read_text())["pinned"] == ["hiring/recruiting"]
-    assert places(client)[0] == ["mine", "updates", "inbox", "list:hiring/recruiting"]
+    assert places(client)[0] == ["mine", "inbox", "list:hiring/recruiting"]
 
 
 def test_more_has_your_lists_before_the_others(client, wiki):
@@ -864,7 +864,7 @@ def test_more_has_your_lists_before_the_others(client, wiki):
     client.post("/tasks/new-list", data={"name": "own", "private": "1", "pin": "0"}, headers=HOST)
     # His: the private one, the one with a task of his; the rest are other lists.
     pills, more = places(client)
-    assert pills == ["mine", "updates", "inbox"]
+    assert pills == ["mine", "inbox"]
     assert more == ["Your lists", "misc", "Private / own", "Other lists", "archive", "team"]
     # carol's: the group's list, then the others.
     sign_in(client, "carol")
@@ -891,7 +891,7 @@ def test_a_pin_is_only_the_users_own(client, wiki):
     assert json.loads((wiki / layout.lists_file(layout.own("alice"))).read_text())["pinned"][-1] == "team"
     assert git(wiki, "log", "-1", "--format=%s").strip() == "Pin list #team"
     sign_in(client, "bob")
-    assert places(client)[0] == ["mine", "updates", "inbox"]
+    assert places(client)[0] == ["mine", "inbox"]
 
 def test_a_list_is_of_groups_there_are(client, wiki):
     """A name no group has is refused, at every door: nothing is kept in a

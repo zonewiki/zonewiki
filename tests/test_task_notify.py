@@ -208,8 +208,8 @@ def test_the_tasks_links_count_what_is_new_for_you(alice, smtp):
     login(alice, "bob")
     counts = alice.get("/api/tasks/due-count?places=1", headers=HOST).get_json()
     assert counts["new"] == 1 and counts["updates"] == 1 and counts["count"] == 0 and counts["focus"] == 0
-    # Of the pills Updates' alone has it: news is counted where it is listed.
-    assert counts["places"]["updates"] == {"count": 0, "overdue": 0, "today": 0, "focus": 0, "new": 1}
+    # No pill has it: the news is the bell's (Updates is no place of Tasks).
+    assert "updates" not in counts["places"]
     assert "new" not in counts["places"]["mine"] and "new" not in counts["places"]["inbox"]
     page = alice.get("/page/index", headers=HOST).get_data(as_text=True)
     # On every page the top bar's bell has it; the Tasks links say what is due, not the news.
@@ -348,7 +348,7 @@ def test_updates_is_a_page_with_the_tasks_that_have_news(alice, wiki_dir, smtp):
     assert 'href="/tasks?mine=1" class="module-link" data-module="tasks"' in page("/page/index")
     mine = page("/tasks?mine=1")
     assert "tasks-updates-note" not in mine and "data-init-updates" not in mine
-    assert '<a href="/updates" class="tasks-place' in mine                  # the switcher's Updates leads to the page
+    assert 'href="/updates" class="tasks-place' not in mine and 'data-place="updates"' not in mine   # no entry in the switcher
     # bob has it: on his Updates, with the task in the page.
     login(alice, "bob")
     assert ids() == [given["id"]]

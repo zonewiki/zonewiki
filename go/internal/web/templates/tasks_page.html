@@ -1,7 +1,6 @@
 {{- /* /tasks: every task; with ?list= that list, with its settings; with
-    ?mine=1 My tasks, with what it holds said under the heading; with
-    ?updates=1 Updates, the tasks with news for the user, with Mark all read
-    beside the heading; with ?tag= every task filtered by that tag. The list switcher first, above the
+    ?mine=1 My tasks, with what it holds said under the heading
+    (?updates=1 goes to /updates, a page of its own: no place here); with ?tag= every task filtered by that tag. The list switcher first, above the
     heading: the places (taskPlaces), each with its counts (js/chrome.js
     refreshes them), pinned lists with a pin, the current one aria-current.
     Beside the heading the ⋯ menu: List settings…, New list…; on a list
@@ -29,7 +28,7 @@
 {{end}}
 
 {{- /* The lists in the left column (big screens, where the row of pills
-    hides), in groups: the views (My tasks, Updates, the Inbox, All tasks), then
+    hides), in groups: the views (My tasks, the Inbox, All tasks), then
     Pinned (the pins in their order), then every list More holds (Lists;
     Your lists and Other lists when there are both). My tasks,
     the Inbox and the pins carry the pills' counts, which js/chrome.js
@@ -71,7 +70,7 @@
     js/listsrow.js, which also closes More, filters it and marks lists new
     to this browser). */}}
 {{- if .More}}<nav class="tasks-places" aria-label="Task lists"{{if and .Menu .Write}} data-reorder{{end}}><div class="tasks-places-group">
-{{- /* The views first (My tasks, Updates, the Inbox: each with its icon, drawn
+{{- /* The views first (My tasks, the Inbox: each with its icon, drawn
     by tasks.css from data-place, as in the column), a rule, then the lists:
     the pins and More. */}}
 {{- $rule := false}}

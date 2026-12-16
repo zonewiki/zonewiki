@@ -1568,7 +1568,7 @@ A comment's mail goes to who follows the list as to who follows the task (`tellC
 **Updates** (`/updates`) is where the news is: a page of its own, reached by the bell in the top bar from every page (Updates in `docs/spec/navigation.md`: the page, the bell, its count).
 Its **Tasks** section is the task app in its Updates mode, described here: **every task with news for you** (`UpdatesFor`, `TasksCore.newsFor`), wherever it is and whatever its dates,
 the ones that aren't yours to do among them: what you gave away (someone commented, it was done), what mentions you, what you follow, a task closed this month or last.
-It is not a view of Tasks: the list switcher's **Updates**, its second entry, leads to the page, with how many tasks have news on its pill, and `/tasks?updates=1`, where it was, redirects there.
+It is not a view of Tasks and has no entry in its list switcher (a place there that left Tasks for a page without its lists' column jumped; the bell is on every page): `/tasks?updates=1`, where it was, redirects there.
 My tasks and the lists show what is to do, and no news but the mark on a card (The marks and the counts).
 
 What you see and do there:
@@ -1596,7 +1596,7 @@ A card in Updates has no small mark beside your name (The marks and the counts):
 **From My tasks a line leads there** while there is news, "2 updates for you →" (`.tasks-updates-note`, under the heading; kept current with the counts by `js/chrome.js`);
 in a wiki without lists, which has no switcher, the line is on `/tasks`.
 The Tasks links don't come back to Updates (it is looked into, not worked in): they keep going to the view shown before it (The Tasks link in `docs/spec/navigation.md`).
-For one not signed in there is no news and no such view, and in sharing mode it isn't shown: `/tasks?updates=1` goes to `/tasks`, and the switcher has no entry for it (`hasUpdates`).
+For one not signed in there is no news and no such view, and in sharing mode it isn't shown: `/tasks?updates=1` goes to `/tasks`, and the top bar has no bell (`hasUpdates`).
 No embed shows it (`[[tasks: updates=1]]` is All tasks).
 
 #### How Updates works
@@ -1619,8 +1619,8 @@ For a task that has no news for whoever opens it, `seen` notes nothing.
 **Mark read** and **Mark all read** in Updates see a task without opening it, and **Mark unread** and **Undo** there take that look back (Updates).
 No time takes it away: a task given to you weeks ago and never opened is the one that needs the mark.
 
-The Tasks links say how many (`TaskCounts.New`, `UpdatesFor`): the notifications badge of the tasks, a filled count in the accent beside the due and Today counts (`.module-new`), with "2 updates for you" in the link's tooltip, on every page: every task with news for you, wherever it is, and also one closed this month or last (`Store.RecentClosed`: the current closed files and last month's archives, which a page view may read; an older archive is never read for it, so news on a task closed longer ago isn't told).
-Updates' pill has the same number, and it is the only pill with one: news is counted where it is shown, so My tasks' pill and a list's count what is due alone.
+The bell counts them with the page's other news (Updates in `docs/spec/navigation.md`; `TaskCounts.New`, `UpdatesFor`), on every page: every task with news for you, wherever it is, and also one closed this month or last (`Store.RecentClosed`: the current closed files and last month's archives, which a page view may read; an older archive is never read for it, so news on a task closed longer ago isn't told).
+Neither the Tasks links nor the pills have that number: they count what is due alone.
 
 ### Mentions
 
@@ -2118,13 +2118,12 @@ The page gets the lists left out and whether assignment counts (`data-init-out`,
 
 `/tasks` opens with a row of pills above its heading (from 1024px wide the left column instead: The lists in the left column, below) (`.tasks-places` in `templates/tasks_page.html`, `taskPlaces` and `taskMore` in `go/internal/web/tasksembed.go`, `js/listsrow.js`),
 on the page's white sheet with it, looking as the module switcher at the top of the page does (`.tasks-places-group`: one white capsule with a border, the pills inside it without one, in its type and height, the current one shaded).
-**My tasks is the first pill, Updates the second (not in sharing mode), then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
+**My tasks is the first pill, then the Inbox; a pinned list is a pill; a list that isn't pinned is under More.**
 In order: **My tasks** (above), whenever there is a row;
-**Updates** (`data-place="updates"`; for one signed in, not in sharing mode: `hasUpdates`; tooltip "What is new for you: opens Updates, a page of its own"; it leads out of Tasks, to `/updates`, and is never the current one; Updates);
 **Inbox** (`data-place="inbox"`; for who has one, `HasInboxFor`; tooltip "Inbox: new tasks land here", for your own "… (only you see it)");
 then **the pinned lists** in their order,
 then **More ▾**.
-**The row says which pills are views and which are lists**: My tasks, Updates and the Inbox each start with their icon, the left column's (a person, a bell, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
+**The row says which pills are views and which are lists**: My tasks and the Inbox each start with their icon, the left column's (a person, a tray; `.tasks-place-view`, drawn by `tasks.css` from `data-place`),
 a hairline follows them (`.tasks-places-rule`),
 and the lists come after it: the pins (`.tasks-place-pinned`, tooltip "Pinned list <name>"), each its name, with its space but the main space's (A list's address), and More.
 A pinned list has no pin on its pill (what stands after the rule and before More is pinned, as the column's **Pinned** heading says it); a private one has a lock (tooltip "… (only you see it)"), a group's the people icon.
@@ -2145,9 +2144,9 @@ On a phone (≤640px) the line under the heading that only says what the view is
 
 #### The counts on the pills
 
-Each pill but More carries **one number: what is due today or overdue** there (a list's own, `countTasks` over the list: everyone's tasks in it); Updates' pill carries how many tasks have news for you, and no other pill counts news (The marks and the counts); the Today count is on the Tasks module links alone, where it is the day's load (`.tasks-place .module-focus` is not shown);
+Each pill but More carries **one number: what is due today or overdue** there (a list's own, `countTasks` over the list: everyone's tasks in it); no pill counts news (The marks and the counts: that is the bell's); the Today count is on the Tasks module links alone, where it is the day's load (`.tasks-place .module-focus` is not shown);
 the current one is shaded (`aria-current`): My tasks on `?mine=1`, the Inbox on `?list=inbox`, the list on `?list=<ref>`, More for a view under it, none for a name no list has.
-`js/chrome.js` keeps the counts current with the Tasks link's (`refreshDueBadge`: `GET /api/tasks/due-count?places=1` adds `places`, each pill's counts by its key: `list:<ref>`, `mine`, `updates`, `inbox`).
+`js/chrome.js` keeps the counts current with the Tasks link's (`refreshDueBadge`: `GET /api/tasks/due-count?places=1` adds `places`, each pill's counts by its key: `list:<ref>`, `mine`, `inbox`).
 
 #### More
 
@@ -2174,7 +2173,7 @@ It is the browser's memory, not the wiki's: another browser marks it again.
 
 A pinned list's pill dragged with the mouse to another place among the pinned lists puts the pins in that order (`data-reorder` on the row, for who may pin; `POST /tasks/pin-order`, `PinOrderOp`), in one commit ("Reorder the pinned lists").
 Let go outside the row, it goes back.
-My tasks, Updates, the Inbox and More stay where they are.
+My tasks, the Inbox and More stay where they are.
 With a finger there is no dragging (it scrolls and taps): **Unpin** and **Pin** again puts a list last.
 
 #### The lists in the left column
@@ -2184,16 +2183,16 @@ That is before pages get their side columns (1320px): a page needs two, the Task
 So between 1024 and 1319px the page is two columns, the lists and the sheet (`.lists-grid` on the page's grid, for a page with lists; `style.css`), the sheet as wide as the room left (at least about 700px: task cards, not lines of text), the Backlinks at the end and in the chip as on a narrower screen;
 from 1320px the right column joins it as on a page.
 In three groups, from the top:
-**the views**, My tasks, Updates, the Inbox and All tasks (no list of their own);
+**the views**, My tasks, the Inbox and All tasks (no list of their own);
 **Pinned**, the pinned lists in their order;
 **Lists**, every other list A–Z (**Your lists** and **Other lists**, as in More), with the find field from 8 lists on.
 The current view's line is shaded.
 It keeps one rhythm: every line as high, the same room before each group and heading, a heading small, light and spaced, close to the lists it names;
 the names start in one line, with no pin (the heading says it), and a list's lock or people after its name (the Inbox, always yours, has none there).
-**Every line starts with a small icon**, so the column reads as places at a glance: a person for My tasks, a bell for Updates, a tray for the Inbox, a stack for All tasks, and for every list the list icon its chip has (A list on screen);
+**Every line starts with a small icon**, so the column reads as places at a glance: a person for My tasks, a tray for the Inbox, a stack for All tasks, and for every list the list icon its chip has (A list on screen);
 in the text's colour and faint, stronger on the current line and under the mouse (masks in CSS, `.lists-rail-item::before`, `--rail-icon`; nothing in the HTML).
 The row of pills has the views' icons alone (a list's pill is its name): The list switcher, above.
-My tasks, Updates, the Inbox and the pins carry the pills' counts, kept current with them (`js/chrome.js` refreshes `.lists-rail-place` by `data-place` too); the other lists none, as under More.
+My tasks, the Inbox and the pins carry the pills' counts, kept current with them (`js/chrome.js` refreshes `.lists-rail-place` by `data-place` too); the other lists none, as under More.
 The pins can be dragged up and down with the mouse, for who may pin, as the pills can (Dragging the pills).
 A list new to this browser has "new" beside its name there as under More, and counts as seen once the column has shown it (More then gets no dot).
 The column starts level with the sheet's title and scrolls on its own when it is taller than the window; the sheet keeps a page's width, centred, so the heading is where a page's is.

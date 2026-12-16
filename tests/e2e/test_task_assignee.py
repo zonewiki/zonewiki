@@ -584,15 +584,13 @@ def test_the_tasks_link_says_that_something_is_new_for_you(alice):
     expect(badge).to_have_text("1")
     expect(alice.locator('.module-link[data-module="tasks"]').first).to_have_attribute("title", "Tasks")
     expect(alice.locator('.module-link[data-module="tasks"] .module-new').first).to_be_hidden()
-    # On the Tasks page Updates' pill has it (My tasks' counts what is due
-    # alone), and it goes when she sets a date, without a reload.
+    # On the Tasks page the bell has it (no pill counts news: My tasks' counts
+    # what is due alone), and it goes when she sets a date, without a reload.
     alice.goto("/tasks?mine=1&view=open&group=none")
-    pill = alice.locator('.tasks-place[data-place="updates"] .module-new')
-    expect(pill).to_have_text("1")
+    expect(alice.locator(".top-updates-count")).to_have_text("1")
     expect(alice.locator('.tasks-place[data-place="mine"] .module-new')).to_be_hidden()
     card(alice, "From bob").locator(".task-title").click()
     alice.keyboard.press("f")                        # starts today: hers now
-    expect(pill).to_be_hidden()
     expect(alice.locator(".top-updates-count")).to_be_hidden()
 
 
@@ -1067,13 +1065,12 @@ def test_updates_show_what_happened_on_your_tasks(alice, new_page):
     assert bob.request.post(f"/api/tasks/{t['id']}/comments", data={"text": "Need the contract first"}).ok
     assert bob.request.put(f"/api/tasks/{other['id']}", data={"completed": True}).ok
     # Not hers to do: My tasks has neither. The bell says there are two, and
-    # leads to Updates; so does Updates in the list switcher.
+    # leads to Updates; the list switcher has no entry for it (no view of Tasks).
     alice.goto("/tasks?mine=1")
     expect(alice.locator(".tasks-app[data-loaded]")).to_be_visible()
     expect(alice.locator(".task-item")).to_have_count(0)
     expect(alice.locator(".top-updates-count")).to_have_text("2")
-    expect(alice.locator('.tasks-place[data-place="updates"]')).to_have_attribute("href", "/updates")
-    expect(alice.locator('.tasks-place[data-place="updates"] .module-new')).to_have_text("2")
+    expect(alice.locator('.tasks-places a[href="/updates"], .lists-rail a[href="/updates"]')).to_have_count(0)
     alice.locator(".top-updates").click()
     expect(alice).to_have_url(re.compile(r"/updates$"))
     expect(alice.locator(".task-item.task-update")).to_have_count(2)

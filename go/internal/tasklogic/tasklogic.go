@@ -545,9 +545,10 @@ type TaskCounts struct {
 	Overdue int `json:"overdue"` // due before today (TaskOverdue)
 	Today   int `json:"today"`   // due today
 	Focus   int `json:"focus"`   // in Focus: started, or due today or earlier (TaskFocus)
-	// New: the tasks with news for the user (UpdatesFor): the Tasks links'
-	// and Updates' pill's alone. Such a task often has no date, and may not
-	// be the user's to do, so it is in neither of the counts above.
+	// New: the tasks with news for the user (UpdatesFor). No Tasks link or
+	// pill shows it: the news is the bell's, which counts it with the rest
+	// (updatesCount). Such a task often has no date, and may not be the
+	// user's to do, so it is in neither of the counts above.
 	New   int    `json:"new,omitempty"`
 	Title string `json:"-"` // the counts in words, the links' tooltip
 }

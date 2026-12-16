@@ -1670,7 +1670,7 @@ class TestLists:
         assert client.get("/api/tasks/due-count").get_json()["count"] == 1
         # The places' counts (the switcher's pills): My tasks, the Inbox, the pinned list.
         places = client.get("/api/tasks/due-count?places=1").get_json()["places"]
-        assert {k: v["count"] for k, v in places.items()} == {"mine": 1, "updates": 0, "inbox": 1, "list:private/pantry": 1}
+        assert {k: v["count"] for k, v in places.items()} == {"mine": 1, "inbox": 1, "list:private/pantry": 1}
 
     def test_completed_count_per_scope(self, client, shop):
         assert make_list(client, "pantry", private=True).status_code == 302

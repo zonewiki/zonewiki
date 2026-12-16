@@ -968,7 +968,7 @@ def test_list_switcher_goes_between_the_lists_and_keeps_its_counts(page, wiki):
     page.request.post("/api/tasks", data={"title": "Milk", "list": "shop", "start_date": date.today().isoformat()})
     page.goto("/tasks?list=shop")
     places = page.locator(".tasks-places .tasks-place")
-    expect(places.locator(".tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "task", "shop", "More"])
+    expect(places.locator(".tasks-place-label")).to_have_text(["My tasks", "Inbox", "task", "shop", "More"])
     shop = places.and_(page.locator("[data-place='list:shop']"))
     expect(shop).to_have_attribute("aria-current", "page")
     expect(shop.locator(".module-focus")).to_be_hidden()      # a pill has one number: what is due
@@ -2163,7 +2163,7 @@ def test_the_inbox_has_a_pill_and_a_view_of_its_own(page, wiki):
     mine = page.locator('.tasks-place[data-place="mine"]')
     expect(mine.locator(".module-due")).to_have_text("1")
     inbox = page.locator('.tasks-place[data-place="inbox"]')
-    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "groceries", "More"])
+    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "groceries", "More"])
     expect(inbox.locator(".module-due")).to_have_text("1")
     expect(inbox).to_have_class(re.compile(r"\btasks-place-view\b"))
     expect(inbox).to_have_attribute("title", "Inbox: new tasks land here (only you see it)")
@@ -2615,7 +2615,7 @@ def test_the_move_dialog_makes_a_new_list(page, wiki):
     assert selected_titles(page) == ["Saw", "Glue"]
     # The row of lists is there without a reload (the wiki had no list, and so no row):
     # a list made anywhere is pinned, a pill after the Inbox.
-    expect(page.locator(".tasks-places .tasks-place .tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "shop", "All tasks"])
+    expect(page.locator(".tasks-places .tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "shop", "All tasks"])
     expect(page.locator("a.tasks-place-pinned[data-place='list:shop']")).to_have_count(1)
     expect(page.locator(".lists-more-item[data-place='list:shop']")).to_have_count(0)
     expect(page.locator(".lists-more-item .lists-more-new")).to_have_count(0)
@@ -6661,7 +6661,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     # has nothing to say about it.
     page.wait_for_url(re.compile(r"/tasks\?list=shop$"))
     expect(page.locator(".page-header h1")).to_have_text("List: shop")
-    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Updates", "Inbox", "shop", "More"])
+    expect(page.locator(".tasks-place .tasks-place-label")).to_have_text(["My tasks", "Inbox", "shop", "More"])
     expect(page.locator('.tasks-place[data-place="list:shop"]')).to_have_attribute("aria-current", "page")
     expect(page.locator('.tasks-place-pinned[data-place="list:shop"]')).to_have_count(1)
     expect(page.locator(".tasks-made-first")).to_have_count(0)
@@ -6763,7 +6763,7 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     menu.get_by_role("menuitem", name="Pin").click()
     page.wait_for_url("**/tasks?list=work")
     labels = page.locator(".tasks-place .tasks-place-label")
-    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "shop", "work", "More"])
+    expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work", "More"])
     expect(page.locator(".tasks-place-first")).to_have_count(0)                    # no pill is marked as the first
     expect(page.locator('.tasks-place[data-place="list:shop"]')).to_have_attribute("title", "Pinned list shop")
     for attr in ("data-tasks-list", "data-tasks-tags"):
@@ -6775,7 +6775,7 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     page.keyboard.press("Escape")
     assert page.request.post("/tasks/pin-list", form={"list": "work", "pin": "first"}).ok
     page.goto("/tasks?list=work")
-    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "work", "shop", "More"])
+    expect(labels).to_have_text(["My tasks", "Inbox", "work", "shop", "More"])
     # A new task still goes to the Inbox.
     page.keyboard.press("c")
     page.keyboard.press("t")
@@ -6784,14 +6784,14 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     page.locator(".page-header .page-menu-btn").click()
     menu.get_by_role("menuitem", name="Unpin").click()
     page.wait_for_url("**/tasks?list=work")
-    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "shop", "work"])   # work is under More, which names it
+    expect(labels).to_have_text(["My tasks", "Inbox", "shop", "work"])   # work is under More, which names it
     # The last pin goes as any other.
     page.goto("/tasks?list=shop")
     page.locator(".page-header .page-menu-btn").click()
     menu.get_by_role("menuitem", name="Unpin").click()
     page.wait_for_url("**/tasks?list=shop")
     expect(page.locator(".tasks-place-pinned")).to_have_count(0)
-    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "shop"])
+    expect(labels).to_have_text(["My tasks", "Inbox", "shop"])
 
 
 def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
@@ -6804,26 +6804,26 @@ def test_dragging_a_pill_reorders_the_pinned_lists(page, wiki):
     make_list(page, "quiet")
     page.goto("/tasks")
     labels = page.locator(".tasks-places a.tasks-place .tasks-place-label")
-    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "a", "b", "c"])
+    expect(labels).to_have_text(["My tasks", "Inbox", "a", "b", "c"])
     pill = lambda name: page.locator(f'.tasks-place[data-place="list:{name}"]')
     expect(pill("c")).to_have_attribute("draggable", "true")
-    for fixed in ("mine", "updates", "inbox"):
+    for fixed in ("mine", "inbox"):
         expect(page.locator(f'.tasks-place[data-place="{fixed}"]')).not_to_have_attribute("draggable", "true")
     loads = []
     page.on("framenavigated", lambda frame: loads.append(frame.url))
     with page.expect_response("**/tasks/pin-order") as saved:
         pill("c").drag_to(pill("a"), target_position={"x": 3, "y": 5})    # onto a's left half: before it
     assert saved.value.ok
-    expect(labels).to_have_text(["My tasks", "Updates", "Inbox", "c", "a", "b"])
+    expect(labels).to_have_text(["My tasks", "Inbox", "c", "a", "b"])
     assert '"pinned": ["c", "a", "b"]' in own_tasks_file(wiki.root, "lists.json").read_text()   # tester's pins
     page.wait_for_timeout(300)
     assert loads == []                                                    # the page stayed
     # Onto the Inbox: no place for a list; the pills stay behind it.
     pill("b").drag_to(page.locator('.tasks-place[data-place="inbox"]'), target_position={"x": 3, "y": 5})
     expect(labels.nth(0)).to_have_text("My tasks")
-    expect(labels.nth(2)).to_have_text("Inbox")
+    expect(labels.nth(1)).to_have_text("Inbox")
     page.reload()
-    expect(labels.nth(2)).to_have_text("Inbox")
+    expect(labels.nth(1)).to_have_text("Inbox")
     # In sharing mode nobody reorders.
     page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
     page.reload()

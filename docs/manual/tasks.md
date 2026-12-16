@@ -240,8 +240,8 @@ A **list** is a place a task is in: `shop`, `team`, `garden`.
 A tag sorts tasks; a list holds them.
 A task is in one list and can have any number of tags.
 
-The row of pills at the top of the Tasks page has **My tasks**, **Updates** ([News about your tasks](#news-about-your-tasks)), **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
-Each pill counts what is due today or overdue there; **Updates** counts what is new.
+The row of pills at the top of the Tasks page has **My tasks**, **Inbox**, your pinned lists, and **More ▾** with every other list and **All tasks**.
+Each pill counts what is due today or overdue there. What is new for you is behind the **bell** at the top right ([News about your tasks](#news-about-your-tasks)).
 On a wide screen the lists are a column on the left instead.
 Zonewiki remembers the pill you picked: go to the wiki and click Tasks again, and you are back on it.
 

@@ -461,7 +461,7 @@ class TestModuleMenu:
         make_list(client, "gifts", private=True, headers=HOST)
         nav = client.get("/tasks", headers=HOST).data.decode().split('<nav class="tasks-places"', 1)[1].split("</nav>", 1)[0]
         entries = dict(re.findall(r'data-place="([^"]+)"(.*?)</a>', nav, re.S))
-        assert list(entries) == ["mine", "updates", "inbox", "list:private/gifts", "list:shop"]   # My tasks, Updates, her Inbox; neither list pinned: under More
+        assert list(entries) == ["mine", "inbox", "list:private/gifts", "list:shop"]   # My tasks, her Inbox; neither list pinned: under More
         assert "tasks-place-lock" not in entries["inbox"] and say.ONLY_YOU in entries["inbox"]   # her Inbox is hers alone: its tooltip says so, its icon is the tray
         assert "tasks-place-lock" in entries["list:private/gifts"] and say.ONLY_YOU in entries["list:private/gifts"]
         assert "tasks-place-lock" not in entries["list:shop"]

@@ -384,7 +384,7 @@ They replaced the separate due badge at the top left.
 |-------|-------|------|
 | Due | `.module-due`, orange | tasks due today or overdue |
 | Today | `.module-focus`, muted | tasks in Today (`TasksCore.isFocus`: started, or due today or earlier) |
-| New | `.module-new`, filled in the accent | how many tasks have news for you (`UpdatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links**: it is the list switcher's Updates pill's, and part of the bell's count (Updates, below) |
+| New | `.module-new`, filled in the accent | how many tasks have news for you (`UpdatesFor`: given to you, commented on, a mention, closed or reopened …; News on your tasks in `docs/spec/tasks.md`), open or recently closed: such a task often has no date and is in neither of the others. **Not on the Tasks links** nor on My tasks: it is part of the bell's count (Updates, below) |
 
 `taskCounts()` counts My tasks (`MineFilter`), which is every task in a wiki without lists.
 
@@ -445,7 +445,7 @@ Anyone signed in by name has no Sign out there: it is in the menu of the page on
 | Who has it | whoever is signed in, a viewer too; not in sharing mode (what others wrote to you isn't shown), not a visitor. Without it `/updates` goes to the home page and there is no bell |
 
 It is grouped by kind, not one list by time: a kind is read as a whole, as in the morning's mail.
-The list switcher of Tasks keeps its **Updates** entry, which leads here, and `/tasks?updates=1` redirects here.
+The list switcher of Tasks has no entry for it, as it is no view of Tasks (Updates in `docs/spec/tasks.md`); `/tasks?updates=1` redirects here.
 
 How: `go/internal/web/updates.go` (`updatesPage`, `updatesCount`: the tasks with news, the mentions and the watched pages with news together), `templates/updates.html`; the bell is the page shell's (`pageShell.Updates`, `partials/top_actions.html`), and its number comes with the Tasks counts every minute and after a write (`updates` in `GET /api/tasks/due-count`, `refreshDueBadge` in `js/chrome.js`).
 **The rows** are `MentionsShown` (`go/internal/news/mentions.go`: `shownTitle` reads the page's heading, `mentionSaid` the line that names the user, as plain text, at most 240 characters around the name) and `WatchedShown` (`go/internal/news/watch.go`: `changesSince` reads the page's latest 50 commits back to the one seen, for who changed it, how often, and the version the diff starts from).
