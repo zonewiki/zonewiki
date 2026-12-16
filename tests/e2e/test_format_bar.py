@@ -384,6 +384,14 @@ def test_an_uploaded_files_name_goes_in_as_text(page, wiki):
     editor.expect_text(re.compile(r"^# Fmt\n\nFile: \[r \(https://evil\.example/x\) &lt;b> r\.txt\]\(/_assets/[^()\s]+\)$"))
 
 
+def test_a_files_name_of_only_brackets_still_gives_a_visible_link(page, wiki):
+    """A name that is empty once escaped is written 'file', not an empty link."""
+    editor = _edit(page, wiki, "File: ", 6)
+    page.locator("#fmt-attach-input").set_input_files(
+        {"name": "[]", "mimeType": "text/plain", "buffer": b"hello"})
+    editor.expect_text(re.compile(r"^# Fmt\n\nFile: \[file\]\(/_assets/[^()\s]+\)$"))
+
+
 def test_a_refused_upload_says_why(page, wiki, monkeypatch):
     """Over upload-max (413) or with the wiki full (507): the placeholder
     goes and an alert gives the server's message."""

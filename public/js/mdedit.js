@@ -2,6 +2,7 @@ import { continueList, localDate, pasteUrlAsLink } from './util.js';
 import { linkAutocomplete } from './completion.js';
 import { showNotice } from './taskutil.js';
 import { uploadFile, uploadMarkdown } from './uploads.js';
+import { escapeLabel } from './textescape.js';
 
 // ── Markdown textarea ─────────────────────────────────────────────────────────
 // What makes a textarea Zonewiki's markdown editor, shared by the page editor
@@ -189,7 +190,7 @@ export function markdownEditor(textarea, { bar = null, attachInput = null, onCha
     const replacePlaceholder = text => { const i = at(); putText(i, textarea.value.startsWith(placeholder, i) ? i + placeholder.length : i, text); };
     const putPlaceholder = name => {
       start = textarea.selectionStart;
-      placeholder = isImage ? '![uploading…]()' : `[${name}]()`;
+      placeholder = isImage ? '![uploading…]()' : `[${escapeLabel(name)}]()`;
       putText(start, textarea.selectionEnd, placeholder);
       outcome = [placeholder, ''];
       run.outcomes.push(outcome);
