@@ -2446,9 +2446,12 @@ Server side is `go/internal/web/tasksapi.go` (the `/api/tasks/*` routes, `tasksR
 `go/internal/tasks/tasks.go` (the writes, which the MCP tools share) and `go/internal/web/tasksembed.go` (the embed's HTML, `taskCounts`) on top of `go/internal/taskfiles` (the files: where they are, read and written under one lock), `go/internal/taskmodel` (a task and its file's format) and `go/internal/tasks/tasklogic.go` (recurrence, completing, history, comments, task backlinks) and `go/internal/tasks/tasksyntax.go` (the syntax in page text).
 Client side is `tasks.js` (DOM, one instance per embed, its parts in `js/task*.js`: The task app's modules in `docs/spec/rendering.md`) plus `tasks-core.js` (pure logic, tested under Node).
 
-Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner`), a user's (`UserOwner(name)`) or a made space's (`SpaceOwner(group)`).
+Whose tasks and lists are is a type, `taskmodel.Owner` (`go/internal/taskmodel/owner.go`): everyone's (`SharedOwner()`), a user's (`UserOwner(name)`) or a made space's (`SpaceOwner(group)`).
+It is a struct whose text is unexported, so only those constructors make one.
 It is written as text in one way (`String`: `""`, the user's name, `@<group>`), and `ParseOwner` makes an owner of such text (nothing reads one from text now, since no file holds it: Storage), and it answers what is asked of it (`Shared`, `User`, `Group`, `Personal`, `Private`).
-Owners compare, sort and key a map as their text does.
+Owners compare (`==`), sort (`Compare`), key a map and are written in JSON (`MarshalText`) as their text does.
+The zero `Owner{}` (a field never set) is no one's: every question answers false for it, it is written `<no owner>`, never the shared owner's `""`, `Check` refuses it (`taskmodel.ErrNoOwner`), and so do the task store where an owner's files are read strictly or written, `MayWriteTaskFiles`, and JSON; `OwnerFolder` files it in no one's folder, so its place (`OwnerPlace`) is no one's.
+Where an owner is read from a path or an address and none is there (`FileOwner`, `ListsOwner`, `FolderOwner` with `ok` false), the answer is the zero `Owner`, not the shared one.
 Outside that file nothing compares an owner with a string, converts one, or takes one apart or puts one together (`TestAnOwnerIsAskedNotSpelled`, Guards in `docs/spec/testing.md`): the task store, the access code and the rest make an owner with the constructors and ask its methods, and who sees an owner's tasks is `OwnerPlace(owner)`'s question (`go/internal/access/access.go`).
 "@" alone, which no door makes, is no group's and a user's to `User` and `Personal` (where its files would be, whose its list is) but not to `Private` (whether a task says it is private, which goes by the text's first letter), and `UserOwner("")` is the shared owner.
 
