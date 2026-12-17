@@ -22,7 +22,7 @@ type News struct {
 	// Content: the wiki's pages and tasks (content.Content), the same one
 	// Wiki holds as its field Content. Embedded, so its fields and methods are news's, and the
 	// store's and access's through it (nw.Cfg, nw.CanSee(…)). None of
-	// News's own names is one of theirs (TestNoLayerShadowsContent), so
+	// News's own names is one of theirs (TestNoLayerShadowsWhatItEmbeds), so
 	// no nw.X of News's own hides one of theirs.
 	*content.Content
 

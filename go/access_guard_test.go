@@ -2070,8 +2070,8 @@ func (s *source) of(n ast.Node, typ string, names ...string) bool {
 	}
 	if selected := s.info.Selections[sel]; selected != nil {
 		// An access method asked for is matched through Wiki too: a Wiki
-		// method of the same name would shadow the promoted one, and a rule
-		// naming Access alone would then not see it called through wk.
+		// wrapper method of the same name, called through wk, would answer
+		// the question where a rule naming Access alone wouldn't see it.
 		obj := selected.Obj()
 		return obj == s.member(typ, sel.Sel.Name) || typ == "Access" && obj == s.member("Wiki", sel.Sel.Name)
 	}

@@ -11,17 +11,19 @@ import (
 	"testing"
 )
 
-// TestNoLayerShadowsContent: no name of a layer's own (its fields, its
-// methods, and the type itself) is a field or method of the layer it
-// embeds, or of what that one embeds in turn. Its own names sit one level
+// TestNoLayerShadowsWhatItEmbeds: no name of a layer's own (its fields,
+// its methods, and the type itself) is a field or method of a layer it
+// embeds, or of what that one embeds in turn: Search, News and Spaces over
+// Content; Content over Pages and Tasks; Pages and Tasks over Shared;
+// Shared over Access; Access over the Store. Its own names sit one level
 // above those, so a Search method named like one of Access's (CanSee,
 // Finds, Settings) would take the place of Access's for every sr.X in
 // search's code, and for a door's wk.Search.X, without a word from the
 // compiler: an access question silently answered by someone else. The wiki
 // holds each layer as a named field, so from Wiki the compiler keeps them
-// apart (wk.Retrieve doesn't compile). Each row's floor is a little under
+// apart (wk.Head doesn't compile). Each row's floor is a little under
 // the names its type has, so a guard reading the wrong type fails.
-func TestNoLayerShadowsContent(t *testing.T) {
+func TestNoLayerShadowsWhatItEmbeds(t *testing.T) {
 	s, _ := readTypedSource(t)
 	for _, row := range []struct {
 		pkg       *types.Package
@@ -29,12 +31,17 @@ func TestNoLayerShadowsContent(t *testing.T) {
 		below     *types.Package
 		belowName string
 		floor     int
+		known     string // a name the layer below surely has, so a lookup that finds nothing fails
 	}{
-		{s.search, "Search", s.content, "Content", 50},
-		{s.news, "News", s.content, "Content", 50},
-		{s.spaces, "Spaces", s.content, "Content", 160},
-		{s.pages, "Pages", s.shared, "Shared", 220},
-		{s.tasks, "Tasks", s.shared, "Shared", 240},
+		{s.search, "Search", s.content, "Content", 50, "CanSee"},
+		{s.news, "News", s.content, "Content", 50, "CanSee"},
+		{s.spaces, "Spaces", s.content, "Content", 160, "CanSee"},
+		{s.pages, "Pages", s.shared, "Shared", 220, "CanSee"},
+		{s.tasks, "Tasks", s.shared, "Shared", 240, "CanSee"},
+		{s.content, "Content", s.pages, "Pages", 35, "CanSee"},
+		{s.content, "Content", s.tasks, "Tasks", 35, "CanSee"},
+		{s.shared, "Shared", s.access, "Access", 80, "CanSee"},
+		{s.access, "Access", s.store, "Store", 270, "Head"},
 	} {
 		layer, _ := row.pkg.Scope().Lookup(row.name).(*types.TypeName)
 		embedded, _ := row.below.Scope().Lookup(row.belowName).(*types.TypeName)
@@ -43,8 +50,8 @@ func TestNoLayerShadowsContent(t *testing.T) {
 				row.pkg.Name(), row.name, row.below.Name(), row.belowName)
 		}
 		below := types.NewPointer(embedded.Type())
-		if obj, _, _ := types.LookupFieldOrMethod(below, true, row.pkg, "CanSee"); obj == nil {
-			t.Fatalf("%s.%s's promoted CanSee isn't found: the guard would find no shadow.", row.below.Name(), row.belowName)
+		if obj, _, _ := types.LookupFieldOrMethod(below, true, row.pkg, row.known); obj == nil {
+			t.Fatalf("%s.%s's %s isn't found: the guard would find no shadow.", row.below.Name(), row.belowName, row.known)
 		}
 		names := layerOwnNames(layer.Type().(*types.Named))
 		if len(names) < row.floor {
