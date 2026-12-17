@@ -538,7 +538,9 @@ There is no timer of its own: the next import request, or the next start, does i
 | A DokuWiki | Its pages and media, its links, headings and inline formatting to markdown (A DokuWiki, below) |
 
 A folder is an Obsidian vault when it has an `.obsidian/` folder, or when the caller says so (`Options.Obsidian`: an unpacking that left `.obsidian/` out saw it).
-A folder is a DokuWiki when it holds `pages/` with a `.txt` page in it (DokuWiki's `data/` folder zipped) or `data/pages/` (a whole install zipped); that is looked at first, so such a folder is never read as markdown notes.
+A folder is a DokuWiki when it holds `pages/` with a `.txt` page in it (DokuWiki's `data/` folder zipped) or `data/pages/` with one (a whole install zipped), and no markdown note (`.md`) anywhere, but in a whole install's own code (`lib/`, `inc/`, `vendor/`, `bin/`, `conf/`, whose `README.md` files are no notes).
+A folder with notes is markdown notes, whatever else it holds: its `.txt` files are files like any other, left out unless a note links to them.
+A folder that can't be read while this is looked at fails the import, never taken for one kind or the other.
 In any other folder Obsidian's syntax is left as written.
 Notion, Logseq and Dendron exports are folders like any other.
 

@@ -59,8 +59,8 @@ type planner struct {
 
 // Convert reads the folder fsys and plans it as pages under o.Folder,
 // following the rules in Importing pages in docs/spec/editor.md: a
-// DokuWiki when it holds one's pages/ (dokuRoot), else markdown notes. It
-// writes nothing; the error is fsys's, or ErrNoNotes.
+// DokuWiki when it holds one's pages/ and no notes (dokuRoot), else
+// markdown notes. It writes nothing; the error is fsys's, or ErrNoNotes.
 func Convert(fsys fs.FS, o Options) (*Plan, error) {
 	if o.Folder == "" {
 		return nil, errors.New("mdimport: no folder to import into")
@@ -75,7 +75,11 @@ func Convert(fsys fs.FS, o Options) (*Plan, error) {
 		o.FileURL = url.PathEscape
 	}
 	p := &planner{o: o, linked: map[string]bool{}, names: map[string]string{}, report: map[*[]string]map[string]bool{}}
-	if base, ok := dokuRoot(fsys); ok {
+	base, doku, err := dokuRoot(fsys)
+	if err != nil {
+		return nil, err
+	}
+	if doku {
 		return p.plan(newDokuWiki(fsys, base, p))
 	}
 	return p.plan(newMarkdown(fsys, p))

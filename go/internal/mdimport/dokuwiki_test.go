@@ -59,7 +59,7 @@ func TestADokuWikiIsToldByItsPages(t *testing.T) {
 		"data/attic/a.1.txt":   "old",
 		"data/meta/a.meta":     "x",
 		"conf/local.md":        "# not a page\n",
-		"data/cache/x/y.md":    "# not a page\n",
+		"data/cache/x/y.xhtml": "<p>cached</p>",
 		"lib/tpl/x/readme.txt": "x",
 	})
 	if plan.Report.Source != DokuWiki || len(plan.Pages) != 1 || plan.Pages[0].Slug != "dw/a" {
@@ -90,7 +90,7 @@ func TestADokuWikisPagesAndNamespaces(t *testing.T) {
 		"pages/index.txt":         "y\n",
 		"pages/con.txt":           "c\n",
 		"pages/b%C3%BCcher.txt":   "====== Bücher ======\n",
-		"pages/notes.md":          "# N\n",
+		"pages/notes.html":        "<p>N</p>",
 		"pages/wiki/index.txt":    "x\n",
 		"pages/wiki/start.txt":    "====== Wiki ======\n",
 		"pages/wiki/sub/deep.txt": "deep\n",
@@ -125,7 +125,7 @@ func TestADokuWikisPagesAndNamespaces(t *testing.T) {
 	if !strings.HasPrefix(plan.Index.Text, wantIndex) {
 		t.Errorf("index:\n%s\nwant it to start\n%s", plan.Index.Text, wantIndex)
 	}
-	if !strings.Contains(plan.Index.Text, "- `pages/notes.md`: not a DokuWiki page\n") {
+	if !strings.Contains(plan.Index.Text, "- `pages/notes.html`: not a DokuWiki page\n") {
 		t.Errorf("left out %q", plan.Report.LeftOut)
 	}
 	if plan := dokuConvert(t, false, nil); !strings.HasPrefix(plan.Index.Text, "# Home\nWelcome.\n\nImported from a DokuWiki: 5 pages.") {
@@ -281,5 +281,22 @@ func TestADokuWikisOddNames(t *testing.T) {
 	}
 	if len(plan.Report.Missing) != 4 || len(plan.Files) != 0 || len(plan.Report.LeftOut) != 0 {
 		t.Errorf("missing %q, files %v, left out %q", plan.Report.Missing, plan.Files, plan.Report.LeftOut)
+	}
+}
+
+func TestAFolderWithNotesIsNoDokuWiki(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"Home.md": "# Home\n", "Project.md": "# Project\n", "pages/todo.txt": "buy milk\n",
+	})
+	if plan.Report.Source != Markdown || len(plan.Pages) != 2 {
+		t.Fatalf("%v %v", plan.Report.Source, plan.Pages)
+	}
+	if want := []string{"`pages/todo.txt`: no note links to it"}; !reflect.DeepEqual(plan.Report.LeftOut, want) {
+		t.Errorf("left out %q", plan.Report.LeftOut)
+	}
+	// A whole install's own code may hold .md files: they aren't notes.
+	plan = dokuConvert(t, true, map[string]string{"data/pages/a.txt": "a\n", "lib/plugins/x/README.md": "# X\n", "vendor/y/README.md": "# Y\n"})
+	if plan.Report.Source != DokuWiki {
+		t.Errorf("an install: %v", plan.Report.Source)
 	}
 }

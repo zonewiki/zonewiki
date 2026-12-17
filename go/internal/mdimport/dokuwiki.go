@@ -6,6 +6,7 @@
 package mdimport
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -28,24 +29,49 @@ type dokuwiki struct {
 	files map[string]string // a media file's id → its path
 }
 
+// installCode: the folders of a whole DokuWiki install that hold its own
+// code (a plugin's README.md is no note).
+var installCode = map[string]bool{"lib": true, "inc": true, "vendor": true, "bin": true, "conf": true}
+
 // dokuRoot: where fsys holds a DokuWiki's pages/ ("." for its data/
 // folder zipped, "data" for a whole install), false when it holds none
-// with a .txt page.
-func dokuRoot(fsys fs.FS) (string, bool) {
+// with a .txt page, or when it holds a markdown note (.md) anywhere but in
+// an install's own code: such a folder is notes, its .txt files files.
+// The error is fsys's, never taken for "no DokuWiki".
+func dokuRoot(fsys fs.FS) (string, bool, error) {
 	for _, base := range []string{".", "data"} {
-		found := false
-		fs.WalkDir(fsys, path.Join(base, "pages"), func(p string, e fs.DirEntry, err error) error {
-			if err == nil && !e.IsDir() && strings.HasSuffix(p, ".txt") {
-				found = true
-				return fs.SkipAll
+		pages, err := holds(fsys, path.Join(base, "pages"), ".txt", nil)
+		if err != nil || !pages {
+			if err != nil {
+				return "", false, err
 			}
-			return err
-		})
-		if found {
-			return base, true
+			continue
 		}
+		notes, err := holds(fsys, ".", ".md", func(p string) bool { return base == "data" && installCode[p] })
+		return base, !notes, err
 	}
-	return "", false
+	return "", false, nil
+}
+
+// holds: whether the folder dir of fsys (false when it isn't there) holds
+// a file ending in suffix, the folders skip names left out.
+func holds(fsys fs.FS, dir, suffix string, skip func(p string) bool) (bool, error) {
+	found := false
+	err := fs.WalkDir(fsys, dir, func(p string, e fs.DirEntry, err error) error {
+		switch {
+		case err != nil && p == dir && errors.Is(err, fs.ErrNotExist):
+			return fs.SkipAll
+		case err != nil:
+			return err
+		case e.IsDir() && skip != nil && skip(p):
+			return fs.SkipDir
+		case !e.IsDir() && strings.HasSuffix(strings.ToLower(p), suffix):
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found, err
 }
 
 func newDokuWiki(fsys fs.FS, base string, p *planner) *dokuwiki {
