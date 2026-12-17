@@ -12,7 +12,7 @@
 // images from, where a problem is logged) is handed to it in Env, and the
 // links to uploads are the wiki's to encode before (the web's
 // Server.markdown). Of Zonewiki it imports only leaf packages
-// (TestRenderImportsOnlyLeaves).
+// (its rule in layerImportRules, go/layers_guard_test.go).
 
 package render
 

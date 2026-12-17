@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,41 +22,41 @@ import (
 //     other leaves.
 //   - the markdown renderer (go/internal/render): markdown to HTML, math,
 //     element ids, a page's headings, sections and checkboxes as the
-//     parser finds them. TestRenderImportsOnlyLeaves keeps it from
+//     parser finds them. Its rule keeps it from
 //     importing more of Zonewiki than the leaf packages renderImports
 //     names, or net/http.
 //   - the semantic index (go/internal/semantic): a page's sections as
 //     vectors of its model, kept fresh in the background, searched by
-//     meaning. TestSemanticImportsOnlyLeaves keeps it from importing more
+//     meaning. Its rule keeps it from importing more
 //     of Zonewiki than semanticImports names, and from net/http but for
 //     the client that downloads its model.
 //   - the storage interface (go/internal/storage) and its stores (the git
 //     store, go/internal/gitstore): what the wiki holds, as a store keeps
 //     it, below the wiki's store, which is to hold one.
-//     TestStoragesImportOnlyLeaves keeps each from importing more of
+//     Its rule keeps each from importing more of
 //     Zonewiki than storageLayerImports names for it, and from net/http.
 //   - the wiki's store (go/internal/store): the commits, the settings in
 //     effect and their reloading, the config, the mail spool, the storage
-//     and usage counts. TestStoreImportsOnlyLeaves keeps it from importing
+//     and usage counts. Its rule keeps it from importing
 //     more of Zonewiki than storeImports names (leaves), and from net/http.
 //   - the access layer (go/internal/access): places, who is in one, who
 //     may see and change what, users, groups, connections, the guides'
-//     readings. TestAccessImportsOnlyThoseBelow keeps it from importing
+//     readings. Its rule keeps it from importing
 //     more of Zonewiki than accessImports names (the store and leaves),
 //     and from net/http.
 //   - search (go/internal/search): the wiki's search on content: its
 //     indexes per place, who sees a document, the ranking, semantic search.
-//     TestSearchImportsOnlyThoseBelow keeps it from importing more of
+//     Its rule keeps it from importing more of
 //     Zonewiki than searchImports names (content, the access layer, the
 //     store and leaves), and from net/http.
 //   - news (go/internal/news): the wiki's news on content, beside search:
 //     watching, mentions, what is told and mailed, the morning's mail.
-//     TestNewsImportsOnlyThoseBelow keeps it from importing more of
+//     Its rule keeps it from importing more of
 //     Zonewiki than newsImports names (content, the access layer, the
 //     store and leaves), and from net/http.
 //   - spaces (go/internal/spaces): the wiki's spaces on content and news:
 //     spaces made, moved and given away, groups, sign-up, links, the
-//     settings' edits, the naming of a wiki. TestSpacesImportsOnlyThoseBelow
+//     settings' edits, the naming of a wiki. Its rule
 //     keeps it from importing more of Zonewiki than spacesImports names
 //     (news, content, the access layer, the store and leaves; not search),
 //     and from net/http.
@@ -63,28 +64,29 @@ import (
 //     imports, getting started), NewWiki, which makes a wiki of content,
 //     search, news and spaces, the catalog's texts the doors and the start
 //     say, and the names the doors read through it.
-//     TestWikiImportsOnlyThoseBelow keeps it from importing
+//     Its rule keeps it from importing
 //     more of Zonewiki than wikiImports names (the leaf packages, the
 //     store, the access layer, the renderer and the semantic index), and from net/http.
 //   - the assistants' tools (go/internal/mcp): the MCP protocol, the tools
-//     and their table. TestMCPImportsOnlyThoseBelow keeps them from
+//     and their table. Its rule keeps them from
 //     importing more of Zonewiki than mcpImports names (the wiki and leaf
 //     packages), the web least of all, and from net/http: their HTTP door,
 //     /mcp, is the web's.
 //   - the web (go/internal/web): the routes and their handlers, the views
 //     and templates, login, sessions, OAuth, the browser's files, the HTTP
-//     door of the assistants (/mcp). TestWebImportsOnlyThoseBelow keeps it
+//     door of the assistants (/mcp). Its rule keeps it
 //     from importing more of Zonewiki than webImports names (the tools, the
 //     wiki and leaf packages).
 //   - package main (go/): the flags, the start-up, the command-line
-//     commands. TestMainImportsOnlyThoseBelow keeps its files (its tests
+//     commands. Its rule keeps its files (its tests
 //     aside) from importing more than mainImports names: not the access
 //     layer, and of the store only storeForDoors' names. Nothing can
 //     import it.
 //
-// No package can import one above it: Go refuses a cycle, and package main
-// can't be imported at all. What the guards add is that each package
-// imports no more than its list says, each import with why, so that none
+// Each rule is a row of layerImportRules, which
+// TestEveryLayerImportsOnlyItsList holds. No package can import one above
+// it: Go refuses a cycle, and package main can't be imported at all. What
+// the rules add is that each package imports no more than its list says, each import with why, so that none
 // comes to lean on one it shouldn't (the tools on the web, the renderer on
 // the wiki).
 //
@@ -102,6 +104,287 @@ import (
 // package main has one too, the health command's, and names no more of
 // net/http.
 
+// layerImportRule: what the Go files of one folder may import of Zonewiki
+// and of the standard library, and how its lists are checked. A field left
+// zero adds nothing: no test list, no file list, no more refused, net/http
+// refused in every file.
+type layerImportRule struct {
+	dir         string            // the folder from go/ ("." for package main)
+	allowed     map[string]string // what its files import of Zonewiki, besides the package itself, each with why
+	testAllowed map[string]string // what its tests (_test.go) import besides, each with why
+	lists       string            // the lists' names, which the failure names
+	hint        string            // where what it may not import goes, which the failure says
+	files       []string          // its files but the tests, held to the disk (packageFilesOnDisk)
+	filesWhy    string            // what a file listed in files is, which the failure says
+	refused     []string          // packages of the standard library it imports in no file, besides net/http
+	// httpOK: whether the file (its base name) may import the net/http
+	// package path; nil: no file may.
+	httpOK      func(file, path string) bool
+	httpNames   []string // the names of net/http its files but the tests use, if httpOK lets one import it (nil: any)
+	sqliteTests bool     // its tests tagged sqlitestore may import what sqliteTaggedTestMayImport allows
+	helperFiles bool     // a package made for tests (wikitest): every file of it counts as a test's
+	skipTests   bool     // its tests aren't read (package main's: the guards, which read every package)
+	testsBelow  bool     // each of testAllowed is below the wiki for tests, not the package, and doesn't import it
+	// listCheck: why the entry path of allowed (test false) or testAllowed
+	// (test true) is wrong for this folder, "" if it isn't.
+	listCheck func(t *testing.T, path string, test bool) string
+}
+
+// everyFile: an httpOK for a layer whose files all may import net/http (the
+// web, which serves it, and package main, whose names of it
+// TestOnlyTheWebServesHTTP holds).
+func everyFile(string, string) bool { return true }
+
+// layerImportRules: a rule for every guarded folder, from the bottom. The
+// lists and their reasons are the maps below; a rule adds what is special
+// to its folder.
+func layerImportRules() []layerImportRule {
+	notIn := func(list map[string]string, why string) func(*testing.T, string, bool) string {
+		return func(_ *testing.T, path string, test bool) string {
+			if !test && list[path] == "" {
+				return why
+			}
+			return ""
+		}
+	}
+	rules := []layerImportRule{
+		{dir: "internal/render", allowed: renderImports, lists: "renderImports",
+			hint: "What it needs of the wiki is handed to it in render.Env (a function the wiki sets, as LoadsFrom), " +
+				"and a pure helper it needs lives in it or in a leaf package."},
+		{dir: "internal/place", allowed: placeImports, lists: "placeImports", refused: []string{"os", "io/fs"},
+			hint: "A place reads no file. What depends on the wiki's files, users or an asker is the access layer's (place.go, membership.go)."},
+		{dir: "internal/people", allowed: peopleImports, lists: "peopleImports",
+			hint: "What needs the wiki, an asker's limits or a request is the access layer's (membership.go, access.go)."},
+		{dir: "internal/refusal", allowed: refusalImports, lists: "refusalImports", files: refusalPackage,
+			filesWhy: "it is a refusal's, its catalog or its doc",
+			hint:     "What a door answers for a refusal is the door's (refusalStatus and callMCPTool, in the web)."},
+		{dir: "internal/textmerge", allowed: textmergeImports, lists: "textmergeImports",
+			hint: "It merges the texts it is handed; whose they are and what is saved is content's."},
+		{dir: "internal/pagefiles", allowed: pagefilesImports, lists: "pagefilesImports", files: pagefilesPackage,
+			filesWhy: "it is files, paths or names, no operation",
+			hint:     "Who may reach a file, and what is asked of the wiki, is above it."},
+		{dir: "internal/tasksyntax", allowed: tasksyntaxImports, lists: "tasksyntaxImports", files: tasksyntaxPackage,
+			filesWhy: "it is syntax, names or their catalog, no operation",
+			hint:     "What reads or writes the wiki's files or asks the wiki is above it."},
+		{dir: "internal/tasklogic", allowed: tasklogicImports, lists: "tasklogicImports", files: tasklogicPackage,
+			filesWhy: "it is pure task logic or its catalog, no operation", refused: []string{"os", "io/ioutil"},
+			hint: "It reads no file. What reads or writes the wiki's files or asks the wiki is above it."},
+		{dir: "internal/history", allowed: historyImports, lists: "historyImports", files: historyPackage,
+			filesWhy: "it is what Zonewiki makes of git's answers, no operation",
+			hint:     "What asks the wiki or sees for a reader is above it."},
+		{dir: "internal/semantic", allowed: semanticImports, lists: "semanticImports, semanticHTTP",
+			httpOK:    func(file, path string) bool { return slices.Contains(semanticHTTP[file], path) },
+			httpNames: semanticHTTPNames,
+			hint: "What it needs of the wiki is handed to it in semantic.Source (a function the wiki sets, as Files or MinScore); " +
+				"of net/http it is a client for its model's files (downloadModel, embed_model.go) and no more: serving is the web's."},
+	}
+	for _, dir := range slices.Sorted(maps.Keys(storageLayerImports)) {
+		rules = append(rules, layerImportRule{dir: dir, allowed: storageLayerImports[dir], testAllowed: storageLayerTestImports[dir],
+			lists: "storageLayerImports, storageLayerTestImports",
+			hint:  "A store answers what is there; who sees it is decided above the store."})
+	}
+	return append(rules, []layerImportRule{
+		{dir: "internal/store", allowed: storeImports, testAllowed: storeTestImports, lists: "storeImports, storeTestImports",
+			sqliteTests: true, testsBelow: true,
+			hint: "What a commit or a change of the settings does above it, it hears through its hooks."},
+		{dir: "internal/access", allowed: accessImports, testAllowed: accessTestImports, lists: "accessImports, accessTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: notIn(wikiImports, "which the wiki doesn't import itself: access imports only what is below the wiki"),
+			hint:      "What a write does above it, the wiki does after asking it."},
+		{dir: "internal/shared", allowed: sharedImports, testAllowed: sharedTestImports, lists: "sharedImports, sharedTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: func(_ *testing.T, path string, test bool) string {
+				if !test && (wikiImports[path] == "" || contentImports[path] == "" && path != "zonefiles" ||
+					slices.Contains([]string{"zonewiki/internal/content", "zonewiki/internal/pages", "zonewiki/internal/tasks"}, path)) {
+					return "which the wiki or content doesn't import itself, or which is above shared: shared imports only what is below content, and neither pages nor tasks"
+				}
+				return ""
+			},
+			hint: "Content, pages and tasks rest on it."},
+		{dir: "internal/tasks", allowed: tasksImports, testAllowed: tasksTestImports, lists: "tasksImports, tasksTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: func(t *testing.T, path string, test bool) string {
+				if !test && (contentImports[path] == "" || path == "zonewiki/internal/content" || path == "zonewiki/internal/pages" ||
+					importsReach(t, path, "zonewiki/internal/tasks")) {
+					return "which content doesn't import itself, or which is above the tasks or beside them: tasks imports only what is below content, and not pages"
+				}
+				return ""
+			},
+			hint: "Content is above the tasks, the pages beside them."},
+		{dir: "internal/pages", allowed: pagesImports, testAllowed: pagesTestImports, lists: "pagesImports, pagesTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: func(t *testing.T, path string, test bool) string {
+				if !test && (contentImports[path] == "" || path == "zonewiki/internal/content" || path == "zonewiki/internal/tasks" ||
+					path == "zonewiki/internal/tasksyntax" || importsReach(t, path, "zonewiki/internal/pages")) {
+					return "which content doesn't import itself, or which is above the pages or beside them: pages imports only what is below content, and neither the tasks nor the task syntax"
+				}
+				return ""
+			},
+			hint: "Content is above the pages, the tasks beside them."},
+		{dir: "internal/content", allowed: contentImports, testAllowed: contentTestImports, lists: "contentImports, contentTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: notIn(wikiImports, "which the wiki doesn't import itself: content imports only what is below the wiki"),
+			hint:      "What content needs from above comes in through its hooks (tasks.Hooks) or the store's."},
+		{dir: "internal/search", allowed: searchImports, testAllowed: searchTestImports, lists: "searchImports, searchTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: func(_ *testing.T, path string, _ bool) string {
+				if wikiImports[path] == "" {
+					return "which the wiki doesn't import itself: search and its tests import only what is below the wiki"
+				}
+				return ""
+			},
+			hint: "What search needs of a wiki it reads through the Content it embeds."},
+		{dir: "internal/news", allowed: newsImports, testAllowed: newsTestImports, lists: "newsImports, newsTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: func(_ *testing.T, path string, _ bool) string {
+				if wikiImports[path] == "" || path == "zonewiki/internal/search" {
+					return "which the wiki doesn't import itself, or search: news and its tests import only what is below the wiki, beside search"
+				}
+				return ""
+			},
+			hint: "What news needs of a wiki it reads through the Content it embeds."},
+		{dir: "internal/spaces", allowed: spacesImports, testAllowed: spacesTestImports, lists: "spacesImports, spacesTestImports",
+			sqliteTests: true, testsBelow: true,
+			listCheck: func(_ *testing.T, path string, test bool) string {
+				if !test && wikiImports[path] == "" || path == "zonewiki/internal/search" {
+					return "which the wiki doesn't import itself, or search: spaces and its tests import only what is below the wiki, and not search"
+				}
+				return ""
+			},
+			hint: "What spaces needs of a wiki it reads through the Content it embeds, or of news through its news field."},
+		{dir: "internal/wiki", allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
+			hint: "An operation is handed what it needs of a request (who asks, the form's values) and says what it did or why it refused; " +
+				"what a tool or a handler does with its answer stays in the tools or the web; a pure helper the wiki needs lives in it or in a leaf package."},
+		{dir: "internal/wiki/wikitest", allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
+			helperFiles: true, hint: "A test's wiki and helpers import what the wiki's tests do."},
+		{dir: "internal/mcp", allowed: mcpImports, testAllowed: mcpTestImports, lists: "mcpImports, mcpTestImports", sqliteTests: true,
+			hint: "A tool is handed who asks and its arguments and answers with text; the HTTP door, /mcp, is the web's (mcpweb.go). " +
+				"A pure helper the tools need lives in them, in the wiki or in a leaf package."},
+		{dir: "internal/web", allowed: webImports, testAllowed: webTestImports, lists: "webImports, webTestImports", sqliteTests: true,
+			httpOK: everyFile,
+			hint:   "What the start or a command does stays in package main; a pure helper the web needs lives in it, in the wiki or in a leaf package."},
+		{dir: ".", allowed: mainImports, lists: "mainImports", skipTests: true, httpOK: everyFile,
+			hint: "Never the access layer, and of the store only storeForDoors' names (storedoors_guard_test.go): or ask the wiki's operation."},
+	}...)
+}
+
+// TestEveryLayerImportsOnlyItsList: the files of each folder
+// layerImportRules names, their tests too (but package main's), import of
+// Zonewiki only what its rule allows, and of net/http only what httpOK
+// gives a file; each list names packages of go/internal/ alone, and passes
+// the rule's own checks.
+func TestEveryLayerImportsOnlyItsList(t *testing.T) {
+	for _, rule := range layerImportRules() {
+		checkLayerImportRule(t, rule)
+	}
+}
+
+// checkLayerImportRule: TestEveryLayerImportsOnlyItsList for one rule.
+func checkLayerImportRule(t *testing.T, rule layerImportRule) {
+	t.Helper()
+	names, _ := filepath.Glob(filepath.Join(rule.dir, "*.go"))
+	if len(names) == 0 {
+		t.Fatalf("no files in %s: the guard would pass whatever it imports", rule.dir)
+	}
+	if rule.files != nil {
+		if onDisk := packageFilesOnDisk(rule.dir); !slices.Equal(onDisk, rule.files) {
+			t.Errorf("%s's files but the tests are %q, and its rule lists %q (layers_guard_test.go): list a new file there only if %s",
+				rule.dir, onDisk, rule.files, rule.filesWhy)
+		}
+	}
+	self := "zonewiki/" + filepath.ToSlash(rule.dir)
+	fset := token.NewFileSet()
+	for _, name := range names {
+		ofTests := strings.HasSuffix(name, "_test.go")
+		if ofTests && rule.skipTests {
+			continue
+		}
+		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ofTests = ofTests || rule.helperFiles
+		httpName := ""
+		for _, im := range f.Imports {
+			path, _ := strconv.Unquote(im.Path.Value)
+			allowed := rule.allowed[path] != "" || path == self || ofTests && rule.testAllowed[path] != "" ||
+				rule.sqliteTests && sqliteTaggedTestMayImport(t, rule.dir, name, path)
+			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
+				t.Errorf("%s imports %s: %s imports of Zonewiki only what its rule allows (%s, layers_guard_test.go). %s",
+					name, path, rule.dir, rule.lists, rule.hint)
+			}
+			if slices.Contains(rule.refused, path) {
+				t.Errorf("%s imports %s, which its rule refuses (layers_guard_test.go): %s reads no file. %s", name, path, rule.dir, rule.hint)
+			}
+			if path != "net/http" && !strings.HasPrefix(path, "net/http/") {
+				continue
+			}
+			if rule.httpOK == nil || !rule.httpOK(filepath.Base(name), path) {
+				t.Errorf("%s imports %s: below the web nothing imports net/http (layers_guard_test.go). %s", name, path, rule.hint)
+			} else if path == "net/http" {
+				httpName = "http"
+				if im.Name != nil {
+					httpName = im.Name.Name
+				}
+			}
+		}
+		if httpName != "" && rule.httpNames != nil && !ofTests {
+			checkLayerImportHTTPNames(t, rule, name, httpName)
+		}
+	}
+	for path := range rule.allowed {
+		checkLayerImportEntry(t, rule, path, false)
+	}
+	for path := range rule.testAllowed {
+		checkLayerImportEntry(t, rule, path, true)
+	}
+}
+
+// checkLayerImportHTTPNames: the file name, which imports net/http as
+// httpName, uses no name of it but rule.httpNames.
+func checkLayerImportHTTPNames(t *testing.T, rule layerImportRule, name, httpName string) {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == httpName && !slices.Contains(rule.httpNames, sel.Sel.Name) {
+				t.Errorf("%s names http.%s: %s uses of net/http only %s (layers_guard_test.go). %s",
+					fset.Position(sel.Pos()), sel.Sel.Name, rule.dir, strings.Join(rule.httpNames, ", "), rule.hint)
+			}
+		}
+		return true
+	})
+}
+
+// checkLayerImportEntry: the entry path of rule's allowed list (test false)
+// or test list is a package of go/internal/ (or zonefiles), passes the
+// rule's listCheck, and, for a test list the rule holds below, is below the
+// wiki for tests and neither the package nor one that imports it.
+func checkLayerImportEntry(t *testing.T, rule layerImportRule, path string, test bool) {
+	t.Helper()
+	list := "allowed"
+	if test {
+		list = "test"
+	}
+	if path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/internal/") {
+		t.Errorf("%s's %s list (%s) names %s, which is no package of go/internal/", rule.dir, list, rule.lists, path)
+	}
+	if rule.listCheck != nil {
+		if why := rule.listCheck(t, path, test); why != "" {
+			t.Errorf("%s's %s list (%s) names %s, %s", rule.dir, list, rule.lists, path, why)
+		}
+	}
+	self := "zonewiki/" + filepath.ToSlash(rule.dir)
+	if test && rule.testsBelow && (!belowTheWikiForTests(path) || path == self || importsReach(t, path, self)) {
+		t.Errorf("%s's test list (%s) names %s, which the wiki doesn't import itself, or which imports %s: "+
+			"its tests import only what is below the wiki and below it", rule.dir, rule.lists, path, rule.dir)
+	}
+}
+
 // renderImports: the packages of Zonewiki the renderer (go/internal/render)
 // imports, each with why: leaf packages, which import nothing of Zonewiki
 // themselves. Not package main (Go refuses that anyway), nor a package of
@@ -111,72 +394,12 @@ var renderImports = map[string]string{
 	"zonewiki/internal/mdtext": "markdown source text, which the parser agrees with: math, headings and their anchors, wikilinks, checkboxes, frontmatter",
 }
 
-// TestRenderImportsOnlyLeaves: the renderer's files, its tests too, import
-// of Zonewiki only what renderImports names, and nothing of net/http (it is
-// below the web layer, as every layer is).
-func TestRenderImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/render/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/render: the guard would pass whatever the renderer imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && renderImports[path] == "" {
-				t.Errorf("%s imports %s: the renderer imports of Zonewiki only the leaf packages renderImports names (layers_guard_test.go). "+
-					"What it needs of the wiki is handed to it in render.Env (a function the wiki sets, as LoadsFrom), "+
-					"and a pure helper it needs lives in it or in a leaf package.", name, path)
-			}
-			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: below the web layer nothing names net/http, the renderer neither. "+
-					"What it needs of a request (the host it came in on) is handed to it in render.Env.", name, path)
-			}
-		}
-	}
-	for path := range renderImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("renderImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
-
 // placeImports: the packages of Zonewiki a place (go/internal/place)
 // imports, each with why: leaves. What a place is reads no file and knows
 // no asker or wiki, so neither os nor any package above it.
 var placeImports = map[string]string{
 	"zonewiki/internal/taskfiles": "the tasks' folder, which a task's files' folder is in",
 	"zonewiki/internal/taskmodel": "a task's owner, whose place OwnerFolder and FolderOwner give",
-}
-
-// TestPlaceImportsOnlyLeaves: the files of package place, its tests too,
-// import of Zonewiki only what placeImports names (its external tests
-// place itself), and no package that
-// reads or writes a file.
-func TestPlaceImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/place/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/place: the guard would pass whatever a place imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && placeImports[path] == "" && path != "zonewiki/internal/place" ||
-				!strings.HasSuffix(name, "_test.go") && slices.Contains([]string{"os", "io/fs", "net/http"}, path) {
-				t.Errorf("%s imports %s: a place imports of Zonewiki only the leaves placeImports names (layers_guard_test.go), "+
-					"and reads no file. What depends on the wiki's files, users or an asker is package wiki's (place.go, membership.go).", name, path)
-			}
-		}
-	}
 }
 
 // peopleImports: the packages of Zonewiki who the people are
@@ -192,37 +415,6 @@ var peopleImports = map[string]string{
 	"zonewiki/internal/settingsfile": "the settings file's and the spaces' files' format, read strictly",
 }
 
-// TestPeopleImportsOnlyLeaves: the files of package people, its tests too,
-// import of Zonewiki only what peopleImports names (and people itself), and
-// nothing of net/http: who is in what is asked of the settings, never of a
-// request.
-func TestPeopleImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/people/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/people: the guard would pass whatever people imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && peopleImports[path] == "" && path != "zonewiki/internal/people" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: package people imports of Zonewiki only the leaves peopleImports names (layers_guard_test.go), "+
-					"and nothing of net/http. What needs the wiki, an asker's limits or a request is package wiki's (membership.go, access.go).", name, path)
-			}
-		}
-	}
-	for path := range peopleImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("peopleImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
-
 // refusalImports: the packages of Zonewiki a refusal (go/internal/refusal)
 // imports, each with why: leaves. A refusal is a kind and a text of the
 // catalog; it knows no wiki, which refuses with it, nor anything above.
@@ -235,72 +427,11 @@ var refusalImports = map[string]string{
 // more.
 var refusalPackage = []string{"internal/refusal/messages.go", "internal/refusal/refusal.go"}
 
-// TestRefusalImportsOnlyLeaves: the files of package refusal, its tests
-// too, import of Zonewiki only what refusalImports names (and refusal
-// itself), and nothing of net/http: a door turns a refusal into its own
-// answer (refusalStatus, callMCPTool); its files but the tests are those
-// refusalPackage lists.
-func TestRefusalImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/refusal/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/refusal: the guard would pass whatever refusal imports")
-	}
-	if onDisk := packageFilesOnDisk("internal/refusal"); !slices.Equal(onDisk, refusalPackage) {
-		t.Errorf("package refusal's files are %q, and refusalPackage lists %q: list a new file there only if it is a refusal's, "+
-			"its catalog or its doc", onDisk, refusalPackage)
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && refusalImports[path] == "" && path != "zonewiki/internal/refusal" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: package refusal imports of Zonewiki only the leaves refusalImports names (layers_guard_test.go), "+
-					"and nothing of net/http. What a door answers for a refusal is the door's (refusalStatus and callMCPTool, in the web).", name, path)
-			}
-		}
-	}
-	for path := range refusalImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("refusalImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
-
 // textmergeImports: the packages of Zonewiki the three-way merge
 // (go/internal/textmerge) imports, each with why: a leaf. It merges the
 // texts it is handed; whose they are and what is saved is content's.
 var textmergeImports = map[string]string{
 	"zonewiki/internal/textdiff": "each side's edit script against the base (Changes), and what git takes for binary (Binary)",
-}
-
-// TestTextmergeImportsOnlyLeaves: the files of package textmerge, its
-// tests too, import of Zonewiki only what textmergeImports names, and
-// nothing of net/http.
-func TestTextmergeImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/textmerge/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/textmerge: the guard would pass whatever textmerge imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && textmergeImports[path] == "" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: package textmerge imports of Zonewiki only the leaves textmergeImports names (layers_guard_test.go), "+
-					"and nothing of net/http: it merges the texts it is handed.", name, path)
-			}
-		}
-	}
 }
 
 // pagefilesImports: the packages of Zonewiki the pages' files
@@ -326,42 +457,6 @@ var pagefilesImports = map[string]string{
 var pagefilesPackage = []string{"internal/pagefiles/folders.go", "internal/pagefiles/messages.go", "internal/pagefiles/pages.go",
 	"internal/pagefiles/uploads.go", "internal/pagefiles/writes.go"}
 
-// TestPagefilesImportsOnlyLeaves: the files of package pagefiles, its tests
-// too, import of Zonewiki only what pagefilesImports names (and pagefiles
-// itself), and nothing of net/http: who may reach a file is the wiki's, a
-// request the doors'; its files but the tests are those pagefilesPackage
-// lists.
-func TestPagefilesImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/pagefiles/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/pagefiles: the guard would pass whatever pagefiles imports")
-	}
-	if onDisk := packageFilesOnDisk("internal/pagefiles"); !slices.Equal(onDisk, pagefilesPackage) {
-		t.Errorf("package pagefiles's files are %q, and pagefilesPackage lists %q: list a new file there only if it is "+
-			"files, paths or names, no operation", onDisk, pagefilesPackage)
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && pagefilesImports[path] == "" && path != "zonewiki/internal/pagefiles" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: package pagefiles imports of Zonewiki only the leaves pagefilesImports names (layers_guard_test.go), "+
-					"and nothing of net/http. Who may reach a file, and what is asked of the wiki, is package wiki's.", name, path)
-			}
-		}
-	}
-	for path := range pagefilesImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("pagefilesImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
-
 // tasksyntaxImports: the packages of Zonewiki the task syntax
 // (go/internal/tasksyntax: the embeds' parameters and settings, list names,
 // list addresses and references, the space list book) imports, each with
@@ -385,42 +480,6 @@ var tasksyntaxImports = map[string]string{
 // operation.
 var tasksyntaxPackage = []string{"internal/tasksyntax/messages.go", "internal/tasksyntax/taskaddress.go", "internal/tasksyntax/tasklists.go",
 	"internal/tasksyntax/tasks.go", "internal/tasksyntax/tasksyntax.go", "internal/tasksyntax/tasktabs.go", "internal/tasksyntax/words.go"}
-
-// TestTasksyntaxImportsOnlyLeaves: the files of package tasksyntax, its
-// tests too, import of Zonewiki only what tasksyntaxImports names (and
-// tasksyntax itself), and nothing of net/http: what is read, written or
-// asked of a request is the wiki's and the doors'; its files but the tests
-// are those tasksyntaxPackage lists.
-func TestTasksyntaxImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/tasksyntax/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/tasksyntax: the guard would pass whatever tasksyntax imports")
-	}
-	if onDisk := packageFilesOnDisk("internal/tasksyntax"); !slices.Equal(onDisk, tasksyntaxPackage) {
-		t.Errorf("package tasksyntax's files are %q, and tasksyntaxPackage lists %q: list a new file there only if it is "+
-			"syntax, names or their catalog, no operation", onDisk, tasksyntaxPackage)
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && tasksyntaxImports[path] == "" && path != "zonewiki/internal/tasksyntax" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: package tasksyntax imports of Zonewiki only the leaves tasksyntaxImports names (layers_guard_test.go), "+
-					"and nothing of net/http. What reads or writes the wiki's files or asks the wiki is package wiki's.", name, path)
-			}
-		}
-	}
-	for path := range tasksyntaxImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("tasksyntaxImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
 
 // tasklogicImports: the packages of Zonewiki the task logic
 // (go/internal/tasklogic: a task request's fields, order and positions,
@@ -446,41 +505,6 @@ var tasklogicImports = map[string]string{
 // operation.
 var tasklogicPackage = []string{"internal/tasklogic/messages.go", "internal/tasklogic/tasklogic.go", "internal/tasklogic/tasks.go"}
 
-// TestTasklogicImportsOnlyLeaves: the files of package tasklogic, its tests
-// too, import of Zonewiki only what tasklogicImports names (and tasklogic
-// itself), and nothing of net/http, os or io/ioutil (it reads no file);
-// its files but the tests are those tasklogicPackage lists.
-func TestTasklogicImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/tasklogic/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/tasklogic: the guard would pass whatever tasklogic imports")
-	}
-	if onDisk := packageFilesOnDisk("internal/tasklogic"); !slices.Equal(onDisk, tasklogicPackage) {
-		t.Errorf("package tasklogic's files are %q, and tasklogicPackage lists %q: list a new file there only if it is "+
-			"pure task logic or its catalog, no operation", onDisk, tasklogicPackage)
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && tasklogicImports[path] == "" && path != "zonewiki/internal/tasklogic" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") || path == "os" || path == "io/ioutil" {
-				t.Errorf("%s imports %s: package tasklogic imports of Zonewiki only the leaves tasklogicImports names (layers_guard_test.go), "+
-					"and nothing of net/http, os or io/ioutil: it reads no file. What reads or writes the wiki's files or asks the wiki is package wiki's.", name, path)
-			}
-		}
-	}
-	for path := range tasklogicImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("tasklogicImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
-
 // historyImports: the packages of Zonewiki the history's pure part
 // (go/internal/history: commit marks and trailers, change facts, log
 // records and entries, last change, version labels) imports, each with why:
@@ -503,41 +527,6 @@ var historyImports = map[string]string{
 // answers, no operation.
 var historyPackage = []string{"internal/history/changes.go", "internal/history/gitstore.go", "internal/history/lastchange.go",
 	"internal/history/trailers.go", "internal/history/versions.go", "internal/history/words.go"}
-
-// TestHistoryImportsOnlyLeaves: the files of package history, its tests
-// too, import of Zonewiki only what historyImports names (and history
-// itself), and nothing of net/http; its files but the tests are those
-// historyPackage lists.
-func TestHistoryImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/history/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/history: the guard would pass whatever history imports")
-	}
-	if onDisk := packageFilesOnDisk("internal/history"); !slices.Equal(onDisk, historyPackage) {
-		t.Errorf("package history's files are %q, and historyPackage lists %q: list a new file there only if it is "+
-			"what Zonewiki makes of git's answers, no operation", onDisk, historyPackage)
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && historyImports[path] == "" && path != "zonewiki/internal/history" ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: package history imports of Zonewiki only the leaves historyImports names (layers_guard_test.go), "+
-					"and nothing of net/http. What asks the wiki or sees for a reader is package wiki's.", name, path)
-			}
-		}
-	}
-	for path := range historyImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("historyImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
 
 // semanticImports: the packages of Zonewiki the semantic index
 // (go/internal/semantic) imports, each with why: leaf packages, which
@@ -564,63 +553,6 @@ var semanticHTTP = map[string][]string{
 // model may use: a client, its transport and proxy, and the status of an
 // answer. No server, handler, request or response writer.
 var semanticHTTPNames = []string{"Client", "ProxyFromEnvironment", "StatusOK", "Transport"}
-
-// TestSemanticImportsOnlyLeaves: the semantic index's files, its tests
-// too, import of Zonewiki only what semanticImports names, and of net/http
-// only what semanticHTTP gives the file; its files but the tests name no
-// more of net/http than semanticHTTPNames.
-func TestSemanticImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/semantic/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/semantic: the guard would pass whatever the semantic index imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		httpName := ""
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || strings.HasPrefix(path, "zonewiki/")) && semanticImports[path] == "" {
-				t.Errorf("%s imports %s: the semantic index imports of Zonewiki only the packages semanticImports names (layers_guard_test.go). "+
-					"What it needs of the wiki is handed to it in semantic.Source (a function the wiki sets, as Files or MinScore), "+
-					"and a pure helper it needs lives in it or in a leaf package.", name, path)
-			}
-			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				if !slices.Contains(semanticHTTP[filepath.Base(name)], path) {
-					t.Errorf("%s imports %s: below the web layer nothing names net/http, the semantic index neither, "+
-						"but for the client that downloads the model's files (downloadModel, embed_model.go) and the test that serves them.", name, path)
-				}
-				if path == "net/http" {
-					httpName = "http"
-					if im.Name != nil {
-						httpName = im.Name.Name
-					}
-				}
-			}
-		}
-		if httpName == "" || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		ast.Inspect(f, func(n ast.Node) bool {
-			if sel, ok := n.(*ast.SelectorExpr); ok {
-				if id, ok := sel.X.(*ast.Ident); ok && id.Name == httpName && !slices.Contains(semanticHTTPNames, sel.Sel.Name) {
-					t.Errorf("%s names http.%s: the semantic index is an HTTP client for its model's files and no more "+
-						"(semanticHTTPNames: %s); serving, a handler or reading a request is the web layer's.",
-						fset.Position(sel.Pos()), sel.Sel.Name, strings.Join(semanticHTTPNames, ", "))
-				}
-			}
-			return true
-		})
-	}
-	for path := range semanticImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("semanticImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
 
 // storeImports: the packages of Zonewiki the wiki's store
 // (go/internal/store: the commits, the settings in effect and their
@@ -684,36 +616,6 @@ var storageLayerTestImports = map[string]map[string]string{
 		"zonewiki/internal/gitstore":            "a tree loaded into the store read back as the git store reads it, and the two measured on one tree (BenchmarkStores)",
 		"zonewiki/internal/modetest":            "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 	},
-}
-
-// TestStoragesImportOnlyLeaves: the files of the storage interface and its
-// stores, their tests too, import of Zonewiki only what
-// storageLayerImports names for their folder (and the package itself; the
-// tests also storageLayerTestImports'), and nothing of net/http.
-func TestStoragesImportOnlyLeaves(t *testing.T) {
-	fset := token.NewFileSet()
-	for dir, allowed := range storageLayerImports {
-		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-		if len(names) == 0 {
-			t.Fatalf("no files in %s: the guard would pass whatever it imports", dir)
-		}
-		for _, name := range names {
-			f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, im := range f.Imports {
-				path, _ := strconv.Unquote(im.Path.Value)
-				ok := allowed[path] != "" || path == "zonewiki/"+dir ||
-					strings.HasSuffix(name, "_test.go") && storageLayerTestImports[dir][path] != ""
-				if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !ok ||
-					path == "net/http" || strings.HasPrefix(path, "net/http/") {
-					t.Errorf("%s imports %s: %s imports of Zonewiki only what storageLayerImports names for it (layers_guard_test.go), "+
-						"and nothing of net/http. A store answers what is there; who sees it is decided above the store.", name, path, dir)
-				}
-			}
-		}
-	}
 }
 
 // storageOptionalPieces: the optional pieces of a store (storage's
@@ -882,48 +784,6 @@ func TestTestOnlyLeavesAreForTestsAlone(t *testing.T) {
 	}
 }
 
-// TestStoreImportsOnlyLeaves: the files of package store, its tests too,
-// import of Zonewiki only what storeImports names (and the store itself;
-// its tests also what storeTestImports names), and nothing of net/http:
-// the wiki, the tools and the web are above it.
-func TestStoreImportsOnlyLeaves(t *testing.T) {
-	names, _ := filepath.Glob("internal/store/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/store: the guard would pass whatever the store imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := storeImports[path] != "" || path == "zonewiki/internal/store" ||
-				strings.HasSuffix(name, "_test.go") && storeTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/store", name, path) // the store's tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: the store imports of Zonewiki only the leaves storeImports names, its tests also those "+
-					"storeTestImports names (layers_guard_test.go), and nothing of net/http. "+
-					"What a commit or a change of the settings does above it, it hears through its hooks.", name, path)
-			}
-		}
-	}
-	for path := range storeImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("storeImports names %s, which is no package of go/internal/", path)
-		}
-	}
-	for path := range storeTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/store" ||
-			importsReach(t, path, "zonewiki/internal/store") {
-			t.Errorf("storeTestImports names %s, which the wiki doesn't import itself, or which imports the store: "+
-				"the store's tests import only what is below the wiki and below the store", path)
-		}
-	}
-}
-
 // importsReach: whether the package path imports target, itself or
 // through any package of Zonewiki it imports (its tests aside), so a
 // test may not import a package that sits on top of target.
@@ -1021,48 +881,6 @@ var accessTestImports = map[string]string{
 	"zonewiki/internal/modetest": "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
-// TestAccessImportsOnlyThoseBelow: the files of package access, its tests
-// too, import of Zonewiki only what accessImports names (and access itself;
-// its tests also what accessTestImports names), and nothing of net/http:
-// the wiki, the tools and the web are above it.
-func TestAccessImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/access/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/access: the guard would pass whatever access imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := accessImports[path] != "" || path == "zonewiki/internal/access" ||
-				strings.HasSuffix(name, "_test.go") && accessTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/access", name, path) // access's tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: the access layer imports of Zonewiki only the store and the leaves accessImports names, "+
-					"its tests also those accessTestImports names (layers_guard_test.go), and nothing of net/http. "+
-					"What a write does above it, the wiki does after asking it.", name, path)
-			}
-		}
-	}
-	for path := range accessImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" {
-			t.Errorf("accessImports names %s, which the wiki doesn't import itself: access imports only what is below the wiki", path)
-		}
-	}
-	for path := range accessTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/access" ||
-			importsReach(t, path, "zonewiki/internal/access") {
-			t.Errorf("accessTestImports names %s, which the wiki doesn't import itself, or which imports access: "+
-				"access's tests import only what is below the wiki and below access", path)
-		}
-	}
-}
-
 // sharedImports: the packages of Zonewiki what pages and tasks both rest
 // on (go/internal/shared: the landing of files, the questions of a move,
 // the request, the watch file, the uploads, which Content embeds) imports,
@@ -1099,52 +917,6 @@ var sharedImports = map[string]string{
 // don't import shared.
 var sharedTestImports = map[string]string{
 	"zonewiki/internal/settingsfile": "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
-}
-
-// TestSharedImportsOnlyThoseBelow: the files of package shared import of
-// Zonewiki only what sharedImports names (and shared itself; its tests
-// also what sharedTestImports names), and nothing of net/http: content,
-// pages and tasks are above it, the wiki, the tools and the web above
-// them.
-func TestSharedImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/shared/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/shared: the guard would pass whatever shared imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := sharedImports[path] != "" || path == "zonewiki/internal/shared" ||
-				strings.HasSuffix(name, "_test.go") && sharedTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/shared", name, path) // shared's tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: shared imports of Zonewiki only the access layer, the store and the leaves "+
-					"sharedImports names, its tests also those sharedTestImports names (layers_guard_test.go), "+
-					"and nothing of net/http: content, pages and tasks rest on it.", name, path)
-			}
-		}
-	}
-	for path := range sharedImports {
-		if wikiImports[path] == "" || contentImports[path] == "" && path != "zonefiles" ||
-			path == "zonewiki/internal/shared" || path == "zonewiki/internal/content" ||
-			path == "zonewiki/internal/pages" || path == "zonewiki/internal/tasks" {
-			t.Errorf("sharedImports names %s, which the wiki or content doesn't import itself, or which is above shared: "+
-				"shared imports only what is below content, and neither pages nor tasks", path)
-		}
-	}
-	for path := range sharedTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/shared" ||
-			importsReach(t, path, "zonewiki/internal/shared") {
-			t.Errorf("sharedTestImports names %s, which the wiki doesn't import itself, or which imports shared: "+
-				"shared's tests import only what is below the wiki and below shared", path)
-		}
-	}
 }
 
 // tasksImports: the packages of Zonewiki the tasks (go/internal/tasks:
@@ -1187,53 +959,6 @@ var tasksTestImports = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 }
 
-// TestTasksImportsOnlyThoseBelow: the files of package tasks import of
-// Zonewiki only what tasksImports names (and tasks itself; its tests also
-// what tasksTestImports names), and nothing of net/http: content is above
-// the tasks, the pages beside them, the wiki, the tools and the web above
-// both. Each of tasksImports is one content imports too, and none reaches
-// tasks (embeds, the registry the pages reach the tasks' kinds through,
-// stays a leaf).
-func TestTasksImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/tasks/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/tasks: the guard would pass whatever tasks imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := tasksImports[path] != "" || path == "zonewiki/internal/tasks" ||
-				strings.HasSuffix(name, "_test.go") && tasksTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/tasks", name, path) // the tasks' tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: tasks imports of Zonewiki only shared, the access layer, the store and the leaves "+
-					"tasksImports names, its tests also those tasksTestImports names (layers_guard_test.go), "+
-					"and nothing of net/http: content is above the tasks, the pages beside them.", name, path)
-			}
-		}
-	}
-	for path := range tasksImports {
-		if contentImports[path] == "" || path == "zonewiki/internal/tasks" || path == "zonewiki/internal/content" ||
-			path == "zonewiki/internal/pages" || importsReach(t, path, "zonewiki/internal/tasks") {
-			t.Errorf("tasksImports names %s, which content doesn't import itself, or which is above the tasks or beside them: "+
-				"tasks imports only what is below content, and not pages", path)
-		}
-	}
-	for path := range tasksTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/tasks" ||
-			importsReach(t, path, "zonewiki/internal/tasks") {
-			t.Errorf("tasksTestImports names %s, which the wiki doesn't import itself, or which imports tasks: "+
-				"the tasks' tests import only what is below the wiki and below tasks", path)
-		}
-	}
-}
-
 // pagesImports: the packages of Zonewiki the pages (go/internal/pages:
 // pages, notes, folders, links, moves, merges, deleted pages, a page's
 // versions, grep, which Content embeds) import, each with why: what pages
@@ -1271,52 +996,6 @@ var pagesTestImports = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/settingsfile":      "a settings file written or parsed as a test's wiki has it (configContent, zoneSettings), as content's tests do",
 	"zonewiki/internal/taskmodel":         "a user's task-file folder a move's landing finds in its way (movelanding_test.go), named as the task store names it",
-}
-
-// TestPagesImportsOnlyThoseBelow: the files of package pages import of
-// Zonewiki only what pagesImports names (and pages itself; its tests also
-// what pagesTestImports names), and nothing of net/http: content is above
-// the pages, the tasks beside them, the wiki, the tools and the web above
-// both. Each of pagesImports is one content imports too, and none reaches
-// pages; none is the tasks or the task syntax.
-func TestPagesImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/pages/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/pages: the guard would pass whatever pages imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := pagesImports[path] != "" || path == "zonewiki/internal/pages" ||
-				strings.HasSuffix(name, "_test.go") && pagesTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/pages", name, path) // the pages' tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: pages imports of Zonewiki only shared, the access layer, the store and the leaves "+
-					"pagesImports names, its tests also those pagesTestImports names (layers_guard_test.go), "+
-					"and nothing of net/http: content is above the pages, the tasks beside them.", name, path)
-			}
-		}
-	}
-	for path := range pagesImports {
-		if contentImports[path] == "" || path == "zonewiki/internal/pages" || path == "zonewiki/internal/content" ||
-			path == "zonewiki/internal/tasks" || path == "zonewiki/internal/tasksyntax" || importsReach(t, path, "zonewiki/internal/pages") {
-			t.Errorf("pagesImports names %s, which content doesn't import itself, or which is above the pages or beside them: "+
-				"pages imports only what is below content, and neither the tasks nor the task syntax", path)
-		}
-	}
-	for path := range pagesTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/pages" ||
-			importsReach(t, path, "zonewiki/internal/pages") {
-			t.Errorf("pagesTestImports names %s, which the wiki doesn't import itself, or which imports pages: "+
-				"the pages' tests import only what is below the wiki and below pages", path)
-		}
-	}
 }
 
 // contentImports: the packages of Zonewiki content (go/internal/content:
@@ -1364,48 +1043,6 @@ var contentTestImports = map[string]string{
 	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
-// TestContentImportsOnlyThoseBelow: the files of package content import of
-// Zonewiki only what contentImports names (and content itself; its tests
-// also what contentTestImports names), and nothing of net/http: the wiki,
-// the tools and the web are above it.
-func TestContentImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/content/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/content: the guard would pass whatever content imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := contentImports[path] != "" || path == "zonewiki/internal/content" ||
-				strings.HasSuffix(name, "_test.go") && contentTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/content", name, path) // content's tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: content imports of Zonewiki only the access layer, the store and the leaves "+
-					"contentImports names, its tests also those contentTestImports names (layers_guard_test.go), "+
-					"and nothing of net/http.", name, path)
-			}
-		}
-	}
-	for path := range contentImports {
-		if wikiImports[path] == "" || path == "zonewiki/internal/content" {
-			t.Errorf("contentImports names %s, which the wiki doesn't import itself: content imports only what is below the wiki", path)
-		}
-	}
-	for path := range contentTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/content" ||
-			importsReach(t, path, "zonewiki/internal/content") {
-			t.Errorf("contentTestImports names %s, which the wiki doesn't import itself, or which imports content: "+
-				"content's tests import only what is below the wiki and below content", path)
-		}
-	}
-}
-
 // searchImports: the packages of Zonewiki search (go/internal/search: the
 // indexes, the ranking, semantic search, which Wiki holds as its field Search)
 // imports, each with why: content, the access layer, the store and leaves,
@@ -1440,48 +1077,6 @@ var searchTestImports = map[string]string{
 	"zonewiki/internal/people":      "a test's settings with users (searchindex_test.go, testSearch)",
 }
 
-// TestSearchImportsOnlyThoseBelow: the files of package search import of
-// Zonewiki only what searchImports names (and search itself; its tests
-// also what searchTestImports names), and nothing of net/http: the wiki,
-// the tools and the web are above it.
-func TestSearchImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/search/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/search: the guard would pass whatever search imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := searchImports[path] != "" || path == "zonewiki/internal/search" ||
-				strings.HasSuffix(name, "_test.go") && searchTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/search", name, path) // its tests on the SQLite store, under its tag
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: search imports of Zonewiki only content, the access layer, the store and the leaves "+
-					"searchImports names, its tests also those searchTestImports names (layers_guard_test.go), "+
-					"and nothing of net/http.", name, path)
-			}
-		}
-	}
-	for path := range searchImports {
-		if wikiImports[path] == "" || path == "zonewiki/internal/search" {
-			t.Errorf("searchImports names %s, which the wiki doesn't import itself: search imports only what is below the wiki", path)
-		}
-	}
-	for path := range searchTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/search" ||
-			importsReach(t, path, "zonewiki/internal/search") {
-			t.Errorf("searchTestImports names %s, which the wiki doesn't import itself, or which imports search: "+
-				"search's tests import only what is below the wiki and below search", path)
-		}
-	}
-}
-
 // newsImports: the packages of Zonewiki news (go/internal/news: watching,
 // mentions, what is told and mailed, which Wiki holds as its field News
 // beside content and search) imports, each with why: content, the access layer, the store and
@@ -1513,48 +1108,6 @@ var newsTestImports = map[string]string{
 	"zonewiki/internal/jsonobj":      "a task request's fields, as a test gives a task (digest_test.go)",
 	"zonewiki/internal/settingsfile": "a test's settings file written (newshelpers_test.go)",
 	"zonewiki/internal/storage":      "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
-}
-
-// TestNewsImportsOnlyThoseBelow: the files of package news import of
-// Zonewiki only what newsImports names (and news itself; its tests also
-// what newsTestImports names), and nothing of net/http: the wiki, the
-// tools and the web are above it.
-func TestNewsImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/news/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/news: the guard would pass whatever news imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := newsImports[path] != "" || path == "zonewiki/internal/news" ||
-				strings.HasSuffix(name, "_test.go") && newsTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/news", name, path) // its tests on the SQLite store, under its tag
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: news imports of Zonewiki only content, the access layer, the store and the leaves "+
-					"newsImports names, its tests also those newsTestImports names (layers_guard_test.go), "+
-					"and nothing of net/http.", name, path)
-			}
-		}
-	}
-	for path := range newsImports {
-		if wikiImports[path] == "" || path == "zonewiki/internal/news" || path == "zonewiki/internal/search" {
-			t.Errorf("newsImports names %s, which the wiki doesn't import itself, or search: news imports only what is below the wiki, beside search", path)
-		}
-	}
-	for path := range newsTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || wikiImports[path] == "" || path == "zonewiki/internal/news" ||
-			importsReach(t, path, "zonewiki/internal/news") {
-			t.Errorf("newsTestImports names %s, which the wiki doesn't import itself, or which imports news: "+
-				"news's tests import only what is below the wiki and below news", path)
-		}
-	}
 }
 
 // spacesImports: the packages of Zonewiki spaces (go/internal/spaces:
@@ -1597,48 +1150,6 @@ var spacesTestImports = map[string]string{
 	"zonewiki/internal/shared/sharedtest": "the page writes' lock held for a test that calls a layer's write as a door would (HoldPages)",
 	"zonewiki/internal/jsonobj":           "a task request's fields, as a test gives a task (makeprivatelists_test.go, privateshare_test.go)",
 	"zonewiki/internal/modetest":          "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
-}
-
-// TestSpacesImportsOnlyThoseBelow: the files of package spaces import of
-// Zonewiki only what spacesImports names (and spaces itself; its tests
-// also what spacesTestImports names), and nothing of net/http: the wiki,
-// the tools and the web are above it.
-func TestSpacesImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/spaces/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/spaces: the guard would pass whatever spaces imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := spacesImports[path] != "" || path == "zonewiki/internal/spaces" ||
-				strings.HasSuffix(name, "_test.go") && spacesTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/spaces", name, path) // spaces' tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed ||
-				path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: spaces imports of Zonewiki only news, content, the access layer, the store and "+
-					"the leaves spacesImports names, its tests also those spacesTestImports names (layers_guard_test.go), "+
-					"and nothing of net/http.", name, path)
-			}
-		}
-	}
-	for path := range spacesImports {
-		if wikiImports[path] == "" || path == "zonewiki/internal/spaces" || path == "zonewiki/internal/search" {
-			t.Errorf("spacesImports names %s, which the wiki doesn't import itself, or search: spaces imports only what is below the wiki, and not search", path)
-		}
-	}
-	for path := range spacesTestImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") || !belowTheWikiForTests(path) || path == "zonewiki/internal/spaces" ||
-			path == "zonewiki/internal/search" || importsReach(t, path, "zonewiki/internal/spaces") {
-			t.Errorf("spacesTestImports names %s, which the wiki doesn't import itself, which is search, or which imports spaces: "+
-				"spaces' tests import only what is below the wiki and below spaces", path)
-		}
-	}
 }
 
 // wikiImports: the packages of Zonewiki the wiki (go/internal/wiki)
@@ -1697,50 +1208,6 @@ var wikiTestImports = map[string]string{
 	"zonewiki/internal/modetest":      "whether a folder's mode holds against the test's process (FolderModeHolds), for the tests of what Zonewiki can't read",
 }
 
-// TestWikiImportsOnlyThoseBelow: the wiki's files, its tests too, import of
-// Zonewiki only what wikiImports names, and nothing of net/http: it is below
-// the web layer, which reads requests and writes answers for it. Its
-// external tests and wikitest may import the wiki and wikitest as well
-// (wikiTestImports), wikitest not itself.
-func TestWikiImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/wiki/*.go")
-	helpers, _ := filepath.Glob("internal/wiki/wikitest/*.go")
-	if len(names) == 0 || len(helpers) == 0 {
-		t.Fatal("no files in internal/wiki or internal/wiki/wikitest: the guard would pass whatever they import")
-	}
-	fset := token.NewFileSet()
-	for _, name := range append(names, helpers...) {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		// An internal test (package wiki) may import them too: the wiki and
-		// wikitest it can't (a cycle), which leaves modetest.
-		ofTests := f.Name.Name == "wiki_test" || f.Name.Name == "wikitest" || strings.HasSuffix(name, "_test.go")
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := wikiImports[path] != "" ||
-				ofTests && wikiTestImports[path] != "" && !(f.Name.Name == "wikitest" && path == "zonewiki/internal/wiki/wikitest")
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
-				t.Errorf("%s imports %s: the wiki imports of Zonewiki only the packages below it that wikiImports names, "+
-					"its external tests and wikitest also the wiki and wikitest (wikiTestImports, layers_guard_test.go). "+
-					"What a tool or a handler does with an operation's answer stays in the tools or the web; "+
-					"a pure helper the wiki needs lives in it or in a leaf package.", name, path)
-			}
-			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: below the web layer nothing names net/http, the wiki neither. "+
-					"An operation is handed what it needs of a request (who asks, the form's values) and says what it did or why it refused; "+
-					"the handler, in the web (go/internal/web), reads the request and writes the answer.", name, path)
-			}
-		}
-	}
-	for path := range wikiImports {
-		if path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("wikiImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
-
 // mcpImports: the packages of Zonewiki the assistants' tools
 // (go/internal/mcp) import, each with why: the wiki, whose operations the
 // tools are made of, and leaf packages, which import nothing of Zonewiki or
@@ -1779,46 +1246,6 @@ var mcpTestImports = map[string]string{
 	"zonewiki/internal/spaces":        "a space's members as its file spells them (ParseSpaceEntries), which a test gives a space it makes; only spacesForDoors' names (TestOnlyTheWikiMakesSpaces)",
 	"zonewiki/internal/wiki/wikitest": "a test's wiki and the helpers the tests of every package share",
 	"zonewiki/internal/tasks":         "a task's repetition, which a test gives a task it writes, as the wiki forwarded it as wiki.X before it held its Tasks as a field: only those on tasksForDoors (TestOnlyTheWikiMakesTasks)",
-}
-
-// TestMCPImportsOnlyThoseBelow: the tools' files, their tests too, import
-// of Zonewiki only what mcpImports names, their tests also what
-// mcpTestImports names, and nothing of net/http: the tools answer a
-// message, and the web reads it from a request and writes the answer.
-func TestMCPImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/mcp/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/mcp: the guard would pass whatever the tools import")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ofTests := strings.HasSuffix(name, "_test.go")
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := mcpImports[path] != "" || ofTests && mcpTestImports[path] != "" ||
-				sqliteTaggedTestMayImport(t, "internal/mcp", name, path) // the tools' tests on the SQLite store, under its tag
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
-				t.Errorf("%s imports %s: the tools import of Zonewiki only the packages below them that mcpImports names, "+
-					"their tests also those of mcpTestImports (layers_guard_test.go). "+
-					"What the web does with a tool's answer stays in the web; a pure helper the tools need lives in them, "+
-					"in the wiki or in a leaf package.", name, path)
-			}
-			if path == "net/http" || strings.HasPrefix(path, "net/http/") {
-				t.Errorf("%s imports %s: below the web layer nothing names net/http, the tools neither. "+
-					"A tool is handed who asks and its arguments and answers with text; "+
-					"the HTTP door, /mcp, in the web (go/internal/web/mcpweb.go), reads the request and writes the answer.", name, path)
-			}
-		}
-	}
-	for path := range mcpImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("mcpImports names %s, which is no package of go/internal/", path)
-		}
-	}
 }
 
 // webImports: the packages of Zonewiki the web (go/internal/web) imports,
@@ -1868,40 +1295,6 @@ var webTestImports = map[string]string{
 	"zonewiki/internal/wiki/wikitest":     "a test's wiki and the helpers the tests of every package share",
 }
 
-// TestWebImportsOnlyThoseBelow: the web's files, its tests too, import of
-// Zonewiki only what webImports names, its tests also what webTestImports
-// names (the internal ones not the web itself).
-func TestWebImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("internal/web/*.go")
-	if len(names) == 0 {
-		t.Fatal("no files in internal/web: the guard would pass whatever the web imports")
-	}
-	fset := token.NewFileSet()
-	for _, name := range names {
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ofTests := strings.HasSuffix(name, "_test.go")
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			allowed := webImports[path] != "" || ofTests && webTestImports[path] != "" && !(f.Name.Name == "web" && path == "zonewiki/internal/web") ||
-				sqliteTaggedTestMayImport(t, "internal/web", name, path) // the web's tests on SQLite (store.OpenerInUse())
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && !allowed {
-				t.Errorf("%s imports %s: the web imports of Zonewiki only the packages below it that webImports names, "+
-					"its tests also those of webTestImports (layers_guard_test.go). "+
-					"What the start or a command does stays in package main; a pure helper the web needs lives in it, "+
-					"in the wiki or in a leaf package.", name, path)
-			}
-		}
-	}
-	for path := range webImports {
-		if !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("webImports names %s, which is no package of go/internal/", path)
-		}
-	}
-}
-
 // mainImports: the packages of Zonewiki package main's files (go/, its
 // tests aside) import, each with why: the web and the tools it starts, the
 // wiki, whose operations its commands call, and leaf packages; the store
@@ -1934,40 +1327,6 @@ var mainImports = map[string]string{
 	"zonewiki/internal/wiki":         "the wiki, whose operations the start and the commands call",
 	"zonewiki/internal/wikiarchive":  "a wiki's archive, which a transfer writes and reads",
 	"zonewiki/internal/tasks":        "a task's look as a transfer keeps it (Look), which the wiki forwarded as wiki.X before it held its Tasks as a field: only those on tasksForDoors (TestOnlyTheWikiMakesTasks)",
-}
-
-// TestMainImportsOnlyThoseBelow: package main's files import of Zonewiki
-// only what mainImports names. Its tests are left out: they are the
-// guards, which read every package, and the tests of its commands.
-func TestMainImportsOnlyThoseBelow(t *testing.T) {
-	names, _ := filepath.Glob("*.go")
-	fset, read := token.NewFileSet(), 0
-	for _, name := range names {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		read++
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			if (path == "zonewiki" || path == "zonefiles" || strings.HasPrefix(path, "zonewiki/")) && mainImports[path] == "" {
-				t.Errorf("%s imports %s: package main imports of Zonewiki only the packages that mainImports names "+
-					"(layers_guard_test.go), never the access layer, and of the store only storeForDoors' names "+
-					"(storedoors_guard_test.go): or ask the wiki's operation.", name, path)
-			}
-		}
-	}
-	if read == 0 {
-		t.Fatal("no files of package main: the guard would pass whatever main imports")
-	}
-	for path := range mainImports {
-		if path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/internal/") {
-			t.Errorf("mainImports names %s, which is no package of go/internal/", path)
-		}
-	}
 }
 
 // namedWikiXAbove: the names the files of the web, the tools (mcp) and
@@ -2022,7 +1381,7 @@ var mainHTTPNames = []string{"Client", "StatusOK", "Transport"}
 
 // TestOnlyTheWebServesHTTP: no package below the web imports net/http, its
 // tests neither, but for the semantic index's model download (which
-// TestSemanticImportsOnlyLeaves holds); and package main's files but its
+// its rule in layerImportRules holds); and package main's files but its
 // tests name no more of net/http than mainHTTPNames. So a handler added to
 // package main, which takes an http.ResponseWriter, fails, and so does a
 // route or a server put together there.
