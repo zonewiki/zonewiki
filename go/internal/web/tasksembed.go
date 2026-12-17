@@ -736,6 +736,19 @@ func (body tasksSettingsBody) namesOneTabSet() bool {
 		shapes == 1 && (!body.Own || body.All || body.List != "")
 }
 
+// namesOnePlace: a settings body (not of tabs) names one place, a page,
+// All tasks, My tasks, the Inbox or a list: one naming several is refused
+// before anything is read, rather than written to whichever is asked first.
+func (body tasksSettingsBody) namesOnePlace() bool {
+	n := 0
+	for _, is := range []bool{body.Page != "", body.All, body.Mine, body.Inbox, body.List != ""} {
+		if is {
+			n++
+		}
+	}
+	return n <= 1
+}
+
 // tasksSettingsRoute: the settings dialog's Save: {page, index, was, set}
 // for an embed on a page, {all: true, was, set} for All tasks, {mine: true,
 // was, set} for the user's My tasks, {inbox: true, was, set} for their
@@ -753,6 +766,8 @@ func (sv *Server) tasksSettingsRoute(ph shared.PagesHeld, w http.ResponseWriter,
 	user := userOf(r)
 	if body.Tabs != nil || body.Own || body.WasTabs != nil {
 		err = sv.setTabsOp(user, body)
+	} else if !body.namesOnePlace() {
+		err = refusal.Refuse(wiki.MsgSettingsBodyInvalid)
 	} else if body.List != "" {
 		err = sv.wk.Tasks.SetListSettingsOp(user, body.List, body.Set)
 	} else if body.Mine {

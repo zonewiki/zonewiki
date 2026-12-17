@@ -34,4 +34,5 @@ const (
 const (
 	MsgTaskEmbedNothingToChange message = "Nothing to change"
 	MsgTabsBodyInvalid          message = "A set of tabs is saved as {mine: true} or {all: true}, own: true for your own, with tabs (a list of {name, filter, …}) and was_tabs, and nothing else"
+	MsgSettingsBodyInvalid      message = "Settings are saved for one place: a page's embed {page, index}, {all: true}, {mine: true}, {inbox: true} or {list}, not several"
 )

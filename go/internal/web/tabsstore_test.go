@@ -180,3 +180,37 @@ func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
 		t.Errorf("the Inbox's dialog: %+v", at)
 	}
 }
+
+// A settings body names one place: {inbox, all}, {mine, list} and the like
+// are refused (400) and write nothing, neither the asker's registry nor
+// the shared one, as a body of tabs naming two sets is (namesOneTabSet).
+func TestSettingsBodyNamesOnePlace(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
+		if _, err := wk.Tasks.CreateListOp(ph, access.AsUser("alice"), "work", false, false, "", ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	sv := web(wk)
+	own, shared := wk.Access.TaskFiles.ListsPath("alice"), wk.Access.TaskFiles.ListsPath("")
+	ownBefore, sharedBefore := suiteStoreText(t, wk, own), suiteStoreText(t, wk, shared)
+	for _, bad := range []string{
+		`{"inbox": true, "all": true, "was": "", "set": {"view": "closed"}}`,
+		`{"mine": true, "all": true, "was": "", "set": {"view": "closed"}}`,
+		`{"mine": true, "inbox": true, "was": "", "set": {"view": "closed"}}`,
+		`{"list": "work", "all": true, "set": {"view": "closed"}}`,
+		`{"list": "work", "mine": true, "set": {"view": "closed"}}`,
+		`{"page": "plans", "all": true, "was": "", "set": {"view": "closed"}}`,
+		`{"page": "plans", "list": "work", "set": {"view": "closed"}}`,
+	} {
+		if code := tabsStoreInboxPost(sv, "alice", bad); code != http.StatusBadRequest ||
+			suiteStoreText(t, wk, own) != ownBefore || suiteStoreText(t, wk, shared) != sharedBefore {
+			t.Errorf("%s: %d\n%s\n%s", bad, code, suiteStoreText(t, wk, own), suiteStoreText(t, wk, shared))
+		}
+	}
+	if code := tabsStoreInboxPost(sv, "alice", `{"all": true, "was": "", "set": {"view": "closed"}}`); code != http.StatusOK {
+		t.Errorf("All tasks alone: %d", code)
+	}
+}

@@ -779,6 +779,7 @@ The dialog sends only what was changed (`changedParams`) to `POST /api/tasks/set
 | `{list, own: true, was_tabs, tabs}` | your own tabs of a list you see, in your registry's `list_tabs` under the list's address (`SetOwnListTabs`); `tabs: []` takes the key out | "Change your tabs of list #<name>" |
 
 `set` maps a setting to its new value, `""` taking it out; `was` is an embed's params as the dialog saw them.
+A body names one place: one naming several (`{inbox: true, all: true, …}`, `{list, mine: true, …}`) is refused (400) before anything is read (`namesOnePlace`), as a set of tabs naming several is (`namesOneTabSet`).
 So saving without a change writes nothing, and a param the dialog doesn't know stays as written.
 The server checks each value (`CheckEmbedSettings`: one word without `[`, `]` or a backtick; `view` a view, `group` one of `none`, `day`, `person`, `list`, `new` cleaned like tags, `keep` and `noshare` a yes, `home` `off`, `assignee` words of the filter, `mail` the kinds of mail, and only where a task can be given to you; a list takes only its own settings, `ListSettingKeys`, an embed only an embed's, `EmbedSettingKeys`: `list` and `pin` are refused; no view takes `labels` nor `limit`, `MineSettingKeys`, `AllSettingKeys`).
 
