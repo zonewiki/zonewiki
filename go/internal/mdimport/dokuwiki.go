@@ -454,10 +454,13 @@ func (d *dokuwiki) link(n *note, m string) string {
 	target, label, _ := strings.Cut(m[2:len(m)-2], "|")
 	target, label = strings.TrimSpace(target), strings.TrimSpace(label)
 	toPage := !externalRE.MatchString(target) && !emailRE.MatchString(target) && !interwikiRE.MatchString(target) && !strings.HasPrefix(target, `\\`)
-	if strings.Contains(label, "{{") && toPage {
+	switch {
+	case strings.Contains(label, "{{") && toPage:
 		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, an image as a link's text, is a link", code(n.src), code(m)))
 		label = ""
-	} else {
+	case toPage:
+		label = wikiLabel(label)
+	default:
 		label = d.labelText(n, label)
 	}
 	if externalRE.MatchString(target) {
@@ -525,17 +528,17 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 		if section != "" {
 			slug += "#" + strings.ReplaceAll(section, "_", " ")
 		}
-		return mdtext.PageWikilink(slug, orElse(label, escapeText(strings.TrimSpace(id))))
+		return mdtext.PageWikilink(slug, orElse(label, wikiLabel(strings.TrimSpace(id))))
 	}
 	slug, title := to.slug, to.title
 	if section != "" {
-		h := d.heading(to, section)
+		h := mdtext.WikilinkBreakers.ReplaceAllString(d.heading(to, section), "")
 		slug, title = slug+"#"+h, title+" › "+h
 		if own {
 			title = h
 		}
 	}
-	return mdtext.PageWikilink(slug, orElse(label, escapeText(title)))
+	return mdtext.PageWikilink(slug, orElse(label, wikiLabel(title)))
 }
 
 // media: what {{…}} (m) in n becomes: an image, or a link to the file.
@@ -554,7 +557,7 @@ func (d *dokuwiki) media(n *note, m string) string {
 	}
 	u, name, ok := d.mediaURL(n, m, ref)
 	if !ok {
-		return m
+		return escapeText(m)
 	}
 	if isImage(name) && !linkOnly {
 		if width != "" {

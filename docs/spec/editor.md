@@ -674,6 +674,7 @@ An id is resolved as DokuWiki does with its default settings (its `conf/` isn't 
 | `[[someone@example.com]]`, `[[mailto:someone@example.com\|text]]` | `<mailto:someone@example.com>`, `[text](mailto:someone@example.com)` |
 | `[[wp>Main Page]]`, `[[doku>syntax]]` … | a link by DokuWiki's stock shortcuts (`wp`, `wpde` and the other Wikipedias, `doku`, `rfc`, `man`, `google`, `go`, `amazon`, `phpfn`, `paypal`, `skype`, `callto`, `tel`), the name as its text |
 | a shortcut of the DokuWiki's own (`[[foo>bar]]`), a Windows share (`[[\\server\share]]`) | its text, reported as lost |
+| a link to a heading with `[`, `]` or `\|` in it | the heading without them in the wikilink |
 | an image as a link's text (`[[page\|{{pic.png}}]]`) | a link with the page's title, reported as lost: a wikilink's text can't hold an image |
 | an image as the text of a link elsewhere (`[[https://example.com\|{{pic.png}}]]`) | the image in the link: `[![](URL)](https://example.com)` |
 
@@ -689,7 +690,7 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `{{wiki:pic.png?linkonly}}`, `{{doc.pdf\|caption}}` | `[pic.png](URL)`, `[caption](URL)`: a link to the file, its caption or name the label |
 | `{{https://example.com/x.png?50}}` | `![\|50](https://example.com/x.png)`; another external file a link |
 | `{{page>ns:p}}`, `{{tag>a b}}`, `{{indexmenu>…}}` (a plugin's) | as written, reported as lost |
-| a file the DokuWiki hasn't | as written, reported in Links to nothing |
+| a file the DokuWiki hasn't | its text (escaped, as DokuWiki's text is), reported in Links to nothing |
 
 **Headings and inline formatting.**
 
@@ -700,22 +701,23 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `''mono''` | a code span, its text as written |
 | `<del>`, `<sup>`, `<sub>` and their closing tags, bare | the same tags, written by the converter (Raw HTML in `docs/spec/rendering.md`); one with attributes is text |
 | `\\ ` in a line, `\\` at its end | `<br>` |
-| a bare URL | as written; its `//` is never italic |
+| a bare URL | an autolink (`<https://example.com/a>`) for `http`, `https` and `ftp`, which Zonewiki links, else its text; a `.`, `,`, `)` … ending a sentence after it is text; its `//` is never italic |
+| `((text))` in a link's text or a file's caption | the footnote just after the link |
 
 `<code>`, `<file>`, `<nowiki>`, `%%…%%`, `<html>` and `<php>` are taken as written: nothing inside them is converted (Blocks, below).
 
 **DokuWiki's text is text.**
 What the converter writes for DokuWiki's syntax (headings, links, images, lists, tables, emphasis, `<u>`, `<del>`, `<sup>`, `<sub>`, `<br>`, code, footnotes, callouts) is its own markup; every piece of the DokuWiki's text in between (a line's, a heading's, a list item's, a table cell's, a link's text, an image's caption, a page's title on top) goes through one escaper (`escapeText`), so no HTML, markdown or Zonewiki syntax DokuWiki didn't mean comes of it: no tag, entity, link, wikilink, embed, code span, fence, emphasis, math, mention or image width.
-It escapes with a backslash, as few as keep the text readable:
+It escapes every sign markdown or Zonewiki reads, wherever it stands and whatever stands beside it (no look at the text around it, which may be the converter's markup): so escaped pieces and the converter's markup can stand in any order without making anything.
 
 | Written | Becomes |
 |---|---|
-| a line starting `#`, `- `, `+ `, `* `, `1. `, `1) `, `: `, `>`, or only `=` or `-` (no rule) | the sign escaped: `\# not a heading`, `1\. not a list` |
-| `` ` ``, `]`, `[` with a `]` after it, `$$` or `~~`, a `$` or `~` with another after it | escaped (no code span or fence, link, checkbox, footnote, math or strikethrough) |
-| `_` and `*`, but `_` inside a word and `*` between spaces | escaped (DokuWiki's bold, italic and underline are converted before) |
-| `<` before a letter, `/`, `!` or `?` (a tag, on one line or several), an entity (`&amp;`), `@name` where a mention would start, `\|` before a digit (an image's width), `\` before a sign | escaped |
-| a `#` ending a heading | escaped (not the heading's closing) |
+| `\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `$`, `@`, `~`, `&`, `!`, `#` | escaped with a backslash: `a\_b`, `\$5`, `\@alice` (no tag, entity, link, wikilink, embed, footnote, code span, emphasis, strikethrough, math, mention or heading) |
+| `\|` | `&#124;`: a table splits a row at `\|` even escaped, and an image's caption would read `\|300` as a width |
+| a line starting `- `, `+ `, `1. `, `1) `, `: `, or only `=` or `-` (no rule) | the sign escaped: `\- not a list`, `1\. not a list` |
 | a smiley (`:-)`) | as written |
+
+A wikilink's label is escaped for what its label reads (markdown, its HTML escaped by the renderer: no `<` or `&` escaped), its `[`, `]` and `\|` taken out.
 
 A page is read without its byte order mark and with `\n` line ends; the private-use signs U+E000 to U+E003, with which the converter marks what it holds aside, become `�`, so a page never holds a mark of its own.
 
@@ -725,7 +727,7 @@ A page is read without its byte order mark and with `\n` line ends; the private-
 |---|---|
 | `  * item`, `  - item` (two spaces or a tab a level) | `- item`, `1. item` (each numbered one `1.`, markdown counts), a level nested under its parent's text, a level DokuWiki skips not skipped |
 | lines indented two spaces or a tab, not a list | a fenced code block, the indent gone, nothing inside converted |
-| `<code>`, `<code php>`, `<code php a.php>`, `<file …>`, on their own line or in one | a fenced code block on its own lines, `php a.php` its info (the language first; `-` none, options in `[…]` go), its fence longer than any run of backticks inside |
+| `<code>`, `<code php>`, `<code php a.php>`, `<file …>`, on their own line or in one | a fenced code block on its own lines, `php a.php` its info (the language first; `-` none, options in `[…]` go, a backtick goes), its fence longer than any run of backticks inside |
 | `<html>`, `<HTML>`, `<php>`, `<PHP>` | a fenced code block `html` or `php` (never raw HTML), reported as lost |
 | `<code>`, `<file>`, `<nowiki>`, `<html>`, `<php>` never closed | text, as DokuWiki shows it: the rest of the page converted as if it weren't there, reported as lost ("never closed") |
 | `> text`, `>> text` | `> text`, `> > text`; a line at another level than the one before starts its own paragraph |
@@ -741,7 +743,7 @@ A list, a table, a code block, a quote, a callout and a rule stand apart from th
 
 | Written | Becomes |
 |---|---|
-| rows starting `^` or `\|` | a markdown table; a row of fewer cells gets empty ones |
+| rows starting `^` or `\|` | a markdown table; a body row of fewer cells keeps its own (markdown fills it) |
 | a first row of `^` cells only | the header row, padded with empty cells to the widest row |
 | a first row with a `\|` cell | a row of the body under an empty header row (markdown has no table without one) |
 | `^` cells in a later row, or beside `\|` ones | bold cells, reported as lost |

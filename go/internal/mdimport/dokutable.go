@@ -84,7 +84,7 @@ func (p *dokuPage) table(lines []string, i int, o *mdOut) int {
 	}
 	out := []string{head, alignRow(rows, width)}
 	for _, r := range rows {
-		out = append(out, p.row(r, width, false))
+		out = append(out, p.row(r, len(r), false))
 	}
 	o.block(out...)
 	return i
@@ -99,8 +99,10 @@ func headed(row []dokuCell) bool {
 	return true
 }
 
-// row: cells as a markdown table's row of width cells, their "|"
-// escaped.
+// row: cells as a markdown table's row of width cells (the header's of
+// the table's width; a body row only its own: GFM fills a short one), the
+// "|" the converter writes in them escaped (escapeText writes the text's
+// as "&#124;").
 func (p *dokuPage) row(cells []dokuCell, width int, head bool) string {
 	out := make([]string, width)
 	for j, c := range cells {
@@ -121,20 +123,24 @@ func (p *dokuPage) row(cells []dokuCell, width int, head bool) string {
 // alignRow: the delimiter row of rows (those under the header), a
 // column's alignment the one all its cells with text agree on, else none.
 func alignRow(rows [][]dokuCell, width int) string {
+	aligns := make([]*string, width) // a column's agreed alignment, nil before its first cell
+	disagree := make([]bool, width)
+	for _, r := range rows {
+		for j, c := range r {
+			switch {
+			case c.merged || c.text == "":
+			case aligns[j] == nil:
+				aligns[j] = &r[j].align
+			case *aligns[j] != c.align:
+				disagree[j] = true
+			}
+		}
+	}
 	out := make([]string, width)
 	for j := range out {
-		align, agree := "", true
-		seen := false
-		for _, r := range rows {
-			if j >= len(r) || r[j].merged || r[j].text == "" {
-				continue
-			}
-			agree = agree && (!seen || r[j].align == align)
-			align, seen = r[j].align, true
-		}
-		out[j] = map[string]string{"": "---", "right": "--:", "center": ":-:"}[align]
-		if !agree {
-			out[j] = "---"
+		out[j] = "---"
+		if aligns[j] != nil && !disagree[j] {
+			out[j] = map[string]string{"": "---", "right": "--:", "center": ":-:"}[*aligns[j]]
 		}
 	}
 	return "|" + strings.Join(out, "|") + "|"

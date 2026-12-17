@@ -1,7 +1,9 @@
 package mdimport
 
 import (
+	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +62,7 @@ func TestADokuWikisQuotesRulesAndNotes(t *testing.T) {
 		{name: "a note", in: "<note tip>\nBe **careful**.\n\n  * one\n</note>\nafter",
 			want: "> [!TIP]\n> Be **careful**.\n>\n> - one\n\nafter"},
 		{name: "a note in a line", in: "<note>one line</note>", want: "> [!NOTE]\n> one line"},
-		{name: "a note of an odd kind, one never closed", in: "<note odd>x</note>\n<note>y", want: "> [!NOTE]\n> x\n\n\\<note>y",
+		{name: "a note of an odd kind, one never closed", in: "<note odd>x</note>\n<note>y", want: "> [!NOTE]\n> x\n\n\\<note\\>y",
 			lost: []string{"`<note>`, a plugin's syntax, is kept as text"}},
 	})
 }
@@ -70,9 +72,9 @@ func TestADokuWikisTables(t *testing.T) {
 		{name: "a header, alignment", in: "^ Name ^ Value ^ Note ^\n| a |  1| x  |\n| b |  22|  y  |\nafter",
 			want: "| Name | Value | Note |\n|---|--:|---|\n| a | 1 | x |\n| b | 22 | y |\n\nafter"},
 		{name: "centred", in: "|  a  |\n|  b  |", want: "|  |\n|:-:|\n| a |\n| b |"},
-		{name: "no header", in: "| a | b |\n| c |", want: "|  |  |\n|---|---|\n| a | b |\n| c |  |"},
+		{name: "no header", in: "| a | b |\n| c |", want: "|  |  |\n|---|---|\n| a | b |\n| c |"},
 		{name: "pipes in cells", in: "^ L ^\n| [[:other|O]] %%|%% {{wiki:logo.png?20|a}} |",
-			want: "| L |\n|---|\n| [[dw/other\\|O]] \\| ![a\\|20](/_assets/logo.png) |"},
+			want: "| L |\n|---|\n| [[dw/other\\|O]] &#124; ![a\\|20](/_assets/logo.png) |"},
 		{name: "merged cells and headers below", in: "^ A ^ B ^\n^ x | y |\n| ::: ||",
 			want: "| A | B |\n|---|---|\n| **x** | y |\n|  |  |",
 			lost: []string{"`:::` or `||`, a merged table cell, is an empty cell", "`^`, a header cell outside a table's first row, is a bold cell"}},
@@ -82,7 +84,7 @@ func TestADokuWikisTables(t *testing.T) {
 func TestADokuWikisFootnotesAndLiteralText(t *testing.T) {
 	dokuBlocks(t, []dokuBlockCase{
 		{name: "footnotes", in: "a((note //x//)) b(( two ))", want: "a[^1] b[^2]\n\n[^1]: note *x*\n\n[^2]: two"},
-		{name: "nowiki", in: "%%**x** [y] # z%% <nowiki>//z// _a_ $1$</nowiki>", want: `\*\*x\*\* \[y\] # z //z// \_a\_ \$1\$`},
+		{name: "nowiki", in: "%%**x** [y] # z%% <nowiki>//z// _a_ $1$</nowiki>", want: `\*\*x\*\* \[y\] \# z //z// \_a\_ \$1\$`},
 		{name: "a literal line's start", in: "%%- not a list%%", want: `\- not a list`},
 	})
 }
@@ -92,12 +94,12 @@ func TestWhatMarkdownWouldMisreadInADokuWikiIsEscaped(t *testing.T) {
 		{name: "a heading", in: "# not a heading", want: `\# not a heading`},
 		{name: "list items", in: "- not\n+ a\n1. list\n2) either", want: "\\- not\n\\+ a\n1\\. list\n2\\) either"},
 		{name: "underlines, a definition", in: "a\n===\nb\n---\n: c", want: "a\n\\===\nb\n\\---\n\\: c"},
-		{name: "emphasis", in: "a_b snake_case _x_ *y* 5 * 3 ***z***", want: `a_b snake_case \_x\_ \*y\* 5 * 3 **\*z**\*`},
-		{name: "code, math, strike, links", in: "`t` $a$ ~x~ [l](u) [x]", want: "\\`t\\` \\$a$ \\~x~ \\[l\\](u) \\[x\\]"},
-		{name: "a sign once", in: "~/home costs $5 [", want: "~/home costs $5 ["},
+		{name: "emphasis", in: "a_b snake_case _x_ *y* 5 * 3 ***z***", want: `a\_b snake\_case \_x\_ \*y\* 5 \* 3 **\*z**\*`},
+		{name: "code, math, strike, links", in: "`t` $a$ ~x~ [l](u) [x]", want: "\\`t\\` \\$a\\$ \\~x\\~ \\[l\\](u) \\[x\\]"},
+		{name: "a sign alone too", in: "~/home costs $5 [", want: `\~/home costs \$5 \[`},
 		{name: "html, entities, mentions", in: "<!-- c --> <del>d</del> &amp; @alice a@b.c (@bo) a<b",
-			want: `\<!-- c --> <del>d</del> \&amp; \@alice a@b.c (\@bo) a\<b`},
-		{name: "plugins", in: "<WRAP center>x</WRAP> ~~NOTOC~~ {{tag>a b}}", want: `\<WRAP center>x\</WRAP> \~\~NOTOC\~\~ {{tag\>a b}}`,
+			want: `\<\!-- c --\> <del>d</del> \&amp; \@alice a\@b.c (\@bo) a\<b`},
+		{name: "plugins", in: "<WRAP center>x</WRAP> ~~NOTOC~~ {{tag>a b}}", want: `\<WRAP center\>x\</WRAP\> \~\~NOTOC\~\~ {{tag\>a b}}`,
 			lost: []string{"`<WRAP>`, a plugin's syntax, is kept as text", "`{{tag>…}}`, a plugin's syntax, is kept as text",
 				"`~~NOTOC~~`, a plugin's or DokuWiki's instruction, is kept as text"}},
 		{name: "smileys stay", in: ":-) 8-) ;-)", want: ":-) 8-) ;-)"},
@@ -151,8 +153,27 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		"text <img\nsrc=x onerror=alert(1)>",                   // a tag over two lines
 		"<div\nonmouseover=alert(1)>x</div>",                   // an HTML block's start
 		"<del onmouseover=alert(1)>x</del>",                    // a kept tag with attributes
+		// A "\" before what is held aside: its own escape stays.
+		`\%%<img src=x onerror=alert(1)>%%`,
+		`\<nowiki><img src=x onerror=alert(1)></nowiki>`,
+		`\''<img src=x onerror=alert(1)>''`,
+		`====== \%%<img src=x onerror=alert(1)>%% ======`,
+		`| \%%<img src=x onerror=alert(1)>%% |`,
+		`  * \%%<img src=x onerror=alert(1)>%%`,
+		`> \%%<img src=x onerror=alert(1)>%%`,
+		`((\%%<img src=x onerror=alert(1)>%%))`,
+		`\[[\\share\x|<img src=x onerror=alert(1)>]]`,
+		`\[[foo>bar|<img src=x onerror=alert(1)>]]`,
+		// A file the DokuWiki hasn't: its text, escaped.
+		`{{missing.png|<img src=x onerror=alert(1)>}}`,
+		`[[https://x.org|{{missing.png|<img src=x onerror=alert(1)>}}]]`,
+		// A code block's language with a backtick.
+		"<code x`y>\n<img src=x onerror=alert(1)>\n</code>",
+		// A "<" before a bare URL.
+		`<javascript://%0aalert(1)>`,
 	} {
-		if md, html := dokuRendered(t, in); strings.Contains(html, "<img") || strings.Contains(html, "<div") || strings.Contains(html, "<del ") {
+		md, html := dokuRendered(t, in)
+		if html := strings.ReplaceAll(html, `<div class="footnotes"`, ""); strings.Contains(html, "<img") || strings.Contains(html, "<div") || strings.Contains(html, "<del ") || strings.Contains(html, `href="javascript`) {
 			t.Errorf("%q: raw HTML on the page\nmd   %q\nhtml %s", in, md, html)
 		}
 	}
@@ -165,15 +186,129 @@ func TestADokuWikisTextMakesNoZonewikiSyntax(t *testing.T) {
 		"[[https://x.org|@bob $x$ *y*]]",   // a link's text
 		"{{https://x.org/a.png|@bob $x$}}", // an image's caption
 		"{{https://x.org/a.png|a|300}}",    // a caption that reads as a width
+		"| {{https://x.org/a.png|a|300}} |",
+		"| {{https://x.org/a.png|a\\|300}} |",
+		// Pieces of text that pair across what the converter writes.
+		"[[https://x.org|a $b]] c$ d",
+		"x://a$b c$",
+		"$a x://b$c",
+		"<del>a</del>@bob __u__@bob x\\\\ @bob",
+		"%%a%%@bob [[https://x.org|y]]@bob",
+		"[[x [[wiki:syntax]]",
+		"{{missing.png|@bob $x$ [[a]]}}",
 	} {
 		md, html := dokuRendered(t, in)
-		for _, bad := range []string{`class="mention"`, "math", "<em>", "<code>", `class="wikilink">a<`, "width:300px"} {
+		for _, bad := range []string{`class="mention"`, "math", "<em>", "<code>", `class="wikilink">a<`, "width:300px", `class="wikilink">x`} {
 			if strings.Contains(html, bad) {
 				t.Errorf("%q: %s on the page\nmd   %q\nhtml %s", in, bad, md, html)
 			}
 		}
 	}
 }
+
+func TestADokuWikisLinkTextShowsAsWritten(t *testing.T) {
+	for in, want := range map[string]string{
+		"[[wiki:syntax|a &amp; <b>]]":   `|a &amp;amp; &lt;b&gt;</a>`,
+		"[[wiki:syntax|a\\]]":           `|a\</a>`,
+		"[[https://x.org|a\\]]":         `<a href="https://x.org" target="_blank" rel="noopener noreferrer">a\</a>`,
+		"| {{wiki:logo.png|a|300}} |":   `alt="a|300" />`,
+		"| {{wiki:logo.png?300|a\\}} |": `alt="a\" style="max-width:100%;width:300px"`,
+		"see http://x.org/a_b. Then":    `see <a href="http://x.org/a_b" target="_blank" rel="noopener noreferrer">http://x.org/a_b</a>. Then`,
+	} {
+		if md, html := dokuRendered(t, in); !strings.Contains(html, want) {
+			t.Errorf("%q: want %s\nmd   %q\nhtml %s", in, want, md, html)
+		}
+	}
+}
+
+func TestAWideDokuWikiTableIsPaddedOnlyInItsHeader(t *testing.T) {
+	in := "|" + strings.Repeat("a|", 3000) + "\n" + strings.Repeat("|a|\n", 3000)
+	if md, _ := dokuLine(t, in); len(md) > 10*len(in) {
+		t.Errorf("%d bytes of markdown for a table of %d", len(md), len(in))
+	}
+}
+
+// dokuHostilePieces: DokuWiki text that would make HTML or Zonewiki
+// syntax if the converter let it through, or pair with another piece.
+var dokuHostilePieces = []string{
+	"<img src=x onerror=alert(1)>", `\`, "$", "@bob", "[[a]]", "[", "]", "<", "%%", "''", "**", "((", "))",
+	"http://x.org/$a", "{{missing.png|", "}}",
+	"$x", "#tag", "|", ">", "<nowiki>", "</nowiki>", "//", "__", "<del>", "</del>", `\\ `,
+	"x://a", "{{missing.png}}", "<javascript:alert(1)>", "~~", "&amp;", "`", "*", "_", "!", "\uE002" + "0\uE003",
+}
+
+// dokuHostileContexts: where a DokuWiki's text stands, %s the text.
+var dokuHostileContexts = []string{
+	"%s", "====== %s ======", "| %s |", "  * %s", "> %s", "((%s))", "<note>%s</note>",
+	"[[https://x.org|%s]]", "[[wiki:syntax|%s]]", "{{https://x.org/a.pdf|%s}}",
+}
+
+// No pair or triple of hostile pieces, in any place a DokuWiki's text
+// stands, makes raw HTML, a mention, math or a wikilink the converter
+// didn't write. Each context is one page of all its texts, a paragraph
+// each; a page that fails is told apart text by text.
+func TestNoPiecesOfADokuWikisTextMakeSyntaxTogether(t *testing.T) {
+	var texts []string
+	for _, a := range dokuHostilePieces {
+		for _, b := range dokuHostilePieces {
+			texts = append(texts, a+b)
+		}
+	}
+	core := dokuHostilePieces[:16] // triples of these: of all, a minute
+	for _, a := range core {
+		for _, b := range core {
+			for _, c := range core {
+				texts = append(texts, a+b+c)
+			}
+		}
+	}
+	for _, ctx := range dokuHostileContexts {
+		var page strings.Builder
+		for _, x := range texts {
+			page.WriteString(strings.ReplaceAll(ctx, "%s", x) + "\n\n")
+		}
+		if dokuHostileSyntax(t, page.String()) == "" {
+			continue
+		}
+		for _, x := range texts {
+			in := strings.ReplaceAll(ctx, "%s", x)
+			if bad := dokuHostileSyntax(t, in); bad != "" {
+				t.Errorf("%q: %s", in, bad)
+				break
+			}
+		}
+	}
+}
+
+// dokuHostileSyntax: what of HTML or Zonewiki syntax the page text makes
+// that the converter didn't write, "" for none.
+func dokuHostileSyntax(t *testing.T, text string) string {
+	t.Helper()
+	md, _ := dokuLine(t, text)
+	bad := ""
+	env := &render.Env{HeadingIDs: render.HeadingNoID,
+		Wikilink: func(inner string) (string, string, string) {
+			if !wikilinkByConverterRE.MatchString(inner) {
+				bad = "a wikilink [[" + inner + "]]"
+			}
+			return "<a>", "", "</a>"
+		},
+		Mention: func(string) (bool, bool) { return true, false }}
+	html := render.Markdown(md, env, false)
+	for _, s := range []string{"<img", `class="mention`, `class="math`, `href="javascript`, "<nowiki"} {
+		if strings.Contains(html, s) {
+			bad = s
+		}
+	}
+	if bad != "" && len(text) < 200 {
+		bad += fmt.Sprintf("\nmd   %q\nhtml %s", md, html)
+	}
+	return bad
+}
+
+// wikilinkByConverterRE: a wikilink the converter writes (PageWikilink
+// to a page under dw/).
+var wikilinkByConverterRE = regexp.MustCompile(`^dw/[^|]*\|`)
 
 func TestAFenceLineInADokuWikiStaysText(t *testing.T) {
 	for _, in := range []string{"~~~\n  * a list\n==== A heading ====", "$$\n  * a list"} {
@@ -211,6 +346,18 @@ func TestAShortHeaderRowIsPadded(t *testing.T) {
 }
 
 func TestAnUnclosedCodeBlockIsText(t *testing.T) {
-	dokuBlocks(t, []dokuBlockCase{{name: "unclosed", in: "<code>\nx", want: "\\<code>\nx",
+	dokuBlocks(t, []dokuBlockCase{{name: "unclosed", in: "<code>\nx", want: "\\<code\\>\nx",
 		lost: []string{"`<code>`, never closed, is kept as text"}}})
+}
+
+func TestALinkToAHeadingWithBracketsStaysAWikilink(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"pages/z.txt": "===== a] <img src=x onerror=alert(1)> =====\n",
+		"pages/y.txt": "[[z#a_img_src_x_onerror_alert_1|x]]\n",
+	})
+	md := page(t, plan, "dw/y")
+	html := render.Markdown(md, &render.Env{Wikilink: func(inner string) (string, string, string) { return "<a>", "", "</a>" }}, false)
+	if strings.Contains(html, "<img") || !strings.Contains(html, "<a>") {
+		t.Errorf("md %q\nhtml %s", md, html)
+	}
 }

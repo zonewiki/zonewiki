@@ -180,7 +180,7 @@ func TestADokuWikisLinksElsewhere(t *testing.T) {
 		{"[[doku>syntax|DW]]", "[DW](https://www.dokuwiki.org/syntax)", ""},
 		{"[[google>two words]]", "[two words](https://www.google.com/search?q=two+words)", ""},
 		{"[[amazon>0123]]", "[0123](https://www.amazon.com/dp/0123)", ""},
-		{"[[foo>bar]]", "foo>bar", "a link by a shortcut Zonewiki doesn't know, is its text"},
+		{"[[foo>bar]]", `foo\>bar`, "a link by a shortcut Zonewiki doesn't know, is its text"},
 		{`[[\\server\share|S]]`, "S", "a link to a Windows share, is its text"},
 		{"[[:other|{{wiki:logo.png}}]]", "[[dw/other|Other]]", "an image as a link's text, is a link"},
 	} {
@@ -235,13 +235,13 @@ func TestADokuWikisHeadings(t *testing.T) {
 func TestADokuWikisInlineFormatting(t *testing.T) {
 	for _, c := range []struct{ in, want string }{
 		{"**bold** //it// ''mono'' __under__", "**bold** *it* `mono` <u>under</u>"},
-		{"see https://example.com/a//b and //x//", "see https://example.com/a//b and *x*"},
+		{"see https://example.com/a//b and //x//", "see <https://example.com/a//b> and *x*"},
 		{"[[https://example.com/a//b|x]] //y//", "[x](https://example.com/a//b) *y*"},
 		{"// spaced // ** out **", " *spaced*   **out** "},
 		{"''//as `written`//''", "`` //as `written`// ``"},
 		{"<del>d</del> <sup>2</sup> <sub>i</sub>", "<del>d</del> <sup>2</sup> <sub>i</sub>"},
 		{`a\\ b\\`, "a<br>b<br>"},
-		{`\\server`, `\\\server`}, // no line break: two backslashes, written so
+		{`\\server`, `\\\\server`}, // no line break: two backslashes, each escaped
 	} {
 		if got, _ := dokuLine(t, c.in); got != c.want {
 			t.Errorf("%s → %s, want %s", c.in, got, c.want)
@@ -278,7 +278,7 @@ func TestADokuWikisOddNames(t *testing.T) {
 	if want := []string{"dw/100", "dw/a", "dw/con-/x"}; !reflect.DeepEqual(slugs, want) {
 		t.Errorf("slugs %q", slugs)
 	}
-	if want := "# a\n\n[[dw/nowhere/index|nowhere:]] [[dw/a_b|:A__B]] [[dw|:日本]] // // {{.x.png}}\n"; page(t, plan, "dw/a") != want {
+	if want := "# a\n\n[[dw/nowhere/index|nowhere:]] [[dw/a_b|:A\\_\\_B]] [[dw|:日本]] // // {{.x.png}}\n"; page(t, plan, "dw/a") != want {
 		t.Errorf("got %q", page(t, plan, "dw/a"))
 	}
 	if want := "`pages/con/` → `dw/con-/` (not a name a page may have)"; !reflect.DeepEqual(plan.Report.Renamed, []string{want}) {
@@ -371,10 +371,10 @@ func TestAnUnreadableMediaFolderFailsTheImport(t *testing.T) {
 
 func TestADokuWikiLinksSlashAndTilde(t *testing.T) {
 	plan := dokuConvert(t, true, map[string]string{"pages/a_b.txt": "x\n", "pages/c.txt": "[[a/b]]\n"})
-	if got := page(t, plan, "dw/c"); got != "# c\n\n[[dw/a_b|a_b]]\n" {
+	if got := page(t, plan, "dw/c"); got != "# c\n\n[[dw/a_b|a\\_b]]\n" {
 		t.Errorf("a slash is no separator: %q", got)
 	}
-	if got, _ := dokuLine(t, "[[~sub]] [[~:deep]]"); got != "[[dw/wiki/syntax/sub|~sub]] [[dw/wiki/syntax/deep|~:deep]]" {
+	if got, _ := dokuLine(t, "[[~sub]] [[~:deep]]"); got != `[[dw/wiki/syntax/sub|\~sub]] [[dw/wiki/syntax/deep|\~:deep]]` {
 		t.Errorf("a tilde is below the page: %q", got)
 	}
 }
@@ -388,7 +388,7 @@ func TestADokuWikiPagesTitleIsItsHeading(t *testing.T) {
 	if got := page(t, plan, "dw/x"); got != "# Intro\ntext\n" {
 		t.Errorf("a heading on top is the title: %q", got)
 	}
-	if got := page(t, plan, "dw/y"); got != "# Later\n\ntext [[dw/z|A \\<nowiki>\\*\\*b\\*\\*\\</nowiki>]]\n## Later\n" {
+	if got := page(t, plan, "dw/y"); got != "# Later\n\ntext [[dw/z|A <nowiki>\\*\\*b\\*\\*</nowiki>]]\n## Later\n" {
 		t.Errorf("the first heading is the title: %q", got)
 	}
 }

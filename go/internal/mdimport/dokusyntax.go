@@ -69,16 +69,7 @@ func firstDokuHeading(raw string) string {
 	return ""
 }
 
-var (
-	mdSubheadingRE = regexp.MustCompile(`^#{2,6} (.*)$`)
-	closingHashRE  = regexp.MustCompile(`(^|[ \t])(#+)$`)
-)
-
-// headingText: a heading's text as markdown: DokuWiki's text, nothing in
-// it converted (escapeText), a "#" at its end not the heading's closing.
-func headingText(s string) string {
-	return closingHashRE.ReplaceAllString(escapeText(s), `$1\$2`)
-}
+var mdSubheadingRE = regexp.MustCompile(`^#{2,6} (.*)$`)
 
 // titled: text with a level 1 heading, the page's title: its first line
 // made one when it is the heading the title comes from (first, as the
@@ -96,7 +87,7 @@ func titled(text, title, first string) string {
 		}
 		break
 	}
-	head := "# " + headingText(title) + "\n"
+	head := "# " + escapeText(title) + "\n"
 	if rest := strings.TrimLeft(text, "\n"); rest != "" {
 		head += "\n" + rest
 	}
@@ -190,7 +181,8 @@ func (p *dokuPage) verbatim(held string) (string, bool) {
 // (no language); options in brackets go.
 func codeInfo(attrs string) string {
 	var kept []string
-	for _, f := range strings.Fields(attrs) {
+	// A backtick in a backtick fence's info would make it no fence.
+	for _, f := range strings.Fields(strings.ReplaceAll(attrs, "`", "")) {
 		if !strings.HasPrefix(f, "[") {
 			kept = append(kept, f)
 		}
@@ -269,7 +261,7 @@ func (p *dokuPage) block(lines []string, i int, o *mdOut) int {
 		o.text("")
 	case dokuHeadingRE.MatchString(body) && dokuHeadingRE.FindStringSubmatch(body)[2] != "":
 		g := dokuHeadingRE.FindStringSubmatch(body)
-		text := headingText(g[2])
+		text := escapeText(g[2]) // nothing in a heading converted
 		if p.first == "" {
 			p.first = text
 		}
