@@ -217,11 +217,25 @@ func stepTodayView(list string, home TabStepHome, src TabStepSources, where stri
 	if !known || first == "" || strings.EqualFold(first, "today") {
 		return "", false
 	}
-	if owner.Check() != nil || owner == taskmodel.SharedOwner() && !home.SeesMain || owner != taskmodel.SharedOwner() && (home.Lists.Check() != nil || owner != home.Lists) {
+	if !home.mayName(owner) {
 		return "", true
 	}
 	v := viewParam(first, where)
 	return v, v != ""
+}
+
+// mayName: whether text of home may name a tab of a list of owner: the
+// main space's where home's readers all see it (SeesMain), else home's
+// own lists' alone; never a list of no one's (the zero Owner), nor in
+// text whose lists are no one's (two zero Owners are equal).
+func (home TabStepHome) mayName(owner taskmodel.Owner) bool {
+	switch {
+	case owner.Check() != nil:
+		return false
+	case owner == taskmodel.SharedOwner():
+		return home.SeesMain
+	}
+	return home.Lists.Check() == nil && owner == home.Lists
 }
 
 // labelsSecond: the name labels= gave the second tab (as legacyTabs reads

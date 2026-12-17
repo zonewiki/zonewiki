@@ -42,8 +42,12 @@ type tabStepPlace struct {
 // start (TabStepScope.Full). An error (a registry that can't be read or
 // whose presence can't be told, a rename or a landing that failed) is the
 // step's stop: the caller leaves the format as it is, and the next start
-// does what is left. A second run writes nothing.
+// does what is left. A second run writes nothing. A ph not this wiki's
+// lock is refused first (CheckHeld).
 func (tk *Tasks) StepToTabs(ph shared.PagesHeld, full bool) error {
+	if err := tk.CheckHeld(ph, "StepToTabs"); err != nil {
+		return err
+	}
 	owners, err := tk.tabStepReadable()
 	if err != nil {
 		return err
