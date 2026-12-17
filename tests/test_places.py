@@ -1036,7 +1036,12 @@ def asked(table, *names):
 
 @pytest.fixture()
 def wiki(place, client, git_wiki_dir, monkeypatch):
-    return place.wiki(git_wiki_dir, monkeypatch, **({"client": client} if isinstance(place, ConnectionPlace) else {}))
+    """The place's wiki, its server started (again) on its settings: what
+    a start writes (My tasks' tabs, mineseed.go) is there before a test
+    takes what it keeps, not part of an outsider's first request."""
+    w = place.wiki(git_wiki_dir, monkeypatch, **({"client": client} if isinstance(place, ConnectionPlace) else {}))
+    client.live.ensure()
+    return w
 
 
 def sign_in(client, place, who):
