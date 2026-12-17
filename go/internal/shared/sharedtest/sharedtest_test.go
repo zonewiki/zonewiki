@@ -106,17 +106,28 @@ func TestHoldPagesFailsOnALockAlreadyHeld(t *testing.T) {
 type sharedtestLayer struct{}
 
 func (sharedtestLayer) CheckFirst(ph shared.PagesHeld, s string) (int, error) {
-	return 0, errors.New("CheckFirst: refused")
+	return 0, sharedtestNotHeld("CheckFirst")
 }
-func (sharedtestLayer) Panics(ph shared.PagesHeld) { panic(errors.New("Panics: refused")) }
+func (sharedtestLayer) Panics(ph shared.PagesHeld) { panic(sharedtestNotHeld("Panics")) }
 func (sharedtestLayer) Variadic(ph shared.PagesHeld, xs ...string) error {
-	return errors.New("Variadic: refused")
+	return sharedtestNotHeld("Variadic")
 }
-func (sharedtestLayer) Late(ph shared.PagesHeld) error                   { return nil }
-func (sharedtestLayer) Misnamed(ph shared.PagesHeld) error               { return errors.New("other: refused") }
-func (sharedtestLayer) NotAnError(ph shared.PagesHeld)                   { panic("NotAnError: refused") }
+func (sharedtestLayer) Late(ph shared.PagesHeld) error     { return nil }
+func (sharedtestLayer) Misnamed(ph shared.PagesHeld) error { return sharedtestNotHeld("other") }
+func (sharedtestLayer) EarlyOther(ph shared.PagesHeld) error {
+	return errors.New("EarlyOther: no page")
+}
+func (sharedtestLayer) NotAnError(ph shared.PagesHeld) {
+	panic(sharedtestNotHeld("NotAnError").Error())
+}
 func (sharedtestLayer) NoLock(s string) error                            { return nil }
 func (sharedtestLayer) CheckHeld(ph shared.PagesHeld, what string) error { return nil }
+
+// sharedtestNotHeld: the error CheckHeld gives what under another wiki's
+// page lock, as shared words it.
+func sharedtestNotHeld(what string) error {
+	return fmt.Errorf("%s: called without this wiki's page lock (a PagesHeld not made by its WithPagesLocked)", what)
+}
 
 // sharedtestErrors: a testing.TB that keeps what Errorf says.
 type sharedtestErrors struct {
@@ -130,19 +141,20 @@ func (e *sharedtestErrors) Errorf(format string, args ...any) {
 }
 
 // EveryTakerRefuses calls each taker of a PagesHeld but CheckHeld, and
-// fails those whose error or panic doesn't start with their own name: one
-// that returns nil, one refused by another's check, one panicking with no
-// error; it passes a refusal returned, panicked and of a variadic one.
+// fails those whose error or panic isn't CheckHeld's refusal under their
+// own name: one that returns nil, one refused by another's check, one that
+// fails for another reason before checking, one panicking with no error;
+// it passes a refusal returned, panicked and of a variadic one.
 func TestEveryTakerRefusesFailsATakerThatGoesOn(t *testing.T) {
 	e := &sharedtestErrors{TB: t}
-	if n := EveryTakerRefuses(e, sharedtestLayer{}, shared.PagesHeld{}); n != 6 {
-		t.Errorf("called %d takers, want 6", n)
+	if n := EveryTakerRefuses(e, sharedtestLayer{}, shared.PagesHeld{}); n != 7 {
+		t.Errorf("called %d takers, want 7", n)
 	}
 	var failed []string
 	for _, s := range e.said {
 		failed = append(failed, strings.Fields(s)[0])
 	}
-	if want := []string{"Late", "Misnamed", "NotAnError"}; !slices.Equal(failed, want) {
+	if want := []string{"EarlyOther", "Late", "Misnamed", "NotAnError"}; !slices.Equal(failed, want) {
 		t.Errorf("failed %v, want %v:\n%s", failed, want, strings.Join(e.said, "\n"))
 	}
 }

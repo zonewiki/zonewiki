@@ -64,8 +64,9 @@ func HoldPages(t testing.TB, sh pagesLocker) shared.PagesHeld {
 // from HoldPages of another) for it and the zero value for every other
 // parameter, and fails the test for each that doesn't refuse it at once:
 // its error, or the error it panics with where it returns none, must start
-// with "<its name>: ", CheckHeld's for its own first check, so nothing
-// before it read or wrote anything (the guard
+// with CheckHeld's refusal under its own name ("<its name>: called
+// without this wiki's page lock"), not another check's or another error
+// with its name, so nothing before it read or wrote anything (the guard
 // TestEveryPagesHeldTakerChecksFirst holds that it comes first). Returns
 // how many it called, for the test to ask that it found its layer's.
 func EveryTakerRefuses(t testing.TB, layer any, theirs shared.PagesHeld) int {
@@ -85,7 +86,7 @@ func EveryTakerRefuses(t testing.TB, layer any, theirs shared.PagesHeld) int {
 			continue
 		}
 		called++
-		if err := sharedtestRefusal(m, args); err == nil || !strings.HasPrefix(err.Error(), name+": ") {
+		if err := sharedtestRefusal(m, args); err == nil || !strings.HasPrefix(err.Error(), name+": called without this wiki's page lock") {
 			t.Errorf("%s under another wiki's page lock: not refused by its own first check: %v", name, err)
 		}
 	}
