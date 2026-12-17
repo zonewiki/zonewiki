@@ -897,11 +897,11 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 	}
 	// A visitor edits what is everyone's, and no task.
 	ac.Cfg.Public = store.PublicEdit
-	if v := AsUser(store.Visitor); !ac.CanWrite(v, "plans") || ac.CanWrite(v, "spaces/dev/roadmap") || ac.CanWriteList(v, tasksyntax.ListInfo{Name: "l"}) {
+	if v := AsUser(store.Visitor); !ac.CanWrite(v, "plans") || ac.CanWrite(v, "spaces/dev/roadmap") || ac.CanWriteList(v, tasksyntax.ListInfo{Name: "l", Owner: taskmodel.SharedOwner()}) {
 		t.Error("a visitor of a wiki public to edit: the shared page, and nothing else")
 	}
 	ac.Cfg.Public = store.PublicView
-	if v := AsUser(store.Visitor); ac.CanWrite(v, "plans") || !ac.ReadOnly(v, "plans") || ac.ReadOnlyWhy(v, "plans").String() != MsgVisitor.With().String() || ac.CanWriteList(v, tasksyntax.ListInfo{Name: "l"}) {
+	if v := AsUser(store.Visitor); ac.CanWrite(v, "plans") || !ac.ReadOnly(v, "plans") || ac.ReadOnlyWhy(v, "plans").String() != MsgVisitor.With().String() || ac.CanWriteList(v, tasksyntax.ListInfo{Name: "l", Owner: taskmodel.SharedOwner()}) {
 		t.Error("a visitor of a wiki public to read")
 	}
 }

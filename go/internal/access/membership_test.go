@@ -354,7 +354,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				}
 			}
 		}
-		if got := ac.ListMembers(tasksyntax.ListInfo{Name: "l"}); got != nil {
+		if got := ac.ListMembers(tasksyntax.ListInfo{Name: "l", Owner: taskmodel.SharedOwner()}); got != nil {
 			t.Errorf("users %v: a shared list's members %v, want none (it is everyone's)", users, got)
 		}
 		if got := ac.ListMembers(tasksyntax.ListInfo{Name: "l", Owner: taskmodel.UserOwner("alice")}); got != nil {
