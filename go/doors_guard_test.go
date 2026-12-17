@@ -408,6 +408,7 @@ func doorsNamedInTheWiki(t *testing.T, pg *types.Package, named func(obj types.O
 // open to the doors, or a renamed one would drop out of the guard unseen.
 func TestEveryLayerNameIsOnAList(t *testing.T) {
 	readTypedSource(t)
+	checkDoorsRulesCoverTheWiki(t)
 	for _, rule := range doorsRules {
 		t.Run(rule.name, func(t *testing.T) {
 			pkg := typedSource.im.pkgs["zonewiki/"+rule.dir]
@@ -458,5 +459,49 @@ func checkDoorsLists(t *testing.T, rule doorsRule, pkg *types.Package) {
 			t.Errorf("package %s exports %s, which is on neither %s nor %s (%sdoors_guard_test.go): put it on %s (only the "+
 				"wiki and its layers may name it), or, if a door needs it, on %s with why.", base, name, doors, notDoors, base, notDoors, doors)
 		}
+	}
+}
+
+// doorsLayersWithoutARule: the wiki's layers (fields of Wiki) that
+// doorsRules has no row for, each with the guard that holds its names.
+var doorsLayersWithoutARule = map[string]string{
+	"internal/content": "its exports are each used above it or listed (TestEveryContentExportIsUsedAbove), and its doors are named by the wiki alone (TestNoContentDoorIsNamedAboveIt)",
+	"internal/access":  "access' names are on accessForDoors or accessExports (accessexports_guard_test.go)",
+}
+
+// checkDoorsRulesCoverTheWiki: each field of Wiki that holds a pointer to a
+// type of a package of go/internal/ (wk.Pages …) has a row of doorsRules
+// for that package, or is on doorsLayersWithoutARule; without it a row
+// dropped, or a layer added without one, would leave its names open to the
+// doors unseen.
+func checkDoorsRulesCoverTheWiki(t *testing.T) {
+	t.Helper()
+	wk := typedSource.im.pkgs["zonewiki/internal/wiki"]
+	if wk == nil {
+		t.Fatal("package wiki wasn't read: the guard can't tell its layers")
+	}
+	st, ok := wk.Scope().Lookup("Wiki").Type().Underlying().(*types.Struct)
+	if !ok {
+		t.Fatal("wiki.Wiki isn't a struct: the guard can't tell its layers")
+	}
+	layers := 0
+	for field := range st.Fields() {
+		ptr, isPtr := field.Type().(*types.Pointer)
+		if !isPtr {
+			continue
+		}
+		named, isNamed := types.Unalias(ptr.Elem()).(*types.Named)
+		if !isNamed || named.Obj().Pkg() == nil || !strings.HasPrefix(named.Obj().Pkg().Path(), "zonewiki/internal/") {
+			continue
+		}
+		layers++
+		dir := strings.TrimPrefix(named.Obj().Pkg().Path(), "zonewiki/")
+		if _, ok := doorsLayersWithoutARule[dir]; !ok && !slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir }) {
+			t.Errorf("Wiki's field %s holds a *%s of %s, which has no row in doorsRules (doors_guard_test.go): add one, so the "+
+				"doors name of it only what its ForDoors list gives them.", field.Name(), named.Obj().Name(), dir)
+		}
+	}
+	if layers < len(doorsRules) {
+		t.Fatalf("only %d of Wiki's fields hold a layer, fewer than doorsRules' %d rows: the guard can't tell them", layers, len(doorsRules))
 	}
 }
