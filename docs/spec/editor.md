@@ -657,13 +657,14 @@ A page without a level 1 heading gets `# <the last part of its id>` on top (the 
 The index page lists a page by its id (`wiki:syntax`).
 
 **Links.**
-An id is resolved as DokuWiki does with its default settings (its `conf/` isn't read): lowercase, deaccented (`[[Über]]` is the page `ueber`, `ß` `ss`, `é` `e`: a Latin letter loses its marks, `ä`, `ö`, `ü`, `æ`, `œ` and a few others are spelled out as DokuWiki's table has them), a space or another sign an id doesn't keep becomes `_`, and `/` and `;` part it as `:` do.
+An id is resolved as DokuWiki does with its default settings (its `conf/` isn't read): lowercase, deaccented (`[[Über]]` is the page `ueber`, `ß` `ss`, `é` `e`: a Latin letter loses its marks, `ä`, `ö`, `ü`, `æ`, `œ` and a few others are spelled out as DokuWiki's table has them), a space or another sign an id doesn't keep becomes `_` (a `/` too: `[[a/b]]` is the page `a_b`, DokuWiki's `useslash` being off), and `;` parts it as `:` does.
 
 | Written in `wiki:syntax` | Becomes |
 |---|---|
 | `[[ns:page]]`, `[[:ns:page]]` | `[[my-wiki/ns/page\|Title]]`: from the root; the page's title is the label |
 | `[[page]]`, `[[.:page]]` | `[[my-wiki/wiki/page\|Title]]`: no `:`, or `.` first, is in the page's own namespace |
 | `[[..:page]]` | `[[my-wiki/page\|Title]]`: the namespace above |
+| `[[~sub]]` | `[[my-wiki/wiki/syntax/sub\|Title]]`: below the page itself |
 | `[[ns:page\|text]]` | `[[my-wiki/ns/page\|text]]` |
 | `[[ns:]]` | the namespace's start page (`ns:start`, else `ns:ns`, else the page `ns`) |
 | `[[ns:page#a_section]]`, `[[#a_section]]` | `[[my-wiki/ns/page#A Section\|Title › A Section]]`: the heading whose DokuWiki anchor it is, made as DokuWiki's `sectionID` makes it (the heading as an id without `:` and `.`, digits, `_` and `-` off its start: `1. Install v2.0` is `#install_v20`, `42` is `#section42`; a Zonewiki wikilink names the heading); one the page hasn't is the anchor with spaces for `_` |

@@ -273,16 +273,21 @@ func cleanPart(part string) string {
 	return strings.Trim(s, "_.-")
 }
 
-// dokuID: the id a link or a media reference written in namespace ns
-// means, as DokuWiki resolves it, and whether it means a namespace's
-// start page (it ends with ":"). "/" and ";" part an id as ":" does; one
-// with a ":" first is from the root, one with "." first or with no ":"
-// from ns, any other from the root; "." is ns, ".." its parent.
-func dokuID(ns, written string) (string, bool) {
-	t := strings.NewReplacer("/", ":", ";", ":").Replace(strings.TrimSpace(written))
+// dokuID: the id a link or a media reference written in the page id
+// means, as DokuWiki resolves it with its defaults, and whether it means a
+// namespace's start page (it ends with ":"). ";" parts an id as ":" does
+// ("/" is no separator but a "_", useslash being off); one with "~" first
+// is below the page itself, one with a ":" first from the root, one with
+// "." first or with no ":" from the page's namespace, any other from the
+// root; "." is that namespace, ".." its parent.
+func dokuID(id, written string) (string, bool) {
+	t := strings.ReplaceAll(strings.TrimSpace(written), ";", ":")
+	if rest, ok := strings.CutPrefix(t, "~"); ok {
+		t = id + ":" + rest
+	}
 	var parts []string
 	if strings.HasPrefix(t, ".") || !strings.Contains(t, ":") {
-		parts = strings.Split(ns, ":")
+		parts = strings.Split(nsOf(id), ":")
 	}
 	for _, part := range strings.Split(t, ":") {
 		switch strings.TrimSpace(part) {
@@ -470,7 +475,7 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 	id, section, _ := strings.Cut(target, "#")
 	section = strings.TrimSpace(section)
 	to, own := n, strings.TrimSpace(id) == ""
-	full, start := dokuID(nsOf(n.listed), id)
+	full, start := dokuID(n.listed, id)
 	if !own {
 		to = d.page(full, start)
 	}
@@ -527,7 +532,7 @@ func (d *dokuwiki) mediaURL(n *note, m, ref string) (string, string, bool) {
 	if externalRE.MatchString(ref) {
 		return escapeURL(ref), path.Base(ref), true
 	}
-	id, _ := dokuID(nsOf(n.listed), ref)
+	id, _ := dokuID(n.listed, ref)
 	src, found := d.files[id]
 	if !found {
 		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no file", code(n.src), code(m)))

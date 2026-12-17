@@ -140,7 +140,7 @@ func TestADokuWikisLinksToItsPages(t *testing.T) {
 		{"[[:other]]", "[[dw/other|Other]]"},
 		{"[[..:other]]", "[[dw/other|Other]]"},
 		{"[[.:sub:deep]]", "[[dw/wiki/sub/deep|deep]]"},
-		{"[[Wiki:Sub/Deep|the text]]", "[[dw/wiki/sub/deep|the text]]"},
+		{"[[Wiki:Sub:Deep|the text]]", "[[dw/wiki/sub/deep|the text]]"},
 		{"[[wiki;sub;deep]]", "[[dw/wiki/sub/deep|deep]]"},
 		{"[[wiki:]]", "[[dw/wiki/index|Wiki]]"},
 		{"[[start]]", "[[dw/wiki/index|Wiki]]"},
@@ -356,5 +356,15 @@ func TestAnUnreadableMediaFolderFailsTheImport(t *testing.T) {
 	d := newDokuWiki(dokuBadMedia{fsys}, ".", &planner{o: options(), report: map[*[]string]map[string]bool{}})
 	if _, err := d.readMedia(); err == nil {
 		t.Error("an unreadable media/ taken for none")
+	}
+}
+
+func TestADokuWikiLinksSlashAndTilde(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{"pages/a_b.txt": "x\n", "pages/c.txt": "[[a/b]]\n"})
+	if got := page(t, plan, "dw/c"); got != "# c\n\n[[dw/a_b|a_b]]\n" {
+		t.Errorf("a slash is no separator: %q", got)
+	}
+	if got, _ := dokuLine(t, "[[~sub]] [[~:deep]]"); got != "[[dw/wiki/syntax/sub|~sub]] [[dw/wiki/syntax/deep|~:deep]]" {
+		t.Errorf("a tilde is below the page: %q", got)
 	}
 }
