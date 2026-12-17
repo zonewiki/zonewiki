@@ -316,8 +316,8 @@ The trail is its user's: it is kept in `sessionStorage` with who visited (the bo
 The **top bar** (`.top-bar` in `layout.html`, first in `<main>`) is one row of flex items: the breadcrumb (a view's block `crumbs`), the status badges and the top actions, which end on the content's right edge; the path takes the room they leave.
 The breadcrumb comes last in the markup and first in the row (`order`), so Tab reaches the uncommitted count and the top actions before the path.
 Its height is one CSS variable, `--top-bar-h` (the 2.25rem row and a .5rem band above and below it, which its margins take back).
-While the editor is open (`body.editing`, wider than 640px) the whole bar sticks where it is (`--top-bar-top` from the window's top, below a wiki notice; the page's colour above and beside it covers what scrolls there), so it doesn't move when the text scrolls; what sticks under it (the side columns, the markdown format bar, the preview) starts below it, and what the browser scrolls to, the visual editor's caret too, stops below it (the root's `scroll-padding-top`).
-That padding also takes the editor's bar (`--edit-bar-h`; on a phone, where the top bar scrolls away, the editor's bar alone) and a line more, so the line typed on or moved to with the arrows stays in view; no script measures the caret.
+While the editor is open (`body.editing`, at every width) the whole bar sticks where it is (`--top-bar-top` from the window's top, below a wiki notice; the page's colour above and beside it covers what scrolls there), so it doesn't move when the text scrolls; what sticks under it (the side columns, the markdown format bar, the preview) starts below it, and what the browser scrolls to, the visual editor's caret too, stops below it (the root's `scroll-padding-top`).
+That padding also takes the editor's bar (`--edit-bar-h`, on a phone too) and a line more, so the line typed on or moved to with the arrows stays in view; no script measures the caret.
 Where the path has less room than its separators and "…" need (about 641px), it runs on under the badges and the top actions, which lie over it on the page's colour and keep their clicks.
 A view without a path (search, a new page) has the bar over its top, out of the flow, at `main`'s padding (`--main-pad-top`, `--main-pad`); a view without the top actions has no bar row (`display: contents`): on desktop its badges and 🌐 lie over the row's place, out of the flow, so its content starts where it would without them.
 
@@ -331,7 +331,7 @@ in this order:
 Sharing mode takes no room here while it is off: it is switched now and then, so the top row's place goes to Search, and the switch on is **S**.
 There are no "new" buttons on desktop: a new note is `c n` (`openNewNote`), a new task `c t` (`openDefaultTask`); the row stays calm, and phones have both in the action bar.
 The pill and the chip have fixed widths, so the row's width doesn't depend on the font; its border ends on the content's right edge.
-**On a phone (≤640px) only the menu's button shows** (a visitor's **Sign in**), signed in with the bell (Updates) beside it, at the right end of the breadcrumb's row: Search is in the tab bar, and the Sharing chip is a desktop's.
+**On a phone (≤640px) only the menu's button shows** (a visitor's **Sign in**), signed in with the bell (Updates) beside it, at the right end of the breadcrumb's row: Search is in the tab bar, and the Sharing chip is a desktop's. While the editor is open neither shows: the editor's Preview, Done and ⋯ have their place (The editor's bar in `docs/spec/editor.md`).
 So a phone's page starts with the top bar, with no row above it: the row is as high as the button (2.25rem, a finger's size).
 They replaced the round New and Search buttons in the bottom-right corner, so desktop toasts and Sign out have the bottom corners to themselves again.
 

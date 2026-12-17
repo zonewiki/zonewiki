@@ -25,12 +25,13 @@
 {{define "frame_title"}}{{if not .TitleInText}}{{template "page_h1" .}}{{end}}{{end}}
 
 {{- /* The view's Edit and ⋯ at their size, in the editor's bar: Done with
-    the dot of unsaved text, and ⋯. */}}
+    the dot of unsaved text, and ⋯. On a phone they are placed in the top
+    bar's row, Done a check mark and Preview an eye (style.css Editor layout). */}}
 {{define "frame_actions"}}
   <span id="save-dot" class="save-dot">●</span>
   <span id="merge-note" class="merge-note" role="status" hidden></span>
-  <button type="button" class="btn mobile-only" id="mobile-preview-btn">Preview</button>
-  <button type="submit" form="editor-form" class="btn btn-primary btn-head">Done</button>
+  <button type="button" class="btn mobile-only" id="mobile-preview-btn" aria-label="Preview">{{template "icon_eye"}}</button>
+  <button type="submit" form="editor-form" class="btn btn-primary btn-head" aria-label="Done">{{template "icon_check"}}<span class="btn-word">Done</span></button>
   {{- /* The page's own ⋯ (page_menu, Editing): the switch between the
       editors, and Rename… and Delete… of a whole page. */}}
   {{template "menu_button"}}

@@ -254,10 +254,13 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
         # The card's top edge, inside its ring (border and shadow, 1px each), from side to side.
         assert abs(bar["y"] - (card["y"] + 2)) <= 1 and abs(bar["x"] - (card["x"] + 2)) <= 1, (bar, card)
         assert abs(bar["x"] + bar["width"] - (card["x"] + card["width"] - 2)) <= 1, (bar, card)
+        assert bar["y"] <= actions["y"] and actions["y"] + actions["height"] <= bar["y"] + bar["height"], (bar, actions)
+        assert tools and tools["x"] + tools["width"] <= actions["x"], "the toolbar is in the bar, before Done and ⋯"
     else:
+        # A phone: the toolbar alone in the bar, from side to side; Done and ⋯ in the top bar's row above it.
         assert bar["x"] == 0 and bar["width"] == 390, bar
-    assert bar["y"] <= actions["y"] and actions["y"] + actions["height"] <= bar["y"] + bar["height"], (bar, actions)
-    assert tools and tools["x"] + tools["width"] <= actions["x"], "the toolbar is in the bar, before Done and ⋯"
+        assert tools and bar["y"] <= tools["y"] and tools["y"] + tools["height"] <= bar["y"] + bar["height"], (bar, tools)
+        assert actions["y"] + actions["height"] <= bar["y"], (bar, actions)
     assert abs(tools["x"] + 4 - view["title"]["x"]) <= 1, "its first button starts where the text does"
     if front:
         # Closed, the box is its line alone, under the bar.

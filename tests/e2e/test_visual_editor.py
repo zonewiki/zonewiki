@@ -1874,22 +1874,41 @@ def test_tab_indents_in_a_list_and_moves_in_a_table_and_esc_tab_leaves(page, wik
     assert re.search(r"- one\n +- two", visual_toolbar_text(page))
 
 
-def test_on_a_phone_the_toolbar_sticks_to_the_windows_top(new_page, wiki):
-    """A phone's toolbar is in the editor's bar, with Done and ⋯ at its end,
-    in one line that scrolls sideways; the bar sticks to the window's top
-    while the text scrolls, and follows what a keyboard shows of a page it
-    doesn't resize."""
+def test_on_a_phone_the_bars_stick_to_the_windows_top(new_page, wiki):
+    """A phone's toolbar is alone in the editor's bar, from side to side, in
+    one line that scrolls sideways; Done (a check mark) and ⋯ are in the top
+    bar's row above it, where the bell and the menu's button are otherwise.
+    Both rows stay where they are while the text scrolls, and go as far down
+    as a keyboard moved what is seen of a page it doesn't resize."""
     page = new_page(**TOUCH_PHONE)
     bar, box = visual_toolbar_open(page, wiki, TOOLBAR_PAGE + "\nline\n" * 60)
-    band, done = page.locator(".edit-bar"), page.locator(".edit-bar").get_by_role("button", name="Done")
+    band, top = page.locator(".edit-bar"), page.locator(".top-bar")
+    done, more = band.get_by_role("button", name="Done"), band.locator(".page-menu-btn")
     expect(band.locator(".zv-toolbar")).to_have_count(1)
-    assert box_of(band)["y"] + box_of(band)["height"] <= box_of(box)["y"], (box_of(band), box_of(box))
-    assert box_of(band)["x"] == 0 and box_of(band)["width"] == PHONE["width"], box_of(band)
+    expect(page.locator(".top-updates, .top-user")).to_have_count(2)
+    for gone in page.locator(".top-updates, .top-user").all():
+        expect(gone).to_be_hidden()
+    expect(done.locator("svg")).to_be_visible()
+    expect(done.locator(".btn-word")).to_be_hidden()
+    assert box_of(done)["width"] == box_of(more)["width"] == 44, (box_of(done), box_of(more))
+    rest = {"top": box_of(top), "band": box_of(band), "done": box_of(done)}
+    for b in (done, more):
+        at = box_of(b)
+        assert rest["top"]["y"] <= at["y"] and at["y"] + at["height"] <= rest["top"]["y"] + rest["top"]["height"], (at, rest)
+        assert at["x"] + at["width"] <= PHONE["width"] - 12, at
+    crumb = box_of(page.locator(".top-bar > .breadcrumb"))
+    assert crumb["x"] + crumb["width"] <= rest["done"]["x"], (crumb, rest)
+    # They take the tap (nothing of the top bar lies over them).
+    hit = "b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }"
+    assert done.evaluate(hit) and more.evaluate(hit)
+    assert abs(rest["band"]["y"] - (rest["top"]["y"] + rest["top"]["height"])) <= 1, rest
+    assert rest["band"]["y"] + rest["band"]["height"] <= box_of(box)["y"], (rest, box_of(box))
+    assert rest["band"]["x"] == 0 and rest["band"]["width"] == PHONE["width"], rest
+    assert abs(box_of(bar)["x"] + box_of(bar)["width"] - (PHONE["width"] - 16)) <= 1, box_of(bar)
     assert bar.evaluate("b => b.scrollWidth > b.clientWidth")
     expect(bar).to_have_css("overflow-x", "auto")
-    assert box_of(bar)["x"] + box_of(bar)["width"] <= box_of(done)["x"], (box_of(bar), box_of(done))
     assert page.evaluate("document.documentElement.scrollWidth") == PHONE["width"]
-    # The style menu opens right under its button, the bar not yet stuck.
+    # The style menu opens right under its button.
     style = bar.get_by_role("button", name="Style")
     style.click()
     menu = page.locator(".zv-style-menu")
@@ -1897,32 +1916,26 @@ def test_on_a_phone_the_toolbar_sticks_to_the_windows_top(new_page, wiki):
     assert abs(box_of(menu)["y"] - (box_of(style)["y"] + box_of(style)["height"])) <= 8, (box_of(menu), box_of(style))
     page.keyboard.press("Escape")
     expect(menu).to_be_hidden()
-    # A keyboard that moved what is seen less far than the bar is down the
-    # page leaves it; one that moved it further takes the bar along.
-    at_rest = box_of(band)["y"]
-    assert at_rest > 30, at_rest
+    def places():
+        return {"top": box_of(top)["y"], "band": box_of(band)["y"], "done": box_of(done)["y"]}
+    at_rest = places()
+    # Scrolled: nothing of it has moved.
+    page.evaluate("scrollTo(0, 500)")
+    wait_until(page, lambda: page.evaluate("scrollY") > 300)
+    assert places() == at_rest, (places(), at_rest)
+    assert done.evaluate(hit) and more.evaluate(hit)
+    # A keyboard that moved what is seen 120px down the page: both rows with it.
     shift = '''n => {
         const vv = window.visualViewport;
         if (n === null) delete vv.offsetTop;
         else Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => n });
         vv.dispatchEvent(new Event('scroll'));
     }'''
-    page.evaluate(shift, 30)
-    wait_until(page, lambda: band.evaluate("b => b.style.getPropertyValue('--edit-bar-shift')") == "30px")
-    assert box_of(band)["y"] == at_rest, box_of(band)
-    page.evaluate(shift, at_rest + 40)
-    wait_until(page, lambda: box_of(band)["y"] == at_rest + 40)
-    page.evaluate(shift, None)
-    wait_until(page, lambda: box_of(band)["y"] == at_rest)
-    page.mouse.wheel(0, 500)
-    wait_until(page, lambda: page.evaluate("scrollY") > 300)
-    assert box_of(band)["y"] == 0, box_of(band)
-    expect(done).to_be_in_viewport()
-    # A keyboard that moved what is seen 120px down the page: the bar with it.
     page.evaluate(shift, 120)
-    wait_until(page, lambda: box_of(band)["y"] == 120)
+    wait_until(page, lambda: box_of(top)["y"] == 120)
+    assert places() == {k: v - at_rest["top"] + 120 for k, v in at_rest.items()}, places()
     page.evaluate(shift, None)
-    wait_until(page, lambda: box_of(band)["y"] == 0)
+    wait_until(page, lambda: places() == at_rest)
 
 
 # A window whose card has no room for all the toolbar's buttons.

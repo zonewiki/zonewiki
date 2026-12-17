@@ -4,7 +4,7 @@ import re
 
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, make_list
+from conftest import TOUCH_PHONE, box_of, make_list, wait_until
 from editor_driver import END, page_editor
 from tests import layout
 from tests import settings
@@ -458,25 +458,50 @@ def test_whole_bar_fits_beside_the_preview_on_a_laptop(new_page, wiki):
     expect(page.locator('#format-bar [data-fmt="wikilink"]')).to_have_text("[[]]")
 
 
+def test_on_a_phone_done_stays_in_the_top_bar_while_the_preview_is_read(new_page, wiki):
+    """A phone's preview is under the text, past the editor's bar's reach:
+    scrolled to its end, Done and ⋯ are still in the top bar's row and take
+    a tap."""
+    wiki.write("fmt", "# Fmt\n" + "\nA line of text.\n" * 60)
+    page = new_page(**TOUCH_PHONE)
+    page.goto("/edit/fmt")
+    done, top = page.get_by_role("button", name="Done", exact=True), page.locator(".top-bar")
+    at_rest = box_of(done)
+    page.get_by_role("button", name="Preview").tap()
+    expect(page.locator(".preview-pane.visible")).to_be_visible()
+    expect(page.locator(".preview-pane p").nth(59)).to_be_attached()
+    page.evaluate("scrollTo(0, document.documentElement.scrollHeight)")
+    wait_until(page, lambda: page.locator(".edit-bar").evaluate("b => b.getBoundingClientRect().y") < -100)
+    assert box_of(done) == at_rest, (box_of(done), at_rest)
+    assert box_of(top)["y"] <= at_rest["y"] and at_rest["y"] + at_rest["height"] <= box_of(top)["y"] + box_of(top)["height"]
+    for b in (done, page.locator(".edit-bar .page-menu-btn"), page.get_by_role("button", name="Preview")):
+        assert b.evaluate("b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); }")
+
+
 def test_the_bar_is_in_the_editors_bar_at_every_width(page, wiki):
-    """The formatting bar is in the editor's bar, the editor's first row,
-    before Done and ⋯: on a wide screen and narrowed to a phone's width,
-    where it scrolls sideways and nothing is wider than the window."""
+    """The formatting bar is in the editor's bar: on a wide screen before
+    Done and ⋯, and narrowed to a phone's width alone in it, from side to
+    side (Done is in the top bar's row there, above it), nothing wider
+    than the window."""
     wiki.write("fmt", "# Fmt\n")
     page.goto("/edit/fmt")
     bar = page.locator("#format-bar")
-    def in_the_band():
+    def in_the_band(phone=False):
         expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
         band, done = box_of(page.locator(".edit-bar")), box_of(page.get_by_role("button", name="Done", exact=True))
         first = box_of(bar.locator(".fmt-btn").first)
         assert band["y"] <= first["y"] and first["y"] + first["height"] <= band["y"] + band["height"], (band, first)
         at = box_of(bar)
-        assert at["x"] + at["width"] <= done["x"], "clear of Done"
+        if phone:
+            top = box_of(page.locator(".top-bar"))
+            assert top["y"] <= done["y"] and done["y"] + done["height"] <= top["y"] + top["height"] <= band["y"] + 1, (top, done, band)
+        else:
+            assert at["x"] + at["width"] <= done["x"], "clear of Done"
         return band
     in_the_band()
     assert bar.evaluate("b => b.scrollWidth <= b.clientWidth")
     page.set_viewport_size({"width": 390, "height": 844})
-    band = in_the_band()
+    band = in_the_band(phone=True)
     assert band["x"] == 0 and band["width"] == 390, band
     assert bar.evaluate("b => b.scrollWidth > b.clientWidth")
     assert page.evaluate("document.documentElement.scrollWidth") == 390

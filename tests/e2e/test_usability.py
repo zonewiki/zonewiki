@@ -161,7 +161,11 @@ def test_the_editor_menu_holds_the_switch_rename_and_delete(new_page, wiki):
     phone.goto("/edit/notes")
     bar = phone.locator(".page-header-actions")
     assert bar.evaluate("el => el.scrollWidth <= el.clientWidth")
-    expect(bar.get_by_role("button")).to_have_text(["Preview", "Done", "⋯"])
+    # A phone's Preview and Done are an eye and a check mark, named for a screen reader.
+    assert bar.get_by_role("button").evaluate_all("bs => bs.map(b => b.ariaLabel)") == ["Preview", "Done", "More actions"]
+    expect(bar.get_by_role("button", name="Done").locator(".btn-word")).to_be_hidden()
+    expect(bar.get_by_role("button", name="Done").locator("svg")).to_be_visible()
+    expect(bar.get_by_role("button", name="Preview").locator("svg")).to_be_visible()
     more = bar.locator(".page-menu-btn")
     more.tap()
     expect(more).to_have_attribute("aria-expanded", "true")

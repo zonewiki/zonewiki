@@ -125,7 +125,7 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 		if got := strings.Contains(b, " title-in-text"); got != c.inText {
 			t.Errorf("%s: title in text %v, want %v", c.target, got, c.inText)
 		}
-		bar := regexp.MustCompile(`(?s)<div class="edit-bar">\s*<div class="page-header-actions">.*?>Done</button>.*?</div>\s*<div class="format-bar" id="format-bar"`)
+		bar := regexp.MustCompile(`(?s)<div class="edit-bar">\s*<div class="page-header-actions">.*? aria-label="Done">.*?</button>.*?</div>\s*<div class="format-bar" id="format-bar"`)
 		if !bar.MatchString(b) || strings.Count(b, `class="page-header-actions"`) != 1 || strings.Count(b, `id="format-bar"`) != 1 {
 			t.Errorf("%s: the buttons and the formatting bar aren't in the editor's bar alone", c.target)
 		}

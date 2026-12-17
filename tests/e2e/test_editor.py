@@ -697,9 +697,10 @@ def test_completion_closes_on_a_tap_in_the_text(new_page, wiki):
     page.keyboard.type("see [[")
     expect(ac).to_be_visible()
     # The field is as tall as its text, the window scrolled to its end:
-    # a tap where it shows, below the formatting bar stuck at the top.
+    # a tap where it shows, below the top bar and the editor's bar stuck
+    # at the top.
     box = box_of(editor.locator)
-    page.touchscreen.tap(box["x"] + box["width"] - 20, max(box["y"], 0) + 70)
+    page.touchscreen.tap(box["x"] + box["width"] - 20, max(box["y"], 0) + 130)
     expect(ac).to_have_count(0)
     page.keyboard.press("Control+End")
     page.keyboard.type("id")

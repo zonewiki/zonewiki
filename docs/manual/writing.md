@@ -144,7 +144,7 @@ Paste or drag a file or screenshot into the editor, or click **Attach**: Zonewik
 ## The editor on a phone
 
 On a phone the editor fills the screen.
-The toolbar has a **Preview** button to switch between the text and its preview.
+In markdown an eye at the top, before the check mark that is **Done**, switches between the text and its preview.
 The formatting bar scrolls sideways, with buttons sized for fingers, and keeps the keyboard open.
 
 ## Two people editing at once
@@ -206,7 +206,7 @@ A button is greyed out where it would change more than you asked, such as a head
 
 The toolbar is the bar at the top of the page, with **Done** and **⋯** at its end, and stays at the top of the window while you scroll; the title is just below it, and you edit it right there.
 Where the page is too narrow for all the buttons, or the caret is in a table, the lists, the table, undo and redo, Attach, Make a task and Task list are behind **⋯** (More formatting) at the toolbar's end.
-On a phone the toolbar is at the top of the screen too, with **Done** and **⋯** at its end, and scrolls sideways.
+On a phone the toolbar is at the top of the screen too and scrolls sideways; above it, at the end of the first line, a check mark is **Done**, with **⋯** beside it (and in markdown an eye for the preview).
 Tapping a button keeps the keyboard open.
 
 ### Links and completion in the visual editor

@@ -706,7 +706,7 @@ if (editorTextarea && previewPane) {
   // bar sticks that far down the window instead (--edit-bar-shift, its top).
   const seenPart = window.visualViewport;
   if (seenPart && editBar) {
-    const follow = () => editBar.style.setProperty('--edit-bar-shift', `${Math.max(0, Math.round(seenPart.offsetTop))}px`);
+    const follow = () => document.documentElement.style.setProperty('--edit-bar-shift', `${Math.max(0, Math.round(seenPart.offsetTop))}px`);
     seenPart.addEventListener('resize', follow);
     seenPart.addEventListener('scroll', follow);
   }
