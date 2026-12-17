@@ -34,7 +34,7 @@ func TestInMineCases(t *testing.T) {
 	for _, c := range cases {
 		task := &taskmodel.Task{List: c.Task.List, Assignee: c.Task.Assignee}
 		if c.Task.Private {
-			task.Owner = "anna"
+			task.Owner = taskmodel.UserOwner("anna")
 		}
 		if got := InMine(task, c.Out, asker.User("anna"), c.Assigns); got != c.Want {
 			t.Errorf("%s: %v, want %v", c.Name, got, c.Want)
@@ -70,7 +70,7 @@ func TestOpenOrderCases(t *testing.T) {
 	for _, c := range cases {
 		var tasks []*taskmodel.Task
 		for _, x := range c.Tasks {
-			task := &taskmodel.Task{ID: x.ID, SortOrder: x.SortOrder, CreatedAt: x.CreatedAt, Owner: taskmodel.SharedOwner}
+			task := &taskmodel.Task{ID: x.ID, SortOrder: x.SortOrder, CreatedAt: x.CreatedAt, Owner: taskmodel.SharedOwner()}
 			parts := strings.Split(x.List, "/")
 			switch {
 			case x.Private && len(parts) == 3:
@@ -100,7 +100,7 @@ func TestOpenOrderCases(t *testing.T) {
 // task in no list, and My tasks' or Updates' scope, which name no list.
 func TestInScopeListsInAndLeavesOut(t *testing.T) {
 	t.Parallel()
-	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
+	main, dev, anna := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	lists := map[string]ListInfo{
 		"shop":                 {Ref: "shop", Name: "shop", Owner: main},
@@ -260,7 +260,7 @@ func TestNewListPlace(t *testing.T) {
 		{taskmodel.UserOwner("anna"), true, ""},
 		{taskmodel.PrivateSpaceOwner("anna", "shed"), true, "shed"},
 		{taskmodel.SpaceOwner("dev"), false, "dev"},
-		{taskmodel.SharedOwner, false, ""},
+		{taskmodel.SharedOwner(), false, ""},
 	} {
 		if private, group := NewListPlace(c.owner); private != c.private || group != c.group {
 			t.Errorf("%q: %v %q, want %v %q", c.owner, private, group, c.private, c.group)

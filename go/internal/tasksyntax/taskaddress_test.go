@@ -36,7 +36,7 @@ func TestListAddressParses(t *testing.T) {
 // from another space as main/<name>.
 func TestListAddressIsWritten(t *testing.T) {
 	t.Parallel()
-	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
+	main, dev, anna := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
 		owner, home    taskmodel.Owner
@@ -72,7 +72,7 @@ func TestListAddressIsWritten(t *testing.T) {
 // any space: the main space's, a made space's and one's own.
 func TestListRefOnAnyPage(t *testing.T) {
 	t.Parallel()
-	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
+	main, dev, anna := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, owner := range []taskmodel.Owner{main, dev, anna, journal} {
 		ref := ListRefOnAnyPage(owner, "todo")
@@ -88,7 +88,7 @@ func TestListRefOnAnyPage(t *testing.T) {
 // one it is read in; private only for one who has a personal space.
 func TestAddressedList(t *testing.T) {
 	t.Parallel()
-	main, dev, anna := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
+	main, dev, anna := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("anna")
 	journal := taskmodel.PrivateSpaceOwner("anna", "journal")
 	for _, c := range []struct {
 		ref       string

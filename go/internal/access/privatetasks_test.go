@@ -62,8 +62,8 @@ func TestABadlySpelledPrivateSpaceOwnerHasNoFolder(t *testing.T) {
 	ac := spacesWiki(t)
 	writeSpace(t, ac, "~alice/journal", "title = Journal\n")
 	for _, o := range []Owner{
-		"alice/../x", "alice/..", "alice/_tasks", "alice/.zone", "alice/Journal", "alice/a/b", "../alice/j",
-		"alice/index", "alice/", "alice/journal/", "alice//journal", "Alice/journal", "_visitor/journal",
+		taskmodel.ParseOwner("alice/../x"), taskmodel.PrivateSpaceOwner("alice", ".."), taskmodel.PrivateSpaceOwner("alice", "_tasks"), taskmodel.PrivateSpaceOwner("alice", ".zone"), taskmodel.PrivateSpaceOwner("alice", "Journal"), taskmodel.ParseOwner("alice/a/b"), taskmodel.ParseOwner("../alice/j"),
+		taskmodel.PrivateSpaceOwner("alice", "index"), taskmodel.ParseOwner("alice/"), taskmodel.ParseOwner("alice/journal/"), taskmodel.ParseOwner("alice//journal"), taskmodel.PrivateSpaceOwner("Alice", "journal"), taskmodel.PrivateSpaceOwner("_visitor", "journal"),
 	} {
 		if got := place.OwnerFolder(o); got != place.NoOwnersFolder {
 			t.Errorf("OwnerFolder(%q): %q", o, got)
@@ -107,7 +107,7 @@ func TestAPrivateSpacesTasksAreItsUsersAlone(t *testing.T) {
 			t.Errorf("%+v sees a task of alice's journal", who)
 		}
 	}
-	spellings := []Owner{journalOwner, "alice/Journal", "Alice/journal", "alice/journal/x", "alice/../alice/journal", "alice//journal", "alice/journal/", "alice/journal/_tasks"}
+	spellings := []Owner{journalOwner, taskmodel.PrivateSpaceOwner("alice", "Journal"), taskmodel.PrivateSpaceOwner("Alice", "journal"), taskmodel.ParseOwner("alice/journal/x"), taskmodel.ParseOwner("alice/../alice/journal"), taskmodel.ParseOwner("alice//journal"), taskmodel.ParseOwner("alice/journal/"), taskmodel.ParseOwner("alice/journal/_tasks")}
 	for _, who := range []Asker{AsUser("bob"), AsUser("dana"), AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		for _, o := range spellings {
 			if ac.CanSeeTask(who, &Task{Owner: o}) {
@@ -190,7 +190,7 @@ func TestEveryOwnersTaskFilesAreTheStores(t *testing.T) {
 			_, group := o.Group()
 			_, spaced := o.Space()
 			_, user := o.User()
-			kinds[fmt.Sprint(o == taskmodel.SharedOwner, group, spaced, user)] = true
+			kinds[fmt.Sprint(o == taskmodel.SharedOwner(), group, spaced, user)] = true
 			for _, name := range []string{"tasks.json", "closed-2025-01.json", "lists.json", "lists/shop/tasks.json"} {
 				rel := path.Join(place.OwnerFolder(o), taskfiles.DirName, name)
 				if !storage.CleanRel(rel) || !taskfiles.TaskRel(rel, place.FolderOwner) {

@@ -12,7 +12,7 @@ import (
 // (tasklists_place_test.go's fixtures), say so, and nothing else does:
 // not a suffix after them, another list, another place or another verb.
 func TestSaysListCameToReadsTheSubjectsAsBefore(t *testing.T) {
-	dev, shared, alice := taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner, taskmodel.UserOwner("alice")
+	dev, shared, alice := taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner(), taskmodel.UserOwner("alice")
 	shed := taskmodel.PrivateSpaceOwner("alice", "shed")
 	for _, c := range []struct {
 		msg   string

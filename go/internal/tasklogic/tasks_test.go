@@ -37,7 +37,7 @@ func tlSays(err error, kind refusal.Refusal, want string) bool {
 func TestGivenToOthers(t *testing.T) {
 	t.Parallel()
 	anna := asker.User("anna")
-	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
+	main, dev := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
 	for _, c := range []struct {
 		name string
 		task taskmodel.Task
@@ -490,7 +490,7 @@ func TestMakeRoomRenumbersOnlyAround(t *testing.T) {
 		active = append(active, &taskmodel.Task{ID: string(rune('a' + i)), Owner: dev, SortOrder: place(f)})
 	}
 	x := &taskmodel.Task{ID: "x", Owner: dev, SortOrder: place(50)}
-	other := &taskmodel.Task{ID: "Z", Owner: taskmodel.SharedOwner, SortOrder: place(10.00000005)}
+	other := &taskmodel.Task{ID: "Z", Owner: taskmodel.SharedOwner(), SortOrder: place(10.00000005)}
 	active = append(active, x, other)
 	before := map[string]float64{}
 	for _, task := range active {
@@ -568,7 +568,7 @@ func tlOrder(active []*taskmodel.Task, owner taskmodel.Owner) string {
 // another space's are left alone.
 func TestMoveTo(t *testing.T) {
 	t.Parallel()
-	dev, main := taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner
+	dev, main := taskmodel.SpaceOwner("dev"), taskmodel.SharedOwner()
 	tasks := func() []*taskmodel.Task {
 		var out []*taskmodel.Task
 		for i, id := range []string{"a", "b", "c", "d"} {

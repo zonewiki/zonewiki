@@ -91,8 +91,15 @@ func TestTheTaskStoreKeepsEachOwnerWhereItDid(t *testing.T) {
 		}
 		for _, rel := range rels {
 			got, ok := ac.TaskFiles.FileOwner(rel)
-			if want, wok := wasOwner(rel); got.String() != want || ok != wok {
-				t.Errorf("users %v, %s: %q %v, was %q %v", users, rel, got, ok, want, wok)
+			// The third change: a file of no owner's is the zero Owner's,
+			// no one's, where it was the shared owner's.
+			want, wok := wasOwner(rel)
+			wantOwner := taskmodel.Owner{}
+			if wok {
+				wantOwner = taskmodel.ParseOwner(want)
+			}
+			if got != wantOwner || ok != wok {
+				t.Errorf("users %v, %s: %q %v, was %q %v", users, rel, got, ok, wantOwner, wok)
 			}
 		}
 	}

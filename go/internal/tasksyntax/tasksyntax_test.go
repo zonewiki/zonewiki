@@ -61,7 +61,7 @@ func TestRenameListInText(t *testing.T) {
 		{"`[[tasks: list=shop]]` and `/tasks?list=shop`", "`[[tasks: list=shop]]` and `/tasks?list=shop`"},
 		{"```\n[[tasks: list=shop]]\n```\n", "```\n[[tasks: list=shop]]\n```\n"},
 	} {
-		if got := RenameListInText(c.in, taskmodel.SharedOwner, keep); got != c.want {
+		if got := RenameListInText(c.in, taskmodel.SharedOwner(), keep); got != c.want {
 			t.Errorf("%q: got %q, want %q", c.in, got, c.want)
 		}
 	}

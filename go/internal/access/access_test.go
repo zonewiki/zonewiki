@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -785,9 +786,9 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		{"bob's own", func() place.Place { return ac.PlaceOf("spaces/~/bob/own") }},
 		{"the group dev's", func() place.Place { return ac.PlaceOf("spaces/dev/roadmap") }},
 		{"the group ops's", func() place.Place { return ac.PlaceOf("spaces/ops/runbook") }},
-		{"a shared list's", func() place.Place { return ac.OwnerPlace("") }},
-		{"alice's tasks'", func() place.Place { return ac.OwnerPlace("alice") }},
-		{"the group dev's tasks'", func() place.Place { return ac.OwnerPlace("@dev") }},
+		{"a shared list's", func() place.Place { return ac.OwnerPlace(taskmodel.SharedOwner()) }},
+		{"alice's tasks'", func() place.Place { return ac.OwnerPlace(taskmodel.UserOwner("alice")) }},
+		{"the group dev's tasks'", func() place.Place { return ac.OwnerPlace(taskmodel.SpaceOwner("dev")) }},
 		{"a task's files'", func() place.Place { return place.PlaceOfTask("t1") }},
 		{"no one's", func() place.Place { return ac.PlaceOf("spaces/~/nobody/x") }},
 		{"no one's, unnamed", func() place.Place { return place.Place{} }},
@@ -835,7 +836,7 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 			t.Errorf("not named yet, %s is written", slug)
 		}
 	}
-	if ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: "alice"}) || ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: "@dev"}) {
+	if ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: taskmodel.UserOwner("alice")}) || ac.CanWriteList(Asker{}, tasksyntax.ListInfo{Name: "l", Owner: taskmodel.SpaceOwner("dev")}) {
 		t.Error("not named yet, a list is written")
 	}
 
@@ -867,18 +868,18 @@ func TestWhoWritesAtAPlace(t *testing.T) {
 		owner Owner  // the owner of a list in the same place
 		sees  bool
 	}{
-		{alice, "plans", "", true},
-		{alice, "spaces/~/alice/diary", "alice", true},
-		{alice, "spaces/~/bob/own", "bob", false},
-		{alice, "spaces/dev/roadmap", "@dev", true},
-		{alice, "spaces/ops/runbook", "@ops", false},
-		{AsUser("dana"), "spaces/dev/roadmap", "@dev", false},
-		{AsUser("vera"), "plans", "", true},
-		{AsUser("vera"), "spaces/dev/roadmap", "@dev", true},
-		{Asker{Name: "alice", ReadOnly: true}, "spaces/~/alice/diary", "alice", true},
-		{Asker{Name: "alice", NoPrivate: true}, "spaces/~/alice/diary", "alice", false},
-		{Asker{Name: "alice", NoPrivate: true}, "plans", "", true},
-		{Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}, "spaces/dev/roadmap", "@dev", false},
+		{alice, "plans", taskmodel.SharedOwner(), true},
+		{alice, "spaces/~/alice/diary", taskmodel.UserOwner("alice"), true},
+		{alice, "spaces/~/bob/own", taskmodel.UserOwner("bob"), false},
+		{alice, "spaces/dev/roadmap", taskmodel.SpaceOwner("dev"), true},
+		{alice, "spaces/ops/runbook", taskmodel.SpaceOwner("ops"), false},
+		{AsUser("dana"), "spaces/dev/roadmap", taskmodel.SpaceOwner("dev"), false},
+		{AsUser("vera"), "plans", taskmodel.SharedOwner(), true},
+		{AsUser("vera"), "spaces/dev/roadmap", taskmodel.SpaceOwner("dev"), true},
+		{Asker{Name: "alice", ReadOnly: true}, "spaces/~/alice/diary", taskmodel.UserOwner("alice"), true},
+		{Asker{Name: "alice", NoPrivate: true}, "spaces/~/alice/diary", taskmodel.UserOwner("alice"), false},
+		{Asker{Name: "alice", NoPrivate: true}, "plans", taskmodel.SharedOwner(), true},
+		{Asker{Name: "alice", OnlySpaces: true, Spaces: []string{"main"}}, "spaces/dev/roadmap", taskmodel.SpaceOwner("dev"), false},
 	} {
 		p, l := ac.PlaceOf(c.slug), tasksyntax.ListInfo{Name: "l", Owner: c.owner}
 		if ac.CanSee(c.user, c.slug) != c.sees || ac.CanSeeList(c.user, l) != c.sees {

@@ -300,7 +300,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 			// ones where they are in the main space, their own, their groups'
 			// (Zonewiki itself, as the store's every reader, is told every
 			// group there is).
-			want := []Owner{""}
+			want := []Owner{taskmodel.SharedOwner()}
 			if user.Name == store.Visitor || !ac.Member(place.Everyone(), user).In() {
 				want = nil
 			}
@@ -311,13 +311,13 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 				want = append(want, taskmodel.SpaceOwner(g))
 			}
 			if user.Name == taskfiles.Everyone.Name && users {
-				want = []Owner{"", taskmodel.UserOwner(user.Name), "@design", "@dev", "@old", "@ops", "@product"}
+				want = []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner(user.Name), taskmodel.SpaceOwner("design"), taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("old"), taskmodel.SpaceOwner("ops"), taskmodel.SpaceOwner("product")}
 			}
 			if got := ac.TaskFiles.Owners(user); !slices.Equal(got, want) {
 				t.Errorf("users %v, %s: the store reads %q, want %q", users, name, got, want)
 			}
 			// A list and a task are seen by who is in their owner's place, but a visitor.
-			for _, owner := range []Owner{"", "alice", "bob", "@dev", "@product", "@old", "@No Group"} {
+			for _, owner := range []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice"), taskmodel.UserOwner("bob"), taskmodel.SpaceOwner("dev"), taskmodel.SpaceOwner("product"), taskmodel.SpaceOwner("old"), taskmodel.SpaceOwner("No Group")} {
 				in := user.Name != store.Visitor && ac.Member(ac.OwnerPlace(owner), user).In()
 				if ac.CanSeeList(user, tasksyntax.ListInfo{Name: "l", Owner: owner}) != in || ac.CanSeeTask(user, &Task{ID: "x", Owner: owner}) != in {
 					t.Errorf("users %v, %s: the list and task of %q, in their place %v", users, name, owner, in)
@@ -357,7 +357,7 @@ func TestTheQuestionsOfAPlaceAgreeWithMember(t *testing.T) {
 		if got := ac.ListMembers(tasksyntax.ListInfo{Name: "l"}); got != nil {
 			t.Errorf("users %v: a shared list's members %v, want none (it is everyone's)", users, got)
 		}
-		if got := ac.ListMembers(tasksyntax.ListInfo{Name: "l", Owner: "alice"}); got != nil {
+		if got := ac.ListMembers(tasksyntax.ListInfo{Name: "l", Owner: taskmodel.UserOwner("alice")}); got != nil {
 			t.Errorf("users %v: a private list's members %v, want none", users, got)
 		}
 	}
