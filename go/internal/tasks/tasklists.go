@@ -304,9 +304,11 @@ func (tk *Tasks) AllTabs(user access.Asker) (shared, own []tasksyntax.TaskTab) {
 // drawn for user: its shared set (ListTabsOf), and user's own of it
 // (OwnListTabs) from their own registry as listRegistries reads it, never
 // another's: nil for one who has none (a visitor, a connection not given
-// it), none where it can't be read (ReadLists' empty registry).
+// it) and on a private list, whose tabs are the list's alone (own ones
+// stored before it was made private are left in the registry, unread),
+// none where it can't be read (ReadLists' empty registry).
 func (tk *Tasks) ListTabs(user access.Asker, l tasksyntax.ListInfo) (shared, own []tasksyntax.TaskTab) {
-	if _, ownReg, _ := tk.listRegistries(user); ownReg != nil {
+	if _, ownReg, _ := tk.listRegistries(user); ownReg != nil && !l.Private() {
 		own = tasksyntax.OwnListTabs(ownReg, l.Ref, tk.TaskFiles.ListsPath(taskmodel.UserOwner(user.Name)))
 	}
 	return tasksyntax.ListTabsOf(l), own
@@ -1572,7 +1574,8 @@ func (tk *Tasks) SetListTabs(user access.Asker, ref string, was, tabs []tasksynt
 // user. Who sees the list may, one who reads its space alone too; who has
 // no own registry, a viewer and a read-only connection are refused before
 // any list is read (OwnListTabsRefused), and then an unseen list and an
-// unknown one alike (MsgNoList). was: the tabs as the page showed them
+// unknown one alike (MsgNoList); a private list has no own tabs (ListTabs),
+// so those are refused too (msgListPrivateOwnTabs). was: the tabs as the page showed them
 // (OwnListTabs), compared under the lock with a strict read of user's
 // registry (one that can't be read refuses, never an empty one written);
 // a list_tabs that is no object is ErrCorrupt before that, kept as it is. No other
@@ -1592,6 +1595,9 @@ func (tk *Tasks) SetOwnListTabs(user access.Asker, ref string, was, tabs []tasks
 	l, ok := tasksyntax.ResolveList(ref, tk.TaskLists(user))
 	if !ok || !tk.CanSeeList(user, l) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, tasksyntax.CleanList(ref))
+	}
+	if l.Private() {
+		return refusal.Refuse(msgListPrivateOwnTabs)
 	}
 	return tk.changeRegistryLocked(user, owner, commitwords.OwnListTabsChanged.Say(l.Name), func(reg *taskfiles.Registry) error {
 		shown := tasksyntax.OwnListTabs(reg, l.Ref, tk.TaskFiles.ListsPath(owner))

@@ -11,6 +11,9 @@ const (
 	msgListMineNotInOrder message = "Only an open task that is in My tasks has a place in its order"
 )
 
+// Saving one's own tabs of a list (SetOwnListTabs).
+const msgListPrivateOwnTabs message = "A private list's tabs are the list's own: change them, not tabs of yours"
+
 // A space's list (cleanGroup).
 const (
 	msgListGroupUnknown   message = "%q is no group's name"
