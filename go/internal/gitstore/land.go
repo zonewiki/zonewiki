@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
@@ -55,7 +56,8 @@ type Options struct {
 // by rel).
 type Drafts interface {
 	DraftAuthor(rel string) string
-	DraftNoted(rel string) bool // a writer is noted, Zonewiki ("") too
+	DraftNoted(rel string) bool      // a writer is noted, Zonewiki ("") too
+	DraftSince(rel string) time.Time // the last noted write; zero: none
 	NoteDraft(rel, user string)
 	ForgetDrafts(rels ...string)
 }
@@ -90,21 +92,25 @@ func (o *Options) landable(ctx context.Context) error {
 // user; Zonewiki's own ("") are noted too, still of no known writer to
 // DraftAuthor, so the exit's CommitDrafts commits them as Zonewiki's
 // rather than leaving them to whoever commits next. A rel noted before
-// stays its first writer's, Zonewiki's too (DraftNoted).
+// stays its first writer's, Zonewiki's too (DraftNoted); every rel's
+// time moves to now, the failed Land's write being its last.
 func (o *Options) keepDrafts(user string, rels []string) {
 	if o.Drafts == nil {
 		return
 	}
 	for _, rel := range rels {
-		if !o.Drafts.DraftNoted(rel) {
-			o.Drafts.NoteDraft(rel, user)
+		writer := user
+		if o.Drafts.DraftNoted(rel) {
+			writer = o.Drafts.DraftAuthor(rel)
 		}
+		o.Drafts.NoteDraft(rel, writer)
 	}
 }
 
 // draftPlaced: a draft's writes, rels, in place: the hook's step sync and
 // their folders synced (as a version's are), then each rel l.User's
-// draft (with git; a draft's writer wins over one noted before). A sync
+// draft since now (with git; a draft's writer wins over one noted
+// before). A sync
 // that fails is ErrNotCommitted: the text is in place all the same, the
 // writer's.
 func (o *Options) draftPlaced(root string, l storage.Landing, rels []string) error {

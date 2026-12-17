@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/storage/storagetest"
@@ -54,7 +55,7 @@ func TestGitstoreDraftNotesOnlyWhatItPlaced(t *testing.T) {
 
 // Also commits what is in place as the Landing's user and forgets its
 // drafts; one whose commit fails keeps the writer noted, and notes the
-// Landing's user where nobody was.
+// Landing's user where nobody was, each since the failed commit.
 func TestGitstoreAlsoCommitsWhatIsThere(t *testing.T) {
 	t.Parallel()
 	stop := false
@@ -74,10 +75,12 @@ func TestGitstoreAlsoCommitsWhatIsThere(t *testing.T) {
 		}
 	}
 	drafts.ForgetDrafts("b.md") // written by hand, as far as anyone knows
+	bobs := drafts.DraftSince("a.md")
 	stop = true
 	if _, err := st.Land(ctx, storage.Landing{User: "carol", Message: "Save", Also: []string{"a.md", "b.md"}}); err == nil ||
-		drafts.DraftAuthor("a.md") != "bob" || drafts.DraftAuthor("b.md") != "carol" {
-		t.Errorf("a commit stopped: %v, drafts %v; want a.md still bob's, b.md carol's", err, drafts.All())
+		drafts.DraftAuthor("a.md") != "bob" || drafts.DraftAuthor("b.md") != "carol" ||
+		!drafts.DraftSince("a.md").After(bobs) || drafts.DraftSince("b.md").IsZero() {
+		t.Errorf("a commit stopped: %v, drafts %v; want a.md still bob's, b.md carol's, both since the failed commit", err, drafts.All())
 	}
 	stop = false
 	d, err := st.Land(ctx, storage.Landing{User: "bob", Message: "Save a", Also: []string{"a.md"}})
@@ -108,21 +111,23 @@ func TestGitstoreAFailedWriteLeavesZonewikisDraftItsOwn(t *testing.T) {
 			t.Fatalf("%q: %v, want not committed", user, err)
 		}
 	}
-	if by, ok := drafts.All()["a.md"]; !ok || by != "" {
-		t.Errorf("a.md noted %q (%v), want Zonewiki's", by, ok)
+	if by, ok := drafts.All()["a.md"]; !ok || by.Writer != "" {
+		t.Errorf("a.md noted %q (%v), want Zonewiki's", by.Writer, ok)
 	}
 }
 
-// The zero DraftMap notes, copies and forgets; a synced store's draft
-// is noted as an unsynced one's.
+// The zero DraftMap notes, copies and forgets, each draft with the time
+// it was noted at; a synced store's draft is noted as an unsynced one's.
 func TestGitstoreDraftMapFromZero(t *testing.T) {
 	t.Parallel()
 	var d DraftMap
+	before := time.Now()
 	d.NoteDraft("a.md", "alice")
 	all := d.All()
-	all["b.md"] = "bob"
-	if d.DraftAuthor("a.md") != "alice" || d.DraftAuthor("b.md") != "" {
-		t.Errorf("drafts %v: want a.md alice's alone, All a copy", d.All())
+	all["b.md"] = storage.Unversioned{Rel: "b.md", Writer: "bob"}
+	if a := all["a.md"]; d.DraftAuthor("a.md") != "alice" || d.DraftAuthor("b.md") != "" || a.Rel != "a.md" || a.Writer != "alice" ||
+		a.Since.Before(before) || a.Since.After(time.Now()) || !d.DraftSince("a.md").Equal(a.Since) || !d.DraftSince("b.md").IsZero() {
+		t.Errorf("drafts %v: want a.md alice's alone, since it was noted, All a copy", d.All())
 	}
 	d.ForgetDrafts("a.md")
 	if len(d.All()) != 0 {

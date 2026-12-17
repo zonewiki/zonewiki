@@ -1,6 +1,7 @@
 // The unversioned files' writers (RunHistoryWriters): a draft's Land
-// names its writer in Unversioned, each draft its own (another writer's
-// never read as yours, nor as nobody's), a hand edit nobody, a version
+// names its writer in Unversioned, and since when (the draft's Land, a
+// later draft moving it), each draft its own (another writer's never
+// read as yours, nor as nobody's), a hand edit nobody, a version
 // that takes a draft in forgets its writer, and its author's address
 // (Landing.Email) is read back in Log.
 
@@ -10,6 +11,7 @@ import (
 	"context"
 	"slices"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 )
 
@@ -36,7 +38,10 @@ func RunHistoryWriters(t *testing.T, store string, make StoreMaker, edit HandEdi
 			t.Fatalf("%s's draft of %s: %v", user, rel, err)
 		}
 	}
+	before := time.Now()
 	draft("alice", "notes/a.md", "# A\nalice's\n")
+	alices := time.Now()
+	historyWritersSince(t, h, "notes/a.md", before, alices)
 	draft("bob", "notes/b.md", "# B\nbob's\n")
 	draft("bob", "notes/new.md", "# New\n")
 	edit(t, st, "index.md", "# Home\nby hand\n")
@@ -46,6 +51,9 @@ func RunHistoryWriters(t *testing.T, store string, make StoreMaker, edit HandEdi
 	historyWritersWant(t, h, storage.UnversionedAsk{Rel: "notes/b.md"}, []string{"M notes/b.md bob"})
 	historyWritersWant(t, h, storage.UnversionedAsk{In: storage.Under("notes")},
 		[]string{"M notes/a.md alice", "M notes/b.md bob", "? notes/new.md bob"})
+	before = time.Now()
+	draft("alice", "notes/a.md", "# A\nalice's again\n")
+	historyWritersSince(t, h, "notes/a.md", before, time.Now())
 
 	// bob's draft taken into alice's version: nobody's once edited by hand again.
 	if _, err := l.Land(ctx, storage.Landing{User: "alice", Email: "alice@zone", Message: "both", Also: []string{"notes/a.md", "notes/b.md"}}); err != nil {
@@ -61,6 +69,16 @@ func RunHistoryWriters(t *testing.T, store string, make StoreMaker, edit HandEdi
 	}
 	edit(t, st, "notes/b.md", "# B\nby hand\n")
 	historyWritersWant(t, h, storage.UnversionedAsk{In: storage.Under("notes")}, []string{"M notes/b.md ", "? notes/new.md bob"})
+}
+
+// historyWritersSince: rel's Since, as Unversioned of it says, is from
+// from to to.
+func historyWritersSince(t *testing.T, h storage.History, rel string, from, to time.Time) {
+	t.Helper()
+	us, err := h.Unversioned(context.Background(), storage.UnversionedAsk{Rel: rel})
+	if err != nil || len(us) != 1 || us[0].Since.Before(from) || us[0].Since.After(to) {
+		t.Errorf("Unversioned of %s: %+v, %v; want it since a time from %v to %v", rel, us, err, from, to)
+	}
 }
 
 // historyWritersWant: Unversioned of ask, each file as "How rel writer",

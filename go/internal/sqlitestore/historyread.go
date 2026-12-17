@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -268,7 +269,8 @@ func blobBytes(ctx context.Context, q querier, id int64, rel string) (string, er
 // Unversioned: storage.History's Unversioned: the entries whose blob is
 // not the one their newest version landed (entries_unversioned), each
 // Untracked where none landed, else Changed, with the draft's writer
-// (none: a hand edit). A removal or a move is never left unversioned
+// (none: a hand edit) and its write's time (Since: the entry's modified).
+// A removal or a move is never left unversioned
 // here (a draft only puts texts), so none is Removed or Added.
 func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]storage.Unversioned, error) {
 	if ask.Rel == "" && ask.In.Empty() {
@@ -280,7 +282,7 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	query := "SELECT rel, landed IS NULL, writer FROM entries WHERE (writer IS NOT NULL OR landed IS NOT blob) AND landed IS NOT blob"
+	query := "SELECT rel, landed IS NULL, writer, modified FROM entries WHERE (writer IS NOT NULL OR landed IS NOT blob) AND landed IS NOT blob"
 	var args []any
 	if ask.Rel != "" {
 		query, args = query+" AND rel = ?", []any{ask.Rel}
@@ -295,10 +297,11 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 		var u storage.Unversioned
 		var never bool
 		var writer sql.NullString
-		if err := rows.Scan(&u.Rel, &never, &writer); err != nil {
+		var modified int64
+		if err := rows.Scan(&u.Rel, &never, &writer, &modified); err != nil {
 			return nil, err
 		}
-		u.How, u.Writer = storage.Changed, writer.String
+		u.How, u.Writer, u.Since = storage.Changed, writer.String, time.Unix(0, modified)
 		if never {
 			u.How = storage.Untracked
 		}

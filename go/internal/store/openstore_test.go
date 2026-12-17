@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 )
 
@@ -346,13 +347,14 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 }
 
 // On a store other than git's, a text's writer is the one its history
-// names (Writer, Writers: its Unversioned), never the git drafts noted in
-// memory; a hand edit names none; a history that fails, or a store not
+// names (Writer, Writers, Drafts: its Unversioned, with its Since), never
+// the git drafts noted in memory; a hand edit names none; a history that fails, or a store not
 // opened, is an error, never "no writer".
 func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	st, fake := openStoreFaked(t)
 	st.drafts.NoteDraft("p.md", "mallory")
-	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writer: "alice"}, {Rel: "h.md", How: storage.Changed}}
+	since := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writer: "alice", Since: since}, {Rel: "h.md", How: storage.Changed}}
 	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
 		t.Errorf("p's writer: %q, %v", w, err)
 	}
@@ -362,12 +364,18 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	if ws, err := st.Writers(); err != nil || !maps.Equal(ws, map[string]string{"p.md": "alice"}) {
 		t.Errorf("writers: %v, %v", ws, err)
 	}
+	if ds, err := st.Drafts(); err != nil || !maps.Equal(ds, map[string]storage.Unversioned{"p.md": {Rel: "p.md", Writer: "alice", Since: since}}) {
+		t.Errorf("drafts: %v, %v", ds, err)
+	}
 	fake.unErr = errors.New("the history failed")
 	if _, err := st.Writer("p.md"); err == nil {
 		t.Error("a failed history's writer read as none")
 	}
 	if _, err := st.Writers(); err == nil {
 		t.Error("a failed history's writers read as none")
+	}
+	if _, err := st.Drafts(); err == nil {
+		t.Error("a failed history's drafts read as none")
 	}
 	unopened := testStore(t, nil)
 	unopened.Cfg.Caps = openStore.Caps

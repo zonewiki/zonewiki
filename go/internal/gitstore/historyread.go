@@ -13,6 +13,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/storage"
 )
@@ -417,20 +418,21 @@ func (s *Store) Unversioned(ctx context.Context, ask storage.UnversionedAsk) ([]
 	out := []storage.Unversioned{}
 	for _, entry := range strings.Split(strings.TrimSuffix(r.Stdout, "\x00"), "\x00") {
 		if u, ok := statusEntry(entry); ok && (ask.Rel == u.Rel || ask.Rel == "" && ask.In.Covers(u.Rel)) {
-			u.Writer = s.writerOf(u.Rel)
+			u.Writer, u.Since = s.writerOf(u.Rel)
 			out = append(out, u)
 		}
 	}
 	return out, nil
 }
 
-// writerOf: whose draft rel's unversioned text is, as the drafts the
-// store was opened with say ("": nobody noted, or no drafts kept).
-func (s *Store) writerOf(rel string) string {
+// writerOf: whose draft rel's unversioned text is, and since when, as
+// the drafts the store was opened with say ("" and the zero time: nobody
+// noted, or no drafts kept).
+func (s *Store) writerOf(rel string) (string, time.Time) {
 	if s.opts.Drafts == nil {
-		return ""
+		return "", time.Time{}
 	}
-	return s.opts.Drafts.DraftAuthor(rel)
+	return s.opts.Drafts.DraftAuthor(rel), s.opts.Drafts.DraftSince(rel)
 }
 
 // statusEntry: an entry of git status --porcelain -z ("XY rel"); ok false

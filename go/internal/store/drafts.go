@@ -1,9 +1,10 @@
-// Who wrote a page's uncommitted text (docs/spec/editor.md, Several
-// editors), so its commit carries their name (Writer, Writers): on the
-// git store its drafts (gitstore.DraftMap, by rel), noted by its Land (a
-// draft, a failed commit) and forgotten at a commit, in memory only; on
-// the store openStore names its entries' rows, which keep each draft's
-// writer until a version takes it.
+// Who wrote a page's uncommitted text, and since when (docs/spec/
+// editor.md, Several editors), so its commit carries their name (Writer,
+// Writers, Drafts): on the git store its drafts (gitstore.DraftMap, by
+// rel), noted by its Land (a draft, a failed commit) and forgotten at a
+// commit, in memory only; on the store openStore names its entries'
+// rows, which keep each draft's writer and write time until a version
+// takes it.
 
 package store
 
@@ -37,24 +38,41 @@ func (st *Store) Writer(rel string) (string, error) {
 	if openStore == nil {
 		return st.drafts.DraftAuthor(rel), nil
 	}
-	ws, err := st.storeWriters(storage.UnversionedAsk{Rel: rel})
-	return ws[rel], err
+	ds, err := st.storeDrafts(storage.UnversionedAsk{Rel: rel})
+	return ds[rel].Writer, err
 }
 
-// Writers: Writer of every rel that has one (rel -> writer, a copy the
-// caller may keep), for a reader that walks them all.
-func (st *Store) Writers() (map[string]string, error) {
+// Drafts: every rel whose text not yet in a version has a writer noted
+// (rel -> its Rel, Writer and Since; How is not said), a copy the caller
+// may keep: the git store's drafts (cheap: no git status), or the
+// entries of the store openStore names that carry a writer. An error
+// where the store can't say.
+func (st *Store) Drafts() (map[string]storage.Unversioned, error) {
 	if openStore == nil {
 		return st.drafts.All(), nil
 	}
-	return st.storeWriters(storage.UnversionedAsk{In: storage.Whole()})
+	return st.storeDrafts(storage.UnversionedAsk{In: storage.Whole()})
 }
 
-// storeWriters: the writers of the files ask picks in the store
-// openStore names (rel -> writer, those with one), as its history says
-// them (history: the store OpenPages opened); an error where it isn't
-// open or can't be read.
-func (st *Store) storeWriters(ask storage.UnversionedAsk) (map[string]string, error) {
+// Writers: Writer of every rel that has one (rel -> writer, a copy the
+// caller may keep), for a reader that walks them all (Drafts' writers).
+func (st *Store) Writers() (map[string]string, error) {
+	ds, err := st.Drafts()
+	if err != nil {
+		return nil, err
+	}
+	ws := make(map[string]string, len(ds))
+	for rel, d := range ds {
+		ws[rel] = d.Writer
+	}
+	return ws, nil
+}
+
+// storeDrafts: the drafts of the files ask picks in the store openStore
+// names (rel -> the draft, those with a writer; How left out, as the git
+// store's drafts can't say it), as its history says them (history: the
+// store OpenPages opened); an error where it isn't open or can't be read.
+func (st *Store) storeDrafts(ask storage.UnversionedAsk) (map[string]storage.Unversioned, error) {
 	h, ctx, cancel, err := st.history()
 	if err != nil {
 		return nil, fmt.Errorf("who wrote the text not in a version yet can't be read: %v", err)
@@ -64,11 +82,11 @@ func (st *Store) storeWriters(ask storage.UnversionedAsk) (map[string]string, er
 	if err != nil {
 		return nil, fmt.Errorf("who wrote the text not in a version yet can't be read: %v", err)
 	}
-	ws := map[string]string{}
+	ds := map[string]storage.Unversioned{}
 	for _, u := range us {
 		if u.Writer != "" {
-			ws[u.Rel] = u.Writer
+			ds[u.Rel] = storage.Unversioned{Rel: u.Rel, Writer: u.Writer, Since: u.Since}
 		}
 	}
-	return ws, nil
+	return ds, nil
 }

@@ -54,7 +54,7 @@ func gitLandStore(t *testing.T, rules storage.NameRules, hooks storage.Hooks, fi
 			t.Fatalf("git %s: %s", args[0], r.Stderr)
 		}
 	}
-	drafts := &gitLandDrafts{by: map[string]string{}}
+	drafts := &gitLandDrafts{}
 	st.opts = Options{Hooks: hooks, Git: git, Drafts: drafts, CommitLock: &sync.Mutex{},
 		Author: func(user string) string {
 			if user == "" {
@@ -559,8 +559,8 @@ func TestGitstoreLandNamesWhatIsLeftAfterAMoveTakenBack(t *testing.T) {
 	if _, moved := files["b.md"]; !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"d.md"}) || moved || files["a.md"] != "# A\n" {
 		t.Errorf("%+v, %v; files %q: want d.md alone left", d, err, files)
 	}
-	if !maps.Equal(drafts.by, map[string]string{"d.md": "alice"}) {
-		t.Errorf("drafts %v: want d.md alice's alone", drafts.by)
+	if all := drafts.All(); len(all) != 1 || all["d.md"].Writer != "alice" {
+		t.Errorf("drafts %v: want d.md alice's alone", all)
 	}
 }
 
@@ -768,7 +768,7 @@ func TestGitstoreLandCommitsNothingAtAFailedMayFailWrite(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(st.root, filepath.FromSlash(rel)), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		drafts.by[rel] = "bob"
+		drafts.NoteDraft(rel, "bob")
 	}
 	st.failAt = func(what, path string) error {
 		if what == "write" && filepath.Base(path) == "b.md" {
@@ -785,7 +785,7 @@ func TestGitstoreLandCommitsNothingAtAFailedMayFailWrite(t *testing.T) {
 	if r := st.opts.Git.RunGit("show", "--name-only", "--format=", "HEAD"); r.Stdout != "a.md\n" {
 		t.Errorf("alice's commit holds %q, want a.md alone", r.Stdout)
 	}
-	if drafts.by["notes/bobs.md"] != "bob" || drafts.by["b.md"] != "bob" {
+	if drafts.DraftAuthor("notes/bobs.md") != "bob" || drafts.DraftAuthor("b.md") != "bob" {
 		t.Errorf("bob's drafts now %v", drafts.by)
 	}
 }

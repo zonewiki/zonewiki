@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"zonewiki/internal/storage"
 )
 
@@ -106,11 +107,13 @@ func TestPagestoreUnopenedAnswersNothingAsNotThere(t *testing.T) {
 	}
 }
 
-// The pages' store names an unversioned file's writer from the wiki's
-// drafts: a draft's Land notes alice, NoteDraft bob, a hand edit nobody.
+// The pages' store names an unversioned file's writer, and since when,
+// from the wiki's drafts: a draft's Land notes alice, NoteDraft bob, a
+// hand edit nobody; Drafts lists the two noted, Writers their writers.
 func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 	st, _, _ := landWritesStore(t)
 	ctx := context.Background()
+	before := time.Now()
 	text := "# A\n"
 	if _, err := st.LandWrites(ctx, Landing{User: "alice", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: &text}}}); err != nil {
 		t.Fatal(err)
@@ -121,6 +124,14 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 		}
 	}
 	st.NoteDraft(filepath.Join(st.Cfg.Data, "b.md"), "bob")
+	ds, err := st.Drafts()
+	if a, b := ds["a.md"], ds["b.md"]; err != nil || len(ds) != 2 || a.Writer != "alice" || b.Writer != "bob" ||
+		a.Since.Before(before) || b.Since.Before(a.Since) || b.Since.After(time.Now()) {
+		t.Errorf("Drafts: %v, %v; want a.md alice's, then b.md bob's, since they were written", ds, err)
+	}
+	if ws, err := st.Writers(); err != nil || !maps.Equal(ws, map[string]string{"a.md": "alice", "b.md": "bob"}) {
+		t.Errorf("Writers: %v, %v", ws, err)
+	}
 	h := storage.History(st.OpenPages(pagestoreRules))
 	own, _, cancel, err := st.history()
 	if err != nil {

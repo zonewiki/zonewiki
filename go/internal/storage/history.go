@@ -125,6 +125,10 @@ type Unversioned struct {
 	Rel    string
 	How    How    // Changed, Added (not yet in a version), Untracked (never versioned), Removed
 	Writer string // "" not known (a hand edit)
+	// Since: the wall time of the last write that left the text
+	// unversioned; zero: not known (a hand edit on disk, or the git
+	// store's drafts lost by a restart).
+	Since time.Time
 }
 
 // History: what a store says of the versions it keeps. Each method takes
