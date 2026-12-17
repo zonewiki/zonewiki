@@ -578,7 +578,7 @@ var visitorRoutes = map[string]bool{
 // page, a checkbox ticked on a page. Not uploads, renames, deletes or
 // restores (spam, and what is lost), and nothing of tasks or notes.
 var visitorEdits = map[string]bool{
-	"GET /edit/{slug...}": true, "POST /edit/{slug...}": true, "POST /api/save/{slug...}": true, "GET /api/page-hash/{slug...}": true,
+	"GET /edit/{slug...}": true, "POST /edit/{slug...}": true, "POST /api/save/{slug...}": true, "POST /api/page-hash/{slug...}": true,
 	"GET /new": true, "POST /new": true, "POST /api/preview": true,
 	"POST /api/toggle-checkbox/{slug...}": true,
 }

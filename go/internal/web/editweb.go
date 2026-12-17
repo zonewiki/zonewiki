@@ -557,7 +557,7 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
 }
 
-// apiPageHash: GET /api/page-hash/{slug}: the page's hash now, for an open
+// apiPageHash: POST /api/page-hash/{slug}: the page's hash now, for an open
 // editor asking whether someone changed it since (Live changes in
 // docs/spec/editor.md), to whoever may open its editor. With hash, the one
 // the editor holds, and the page changed since: also its text (the
@@ -572,7 +572,9 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 // notes its user as editing the page, on the section h heads
 // (Pages.SeenEditing; leaving=1, sent as the editor's page goes with
 // nothing to save, drops the note instead), and the answer says who else
-// is (editing, Who else is editing in docs/spec/editor.md).
+// is (editing, Who else is editing in docs/spec/editor.md). A POST, as
+// it notes: behind the Origin check (crossSite), so a link or a form of
+// another site notes no one.
 func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if !sv.wk.Access.PageNamed(slug) {
@@ -596,7 +598,7 @@ func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	if q.Get("leaving") == "1" { // the editor's last word as its page goes, nothing to save
 		sv.wk.Pages.LeftEditing(rq, slug)
 	} else {
-		sv.wk.Pages.SeenEditing(rq, slug, q.Get("h"), now)
+		sv.wk.Pages.SeenEditing(rq, slug, text, q.Get("h"), now)
 	}
 	answer := M{"file_hash": mdtext.ContentHash(text)}
 	if others := sv.wk.Pages.EditingNow(rq, slug, now); len(others) > 0 {

@@ -377,16 +377,20 @@ if (editorTextarea && previewPane) {
   // comes to take.
   const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
   let liveRefused = '';
+  // The page going (pagehide): no question after it, which would note
+  // this editor again; back from the back/forward cache, asked again.
+  let leftEditor = false;
+  window.addEventListener('pageshow', e => { if (e.persisted) { leftEditor = false; takeLive(); } });
   function takeLive() {
     return queueSave(async () => {
       const held = sectionHashEl?.value;
-      if (!held || formSubmitting) return;
+      if (!held || formSubmitting || leftEditor) return;
       const taking = !sectionConflict && !handMerge && holds(lastSaved);
       const q = new URLSearchParams(taking ? { hash: held } : {});
       if (isSectionEdit) q.set('h', sectionHeadingEl.value);
       let json;
       try {
-        const res = await fetch(`${pageHashUrl}?${q}`, { redirect: 'manual' });
+        const res = await fetch(`${pageHashUrl}?${q}`, { method: 'POST', redirect: 'manual' });
         if (!res.ok) { editingNote([]); return; }
         json = await res.json();
       } catch { return; }
@@ -631,13 +635,14 @@ if (editorTextarea && previewPane) {
 
   // Save file on navigation away if content has changed (no git commit)
   window.addEventListener('pagehide', () => {
+    leftEditor = true;
     if (formSubmitting || !autoSaveUrl) return;
     // The banner up, or markers left: nothing is written, but the text is
     // kept for the next visit (keep_left), as for a save refused on leaving.
     const inConflict = sectionConflict || unresolved();
     // Nothing to save: the poll's leaving=1 alone, so others' editors stop
     // saying this one is open (a save on leaving says it too).
-    const left = () => { if (pageHashUrl) fetch(`${pageHashUrl}?leaving=1`, { keepalive: true }).catch(() => {}); };
+    const left = () => { if (pageHashUrl) fetch(`${pageHashUrl}?leaving=1`, { method: 'POST', keepalive: true }).catch(() => {}); };
     if (!inConflict && holds(lastSaved)) { left(); return; }
     const content = surface.getText();
     if (content === null || (!inConflict && content === lastSaved.content)) { left(); return; }

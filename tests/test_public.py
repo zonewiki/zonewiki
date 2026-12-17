@@ -42,7 +42,7 @@ VISITOR = {
 }
 # And besides, where visitors edit.
 EDITS = {
-    "GET /edit/{slug...}", "POST /edit/{slug...}", "POST /api/save/{slug...}", "GET /api/page-hash/{slug...}",
+    "GET /edit/{slug...}", "POST /edit/{slug...}", "POST /api/save/{slug...}", "POST /api/page-hash/{slug...}",
     "GET /new", "POST /new", "POST /api/preview", "POST /api/toggle-checkbox/{slug...}",
 }
 # What needs no login in any wiki (authExempt): the login's own pages, the
@@ -255,10 +255,10 @@ def test_a_visitor_edits_and_makes_pages_as_anonymous(client, wiki, edit):
     for gone in ('data-action="rename"', 'data-action="delete"', 'id="page-delete-dialog"', "tasks-app", "task-settings-modal"):
         assert gone not in editor, gone
     # An auto-save, then Done: committed, by anonymous.
-    held = client.get("/api/page-hash/garden", headers=HOST).json["file_hash"]
+    held = client.post("/api/page-hash/garden", headers=HOST).json["file_hash"]
     assert client.post("/api/save/garden", data={"content": "# Garden\n\nNew beds.\n"}, headers=HOST).status_code == 200
     # The editor's question whether the page changed: the page as it is now.
-    assert client.get("/api/page-hash/garden", query_string={"hash": held}, headers=HOST).json["content"] == "# Garden\n\nNew beds.\n"
+    assert client.post("/api/page-hash/garden", query_string={"hash": held}, headers=HOST).json["content"] == "# Garden\n\nNew beds.\n"
     assert (wiki / "garden.md").read_text() == "# Garden\n\nNew beds.\n"
     resp = client.post("/edit/garden", data={"content": "# Garden\n\nNew beds, new paths.\n"}, headers=HOST)
     assert resp.status_code == 302 and resp.headers["Location"] == "/page/garden"
@@ -283,7 +283,7 @@ def test_what_a_visitor_never_writes(client, wiki, edit):
     # A private page: not there for them, to read or to write.
     assert client.get("/edit/spaces/~/alice/diary", headers=HOST).status_code == 404
     assert client.post("/api/save/spaces/~/alice/diary", data={"content": "# Mine\n"}, headers=HOST).status_code == 404
-    assert client.get("/api/page-hash/spaces/~/alice/diary", headers=HOST).status_code == 404
+    assert client.post("/api/page-hash/spaces/~/alice/diary", headers=HOST).status_code == 404
     assert client.post("/api/save/spaces/~/_visitor/x", data={"content": "# Mine\n"}, headers=HOST).status_code == 400
     # A new page asked for as private is a shared one: a visitor has no private folder.
     assert client.post("/new", data={"slug": "x", "private": "1"}, headers=HOST).headers["Location"] == "/edit/x"

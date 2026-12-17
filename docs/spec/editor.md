@@ -830,7 +830,7 @@ it settles at the first pause in typing.
 ### Live changes
 
 An open editor takes others' changes while its user pauses, not only at its own save.
-Every 5 seconds, while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing), and when the tab comes to the front, it asks `GET /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editor.js`, in the save queue, so never across a save).
+Every 5 seconds, while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing), and when the tab comes to the front, it asks `POST /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editor.js`, in the save queue, so never across a save).
 
 | The editor | What it does |
 |---|---|
@@ -853,8 +853,11 @@ An open editor says under Done who else has the page's editor open: "bob is also
 The page's view says "bob is editing now" in place of "bob's edits, not saved yet" while the draft's writer has its editor open (Edits not saved yet in `docs/spec/routes.md`).
 
 It rides on Live changes' question: the editor asks once on opening and then as Live changes says, with `h` for a section's editor, also while it has typed or the banner is up (then without `hash`, so nothing comes to take).
-Each question notes its asker as editing the page, on the section whose heading text `h` gives (`Pages.SeenEditing`; the text cut to 120 characters), and its answer lists the others seen within the last 30 seconds (`editing`, `Pages.EditingNow`), by name.
-A save on leaving (`leaving=1`), Done, and the question with `leaving=1` that an editor left with nothing to save sends as its page goes (`pagehide`, `keepalive`) drop the asker's note (`Pages.LeftEditing`); an editor whose last word didn't arrive, or no longer used, drops out after 30 seconds.
+Each question notes its asker as editing the page, on the section `h` heads in the page as it stands (`Pages.SeenEditing`): the heading's text without its marks (a setext heading's too), found as a save finds its section (`render.FindSection`), cut to 120 characters; an `h` that heads no section of the page once (made up, or gone) notes the whole page.
+Its answer lists the others seen within the last 30 seconds (`editing`, `Pages.EditingNow`), by name.
+The question is a POST because it notes: behind the Origin check, so a link or form of another site notes and drops no one (`TestAnEditorsPollFromAnotherSiteNotesNoOne`).
+A save on leaving (`leaving=1`), Done, and the question with `leaving=1` that an editor left with nothing to save sends as its page goes (`pagehide`, `keepalive`) drop the asker's note (`Pages.LeftEditing`), and the editor asks nothing more (back from the back/forward cache, it asks again); an editor whose last word didn't arrive, or no longer used, drops out after 30 seconds.
+A known limit: a question already on its way when its editor left can arrive after the drop and note the user again for up to 30 seconds, and so can another tab of the same user's on the page, which keeps no note of its own (one note per user and page).
 
 | Rule | Where |
 |---|---|

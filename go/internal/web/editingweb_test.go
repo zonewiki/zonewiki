@@ -1,6 +1,8 @@
 package web
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"reflect"
 	"strings"
@@ -9,6 +11,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/mdtext"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -91,5 +94,58 @@ func TestDraftNoteSaysWhoIsEditingNow(t *testing.T) {
 	*at = at.Add(31 * time.Second)
 	if d := draftNoteRow(sv, alice, "p", true).Draft; d == nil || d.Now {
 		t.Errorf("31 s on: %+v", d)
+	}
+}
+
+// The section told is a heading of the page as it stands, by its text
+// without marks, a setext one too; a heading line the page hasn't (made
+// up, or gone) tells the page alone.
+func TestAnEditorsSectionIsAHeadingOfThePage(t *testing.T) {
+	p := "# P\n\nSetup\n-----\n\nBeds.\n\n## **Plan** it\n\nx\n"
+	wk, _ := draftNoteWiki(t, map[string]string{"p": p})
+	wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
+	for h, want := range map[string]any{"Setup": "Setup", "## **Plan** it": "Plan it", "# alice is deleting this page": nil} {
+		pageHashAsk(t, wk, "bob", "p", url.Values{"h": {h}})
+		others := editingWebOthers(pageHashAskAnswer(t, wk, "alice", "p"))
+		if len(others) != 1 || others[0].(map[string]any)["section"] != want {
+			t.Errorf("h %q: %v, want the section %v", h, others, want)
+		}
+	}
+}
+
+// pageHashAskAnswer: user's poll of slug without hash, its answer.
+func pageHashAskAnswer(t *testing.T, wk *wiki.Wiki, user, slug string) map[string]any {
+	t.Helper()
+	_, a := pageHashAsk(t, wk, user, slug, nil)
+	return a
+}
+
+// The poll notes and drops only as a write does, behind the Origin
+// check: a link to it followed from another site (a GET, which carries
+// the session's cookie) and a post from another site note no one.
+func TestAnEditorsPollFromAnotherSiteNotesNoOne(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WritePage(t, wk, "p.md")
+	at := wikitest.Clock(t, wk, time.Unix(2_000_000, 0))
+	h := gateSignedIn(t, wk)
+	wk.Store.Settings().Users["bob"] = &wiki.User{Name: "bob"}
+	bob := &shared.Req{User: asker.User("bob")}
+	ask := func(method, origin string) int {
+		r := httptest.NewRequest(method, "http://localhost/api/page-hash/p?h=%23%20made%20up", nil)
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	if code := ask("GET", ""); wk.Pages.IsEditingNow(bob, "p", "alice", *at) {
+		t.Errorf("a link followed (GET, %d) noted alice", code)
+	}
+	if code := ask("POST", "https://elsewhere.test"); code != http.StatusForbidden || wk.Pages.IsEditingNow(bob, "p", "alice", *at) {
+		t.Errorf("a post from another site: %d, noted %v", code, wk.Pages.IsEditingNow(bob, "p", "alice", *at))
+	}
+	if code := ask("POST", "http://localhost"); code != http.StatusOK || !wk.Pages.IsEditingNow(bob, "p", "alice", *at) {
+		t.Errorf("the editor's own poll: %d, not noted", code)
 	}
 }

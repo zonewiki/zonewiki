@@ -16,11 +16,11 @@ import (
 	"zonewiki/internal/wiki/wikitest"
 )
 
-// pageHashAsk: user's GET /api/page-hash/slug with the query q, its status
+// pageHashAsk: user's POST /api/page-hash/slug with the query q, its status
 // and its answer.
 func pageHashAsk(t *testing.T, wk *wiki.Wiki, user, slug string, q url.Values) (int, map[string]any) {
 	t.Helper()
-	r := httptest.NewRequest("GET", "/api/page-hash/"+slug+"?"+q.Encode(), nil)
+	r := httptest.NewRequest("POST", "/api/page-hash/"+slug+"?"+q.Encode(), nil)
 	r.SetPathValue("slug", slug)
 	w := httptest.NewRecorder()
 	web(wk).apiPageHash(w, withAsker(r, access.AsUser(user), ""))
@@ -81,7 +81,7 @@ func TestAnEditorsQuestionIsNoUse(t *testing.T) {
 	t.Cleanup(func() { idle.asked.Store(false) })
 	h := web(wk).countRequests(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	*at = at.Add(time.Minute)
-	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/page-hash/p?hash=x", nil))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/page-hash/p?hash=x", nil))
 	if idle.asked.Load() || idle.last.Load() != at.Add(-time.Minute).UnixNano() {
 		t.Error("the editor's question counted as a request")
 	}

@@ -1,6 +1,6 @@
 // Who else is editing a page (Several editors in docs/spec/editor.md):
 // whose editors of a page asked lately whether it changed (the editor's
-// poll, GET /api/page-hash), and on which section, kept in memory only.
+// poll, POST /api/page-hash), and on which section, kept in memory only.
 
 package pages
 
@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/mdtext"
+	"zonewiki/internal/render"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
 )
@@ -49,16 +51,18 @@ type editingMap struct {
 }
 
 // SeenEditing: rq's user has slug's editor open at now, on the section
-// whose heading line is heading, as the editor sends it ("" the whole
-// page; its text is kept, cut to editingSectionMax runes). Noted only for a
+// whose heading line is h, as the editor sends it, in page, the page's
+// text as it stands: its heading's text is kept (sectionHeading), cut to
+// editingSectionMax runes; "" (the whole page) where h is "" or heads no
+// section of page, so a section told is always one of the page's. Noted only for a
 // signed-in user who may write the page, not a visitor, not in sharing
 // mode; nothing else is noted, and a check that fails notes nothing.
-func (pg *Pages) SeenEditing(rq *shared.Req, slug, heading string, now time.Time) {
+func (pg *Pages) SeenEditing(rq *shared.Req, slug, page, h string, now time.Time) {
 	user, ok := editingAsker(rq)
 	if !ok || !pg.CanWrite(user, slug) {
 		return
 	}
-	section := headingText(heading)
+	section := sectionHeading(page, h)
 	if r := []rune(section); len(r) > editingSectionMax {
 		section = string(r[:editingSectionMax])
 	}
@@ -147,17 +151,22 @@ func editingAsker(rq *shared.Req) (user access.Asker, ok bool) {
 	return user, user.Name != "" && user.Name != store.Visitor
 }
 
-// headingText: the text of the heading line h ("## Setup" gives "Setup"),
-// as a section's editor sends it; "" for a line that isn't one.
-func headingText(h string) string {
-	line, _, _ := strings.Cut(h, "\n")
-	t := strings.TrimSpace(line)
-	if !strings.HasPrefix(t, "#") {
+// sectionHeading: the text of the heading of page's section whose
+// heading line is h, as a section's editor sends it (render.FindSection,
+// as its saves find it), without inline marks ("## **Setup**", or a
+// setext "Setup" over its underline, give "Setup"); "" where page has no
+// such section once (a line made up, a section gone or doubled).
+func sectionHeading(page, h string) string {
+	if h == "" {
 		return ""
 	}
-	t = strings.TrimSpace(strings.TrimLeft(t, "#"))
-	if i := strings.LastIndexFunc(t, func(r rune) bool { return r != '#' }); i >= 0 && strings.HasSuffix(t[:i+1], " ") {
-		t = strings.TrimSpace(t[:i+1]) // a closing sequence of #s
+	_, start, end, ok := render.FindSection(page, 0, render.HeadingKey(h))
+	if !ok {
+		return ""
 	}
-	return t
+	headings := render.HeadingsIn(mdtext.RuneSlice(page, start, end))
+	if len(headings) == 0 {
+		return ""
+	}
+	return mdtext.PlainHeading(headings[0].Text)
 }

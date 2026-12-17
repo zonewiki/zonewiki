@@ -81,7 +81,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   Wiki; *Content cn: changes.go, undo.go, tagrename.go, namehistory.go.
 - **internal/pages**: pages, notes, history: Pages (pagesstruct.go, New,
   pg), in Content: pages.go, pageops*.go (the doors' writes),
-  repointlinks.go, merge.go, editing.go (who else edits), folders.go,
+  repointlinks.go, merge.go, editing.go, folders.go,
   moveuploads.go, quicknotes.go, lastchange.go, deletedpages.go,
   versions.go; texts: messages*.go.
 - **internal/tasks**: tasks and lists: Tasks (tasksstruct.go, New, tk),
