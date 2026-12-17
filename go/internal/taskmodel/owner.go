@@ -94,6 +94,18 @@ func (o Owner) MarshalText() ([]byte, error) {
 	return []byte(o.s), nil
 }
 
+// GobEncode and GobDecode: the owner as gob writes and reads it, its
+// text as when an owner was a string (gob takes no unexported field, and
+// the search saves a task archive's records with it); the zero Owner is
+// refused as in MarshalText.
+func (o Owner) GobEncode() ([]byte, error) { return o.MarshalText() }
+
+// GobDecode: GobEncode's way back (ParseOwner).
+func (o *Owner) GobDecode(b []byte) error {
+	*o = ParseOwner(string(b))
+	return nil
+}
+
 // Check: nil for an owner a constructor made, ErrNoOwner for the zero
 // Owner. Whoever stores an owner or answers by one asks it first, so a
 // field never set is refused rather than taken as someone's.

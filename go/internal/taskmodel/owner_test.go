@@ -1,6 +1,8 @@
 package taskmodel
 
 import (
+	"bytes"
+	"encoding/gob"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -194,5 +196,28 @@ func TestOwnersOrderAsTheirText(t *testing.T) {
 	}
 	if UserOwner("dev") == SpaceOwner("dev") || SpaceOwner("dev") != ParseOwner("@dev") {
 		t.Error("owners compare otherwise than their text")
+	}
+}
+
+// A task goes through gob with its owner, as when the owner was a string:
+// the search saves an archive's records so (tasks.SaveArchiveDocs), and a
+// task gob can't write is no record kept. The
+// zero owner, a zero field gob leaves out, comes back as the zero owner. Seen failing before Owner had
+// GobEncode (gob: type taskmodel.Owner has no exported fields).
+func TestATaskGoesThroughGobWithItsOwner(t *testing.T) {
+	for _, o := range []Owner{SharedOwner(), UserOwner("alice"), SpaceOwner("dev"), PrivateSpaceOwner("a", "b")} {
+		var b bytes.Buffer
+		if err := gob.NewEncoder(&b).Encode([]Task{{ID: "t1", Owner: o}}); err != nil {
+			t.Fatalf("%q: %v", o, err)
+		}
+		var got []Task
+		if err := gob.NewDecoder(&b).Decode(&got); err != nil || len(got) != 1 || got[0].Owner != o {
+			t.Errorf("%q came back as %v (%v)", o, got, err)
+		}
+	}
+	var b bytes.Buffer
+	var got Task
+	if err := gob.NewEncoder(&b).Encode(Task{ID: "t1"}); err != nil || gob.NewDecoder(&b).Decode(&got) != nil || got.Owner.Check() == nil {
+		t.Errorf("a task of the zero owner came back as %q's (%v)", got.Owner, err)
 	}
 }
