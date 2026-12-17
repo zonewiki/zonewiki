@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"zonewiki/internal/render"
 )
 
 // dokuFixture: a small DokuWiki's data/ folder: a start page, a namespace
@@ -390,5 +392,19 @@ func TestADokuWikiPagesTitleIsItsHeading(t *testing.T) {
 	}
 	if got := page(t, plan, "dw/y"); got != "# Later\n\ntext [[dw/z|A <nowiki>\\*\\*b\\*\\*</nowiki>]]\n## Later\n" {
 		t.Errorf("the first heading is the title: %q", got)
+	}
+}
+
+func TestAnEncodedLineBreakInADokuWikiNameStaysEncoded(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"pages/a%0A%0A<div onmouseover=alert(1)>.txt":         "x\n",
+		"pages/n%0D%0A%0D%0A<div onmouseover=alert(2)>/c.txt": "y\n",
+		"pages/b%E2%80%A9%0B.txt":                             "z\n",
+	})
+	env := &render.Env{Wikilink: func(inner string) (string, string, string) { return "<a>", "", "</a>" }}
+	for _, p := range append(plan.Pages, plan.Index) {
+		if html := render.Markdown(p.Text, env, false); strings.Contains(html, "<div") || strings.ContainsAny(p.Text, "\r\v\u2029") {
+			t.Errorf("%s: md %q\nhtml %s", p.Slug, p.Text, html)
+		}
 	}
 }

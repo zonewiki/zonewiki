@@ -113,12 +113,15 @@ func (d *dokuwiki) read() ([]*note, []string, error) {
 }
 
 // dokuName: a file's or folder's name in a DokuWiki as its id has it
-// (DokuWiki writes a letter beyond ASCII percent-encoded).
+// (DokuWiki writes a letter beyond ASCII percent-encoded). One that
+// would decode to a control sign or a line break (no id holds one) stays
+// as written: the name is a page's title and its line on the index page.
 func dokuName(base string) string {
-	if s, err := url.PathUnescape(base); err == nil {
-		return s
+	s, err := url.PathUnescape(base)
+	if err != nil || strings.IndexFunc(s, func(r rune) bool { return unicode.IsControl(r) || mdtext.LineBreak(r) }) >= 0 {
+		return base
 	}
-	return base
+	return s
 }
 
 func joinID(ns, name string) string {
