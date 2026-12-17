@@ -134,8 +134,11 @@ type taskFolders struct {
 // store's Entries, which hands out a link as one and names a folder it
 // couldn't list; the error of a lists folder that is there and can't be
 // listed or holds a link. A list's folder is one that holds something (as
-// git keeps folders).
+// git keeps folders). None for the zero Owner, refused (ErrNoOwner).
 func (s *Store) taskFoldersOf(owner Owner) (taskFolders, error) {
+	if err := owner.Check(); err != nil {
+		return taskFolders{}, err
+	}
 	out := taskFolders{dirs: []string{s.Dir(owner)}, files: map[string]storage.Entry{}, archived: map[string][]string{}, linked: map[string]error{}}
 	lists := filepath.Join(s.Dir(owner), ListsDirName)
 	rel, err := s.relOf(lists)

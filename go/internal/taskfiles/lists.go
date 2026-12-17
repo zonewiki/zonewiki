@@ -312,8 +312,11 @@ func (s *Store) ReadLists(owner Owner) *Registry {
 
 // readRegistry: the bytes of owner's registry, through the store (a link
 // on the way an error, never "not there"); its text while it is pending
-// (WriteListsOf, not landed).
+// (WriteListsOf, not landed). The zero Owner's is refused (ErrNoOwner).
 func (s *Store) readRegistry(owner Owner) ([]byte, error) {
+	if err := owner.Check(); err != nil {
+		return nil, err
+	}
 	rel, err := s.fileRel(s.ListsPath(owner))
 	if err != nil {
 		return nil, err
@@ -349,11 +352,13 @@ func (s *Store) RegistryStamp(owner Owner) (string, error) {
 
 // ReadListsStrict: owner's registry, for a write: a file that is there but
 // unusable is ErrCorrupt, never an empty registry (a write would then drop
-// every list).
+// every list); the zero Owner is ErrNoOwner.
 func (s *Store) ReadListsStrict(owner Owner) (*Registry, error) {
 	raw, err := s.readRegistry(owner)
 	r := &Registry{}
 	switch {
+	case errors.Is(err, taskmodel.ErrNoOwner):
+		return nil, err
 	case errors.Is(err, storage.ErrNotExist):
 	case err != nil:
 		return nil, ErrCorrupt
@@ -381,6 +386,9 @@ func (s *Store) WriteListsLocked(user asker.Asker, owner Owner, r *Registry) ([]
 // Owners(user), and MayWrite), nil when they can: what WriteListsLocked
 // asks, for a write of several to ask before the first.
 func (s *Store) WritesLists(user asker.Asker, owners ...Owner) error {
+	if err := checkOwners(owners); err != nil {
+		return err
+	}
 	for _, owner := range owners {
 		if !slices.Contains(s.Owners(user), owner) {
 			return errors.New("tasks: the lists of " + owner.String() + " in a write by " + user.Name)
@@ -397,6 +405,9 @@ func (s *Store) WritesLists(user asker.Asker, owners ...Owner) error {
 // written (readRegistry), and where it never lands it is dropped at
 // Unlock.
 func (s *Store) WriteListsOf(owner Owner, r *Registry) ([]string, error) {
+	if err := owner.Check(); err != nil {
+		return nil, err
+	}
 	path, text := s.ListsPath(owner), r.Encode()
 	rel, err := s.fileRel(path)
 	if err != nil {

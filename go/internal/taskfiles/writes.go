@@ -571,12 +571,28 @@ func (s *Store) refiledOnly(owner Owner, files []planned) bool {
 	return maps.EqualFunc(now, to, (*Task).Same)
 }
 
-// mayWrite: MayWrite, refused where it isn't set.
+// mayWrite: MayWrite, refused where it isn't set, and for the zero Owner
+// (checkOwners).
 func (s *Store) mayWrite(user asker.Asker, owners ...Owner) error {
+	if err := checkOwners(owners); err != nil {
+		return err
+	}
 	if s.MayWrite == nil {
 		return errors.New("tasks: nobody may write the task files")
 	}
 	return s.MayWrite(user, owners...)
+}
+
+// checkOwners: the first owner of owners that is the zero Owner, refused
+// (taskmodel.ErrNoOwner): whose files it would be is no one's, and the
+// store's Folder may well file it with the shared ones.
+func checkOwners(owners []Owner) error {
+	for _, o := range owners {
+		if err := o.Check(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // due: what writing the file f with tasks does, where it holds raw (rerr:
