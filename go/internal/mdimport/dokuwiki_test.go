@@ -368,3 +368,17 @@ func TestADokuWikiLinksSlashAndTilde(t *testing.T) {
 		t.Errorf("a tilde is below the page: %q", got)
 	}
 }
+
+func TestADokuWikiPagesTitleIsItsHeading(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"pages/x.txt": "===== Intro =====\ntext\n",
+		"pages/y.txt": "text [[z]]\n===== Later =====\n",
+		"pages/z.txt": "===== A <nowiki>**b**</nowiki> =====\n",
+	})
+	if got := page(t, plan, "dw/x"); got != "# Intro\ntext\n" {
+		t.Errorf("a heading on top is the title: %q", got)
+	}
+	if got := page(t, plan, "dw/y"); got != "# Later\n\ntext [[dw/z|A <nowiki>**b**</nowiki>]]\n## Later\n" {
+		t.Errorf("the first heading is the title: %q", got)
+	}
+}

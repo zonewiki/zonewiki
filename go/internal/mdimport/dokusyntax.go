@@ -45,20 +45,40 @@ func unmark(text string, re *regexp.Regexp, held []string) string {
 	return text
 }
 
-// firstDokuHeading: the text of a page's first heading, "" for none.
+// firstDokuHeading: the text of a page's first heading as written, ""
+// for none.
 func firstDokuHeading(raw string) string {
-	masked, _ := maskVerbatim(raw)
+	masked, held := maskVerbatim(raw)
 	for _, line := range mdtext.SplitLines(masked) {
 		if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil && g[2] != "" {
-			return g[2]
+			return unmark(g[2], maskedRE, held)
 		}
 	}
 	return ""
 }
 
+var mdSubheadingRE = regexp.MustCompile(`^#{2,6} (.*)$`)
+
+// titled: text (held's marks in it) with a level 1 heading, the page's
+// title: its first line made one when it is the heading the title comes
+// from, else "# title" on top.
+func titled(text, title string, held []string) string {
+	lines := mdtext.SplitLines(text)
+	for i, l := range lines {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		if g := mdSubheadingRE.FindStringSubmatch(mdtext.LineBody(l)); g != nil && unmark(g[1], maskedRE, held) == title {
+			lines[i] = "# " + strings.TrimLeft(l, "#")[1:]
+			return strings.Join(lines, "")
+		}
+		break
+	}
+	return withTitle(text, title)
+}
+
 // text: n's text as its page holds it. A page without a level 1 heading
-// gets one, its name (the last part of its id), the index's name for the
-// root's start page.
+// gets its title as one (titled).
 func (d *dokuwiki) text(n *note) string {
 	masked, held := maskVerbatim(n.raw)
 	lines := mdtext.SplitLines(masked)
@@ -68,11 +88,7 @@ func (d *dokuwiki) text(n *note) string {
 	}
 	text := out.String()
 	if !hasH1(text) {
-		name := n.listed[strings.LastIndex(n.listed, ":")+1:]
-		if n == d.start {
-			name = d.indexName()
-		}
-		text = withTitle(text, name)
+		text = titled(text, n.title, held)
 	}
 	return unmark(text, maskedRE, held)
 }

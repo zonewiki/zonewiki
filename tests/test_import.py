@@ -112,7 +112,7 @@ def test_a_dokuwikis_data_folder_is_imported_as_one(client, wiki):
     assert resp.status_code == 200, body[:500]
     assert "It is a DokuWiki" in body and "<strong>1 page</strong>" in body and "<strong>1 file</strong>" in body
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
-    assert (wiki / "team/wiki/intro.md").read_text() == "# intro\n\n## Intro\n![A pic|100](/_assets/pic.png) *hi*\n"
+    assert (wiki / "team/wiki/intro.md").read_text() == "# Intro\n![A pic|100](/_assets/pic.png) *hi*\n"
     index = (wiki / "team/index.md").read_text()
     assert index.startswith("# Team Wiki\nSee [[team/wiki/intro|Intro]].\n\nImported from a DokuWiki: 1 page.")
 

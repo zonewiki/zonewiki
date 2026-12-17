@@ -187,6 +187,9 @@ func (d *dokuwiki) readPage(p string, in dokuFolder, taken map[string]bool) erro
 	switch {
 	case name == "start" && in.id == "":
 		n.slug, d.start = d.o.Folder+"/index", n
+		if n.title == name {
+			n.title = d.indexName()
+		}
 		return nil
 	case name == "start":
 		n.slug = d.o.Folder + "/" + in.slug + "/index"
@@ -363,10 +366,10 @@ func sectionID(heading string) string {
 // is the anchor with its "_" as spaces.
 func (d *dokuwiki) heading(n *note, section string) string {
 	want := sectionID(section)
-	masked, _ := maskVerbatim(n.raw)
+	masked, held := maskVerbatim(n.raw)
 	for _, line := range mdtext.SplitLines(masked) {
-		if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil && sectionID(g[2]) == want {
-			return g[2]
+		if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil && sectionID(unmark(g[2], maskedRE, held)) == want {
+			return unmark(g[2], maskedRE, held)
 		}
 	}
 	return strings.ReplaceAll(strings.TrimSpace(section), "_", " ")

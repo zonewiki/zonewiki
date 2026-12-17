@@ -652,8 +652,8 @@ A file in `pages/` that isn't a `.txt` page is left out, reported.
 | `pages/wiki/start.txt` (a namespace's start page) | `my-wiki/wiki/index`, the folder's index page; it takes the name before a page called `index`, which becomes `index-2` |
 | `pages/start.txt` (the wiki's start page) | the top of the import's index page: its text (and title), then what the import adds below it (The import's index page) |
 
-A page's title, for a link's label and on the index page, is its first heading, else the last part of its id.
-A page without a level 1 heading gets `# <the last part of its id>` on top (the import's name for the start page), as a note gets its name.
+A page's title, a link's label, is its first heading as written, else the last part of its id (the import's name for the wiki's start page).
+A page without a level 1 heading gets its title as one, so the wiki's title and the links' labels agree: its first line, when that is the heading the title comes from, becomes `# ` (`===== Intro =====` on top is `# Intro`), else `# <title>` goes on top, as a note gets its name.
 The index page lists a page by its id (`wiki:syntax`).
 
 **Links.**
