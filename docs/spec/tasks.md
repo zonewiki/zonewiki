@@ -422,6 +422,7 @@ There is a choice where you may save both the shared set and your own (`data-tab
 So nothing goes to everyone unasked, and what is shared is a choice made on the screen.
 Neither chosen (no value the page knows) is no set: nothing is sent, never everyone's.
 **Just me** with the name of one of everyone's tabs (not Open): the dialog says, before the save, that your tab takes its place for you and later changes to everyone's don't reach you (MergeTabs); a preset of such a name opens the dialog with it first, where the name can be changed, rather than being added at once.
+**Rename…** of a tab of your own says the same as the new name is typed, when it is one of everyone's.
 Where there is no choice the tab goes where it can and the dialog says where: your own, to who may not change the shared set; My tasks' and the Inbox's, which are yours; a private list's, whose set is yours alone; the shared set, to one who may change it but has no private folder (Zonewiki's own account).
 
 #### Adding a tab

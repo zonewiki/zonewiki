@@ -72,9 +72,10 @@ let onSave = null;
 // more: the filter, grouping and order; limit: the WIP limit (Open's Edit
 // has it alone, a filter tab's with more); whom: Just me / Everyone shown
 // (choice), Just me chosen; where: what the dialog says it saves, or a
-// function of the set chosen.
-let whereOf = null;
-function ask(title, tab, { more = false, limit = more, fixedName = false, where = '', whom = false }, save) {
+// function of the set chosen; set: the set saved to where it is fixed (a
+// tab renamed in its own), else the one whom chooses.
+let whereOf = null, askSet = '';
+function ask(title, tab, { more = false, limit = more, fixedName = false, where = '', whom = false, set = '' }, save) {
   titleEl.textContent = title;
   for (const k of ['name', 'filter', 'group', 'sort', 'limit']) f[k].value = tab[k] || '';
   f.name.readOnly = fixedName;
@@ -84,6 +85,7 @@ function ask(title, tab, { more = false, limit = more, fixedName = false, where 
   whomEl.hidden = !whom;
   f.whom.value = 'own';
   whereOf = typeof where === 'function' ? where : null;
+  askSet = set;
   sayWhere(where);
   errorEl.hidden = true;
   onSave = save;
@@ -91,7 +93,7 @@ function ask(title, tab, { more = false, limit = more, fixedName = false, where 
   (fixedName ? f.filter : f.name).focus();
 }
 function sayWhere(where) {
-  const set = newSet(f.whom.value);
+  const set = askSet || newSet(f.whom.value);
   const text = whereOf ? [whereOf(set), hidesWords(set, f.name.value)].filter(Boolean).join(' ') : where;
   whereEl.textContent = text;
   whereEl.hidden = !text;
@@ -245,7 +247,8 @@ function editTab(t) {
 function runTab(t, action) {
   const set = sets[t.set] || [], own = t.set === 'own';
   if (action === 'rename') {
-    ask('Rename tab', { name: t.name }, {}, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }, own), t.open ? 'open' : v.name));
+    // Says, as the name is typed, where it would hide everyone's (hidesWords).
+    ask('Rename tab', { name: t.name }, { set: t.set, where: () => '' }, v => save(t.set, tabsAfter('rename', set, { name: t.name, to: v.name }, own), t.open ? 'open' : v.name));
   } else if (action === 'edit') {
     editTab(t);
   } else if (action === 'left' || action === 'right') {

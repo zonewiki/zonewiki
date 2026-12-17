@@ -934,6 +934,72 @@ def test_just_me_over_a_name_of_everyones_says_so(page, wiki):
     expect(where).not_to_contain_text("hidden for you")
 
 
+def test_renaming_an_own_tab_over_everyones_says_so(page, wiki):
+    """Rename… of a tab of one's own to a name of everyone's tabs (Today,
+    on All tasks) says, as the name is typed, that it hides everyone's for
+    you, as adding one does; another name says nothing."""
+    page.goto("/tasks?view=open")
+    expect(page.locator("#tasks-tabs [role=tab]", has_text="Today")).to_have_count(1)
+    page.locator(".tasks-tabs-plus").click()
+    page.locator(".task-menu").get_by_role("menuitem", name="Tomorrow").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-own", "1")
+    tabs_edit_menu(page, "Tomorrow").get_by_role("menuitem", name="Rename…").click()
+    where = page.locator("#task-tab-where")
+    expect(where).to_be_hidden()
+    page.locator("#task-tab-modal [name=name]").fill("today")
+    expect(where).to_contain_text("Everyone’s tab “today” is then hidden for you")
+    page.locator("#task-tab-modal [name=name]").fill("Later")
+    expect(where).to_be_hidden()
+    tabs_edit_save(page)
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Later"])
+
+
+def test_the_plus_adds_each_preset_with_its_filter(page, wiki):
+    """Each preset of the + is added with its filter: Today by:today,
+    Tomorrow by:tomorrow, Next 7 days by:+7 (Just me, on a list whose set
+    has none of them)."""
+    make_list(page, "shop")
+    was = list_tabs_e_shared(page)
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": [{"name": "Open", "open": "1"}], "was_tabs": was}).ok
+    for name, words in (("Today", "by:today"), ("Tomorrow", "by:tomorrow"), ("Next 7 days", "by:+7")):
+        page.goto("/tasks?list=shop")
+        page.locator(".tasks-tabs-plus").click()
+        page.locator(".task-menu").get_by_role("menuitem", name=name).click()
+        expect(page.locator("#tasks-tabs .active")).to_have_text([name])
+        expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-filter", words)
+        expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-own", "1")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Tomorrow", "Next 7 days"])
+
+
+def test_the_inbox_asks_no_whom(page, wiki):
+    """The Inbox's tabs are one's own: Save as tab and the + ask no Just
+    me / Everyone, and a preset is added to its set."""
+    page.goto("/tasks?list=inbox")
+    page.locator("#task-filter-search").fill("#food")
+    page.locator(".chip-input-save").click()
+    expect(page.locator("#task-tab-modal [data-tab-whom]")).to_be_hidden()
+    page.locator("#task-tab-modal").get_by_role("button", name="Cancel").click()
+    page.locator(".tasks-tabs-plus").click()
+    menu = page.locator(".task-menu")
+    expect(menu.locator(".task-menu-row button")).to_have_count(0)
+    menu.get_by_role("menuitem", name="Tomorrow").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Tomorrow"])
+    assert "Tomorrow" in json.dumps(json.loads(own_tasks_file(wiki.root, "lists.json").read_text()).get("inbox_tabs"))
+
+
+def test_an_all_tasks_embed_draws_all_tasks_set(page, wiki):
+    """An embed of All tasks on a page ([[tasks: tag=…]]) draws All
+    tasks' stored set of everyone's, not the default."""
+    page.goto("/tasks?view=open")
+    was = json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))
+    tabs = [{"name": "Open", "open": "1"}, {"name": "Doing", "filter": "by:today"}, {"name": "Later", "filter": "by:+7"}]
+    assert page.request.post("/api/tasks/settings", data={"all": True, "tabs": tabs, "was_tabs": was}).ok
+    wiki.write("tagged", "# Tagged\n\n[[tasks: tag=food]]\n")
+    page.goto("/page/tagged")
+    expect(tabs_edit_names(page)).to_have_text(["Open", "Doing", "Later"])
+    expect(page.locator("#tasks-tabs [role=tab]", has_text="Later")).to_have_attribute("data-tab-filter", "by:+7")
+
+
 def test_no_choice_of_whom_saves_nothing(page, wiki):
     """Neither Just me nor Everyone chosen (a value the page doesn't know):
     the dialog sends nothing, never a tab for everyone."""
