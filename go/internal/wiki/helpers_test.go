@@ -29,7 +29,7 @@ func withUsers(t *testing.T, wk *Wiki, names ...string) {
 	t.Helper()
 	wk.Store.Settings().Users = map[string]*User{}
 	for _, n := range names {
-		wk.Store.Settings().Users[n] = &User{Name: n}
+		wk.Store.Settings().Users[n] = &User{Name: n, Role: people.RoleEditor}
 	}
 }
 
@@ -43,7 +43,7 @@ func withGroups(t *testing.T, wk *Wiki, includes map[string][]string, users ...s
 	s.Users, s.Includes = map[string]*User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &User{Name: name}
+		s.Users[name] = &User{Name: name, Role: people.RoleEditor}
 		if groups != "" {
 			s.Users[name].Groups = strings.Split(groups, ",")
 		}

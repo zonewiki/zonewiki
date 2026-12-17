@@ -297,22 +297,29 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 		at = nil
 	}
 	if shown && sv.wk.Access.CanManageList(user, list) {
-		if at == nil {
-			at = &embedSettingsAt{Index: -1}
-		}
-		set := map[string]string{}
-		for _, k := range tasksyntax.ListSettingKeys {
-			if v := list.Params.Get(k); v != "" {
-				set[k] = v
-			}
-		}
-		if list.NoShare {
-			set["noshare"] = "1"
-		}
-		at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
-		// Left out of My tasks counts for a list that is the user's own.
-		at.Home = list.Private()
+		at = withListSettings(at, list)
 	}
+	return at
+}
+
+// withListSettings: at (a new one where nil) with the settings of list,
+// which the user may manage, for its dialog (embedSettingsFor).
+func withListSettings(at *embedSettingsAt, list wiki.ListInfo) *embedSettingsAt {
+	if at == nil {
+		at = &embedSettingsAt{Index: -1}
+	}
+	set := map[string]string{}
+	for _, k := range tasksyntax.ListSettingKeys {
+		if v := list.Params.Get(k); v != "" {
+			set[k] = v
+		}
+	}
+	if list.NoShare {
+		set["noshare"] = "1"
+	}
+	at.List, at.ListSettings = list.Ref, jsonobj.Text(set)
+	// Left out of My tasks counts for a list that is the user's own.
+	at.Home = list.Private()
 	return at
 }
 
@@ -796,18 +803,8 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 		ph := tasksPlaceholder + "_" + strconv.Itoa(len(found))
 		params := tasksyntax.ParseTasksParams(tasksyntax.EmbedArgs(g))
 		params.Src = &wiki.EmbedSrc{Index: len(found), Raw: tasksyntax.EmbedArgs(g)}
-		if name := tasksyntax.CleanList(params.Get("list")); name == "" || tasksyntax.IsInbox(name, lists) || tasksyntax.IsMine(name, lists) || tasksyntax.IsAll(name, lists) {
-			// No list= or list=all: All tasks; list=mine: My tasks, to who
-			// has them (HasMine; All tasks to who hasn't); list=inbox: the
-			// Inbox (the tasks in no list). Each with its own settings, as
-			// /tasks shows it.
-			shown := sv.allTasksParams(rq.Who())
-			switch {
-			case tasksyntax.IsMine(name, lists) && sv.wk.Tasks.HasMine(rq.Who()):
-				shown = sv.wk.Tasks.MineParams(rq.Who())
-			case tasksyntax.IsInbox(name, lists):
-				shown = sv.inboxParams(rq.Who())
-			}
+		name := tasksyntax.CleanList(params.Get("list"))
+		if shown, ok := sv.sourceShown(rq.Who(), name, lists); ok {
 			shown = onPage(shown, params)
 			found = append(found, embedded{params: shown})
 			scopes = append(scopes, paramsScope(shown, lists, sv.wk.Tasks.HasMine(rq.Who())))
@@ -833,6 +830,23 @@ func (sv *Server) processTasksEmbeds(rq *shared.Req, text, page string, settings
 		embeds = append(embeds, tasksEmbed{tasksPlaceholder + "_" + strconv.Itoa(i), html})
 	}
 	return text, embeds
+}
+
+// sourceShown: what an embed whose list= is name shows where it names no
+// list (processTasksEmbeds): no list= or list=all, All tasks; list=mine,
+// My tasks, to who has them (HasMine; All tasks to who hasn't);
+// list=inbox, the Inbox (the tasks in no list). Each with its own
+// settings, as /tasks shows it. false: name is a list's.
+func (sv *Server) sourceShown(who asker.Asker, name string, lists map[string]wiki.ListInfo) (wiki.TasksParams, bool) {
+	switch {
+	case tasksyntax.IsMine(name, lists) && sv.wk.Tasks.HasMine(who):
+		return sv.wk.Tasks.MineParams(who), true
+	case tasksyntax.IsInbox(name, lists):
+		return sv.inboxParams(who), true
+	case name == "" || tasksyntax.IsMine(name, lists) || tasksyntax.IsAll(name, lists):
+		return sv.allTasksParams(who), true
+	}
+	return wiki.TasksParams{}, false
 }
 
 // assignablePeople: who a task can be assigned to, and who asks ("me"): for

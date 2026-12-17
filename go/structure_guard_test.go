@@ -547,7 +547,6 @@ var complexFuncs = map[string]int{
 	"internal/web/tasksapi.go Server.apiBatchComplete":      27,
 	"internal/web/tasksapi.go Server.apiBatchUpdate":        24,
 	"internal/web/tasksembed.go Server.buildTasksEmbed":     35,
-	"internal/web/tasksembed.go Server.embedSettingsFor":    17,
 	"internal/web/tasksembed.go Server.taskMore":            19,
 	"internal/web/uploadsweb.go Server.apiUpload":           21,
 	"internal/web/views.go Server.currentModule":            17,

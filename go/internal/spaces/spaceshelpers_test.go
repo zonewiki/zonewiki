@@ -69,7 +69,7 @@ type spacesTestWiki struct {
 // (TellCommit); a swap of the settings forgets content's caches, as the
 // wiki's settingsSwapped (ForgetSettingsCaches); a change of the settings
 // is the wiki's settingsTaken (EndGoneUsersGrants, EndFormerAdminsLinks,
-// KickDigests); a task written is news's (TaskWritten). When the test
+// SeedMineTabs, KickDigests); a task written is news's (TaskWritten). When the test
 // ends, what it still had running has ended, as Wiki.Settle waits for it.
 func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 	t.Helper()
@@ -87,6 +87,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 		func(old, s *people.Settings) {
 			_ = cn.Access.EndGoneUsersGrants(old, s)
 			_ = sps.EndFormerAdminsLinks(old, s)
+			cn.Tasks.SeedMineTabs(s)
 			nw.KickDigests()
 		},
 		taskspkg.Hooks{TaskWritten: func(w taskspkg.TaskWrite) { nw.TaskWritten(w) }})
