@@ -715,6 +715,7 @@ It escapes every sign markdown or Zonewiki reads, wherever it stands and whateve
 | `\`, `` ` ``, `*`, `_`, `[`, `]`, `<`, `>`, `$`, `@`, `~`, `&`, `!`, `#` | escaped with a backslash: `a\_b`, `\$5`, `\@alice` (no tag, entity, link, wikilink, embed, footnote, code span, emphasis, strikethrough, math, mention or heading) |
 | `\|` | `&#124;`: a table splits a row at `\|` even escaped, and an image's caption would read `\|300` as a width |
 | a line starting `- `, `+ `, `1. `, `1) `, `: `, or only `=` or `-` (no rule) | the sign escaped: `\- not a list`, `1\. not a list` |
+| a line that converts to one tag alone (`<del>`, `\\` as `<br>`) | the tag with `&#32;` after it: an inline tag, not an HTML block's start (whose lines after it would be raw) |
 | a smiley (`:-)`) | as written |
 
 A wikilink's label is escaped for what its label reads (markdown, its HTML escaped by the renderer: no `<` or `&` escaped), its `[`, `]` and `\|` taken out.
@@ -732,7 +733,7 @@ A page is read without its byte order mark and with `\n` line ends; the private-
 | `<code>`, `<file>`, `<nowiki>`, `<html>`, `<php>` never closed | text, as DokuWiki shows it: the rest of the page converted as if it weren't there, reported as lost ("never closed") |
 | `> text`, `>> text` | `> text`, `> > text`; a line at another level than the one before starts its own paragraph |
 | `----` (four or more) | `---`, a blank line before and after (on a page's first line after a blank one, so it is no frontmatter) |
-| `<note>`, `<note tip>`, `<note important>`, `<note warning>` … `</note>` (the note plugin), at a line's start and end | a callout (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`; another kind a note), its text converted as the page's |
+| `<note>`, `<note tip>`, `<note important>`, `<note warning>` … `</note>` (the note plugin), at a line's start and end | a callout (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`; another kind a note), its text converted as the page's, a code block in it too |
 | `((text))` | a markdown footnote `[^1]`, numbered in the page's order, its text (converted) at the page's end |
 | `%%text%%`, `<nowiki>text</nowiki>` | the text, every sign markdown reads escaped |
 | `<wrap>`, `<WRAP>`, another tag DokuWiki hasn't, `~~NOTOC~~`, `~~NOCACHE~~`, any `~~WORD~~` | kept as text (escaped), reported as lost once a page |
