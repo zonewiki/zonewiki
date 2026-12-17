@@ -39,7 +39,7 @@ func newsWithGroups(t *testing.T, wk *newsWiki, includes map[string][]string, us
 	s.Users, s.Includes = map[string]*people.User{}, includes
 	for _, u := range users {
 		name, groups, _ := strings.Cut(u, ":")
-		s.Users[name] = &people.User{Name: name}
+		s.Users[name] = &people.User{Name: name, Role: people.RoleEditor}
 		if groups != "" {
 			s.Users[name].Groups = strings.Split(groups, ",")
 		}
@@ -55,7 +55,7 @@ func newsWithUsers(t *testing.T, wk *newsWiki, names ...string) {
 	t.Helper()
 	wk.Store.Settings().Users = map[string]*people.User{}
 	for _, n := range names {
-		wk.Store.Settings().Users[n] = &people.User{Name: n}
+		wk.Store.Settings().Users[n] = &people.User{Name: n, Role: people.RoleEditor}
 	}
 }
 
