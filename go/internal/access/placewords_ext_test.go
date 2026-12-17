@@ -1,6 +1,8 @@
 package access
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"zonewiki/internal/people"
 )
@@ -70,5 +72,46 @@ func TestTheMarkSaysWhoReadsAndWhoWrites(t *testing.T) {
 	set(people.SpaceEntry{Who: "alice", Role: people.SpaceOwns}, people.SpaceEntry{Who: "bob", Role: people.SpaceWrites})
 	if got, want := ac.PageMark("spaces/dev/x", AsUser("alice")).Title, "dev: alice and bob see this page"; got != want {
 		t.Errorf("no reader: %q, want %q", got, want)
+	}
+}
+
+// PageMark names up to three people; more are said by their number, their
+// names in its tip, the first twenty and how many more where that leaves out more than one.
+func TestTheMarkNamesFewAndCountsMany(t *testing.T) {
+	t.Parallel()
+	ac := testAccess(t, nil)
+	team := func(n int) {
+		t.Helper()
+		users := make([]string, n)
+		for i := range users {
+			users[i] = fmt.Sprintf("u%02d:dev", i+1)
+		}
+		withGroups(t, ac, nil, users...)
+	}
+	mark := func() Mark { return ac.PageMark("spaces/dev/x", AsUser("u01")) }
+	team(3)
+	if got, want := mark(), (Mark{Label: "dev", Href: "/groups/dev", Title: "dev: u01, u02 and u03 see this page"}); got != want {
+		t.Errorf("three: %+v, want %+v", got, want)
+	}
+	team(4)
+	if got, want := mark(), (Mark{Label: "dev", Href: "/groups/dev", Title: "dev: 4 people see this page", Tip: "u01, u02, u03 and u04"}); got != want {
+		t.Errorf("four: %+v, want %+v", got, want)
+	}
+	names := func(n int) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = fmt.Sprintf("u%02d", i+1)
+		}
+		return out
+	}
+	for n, tip := range map[int]string{
+		20: strings.Join(names(19), ", ") + " and u20",
+		21: strings.Join(names(20), ", ") + " and u21", // never "and 1 others"
+		22: strings.Join(names(20), ", ") + " and 2 others",
+	} {
+		team(n)
+		if got, want := mark(), (Mark{Label: "dev", Href: "/groups/dev", Title: fmt.Sprintf("dev: %d people see this page", n), Tip: tip}); got != want {
+			t.Errorf("%d: %+v, want %+v", n, got, want)
+		}
 	}
 }

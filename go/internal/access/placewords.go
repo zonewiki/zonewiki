@@ -177,18 +177,45 @@ func roleSaid(entries []string, reads bool) string {
 
 // WhoSees: who sees what is kept at p, by its member list (PlaceSeers), as
 // a sentence's start: "anna, bo and carol see", "anna sees", "14 people
-// see", "nobody sees".
+// see" for more than eight, "nobody sees".
 func (ac *Access) WhoSees(p place.Place) string {
-	who := ac.PlaceSeers(p)
+	return whoSee(ac.PlaceSeers(p), 8)
+}
+
+// whoSee: who as a sentence's start, by name up to most of them, by their
+// number past it.
+func whoSee(who []string, most int) string {
 	switch {
 	case len(who) == 0:
 		return "nobody sees"
 	case len(who) == 1:
 		return who[0] + " sees"
-	case len(who) > 8:
+	case len(who) > most:
 		return store.Itoa(len(who)) + " people see"
 	}
-	return strings.Join(who[:len(who)-1], ", ") + " and " + who[len(who)-1] + " see"
+	return NamesAnd(who).String() + " see"
+}
+
+// markNames: the most people a page's mark names (the row above its
+// title, short enough for a phone's line); more are said by their number,
+// their names in the mark's tip, at most markTipNames of them.
+const (
+	markNames    = 3
+	markTipNames = 20
+)
+
+// markTip: the names behind a mark that says who by their number, as its
+// tip shows them: "anna, bo, carol and dana", the first markTipNames
+// "and 80 others" where that leaves out more than one; "" for a mark that
+// names them itself.
+func markTip(who []string) string {
+	switch {
+	case len(who) <= markNames:
+		return ""
+	case len(who) > markTipNames+1:
+		return msgNamesAndOthers.With(strings.Join(who[:markTipNames], ", "), len(who)-markTipNames).String()
+	}
+	return NamesAnd(who).String()
 }
 
 // everyoneIn: the main space p takes in everyone who uses the wiki: its
@@ -531,12 +558,13 @@ func PlaceIcon(p place.Place) string {
 // of a page there: 🔒 for the user's own private page, 👥 and
 // the space's title (SpaceTitle) for a made space's and for the main
 // space's while its everyone isn't in it ("dev: anna, bo and carol see this
-// page", "Wiki: alice and dana see this page"; a large space is said by its
-// number), its list by role where an entry of it reads ("Handbook:
-// everyone reads, @hr writes": whoReadsWrites). A list that can't be read
-// takes in no one, and is said so ("nobody sees this page").
+// page", "Wiki: alice and dana see this page"; more than markNames people
+// are said by their number, "dev: 8 people see this page"), its list by
+// role where an entry of it reads ("Handbook: everyone reads, @hr writes":
+// whoReadsWrites). A list that can't be read takes in no one, and is said
+// so ("nobody sees this page").
 func (ac *Access) PlaceMark(p place.Place) (icon, title string) {
-	icon, name, who := ac.placeWho(p)
+	icon, name, who, _ := ac.placeWho(p)
 	if icon == "" {
 		return "", ""
 	}
@@ -544,30 +572,33 @@ func (ac *Access) PlaceMark(p place.Place) (icon, title string) {
 }
 
 // placeWho: PlaceMark's parts: the icon, the place's name in it (its
-// title) and who sees a page there; all empty for a place with no mark.
-func (ac *Access) placeWho(p place.Place) (icon, name, who string) {
+// title), who sees a page there and, where that is their number, their
+// names (markTip); all empty for a place with no mark.
+func (ac *Access) placeWho(p place.Place) (icon, name, who, tip string) {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒", ac.privateTitle(p), "only you see this page"
+		return "🔒", ac.privateTitle(p), "only you see this page", ""
 	case place.OfEveryone:
 		if ac.everyoneIn(p) {
-			return "", "", ""
+			return "", "", "", ""
 		}
 	case place.OfSpace:
 	default:
-		return "", "", ""
+		return "", "", "", ""
 	}
 	if who, ok := ac.whoReadsWrites(p); ok {
-		return "👥", ac.SpaceTitle(p), who
+		return "👥", ac.SpaceTitle(p), who, ""
 	}
-	return "👥", ac.SpaceTitle(p), ac.WhoSees(p) + " this page"
+	seers := ac.PlaceSeers(p)
+	return "👥", ac.SpaceTitle(p), whoSee(seers, markNames) + " this page", markTip(seers)
 }
 
 // Mark is what the row under a page's title says of who sees it
 // (PageMark, the meta row): the space's label, its home and the words,
-// which start with the label; Label "" for no mark. The page view draws
-// 🔒 for a page of the user's own (MarkedAs), 👥 for any other.
-type Mark struct{ Label, Href, Title string }
+// which start with the label, and Tip, the people's names where the words
+// say only their number (markTip); Label "" for no mark. The page view
+// draws 🔒 for a page of the user's own (MarkedAs), 👥 for any other.
+type Mark struct{ Label, Href, Title, Tip string }
 
 // PageMark: the mark of the page slug, of a made space, of the main space
 // while its everyone isn't in it, or of a private space besides the
@@ -581,7 +612,7 @@ type Mark struct{ Label, Href, Title string }
 // (PlaceSeers), however the list is written.
 func (ac *Access) PageMark(slug string, user Asker) Mark {
 	p := ac.PlaceOf(slug)
-	icon, _, who := ac.placeWho(p)
+	icon, _, who, tip := ac.placeWho(p)
 	if icon == "" || p.Kind == place.OfUser && p.Space == "" {
 		return Mark{}
 	}
@@ -589,7 +620,7 @@ func (ac *Access) PageMark(slug string, user Asker) Mark {
 		who = "only you so far"
 	}
 	label := ac.MarkLabel(p, user)
-	return Mark{label, HomeURL(p), label + ": " + who}
+	return Mark{Label: label, Href: HomeURL(p), Title: label + ": " + who, Tip: tip}
 }
 
 // MarkedAs: a place as the templates and the browser's code are told it,

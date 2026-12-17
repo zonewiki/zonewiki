@@ -150,7 +150,7 @@ var accessForDoors = []string{
 	"Grant.AccessExpires", "Grant.Client", "Grant.ClientHash", "Grant.ID", "Grant.Less", "Grant.Made", "Grant.NoPrivate",
 	"Grant.PrevRefresh", "Grant.ReadOnly", "Grant.Redirect", "Grant.Refresh", "Grant.RefreshExpires", "Grant.Spaces",
 	"Grant.Used", "Grant.User", "GrantTokens.Access", "GrantTokens.Refresh", "Less.NoPrivate", "Less.ReadOnly", "Less.Spaces",
-	"Mark.Href", "Mark.Label", "Mark.Title",
+	"Mark.Href", "Mark.Label", "Mark.Tip", "Mark.Title",
 	// The routes' gate by a page's name that asks no file of a store that
 	// keeps none (B6.8c1a): the web's, where SafePath was asked for a name.
 	// And the key a page's name has there (B6.8c3a: moved from content, so

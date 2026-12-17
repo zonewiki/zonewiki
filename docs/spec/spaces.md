@@ -249,7 +249,7 @@ A page says in the row above its title who sees it (`.page-seen`, the file row's
 A made space and a private one are named by their title, their name where they have none.
 Where its title is also the main space's, or that of another space you are in, the row gives the title with the name ("The garden (garden): …"), as a title is anyone's to give.
 The words lead to the space's home.
-After the title they say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than eight by their number, "14 people see"), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
+After the title they say who sees the page: the people its list takes in ("Recipes: anna, bo and carol see this page"; more than three by their number, "Recipes: 14 people see this page", short enough for a phone's line, their names in the link's tooltip, of more than twenty-one the first twenty "and 3 others", `markTip`), or, where an entry of the list only reads, the entries as written, by role ("Handbook: everyone reads, @hr writes").
 A member list that can't be read takes in no one, and the mark says so ("nobody sees this page").
 The breadcrumb starts with **👥 title** in a space you are in, **🔒 Private** in your personal space and **🔒 title** in another private space, each leading to its top's folder view (The folder view of a space, below); in the main space it starts with the folders, as without spaces.
 The search modal's page list carries a made space's title with each of its pages (`space` in `/api/pages-list`), which the 👥's tooltip there names.

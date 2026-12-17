@@ -107,7 +107,7 @@ A folder `spaces/<name>/` is a space: only the people on its member list see and
 Each space you are in has a pill in the module switcher (`g g`) that opens its home page; with several, the pill says **Spaces** and opens a menu.
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).
-- A space's pages say 👥, the space's title and who sees them under their title, such as **👥 Dev team: anna and bo see this page.**
+- A space's pages say 👥, the space's title and who sees them above their title, such as **👥 Dev team: anna and bo see this page.** With more than three people it says how many (**👥 Dev team: 8 people see this page.**); hold the pointer over it for their names.
   Files you upload to them stay in the space.
 - The space's title at the start of the breadcrumb lists its pages, with **New page here** and, on a folder, **Move folder…** ([Moving a page to more or fewer readers](#moving-a-page-to-more-or-fewer-readers)).
 

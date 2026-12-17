@@ -170,6 +170,27 @@ def test_the_file_row_is_in_the_sheets_top_corners_above_the_title(new_page, wik
     assert changed["y"] + changed["height"] <= header["y"] < tags["y"], (changed, header, tags)
 
 
+def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch):
+    """A space of more than three says how many see the page, their names
+    in the mark's tip: one line above the title on a phone, however long
+    the names."""
+    names = ["alexander", "bettina", "christoph", "dominik", "elisabeth", "florian", "gustav", "mary"]
+    (wiki.root / ".zone/spaces").mkdir(parents=True, exist_ok=True)
+    (wiki.root / layout.member_list("garden")).write_text(
+        "title = The garden\nmembers = " + ", ".join(n + ":writes" for n in names) + "\n")
+    wiki.write("spaces/garden/shed", STRESS)
+    monkeypatch.setattr(settings, "USERS", {n: ("pw", f"t{i}") for i, n in enumerate(names)})   # the server starts again, with them
+    phone = new_page(**TOUCH_PHONE)
+    phone.request.post("/login", form={"username": "mary", "password": "pw"})
+    phone.goto("/page/spaces/garden/shed")
+    seen = phone.locator(".page-file-row > a.page-seen")
+    expect(seen).to_have_text("👥 The garden: 8 people see this page.")
+    expect(seen).to_have_attribute("title", ", ".join(names[:-1]) + " and mary")
+    still(phone)
+    line = phone.evaluate("parseFloat(getComputedStyle(document.querySelector('.page-seen')).lineHeight)")
+    assert box_of(seen)["height"] < 1.5 * line, "the mark wraps"
+
+
 def test_tldr_toggle_reveals_text_below_tags(page, wiki):
     wiki.write("stress", STRESS)
     page.goto("/page/stress")

@@ -231,7 +231,7 @@
 {{define "file_row" -}}
 {{if or .Private .Mark.Title .Changed -}}
 <div class="page-file-row">
-{{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}">{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
+{{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}"{{if .Mark.Tip}} title="{{.Mark.Tip}}"{{end}}>{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
 {{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>{{if $.Commit}} — uncommitted{{end}}
 {{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}</div>{{end -}}
 </div>
