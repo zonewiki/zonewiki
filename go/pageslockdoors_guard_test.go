@@ -6,6 +6,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -174,15 +175,16 @@ var take = func(sv *Server) { sv.wk.Shared.WithPagesLocked(nil) }
 	}
 }
 
-// pagesHeldFree: where a PagesHeld may be made or kept: package shared,
-// which makes it (its tests hand the zero value to CheckHeld), and
-// sharedtest, the tests' way to hold the lock (HoldPages returns one,
-// after Fatalf the zero value).
-var pagesHeldFree = []string{"internal/shared/"}
+// pagesHeldFree: where a PagesHeld may be made or kept beside package
+// shared's own folder (internal/shared/, which makes it; its tests hand
+// the zero value to CheckHeld): sharedtest, the tests' way to hold the
+// lock (HoldPages returns one, after Fatalf the zero value). Another
+// package under shared is held as any other.
+var pagesHeldFree = []string{"internal/shared/sharedtest/"}
 
-// TestNoPagesHeldIsMadeOutsideShared: outside pagesHeldFree, in every Go
-// file under go/ (tests too, whatever their build tags; testdata
-// skipped), shared.PagesHeld (under any import name) is named only as a
+// TestNoPagesHeldIsMadeOutsideShared: outside package shared's folder
+// and pagesHeldFree, in every Go file under go/ (tests too, whatever
+// their build tags; testdata skipped), shared.PagesHeld (under any import name) is named only as a
 // parameter's type, in a func's signature or a func type: so a value
 // comes only from the WithPagesLocked that handed it down, or from a
 // test's sharedtest.HoldPages, never a zero value. A dot import of shared
@@ -227,7 +229,7 @@ func TestNoPagesHeldIsMadeOutsideShared(t *testing.T) {
 // is named other than as a parameter's type, and where shared is
 // imported with a dot; none in pagesHeldFree.
 func pagesHeldZeroes(fset *token.FileSet, p string, f *ast.File) []string {
-	if pagesLockAllowed(p, pagesHeldFree) {
+	if path.Dir(p) == "internal/shared" || pagesLockAllowed(p, pagesHeldFree) {
 		return nil
 	}
 	var found []string
@@ -312,6 +314,12 @@ type writer func(shared.PagesHeld, string) error`, 0},
 		{"sharedtest", "internal/shared/sharedtest/zz.go", `package sharedtest
 import "zonewiki/internal/shared"
 func zero() shared.PagesHeld { return shared.PagesHeld{} }`, 0},
+		{"shared's own tests", "internal/shared/zz_test.go", `package shared_test
+import "zonewiki/internal/shared"
+func zero() shared.PagesHeld { return shared.PagesHeld{} }`, 0},
+		{"a sibling under shared", "internal/shared/heldx/zz.go", `package heldx
+import "zonewiki/internal/shared"
+var Z shared.PagesHeld`, 1},
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, c.path, c.src, parser.SkipObjectResolution)
