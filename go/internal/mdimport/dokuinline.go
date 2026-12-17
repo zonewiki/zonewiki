@@ -110,12 +110,14 @@ func bareURL(u string) string {
 }
 
 // bareURLEnd: the bare URL m without the signs that end a sentence after
-// it (".", ",", ")" with no "(" in it …), as the renderer links one.
+// it (".", ",", ")" with no "(" in it …), as the renderer links one. The
+// parentheses are counted once: a count a turn made it quadratic.
 func bareURLEnd(m string) string {
+	opened, closed := strings.Count(m, "("), strings.Count(m, ")")
 	for {
 		u := strings.TrimRight(m, ".,:;!?'*_~")
-		if strings.HasSuffix(u, ")") && strings.Count(u, "(") < strings.Count(u, ")") {
-			u = u[:len(u)-1]
+		if strings.HasSuffix(u, ")") && opened < closed {
+			u, closed = u[:len(u)-1], closed-1
 		}
 		if u == m {
 			return u

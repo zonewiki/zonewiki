@@ -349,6 +349,7 @@ func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
 		// Each a second or so if quadratic at a tenth of the size: minutes here.
 		"200,000 unclosed <note> lines": strings.Repeat("<note>\n", 200000),
 		"4 MB of [ without ]":           strings.Repeat("[a", 2000000),
+		"a bare URL, 4 MB of .) after":  "http://a" + strings.Repeat(".)", 2000000),
 	} {
 		dokuWithin(t, name, 20*time.Second, func() { dokuLine(t, in) })
 	}
