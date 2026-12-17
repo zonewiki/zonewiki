@@ -230,7 +230,7 @@ func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.O
 	private := jsonobj.True(snap["private"]) && tk.PrivateFolder(user) != ""
 	ref, _ := jsonobj.As[string](snap["list"])
 	space, _ := jsonobj.As[string](snap["space"])
-	home, own := taskmodel.SharedOwner, tk.InboxOwner(user)
+	home, own := taskmodel.SharedOwner(), tk.InboxOwner(user)
 	switch {
 	case private:
 		home = own
@@ -243,9 +243,9 @@ func (tk *Tasks) placeSnapshot(user access.Asker, t *access.Task, snap jsonobj.O
 		place = owner
 	}
 	if place.Personal() {
-		place = taskmodel.SharedOwner
+		place = taskmodel.SharedOwner()
 	}
-	t.List, t.Owner = "", taskmodel.SharedOwner
+	t.List, t.Owner = "", taskmodel.SharedOwner()
 	l, found := lists[tasksyntax.ListRef(owner, name)]
 	found = found && named && l.Owner == owner && l.Private() == private
 	switch {

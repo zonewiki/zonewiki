@@ -726,7 +726,7 @@ func (s *Store) settle(tl *taskLanding, d storage.Landed, err error) {
 		kept := make([]*Task, len(tasks))
 		for i, t := range tasks {
 			kept[i] = t.Clone()
-			kept[i].Owner = taskmodel.SharedOwner
+			kept[i].Owner = taskmodel.SharedOwner()
 		}
 		s.keep(rel, parsedFile{at: at, tasks: kept, ok: true, used: time.Now()})
 	}

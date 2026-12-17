@@ -111,14 +111,14 @@ func (ac *Access) taskFilesOwner(id string) (owner Owner, ok bool) {
 	t, err := ac.TaskFiles.FindStrict(id)
 	switch {
 	case err != nil:
-		return taskmodel.SharedOwner, false
+		return Owner{}, false
 	case t != nil && t.ID == id:
 		return t.Owner, true
 	}
 	if by := ac.UnsavedBy(id); by != "" {
 		return taskmodel.UserOwner(by), true
 	}
-	return taskmodel.SharedOwner, true
+	return taskmodel.SharedOwner(), true
 }
 
 // KeptFolder: where the uploads of p are on disk, relative to the wiki:

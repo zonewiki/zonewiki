@@ -339,7 +339,7 @@ func (sv *Server) apiClosed(w http.ResponseWriter, r *http.Request) error {
 		return refusal.Refuse(wiki.MsgTaskLimitInvalid)
 	}
 	user := userOf(r)
-	in, filter := sv.wk.Tasks.ScopeFilter(user, queryScope(r), sv.wk.Tasks.TaskLists(user)), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner)
+	in, filter := sv.wk.Tasks.ScopeFilter(user, queryScope(r), sv.wk.Tasks.TaskLists(user)), sv.wk.Tasks.ParseTaskFilter(q.Get("q"), taskmodel.SharedOwner())
 	page, total := sv.wk.Access.TaskFiles.ClosedPage(user, year, func(t *access.Task) bool { return in(t) && filter.Matches(sv.wk.Tasks, t, user) },
 		min(limit, closedPageMax), q.Get("task"))
 	writeJSON(w, http.StatusOK, map[string]any{"tasks": sv.wk.Tasks.APITasks(page), "total": total})

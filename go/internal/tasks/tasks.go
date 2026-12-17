@@ -332,7 +332,7 @@ func (tk *Tasks) writtenList(user access.Asker, ref string, lists map[string]tas
 	if l, ok := tasksyntax.ResolveList(ref, lists); ok || !fresh {
 		return l, ok
 	}
-	owner, name, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner, tk.InboxOwner(user))
+	owner, name, ok := tasksyntax.AddressedList(ref, taskmodel.SharedOwner(), tk.InboxOwner(user))
 	if !ok || !tasksyntax.IsGeneral(name) || owner.Personal() {
 		return tasksyntax.ListInfo{}, false
 	}
@@ -508,7 +508,7 @@ func (tk *Tasks) toldRoles(t *access.Task, name string) (has, made bool) {
 // from the file (the user commands have no running Zonewiki).
 func (tk *Tasks) AssignedOpen() map[string]int {
 	n := map[string]int{}
-	for _, t := range tk.TaskFiles.OpenOf(taskmodel.SharedOwner) {
+	for _, t := range tk.TaskFiles.OpenOf(taskmodel.SharedOwner()) {
 		if t.Assignee != "" && t.IsOpen() {
 			n[t.Assignee]++
 		}

@@ -549,7 +549,7 @@ func (sv *Server) allTasksParams(user asker.Asker) wiki.TasksParams {
 	var set map[string]string
 	if sv.wk.Tasks.SeesShared(user) {
 		keys := slices.Concat(tasksyntax.AllSettingKeys, tasksyntax.TabLegacyKeys)
-		set = tasksyntax.ValidSettings(sv.wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner).All, keys, sv.wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner))
+		set = tasksyntax.ValidSettings(sv.wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner()).All, keys, sv.wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	}
 	raw := tasksyntax.SetEmbedArgs("", set)
 	p := tasksyntax.ParseTasksParams(raw)
@@ -572,12 +572,12 @@ func (sv *Server) setAllTasksParams(user asker.Asker, was string, set map[string
 	if sv.allTasksParams(user).Src.Raw != was {
 		return tasksyntax.ErrEmbedChanged
 	}
-	reg, err := sv.wk.Access.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	reg, err := sv.wk.Access.TaskFiles.ReadListsStrict(taskmodel.SharedOwner())
 	if err != nil {
 		return err
 	}
 	reg.All = tasksyntax.ParseTasksParams(tasksyntax.SetEmbedArgs(was, set)).M
-	path, err := sv.wk.Access.TaskFiles.WriteListsLocked(user, taskmodel.SharedOwner, reg)
+	path, err := sv.wk.Access.TaskFiles.WriteListsLocked(user, taskmodel.SharedOwner(), reg)
 	if err != nil {
 		return err
 	}

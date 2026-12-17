@@ -25,7 +25,7 @@ import (
 // ---- where the files are ----
 
 // Dir: the folder of owner's task files: _tasks/ in owner's Folder (the
-// wiki itself for the shared tasks, taskmodel.SharedOwner), such as
+// wiki itself for the shared tasks, taskmodel.SharedOwner()), such as
 // spaces/~/<user>/_tasks/ for a user's private ones (taskmodel.UserOwner)
 // and spaces/<group>/_tasks/ for a group's (taskmodel.SpaceOwner).
 // Where a task is kept is who sees it, as for a page: the place's folder.
@@ -43,18 +43,18 @@ func (s *Store) FileOwner(rel string) (owner Owner, ok bool) {
 	parts := strings.Split(rel, "/")
 	name, dir := parts[len(parts)-1], parts[:len(parts)-1]
 	if name != "tasks.json" && name != "closed.json" && !archiveNameRE.MatchString(name) {
-		return taskmodel.SharedOwner, false
+		return Owner{}, false
 	}
 	if n := len(dir); n >= 3 && dir[n-2] == ListsDirName && dir[n-3] == DirName && listDirRE.MatchString(dir[n-1]) {
 		dir = dir[:n-2]
 	}
 	switch {
 	case len(dir) == 1 && dir[0] == DirName:
-		return taskmodel.SharedOwner, true
+		return taskmodel.SharedOwner(), true
 	case len(dir) > 1 && dir[len(dir)-1] == DirName:
 		return s.FolderOwner(strings.Join(dir[:len(dir)-1], "/"))
 	}
-	return taskmodel.SharedOwner, false
+	return Owner{}, false
 }
 
 // ListFolderNameable: a list called name gets a folder the store names

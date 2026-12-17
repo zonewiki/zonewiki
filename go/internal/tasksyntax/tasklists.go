@@ -82,7 +82,7 @@ func ListInfoOf(l *taskfiles.List, ref string) ListInfo {
 // SpaceListOwners: the owners in the task store of the main space and of
 // the made spaces spaces, whose registries spaceListNames reads.
 func SpaceListOwners(spaces []string) []taskmodel.Owner {
-	owners := []taskmodel.Owner{taskmodel.SharedOwner}
+	owners := []taskmodel.Owner{taskmodel.SharedOwner()}
 	for _, name := range spaces {
 		owners = append(owners, taskmodel.SpaceOwner(name))
 	}
@@ -103,7 +103,7 @@ type SpaceListBook struct {
 // no page (the Tasks page, the API, a tool, a pin): a plain name is the
 // main space's (ResolveListIn).
 func ResolveList(ref string, lists map[string]ListInfo) (ListInfo, bool) {
-	return ResolveListIn(ref, taskmodel.SharedOwner, lists)
+	return ResolveListIn(ref, taskmodel.SharedOwner(), lists)
 }
 
 // ResolveListIn: the list the address ref names among lists, read in the
@@ -160,7 +160,7 @@ func InScope(t *taskmodel.Task, scope string, lists map[string]ListInfo, inbox t
 		return t.List == "" && (t.Owner == inbox || mine && taskmodel.UserOwner(user) == inbox)
 	}
 	ref := TaskListRef(t, lists)
-	return ref != "" && slices.ContainsFunc(strings.Split(scope, "|"), func(s string) bool { return ListRefIn(s, taskmodel.SharedOwner) == ref })
+	return ref != "" && slices.ContainsFunc(strings.Split(scope, "|"), func(s string) bool { return ListRefIn(s, taskmodel.SharedOwner()) == ref })
 }
 
 // MineScope: the scope of My tasks (MineFilter), as paramsScope and
@@ -463,7 +463,7 @@ func RewriteListRefs(text string, home taskmodel.Owner, rename func(ref string, 
 			if err != nil || k != "list" {
 				continue
 			}
-			if n := rename(CleanList(value), taskmodel.SharedOwner, true); n != CleanList(value) {
+			if n := rename(CleanList(value), taskmodel.SharedOwner(), true); n != CleanList(value) {
 				parts[i] = k + "=" + strings.TrimPrefix(ListHref(n), "/tasks?list=")
 			}
 		}

@@ -121,7 +121,7 @@ func (tk *Tasks) InboxOwner(user access.Asker) access.Owner {
 	if tk.PrivateFolder(user) != "" {
 		return taskmodel.UserOwner(user.Name)
 	}
-	return taskmodel.SharedOwner
+	return taskmodel.SharedOwner()
 }
 
 // inboxRefused: why user has no Inbox, pins nor My tasks of their own to
@@ -211,7 +211,7 @@ func (tk *Tasks) MineOwner(user access.Asker) access.Owner {
 	if tk.PrivateFolder(user) != "" {
 		return taskmodel.UserOwner(user.Name)
 	}
-	return taskmodel.SharedOwner
+	return taskmodel.SharedOwner()
 }
 
 // mineRegistry: the registry My tasks' settings and order are in
@@ -245,7 +245,7 @@ func (tk *Tasks) MineParams(user access.Asker) tasksyntax.TasksParams {
 // main space (OwnerPlace): they are in it, and no visitor (CanSeeTask's
 // rule).
 func (tk *Tasks) SeesShared(user access.Asker) bool {
-	return user.Name != store.Visitor && tk.Sees(tk.OwnerPlace(taskmodel.SharedOwner), user)
+	return user.Name != store.Visitor && tk.Sees(tk.OwnerPlace(taskmodel.SharedOwner()), user)
 }
 
 // TabsOf: set s of user's tabs as a view shows them (TabsIn), what the page
@@ -275,7 +275,7 @@ func (tk *Tasks) TabsOf(user access.Asker, s tasksyntax.TabSet) []tasksyntax.Tas
 func (tk *Tasks) AllTabs(user access.Asker) (shared, own []tasksyntax.TaskTab) {
 	sharedReg, ownReg, _ := tk.listRegistries(user)
 	if tk.SeesShared(user) {
-		shared = tasksyntax.TabsIn(sharedReg, tasksyntax.SharedAllTabs, tk.TaskFiles.ListsPath(taskmodel.SharedOwner))
+		shared = tasksyntax.TabsIn(sharedReg, tasksyntax.SharedAllTabs, tk.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	}
 	if ownReg != nil {
 		own = tasksyntax.TabsIn(ownReg, tasksyntax.OwnAllTabs, tk.TaskFiles.ListsPath(taskmodel.UserOwner(user.Name)))
@@ -358,7 +358,7 @@ func (tk *Tasks) changeRegistryLocked(user access.Asker, owner access.Owner, wor
 // found) and its owners' to change (OwnsTasksAt), as they would manage one
 // of its lists.
 func (tk *Tasks) AllTasksRefused(user access.Asker) error {
-	p := tk.OwnerPlace(taskmodel.SharedOwner)
+	p := tk.OwnerPlace(taskmodel.SharedOwner())
 	if !tk.Sees(p, user) {
 		return refusal.RefuseAs(refusal.RefusedNotFound, shared.MsgNoList, "all")
 	}
@@ -411,7 +411,7 @@ func (tk *Tasks) SetTabs(user access.Asker, s tasksyntax.TabSet, was, tabs []tas
 	}
 	owner := taskmodel.UserOwner(user.Name)
 	if s == tasksyntax.SharedAllTabs {
-		owner = taskmodel.SharedOwner
+		owner = taskmodel.SharedOwner()
 	}
 	tabs, err := tasksyntax.CheckTabs(tabs, s)
 	if err != nil {
@@ -585,7 +585,7 @@ func (tk *Tasks) pinOwner(user access.Asker) access.Owner {
 	if tk.PrivateFolder(user) != "" {
 		return taskmodel.UserOwner(user.Name)
 	}
-	return taskmodel.SharedOwner
+	return taskmodel.SharedOwner()
 }
 
 // cleanGroup: the space a list is to be of, as it is named ("dev" or "@dev";
@@ -619,11 +619,11 @@ func (tk *Tasks) cleanGroup(user access.Asker, text string) (string, error) {
 // given, so what says so tells nothing of which spaces there are.
 func (tk *Tasks) ListSpaceOwner(user access.Asker, word string) (access.Owner, bool) {
 	if strings.Contains(word, "/") && tasksyntax.ParseListAddress(word+"/x").Space != word {
-		return taskmodel.SharedOwner, false
+		return access.Owner{}, false
 	}
-	owner, _, ok := tasksyntax.AddressedList(word+"/x", taskmodel.SharedOwner, tk.InboxOwner(user))
+	owner, _, ok := tasksyntax.AddressedList(word+"/x", taskmodel.SharedOwner(), tk.InboxOwner(user))
 	if word == "" {
-		owner, ok = taskmodel.SharedOwner, true
+		owner, ok = taskmodel.SharedOwner(), true
 	}
 	return owner, ok && tk.SeesTasksAt(user, tk.OwnerPlace(owner))
 }
@@ -679,22 +679,22 @@ func (tk *Tasks) newListOwner(user access.Asker, private bool, group string) (ac
 	if !private {
 		g, err := tk.cleanGroup(user, group)
 		if err != nil || g == "" {
-			return taskmodel.SharedOwner, err
+			return taskmodel.SharedOwner(), err
 		}
 		return taskmodel.SpaceOwner(g), nil
 	}
 	space := strings.ToLower(strings.TrimSpace(group))
 	switch {
 	case tk.PrivateFolder(user) == "":
-		return taskmodel.SharedOwner, refusal.Refuse(msgListPrivateNameless)
+		return taskmodel.SharedOwner(), refusal.Refuse(msgListPrivateNameless)
 	case tk.LacksPrivate(user):
-		return taskmodel.SharedOwner, refusal.Refuse(msgNoPrivate)
+		return taskmodel.SharedOwner(), refusal.Refuse(msgNoPrivate)
 	case space == "":
 		return taskmodel.UserOwner(user.Name), nil
 	}
 	owner, ok := tk.ListSpaceOwner(user, tasksyntax.AddressPrivate+"/"+space)
 	if _, kept := owner.Space(); !ok || !kept {
-		return taskmodel.SharedOwner, refusal.Refuse(msgListNoPrivateSpace, strings.TrimSpace(group))
+		return taskmodel.SharedOwner(), refusal.Refuse(msgListNoPrivateSpace, strings.TrimSpace(group))
 	}
 	return owner, nil
 }
@@ -736,7 +736,7 @@ func (tk *Tasks) CheckNewList(user access.Asker, name string, private bool, grou
 // space, don't write there, the name is refused or taken), which answers a
 // space they aren't in as one there isn't.
 func (tk *Tasks) NewListAt(user access.Asker, ref, page string) (name string, private bool, space string, ok bool) {
-	home := taskmodel.SharedOwner
+	home := taskmodel.SharedOwner()
 	if page != "" {
 		home = tk.ListsHome(page)
 	}
@@ -1041,7 +1041,7 @@ func (tk *Tasks) PlanListDelete(user access.Asker, l tasksyntax.ListInfo, target
 	plan.Active, plan.Closed = active, closed
 	plan.Moved = tk.moveListTasks(user, slices.Concat(active, closed), l, target)
 	for _, o := range owners {
-		gone := tasksyntax.DropRefs(plan.Regs[o], func(r string) bool { return addressNames(r, taskmodel.SharedOwner, o, l) }, tk.TaskFiles.ListsPath(o))
+		gone := tasksyntax.DropRefs(plan.Regs[o], func(r string) bool { return addressNames(r, taskmodel.SharedOwner(), o, l) }, tk.TaskFiles.ListsPath(o))
 		if o == l.Owner || gone {
 			plan.Writes = append(plan.Writes, o)
 		}
@@ -1127,7 +1127,7 @@ func (tk *Tasks) ApplyListDelete(ph shared.PagesHeld, user access.Asker, plan *t
 		return n, err
 	}
 	err = errors.Join(err, tk.LandApart(ph, user, commitwords.DeletedListUnpinned.Say(), shared.PinsApart(theirs), nil))
-	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner, "") // nobody follows what is gone
+	tk.listFollowsMoved(l.Owner, l.Name, taskmodel.SharedOwner(), "") // nobody follows what is gone
 	return n, err
 }
 
@@ -1143,7 +1143,7 @@ func (tk *Tasks) listShareAsked(user access.Asker, ref, group, yes string) (l ta
 	if g, err = tk.cleanGroup(user, group); err != nil {
 		return
 	}
-	to = taskmodel.SharedOwner
+	to = taskmodel.SharedOwner()
 	if g != "" {
 		to = taskmodel.SpaceOwner(g)
 	}
@@ -1453,7 +1453,7 @@ func (tk *Tasks) listPlaceAsked(user access.Asker, ref, group, yes string) (l ta
 	if err != nil {
 		return
 	}
-	to = taskmodel.SharedOwner
+	to = taskmodel.SharedOwner()
 	if g != "" {
 		to = taskmodel.SpaceOwner(g)
 	}

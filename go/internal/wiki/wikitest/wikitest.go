@@ -572,7 +572,7 @@ func NewTask(ph shared.PagesHeld, t *testing.T, wk *wiki.Wiki, user, title strin
 	data.Set("title", title)
 	if private {
 		data.Set("list", OwnList(ph, t, wk, user))
-	} else if wk.Tasks.InboxOwner(access.AsUser(user)) != "" && !slices.Contains(more, "list") {
+	} else if !wk.Tasks.InboxOwner(access.AsUser(user)).Shared() && !slices.Contains(more, "list") {
 		data.Set("list", TeamList(ph, t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {

@@ -2,6 +2,7 @@ package taskmodel
 
 import (
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -18,7 +19,7 @@ func TestOwnerConstructors(t *testing.T) {
 		o    Owner
 		text string
 	}{
-		{SharedOwner, ""},
+		{SharedOwner(), ""},
 		{UserOwner("alice"), "alice"},
 		{UserOwner(""), ""}, // no user: the shared owner
 		{SpaceOwner("dev"), "@dev"},
@@ -33,7 +34,7 @@ func TestOwnerConstructors(t *testing.T) {
 			t.Errorf("%q: read back as %q", c.text, ParseOwner(c.text))
 		}
 	}
-	if UserOwner("") != SharedOwner || !UserOwner("").Shared() {
+	if UserOwner("") != SharedOwner() || !UserOwner("").Shared() {
 		t.Error("an owner of no user isn't the shared one")
 	}
 	for _, s := range append([]string{"", "alice", "@dev"}, odd...) {
@@ -131,6 +132,47 @@ func TestOwnerAnswersAsItsTextDid(t *testing.T) {
 	}
 }
 
+// The zero Owner (a field never set) is no owner: not the shared one nor
+// anyone's to any question, not written as the shared owner's "" (nor
+// read back as it), refused by Check and in JSON, and sorted before every
+// owner. Seen failing against a stub where the zero was the shared owner
+// (Check nil, String "").
+func TestTheZeroOwnerIsNoOnes(t *testing.T) {
+	var zero Owner
+	if zero == SharedOwner() || zero.Shared() || zero.Personal() || zero.Private() {
+		t.Error("the zero owner is taken as the shared one or a user's")
+	}
+	if _, ok := zero.User(); ok {
+		t.Error("the zero owner is a user's")
+	}
+	if _, ok := zero.Group(); ok {
+		t.Error("the zero owner is a group's")
+	}
+	if _, ok := zero.Space(); ok {
+		t.Error("the zero owner is a private space's")
+	}
+	if zero.String() == "" || ParseOwner(zero.String()).Shared() {
+		t.Errorf("the zero owner is written %q, read back as the shared one", zero.String())
+	}
+	if !errors.Is(zero.Check(), ErrNoOwner) {
+		t.Errorf("Check of the zero owner: %v", zero.Check())
+	}
+	for _, o := range []Owner{SharedOwner(), UserOwner(""), UserOwner("alice"), SpaceOwner("dev"), PrivateSpaceOwner("a", "b"), ParseOwner("")} {
+		if err := o.Check(); err != nil {
+			t.Errorf("%q refused: %v", o, err)
+		}
+		if zero.Compare(o) >= 0 || o.Compare(zero) <= 0 {
+			t.Errorf("%q doesn't sort after the zero owner", o)
+		}
+	}
+	if b, err := json.Marshal(map[string]Owner{"o": zero}); err == nil {
+		t.Errorf("the zero owner is written in JSON: %s", b)
+	}
+	if b, err := json.Marshal(map[Owner]bool{zero: true}); err == nil {
+		t.Errorf("the zero owner keys JSON: %s", b)
+	}
+}
+
 // Owners sort, compare and key a map as their text does, and are written in
 // JSON as it: what lists, orders or keeps them (the store's owners, a
 // registry's, a watched list's key) is as it was.
@@ -141,13 +183,13 @@ func TestOwnersOrderAsTheirText(t *testing.T) {
 		owners[i] = ParseOwner(s)
 	}
 	slices.Sort(texts)
-	slices.Sort(owners)
+	slices.SortFunc(owners, Owner.Compare)
 	for i := range texts {
 		if owners[i].String() != texts[i] {
 			t.Fatalf("sorted: %q, as text %q", owners, texts)
 		}
 	}
-	if b, _ := json.Marshal(map[Owner][]Owner{"@dev": {"", "alice"}}); string(b) != `{"@dev":["","alice"]}` {
+	if b, _ := json.Marshal(map[Owner][]Owner{SpaceOwner("dev"): {SharedOwner(), UserOwner("alice")}}); string(b) != `{"@dev":["","alice"]}` {
 		t.Errorf("in JSON: %s", b)
 	}
 	if UserOwner("dev") == SpaceOwner("dev") || SpaceOwner("dev") != ParseOwner("@dev") {

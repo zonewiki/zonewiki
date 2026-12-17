@@ -214,7 +214,7 @@ func (cn *Content) tagSeenInPages(user access.Asker, pages []pagefiles.PageFile,
 
 // tagOwners: whose tasks a rename of a tag user sees writes.
 func (cn *Content) TagOwners(user access.Asker, shared bool) []access.Owner {
-	owners := []access.Owner{taskmodel.SharedOwner}
+	owners := []access.Owner{taskmodel.SharedOwner()}
 	if cn.PrivateFolder(user) != "" {
 		// A tag of their own alone: their own tasks, personal and their
 		// private spaces', if those are there for them (the store's owners).

@@ -69,8 +69,7 @@ func (r *TaskRecord) WholeTask() *access.Task {
 
 // SharedText: text as the one string every task with that text shares (a list's
 // name, a user's, a tag, a day): a record's short words are few and said
-// again and again, in tens of thousands of records. Of any type of text
-// (an owner too).
+// again and again, in tens of thousands of records. Of any type of text.
 func SharedText[T ~string](text T) T {
 	var none T
 	if text == none {
@@ -84,7 +83,7 @@ func SharedText[T ~string](text T) T {
 // t is only read (it may be the store's own: Store.Look).
 func taskRecord(t *access.Task, owner access.Owner) *access.Task {
 	r := *t
-	r.Owner = SharedText(owner)
+	r.Owner = owner
 	r.Description, r.History, r.Comments, r.Extra = "", nil, nil, nil
 	r.List, r.Assignee, r.CreatedBy, r.Importance = SharedText(t.List), SharedText(t.Assignee), SharedText(t.CreatedBy), SharedText(t.Importance)
 	r.StartDate, r.DueDate, r.LastDone = SharedText(t.StartDate), SharedText(t.DueDate), SharedText(t.LastDone)
@@ -350,7 +349,7 @@ func (tk *Tasks) SaveArchiveDocs(path, stamp string, docs []*TaskRecord) {
 	list := make([]savedTaskDoc, len(docs))
 	for i, d := range docs {
 		rec := *d.Task
-		rec.Owner = taskmodel.SharedOwner // not kept: the folder says whose
+		rec.Owner = taskmodel.SharedOwner() // not kept: the folder says whose
 		list[i] = savedTaskDoc{Task: rec, Edited: d.Edited, Sum: d.Sum}
 	}
 	var enc, b bytes.Buffer

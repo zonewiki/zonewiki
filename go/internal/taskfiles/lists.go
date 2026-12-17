@@ -283,11 +283,11 @@ func (s *Store) ListsPath(owner Owner) string { return filepath.Join(s.Dir(owner
 func (s *Store) ListsOwner(rel string) (owner Owner, ok bool) {
 	switch dir, found := strings.CutSuffix(rel, "/"+DirName+"/"+ListsName); {
 	case rel == DirName+"/"+ListsName:
-		return taskmodel.SharedOwner, true
+		return taskmodel.SharedOwner(), true
 	case found:
 		return s.FolderOwner(dir)
 	}
-	return taskmodel.SharedOwner, false
+	return Owner{}, false
 }
 
 // own marks the registry's lists as owner's.

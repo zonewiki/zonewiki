@@ -181,7 +181,7 @@ func (tk *Tasks) ImportTasksOp(ph shared.PagesHeld, user access.Asker, file json
 // not the one who brings them. The registries written.
 func (tk *Tasks) ensureGenerals(owners map[access.Owner]bool) ([]string, error) {
 	var paths []string
-	for _, o := range slices.Sorted(maps.Keys(owners)) {
+	for _, o := range slices.SortedFunc(maps.Keys(owners), access.Owner.Compare) {
 		path, err := tk.EnsureGeneralLocked(o)
 		if err != nil {
 			return nil, err

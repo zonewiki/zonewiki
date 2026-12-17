@@ -246,7 +246,7 @@ func addressNames(ref string, home, o access.Owner, l tasksyntax.ListInfo) bool 
 // pinsRenamed: what a registry's pins (addresses where there is no page)
 // become by rename.
 func pinsRenamed(rename func(ref string, home access.Owner) string) func(string) string {
-	return func(r string) string { return rename(r, taskmodel.SharedOwner) }
+	return func(r string) string { return rename(r, taskmodel.SharedOwner()) }
 }
 
 // scanTasks: the tasks in the plan: the list's own (their list renamed;

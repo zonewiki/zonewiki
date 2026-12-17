@@ -136,7 +136,7 @@ func (ac *Access) newTaskStore(catchUp func(paths []string) error, carry func(mo
 		Users:       func() []string { return tasksyntax.SortedKeys(ac.Settings().Users) },
 		Private:     ac.HasPrivate,
 		NoTasks:     func(user Asker) bool { return user.Name == store.Visitor },
-		Shared:      func(user Asker) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(taskmodel.SharedOwner)) },
+		Shared:      func(user Asker) bool { return ac.SeesTasksAt(user, ac.OwnerPlace(taskmodel.SharedOwner())) },
 		MayWrite:    ac.MayWriteTaskFiles,
 		Groups:      ac.TaskSpaces,
 		Spaces:      ac.TaskPrivateSpaces,

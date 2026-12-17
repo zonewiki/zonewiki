@@ -228,7 +228,7 @@ func (sps *Spaces) authoredBy(name string) bool {
 // a task as its assignee or a follower: what a user is named in that others
 // wrote. A file that can't be read may name them: named.
 func (sps *Spaces) namedInTasks(name string) bool {
-	owners := []access.Owner{taskmodel.SharedOwner}
+	owners := []access.Owner{taskmodel.SharedOwner()}
 	for _, g := range access.KnownGroups(sps.Settings()) {
 		owners = append(owners, taskmodel.SpaceOwner(g))
 	}

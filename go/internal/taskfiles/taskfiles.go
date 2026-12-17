@@ -62,7 +62,7 @@ type Store struct {
 	Storage func() storage.Files
 	// Folder: the folder owner's task files are kept in (slash-separated,
 	// relative to Root; Dir is its DirName): "" for the shared ones
-	// (taskmodel.SharedOwner), a user's own folder, a group's
+	// (taskmodel.SharedOwner()), a user's own folder, a group's
 	// (taskmodel.SpaceOwner).
 	// Where a task is kept is who sees it, as for a page, so where that is
 	// is the wiki's to say, not the store's.
@@ -301,7 +301,7 @@ func (s *Store) Owners(user asker.Asker) []Owner {
 	}
 	var out []Owner
 	if s.Shared == nil || user.Name == Everyone.Name || s.Shared(user) {
-		out = append(out, taskmodel.SharedOwner)
+		out = append(out, taskmodel.SharedOwner())
 	}
 	if s.Private(user) {
 		out = append(out, taskmodel.UserOwner(user.Name))
@@ -336,7 +336,7 @@ func (s *Store) groupOwners(user asker.Asker) []Owner {
 // EveryOwner: the owners of every task list, for what is done over all of
 // them (the yearly archive, a rename's links, the search index).
 func (s *Store) EveryOwner() []Owner {
-	out := []Owner{taskmodel.SharedOwner}
+	out := []Owner{taskmodel.SharedOwner()}
 	for _, u := range s.Users() {
 		out = append(out, taskmodel.UserOwner(u))
 		if s.EverySpace != nil {

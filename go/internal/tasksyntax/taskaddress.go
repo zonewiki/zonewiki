@@ -161,7 +161,7 @@ func AddressedList(ref string, home, own taskmodel.Owner) (taskmodel.Owner, stri
 	case a.Space == "":
 		return home, a.Name, true
 	case a.Space == AddressMain:
-		return taskmodel.SharedOwner, a.Name, true
+		return taskmodel.SharedOwner(), a.Name, true
 	case !strings.HasPrefix(a.Space+"/", AddressPrivate+"/"):
 		return taskmodel.SpaceOwner(a.Space), a.Name, true
 	case !personal:

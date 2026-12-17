@@ -68,7 +68,7 @@ func (tk *Tasks) filedOwners() []access.Owner {
 func (tk *Tasks) FileInGeneral() error {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
-	all, err := tk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
+	all, err := tk.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner()})
 	if err != nil {
 		return UnlistedTaskFiles(err)
 	}
@@ -87,14 +87,14 @@ func (tk *Tasks) FileInGeneral() error {
 	if strays == 0 {
 		return nil
 	}
-	shared, err := tk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner)
+	shared, err := tk.TaskFiles.ReadListsStrict(taskmodel.SharedOwner())
 	if err != nil {
 		return err
 	}
 	general, made := tasksyntax.GeneralIn(shared)
 	var written []string
 	if made {
-		if written, err = tk.TaskFiles.WriteListsOf(taskmodel.SharedOwner, shared); err != nil {
+		if written, err = tk.TaskFiles.WriteListsOf(taskmodel.SharedOwner(), shared); err != nil {
 			return err
 		}
 	}
@@ -103,7 +103,7 @@ func (tk *Tasks) FileInGeneral() error {
 	// The strays put in #general as the landing that files them reads them:
 	// the registry, the tasks and their files in one (FileMendedLocked).
 	err = tk.TaskFiles.FileMendedLocked(access.Asker{}, commitwords.GeneralFilled.Say(general),
-		[]access.Owner{taskmodel.SharedOwner}, func(t *access.Task) {
+		[]access.Owner{taskmodel.SharedOwner()}, func(t *access.Task) {
 			if t.List == "" {
 				t.List = general
 			}

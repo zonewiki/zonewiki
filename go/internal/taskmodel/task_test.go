@@ -225,7 +225,7 @@ func TestSame(t *testing.T) {
 	}
 	// Whose it is doesn't count.
 	a, b := full(), full()
-	b.Owner = "alice"
+	b.Owner = UserOwner("alice")
 	if !a.Same(b) || !b.Same(a) {
 		t.Error("Owner counts")
 	}

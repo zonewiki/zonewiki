@@ -199,7 +199,7 @@ func (tk *Tasks) taskFilesHome(id, here string, t *access.Task) (string, bool) {
 	if t != nil && t.ID == id {
 		return place.TaskFilesFolder(t.Owner, id), true
 	}
-	if by := tk.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner, id) {
+	if by := tk.UnsavedBy(id); by != "" && here == place.TaskFilesFolder(taskmodel.SharedOwner(), id) {
 		return place.TaskFilesFolder(taskmodel.UserOwner(by), id), true
 	}
 	return "", false

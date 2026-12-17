@@ -245,7 +245,7 @@ type listPlace struct {
 // their titles), their own. A space they aren't in is never among them.
 func (sv *Server) newListPlaces(user asker.Asker) []listPlace {
 	var out []listPlace
-	if sv.wk.Access.MayPutAt(user, taskmodel.SharedOwner) == nil {
+	if sv.wk.Access.MayPutAt(user, taskmodel.SharedOwner()) == nil {
 		out = append(out, listPlace{"", sv.wk.Access.MainLabel(user) + ": its members see it"})
 	}
 	groups := sv.wk.Access.NewListSpaces(user)

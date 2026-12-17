@@ -252,13 +252,13 @@ func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 	}
 	switch p.Kind {
 	case OfEveryone:
-		return taskmodel.SharedOwner, true
+		return taskmodel.SharedOwner(), true
 	case OfUser:
 		return taskmodel.UserOwner(p.User()), true
 	case OfSpace:
 		return taskmodel.SpaceOwner(p.Group()), true
 	}
-	return taskmodel.SharedOwner, false
+	return taskmodel.SharedOwner(), false
 }
 
 // Home: the slug of the place's home page, the hub of its pages: the
@@ -475,7 +475,7 @@ func FolderOwner(folder string) (taskmodel.Owner, bool) {
 	user, mine := strings.CutPrefix(name, UserMark+"/")
 	switch {
 	case dir != SpacesDir || name == "":
-		return taskmodel.SharedOwner, false
+		return taskmodel.Owner{}, false
 	case mine && strings.Count(user, "/") == 1:
 		return privateSpaceOwner(folder, user)
 	case mine && user != "" && !strings.Contains(user, "/") && UserMarkPlaced(folder) && taskmodel.UserOwner(user).Private():
@@ -483,7 +483,7 @@ func FolderOwner(folder string) (taskmodel.Owner, bool) {
 	case !mine && !strings.HasPrefix(name, UserMark) && !strings.Contains(name, "/"):
 		return taskmodel.SpaceOwner(name), true
 	}
-	return taskmodel.SharedOwner, false
+	return taskmodel.Owner{}, false
 }
 
 // privateSpaceOwner: whose task files the folder spaces/~/<rel> holds, rel
@@ -493,7 +493,7 @@ func FolderOwner(folder string) (taskmodel.Owner, bool) {
 func privateSpaceOwner(folder, rel string) (taskmodel.Owner, bool) {
 	user, space, _ := strings.Cut(rel, "/")
 	if !UserNameRE.MatchString(user) || !UserMarkPlaced(folder) || !PrivateSpaceName(space) {
-		return taskmodel.SharedOwner, false
+		return taskmodel.Owner{}, false
 	}
 	return taskmodel.PrivateSpaceOwner(user, space), true
 }
