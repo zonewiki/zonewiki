@@ -7,7 +7,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TOUCH_PHONE, box_of, make_list, quick_touch, still, wait_until
+from conftest import TOUCH_PHONE, box_of, make_list, quick_touch, still, today_tabs, wait_until
 from editor_driver import page_editor
 
 
@@ -312,6 +312,8 @@ def swipe(page, locator, dx, dy=0, steps=8, release=True):
 
 def phone_tasks(new_page, wiki, view="open", **fields):
     phone = new_page(**TOUCH_PHONE)
+    if view == "focus":
+        today_tabs(phone)   # All tasks has Open alone until a set is saved
     phone.request.post("/api/tasks", data={"title": "Water plants", **fields})
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
     # The views by what they showed before 2026-11's names: open the one list, plan the board, focus Today.

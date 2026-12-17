@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, make_list, open_tab, pick_date, quick_touch, rank, still, wait_until
+from conftest import LONG_PRESS_MS, TOUCH_PHONE, box_of, make_list, open_tab, pick_date, quick_touch, rank, still, today_tabs, wait_until
 from tests import settings
 
 
@@ -231,8 +231,10 @@ def test_completed_task_menu(phone):
 @pytest.fixture()
 def selecting(new_page, wiki):
     """A phone tasks on Open (newest first: Saw, Glue, Nuts, Bolts) in
-    selection mode, started by a long press on Saw."""
+    selection mode, started by a long press on Saw. All tasks has a Today
+    (a tab to go to)."""
     pg = new_page(**TOUCH_PHONE)
+    today_tabs(pg)
     for title in ("Bolts", "Nuts", "Glue", "Saw"):
         pg.request.post("/api/tasks", data={"title": title})
     pg.goto("/tasks?view=open&group=none")

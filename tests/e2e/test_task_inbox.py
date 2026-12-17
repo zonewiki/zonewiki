@@ -15,7 +15,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import make_list, more_menu, say_yes, wait_until
+from conftest import make_list, more_menu, say_yes, today_tabs, wait_until
 from editor_driver import task_comment, task_notes
 from tests import layout
 from tests import said as say
@@ -182,6 +182,7 @@ def test_a_shared_list_says_how_many_of_its_tasks_no_one_has(alice):
     """Under a shared list's heading: "N unassigned", a link to the list's
     Open tab filtered by @none, from Today too (which shows only some of
     them). Not on a private list, whose tasks have no assignee."""
+    today_tabs(alice, "team", opens_on="")
     make_list(alice, "own", private=True)
     new(alice, "Free one", list="team")
     new(alice, "Free two", list="team")

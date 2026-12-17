@@ -12,7 +12,7 @@ from urllib.parse import quote
 import pytest
 from playwright.sync_api import expect
 
-from conftest import box_of, make_list, more_menu, say_yes, wait_until
+from conftest import box_of, make_list, more_menu, say_yes, today_tabs, wait_until
 from editor_driver import page_editor, task_comment
 from tests import layout
 from tests import said as say
@@ -841,19 +841,17 @@ def test_a_task_given_to_you_is_in_updates_and_stays_there_when_read(alice, new_
     expect(alice.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=team")
 
 
-def test_a_shared_list_opens_on_open_and_your_own_on_focus(alice):
-    """A team's list opens where its backlog is; a private list, My tasks
-    and All tasks on Focus. The list's own setting still wins."""
+def test_each_source_opens_on_its_opens_on(alice):
+    """No kind of source picks its tab: each opens where its Opens on says,
+    else on its leftmost tab, Open. My tasks opens on Today because a new
+    user's is given Today and that Opens on; a list's setting moves it."""
     make_list(alice, "diary", private=True)
-    alice.goto("/tasks?list=team")
-    expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
-    for url in ("/tasks?list=private/diary", "/tasks?list=mine"):         # what is yours to do
-        alice.goto(url)
-        expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
-    for url in ("/tasks?list=inbox", "/tasks"):                # a place you look into
+    alice.goto("/tasks?list=mine")
+    expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
+    for url in ("/tasks?list=team", "/tasks?list=private/diary", "/tasks?list=inbox", "/tasks"):
         alice.goto(url)
         expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
-    assert alice.request.post("/api/tasks/settings", data={"list": "team", "set": {"view": "today"}}).ok
+    today_tabs(alice, "team")
     alice.goto("/tasks?list=team")
     expect(alice.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Today"])
 
@@ -1389,6 +1387,7 @@ def test_today_is_open_with_a_filter_and_groups_as_open_does(alice):
     """The Today tab shows the tasks to do now, drawn as the Open tab draws
     its own: as one list, or in sections by person or by list (not by day:
     they are all today's). Each tab keeps its own choice; a link names it."""
+    today_tabs(alice, "team", opens_on="")
     today = date.today().isoformat()
     new(alice, "Mine today", assignee="alice", start_date=today)
     new(alice, "Bob's today", assignee="bob", start_date=today)

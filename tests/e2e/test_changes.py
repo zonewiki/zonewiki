@@ -47,7 +47,8 @@ def test_fits_a_phone(new_page, wiki):
     _commits(wiki)
     pg = new_page(viewport=PHONE)
     pg.goto("/changes")
-    expect(pg.locator(".changes-row")).to_have_count(5)   # and the wiki's first two (its files, .zone-format)
+    # And the wiki's own first ones (its files, .zone-format, My tasks' tabs …), one row each.
+    expect(pg.locator(".changes-row")).to_have_count(int(wiki.git("rev-list", "--count", "HEAD")))
     assert horizontal_overflow(pg) <= 0
     # The list starts right under the Filter button, and a row reads down:
     # the text, what it changed under it, both beside the time's column.

@@ -12,7 +12,7 @@ from datetime import date
 import pytest
 from playwright.sync_api import expect
 
-from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still
+from conftest import DESKTOP, PHONE, SCREENSHOT_DIR, TOUCH_PHONE, box_of, open_tab, still, today_tabs
 from editor_driver import page_editor
 from tests import layout
 from tests import said as say
@@ -68,6 +68,7 @@ See [[index]] and [[missing page]].
 def seed(wiki, page):
     wiki.write("stress", STRESS)
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
+    today_tabs(page)   # the tasks-focus view's Today
     for title, extra in [("Short task", {}),
                          ("A task with a rather long title that should wrap on narrow screens",
                           {"tags": ["work", "layout"]}),
