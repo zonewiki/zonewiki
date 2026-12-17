@@ -87,7 +87,7 @@ func testSpaces(t testing.TB, pages map[string]string) *spacesTestWiki {
 		func(old, s *people.Settings) {
 			_ = cn.Access.EndGoneUsersGrants(old, s)
 			_ = sps.EndFormerAdminsLinks(old, s)
-			cn.Tasks.SeedMineTabs(s)
+			cn.Tasks.SeedMineTabs()
 			nw.KickDigests()
 		},
 		taskspkg.Hooks{TaskWritten: func(w taskspkg.TaskWrite) { nw.TaskWritten(w) }})

@@ -2139,9 +2139,10 @@ Zonewiki assigns nothing by itself, but a task of your own that you share: it is
 **A new user's My tasks has Open and Today, and opens on Today**: what is yours to do now first, and everything one click away.
 They are data, written once, not a default: a user who has My tasks and whose registry (`spaces/~/<user>/_tasks/lists.json`) has no `mine_tabs` key gets `mine_tabs` Open and Today (`by:today`) and `mine`'s `view` `Today`, in a commit by Zonewiki ("Give My tasks its tabs").
 The key is the mark, not the file: every save of My tasks' tabs writes it, so a Today renamed, moved or deleted stays so, and a set with Open alone is kept as it is.
-A viewer gets none, nor one with no private folder.
+A viewer gets none, nor a disabled or pending user, until enabled (the reload that enables them gives it).
 It runs where Zonewiki takes its settings in (`settingsTaken`, at a reload too, so a user added while Zonewiki runs has it before their first visit), and at a start after the step to format 3; under the task files' lock alone (never the pages' lock: a reload holds `ReloadMu`), committing that one registry.
-A registry that can't be read is left as it is, logged, and asked again at the next start.
+It gives it to the users of the settings in effect when it takes the lock, so a reload that raced an older one is never undone by it.
+A registry that can't be read is left as it is, logged, and asked again at the next reload or start; one written and not committed keeps its key (the next commit of the file takes it), logged as such.
 
 #### Leave out of My tasks
 

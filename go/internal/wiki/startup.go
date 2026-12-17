@@ -129,7 +129,7 @@ func (wk *Wiki) settingsSwapped() { wk.Pages.ForgetSettingsCaches() }
 func (wk *Wiki) settingsTaken(old, s *Settings) {
 	_ = wk.Access.EndGoneUsersGrants(old, s) // logged
 	_ = wk.Spaces.EndFormerAdminsLinks(old, s)
-	wk.Tasks.SeedMineTabs(s) // a user added has My tasks' tabs before their first visit (mineseed.go)
+	wk.Tasks.SeedMineTabs() // a user added has My tasks' tabs before their first visit (mineseed.go)
 	wk.News.KickDigests()
 }
 
@@ -182,8 +182,8 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	if err := wk.Spaces.NameAtStart(format, kind); err != nil {
 		Fatal(err)
 	}
-	wk.Tasks.MendTaskFiles()                   // a task's files outside its space's folder go there (taskfilesmend.go)
-	wk.Tasks.SeedMineTabs(wk.Store.Settings()) // My tasks' tabs, to who has none yet (mineseed.go)
+	wk.Tasks.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
+	wk.Tasks.SeedMineTabs()  // My tasks' tabs, to who has none yet (mineseed.go)
 	if up != nil {
 		wk.Pages.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill

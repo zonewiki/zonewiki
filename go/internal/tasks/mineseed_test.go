@@ -55,7 +55,7 @@ func TestMineSeedGivesANewUserOpenAndToday(t *testing.T) {
 	t.Parallel()
 	cn, heard := mineSeedWiki(t)
 	before := len(x3Subjects(t, cn))
-	cn.SeedMineTabs(cn.Settings())
+	cn.SeedMineTabs()
 	for _, name := range []string{"alice", "bob"} {
 		if !mineSeedGiven(t, cn, name) {
 			t.Errorf("%s wasn't given the seed:\n%s", name, mineSeedText(t, cn, name))
@@ -78,7 +78,7 @@ func TestMineSeedGivesANewUserOpenAndToday(t *testing.T) {
 			t.Errorf("a commit that tells, by another than Zonewiki, or of more: %+v", c)
 		}
 	}
-	cn.SeedMineTabs(cn.Settings())
+	cn.SeedMineTabs()
 	if len(x3Subjects(t, cn)) != len(subjects) {
 		t.Error("a second seed committed again")
 	}
@@ -104,7 +104,7 @@ func TestMineSeedLeavesAKeyAndAnUnreadableRegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	bob := mineSeedText(t, cn, "bob")
-	cn.SeedMineTabs(cn.Settings())
+	cn.SeedMineTabs()
 	if !mineSeedGiven(t, cn, "alice") || !strings.Contains(mineSeedText(t, cn, "alice"), `"pinned": ["todo"]`) {
 		t.Errorf("alice's registry with pins:\n%s", mineSeedText(t, cn, "alice"))
 	}
@@ -116,7 +116,7 @@ func TestMineSeedLeavesAKeyAndAnUnreadableRegistry(t *testing.T) {
 	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath("alice")), &null)
 	broken := "{\"lists\": [\n"
 	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath("bob")), &broken)
-	cn.SeedMineTabs(cn.Settings())
+	cn.SeedMineTabs()
 	if got := mineSeedText(t, cn, "alice"); got != null {
 		t.Errorf("a null key was seeded:\n%s", got)
 	}
@@ -125,9 +125,11 @@ func TestMineSeedLeavesAKeyAndAnUnreadableRegistry(t *testing.T) {
 	}
 }
 
-// A user with no private folder (Zonewiki itself, the visitor) is never
-// seeded, even named in the settings as an editor.
-func TestMineSeedNeedsAPrivateFolder(t *testing.T) {
+// Zonewiki itself ("") and the visitor, who have no private folder, are
+// never seeded: HasMyTasks gives My tasks to a user of the settings
+// alone, which the seed asks and nothing else (a test of that rule, as
+// the seed relies on it).
+func TestMineSeedNeverSeedsZonewikiOrTheVisitor(t *testing.T) {
 	t.Parallel()
 	cn, heard := mineSeedWiki(t)
 	s := cn.Settings()
