@@ -408,3 +408,20 @@ func TestAnEncodedLineBreakInADokuWikiNameStaysEncoded(t *testing.T) {
 		}
 	}
 }
+
+func TestAPageNamedStartOnlyEncodedIsNoStartPage(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"pages/start.txt": "s1\n", "pages/%73tart.txt": "s2\n",
+		"pages/ns/%73tart.txt": "x\n", "pages/ns/index.txt": "y\n",
+	})
+	slugs := map[string]bool{}
+	for _, p := range plan.Pages {
+		if slugs[p.Slug] {
+			t.Errorf("two pages %s", p.Slug)
+		}
+		slugs[p.Slug] = true
+	}
+	if len(plan.Pages) != 3 || !strings.Contains(plan.Index.Text, "s1") {
+		t.Errorf("pages %v, index %q", slugs, plan.Index.Text)
+	}
+}

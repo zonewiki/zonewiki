@@ -212,14 +212,16 @@ func (d *dokuwiki) readPage(p string, in dokuFolder, taken map[string]bool) erro
 		n.title = h
 	}
 	d.byID[id] = n
-	switch {
-	case name == "start" && in.id == "":
+	// The start page is the file start.txt, as namespace looks for it: a
+	// name decoded to "start" is another page.
+	switch start := path.Base(p) == "start.txt"; {
+	case start && in.id == "":
 		n.slug, d.start = d.o.Folder+"/index", n
 		if n.title == name {
 			n.title = d.indexName()
 		}
 		return nil
-	case name == "start":
+	case start:
 		n.slug = d.o.Folder + "/" + in.slug + "/index"
 	default:
 		part, why := d.part(name, "n\x00"+in.slug+"\x00", taken)
