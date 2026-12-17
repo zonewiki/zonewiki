@@ -23,7 +23,6 @@ func TestOwnerConstructors(t *testing.T) {
 	}{
 		{SharedOwner(), ""},
 		{UserOwner("alice"), "alice"},
-		{UserOwner(""), ""}, // no user: the shared owner
 		{SpaceOwner("dev"), "@dev"},
 		{SpaceOwner(""), "@"}, // no group: "@", which names none
 		{SpaceOwner("@x"), "@@x"},
@@ -36,8 +35,8 @@ func TestOwnerConstructors(t *testing.T) {
 			t.Errorf("%q: read back as %q", c.text, ParseOwner(c.text))
 		}
 	}
-	if UserOwner("") != SharedOwner() || !UserOwner("").Shared() {
-		t.Error("an owner of no user isn't the shared one")
+	if UserOwner("") != (Owner{}) || UserOwner("").Check() == nil {
+		t.Errorf("an owner of no user is %q's, not the zero Owner", UserOwner(""))
 	}
 	for _, s := range append([]string{"", "alice", "@dev"}, odd...) {
 		if got := ParseOwner(s).String(); got != s {
@@ -153,13 +152,17 @@ func TestTheZeroOwnerIsNoOnes(t *testing.T) {
 	if _, ok := zero.Space(); ok {
 		t.Error("the zero owner is a private space's")
 	}
-	if zero.String() == "" || ParseOwner(zero.String()).Shared() {
-		t.Errorf("the zero owner is written %q, read back as the shared one", zero.String())
+	if zero.String() == "" || ParseOwner(zero.String()) != zero {
+		t.Errorf("the zero owner is written %q, read back as %q's", zero.String(), ParseOwner(zero.String()))
+	}
+	var read Owner
+	if err := read.GobDecode([]byte(zero.String())); !errors.Is(err, ErrNoOwner) || read != zero {
+		t.Errorf("gob reads the zero owner's text as %q's (%v)", read, err)
 	}
 	if !errors.Is(zero.Check(), ErrNoOwner) {
 		t.Errorf("Check of the zero owner: %v", zero.Check())
 	}
-	for _, o := range []Owner{SharedOwner(), UserOwner(""), UserOwner("alice"), SpaceOwner("dev"), PrivateSpaceOwner("a", "b"), ParseOwner("")} {
+	for _, o := range []Owner{SharedOwner(), UserOwner("alice"), SpaceOwner("dev"), PrivateSpaceOwner("a", "b"), ParseOwner("")} {
 		if err := o.Check(); err != nil {
 			t.Errorf("%q refused: %v", o, err)
 		}

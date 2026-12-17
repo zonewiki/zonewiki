@@ -36,8 +36,8 @@ type Owner struct {
 
 // noOwner: what the zero Owner writes (String), a text no constructor
 // gives a door and no user's name is, so it can't be read back as the
-// shared owner's "" or anyone's (ParseOwner makes it an owner of no one
-// there is).
+// shared owner's "" or anyone's (ParseOwner reads it back as the zero
+// Owner, GobDecode refuses it).
 const noOwner = "<no owner>"
 
 // ErrNoOwner: the owner is the zero Owner, which is no one's (Check).
@@ -48,10 +48,17 @@ var ErrNoOwner = errors.New("taskmodel: no owner (the zero Owner)")
 func SharedOwner() Owner { return Owner{set: true} }
 
 // UserOwner: the user name's own tasks and lists, their private ones. A
-// name is taken as it is: "" (no user) is the shared owner, a name that starts with "@" and goes on is read as a
+// name is taken as it is: "" (no user) is the zero Owner, no one's (an
+// anonymous asker or a failed lookup is never everyone's), a name that
+// starts with "@" and goes on is read as a
 // group's ("@dev"), and "@" alone is a user's to User and Personal but not
 // to Private (Personal says why).
-func UserOwner(name string) Owner { return Owner{s: name, set: true} }
+func UserOwner(name string) Owner {
+	if name == "" {
+		return Owner{}
+	}
+	return Owner{s: name, set: true}
+}
 
 // SpaceOwner: the made space's tasks and lists, its members': "@dev". A
 // name is taken as it is: "" makes "@", which is no space's (Group).
@@ -67,10 +74,18 @@ func PrivateSpaceOwner(user, space string) Owner {
 }
 
 // ParseOwner: the owner s writes (String), whatever s is: every text is
-// some owner's, so nothing here is refused. It is the way back from String
-// for code that reads an owner from text; none does now, as no file holds
-// one (the store has an owner from the folder it reads).
-func ParseOwner(s string) Owner { return Owner{s: s, set: true} }
+// some owner's but the zero Owner's own (noOwner), which is read back as
+// the zero Owner, no one's. It is the way back from String for code that
+// reads an owner from text: GobDecode alone, as no file holds one (the
+// store has an owner from the folder it reads). There is no UnmarshalText:
+// nothing reads an owner from JSON, and such a read fails rather than
+// make one.
+func ParseOwner(s string) Owner {
+	if s == noOwner {
+		return Owner{}
+	}
+	return Owner{s: s, set: true}
+}
 
 // String: the owner as text (ParseOwner makes it an owner again): "" the
 // shared one, a user's name, "@<group>" a group's; the zero Owner's is
@@ -100,10 +115,11 @@ func (o Owner) MarshalText() ([]byte, error) {
 // refused as in MarshalText.
 func (o Owner) GobEncode() ([]byte, error) { return o.MarshalText() }
 
-// GobDecode: GobEncode's way back (ParseOwner).
+// GobDecode: GobEncode's way back (ParseOwner); the zero Owner's text is
+// refused (ErrNoOwner), as GobEncode refuses to write it.
 func (o *Owner) GobDecode(b []byte) error {
 	*o = ParseOwner(string(b))
-	return nil
+	return o.Check()
 }
 
 // Check: nil for an owner a constructor made, ErrNoOwner for the zero
