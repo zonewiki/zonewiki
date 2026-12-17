@@ -501,11 +501,19 @@ def editor_surface(request, monkeypatch):
 
 
 @pytest.fixture(scope="session")
-def browser():
+def playwright_driver():
+    """Playwright itself, one per worker: a second sync_playwright() in a
+    process that runs one already is refused, so a file that drives another
+    browser (test_firefox.py) launches it from this one."""
     with sync_playwright() as p:
-        b = p.chromium.launch()
-        yield b
-        b.close()
+        yield p
+
+
+@pytest.fixture(scope="session")
+def browser(playwright_driver):
+    b = playwright_driver.chromium.launch()
+    yield b
+    b.close()
 
 
 def _sign_in_tester(ctx):

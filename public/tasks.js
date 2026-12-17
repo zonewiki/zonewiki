@@ -357,9 +357,28 @@ listEl.addEventListener('pointerdown', e => {
   // on Android, iOS Safari) start their own HTML5 drag on a long press, which
   // cancels the touch drag below mid-gesture, so the first drop was lost.
   // A mouse press turns it back on (hybrid devices).
+  // A press on a control of the card (its box, a box in its notes, a
+  // button) is that control's, never a drag: a hand that moves a few pixels
+  // while it presses would otherwise carry the card off (and lose the tick).
   const card = e.target.closest('.task-item[data-drag]');
-  if (card) card.draggable = e.pointerType !== 'touch';
+  if (card) card.draggable = e.pointerType !== 'touch' && !e.target.closest('input, button, label');
 }, true);
+// A mouse button held down on the list (st.pressed): until it comes up
+// nothing moves under the pointer (busy(), finishCollapse in
+// js/taskview.js), since the browser turns a press that moved a few pixels
+// into a drag, and drops the card on whatever has slid under the pointer by
+// then. It ends with the button (mouseup), with the drag the press became
+// (dragend, js/taskdnd.js: a drag has no mouseup), and with the first move
+// that has no button down or the window left (a mouseup that never came:
+// let go outside the window, or eaten by the browser's own menu).
+st.pressed = false;
+const endPress = () => { st.pressed = false; };
+listEl.addEventListener('mousedown', e => {
+  if (e.button === 0 && st.lastPointerType !== 'touch') st.pressed = true;
+}, true);
+document.addEventListener('mouseup', endPress, true);
+document.addEventListener('mousemove', e => { if (st.pressed && !(e.buttons & 1)) endPress(); }, true);
+window.addEventListener('blur', endPress);
 listEl.addEventListener('click', e => {
   const yearBtn = e.target.closest('[data-closed-year]');
   if (yearBtn) setClosedYear(yearBtn.dataset.closedYear);
@@ -778,9 +797,9 @@ initTaskKeys(app);
 
 // Register this instance so writes in sibling embeds can refresh it.
 // Background refresh re-renders the list, so it waits while the user is in
-// the middle of something the re-render would destroy: a drag or swipe,
-// the ⋯ menu or the editor.
-const busy = () => !!(st.draggedId || st.touchDrag || st.taskMenu || modal.open || deadlineModal.open);
+// the middle of something the re-render would destroy: a mouse press, a
+// drag or swipe, the ⋯ menu or the editor.
+const busy = () => !!(st.pressed || st.draggedId || st.touchDrag || st.taskMenu || modal.open || deadlineModal.open);
 app.busy = busy;
 function refreshIfIdle() {
   if (!busy()) refresh();

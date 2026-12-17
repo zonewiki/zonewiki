@@ -1096,7 +1096,7 @@ Several completed at once also have their toast's Undo.
 The ticked tasks leave together, and are under Closed from then on:
 
 - when the view shows something else: another tab, grouping, sort or filter (typing in the filter counts), and when the page is loaded again;
-- ten minutes after the last tick or untick, once nothing is in the user's hands (a drag, a menu, a dialog).
+- ten minutes after the last tick or untick, once nothing is in the user's hands (a mouse button held down on the list, a drag, a menu, a dialog).
 
 While it stays, a ticked task is no task to do: a section's count, the Today limit and a header's due, overdue and carried-over lists leave it out, it isn't dragged, swiped or moved in the order, and its ⋯ menu is a closed task's (Reopen).
 A repeating task's next occurrence shows beside it where the view holds it.
@@ -1306,6 +1306,17 @@ one scrolled away from stays where it is, so a tick elsewhere doesn't jump the l
 A mouse press selects its card at once but expands it only when the button comes up (`pressPending`, cleared by `dragstart`):
 a press that starts a drag leaves the card a line, so what is dragged is the line you took, and the cards around it keep their places.
 The card expanded before stays open while the drag lasts and closes after it (`finishCollapse` waits while `draggedId` is set), so the drop targets don't move under the pointer.
+
+#### Nothing moves under a pressed button
+
+The browser turns a mouse press that moves a few pixels into a drag, and drops the card on whatever is under the pointer when the button comes up.
+So from the press on, before any drag has begun, the list holds still (`st.pressed`, set by a left button's `mousedown` on the list):
+the card expanded before stays open (`finishCollapse` waits), the ticked tasks stay, and news from elsewhere doesn't draw the list again (both ask `busy()`).
+Otherwise a slow click on one card, while a tall expanded card above it closed, dropped the pressed card as many places down as the list had slid up.
+The press ends when the button comes up (`mouseup`), with the drag it became (`dragend`: a drag has no `mouseup`),
+and at the first mouse move with no button down or when the window loses the focus (a `mouseup` that never came: the button let go outside the window, or taken by the browser's own menu), so a list never waits for good.
+A press on a control of a card (its box, a box in its notes, a button) is that control's and never a drag: the card isn't draggable for that press (`pointerdown` in `tasks.js`), so a hand that moves while it presses still ticks.
+A link or a picture in a card, dragged, is dragged as itself (to another tab, say): it picks no card up (`dragstart` asks that its target is the card), and Open shows no line for it and takes no drop.
 
 ### Look
 

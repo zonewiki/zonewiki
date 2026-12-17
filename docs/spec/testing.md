@@ -70,6 +70,7 @@ A server makes the wiki a git repository at start (`GitSetup`), so every module'
 ### Browser tests (`tests/e2e/`)
 
 End-to-end tests drive the real app in headless Chromium via Playwright.
+One file, `test_firefox.py`, runs in Firefox (the image has it): what the two browsers do differently where a bug hid in the difference (which card a press that became a drag carries), and nothing else.
 They run in the tools image (`Containerfile.tools`, based on Microsoft's Playwright image; it also has Go, Node, gitleaks, pngquant for the README's screenshots, and gopls and ast-grep for questions about the code) so the app image stays browser-free and the app still has no build step or npm.
 Every local `./run.sh` command in an image (not CI's copy) mounts `/tmp` as a tmpfs of at most 8 GB, which counts as memory (a full `./run.sh test` peaked at 3.4 GB on 2026-12-09, Go's tests and pytest still one after the other): the tests make and delete many small wikis there, and on the container's overlay one package of Go tests wrote 1.27 GB to the SSD, in memory 19 MB.
 A command run by hand with `podman run` adds `--tmpfs /tmp:rw,exec,size=8g` for the same reason.
@@ -694,7 +695,7 @@ A dependency or a test command changes in one place, `run.sh` or the tools image
 
 ## Phones, by hand
 
-The browser tests run Chromium on a desktop: a phone's keyboard, its IME and autocorrect, and iOS Safari aren't in them.
+The browser tests run Chromium (and `test_firefox.py` Firefox) on a desktop: a phone's keyboard, its IME and autocorrect, and iOS Safari aren't in them.
 So for the visual editor (The visual surface in `docs/spec/editor.md`) there is a checklist by hand, not a gate: nothing waits for it, and phones are assumed to work (2026-12-16: no devices to try them on). When an iPhone (Safari) or an Android phone (Chrome with Gboard) is at hand, after a change to the visual editor's input, toolbar, paste or uploads, try these and write down in the change what failed:
 
 1. **Typing**: a paragraph with autocorrect on; a word corrected, a suggestion picked; words with accents or umlauts; on Android, `[[ho` completes once the word is done, and a pick puts in the chip.

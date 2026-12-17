@@ -3629,6 +3629,65 @@ def test_ticked_tasks_go_ten_minutes_after_the_last_tick(page, wiki):
     wait_until(page, lambda: open_titles(page) == ["Gamma"])
 
 
+def test_ticked_tasks_stay_while_a_mouse_button_is_down(page, wiki):
+    # Regression: the ticked cards left under a pressed button, the list
+    # slid up, and the few pixels a hand moves made the press a drag that
+    # dropped the pressed card as many places down as cards had left.
+    for title in ("Gamma", "Beta", "Alpha"):
+        page.request.post("/api/tasks", data={"title": title})
+    reorders = []
+    page.on("request", lambda r: reorders.append(r.post_data) if r.url.endswith("/api/tasks/reorder") else None)
+    page.clock.install()
+    page.goto("/tasks?view=open&group=none")
+    card(page, "Alpha").locator("input[type=checkbox]").check()
+    ticked(page, "Alpha")
+    page.clock.run_for(10 * 60 * 1000 - 500)
+    box = box_of(card(page, "Beta").locator(".task-content"), moving=True)
+    x, y = box["x"] + 60, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.clock.run_for(60 * 1000)
+    ticked(page, "Alpha")
+    for d in (2, 4, 6, 8):                  # the hand's few pixels: a drag, dropped where it began
+        page.mouse.move(x + d, y + d / 2)
+    page.mouse.up()
+    page.clock.run_for(6000)
+    expect(card(page, "Alpha")).to_have_count(0)
+    assert shown_titles(page) == ["Beta", "Gamma"] and reorders == []
+
+
+def test_a_press_on_the_box_that_moves_ticks_and_drags_nothing(page, wiki):
+    # Regression: a press on the box that moved a few pixels picked the
+    # whole card up: no tick, and a drop wherever the button came up.
+    for title in ("Gamma", "Beta", "Alpha"):
+        page.request.post("/api/tasks", data={"title": title})
+    page.goto("/tasks?view=open&group=none")
+    page.evaluate("() => { window.__drags = 0; document.addEventListener('dragstart', () => window.__drags++, true); }")
+    box = box_of(card(page, "Alpha").locator(".task-checkbox input"))
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for d in (1, 2, 3, 4):
+        page.mouse.move(x + d, y + d)
+    page.mouse.up()
+    ticked(page, "Alpha")
+    # Nor does a press on a button of the card.
+    box = box_of(card(page, "Beta").locator(".task-menu-btn"))
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for d in (1, 2, 3, 4):
+        page.mouse.move(x - d, y + d)
+    page.mouse.up()
+    page.keyboard.press("Escape")
+    assert page.evaluate("window.__drags") == 0
+    # The card whose box was pressed is picked up by its line as before.
+    card(page, "Alpha").locator("input[type=checkbox]").uncheck()
+    expect(card(page, "Alpha")).not_to_have_class(re.compile(r"\btask-completing\b"))
+    _drop(card(page, "Alpha"), card(page, "Beta"), "after")
+    wait_until(page, lambda: shown_titles(page) == ["Beta", "Alpha", "Gamma"])
+
+
 def test_a_ticked_task_is_not_counted_and_not_dragged(page, wiki):
     # On the board a ticked task stays in its day, which counts what is
     # still to do.
@@ -6055,6 +6114,47 @@ def test_line_expand_button_and_hl_keys(page, wiki):
     expect(short).to_have_class(re.compile(r"\btask-selected\b"))
     page.keyboard.press("j")                                             # hjkl: j moves on
     expect(short).not_to_have_class(re.compile(r"\btask-selected\b"))
+
+
+def press_below_an_open_card(page):
+    """A press held on the card "Pressed", three cards below one open with
+    notes about ten cards tall, and then the few pixels a hand moves: what
+    the open card and the pressed one did meanwhile, and the reorders sent.
+    (Firefox drags the card pressed, Chromium the one under the pointer when
+    the drag begins: tests/e2e/test_firefox.py runs it there.)"""
+    page.set_viewport_size({"width": 1100, "height": 1600})
+    titles = ["Long notes", "Two", "Three", "Pressed"] + [f"Below {i}" for i in range(1, 11)]
+    notes = "\n\n".join(f"Line {i}" for i in range(12))
+    rank(page, [page.request.post("/api/tasks", data={"title": t, **({"description": notes} if t == "Long notes" else {})}).json()["id"]
+                for t in titles])
+    reorders = []
+    page.on("request", lambda r: reorders.append(r.post_data) if r.url.endswith("/api/tasks/reorder") else None)
+    page.goto("/tasks?view=open&group=none")
+    long_notes = open_details(page, "Long notes")
+    box = box_of(card(page, "Pressed").locator(".task-content"))
+    x, y = box["x"] + 60, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.wait_for_timeout(1000)             # well past the 400 ms after which the open card closed
+    held_open = "task-details" in long_notes.get_attribute("class")
+    held_at = box_of(card(page, "Pressed").locator(".task-content"), moving=True)["y"]
+    for d in (2, 4, 6, 8):
+        page.mouse.move(x + d, y + d / 2)
+        page.wait_for_timeout(50)
+    page.mouse.up()
+    # The button is up: now the open card closes.
+    expect(long_notes).not_to_have_class(DETAILS)
+    still(page)
+    return {"open while held": held_open, "moved while held": held_at != box["y"],
+            "reorders": reorders, "titles": shown_titles(page) == titles}
+
+
+def test_nothing_moves_under_a_pressed_button(page, wiki):
+    # Regression: a press held longer than the double-click window let the
+    # open card above close, so the list slid up under the pointer, and the
+    # press, become a drag by a few pixels, dropped on a card further down.
+    assert press_below_an_open_card(page) == {
+        "open while held": True, "moved while held": False, "reorders": [], "titles": True}
 
 
 def test_line_double_click_below_expanded_opens_that_card(page, wiki):

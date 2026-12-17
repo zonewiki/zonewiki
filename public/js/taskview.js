@@ -301,8 +301,9 @@ function finishCollapse(now = false) {
   if (!collapsing) return;
   const { el, timer } = collapsing;
   clearTimeout(timer);
-  // Nothing moves under a drag either: it closes once the drag is over.
-  if (st.draggedId && !now) { collapsing.timer = setTimeout(() => finishCollapse(), COLLAPSE_DELAY_MS); return; }
+  // Nothing moves under a drag either, nor under a press that may become
+  // one (st.pressed): it closes once the button is up and the drag over.
+  if ((st.pressed || st.draggedId) && !now) { collapsing.timer = setTimeout(() => finishCollapse(), COLLAPSE_DELAY_MS); return; }
   collapsing = null;
   if (!el.isConnected || el.dataset.id === st.expandedId) return;
   const from = el.offsetHeight;

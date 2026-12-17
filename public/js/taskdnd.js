@@ -95,6 +95,7 @@ function setupBoardDragAndDrop() {
     item.addEventListener('dragstart', e => {
       // Touch has its own long-press drag (see touchDrop); selecting, nothing drags.
       if (st.lastPointerType === 'touch' || st.selectMode) { e.preventDefault(); return; }
+      if (e.target !== item) return;   // a link or picture in the card, dragged as itself: not the card
       st.pressPending = null;   // dragged: the press doesn't expand it
       st.draggedId = item.dataset.id;
       item.classList.add('task-dragging');
@@ -104,6 +105,7 @@ function setupBoardDragAndDrop() {
     item.addEventListener('dragend', () => {
       item.classList.remove('task-dragging');
       st.draggedId = null;
+      st.pressed = false;   // the press this drag began with: a drag has no mouseup
       app.clearBoardDropOver();
       markDrop(null);
       app.listEl.querySelectorAll('.task-drag-over')
@@ -151,6 +153,7 @@ function setupDragAndDrop() {
   items.forEach(item => {
     item.addEventListener('dragstart', e => {
       if (st.lastPointerType === 'touch' || st.selectMode) { e.preventDefault(); return; }
+      if (e.target !== item) return;   // a link or picture in the card, dragged as itself: not the card
       st.pressPending = null;   // dragged: the press doesn't expand it
       st.draggedId = item.dataset.id;
       item.classList.add('task-dragging');
@@ -160,9 +163,11 @@ function setupDragAndDrop() {
     item.addEventListener('dragend', () => {
       item.classList.remove('task-dragging');
       st.draggedId = null;
+      st.pressed = false;   // the press this drag began with: a drag has no mouseup
       markDrop(null);
     });
     item.addEventListener('dragover', e => {
+      if (!st.draggedId) return;   // not a card's drag (a link, a file): no line, no drop
       e.preventDefault();
       e.dataTransfer.dropEffect = 'move';
       markDrop(item.dataset.id === st.draggedId ? null : item, app.dropSide(item, e.clientY));
