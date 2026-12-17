@@ -2645,6 +2645,7 @@ A list's shared set of tabs, `tabs`, is the one part of its entry on lines of it
 | `list_tabs` | A user's own tabs of lists (in theirs): an object keyed by the list's address as pins keep it (`todo`, `dev/todo`, `private/todo`), a set a key, a tab a line |
 
 A view without its tabs key shows the default, Open alone (`TabsIn`, `DefaultTabs`, `ListTabsOf`), and nothing is written for it; a user without `all_tabs` has no tabs of their own on All tasks.
+A list made by Zonewiki, by New list… or as the space's `general`, has its `tabs` stored from the start, Open alone (`NewListEntry`).
 A list's `tabs` is read as everyone's of All tasks, when the list is drawn (`ListTabsOf`); a key of `list_tabs` as your own of All tasks, with no Open (`OwnListTabs`).
 `list_tabs` is changed a key at a time, never written whole: every other key keeps its value as the file has it, byte for byte, be it no set of tabs (written by hand), and a key is looked up by the address exactly as Zonewiki writes it (another spelling is kept, never shown).
 A `list_tabs` that is no object is left as it is (logged), and a save of your own tabs of a list refuses on it (`SetOwnListTabs`), never replacing it; `null` counts as none.

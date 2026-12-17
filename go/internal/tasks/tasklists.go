@@ -839,9 +839,8 @@ func (tk *Tasks) CreateListOp(ph shared.PagesHeld, user access.Asker, name strin
 	if err != nil {
 		return "", err
 	}
-	// Its set of tabs is stored from the start: the default, Open alone.
-	made := &taskfiles.List{Name: list, Settings: map[string]string{}, Owner: owner,
-		Extra: map[string]json.RawMessage{"tabs": tasksyntax.EncodeTabs(tasksyntax.DefaultTabs(), 6)}}
+	made := tasksyntax.NewListEntry(list)
+	made.Owner = owner
 	// A shared or group's list belongs to who made it.
 	if !owner.Personal() && tk.PrivateFolder(user) != "" {
 		made.SetOwners([]string{user.Name})

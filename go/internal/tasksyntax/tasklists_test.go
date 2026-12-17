@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -311,5 +312,23 @@ func TestCutRunes(t *testing.T) {
 		if got := CutRunes(c.in, c.n, "…"); got != c.want {
 			t.Errorf("%q to %d: %q, want %q", c.in, c.n, got, c.want)
 		}
+	}
+}
+
+// The general list GeneralIn makes gets its set of tabs stored, as any
+// new list (CreateListOp): the default, Open alone; one already there is
+// left as it is.
+func TestGeneralInStoresItsTabs(t *testing.T) {
+	t.Parallel()
+	reg := &taskfiles.Registry{}
+	name, made := GeneralIn(reg)
+	if !made || name != GeneralListName || len(reg.Lists) != 1 {
+		t.Fatalf("GeneralIn: %q %v %+v", name, made, reg.Lists)
+	}
+	if got, want := string(reg.Lists[0].Extra["tabs"]), string(EncodeTabs(DefaultTabs(), 6)); got != want {
+		t.Errorf("tabs stored %q, want %q", got, want)
+	}
+	if _, made := GeneralIn(reg); made || len(reg.Lists) != 1 {
+		t.Errorf("a second GeneralIn made one: %+v", reg.Lists)
 	}
 }

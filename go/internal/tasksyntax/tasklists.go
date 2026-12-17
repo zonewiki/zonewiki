@@ -447,8 +447,16 @@ func GeneralIn(reg *taskfiles.Registry) (name string, made bool) {
 	if l := RegLike(reg, GeneralListName); l != nil {
 		return l.Name, false
 	}
-	reg.Lists = append(reg.Lists, &taskfiles.List{Name: GeneralListName, Settings: map[string]string{}})
+	reg.Lists = append(reg.Lists, NewListEntry(GeneralListName))
 	return GeneralListName, true
+}
+
+// NewListEntry: a registry's entry for a list made now (CreateListOp,
+// GeneralIn), its set of tabs stored from the start: the default, Open
+// alone.
+func NewListEntry(name string) *taskfiles.List {
+	return &taskfiles.List{Name: name, Settings: map[string]string{},
+		Extra: map[string]json.RawMessage{"tabs": EncodeTabs(DefaultTabs(), 6)}}
 }
 
 // RenameRefs: a registry's pins and the keys of its own tabs of lists
