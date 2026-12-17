@@ -1,6 +1,6 @@
 # Importing notes
 
-You can bring a folder of Markdown notes into Zonewiki, such as an Obsidian vault: its notes become pages in a new folder, with the images and files they link to, and their links keep working.
+You can bring a folder of Markdown notes into Zonewiki, such as an Obsidian vault, or a DokuWiki: its notes become pages in a new folder, with the images and files they link to, and their links keep working.
 You see what will come over before anything is written, and one click undoes the whole import.
 
 ## Importing a zip
@@ -14,13 +14,21 @@ You see what will come over before anything is written, and one click undoes the
 4. Click **Upload**.
 
 The folder must be a new one, so an import never clashes with pages you have.
+
+### A DokuWiki
+
+Zip DokuWiki's `data/` folder (or the whole DokuWiki folder, which holds it) and upload it the same way: Zonewiki sees by its `pages/` folder that it is a DokuWiki, so there is nothing to choose.
+Its pages and namespaces become pages and folders, a namespace's `start` page the folder's index, and the wiki's own start page the top of the import's index page.
+Links, images, headings and bold, italic and monospace text are converted to Zonewiki's; lists, tables and code blocks still come over as DokuWiki wrote them.
+The pages' history (`attic/`) isn't imported, nor DokuWiki's settings, users or plugins.
+
 The zip may be as large as an upload (100 MB unless whoever runs the wiki set another limit) and hold up to 20,000 files and folders.
 A vault of 5,000 notes takes seconds; a very big one can take a minute, so wait for the page to answer.
 
 ## The report
 
 After the upload Zonewiki shows what it would import; nothing is in the wiki yet.
-It shows how many pages and files go into which folder, whether it is an Obsidian vault, and what changed on the way:
+It shows how many pages and files go into which folder, whether it is an Obsidian vault or a DokuWiki, and what changed on the way:
 
 | Heading | What it lists |
 |---|---|

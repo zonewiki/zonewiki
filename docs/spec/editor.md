@@ -462,25 +462,26 @@ the renderer encodes the target of a link to `/_assets/…` or `/spaces/~<user>/
 
 ## Importing pages
 
-A folder of markdown notes, an Obsidian vault for one, becomes a folder of pages in the wiki, with the images and files its notes link to.
+A folder of markdown notes, an Obsidian vault for one, or a DokuWiki becomes a folder of pages in the wiki, with the images and files its notes link to.
 Every page is new, in a folder that isn't there yet (`my-vault`, `spaces/~/<you>/my-vault`, `spaces/<group>/my-vault`), and that folder's index page lists them and says what changed on the way.
 
 The rule: rewrite only what Zonewiki would misread, keep the rest as written.
 A note whose text needs no change comes over byte for byte.
 
 The conversion is `mdimport.Convert` in `go/internal/mdimport/`: it reads the folder and writes nothing, and makes a plan (the pages' slugs and texts, the files and their names, the index page, the report).
+It has two sources that make the same plan, markdown notes (`convert.go`) and a DokuWiki (`dokuwiki.go`, `dokusyntax.go`), over what they share (`planner.go`: slugs and clashes, files' names, the report, the index page).
 The server's own rules come to it as callbacks (`Options`): which part a page's path may have (`pagePart`), which name a note may not have (a folder's guide's), the name a file gets in the place's uploads, and the URL a link to it takes.
 
 ### Importing a zip in the browser
 
 1. **Import pages** in the search list (`Ctrl+P`, type "import") opens `/import`, its one way in: no button or menu leads there.
    The form asks for a zip, the folder the pages go into, and whom they are for (everyone, a group of yours, only you; `for=` and `private=1` set where it starts).
-   It asks for no format: a folder of markdown notes and an Obsidian vault are one kind of zip.
+   It asks for no format: the folder tells which it is (What an import converts, below), markdown notes, an Obsidian vault or a DokuWiki.
 2. **Upload** sends the zip.
    The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~/<you>/my-vault`, `spaces/<group>/my-vault`).
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.
 3. The answer is the report, and **Import** and **Cancel**: nothing is in the wiki yet.
-   It says how many pages and files will go into which folder, whether it is an Obsidian vault, and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
+   It says how many pages and files will go into which folder, whether it is an Obsidian vault or a DokuWiki (`Report.Source`), and the report's lines under the headings of the index page (The import's index page, below): names changed and clashes, links with several targets and the one chosen, links to nothing, what was lost, files left out.
 4. **Import** writes the pages, in one commit (`ImportOp`: "Import 214 pages and 87 files from My Vault"), and opens the folder's index page; the home page of the place gets a line linking it.
    **Undo** on Changes takes the whole import back.
    **Cancel** drops what was uploaded and goes back to the form.
@@ -501,7 +502,7 @@ A note that would become a folder's guide (`AGENTS.md`, `CLAUDE.md`: a guide is 
 | At most 20,000 entries, kept or not (`importMaxEntries`) | "The zip holds more than 20000 files and folders, more than one import takes. Import its folders in parts, each into a folder of its own; links between the parts then lead nowhere until you point them again." (413) |
 | Every name inside the folder unpacked into (no `..`, no `/` first, no backslash or control character, UTF-8), only files and folders, no file twice | "not a zip of notes: the name … in it" (400) |
 | Not a zip at all, or cut off | "not a zip of notes (a zip): …" (400) |
-| No `.md` file in it | "The zip holds no markdown notes" (400) |
+| No `.md` file in it, and no DokuWiki's page | "The zip holds no markdown notes" (400) |
 | What the plan writes has room under storage-max | "The wiki is full" (507) |
 
 The limits are measured (`tests/bench_import.py`, The bench in `docs/spec/testing.md`): a vault of 5,000 notes and 500 pictures (a 35 MB zip) uploads in some 3 s and imports in 5 s on a desktop, and one of 20,000 entries in 11 s and 19 s, with 350 MB of the server's memory at most; a NAS takes several times as long, which a proxy's timeout may cut short while the import goes on.
@@ -534,8 +535,10 @@ There is no timer of its own: the next import request, or the next start, does i
 |---|---|
 | Any folder | Paths and titles; links between the notes (wikilinks and markdown links, relative ones too); images and files the notes link to; frontmatter |
 | An Obsidian vault | Also inline `#tags`, `%%comments%%`, `==highlights==`, embeds (`![[…]]`), block references, the callout kinds |
+| A DokuWiki | Its pages and media, its links, headings and inline formatting to markdown (A DokuWiki, below) |
 
 A folder is an Obsidian vault when it has an `.obsidian/` folder, or when the caller says so (`Options.Obsidian`: an unpacking that left `.obsidian/` out saw it).
+A folder is a DokuWiki when it holds `pages/` with a `.txt` page in it (DokuWiki's `data/` folder zipped) or `data/pages/` (a whole install zipped); that is looked at first, so such a folder is never read as markdown notes.
 In any other folder Obsidian's syntax is left as written.
 Notion, Logseq and Dendron exports are folders like any other.
 
@@ -633,9 +636,72 @@ Obsidian's kinds on Zonewiki's five (Callouts in `docs/spec/rendering.md`):
 
 Frontmatter carries over in every folder: other keys stay, `aliases` too, as a key.
 
+### A DokuWiki
+
+A DokuWiki's `data/` folder zipped (or a whole install, which has it) is imported from its `pages/` and `media/` alone.
+Everything else in it is left out unread (`meta/`, `cache/`, `index/`, `locks/`, `conf/`, `lib/` …); the report's Left out says once that `attic/`, the pages' older versions, isn't imported.
+A file in `pages/` that isn't a `.txt` page is left out, reported.
+
+| In the DokuWiki | Becomes |
+|---|---|
+| `pages/wiki/syntax.txt` (the page `wiki:syntax`) | `my-wiki/wiki/syntax`: each part of the id slugified through the import's naming (`mdtext.ToSlug`, the server's `pagePart`), so `_` stays and a clash is renamed and reported as for notes |
+| `pages/b%C3%BCcher.txt` | `my-wiki/b-cher`: a name DokuWiki wrote percent-encoded is its id's letters first |
+| `pages/wiki/start.txt` (a namespace's start page) | `my-wiki/wiki/index`, the folder's index page; it takes the name before a page called `index`, which becomes `index-2` |
+| `pages/start.txt` (the wiki's start page) | the top of the import's index page: its text (and title), then what the import adds below it (The import's index page) |
+
+A page's title, for a link's label and on the index page, is its first heading, else the last part of its id.
+A page without a level 1 heading gets `# <the last part of its id>` on top (the import's name for the start page), as a note gets its name.
+The index page lists a page by its id (`wiki:syntax`).
+
+**Links.**
+An id is resolved as DokuWiki does: lowercase, a space or another sign an id doesn't keep becomes `_`, and `/` and `;` part it as `:` do.
+
+| Written in `wiki:syntax` | Becomes |
+|---|---|
+| `[[ns:page]]`, `[[:ns:page]]` | `[[my-wiki/ns/page\|Title]]`: from the root; the page's title is the label |
+| `[[page]]`, `[[.:page]]` | `[[my-wiki/wiki/page\|Title]]`: no `:`, or `.` first, is in the page's own namespace |
+| `[[..:page]]` | `[[my-wiki/page\|Title]]`: the namespace above |
+| `[[ns:page\|text]]` | `[[my-wiki/ns/page\|text]]` |
+| `[[ns:]]` | the namespace's start page (`ns:start`, else `ns:ns`, else the page `ns`) |
+| `[[ns:page#a_section]]`, `[[#a_section]]` | `[[my-wiki/ns/page#A Section\|Title › A Section]]`: the heading whose DokuWiki anchor it is (a Zonewiki wikilink names the heading); one the page hasn't is the anchor with spaces for `_` |
+| a page the DokuWiki hasn't | a wikilink to where it would be (`[[my-wiki/ns/nowhere\|ns:nowhere]]`), reported in Links to nothing |
+| `[[https://example.com\|text]]`, `[[www.example.com]]` | `[text](https://example.com)`, `<http://www.example.com>` |
+| `[[someone@example.com]]`, `[[mailto:someone@example.com\|text]]` | `<mailto:someone@example.com>`, `[text](mailto:someone@example.com)` |
+| `[[wp>Main Page]]`, `[[doku>syntax]]` … | a link by DokuWiki's stock shortcuts (`wp`, `wpde` and the other Wikipedias, `doku`, `rfc`, `man`, `google`, `go`, `amazon`, `phpfn`, `paypal`, `skype`, `callto`, `tel`), the name as its text |
+| a shortcut of the DokuWiki's own (`[[foo>bar]]`), a Windows share (`[[\\server\share]]`) | its text, reported as lost |
+| an image as a link's text (`[[page\|{{pic.png}}]]`) | a link with the page's title, reported as lost |
+
+**Media.**
+A media id is resolved as a page's is, in `media/`; only a file a page links to is copied (Imported files), and an unlinked one is reported as left out.
+
+| Written | Becomes |
+|---|---|
+| `{{wiki:pic.png}}`, `{{pic.png}}` | `![](URL)` |
+| `{{wiki:pic.png?200\|caption}}`, `?200x100` | `![caption\|200](URL)`: the width stays, a height goes (Image sizing in `docs/spec/rendering.md`) |
+| `{{ :pic.png }}`, `{{pic.png }}` | `![](URL)`: the spaces, DokuWiki's alignment, go |
+| `?nolink`, `?direct`, `?nocache` | dropped |
+| `{{wiki:pic.png?linkonly}}`, `{{doc.pdf\|caption}}` | `[pic.png](URL)`, `[caption](URL)`: a link to the file, its caption or name the label |
+| `{{https://example.com/x.png?50}}` | `![\|50](https://example.com/x.png)`; another external file a link |
+| a file the DokuWiki hasn't | as written, reported in Links to nothing |
+
+**Headings and inline formatting.**
+
+| Written | Becomes |
+|---|---|
+| `====== H ======` … `== H ==` | `# H` … `##### H` (six `=` a level 1 heading, two a level 5; more than six a level 1) |
+| `**bold**`, `//italic//`, `__underline__` | `**bold**`, `*italic*`, `<u>underline</u>`; spaces inside the marks move outside them |
+| `''mono''` | a code span, its text as written |
+| `<del>`, `<sup>`, `<sub>` | as written: raw HTML Zonewiki shows (Raw HTML in `docs/spec/rendering.md`) |
+| `\\ ` in a line, `\\` at its end | `<br>` |
+| a bare URL | as written; its `//` is never italic |
+
+`<code>`, `<file>`, `<nowiki>` and `%%…%%` are taken as written: nothing inside them is converted.
+
+**Blocks** (lists, preformatted text, `<code>` and `<file>`, quotes, `----`, tables, footnotes, `<nowiki>` and `%%…%%`) are not converted yet and stay as written.
+
 ### The import's index page
 
-The index page `<folder>/index` has the folder's name as its title, says what was imported (a folder of markdown notes or an Obsidian vault, how many pages), lists every page by a wikilink to its full path, labelled with the note's path, and keeps the report, a section for each kind that has lines:
+The index page `<folder>/index` has the folder's name as its title, says what was imported (a folder of markdown notes, an Obsidian vault or a DokuWiki, how many pages), lists every page by a wikilink to its full path, labelled with the note's path, and keeps the report, a section for each kind that has lines:
 
 | Section | Lists |
 |---|---|
@@ -644,6 +710,8 @@ The index page `<folder>/index` has the folder's name as its title, says what wa
 | Links to nothing | a link that found no note or file |
 | Lost on the way | what has no equivalent: block references, embedded notes, Dataview and Tasks-plugin syntax |
 | Left out | files no note links to, files with no name an upload can have, canvases, bases, Excalidraw drawings |
+
+A DokuWiki's start page heads it: its text and title come first (the folder's name the title when it has no level 1 heading), then the line saying what was imported, the list and the report.
 
 A line names the note's or file's path first, in code (`` `a.md`: `[[Nowhere]]` finds no note or file ``), and the lines are in the order of the paths.
 The pages and files of the plan are in that order too.

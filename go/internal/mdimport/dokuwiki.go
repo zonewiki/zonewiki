@@ -1,0 +1,464 @@
+// The DokuWiki source of an import (A DokuWiki in docs/spec/editor.md):
+// its pages/ and media/ read as pages and files, a page's id as its slug,
+// and what its links and media references mean. The text itself is
+// dokusyntax.go's.
+
+package mdimport
+
+import (
+	"fmt"
+	"io/fs"
+	"net/url"
+	"path"
+	"regexp"
+	"strings"
+
+	"zonewiki/internal/mdtext"
+)
+
+// dokuwiki: the source of a DokuWiki's data/ folder, or of a whole
+// install holding one.
+type dokuwiki struct {
+	*planner
+	fsys  fs.FS
+	base  string // the folder holding pages/ and media/: "." or "data"
+	notes []*note
+	start *note             // pages/start.txt, the head of the folder's index page
+	byID  map[string]*note  // a page by its id ("wiki:syntax"), the root's start too
+	files map[string]string // a media file's id → its path
+}
+
+// dokuRoot: where fsys holds a DokuWiki's pages/ ("." for its data/
+// folder zipped, "data" for a whole install), false when it holds none
+// with a .txt page.
+func dokuRoot(fsys fs.FS) (string, bool) {
+	for _, base := range []string{".", "data"} {
+		found := false
+		fs.WalkDir(fsys, path.Join(base, "pages"), func(p string, e fs.DirEntry, err error) error {
+			if err == nil && !e.IsDir() && strings.HasSuffix(p, ".txt") {
+				found = true
+				return fs.SkipAll
+			}
+			return err
+		})
+		if found {
+			return base, true
+		}
+	}
+	return "", false
+}
+
+func newDokuWiki(fsys fs.FS, base string, p *planner) *dokuwiki {
+	return &dokuwiki{planner: p, fsys: fsys, base: base, byID: map[string]*note{}, files: map[string]string{}}
+}
+
+func (d *dokuwiki) kind() Source { return DokuWiki }
+
+func (d *dokuwiki) top() *note { return d.start }
+
+// read: the pages in pages/, the files in media/; attic/ (the pages'
+// history) is said to be left out, the rest of the folder isn't looked at.
+func (d *dokuwiki) read() ([]*note, []string, error) {
+	if err := d.readPages(); err != nil {
+		return nil, nil, err
+	}
+	files, err := d.readMedia()
+	if err != nil {
+		return nil, nil, err
+	}
+	if _, err := fs.Stat(d.fsys, path.Join(d.base, "attic")); err == nil {
+		d.add(&d.rep.LeftOut, code(path.Join(d.base, "attic")+"/")+": the pages' older versions, their history in the DokuWiki")
+	}
+	return d.notes, files, nil
+}
+
+// dokuName: a file's or folder's name in a DokuWiki as its id has it
+// (DokuWiki writes a letter beyond ASCII percent-encoded).
+func dokuName(base string) string {
+	if s, err := url.PathUnescape(base); err == nil {
+		return s
+	}
+	return base
+}
+
+func joinID(ns, name string) string {
+	if ns == "" {
+		return name
+	}
+	return ns + ":" + name
+}
+
+// nsOf: the namespace of a page's id ("wiki" of "wiki:syntax").
+func nsOf(id string) string {
+	if i := strings.LastIndex(id, ":"); i >= 0 {
+		return id[:i]
+	}
+	return ""
+}
+
+// dokuFolder: a namespace's folder in pages/, by its path: its id and
+// its slug under Options.Folder.
+type dokuFolder struct{ id, slug string }
+
+// readPages walks pages/: each namespace becomes a folder, each page a
+// note, a namespace's start page its folder's index.
+func (d *dokuwiki) readPages() error {
+	root := path.Join(d.base, "pages")
+	folders := map[string]dokuFolder{root: {}}
+	taken := map[string]bool{"n\x00\x00index": true} // the folder's index page
+	return fs.WalkDir(d.fsys, root, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || p == root {
+			return err
+		}
+		base, in := path.Base(p), folders[path.Dir(p)]
+		switch {
+		case strings.HasPrefix(base, ".") && e.IsDir():
+			return fs.SkipDir
+		case strings.HasPrefix(base, "."):
+			return nil
+		case e.IsDir():
+			folders[p] = d.namespace(p, in, taken)
+			return nil
+		case !e.Type().IsRegular() || !strings.HasSuffix(base, ".txt"):
+			d.add(&d.rep.LeftOut, fmt.Sprintf("%s: not a DokuWiki page", code(p)))
+			return nil
+		}
+		return d.readPage(p, in, taken)
+	})
+}
+
+// namespace: the folder p of namespace in; its start page, if it has
+// one, takes the folder's index page's name before any other page.
+func (d *dokuwiki) namespace(p string, in dokuFolder, taken map[string]bool) dokuFolder {
+	name := dokuName(path.Base(p))
+	part, why := d.part(name, "d\x00"+in.slug+"\x00", taken)
+	f := dokuFolder{id: joinID(in.id, name), slug: joinSlug(in.slug, part)}
+	if why != "" {
+		d.add(&d.rep.Renamed, fmt.Sprintf("%s → %s (%s)", code(p+"/"), code(d.o.Folder+"/"+f.slug+"/"), why))
+	}
+	if _, err := fs.Stat(d.fsys, p+"/start.txt"); err == nil {
+		taken["n\x00"+f.slug+"\x00index"] = true
+	}
+	return f
+}
+
+// readPage reads the page p in namespace in.
+func (d *dokuwiki) readPage(p string, in dokuFolder, taken map[string]bool) error {
+	raw, err := fs.ReadFile(d.fsys, p)
+	if err != nil {
+		return err
+	}
+	name := strings.TrimSuffix(dokuName(path.Base(p)), ".txt")
+	id := joinID(in.id, name)
+	n := &note{src: p, listed: id, raw: string(raw), title: name}
+	if h := firstDokuHeading(n.raw); h != "" {
+		n.title = h
+	}
+	d.byID[id] = n
+	switch {
+	case name == "start" && in.id == "":
+		n.slug, d.start = d.o.Folder+"/index", n
+		return nil
+	case name == "start":
+		n.slug = d.o.Folder + "/" + in.slug + "/index"
+	default:
+		part, why := d.part(name, "n\x00"+in.slug+"\x00", taken)
+		n.slug = d.o.Folder + "/" + joinSlug(in.slug, part)
+		if why != "" {
+			d.add(&d.rep.Renamed, fmt.Sprintf("%s → %s (%s)", code(p), code(n.slug), why))
+		}
+	}
+	d.notes = append(d.notes, n)
+	return nil
+}
+
+// readMedia: the files in media/, each found by its media id.
+func (d *dokuwiki) readMedia() ([]string, error) {
+	root := path.Join(d.base, "media")
+	var files []string
+	err := fs.WalkDir(d.fsys, root, func(p string, e fs.DirEntry, err error) error {
+		switch {
+		case err != nil && p == root:
+			return fs.SkipAll // no media/
+		case err != nil:
+			return err
+		case strings.HasPrefix(path.Base(p), ".") && e.IsDir():
+			return fs.SkipDir
+		case e.IsDir() || strings.HasPrefix(path.Base(p), ".") || !e.Type().IsRegular():
+			return nil
+		}
+		var parts []string
+		for _, part := range strings.Split(strings.TrimPrefix(p, root+"/"), "/") {
+			parts = append(parts, strings.ToLower(dokuName(part)))
+		}
+		d.files[strings.Join(parts, ":")] = p
+		files = append(files, p)
+		return nil
+	})
+	return files, err
+}
+
+// ---- what a link or a media reference means ----
+
+var dokuPartRE = regexp.MustCompile(`[^\p{L}\p{N}_.-]+`)
+
+// cleanPart: a part of an id as DokuWiki's cleanID makes it: lowercase,
+// a space or another sign an id doesn't keep "_", "_", "." and "-" off
+// its ends.
+func cleanPart(part string) string {
+	s := dokuPartRE.ReplaceAllString(strings.ToLower(strings.TrimSpace(part)), "_")
+	for strings.Contains(s, "__") {
+		s = strings.ReplaceAll(s, "__", "_")
+	}
+	return strings.Trim(s, "_.-")
+}
+
+// dokuID: the id a link or a media reference written in namespace ns
+// means, as DokuWiki resolves it, and whether it means a namespace's
+// start page (it ends with ":"). "/" and ";" part an id as ":" does; one
+// with a ":" first is from the root, one with "." first or with no ":"
+// from ns, any other from the root; "." is ns, ".." its parent.
+func dokuID(ns, written string) (string, bool) {
+	t := strings.NewReplacer("/", ":", ";", ":").Replace(strings.TrimSpace(written))
+	var parts []string
+	if strings.HasPrefix(t, ".") || !strings.Contains(t, ":") {
+		parts = strings.Split(ns, ":")
+	}
+	for _, part := range strings.Split(t, ":") {
+		switch strings.TrimSpace(part) {
+		case ".":
+		case "..":
+			if len(parts) > 0 {
+				parts = parts[:len(parts)-1]
+			}
+		default:
+			parts = append(parts, cleanPart(part))
+		}
+	}
+	var kept []string
+	for _, p := range parts {
+		if p != "" {
+			kept = append(kept, p)
+		}
+	}
+	return strings.Join(kept, ":"), strings.HasSuffix(t, ":")
+}
+
+// page: the page id means, nil for none; a namespace's start (start) is
+// its start page, else the page named as the namespace in it, else the
+// page of the namespace's name beside it, as DokuWiki looks.
+func (d *dokuwiki) page(id string, start bool) *note {
+	if !start {
+		return d.byID[id]
+	}
+	last := id[strings.LastIndex(id, ":")+1:]
+	for _, try := range []string{joinID(id, "start"), joinID(id, last), id} {
+		if n := d.byID[try]; n != nil && try != "" {
+			return n
+		}
+	}
+	return nil
+}
+
+// wouldBe: the slug a page of that id would have, for a link to none.
+func (d *dokuwiki) wouldBe(id string, start bool) string {
+	slug := d.o.Folder
+	for _, part := range strings.Split(id, ":") {
+		if s := mdtext.ToSlug(part); s != "" {
+			slug += "/" + s
+		}
+	}
+	if start {
+		slug += "/index"
+	}
+	return slug
+}
+
+// sectionID: a heading as DokuWiki's anchor of it ("my_section").
+func sectionID(heading string) string {
+	return cleanPart(strings.ReplaceAll(heading, ":", "_"))
+}
+
+// heading: the heading of n that the anchor section names, as written
+// (a Zonewiki wikilink finds a section by its heading); one n hasn't
+// is the anchor with its "_" as spaces.
+func (d *dokuwiki) heading(n *note, section string) string {
+	want := sectionID(section)
+	masked, _ := maskVerbatim(n.raw)
+	for _, line := range mdtext.SplitLines(masked) {
+		if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil && sectionID(g[2]) == want {
+			return g[2]
+		}
+	}
+	return strings.ReplaceAll(strings.TrimSpace(section), "_", " ")
+}
+
+// ---- what links and media references become ----
+
+var (
+	externalRE  = regexp.MustCompile(`^(?:[A-Za-z][A-Za-z0-9+.-]*://|www\.)`)
+	emailRE     = regexp.MustCompile(`^(?:mailto:)?([\w.+-]+@[\w-]+(?:\.[\w-]+)+)$`)
+	interwikiRE = regexp.MustCompile(`^([A-Za-z0-9.]+)>(.*)$`)
+	widthRE     = regexp.MustCompile(`^(\d+)(?:x\d+)?$`)
+)
+
+// escapeURL: u with what would end a markdown link's or autolink's URL
+// (a space, a parenthesis, an angle bracket) percent-encoded.
+func escapeURL(u string) string {
+	return strings.NewReplacer(" ", "%20", "(", "%28", ")", "%29", "<", "%3C", ">", "%3E").Replace(u)
+}
+
+// interwikis: DokuWiki's stock shortcuts (its conf/interwiki.conf), the
+// name put at {NAME} as it is, at {URL} encoded, else at the end encoded.
+var interwikis = map[string]string{
+	"wp": "https://en.wikipedia.org/wiki/{NAME}", "wpfr": "https://fr.wikipedia.org/wiki/{NAME}",
+	"wpde": "https://de.wikipedia.org/wiki/{NAME}", "wpes": "https://es.wikipedia.org/wiki/{NAME}",
+	"wppl": "https://pl.wikipedia.org/wiki/{NAME}", "wpjp": "https://ja.wikipedia.org/wiki/{NAME}",
+	"wpru": "https://ru.wikipedia.org/wiki/{NAME}", "wpmeta": "https://meta.wikipedia.org/wiki/{NAME}",
+	"doku": "https://www.dokuwiki.org/", "rfc": "https://tools.ietf.org/html/rfc", "man": "http://man.cx/",
+	"amazon": "https://www.amazon.com/dp/{URL}", "amazon.de": "https://www.amazon.de/dp/{URL}",
+	"amazon.uk": "https://www.amazon.co.uk/dp/{URL}", "paypal": "https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=",
+	"phpfn": "https://secure.php.net/{NAME}", "google": "https://www.google.com/search?q=",
+	"google.de": "https://www.google.de/search?q=", "go": "https://www.google.com/search?q={URL}&btnI=lucky",
+	"skype": "skype:{NAME}", "callto": "callto://{NAME}", "tel": "tel:{NAME}",
+}
+
+func interwikiURL(shortcut, name string) (string, bool) {
+	tpl, ok := interwikis[strings.ToLower(shortcut)]
+	switch {
+	case !ok:
+		return "", false
+	case strings.Contains(tpl, "{NAME}"):
+		return strings.ReplaceAll(tpl, "{NAME}", escapeURL(name)), true
+	case strings.Contains(tpl, "{URL}"):
+		return strings.ReplaceAll(tpl, "{URL}", url.QueryEscape(name)), true
+	}
+	return tpl + url.QueryEscape(name), true
+}
+
+// mdLinkTo: a markdown link to u, an autolink without a label.
+func mdLinkTo(u, label string) string {
+	u = escapeURL(u)
+	if label == "" {
+		return "<" + u + ">"
+	}
+	return "[" + label + "](" + u + ")"
+}
+
+// link: what [[…]] (m) in n becomes.
+func (d *dokuwiki) link(n *note, m string) string {
+	target, label, _ := strings.Cut(m[2:len(m)-2], "|")
+	target, label = strings.TrimSpace(target), strings.TrimSpace(label)
+	if strings.Contains(label, "{{") {
+		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, an image as a link's text, is a link", code(n.src), code(m)))
+		label = ""
+	}
+	if externalRE.MatchString(target) {
+		if strings.HasPrefix(target, "www.") {
+			target = "http://" + target
+		}
+		return mdLinkTo(target, label)
+	}
+	if g := emailRE.FindStringSubmatch(target); g != nil {
+		return mdLinkTo("mailto:"+g[1], label)
+	}
+	if g := interwikiRE.FindStringSubmatch(target); g != nil {
+		return d.interwiki(n, m, g[1], g[2], label)
+	}
+	if strings.HasPrefix(target, `\\`) {
+		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link to a Windows share, is its text", code(n.src), code(m)))
+		return orElse(label, target)
+	}
+	return d.pageLink(n, m, target, label)
+}
+
+// orElse: s, else alt when s is "".
+func orElse(s, alt string) string {
+	if s == "" {
+		return alt
+	}
+	return s
+}
+
+// interwiki: [[wp>Foo|label]], a link by a DokuWiki shortcut; one
+// Zonewiki doesn't know is its text.
+func (d *dokuwiki) interwiki(n *note, m, shortcut, name, label string) string {
+	u, ok := interwikiURL(shortcut, name)
+	if !ok {
+		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link by a shortcut Zonewiki doesn't know, is its text", code(n.src), code(m)))
+		return orElse(label, shortcut+">"+name)
+	}
+	return mdLinkTo(u, orElse(label, name))
+}
+
+// pageLink: a link to a page of the DokuWiki, [[ns:page#section|label]].
+func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
+	id, section, _ := strings.Cut(target, "#")
+	section = strings.TrimSpace(section)
+	to, own := n, strings.TrimSpace(id) == ""
+	full, start := dokuID(nsOf(n.listed), id)
+	if !own {
+		to = d.page(full, start)
+	}
+	if to == nil {
+		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no page", code(n.src), code(m)))
+		slug := d.wouldBe(full, start)
+		if section != "" {
+			slug += "#" + strings.ReplaceAll(section, "_", " ")
+		}
+		return mdtext.PageWikilink(slug, orElse(label, strings.TrimSpace(id)))
+	}
+	slug, title := to.slug, to.title
+	if section != "" {
+		h := d.heading(to, section)
+		slug, title = slug+"#"+h, title+" › "+h
+		if own {
+			title = h
+		}
+	}
+	return mdtext.PageWikilink(slug, orElse(label, title))
+}
+
+// media: what {{…}} (m) in n becomes: an image, or a link to the file.
+// Spaces around the reference (its alignment) go; of its parameters
+// after "?", a width stays, linkonly makes a link, the rest go.
+func (d *dokuwiki) media(n *note, m string) string {
+	target, caption, _ := strings.Cut(m[2:len(m)-2], "|")
+	caption = strings.TrimSpace(caption)
+	ref, params, _ := strings.Cut(strings.TrimSpace(target), "?")
+	width, linkOnly := "", false
+	for _, p := range strings.Split(params, "&") {
+		if g := widthRE.FindStringSubmatch(p); g != nil && g[1] != "0" {
+			width = g[1]
+		}
+		linkOnly = linkOnly || p == "linkonly"
+	}
+	u, name, ok := d.mediaURL(n, m, ref)
+	if !ok {
+		return m
+	}
+	if isImage(name) && !linkOnly {
+		if width != "" {
+			caption += "|" + width
+		}
+		return "![" + caption + "](" + u + ")"
+	}
+	return "[" + orElse(caption, name) + "](" + u + ")"
+}
+
+// mediaURL: where the media reference ref in n leads, and the file's
+// name; false for a file the DokuWiki hasn't (reported) or one with no
+// name in the uploads.
+func (d *dokuwiki) mediaURL(n *note, m, ref string) (string, string, bool) {
+	if externalRE.MatchString(ref) {
+		return escapeURL(ref), path.Base(ref), true
+	}
+	id, _ := dokuID(nsOf(n.listed), ref)
+	src, found := d.files[id]
+	if !found {
+		d.add(&d.rep.Missing, fmt.Sprintf("%s: %s finds no file", code(n.src), code(m)))
+		return "", "", false
+	}
+	u, ok := d.fileURL(src)
+	return u, path.Base(src), ok
+}

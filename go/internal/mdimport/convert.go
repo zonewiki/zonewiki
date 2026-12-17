@@ -52,6 +52,8 @@ func (c *converter) read() ([]*note, []string, error) {
 	return c.notes, files, nil
 }
 
+func (c *converter) top() *note { return nil }
+
 func (c *converter) kind() Source {
 	if c.obsidian {
 		return Obsidian

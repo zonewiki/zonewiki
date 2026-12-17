@@ -406,6 +406,7 @@ Spaces' tests (`go/internal/spaces`) make their spaces with `testSpaces` (`go/in
 | `go/internal/gitrepo/gitrepo_test.go` | rendering.md | Git's time limit and context, its output streamed and stopped early, no pack inside a commit, Pack, Prune, Join (its unreached blobs kept, its pack written beside commits), Drop, when to join |
 | `go/internal/jsonobj/jsonobj_test.go` | mcp.md, tasks.md | JSON objects read a member at a time |
 | `go/internal/mdimport/convert_test.go` | editor.md | Importing pages: slugs, titles, links found and rewritten, files, Obsidian's syntax, the report and index page; the sample vault and plain folder in `testdata/` against their `.golden` files (`-update` writes them) |
+| `go/internal/mdimport/dokuwiki_test.go` | editor.md | A DokuWiki imported: told apart by its `pages/`, namespaces and start pages, its links, media, headings and inline formatting, what it takes as written |
 | `go/internal/mdtext/mdtext_test.go`, `text_test.go`, `sections_test.go` | rendering.md, editor.md | Frontmatter, lines, slugs, titles, wikilinks' parts, a section's splice |
 | `go/internal/render/markdown_test.go` | rendering.md | The renderer: checkboxes, callouts, heading ids, images, links, raw HTML defused, concurrent renders |
 | `go/internal/render/math_test.go` | rendering.md | The math parser and the source side agreeing with it |

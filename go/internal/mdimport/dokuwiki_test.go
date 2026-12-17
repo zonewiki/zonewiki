@@ -1,0 +1,285 @@
+package mdimport
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// dokuFixture: a small DokuWiki's data/ folder: a start page, a namespace
+// wiki with its start, a page with sections and one without a heading
+// below, a namespace ns2 started by ns2:ns2, and media.
+var dokuFixture = map[string]string{
+	"pages/start.txt":         "====== Home ======\nWelcome.\n",
+	"pages/other.txt":         "====== Other ======\n",
+	"pages/wiki/start.txt":    "====== Wiki ======\n",
+	"pages/wiki/syntax.txt":   "====== Formatting Syntax ======\n===== Links and more =====\n",
+	"pages/wiki/sub/deep.txt": "deep text\n",
+	"pages/ns2/ns2.txt":       "====== Ns2 ======\n",
+	"media/wiki/logo.png":     "png",
+	"media/doc.pdf":           "pdf",
+	"media/unused.png":        "png",
+}
+
+// dokuConvert: the plan of the DokuWiki of these files (beside
+// dokuFixture's unless alone), into the folder dw.
+func dokuConvert(t *testing.T, alone bool, files map[string]string) *Plan {
+	t.Helper()
+	fsys := fstest.MapFS{}
+	if !alone {
+		for name, text := range dokuFixture {
+			fsys[name] = &fstest.MapFile{Data: []byte(text)}
+		}
+	}
+	for name, text := range files {
+		fsys[name] = &fstest.MapFile{Data: []byte(text)}
+	}
+	o := options()
+	o.Folder = "dw"
+	plan, err := Convert(fsys, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return plan
+}
+
+// dokuLine: what the line becomes in the page wiki:syntax, and the plan.
+func dokuLine(t *testing.T, line string) (string, *Plan) {
+	t.Helper()
+	plan := dokuConvert(t, false, map[string]string{"pages/wiki/syntax.txt": dokuFixture["pages/wiki/syntax.txt"] + line + "\n"})
+	text := page(t, plan, "dw/wiki/syntax")
+	return strings.TrimSuffix(strings.TrimPrefix(text, "# Formatting Syntax\n## Links and more\n"), "\n"), plan
+}
+
+func TestADokuWikiIsToldByItsPages(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"data/pages/a.txt":     "{{p.png}}\n",
+		"data/media/p.png":     "png",
+		"data/attic/a.1.txt":   "old",
+		"data/meta/a.meta":     "x",
+		"conf/local.md":        "# not a page\n",
+		"data/cache/x/y.md":    "# not a page\n",
+		"lib/tpl/x/readme.txt": "x",
+	})
+	if plan.Report.Source != DokuWiki || len(plan.Pages) != 1 || plan.Pages[0].Slug != "dw/a" {
+		t.Fatalf("%v %v", plan.Report.Source, plan.Pages)
+	}
+	if want := []File{{Src: "data/media/p.png", Name: "p.png"}}; !reflect.DeepEqual(plan.Files, want) {
+		t.Errorf("files %v", plan.Files)
+	}
+	if want := []string{"`data/attic/`: the pages' older versions, their history in the DokuWiki"}; !reflect.DeepEqual(plan.Report.LeftOut, want) {
+		t.Errorf("left out %q", plan.Report.LeftOut)
+	}
+	if !strings.Contains(plan.Index.Text, "Imported from a DokuWiki: 1 page.") {
+		t.Errorf("index %q", plan.Index.Text)
+	}
+	for _, files := range []map[string]string{
+		{"pages/a.md": "# A\n"},
+		{"notes/a.txt": "x", "a.md": "# A\n"},
+	} {
+		if plan := convert(t, false, files); plan.Report.Source != Markdown {
+			t.Errorf("%v: %v", files, plan.Report.Source)
+		}
+	}
+}
+
+func TestADokuWikisPagesAndNamespaces(t *testing.T) {
+	fsys := map[string]string{
+		"pages/start.txt":         "Welcome.\n",
+		"pages/index.txt":         "y\n",
+		"pages/con.txt":           "c\n",
+		"pages/b%C3%BCcher.txt":   "====== Bücher ======\n",
+		"pages/notes.md":          "# N\n",
+		"pages/wiki/index.txt":    "x\n",
+		"pages/wiki/start.txt":    "====== Wiki ======\n",
+		"pages/wiki/sub/deep.txt": "deep\n",
+		"attic/start.1.txt":       "old",
+	}
+	plan := dokuConvert(t, true, fsys)
+	var slugs []string
+	for _, p := range plan.Pages {
+		slugs = append(slugs, p.Slug)
+	}
+	want := []string{"dw/b-cher", "dw/con-", "dw/index-2", "dw/wiki/index-2", "dw/wiki/index", "dw/wiki/sub/deep"}
+	if !reflect.DeepEqual(slugs, want) {
+		t.Errorf("slugs %q", slugs)
+	}
+	if got := page(t, plan, "dw/wiki/sub/deep"); got != "# deep\n\ndeep\n" {
+		t.Errorf("a page without a heading: %q", got)
+	}
+	if got := page(t, plan, "dw/b-cher"); got != "# Bücher\n" {
+		t.Errorf("a heading: %q", got)
+	}
+	wantRenamed := []string{
+		"`pages/con.txt` → `dw/con-` (not a name a page may have)",
+		"`pages/index.txt` → `dw/index-2` (the folder's index page has the name)",
+		"`pages/wiki/index.txt` → `dw/wiki/index-2` (another has the name)",
+	}
+	if !reflect.DeepEqual(plan.Report.Renamed, wantRenamed) {
+		t.Errorf("renamed %q", plan.Report.Renamed)
+	}
+	wantIndex := "# Dw\n\nWelcome.\n\nImported from a DokuWiki: 6 pages.\n\n## Pages\n\n" +
+		"- [[dw/b-cher|bücher]]\n- [[dw/con-|con]]\n- [[dw/index-2|index]]\n" +
+		"- [[dw/wiki/index-2|wiki:index]]\n- [[dw/wiki/index|wiki:start]]\n- [[dw/wiki/sub/deep|wiki:sub:deep]]\n"
+	if !strings.HasPrefix(plan.Index.Text, wantIndex) {
+		t.Errorf("index:\n%s\nwant it to start\n%s", plan.Index.Text, wantIndex)
+	}
+	if !strings.Contains(plan.Index.Text, "- `pages/notes.md`: not a DokuWiki page\n") {
+		t.Errorf("left out %q", plan.Report.LeftOut)
+	}
+	if plan := dokuConvert(t, false, nil); !strings.HasPrefix(plan.Index.Text, "# Home\nWelcome.\n\nImported from a DokuWiki: 5 pages.") {
+		t.Errorf("the start page's heading is the index's title: %q", plan.Index.Text)
+	}
+}
+
+func TestADokuWikisLinksToItsPages(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"[[:other]]", "[[dw/other|Other]]"},
+		{"[[..:other]]", "[[dw/other|Other]]"},
+		{"[[.:sub:deep]]", "[[dw/wiki/sub/deep|deep]]"},
+		{"[[Wiki:Sub/Deep|the text]]", "[[dw/wiki/sub/deep|the text]]"},
+		{"[[wiki;sub;deep]]", "[[dw/wiki/sub/deep|deep]]"},
+		{"[[wiki:]]", "[[dw/wiki/index|Wiki]]"},
+		{"[[start]]", "[[dw/wiki/index|Wiki]]"},
+		{"[[ns2:]]", "[[dw/ns2/ns2|Ns2]]"},
+		{"[[:start]]", "[[dw/index|Home]]"},
+		{"[[wiki:syntax#links_and_more]]", "[[dw/wiki/syntax#Links and more|Formatting Syntax › Links and more]]"},
+		{"[[#links_and_more|here]]", "[[dw/wiki/syntax#Links and more|here]]"},
+		{"[[:other#no_such]]", "[[dw/other#no such|Other › no such]]"},
+	} {
+		if got, plan := dokuLine(t, c.in); got != c.want || len(plan.Report.Missing) != 0 {
+			t.Errorf("%s → %s, want %s (missing %q)", c.in, got, c.want, plan.Report.Missing)
+		}
+	}
+	for _, c := range []struct{ in, want string }{
+		{"[[other]]", "[[dw/wiki/other|other]]"}, // no ":": in the page's own namespace
+		{"[[sub:deep]]", "[[dw/sub/deep|sub:deep]]"},
+		{"[[My Page#a_b|x]]", "[[dw/wiki/my_page#a b|x]]"},
+	} {
+		got, plan := dokuLine(t, c.in)
+		want := []string{"`pages/wiki/syntax.txt`: `" + c.in + "` finds no page"}
+		if got != c.want || !reflect.DeepEqual(plan.Report.Missing, want) {
+			t.Errorf("%s → %s, want %s (missing %q)", c.in, got, c.want, plan.Report.Missing)
+		}
+	}
+}
+
+func TestADokuWikisLinksElsewhere(t *testing.T) {
+	for _, c := range []struct{ in, want, lost string }{
+		{"[[https://example.com/a b|Ex]]", "[Ex](https://example.com/a%20b)", ""},
+		{"[[https://example.com]]", "<https://example.com>", ""},
+		{"[[www.example.com]]", "<http://www.example.com>", ""},
+		{"[[someone@example.com]]", "<mailto:someone@example.com>", ""},
+		{"[[mailto:someone@example.com|mail]]", "[mail](mailto:someone@example.com)", ""},
+		{"[[wp>Main Page]]", "[Main Page](https://en.wikipedia.org/wiki/Main%20Page)", ""},
+		{"[[doku>syntax|DW]]", "[DW](https://www.dokuwiki.org/syntax)", ""},
+		{"[[google>two words]]", "[two words](https://www.google.com/search?q=two+words)", ""},
+		{"[[amazon>0123]]", "[0123](https://www.amazon.com/dp/0123)", ""},
+		{"[[foo>bar]]", "foo>bar", "a link by a shortcut Zonewiki doesn't know, is its text"},
+		{`[[\\server\share|S]]`, "S", "a link to a Windows share, is its text"},
+		{"[[:other|{{wiki:logo.png}}]]", "[[dw/other|Other]]", "an image as a link's text, is a link"},
+	} {
+		got, plan := dokuLine(t, c.in)
+		var lost []string
+		if c.lost != "" {
+			lost = []string{"`pages/wiki/syntax.txt`: " + code(c.in) + ", " + c.lost}
+		}
+		if got != c.want || !reflect.DeepEqual(plan.Report.Lost, lost) {
+			t.Errorf("%s → %s, want %s (lost %q)", c.in, got, c.want, plan.Report.Lost)
+		}
+	}
+}
+
+func TestADokuWikisMedia(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"{{logo.png}}", "![](/_assets/logo.png)"},
+		{"{{wiki:logo.png?200|The logo}}", "![The logo|200](/_assets/logo.png)"},
+		{"{{ wiki:logo.png?200x100&nolink }}", "![|200](/_assets/logo.png)"},
+		{"{{wiki:logo.png?linkonly}}", "[logo.png](/_assets/logo.png)"},
+		{"{{ :doc.pdf |The doc}}", "[The doc](/_assets/doc.pdf)"},
+		{"{{..:doc.pdf}}", "[doc.pdf](/_assets/doc.pdf)"},
+		{"{{https://example.com/x.png?50}}", "![|50](https://example.com/x.png)"},
+		{"{{https://example.com/x.zip}}", "[x.zip](https://example.com/x.zip)"},
+	} {
+		if got, plan := dokuLine(t, c.in); got != c.want || len(plan.Report.Missing) != 0 {
+			t.Errorf("%s → %s, want %s (missing %q)", c.in, got, c.want, plan.Report.Missing)
+		}
+	}
+	got, plan := dokuLine(t, "{{nowhere.png}} {{wiki:logo.png}} {{:doc.pdf}}")
+	if got != "{{nowhere.png}} ![](/_assets/logo.png) [doc.pdf](/_assets/doc.pdf)" {
+		t.Errorf("got %s", got)
+	}
+	if want := []string{"`pages/wiki/syntax.txt`: `{{nowhere.png}}` finds no file"}; !reflect.DeepEqual(plan.Report.Missing, want) {
+		t.Errorf("missing %q", plan.Report.Missing)
+	}
+	if want := []File{{Src: "media/doc.pdf", Name: "doc.pdf"}, {Src: "media/wiki/logo.png", Name: "logo.png"}}; !reflect.DeepEqual(plan.Files, want) {
+		t.Errorf("files %v", plan.Files)
+	}
+	if want := []string{"`media/unused.png`: no page links to it"}; !reflect.DeepEqual(plan.Report.LeftOut, want) {
+		t.Errorf("left out %q", plan.Report.LeftOut)
+	}
+}
+
+func TestADokuWikisHeadings(t *testing.T) {
+	got, _ := dokuLine(t, "======= Seven =======\n==== Three ====\n=== Four ===\n  == Five ==  \n== ==")
+	if want := "# Seven\n### Three\n#### Four\n##### Five\n== =="; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestADokuWikisInlineFormatting(t *testing.T) {
+	for _, c := range []struct{ in, want string }{
+		{"**bold** //it// ''mono'' __under__", "**bold** *it* `mono` <u>under</u>"},
+		{"see https://example.com/a//b and //x//", "see https://example.com/a//b and *x*"},
+		{"[[https://example.com/a//b|x]] //y//", "[x](https://example.com/a//b) *y*"},
+		{"// spaced // ** out **", " *spaced*   **out** "},
+		{"''//as `written`//''", "`` //as `written`// ``"},
+		{"<del>d</del> <sup>2</sup> <sub>i</sub>", "<del>d</del> <sup>2</sup> <sub>i</sub>"},
+		{`a\\ b\\`, "a<br>b<br>"},
+		{`\\server`, `\\server`},
+	} {
+		if got, _ := dokuLine(t, c.in); got != c.want {
+			t.Errorf("%s → %s, want %s", c.in, got, c.want)
+		}
+	}
+}
+
+func TestWhatADokuWikiTakesAsWrittenStaysSo(t *testing.T) {
+	in := "<code>\n//x// [[a]]\n====== no ======\n</code>\n%%**x**%% <nowiki>//y//</nowiki>\n<file txt a.txt>\n{{b.png}}\n</file>"
+	got, plan := dokuLine(t, in)
+	if got != in || len(plan.Report.Missing) != 0 {
+		t.Errorf("got\n%s\n(missing %q)", got, plan.Report.Missing)
+	}
+	if text := page(t, dokuConvert(t, true, map[string]string{"pages/a.txt": "<code>\n====== no ======\n</code>\n"}), "dw/a"); !strings.HasPrefix(text, "# a\n") {
+		t.Errorf("a heading in code is no title: %q", text)
+	}
+}
+
+func TestADokuWikisOddNames(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"pages/a.txt":         "[[nowhere:]] [[:A__B]] [[:日本]] // // {{.x.png}}\n",
+		"pages/con/x.txt":     "x\n",
+		"pages/100%.txt":      "y\n",
+		"pages/.hidden/h.txt": "h\n",
+		"pages/.h.txt":        "h\n",
+		"media/.thumbs/x.png": "png",
+		"media/.x.png":        "png",
+	})
+	var slugs []string
+	for _, p := range plan.Pages {
+		slugs = append(slugs, p.Slug)
+	}
+	if want := []string{"dw/100", "dw/a", "dw/con-/x"}; !reflect.DeepEqual(slugs, want) {
+		t.Errorf("slugs %q", slugs)
+	}
+	if want := "# a\n\n[[dw/nowhere/index|nowhere:]] [[dw/a_b|:A__B]] [[dw|:日本]] // // {{.x.png}}\n"; page(t, plan, "dw/a") != want {
+		t.Errorf("got %q", page(t, plan, "dw/a"))
+	}
+	if want := "`pages/con/` → `dw/con-/` (not a name a page may have)"; !reflect.DeepEqual(plan.Report.Renamed, []string{want}) {
+		t.Errorf("renamed %q", plan.Report.Renamed)
+	}
+	if len(plan.Report.Missing) != 4 || len(plan.Files) != 0 || len(plan.Report.LeftOut) != 0 {
+		t.Errorf("missing %q, files %v, left out %q", plan.Report.Missing, plan.Files, plan.Report.LeftOut)
+	}
+}

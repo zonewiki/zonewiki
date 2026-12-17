@@ -151,7 +151,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     dates, and Owner (a struct: only its constructors make one).
   - internal/mdtext (markdown source text: frontmatter, fences, masking,
     headings, wikilinks, slugs), internal/mdimport (a folder of notes, an
-    Obsidian vault, planned as pages), internal/settingsfile (the
+    Obsidian vault or a DokuWiki, planned as pages), internal/settingsfile (the
     settings file's format), internal/wikiarchive (the file a wiki
     moves in, read as untrusted), internal/asker (who is asking),
     internal/atomicfile (a file no reader sees half of), internal/jsonobj

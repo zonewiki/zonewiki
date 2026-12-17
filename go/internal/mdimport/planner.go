@@ -35,11 +35,13 @@ type note struct {
 
 // source: one kind of folder an import reads. read finds its pages and
 // files (and reports what it leaves out); text converts one page, run
-// twice by plan (planner.collect first).
+// twice by plan (planner.collect first); top is the page whose text
+// heads the folder's index page, nil for none.
 type source interface {
 	read() ([]*note, []string, error)
 	text(n *note) string
 	kind() Source
+	top() *note
 }
 
 // planner: one Convert's state shared by every source. plan runs a
@@ -56,8 +58,9 @@ type planner struct {
 }
 
 // Convert reads the folder fsys and plans it as pages under o.Folder,
-// following the rules in Importing pages in docs/spec/editor.md. It writes
-// nothing; the error is fsys's, or ErrNoNotes.
+// following the rules in Importing pages in docs/spec/editor.md: a
+// DokuWiki when it holds one's pages/ (dokuRoot), else markdown notes. It
+// writes nothing; the error is fsys's, or ErrNoNotes.
 func Convert(fsys fs.FS, o Options) (*Plan, error) {
 	if o.Folder == "" {
 		return nil, errors.New("mdimport: no folder to import into")
@@ -72,6 +75,9 @@ func Convert(fsys fs.FS, o Options) (*Plan, error) {
 		o.FileURL = url.PathEscape
 	}
 	p := &planner{o: o, linked: map[string]bool{}, names: map[string]string{}, report: map[*[]string]map[string]bool{}}
+	if base, ok := dokuRoot(fsys); ok {
+		return p.plan(newDokuWiki(fsys, base, p))
+	}
 	return p.plan(newMarkdown(fsys, p))
 }
 
@@ -81,7 +87,8 @@ func (p *planner) plan(s source) (*Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(notes) == 0 {
+	top := s.top()
+	if len(notes) == 0 && top == nil {
 		return nil, ErrNoNotes
 	}
 	sort.Slice(notes, func(i, j int) bool { return notes[i].src < notes[j].src })
@@ -90,30 +97,41 @@ func (p *planner) plan(s source) (*Plan, error) {
 	for _, n := range notes {
 		s.text(n)
 	}
+	head := ""
+	if top != nil {
+		s.text(top)
+	}
 	p.collect = false
 	plan := &Plan{}
-	if err := p.nameFiles(files, plan); err != nil {
+	if err := p.nameFiles(files, s.kind(), plan); err != nil {
 		return nil, err
 	}
 	for _, n := range notes {
 		plan.Pages = append(plan.Pages, Page{Slug: n.slug, Text: s.text(n)})
+	}
+	if top != nil {
+		head = s.text(top)
 	}
 	for _, list := range []*[]string{&p.rep.Renamed, &p.rep.Ambiguous, &p.rep.Missing, &p.rep.Lost, &p.rep.LeftOut} {
 		sort.Strings(*list)
 	}
 	p.rep.Source = s.kind()
 	plan.Report = p.rep
-	plan.Index = Page{Slug: p.o.Folder + "/index", Text: p.indexText(s.kind(), notes)}
+	plan.Index = Page{Slug: p.o.Folder + "/index", Text: p.indexText(s.kind(), notes, head)}
 	return plan, nil
 }
 
 // nameFiles: the files a page links to get their names in the uploads,
 // in the order of their paths (files sorted), and go into plan; the
 // others are reported as left out.
-func (p *planner) nameFiles(files []string, plan *Plan) error {
+func (p *planner) nameFiles(files []string, kind Source, plan *Plan) error {
+	linker := "note"
+	if kind == DokuWiki {
+		linker = "page"
+	}
 	for _, f := range files {
 		if !p.linked[f] {
-			p.add(&p.rep.LeftOut, fmt.Sprintf("%s: no note links to it", code(f)))
+			p.add(&p.rep.LeftOut, fmt.Sprintf("%s: no %s links to it", code(f), linker))
 			continue
 		}
 		name, err := p.o.FileName(path.Base(f))
@@ -216,14 +234,23 @@ func (p *planner) fileURL(src string) (string, bool) {
 	return p.o.FileURL(name), true
 }
 
-// indexText: the folder's index page: a title, what was imported (kind), a list of every page imported, the report.
-func (p *planner) indexText(kind Source, notes []*note) string {
-	name := p.o.Name
-	if name == "" {
-		name = mdtext.SlugDisplayName(p.o.Folder)
+// indexName: the index page's title, the folder's name.
+func (p *planner) indexName() string {
+	if p.o.Name != "" {
+		return p.o.Name
 	}
+	return mdtext.SlugDisplayName(p.o.Folder)
+}
+
+// indexText: the folder's index page: a title, or head (the source's own
+// start page, which has one), what was imported (kind), a list of every
+// page imported, the report.
+func (p *planner) indexText(kind Source, notes []*note, head string) string {
 	var b strings.Builder
-	b.WriteString("# " + name + "\n\n")
+	if head == "" {
+		head = "# " + p.indexName() + "\n"
+	}
+	b.WriteString(strings.TrimRight(head, "\r\n") + "\n\n")
 	pages := "pages"
 	if len(notes) == 1 {
 		pages = "page"

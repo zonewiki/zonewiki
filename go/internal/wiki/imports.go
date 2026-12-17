@@ -1,6 +1,6 @@
 // Importing pages in the browser (Importing pages in docs/spec/editor.md):
-// a zip of a folder of markdown notes, an Obsidian vault for one, is
-// uploaded (importsweb.go), unpacked into .zone/imports/<id>/ and
+// a zip of a folder of markdown notes (an Obsidian vault for one) or of a
+// DokuWiki is uploaded (importsweb.go), unpacked into .zone/imports/<id>/ and
 // converted to a plan, which the report shows; Import writes it
 // (ImportOp), Cancel drops it. The zip itself is deleted as soon as it is
 // unpacked; what was unpacked waits for its uploader alone, an hour at
