@@ -1,5 +1,6 @@
 // Checkboxes as the parser finds them, so a tick goes to the box the page
-// shows (TaskLineKeys, ToggleNthCheckbox).
+// shows (TaskLineKeys, ToggleNthCheckbox), and two texts are told apart
+// by ticks alone (OnlyTicksApart).
 
 package render
 
@@ -13,6 +14,7 @@ package render
 // the browser (js/mdtext.js taskCheckboxOffsets).
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -110,4 +112,30 @@ func ToggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, 
 		return content
 	}
 	return mdtext.ToggleCheckbox(content, items[idx], at)
+}
+
+// OnlyTicksApart: was and now, two texts of a page (frontmatter as
+// taskItems), differ, and only by ticks: the same lines in the same
+// order, their task items alike but for the checkbox's mark and the
+// tick's stamps (mdtext.TaskLineBody), everything else as it is. Equal
+// texts are not ticks apart (nothing differs). logf as taskItems.
+func OnlyTicksApart(was, now string, logf func(format string, args ...any)) bool {
+	if was == now {
+		return false
+	}
+	return slices.Equal(ticklessLines(was, logf), ticklessLines(now, logf))
+}
+
+// ticklessLines: content's lines (mdtext.SplitLines), each task item's
+// as mdtext.TaskLineBody has it and its line end, marked as one (no
+// other line looks like it). Two items on one line: each body blanks its
+// own mark alone, so a tick of either tells the lines apart.
+func ticklessLines(content string, logf func(format string, args ...any)) []string {
+	lines := mdtext.SplitLines(content)
+	out := slices.Clone(lines)
+	for _, it := range taskItems(content, true, logf) {
+		line := lines[it.Index]
+		out[it.Index] = "\x00" + mdtext.TaskLineBody(line, it) + line[len(strings.TrimRight(line, "\n")):]
+	}
+	return out
 }

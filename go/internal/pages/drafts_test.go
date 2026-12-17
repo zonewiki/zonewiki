@@ -32,3 +32,49 @@ func TestOthersDraftsAreOthersAndACopy(t *testing.T) {
 		t.Errorf("a change to the copy changed the drafts: a.md %q, b.md %q", a, b)
 	}
 }
+
+// A draft is ticks alone where it differs from the page's newest version
+// by checkboxes ticked or unticked and nothing else: a word typed beside
+// a tick makes it typing, the version's own text, a page never in a
+// version or one taken away nothing, and a file not a page is no tick.
+func TestDraftOnlyTicksAgainstTheNewestVersion(t *testing.T) {
+	t.Parallel()
+	cn := importOpContent(t)
+	versionsTestWrite(t, cn, "a.md", "# A\n\n- [ ] one\n- [x] two <!--d:2026-12-01T10:00:00-->\n", "Create a")
+	for _, c := range []struct {
+		name, rel, text string
+		want            bool
+	}{
+		{"as the version has it", "a.md", "# A\n\n- [ ] one\n- [x] two <!--d:2026-12-01T10:00:00-->\n", false},
+		{"ticked and unticked", "a.md", "# A\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n- [ ] two\n", true},
+		{"ticked, and a word typed", "a.md", "# A\n\n- [x] one more <!--d:2026-12-17T09:00:00-->\n- [ ] two\n", false},
+		{"never in a version", "new.md", "# New\n\n- [x] one\n", false},
+		{"not a page (no draft written)", "_assets/list.txt", "", false},
+	} {
+		if c.text != "" {
+			x1LandDraft(t, cn, c.rel, "alice", c.text)
+		}
+		if got, err := cn.DraftOnlyTicks(c.rel); got != c.want || err != nil {
+			t.Errorf("%s: %v, %v; want %v", c.name, got, err, c.want)
+		}
+	}
+}
+
+// Where the newest version's text or the page can't be read, whether a
+// draft is ticks alone is an error, never "typing" or "ticks" in its
+// place.
+func TestDraftOnlyTicksOnSQLiteFailsWhereItCantRead(t *testing.T) {
+	cn, fail := x3FailingWiki(t, "", nil)
+	storeLand(t, cn, "alice", "Create a", map[string]string{"a.md": "# A\n\n- [ ] one\n"})
+	x1LandDraft(t, cn, "a.md", "alice", "# A\n\n- [x] one\n")
+	for _, f := range []string{"TextAt a.md", "Read a"} {
+		*fail = f
+		if got, err := cn.DraftOnlyTicks("a.md"); err == nil {
+			t.Errorf("%s failing: %v and no error", f, got)
+		}
+	}
+	*fail = ""
+	if got, err := cn.DraftOnlyTicks("a.md"); !got || err != nil {
+		t.Errorf("read again: %v, %v; want ticks alone", got, err)
+	}
+}

@@ -53,3 +53,32 @@ func TestToggleNthCheckbox(t *testing.T) {
 		t.Errorf("tick: %q", got)
 	}
 }
+
+// Two texts are ticks apart where only checkboxes' marks and the ticks'
+// stamps differ; a word, a moved line, the frontmatter or a "[x]" in code
+// (no checkbox) tells them apart, and equal texts are not ticks apart.
+func TestOnlyTicksApart(t *testing.T) {
+	t.Parallel()
+	was := "---\ntitle: T\n---\n# T\n\n- [ ] a\n- [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n```\n- [ ] code\n```\n- [ ] c"
+	ticked := ToggleNthCheckbox(ToggleNthCheckbox(was, 0, true, at, noProblem(t)), 1, true, at, noProblem(t))
+	for _, c := range []struct {
+		name, now string
+		want      bool
+	}{
+		{"the same text", was, false},
+		{"ticks only, a stamp added and one taken", ticked, true},
+		{"the last line ticked, no line end", ToggleNthCheckbox(was, 2, true, at, noProblem(t)), true},
+		{"ticks plus a word", strings.Replace(ticked, "- [x] a", "- [x] a word", 1), false},
+		{"a word elsewhere", strings.Replace(ticked, "# T", "# T2", 1), false},
+		{"a task line moved", strings.Replace(was, "- [ ] a\n- [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n",
+			"- [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n- [ ] a\n", 1), false},
+		{"a task line indented", strings.Replace(ticked, "- [x] a", "  - [x] a", 1), false},
+		{"a line end added", was + "\n", false},
+		{"the frontmatter changed", strings.Replace(ticked, "title: T", "title: U", 1), false},
+		{"a box in a code block", strings.Replace(was, "- [ ] code", "- [x] code", 1), false},
+	} {
+		if got := OnlyTicksApart(was, c.now, noProblem(t)); got != c.want {
+			t.Errorf("%s: %v, want %v (%q)", c.name, got, c.want, c.now)
+		}
+	}
+}

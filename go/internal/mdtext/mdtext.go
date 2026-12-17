@@ -568,12 +568,19 @@ func TaskLineKeys(content string, items []TaskLine) []string {
 	lines := SplitLines(content)
 	var keys []string
 	for _, it := range items {
-		body := strings.TrimRight(lines[it.Index], "\n")
-		body = body[:it.Start] + " " + body[it.End:]
-		body = TaskDoneOnlyRE.ReplaceAllString(TaskMetaSrcRE.ReplaceAllString(body, ""), "")
-		keys = append(keys, ContentHash(strings.TrimSpace(body))[:8])
+		keys = append(keys, ContentHash(strings.TrimSpace(TaskLineBody(lines[it.Index], it)))[:8])
 	}
 	return keys
+}
+
+// TaskLineBody: the line of the task item it (one of SplitLines' lines)
+// as a tick leaves it alone: its checkbox's mark blank, the tick's
+// stamps out, no trailing whitespace; two lines a tick apart have the
+// same body.
+func TaskLineBody(line string, it TaskLine) string {
+	body := strings.TrimRight(line, "\n")
+	body = body[:it.Start] + " " + body[it.End:]
+	return TrimRightSpace(TaskDoneOnlyRE.ReplaceAllString(TaskMetaSrcRE.ReplaceAllString(body, ""), ""))
 }
 
 // ToggleCheckbox ticks or unticks the checkbox it, recording when it was

@@ -216,6 +216,39 @@ func (pg *Pages) mayCommit(user access.Asker, rel string) bool {
 	return pg.Writes(pg.PlaceOf(rel), user)
 }
 
+// DraftOnlyTicks: the page at rel differs from its newest version by
+// checkboxes ticked or unticked alone (render.OnlyTicksApart), so its
+// draft is a tick, not typing. False for a page never in a version, one
+// not there now, a text as its version has it, and a file that isn't a
+// page; an error where the history or the page couldn't be read, never
+// an answer in its place.
+func (pg *Pages) DraftOnlyTicks(rel string) (bool, error) {
+	slug, page := strings.CutSuffix(rel, ".md")
+	if !page {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), history.GitTimeout)
+	defer cancel()
+	h := pg.HistoryStore()
+	head, err := h.Head(ctx)
+	if err != nil || head == "" {
+		return false, err
+	}
+	was, err := h.TextAt(ctx, head, rel)
+	if errors.Is(err, storage.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	now, err := pg.ReadPage(ctx, slug)
+	if IsNoPage(err) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return render.OnlyTicksApart(was, now, oplog.Logf), nil
+}
+
 // Bases: the texts behind recent file hashes (mdtext.ContentHash), so a save that
 // sends an older hash can be merged from the text it started from. Two
 // lists, so a busy page's auto-saves don't push out the text an idle

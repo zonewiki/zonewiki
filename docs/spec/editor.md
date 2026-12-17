@@ -297,6 +297,7 @@ The formatting bar's Task list shows **List settings**, the dialog a list's ⋯ 
 
 A click POSTs to `POST /api/toggle-checkbox/<path:slug>` with `idx` (0-based checkbox index), which toggles the mark and answers the file's new hash (`{file_hash}`) (400 for a missing/non-integer/negative idx).
 The tick is written to the file as an auto-save is, and not committed (`WriteDraft`): it stays among the page's uncommitted changes until the next commit of the page (Done in the editor, or any other write that commits it), so a burst of ticks is no burst of commits.
+It is a draft as an auto-save is, its writer's and since the tick; a draft whose text differs from the page's newest version by ticks alone is told from typing (Another user's draft, under Several editors).
 The toggle requests are chained (`toggleCheckboxOnServer`), so an undo can never overtake the toggle it reverts.
 
 **A page changed since the view loaded** (someone added an item above, an edit elsewhere):
@@ -751,6 +752,8 @@ Before your save onto a page someone else auto-saved and didn't commit,
 their draft is committed in their name (`Save <slug>`, `CommitOthersDraft`; Commits in `docs/spec/users.md`),
 so your Done never commits their text as yours,
 and Keep mine can't lose it for good.
+A draft records its writer and since when: the time of the last write that left its text out of a version (an auto-save, a tick, a commit that failed; `storage.Unversioned`'s `Since`, `store.Drafts`), in memory on git, so a restart forgets both, and in the entry's row on SQLite.
+Whether a draft is ticks alone is read, not recorded: its text against the page's newest version, alike but for checkboxes' marks and the ticks' stamps (`render.OnlyTicksApart`, `DraftOnlyTicks`).
 
 ### An AI assistant writing the open page
 
