@@ -2232,6 +2232,7 @@ so it is never lost and the write's own commit holds only its change (`KeepPendi
 Commit file and Commit all commit a draft as its author too (`CommitFile`).
 Before Zonewiki exits idle (`ZONE_IDLE_EXIT`) it commits every draft as its author's `Save <slug>` (`CommitDrafts`), as who wrote it is only in memory;
 what a write of Zonewiki's own left uncommitted (its commit failed) is committed then as Zonewiki's.
+A page's draft left idle (10 minutes since its last write, 2 for ticks alone) is committed the same way, as its author's `Save <slug>` (`CommitIdleDraft`; Saved after 10 minutes in `docs/spec/editor.md`), and its watchers are told as of the author's change.
 Text whose author Zonewiki doesn't know (edited on disk, or auto-saved before a restart) is committed by the one committing, or by Zonewiki for an assistant's write.
 
 #### In another user's private folder

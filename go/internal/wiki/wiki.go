@@ -196,6 +196,14 @@ type Wiki struct {
 		Busy map[string]bool
 	}
 
+	// idleSaves: the loop that saves drafts left idle (StartIdleSaves,
+	// idlesaves.go): its stop (closed to end it) and done (closed once it
+	// ended), both nil while none runs; stopped and waited for by Settle.
+	idleSaves struct {
+		mu         sync.Mutex
+		stop, done chan struct{}
+	}
+
 	// SessionKey: the key session cookies are signed with (store.SecretKey), set
 	// in main before the wiki answers a request.
 	SessionKey []byte
@@ -242,12 +250,13 @@ func NewWikiIn(dir string, pages map[string]string, settings string) (*Wiki, err
 }
 
 // Settle: what the wiki still has running ended, so that its folder can
-// go: a pack a commit started (packSoon), waited for up to ten seconds, and
+// go: the idle saves' loop stopped (one saving finishes first), a pack a commit started (packSoon), waited for up to ten seconds, and
 // a settings change waiting for the requests running; the mark that
 // follows a commit of task files (NoteTaskCommit) is not written; and a
 // store that holds its database open (the SQLite store's) closed
 // (ClosePages: the next use opens it again).
 func (wk *Wiki) Settle() {
+	wk.stopIdleSaves()
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		wk.Store.Packing.Lock()
 		running := wk.Store.Packing.Running

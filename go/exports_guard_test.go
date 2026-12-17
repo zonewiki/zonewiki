@@ -89,7 +89,6 @@ var pagesNotUsedAbove = map[string]string{
 	"Pages.CheckTarget":            forContentsOwnPagesTests,
 	"Pages.CommitOthersDraft":      forWikiTests,
 	"Pages.CommitOthersDrafts":     forOtherTests,
-	"Pages.DraftOnlyTicks":         "live editing's draft commits (P2, built beside it) ask it of each draft; off this list when they land",
 	"Pages.GivenBases":             forWikiTests,
 	"Pages.KeepPending":            forWikiTests,
 	"Pages.LastCommits.Wiki":       forOtherTests,

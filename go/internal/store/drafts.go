@@ -35,11 +35,25 @@ func (st *Store) ForgetDrafts(rels ...string) { st.drafts.ForgetDrafts(rels...) 
 // the store can't say, never "no writer": the caller would commit the
 // text in another's name.
 func (st *Store) Writer(rel string) (string, error) {
+	d, err := st.Draft(rel)
+	return d.Writer, err
+}
+
+// Draft: rel's draft as Drafts says it (its Writer and Since; the zero
+// Unversioned where none is noted), read alone: the git store's drafts,
+// or the entry of the store openStore names. An error where the store
+// can't say, never "no draft". On git it may be a draft typed back, as
+// Drafts says.
+func (st *Store) Draft(rel string) (storage.Unversioned, error) {
 	if openStore == nil {
-		return st.drafts.DraftAuthor(rel), nil
+		writer, since := st.drafts.DraftOf(rel)
+		if writer == "" && since.IsZero() {
+			return storage.Unversioned{}, nil
+		}
+		return storage.Unversioned{Rel: rel, Writer: writer, Since: since}, nil
 	}
 	ds, err := st.storeDrafts(storage.UnversionedAsk{Rel: rel})
-	return ds[rel].Writer, err
+	return ds[rel], err
 }
 
 // Drafts: every rel whose text not yet in a version has a writer noted

@@ -26,11 +26,13 @@ var pagesLockDoors = []string{"internal/web/"}
 // pagesLockStart: the functions of a file below the doors that may take
 // it, by file, each named with its receiver's type (pagesLockFuncName):
 // the wiki's start, which writes the home page before any door is open
-// ((*Wiki).MakeReady). Only that method, and only by calling it: another
+// ((*Wiki).MakeReady), and the wiki's idle saves' loop, which takes it
+// once per draft it saves ((*Wiki).saveIdleDrafts): a loop the wiki keeps
+// and Settle stops, beside no door. Only those methods, and only by calling it: another
 // function of the file (a plain func or another type's method of the same
 // name too), a wrapper that took the lock for a layer, or a method value
 // of it handed out of MakeReady fails.
-var pagesLockStart = map[string][]string{"internal/wiki/startup.go": {"(*Wiki).MakeReady"}}
+var pagesLockStart = map[string][]string{"internal/wiki/startup.go": {"(*Wiki).MakeReady"}, "internal/wiki/idlesaves.go": {"(*Wiki).saveIdleDrafts"}}
 
 // pagesLockFree: what may name it beside the doors: sharedtest, the
 // tests' way to hold the lock. The declaration (pagesheld.go) names it

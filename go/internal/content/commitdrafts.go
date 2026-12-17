@@ -46,18 +46,31 @@ func (cn *Content) CommitDrafts(ph shared.PagesHeld) error {
 			taskDrafts[authors[rel]] = append(taskDrafts[authors[rel]], path)
 			continue
 		}
-		if held, err := cn.IsUncommitted(path); err != nil {
-			// Nothing written or thrown away: the text stays in its file.
-			oplog.Logf("%s's draft of %s: %v", authors[rel], rel, err)
-			errs = append(errs, err)
-			continue
-		} else if !held {
-			continue
-		}
-		if err := cn.CommitThere(ph, authors[rel], history.CommitMessage(rel), path); err != nil {
+		if err := cn.commitDraft(ph, authors[rel], rel); err != nil {
 			oplog.Logf("%s's draft of %s couldn't be committed before the exit: %v", authors[rel], rel, err)
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(append(errs, cn.LandTaskDrafts(taskDrafts))...)
+}
+
+// commitDraft commits writer's draft of rel as typed, in their name
+// ("Save <slug>"), as the exit's CommitDrafts and the idle save's
+// CommitIdleDraft do: the file as it is, so an editor still open goes
+// on from the text and stamp it holds. A rel whose text is its version's
+// again (git's draft typed back) commits nothing and its note is
+// forgotten. An error where what isn't versioned can't be read or the
+// commit fails: nothing written or thrown away, the text and its writer
+// stay.
+func (cn *Content) commitDraft(ph shared.PagesHeld, writer, rel string) error {
+	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
+	held, err := cn.IsUncommitted(path)
+	if err != nil {
+		return err
+	}
+	if !held {
+		cn.ForgetDrafts(rel)
+		return nil
+	}
+	return cn.CommitThere(ph, writer, history.CommitMessage(rel), path)
 }

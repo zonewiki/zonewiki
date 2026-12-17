@@ -132,6 +132,7 @@ func main() {
 	ln := sv.ListenOn(*addr)
 	wk.Store.StartUsage() // what the start itself committed is no one's use
 	wk.News.StartDigests()
+	wk.StartIdleSaves() // drafts left idle saved as versions in their writers' names
 	srv := sv.HTTPServer()
 	sv.PrintStarted(ln, s.BaseURL)
 	sv.IdleExit(srv, *addr)

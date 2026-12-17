@@ -641,6 +641,7 @@ that one waits in the socket for the start, a fraction of a second, since the se
 
 What counts as a request is everything but `/api/health`, so whatever watches Zonewiki doesn't keep it up, and `/api/page-hash/…`, an open editor's own question whether its page changed (Live changes in `docs/spec/editor.md`);
 a browser tab nobody is at asks nothing either (`whileUsed`, Modules in `docs/spec/navigation.md`).
+Nor is the save of a draft left idle (Saved after 10 minutes in `docs/spec/editor.md`): it keeps no Zonewiki up and wakes none, and the drafts still open at the exit are committed by it (`CommitDrafts`).
 
 Zonewiki stays up:
 
