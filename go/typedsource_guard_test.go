@@ -25,9 +25,10 @@ import (
 // its path from go/ ("internal/taskfiles/lists.go"). Every other package
 // (the standard library, the modules go.mod requires) is type-checked from
 // its source too (go/importer's "source"), so that what goes through one
-// keeps its type (slices.Clone(owners)[0] is an owner). Files are taken as go build takes them (build constraints: the
-// system, cgo, GOEXPERIMENT). Every type error fails the test: a name left
-// unresolved would let anything pass.
+// keeps its type (slices.Clone(owners)[0] is an owner). Files are taken
+// as go build takes them (build constraints: the system, cgo,
+// GOEXPERIMENT). Every type error fails the test: a name left unresolved
+// would let anything pass.
 //
 // The source is read and checked once for a test run, by the first guard
 // that asks, and the guards after it are handed the same: checking it is

@@ -247,7 +247,9 @@ func (p Place) ListsOwner() taskmodel.Owner {
 // TasksOwner: whose tasks and lists are kept at p, as the task store names
 // an owner (OwnerPlace the other way): everyone's, the user's, the private
 // space's (asked before the user's), the space's; false, with the zero
-// Owner (no one's, never the shared one), for a place that keeps none.
+// Owner (no one's, never the shared one), for a place that keeps none. A
+// user's place without a name answers the zero Owner with true, so that
+// ListsOwner doesn't turn it into the shared one: the store refuses it.
 func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 	if p.Kind == OfUser && p.Space != "" {
 		return taskmodel.PrivateSpaceOwner(p.User(), p.Space), true
