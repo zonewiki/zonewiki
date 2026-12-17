@@ -252,6 +252,27 @@ type zoneTransformer struct {
 
 var imgWidthRE = regexp.MustCompile(`\|(\d+)$`)
 
+// cellImgWidthRE: imgWidthRE in a table cell, where the | is written \|.
+var cellImgWidthRE = regexp.MustCompile(`\\?\|(\d+)$`)
+
+// imageWidth: ![alt|300](url) is 300px wide, never wider than the text;
+// the |300 comes off the alt.
+func imageWidth(img *ast.Image, src []byte) {
+	last, ok := img.LastChild().(*ast.Text)
+	if !ok {
+		return
+	}
+	re := imgWidthRE
+	if inTableCell(img) {
+		re = cellImgWidthRE
+	}
+	if m := re.FindSubmatchIndex(last.Segment.Value(src)); m != nil {
+		width := string(last.Segment.Value(src)[m[2]:m[3]])
+		last.Segment = last.Segment.WithStop(last.Segment.Start + m[0])
+		img.SetAttributeString("style", "max-width:100%;width:"+width+"px")
+	}
+}
+
 func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
 	src := reader.Source()
 	slugs := map[string]bool{}
@@ -313,14 +334,7 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			} else if t.env.Links != nil {
 				*t.env.Links = append(*t.env.Links, string(n.Destination))
 			}
-			// ![alt|300](url): 300px wide, never wider than the text.
-			if last, ok := n.LastChild().(*ast.Text); ok {
-				if m := imgWidthRE.FindSubmatchIndex(last.Segment.Value(src)); m != nil {
-					width := string(last.Segment.Value(src)[m[2]:m[3]])
-					last.Segment = last.Segment.WithStop(last.Segment.Start + m[0])
-					n.SetAttributeString("style", "max-width:100%;width:"+width+"px")
-				}
-			}
+			imageWidth(n, src)
 		case *ast.Link:
 			if unsafeLink(n.Destination) {
 				unsafe = append(unsafe, n)

@@ -116,6 +116,9 @@ func TestImages(t *testing.T) {
 		`<p class="img-block"><img src="x.png" alt="alt" style="max-width:100%;width:300px" /></p>`,
 		`<p>Text <img src="y.png" alt="i" style="max-width:100%;width:20px" /> more</p>`,
 		`<p><a href="c"><img src="b.png" alt="a" /></a></p>`)
+	// In a table cell the width's | is written \| (a cell's pipe).
+	expectIn(t, render(t, "| a |\n|---|\n| ![i\\|20](y.png) |\n", Env{}),
+		`<td><img src="y.png" alt="i" style="max-width:100%;width:20px" /></td>`)
 }
 
 func TestExternalLinks(t *testing.T) {

@@ -79,11 +79,8 @@ func (mathInlineParser) Parse(parent ast.Node, block text.Reader, pc parser.Cont
 	block.Advance(n)
 	tex := bytes.Clone(line[open : n-open])
 	// In a table cell \| is the cell's pipe, as goldmark reads it in code.
-	for p := parent; p != nil; p = p.Parent() {
-		if p.Kind() == extast.KindTableCell {
-			tex = bytes.ReplaceAll(tex, []byte(`\|`), []byte("|"))
-			break
-		}
+	if inTableCell(parent) {
+		tex = bytes.ReplaceAll(tex, []byte(`\|`), []byte("|"))
 	}
 	return &mathInline{TeX: tex, Display: open == 2}
 }
@@ -180,4 +177,15 @@ func (r *zoneRenderer) mathBlock(w util.BufWriter, src []byte, node ast.Node, en
 		w.WriteString("</div>\n")
 	}
 	return ast.WalkSkipChildren, nil
+}
+
+// inTableCell: whether n is in a table cell, where a "\|" is the cell's
+// pipe (GFM), the "|" it stands for.
+func inTableCell(n ast.Node) bool {
+	for ; n != nil; n = n.Parent() {
+		if n.Kind() == extast.KindTableCell {
+			return true
+		}
+	}
+	return false
 }
