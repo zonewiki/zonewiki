@@ -139,6 +139,9 @@ TAB_BODIES = {
 WRITES = [
     ("POST /edit/{slug...}", "POST", "/edit/plans", {"data": {"content": "# Carol\n"}}),
     ("POST /api/save/{slug...}", "POST", "/api/save/plans", {"data": {"content": "# Carol\n"}}),
+    # Notes who edits the page (in memory, told to its other editors), or drops that note (leaving=1).
+    ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/plans", {}),
+    ("POST /api/page-hash/{slug...}", "POST", "/api/page-hash/plans?leaving=1", {}),
     ("POST /new", "POST", "/new", {"data": {"slug": "carols-shared"}}),
     ("POST /link-new", "POST", "/link-new", {"data": {"slug": "garden", "on": "plans"}}),
     ("POST /relink", "POST", "/relink", {"data": {"slug": "garden", "on": "plans", "target": "x/garden"}}),
