@@ -18,9 +18,16 @@ import (
 )
 
 // SpacesFormat: the format in which, with users, a user's and a group's
-// pages are in spaces/ (WikiFormat): the naming writes it (nameWiki), as
-// Zonewiki 0.8's move into spaces/ did.
+// pages are in spaces/: the naming at a start writes it (nameWiki), as
+// Zonewiki 0.8's move into spaces/ did, and the step to TabsFormat follows
+// it in the same start. The checks of a named wiki ask for it (>=).
 const SpacesFormat = 2
+
+// TabsFormat: the format in which every task view's tabs are its
+// source's, as data: a view's tab names, WIP limits and the tab it opens
+// on are in its tabs and its view, not in labels and limit (the step to
+// format 3, StepToTabs in go/internal/tasks/tabstep.go).
+const TabsFormat = 3
 
 // WikiFormat: the format of the wiki's files this Zonewiki reads and writes. A
 // change to what Zonewiki keeps in git that an older Zonewiki would misread raises
@@ -30,13 +37,14 @@ const SpacesFormat = 2
 // older format refuses the wiki instead of misreading it (CheckWikiFormat).
 // Format 1 is the first; 2 (SpacesFormat): with users, a user's and a
 // group's pages are in spaces/, not in private/ and groups/ (Zonewiki 0.8
-// moved them).
-const WikiFormat = SpacesFormat
+// moved them); 3 (TabsFormat): the views' tabs are data. The naming at a
+// reload writes it, the step having run at the process's start.
+const WikiFormat = TabsFormat
 
 // FirstFormat: the format a wiki not named yet is noted as when it is new
 // (NoteFormat): no step has anything to do in it, and an older Zonewiki
 // reads it as this one does; the naming of its first users takes it on
-// from there (SpacesFormat).
+// from there (SpacesFormat, or WikiFormat at a reload).
 const FirstFormat = 1
 
 // FormatFileName: the file at the wiki's root that says which format its
@@ -111,8 +119,9 @@ func (st *Store) WriteWikiFormat(n int) (string, error) {
 // NoteFormat: the wiki's files say format n from now on (.zone-format),
 // in a commit of its own by Zonewiki (the git store's alone): a file that can't be written is an
 // error, a commit that fails isn't (the file decides; the next commit of
-// it takes it). For the start of a new wiki not named yet (FirstFormat)
-// and the naming of a wiki (SpacesFormat).
+// it takes it). For the start of a new wiki not named yet (FirstFormat),
+// the naming of a wiki (SpacesFormat at a start, WikiFormat at a reload)
+// and the step to TabsFormat.
 func (st *Store) NoteFormat(n int) error {
 	path, err := st.WriteWikiFormat(n)
 	if err != nil {

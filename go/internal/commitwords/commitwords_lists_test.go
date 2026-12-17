@@ -90,6 +90,7 @@ func TestOtherSubjectsAreSpelledAsBefore(t *testing.T) {
 		"Note the format of the wiki's files":                           FormatNoted.Say(),
 		"Move tasks' files to their tasks' spaces":                      TaskFilesMended.Say(),
 		"Give My tasks its tabs":                                        MineTabsGiven.Say(),
+		"Give every task view its tabs":                                 ViewsTabsGiven.Say(),
 		"Stop keeping Zonewiki's own files in git":                      OwnFilesUntracked.Say(),
 		"Move the users' and the groups' folders into spaces/":          FoldersMoved.Say(),
 		"Re-point links, list names and pins to the folders in spaces/": FoldersRepointed.Say(),

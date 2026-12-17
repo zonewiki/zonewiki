@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -49,12 +50,13 @@ func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 	return wk
 }
 
-// spacesNamingNamed: wk is named as a naming leaves it: format 2 committed by
-// Zonewiki, the main space's first list in effect, the Inbox's task in
+// spacesNamingNamed: wk is named as a naming at a reload leaves it:
+// format 3 (WikiFormat, the step to it having run at the start) committed
+// by Zonewiki, the main space's first list in effect, the Inbox's task in
 // general.
 func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	t.Helper()
-	if got := spacesFileText(t, wk, wk.FormatPath()); got != "2\n" {
+	if got := spacesFileText(t, wk, wk.FormatPath()); got != strconv.Itoa(store.WikiFormat)+"\n" {
 		t.Errorf(".zone-format: %q", got)
 	}
 	if got := spacesGitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); got != "" {
@@ -132,7 +134,7 @@ func TestNamingAtReload(t *testing.T) {
 }
 
 // The reload's naming (nameAtReload) leaves the users to the reload to
-// put in effect: when it returns, format 2 is written and the settings in
+// put in effect: when it returns, format 3 (WikiFormat) is written and the settings in
 // effect are still those without users.
 func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 	t.Parallel()
@@ -151,7 +153,7 @@ func TestNamingAtReloadPutsNoUserInEffect(t *testing.T) {
 	if wk.Settings().Users != nil {
 		t.Error("the users are in effect before the reload puts them there")
 	}
-	if text := spacesFileText(t, wk, wk.FormatPath()); text != "2\n" {
+	if text := spacesFileText(t, wk, wk.FormatPath()); text != strconv.Itoa(store.WikiFormat)+"\n" {
 		t.Errorf(".zone-format: %q", text)
 	}
 }

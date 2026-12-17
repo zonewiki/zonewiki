@@ -851,7 +851,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 	for _, l := range r.spaces.left {
 		fmt.Fprintf(r.stdout, "Left out: %s.\n", l)
 	}
-	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= store.WikiFormat {
+	if len(r.users) > 0 && len(r.spaces.files) == 0 && r.format >= store.SpacesFormat {
 		fmt.Fprintln(r.stdout, "The archive holds no space's member list: every made space and the main space are no one's until an "+
 			"admin says who is in them (zonewiki space list; docs/spec/users.md).")
 	}
@@ -867,7 +867,7 @@ func (r *importRun) report(wk *wiki.Wiki) {
 // users, and wants one; an older one wants its users again where its
 // history has their changes.
 func usersWantedSaid(format int) string {
-	if format >= store.WikiFormat {
+	if format >= store.SpacesFormat {
 		return " A wiki in this format had users, and Zonewiki doesn't start on it without one: " +
 			"restore its settings file, or add a user (zonewiki user add NAME)."
 	}

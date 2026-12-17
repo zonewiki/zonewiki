@@ -15,6 +15,8 @@ var storeForDoors = []string{
 	// Constants: roles, names of files and folders, a try's outcomes, the usage's form, the version.
 	"AppName", "FormatFileName", "ImportDirName", "ImportedName", "PublicEdit", "PublicView", "SourceURL",
 	"TryNeither", "TryRight", "TryWrong", "UsageDateFormat", "UsageDays", "Version", "Visitor", "WikiFormat",
+	// The format from which a wiki had users (an import's archive says so).
+	"SpacesFormat",
 	// Pure functions, and the error a held folder lock is (a constant, told by errors.Is).
 	"Environ", "ErrFolderTaken", "FormatSize", "IsHelp", "Itoa", "NewThrottle", "NewToken", "ReadFormatFile",
 	"ServerZone", "StateDirIn", "TrimNewlines",
@@ -46,7 +48,7 @@ var storeNotForDoors = []string{
 	"SecretKey", "LoadMail", "PairKey",
 	// The database's files and name, the format's steps, a start's kinds,
 	// a landing and its steps, the spool's bound, a line of a mail.
-	"DBFiles", "DBName", "FirstFormat", "SpacesFormat", "NameNow", "Named", "NotNamed", "StartKind",
+	"DBFiles", "DBName", "FirstFormat", "TabsFormat", "NameNow", "Named", "NotNamed", "StartKind",
 	"Landing", "Step", "StepCommit", "StepSync", "StepTell", "StepWrite", "SpoolMax", "OneLine",
 	// The history's and files' readers and what they hand the layers.
 	"ChangeTime", "FilesOf", "OwnFolder", "Commit", "CommitMark", "FileChange", "GitEntry", "HistoryReader",

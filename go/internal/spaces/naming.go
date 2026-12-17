@@ -32,7 +32,7 @@ import (
 // filed tasks and noshare are left as they are). The caller puts the
 // users and the spaces' files in effect after, so none is in effect, and
 // no user's commit made, before the format says 2.
-func (sps *Spaces) nameWiki(beforeFormat func() error) error {
+func (sps *Spaces) nameWiki(format int, beforeFormat func() error) error {
 	if err := sps.HadUsersBefore(); err != nil {
 		return fmt.Errorf("the wiki can't be named: %w", err)
 	}
@@ -47,7 +47,7 @@ func (sps *Spaces) nameWiki(beforeFormat func() error) error {
 	if err := beforeFormat(); err != nil {
 		return err
 	}
-	return sps.NoteFormat(store.SpacesFormat)
+	return sps.NoteFormat(format)
 }
 
 // NamingRefused: why a first user can't be added to the wiki, asked by
@@ -86,7 +86,7 @@ func (sps *Spaces) nameAtReload(old, s *people.Settings, f *settingsfile.File) (
 		return s, nil
 	}
 	wrote := false
-	err := sps.nameWiki(func() error {
+	err := sps.nameWiki(store.WikiFormat, func() error {
 		if err := errors.Join(sps.EndFormerAdminsLinks(old, s), sps.EndGoneUsersGrants(old, s)); err != nil {
 			return fmt.Errorf("the wiki's naming first ends every connection and admin link from a time it had users, "+
 				"and that failed (%v): mend that (the file, its folder, its owner, the disk) and name it again", err)
@@ -137,7 +137,7 @@ func (sps *Spaces) noshareTakenBack(f *settingsfile.File) {
 func (sps *Spaces) NameAtStart(format int, kind store.StartKind) error {
 	switch {
 	case kind == store.NameNow:
-		if err := sps.nameWiki(sps.noshareToSpaces); err != nil {
+		if err := sps.nameWiki(store.SpacesFormat, sps.noshareToSpaces); err != nil {
 			return err
 		}
 		sps.TakeSpacesNow()

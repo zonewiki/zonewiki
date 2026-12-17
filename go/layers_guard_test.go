@@ -530,7 +530,7 @@ var tasksyntaxImports = map[string]string{
 // tasksyntaxPackage: package tasksyntax's files but its tests, held to the
 // disk, so that a file added there is a choice: syntax and names, no
 // operation.
-var tasksyntaxPackage = []string{"internal/tasksyntax/messages.go", "internal/tasksyntax/taskaddress.go", "internal/tasksyntax/tasklists.go",
+var tasksyntaxPackage = []string{"internal/tasksyntax/messages.go", "internal/tasksyntax/tabstep.go", "internal/tasksyntax/taskaddress.go", "internal/tasksyntax/tasklists.go",
 	"internal/tasksyntax/tasks.go", "internal/tasksyntax/tasksyntax.go", "internal/tasksyntax/tasktabs.go", "internal/tasksyntax/words.go"}
 
 // tasklogicImports: the packages of Zonewiki the task logic

@@ -1,0 +1,172 @@
+// The step to format 3 (The step to format 3 in docs/spec/deployment.md):
+// every task view's tabs made data. Shaped as a list's rename is: the kept
+// names renamed first, then a plan read under the pages' and the task
+// files' locks with nothing written, then landed place by place.
+
+package tasks
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/oplog"
+	"zonewiki/internal/place"
+	"zonewiki/internal/shared"
+	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/tasksyntax"
+)
+
+// tabStepPlace: what the step lands in one place, in one landing of
+// Zonewiki's (LandPlace): its registries pending (WriteListsOf); its
+// pages (with the stamps they were read at, At) and its task files, with
+// change, the rewrite of their tasks, are where the step's text of pages
+// and tasks goes.
+type tabStepPlace struct {
+	shared.PlaceLanding
+	change func(access.Owner, *taskfiles.Task) bool
+}
+
+// StepToTabs takes the wiki's task views to format 3, under the pages'
+// lock (ph) and the task files', in the order a list's rename takes them:
+// every registry read first (tabStepRegistry), so one that can't be stops
+// it before anything is written; the lists called by a kept name renamed
+// (stepKeptNames), every
+// registry's views given their tabs (planTabStep), each place landed in
+// one quiet commit by Zonewiki (landTabStep). full: the wiki was in
+// format 2 before this start (TabStepScope.Full). An error (a registry
+// that can't be read or whose presence can't be told, a landing that
+// failed) is the step's stop: the caller leaves the format as it is, and
+// the next start does what is left. A second run writes nothing.
+func (tk *Tasks) StepToTabs(ph shared.PagesHeld, full bool) error {
+	tk.TaskFiles.Lock()
+	defer tk.TaskFiles.Unlock()
+	owners := tk.TaskFiles.EveryOwner() // a start's step; no reader
+	for _, owner := range owners {      // every one readable before the first write
+		if _, err := tk.tabStepRegistry(owner); err != nil {
+			return err
+		}
+	}
+	if err := tk.stepKeptNames(ph, owners); err != nil {
+		return err
+	}
+	places, err := tk.planTabStep(owners, full)
+	if err != nil {
+		return err
+	}
+	return tk.landTabStep(ph, places)
+}
+
+// tabStepRegistry: owner's registry, strictly (ReadListsStrict), and
+// whether there is one (RegistryStamp): nil where there is no file; an
+// error, with the file, where it can't be read or its presence can't be
+// told, never "none".
+func (tk *Tasks) tabStepRegistry(owner access.Owner) (*taskfiles.Registry, error) {
+	path := tk.TaskFiles.ListsPath(owner)
+	stamp, err := tk.TaskFiles.RegistryStamp(owner)
+	if err != nil {
+		return nil, fmt.Errorf("%s: whether it is there can't be told: %w", path, err)
+	}
+	if stamp == "" {
+		return nil, nil
+	}
+	reg, err := tk.TaskFiles.ReadListsStrict(owner)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return reg, nil
+}
+
+// stepKeptNames: a list called all or mine (kept names now: My tasks and
+// All tasks), in any registry, renamed to <name>-list, or the next name
+// free in its registry, by Zonewiki (PlanZonewikisListRename,
+// ApplyListRename: its links, pins and tabs follow). One the rename
+// refuses is logged and stays; a registry that can't be read stops the
+// step.
+func (tk *Tasks) stepKeptNames(ph shared.PagesHeld, owners []access.Owner) error {
+	for _, owner := range owners {
+		for _, kept := range []string{tasksyntax.AllRef, tasksyntax.MineRef} {
+			reg, err := tk.tabStepRegistry(owner)
+			if err != nil {
+				return err
+			}
+			if reg == nil {
+				break
+			}
+			l := reg.Find(kept)
+			if l == nil {
+				continue
+			}
+			name := kept + "-list"
+			for n := 2; tasksyntax.RegTaken(reg, name, l.Name); n++ {
+				name = kept + "-list-" + strconv.Itoa(n)
+			}
+			ref := tasksyntax.ListRef(owner, l.Name)
+			plan, err := tk.PlanZonewikisListRename(tasksyntax.ListInfoOf(l, ref), name)
+			if err == nil {
+				_, err = tk.ApplyListRename(ph, access.Asker{}, plan, "")
+			}
+			if err != nil {
+				oplog.Logf("the list %s, a name kept for a view now, isn't renamed to %s: %v", ref, name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// planTabStep: every registry there is (tabStepRegistry, of owners)
+// as format 3 keeps it (StepRegistryTabs), pending (WriteListsOf), by
+// place, nothing written; the first that can't be read is the error.
+func (tk *Tasks) planTabStep(owners []access.Owner, full bool) ([]*tabStepPlace, error) {
+	regs := map[access.Owner]*taskfiles.Registry{}
+	noLists := true
+	for _, owner := range owners {
+		reg, err := tk.tabStepRegistry(owner)
+		if err != nil {
+			return nil, err
+		}
+		if reg != nil {
+			regs[owner] = reg
+			noLists = noLists && len(reg.Lists) == 0
+		}
+	}
+	var places []*tabStepPlace
+	at := map[place.Place]*tabStepPlace{}
+	for _, owner := range owners {
+		reg := regs[owner]
+		path := tk.TaskFiles.ListsPath(owner)
+		if reg == nil || !tasksyntax.StepRegistryTabs(reg, owner, tasksyntax.TabStepScope{Full: full, NoLists: noLists}, path) {
+			continue
+		}
+		paths, err := tk.TaskFiles.WriteListsOf(owner, reg)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		p := tk.OwnerPlace(owner)
+		if at[p] == nil {
+			at[p] = &tabStepPlace{PlaceLanding: shared.PlaceLanding{Place: p}}
+			places = append(places, at[p])
+		}
+		at[p].Regs = append(at[p].Regs, paths...)
+	}
+	return places, nil
+}
+
+// landTabStep lands each place of places in one landing of Zonewiki's
+// (LandPlace: quiet, a message that names nothing of it), in order; the
+// first that fails, or leaves a task file unread or its files
+// uncommitted, stops it, and is the error: the places after it are left
+// to the next start (their registries pending are dropped at Unlock).
+func (tk *Tasks) landTabStep(ph shared.PagesHeld, places []*tabStepPlace) error {
+	for _, p := range places {
+		_, unread, err := tk.LandPlace(ph, &p.TheirPlace, p.At, commitwords.ViewsTabsGiven.Say(), p.change)
+		if err == nil {
+			err = unread
+		}
+		if err != nil {
+			return fmt.Errorf("the task views of %s aren't given their tabs: %w", strings.Join(p.Regs, ", "), err)
+		}
+	}
+	return nil
+}

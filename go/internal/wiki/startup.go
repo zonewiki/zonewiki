@@ -162,7 +162,8 @@ func (wk *Wiki) taskWritten(w tasks.TaskWrite) {
 // (NameAtStart: the wiki named, or a new one noted as format 1), the home
 // page, what an earlier run left (drafts, imports, and where the store has
 // upkeep staged copies and cut-off writes' temp files; the start's warning
-// of "~" in names), My tasks' tabs (SeedMineTabs), the task files and the store's work for later
+// of "~" in names), the step to format 3 (stepToTabs), then My tasks' tabs
+// (SeedMineTabs), the task files and the store's work for later
 // (Upkeep's Soon: the git store's packing).
 func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	wk.SessionKey = store.SecretKey(wk.Store.Cfg.Data)
@@ -183,7 +184,12 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 		Fatal(err)
 	}
 	wk.Tasks.MendTaskFiles() // a task's files outside its space's folder go there (taskfilesmend.go)
-	wk.Tasks.SeedMineTabs()  // My tasks' tabs, to who has none yet (mineseed.go)
+	var stepped error
+	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { stepped = wk.stepToTabs(ph, format) })
+	if stepped != nil {
+		Fatal(stepped)
+	}
+	wk.Tasks.SeedMineTabs() // My tasks' tabs, to who has none yet, after the step's (mineseed.go)
 	if up != nil {
 		wk.Pages.DropStagedCopies() // a moved page's copies its move left unplaced (moveuploads.go)
 		// The start's one walk of the wiki: the temp files of writes a kill
@@ -202,6 +208,32 @@ func (wk *Wiki) MakeReady(format int, kind store.StartKind) {
 	if up != nil {
 		up.Soon() // the git store's loose objects, packed in the background (gitstore.go)
 	}
+}
+
+// stepToTabs: the step to format 3 (tasks.StepToTabs) at a start of a
+// wiki below it, after the naming (NameAtStart) and MendTaskFiles, before
+// My tasks' seed and SetUpTasks, under the pages' lock (ph) MakeReady
+// takes for it, the task files' taken by the step. format: the wiki's
+// before the naming, whose rules the step follows (Full from format 2);
+// the naming's own (2) asks for format 3 to be noted after it, in a
+// commit of its own, once every place landed. A wiki below 2 not named
+// takes the step at every start, its format left. An error: the start
+// stops, the format as it was, for the next start to do the rest.
+func (wk *Wiki) stepToTabs(ph shared.PagesHeld, format int) error {
+	now, err := wk.Store.ReadWikiFormat()
+	if err != nil {
+		return fmt.Errorf("%s can't be read (%v): mend it and start again", store.FormatFileName, err)
+	}
+	if now >= store.TabsFormat {
+		return nil
+	}
+	if err := wk.Tasks.StepToTabs(ph, format >= store.SpacesFormat); err != nil {
+		return fmt.Errorf("the step to format %d of the wiki's files stopped (%v): mend that and start again", store.TabsFormat, err)
+	}
+	if now < store.SpacesFormat {
+		return nil
+	}
+	return wk.Store.NoteFormat(store.TabsFormat)
 }
 
 // upkeep: the store's own work at a start (storage.Upkeep), where its

@@ -432,6 +432,7 @@ var storageReadsToday = map[string]int{
 	"internal/wiki/startup.go StartFromSettings":              2, // and the folder's lock (TakeFolderLock)
 	"internal/wiki/startup.go cutOffMove":                     1,
 	"internal/wiki/startup.go startKind":                      3,
+	"internal/wiki/startup.go stepToTabs":                     2, // the format, read and noted
 	"internal/wiki/wiki.go NewWikiIn":                         1,
 	"main.go licenseFiles":                                    1,
 	"main.go licensesMain":                                    1,

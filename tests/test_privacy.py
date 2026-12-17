@@ -392,10 +392,10 @@ def test_the_folders_before_spaces_are_the_main_spaces(client, wiki):
     every member of the main space (alice and bob) by every door, its past
     among the changes, and written by them; the start says nothing of it. A
     page named spaces stays no one's. The wiki runs with its users first,
-    so it is in the layout of spaces/ (format 2) before anything is put
-    there, as a real wiki's would be."""
+    so it is in the layout of spaces/ (format 2, and 3 from the step after
+    its naming) before anything is put there, as a real wiki's would be."""
     assert client.get("/login", headers=HOST).status_code == 200
-    assert (wiki / ".zone-format").read_text() == "2\n"
+    assert (wiki / ".zone-format").read_text() == "3\n"
     for slug in LEFT + ("spaces",):
         (wiki / f"{slug}.md").parent.mkdir(parents=True, exist_ok=True)
         (wiki / f"{slug}.md").write_text(f"# Left {LEFT_WORD}\n\n{QUERY} {LEFT_WORD}\n")
