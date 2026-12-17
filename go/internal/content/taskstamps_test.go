@@ -53,7 +53,7 @@ func TestTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	storeOnDiskOnly(t, "a list's folder whose mode keeps it unlisted; SQLite's case: TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive")
 	t.Parallel()
 	cn, _ := listsContentUnlistedListsWiki(t, 0o755)
-	archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")
+	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed-2025-01.json")
 	old := &access.Task{ID: "a1", Title: "Archived", List: "work", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
 	if err := taskfiles.Write(archive, []*access.Task{old}, false); err != nil {
 		t.Fatal(err)

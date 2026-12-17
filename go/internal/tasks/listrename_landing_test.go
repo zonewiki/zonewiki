@@ -71,7 +71,7 @@ func listRenameLandingPut(t *testing.T, cn *Tasks, rel, text string) {
 // place's re-pointing.
 func listRenameLandingNothing(t *testing.T, cn *Tasks) {
 	t.Helper()
-	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") == nil {
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Find("board") == nil {
 		t.Error("the list renamed")
 	}
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("bob")).Pinned; !slices.Contains(pins, "board") {
@@ -137,7 +137,7 @@ func TestARenameRereadsItsPlacesTaskFiles(t *testing.T) {
 	cn := listRenameLandingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	err := listRenameLandingApply(t, ph, cn, func() {
-		files, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
+		files, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -170,7 +170,7 @@ func TestARenameRefusesItsPlacesUnreadableTaskFile(t *testing.T) {
 	cn := listRenameLandingWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	err := listRenameLandingApply(t, ph, cn, func() {
-		files, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner})
+		files, err := cn.TaskFiles.Files([]access.Owner{taskmodel.SharedOwner()})
 		if err != nil || len(files) == 0 {
 			t.Fatal(files, err)
 		}
@@ -198,10 +198,10 @@ func TestARenameWithAnotherPlaceRefusedFollowsTheNewName(t *testing.T) {
 	if !pagefiles.WrittenAnyway(err) || strings.Contains(err.Error(), "not committed") || !strings.Contains(err.Error(), shared.MsgListsMadeInPart.With().String()) {
 		t.Errorf("told %v, not in part", err)
 	}
-	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("plank") == nil {
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Find("plank") == nil {
 		t.Error("the list not renamed")
 	}
-	if _, ok := cn.WatchesOf("bob").Lists[shared.ListFollowKey(taskmodel.SharedOwner, "plank")]; !ok {
+	if _, ok := cn.WatchesOf("bob").Lists[shared.ListFollowKey(taskmodel.SharedOwner(), "plank")]; !ok {
 		t.Errorf("bob follows %v, not the new name", cn.WatchesOf("bob").Lists)
 	}
 	if b := storeFile(t, cn, filepath.Join(cn.Cfg.Data, "spaces", "dev", "plans.md")); !strings.Contains(b, "by hand") {

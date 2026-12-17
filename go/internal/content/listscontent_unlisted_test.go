@@ -37,7 +37,7 @@ func TestRenamesStopWhereAListsFolderCantBeListed(t *testing.T) {
 			t.Errorf("%o: the filing in #general: %v", mode, err)
 		}
 		relist()
-		if got := fileText(t, cn.TaskFiles.PathIn("", "work", "tasks.json")); !strings.Contains(got, `"list": "work"`) || !strings.Contains(got, "urgent") {
+		if got := fileText(t, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, `"list": "work"`) || !strings.Contains(got, "urgent") {
 			t.Errorf("%o: the list's file: %s", mode, got)
 		}
 		if _, ok := cn.TaskLists(alice)["work"]; !ok {
@@ -116,7 +116,7 @@ func TestRecordsFollowAMoveWhereAListsFolderCantBeListed(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = os.Chmod(lists, 0o755) })
 		cn.TaskFiles.Lock()
-		err := cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SharedOwner}, taskmodel.UserOwner("alice"), "Move", nil, nil)
+		err := cn.MoveListTo(ph, access.AsUser("alice"), tasksyntax.ListInfo{Name: "chores", Owner: taskmodel.SharedOwner()}, taskmodel.UserOwner("alice"), "Move", nil, nil)
 		cn.TaskFiles.Unlock()
 		if err != nil {
 			t.Fatalf("%o: the move: %v", mode, err)
@@ -141,7 +141,7 @@ func TestArchivesStopWhereAListsOwnFolderCantBeListed(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []os.FileMode{0o111, 0o311} {
 		cn, relist := listsContentUnlistedListsWiki(t, 0o755)
-		archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")
+		archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed-2025-01.json")
 		old := &access.Task{ID: "a1", Title: "Old", List: "work", Tags: []string{"urgent"}, CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
 		if err := taskfiles.Write(archive, []*access.Task{old}, false); err != nil {
 			t.Fatal(err)
@@ -181,8 +181,8 @@ func TestFilingKeepsTheArchiveOfAnUnlistedList(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
-	archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")
-	closed := cn.TaskFiles.PathIn("", "work", "closed.json")
+	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed-2025-01.json")
+	closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed.json")
 	a := &access.Task{ID: "a1", Title: "Archived one", List: "work", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"}
 	b := &access.Task{ID: "b1", Title: "Unfiled one", List: "work", CreatedAt: "2025-01-02T10:00:00", ClosedAt: "2025-01-15T10:00:00"}
 	if err := taskfiles.Write(archive, []*access.Task{a}, false); err != nil {

@@ -52,7 +52,7 @@ func benchWiki(b *testing.B, pages, open, closed int) (*wiki.Wiki, http.Handler)
 		}
 		return out
 	}
-	for path, tasks := range map[string][]*access.Task{wk.Access.TaskFiles.OpenPath(""): mk(open, false), wk.Access.TaskFiles.ClosedPath(""): mk(closed, true)} {
+	for path, tasks := range map[string][]*access.Task{wk.Access.TaskFiles.OpenPath(taskmodel.SharedOwner()): mk(open, false), wk.Access.TaskFiles.ClosedPath(taskmodel.SharedOwner()): mk(closed, true)} {
 		text, err := taskmodel.Encode(tasks)
 		if err != nil {
 			b.Fatal(err)

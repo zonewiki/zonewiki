@@ -15,7 +15,7 @@ import (
 // need; with nothing in the way they may.
 func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner}
+		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner()}
 		garden := taskmodel.SpaceOwner("garden")
 		storeByHand(t, cn, place.TaskFilesFolder(task.Owner, task.ID)+"/_assets/scan.png", storeText("scan"))
 		if err := cn.MayCarryTaskFiles(task, garden, "beds"); err != nil {
@@ -32,7 +32,7 @@ func TestACarryOntoAFileWhereAFolderGoesIsRefusedOnEveryStore(t *testing.T) {
 // they carry (docs/spec/tasks.md: no file where a file goes).
 func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner}
+		task := &access.Task{ID: foldersTaskID, Owner: taskmodel.SharedOwner()}
 		garden := taskmodel.SpaceOwner("garden")
 		storeByHand(t, cn, place.TaskFilesFolder(task.Owner, task.ID)+"/_assets/scan.png", storeText("scan"))
 		storeByHand(t, cn, place.TaskFilesFolder(garden, task.ID)+"/_assets/scan.png/inner", storeText("in the way"))
@@ -45,11 +45,11 @@ func TestACarryOntoAFolderWhereAFileGoesIsRefusedOnEveryStore(t *testing.T) {
 // An id whose files lie in another space's folder is taken there.
 func TestATaskFolderInAnotherSpaceIsSeenOnEveryStore(t *testing.T) {
 	foldersOnStores(t, func(t *testing.T, cn *Tasks) {
-		if cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner) {
+		if cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner()) {
 			t.Fatal("no files anywhere, yet elsewhere")
 		}
 		storeByHand(t, cn, place.TaskFilesFolder(taskmodel.SpaceOwner("garden"), foldersTaskID)+"/_assets/x.png", storeText("x"))
-		if !cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner) {
+		if !cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SharedOwner()) {
 			t.Error("its files in garden's folder aren't seen")
 		}
 		if cn.TaskFolderElsewhere(foldersTaskID, taskmodel.SpaceOwner("garden")) {
@@ -87,7 +87,7 @@ func TestATaskFilesChangeIsReadOnEveryStore(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		path := cn.TaskFiles.OpenPath(taskmodel.SharedOwner)
+		path := cn.TaskFiles.OpenPath(taskmodel.SharedOwner())
 		rel, _ := cn.WikiRel(path)
 		storeByHand(t, cn, rel, storeText(`[{"id":"`+foldersTaskID+`","title":"Water the beds"}]`+"\n"))
 		if store.OpenerInUse() == nil {

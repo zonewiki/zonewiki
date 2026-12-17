@@ -63,7 +63,7 @@ func listMoveLandingPut(t *testing.T, cn *Tasks, rel, text string) {
 // commit of the move or of another place's re-pointing.
 func listMoveLandingNothing(t *testing.T, cn *Tasks) {
 	t.Helper()
-	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") == nil || cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") != nil {
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Find("board") == nil || cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") != nil {
 		t.Error("the list moved")
 	}
 	if pins := cn.TaskFiles.ReadLists(taskmodel.UserOwner("alice")).Pinned; !slices.Contains(pins, "board") {
@@ -152,7 +152,7 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 	cn := listMoveLandingWiki(t)
 	gitHook(t, cn, "commit-msg", `grep -q "^Unpin" "$1" && exit 1`)
 	x1RefuseCommit(cn, "Unpin") // the hook's refusal where git isn't the store: nothing of the unpin placed
-	registry := cn.TaskFiles.ListsPath("alice")
+	registry := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 	before := storeFile(t, cn, registry)
 	ph := sharedtest.HoldPages(t, cn)
 	_, err := cn.DeleteListOp(ph, access.AsUser("alice"), "board", "", false, "", "")
@@ -168,7 +168,7 @@ func TestADeleteWithAFailedUnpinLetsGoOfTheList(t *testing.T) {
 			t.Error("alice's registry changed, though her unpin was refused")
 		}
 	}
-	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") != nil {
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Find("board") != nil {
 		t.Error("the list not deleted")
 	}
 	if w := cn.WatchesOf("alice"); len(w.Lists) != 0 {

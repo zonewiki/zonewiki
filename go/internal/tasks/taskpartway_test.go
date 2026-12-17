@@ -39,13 +39,13 @@ func partContent(t *testing.T) (*Tasks, map[string]string) {
 	})
 	partComplete(t, cn, ids["Rake"], true)
 	// Rake into its month's archive, as a write files a task closed then.
-	closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
+	closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed.json")
 	tasks, err := cn.TaskFiles.ReadStrict(closed)
 	if err != nil || len(tasks) != 1 {
 		t.Fatalf("closed: %v %v", tasks, err)
 	}
 	tasks[0].ClosedAt = "2020-01-05T10:00:00"
-	storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks...)
+	storeTasksByHand(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed-2020-01.json"), tasks...)
 	storeByHand(t, cn, storeRel(cn, closed), nil)
 	partComplete(t, cn, ids["Weed"], true)
 	cn.TaskFiles.Lock()

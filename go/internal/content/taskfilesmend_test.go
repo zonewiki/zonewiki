@@ -106,7 +106,7 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 		if err := os.Chmod(users, 0); err != nil {
 			t.Fatal(err)
 		}
-		if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
+		if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
 			t.Error("a task restored into the main space under t-alice takes up alice's files while spaces/~/ can't be listed")
 		}
 		_ = os.Chmod(users, 0o755)
@@ -114,7 +114,7 @@ func TestARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) {
 	if err := os.Rename(users, users+"-away"); err != nil || os.WriteFile(users, nil, 0o644) != nil {
 		t.Fatal("spaces/~ as a file")
 	}
-	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
+	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
 		t.Error("a task restored into the main space under t-alice is let through while spaces/~ can't be listed")
 	}
 }

@@ -24,7 +24,7 @@ func TestClosingATaskWhoseClosedFileFailsKeepsIt(t *testing.T) {
 	cn := taskMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
-	if err := os.MkdirAll(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json"), 0o755); err != nil {
+	if err := os.MkdirAll(cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed.json"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	data := jsonobj.Obj{}
@@ -52,7 +52,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 	}
 	a := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
 	b := newTestTask(t, ph, cn, "alice", "Reap", false, "list", "garden/rows")
-	src := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner, a.ID)))
+	src := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner(), a.ID)))
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestAFailedMoveCarriesNoFiles(t *testing.T) {
 		case a.ID:
 			x.Owner, x.List = garden, "beds"
 		case b.ID:
-			x.Owner, x.List = taskmodel.SharedOwner, "board"
+			x.Owner, x.List = taskmodel.SharedOwner(), "board"
 		}
 	}
 	err = cn.TaskFiles.WriteBothLocked(access.AsUser("alice"), active, closed, "Swap")
@@ -106,8 +106,8 @@ func TestATaskInItsOpenAndClosedFileIsOneTask(t *testing.T) {
 		cn := taskMoveWiki(t)
 		ph := sharedtest.HoldPages(t, cn)
 		task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "board")
-		open := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
-		closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
+		open := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
+		closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed.json")
 		tasks, err := cn.TaskFiles.ReadStrict(open)
 		if err != nil || len(tasks) != 1 {
 			t.Fatalf("open: %v %v", tasks, err)
@@ -163,7 +163,7 @@ func TestAMoveThatFailsLeavesTheTask(t *testing.T) {
 	cn := taskMoveWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	task := newTestTask(t, ph, cn, "alice", "Sow", false, "list", "garden/beds")
-	later := filepath.Dir(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "later", "tasks.json"))
+	later := filepath.Dir(cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "later", "tasks.json"))
 	if err := os.MkdirAll(filepath.Dir(later), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -280,13 +280,13 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 		if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, data, ""); err != nil {
 			t.Fatal(err)
 		}
-		closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed.json")
+		closed := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed.json")
 		tasks, err := cn.TaskFiles.ReadStrict(closed)
 		if err != nil || len(tasks) != 1 {
 			t.Fatalf("closed: %v %v", tasks, err)
 		}
 		tasks[0].ClosedAt = "2020-01-05T10:00:00"
-		if err := taskfiles.Write(cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "closed-2020-01.json"), tasks, false); err != nil {
+		if err := taskfiles.Write(cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "closed-2020-01.json"), tasks, false); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Remove(closed); err != nil {
@@ -319,7 +319,7 @@ func TestAWriteThatFailsPartWayLosesNoTask(t *testing.T) {
 			case a.ID:
 				x.Owner, x.List = garden, "rows"
 			case b.ID:
-				x.Owner, x.List = taskmodel.SharedOwner, "board"
+				x.Owner, x.List = taskmodel.SharedOwner(), "board"
 			}
 		}
 		err = cn.TaskFiles.WriteBothLocked(access.AsUser("alice"), active, closed, "Swap")

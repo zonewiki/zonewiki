@@ -39,7 +39,7 @@ func TestListTabsSaveWritesTheEntry(t *testing.T) {
 	if err := cn.SetListTabs(alice, "shop", def, tabsStoreSet("Next")); err != nil {
 		t.Fatal(err)
 	}
-	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
+	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	text := storeFile(t, cn, path)
 	if !strings.Contains(text, "\"tabs\": [\n      {\"name\": \"Open\", \"open\": \"1\"},\n      {\"name\": \"Next\", \"filter\": \"by:+2 #work\", \"group\": \"day\", \"sort\": \"due\", \"limit\": \"8\"}\n    ]") ||
 		!strings.Contains(text, `"limit": "4", "labels": "Basket"`) {
@@ -95,7 +95,7 @@ func TestListTabsSaveOnlyByItsManagers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner), cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
+	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
 	var before []string
 	for _, p := range paths {
 		before = append(before, storeFile(t, cn, p))
@@ -135,7 +135,7 @@ func TestListTabsSaveOfACorruptRegistry(t *testing.T) {
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
+	path := cn.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	def := listTabsSaveShown(cn, "alice", "shop")
 	text := storeFile(t, cn, path)
 	bad := strings.Replace(text, `"name": "shop"`, `"name": "shop", "tabs": "garbage"`, 1)

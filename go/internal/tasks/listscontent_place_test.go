@@ -62,11 +62,11 @@ func TestASnapshotWhoseListIsGoneGoesToItsSpace(t *testing.T) {
 		t.Errorf("alice may not put a task in dev: %v", err)
 	}
 	// A main space's task: the main space's general, as before.
-	if task, general, inbox := place("bob", `{"list":"gone"}`); !general || inbox || task.Owner != taskmodel.SharedOwner || task.List != tasksyntax.GeneralListName {
+	if task, general, inbox := place("bob", `{"list":"gone"}`); !general || inbox || task.Owner != taskmodel.SharedOwner() || task.List != tasksyntax.GeneralListName {
 		t.Errorf("a main space's task: owner %q, list %q", task.Owner, task.List)
 	}
 	// With general a list of the main space, the space's is its own all the same.
-	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner)
+	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner())
 	if task, general, _ := place("alice", `{"list":"gone","space":"dev"}`); !general || task.Owner != dev {
 		t.Errorf("with the main space's general there: owner %q, list %q", task.Owner, task.List)
 	}
@@ -106,7 +106,7 @@ func TestAnAPITaskSaysItsSpace(t *testing.T) {
 func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner) // the main space's, as most wikis have it
+	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner()) // the main space's, as most wikis have it
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "devplans", false, false, "dev", ""); err != nil {
 		t.Fatal(err)
@@ -131,8 +131,8 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	for _, c := range []struct {
 		user, snap string
 		owner      access.Owner
-	}{{"bob", `{"list":"gone"}`, taskmodel.SharedOwner}, {"alice", `{"list":"gone"}`, taskmodel.SharedOwner},
-		{"alice", `{"list":"general"}`, taskmodel.SharedOwner}, {"alice", `{"list":"gone","space":"dev"}`, dev},
+	}{{"bob", `{"list":"gone"}`, taskmodel.SharedOwner()}, {"alice", `{"list":"gone"}`, taskmodel.SharedOwner()},
+		{"alice", `{"list":"general"}`, taskmodel.SharedOwner()}, {"alice", `{"list":"gone","space":"dev"}`, dev},
 		{"alice", `{"list":"general","space":"dev"}`, dev}} {
 		task := &access.Task{ID: "0123abcd-0000-0000-0000-000000000001", Title: "x"}
 		snap := jsonobj.Obj{}
@@ -176,7 +176,7 @@ func TestEachPlaceHasItsOwnGeneral(t *testing.T) {
 	if got := listsContentRefsOf(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))); len(got) != 0 {
 		t.Errorf("alice's pins: %v", got)
 	}
-	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(tasksyntax.GeneralListName) == nil || cn.TaskFiles.ReadLists(dev).Find(tasksyntax.GeneralListName) != nil {
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Find(tasksyntax.GeneralListName) == nil || cn.TaskFiles.ReadLists(dev).Find(tasksyntax.GeneralListName) != nil {
 		t.Error("the wrong general went")
 	}
 }
@@ -251,7 +251,7 @@ func TestTwoSpacesHaveAListOfOneName(t *testing.T) {
 	}
 	inMain := newTestTask(t, ph, cn, "alice", "In the main space", false, "list", "todo")
 	inDev := newTestTask(t, ph, cn, "alice", "In dev", false, "list", "dev/todo")
-	if inMain.Owner != "" || inDev.Owner != dev || inDev.List != "todo" {
+	if inMain.Owner != taskmodel.SharedOwner() || inDev.Owner != dev || inDev.List != "todo" {
 		t.Fatalf("the tasks: %+v, %+v", inMain, inDev)
 	}
 	for _, ref := range []string{"todo", "dev/todo"} {
@@ -355,10 +355,10 @@ func TestAMoveWhoseRePointingFailsMovesNothing(t *testing.T) {
 	if err == nil {
 		t.Fatal("the move went on")
 	}
-	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find("board") == nil || cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") != nil {
+	if cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Find("board") == nil || cn.TaskFiles.ReadLists(taskmodel.SpaceOwner("dev")).Find("board") != nil {
 		t.Error("the list moved")
 	}
-	if got := openByID(cn, "alice")[task.ID]; got == nil || got.Owner != taskmodel.SharedOwner {
+	if got := openByID(cn, "alice")[task.ID]; got == nil || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("its task: %+v", got)
 	}
 	if got := openByID(cn, "alice")[note.ID]; got == nil || got.Description != "[go](/tasks?list=board)" {

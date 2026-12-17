@@ -62,7 +62,7 @@ func TestARenameKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
-	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner(), "board")
 	bob := taskmodel.UserOwner("bob")
 	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
 	if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "plank", ""); err != nil {
@@ -90,7 +90,7 @@ func TestAMoveKeepsAListsTabsAndFollowsOwnTabs(t *testing.T) {
 	alice, bob := access.AsUser("alice"), taskmodel.UserOwner("bob")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
-	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner(), "board")
 	listTabsFollowWrite(t, cn, taskmodel.UserOwner("alice"), listTabsFollowOwn("board"))
 	listTabsFollowWrite(t, cn, bob, listTabsFollowOwn("board"))
 	bobWas := listTabsFollowText(t, cn, bob)
@@ -161,7 +161,7 @@ func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
-	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner(), "board")
 	owners := []access.Owner{taskmodel.UserOwner("alice"), taskmodel.UserOwner("bob")}
 	var was []string
 	for _, o := range owners {
@@ -179,7 +179,7 @@ func TestANarrowedRenameWritesNoOwnTabsOutsideItsReach(t *testing.T) {
 			t.Errorf("%s's registry:\n%s", o, got)
 		}
 	}
-	if reg := cn.TaskFiles.ReadLists(taskmodel.SharedOwner); reg.Find("plank") == nil || string(reg.Find("plank").Extra["tabs"]) != listTabsFollowShared {
+	if reg := cn.TaskFiles.ReadLists(taskmodel.SharedOwner()); reg.Find("plank") == nil || string(reg.Find("plank").Extra["tabs"]) != listTabsFollowShared {
 		t.Errorf("the shared registry:\n%s", reg.Encode())
 	}
 }
@@ -194,7 +194,7 @@ func TestListTabsDrawnAreOnesOwn(t *testing.T) {
 	cn := importOpContent(t)
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "board", false)
-	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner, "board")
+	listTabsFollowSetShared(t, cn, taskmodel.SharedOwner(), "board")
 	listTabsFollowWrite(t, cn, taskmodel.UserOwner("bob"), listTabsFollowOwn("board"))
 	l, ok := tasksyntax.ResolveList("board", cn.TaskLists(access.AsUser("bob")))
 	if !ok {

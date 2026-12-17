@@ -88,7 +88,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 	follower := func(who ...string) func(*access.Task) {
 		return func(task *access.Task) { task.Assignee, task.Followers = "", who }
 	}
-	toMain := func(task *access.Task) { task.Owner = taskmodel.SharedOwner }
+	toMain := func(task *access.Task) { task.Owner = taskmodel.SharedOwner() }
 	rows := []newsForToldRow{
 		{name: "follower writes", reader: "alice", told: true},
 		{name: "follower demoted to reader", reader: "alice", wiki: demote("alice")},
@@ -131,7 +131,7 @@ func TestNewsForMatchesToldOf(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeSpace(t, cn, place.MainSpaceFile, "members = everyone:reads, bob:writes, frank:writes\n")
-			if cn.ListSince(&access.Task{ID: "t1", Owner: taskmodel.SharedOwner, List: "board"}, "alice") == "" {
+			if cn.ListSince(&access.Task{ID: "t1", Owner: taskmodel.SharedOwner(), List: "board"}, "alice") == "" {
 				t.Fatal("alice doesn't follow the list board")
 			}
 		}, told: true},

@@ -27,7 +27,7 @@ func TestAGeneralIsMadeByItsPlacesOwnersAlone(t *testing.T) {
 	wk := opsWiki(t)
 	alice := access.AsUser("alice")
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
-		if _, err := wk.Tasks.CreateListOp(ph, alice, tasksyntax.GeneralListName, false, false, "", ""); !generalNameRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner) {
+		if _, err := wk.Tasks.CreateListOp(ph, alice, tasksyntax.GeneralListName, false, false, "", ""); !generalNameRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner()) {
 			t.Errorf("alice made the main space's general: %v", err)
 		}
 	})

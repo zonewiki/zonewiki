@@ -45,7 +45,7 @@ func namingWiki(t *testing.T, format int, users bool) *Wiki {
 		gitIn(t, wk, "add", "-A")
 		gitIn(t, wk, "commit", "-q", "-m", "A wiki")
 	}
-	writeTasks(t, wk, taskmodel.SharedOwner, &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
+	writeTasks(t, wk, taskmodel.SharedOwner(), &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner()})
 	return wk
 }
 
@@ -80,7 +80,7 @@ func namingNamed(t *testing.T, wk *Wiki) {
 	if !wk.Spaces.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
 		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
 	}
-	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
+	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner()}) {
 		tasks, err := wk.Access.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)
@@ -144,7 +144,7 @@ func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
 	}
 	wk.Tasks.SetUpTasks()
 	var stray *access.Task
-	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
+	for _, f := range taskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner()}) {
 		tasks, err := wk.Access.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)
@@ -178,7 +178,7 @@ func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
 		t.Fatalf("with users: %v %v", kind, err)
 	}
 	namingNamed(t, wk)
-	if got := openByID(wk, "alice")["x1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
+	if got := openByID(wk, "alice")["x1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("the stray once named: %+v", got)
 	}
 }

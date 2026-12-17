@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/taskmodel"
 )
 
 // tellWhoWiki: test news with alice and carol in dev, bob in ops, each
@@ -52,7 +53,7 @@ func tellWhoTo(t *testing.T, smtp *newsSMTP, want int) []string {
 
 // tellWhoTask: an open task of dev's, which bob (in ops) doesn't see.
 func tellWhoTask(id string) *access.Task {
-	return &access.Task{ID: id, Title: "Dev's " + id, Owner: "@dev", List: "work"}
+	return &access.Task{ID: id, Title: "Dev's " + id, Owner: taskmodel.SpaceOwner("dev"), List: "work"}
 }
 
 // A mention tells only who sees the task: carol, in dev, not bob.
@@ -86,7 +87,7 @@ func TestATaskGivenIsMailedToWhoSeesItAndNotPrivate(t *testing.T) {
 	wk, smtp := tellWhoWiki(t)
 	toCarol, toBob := tellWhoTask("t3"), tellWhoTask("t4")
 	toCarol.Assignee, toBob.Assignee = "carol", "bob"
-	private := &access.Task{ID: "t5", Title: "Bob's own", Owner: "bob", Assignee: "bob"}
+	private := &access.Task{ID: "t5", Title: "Bob's own", Owner: taskmodel.UserOwner("bob"), Assignee: "bob"}
 	wk.TellAssigned("alice", nil, toBob, private, toCarol)
 	if to := tellWhoTo(t, smtp, 1); len(to) != 1 || to[0] != "carol@example.org" {
 		t.Errorf("mailed %v, want carol alone", to)

@@ -24,9 +24,9 @@ func TestAContentsTaskStoreHooksAreItsOwn(t *testing.T) {
 	old := cn.Store
 	cn.Store, cn.Access.Store = st, st
 	t.Cleanup(func() { cn.Store, cn.Access.Store = old, old })
-	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder("", "t1")), "_assets", "a.png")
+	from := filepath.Join(st.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner(), "t1")), "_assets", "a.png")
 	storeByHandAt(t, cn, from, "a") // in the swapped store, cn's now
-	writes, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: "", To: taskmodel.SpaceOwner("dev")}})
+	writes, err := cn.TaskFiles.Carry([]taskfiles.Moved{{ID: "t1", From: taskmodel.SharedOwner(), To: taskmodel.SpaceOwner("dev")}})
 	to := place.TaskFilesFolder(taskmodel.SpaceOwner("dev"), "t1") + "/_assets/a.png"
 	if err != nil || len(writes) != 1 || writes[0].Rel != to || !writes[0].MayFail {
 		t.Errorf("the carry is %+v, %v, want the move of a.png to %s: the hook doesn't see the swapped store's file, it isn't this content's", writes, err, to)

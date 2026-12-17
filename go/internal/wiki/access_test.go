@@ -10,6 +10,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/search"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/textsearch"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -120,8 +121,8 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			t.Errorf("not named yet, %s is seen: %+v", slug, p)
 		}
 	}
-	everyones("not named yet, the shared tasks", wk.Access.OwnerPlace(""))
-	for _, owner := range []access.Owner{"alice", "@dev"} {
+	everyones("not named yet, the shared tasks", wk.Access.OwnerPlace(taskmodel.SharedOwner()))
+	for _, owner := range []access.Owner{taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev")} {
 		if wk.Access.CanSeeTask(access.Asker{}, &access.Task{ID: "t1", Owner: owner}) || wk.Access.CanSeeList(access.Asker{}, wiki.ListInfo{Name: "l", Owner: owner}) {
 			t.Errorf("not named yet, the tasks of %q are seen", owner)
 		}
@@ -158,9 +159,9 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			}
 		}
 	}
-	noOnes("the tasks of what can be no group", wk.Access.OwnerPlace("@Not_A_Group"))
+	noOnes("the tasks of what can be no group", wk.Access.OwnerPlace(taskmodel.SpaceOwner("Not_A_Group")))
 	for _, user := range askers() {
-		if wk.Access.CanSeeTask(user, &access.Task{ID: "t1", Owner: "@Not_A_Group"}) || wk.Access.CanSeeList(user, wiki.ListInfo{Name: "l", Owner: "@Not_A_Group"}) {
+		if wk.Access.CanSeeTask(user, &access.Task{ID: "t1", Owner: taskmodel.SpaceOwner("Not_A_Group")}) || wk.Access.CanSeeList(user, wiki.ListInfo{Name: "l", Owner: taskmodel.SpaceOwner("Not_A_Group")}) {
 			t.Errorf("the tasks of what can be no group: seen by %+v", user)
 		}
 	}
@@ -179,10 +180,10 @@ func TestAPlaceNobodyNamedIsNoOnes(t *testing.T) {
 			t.Errorf("%s: not alice's to write, or not among the shared docs", slug)
 		}
 	}
-	everyones("a shared list's tasks", wk.Access.OwnerPlace(""))
-	everyones("the readers of a shared list's tasks", wk.Pages.TaskReaders(""))
+	everyones("a shared list's tasks", wk.Access.OwnerPlace(taskmodel.SharedOwner()))
+	everyones("the readers of a shared list's tasks", wk.Pages.TaskReaders(taskmodel.SharedOwner()))
 	for _, name := range []string{"alice", "bob", "dana", "vera"} {
-		if user := access.AsUser(name); !wk.Access.CanSeeTask(user, &access.Task{ID: "t1"}) || !wk.Access.CanSeeList(user, wiki.ListInfo{Name: "l"}) {
+		if user := access.AsUser(name); !wk.Access.CanSeeTask(user, &access.Task{ID: "t1", Owner: taskmodel.SharedOwner()}) || !wk.Access.CanSeeList(user, wiki.ListInfo{Name: "l", Owner: taskmodel.SharedOwner()}) {
 			t.Errorf("a shared list's tasks: not seen by %s", name)
 		}
 		sharedUploads(name, access.AsUser(name))

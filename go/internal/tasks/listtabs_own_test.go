@@ -55,12 +55,12 @@ func TestOwnListTabsSaveByWhoSeesIt(t *testing.T) {
 	if err := cn.SetOwnListTabs(alice, ref, nil, ownListTabsSaveSet("Hers")); err != nil {
 		t.Fatal(err)
 	}
-	others := []string{cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("read")), cn.TaskFiles.ListsPath(taskmodel.SharedOwner)}
+	others := []string{cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("read")), cn.TaskFiles.ListsPath(taskmodel.SharedOwner())}
 	before := ownListTabsSaveFiles(t, cn, others)
 	if err := cn.SetOwnListTabs(bob, ref, nil, ownListTabsSaveSet("His")); err != nil {
 		t.Fatalf("bob, who reads its space: %v", err)
 	}
-	path := cn.TaskFiles.ListsPath("bob")
+	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))
 	text := storeFile(t, cn, path)
 	if !strings.Contains(text, `"list_tabs": {`) || !slices.Equal(ownListTabsSaveShown(cn, "bob", ref), ownListTabsSaveSet("His")) {
 		t.Errorf("his registry:\n%s", text)
@@ -100,8 +100,8 @@ func TestOwnListTabsSaveRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner), cn.TaskFiles.ListsPath("alice"), cn.TaskFiles.ListsPath("bob"),
-		cn.TaskFiles.ListsPath("dana"), cn.TaskFiles.ListsPath("vera"), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
+	paths := []string{cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob")),
+		cn.TaskFiles.ListsPath(taskmodel.UserOwner("dana")), cn.TaskFiles.ListsPath(taskmodel.UserOwner("vera")), cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev"))}
 	before := ownListTabsSaveFiles(t, cn, paths)
 	for _, c := range []struct {
 		who  access.Asker
@@ -145,7 +145,7 @@ func TestOwnListTabsSaveKeepsEveryOtherKey(t *testing.T) {
 	if err := cn.SetOwnListTabs(alice, dev, nil, ownListTabsSaveSet("Dev")); err != nil {
 		t.Fatal(err)
 	}
-	path := cn.TaskFiles.ListsPath("alice")
+	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 	text := storeFile(t, cn, path)
 	kept := `"gone": [{"name": "Old", "filter": "#old"}], "SHOP": "garbage", `
 	hand := strings.Replace(text, `"list_tabs": {`, `"list_tabs": {`+kept, 1)
@@ -192,13 +192,13 @@ func TestOwnListTabsSaveOfACorruptRegistry(t *testing.T) {
 	alice := access.AsUser("alice")
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "shop", false)
-	if err := cn.changeRegistry(alice, "alice", "Hand edit", func(reg *taskfiles.Registry) error {
+	if err := cn.changeRegistry(alice, taskmodel.UserOwner("alice"), "Hand edit", func(reg *taskfiles.Registry) error {
 		reg.SetRaw("list_tabs", []byte(`"x"`))
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	path := cn.TaskFiles.ListsPath("alice")
+	path := cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 	text := storeFile(t, cn, path)
 	for _, c := range [][2][]tasksyntax.TaskTab{{nil, ownListTabsSaveSet("x")}, {nil, nil}, {ownListTabsSaveSet("x"), nil}} {
 		if err := cn.SetOwnListTabs(alice, "shop", c[0], c[1]); !errors.Is(err, taskfiles.ErrCorrupt) || storeFile(t, cn, path) != text {

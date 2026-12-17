@@ -213,7 +213,7 @@ func TestADeletionIsAskedUnderTheUsersGivenAtOnce(t *testing.T) {
 	t.Parallel()
 	wk, path := spacesConfig(t, "")
 	alice := access.AsUser("alice")
-	task := &access.Task{Owner: taskmodel.SharedOwner, CreatedBy: "bob"}
+	task := &access.Task{Owner: taskmodel.SharedOwner(), CreatedBy: "bob"}
 	comment := tasks.Comment{By: "bob"}
 	whileHeld(t, wk, func() { writeSettings(t, wk, path, userSection("alice", "")+userSection("bob", "")) }, func() {
 		if wk.MayDeleteTask(alice, task) {

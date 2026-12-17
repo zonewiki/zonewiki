@@ -20,7 +20,7 @@ func TestASignupNameIsTakenWhileATaskFileCantBeRead(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			wk := testSpaces(t, nil)
-			path := filepath.Join(wk.TaskFiles.Dir(taskmodel.SharedOwner), c.file)
+			path := filepath.Join(wk.TaskFiles.Dir(taskmodel.SharedOwner()), c.file)
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}

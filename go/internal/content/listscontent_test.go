@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // A lists folder that can't be listed hides its lists' tasks from a
@@ -29,7 +30,7 @@ func TestAStartLeavesNoMarkWhereAListsFolderCantBeListed(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
-	lists := filepath.Join(cn.TaskFiles.Dir(""), taskfiles.ListsDirName)
+	lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), taskfiles.ListsDirName)
 	if err := os.Chmod(lists, 0o000); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 		mustList(t, ph, cn, "alice", "work", false)
 		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
 		own := newTestTask(t, ph, cn, "alice", "Own", true)
-		lists := filepath.Join(cn.TaskFiles.Dir(""), taskfiles.ListsDirName)
+		lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), taskfiles.ListsDirName)
 		if err := os.Chmod(lists, mode); err != nil {
 			t.Fatal(err)
 		}
@@ -91,7 +92,7 @@ func TestAWriteStopsWhereAListsFolderCantBeListed(t *testing.T) {
 		if err := os.Chmod(lists, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if got := storeFile(t, cn, cn.TaskFiles.PathIn("", "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
+		if got := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")); !strings.Contains(got, "Report") || strings.Contains(got, "More") || strings.Contains(got, "Own") {
 			t.Errorf("%o: the list's file: %s", mode, got)
 		}
 	}

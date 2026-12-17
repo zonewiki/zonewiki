@@ -61,7 +61,7 @@ func TestOnSQLiteTaskRecordsKeepAnUnlistedListsSavedArchive(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	mustList(t, ph, cn, "alice", "work", false)
 	newTestTask(t, ph, cn, "alice", "Report", false, "list", "work")
-	archive := cn.TaskFiles.PathIn("", "work", "closed-2025-01.json")
+	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "closed-2025-01.json")
 	storeTasksByHand(t, cn, archive, &access.Task{ID: "a1", Title: "Archived", List: "work", CreatedAt: "2025-01-01T10:00:00", ClosedAt: "2025-01-10T10:00:00"})
 	if got := taskStampsTitles(cn); !strings.Contains(got, "Archived") {
 		t.Fatalf("to start with: %q", got)
@@ -95,7 +95,7 @@ func TestOnSQLiteARestoredTaskIsSkippedWhileTheSpacesCantBeListed(t *testing.T) 
 		t.Fatal("to start with: a task restored into dev takes up alice's files")
 	}
 	*fault = x4Unreadable("spaces/~")
-	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner) == false {
+	if cn.TaskFolderElsewhere("t-alice", taskmodel.SharedOwner()) == false {
 		t.Error("a task restored into the main space under t-alice takes up alice's files while spaces/~/ can't be listed")
 	}
 }

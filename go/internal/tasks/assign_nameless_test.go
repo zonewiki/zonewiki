@@ -15,7 +15,7 @@ func TestANamelessAskerAssignsNoOne(t *testing.T) {
 	if cn.Settings().Users != nil {
 		t.Fatal("the test wants a wiki without users")
 	}
-	task := &access.Task{ID: "t1", Title: "Sow", Owner: taskmodel.SharedOwner, List: "garden",
+	task := &access.Task{ID: "t1", Title: "Sow", Owner: taskmodel.SharedOwner(), List: "garden",
 		History: []HistoryEntry{{At: "2026-01-01T10:00", Event: "assigned", To: "bob"}}}
 	data := jsonobj.Obj{}
 	data.Set("assignee", "bob")

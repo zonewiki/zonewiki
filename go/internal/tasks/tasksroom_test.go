@@ -6,6 +6,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/taskmodel"
 )
 
 // A full wiki (storage-max reached) still saves task writes, which are
@@ -41,7 +42,7 @@ func TestAFullWikiStillWritesTasks(t *testing.T) {
 	if err := set(eggs.ID, "list", "hardware"); err != nil {
 		t.Errorf("moved in a full wiki: %v", err)
 	}
-	for _, p := range []string{cn.TaskFiles.PathIn("", "shop", "closed.json"), cn.TaskFiles.PathIn("", "hardware", "tasks.json")} {
+	for _, p := range []string{cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json"), cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "hardware", "tasks.json")} {
 		if !storeHas(cn, p) {
 			t.Errorf("%s: not there", p)
 		}

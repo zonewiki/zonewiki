@@ -67,7 +67,7 @@ func TestATaskIsGivenToWhoWritesInItsSpace(t *testing.T) {
 	}
 	// The main space alike; who writes in each, as the browser is told:
 	// by the smaller set, readers in x, writers in the main space.
-	main := tasksyntax.ListInfo{Name: "todo", Owner: access.Owner("")}
+	main := tasksyntax.ListInfo{Name: "todo", Owner: taskmodel.SharedOwner()}
 	if got := fmt.Sprint(cn.Access.WritersSaid(access.AsUser("frank"))); got != "map[main:{[alice frank] false} x:{[alice] true}]" {
 		t.Errorf("who writes, by space: %s", got)
 	}

@@ -40,7 +40,7 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "plans", false, false, "shared", ""); err == nil {
 		t.Error("a list made in the space shared")
 	}
-	for _, o := range []access.Owner{taskmodel.UserOwner("alice"), taskmodel.SharedOwner, space} {
+	for _, o := range []access.Owner{taskmodel.UserOwner("alice"), taskmodel.SharedOwner(), space} {
 		listsContentMakeGeneral(t, cn, o)
 	}
 	lists := cn.TaskLists(access.AsUser("alice"))
@@ -65,14 +65,14 @@ func TestAGroupCalledSharedNeverTakesTheMainSpacesRef(t *testing.T) {
 func TestATaskOfAListGoneIsInNoList(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
-	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner)
+	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner())
 	listsContentMakeGeneral(t, cn, taskmodel.SpaceOwner("dev"))
-	for _, task := range []*access.Task{{ID: "x", List: "ghost", Owner: taskmodel.SharedOwner}, {ID: "y", List: "ghost", Owner: taskmodel.SpaceOwner("dev")}} {
+	for _, task := range []*access.Task{{ID: "x", List: "ghost", Owner: taskmodel.SharedOwner()}, {ID: "y", List: "ghost", Owner: taskmodel.SpaceOwner("dev")}} {
 		lists := cn.TaskLists(access.AsUser("alice"))
 		if ref := tasksyntax.TaskListRef(task, lists); ref != "" {
 			t.Errorf("a task of the list ghost of %q is in %q", task.Owner, ref)
 		}
-		if tasksyntax.InScope(task, "general", lists, "") || tasksyntax.InScope(task, "dev/general", lists, "") {
+		if tasksyntax.InScope(task, "general", lists, taskmodel.SharedOwner()) || tasksyntax.InScope(task, "dev/general", lists, taskmodel.SharedOwner()) {
 			t.Errorf("a task of the list ghost of %q is in a general's view", task.Owner)
 		}
 	}
@@ -211,14 +211,14 @@ func TestAGeneralMovesAndIsSharedOnlyByItsPlacesOwners(t *testing.T) {
 			return err
 		})
 	}
-	if err := cn.CheckListPlace(alice, "garden/general", ""); !listsContentGeneralMoveRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner) {
+	if err := cn.CheckListPlace(alice, "garden/general", ""); !listsContentGeneralMoveRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner()) {
 		t.Errorf("the dialog's check of garden's general to the main space: %v", err)
 	}
-	if err := move(""); !listsContentGeneralMoveRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner) {
+	if err := move(""); !listsContentGeneralMoveRefusal(err, tasksyntax.GeneralListName, taskmodel.SharedOwner()) {
 		t.Errorf("garden's general to the main space, not alice's: %v", err)
 	}
-	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner)
-	if err := move(""); err == nil || err.Error() != MsgListPlaceTaken.With(tasksyntax.GeneralListName, tasksyntax.PlaceWords(taskmodel.SharedOwner)).String() {
+	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner())
+	if err := move(""); err == nil || err.Error() != MsgListPlaceTaken.With(tasksyntax.GeneralListName, tasksyntax.PlaceWords(taskmodel.SharedOwner())).String() {
 		t.Errorf("garden's general to the main space, which has one: %v", err)
 	}
 	if err := move("orchard"); err != nil {
@@ -405,14 +405,14 @@ func TestAStrayTaskGoesToTheMainSpacesLookalikeGeneral(t *testing.T) {
 	if _, err := cn.CreateListOp(ph, access.AsUser("dana"), listsContentGeneralLookalike, false, false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	listsContentWriteTasks(t, cn, taskmodel.SharedOwner, &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
+	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner()})
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "alice")["x1"]; got == nil || got.List != listsContentGeneralLookalike {
 		t.Errorf("the stray task: %+v", got)
 	}
-	if got := cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Lists; len(got) != 1 {
+	if got := cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Lists; len(got) != 1 {
 		t.Errorf("the main space's lists: %+v", got)
 	}
 }

@@ -71,7 +71,7 @@ func TestAYesIsToTheMoveItAnswers(t *testing.T) {
 	if err := moveTask(cn, "bob", one.ID, "board", yes); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "carol")[one.ID]; got == nil || got.List != "board" || got.Owner != taskmodel.SharedOwner {
+	if got := openByID(cn, "carol")[one.ID]; got == nil || got.List != "board" || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("after the yes: %+v", got)
 	}
 }
@@ -260,7 +260,7 @@ func TestAMovedOutFileLeftFromBeforeStopsNoMove(t *testing.T) {
 	for name, left := range map[string]string{"full": full, "unreadable": "{not json"} {
 		t.Run(name, func(t *testing.T) {
 			cn := taskMoveWiki(t)
-			path := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner), "movedout.json")
+			path := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), "movedout.json")
 			storeByHand(t, cn, storeRel(cn, path), storeText(left))
 			ph := sharedtest.HoldPages(t, cn)
 			if _, err := cn.RenameListOp(ph, access.AsUser("alice"), "board", "rows", ""); err != nil {

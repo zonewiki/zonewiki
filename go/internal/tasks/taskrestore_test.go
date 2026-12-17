@@ -34,7 +34,7 @@ func TestAnImportsPlanWritesNothing(t *testing.T) {
 	if err != nil || len(snaps) != 3 || !slices.Contains(add, "moved") {
 		t.Fatalf("asked: %d tasks, tags %v, %v", len(snaps), add, err)
 	}
-	shared, own := cn.TaskFiles.OpenPath(""), cn.TaskFiles.OpenPath("alice")
+	shared, own := cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))
 	before, ownBefore, sha := fileText(t, shared), "", headSHA(t, cn)
 	if _, err := os.Stat(own); err == nil {
 		ownBefore = fileText(t, own)

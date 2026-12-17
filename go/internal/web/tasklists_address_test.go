@@ -5,6 +5,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki/wikitest"
 )
 
@@ -25,8 +26,8 @@ func TestListChoicesCarryTheirAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]listChoice{
-		"todo":     {Ref: "todo", Name: "todo", Space: "main", SpaceTitle: wk.Access.SpaceTitle(wk.Access.OwnerPlace(""))},
-		"dev/todo": {Ref: "dev/todo", Name: "todo", Space: "dev", SpaceTitle: wk.Access.SpaceTitle(wk.Access.OwnerPlace("@dev"))},
+		"todo":     {Ref: "todo", Name: "todo", Space: "main", SpaceTitle: wk.Access.SpaceTitle(wk.Access.OwnerPlace(taskmodel.SharedOwner()))},
+		"dev/todo": {Ref: "dev/todo", Name: "todo", Space: "dev", SpaceTitle: wk.Access.SpaceTitle(wk.Access.OwnerPlace(taskmodel.SpaceOwner("dev")))},
 	}
 	n := 0
 	for _, c := range got {

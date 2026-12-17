@@ -23,7 +23,7 @@ func TestANewTaskMakesItsSpacesGeneral(t *testing.T) {
 		user  string
 		ref   string
 		owner access.Owner
-	}{{"bob", "garden/general", garden}, {"alice", "general", taskmodel.SharedOwner}} {
+	}{{"bob", "garden/general", garden}, {"alice", "general", taskmodel.SharedOwner()}} {
 		task, err := newGeneralTask(cn, access.AsUser(c.user), "Water the beds", c.ref)
 		if err != nil {
 			t.Fatalf("%s's task in %s: %v", c.user, c.ref, err)

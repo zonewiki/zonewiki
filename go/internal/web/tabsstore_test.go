@@ -9,6 +9,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -22,13 +23,13 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice")
 	sv := web(wk)
 	alice := access.AsUser("alice")
-	path := wk.Access.TaskFiles.ListsPath("alice")
+	path := wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))
 	wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) {
 		if _, err := wk.Tasks.CreateListOp(ph, alice, "work", false, false, "", ""); err != nil {
 			t.Fatal(err)
 		}
 	})
-	shared := wk.Access.TaskFiles.ListsPath("")
+	shared := wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	sharedBefore := suiteStoreText(t, wk, shared)
 	set := `[{"name": "Open", "open": "1"}, {"name": "Soon", "filter": "by:+2"}]`
 	own := `[{"name": "Mine", "filter": "#mine"}]`
@@ -73,7 +74,7 @@ func TestTabsBodyGoesAlone(t *testing.T) {
 			t.Errorf("%s: %v", bad, err)
 		}
 	}
-	was := string(tasksyntax.EncodeTabs(tasksyntax.TabsIn(wk.Access.TaskFiles.ReadLists("alice"), tasksyntax.MineTabs, ""), 4))
+	was := string(tasksyntax.EncodeTabs(tasksyntax.TabsIn(wk.Access.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), tasksyntax.MineTabs, ""), 4))
 	var body tasksSettingsBody
 	if err := json.Unmarshal([]byte(`{"mine": true, "tabs": `+set+`, "was_tabs": `+was+`}`), &body); err != nil {
 		t.Fatal(err)
@@ -111,7 +112,7 @@ func TestTabsBodyOwnNeverSetsTheList(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	shared := wk.Access.TaskFiles.ListsPath("")
+	shared := wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	before := suiteStoreText(t, wk, shared)
 	w := httptest.NewRecorder()
 	sv := web(wk)

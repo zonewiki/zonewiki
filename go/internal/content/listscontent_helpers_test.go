@@ -84,7 +84,7 @@ func listsContentUnlistedListsWiki(t *testing.T, mode os.FileMode) (cn *Content,
 		newTestTask(t, ph, cn, "alice", "Report", false, "list", "work", "tags", "urgent", "description", "See [[notes/a]]")
 		newTestTask(t, ph, cn, "alice", "Own", true, "tags", "urgent")
 	})
-	lists := filepath.Join(cn.TaskFiles.Dir(""), taskfiles.ListsDirName)
+	lists := filepath.Join(cn.TaskFiles.Dir(taskmodel.SharedOwner()), taskfiles.ListsDirName)
 	if err := os.Chmod(lists, mode); err != nil {
 		t.Fatal(err)
 	}

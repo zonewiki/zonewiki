@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 )
 
 // A start of a wiki without .zone-format (a new one) writes the file, in a
@@ -24,7 +25,7 @@ func TestWikiFormatNoted(t *testing.T) {
 	cn.Cfg.Caps.History = true
 	cn.GitSetup()
 	reg := `{"version": 1, "lists": [{"name": "work", "view": "plan"}]}`
-	writeRegistry(t, cn, "", reg)
+	writeRegistry(t, cn, taskmodel.SharedOwner(), reg)
 	cn.RunGit("add", "-A")
 	cn.RunGit("commit", "-q", "-m", "A wiki")
 	start := func() {
@@ -48,8 +49,8 @@ func TestWikiFormatNoted(t *testing.T) {
 	if got := cn.RunGit("status", "--porcelain", "--untracked-files=all").Stdout; got != "" {
 		t.Errorf("not committed: %q", got)
 	}
-	if fileText(t, cn.SafePath("shop")) != page || fileText(t, cn.TaskFiles.ListsPath("")) != reg {
-		t.Errorf("taken over: page %q, registry %q", fileText(t, cn.SafePath("shop")), fileText(t, cn.TaskFiles.ListsPath("")))
+	if fileText(t, cn.SafePath("shop")) != page || fileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != reg {
+		t.Errorf("taken over: page %q, registry %q", fileText(t, cn.SafePath("shop")), fileText(t, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
 	}
 	head := cn.RunGit("rev-parse", "HEAD").Stdout
 	start()

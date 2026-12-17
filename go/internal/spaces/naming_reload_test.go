@@ -45,7 +45,7 @@ func spacesNamingWiki(t *testing.T, format int, users bool) *spacesTestWiki {
 		spacesGitIn(t, wk, "add", "-A")
 		spacesGitIn(t, wk, "commit", "-q", "-m", "A wiki")
 	}
-	spacesWriteTasks(t, wk, taskmodel.SharedOwner, &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner})
+	spacesWriteTasks(t, wk, taskmodel.SharedOwner(), &access.Task{ID: "x1", Title: "Stray", Owner: taskmodel.SharedOwner()})
 	return wk
 }
 
@@ -69,7 +69,7 @@ func spacesNamingNamed(t *testing.T, wk *spacesTestWiki) {
 	if !wk.ManagesSpace(access.AsUser("alice"), place.MainSpaceFile) {
 		t.Error("the main space's file isn't in effect: alice, an admin, doesn't manage it")
 	}
-	for _, f := range spacesTaskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner}) {
+	for _, f := range spacesTaskFilesOf(t, wk, []access.Owner{taskmodel.SharedOwner()}) {
 		tasks, err := wk.TaskFiles.ReadStrict(f.Path)
 		if err != nil {
 			t.Fatal(err)

@@ -23,11 +23,11 @@ func TestAMendThatCantReadTheTasksLeavesTheirFiles(t *testing.T) {
 	if !cn.ClaimUnsaved(access.AsUser("alice"), id) {
 		t.Fatal("alice doesn't claim the id")
 	}
-	board := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "board", "tasks.json")
+	board := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "board", "tasks.json")
 	if err := taskfiles.Write(board, []*access.Task{{ID: id, Title: "Sow", List: "board", CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-	scan := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner, id)), "_assets", "scan.png")
+	scan := filepath.Join(cn.Cfg.Data, filepath.FromSlash(place.TaskFilesFolder(taskmodel.SharedOwner(), id)), "_assets", "scan.png")
 	if err := os.MkdirAll(filepath.Dir(scan), 0o755); err != nil || os.WriteFile(scan, []byte("scan"), 0o644) != nil {
 		t.Fatal("can't write the task's file")
 	}

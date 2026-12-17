@@ -69,7 +69,7 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 	t.Parallel()
 	cn := importOpContent(t)
 	dev, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SpaceOwner("dev")))
-	main, _ := cn.WikiRel(cn.TaskFiles.ListsPath(access.Owner("")))
+	main, _ := cn.WikiRel(cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	hidden := access.MsgListChangedHidden.With().String()
 	ph := sharedtest.HoldPages(t, cn)
 	if _, err := cn.CreateListOp(ph, access.AsUser("alice"), "secretplan", false, false, "dev", ""); err != nil {
@@ -93,7 +93,7 @@ func TestHistoryHidesAListNameAMergeSaysCameToTheMainSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	pastContentGitIn(t, cn, "commit", "-q", "-am", "ours")
-	msg := commitwords.ListMovedTo.Say("secretplan", tasksyntax.PlaceWords(access.Owner("")).String())
+	msg := commitwords.ListMovedTo.Say("secretplan", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
 	pastContentGitIn(t, cn, "merge", "-q", "--no-ff", "-m", msg, "side")
 	merge := headSHA(t, cn)
 	if ps := pastContentGitIn(t, cn, "rev-list", "--parents", "-n", "1", merge); len(ps) < 3*40 {

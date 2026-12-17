@@ -58,7 +58,7 @@ func TestARestoredTaskTakesUpNoFilesOfAnotherSpace(t *testing.T) {
 	} else {
 		cn = b3cTaskFilesWiki(t)
 	}
-	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
+	main, dev := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev")
 	if !cn.TaskFolderElsewhere("t-dev", main) {
 		t.Error("a task restored into the main space under t-dev takes up dev's files")
 	}

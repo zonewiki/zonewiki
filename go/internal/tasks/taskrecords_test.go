@@ -8,6 +8,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/taskmodel"
 )
 
 // A task archived (from closed.json to closed-<month>.json) gets a new
@@ -24,7 +25,7 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), milk.ID, closeIt, ""); err != nil {
 		t.Fatal(err)
 	}
-	f := cn.TaskFiles.PathIn("", "shop", "closed.json")
+	f := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json")
 	closed := regexp.MustCompile(`"closed_at": *"[^"]*"`)
 	text := storeFile(t, cn, f)
 	if !closed.MatchString(text) {
@@ -36,7 +37,7 @@ func TestAnArchivedTasksRecordFollowsItsFile(t *testing.T) {
 	}
 	cn.TaskFiles.ArchiveOldClosed(cn.TaskFiles.EveryOwner(), "Write", "Archive")
 	r := taskRecordsByID(cn)[milk.ID]
-	archive := cn.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
+	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
 	if r.Path != archive || r.WholeTask().Description == "" {
 		t.Errorf("archived task's record: path %s (want %s), whole task %+v", r.Path, archive, r.WholeTask())
 	}

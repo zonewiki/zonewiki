@@ -54,7 +54,7 @@ func TestSearchTextsSayATitleOnlyWhereEveryReaderSeesIt(t *testing.T) {
 	}
 	broken := "{not json"
 	for _, f := range files {
-		if f.Owner == taskmodel.SharedOwner && filepath.Base(f.Path) == "tasks.json" {
+		if f.Owner == taskmodel.SharedOwner() && filepath.Base(f.Path) == "tasks.json" {
 			rel, err := filepath.Rel(wk.Cfg.Data, f.Path)
 			if err != nil {
 				t.Fatal(err)

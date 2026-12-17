@@ -36,7 +36,7 @@ func TestASpacesListDeletedKeepsItsTasksInItsSpace(t *testing.T) {
 	if got := openByID(cn, "bob")[task.ID]; got != nil {
 		t.Errorf("bob, outside the space, sees its task in list %q of owner %q", got.List, got.Owner)
 	}
-	if cn.TaskFiles.ReadLists(dev).Find(tasksyntax.GeneralListName) == nil || cn.TaskFiles.ReadLists(taskmodel.SharedOwner).Find(tasksyntax.GeneralListName) != nil {
+	if cn.TaskFiles.ReadLists(dev).Find(tasksyntax.GeneralListName) == nil || cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Find(tasksyntax.GeneralListName) != nil {
 		t.Error("general is made in the main space, or not in the space")
 	}
 	if l, ok := cn.TaskLists(access.AsUser("alice"))["dev/general"]; !ok || l.Owner != dev {

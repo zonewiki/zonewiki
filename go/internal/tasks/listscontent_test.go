@@ -229,10 +229,10 @@ func TestAListDeletesPlanWritesNothing(t *testing.T) {
 		cn.TaskFiles.Unlock()
 		t.Fatal(err)
 	}
-	if plan.Moved != 1 || !slices.Equal(plan.Writes, []access.Owner{taskmodel.SharedOwner, taskmodel.UserOwner("bob")}) {
+	if plan.Moved != 1 || !slices.Equal(plan.Writes, []access.Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("bob")}) {
 		t.Errorf("moves %d, writes the registries of %v", plan.Moved, plan.Writes)
 	}
-	if plan.Regs[taskmodel.SharedOwner].Find("shop") != nil || plan.Regs[taskmodel.SharedOwner].Find("market") == nil {
+	if plan.Regs[taskmodel.SharedOwner()].Find("shop") != nil || plan.Regs[taskmodel.SharedOwner()].Find("market") == nil {
 		t.Error("the plan's shared registry still has the list, or lost another")
 	}
 	moved := slices.IndexFunc(plan.Active, func(x *access.Task) bool { return x.ID == milk.ID })
@@ -303,17 +303,17 @@ func TestDeleteList(t *testing.T) {
 	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/gifts", "private/wishes", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "alice")[cake.ID]; got.List != "wishes" || got.Owner != "alice" {
+	if got := openByID(cn, "alice")[cake.ID]; got.List != "wishes" || got.Owner != taskmodel.UserOwner("alice") {
 		t.Errorf("cake %+v", got)
 	}
 	// To no list: her Inbox. Its tasks stay hers alone, share or not.
 	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/wishes", "", false, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != "alice" || openByID(cn, "bob")[cake.ID] != nil {
+	if got := openByID(cn, "alice")[cake.ID]; got == nil || got.List != "" || got.Owner != taskmodel.UserOwner("alice") || openByID(cn, "bob")[cake.ID] != nil {
 		t.Errorf("cake after the delete: %+v", got)
 	}
-	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("alice")), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("")), "Cake") {
+	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Cake") {
 		t.Error("cake left her file")
 	}
 	if _, ok := cn.TaskLists(access.AsUser("alice"))["private/wishes"]; ok {
@@ -330,7 +330,7 @@ func TestDeleteList(t *testing.T) {
 	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), "private/plans", "market", false, askDigest(t, asked), ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != "" || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
+	if got := openByID(cn, "bob")[plan.ID]; got == nil || got.List != "market" || got.Owner != taskmodel.SharedOwner() || got.History[len(got.History)-2].Event != "shared" || got.Assignee != "alice" {
 		t.Errorf("plan after the delete: %+v", got)
 	}
 	// A shared list with no list named, by who made it (bob, who didn't,
@@ -343,7 +343,7 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("#general: %+v", cn.TaskLists(access.AsUser("alice")))
 	}
 	for _, id := range []string{milk.ID, plan.ID} {
-		if got := openByID(cn, "alice")[id]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
+		if got := openByID(cn, "alice")[id]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != taskmodel.SharedOwner() {
 			t.Errorf("after market went: %+v", got)
 		}
 	}
@@ -365,7 +365,7 @@ func TestDeleteList(t *testing.T) {
 		t.Errorf("milk %+v", got)
 	}
 	// An empty #general goes without a list named.
-	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner)
+	listsContentMakeGeneral(t, cn, taskmodel.SharedOwner())
 	if _, err := cn.DeleteListOp(ph, access.AsUser("alice"), tasksyntax.GeneralListName, "", false, "", ""); err != nil {
 		t.Errorf("an empty #general: %v", err)
 	}
@@ -383,14 +383,14 @@ func TestPins(t *testing.T) {
 	mustList(t, ph, cn, "alice", "gifts", true)
 	// One with no private folder has no pins: the shared registry holds
 	// no one's, and nothing is written there.
-	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(""))
+	shared := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()))
 	if err := cn.PinListOp(access.Asker{}, "shop", "1"); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin: %v", err)
 	}
 	if err := cn.PinOrderOp(access.Asker{}, []string{"shop"}); err == nil || err.Error() != MsgTaskNoInbox.With().String() {
 		t.Errorf("a nameless asker's pin order: %v", err)
 	}
-	if got := listsContentRefsOf(cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))); len(got) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath("")) != shared {
+	if got := listsContentRefsOf(cn.PinnedLists(access.Asker{}, cn.TaskLists(access.Asker{}))); len(got) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) != shared {
 		t.Errorf("a nameless asker's pins: %v", got)
 	}
 	// A connection not given alice's private place: her pins and My tasks
@@ -506,52 +506,52 @@ func TestPinOrder(t *testing.T) {
 func TestSharedTasksWithoutAListGoToGeneral(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
-	writeRegistry(t, cn, "", `{"lists": [{"name": "work"}], "pinned": ["work"]}`)
-	listsContentWriteTasks(t, cn, "", listsContentOldTask("1", "Loose"), listsContentInList("work", listsContentOldTask("2", "Report"))[0])
-	if err := taskfiles.Write(cn.TaskFiles.ClosedPath(""), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}, false); err != nil {
+	writeRegistry(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "work"}], "pinned": ["work"]}`)
+	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"), listsContentInList("work", listsContentOldTask("2", "Report"))[0])
+	if err := taskfiles.Write(cn.TaskFiles.ClosedPath(taskmodel.SharedOwner()), []*access.Task{{ID: "3", Title: "Done", ClosedAt: "2026-02-01T10:00:00", CreatedAt: "2026-01-01T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
 	withUsers(t, cn, "alice", "bob")
-	listsContentWriteTasks(t, cn, "alice", listsContentOldTask("a1", "Hers"))
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath("")), storeRel(cn, cn.TaskFiles.OpenPath("")),
-		storeRel(cn, cn.TaskFiles.ClosedPath("")), storeRel(cn, cn.TaskFiles.OpenPath("alice")))
+	listsContentWriteTasks(t, cn, taskmodel.UserOwner("alice"), listsContentOldTask("a1", "Hers"))
+	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())),
+		storeRel(cn, cn.TaskFiles.ClosedPath(taskmodel.SharedOwner())), storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	a := openByID(cn, "alice")
-	if a["1"].List != tasksyntax.GeneralListName || a["1"].Owner != "" || a["2"].List != "work" || a["a1"].List != "" || a["a1"].Owner != "alice" {
+	if a["1"].List != tasksyntax.GeneralListName || a["1"].Owner != taskmodel.SharedOwner() || a["2"].List != "work" || a["a1"].List != "" || a["a1"].Owner != taskmodel.UserOwner("alice") {
 		t.Errorf("the tasks: %+v %+v %+v", a["1"], a["2"], a["a1"])
 	}
 	general := ""
-	for _, f := range listsContentTaskFilesOf(t, cn, []access.Owner{""}) {
-		if filepath.Dir(f.Path) == filepath.Dir(cn.TaskFiles.PathIn("", tasksyntax.GeneralListName, "tasks.json")) {
+	for _, f := range listsContentTaskFilesOf(t, cn, []access.Owner{taskmodel.SharedOwner()}) {
+		if filepath.Dir(f.Path) == filepath.Dir(cn.TaskFiles.PathIn(taskmodel.SharedOwner(), tasksyntax.GeneralListName, "tasks.json")) {
 			general += storeFile(t, cn, f.Path)
 		}
 	}
 	if !strings.Contains(general, `"title": "Done"`) || !strings.Contains(general, `"title": "Loose"`) {
 		t.Errorf("the tasks aren't filed in #general's folder:\n%s", general)
 	}
-	if text := storeFile(t, cn, cn.TaskFiles.OpenPath("")); strings.Contains(text, "Loose") {
+	if text := storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())); strings.Contains(text, "Loose") {
 		t.Errorf("the open task is still in no list's file:\n%s", text)
 	}
 	if l, ok := cn.TaskLists(access.AsUser("bob"))[tasksyntax.GeneralListName]; !ok || l.Private() || l.LeftOut() {
 		t.Errorf("#general: %+v", l)
 	}
-	if got := cn.TaskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work"}) {
+	if got := cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Pinned; !slices.Equal(got, []string{"work"}) {
 		t.Errorf("the shared registry's pins %v", got)
 	}
 	listsContentStartAgain(t, cn)
 	// A stray that turns up later (a file edited by hand) goes there too;
 	// the list is there.
-	listsContentWriteTasks(t, cn, "", listsContentOldTask("9", "Stray"))
-	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.OpenPath("")))
+	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("9", "Stray"))
+	storeMirror(t, cn, storeRel(cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
 	if got := openByID(cn, "bob")["9"]; got == nil || got.List != tasksyntax.GeneralListName {
 		t.Errorf("the stray: %+v", got)
 	}
-	if got := cn.TaskFiles.ReadLists("").Pinned; !slices.Equal(got, []string{"work"}) {
+	if got := cn.TaskFiles.ReadLists(taskmodel.SharedOwner()).Pinned; !slices.Equal(got, []string{"work"}) {
 		t.Errorf("#general was pinned again: %v", got)
 	}
 	listsContentStartAgain(t, cn)
@@ -564,17 +564,17 @@ func TestGeneralStopsAtAFileItCantRead(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
-	listsContentWriteTasks(t, cn, "", listsContentOldTask("1", "Loose"))
-	broken := cn.TaskFiles.PathIn("", "work", "tasks.json")
+	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
+	broken := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "work", "tasks.json")
 	if err := os.MkdirAll(filepath.Dir(broken), 0o777); err != nil {
 		t.Fatal(err)
 	}
 	storeByHandAt(t, cn, broken, "[ half")
-	before := storeFile(t, cn, cn.TaskFiles.OpenPath(""))
+	before := storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
 	if err := cn.FileInGeneral(); err == nil || !strings.Contains(err.Error(), broken) {
 		t.Errorf("the error: %v", err)
 	}
-	if storeFile(t, cn, cn.TaskFiles.OpenPath("")) != before || storeHas(cn, cn.TaskFiles.ListsPath("")) {
+	if storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) != before || storeHas(cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())) {
 		t.Error("something was written")
 	}
 	cn.SetUpTasks()
@@ -589,17 +589,17 @@ func TestGeneralInAWikiWithoutARegistry(t *testing.T) {
 	t.Parallel()
 	cn := testTasks(t, nil)
 	withUsers(t, cn, "alice")
-	if err := os.MkdirAll(cn.TaskFiles.Dir(""), 0o777); err != nil {
+	if err := os.MkdirAll(cn.TaskFiles.Dir(taskmodel.SharedOwner()), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	listsContentWriteTasks(t, cn, "", listsContentOldTask("1", "Loose"))
+	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "alice")["1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != "" {
+	if got := openByID(cn, "alice")["1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("the task: %+v", got)
 	}
-	if text := storeFile(t, cn, cn.TaskFiles.ListsPath("")); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
+	if text := storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())); strings.Contains(text, "version") || strings.Contains(text, "pinned") || !strings.Contains(text, `"name": "general"`) {
 		t.Errorf("the registry:\n%s", text)
 	}
 	listsContentStartAgain(t, cn)
@@ -633,7 +633,7 @@ func TestTheMainSpacesListsAreNamedOnlyToWhoSeesThem(t *testing.T) {
 // that fit the count.
 func TestGeneralLogSaysOneTask(t *testing.T) {
 	cn := testTasks(t, nil)
-	listsContentWriteTasks(t, cn, "", listsContentOldTask("1", "Loose"))
+	listsContentWriteTasks(t, cn, taskmodel.SharedOwner(), listsContentOldTask("1", "Loose"))
 	out := stderrOf(t, func() {
 		if err := cn.FileInGeneral(); err != nil {
 			t.Error(err)

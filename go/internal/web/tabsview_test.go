@@ -58,7 +58,7 @@ func tabsViewSave(t *testing.T, wk *wiki.Wiki, who asker.Asker, s tasksyntax.Tab
 	}
 	owner := wk.Tasks.MineOwner(who)
 	if s == tasksyntax.SharedAllTabs {
-		owner = taskmodel.SharedOwner
+		owner = taskmodel.SharedOwner()
 	}
 	was := tasksyntax.TabsIn(wk.Access.TaskFiles.ReadLists(owner), s, "")
 	if err := wk.Tasks.SetTabs(who, s, was, set); err != nil {
@@ -252,7 +252,7 @@ func TestTabsViewKeepsTheLegacyLabelsAndLimit(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob")
 	wk.Store.Settings().Users["bob"].Role = people.RoleAdmin
 	alice, bob := access.AsUser("alice"), access.AsUser("bob")
-	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner, wk.Tasks.MineOwner(alice)} {
+	for _, owner := range []taskmodel.Owner{taskmodel.SharedOwner(), wk.Tasks.MineOwner(alice)} {
 		reg := wk.Access.TaskFiles.ReadLists(owner)
 		reg.All, reg.Mine = map[string]string{"labels": "Backlog,Now", "limit": "5"}, map[string]string{"labels": "Backlog,Now", "limit": "5"}
 		if _, err := pendingListsLanded(wk.Access.TaskFiles, owner, reg); err != nil {
@@ -327,7 +327,7 @@ func listTabsViewSetup(t *testing.T) (*wiki.Wiki, *Server) {
 		wikitest.TeamList(ph, t, wk, "bob")
 		wikitest.MustList(ph, t, wk, "alice", "journal", true)
 	})
-	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", `[{"name": "Open", "open": "1"}, {"name": "Due soon", "filter": "due:<+3"}, {"name": "Team secret", "filter": "#hush"}]`, nil)
+	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", `[{"name": "Open", "open": "1"}, {"name": "Due soon", "filter": "due:<+3"}, {"name": "Team secret", "filter": "#hush"}]`, nil)
 	listTabsViewSet(t, wk, taskmodel.UserOwner("alice"), "journal", `[{"name": "Open", "open": "1"}, {"name": "Diary", "filter": "#diary"}]`, nil)
 	listTabsViewOwn(t, wk, "alice", "team", "Mine first=@me", "due soon=#alicedue")
 	listTabsViewOwn(t, wk, "bob", "team", "Bob only=#bobsecret")
@@ -420,7 +420,7 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 	if h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice")}, "private/journal", false); !strings.Contains(h, "Diary") {
 		t.Error("alice doesn't see her own list's tabs")
 	}
-	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", "", map[string]string{"noshare": "1"})
+	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"noshare": "1"})
 	for _, embed := range []bool{false, true} {
 		h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice"), Sharing: true}, "team", embed)
 		if got := strings.Join(tabsViewButtons(h), ","); got != "Open|open,Today|by:today" {

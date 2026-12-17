@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/search"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/taskfiles"
+	"zonewiki/internal/taskmodel"
 )
 
 // The saved docs of a task archive are a cache, written without a sync
@@ -39,7 +40,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 		}
 		ids = append(ids, tk.ID)
 	}
-	closed := wk.TaskFiles.PathIn("", "shop", "closed.json")
+	closed := wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json")
 	tasks := wk.TaskFiles.ReadLenient(closed)
 	for i := range tasks {
 		tasks[i].ClosedAt = "2001-05-01T10:00:00"
@@ -48,7 +49,7 @@ func TestACutArchiveCacheIsMadeAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
-	archive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
+	archive := wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
 	want := map[string]string{}
 	start := func() (same, parsed bool) {
 		forgetTaskRecords(wk)
@@ -119,7 +120,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, f := range []string{wk.TaskFiles.PathIn("", "shop", "closed.json"), wk.TaskFiles.PathIn("alice", "diary", "closed.json")} {
+	for _, f := range []string{wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json"), wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "diary", "closed.json")} {
 		tasks := wk.TaskFiles.ReadLenient(f)
 		tasks[0].ClosedAt = "2001-05-01T10:00:00"
 		if err := taskfiles.Write(f, tasks, false); err != nil {
@@ -127,7 +128,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 		}
 	}
 	wk.TaskFiles.ArchiveOldClosed(wk.TaskFiles.EveryOwner(), "Write the task files in Zonewiki's format", "Archive closed tasks")
-	archive, herArchive := wk.TaskFiles.PathIn("", "shop", "closed-2001-05.json"), wk.TaskFiles.PathIn("alice", "diary", "closed-2001-05.json")
+	archive, herArchive := wk.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json"), wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "diary", "closed-2001-05.json")
 	if !pagefiles.Exists(archive) || !pagefiles.Exists(herArchive) {
 		t.Fatal("no archives to test with")
 	}
@@ -152,7 +153,7 @@ func TestTheSearchKeepsRecordsOfTasks(t *testing.T) {
 	if !slices.Contains(d.IndexTokens(wk.Search), "barista") {
 		t.Errorf("its tokens: %v", d.IndexTokens(wk.Search))
 	}
-	if docs[hers.ID].Task.Owner != "alice" || docs[old.ID].Task.Owner != "" || docs[old.ID].TaskStatus() != "done" || docs[old.ID].TaskYear(wk.Search) != "2001" {
+	if docs[hers.ID].Task.Owner != taskmodel.UserOwner("alice") || docs[old.ID].Task.Owner != taskmodel.SharedOwner() || docs[old.ID].TaskStatus() != "done" || docs[old.ID].TaskYear(wk.Search) != "2001" {
 		t.Errorf("the archives' docs: %+v %+v", docs[hers.ID].Task, docs[old.ID].Tk)
 	}
 	// A change of one task: its file's docs anew, the others the docs they were.
@@ -258,7 +259,7 @@ func TestTheSearchKeepsNothingPerViewer(t *testing.T) {
 	restartSearch(wk)
 	finds := func(u string) (own, others int) {
 		for _, d := range wk.Retrieve(&shared.Req{User: access.AsUser(u)}, "quillfeather", 50, "", false) {
-			if d.Task.Owner == access.Owner(u) {
+			if d.Task.Owner == taskmodel.UserOwner(u) {
 				own++
 			} else {
 				others++
@@ -352,7 +353,7 @@ func TestEveryUsersFiles(t *testing.T) {
 	wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {
 		_, linkErr, err = wk.MoveWithLinks(ph, access.AsUser(""), [][2]string{{from, to}}, map[string]string{"old": "new"}, map[string]string{"new": to}, "Move", "new", nil)
 	})
-	if err != nil || linkErr != nil || !strings.Contains(searchFileText(t, wk.TaskFiles.PathIn("alice", "own", "tasks.json")), "[[new]]") {
+	if err != nil || linkErr != nil || !strings.Contains(searchFileText(t, wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", "tasks.json")), "[[new]]") {
 		t.Errorf("rename: %v %v", linkErr, err)
 	}
 	last := jsonobj.Obj{}
@@ -361,7 +362,7 @@ func TestEveryUsersFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Closed years ago: the start of Zonewiki files it into her archive, that month's.
-	own := func(file string) string { return wk.TaskFiles.PathIn("alice", "own", file) }
+	own := func(file string) string { return wk.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", file) }
 	done := wk.TaskFiles.ReadLenient(own("closed.json"))
 	done[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(own("closed.json"), done, false); err != nil {
@@ -371,12 +372,12 @@ func TestEveryUsersFiles(t *testing.T) {
 	if !strings.Contains(searchFileText(t, own("closed-2001-05.json")), mine.ID) || pagefiles.Exists(own("closed.json")) {
 		t.Error("not archived in alice's files")
 	}
-	if pagefiles.Exists(wk.TaskFiles.ArchivePath("", "2001-05")) || pagefiles.Exists(wk.TaskFiles.ArchivePath("bob", "2001-05")) {
+	if pagefiles.Exists(wk.TaskFiles.ArchivePath(taskmodel.SharedOwner(), "2001-05")) || pagefiles.Exists(wk.TaskFiles.ArchivePath(taskmodel.UserOwner("bob"), "2001-05")) {
 		t.Error("archived in someone else's files")
 	}
 	found := false
 	for _, d := range wk.TaskSearchDocs() {
-		found = found || d.TaskID() == mine.ID && d.Task.Owner == "alice"
+		found = found || d.TaskID() == mine.ID && d.Task.Owner == taskmodel.UserOwner("alice")
 	}
 	if !found {
 		t.Error("the search index lacks alice's task")

@@ -11,6 +11,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
@@ -58,7 +59,7 @@ func TestMyTasks(t *testing.T) {
 		wikitest.NewTask(ph, t, wk, "alice", "Entry", false, "list", "private/diary")
 		wikitest.NewTask(ph, t, wk, "alice", "Maybe", false, "list", "private/someday", "due_date", day)
 	})
-	if capture.Owner != "alice" || capture.List != "" {
+	if capture.Owner != taskmodel.UserOwner("alice") || capture.List != "" {
 		t.Fatalf("a capture: %+v", capture)
 	}
 	if got := all("alice"); !slices.Equal(got, []string{"Alice's milk", "Capture", "Entry", "Maybe"}) {
@@ -110,7 +111,7 @@ func TestMyTasks(t *testing.T) {
 		t.Error("mine=1 isn't the scope of My tasks")
 	}
 	in := wk.Tasks.ScopeFilter(access.AsUser("bob"), tasksyntax.MineScope, wk.Tasks.TaskLists(access.AsUser("bob")))
-	if in(&access.Task{List: "work"}) || !in(&access.Task{List: "work", Assignee: "bob"}) || in(&access.Task{List: "work", Assignee: "alice"}) {
+	if in(&access.Task{List: "work", Owner: taskmodel.SharedOwner()}) || !in(&access.Task{List: "work", Assignee: "bob", Owner: taskmodel.SharedOwner()}) || in(&access.Task{List: "work", Assignee: "alice", Owner: taskmodel.SharedOwner()}) {
 		t.Error("ScopeFilter(MineScope)")
 	}
 }
@@ -136,8 +137,8 @@ func TestMyTasksSettings(t *testing.T) {
 	if q := wk.Tasks.MineParams(access.AsUser("bob")); q.Has("view") || q.Has("group") {
 		t.Errorf("bob has alice's settings: %v", q.M)
 	}
-	if !strings.Contains(suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath("alice")), `"mine": {"view": "open", "group": "none"}`) {
-		t.Errorf("her registry:\n%s", suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath("alice")))
+	if !strings.Contains(suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), `"mine": {"view": "open", "group": "none"}`) {
+		t.Errorf("her registry:\n%s", suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))))
 	}
 	if err := wk.Tasks.SetMineParams(access.AsUser("alice"), "", map[string]string{"group": "day"}); err != tasksyntax.ErrEmbedChanged {
 		t.Errorf("a save from an old dialog: %v", err)
@@ -165,26 +166,26 @@ func TestInboxScope(t *testing.T) {
 		wikitest.MustList(ph, t, wk, "", "shop", false)
 	})
 	lists := wk.Tasks.TaskLists(asker.Asker{})
-	filed, loose := &access.Task{ID: "1", Title: "Filed", List: "shop"}, &access.Task{ID: "2", Title: "Loose"}
+	filed, loose := &access.Task{ID: "1", Title: "Filed", List: "shop", Owner: taskmodel.SharedOwner()}, &access.Task{ID: "2", Title: "Loose", Owner: taskmodel.SharedOwner()}
 	if !tasksyntax.IsInbox(" Inbox ", lists) || !tasksyntax.IsInbox(" None ", lists) || tasksyntax.IsInbox("shop", lists) || tasksyntax.IsInbox("", lists) {
 		t.Error("IsInbox")
 	}
 	for _, ref := range []string{"inbox", "none"} {
-		if !tasksyntax.InScope(loose, ref, lists, "") || tasksyntax.InScope(filed, ref, lists, "") {
+		if !tasksyntax.InScope(loose, ref, lists, taskmodel.SharedOwner()) || tasksyntax.InScope(filed, ref, lists, taskmodel.SharedOwner()) {
 			t.Errorf("InScope(%s)", ref)
 		}
 	}
-	if !tasksyntax.InScope(filed, "shop", lists, "") || tasksyntax.InScope(loose, "shop", lists, "") {
+	if !tasksyntax.InScope(filed, "shop", lists, taskmodel.SharedOwner()) || tasksyntax.InScope(loose, "shop", lists, taskmodel.SharedOwner()) {
 		t.Error("InScope")
 	}
-	if c := web(wk).countTasks(asker.Asker{}, []*access.Task{filed, loose, {ID: "3", Title: "Due", DueDate: tasksyntax.IsoDay(wk.Tasks.Today())}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
+	if c := web(wk).countTasks(asker.Asker{}, []*access.Task{filed, loose, {ID: "3", Title: "Due", DueDate: tasksyntax.IsoDay(wk.Tasks.Today()), Owner: taskmodel.SharedOwner()}}, lists, web(wk).inboxParams(asker.Asker{})); c.Count != 1 || c.Focus != 1 {
 		t.Errorf("the Inbox's counts %+v", c)
 	}
 	for _, name := range []string{"none", "inbox"} {
-		suiteByHand(t, wk, wk.Access.TaskFiles.ListsPath(""), `{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`)
+		suiteByHand(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner()), `{"version": 2, "lists": [{"name": "`+name+`"}, {"name": "shop"}]}`)
 		lists = wk.Tasks.TaskLists(asker.Asker{})
-		own := &access.Task{ID: "4", Title: "In the list", List: name}
-		if tasksyntax.IsInbox(name, lists) || !tasksyntax.InScope(own, name, lists, "") || tasksyntax.InScope(loose, name, lists, "") {
+		own := &access.Task{ID: "4", Title: "In the list", List: name, Owner: taskmodel.SharedOwner()}
+		if tasksyntax.IsInbox(name, lists) || !tasksyntax.InScope(own, name, lists, taskmodel.SharedOwner()) || tasksyntax.InScope(loose, name, lists, taskmodel.SharedOwner()) {
 			t.Errorf("a list called %s is that list", name)
 		}
 	}

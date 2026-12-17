@@ -14,6 +14,7 @@ import (
 	"zonewiki/internal/shared/sharedtest"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 )
 
 // writersSQLiteOpen: the SQLite store's opener for a test, set in the
@@ -149,7 +150,7 @@ func TestASQLiteTaskWriteRefusesWhereTheLeftoversWritersCantBeRead(t *testing.T)
 	cn, fail := writersOnSQLiteUnreadable(t)
 	ph := sharedtest.HoldPages(t, cn)
 	first := newTestTask(t, ph, cn, "carol", "first", false)
-	rel, ok := cn.WikiRel(cn.TaskFiles.OpenPath(""))
+	rel, ok := cn.WikiRel(cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
 	if !ok {
 		t.Fatal("the task file isn't in the wiki")
 	}

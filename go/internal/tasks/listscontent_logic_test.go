@@ -50,7 +50,7 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	ph := sharedtest.HoldPages(t, cn)
 	newTestTask(t, ph, cn, "alice", "Shared one", false)
 	mine := newTestTask(t, ph, cn, "alice", "Alice's own", true)
-	if mine.Owner != "alice" {
+	if mine.Owner != taskmodel.UserOwner("alice") {
 		t.Fatalf("owner %q", mine.Owner)
 	}
 	if got := listsContentTitles(cn.TaskFiles.Open(access.AsUser("alice"))); !reflect.DeepEqual(got, []string{"Alice's own", "Shared one"}) {
@@ -62,12 +62,12 @@ func TestPrivateTasksInTheirUsersFiles(t *testing.T) {
 	if got := listsContentTitles(cn.TaskFiles.Open(access.Asker{})); !reflect.DeepEqual(got, []string{"Shared one"}) {
 		t.Errorf("Zonewiki sees %v", got)
 	}
-	shared, own := storeFile(t, cn, cn.TaskFiles.PathIn("", teamList(t, ph, cn, "alice"), "tasks.json")), storeFile(t, cn, cn.TaskFiles.PathIn("alice", "own", "tasks.json"))
+	shared, own := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), teamList(t, ph, cn, "alice"), "tasks.json")), storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", "tasks.json"))
 	if strings.Contains(shared, "Alice's own") || !strings.Contains(own, "Alice's own") ||
 		strings.Contains(own, "Shared one") || strings.Contains(own+shared, `"private"`) {
 		t.Errorf("files:\n%s\n%s", shared, own)
 	}
-	if storeHas(cn, cn.TaskFiles.OpenPath("bob")) {
+	if storeHas(cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("bob"))) {
 		t.Error("bob got files of his own for no task")
 	}
 	b, _ := json.Marshal(APITask{Task: mine, Cn: cn})
@@ -110,7 +110,7 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	if listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))); len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || len(cn.TaskFiles.Open(access.AsUser("alice"))) != 1 {
 		t.Fatalf("after private: bob %v, alice %v", listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))), listsContentTitles(cn.TaskFiles.Open(access.AsUser("alice"))))
 	}
-	if strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("")), "Water") {
+	if strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Water") {
 		t.Error("still in the shared file")
 	}
 	done := jsonobj.Obj{}
@@ -118,11 +118,11 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), task.ID, done, ""); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn("alice", "own", "closed.json")), task.ID) || strings.Contains(storeFile(t, cn, cn.TaskFiles.ClosedPath("")), "Water") {
+	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "own", "closed.json")), task.ID) || strings.Contains(storeFile(t, cn, cn.TaskFiles.ClosedPath(taskmodel.SharedOwner())), "Water") {
 		t.Error("completed into the wrong file")
 	}
 	open := cn.TaskFiles.Open(access.AsUser("alice"))
-	if len(open) != 1 || open[0].SpawnedFrom != task.ID || open[0].Owner != "alice" || open[0].List != "own" || len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 {
+	if len(open) != 1 || open[0].SpawnedFrom != task.ID || open[0].Owner != taskmodel.UserOwner("alice") || open[0].List != "own" || len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 {
 		t.Errorf("next occurrence %+v", open)
 	}
 	if got := cn.TaskFiles.ClosedInYear(access.AsUser("bob"), cn.TaskFiles.CurrentYear()); len(got) != 0 {
@@ -130,10 +130,10 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	}
 	inbox := jsonobj.Obj{}
 	inbox.Set("list", "")
-	if got, err := cn.UpdateTask(access.AsUser("alice"), open[0].ID, inbox, ""); err != nil || got.List != "" || got.Owner != "alice" {
+	if got, err := cn.UpdateTask(access.AsUser("alice"), open[0].ID, inbox, ""); err != nil || got.List != "" || got.Owner != taskmodel.UserOwner("alice") {
 		t.Fatalf("into her Inbox: %+v, %v", got, err)
 	}
-	if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("alice")), "Water") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("")), "Water") {
+	if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 0 || !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), "Water") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Water") {
 		t.Error("a task in her Inbox left her files")
 	}
 	shared := jsonobj.Obj{}
@@ -146,8 +146,8 @@ func TestPrivateTaskMovesAndCompletes(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), open[0].ID, shared, ""); err != nil {
 		t.Fatal(err)
 	}
-	if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 1 || storeFile(t, cn, cn.TaskFiles.OpenPath("alice")) != "[]\n" {
-		t.Errorf("back to shared: bob %v, alice's file %q", listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))), storeFile(t, cn, cn.TaskFiles.OpenPath("alice")))
+	if len(cn.TaskFiles.Open(access.AsUser("bob"))) != 1 || storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))) != "[]\n" {
+		t.Errorf("back to shared: bob %v, alice's file %q", listsContentTitles(cn.TaskFiles.Open(access.AsUser("bob"))), storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))))
 	}
 }
 
@@ -233,7 +233,7 @@ func TestASharedTaskStaysShared(t *testing.T) {
 	inbox := jsonobj.Obj{}
 	inbox.Set("list", nil)
 	inbox.Set("share", true)
-	if got, err := cn.UpdateTask(access.AsUser("alice"), mine.ID, inbox, ""); err != nil || got.Owner != "alice" || len(cn.TaskFiles.Open(access.AsUser("bob"))) != 1 {
+	if got, err := cn.UpdateTask(access.AsUser("alice"), mine.ID, inbox, ""); err != nil || got.Owner != taskmodel.UserOwner("alice") || len(cn.TaskFiles.Open(access.AsUser("bob"))) != 1 {
 		t.Fatalf("into her Inbox with share: %+v, %v", got, err)
 	}
 	shared := jsonobj.Obj{}
@@ -298,7 +298,7 @@ func TestNewsCases(t *testing.T) {
 	for _, c := range cases {
 		task := &access.Task{Assignee: c.Task.Assignee, CreatedBy: c.Task.CreatedBy, Followers: c.Task.Followers, ClosedAt: c.Task.ClosedAt, History: c.Task.History, Comments: c.Task.Comments}
 		if c.Task.Private {
-			task.Owner = "anna"
+			task.Owner = taskmodel.UserOwner("anna")
 		}
 		news := cn.NewsFor(task, access.AsUser("anna"))
 		if !task.Private() {

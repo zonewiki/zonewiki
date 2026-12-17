@@ -21,7 +21,7 @@ func TestACarriedTasksFilesGoToItsNewSpaceOnly(t *testing.T) {
 	if storeFile(t, cn, filepath.Join(folder(garden), "_assets", "scan.png")) != "scan" {
 		t.Error("the file isn't in the new space's folder")
 	}
-	if left := x1Under(t, cn, folder(taskmodel.SharedOwner)); left != nil {
+	if left := x1Under(t, cn, folder(taskmodel.SharedOwner())); left != nil {
 		t.Errorf("the old space's folder of the task's files: %v, want gone", left)
 	}
 	if left := must(cn.UncommittedFiles()); len(left) != 0 {
@@ -47,7 +47,7 @@ func TestACarryOntoAFileThereLeavesItAndMovesTheTask(t *testing.T) {
 	if got := storeFile(t, cn, there); got != "newer" {
 		t.Errorf("the file there holds %q, want it untouched", got)
 	}
-	if got := storeFile(t, cn, filepath.Join(folder(taskmodel.SharedOwner), "_assets", "scan.png")); got != "scan" {
+	if got := storeFile(t, cn, filepath.Join(folder(taskmodel.SharedOwner()), "_assets", "scan.png")); got != "scan" {
 		t.Errorf("the carried file holds %q where it was", got)
 	}
 	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != garden {
@@ -61,7 +61,7 @@ func TestACarryWhoseFilesCantBeListedRefusesTheMove(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a folder its mode makes unlistable")
 	cn, id, folder := carryTaskWiki(t)
-	assets := filepath.Join(folder(taskmodel.SharedOwner), "_assets")
+	assets := filepath.Join(folder(taskmodel.SharedOwner()), "_assets")
 	if err := os.Chmod(assets, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +70,7 @@ func TestACarryWhoseFilesCantBeListedRefusesTheMove(t *testing.T) {
 		t.Fatal("the move went through")
 	}
 	_ = os.Chmod(assets, 0o755)
-	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != taskmodel.SharedOwner {
+	if task := cn.TaskFiles.Find(id); task == nil || task.Owner != taskmodel.SharedOwner() {
 		t.Errorf("the task: %+v, want it still in the main space", task)
 	}
 	if storeFile(t, cn, filepath.Join(assets, "scan.png")) != "scan" {

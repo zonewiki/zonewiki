@@ -7,6 +7,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared/sharedtest"
+	"zonewiki/internal/taskmodel"
 )
 
 // What reads the files itself, or keeps them, asks the main space's list:
@@ -35,7 +36,7 @@ func TestWhatReadsTheMainSpacesFilesAsksItsList(t *testing.T) {
 		t.Errorf("bob's upload for his own page: %+v %v", p, ok)
 	}
 	for who, shared := range map[string]bool{"alice": true, "dana": true, "bob": false, "frank": false} {
-		if got := slices.Contains(cn.TaskFiles.Owners(access.AsUser(who)), access.Owner("")); got != shared {
+		if got := slices.Contains(cn.TaskFiles.Owners(access.AsUser(who)), taskmodel.SharedOwner()); got != shared {
 			t.Errorf("%s: the store reads the shared tasks %v", who, got)
 		}
 	}

@@ -101,7 +101,7 @@ func TestHistoryHidesAListNameByTheFilesWithoutACommit(t *testing.T) {
 	wk := spacesImportOpWiki(t)
 	ph := sharedtest.HoldPages(t, wk)
 	dev := accessCoverRegistry(t, wk, taskmodel.SpaceOwner("dev"))
-	main := accessCoverRegistry(t, wk, access.Owner(""))
+	main := accessCoverRegistry(t, wk, taskmodel.SharedOwner())
 	hiddenMsg := spacesMsgListChangedHidden.With().String()
 	msg := "Rename list #anything to #else"
 	accessCoverSays(t, wk, "", msg, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": msg})
@@ -132,7 +132,7 @@ func TestHistoryNamesAListMovedToWhereTheReaderSees(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := spacesHeadSHA(t, wk)
-	msg := commitwords.ListMovedTo.Say("moving", tasksyntax.PlaceWords(access.Owner("")).String())
+	msg := commitwords.ListMovedTo.Say("moving", tasksyntax.PlaceWords(taskmodel.SharedOwner()).String())
 	accessCoverSays(t, wk, out, msg, []string{dev}, map[string]string{"bob": msg, "alice": msg})
 	revert := `Revert "` + msg + `"`
 	accessCoverSays(t, wk, out, revert, []string{dev}, map[string]string{"bob": hiddenMsg, "alice": revert})

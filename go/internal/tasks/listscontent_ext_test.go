@@ -80,10 +80,10 @@ func TestTaskInAList(t *testing.T) {
 	milk := newTestTask(t, ph, cn, "alice", "Milk", false, "list", "Shop")
 	cake := newTestTask(t, ph, cn, "alice", "Cake", false, "list", "private/gifts")
 	loose := newTestTask(t, ph, cn, "alice", "Loose", false, "list", "", "tags", "shop") // a tag is a tag
-	if milk.List != "shop" || milk.Owner != "" || cake.List != "gifts" || cake.Owner != "alice" || loose.List != "" || loose.Owner != "alice" {
+	if milk.List != "shop" || milk.Owner != taskmodel.SharedOwner() || cake.List != "gifts" || cake.Owner != taskmodel.UserOwner("alice") || loose.List != "" || loose.Owner != taskmodel.UserOwner("alice") {
 		t.Fatalf("milk %+v, cake %+v, loose %+v", milk, cake, loose)
 	}
-	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn("alice", "gifts", "tasks.json")), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn("", "shop", "tasks.json")), "Cake") {
+	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.UserOwner("alice"), "gifts", "tasks.json")), "Cake") || strings.Contains(storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")), "Cake") {
 		t.Error("the private list's task isn't in her files")
 	}
 	set := func(id string, kv ...any) error {
@@ -110,7 +110,7 @@ func TestTaskInAList(t *testing.T) {
 	if err := set(cake.ID, "list", "shop", "confirm", confirmOf(t, asked, "shop")); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "bob")[cake.ID]; got == nil || got.List != "shop" || got.Owner != "" {
+	if got := openByID(cn, "bob")[cake.ID]; got == nil || got.List != "shop" || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("shared into shop: %+v", got)
 	}
 	// A shared task doesn't leave its list for none: that is an Inbox, and
@@ -126,7 +126,7 @@ func TestTaskInAList(t *testing.T) {
 	if err := set(extra.ID, "list", ""); err != nil {
 		t.Errorf("a private task into the Inbox: %v", err)
 	}
-	if got := openByID(cn, "alice")[extra.ID]; got.List != "" || got.Owner != "alice" || openByID(cn, "bob")[extra.ID] != nil {
+	if got := openByID(cn, "alice")[extra.ID]; got.List != "" || got.Owner != taskmodel.UserOwner("alice") || openByID(cn, "bob")[extra.ID] != nil {
 		t.Errorf("in her Inbox: %+v", got)
 	}
 	if err := set(extra.ID, "list", "private/gifts"); err != nil || openByID(cn, "alice")[extra.ID].List != "gifts" {
@@ -141,7 +141,7 @@ func TestTaskInAList(t *testing.T) {
 	if err := set(loose.ID, "list", "shop", "confirm", confirmOf(t, asked, "shop")); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.List != "shop" || got.Owner != "" {
+	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.List != "shop" || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("filed into shop: %+v", got)
 	}
 	// Bob has no list "gifts": hers is not his to name.
@@ -175,7 +175,7 @@ func TestShareList(t *testing.T) {
 	if l, ok := cn.TaskLists(access.AsUser("bob"))["gifts"]; !ok || l.Private() {
 		t.Errorf("bob's view of it: %+v", l)
 	}
-	if got := openByID(cn, "bob")[cake.ID]; got == nil || got.List != "gifts" || got.Owner != "" {
+	if got := openByID(cn, "bob")[cake.ID]; got == nil || got.List != "gifts" || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("its task: %+v", got)
 	}
 	// A name a list of the main space has already: hers stays hers.
@@ -219,7 +219,7 @@ func TestFilterCases(t *testing.T) {
 		owner := func(space string) access.Owner {
 			switch space {
 			case "", "main":
-				return taskmodel.SharedOwner
+				return taskmodel.SharedOwner()
 			case "private":
 				return taskmodel.UserOwner("anna")
 			}
@@ -233,7 +233,7 @@ func TestFilterCases(t *testing.T) {
 			*now = day.Add(12 * time.Hour)
 		}
 		if c.Task.Private {
-			task.Owner = "anna"
+			task.Owner = taskmodel.UserOwner("anna")
 		}
 		if got := cn.ParseTaskFilter(c.Q, owner(c.Home)).Matches(cn, task, access.AsUser("anna")); got != c.Want {
 			t.Errorf("%s (%q): %v, want %v", c.Name, c.Q, got, c.Want)
@@ -279,7 +279,7 @@ func TestListSettings(t *testing.T) {
 		t.Errorf("a list that isn't there: %v", err)
 	}
 	if !strings.Contains(storeFile(t, cn, filepath.Join(cn.Cfg.Data, "_tasks", "lists.json")), `{"name": "shop", "keep": "1", "labels": "Catalogue,Shopping", "owners": ["alice"]}`) {
-		t.Errorf("the registry:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath("")))
+		t.Errorf("the registry:\n%s", storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner())))
 	}
 }
 
@@ -309,7 +309,7 @@ func TestPlaceSnapshot(t *testing.T) {
 		for _, c := range cases {
 			task := &access.Task{Assignee: "bob"}
 			general := cn.placeSnapshot(access.AsUser(user), task, snap(c.list, c.private), lists)
-			if task.List != c.wantList || task.Owner != c.wantBy || general != c.general || (task.Owner != "") != (task.Assignee == "") {
+			if task.List != c.wantList || task.Owner != c.wantBy || general != c.general || (task.Owner != taskmodel.SharedOwner()) != (task.Assignee == "") {
 				t.Errorf("%q %+v: list %q owner %q general %v assignee %q", user, c, task.List, task.Owner, general, task.Assignee)
 			}
 		}
@@ -319,21 +319,21 @@ func TestPlaceSnapshot(t *testing.T) {
 	mustList(t, ph, cn, "alice", "shop", false)
 	mustList(t, ph, cn, "alice", "gifts", true)
 	check("alice", []place{
-		{"shop", false, "shop", "", false},
-		{"gifts", true, "gifts", "alice", false},
-		{"gifts", false, tasksyntax.GeneralListName, "", true},     // a shared task with her private list's name: #general
-		{"shop", true, "", "alice", false},                         // a private one whose list is shared: her Inbox
-		{"long-gone", true, "", "alice", false},                    // its list is gone
-		{"", true, "", "alice", false},                             // it was in her Inbox
-		{"long-gone", false, tasksyntax.GeneralListName, "", true}, // a shared one's too
-		{"", false, tasksyntax.GeneralListName, "", true},          // a shared task is always in a list
+		{"shop", false, "shop", taskmodel.SharedOwner(), false},
+		{"gifts", true, "gifts", taskmodel.UserOwner("alice"), false},
+		{"gifts", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},     // a shared task with her private list's name: #general
+		{"shop", true, "", taskmodel.UserOwner("alice"), false},                         // a private one whose list is shared: her Inbox
+		{"long-gone", true, "", taskmodel.UserOwner("alice"), false},                    // its list is gone
+		{"", true, "", taskmodel.UserOwner("alice"), false},                             // it was in her Inbox
+		{"long-gone", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true}, // a shared one's too
+		{"", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},          // a shared task is always in a list
 	})
 	// A nameless asker has no Inbox: a private task of theirs is a shared
 	// one, in a list as every shared task is.
 	check("", []place{
-		{"gifts", true, tasksyntax.GeneralListName, "", true},
-		{"", true, tasksyntax.GeneralListName, "", true},
-		{"long-gone", false, tasksyntax.GeneralListName, "", true},
+		{"gifts", true, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},
+		{"", true, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},
+		{"long-gone", false, tasksyntax.GeneralListName, taskmodel.SharedOwner(), true},
 	})
 	// No list is made for a user's private tasks any more.
 	if _, ok := cn.TaskLists(access.AsUser("alice"))["private"]; ok {
@@ -351,8 +351,8 @@ func TestInbox(t *testing.T) {
 	// A shared task in no list, from a file by hand: a stray until the
 	// next start, which puts it in #general.
 	loose := &access.Task{ID: "loose", Title: "Loose", CreatedAt: "2026-01-01T10:00:00"}
-	storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(""), loose)
-	shared := storeFile(t, cn, cn.TaskFiles.OpenPath(""))
+	storeTasksByHand(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()), loose)
+	shared := storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner()))
 	for _, list := range []any{"-", "", "inbox"} {
 		data := jsonobj.Obj{}
 		data.Set("title", "Nobody's")
@@ -363,11 +363,11 @@ func TestInbox(t *testing.T) {
 			t.Errorf("a nameless asker's task in no list (%v): %v", list, err)
 		}
 	}
-	if storeFile(t, cn, cn.TaskFiles.OpenPath("")) != shared {
+	if storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())) != shared {
 		t.Error("a nameless asker's task was written to the shared tasks")
 	}
 	cn.Settings().Users["vera"].Role = people.RoleViewer
-	if cn.InboxOwner(access.AsUser("alice")) != "alice" || cn.InboxOwner(access.AsUser(store.Visitor)) != "" {
+	if cn.InboxOwner(access.AsUser("alice")) != taskmodel.UserOwner("alice") || cn.InboxOwner(access.AsUser(store.Visitor)) != taskmodel.SharedOwner() {
 		t.Error("InboxOwner")
 	}
 	make := func(user string, kv ...any) (*access.Task, error) {
@@ -384,7 +384,7 @@ func TestInbox(t *testing.T) {
 			kv = append(kv, "list", list)
 		}
 		task, err := make("alice", kv...)
-		if err != nil || task.List != "" || task.Owner != "alice" {
+		if err != nil || task.List != "" || task.Owner != taskmodel.UserOwner("alice") {
 			t.Errorf("list %v: %+v, %v", list, task, err)
 			continue
 		}
@@ -395,11 +395,11 @@ func TestInbox(t *testing.T) {
 			t.Errorf("list %v: her capture isn't in her My tasks", list)
 		}
 	}
-	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("alice")), "Capture a") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath("")), "Capture") {
+	if !strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.UserOwner("alice"))), "Capture a") || strings.Contains(storeFile(t, cn, cn.TaskFiles.OpenPath(taskmodel.SharedOwner())), "Capture") {
 		t.Error("her captures aren't in her files alone")
 	}
 	// No list is made for them, and nothing is pinned.
-	if len(cn.TaskLists(access.AsUser("alice"))) != 0 || len(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath("alice")) != "" {
+	if len(cn.TaskLists(access.AsUser("alice"))) != 0 || len(cn.PinnedLists(access.AsUser("alice"), cn.TaskLists(access.AsUser("alice")))) != 0 || storeFile(t, cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))) != "" {
 		t.Errorf("her lists %v", tasksyntax.SortedKeys(cn.TaskLists(access.AsUser("alice"))))
 	}
 	// An Inbox task is nobody else's, when made or later; its user's own
@@ -430,7 +430,7 @@ func TestInbox(t *testing.T) {
 	if _, err := cn.UpdateTask(access.AsUser("alice"), capture.ID, set, ""); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "bob")[capture.ID]; got == nil || got.List != "team" || got.Owner != "" || got.Assignee != "bob" {
+	if got := openByID(cn, "bob")[capture.ID]; got == nil || got.List != "team" || got.Owner != taskmodel.SharedOwner() || got.Assignee != "bob" {
 		t.Errorf("filed: %+v", got)
 	}
 	// A viewer makes no task, so has no Inbox to fill.
@@ -438,7 +438,7 @@ func TestInbox(t *testing.T) {
 		t.Errorf("a viewer's task: %v", err)
 	}
 	// The stray is shared and in no list until the next start.
-	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.Owner != "" || got.List != "" {
+	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.Owner != taskmodel.SharedOwner() || got.List != "" {
 		t.Errorf("the task from before: %+v", got)
 	}
 	// An Inbox is its user's own tasks in no list: not a stray shared
@@ -460,7 +460,7 @@ func TestInbox(t *testing.T) {
 	if err := cn.FileInGeneral(); err != nil {
 		t.Fatal(err)
 	}
-	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.Owner != "" || got.List != tasksyntax.GeneralListName {
+	if got := openByID(cn, "bob")[loose.ID]; got == nil || got.Owner != taskmodel.SharedOwner() || got.List != tasksyntax.GeneralListName {
 		t.Errorf("the task from before, after a start: %+v", got)
 	}
 }
@@ -491,13 +491,13 @@ func TestAStartReadsTheArchivesWhenItMust(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Closed years ago: an archive.
-	closedFile := cn.TaskFiles.PathIn("", "shop", "closed.json")
+	closedFile := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed.json")
 	tasks := cn.TaskFiles.ReadLenient(closedFile)
 	tasks[0].ClosedAt = "2001-05-01T10:00:00"
 	if err := taskfiles.Write(closedFile, tasks, false); err != nil {
 		t.Fatal(err)
 	}
-	archive := cn.TaskFiles.PathIn("", "shop", "closed-2001-05.json")
+	archive := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "closed-2001-05.json")
 	start := func() (parsed int64, readArchive bool) {
 		cn.TaskFiles.ForgetParsed()
 		before := taskfiles.Parsed()

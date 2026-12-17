@@ -17,6 +17,7 @@ import (
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -337,18 +338,18 @@ func TestANarrowedAskerSeesLess(t *testing.T) {
 	}
 	// Lists and tasks follow the places: a private one with the private
 	// place, a group's with the group, a shared one always.
-	private, ofDev, ofOps, shared := tasksyntax.ListInfo{Name: "own", Owner: "alice"}, tasksyntax.ListInfo{Name: "d", Owner: "@dev"},
-		tasksyntax.ListInfo{Name: "o", Owner: "@ops"}, tasksyntax.ListInfo{Name: "s"}
+	private, ofDev, ofOps, shared := tasksyntax.ListInfo{Name: "own", Owner: taskmodel.UserOwner("alice")}, tasksyntax.ListInfo{Name: "d", Owner: taskmodel.SpaceOwner("dev")},
+		tasksyntax.ListInfo{Name: "o", Owner: taskmodel.SpaceOwner("ops")}, tasksyntax.ListInfo{Name: "s", Owner: taskmodel.SharedOwner()}
 	if wk.Access.CanSeeList(narrowed, private) || !wk.Access.CanSeeList(narrowed, ofDev) || wk.Access.CanSeeList(narrowed, ofOps) || !wk.Access.CanSeeList(narrowed, shared) {
 		t.Error("lists for a narrowed asker")
 	}
 	if !wk.Access.CanSeeList(alice, ofOps) {
 		t.Error("a group's list for one of its members")
 	}
-	if wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: "alice"}) || !wk.Access.CanSeeTask(alice, &access.Task{ID: "x", Owner: "alice"}) {
+	if wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: taskmodel.UserOwner("alice")}) || !wk.Access.CanSeeTask(alice, &access.Task{ID: "x", Owner: taskmodel.UserOwner("alice")}) {
 		t.Error("a private task for an asker without the private place")
 	}
-	if !wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: "@dev"}) || wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: "@ops"}) {
+	if !wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: taskmodel.SpaceOwner("dev")}) || wk.Access.CanSeeTask(narrowed, &access.Task{ID: "x", Owner: taskmodel.SpaceOwner("ops")}) {
 		t.Error("a group's task for a narrowed asker")
 	}
 }
