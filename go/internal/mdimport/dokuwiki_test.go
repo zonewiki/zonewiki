@@ -325,3 +325,12 @@ func TestADokuWikiLinkIsDeaccentedAsItsIDs(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestADokuWikiSectionIsFoundByItsAnchor(t *testing.T) {
+	got, plan := dokuLine(t, "===== 1. Install v2.0 =====\n===== 42 =====\n===== Über uns =====\n[[#install_v20]] [[#section42]] [[#über_uns]]")
+	want := "## 1. Install v2.0\n## 42\n## Über uns\n" +
+		"[[dw/wiki/syntax#1. Install v2.0|1. Install v2.0]] [[dw/wiki/syntax#42|42]] [[dw/wiki/syntax#Über uns|Über uns]]"
+	if got != want || len(plan.Report.Missing) != 0 {
+		t.Errorf("got\n%s", got)
+	}
+}

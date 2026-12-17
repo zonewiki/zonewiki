@@ -229,7 +229,10 @@ func (d *dokuwiki) readMedia() ([]string, error) {
 
 // ---- what a link or a media reference means ----
 
-var dokuPartRE = regexp.MustCompile(`[^\p{L}\p{N}_.-]+`)
+var (
+	dokuPartRE  = regexp.MustCompile(`[^\p{L}\p{N}_.-]+`)
+	nonDigitsRE = regexp.MustCompile(`[^0-9]+`)
+)
 
 // deaccents: the Latin letters DokuWiki's deaccent (on by default)
 // spells otherwise than without their marks.
@@ -331,9 +334,23 @@ func (d *dokuwiki) wouldBe(id string, start bool) string {
 	return slug
 }
 
-// sectionID: a heading as DokuWiki's anchor of it ("my_section").
+// sectionID: a heading as DokuWiki's anchor of it, as its sectionID
+// makes it: the heading as an id (cleanPart's, ";" and ":" parting it)
+// without its ":" and ".", digits, "_" and "-" off its start, or
+// "section" and its digits when nothing is left ("1. Install v2.0"
+// "install_v20", "42" "section42").
 func sectionID(heading string) string {
-	return cleanPart(strings.ReplaceAll(heading, ":", "_"))
+	var kept []string
+	for _, p := range strings.Split(strings.ReplaceAll(heading, ";", ":"), ":") {
+		if c := cleanPart(p); c != "" {
+			kept = append(kept, c)
+		}
+	}
+	id := strings.ReplaceAll(strings.Join(kept, ""), ".", "")
+	if s := strings.TrimLeft(id, "0123456789_-"); s != "" {
+		return s
+	}
+	return "section" + nonDigitsRE.ReplaceAllString(id, "")
 }
 
 // heading: the heading of n that the anchor section names, as written

@@ -666,7 +666,7 @@ An id is resolved as DokuWiki does with its default settings (its `conf/` isn't 
 | `[[..:page]]` | `[[my-wiki/page\|Title]]`: the namespace above |
 | `[[ns:page\|text]]` | `[[my-wiki/ns/page\|text]]` |
 | `[[ns:]]` | the namespace's start page (`ns:start`, else `ns:ns`, else the page `ns`) |
-| `[[ns:page#a_section]]`, `[[#a_section]]` | `[[my-wiki/ns/page#A Section\|Title › A Section]]`: the heading whose DokuWiki anchor it is (a Zonewiki wikilink names the heading); one the page hasn't is the anchor with spaces for `_` |
+| `[[ns:page#a_section]]`, `[[#a_section]]` | `[[my-wiki/ns/page#A Section\|Title › A Section]]`: the heading whose DokuWiki anchor it is, made as DokuWiki's `sectionID` makes it (the heading as an id without `:` and `.`, digits, `_` and `-` off its start: `1. Install v2.0` is `#install_v20`, `42` is `#section42`; a Zonewiki wikilink names the heading); one the page hasn't is the anchor with spaces for `_` |
 | a page the DokuWiki hasn't | a wikilink to where it would be (`[[my-wiki/ns/nowhere\|ns:nowhere]]`), reported in Links to nothing |
 | `[[https://example.com\|text]]`, `[[www.example.com]]` | `[text](https://example.com)`, `<http://www.example.com>` |
 | `[[someone@example.com]]`, `[[mailto:someone@example.com\|text]]` | `<mailto:someone@example.com>`, `[text](mailto:someone@example.com)` |
