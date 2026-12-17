@@ -85,6 +85,7 @@ func TestADokuWikisTables(t *testing.T) {
 func TestADokuWikisFootnotesAndLiteralText(t *testing.T) {
 	dokuBlocks(t, []dokuBlockCase{
 		{name: "footnotes", in: "a((note //x//)) b(( two ))", want: "a[^1] b[^2]\n\n[^1]: note *x*\n\n[^2]: two"},
+		{name: "a footnote's start", in: "a((- b)) c((1. d))", want: "a[^1] c[^2]\n\n[^1]: \\- b\n\n[^2]: 1\\. d"},
 		{name: "nowiki", in: "%%**x** [y] # z%% <nowiki>//z// _a_ $1$</nowiki>", want: `\*\*x\*\* \[y\] \# z //z// \_a\_ \$1\$`},
 		{name: "a literal line's start", in: "%%- not a list%%", want: `\- not a list`},
 	})

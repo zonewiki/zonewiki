@@ -127,11 +127,11 @@ func bareURLEnd(m string) string {
 }
 
 // footnote: ((text)) as a markdown footnote's mark; its text goes to the
-// page's end.
+// page's end, its start escaped as a line's (a footnote holds blocks).
 func (p *dokuPage) footnote(text string) string {
 	p.notes = append(p.notes, "")
 	i := len(p.notes)
-	p.notes[i-1] = p.inline(strings.TrimSpace(text))
+	p.notes[i-1] = escapeStart(p.inline(strings.TrimSpace(text)))
 	return "[^" + strconv.Itoa(i) + "]"
 }
 
