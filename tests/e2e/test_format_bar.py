@@ -437,13 +437,13 @@ def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):
 
 def test_bar_sits_close_above_the_textarea(new_page, wiki):
     # A phone: the editor's bar, which holds it, is above the text, with
-    # no more than the page's meta row between them.
+    # no more than the page's file row between them.
     wiki.write("fmt", "# Fmt\n")
     page = new_page(**TOUCH_PHONE)
     page.goto("/edit/fmt")
     band = box_of(page.locator(".edit-bar:has(> #format-bar)"))
     ta = box_of(page_editor(page).locator)
-    meta = box_of(page.locator(".page-meta-wrapper"))
+    meta = box_of(page.locator(".page-file-row"))
     assert band["y"] + band["height"] <= meta["y"] and 0 <= ta["y"] - (meta["y"] + meta["height"]) <= 32, (band, meta, ta)
 
 

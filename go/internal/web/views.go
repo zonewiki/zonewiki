@@ -1347,18 +1347,19 @@ func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 		!sv.wk.Access.IsQuicknote(slug) && !sv.wk.Access.PlaceOf(slug).Personal()
 }
 
-// lastChanged: for the page's meta row, when it last changed,
-// and while it has uncommitted changes what its Commit needs. nil, nil
-// without git or history.
-// metaRowView: the row below a page's title (meta_row): its tags and tldr,
-// when it last changed, and Commit while that change is uncommitted.
+// fileRowView: the row above a page's title (file_row): who sees the
+// page, when it last changed, and Commit while that change is uncommitted.
+type fileRowView struct {
+	Private bool        // the page is the user's own: 🔒, in words
+	Mark    access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
+	Changed *changedView
+	Commit  *commitView
+}
+
+// metaRowView: the row below a page's title (meta_row): its tags and tldr.
 type metaRowView struct {
-	Private  bool        // the page is the user's own: 🔒, in words
-	Mark     access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
 	TagsHTML template.HTML
 	Tldr     string
-	Changed  *changedView
-	Commit   *commitView
 }
 
 // changedView: when a page last changed (Rel, "3 days ago", shown; At, its

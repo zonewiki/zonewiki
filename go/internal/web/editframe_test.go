@@ -89,10 +89,9 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 // blank lines: the frame has no h1. A section, a new page, a chat page
 // (always in markdown, its frontmatter first) and a text without a title
 // first keep the frame's h1. The buttons are in the editor's bar, with
-// the formatting bar, not in the header. The saved page's meta row comes
-// along, read-only, who sees the page first in it: a whole page's without
-// the frontmatter's tags and tldr, which the text shows, a section's and
-// a new page's with who sees it alone.
+// the formatting bar, not in the header. The saved page's file row comes
+// along above the title, read-only, who sees the page first in it; no
+// meta row with the frontmatter's tags and tldr, which the text shows.
 func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
 		"spaces/~/alice/titled": "# Titled page\n\nText.\n\n## Part\n\nMore.\n",
@@ -129,17 +128,18 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 		if !bar.MatchString(b) || strings.Count(b, `class="page-header-actions"`) != 1 || strings.Count(b, `id="format-bar"`) != 1 {
 			t.Errorf("%s: the buttons and the formatting bar aren't in the editor's bar alone", c.target)
 		}
-		meta := regexp.MustCompile(`(?s)<div class="editor-page-meta" id="editor-page-meta">(.*?)</div>\n`).FindStringSubmatch(b)
-		if meta == nil {
-			t.Fatalf("%s: no meta row", c.target)
+		// Between the bar and the title, as the view has it above its title.
+		row := regexp.MustCompile(`(?s)<div class="page-file-row">(.*?)</div>\s*<header class="page-header frame-header">`).FindStringSubmatch(b)
+		if row == nil {
+			t.Fatalf("%s: no file row above the title", c.target)
 		}
-		if !strings.Contains(meta[1], `<span class="page-seen">🔒 Only you see this page.</span>`) || strings.Count(b, `class="page-seen"`) != 1 {
-			t.Errorf("%s: the row doesn't say who sees the page, once: %s", c.target, meta[1])
+		if !strings.Contains(row[1], `<span class="page-seen">🔒 Only you see this page.</span>`) || strings.Count(b, `class="page-seen"`) != 1 {
+			t.Errorf("%s: the row doesn't say who sees the page, once: %s", c.target, row[1])
 		}
 		// The frontmatter's tags and tldr are the text's, shown and
-		// changed there, not the meta row's (a second, stale copy).
-		if c.tag != "" && (strings.Contains(meta[1], c.tag) || !strings.Contains(b, c.tag)) {
-			t.Errorf("%s: %s in the block, or not in the text: %s", c.target, c.tag, meta[1])
+		// changed there: the editor has no meta row (a second, stale copy).
+		if strings.Contains(b, `class="page-meta-wrapper"`) || c.tag != "" && (strings.Contains(row[1], c.tag) || !strings.Contains(b, c.tag)) {
+			t.Errorf("%s: a meta row, or %q in the file row, or not in the text: %s", c.target, c.tag, row[1])
 		}
 	}
 }

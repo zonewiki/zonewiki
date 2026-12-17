@@ -21,7 +21,7 @@
   {{- end}}
 {{- end}}
 
-{{- /* Why they only read it, the meta row (who sees the page first), the page, its end. */}}
+{{- /* Why they only read it, the meta row (tags, tldr), the page, its end. */}}
 {{define "frame_main"}}
 {{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{.MetaRowHTML}}

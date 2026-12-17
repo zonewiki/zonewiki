@@ -543,7 +543,7 @@ Sharing mode hides it with the others.
 
 ### Middle: the text
 
-The middle column (`.page-col`, a size container) keeps header, meta row and text at the reading width (46rem, about 85 characters).
+The middle column (`.page-col`, a size container) keeps header, meta row and text at the reading width (46rem, about 85 characters); the file row above the title reaches the sheet's corners.
 A code block, table or image alone in its paragraph (`<p class="img-block">`, marked on the parsed document by `zoneTransformer`) is as wide as the text unless its content needs more, then grows up to the middle column, centred on the text (`width: max-content; min-width: 100%; max-width: 100cqw`);
 an image within a sentence stays inside the text.
 A task list embed keeps the text width, like the tasks and notes pages.

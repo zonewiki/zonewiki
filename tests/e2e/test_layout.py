@@ -139,6 +139,37 @@ def test_version_bottom_left_only_beside_the_column(new_page, wiki):
     expect(phone.locator(".zone-build")).to_be_hidden()
 
 
+def test_the_file_row_is_in_the_sheets_top_corners_above_the_title(new_page, wiki):
+    """Who sees the page and "Changed …" (with Commit) are above the title:
+    on a wide screen out in the sheet's top corners, on a phone the page's
+    first lines, "Changed …" below at the end where both don't fit. Tags
+    and tldr stay under the title."""
+    slug = f"spaces/~/{settings.TEST_USER}/stress"
+    wiki.write(slug, STRESS)   # not committed: the row's longest form
+    parts = lambda pg: [box_of(pg.locator(s)) for s in (
+        ".page-col", ".page-file-row > .page-seen", ".page-file-row > .page-changed", ".page-header", ".page-meta-wrapper")]
+    wide = new_page(viewport={"width": 1440, "height": 900})
+    wide.goto("/page/" + slug)
+    expect(wide.locator(".page-file-row > .page-seen")).to_have_text(say.PRIVATE_PAGE)
+    expect(wide.locator(".page-file-row > .page-changed")).to_contain_text("uncommitted")
+    expect(wide.locator(".page-file-row > .page-changed").get_by_role("button", name="Commit")).to_be_visible()
+    expect(wide.locator(".page-meta-wrapper")).not_to_contain_text("Changed")
+    still(wide)
+    card, seen, changed, header, tags = parts(wide)
+    end = lambda b: b["x"] + b["width"]
+    assert 0 < seen["y"] - card["y"] <= 8 and 0 < seen["x"] - card["x"] <= 12, (card, seen)
+    assert 0 < end(card) - end(changed) <= 12 and abs(changed["y"] - seen["y"]) <= 3, (card, changed, seen)
+    assert seen["x"] < header["x"] and end(changed) > end(header), "out past the text's width"
+    assert changed["y"] + changed["height"] <= header["y"] < tags["y"], (changed, header, tags)
+    phone = new_page(**TOUCH_PHONE)
+    phone.goto("/page/" + slug)
+    still(phone)
+    card, seen, changed, header, tags = parts(phone)
+    assert abs(seen["x"] - header["x"]) < 1 and seen["y"] + seen["height"] <= changed["y"] + 1, (seen, changed, header)
+    assert abs(end(changed) - end(header)) <= 1 and end(changed) <= PHONE["width"], (changed, header)
+    assert changed["y"] + changed["height"] <= header["y"] < tags["y"], (changed, header, tags)
+
+
 def test_tldr_toggle_reveals_text_below_tags(page, wiki):
     wiki.write("stress", STRESS)
     page.goto("/page/stress")

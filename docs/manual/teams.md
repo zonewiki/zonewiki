@@ -77,7 +77,7 @@ Not its tags, not its links, not its name.
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.
-The row under a page's title says who reads and who writes it, after 🔒 or 👥; click a space's to open its home.
+The line above a page's title says who reads and who writes it, after 🔒 or 👥; click a space's to open its home.
 🔒 always means only you: a space of yours that others could join shows 👥 even while you are its only member.
 
 > [!WARNING]

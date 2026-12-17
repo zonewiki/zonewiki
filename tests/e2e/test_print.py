@@ -49,7 +49,7 @@ def test_print_shows_the_page_alone(page, wiki):
     expect(page.locator("article table")).to_be_visible()
     expect(page.locator("article pre code")).to_be_visible()
     # "Changed … ago" says its day and time on paper, where nothing hovers.
-    changed = page.locator(".page-meta time")
+    changed = page.locator(".page-changed time")
     expect(changed).to_be_visible()
     after = changed.evaluate("t => getComputedStyle(t, '::after').content")
     assert after == '" (' + changed.get_attribute("title") + ')"', after

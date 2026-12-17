@@ -618,7 +618,7 @@ Hidden around the page (`html.sharing` in `style.css`):
 - the status counts (tasks counts on the Tasks links, uncommitted badge).
 
 No space is named around the page either (`shellSpaces`, `spacesLink`, `shareOffer` in `go/internal/web/views.go`): the Spaces pill says Spaces and opens no menu (The Spaces pill), the Wiki pill says Wiki, not the main space's title, the Private pill opens none either (The Private pill), search's Where offers no space, the body has no `data-space-order` (a view of tasks over several spaces then orders the made spaces by name), and the ⋯ menu has no **Share…** (its dialog lists the spaces you write in; **Make shared…**, which names the main space alone, stays).
-The page on screen still names its own space: the row under its title, its breadcrumb.
+The page on screen still names its own space: the row above its title, its breadcrumb.
 What you open on purpose still names your spaces, and its data is in the page before you open it: `/spaces`, `/tasks`, the For field of a new page, an import and a new task list, a note's Append to page and Move to wiki, and what you search for.
 
 The search modal lists nothing until something is typed (no recent pages, no Recently visited; nothing for ↑/↓ or the preview to reach), and the editor's `[[` page and task completion, and the visual editor's link dialog, wait for two letters.

@@ -21,7 +21,7 @@ def commit_open_page(page, wiki, path, text="New text."):
 
 def test_commit_on_the_page_reloads_it(page, wiki):
     commit_open_page(page, wiki, "/page/garden")
-    expect(page.locator(".page-meta")).not_to_contain_text("uncommitted")
+    expect(page.locator(".page-changed")).not_to_contain_text("uncommitted")
     assert page.url.endswith("/page/garden")
 
 

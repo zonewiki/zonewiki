@@ -325,7 +325,7 @@ class TestHistory:
         """Only how long ago, short; the day and time on hover."""
         save(client, "p", "# P\n")
         html = client.get("/page/p", headers=HOST).get_data(as_text=True)
-        m = re.search(r'<div class="page-meta"><span>Changed <time datetime="([^"]+)" title="([^"]+)">([^<]+)</time></span>', html)
+        m = re.search(r'<div class="page-changed"><span>Changed <time datetime="([^"]+)" title="([^"]+)">([^<]+)</time></span>', html)
         assert m, html
         assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(Z|[+-]\d\d:\d\d)", m[1])
         assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d", m[2]) and m[1].startswith(m[2][:10])
@@ -352,9 +352,9 @@ class TestHistory:
         html = client.get("/page/p", headers=HOST).get_data(as_text=True)
         assert "— uncommitted" in html
         assert 'data-filepath="p.md"' in html
-        # Commit is one more word on the meta line, not a button row of its own.
-        meta = html.split('class="page-meta-right"')[1].split("</div></div>")[0]
-        assert 'class="commit-link"' in meta and "btn-primary" not in meta
+        # Commit is one more word on the "Changed …" line, not a button row of its own.
+        changed = html.split('class="page-changed"')[1].split("</div></div>")[0]
+        assert 'class="commit-link"' in changed and "btn-primary" not in changed
 
 
 class TestRevision:

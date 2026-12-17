@@ -266,7 +266,7 @@ def restore_lists_back(lists, open_tasks):
 # ── Who sees what is kept in a place ───────────────────────────────────
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens
-PRIVATE_PAGE = "🔒 Only you see this page."        # the row under a private page's title (meta_row)
+PRIVATE_PAGE = "🔒 Only you see this page."        # the row above a private page's title (file_row)
 PRIVATE_TASK = "Private: only you see this task."  # taskmodal.js
 ONLY_YOU = "only you see it"                     # the lists' and tasks' marks and lines
 MAIN_SEES = "the main space sees it"             # taskmodal.js

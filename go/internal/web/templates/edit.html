@@ -37,17 +37,13 @@
   {{template "menu_button"}}
 {{- end}}
 
-{{- /* In the card: a whole page's lines of who sees it and its meta row,
-    read-only as its view shows them, from the saved page (tags and tldr
-    are the text's frontmatter): in markdown above the text, in visual
-    moved under its title (js/editor.js placePageMeta); a new
+{{- /* In the card, under the frame's file row (who sees the page and when
+    it changed, as its view shows them; tags and tldr are the text's
+    frontmatter): a new
     page's banners (a new page from a link on a private page, or a
     group's, would be shared: say so, and how to make it there; js/editor.js
     dismisses the note), the hints, and the text. */}}
 {{define "frame_main"}}
-{{- with .MetaRowHTML}}
-<div class="editor-page-meta" id="editor-page-meta">{{.}}</div>
-{{- end}}
   {{- /* A new page from a link, with pages of its name elsewhere: one click
       points the link at one of them (POST /relink) and opens it. */}}
   {{- if .SameName}}

@@ -4,8 +4,9 @@
     breadcrumb (in the site's top bar: the files that call it define
     crumbs), then from 1320px wide three columns: the page's contents
     on the left, the page, and what links to it on the right, both sides
-    sticky (style.css, Side columns). The right column copies the sections
-    smaller screens show at the page's end. Go's templates have no slots:
+    sticky (style.css, Side columns). Above the title the file row
+    (file_row), at the sheet's top edge, in the editor under its bar. The
+    right column copies the sections smaller screens show at the page's end. Go's templates have no slots:
     each file that calls it defines what goes in, frame_title (the h1),
     frame_actions (the header's buttons, at its top right, the title's
     end kept free of them: style.css, Page header; the editor's in its
@@ -26,6 +27,7 @@
 {{template "format_bar" (dict)}}
 </div>
 {{- end}}
+{{.FileRowHTML}}
 <header class="page-header frame-header">
   {{template "frame_title" .}}
   {{- if not .Editing}}
@@ -44,8 +46,8 @@
 {{- end}}
 
 {{- /* The page's title: the view's frame_title, and the editor's where the
-    title isn't the text's. Who sees the page is said in the row under it
-    (meta_row). */}}
+    title isn't the text's. Who sees the page is said in the row above it
+    (file_row). */}}
 {{define "page_h1"}}<h1>{{.Title}}</h1>{{end}}
 
 {{- /* Commit form wired up by js/git.js (posts to /api/commit-file). inline:
@@ -222,22 +224,29 @@
 </p><code title="{{.Link}}">{{.Link}}</code></div><button type="button" class="btn paste-hint-copy">{{if .Copied}}Copy{{else}}Copy link{{end}}</button><button type="button" class="paste-hint-close" aria-label="Close" title="Close">×</button></div>
 {{- end}}
 
-{{- /* Below the title: who sees the page (where that isn't everyone: 🔒 and
-    the words, or its space's 👥, title and people, a link to its home),
-    tags and the tldr toggle on the left, "Changed …" (and Commit while
-    uncommitted) on the right. The tldr toggle is a
+{{- /* Above the title, at the sheet's top edge, what holds of the page's
+    file: at its start who sees the page (where that isn't everyone: 🔒 and
+    the words, or its space's 👥, title and people, a link to its home), at
+    its end "Changed …" (and Commit while uncommitted). */}}
+{{define "file_row" -}}
+{{if or .Private .Mark.Title .Changed -}}
+<div class="page-file-row">
+{{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}">{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
+{{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>{{if $.Commit}} — uncommitted{{end}}
+{{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}</div>{{end -}}
+</div>
+{{- end}}
+{{- end}}
+
+{{- /* Below the title, what the page's author wrote of it: its tags and
+    the tldr toggle. The toggle is a
     checkbox before the row, its label inside, the text after it: as
     siblings the label stays on the tags line while the text takes a
     full-width line below. CSS only. */}}
 {{define "meta_row" -}}
-{{if or .Private .Mark.Title .TagsHTML .Tldr .Changed}}
+{{if or .TagsHTML .Tldr}}
 {{- if .Tldr}}<input type="checkbox" id="tldr-toggle" class="tldr-toggle">{{end -}}
-<div class="page-meta-wrapper"><div class="page-meta-left">
-{{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}">{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
-{{.TagsHTML}}{{if .Tldr}}<label class="tldr-label" for="tldr-toggle">tldr</label>{{end}}</div><div class="page-meta-right">
-{{- with .Changed}}<div class="page-meta"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>{{if $.Commit}} — uncommitted{{end}}</div>{{end -}}
-{{- with .Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end -}}
-</div></div>
+<div class="page-meta-wrapper">{{.TagsHTML}}{{if .Tldr}}<label class="tldr-label" for="tldr-toggle">tldr</label>{{end}}</div>
 {{- if .Tldr}}<p class="page-tldr">{{.Tldr}}</p>{{end}}
 {{- end}}
 {{- end}}

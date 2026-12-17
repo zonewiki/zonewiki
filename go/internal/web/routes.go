@@ -296,7 +296,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	var metaRow template.HTML
 	var start *gettingStartedView
 	if fromUncommitted {
-		metaRow = seenRow(f)
+		f.FileRowHTML = seenRow(f)
 		f.BreadcrumbHTML = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, access.Crumb{Label: title, Href: ""})
 	} else {
 		qs := ""
@@ -309,7 +309,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		sv.wk.News.LookedAt(rq, slug)
 		start = sv.gettingStarted(rq, slug, content)
 		f.Menu = sv.pageMenu(rq, slug, title, u.Query())
-		metaRow = sv.metaRowOf(rq, f, path, content, true)
+		f.FileRowHTML, metaRow = sv.fileRowOf(rq, f, path, content, true), metaRowOf(content)
 	}
 	if f.Menu != nil && f.Menu.Renamable {
 		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
@@ -358,25 +358,30 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 	return f, macro("backlinks_chip", pageLinks(backlinks)), nil
 }
 
-// metaRowOf: the meta row under a page's title (meta_row): its tags, its
-// tldr and when it last changed, with Commit where it is uncommitted and
-// commits is set (and the user may commit it).
-func (sv *Server) metaRowOf(rq *shared.Req, f pageFrame, path, content string, commits bool) template.HTML {
+// fileRowOf: the row above a page's title (file_row), what holds of its
+// file: who sees it and when it last changed, with Commit where it is
+// uncommitted and commits is set (and the user may commit it).
+func (sv *Server) fileRowOf(rq *shared.Req, f pageFrame, path, content string, commits bool) template.HTML {
 	slug := f.Slug
 	changed, commit := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
 	if !commits || !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
 		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
-	meta, _ := mdtext.ParseFrontmatter(content)
-	return macro("meta_row", metaRowView{Private: f.Private, Mark: f.Mark, TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr,
-		Changed: changed, Commit: commit})
+	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit})
 }
 
-// seenRow: the meta row with who sees the page alone, where the rest of
+// seenRow: the file row with who sees the page alone, where the rest of
 // the row isn't shown (a page from the uncommitted list, a section's or a
 // new page's editor); empty for a page everyone sees.
 func seenRow(f pageFrame) template.HTML {
-	return macro("meta_row", metaRowView{Private: f.Private, Mark: f.Mark})
+	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark})
+}
+
+// metaRowOf: the meta row under a page's title (meta_row), what its
+// author wrote of it in the frontmatter: its tags and its tldr.
+func metaRowOf(content string) template.HTML {
+	meta, _ := mdtext.ParseFrontmatter(content)
+	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr})
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the
@@ -432,6 +437,7 @@ type pageFrame struct {
 	Mark                                          access.Mark // in a space not everyone is in: the 👥, its space's title and what it says (PageMark)
 	ReadOnly                                      bool        // a page the user sees but may not change (ReadOnly): no Edit, ✎ or ticks
 	BreadcrumbHTML, DeleteDialogHTML, RailTocHTML template.HTML
+	FileRowHTML                                   template.HTML // the row above the title: who sees the page, when it changed (fileRowOf, seenRow)
 	LinkSections                                  []linkSection // Backlinks, Linked tasks, Related (linkSections)
 	Outlinks                                      []pageLink    // the right column's Links to
 	Files                                         []shownFile   // Files: the uploads the page links to or shows (pageFiles)

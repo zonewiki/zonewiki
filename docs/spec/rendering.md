@@ -328,7 +328,7 @@ A page may start with a leading `---`-fenced block declaring these keys:
 | `sources:` | where the page's facts come from, a list |
 
 Any other key is parsed and ignored.
-Dates aren't fields: the page's history has them ("Changed …" under the title, and its revisions).
+Dates aren't fields: the page's history has them ("Changed …" above the title, and its revisions).
 
 ### A tldr over several lines
 
@@ -366,17 +366,27 @@ The live preview pane shows the parsed tldr/tags block (both, at the top of the 
 
 ### The meta row
 
-**`pageViewOf` is the exception**: it parses frontmatter itself and renders tags plus a tldr toggle in the `page-meta-wrapper` row below the H1 instead — together in `.page-meta-left` (who sees the page first where it isn't everyone's, `.page-seen`: The mark and the Spaces pill in `docs/spec/spaces.md`; then the tags pills and the `tldr` label, left-aligned),
-with "Changed 3 days ago" right-aligned in `.page-meta-right`,
-followed,
-when the file is uncommitted,
-by a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row (`justify-content: space-between` on the wrapper).
+**`pageViewOf` is the exception**: it parses frontmatter itself and renders the tags pills and a tldr toggle in the `page-meta-wrapper` row below the H1 instead (`meta_row`, `metaRowOf`), left-aligned: what the page's author wrote of it.
 It renders with `RenderOpts{HideTags: true, HideTldr: true}` so nothing frontmatter-related is duplicated in the article body.
-A page from the uncommitted list has the row with who sees it alone (`seenRow`).
+A page without tags and tldr has no such row: its text starts under the title.
 
 `.page-meta-wrapper` is a normal-flow block rendered as a sibling right after `</header>` (not nested inside it, not absolutely positioned) — so `.page-header`'s `border-bottom` stays anchored directly under the H1/actions row,
 while the meta row can still grow (e.g. an expanded tldr) and push the article below it down instead of overlapping it.
 It uses a small negative top margin (`margin: -1.1rem 0 1.5rem`) to sit close under the header despite being a separate block, rather than living inside the header's own margin.
+
+### The file row
+
+What holds of the page's file, not what its author wrote, is above the title (`.page-file-row`, the `file_row` template, the frame's `FileRowHTML` from `fileRowOf`), small and out of the text's way:
+at its start who sees the page where it isn't everyone's (`.page-seen`: The mark and the Spaces pill in `docs/spec/spaces.md`),
+at its end "Changed 3 days ago" (`.page-changed`),
+followed,
+when the file is uncommitted,
+by "— uncommitted" and a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row.
+On a wide screen the row is at the sheet's very top edge, out in its corners: past the sheet's padding (negative margins from `--sheet-pad-top` and `--sheet-pad-x`, as far as the round corners leave room) and, where the sheet is wider than the text, past the text's width.
+A phone has no sheet: the row is the page's first line, and where both don't fit "Changed …" goes below, still at the end.
+In the editor the row comes close under the editor's bar (`docs/spec/editor.md`).
+A page from the uncommitted list, a section's editor and a new page's have the row with who sees the page alone (`seenRow`); a page everyone sees whose change isn't known has none.
+`tests/e2e/test_layout.py` holds the row in the corners above the title, and the tags under it.
 
 #### Last changed
 
@@ -386,7 +396,7 @@ so a view of a page seen before starts no git process;
 a repository without a reflog, or whose index can't be looked at, is asked at every view;
 a page the store can't look at (a link in its file's place) shows no line and no **Commit**, and nothing is kept for it.
 
-#### The tldr toggle
+### The tldr toggle
 
 The view-page tldr toggle is **not** a `<details>` — it's a visually-hidden checkbox (`.tldr-toggle`) emitted *before* `.page-meta-wrapper`, a `<label for="tldr-toggle">` *inside* the row, and the `<p class="page-tldr">` *after* the row.
 Keeping those three as siblings is what makes `.tldr-toggle:checked ~ .page-tldr { display: block }` work, so expanding reveals the text on its own full-width line below while the label stays put on the tags line.

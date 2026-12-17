@@ -39,7 +39,7 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also `Ctrl+Delete`) |
 
-Under the title, a row shows the page's tags, a **tldr** switch for its summary, and when it last changed (**Changed 3 days ago**; point at it for the day and time).
+Under the title, a row shows the page's tags and a **tldr** switch for its summary. Above the title, at the page's top edge, a small line says who sees the page, if not everyone, and when it last changed (**Changed 3 days ago**; point at it for the day and time).
 The row starts with who sees the page where that isn't everyone: **🔒 Only you see this page.** on a private page, and on a space's page 👥, the space's name and its people.
 
 ### Copying a link

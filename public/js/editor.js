@@ -740,11 +740,6 @@ if (editorTextarea && previewPane) {
       visualTools = visualWrap.querySelector(':scope > .zv-toolbar');
       visualTools.hidden = true;
       editBar.append(visualTools);
-      if (pageMeta) {
-        visual.onInput(placePageMeta);
-        const seen = new ResizeObserver(placePageMeta);
-        for (const el of [host, host.firstElementChild, pageMeta]) if (el) seen.observe(el);
-      }
       return visual;
     } catch (e) {
       console.error('visual editor: not loaded', e);
@@ -793,37 +788,6 @@ if (editorTextarea && previewPane) {
     return true;
   }
 
-  // The saved page's lines of who sees it and its meta row
-  // (#editor-page-meta, read-only): in visual, where the title is the
-  // text's, under the editor's title as the view has them under its own,
-  // outside the editable element (never in the text, never saved, no stop
-  // for the caret), the title's margin making their room (--zv-meta-h,
-  // style.css Editor layout); elsewhere above the text, where the server
-  // put them. Placed again as the text or its width changes.
-  const pageMeta = document.querySelector('.title-in-text #editor-page-meta');
-  const pageMetaSpot = document.createComment('page meta');
-  pageMeta?.before(pageMetaSpot);
-  let metaFrame = 0;
-  function placePageMeta() {
-    cancelAnimationFrame(metaFrame);
-    metaFrame = requestAnimationFrame(() => {
-      if (!pageMeta) return;
-      const wrap = surface === visual ? visualWrap : null;
-      const h1 = wrap?.querySelector(':scope > .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1)');
-      if (!h1) {
-        if (pageMeta.parentElement === visualWrap) {
-          pageMetaSpot.after(pageMeta);
-          for (const v of ['--zv-meta-top', '--zv-meta-h']) visualWrap.style.removeProperty(v);
-        }
-        return;
-      }
-      // Before the text: Tab and a screen reader reach it there, not after the whole text.
-      if (pageMeta.parentElement !== wrap) h1.closest('.zv-host').before(pageMeta);
-      wrap.style.setProperty('--zv-meta-top', `${h1.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top}px`);
-      wrap.style.setProperty('--zv-meta-h', `${pageMeta.offsetHeight}px`);
-    });
-  }
-
   // Hide one surface, show the other, and make it the live one. The
   // preview is the markdown editor's: off in visual, back as it was.
   function showSurface(next) {
@@ -838,7 +802,6 @@ if (editorTextarea && previewPane) {
     previewScroller.classList.toggle('visible', !toVisual && previewWasOn);
     surface = editorSurface = next;
     editorForm.dataset.surface = toVisual ? 'visual' : 'markdown';
-    placePageMeta();
     showSwitch();
     toc(true);
     if (!toVisual) { fitText(); fetchPreview(); }

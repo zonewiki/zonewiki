@@ -244,7 +244,7 @@ The wiki's guide is not part of it (Guides in a space, below).
 
 ### The mark and the Spaces pill
 
-A page says in the row under its title who sees it (`.page-seen`, in the view and the editor alike): **🔒 Only you see this page.** in your personal space, **🔒 title: only you see this page.** in another private space, leading to its home, **👥 title: …** in a made space, and in the main space **👥 Wiki: …** (its title) while `everyone` isn't in it, nothing while it is.
+A page says in the row above its title who sees it (`.page-seen`, the file row's first thing, in the view and the editor alike): **🔒 Only you see this page.** in your personal space, **🔒 title: only you see this page.** in another private space, leading to its home, **👥 title: …** in a made space, and in the main space **👥 Wiki: …** (its title) while `everyone` isn't in it, nothing while it is.
 **🔒 means a private space, and only that**: a made space whose list so far takes in only you keeps 👥, and says so ("Recipes: only you so far").
 A made space and a private one are named by their title, their name where they have none.
 Where its title is also the main space's, or that of another space you are in, the row gives the title with the name ("The garden (garden): …"), as a title is anyone's to give.

@@ -193,9 +193,9 @@ def test_the_visual_editors_text_is_where_a_phones_view_has_it_at_16px(new_page,
     page.screenshot(path=str(SCREENSHOT_DIR / "visual-styles-edit-phone.png"))
 
 
-# A page with its title (35 characters, two lines on a phone), the line of
-# who sees it (a private page; shown where nothing hovers) and a meta row
-# (when it changed; its tags with frontmatter).
+# A page with its title (35 characters, two lines on a phone), above it the
+# file row (who sees it, a private page; when it changed) and under it a
+# meta row (its tags, with frontmatter).
 FRAME_PAGE = "# The garden shed and its winter plan\n\nThe first paragraph.\n\n## Later\n\nMore.\n"
 FRAME_FRONT = "---\ntags: [garden, plans]\n---\n"
 FRAME_SLUG = "spaces/~/tester/shed"
@@ -204,8 +204,8 @@ FRAME_JS = """(edit) => {
   const box = sel => { const el = document.querySelector(sel); if (!el) return null;
     const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
   const root = edit ? '.zv-host .ProseMirror' : 'article.page-content';
-  return { title: box(edit ? root + ' > h1' : '.page-header'), meta: box('.page-meta-wrapper'),
-    seen: box('.page-meta-left > .page-seen'), first: box(root + ' > p'), frameH1: !!document.querySelector('.page-header h1'),
+  return { title: box(edit ? root + ' > h1' : '.page-header'), meta: box('.page-meta-wrapper'), file: box('.page-file-row'),
+    seen: box('.page-file-row > .page-seen'), first: box(root + ' > p'), frameH1: !!document.querySelector('.page-header h1'),
     front: box('.zv-box-frontmatter'), actions: box('.page-header-actions'), card: box('.page-col'),
     bar: box('.edit-bar'), tools: box('.edit-bar > .zv-toolbar'),
     barGap: edit ? parseFloat(getComputedStyle(document.querySelector('.edit-bar')).marginBottom) : 0 };
@@ -213,10 +213,14 @@ FRAME_JS = """(edit) => {
 
 
 def bar_row(view, edit):
-    """How much lower than the view the editor has its title: the editor's
-    bar and the gap under it, from the card's top edge (a phone: from the
-    column's top), less the card's padding the view's title starts after."""
-    return edit["bar"]["y"] + edit["bar"]["height"] + edit["barGap"] - view["title"]["y"]
+    """How much lower than the view the editor has what follows the file
+    row: the view's row is at the card's top edge (a phone: the column's
+    top), the editor's close under its bar; the view's may take a line
+    more on a phone (Commit, which the editor's doesn't have)."""
+    under = edit["file"]["y"] - (edit["bar"]["y"] + edit["bar"]["height"])
+    assert 0 <= under <= edit["barGap"], ("the file row is close under the bar", edit["file"], edit["bar"])
+    end = lambda f: f["file"]["y"] + f["file"]["height"]
+    return end(edit) - end(view)
 
 
 @pytest.mark.parametrize("front", ["", FRAME_FRONT], ids=["plain", "frontmatter"])
@@ -224,9 +228,10 @@ def bar_row(view, edit):
 def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_page, wiki, device, front):
     """Edit makes the text editable and moves nothing but by the editor's
     bar: the title is the editor's first H1, in the view's title's box
-    (the view's header, with the rule under it); the page's meta row,
+    (the view's header, with the rule under it); the page's file row,
     which starts with who sees it, read-only and outside the editable
-    text, under it; the first paragraph where the view has it. The
+    text, above it; the first paragraph where the view has it, less the
+    view's row of tags, which the editor's box has. The
     editor's bar comes first, the toolbar, Done and ⋯ in it, and all of it
     is lower by what the bar takes: on a wide screen the bar is the card's
     top edge, on a phone it reaches the screen's sides. With frontmatter
@@ -266,24 +271,28 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
         # Closed, the box is its line alone, under the bar.
         assert edit["front"]["height"] <= 30, edit["front"]
         assert edit["front"]["y"] >= edit["bar"]["y"] + edit["bar"]["height"], "the line is under the bar"
-    # The meta row is as tall as what it holds: the view's has the tags
-    # (the editor's box has them) and Commit, so it may take a line more;
-    # what follows is lower by the difference.
-    grow = edit["meta"]["height"] - view["meta"]["height"]
-    for k in ("title", "meta", "seen", "first"):
+    for k in ("title", "seen"):
         assert view[k] and edit[k], f"no {k}: view {view[k]}, editor {edit[k]}"
-        for d in ("x", "y", "width", "height") if k in ("title", "meta") else ("x", "y"):
-            moved = shift + (grow if k == "first" else 0) if d == "y" else grow if (k, d) == ("meta", "height") else 0
-            # Who sees it is centred in its row, which the view's tags make a little taller.
-            assert abs(view[k][d] + moved - edit[k][d]) <= (2 if k == "seen" else 1), f"{k} {d}: view {view[k]}, editor {edit[k]}, moved {moved}"
+        for d in ("x", "y", "width", "height") if k == "title" else ("x", "y"):
+            moved = (shift if k == "title" else edit["file"]["y"] - view["file"]["y"]) if d == "y" else 0
+            assert abs(view[k][d] + moved - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}, moved {moved}"
+    # The first paragraph follows the title as in the view, where the row
+    # of tags (the editor has none: its box has them) comes between.
+    assert bool(view["meta"]) == bool(front) and not edit["meta"], (view["meta"], edit["meta"])
+    after = lambda f: f["first"]["y"] - (f["title"]["y"] + f["title"]["height"])
+    assert abs(view["first"]["x"] - edit["first"]["x"]) <= 1, (view["first"], edit["first"])
     if front:
-        expect(page.locator("#editor-page-meta .page-tags")).to_have_count(0)
+        assert 0 < after(view) - after(edit) <= view["meta"]["height"] + 8, (view, edit)
+    else:
+        assert abs(after(view) - after(edit)) <= 1, (view, edit)
+    if front:
+        expect(page.locator(".page-file-row .page-tags")).to_have_count(0)
         expect(page.locator(".zv-box-frontmatter")).to_contain_text("2 tags")
         page.locator(".zv-front-line").click()
         expect(page.locator(".zv-box-frontmatter")).to_contain_text("garden")
     # Never in the text: outside the editable element; the caret goes from
     # the title's end to the first paragraph, by → and by ↓, past it.
-    assert page.evaluate("() => !document.querySelector('#editor-page-meta').closest('[contenteditable]')")
+    assert page.evaluate("() => !document.querySelector('.page-file-row').closest('[contenteditable]')")
     h1 = page.locator(".zv-host .ProseMirror > h1")
     for key in ("ArrowRight", "ArrowDown"):
         h1.click()
@@ -293,32 +302,35 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     page.keyboard.press("Home")
     page.keyboard.type("Then ")
     expect(page.locator(".zv-host .ProseMirror > p").first).to_have_text("Then The first paragraph.")
-    expect(page.locator("#editor-page-meta .page-meta-wrapper")).to_contain_text("Changed")
+    expect(page.locator(".page-file-row")).to_contain_text("Changed")
 
 
-def test_the_markdown_editor_has_the_title_in_its_text_and_the_meta_above(page, wiki):
+def test_the_markdown_editor_has_the_title_in_its_text_and_the_file_row_above(page, wiki):
     """In markdown the title is the text's first line, the frame has no h1;
-    the meta row is above the text, and comes back there from visual."""
+    the file row is above the text, where visual has it."""
     wiki.write(FRAME_SLUG, FRAME_FRONT + FRAME_PAGE)
     visual_editor_default(page)
     visual_editor_open(page, FRAME_SLUG)
-    meta = page.locator("#editor-page-meta .page-meta-wrapper")
-    expect(page.locator(".zv-wrap > #editor-page-meta")).to_have_count(1)
+    row = page.locator(".page-col > .page-file-row")
+    still(page)
+    under_bar = lambda: box_of(row)["y"] - box_of(page.locator(".edit-bar"))["y"]
+    in_visual = under_bar()
     switch_editor(page, "markdown")
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     expect(page.locator(".page-header h1")).to_have_count(0)
-    expect(page.locator(".page-col > #editor-page-meta")).to_have_count(1)
-    expect(meta).to_contain_text("Changed")
-    expect(meta).not_to_contain_text("garden")   # the text's, above
+    expect(row).to_contain_text("Changed")
+    expect(row).not_to_contain_text("garden")   # the text's
+    expect(page.locator(".page-meta-wrapper")).to_have_count(0)
     field = markdown_field(page).locator
     assert field.input_value().startswith(FRAME_FRONT + "# The garden shed")
-    assert box_of(meta)["y"] < box_of(field)["y"]
+    still(page)
+    assert under_bar() == in_visual and box_of(row)["y"] + box_of(row)["height"] <= box_of(field)["y"]
 
 
 def test_a_title_made_a_paragraph_comes_under_the_buttons(new_page, wiki):
-    """The title made a paragraph (or a line put above it), the meta row is
-    above the text again: the first block and the row come under the
-    editor's bar, with Done and ⋯, none of it under them."""
+    """The title made a paragraph (or a line put above it): the first
+    block and the file row come under the editor's bar, with Done and ⋯,
+    none of it under them."""
     wiki.write(FRAME_SLUG, FRAME_PAGE)
     page = new_page(viewport={"width": 1440, "height": 900})
     visual_editor_default(page)
@@ -328,27 +340,26 @@ def test_a_title_made_a_paragraph_comes_under_the_buttons(new_page, wiki):
     page.get_by_role("toolbar", name="Formatting").get_by_role("button", name=re.compile("^Style")).click()
     page.get_by_role("menu", name="Style").get_by_role("menuitemradio", name="Text").click()
     expect(box.locator("h1")).to_have_count(0)
-    expect(page.locator(".page-col > #editor-page-meta")).to_have_count(1)
     still(page)
     actions = box_of(page.locator(".page-header-actions"))
     under = actions["y"] + actions["height"]
     first = box_of(box.locator(":scope > p").first)
-    meta = box_of(page.locator("#editor-page-meta .page-meta-wrapper"))
-    assert first["y"] >= under and meta["y"] >= under, (actions, first, meta)
+    row = box_of(page.locator(".page-col > .page-file-row"))
+    assert first["y"] >= row["y"] + row["height"] and row["y"] >= under, (actions, first, row)
 
 
 META_GAP_JS = """() => {
   const h1 = document.querySelector('.zv-host .ProseMirror > h1').getBoundingClientRect();
-  const meta = document.querySelector('.page-meta-wrapper').getBoundingClientRect();
+  const row = document.querySelector('.page-file-row').getBoundingClientRect();
   const bar = document.querySelector('.edit-bar').getBoundingClientRect();
   const note = document.getElementById('editor-note').getBoundingClientRect();
-  return { gap: meta.y - h1.bottom, title: h1.y, bar: bar.bottom, note: note.y };
+  return { row: row.y, rowEnd: row.bottom, title: h1.y, bar: bar.bottom, note: note.y };
 }"""
 
 
-def test_the_meta_row_follows_the_title_when_a_note_comes_above_the_text(new_page, wiki):
-    # A note comes under the editor's bar and above the text: the title
-    # moves down, and its meta row with it.
+def test_the_file_row_stays_when_a_note_comes_above_the_text(new_page, wiki):
+    # A note comes under the editor's bar and the file row, above the
+    # text: the title moves down, the row stays at the top.
     wiki.write(FRAME_SLUG, FRAME_PAGE)
     page = new_page(viewport={"width": 1440, "height": 900})
     visual_editor_default(page)
@@ -360,12 +371,12 @@ def test_the_meta_row_follows_the_title_when_a_note_comes_above_the_text(new_pag
     after = page.evaluate(META_GAP_JS)
     assert after["bar"] == before["bar"] <= after["note"], ("the note is under the bar, which stays", before, after)
     assert after["title"] > before["title"] + 2, ("the title moved down", before, after)
-    assert abs(after["gap"] - before["gap"]) <= 1, ("the meta row stays under the title", before, after)
+    assert after["row"] == before["row"] and after["rowEnd"] <= after["note"], ("the file row stays, above the note", before, after)
 
 
 def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, monkeypatch):
     """A made space's page says who sees it (👥, its title and people) in
-    the row under the title, in the view and the editor: its long title
+    the row above the title, in the view and the editor: its long title
     breaks where the view's does, in the view's box lower by the editor's
     bar, the first paragraph as much lower."""
     page = new_page(viewport={"width": 1440, "height": 900})
@@ -376,13 +387,13 @@ def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, mon
     wiki.write(slug, FRAME_PAGE.replace("winter plan", "winter plan, the beds and the long list of tools"))
     page.goto("/page/" + slug)
     expect(page.locator(".page-header .page-seen")).to_have_count(0)
-    expect(page.locator(".page-meta-left > a.page-seen")).to_have_text("👥 The garden: alice and bob see this page.")
+    expect(page.locator(".page-file-row > a.page-seen")).to_have_text("👥 The garden: alice and bob see this page.")
     still(page)
     view = page.evaluate(FRAME_JS, False)
     visual_editor_open(page, slug, "markdown")   # the settings bob's users made: markdown first
     switch_editor(page, "visual")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
-    expect(page.locator("#editor-page-meta a.page-seen")).to_have_text("👥 The garden: alice and bob see this page.")
+    expect(page.locator(".page-file-row > a.page-seen")).to_have_text("👥 The garden: alice and bob see this page.")
     expect(page.locator(".edit-bar .page-seen")).to_have_count(0)
     still(page)
     edit = page.evaluate(FRAME_JS, True)

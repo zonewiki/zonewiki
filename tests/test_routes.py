@@ -363,8 +363,8 @@ class TestViewPage:
         resp = client.get("/page/tagged2", headers=HOST)
         text = resp.data.decode()
         # Tags and the collapsed tldr toggle both live in the page-meta-wrapper
-        # row (same line as "Changed …"), and appear there exactly once —
-        # not duplicated in the article body.
+        # row under the title, and appear there exactly once — not
+        # duplicated in the article body.
         meta_start = text.index('class="page-meta-wrapper"')
         article_start = text.index('class="page-content"')
         assert 'class="task-tag page-tag"' in text[meta_start:article_start]
@@ -372,13 +372,14 @@ class TestViewPage:
         assert text.count('<p class="page-tldr">') == 1
         assert '<p class="page-tldr">' in text[meta_start:article_start]
         assert '<p class="page-tldr">' not in text[article_start:]
-        # Tags and the tldr toggle label sit together in the left group, "Last
-        # changed" in the right group.
-        left_start = text.index('class="page-meta-left"')
-        right_start = text.index('class="page-meta-right"')
-        assert left_start < right_start
-        assert 'class="task-tag page-tag"' in text[left_start:right_start]
-        assert 'class="tldr-label"' in text[left_start:right_start]
+        # "Changed …" is the file's, in the row above the title; tags and the
+        # tldr toggle label sit together in the row under it.
+        file_start = text.index('class="page-file-row"')
+        header_start = text.index('class="page-header frame-header"')
+        assert file_start < header_start < meta_start
+        assert "Changed <time" in text[file_start:header_start] and "Changed <time" not in text[header_start:]
+        assert 'class="task-tag page-tag"' not in text[file_start:header_start]
+        assert 'class="tldr-label"' in text[meta_start:article_start]
 
     def test_tldr_toggle_is_sibling_of_row_and_text(self, client, wiki_dir):
         write_page(

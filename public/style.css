@@ -435,8 +435,7 @@ main {
   }
   .rail { display: block; }
   .page-col { min-width: 0; container-type: inline-size; }
-  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started),
-  .page-col > .editor-page-meta > :is(.page-meta-wrapper, .page-tldr) {
+  .page-col > :is(.tasks-places, .page-header, .page-meta-wrapper, .page-tldr, .page-content, .getting-started) {
     max-width: 46rem; margin-inline: auto;
   }
   .page-foot { display: none; }
@@ -576,7 +575,6 @@ main {
      the header's own 1.5rem margin-bottom instead of adding a second gap. */
   margin: -1.1rem 0 1.5rem;
   display: flex;
-  justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
   gap: .5rem .75rem;
@@ -584,19 +582,34 @@ main {
   color: var(--muted);
 }
 
-.page-meta-left, .page-meta-right {
+/* The file row (file_row): above the title, what holds of the page's file,
+   small at the sheet's top edge and out in its corners (past the sheet's
+   padding, and the text's width where the sheet is wider): who sees the
+   page at its start, "Changed …" at its end, which goes below, still at
+   the end, where a phone has no room for both. A phone has no sheet: the
+   row is the page's first line. In the editor it comes under the bar. */
+.page-file-row {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: .5rem .75rem;
+  gap: .15rem .75rem;
+  margin: 0 0 .35rem;
+  font-size: .75rem;
+  color: var(--muted);
 }
-
-.page-meta {
+@media (min-width: 641px) {
+  /* As far out as the sheet's round corners (12px) leave room for. */
+  .page-file-row { margin: calc(.2rem - var(--sheet-pad-top)) calc(.45rem - var(--sheet-pad-x)) .8rem; }
+  .page-grid.editing .page-file-row { margin-top: -.15rem; }
+}
+.page-changed {
   display: inline-flex;
   align-items: center;
   gap: .5rem;
+  margin-inline-start: auto;
 }
-/* Commit, as one more word on the "— uncommitted" meta line rather than a
+/* Commit, as one more word on the "— uncommitted" line rather than a
    button on a row of its own. */
 .commit-link {
   background: none; border: none; padding: 0; font: inherit; font-weight: 600;
@@ -1660,7 +1673,7 @@ main > .sheet > h2 { font-family: var(--serif); font-size: 1.45rem; font-weight:
 .modal-actions { display: flex; gap: .5rem; justify-content: flex-end; }
 .modal-desc { font-size: .875rem; color: var(--muted); margin: 0; }
 /* Who sees a page that isn't everyone's, in words: the first thing in the
-   row under its title (meta_row), in the view and the editor alike; a
+   row above its title (file_row), in the view and the editor alike; a
    space's leads to its home. */
 .page-seen { color: inherit; text-decoration: none; }
 a.page-seen:hover { color: var(--accent); text-decoration: underline; }
@@ -2428,10 +2441,8 @@ body.has-notice { padding-top: var(--notice-h); }
 .edit-bar > :is(.format-bar, .zv-toolbar) {
   flex: 1; min-width: 0; align-self: stretch; margin-inline-start: -.25rem; padding: 0;
 }
-/* The title in place: the frame has no title, so no header. Markdown's
-   row under the title (above the text there) starts below the bar. */
+/* The title in place: the frame has no title, so no header. */
 .page-grid.title-in-text .frame-header { display: none; }
-.page-grid.title-in-text .page-col > .editor-page-meta > .page-meta-wrapper { margin-top: .75rem; }
 @media (min-width: 641px) {
   .edit-bar {
     /* Its own place: the top bar, the gap under it (the bar's margin), the ring. */
@@ -2495,17 +2506,14 @@ body.has-notice { padding-top: var(--notice-h); }
 .page-grid.editing .page-header h1 { overflow-wrap: anywhere; }
 /* The title in place (title-in-text: a whole page whose text starts with
    it): no h1, and so no header: the buttons are in the bar. In visual the
-   editor's first H1 is the title, its end as free as the view's; under it the saved page's lines of who sees it and its meta
-   row (#editor-page-meta, moved there by js/editor.js placePageMeta, read-only
-   and outside the editable element), in the room the H1's margin makes
-   (--zv-meta-h), as the view has them. In markdown the title is the
+   editor's first H1 is the title, its end as free as the view's. In markdown the title is the
    text's first line. */
 .page-grid.title-in-text #editor-form[data-surface=visual] { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
   padding-inline-end: var(--head-actions-w);
   min-height: var(--head-row-h);
-  margin-bottom: calc(1.5rem + var(--zv-meta-h, 0px));
+  margin-bottom: 1.5rem;
 }
 /* At the view's title's end is the link that copies its address
    (.heading-link, 1.3em, js/page.js): the H1's end keeps its room, so a
@@ -2513,12 +2521,7 @@ body.has-notice { padding-top: var(--notice-h); }
 .page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1)::after {
   content: ""; display: inline-block; width: 1.3em;
 }
-.editor-page-meta { display: contents; }
 .zv-wrap { position: relative; }
-.zv-wrap > .editor-page-meta {
-  display: flow-root; position: absolute; left: 0; right: 0;
-  top: calc(var(--zv-meta-top, 0px) + 1.5rem);
-}
 /* The build's corner would sit on the card when the preview moves it left. */
 body.editing .zone-build { display: none; }
 .format-bar::-webkit-scrollbar { display: none; }
@@ -3416,7 +3419,8 @@ a.external-image::before { content: "🖼 "; }
   .tldr-label { display: none; }
   .tldr-toggle ~ .page-tldr { display: block; margin: 0 0 1.5rem; }
   /* "Changed 3 days ago" says its day and time on paper, where nothing hovers. */
-  .page-meta time::after { content: " (" attr(title) ")"; }
+  .page-file-row { margin: 0 0 .5rem; }
+  .page-changed time::after { content: " (" attr(title) ")"; }
   /* A task list: its tasks, without what works them. */
   .tasks-header, .tasks-footer, .tasks-selbar, .task-actions { display: none !important; }
   .page-content { max-width: none; }

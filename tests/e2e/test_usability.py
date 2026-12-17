@@ -141,14 +141,14 @@ def test_new_task_takes_tags_from_filter(page, wiki):
     expect(page.locator("#task-edit-tags")).to_have_value("")
 
 
-# ── 5. Commit as a word on the meta line ─────────────────────────────────────
+# ── 5. Commit as a word on the "Changed …" line ──────────────────────────────
 
-def test_commit_link_shares_the_meta_line_on_phone(new_page, wiki):
+def test_commit_link_shares_the_changed_line_on_phone(new_page, wiki):
     wiki.write("draft", "# Draft\n\nNot committed.\n")
     phone = new_page(**TOUCH_PHONE)
     phone.goto("/page/draft")
     still(phone)
-    meta = box_of(phone.locator(".page-meta"))
+    meta = box_of(phone.locator(".page-changed"))
     link = box_of(phone.locator(".commit-link"))
     assert abs((link["y"] + link["height"] / 2) - (meta["y"] + meta["height"] / 2)) < 6
 

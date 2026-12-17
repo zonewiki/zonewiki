@@ -50,7 +50,7 @@ type editView struct {
 	Editor                      string         // the editor it opens in, visual or markdown (EditorOf)
 	RememberEditor              bool           // the editor's switch keeps the choice (POST /api/editor-choice): who may make it
 	EmbedKinds                  string         // the embeds' kinds, comma-separated, which the visual editor keeps as they are
-	MetaRowHTML, TasksHTML      template.HTML  // the saved page's meta row, shown as on its view
+	TasksHTML                   template.HTML  // the hidden task app, for Make task (editorTasksHTML)
 }
 
 // leftDraftView: changes the user left here in conflict, offered again.
@@ -111,8 +111,8 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 
 // frameEditor puts the editor v of what a asks in its page's frame: a
 // page there gets its view's (frameLinked, from the saved text, with no
-// contents in the left column while editing, its meta row as the view
-// shows it, a section none), a new page frameOf's alone. The breadcrumb
+// contents in the left column while editing, its file row as the view
+// shows it, a section's with who sees it alone), a new page frameOf's alone. The breadcrumb
 // says Edit, or the section's number; the ⋯ menu is the editor's (page_menu, Editing). The
 // error of a listing that failed as a whole.
 func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
@@ -130,15 +130,11 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 			return err
 		}
 		if !v.HasSection {
-			// Without the frontmatter's tags and tldr: the editor shows
-			// them in the text (visual's box, markdown's lines), and
-			// they change there.
-			_, body := mdtext.ParseFrontmatter(a.content)
-			v.MetaRowHTML = sv.metaRowOf(rq, f, path, body, false)
+			f.FileRowHTML = sv.fileRowOf(rq, f, path, a.content, false)
 		}
 	}
-	if v.MetaRowHTML == "" {
-		v.MetaRowHTML = seenRow(f) // a section, a new page: who sees it alone
+	if f.FileRowHTML == "" {
+		f.FileRowHTML = seenRow(f) // a section, a new page: who sees it alone
 	}
 	extra := access.Crumb{Label: "Edit", Href: ""}
 	if v.HasSection {

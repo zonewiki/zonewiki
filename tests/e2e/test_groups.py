@@ -243,7 +243,7 @@ def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
     expect(alice.locator('.module-switch .module-link[data-module="wiki"]')).not_to_have_attribute("aria-current", "page")
     wiki.write(layout.space("dev", "roadmap"), "# Roadmap\n\nQ1.\n")
     alice.goto("/page/spaces/dev/roadmap")
-    mark = alice.locator(".page-meta-left a.page-seen")
+    mark = alice.locator(".page-file-row a.page-seen")
     expect(mark).to_have_text("👥 " + say.page_mark("dev", "alice", "carol") + ".")
     mark.click()
     alice.wait_for_url("**/page/spaces/dev/index")
