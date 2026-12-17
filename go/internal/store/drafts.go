@@ -10,7 +10,6 @@ package store
 
 import (
 	"fmt"
-	"zonewiki/internal/gitstore"
 	"zonewiki/internal/storage"
 )
 
@@ -22,7 +21,7 @@ func (st *Store) NoteDraft(path, user string) {
 		return
 	}
 	if rel, ok := st.WikiRel(path); ok {
-		st.drafts.NoteDraft(rel, user, gitstore.DraftHash(st.Cfg.Data, rel))
+		st.drafts.NoteDraft(st.Cfg.Data, rel, user)
 	}
 }
 
@@ -45,12 +44,14 @@ func (st *Store) Writer(rel string) (string, error) {
 // Unversioned where none is noted), read alone: the git store's drafts,
 // or the entry of the store openStore names. An error where the store
 // can't say, never "no draft". On git a note counts only where the file
-// still holds what the noted write left (gitstore.DraftHash): a hand
-// edit after it, or the file removed, is no one's draft, and the note is
-// forgotten; it may be a draft typed back, as Drafts says.
+// still holds what the noted write left (gitstore.DraftMap.DraftOfHeld):
+// a hand edit after it, or the file removed, is no one's draft, and the
+// note is forgotten, so Draft is for a caller under the pages lock (a
+// commit deciding its author), as Writer is; it may be a draft typed
+// back, as Drafts says.
 func (st *Store) Draft(rel string) (storage.Unversioned, error) {
 	if openStore == nil {
-		writer, since := st.drafts.DraftOf(st.Cfg.Data, rel)
+		writer, since := st.drafts.DraftOfHeld(st.Cfg.Data, rel)
 		if writer == "" && since.IsZero() {
 			return storage.Unversioned{}, nil
 		}

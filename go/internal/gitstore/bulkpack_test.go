@@ -104,7 +104,7 @@ func TestGitstoreBulkLandingSyncsThePacksFolderBeforeItCommits(t *testing.T) {
 	if now := st.opts.Git.RunGit("rev-parse", "HEAD").Stdout; now != head {
 		t.Errorf("HEAD %s, was %s", now, head)
 	}
-	if drafts.DraftAuthor(writes[0].Rel) != "alice" {
+	if gitstoreDraftWriter(drafts, st.root, writes[0].Rel) != "alice" {
 		t.Errorf("drafts %v: want alice's", drafts.by)
 	}
 }

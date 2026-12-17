@@ -56,10 +56,9 @@ type Options struct {
 // Drafts: who wrote a rel's uncommitted text (internal/store's drafts,
 // by rel).
 type Drafts interface {
-	DraftAuthor(rel string) string
 	DraftOf(root, rel string) (string, time.Time) // writer and since, where the file still bears the note out
-	KeepDraft(rel, user, hash string, wrote bool) // a failed Land's: see DraftMap's
-	NoteDraft(rel, user, hash string)
+	KeepDraft(root, rel, user string, wrote bool) // a failed Land's: see DraftMap's
+	NoteDraft(root, rel, user string)
 	ForgetDrafts(rels ...string)
 }
 
@@ -91,7 +90,7 @@ func (o *Options) landable(ctx context.Context) error {
 // keepDrafts: a Land l failed with rels on disk: the ones with no
 // writer noted yet are l.User's drafts, so a later commit names l.User;
 // Zonewiki's own ("") are noted too, still of no known writer to
-// DraftAuthor, so the exit's CommitDrafts commits them as Zonewiki's
+// DraftOf, so the exit's CommitDrafts commits them as Zonewiki's
 // rather than leaving them to whoever commits next. A rel noted before
 // stays its first writer's, Zonewiki's too, and keeps its time where l
 // only meant to commit it (one of l.Also): DraftMap.KeepDraft.
@@ -100,7 +99,7 @@ func (o *Options) keepDrafts(root string, l storage.Landing, rels []string) {
 		return
 	}
 	for _, rel := range rels {
-		o.Drafts.KeepDraft(rel, l.User, DraftHash(root, rel), !slices.Contains(l.Also, rel))
+		o.Drafts.KeepDraft(root, rel, l.User, !slices.Contains(l.Also, rel))
 	}
 }
 
@@ -121,7 +120,7 @@ func (o *Options) draftPlaced(root string, l storage.Landing, rels []string) err
 	}
 	if o.Drafts != nil && o.Git != nil {
 		for _, rel := range rels {
-			o.Drafts.NoteDraft(rel, l.User, DraftHash(root, rel))
+			o.Drafts.NoteDraft(root, rel, l.User)
 		}
 	}
 	return notCommitted(err)

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 )
 
@@ -101,5 +102,37 @@ func TestAFailingIdleSaveBacksOff(t *testing.T) {
 	}
 	if len(wk.idleSaves.failed) != 0 {
 		t.Errorf("failures kept: %v", wk.idleSaves.failed)
+	}
+}
+
+// A draft written again after its save failed (its Since moved) is tried
+// at once and its failure logged anew, its wait back at a minute; the
+// wait doubles up to an hour and stays there. Not parallel: stderrOf
+// swaps the process's standard error.
+func TestAnIdleSaveBackoffStartsAnewAndStopsAtAnHour(t *testing.T) {
+	wk := &Wiki{}
+	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	d := storage.Unversioned{Rel: "p.md", Writer: "alice", Since: at.Add(-time.Hour)}
+	failed := errors.New("the commit refused")
+	if said := stderrOf(t, func() { wk.idleSaveTried(d, at, failed) }); !strings.Contains(said, "couldn't be saved") {
+		t.Errorf("the first failure said %q", said)
+	}
+	again := d
+	again.Since = at.Add(10 * time.Second)
+	if !wk.idleSaveDue(again, at.Add(20*time.Second)) || wk.idleSaveDue(d, at.Add(20*time.Second)) {
+		t.Error("written again: not tried at once, or the old draft tried before its minute")
+	}
+	if said := stderrOf(t, func() { wk.idleSaveTried(again, at.Add(20*time.Second), failed) }); !strings.Contains(said, "couldn't be saved") ||
+		wk.idleSaves.failed["p.md"].wait != idleSaveBackoff {
+		t.Errorf("written again and failed: said %q, wait %v; want logged anew, a minute", said, wk.idleSaves.failed["p.md"].wait)
+	}
+	now := at
+	for range 10 {
+		now = wk.idleSaves.failed["p.md"].next
+		wk.idleSaveTried(again, now, failed)
+	}
+	if f := wk.idleSaves.failed["p.md"]; f.wait != idleSaveBackoffMax || !f.next.Equal(now.Add(time.Hour)) ||
+		wk.idleSaveDue(again, now.Add(59*time.Minute)) || !wk.idleSaveDue(again, now.Add(time.Hour)) {
+		t.Errorf("after ten failures: wait %v, next %v from %v; want an hour", f.wait, f.next, now)
 	}
 }

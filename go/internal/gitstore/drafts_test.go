@@ -3,6 +3,8 @@ package gitstore
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 	"zonewiki/internal/pagefiles"
@@ -35,20 +37,20 @@ func TestGitstoreDraftNotesOnlyWhatItPlaced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := draft("bob", "# B\n", storage.Stamp{}); !errors.Is(err, storage.ErrChanged) || drafts.DraftAuthor("a.md") != "" {
+	if err := draft("bob", "# B\n", storage.Stamp{}); !errors.Is(err, storage.ErrChanged) || gitstoreDraftWriter(drafts, st.root, "a.md") != "" {
 		t.Errorf("refused: %v, drafts %v; want ErrChanged, nothing noted", err, drafts.All(st.root))
 	}
 	st.failAt = func(what, _ string) error { return errors.New("the disk refused " + what) }
-	if err := draft("bob", "# B\n", at); err == nil || pagefiles.WrittenAnyway(err) || drafts.DraftAuthor("a.md") != "" {
+	if err := draft("bob", "# B\n", at); err == nil || pagefiles.WrittenAnyway(err) || gitstoreDraftWriter(drafts, st.root, "a.md") != "" {
 		t.Errorf("not placed: %v, drafts %v; want the write's error, nothing noted", err, drafts.All(st.root))
 	}
 	st.failAt, stop = nil, true
-	if err := draft("bob", "# B\n", at); !errors.Is(err, storage.ErrNotCommitted) || drafts.DraftAuthor("a.md") != "bob" {
+	if err := draft("bob", "# B\n", at); !errors.Is(err, storage.ErrNotCommitted) || gitstoreDraftWriter(drafts, st.root, "a.md") != "bob" {
 		t.Errorf("stopped at sync: %v, drafts %v; want not committed, bob's", err, drafts.All(st.root))
 	}
 	stop = false
 	_, at, _ = st.Read(ctx, "a")
-	if err := draft("carol", "# C\n", at); err != nil || drafts.DraftAuthor("a.md") != "carol" {
+	if err := draft("carol", "# C\n", at); err != nil || gitstoreDraftWriter(drafts, st.root, "a.md") != "carol" {
 		t.Errorf("a draft over bob's: %v, drafts %v; want carol's", err, drafts.All(st.root))
 	}
 }
@@ -79,13 +81,13 @@ func TestGitstoreAlsoCommitsWhatIsThere(t *testing.T) {
 	bobs := drafts.All(st.root)["a.md"].Since
 	stop = true
 	if _, err := st.Land(ctx, storage.Landing{User: "carol", Message: "Save", Also: []string{"a.md", "b.md"}}); err == nil ||
-		drafts.DraftAuthor("a.md") != "bob" || drafts.DraftAuthor("b.md") != "carol" ||
+		gitstoreDraftWriter(drafts, st.root, "a.md") != "bob" || gitstoreDraftWriter(drafts, st.root, "b.md") != "carol" ||
 		!drafts.All(st.root)["a.md"].Since.Equal(bobs) || drafts.All(st.root)["b.md"].Since.Before(bobs) {
 		t.Errorf("a commit stopped: %v, drafts %v; want a.md still bob's since his draft, b.md carol's since the failed commit", err, drafts.All(st.root))
 	}
 	stop = false
 	d, err := st.Land(ctx, storage.Landing{User: "bob", Message: "Save a", Also: []string{"a.md"}})
-	if err != nil || len(d.Changed) != 1 || d.Changed[0] != "a.md" || drafts.DraftAuthor("a.md") != "" || drafts.DraftAuthor("b.md") != "carol" {
+	if err != nil || len(d.Changed) != 1 || d.Changed[0] != "a.md" || gitstoreDraftWriter(drafts, st.root, "a.md") != "" || gitstoreDraftWriter(drafts, st.root, "b.md") != "carol" {
 		t.Errorf("%+v, %v, drafts %v: want a.md alone committed, its draft forgotten", d, err, drafts.All(st.root))
 	}
 	if r := st.opts.Git.RunGit("log", "-1", "--format=%an", "--", "a.md"); r.Stdout != "bob\n" {
@@ -127,10 +129,10 @@ func TestGitstoreDraftMapFromZero(t *testing.T) {
 	var d DraftMap
 	root := t.TempDir()
 	before := time.Now()
-	d.NoteDraft("a.md", "alice", "") // no file: a removal's note, borne out while none is there
+	d.NoteDraft(root, "a.md", "alice") // no file: a removal's note, borne out while none is there
 	all := d.All(root)
 	all["b.md"] = storage.Unversioned{Rel: "b.md", Writer: "bob"}
-	if a := all["a.md"]; d.DraftAuthor("a.md") != "alice" || d.DraftAuthor("b.md") != "" || a.Rel != "a.md" || a.Writer != "alice" ||
+	if a := all["a.md"]; gitstoreDraftWriter(&d, root, "a.md") != "alice" || gitstoreDraftWriter(&d, root, "b.md") != "" || a.Rel != "a.md" || a.Writer != "alice" ||
 		a.Since.Before(before) || a.Since.After(time.Now()) {
 		t.Errorf("drafts %v: want a.md alice's alone, since it was noted, All a copy", d.All(root))
 	}
@@ -141,7 +143,74 @@ func TestGitstoreDraftMapFromZero(t *testing.T) {
 	st, _ := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n"})
 	synced := st.With(Options{Git: st.opts.Git, Drafts: &d, Sync: true})
 	if _, err := synced.Land(context.Background(), storage.Landing{User: "bob", Draft: true, Writes: []storage.Write{{Rel: "n/b.md", Text: storagetest.Text("# B\n")}},
-		Expect: []storage.Expect{{Rel: "n/b.md"}}}); err != nil || d.DraftAuthor("n/b.md") != "bob" {
+		Expect: []storage.Expect{{Rel: "n/b.md"}}}); err != nil || gitstoreDraftWriter(&d, st.root, "n/b.md") != "bob" {
 		t.Errorf("a synced draft: %v, drafts %v", err, d.All(root))
 	}
+}
+
+// A removal's note (no file there when noted) holds only while no file
+// is there: a folder put at the rel, or a file there that can't be read,
+// is no one's draft (fail closed: an error reading is never "the file
+// noted").
+func TestGitstoreRemovalNoteHoldsOnlyWhileNoFile(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	var d DraftMap
+	d.NoteDraft(root, "a.md", "alice")
+	if err := os.Mkdir(filepath.Join(root, "a.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := d.DraftOf(root, "a.md"); w != "" {
+		t.Errorf("a folder put at a.md by hand: still %q's draft", w)
+	}
+	d.NoteDraft(root, "b.md", "alice")
+	if err := os.WriteFile(filepath.Join(root, "b.md"), []byte("hand"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := d.DraftOf(root, "b.md"); w != "" {
+		t.Errorf("an unreadable file made by hand at b.md: still %q's draft", w)
+	}
+}
+
+// A note holds while the file bears out what its write left: a hand
+// edit leaves it out of DraftOf and All, which forget nothing (the
+// text put back is the writer's again), and DraftOfHeld forgets it (the
+// text put back is no one's).
+func TestGitstoreDraftNoteHoldsWhileTheFileBearsItOut(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	write := func(text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, "a.md"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var d DraftMap
+	write("# alice's\n")
+	d.NoteDraft(root, "a.md", "alice")
+	if w, since := d.DraftOfHeld(root, "a.md"); w != "alice" || since.IsZero() || d.All(root)["a.md"].Writer != "alice" {
+		t.Fatalf("as noted: %q since %v, all %v; want alice's", w, since, d.All(root))
+	}
+	write("# by hand\n")
+	if w, since := d.DraftOf(root, "a.md"); w != "" || !since.IsZero() || len(d.All(root)) != 0 {
+		t.Errorf("after a hand edit: %q since %v, all %v; want none", w, since, d.All(root))
+	}
+	write("# alice's\n")
+	if gitstoreDraftWriter(&d, root, "a.md") != "alice" || d.All(root)["a.md"].Writer != "alice" {
+		t.Errorf("her text put back after readers looked: all %v; want alice's still", d.All(root))
+	}
+	write("# by hand\n")
+	if w, _ := d.DraftOfHeld(root, "a.md"); w != "" {
+		t.Errorf("held, after a hand edit: %q; want none", w)
+	}
+	write("# alice's\n")
+	if w, _ := d.DraftOfHeld(root, "a.md"); w != "" || len(d.All(root)) != 0 {
+		t.Errorf("her text put back after a held look: %q, all %v; want the note forgotten", w, d.All(root))
+	}
+}
+
+// gitstoreDraftWriter: the writer DraftOf reads for rel under root.
+func gitstoreDraftWriter(d *DraftMap, root, rel string) string {
+	w, _ := d.DraftOf(root, rel)
+	return w
 }

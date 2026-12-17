@@ -30,7 +30,13 @@ func TestAGitDraftIsItsNoteWhileTheFileBearsItOut(t *testing.T) {
 	if ds, err := st.Drafts(); err != nil || len(ds) != 0 {
 		t.Errorf("drafts after a hand edit: %v, %v; want none", ds, err)
 	}
-	if w, err := st.Writer("p.md"); w != "" || err != nil || st.drafts.DraftAuthor("p.md") != "" {
-		t.Errorf("p's writer after a hand edit: %q, %v; want none, the note forgotten", w, err)
+	if w, err := st.Writer("p.md"); w != "" || err != nil {
+		t.Errorf("p's writer after a hand edit: %q, %v; want none", w, err)
+	}
+	if err := os.WriteFile(path, []byte("# P\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := st.Writer("p.md"); w != "" || err != nil {
+		t.Errorf("p's writer, its text put back: %q, %v; want none, the note forgotten", w, err)
 	}
 }

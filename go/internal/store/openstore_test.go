@@ -352,7 +352,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 // opened, is an error, never "no writer".
 func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	st, fake := openStoreFaked(t)
-	st.drafts.NoteDraft("p.md", "mallory", "")
+	st.drafts.NoteDraft(st.Cfg.Data, "p.md", "mallory")
 	since := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writer: "alice", Since: since}, {Rel: "h.md", How: storage.Changed}}
 	if w, err := st.Writer("p.md"); w != "alice" || err != nil {
@@ -383,7 +383,7 @@ func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 		t.Error("the writers of a store not opened read as none")
 	}
 	st.NoteDraft(filepath.Join(st.Cfg.Data, "q.md"), "bob")
-	if w := st.drafts.DraftAuthor("q.md"); w != "" {
+	if w, _ := st.drafts.DraftOf(st.Cfg.Data, "q.md"); w != "" {
 		t.Errorf("NoteDraft noted %q in git's drafts on another store", w)
 	}
 }

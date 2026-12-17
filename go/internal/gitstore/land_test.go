@@ -206,7 +206,7 @@ func TestGitstoreLandSaysWhatAFailedTakeBackLeft(t *testing.T) {
 		!slices.Equal(d.Written, []string{"a.md"}) || d.Version != "" {
 		t.Errorf("%+v, %v: want ErrTakeBack, not committed, written anyway, a.md written", d, err)
 	}
-	if drafts.DraftAuthor("a.md") != "alice" || drafts.DraftAuthor("b.md") != "" {
+	if gitstoreDraftWriter(drafts, st.root, "a.md") != "alice" || gitstoreDraftWriter(drafts, st.root, "b.md") != "" {
 		t.Errorf("drafts %v: want a.md alice's alone", drafts.by)
 	}
 	if b, _ := os.ReadFile(filepath.Join(st.root, "a.md")); string(b) != "A2" {
@@ -373,7 +373,7 @@ func TestGitstoreLandStopsAtItsSteps(t *testing.T) {
 		switch {
 		case stop == "" && (err != nil || len(told) != 1 || told[0].Version != d.Version || !slices.Equal(steps, []storage.Step{storage.StepSync, storage.StepCommit})):
 			t.Errorf("no stop: %+v, %v; steps %q, told %+v", d, err, steps, told)
-		case stop != "" && (err == nil || !slices.Equal(d.Written, []string{"n/b.md"}) || drafts.DraftAuthor("n/b.md") != "alice" || len(told) != 0):
+		case stop != "" && (err == nil || !slices.Equal(d.Written, []string{"n/b.md"}) || gitstoreDraftWriter(drafts, st.root, "n/b.md") != "alice" || len(told) != 0):
 			t.Errorf("stopped at %s: %+v, %v; drafts %v, told %+v", stop, d, err, drafts.by, told)
 		}
 	}
@@ -397,17 +397,17 @@ func TestGitstoreLandsPathsWrittenAbove(t *testing.T) {
 	}
 	o = st.opts
 	o.Hooks.Step = func(s storage.Step, _ storage.Landing) error { return errors.New("stopped at " + string(s)) }
-	if _, err := LandPaths(&o, st.root, storage.Landing{User: "bob", Message: "b"}, []string{"b.md"}); err == nil || drafts.DraftAuthor("b.md") != "bob" {
+	if _, err := LandPaths(&o, st.root, storage.Landing{User: "bob", Message: "b"}, []string{"b.md"}); err == nil || gitstoreDraftWriter(drafts, st.root, "b.md") != "bob" {
 		t.Errorf("stopped: %v, drafts %v", err, drafts.by)
 	}
 	since := drafts.All(st.root)["b.md"].Since
 	if _, err := LandPaths(&o, st.root, storage.Landing{User: "carol", Message: "b"}, []string{"b.md"}); err == nil ||
-		drafts.DraftAuthor("b.md") != "bob" || !drafts.All(st.root)["b.md"].Since.Equal(since) {
+		gitstoreDraftWriter(drafts, st.root, "b.md") != "bob" || !drafts.All(st.root)["b.md"].Since.Equal(since) {
 		t.Errorf("stopped again: %v, drafts %v; want bob's since the first, a failed commit no typing", err, drafts.All(st.root))
 	}
 	o.Hooks.Step = nil
 	if d, err := LandPaths(&o, st.root, storage.Landing{User: "bob", Message: "b"}, []string{"b.md", "gone.md"}); err != nil || len(d.Version) != 40 ||
-		!slices.Equal(d.Changed, []string{"b.md"}) || drafts.DraftAuthor("b.md") != "" {
+		!slices.Equal(d.Changed, []string{"b.md"}) || gitstoreDraftWriter(drafts, st.root, "b.md") != "" {
 		t.Errorf("with git: %+v, %v, drafts %v", d, err, drafts.by)
 	}
 	if _, err := LandPaths(&o, st.root, storage.Landing{Message: "out"}, []string{"../x.md"}); err == nil {
@@ -460,7 +460,7 @@ func TestGitstoreLandSaysWrittenNotCommittedAfterPlacing(t *testing.T) {
 		}}
 		d, err := st.With(o).Land(context.Background(), storage.Landing{User: "alice", Writes: []storage.Write{{Rel: "n.md", Text: storagetest.Text("N")}}})
 		if !errors.Is(err, storage.ErrNotCommitted) || !pagefiles.WrittenAnyway(err) || !slices.Equal(d.Written, []string{"n.md"}) ||
-			drafts.DraftAuthor("n.md") != "alice" || d.Version != "" {
+			gitstoreDraftWriter(drafts, st.root, "n.md") != "alice" || d.Version != "" {
 			t.Errorf("%s: %+v, %v; drafts %v: want written, not committed", stop, d, err, drafts.by)
 		}
 	}
@@ -674,7 +674,7 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 	}
 	two := []storage.Write{{Rel: "a.md", Text: storagetest.Text("A2")}, {Rel: "b.md", Text: storagetest.Text("B2")}}
 	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two, Also: up}); err == nil || pagefiles.WrittenAnyway(err) ||
-		drafts.DraftAuthor("up.png") != "" {
+		gitstoreDraftWriter(drafts, st.root, "up.png") != "" {
 		t.Errorf("taken back whole: %v, drafts %v: want the write's error, nothing noted", err, drafts.by)
 	}
 	inner := with.failAt
@@ -685,7 +685,7 @@ func TestGitstoreLandCommitsAlsoWithItsWrites(t *testing.T) {
 		return inner(what, path)
 	}
 	if _, err := with.Land(context.Background(), storage.Landing{User: "alice", Writes: two, Also: up}); !errors.Is(err, storage.ErrTakeBack) ||
-		drafts.DraftAuthor("up.png") != "alice" || drafts.DraftAuthor("a.md") != "alice" {
+		gitstoreDraftWriter(drafts, st.root, "up.png") != "alice" || gitstoreDraftWriter(drafts, st.root, "a.md") != "alice" {
 		t.Errorf("a take-back that failed: %v, drafts %v: want up.png and a.md alice's", err, drafts.by)
 	}
 	with.failAt = nil
@@ -774,7 +774,7 @@ func TestGitstoreLandCommitsNothingAtAFailedMayFailWrite(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(st.root, filepath.FromSlash(rel)), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		drafts.NoteDraft(rel, "bob", DraftHash(st.root, rel))
+		drafts.NoteDraft(st.root, rel, "bob")
 	}
 	st.failAt = func(what, path string) error {
 		if what == "write" && filepath.Base(path) == "b.md" {
@@ -791,7 +791,7 @@ func TestGitstoreLandCommitsNothingAtAFailedMayFailWrite(t *testing.T) {
 	if r := st.opts.Git.RunGit("show", "--name-only", "--format=", "HEAD"); r.Stdout != "a.md\n" {
 		t.Errorf("alice's commit holds %q, want a.md alone", r.Stdout)
 	}
-	if drafts.DraftAuthor("notes/bobs.md") != "bob" || drafts.DraftAuthor("b.md") != "bob" {
+	if gitstoreDraftWriter(drafts, st.root, "notes/bobs.md") != "bob" || gitstoreDraftWriter(drafts, st.root, "b.md") != "bob" {
 		t.Errorf("bob's drafts now %v", drafts.by)
 	}
 }
