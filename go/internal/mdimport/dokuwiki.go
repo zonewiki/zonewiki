@@ -30,6 +30,10 @@ type dokuwiki struct {
 	start *note             // pages/start.txt, the head of the folder's index page
 	byID  map[string]*note  // a page by its id ("wiki:syntax"), the root's start too
 	files map[string]string // a media file's id → its path
+	// anchors: a page's headings by their anchors (sectionID), the first
+	// of each, read once a page: a page may link to its sections many
+	// times.
+	anchors map[*note]map[string]string
 }
 
 // installCode: the folders of a whole DokuWiki install that hold its own
@@ -85,7 +89,7 @@ func holds(fsys fs.FS, dir, suffix string, skip func(p string) bool) (bool, erro
 }
 
 func newDokuWiki(fsys fs.FS, base string, p *planner) *dokuwiki {
-	return &dokuwiki{planner: p, fsys: fsys, base: base, byID: map[string]*note{}, files: map[string]string{}}
+	return &dokuwiki{planner: p, fsys: fsys, base: base, byID: map[string]*note{}, files: map[string]string{}, anchors: map[*note]map[string]string{}}
 }
 
 func (d *dokuwiki) kind() Source { return DokuWiki }
@@ -386,12 +390,22 @@ func sectionID(heading string) string {
 // (a Zonewiki wikilink finds a section by its heading); one n hasn't
 // is the anchor with its "_" as spaces.
 func (d *dokuwiki) heading(n *note, section string) string {
-	want := sectionID(section)
-	masked, held := maskVerbatim(n.raw)
-	for _, line := range mdtext.SplitLines(masked) {
-		if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil && sectionID(unmark(g[2], maskedRE, held)) == want {
-			return unmark(g[2], maskedRE, held)
+	anchors := d.anchors[n]
+	if anchors == nil {
+		anchors = map[string]string{}
+		masked, held := maskVerbatim(n.raw)
+		for _, line := range mdtext.SplitLines(masked) {
+			if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil {
+				h := unmark(g[2], maskedRE, held)
+				if _, seen := anchors[sectionID(h)]; !seen {
+					anchors[sectionID(h)] = h
+				}
+			}
 		}
+		d.anchors[n] = anchors
+	}
+	if h, ok := anchors[sectionID(section)]; ok {
+		return h
 	}
 	return strings.ReplaceAll(strings.TrimSpace(section), "_", " ")
 }

@@ -352,6 +352,7 @@ func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
 		"unclosed <note> lines": func(n int) string { return strings.Repeat("<note>\n", n) },
 		"[ without ]":           func(n int) string { return strings.Repeat("[a", 10*n) },
 		"a bare URL, .) after":  func(n int) string { return "http://a" + strings.Repeat(".)", 10*n) },
+		"links to a section":    func(n int) string { return strings.Repeat("[[#a]] ", n) },
 	} {
 		small, large := dokuTime(t, in(5000)), dokuTime(t, in(40000))
 		if large > 24*small {
