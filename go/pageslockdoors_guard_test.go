@@ -396,7 +396,7 @@ const pagesHeldTakersToday = 61
 // PagesHeld fails too, since the guard can't read it. What it doesn't
 // see: an unexported function reached through an interface.
 func TestEveryPagesHeldTakerChecksFirst(t *testing.T) {
-	src, _ := readTypedSource(t)
+	src := readTypedSource(t)
 	ht, ok := pagesHeldTypesOf(src.info, src.shared)
 	if !ok {
 		t.Fatal("package shared's PagesHeld or (*Shared).CheckHeld wasn't found: the guard would pass whatever the source says")
