@@ -159,12 +159,15 @@ body {
    leave. Its height, --top-bar-h, is set here and nowhere else: a band of
    .5rem above and below the 2.25rem row, which the margins take back, so
    the row sits where it would without it. While the editor is open the bar
-   sticks to the window's top (the band its background), and what sticks
-   under it or scrolls to the top keeps clear by --top-bar-h (Editing, below).
+   sticks where it is (--top-bar-top from the window's top: main's padding
+   less the band; the band its background, as is the room above it and
+   beside it, over what scrolls there), so nothing at the editor's top moves when the
+   text scrolls, and what sticks under it or scrolls to the top keeps clear
+   by --top-bar-top and --top-bar-h (Editing, below).
    A view without a path (search, a new page) has the bar in the corner, out
    of the page's flow; one without the top actions (the pages before a login)
    has no row: the badges are where they were before the bar. */
-:root { --top-bar-h: 3.25rem; }
+:root { --top-bar-h: 3.25rem; --top-bar-top: 0px; }
 .top-bar {
   display: flex; align-items: center; gap: .5rem;
   box-sizing: border-box; height: var(--top-bar-h);
@@ -188,10 +191,19 @@ body {
 .top-bar:not(:has(> .breadcrumb)) > * { pointer-events: auto; }
 .top-bar:not(:has(> .breadcrumb)) > .top-badges { margin-left: auto; }
 @media (min-width: 641px) {
-  body.editing .top-bar { position: sticky; top: var(--notice-h); z-index: 7; background: var(--bg); }
+  :root:has(> body.editing) { --top-bar-top: 1rem; }
+  body.editing .top-bar {
+    position: sticky; top: calc(var(--notice-h) + var(--top-bar-top)); z-index: 7;
+    background: var(--bg);
+  }
+  /* The page's colour above it and to main's sides, over what scrolls there. */
+  body.editing .top-bar::before {
+    content: ""; position: absolute; z-index: -1;
+    inset: calc(-1 * var(--top-bar-top)) calc(-1 * var(--main-pad)) 0; background: var(--bg);
+  }
   /* What the browser scrolls to stops below it (the visual editor's caret
      too: js/visual/surface.js reads this). */
-  :root:has(> body.editing) { scroll-padding-top: calc(var(--notice-h) + var(--top-bar-h)); }
+  :root:has(> body.editing) { scroll-padding-top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h)); }
 }
 
 /* Top actions (top_actions.html): on desktop Search as a labelled pill,
@@ -371,8 +383,8 @@ main {
   }
   /* In the editor, below the top bar, which sticks there. */
   body.editing .rail {
-    top: calc(var(--notice-h) + var(--top-bar-h) + .75rem);
-    max-height: calc(100vh - var(--notice-h) - var(--top-bar-h) - 2.25rem);
+    top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem);
+    max-height: calc(100vh - var(--notice-h) - var(--top-bar-top) - var(--top-bar-h) - 2rem);
   }
   /* A column taller than the window scrolls; a fade marks the edge with
      more (js/chrome.js sets the classes). */
@@ -2404,18 +2416,23 @@ body.has-notice { padding-top: var(--notice-h); }
 /* The editor's bar (.edit-bar, page_frame): the card's first row. On a
    wide screen it is a band that is the card's top edge, from side to side
    inside the ring: the formatting bar (markdown) or the toolbar (visual)
-   and, at its end, the dot of unsaved text, Done and ⋯. It sticks under
-   the site's top bar as a whole, so Done stays in reach while the text
-   scrolls; the title, the row under it, a notice and the text come below
-   it. On a phone it is no box: Done and ⋯ are where the view has Edit and
+   and, at its end, the dot of unsaved text, Done and ⋯. It sticks where
+   it is, under the site's top bar and the gap after it, so Done stays in
+   reach and the card's top edge in sight while the text scrolls: the bar
+   draws that edge itself (::after, the ring's top and corners, on the page's
+   colour) and covers the gap above it (::before), as the card's own top
+   has scrolled away under them; the title, the row under it, a notice and
+   the text come below it. On a phone it is no box: Done and ⋯ are where the view has Edit and
    ⋯, at the header's top right, the formatting bar sticks above the text
    and the toolbar is below it (js/editor.js placeBars puts the two there;
    the formatting bar isn't shown before). */
-:root { --edit-bar-h: calc(var(--head-actions-h) + 1rem + 1px); }
+/* --page-bg: the page's colour, which --bg no longer is inside the card. */
+:root { --edit-bar-h: calc(var(--head-actions-h) + 1rem + 1px); --page-bg: var(--bg); }
 .format-bar[hidden], .zv-toolbar[hidden] { display: none; }
 @media (min-width: 641px) {
   .edit-bar {
-    position: sticky; top: calc(var(--notice-h) + var(--top-bar-h)); z-index: 6;
+    /* Its own place: the top bar, the gap under it (the bar's margin), the ring. */
+    position: sticky; top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem + 2px); z-index: 6;
     display: flex; align-items: center; gap: .75rem;
     box-sizing: border-box; height: var(--edit-bar-h);
     /* Inside the ring's shadow (1px), its corners the card's less the ring. */
@@ -2425,13 +2442,22 @@ body.has-notice { padding-top: var(--notice-h); }
     border-bottom: 1px solid color-mix(in srgb, var(--accent) 28%, var(--bg));
     border-radius: 10px 10px 0 0;
   }
+  .edit-bar::before, .edit-bar::after { content: ""; position: absolute; inset-inline: -2px; }
+  .edit-bar::before { bottom: 100%; height: calc(.5rem + 2px); background: var(--page-bg); }
+  /* The ring (the card's border and the shadow inside it) and, outside its
+     corners, the page's colour (a shadow, cut off below the corners). */
+  .edit-bar::after {
+    top: -2px; height: 12px; box-sizing: border-box;
+    border: 2px solid var(--accent); border-bottom: 0; border-radius: 12px 12px 0 0;
+    box-shadow: 0 0 0 6px var(--page-bg); clip-path: inset(-2px -2px 0);
+  }
   /* Positioned: the dot of unsaved text and the note of a merge are placed in it. */
   .edit-bar > .page-header-actions { order: 1; margin-left: auto; position: relative; }
   .edit-bar > :is(.format-bar, .zv-toolbar) {
     flex: 1; min-width: 0; align-self: stretch; margin-inline-start: -.25rem; padding: 0;
   }
   :root:has(> body.editing .edit-bar) {
-    scroll-padding-top: calc(var(--notice-h) + var(--top-bar-h) + var(--edit-bar-h) + 2em);
+    scroll-padding-top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem + 2px + var(--edit-bar-h) + 2em);
   }
   /* The title in place: the frame has no title, so no header. Markdown's
      row under the title (above the text there) starts below the bar. */
@@ -2558,7 +2584,13 @@ body.editing .zone-build { display: none; }
 }
 .zv-toolbar::-webkit-scrollbar { display: none; }
 @media (max-width: 640px) {
-  .zv-wrap > .zv-toolbar { order: 1; }
+  /* Below the text, and at the window's bottom while the text's end is
+     further down. */
+  .zv-wrap > .zv-toolbar {
+    order: 1; position: sticky; bottom: 0; z-index: 5;
+    padding-block: .2rem;
+    background: var(--edit-tint, var(--bg)); border-top: 1px solid var(--border);
+  }
 }
 /* More (folded): its buttons in a panel under it, placed by the script. */
 .zv-fold { display: contents; }
@@ -2706,8 +2738,8 @@ body.editing .zone-build { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .rail { display: none; }
   .page-grid.editing:has(> .preview-pane.visible) > .page-col { justify-self: stretch; margin-inline: 0; }
   .page-grid.editing > .preview-pane.visible {
-    position: sticky; top: calc(var(--notice-h) + var(--top-bar-h)); align-self: start;
-    max-height: calc(100vh - var(--notice-h) - var(--top-bar-h)); box-sizing: border-box; overflow-y: auto;
+    position: sticky; top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem); align-self: start;
+    max-height: calc(100vh - var(--notice-h) - var(--top-bar-top) - var(--top-bar-h) - .5rem); box-sizing: border-box; overflow-y: auto;
   }
   #editor-preview { container-type: inline-size; }
   #editor-preview > * { max-width: 46rem; }

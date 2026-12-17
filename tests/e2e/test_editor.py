@@ -383,12 +383,12 @@ def test_the_preview_takes_the_side_columns_place(new_page, wiki):
     table = box_of(preview.locator("table"))
     assert abs(text["width"] - 46 * 16) < 1 and table["width"] > text["width"] + 100
     # The text is as tall as it is, the window scrolls it; the preview
-    # stays in view and follows.
+    # stays where it is, under the top bar and the gap after it, and follows.
     assert markdown_field(page).locator.evaluate("t => t.scrollHeight <= t.clientHeight + 1")
     page.mouse.wheel(0, 600)
     expect(page.locator(".preview-pane")).to_have_css("position", "sticky")
-    page.wait_for_function("() => document.querySelector('.preview-pane').getBoundingClientRect().top"
-                           " === document.querySelector('.top-bar').getBoundingClientRect().bottom")   # under the top bar
+    page.wait_for_function("() => scrollY > 300")
+    assert box_of(page.locator(".preview-pane"))["y"] == pane["y"] == box_of(page.locator(".top-bar"))["y"] + 52 + 8
     page.wait_for_function("() => document.querySelector('.preview-pane').scrollTop > 0")
     # Narrower: the preview under the card.
     page.set_viewport_size({"width": 900, "height": 900})

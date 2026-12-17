@@ -17,7 +17,7 @@ A phone has no card: a 3px line in the accent is fixed at the window's top (belo
 - The textarea receives focus automatically on page load.
 - It preserves tabs and disables spell-check.
 - **It is as tall as its text** (`field-sizing: content`; where a browser lacks it, `js/editor.js` fits it with the surface's `fit`), at least 60% of the window, and the window scrolls, as on the view.
-  The site's top bar sticks to the window's top while the editor is open, the editor's bar under it, while the text scrolls by under them (on a phone the toolbar is below the text, over the keyboard, Mobile editor; there nothing sticks but the formatting bar).
+  The site's top bar and the editor's bar under it stay where they are while the editor is open and the text scrolls by under them: nothing at the editor's top moves (on a phone the toolbar is below the text, at the window's bottom or over the keyboard, Mobile editor; there nothing else sticks but the formatting bar).
 - **The title in place**: a whole page whose text starts with its `# ` title (after frontmatter and blank lines; `mdtext.TitleFirst`, the frame's `TitleInText`) has no `h1` in the frame; a chat page (frontmatter `chat: true`, always in markdown) keeps it.
   The visual editor's first H1 is the title, set as the view's (`.page-header h1`'s font, size and the rule under it) in the view's title's box, its end kept as free as the view's: the buttons' room (`--head-actions-w`) and the room the view's copy-link icon takes at its end, so a title breaks at the same word.
   On a wide screen the editor's bar comes first, and the title, the meta row and the text are lower than the view has them by what the bar takes below the card's top padding; on a phone the toolbar is below the text and the title in the view's place.
@@ -47,8 +47,8 @@ A phone has no card: a 3px line in the accent is fixed at the window's top (belo
   Narrower, it stacks under the card.
 - **The editor's bar** (`.edit-bar`, the card's first thing in `page_frame`): **Done** and **⋯**, as wide and as tall as the view's Edit and ⋯, the unsaved dot between them, and the formatting bar; the visual editor's toolbar joins it on a wide screen.
   On a wide screen (wider than 640px) it is a band that is the card's top edge: from side to side inside the ring, the card's top corners its own, a rule under it, the formatting bar or the toolbar from its start, Done and ⋯ at its end.
-  It sticks under the site's top bar as a whole, so Done is in reach however far the text has scrolled; the title, the row under it, a notice and the text come below it, and a line typed on stops below it (the root's `scroll-padding-top`, `--edit-bar-h`).
-  On a phone it is no box: Done and ⋯ are where the view has Edit and ⋯, at the header's top right out of the title's flow, Preview before them in markdown (Mobile editor, below), the formatting bar sticks above the text and the toolbar is below it.
+  It sticks where it is, under the site's top bar and the gap after it, so Done is in reach however far the text has scrolled, and the card's top edge stays in sight: the bar draws the ring's top and corners itself and covers the gap above it in the page's colour, the card's own top having scrolled away under them; the title, the row under it, a notice and the text come below it, and a line typed on stops below it (the root's `scroll-padding-top`, `--edit-bar-h`).
+  On a phone it is no box: Done and ⋯ are where the view has Edit and ⋯, at the header's top right out of the title's flow, Preview before them in markdown (Mobile editor, below), the formatting bar sticks above the text and the toolbar is below it, sticking to the window's bottom while the text's end is further down.
   `placeBars` in `js/editor.js` puts the formatting bar and the toolbar where the screen's width has them, and again when the width crosses 640px; a phone's formatting bar isn't shown before it is in its place.
   The title (the view's `h1`, the frame's or the editor's first H1) keeps their room free at its end (`--head-actions-w`), one width in both, so a title wraps the same and never runs under Done. There is no Cancel button.
   Who sees the page is said in the row under the title, in the editor as in the view.
@@ -849,7 +849,7 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 
 The switch back to markdown is not in it: it is the page toolbar's (Choosing the editor, above).
 
-**In the editor's bar.** Wider than 640px the toolbar is in the editor's bar (The editor's bar, above), where the markdown editor has its formatting bar, before Done and ⋯, and sticks with it under the site's top bar while the text scrolls by (`style.css`).
+**In the editor's bar.** Wider than 640px the toolbar is in the editor's bar (The editor's bar, above), where the markdown editor has its formatting bar, before Done and ⋯, and stays with it where it is while the text scrolls by (`style.css`).
 It takes the room the buttons leave; what doesn't fit folds behind More (below).
 In markdown the toolbar is hidden (`hidden`, with its wrap).
 Where the bar has no room for all its buttons (a narrow window, a table's controls shown), the lists, the table, undo and redo and the editor's own fold behind **More formatting** (`⋯`, `aria-haspopup`; not the page's ⋯, More actions), a panel under it (fixed, placed by the script, and again as the page scrolls, as the style menu is); its buttons act on the selection as the bar's do, and a click, `Esc` or the focus leaving closes it.
@@ -866,7 +866,7 @@ The code block's own shortcut (`Ctrl+Alt+C`) does nothing.
 Each toggle's `aria-pressed`, and the style button's name, follow the selection; the style menu is a `role=menu` of `menuitemradio`s.
 In the text, Tab indents a list item or moves to the next cell, so `Esc` then `Tab` leaves the editor (`escapeThenTab`).
 
-**The phone bar.** At 640px and narrower the bar sits below the text and scrolls sideways, its buttons finger-sized; it never folds.
+**The phone bar.** At 640px and narrower the bar sits below the text and scrolls sideways, its buttons finger-sized; it never folds. While the text's end is below the window's bottom it sticks there (`position: sticky`), so it is in reach on a long page without a keyboard up.
 Where the browser doesn't resize the page for the keyboard (iOS Safari), the bar is fixed at the keyboard's top, from `visualViewport` (`.zv-over-keyboard`), and the text gets room below it.
 A button's `mousedown` is prevented, so the text keeps its selection and the keyboard stays up.
 

@@ -1633,6 +1633,22 @@ def test_on_a_phone_the_toolbar_sits_above_the_keyboard(new_page, wiki):
     expect(bar).not_to_have_class(re.compile("zv-over-keyboard"))
 
 
+def test_on_a_phone_the_toolbar_stays_at_the_windows_bottom(new_page, wiki):
+    """A text longer than the window: the toolbar, below the text, sticks
+    to the window's bottom while the text scrolls, and is under the text's
+    last line at the page's end."""
+    page = new_page(**TOUCH_PHONE)
+    bar, box = visual_toolbar_open(page, wiki, TOOLBAR_PAGE + "\nline\n" * 60)
+    at_bottom = lambda: abs(box_of(bar)["y"] + box_of(bar)["height"] - PHONE["height"]) <= 1
+    assert at_bottom(), box_of(bar)
+    page.mouse.wheel(0, 500)
+    wait_until(page, lambda: page.evaluate("scrollY") > 300)
+    assert at_bottom(), box_of(bar)
+    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
+    last = box_of(box.locator("p").last)
+    assert box_of(bar)["y"] >= last["y"] + last["height"] - 1, (box_of(bar), last)
+
+
 # A window whose card has no room for all the toolbar's buttons.
 NARROW_CARD = 660
 
@@ -1650,9 +1666,8 @@ def visual_wide_open(new_page, wiki, width):
 def test_the_toolbar_is_in_the_editors_bar_on_a_wide_screen(new_page, wiki):
     """On a wide screen the toolbar is in the editor's bar, the card's
     first row, before Done and ⋯ and clear of them, the title under it;
-    the bar sticks under the site's top bar while the page scrolls, Done
-    with it; its buttons act on the text's selection. In markdown the
-    toolbar is hidden, the formatting bar in its place."""
+    the bar stays where it is while the page scrolls, Done with it; its
+    buttons act on the text's selection. In markdown the toolbar is hidden, the formatting bar in its place."""
     page, bar, box = visual_wide_open(new_page, wiki, 1440)
     expect(page.locator(".edit-bar > .zv-toolbar")).to_have_count(1)
     expect(page.locator(".zv-wrap > .zv-toolbar")).to_have_count(0)
@@ -1670,11 +1685,10 @@ def test_the_toolbar_is_in_the_editors_bar_on_a_wide_screen(new_page, wiki):
     box.locator("p", has_text="Plain").dblclick(position={"x": 5, "y": 5})
     bar.get_by_role("button", name="Bold (Ctrl+B)").click()
     expect(box.locator("p", has_text="Plain").locator("strong")).to_have_count(2)
-    # Scrolled: still under the top bar.
+    # Scrolled: where it was, and the top bar too.
     page.mouse.wheel(0, 700)
     wait_until(page, lambda: page.evaluate("scrollY") > 300)
-    top = box_of(page.locator(".top-bar"))
-    assert abs(box_of(band)["y"] - (top["y"] + top["height"])) <= 1, (box_of(band), top)
+    assert box_of(band) == at and box_of(page.locator(".top-bar")) == top, (box_of(band), at)
     done = box_of(page.get_by_role("button", name="Done", exact=True))
     assert box_of(band)["y"] <= done["y"] and done["y"] + done["height"] <= box_of(band)["y"] + box_of(band)["height"], "Done stays in the bar"
     switch_editor(page, "markdown")
@@ -1713,17 +1727,29 @@ def test_the_toolbar_folds_behind_more_where_the_card_is_narrow(new_page, wiki):
 
 
 def test_the_toolbar_sticks_and_keeps_the_rail_and_the_caret_clear(new_page, wiki):
-    """While editing, the site's top bar sticks to the window's top and the
-    toolbar under it; the Links column sticks below the top bar, and the
-    line typed on, scrolled to, stops below the toolbar, never under it."""
+    """While editing, the site's top bar and the editor's bar stay where
+    they are when the text scrolls, the card's top edge in sight; the Links
+    column sticks below the top bar, and the line typed on, scrolled to,
+    stops below the toolbar, never under it."""
     wiki.write("tb-friend", "# Friend\n\nSee [[tb]].\n")
     page, bar, box = visual_wide_open(new_page, wiki, 1440)
     top = page.locator(".top-bar")
+    row0, at0 = box_of(top), box_of(page.locator(".edit-bar"))
     page.mouse.wheel(0, 900)
     wait_until(page, lambda: page.evaluate("scrollY") > 600)
     row, at = box_of(top), box_of(bar)
-    assert row["y"] == 0, row
-    assert abs(at["y"] - (row["y"] + row["height"])) <= 1, (at, row)
+    assert row == row0 and box_of(page.locator(".edit-bar")) == at0, (row, row0, at0)
+    # The card's top edge, drawn by the bar now: its ring above the bar, the
+    # page's colour over the gap between it and the top bar.
+    ring = page.locator(".edit-bar").evaluate("""el => { const b = getComputedStyle(el, '::after'), a = getComputedStyle(el, '::before');
+        return [b.borderTopWidth, b.borderTopColor, getComputedStyle(el.closest('.page-col')).borderTopColor, a.backgroundColor, getComputedStyle(document.body).backgroundColor]; }""")
+    assert ring[0] == "2px" and ring[1] == ring[2] and ring[3] == ring[4], ring
+    assert at0["y"] == row["y"] + row["height"] + 8 + 2, (at0, row)
+    # A click on either cover stays out of the text scrolled under it.
+    x = at["x"] + at["width"] / 2
+    for y in (row["y"] / 2, row["y"] + row["height"] + 4):
+        hit = page.evaluate("([x, y]) => { const el = document.elementFromPoint(x, y); return [el.className, !!el.closest('.ProseMirror')]; }", [x, y])
+        assert hit[1] is False, (y, hit)
     rail = box_of(page.locator(".rail-context"))
     assert rail["y"] >= row["y"] + row["height"], (rail, row)
     # The caret on a line just above the toolbar's bottom, under it: a
