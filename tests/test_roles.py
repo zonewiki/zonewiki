@@ -574,6 +574,28 @@ class TestWhatTheyAreTold:
         assert 'data-place="inbox"' in page and "Captured" not in page
 
 
+    def test_all_tasks_wherever_my_tasks_would_be(self, client, wiki):
+        """She has no My tasks: every Tasks link goes to All tasks,
+        list=mine is All tasks; a remembered view naming My tasks or a list
+        she doesn't see (alice's private one) opens All tasks too, and
+        nothing of that list is shown."""
+        login(client, "alice")
+        assert client.post("/tasks/new-list", data={"name": "alices-secret", "private": "1"}, headers=HOST).status_code == 302
+        assert client.post("/api/tasks", json={"title": "Secret plan", "list": "private/alices-secret"}, headers=HOST).status_code in (200, 201)
+        assert "Secret plan" in client.get("/tasks", headers=HOST).get_data(as_text=True)   # what she would see
+        login(client, "carol")
+        links = lambda body: re.findall(r'<a href="([^"]*)" class="(?:action-module )?module-link" data-module="tasks"', body)
+        for place in ("", "mine", "list:alice/alices-secret", "list:private/alices-secret", "list:alices-secret"):
+            if place:
+                client.set_cookie("zone-tasks-place", place)
+            body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
+            assert links(body) and set(links(body)) == {"/tasks"}, (place, links(body))
+            page = client.get("/tasks", headers=HOST).get_data(as_text=True)
+            assert "alices-secret" not in page and "Secret plan" not in page, place
+        resp = client.get("/tasks?list=mine&view=open", headers=HOST)
+        assert resp.status_code == 302 and resp.headers["Location"] == "/tasks?view=open"
+
+
 class TestTheInterface:
 
     def test_a_page_offers_nothing_to_change(self, client, wiki):

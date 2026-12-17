@@ -810,7 +810,10 @@ class TestInitialTasks:
         assert api("?list=all") == api("?mine=1") == ["Later", "Loose", "Milk", "Report"]
         assert titles("/tasks?list=all") == ["Later", "Loose", "Milk", "Report"]
         assert sorted(t["title"] for t in client.get("/api/tasks/export?list=mine", headers=HOST).get_json()["tasks"]) == ["Loose", "Milk", "Report"]
-        for old, new in (("/tasks?mine=1", "/tasks?list=mine"), ("/tasks?mine=1&view=open&tag=x", "/tasks?list=mine&tag=x&view=open")):
+        # An empty list= names none: My tasks, as mine=1 alone; a list it
+        # names stays (mine=1 was My tasks over it).
+        for old, new in (("/tasks?mine=1", "/tasks?list=mine"), ("/tasks?mine=1&view=open&tag=x", "/tasks?list=mine&tag=x&view=open"),
+                         ("/tasks?list=&mine=1", "/tasks?list=mine"), ("/tasks?list=private/shop&mine=1", "/tasks?list=private%2Fshop")):
             resp = client.get(old, headers=HOST)
             assert resp.status_code == 302 and resp.headers["Location"] == new, (old, resp.status_code, resp.headers.get("Location"))
         got = client.get("/api/tasks?list=mine&with=order", headers=HOST).get_json()

@@ -3,8 +3,10 @@ task app has its settings, and POST /api/tasks/settings, which rewrites a
 page's [[tasks: …]], a list's own settings or those of All tasks."""
 
 import json
+import re
 
 from tests import layout, settings
+from tests.goserver import LiveServer
 from tests.conftest import HOST, own_tasks_file, list_page, make_list, preview, rendered, tabs_of_labels, write_page
 
 
@@ -189,6 +191,26 @@ class TestSave:
         # Saved from what the dialog saw, the wrong one goes from the file.
         assert save(client, mine=True, was="group=day", set={"group": "none"}).status_code == 200
         assert json.loads(registry.read_text())["mine"] == {"group": "none"}
+
+    def test_a_set_of_open_alone_is_a_set(self, client, wiki_dir):
+        """No filter tab is a set: deleting the last filter tab of a list or
+        of My tasks saves Open alone, which is read back as it is, after a
+        start too (My tasks' Today isn't given again: mine_tabs is there)."""
+        tab = lambda html: re.findall(r'<button type="button" role="tab" [^>]*>([^<]*)</button>', html)
+        open_alone = [{"name": "Open", "open": "1"}]
+        today = [*open_alone, {"name": "Today", "filter": "by:today"}]
+        make_list(client, "shop", headers=HOST)
+        assert save(client, list="shop", was_tabs=open_alone, tabs=today).status_code == 200
+        assert tab(client.get("/tasks?list=shop", headers=HOST).get_data(as_text=True)) == ["Open", "Today"]
+        assert save(client, list="shop", was_tabs=today, tabs=open_alone).status_code == 200
+        assert save(client, mine=True, was_tabs=today, tabs=open_alone).status_code == 200
+        shared = json.loads((wiki_dir / layout.lists_file()).read_text())
+        assert next(l for l in shared["lists"] if l["name"] == "shop")["tabs"] == open_alone
+        assert json.loads(own_tasks_file(wiki_dir, "lists.json").read_text())["mine_tabs"] == open_alone
+        LiveServer.stop_on(str(wiki_dir))   # the next request starts Zonewiki again
+        for url in ("/tasks?list=shop", "/tasks?list=mine"):
+            assert tab(client.get(url, headers=HOST).get_data(as_text=True)) == ["Open"], url
+        assert json.loads(own_tasks_file(wiki_dir, "lists.json").read_text())["mine_tabs"] == open_alone
 
     def test_the_inbox_keeps_its_settings_and_tabs_in_ones_registry(self, client, wiki_dir):
         # {inbox: true, was, set} and {inbox: true, was_tabs, tabs}: the
