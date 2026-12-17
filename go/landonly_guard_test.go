@@ -14,7 +14,7 @@ import (
 // which syncs a write's folders, commits its paths and tells who is to be
 // told, with the fault points between: a commit made elsewhere would skip
 // them. Counted, by what they are (a call or a value handed on, promoted
-// through Content or Wiki): the store's GitCommit (a one-line caller of
+// through a layer that embeds the store): the store's GitCommit (a one-line caller of
 // Land, kept for the format's note), and the git store's commitChanged,
 // the commit step of Land (go/internal/gitstore); and a git subcommand
 // that makes a commit (landOnlySubcommands), as a string: in the store,

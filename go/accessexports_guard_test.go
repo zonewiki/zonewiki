@@ -164,8 +164,8 @@ var accessForDoors = []string{
 // (their tests, internal/wiki/wikitest, web, mcp, main and the rest, test
 // files included) uses a name of accessExports. Each package is type-checked
 // with its tests against readTypedSource's packages, and a use is matched by
-// the object it names, so wk.Access.SeesIn, or wk.SeesIn promoted through
-// Content until St, counts and a name of the web's own spelled the same
+// the object it names, so wk.Access.SeesIn, or search's sr.SeesIn promoted
+// through its Content's Shared, counts and a name of the web's own spelled the same
 // doesn't; an interface method of the package's own named as one of Access's
 // counts too, since a *wiki.Wiki held as that interface would answer it.
 // What it doesn't see: a call by reflection (MethodByName), an interface

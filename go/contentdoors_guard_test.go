@@ -100,7 +100,8 @@ var contentDoorFolders = []string{".", "internal/web", "internal/mcp", "internal
 // one of the four packages' NotUsedAbove lists, or a method of Shared,
 // Pages, Tasks or Content named Land… or …Locked (but WithPagesLocked,
 // which takes the page writes' lock itself, as the doors do). A use is matched by the
-// object it names, so wk.LandFiles, promoted from Wiki's Content, counts.
+// object it names, so search's sr.LandFiles, promoted through its
+// Content's Shared, counts as wk.Shared.LandFiles does.
 // The wiki (go/internal/wiki) may: it is where the access question is
 // asked. What it doesn't see: tests (the wiki's, mcp's, news' tests use
 // some for their setup), a call by reflection or through an interface.

@@ -245,7 +245,8 @@ const (
 // go/internal/content that go build takes (the wiki, web, mcp, main and
 // the packages below), or is on contentNotUsedAbove with why; and each name
 // there is still declared and still unused above. A use is matched by the
-// object it names (wk.CreateTask, promoted from Wiki's *Content, counts),
+// object it names (search's sr.CreateTask, promoted through its
+// Content's Tasks, counts),
 // so an export kept only for content's own files or its tests fails until
 // it is unexported or listed. What it doesn't see: a method called
 // through an interface (String, Error), which is listed.

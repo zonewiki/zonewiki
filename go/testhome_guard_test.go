@@ -17,7 +17,7 @@ import (
 // A Go test lives in the lowest package whose code it reaches. For each
 // Test or Fuzz function of a package P, the names of Zonewiki's it reaches
 // are sorted by the folder that declares them: functions, methods (a
-// promoted one is its declaring package's: wk.CreateTask is tasks'),
+// promoted one is its declaring package's: cn.CreateTask is tasks'),
 // package-level variables and constants; not types (a parameter's type says
 // nothing) nor fields (wk.Store.Cfg is plumbing) nor locals. A name declared in a
 // _test.go file (a helper, a test's table) or in wikitest is followed into

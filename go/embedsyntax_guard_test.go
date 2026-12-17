@@ -99,7 +99,7 @@ var kindsMayNameFolders = []string{"internal/web", "internal/mcp"}
 // but search's names Words of embeds.Kinds or embeds.Kind (Words reads
 // tasks for any page without asking), and the web and the tools name
 // only kindsMayName of them. A use is matched by the object it names, so
-// wk.Kinds.Words and Kinds.All()[i].Words both count; what it doesn't
+// wk.Pages.Kinds.Words and Kinds.All()[i].Words both count; what it doesn't
 // see: tests, reflection.
 func TestOnlySearchNamesTheKindsWords(t *testing.T) {
 	s, _ := readTypedSource(t)
