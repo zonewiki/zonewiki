@@ -152,6 +152,7 @@ The formatting bar scrolls sideways, with buttons sized for fingers, and keeps t
 Two people can have the same page open, and an AI assistant may write to it while you're editing.
 When a save meets a change made since you opened the page, Zonewiki merges the two line by line.
 If you changed different lines, both changes are kept, your text updates in place, and a note says "Merged Ben's changes".
+While you pause, with everything you typed saved, the editor takes others' changes within a few seconds by itself, with the same note, so you go on writing in the page as it is now.
 
 ### When changes clash
 

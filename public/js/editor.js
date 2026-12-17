@@ -1,6 +1,6 @@
 import TasksCore from '../tasks-core.js';
 import { openTasksEdit } from '../tasks.js';
-import { localDate, localizeDates, showToast } from './util.js';
+import { localDate, localizeDates, showToast, whileUsed } from './util.js';
 import { readTrail } from './chrome.js';
 import { markdownSurface } from './surface-markdown.js';
 import { taskListDialog } from './tasklist.js';
@@ -358,6 +358,31 @@ if (editorTextarea && previewPane) {
       } catch { /* ignore */ }
     });
   }
+
+  // Live changes (docs/spec/editor.md): every 5 s while the tab is in front
+  // and used, ask whether the page changed since the text this editor
+  // holds. Nothing typed since the last save: take the page as it is now,
+  // as a merged save's (takeMerged: one undoable step, the note). Typed:
+  // nothing here, the auto-save that comes merges. In the save queue, so
+  // it never crosses a save; nothing is written.
+  const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
+  function takeLive() {
+    return queueSave(async () => {
+      const held = sectionHashEl?.value;
+      if (!held || sectionConflict || handMerge || formSubmitting || !holds(lastSaved)) return;
+      const q = new URLSearchParams({ hash: held });
+      if (isSectionEdit) q.set('h', sectionHeadingEl.value);
+      let json;
+      try {
+        const res = await fetch(`${pageHashUrl}?${q}`, { redirect: 'manual' });
+        if (!res.ok) return;
+        json = await res.json();
+      } catch { return; }
+      if (typeof json.content !== 'string' || sectionHashEl.value !== held || !holds(lastSaved)) return;
+      takeMerged({ ...json, merged: true, sent_hash: held }, lastSaved);
+    });
+  }
+  if (pageHashUrl) whileUsed(takeLive, 5000);
 
   // A new page from a link on a private page opens as a shared one: the
   // banner says so, and Keep shared dismisses it.

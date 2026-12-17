@@ -519,7 +519,7 @@ A visitor reaches the routes in `visitorRoutes`, with `edit` also those in `visi
 | Mode | Routes |
 |------|--------|
 | `view` and `edit` | The home page, a page (`/page/…`, its preview), the page list (`/pages`, `/api/pages`, `/api/pages-list`), search (`/search`, `/api/search`), a page's history, versions and diffs (`/history/…`, `/revision/…`, `/diff/…`), uploads in `_assets/`, the version |
-| `edit` only | The editor and its saves (`/edit/…`, `/api/save/…`, `/api/preview`), a new page (`/new`), a checkbox ticked on a page (`/api/toggle-checkbox/…`) |
+| `edit` only | The editor and its saves (`/edit/…`, `/api/save/…`, `/api/page-hash/…`, `/api/preview`), a new page (`/new`), a checkbox ticked on a page (`/api/toggle-checkbox/…`) |
 
 Every other route answers a visitor as it answers someone not signed in on a wiki that isn't public: a redirect to `/login`.
 So a new route is closed to visitors until it is put on a list.

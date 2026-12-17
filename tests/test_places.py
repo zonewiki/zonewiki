@@ -60,6 +60,7 @@ READS = [
     ("GET /diff/{rest...}", "GET", f"/diff/{DIARY}/{{sha}}", {}),
     ("GET /diff-uncommitted/{slug...}", "GET", "/diff-uncommitted/spaces/~/alice/draft", {}),
     ("GET /api/page-preview/{slug...}", "GET", f"/api/page-preview/{DIARY}", {}),
+    ("GET /api/page-hash/{slug...}", "GET", f"/api/page-hash/{DIARY}", {"query_string": {"hash": "0"}}),
     ("GET /api/search", "GET", "/api/search", {"query_string": {"q": QUERY}}),
     ("GET /search", "GET", "/search", {"query_string": {"q": QUERY}}),
     ("GET /api/search", "GET", "/api/search", {"query_string": {"q": f"in:private {QUERY}"}}),   # the place's word in search

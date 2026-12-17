@@ -553,6 +553,54 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, t.answer(s, isForce))
 }
 
+// apiPageHash: GET /api/page-hash/{slug}: the page's hash now, for an open
+// editor asking whether someone changed it since (Live changes in
+// docs/spec/editor.md), to whoever may open its editor. With hash, the one
+// the editor holds, and the page changed since: also its text (the
+// section whose heading line is h, and its range), who changed it, kept as
+// a given base that the editor's next save merges from. An editor with
+// nothing typed since its last save takes it (takeMerged). Nothing is
+// written: a save of the editor's unchanged text would commit another's
+// draft first, or note the page as its user's draft (sameTextDraft). Not
+// counted as use for the idle exit (countRequests).
+func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
+	rq, slug := sv.newReq(r), r.PathValue("slug")
+	if !sv.wk.Access.PageNamed(slug) {
+		badPageName(w, slug)
+		return
+	}
+	if sv.refusePage(w, r, rq, slug) || sv.refuseWrite(w, r, slug) {
+		return
+	}
+	s, err := sv.wk.Pages.EditorRead(slug)
+	if err != nil {
+		serverError(w, r, err)
+		return
+	}
+	if s.Current == nil {
+		http.NotFound(w, r)
+		return
+	}
+	q, text := r.URL.Query(), *s.Current
+	answer := M{"file_hash": mdtext.ContentHash(text)}
+	if held := q.Get("hash"); held == "" || held == answer["file_hash"] {
+		writeJSON(w, http.StatusOK, answer)
+		return
+	}
+	if q.Has("h") {
+		_, start, end, ok := render.FindSection(text, 0, render.HeadingKey(q.Get("h")))
+		if !ok { // the section isn't there once: nothing to take
+			writeJSON(w, http.StatusOK, answer)
+			return
+		}
+		answer["start_char"], answer["end_char"] = start, end
+		text = strings.TrimRight(mdtext.RuneSlice(text, start, end), "\n")
+	}
+	sv.wk.Pages.KeepGivenBase(*s.Current)
+	answer["content"], answer["by"] = text, sv.wk.Pages.OtherAuthor(sv.wk.Access.PagePathKey(slug), rq.User.Name)
+	writeJSON(w, http.StatusOK, answer)
+}
+
 // changedMeanwhile: the auto-save s refused, its page changed by hand
 // between the read and the write: the editor's conflict, as saveConflict
 // answers one changed since it loaded (409 file_changed), with the hash

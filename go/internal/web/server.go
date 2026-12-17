@@ -379,7 +379,8 @@ func handedListener(fd string) (net.Listener, error) {
 
 // idle: when the last request came (or ended), and how many run now, for
 // exitWhenIdle. The healthcheck isn't one: whoever watches Zonewiki would keep
-// it up for ever.
+// it up for ever; nor an open editor's question whether its page changed
+// (apiPageHash), which the editor asks on its own, not its user.
 var idle struct {
 	last atomic.Int64 // UnixNano
 	busy atomic.Int64
@@ -405,7 +406,7 @@ func idleAfter(after time.Duration) time.Duration {
 // countRequests keeps idle up to date around next.
 func (sv *Server) countRequests(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/health" {
+		if r.URL.Path == "/api/health" || strings.HasPrefix(r.URL.Path, "/api/page-hash/") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -577,7 +578,7 @@ var visitorRoutes = map[string]bool{
 // page, a checkbox ticked on a page. Not uploads, renames, deletes or
 // restores (spam, and what is lost), and nothing of tasks or notes.
 var visitorEdits = map[string]bool{
-	"GET /edit/{slug...}": true, "POST /edit/{slug...}": true, "POST /api/save/{slug...}": true,
+	"GET /edit/{slug...}": true, "POST /edit/{slug...}": true, "POST /api/save/{slug...}": true, "GET /api/page-hash/{slug...}": true,
 	"GET /new": true, "POST /new": true, "POST /api/preview": true,
 	"POST /api/toggle-checkbox/{slug...}": true,
 }

@@ -45,6 +45,7 @@ func (sv *Server) pageRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /edit/{slug...}", sv.editPage)
 	mux.HandleFunc("POST /edit/{slug...}", sv.writesPages(sv.savePage))
 	mux.HandleFunc("POST /api/save/{slug...}", sv.writesPages(sv.apiSave))
+	mux.HandleFunc("GET /api/page-hash/{slug...}", sv.apiPageHash)
 	mux.HandleFunc("POST /api/editor-choice", sv.editorChoiceRoute)
 	mux.HandleFunc("GET /new", func(w http.ResponseWriter, r *http.Request) {
 		// The spaces the page can go into: those the user writes in (a

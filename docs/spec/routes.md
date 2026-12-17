@@ -30,6 +30,7 @@ A file name starting with `_` (`_notes`, `a/_notes`) is still a page.
 | GET    | `/edit/<slug>`        | Show the in-browser editor for a page           |
 | POST   | `/edit/<slug>`        | Save edited content to `<slug>.md`               |
 | POST   | `/api/save/<slug>`    | Write page content to disk silently (no git commit, no redirect); used by auto-save; its answers below |
+| GET    | `/api/page-hash/<slug>` | An open editor's question whether the page changed: `{file_hash}`; with `hash` (the editor's) and the page changed since, also `content` (with `h`, the section of that heading line, and `start_char`, `end_char`) and `by`; nothing written, no use for the idle exit; 404 for a page not there or not seen, as `/edit/<slug>` refuses (Live changes in `docs/spec/editor.md`) |
 | POST   | `/api/toggle-checkbox/<slug>` | Toggle the Nth checkbox in a page (`idx` param, with its line's `key`); see Ticking a checkbox, below |
 | POST   | `/api/editor-choice`  | The editor's switch keeps the editor turned to (`editor=visual` or `markdown`) as the signed-in user's, in their watch file, never a name the form gives: 204; 400 another value; 500 when their watch file can't be read (left as it is); 404 for who may not watch, a viewer's 403 (`viewerGate`), a visitor and a token without a session sent to `/login` (Choosing the editor in `docs/spec/editor.md`) |
 | POST   | `/api/preview`        | Render posted markdown to HTML (for live editor preview); `?page=` the page being edited (your own private page: its links to new shared pages are marked) |

@@ -692,6 +692,23 @@ a note under Done says "Merged bob's changes" (or "Merged changes made meanwhile
 Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
 it settles at the first pause in typing.
 
+### Live changes
+
+An open editor takes others' changes while its user pauses, not only at its own save.
+Every 5 seconds, while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing), and when the tab comes to the front, it asks `GET /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editor.js`, in the save queue, so never across a save).
+
+| The editor | What it does |
+|---|---|
+| Everything typed is saved, the page unchanged | nothing |
+| Everything typed is saved, the page changed | takes the page as it is now as a merged save's answer (`takeMerged`, A merged save in the editor): one undoable step, the note "Merged bob's changes", the new hash and section range |
+| Typed since its last save | nothing: the auto-save, 2 s after the last key, merges (Merge on save) or brings up the banner (A clash) |
+| The banner up, Merge by hand's markers, Done sent, a new page not saved yet | nothing |
+
+The answer is the page's hash alone (`{file_hash}`, `mdtext.ContentHash` of the file as the store reads it, no git) while it is the one sent;
+changed, it adds the text (`content`, a section's with `start_char`/`end_char`, none where its heading isn't there once) and `by`, as a merged save's, and keeps the text as a given base, which the editor's next save merges from (The texts merged from).
+Nothing is written: a save of the editor's unchanged text with `merge=1` would merge to the page's text, but a save of the text a page holds commits another user's draft there first and notes its writer where nobody is (`sameTextDraft`), so asking would make a version or a draft of someone who typed nothing.
+Who may ask is who may open the page's editor (`refusePage`, `refuseWrite`), a visitor of a wiki public to edit too (`visitorEdits`); it isn't use for the idle exit (`countRequests`, Started by systemd in `docs/spec/deployment.md`).
+
 ### A clash
 
 The banner for a clash says "bob changed the same lines while you were editing." (or "This page was changed …" when Zonewiki doesn't know who, and for a visitor);

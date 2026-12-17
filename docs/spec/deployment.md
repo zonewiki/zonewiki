@@ -639,7 +639,7 @@ With `ZONE_IDLE_EXIT` (a duration: `15m`, `1h`; unset or `off`: never) Zonewiki 
 and uses no memory until the next one starts it again:
 that one waits in the socket for the start, a fraction of a second, since the search index is in its files.
 
-What counts as a request is everything but `/api/health`, so whatever watches Zonewiki doesn't keep it up;
+What counts as a request is everything but `/api/health`, so whatever watches Zonewiki doesn't keep it up, and `/api/page-hash/…`, an open editor's own question whether its page changed (Live changes in `docs/spec/editor.md`);
 a browser tab nobody is at asks nothing either (`whileUsed`, Modules in `docs/spec/navigation.md`).
 
 Zonewiki stays up:

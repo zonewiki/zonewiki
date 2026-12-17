@@ -17,7 +17,9 @@ PAGE = "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
 
 @pytest.fixture()
 def editors(page, new_page, wiki, monkeypatch):
-    """alice's and bob's editors on plans, both loaded from the same text."""
+    """alice's and bob's editors on plans, both loaded from the same text,
+    taking a change made elsewhere only at their own saves (took_live
+    turns live changes on)."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     wiki.write("plans", PAGE)
     wiki.git("add", "-A")
@@ -26,6 +28,7 @@ def editors(page, new_page, wiki, monkeypatch):
     for pg, name in ((page, "alice"), (bob, "bob")):
         pg.request.post("/login", form={"username": name, "password": "pw"})
         pg.goto("/edit/plans")
+        no_live_changes(pg)
     return page, bob
 
 
@@ -37,6 +40,58 @@ def type_after(pg, text, anchor):
 
 def saved(pg):
     expect(pg.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=6000)
+
+
+def no_live_changes(pg):
+    """pg's editor doesn't take changes made elsewhere while nothing is
+    typed (live changes): a test of a save's merge or clash would otherwise
+    depend on whether its question comes before the first key."""
+    pg.route("**/api/page-hash/**", lambda route: route.abort())
+
+
+def took_live(pg, want, by="bob"):
+    """pg's editor, nothing typed, takes want once someone is at the tab
+    (the pointer moves): no conflict, the note says whose it is."""
+    pg.unroute("**/api/page-hash/**")
+    pg.mouse.move(3, 3)
+    pg.mouse.move(9, 9)
+    page_editor(pg).expect_text(want, timeout=8000)
+    expect(pg.locator("#merge-note")).to_have_text(f"Merged {by}’s changes")
+    expect(pg.locator(".conflict-banner")).to_have_count(0)
+    expect(pg.locator("#save-dot")).not_to_have_class("save-dot unsaved")
+
+
+@pytest.mark.both_surfaces
+def test_an_idle_editor_takes_a_change_made_elsewhere(editors, wiki, editor_surface):
+    """bob saves; alice, who typed nothing, gets his line without a save of
+    her own: nothing written for her, no version made; her next change
+    saves on top of his."""
+    alice, bob = editors
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    head = wiki.head()
+    want = PAGE.replace("Second.", "Second. By Bob.")
+    took_live(alice, want)
+    assert wiki.read("plans") == want
+    assert wiki.head() == head
+    type_after(alice, " By Alice.", "First.")
+    saved(alice)
+    assert wiki.read("plans") == want.replace("First.", "First. By Alice.")
+    expect(alice.locator(".conflict-banner")).to_have_count(0)
+
+
+def test_an_idle_section_editor_takes_a_change_to_its_section(editors, wiki):
+    """alice edits ## Two alone; bob changes the page: her section is the
+    page's as it is now."""
+    alice, bob = editors
+    alice.goto("/edit/plans?section=2")
+    page_editor(alice).expect_text("## Two\n\nSecond.")
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    took_live(alice, "## Two\n\nSecond. By Bob.")
+    type_after(alice, " By Alice.", "By Bob.")
+    saved(alice)
+    assert wiki.read("plans") == PAGE.replace("Second.", "Second. By Bob. By Alice.")
 
 
 @pytest.mark.both_surfaces
@@ -274,6 +329,7 @@ def test_replace_changed_lines(page, wiki, old, new):
 def section_clash(page, wiki, theirs):
     """An editor on ## Two, then the page changed to theirs, the same lines too."""
     wiki.write("plans", PAGE)
+    no_live_changes(page)
     page.goto("/edit/plans?section=2")
     wiki.write("plans", theirs)
     type_after(page, " Mine.", "Second.")
