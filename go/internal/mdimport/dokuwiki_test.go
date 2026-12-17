@@ -425,3 +425,16 @@ func TestAPageNamedStartOnlyEncodedIsNoStartPage(t *testing.T) {
 		t.Errorf("pages %v, index %q", slugs, plan.Index.Text)
 	}
 }
+
+func TestAHeadingHoldingLinesOfVerbatimTextLinksOnOneLine(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{
+		"pages/z.txt": "===== a %%\n\n<div onmouseover=alert(1)>%% =====\n",
+		"pages/w.txt": "====== b <nowiki>\n\n<div onmouseover=alert(2)></nowiki> ======\n",
+		"pages/y.txt": "[[z#a_div_onmouseover_alert_1]] [[w]]\n\n===== c %%\n\n<div onmouseover=alert(3)>%% =====\n[[#c_div_onmouseover_alert_3]]\n",
+	})
+	env := &render.Env{Wikilink: func(inner string) (string, string, string) { return "<a>", "", "</a>" }}
+	md := page(t, plan, "dw/y")
+	if html := render.Markdown(md, env, false); strings.Contains(html, "<div") || strings.Count(md, "]]") != 3 {
+		t.Errorf("md %q\nhtml %s", md, html)
+	}
+}

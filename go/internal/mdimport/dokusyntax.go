@@ -63,10 +63,23 @@ func firstDokuHeading(raw string) string {
 	masked, held := maskVerbatim(raw)
 	for _, line := range mdtext.SplitLines(masked) {
 		if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil && g[2] != "" {
-			return unmark(g[2], maskedRE, held)
+			return headingText(g[2], held)
 		}
 	}
 	return ""
+}
+
+// headingText: a heading's text as written (dokuHeadingRE's in text
+// masked by maskVerbatim, held what it holds), on one line: what it holds
+// as written may span lines, and a title or a link's section must not,
+// or its link ends there and the text after stands as markdown.
+func headingText(masked string, held []string) string {
+	return strings.Map(func(r rune) rune {
+		if mdtext.LineBreak(r) {
+			return ' '
+		}
+		return r
+	}, unmark(masked, maskedRE, held))
 }
 
 var mdSubheadingRE = regexp.MustCompile(`^#{2,6} (.*)$`)

@@ -401,7 +401,7 @@ func (d *dokuwiki) heading(n *note, section string) string {
 		masked, held := maskVerbatim(n.raw)
 		for _, line := range mdtext.SplitLines(masked) {
 			if g := dokuHeadingRE.FindStringSubmatch(mdtext.LineBody(line)); g != nil {
-				h := unmark(g[2], maskedRE, held)
+				h := headingText(g[2], held)
 				if _, seen := anchors[sectionID(h)]; !seen {
 					anchors[sectionID(h)] = h
 				}
