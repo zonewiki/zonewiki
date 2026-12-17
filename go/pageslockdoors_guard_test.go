@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -168,6 +169,156 @@ var take = func(sv *Server) { sv.wk.Shared.WithPagesLocked(nil) }
 		}
 		if allowed, outside := pagesLockTakers(c.path, f); allowed != c.allowed || !slices.Equal(outside, c.outside) {
 			t.Errorf("%s: allowed %d, outside %v; want %d, %v", c.path, allowed, outside, c.allowed, c.outside)
+		}
+	}
+}
+
+// pagesHeldFree: where a PagesHeld may be made or kept: package shared,
+// which makes it (its tests hand the zero value to CheckHeld), and
+// sharedtest, the tests' way to hold the lock (HoldPages returns one,
+// after Fatalf the zero value).
+var pagesHeldFree = []string{"internal/shared/"}
+
+// TestNoPagesHeldIsMadeOutsideShared: outside pagesHeldFree, in every Go
+// file under go/ (tests too, whatever their build tags; testdata
+// skipped), shared.PagesHeld (under any import name) is named only as a
+// parameter's type, in a func's signature or a func type: so a value
+// comes only from the WithPagesLocked that handed it down, or from a
+// test's sharedtest.HoldPages, never a zero value. A dot import of shared
+// fails too, since it names the type unseen. What it doesn't see: a
+// generic function's zero value of a type parameter made PagesHeld
+// elsewhere by inference, and reflection. CheckHeld refuses at run time
+// what gets past it.
+func TestNoPagesHeldIsMadeOutsideShared(t *testing.T) {
+	read := 0
+	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		p = filepath.ToSlash(p)
+		if d.IsDir() && (p == "testdata" || strings.HasSuffix(p, "/testdata") || p == "vendor") {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(p, ".go") {
+			return nil
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, p, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		read++
+		for _, where := range pagesHeldZeroes(fset, p, f) {
+			t.Errorf("%s: names shared.PagesHeld other than as a parameter's type, which can make one of no lock: "+
+				"take the PagesHeld your door's WithPagesLocked handed you, or a test's sharedtest.HoldPages", where)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if read == 0 {
+		t.Error("the walk read no Go file")
+	}
+}
+
+// pagesHeldZeroes: in file f at path p, where (p:line) shared.PagesHeld
+// is named other than as a parameter's type, and where shared is
+// imported with a dot; none in pagesHeldFree.
+func pagesHeldZeroes(fset *token.FileSet, p string, f *ast.File) []string {
+	if pagesLockAllowed(p, pagesHeldFree) {
+		return nil
+	}
+	var found []string
+	at := func(n ast.Node) string { return fmt.Sprintf("%s:%d", p, fset.Position(n.Pos()).Line) }
+	names := map[string]bool{}
+	for _, im := range f.Imports {
+		if im.Path.Value != `"zonewiki/internal/shared"` {
+			continue
+		}
+		switch {
+		case im.Name == nil:
+			names["shared"] = true
+		case im.Name.Name == ".":
+			found = append(found, at(im)+" (a dot import of shared)")
+		case im.Name.Name != "_":
+			names[im.Name.Name] = true
+		}
+	}
+	params := map[ast.Expr]bool{} // the parameters' types
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.FuncType:
+			for _, field := range n.Params.List {
+				params[field.Type] = true
+			}
+		case *ast.SelectorExpr:
+			if x, ok := n.X.(*ast.Ident); ok && names[x.Name] && n.Sel.Name == "PagesHeld" && !params[n] {
+				found = append(found, at(n))
+			}
+		}
+		return true
+	})
+	return found
+}
+
+// pagesHeldZeroes reports every spelling that makes or keeps a PagesHeld
+// of no lock: a literal, var, new, a struct field, a type alias, a named
+// result, a type argument, a chan, the import under another name and a dot
+// import; it passes a callback's parameter, a parameter handed on and
+// sharedtest.
+func TestThePagesHeldGuardCatchesAZeroValue(t *testing.T) {
+	for _, c := range []struct {
+		name, path, src string
+		want            int
+	}{
+		{"literal", "internal/web/zz.go", `package web
+import "zonewiki/internal/shared"
+func f(sv *Server) { sv.write(shared.PagesHeld{}) }`, 1},
+		{"var", "internal/web/zz_test.go", `package web
+import "zonewiki/internal/shared"
+func f(sv *Server) { var ph shared.PagesHeld; sv.write(ph) }`, 1},
+		{"new", "internal/content/zz.go", `package content
+import "zonewiki/internal/shared"
+func f(cn *Content) { cn.write(*new(shared.PagesHeld)) }`, 1},
+		{"struct field", "internal/spaces/zz.go", `package spaces
+import "zonewiki/internal/shared"
+type held struct{ ph shared.PagesHeld }`, 1},
+		{"another name", "internal/spaces/zz.go", `package spaces
+import sharedpkg "zonewiki/internal/shared"
+func f(sps *Spaces) { sps.write(sharedpkg.PagesHeld{}) }`, 1},
+		{"alias", "internal/web/zz.go", `package web
+import "zonewiki/internal/shared"
+type held = shared.PagesHeld`, 1},
+		{"dot import", "internal/web/zz.go", `package web
+import . "zonewiki/internal/shared"
+func f(sv *Server) { sv.write(PagesHeld{}) }`, 1},
+		{"named result", "internal/web/zz.go", `package web
+import "zonewiki/internal/shared"
+func f() (ph shared.PagesHeld) { return }`, 1},
+		{"type argument", "internal/web/zz.go", `package web
+import "zonewiki/internal/shared"
+func zero[T any]() (z T) { return }
+func f(sv *Server) { sv.write(zero[shared.PagesHeld]()) }`, 1},
+		{"chan", "internal/web/zz.go", `package web
+import "zonewiki/internal/shared"
+func f(sv *Server, c chan shared.PagesHeld) { close(c); sv.write(<-c) }`, 1},
+		{"callback and handed on", "internal/web/zz.go", `package web
+import "zonewiki/internal/shared"
+func f(sv *Server) { sv.wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { g(sv, ph) }) }
+func g(sv *Server, ph shared.PagesHeld) { sv.write(ph) }
+type writer func(shared.PagesHeld, string) error`, 0},
+		{"sharedtest", "internal/shared/sharedtest/zz.go", `package sharedtest
+import "zonewiki/internal/shared"
+func zero() shared.PagesHeld { return shared.PagesHeld{} }`, 0},
+	} {
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, c.path, c.src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := pagesHeldZeroes(fset, c.path, f); len(got) != c.want {
+			t.Errorf("%s: reported %v; want %d", c.name, got, c.want)
 		}
 	}
 }
