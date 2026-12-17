@@ -25,32 +25,30 @@ import (
 // its path from go/ ("internal/taskfiles/lists.go"). Every other package
 // (the standard library, the modules go.mod requires) is type-checked from
 // its source too (go/importer's "source"), so that what goes through one
-// keeps its type (slices.Contains(owners, "alice"): the "alice" is an
-// owner). Files are taken as go build takes them (build constraints: the
+// keeps its type (slices.Clone(owners)[0] is an owner). Files are taken as go build takes them (build constraints: the
 // system, cgo, GOEXPERIMENT). Every type error fails the test: a name left
-// unresolved would let anything pass. owner: the type taskmodel.Owner.
+// unresolved would let anything pass.
 //
 // The source is read and checked once for a test run, by the first guard
 // that asks, and the guards after it are handed the same: checking it is
 // most of what such a guard takes, and none of them changes what it reads.
 // A first reading that failed fails each of them.
-func readTypedSource(t *testing.T) (*source, types.Type) {
+func readTypedSource(t *testing.T) *source {
 	t.Helper()
-	typedSource.once.Do(func() { typedSource.s, typedSource.owner, typedSource.im = checkTypedSource(t) })
+	typedSource.once.Do(func() { typedSource.s, typedSource.im = checkTypedSource(t) })
 	if typedSource.s == nil {
 		t.Fatal("the source couldn't be read and type-checked (the first guard to ask says why)")
 	}
 	c := *typedSource.s // the maps stay shared and are only read; t and known are the asking test's
 	c.t, c.known = t, map[string]bool{}
-	return &c, typedSource.owner
+	return &c
 }
 
 // typedSource: what readTypedSource read, for the guards after the first.
 var typedSource struct {
-	once  sync.Once
-	s     *source
-	owner types.Type
-	im    *internalImporter // its packages, for TestTheStoreIsReachedThroughTheWiki
+	once sync.Once
+	s    *source
+	im   *internalImporter // its packages, for TestTheStoreIsReachedThroughTheWiki
 }
 
 // readTaggedSource: readTypedSource's reading of the build with the tag
@@ -59,7 +57,7 @@ var typedSource struct {
 // guards that hold the tagged build too.
 func readTaggedSource(t *testing.T) *source {
 	t.Helper()
-	taggedSource.once.Do(func() { taggedSource.s, _, _ = checkTypedSource(t, "sqlitestore") })
+	taggedSource.once.Do(func() { taggedSource.s, _ = checkTypedSource(t, "sqlitestore") })
 	if taggedSource.s == nil {
 		t.Fatal("the tagged build's source couldn't be read and type-checked (the first guard to ask says why)")
 	}
@@ -76,7 +74,7 @@ var taggedSource struct {
 
 // checkTypedSource does readTypedSource's reading and checking, of the
 // build with tags (none: Zonewiki's own).
-func checkTypedSource(t *testing.T, tags ...string) (*source, types.Type, *internalImporter) {
+func checkTypedSource(t *testing.T, tags ...string) (*source, *internalImporter) {
 	t.Helper()
 	s := &source{fset: token.NewFileSet(), files: map[string]*ast.File{}, info: &types.Info{
 		Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}, Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}}
@@ -90,10 +88,9 @@ func checkTypedSource(t *testing.T, tags ...string) (*source, types.Type, *inter
 	conf := types.Config{Importer: im, Error: im.failed}
 	s.pkg, _ = conf.Check("main", s.fset, files, s.info)
 	if len(im.errs) > 0 {
-		t.Fatalf("the source didn't type-check (%d errors), so the guard can't tell an owner by its type:\n%s",
+		t.Fatalf("the source didn't type-check (%d errors), so the guards can't tell a name by its type:\n%s",
 			len(im.errs), strings.Join(im.errs[:min(len(im.errs), 10)], "\n"))
 	}
-	model := im.pkgs["zonewiki/internal/taskmodel"]
 	s.wiki = im.pkgs["zonewiki/internal/wiki"]
 	s.store = im.pkgs["zonewiki/internal/store"]
 	s.access = im.pkgs["zonewiki/internal/access"]
@@ -109,12 +106,11 @@ func checkTypedSource(t *testing.T, tags ...string) (*source, types.Type, *inter
 	s.place = im.pkgs["zonewiki/internal/place"]
 	s.people = im.pkgs["zonewiki/internal/people"]
 	s.pagefiles = im.pkgs["zonewiki/internal/pagefiles"]
-	if s.pkg == nil || model == nil || model.Scope().Lookup("Owner") == nil || s.files[ownerFile[0]] == nil ||
-		im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.store == nil || s.access == nil || s.content == nil || s.shared == nil || s.pages == nil || s.tasks == nil || s.search == nil || s.news == nil || s.spaces == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.pagefiles == nil || s.function("OwnerPlace") == nil ||
+	if s.pkg == nil || im.pkgs["zonewiki/internal/taskmodel"] == nil || im.pkgs["zonewiki/internal/taskfiles"] == nil || s.wiki == nil || s.store == nil || s.access == nil || s.content == nil || s.shared == nil || s.pages == nil || s.tasks == nil || s.search == nil || s.news == nil || s.spaces == nil || s.mcp == nil || s.web == nil || s.place == nil || s.people == nil || s.pagefiles == nil || s.function("OwnerPlace") == nil ||
 		s.pkg.Imports() == nil || len(s.info.Types) == 0 {
 		t.Fatal("the packages' names weren't resolved: the guard would pass whatever the source says")
 	}
-	return s, model.Scope().Lookup("Owner").Type(), im
+	return s, im
 }
 
 // driverExports: the source importer, but for the SQLite driver's

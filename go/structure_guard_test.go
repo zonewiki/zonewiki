@@ -51,7 +51,7 @@ const maxComplexity = 15
 // package and in go/internal/, that are state (stateVars says which), are
 // the ones listed in processOwn and processState, no more and no fewer.
 func TestTheProcessKeepsNoNewState(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	found := map[string]string{}
 	for where, why := range stateVars(s) {
 		found[where] = why

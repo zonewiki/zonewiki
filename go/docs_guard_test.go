@@ -47,7 +47,7 @@ var docFolders = []string{"internal/wiki", "internal/content", "internal/shared"
 // outside Zonewiki (fulfilsOutside) and a constant or variable in a
 // commented group.
 func TestExportedNamesSayWhatTheyAre(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	typed, outside := packagesOf(s)
 	ifaces := interfacesOf(outside)
 	if len(ifaces["Error"]) == 0 || len(ifaces["Write"]) == 0 || typed["internal/render"] == nil {

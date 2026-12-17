@@ -29,7 +29,7 @@ import (
 // store's members they select (Land, not GitCommit); a subcommand put
 // together from pieces ("com"+"mit").
 func TestContentIsCommittedByLandOnly(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	git := gitArgsCallers(t, s)
 	commits := map[types.Object]bool{}
 	tn, _ := s.store.Scope().Lookup("Store").(*types.TypeName)
@@ -133,7 +133,7 @@ var landOnlyToday = map[string]int{
 // (and the tests): each use of either field (a key of a literal, a
 // selection), by what it is.
 func TestContentLandsItsWritesThroughOneDoor(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	tn, _ := s.store.Scope().Lookup("Landing").(*types.TypeName)
 	var writes, paths, also types.Object
 	if tn != nil {

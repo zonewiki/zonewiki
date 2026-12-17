@@ -32,7 +32,7 @@ import (
 // variable (the call names no function that reads); x/sys/unix (no
 // package here imports it).
 func TestTheWikisFilesAreReadThroughTheStore(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	reads := storageReadNames(t, s)
 	storageReadsBelow(s, reads)
 	found := map[string][]string{}
@@ -564,7 +564,7 @@ func TestEachStorageReadThatStaysSaysWhy(t *testing.T) {
 // their own folders, and a call through an interface of the caller's own
 // (a review reads for one).
 func TestThePageStoreIsOpenedByAccessAlone(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	var open types.Object
 	if tn, _ := s.store.Scope().Lookup("Store").(*types.TypeName); tn != nil {
 		open, _, _ = types.LookupFieldOrMethod(types.NewPointer(tn.Type()), true, s.store, "OpenPages")

@@ -102,7 +102,7 @@ var kindsMayNameFolders = []string{"internal/web", "internal/mcp"}
 // wk.Pages.Kinds.Words and Kinds.All()[i].Words both count; what it doesn't
 // see: tests, reflection.
 func TestOnlySearchNamesTheKindsWords(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	embedsPkg := typedSource.im.pkgs["zonewiki/internal/embeds"]
 	if embedsPkg == nil || embedsPkg.Scope().Lookup("Kinds") == nil || embedsPkg.Scope().Lookup("Kind") == nil {
 		t.Fatal("package embeds (Kinds, Kind) wasn't read: the guard would pass whatever the source says")

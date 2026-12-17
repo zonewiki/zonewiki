@@ -122,7 +122,7 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 		}
 	}
 
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	named := map[string]bool{}
 	for _, p := range s.held() {
 		if p == nil {
@@ -220,7 +220,7 @@ func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 		}
 	}
 
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	typed, outside := packagesOf(s)
 	ifaces := interfacesOf(outside)
 	fset := token.NewFileSet()
@@ -251,7 +251,7 @@ func TestUnbuiltFilesAreStandIns(t *testing.T) {
 	if build.Default.GOOS != "linux" {
 		t.Skip("unbuiltStandIns is Linux's, where the guards run")
 	}
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	for _, dir := range slices.Sorted(maps.Keys(unbuiltStandIns)) {
 		names, _ := filepath.Glob(dir + "/*.go")
 		if len(names) == 0 {

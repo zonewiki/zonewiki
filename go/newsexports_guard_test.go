@@ -46,7 +46,7 @@ const (
 // KickDigests, TaskWritten and Mails, which only the wiki calls, pass here;
 // who may call them is TestNewsHooksAreTheWikisAlone's.
 func TestEveryNewsExportIsUsedAbove(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	checkExportsUsedAbove(t, s, s.news, "News", "internal/news", "newsNotUsedAbove", newsNotUsedAbove)
 }
 
@@ -79,7 +79,7 @@ var newsHookRoutes = []struct{ pkg, typ, name, home string }{
 // Not seen: a test file (the guards read none, so any test may call all of
 // them), and a call by reflection (MethodByName with the name).
 func TestNewsHooksAreTheWikisAlone(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	today := map[string]int{
 		"internal/wiki/startup.go committed":     1, // TellCommit: the store's commit hook
 		"internal/wiki/startup.go settingsTaken": 1, // KickDigests: the store's settings hook

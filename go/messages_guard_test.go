@@ -118,7 +118,7 @@ var wholeTexts = map[string]string{
 // wiki.X by the web, the tools or main (namedWikiXAbove); no said is
 // written as a composite literal outside internal/said.
 func TestMessagesAreTheCatalogs(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	tn, ok := s.lookup("message").(*types.TypeName)
 	sn, okSaid := s.lookup("said").(*types.TypeName)
 	refuse, refuseAs := refusers(s)

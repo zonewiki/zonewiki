@@ -34,7 +34,7 @@ import (
 // StatePath call whose name no owner has fails too: a new .zone file gets
 // its owner here.
 func TestEachZoneFileHasOneOwner(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	statePath, _, _ := types.LookupFieldOrMethod(types.NewPointer(s.store.Scope().Lookup("Store").Type()), true, s.store, "StatePath")
 	if _, ok := statePath.(*types.Func); !ok {
 		t.Fatal("the store has no method Store.StatePath: the guard would pass whatever the source says. Name what makes a .zone path now.")

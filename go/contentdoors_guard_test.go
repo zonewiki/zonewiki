@@ -106,7 +106,7 @@ var contentDoorFolders = []string{".", "internal/web", "internal/mcp", "internal
 // asked. What it doesn't see: tests (the wiki's, mcp's, news' tests use
 // some for their setup), a call by reflection or through an interface.
 func TestNoContentDoorIsNamedAboveIt(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	pkgs := []*types.Package{s.shared, s.pages, s.tasks, s.content}
 	lists := []map[string]string{sharedNotUsedAbove, pagesNotUsedAbove, tasksNotUsedAbove, contentNotUsedAbove}
 	doors := map[types.Object]string{}

@@ -59,7 +59,7 @@ var sharedNotUsedAbove = map[string]string{
 // used by a file outside it that go build takes (content and above), or is
 // on sharedNotUsedAbove with why.
 func TestEverySharedExportIsUsedAbove(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	checkExportsUsedAbove(t, s, s.shared, "Shared", "internal/shared", "sharedNotUsedAbove", sharedNotUsedAbove)
 }
 
@@ -131,7 +131,7 @@ var pagesNotUsedAbove = map[string]string{
 // by a file outside it that go build takes (content and above), or is on
 // pagesNotUsedAbove with why.
 func TestEveryPagesExportIsUsedAbove(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	checkExportsUsedAbove(t, s, s.pages, "Pages", "internal/pages", "pagesNotUsedAbove", pagesNotUsedAbove)
 }
 
@@ -218,7 +218,7 @@ var tasksNotUsedAbove = map[string]string{
 // by a file outside it that go build takes (content and above), or is on
 // tasksNotUsedAbove with why.
 func TestEveryTasksExportIsUsedAbove(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	checkExportsUsedAbove(t, s, s.tasks, "Tasks", "internal/tasks", "tasksNotUsedAbove", tasksNotUsedAbove)
 }
 
@@ -251,7 +251,7 @@ const (
 // it is unexported or listed. What it doesn't see: a method called
 // through an interface (String, Error), which is listed.
 func TestEveryContentExportIsUsedAbove(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	checkExportsUsedAbove(t, s, s.content, "Content", "internal/content", "contentNotUsedAbove", contentNotUsedAbove)
 }
 

@@ -31,7 +31,7 @@ import (
 // Not seen: the tests, which set repositories up with git, and wikitest,
 // which only tests import.
 func TestGitIsAskedThroughTheStore(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	git := gitArgsCallers(t, s)
 	found := map[string][]string{}
 	for where, at := range s.outside(nil, func(n ast.Node) bool {

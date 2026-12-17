@@ -24,7 +24,7 @@ import (
 // apart (wk.Head doesn't compile). Each row's floor is a little under
 // the names its type has, so a guard reading the wrong type fails.
 func TestNoLayerShadowsWhatItEmbeds(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	for _, row := range []struct {
 		pkg       *types.Package
 		name      string
@@ -118,7 +118,7 @@ var wikiLayerTypes = []string{"access.Access", "content.Content", "news.News", "
 // type-checked, so not read here (TestOnlyTheWikiMakes/Store reads their
 // store.X as written).
 func TestEachLayerHasOneSpelling(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	shared := typedSource.im
 	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
 		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}

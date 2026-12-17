@@ -50,6 +50,6 @@ const (
 // go/internal/search that go build takes (the wiki, web, mcp, main), or
 // is on searchNotUsedAbove with why.
 func TestEverySearchExportIsUsedAbove(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	checkExportsUsedAbove(t, s, s.search, "Search", "internal/search", "searchNotUsedAbove", searchNotUsedAbove)
 }

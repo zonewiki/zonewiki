@@ -1273,7 +1273,7 @@ var peopleForAnyone = map[string]string{
 // alone, and every exported name of package people is on that list or on
 // peopleForAnyone.
 func TestOnlyTheWikiAsksWhoIsInWhat(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	if s.people == nil {
 		t.Fatal("package people wasn't read: the guard would pass whatever the source says")
 	}
@@ -1417,7 +1417,7 @@ var tasklogicWikiOnly = []string{"NewsAllAs", "NewsIn", "NewsAllIn"}
 // main, the tools and the web don't name them either (read by name, as
 // written: a test that names one fails whatever it is).
 func TestOnlyTheWikiTellsTaskNews(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	var logic *types.Package
 	for _, p := range s.wiki.Imports() {
 		if p.Path() == "zonewiki/internal/tasklogic" {
@@ -1494,7 +1494,7 @@ var historyWikiOnly = map[string]string{
 // source leaves out, are read for the functions', methods' and types' names
 // (a field's is too common a word).
 func TestOnlyTheWikiReadsHiddenChanges(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	var history *types.Package
 	for _, p := range s.wiki.Imports() {
 		if p.Path() == "zonewiki/internal/history" {
@@ -1666,7 +1666,7 @@ var osWriters = []string{"WriteFile", "Create", "CreateTemp", "OpenFile", "Renam
 // pagefilesWriters names use os's writers or package atomicfile, as often
 // as it says.
 func TestOnlyTheListedPagefilesWrite(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	found := map[string][]string{}
 	for where, at := range s.outside(nil, func(n ast.Node) bool {
 		id, ok := n.(*ast.Ident)
@@ -1922,7 +1922,7 @@ func (s *source) held() []*types.Package {
 // what they select.
 func readSource(t *testing.T) *source {
 	t.Helper()
-	typed, _ := readTypedSource(t)
+	typed := readTypedSource(t)
 	s := &source{t: t, known: map[string]bool{}, fset: typed.fset, files: packageFiles(typed), info: typed.info, pkg: typed.pkg, wiki: typed.wiki, store: typed.store, access: typed.access, content: typed.content, shared: typed.shared, pages: typed.pages, tasks: typed.tasks, search: typed.search, news: typed.news, spaces: typed.spaces, mcp: typed.mcp, web: typed.web, place: typed.place, people: typed.people, pagefiles: typed.pagefiles}
 	if s.pkg == nil || s.function("PlaceOf") == nil || s.member("Place", "Kind") == nil || s.member("Settings", "MemberOf") == nil {
 		t.Fatal("the package's names weren't resolved: the guards would pass whatever the source says")
@@ -2331,7 +2331,7 @@ func TestAPageIsWrittenInOnePlace(t *testing.T) {
 	}
 	// atomicfile's Rename and Remove, which move and take away a file,
 	// and its staging, which writes texts as a batch.
-	typed, _ := readTypedSource(t)
+	typed := readTypedSource(t)
 	var moves []types.Object
 	if p := typedSource.im.pkgs["zonewiki/internal/atomicfile"]; p != nil {
 		moves = []types.Object{p.Scope().Lookup("Rename"), p.Scope().Lookup("Remove"), p.Scope().Lookup("StageSynced"), p.Scope().Lookup("StageTexts"), p.Scope().Lookup("StageWritten")}

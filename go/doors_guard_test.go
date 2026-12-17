@@ -374,7 +374,7 @@ func doorsImportName(t *testing.T, f *ast.File, file string, pkg *types.Package)
 // goes to named with its place.
 func doorsNamedInTheWiki(t *testing.T, pg *types.Package, named func(obj types.Object, file string, line int)) {
 	t.Helper()
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	for id, obj := range s.info.Uses {
 		at := s.fset.Position(id.Pos())
 		if filepath.ToSlash(filepath.Dir(at.Filename)) == "internal/wiki" && obj.Pkg() == pg && obj.Parent() == pg.Scope() && obj.Exported() {

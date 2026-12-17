@@ -35,8 +35,13 @@ import (
 // which is TestWhatIsTheirsIsAskedInOnePlace's question; a file go build
 // leaves out here (another system's, ctime_other.go); and the tests.
 func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
-	s, owner := readTypedSource(t)
-	model := owner.(*types.Named).Obj().Pkg()
+	s := readTypedSource(t)
+	model := typedSource.im.pkgs["zonewiki/internal/taskmodel"]
+	ownerName, _ := model.Scope().Lookup("Owner").(*types.TypeName)
+	if ownerName == nil || s.files[ownerFile[0]] == nil {
+		t.Fatalf("taskmodel.Owner or %s wasn't found: the guard would see no owner", ownerFile[0])
+	}
+	owner := ownerName.Type()
 	stringMethod, _, _ := types.LookupFieldOrMethod(owner, false, nil, "String")
 	isText := func(e ast.Expr) bool { // o.String()
 		call, ok := ast.Unparen(e).(*ast.CallExpr)
@@ -105,5 +110,5 @@ func TestAnOwnerIsAskedNotSpelled(t *testing.T) {
 }
 
 // ownerFile: the file that knows how an owner is written, as the source
-// names it (readTypedSource).
+// names it (its key in readTypedSource's files).
 var ownerFile = []string{"internal/taskmodel/owner.go"}

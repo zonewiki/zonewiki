@@ -58,7 +58,7 @@ var gitDirName = regexp.MustCompile(`(?i)(^|[^a-z0-9_-])\.git($|[^a-z0-9_-])`)
 // string literals only. Comments don't count; the tests don't either (they
 // set repositories up).
 func TestOnlyTheStoreNamesGitsFolder(t *testing.T) {
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	vars := gitDirVars(s)
 	found := map[string]int{}
 	err := filepath.WalkDir(".", func(p string, d fs.DirEntry, err error) error {

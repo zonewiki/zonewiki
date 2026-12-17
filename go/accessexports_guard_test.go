@@ -451,7 +451,7 @@ func accessObjOf(info *types.Info) func(ast.Expr) types.Object {
 // either under another name is reported.
 func accessVarUsesInTheWiki(t *testing.T, access *types.Package, found map[string][]string) int {
 	t.Helper()
-	s, _ := readTypedSource(t)
+	s := readTypedSource(t)
 	seen := accessVarUses(s.fset, s.files, "internal/wiki", accessObjOf(s.info), found)
 	tests, err := filepath.Glob("internal/wiki/*_test.go")
 	if err != nil || len(tests) == 0 {
