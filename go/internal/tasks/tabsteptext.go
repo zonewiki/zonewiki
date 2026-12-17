@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -20,10 +21,8 @@ import (
 // tabStepSources: what the text rules read of regs (every registry there
 // is, as the step leaves them): All tasks' set, the main registry's; a
 // list's own set and owner, by its address read in a space (a list there
-// without tabs has Open alone; one no registry has is none); and whether
-// every reader of a place's text sees the main space (Within, the rule a
-// rename inside the main space follows in a space by: FollowsInto).
-func (tk *Tasks) tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksyntax.TabStepSources {
+// without tabs has Open alone; one no registry has is none).
+func tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksyntax.TabStepSources {
 	set := func(raw []byte) []tasksyntax.TaskTab {
 		tabs, _ := tasksyntax.DecodeTabs(raw)
 		return tabs
@@ -40,9 +39,17 @@ func (tk *Tasks) tabStepSources(regs map[access.Owner]*taskfiles.Registry, full 
 		}
 		return set(reg.Find(name).Extra["tabs"]), owner, true
 	}
-	main := tk.OwnerPlace(taskmodel.SharedOwner)
-	src.SeesMain = func(home access.Owner) bool { return tk.Within(tk.OwnerPlace(home), main) }
 	return src
+}
+
+// tabStepHome: the place of a text read by readers (a page's place, a
+// task file's owner's) whose plain list names are lists's: whether every
+// reader of it sees the main space is Within's answer, the rule a rename
+// inside the main space follows in a place by (FollowsInto), asked of
+// the text's own place (the guide's lists are the main space's, but not
+// all its readers need see it).
+func (tk *Tasks) tabStepHome(lists access.Owner, readers place.Place) tasksyntax.TabStepHome {
+	return tasksyntax.TabStepHome{Lists: lists, SeesMain: tk.Within(readers, tk.OwnerPlace(taskmodel.SharedOwner))}
 }
 
 // planTabStepText: into ps, the pages (IterPagesStrict) and the task
@@ -66,7 +73,7 @@ func (tk *Tasks) planTabStepText(ps *tabStepPlaces, owners []access.Owner, src t
 		if !tasksyntax.TasksRE.MatchString(text) {
 			continue // no embed: its place isn't asked (PlaceOf reads the guides' pulls)
 		}
-		if n := tasksyntax.StepTabsText(text, tk.ListsHome(page.Slug), src, page.Slug); n != text {
+		if n := tasksyntax.StepTabsText(text, tk.tabStepHome(tk.ListsHome(page.Slug), tk.PlaceOf(page.Slug)), src, page.Slug); n != text {
 			in := ps.in(tk.PlaceOf(page.Slug))
 			in.Pages, in.At[page.Path] = append(in.Pages, pagefiles.FileWrite{Path: page.Path, Text: &n}), at
 		}
@@ -76,9 +83,9 @@ func (tk *Tasks) planTabStepText(ps *tabStepPlaces, owners []access.Owner, src t
 		return fmt.Errorf("the task files can't be listed: %w", err)
 	}
 	rewrite := func(o access.Owner, t *taskfiles.Task, where string) bool {
-		changed := false
+		changed, home := false, tk.tabStepHome(o, tk.OwnerPlace(o))
 		for _, field := range []*string{&t.Title, &t.Description} {
-			if n := tasksyntax.StepTabsText(*field, o, src, where); n != *field {
+			if n := tasksyntax.StepTabsText(*field, home, src, where); n != *field {
 				*field, changed = n, true
 			}
 		}

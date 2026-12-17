@@ -8,6 +8,7 @@ import (
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/commitwords"
+	"zonewiki/internal/place"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -135,10 +136,10 @@ func TestTabStepSkipsAPageItCantRead(t *testing.T) {
 // HTML comment, across lines, and one whose words hold a blank line.
 func TestTabStepTextStepsWhatAPageRenders(t *testing.T) {
 	t.Parallel()
-	src := tabStepTextWiki(t).tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
+	src := tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
 	in := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n<!-- [[tasks: mine=1]] -->\n\n- [[tasks: mine=1\n  limit=2 tag=x]]\n\n[[tasks: mine=1\n\nlimit=2]] `[[tasks: mine=1]]`\n"
 	want := "Text\n\n    [[tasks: list=mine]]\n\n\\[[tasks: list=mine]]\n\n<!-- [[tasks: list=mine]] -->\n\n- [[tasks: list=mine tag=x]]\n\n[[tasks: list=mine]] `[[tasks: mine=1]]`\n"
-	if got := tasksyntax.StepTabsText(in, taskmodel.SharedOwner, src, ""); got != want {
+	if got := tasksyntax.StepTabsText(in, tasksyntax.TabStepHome{Lists: taskmodel.SharedOwner, SeesMain: true}, src, ""); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
@@ -234,17 +235,27 @@ func TestTabStepStopsWhereAListingFails(t *testing.T) {
 
 // The step names the main space's tabs in the text of a place only where
 // every reader of it sees the main space (Within, as a rename inside the
-// main space re-points links): with the main space narrowed to dev, in
-// dev's and alice's, not in ops' (vera), nor bob's private text.
-func TestTabStepSourcesSeeTheMainSpaceAsItsMembers(t *testing.T) {
+// main space re-points links), asked of the text's own place: with the
+// main space narrowed to dev, in its own, dev's and alice's, not in ops'
+// (vera), bob's private text nor the guide's, though its lists are the
+// main space's.
+func TestTabStepHomeSeesTheMainSpaceAsItsReaders(t *testing.T) {
 	t.Parallel()
-	src := narrowedMain(t).tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
-	for owner, want := range map[access.Owner]bool{
-		taskmodel.SharedOwner: true, taskmodel.SpaceOwner("dev"): true, taskmodel.UserOwner("alice"): true,
-		taskmodel.SpaceOwner("ops"): false, taskmodel.UserOwner("bob"): false,
+	cn := narrowedMain(t)
+	for _, c := range []struct {
+		lists   access.Owner
+		readers place.Place
+		want    bool
+	}{
+		{taskmodel.SharedOwner, cn.OwnerPlace(taskmodel.SharedOwner), true},
+		{taskmodel.SpaceOwner("dev"), cn.OwnerPlace(taskmodel.SpaceOwner("dev")), true},
+		{taskmodel.UserOwner("alice"), cn.OwnerPlace(taskmodel.UserOwner("alice")), true},
+		{taskmodel.SpaceOwner("ops"), cn.OwnerPlace(taskmodel.SpaceOwner("ops")), false},
+		{taskmodel.UserOwner("bob"), cn.OwnerPlace(taskmodel.UserOwner("bob")), false},
+		{cn.ListsHome("wiki-guide"), cn.PlaceOf("wiki-guide"), false},
 	} {
-		if got := src.SeesMain != nil && src.SeesMain(owner); got != want {
-			t.Errorf("%s: SeesMain %v, want %v", owner, got, want)
+		if got := cn.tabStepHome(c.lists, c.readers); got.SeesMain != c.want || got.Lists != c.lists {
+			t.Errorf("%s in %+v: %+v, want SeesMain %v", c.lists, c.readers, got, c.want)
 		}
 	}
 }

@@ -26,24 +26,30 @@ type TabStepSources struct {
 	// whose list it is; ok false where it names no list the step knows
 	// (another's private/, a list that isn't there).
 	List func(ref string, home taskmodel.Owner) (tabs []TaskTab, owner taskmodel.Owner, ok bool)
-	// SeesMain: whether every reader of the text of the place home sees
-	// the main space, so its tabs' names may be written there; nil: only
-	// the main space's own text.
-	SeesMain func(home taskmodel.Owner) bool
 	// Full: TabStepScope.Full. Without, only what is written in the old
 	// words changes: a bare embed of All tasks is left to open where All
 	// tasks does now.
 	Full bool
 }
 
-// StepTabsText: text, a page's or a task's, read in the space home, with
+// TabStepHome: what the step reads of the place of a text: whose lists
+// a plain list name there is (Lists), and whether every reader of the
+// text sees the main space (SeesMain: the main space's own text's do),
+// so its tabs may be named there: asked of the text's place, not its
+// lists' (the guide's lists are the main space's, its readers everyone).
+type TabStepHome struct {
+	Lists    taskmodel.Owner
+	SeesMain bool
+}
+
+// StepTabsText: text, a page's or a task's, read in its place home, with
 // each [[tasks: …]] a page renders as an embed as format 3 reads it
 // (stepEmbedArgs): as web's renderMd finds them, each TasksRE match past
 // the front matter and outside code (an escaped one, one in an indented
 // block or an HTML comment too). The rest, and an embed that says nothing
 // to change, as written. where: the page or task, for the log ("" none: a
 // look whether it changes).
-func StepTabsText(text string, home taskmodel.Owner, src TabStepSources, where string) string {
+func StepTabsText(text string, home TabStepHome, src TabStepSources, where string) string {
 	if !TasksRE.MatchString(text) {
 		return text
 	}
@@ -66,7 +72,7 @@ func StepTabsText(text string, home taskmodel.Owner, src TabStepSources, where s
 
 // stepEmbed: the embed m (its TasksRE indexes at) as format 3 reads it
 // (stepEmbedArgs), and true where that is another text.
-func stepEmbed(m string, at []int, home taskmodel.Owner, src TabStepSources, where string) (string, bool) {
+func stepEmbed(m string, at []int, home TabStepHome, src TabStepSources, where string) (string, bool) {
 	args, ok := stepEmbedArgs(m[at[2]:at[3]], home, src, where)
 	if !ok {
 		return m, false
@@ -83,7 +89,7 @@ func stepEmbed(m string, at []int, home taskmodel.Owner, src TabStepSources, whe
 // (logged); then the view (stepEmbedView). Each word changed in its place,
 // one gone with the space before it, view= added at the end: the other
 // words and the spacing, line breaks too, as written.
-func stepEmbedArgs(args string, home taskmodel.Owner, src TabStepSources, where string) (string, bool) {
+func stepEmbedArgs(args string, home TabStepHome, src TabStepSources, where string) (string, bool) {
 	p := parseEmbedParams(args, true)
 	mine := IsTrue(p.Get("mine"))
 	ixs := embedWordRE.FindAllStringIndex(args, -1)
@@ -149,7 +155,7 @@ func joinStepWords(args string, ixs [][]int, words []string, add string) string 
 // gone) in place, or the word to add ("" none); true where it changed.
 // All tasks (no list=, nor updates=) without view= opened on its filter
 // tab (stepAllView); a view of today on its source's (stepTodayView).
-func stepEmbedView(words []string, second string, home taskmodel.Owner, src TabStepSources, where string) (string, bool) {
+func stepEmbedView(words []string, second string, home TabStepHome, src TabStepSources, where string) (string, bool) {
 	p := ParseTasksParams(strings.Join(words, " "))
 	switch {
 	case IsTrue(p.Get("updates")):
@@ -177,9 +183,9 @@ func stepEmbedView(words []string, second string, home taskmodel.Owner, src TabS
 // of home, as view= writes it: the tab labels= named second (second),
 // where All tasks' set has it, else All tasks' first filter tab; without
 // second, so only where Full; "" none. All tasks' set is the main
-// space's: named only where its readers all see it (namesMain).
-func stepAllView(second string, home taskmodel.Owner, src TabStepSources, where string) string {
-	if second == "" && !src.Full || !namesMain(home, src) {
+// space's: named only where its readers all see it (home.SeesMain).
+func stepAllView(second string, home TabStepHome, src TabStepSources, where string) string {
+	if second == "" && !src.Full || !home.SeesMain {
 		return ""
 	}
 	return viewParam(cmp.Or(OpenedTab(second, src.All, ""), firstFilterTab(src.All)), where)
@@ -190,17 +196,17 @@ func stepAllView(second string, home taskmodel.Owner, src TabStepSources, where 
 // filter tab of the list or All tasks (where that isn't Today itself);
 // on the Inbox, which has no such tab, none ("": it goes), and so on a
 // list not of home, nor of the main space where home's readers all see
-// it (namesMain): its tab isn't named in text one of its readers may not
+// it (home.SeesMain): its tab isn't named in text one of its readers may not
 // see (the list opens where its own view says). My tasks' stays (its
 // set has Today), as does one of a list the step doesn't know, or a tab
 // view= can't name.
-func stepTodayView(list string, home taskmodel.Owner, src TabStepSources, where string) (string, bool) {
+func stepTodayView(list string, home TabStepHome, src TabStepSources, where string) (string, bool) {
 	tabs, owner, known := src.All, taskmodel.SharedOwner, true
 	switch name := CleanList(list); {
 	case name == MineRef:
 		return "", false
 	case name != "" && name != AllRef:
-		tabs, owner, known = src.List(list, home)
+		tabs, owner, known = src.List(list, home.Lists)
 		if !known && (name == InboxRef || name == "none") {
 			return "", true
 		}
@@ -209,18 +215,11 @@ func stepTodayView(list string, home taskmodel.Owner, src TabStepSources, where 
 	if !known || first == "" || strings.EqualFold(first, "today") {
 		return "", false
 	}
-	if owner != home && (owner != taskmodel.SharedOwner || !namesMain(home, src)) {
+	if owner == taskmodel.SharedOwner && !home.SeesMain || owner != taskmodel.SharedOwner && owner != home.Lists {
 		return "", true
 	}
 	v := viewParam(first, where)
 	return v, v != ""
-}
-
-// namesMain: whether the text of home may name the main space's tabs:
-// its own, or a place's whose readers all see the main space
-// (src.SeesMain).
-func namesMain(home taskmodel.Owner, src TabStepSources) bool {
-	return home == taskmodel.SharedOwner || src.SeesMain != nil && src.SeesMain(home)
 }
 
 // labelsSecond: the name labels= gave the second tab (as legacyTabs reads

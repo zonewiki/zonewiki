@@ -9,8 +9,7 @@ import (
 // Closed; the lists shop (Open + Errands), plain (Open + Today), shut
 // (Open + Closed) and bare (Open alone) in the main space; dev's notes
 // (Open + Sprint planning) in the space dev, hush's plans (Open + Next)
-// in the space hush. Every reader sees the main space but hush's
-// members and bob, whom a narrowed main space leaves out.
+// in the space hush.
 func tabStepTextSources(full bool) TabStepSources {
 	open := TaskTab{Name: "Open", Open: true}
 	sets := map[taskmodel.Owner]map[string][]TaskTab{
@@ -30,11 +29,14 @@ func tabStepTextSources(full bool) TabStepSources {
 			tabs, has := sets[owner][name]
 			return tabs, owner, ok && has
 		},
-		SeesMain: func(home taskmodel.Owner) bool {
-			return home != taskmodel.SpaceOwner("hush") && home != taskmodel.UserOwner("bob")
-		},
 		Full: full,
 	}
+}
+
+// tabStepTextHome: the text of home's place, whose readers all see the
+// main space but in hush and bob's, whom a narrowed main space leaves out.
+func tabStepTextHome(home taskmodel.Owner) TabStepHome {
+	return TabStepHome{Lists: home, SeesMain: home != taskmodel.SpaceOwner("hush") && home != taskmodel.UserOwner("bob")}
 }
 
 // The step's text rules, each [[tasks: …]] as format 3 reads it: mine=1
@@ -139,12 +141,28 @@ func TestStepTabsText(t *testing.T) {
 	}
 	for _, c := range cases {
 		src := tabStepTextSources(c.full)
-		got := StepTabsText(c.in, c.home, src, "page")
+		got := StepTabsText(c.in, tabStepTextHome(c.home), src, "page")
 		if got != c.want {
 			t.Errorf("full=%v %q:\n got %q\nwant %q", c.full, c.in, got, c.want)
 		}
-		if again := StepTabsText(got, c.home, src, "page"); again != got {
+		if again := StepTabsText(got, tabStepTextHome(c.home), src, "page"); again != got {
 			t.Errorf("full=%v %q: a second step changed %q to %q", c.full, c.in, got, again)
+		}
+	}
+}
+
+// A text whose lists are the main space's but not all of whose readers
+// see it (the wiki's guide under a narrowed main space) names none of
+// the main space's tabs: view=today goes, a bare embed gets no view=.
+func TestStepTabsTextOnTheGuide(t *testing.T) {
+	t.Parallel()
+	guide := TabStepHome{Lists: taskmodel.SharedOwner}
+	for in, want := range map[string]string{
+		"[[tasks: view=today]] [[tasks:]]":                             "[[tasks: ]] [[tasks:]]",
+		"[[tasks: list=shop view=today]] [[tasks: labels=Open,Later]]": "[[tasks: list=shop]] [[tasks: ]]",
+	} {
+		if got := StepTabsText(in, guide, tabStepTextSources(true), "page"); got != want {
+			t.Errorf("%q:\n got %q\nwant %q", in, got, want)
 		}
 	}
 }
