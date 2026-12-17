@@ -161,3 +161,41 @@ func TestTabStepLeavesTabsItCantRead(t *testing.T) {
 		t.Errorf("a third label made a tab:\n%s", out)
 	}
 }
+
+// Below format 2 an entry the step hasn't taken over (labels or limit
+// stored, or no tabs) is taken over as at format 2: Open gets the first
+// filter tab's limit, a shared list whose Open isn't leftmost opens on
+// open. Once taken over, a later start changes nothing: a view named
+// today, an Open without a limit and a list without a view stay.
+func TestTabStepBelowFormatTwoTakesAnEntryOverOnce(t *testing.T) {
+	t.Parallel()
+	text := `{"lists": [
+    {"name": "old", "labels": "Open,Soon", "tabs": [{"name": "Soon", "filter": "by:+7", "limit": "3"}, {"name": "Open", "open": "1"}]},
+    {"name": "set", "tabs": [{"name": "Soon", "filter": "by:+7", "limit": "3"}, {"name": "Open", "open": "1"}]},
+    {"name": "named", "view": "today", "tabs": [{"name": "Open", "open": "1"}, {"name": "Later", "filter": "by:+7"}, {"name": "today", "filter": "by:today"}]}
+  ],
+  "mine": {"view": "today"},
+  "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Later", "filter": "by:+7"}, {"name": "today", "filter": "by:today"}],
+  "all": {"view": "today"},
+  "all_tabs": [{"name": "Open", "open": "1"}, {"name": "Later", "filter": "by:+7"}, {"name": "today", "filter": "by:today"}]}`
+	out := tabStepTaken(t, text, taskmodel.SharedOwner, TabStepScope{})
+	tabStepHas(t, out,
+		`{"name": "old", "view": "open", "tabs": [`,
+		`{"name": "Open", "open": "1", "limit": "3"}`,
+		`{"name": "set", "tabs": [{"name": "Soon", "filter": "by:+7", "limit": "3"}, {"name": "Open", "open": "1"}]}`,
+		`{"name": "named", "view": "today", "tabs": [`,
+		`"mine": {"view": "today"}`,
+		`"all": {"view": "today"}`)
+	if strings.Contains(out, "labels") {
+		t.Errorf("labels kept:\n%s", out)
+	}
+	reg := tabStepRegistry(t, out)
+	if StepRegistryTabs(reg, taskmodel.SharedOwner, TabStepScope{}, "lists.json") {
+		t.Errorf("a later start changed:\n%s", reg.Encode())
+	}
+	private := tabStepTaken(t, `{"lists": [{"name": "old", "limit": "2", "tabs": [{"name": "Soon", "filter": "by:+7"}, {"name": "Open", "open": "1"}]}]}`,
+		taskmodel.UserOwner("alice"), TabStepScope{})
+	if strings.Contains(private, "view") {
+		t.Errorf("a private list below format 2 was given a view:\n%s", private)
+	}
+}

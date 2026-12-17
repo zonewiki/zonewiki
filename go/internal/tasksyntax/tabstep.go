@@ -59,8 +59,12 @@ func StepRegistryTabs(reg *taskfiles.Registry, owner taskmodel.Owner, sc TabStep
 // tabStepList: a list's entry as format 3 keeps it: its tabs
 // (listTabsStep), its view (listViewStep), labels and limit out.
 func tabStepList(l *taskfiles.List, owner taskmodel.Owner, sc TabStepScope, where string) bool {
-	tabs, changed := listTabsStep(l, sc, where)
-	if view := listViewStep(l.Settings["view"], tabs, owner, sc.Full); view != l.Settings["view"] {
+	// Below format 2 the step runs at every start: its rules take over
+	// only an entry it hasn't taken over yet (labels or limit stored, or
+	// no tabs), so a later change is never undone.
+	once := sc.Full || l.Extra["labels"] != nil || l.Extra["limit"] != nil || l.Extra["tabs"] == nil
+	tabs, changed := listTabsStep(l, sc.Full, once, where)
+	if view := listViewStep(l.Settings["view"], tabs, owner, sc.Full, once); view != l.Settings["view"] {
 		l.Settings["view"] = view
 		changed = true
 	}
@@ -74,14 +78,14 @@ func tabStepList(l *taskfiles.List, owner taskmodel.Owner, sc TabStepScope, wher
 }
 
 // listTabsStep: l's tabs as format 3 keeps them, and whether they
-// changed. Without tabs (Full, or where its labels, limit or view of
+// changed. Without tabs (full, or where its labels, limit or view of
 // today are stored) Open and a filter tab of its labels and limit and its
-// group (legacyTabs); with tabs (Full) Open takes the first filter tab's
+// group (legacyTabs); with tabs (once) Open takes the first filter tab's
 // limit where it has none. Tabs that can't be read are left, as none.
-func listTabsStep(l *taskfiles.List, sc TabStepScope, where string) ([]TaskTab, bool) {
+func listTabsStep(l *taskfiles.List, full, once bool, where string) ([]TaskTab, bool) {
 	raw := l.Extra["tabs"]
 	if raw == nil {
-		if !sc.Full && l.Extra["labels"] == nil && l.Extra["limit"] == nil && l.Settings["view"] != "today" {
+		if !full && l.Extra["labels"] == nil && l.Extra["limit"] == nil && l.Settings["view"] != "today" {
 			return nil, false
 		}
 		labels, _ := jsonobj.ScalarText(l.Extra["labels"])
@@ -95,25 +99,25 @@ func listTabsStep(l *taskfiles.List, sc TabStepScope, where string) ([]TaskTab, 
 		oplog.Logf("%s: list %s: its tabs can't be read, left as they are", where, l.Name)
 		return nil, false
 	}
-	if sc.Full && openTakesLimit(tabs) {
+	if once && openTakesLimit(tabs) {
 		setExtra(l, "tabs", EncodeTabs(tabs, 6))
 		return tabs, true
 	}
 	return tabs, false
 }
 
-// listViewStep: a list's view as format 3 keeps it, of owner's tabs.
-// Today names its first filter tab, and so, full, does none on a private
-// list (it opened there); none on a shared list whose Open isn't
-// leftmost is open (it opened there).
-func listViewStep(view string, tabs []TaskTab, owner taskmodel.Owner, full bool) string {
+// listViewStep: a list's view as format 3 keeps it, of owner's tabs, on
+// an entry the step takes over (once): today names its first filter tab,
+// and so, full, does none on a private list (it opened there); none on a
+// shared list whose Open isn't leftmost is open (it opened there).
+func listViewStep(view string, tabs []TaskTab, owner taskmodel.Owner, full, once bool) string {
 	first := firstFilterTab(tabs)
 	switch {
-	case first == "" || view != "" && view != "today":
+	case !once || first == "" || view != "" && view != "today":
 		return view
 	case view == "today", full && owner.Personal():
 		return first
-	case full && !tabs[0].Open:
+	case !owner.Personal() && !tabs[0].Open:
 		return "open"
 	}
 	return view
@@ -122,7 +126,7 @@ func listViewStep(view string, tabs []TaskTab, owner taskmodel.Owner, full bool)
 // tabStepView: My tasks' (MineTabs) or All tasks' (SharedAllTabs) set and
 // settings in reg as format 3 keeps them: the set (viewTabsStep); its view
 // of today names its first filter tab, and so does none where none (it
-// opened there); labels and limit out.
+// opened there), each once where not made; labels and limit out.
 func tabStepView(reg *taskfiles.Registry, s TabSet, made, none bool, where string) bool {
 	settings := &reg.Mine
 	if s == SharedAllTabs {
@@ -132,8 +136,13 @@ func tabStepView(reg *taskfiles.Registry, s TabSet, made, none bool, where strin
 	if m == nil {
 		m = map[string]string{}
 	}
+	// Below format 2 (not made) a view of today is named once: while
+	// labels or limit are stored, or there is no set.
+	_, hasLabels := m["labels"]
+	_, hasLimit := m["limit"]
+	once := made || hasLabels || hasLimit || reg.Raw(s.Key()) == nil
 	tabs, changed := viewTabsStep(reg, s, m, made, where)
-	if first := firstFilterTab(tabs); first != "" && (m["view"] == "today" || m["view"] == "" && none) {
+	if first := firstFilterTab(tabs); first != "" && once && (m["view"] == "today" || m["view"] == "" && none) {
 		m["view"] = first
 		changed = true
 	}
