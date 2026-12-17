@@ -400,10 +400,10 @@ func TestGitstoreLandsPathsWrittenAbove(t *testing.T) {
 	if _, err := LandPaths(&o, st.root, storage.Landing{User: "bob", Message: "b"}, []string{"b.md"}); err == nil || drafts.DraftAuthor("b.md") != "bob" {
 		t.Errorf("stopped: %v, drafts %v", err, drafts.by)
 	}
-	since := drafts.All()["b.md"].Since
+	since := drafts.All(st.root)["b.md"].Since
 	if _, err := LandPaths(&o, st.root, storage.Landing{User: "carol", Message: "b"}, []string{"b.md"}); err == nil ||
-		drafts.DraftAuthor("b.md") != "bob" || !drafts.All()["b.md"].Since.Equal(since) {
-		t.Errorf("stopped again: %v, drafts %v; want bob's since the first, a failed commit no typing", err, drafts.All())
+		drafts.DraftAuthor("b.md") != "bob" || !drafts.All(st.root)["b.md"].Since.Equal(since) {
+		t.Errorf("stopped again: %v, drafts %v; want bob's since the first, a failed commit no typing", err, drafts.All(st.root))
 	}
 	o.Hooks.Step = nil
 	if d, err := LandPaths(&o, st.root, storage.Landing{User: "bob", Message: "b"}, []string{"b.md", "gone.md"}); err != nil || len(d.Version) != 40 ||
@@ -565,7 +565,7 @@ func TestGitstoreLandNamesWhatIsLeftAfterAMoveTakenBack(t *testing.T) {
 	if _, moved := files["b.md"]; !errors.Is(err, storage.ErrTakeBack) || !slices.Equal(d.Written, []string{"d.md"}) || moved || files["a.md"] != "# A\n" {
 		t.Errorf("%+v, %v; files %q: want d.md alone left", d, err, files)
 	}
-	if all := drafts.All(); len(all) != 1 || all["d.md"].Writer != "alice" {
+	if all := drafts.All(st.root); len(all) != 1 || all["d.md"].Writer != "alice" {
 		t.Errorf("drafts %v: want d.md alice's alone", all)
 	}
 }
@@ -774,7 +774,7 @@ func TestGitstoreLandCommitsNothingAtAFailedMayFailWrite(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(st.root, filepath.FromSlash(rel)), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		drafts.NoteDraft(rel, "bob")
+		drafts.NoteDraft(rel, "bob", DraftHash(st.root, rel))
 	}
 	st.failAt = func(what, path string) error {
 		if what == "write" && filepath.Base(path) == "b.md" {

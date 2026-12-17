@@ -5,7 +5,8 @@ package content
 // takes it too.
 
 import (
-	"slices"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -55,7 +56,7 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	cn := idleDraftsWiki(t)
 	ph := sharedtest.HoldPages(t, cn)
 	since := idleDraftsDraft(t, cn, "alice", "p.md", "# P\n\n- [ ] one\n\nalice's line\n")
-	if due, err := cn.IdleDrafts(since.Add(idleTicksAfter)); err != nil || !slices.Equal(due, []string{"p.md"}) {
+	if due, err := cn.IdleDrafts(since.Add(idleTicksAfter)); err != nil || len(due) != 1 || due[0].Rel != "p.md" || due[0].Writer != "alice" || !due[0].Since.Equal(since) {
 		t.Errorf("due at 2 minutes: %v, %v; want p", due, err)
 	}
 	idleDraftsSave(t, ph, cn, "p.md", since.Add(idleDraftAfter-time.Second))
@@ -96,7 +97,7 @@ func TestIdleDraftsAreSavedOnGitAndSQLite(t *testing.T) {
 	if storeHead(t, cn) != head {
 		t.Error("a text without a writer, or what isn't a page, was saved")
 	}
-	if due, err := cn.IdleDrafts(time.Now().Add(time.Hour)); err != nil || !slices.Equal(due, []string{"h.md"}) {
+	if due, err := cn.IdleDrafts(time.Now().Add(time.Hour)); err != nil || len(due) != 1 || due[0].Rel != "h.md" {
 		t.Errorf("due later: %v, %v; want h alone", due, err)
 	}
 }
@@ -151,5 +152,41 @@ func TestAnIdleDraftTypedBackIsForgotten(t *testing.T) {
 	}
 	if d, err := cn.Draft("h.md"); err != nil || d != (storage.Unversioned{}) {
 		t.Errorf("the note of the draft typed back: %+v, %v; want none", d, err)
+	}
+}
+
+// On git a writer's note counts only while the file holds what their
+// write left: a draft committed by hand with git and edited on disk
+// after, or a page file removed by hand under a standing note, is no
+// one's draft, never saved in the old writer's name; the note is
+// forgotten.
+func TestAnIdleSaveTakesNoHandEditUnderAStaleNote(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "git's notes in memory, a commit and an edit made by hand")
+	cn := idleDraftsWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	idleDraftsDraft(t, cn, "alice", "p.md", "# P\n\nalice's\n")
+	if r := cn.RunGit("commit", "-q", "-m", "by hand", "--author", "Owner <o@x>", "--", "p.md"); r.Code != 0 {
+		t.Fatalf("git commit: %+v", r)
+	}
+	if err := os.WriteFile(filepath.Join(cn.Cfg.Data, "p.md"), []byte("# P\n\nthe owner's hand edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	idleDraftsDraft(t, cn, "bob", "h.md", "# H\n\nbob's\n")
+	if err := os.Remove(filepath.Join(cn.Cfg.Data, "h.md")); err != nil {
+		t.Fatal(err)
+	}
+	head := storeHead(t, cn)
+	for _, rel := range []string{"p.md", "h.md"} {
+		idleDraftsSave(t, ph, cn, rel, time.Now().Add(time.Hour))
+		if d, err := cn.Draft(rel); err != nil || d != (storage.Unversioned{}) {
+			t.Errorf("%s's stale note: %+v, %v; want none", rel, d, err)
+		}
+	}
+	if storeHead(t, cn) != head {
+		t.Errorf("a hand edit or removal saved under a stale note: %q, %q", x1Last(t, cn, "p.md"), x1Last(t, cn, "h.md"))
+	}
+	if ds, err := cn.Drafts(); err != nil || len(ds) != 0 {
+		t.Errorf("drafts left: %v, %v", ds, err)
 	}
 }

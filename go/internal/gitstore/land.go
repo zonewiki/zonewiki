@@ -57,9 +57,9 @@ type Options struct {
 // by rel).
 type Drafts interface {
 	DraftAuthor(rel string) string
-	DraftOf(rel string) (string, time.Time) // writer and since, read at once
-	KeepDraft(rel, user string, wrote bool) // a failed Land's: see DraftMap's
-	NoteDraft(rel, user string)
+	DraftOf(root, rel string) (string, time.Time) // writer and since, where the file still bears the note out
+	KeepDraft(rel, user, hash string, wrote bool) // a failed Land's: see DraftMap's
+	NoteDraft(rel, user, hash string)
 	ForgetDrafts(rels ...string)
 }
 
@@ -95,12 +95,12 @@ func (o *Options) landable(ctx context.Context) error {
 // rather than leaving them to whoever commits next. A rel noted before
 // stays its first writer's, Zonewiki's too, and keeps its time where l
 // only meant to commit it (one of l.Also): DraftMap.KeepDraft.
-func (o *Options) keepDrafts(l storage.Landing, rels []string) {
+func (o *Options) keepDrafts(root string, l storage.Landing, rels []string) {
 	if o.Drafts == nil {
 		return
 	}
 	for _, rel := range rels {
-		o.Drafts.KeepDraft(rel, l.User, !slices.Contains(l.Also, rel))
+		o.Drafts.KeepDraft(rel, l.User, DraftHash(root, rel), !slices.Contains(l.Also, rel))
 	}
 }
 
@@ -121,7 +121,7 @@ func (o *Options) draftPlaced(root string, l storage.Landing, rels []string) err
 	}
 	if o.Drafts != nil && o.Git != nil {
 		for _, rel := range rels {
-			o.Drafts.NoteDraft(rel, l.User)
+			o.Drafts.NoteDraft(rel, l.User, DraftHash(root, rel))
 		}
 	}
 	return notCommitted(err)
@@ -181,9 +181,9 @@ func (s *Store) Land(ctx context.Context, l storage.Landing) (storage.Landed, er
 	placed()
 	if err != nil {
 		if errors.Is(err, storage.ErrNotCommitted) { // the take-back left some: Also's stand with them
-			s.opts.keepDrafts(l, l.Also)
+			s.opts.keepDrafts(s.root, l, l.Also)
 		}
-		s.opts.keepDrafts(l, d.Written)
+		s.opts.keepDrafts(s.root, l, d.Written)
 		return d, err
 	}
 	p.kept = true

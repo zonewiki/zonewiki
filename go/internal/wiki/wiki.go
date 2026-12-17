@@ -198,10 +198,13 @@ type Wiki struct {
 
 	// idleSaves: the loop that saves drafts left idle (StartIdleSaves,
 	// idlesaves.go): its stop (closed to end it) and done (closed once it
-	// ended), both nil while none runs; stopped and waited for by Settle.
+	// ended), both nil while none runs; stopped and waited for by Settle;
+	// failed: the drafts whose save failed, by rel, waiting out their
+	// backoff (idleSaveTried).
 	idleSaves struct {
 		mu         sync.Mutex
 		stop, done chan struct{}
+		failed     map[string]idleSaveFailure
 	}
 
 	// SessionKey: the key session cookies are signed with (store.SecretKey), set

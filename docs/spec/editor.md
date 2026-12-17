@@ -129,8 +129,8 @@ A draft nobody finishes becomes a version of its own: 10 minutes after its last 
 The times are fixed, no setting.
 An editor left open goes on as before: the file is as it wrote it, so its next save is accepted and starts a new draft, and its Done later makes another version.
 A wiki's loop looks every 30 seconds (`StartIdleSaves` in `go/internal/wiki/idlesaves.go`, started beside the morning's mail and stopped by `Settle`): it reads the drafts without the page lock, then takes the lock for each one due and decides again under it, so a save that came meanwhile, its time moved, keeps the draft.
-Only a page's draft with a writer is saved: text edited on disk never is, a task file waits for its task write's catch-up and an upload for the exit; a draft typed back to its version's text (git) is forgotten, no version made.
-A commit that fails is logged, and the text and its writer stay for the next look.
+Only a page's draft with a writer is saved: text edited on disk never is (on git a draft's writer counts only while its file holds what their write left, Another user's draft below), a task file waits for its task write's catch-up and an upload for the exit; a draft typed back to its version's text (git) is forgotten, no version made.
+A commit that fails is logged once, and the text and its writer stay: the loop tries that draft again after a minute, then after twice the wait each time, up to an hour, as long as its time is unchanged, and logs once more when it goes through (`idleSaveTried`).
 On git the writers are in memory, so after a restart the drafts left are not saved (they stay among the uncommitted changes); SQLite keeps writer and time, and its first look saves the drafts idle long enough.
 The loop is no request: it doesn't count as use for `ZONE_IDLE_EXIT` and doesn't wake a Zonewiki asleep on its socket.
 
@@ -783,6 +783,7 @@ their draft is committed in their name (`Save <slug>`, `CommitOthersDraft`; Comm
 so your Done never commits their text as yours,
 and Keep mine can't lose it for good.
 A draft records its writer and since when: the time of the last write that left its text out of a version (an auto-save, a tick, a write whose commit failed; a commit of the draft that failed keeps its time), in memory on git, so a restart forgets both, and in the entry's row on SQLite (`storage.Unversioned`'s `Since`, `store.Drafts`).
+On git the note also holds the hash of the file as that write left it (`gitstore.DraftHash`): where the file holds anything else now (edited on disk after, perhaps after a commit made by hand with git, or removed by hand), the note is no one's draft, and is forgotten when it is read (`Store.Draft`, `Writer`, `Drafts`), so no commit puts a hand edit in the old writer's name.
 On git a draft typed back to its version's text stays listed until a commit takes the page, so what acts on a draft asks first whether the page still differs from its version (`Unversioned`).
 Whether a draft is ticks alone is read, not recorded: its text against the page's newest version, each line as it is but a task item's line, which may be what ticks make of it (its box and the stamp a tick writes or takes away, nothing else) (`render.OnlyTicksApart`, `DraftOnlyTicks`).
 A draft left idle is committed in its writer's name too, a visitor's as the visitor (Saved after 10 minutes, under Saving); an editor saving meanwhile waits for the page lock, and its save moved the draft's time, so it stays a draft.

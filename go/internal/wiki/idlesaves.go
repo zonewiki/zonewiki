@@ -9,13 +9,29 @@
 package wiki
 
 import (
+	"slices"
 	"time"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 )
 
-// idleSaveEvery: how often the loop looks for drafts left idle.
-const idleSaveEvery = 30 * time.Second
+// idleSaveEvery: how often the loop looks for drafts left idle;
+// idleSaveBackoff: how long a draft whose save failed waits first, twice
+// as long after each failure after, up to idleSaveBackoffMax.
+const (
+	idleSaveEvery      = 30 * time.Second
+	idleSaveBackoff    = time.Minute
+	idleSaveBackoffMax = time.Hour
+)
+
+// idleSaveFailure: a draft whose save failed: its Since then, the wait
+// before the next try and when that is. An alias, so the field of Wiki
+// that holds them names no type of the wiki's (the doors' guard).
+type idleSaveFailure = struct {
+	since, next time.Time
+	wait        time.Duration
+}
 
 // StartIdleSaves starts the loop that saves drafts left idle, once: a
 // second call while it runs starts nothing.
@@ -58,19 +74,72 @@ func (wk *Wiki) stopIdleSaves() {
 
 // saveIdleDrafts: one look of the loop at now: the drafts that may be due
 // read without the lock, then each saved under a hold of its own
-// (CommitIdleDraft, which logs a failure), until stop is closed.
+// (CommitIdleDraft), until stop is closed; one that failed waits out its
+// backoff (idleSaveDue, idleSaveTried).
 func (wk *Wiki) saveIdleDrafts(now time.Time, stop <-chan struct{}) {
-	rels, err := wk.Content.IdleDrafts(now)
+	ds, err := wk.Content.IdleDrafts(now)
 	if err != nil {
 		oplog.Logf("the drafts left idle can't be read: %v", err)
 		return
 	}
-	for _, rel := range rels {
+	wk.idleSavesForgetGone(ds)
+	for _, d := range ds {
 		select {
 		case <-stop:
 			return
 		default:
 		}
-		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { _ = wk.Content.CommitIdleDraft(ph, rel, now) })
+		if !wk.idleSaveDue(d, now) {
+			continue
+		}
+		wk.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.Content.CommitIdleDraft(ph, d.Rel, now) })
+		wk.idleSaveTried(d, now, err)
+	}
+}
+
+// idleSaveDue: whether d is tried at now: not while the save of the same
+// draft (its Since unchanged) failed and its backoff hasn't passed.
+func (wk *Wiki) idleSaveDue(d storage.Unversioned, now time.Time) bool {
+	wk.idleSaves.mu.Lock()
+	defer wk.idleSaves.mu.Unlock()
+	f, failed := wk.idleSaves.failed[d.Rel]
+	return !failed || !f.since.Equal(d.Since) || !now.Before(f.next)
+}
+
+// idleSaveTried notes how the save of d at now went (err): a failure
+// tried again after a minute, then after twice the wait each time, up to
+// an hour, logged at its first; a draft written again starts anew; one
+// that failed before and now went through is logged once more.
+func (wk *Wiki) idleSaveTried(d storage.Unversioned, now time.Time, err error) {
+	wk.idleSaves.mu.Lock()
+	defer wk.idleSaves.mu.Unlock()
+	f, failed := wk.idleSaves.failed[d.Rel]
+	switch {
+	case err == nil && failed:
+		delete(wk.idleSaves.failed, d.Rel)
+		oplog.Logf("the draft of %s, idle, is past its failure: saved or left as it needs", d.Rel)
+	case err == nil:
+	case failed && f.since.Equal(d.Since):
+		f.wait = min(2*f.wait, idleSaveBackoffMax)
+		f.next = now.Add(f.wait)
+		wk.idleSaves.failed[d.Rel] = f
+	default:
+		if wk.idleSaves.failed == nil {
+			wk.idleSaves.failed = map[string]idleSaveFailure{}
+		}
+		wk.idleSaves.failed[d.Rel] = idleSaveFailure{since: d.Since, wait: idleSaveBackoff, next: now.Add(idleSaveBackoff)}
+		oplog.Logf("the draft of %s, idle, couldn't be saved as a version (tried again after a minute, then less often): %v", d.Rel, err)
+	}
+}
+
+// idleSavesForgetGone: the failures of drafts no longer due (committed,
+// written again, gone) forgotten, so the record holds the drafts there.
+func (wk *Wiki) idleSavesForgetGone(ds []storage.Unversioned) {
+	wk.idleSaves.mu.Lock()
+	defer wk.idleSaves.mu.Unlock()
+	for rel := range wk.idleSaves.failed {
+		if !slices.ContainsFunc(ds, func(d storage.Unversioned) bool { return d.Rel == rel }) {
+			delete(wk.idleSaves.failed, rel)
+		}
 	}
 }

@@ -128,6 +128,7 @@ func TestCommitDraftsGoesOnPastAnUnreadableTaskDraft(t *testing.T) {
 	if err := os.WriteFile(alicePath, []byte("{not json"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	cn.NoteDraft(alicePath, "alice") // still hers: a hand edit under her note would be no one's draft
 	fail = false
 	ph := sharedtest.HoldPages(t, cn)
 	if err := cn.CommitDrafts(ph); err == nil {

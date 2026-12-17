@@ -8,7 +8,6 @@ package content
 import (
 	"strings"
 	"time"
-	"zonewiki/internal/oplog"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/tasksyntax"
@@ -21,19 +20,20 @@ const (
 	idleTicksAfter = 2 * time.Minute
 )
 
-// IdleDrafts: the drafts that may be due for an idle save at now (their
-// rels, sorted), read without the page lock: a page's, with a writer and
-// left at least idleTicksAfter ago. CommitIdleDraft decides each again
-// under the lock. An error where the drafts can't be read.
-func (cn *Content) IdleDrafts(now time.Time) ([]string, error) {
+// IdleDrafts: the drafts that may be due for an idle save at now (each
+// with its Writer and Since, sorted by rel), read without the page lock:
+// a page's, with a writer and left at least idleTicksAfter ago.
+// CommitIdleDraft decides each again under the lock. An error where the
+// drafts can't be read.
+func (cn *Content) IdleDrafts(now time.Time) ([]storage.Unversioned, error) {
 	ds, err := cn.Drafts()
 	if err != nil {
 		return nil, err
 	}
-	var due []string
+	var due []storage.Unversioned
 	for _, rel := range tasksyntax.SortedKeys(ds) {
 		if idleFor(ds[rel], now) >= idleTicksAfter && strings.HasSuffix(rel, ".md") {
-			due = append(due, rel)
+			due = append(due, ds[rel])
 		}
 	}
 	return due, nil
@@ -57,20 +57,17 @@ func idleFor(d storage.Unversioned, now time.Time) time.Duration {
 // Nothing for a draft without a writer (a hand edit is never committed
 // by it), for what isn't a page (a task file waits for its catch-up, an
 // upload for the exit), and for a text typed back to its version (git's
-// note forgotten). A failure is logged and returned; the text and its
-// writer stay, for the next look.
+// note forgotten). A failure is returned, for the caller to log (the
+// loop, once per failing draft); the text and its writer stay.
 func (cn *Content) CommitIdleDraft(ph shared.PagesHeld, rel string, now time.Time) error {
 	if err := cn.CheckHeld(ph, "CommitIdleDraft"); err != nil {
 		return err
 	}
 	d, err := cn.Draft(rel)
-	if err == nil {
-		err = cn.commitIfIdle(ph, d, now)
-	}
 	if err != nil {
-		oplog.Logf("the draft of %s, idle, couldn't be saved as a version: %v", rel, err)
+		return err
 	}
-	return err
+	return cn.commitIfIdle(ph, d, now)
 }
 
 // commitIfIdle: CommitIdleDraft's decision and commit of the draft d.

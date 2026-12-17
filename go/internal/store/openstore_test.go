@@ -352,7 +352,7 @@ func TestAStoreOtherThanGitsIsClosedWhenLeft(t *testing.T) {
 // opened, is an error, never "no writer".
 func TestAStoreOtherThanGitsWritersAreItsHistorys(t *testing.T) {
 	st, fake := openStoreFaked(t)
-	st.drafts.NoteDraft("p.md", "mallory")
+	st.drafts.NoteDraft("p.md", "mallory", "")
 	since := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	fake.unversioned = []storage.Unversioned{{Rel: "p.md", How: storage.Changed, Writer: "alice", Since: since}, {Rel: "h.md", How: storage.Changed}}
 	if w, err := st.Writer("p.md"); w != "alice" || err != nil {

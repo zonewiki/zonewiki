@@ -50,7 +50,7 @@ func LandPaths(o *Options, root string, l storage.Landing, rels []string) (stora
 		return d, err
 	}
 	if err := o.step(storage.StepCommit, l); err != nil {
-		o.keepDrafts(l, rels)
+		o.keepDrafts(root, l, rels)
 		return storage.Landed{}, err
 	}
 	lock := o.lock()
@@ -67,7 +67,7 @@ func landPlaced(o *Options, root string, l storage.Landing, rels []string) (stor
 		return d, err
 	}
 	if err := o.step(storage.StepCommit, l); err != nil {
-		o.keepDrafts(l, rels)
+		o.keepDrafts(root, l, rels)
 		return storage.Landed{}, err
 	}
 	return commitRels(o, root, l, rels)
@@ -88,7 +88,7 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (storage.
 		}
 	}
 	if err != nil {
-		o.keepDrafts(l, rels)
+		o.keepDrafts(root, l, rels)
 		return storage.Landed{}, err
 	}
 	d := storage.Landed{Tells: !l.Quiet}
@@ -118,7 +118,7 @@ func commitRels(o *Options, root string, l storage.Landing, rels []string) (stor
 		d, err = commitChanged(o, l, changed)
 	}
 	if err != nil {
-		o.keepDrafts(l, rels)
+		o.keepDrafts(root, l, rels)
 		return storage.Landed{}, err
 	}
 	if o.Drafts != nil {

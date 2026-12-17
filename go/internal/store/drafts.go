@@ -10,6 +10,7 @@ package store
 
 import (
 	"fmt"
+	"zonewiki/internal/gitstore"
 	"zonewiki/internal/storage"
 )
 
@@ -21,7 +22,7 @@ func (st *Store) NoteDraft(path, user string) {
 		return
 	}
 	if rel, ok := st.WikiRel(path); ok {
-		st.drafts.NoteDraft(rel, user)
+		st.drafts.NoteDraft(rel, user, gitstore.DraftHash(st.Cfg.Data, rel))
 	}
 }
 
@@ -30,7 +31,8 @@ func (st *Store) ForgetDrafts(rels ...string) { st.drafts.ForgetDrafts(rels...) 
 
 // Writer: who wrote rel's text not yet in a version ("": none known: a
 // hand edit, Zonewiki's own, or nothing pending), the name its commit
-// carries: the git store's drafts (cheap: no git status), or the entry
+// carries: the git store's drafts (no git status: the file read, as
+// Draft says), or the entry
 // of the store openStore names (its Unversioned of rel). An error where
 // the store can't say, never "no writer": the caller would commit the
 // text in another's name.
@@ -42,11 +44,13 @@ func (st *Store) Writer(rel string) (string, error) {
 // Draft: rel's draft as Drafts says it (its Writer and Since; the zero
 // Unversioned where none is noted), read alone: the git store's drafts,
 // or the entry of the store openStore names. An error where the store
-// can't say, never "no draft". On git it may be a draft typed back, as
-// Drafts says.
+// can't say, never "no draft". On git a note counts only where the file
+// still holds what the noted write left (gitstore.DraftHash): a hand
+// edit after it, or the file removed, is no one's draft, and the note is
+// forgotten; it may be a draft typed back, as Drafts says.
 func (st *Store) Draft(rel string) (storage.Unversioned, error) {
 	if openStore == nil {
-		writer, since := st.drafts.DraftOf(rel)
+		writer, since := st.drafts.DraftOf(st.Cfg.Data, rel)
 		if writer == "" && since.IsZero() {
 			return storage.Unversioned{}, nil
 		}
@@ -58,7 +62,8 @@ func (st *Store) Draft(rel string) (storage.Unversioned, error) {
 
 // Drafts: every rel whose text not yet in a version has a writer noted
 // (rel -> its Rel, Writer and Since; How is not said), a copy the caller
-// may keep: the git store's drafts (cheap: no git status), or the
+// may keep: the git store's drafts (no git status; each note borne
+// out by its file, as Draft reads it), or the
 // entries of the store openStore names that carry a writer. An error
 // where the store can't say. The git store's may list a rel whose text
 // is its version's again (a draft typed back, noted until a commit
@@ -67,7 +72,7 @@ func (st *Store) Draft(rel string) (storage.Unversioned, error) {
 // Unversioned of it first.
 func (st *Store) Drafts() (map[string]storage.Unversioned, error) {
 	if openStore == nil {
-		return st.drafts.All(), nil
+		return st.drafts.All(st.Cfg.Data), nil
 	}
 	return st.storeDrafts(storage.UnversionedAsk{In: storage.Whole()})
 }
