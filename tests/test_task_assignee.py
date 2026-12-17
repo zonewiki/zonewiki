@@ -691,7 +691,8 @@ class TestASharedTaskIsInAList:
                        "Own": ("private/own", True, None), "Own gone": (None, True, None), "Inbox": (None, True, None),
                        "Private, a shared list's name": (None, True, None), "Shared, her list's name": ("general", False, None)}
         # #general is made, shared; no list "private" is made for her any more.
-        assert '{"name": "general"}' in (wiki_dir / layout.lists_file()).read_text()
+        made = json.loads((wiki_dir / layout.lists_file()).read_text())["lists"]
+        assert [e for e in made if e["name"] == "general"] == [{"name": "general", "tabs": [{"name": "Open", "open": "1"}]}]
         assert '"private"' not in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         shared = (wiki_dir / layout.tasks_file()).read_text()
         assert "Own gone" not in shared and '"Inbox"' not in shared and "Private, a shared" not in shared

@@ -189,7 +189,7 @@ document.querySelector('.action-search')?.addEventListener('click', openSearchMo
 // <html>): over https __Host-zone-sharing, Secure, which off sets to 0 for a
 // year rather than clearing it, so a plain zone-sharing=1 left over or
 // planted can't turn sharing on again (sharingOn in views.go).
-export const sharingOn = () => document.documentElement.classList.contains('sharing');
+export function sharingOn() { return document.documentElement.classList.contains('sharing'); }
 export function toggleSharing() {
   const on = !sharingOn();
   const name = document.documentElement.dataset.sharingCookie || 'zone-sharing';
