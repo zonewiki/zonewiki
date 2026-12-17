@@ -292,9 +292,10 @@ type savedTaskDoc struct {
 
 // savedTaskDocsVersion: this file's format, and how a record's sum is made
 // (newTaskRecord): raised when either changes, so what was saved before is
-// read again from the archive. (4: the records without their search docs'
-// keys; was "1/3", the keys' version and the format.)
-const savedTaskDocsVersion = "4"
+// read again from the archive. (5: a task's owner as Owner's GobEncode
+// writes it, since Owner is a struct; 4: the records without their
+// search docs' keys; was "1/3", the keys' version and the format.)
+const savedTaskDocsVersion = "5"
 
 // ArchiveDocsPath: the file the docs of the task archive at path are saved
 // in, .zone/index/tasks/<hash of its path>.gob; "" for a path outside the
