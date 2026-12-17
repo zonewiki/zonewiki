@@ -214,3 +214,35 @@ func gitstoreDraftWriter(d *DraftMap, root, rel string) string {
 	w, _ := d.DraftOf(root, rel)
 	return w
 }
+
+// A read of the file that fails (here a folder in its place, as EIO or
+// EMFILE would) tells no writer, held or not, and forgets nothing: once
+// the file reads again, the note is its writer's still.
+func TestGitstoreDraftOfHeldKeepsTheNoteOnAReadError(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	path := filepath.Join(root, "a.md")
+	if err := os.WriteFile(path, []byte("# alice's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var d DraftMap
+	d.NoteDraft(root, "a.md", "alice")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if w, since := d.DraftOfHeld(root, "a.md"); w != "" || !since.IsZero() {
+		t.Errorf("held, the file unreadable: %q since %v; want none told", w, since)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("# alice's\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if w, _ := d.DraftOfHeld(root, "a.md"); w != "alice" {
+		t.Errorf("held, the file read again: %q; want alice's (a read error is no hand edit)", w)
+	}
+}

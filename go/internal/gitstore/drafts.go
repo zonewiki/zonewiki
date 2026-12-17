@@ -82,13 +82,23 @@ func (d *DraftMap) DraftOf(root, rel string) (string, time.Time) {
 }
 
 // DraftOfHeld: DraftOf, for a caller under the pages lock, where no
-// Land runs: a note the file no longer bears out is forgotten too,
-// unless a write noted rel again meanwhile.
+// Land runs (store.Store.ForgettingDraft, for shared.Shared.DraftHeld,
+// which takes the lock's PagesHeld): a note the file was read and no
+// longer bears out is forgotten too, unless a write noted rel again
+// meanwhile. A file that can't be read tells no writer and forgets
+// nothing: a read error is no hand edit.
 func (d *DraftMap) DraftOfHeld(root, rel string) (string, time.Time) {
 	d.mu.Lock()
 	n, noted := d.by[rel]
 	d.mu.Unlock()
-	if !noted || n.bears(root, rel) {
+	if !noted {
+		return "", time.Time{}
+	}
+	hash, ok := draftHash(root, rel)
+	if !ok {
+		return "", time.Time{}
+	}
+	if hash == n.hash {
 		return n.writer, n.since
 	}
 	d.mu.Lock()
