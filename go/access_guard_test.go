@@ -58,8 +58,8 @@ import (
 //     it is in to tell a group's from a user's (NotYours and NotYoursFolder
 //     choose their words by InSpaceFolder);
 //   - an owner read as a place's kind (Owner.Group, Owner.Personal,
-//     Task.Private, ListInfo.Group), which TestAnOwnerIsAskedNotSpelled
-//     holds to asking the owner;
+//     Task.Private, ListInfo.Group), which taskmodel.Owner's unexported
+//     text holds to asking the owner;
 //   - a place asked through an interface;
 //   - a place made by a literal of a type parameter whose constraint has
 //     its fields, from a variable of an unnamed struct of its fields that

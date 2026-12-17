@@ -148,7 +148,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
   - internal/taskfiles: the tasks on disk (_tasks/ files filed by owner and
     month, under one lock, and the lists' registries, lists.json);
     internal/taskmodel: a task, its fields and file format, a series'
-    dates, and Owner (go/owner_guard_test.go).
+    dates, and Owner (a struct: only its constructors make one).
   - internal/mdtext (markdown source text: frontmatter, fences, masking,
     headings, wikilinks, slugs), internal/mdimport (a folder of notes, an
     Obsidian vault, planned as pages), internal/settingsfile (the
