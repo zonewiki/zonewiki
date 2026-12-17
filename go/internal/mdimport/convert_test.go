@@ -126,7 +126,7 @@ func TestPathsBecomeSlugs(t *testing.T) {
 	if !reflect.DeepEqual(plan.Report.LeftOut, wantOut) {
 		t.Errorf("left out:\n%q\nwant\n%q", plan.Report.LeftOut, wantOut)
 	}
-	if plan.Report.Obsidian {
+	if plan.Report.Source != Markdown {
 		t.Error("a folder without .obsidian/ is no vault")
 	}
 }
@@ -486,7 +486,7 @@ func TestObsidianSyntax(t *testing.T) {
 	if !reflect.DeepEqual(plan.Report.Lost, wantLost) {
 		t.Errorf("lost %q", plan.Report.Lost)
 	}
-	if !plan.Report.Obsidian {
+	if plan.Report.Source != Obsidian {
 		t.Error("a vault")
 	}
 	// In a plain folder the same text stays as written.
@@ -506,8 +506,8 @@ func TestTheCallerSaysItIsAVault(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Pages[0].Text != "# N\n<mark>hi</mark>\n" || !plan.Report.Obsidian {
-		t.Errorf("%q %v", plan.Pages[0].Text, plan.Report.Obsidian)
+	if plan.Pages[0].Text != "# N\n<mark>hi</mark>\n" || plan.Report.Source != Obsidian {
+		t.Errorf("%q %v", plan.Pages[0].Text, plan.Report.Source)
 	}
 }
 

@@ -11,7 +11,7 @@
 <p class="import-summary">Nothing is in the wiki yet.
   <strong>{{.Pages}} {{if eq .Pages 1}}page{{else}}pages{{end}}</strong>{{if .Files}} and <strong>{{.Files}} {{if eq .Files 1}}file{{else}}files{{end}}</strong>{{end}}
   will go into the new folder <code>{{.Folder}}/</code>, whose index page lists them and keeps this report.
-  {{- if .Obsidian}} It is an Obsidian vault: its own syntax is converted.{{end}}</p>
+  {{- with .Kind}} It is {{.}}: its own syntax is converted.{{end}}</p>
 {{- range .Sections}}
 <h2>{{.Title}}</h2>
 <div class="import-lines">{{.HTML}}</div>

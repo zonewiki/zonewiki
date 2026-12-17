@@ -46,18 +46,17 @@ func (c *converter) read() ([]*note, []string, error) {
 	if err := c.walk(c.fsys, &files); err != nil {
 		return nil, nil, err
 	}
-	c.rep.Obsidian = c.obsidian
 	for _, ps := range c.byBase {
 		sort.Strings(ps)
 	}
 	return c.notes, files, nil
 }
 
-func (c *converter) kind() string {
+func (c *converter) kind() Source {
 	if c.obsidian {
-		return "an Obsidian vault"
+		return Obsidian
 	}
-	return "a folder of markdown notes"
+	return Markdown
 }
 
 // ---- the folder ----

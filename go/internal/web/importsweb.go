@@ -50,7 +50,7 @@ type importView struct {
 // importReport: what an upload would import, before anything is written.
 type importReport struct {
 	ID, Folder, Name string
-	Obsidian         bool
+	Kind             string // what kind of folder it is ("an Obsidian vault"), "" for markdown notes
 	Pages, Files     int
 	Sections         []importSection
 }
@@ -238,8 +238,11 @@ func (sv *Server) readImportForm(mr *multipart.Reader, zip string) (name string,
 
 // reportOf: the report of what wi's plan imports.
 func (sv *Server) reportOf(rq *shared.Req, wi wiki.WaitingImport, plan *mdimport.Plan) *importReport {
-	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name, Obsidian: plan.Report.Obsidian,
+	rep := &importReport{ID: wi.ID, Folder: wi.Folder, Name: wi.Name,
 		Pages: len(plan.Pages), Files: len(plan.Files)}
+	if plan.Report.Source != mdimport.Markdown {
+		rep.Kind = plan.Report.Source.Phrase()
+	}
 	for _, sec := range []struct {
 		title string
 		lines []string

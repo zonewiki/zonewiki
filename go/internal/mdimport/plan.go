@@ -64,13 +64,36 @@ type File struct {
 	Src, Name string
 }
 
+// Source: the kind of folder an import read, which decides what of its
+// text is converted.
+type Source string
+
+// The kinds of folder: markdown notes, an Obsidian vault (it has
+// .obsidian/, or Options.Obsidian says so), a DokuWiki (its pages/).
+const (
+	Markdown Source = "markdown"
+	Obsidian Source = "obsidian"
+	DokuWiki Source = "dokuwiki"
+)
+
+// Phrase: the kind as the report says it ("an Obsidian vault").
+func (s Source) Phrase() string {
+	switch s {
+	case Obsidian:
+		return "an Obsidian vault"
+	case DokuWiki:
+		return "a DokuWiki"
+	}
+	return "a folder of markdown notes"
+}
+
 // Report: what changed on the way, shown before anything is written and
 // kept on the folder's index page. Each list holds lines a person reads,
 // in markdown with the names in code spans
 // ("`日記.md` → `my-vault/note` (no letter a page's name keeps)"),
 // sorted, so in the order of the folder's paths, which start them.
 type Report struct {
-	Obsidian  bool     // the folder is an Obsidian vault (it has .obsidian/): its own syntax was converted
+	Source    Source   // what kind of folder it was, whose own syntax was converted
 	Renamed   []string // a note or folder whose slug isn't its name slugified (an empty part, a clash, a part refused)
 	Ambiguous []string // a link with several targets, and the one chosen
 	Missing   []string // a link to no note or file, left as written

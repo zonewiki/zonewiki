@@ -39,7 +39,7 @@ type note struct {
 type source interface {
 	read() ([]*note, []string, error)
 	text(n *note) string
-	kind() string
+	kind() Source
 }
 
 // planner: one Convert's state shared by every source. plan runs a
@@ -101,6 +101,7 @@ func (p *planner) plan(s source) (*Plan, error) {
 	for _, list := range []*[]string{&p.rep.Renamed, &p.rep.Ambiguous, &p.rep.Missing, &p.rep.Lost, &p.rep.LeftOut} {
 		sort.Strings(*list)
 	}
+	p.rep.Source = s.kind()
 	plan.Report = p.rep
 	plan.Index = Page{Slug: p.o.Folder + "/index", Text: p.indexText(s.kind(), notes)}
 	return plan, nil
@@ -215,9 +216,8 @@ func (p *planner) fileURL(src string) (string, bool) {
 	return p.o.FileURL(name), true
 }
 
-// indexText: the folder's index page: a title, what was imported (kind,
-// "an Obsidian vault"), a list of every page imported, the report.
-func (p *planner) indexText(kind string, notes []*note) string {
+// indexText: the folder's index page: a title, what was imported (kind), a list of every page imported, the report.
+func (p *planner) indexText(kind Source, notes []*note) string {
 	name := p.o.Name
 	if name == "" {
 		name = mdtext.SlugDisplayName(p.o.Folder)
@@ -228,7 +228,7 @@ func (p *planner) indexText(kind string, notes []*note) string {
 	if len(notes) == 1 {
 		pages = "page"
 	}
-	fmt.Fprintf(&b, "Imported from %s: %d %s.\n\n## Pages\n\n", kind, len(notes), pages)
+	fmt.Fprintf(&b, "Imported from %s: %d %s.\n\n## Pages\n\n", kind.Phrase(), len(notes), pages)
 	for _, n := range notes {
 		b.WriteString("- " + mdtext.PageWikilink(n.slug, n.listed) + "\n")
 	}
