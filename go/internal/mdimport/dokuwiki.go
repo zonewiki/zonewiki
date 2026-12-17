@@ -207,8 +207,8 @@ func (d *dokuwiki) readMedia() ([]string, error) {
 	var files []string
 	err := fs.WalkDir(d.fsys, root, func(p string, e fs.DirEntry, err error) error {
 		switch {
-		case err != nil && p == root:
-			return fs.SkipAll // no media/
+		case err != nil && p == root && errors.Is(err, fs.ErrNotExist):
+			return fs.SkipAll // no media/; one that can't be read fails
 		case err != nil:
 			return err
 		case strings.HasPrefix(path.Base(p), ".") && e.IsDir():

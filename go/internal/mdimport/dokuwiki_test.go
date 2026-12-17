@@ -1,6 +1,8 @@
 package mdimport
 
 import (
+	"errors"
+	"io/fs"
 	"reflect"
 	"strings"
 	"testing"
@@ -332,5 +334,27 @@ func TestADokuWikiSectionIsFoundByItsAnchor(t *testing.T) {
 		"[[dw/wiki/syntax#1. Install v2.0|1. Install v2.0]] [[dw/wiki/syntax#42|42]] [[dw/wiki/syntax#Über uns|Über uns]]"
 	if got != want || len(plan.Report.Missing) != 0 {
 		t.Errorf("got\n%s", got)
+	}
+}
+
+// dokuBadMedia: a folder whose media/ can't be read.
+type dokuBadMedia struct{ fstest.MapFS }
+
+func (f dokuBadMedia) ReadDir(name string) ([]fs.DirEntry, error) {
+	if name == "media" {
+		return nil, errors.New("permission denied")
+	}
+	return f.MapFS.ReadDir(name)
+}
+
+func TestAnUnreadableMediaFolderFailsTheImport(t *testing.T) {
+	fsys := fstest.MapFS{"pages/a.txt": {Data: []byte("{{p.png}}\n")}, "media/p.png": {Data: []byte("png")}}
+	if _, err := Convert(dokuBadMedia{fsys}, options()); err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Errorf("err %v", err)
+	}
+	// readMedia itself, though the look for notes stops at it first.
+	d := newDokuWiki(dokuBadMedia{fsys}, ".", &planner{o: options(), report: map[*[]string]map[string]bool{}})
+	if _, err := d.readMedia(); err == nil {
+		t.Error("an unreadable media/ taken for none")
 	}
 }
