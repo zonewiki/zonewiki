@@ -19,11 +19,14 @@ TOC_PAGE = "# Release\n\n" + "".join(
     f"## Part {i}\n\n" + "A paragraph of text that fills the line nicely. " * 12 + "\n\n" for i in range(1, 9))
 
 # A block's top below the lowest bar over the text (the site's top bar, 0
-# once it has scrolled away; the markdown editor's formatting bar under it):
-# in the view's article, the visual editor, or the markdown field (measured
-# in a mirror of the field, as the browser lays its text out).
+# once it has scrolled away; the markdown editor's formatting bar or, on a
+# wide screen, the visual editor's toolbar under it): in the view's article,
+# the visual editor, or the markdown field (measured in a mirror of the
+# field, as the browser lays its text out).
 PLACE_JS = """
-const barLine = () => Math.max(0, ...[...document.querySelectorAll('.top-bar, .editor-body > .format-bar:not([hidden])')]
+const barLine = () => Math.max(0, ...[...document.querySelectorAll(
+  '.top-bar, .editor-body > .format-bar:not([hidden]), .zv-wrap:not([hidden]) > .zv-toolbar')]
+  .filter(b => !b.matches('.zv-toolbar') || getComputedStyle(b).position === 'sticky')
   .map(b => b.getBoundingClientRect().bottom));
 function topOf(text, ta) {
   if (ta) {
@@ -78,7 +81,8 @@ def test_edit_and_done_keep_the_block_being_read(new_page, wiki, viewport):
     page = new_page(viewport=viewport)
     page.goto("/page/long")
     # 5px: a block at the top bar's edge is under the markdown editor's
-    # formatting bar unless the place is measured from that bar.
+    # formatting bar (the visual editor's toolbar on a wide screen) unless
+    # the place is measured from that bar.
     _scroll_to(page, "Block 17", 5)
     page.keyboard.press("e")
     page.wait_for_url("**/edit/long")

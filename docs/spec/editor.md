@@ -8,26 +8,27 @@ How it works comes last: saves in order, the code the task app shares, the edito
 ## Opening the editor
 
 `/edit/<slug>` shows the page in its view's frame (`page_frame` in `partials/page.html`, the view's `pageFrame` from `frameLinked`): the top bar, the breadcrumb (ending in **Edit**, or the section's **§ n**), the left column, the card with the page's title row, and the right column.
-Only the card's page is the editor: the formatting bar, then the `<textarea>` (or the visual editor).
-Clicking Edit moves nothing on the page; it makes the text editable.
+Only the card's page is the editor: the formatting bar, then the `<textarea>` (or the visual editor, its toolbar first on a wide screen).
+Clicking Edit moves nothing on the page but by the formatting bar's or the toolbar's row; it makes the text editable.
 
 - The textarea receives focus automatically on page load.
 - It preserves tabs and disables spell-check.
 - **It is as tall as its text** (`field-sizing: content`; where a browser lacks it, `js/editor.js` fits it with the surface's `fit`), at least 60% of the window, and the window scrolls, as on the view.
-  The site's top bar sticks to the window's top while the editor is open, the markdown formatting bar under it, while the text scrolls by under them; the visual editor's toolbar is in the middle of the top bar (on a phone below the text, over the keyboard, Mobile editor; there nothing sticks but the formatting bar).
+  The site's top bar sticks to the window's top while the editor is open, the markdown formatting bar or the visual editor's toolbar under it, while the text scrolls by under them (on a phone the toolbar is below the text, over the keyboard, Mobile editor; there nothing sticks but the formatting bar).
 - **The title in place**: a whole page whose text starts with its `# ` title (after frontmatter and blank lines; `mdtext.TitleFirst`, the frame's `TitleInText`) has no `h1` in the frame; a chat page (frontmatter `chat: true`, always in markdown) keeps it.
-  The visual editor's first H1 is the title, set as the view's (`.page-header h1`'s font, size and the rule under it) in the view's title's place, its end kept as free as the view's: the buttons' room (`--head-actions-w`) and the room the view's mark and its copy-link icon take at its end, so a title breaks at the same word.
-  With frontmatter the visual editor's frontmatter box comes first, under the buttons, and the title one box lower.
-  The header is the buttons alone only while the title is the first block: a title made a paragraph, or a block put above it, comes under the buttons, the meta row above the text.
+  The visual editor's first H1 is the title, set as the view's (`.page-header h1`'s font, size and the rule under it) in the view's title's box, its end kept as free as the view's: the buttons' room (`--head-actions-w`) and the room the view's mark and its copy-link icon take at its end, so a title breaks at the same word.
+  On a wide screen the toolbar's row comes first, beside the buttons (The visual editor's toolbar, below), and the title, the meta row and the text are that row lower than the view has them; on a phone the toolbar is below the text and the title in the view's place.
+  With frontmatter the visual editor's frontmatter box comes next, under the buttons, and the title one box lower.
+  The header is the buttons alone only while the title is the first block (on a wide screen, the first after a frontmatter box): a title made a paragraph, or another block put above it, comes under the buttons, the meta row above the text (and above the toolbar).
   The editor's meta row leaves out the frontmatter's tags and tldr: the text shows them, and they change there.
   In markdown the title is the textarea's first line; with frontmatter, its first line after the frontmatter, which comes first.
   A section (`?section=`), a new page and a text that doesn't start with its title keep the frame's `h1`.
-  `tests/e2e/test_visual_page_styles.py` holds the title's box, the meta row and the first paragraph where the view has them, at 1440px and on a phone.
+  `tests/e2e/test_visual_page_styles.py` holds the title's box, the meta row and the first paragraph where the view has them (one toolbar row lower at 1440px), at 1440px and on a phone.
 - **Who sees the page and its meta row** (tags, tldr, when it changed) are the saved page's, as the view shows them, read-only (`#editor-page-meta`): tags and tldr are the text's frontmatter.
   In the visual editor with the title in place they are under its title, where the view has them, outside the editable element, so they are never part of the text, never saved and no stop for the caret (`placePageMeta` in `js/editor.js`, the title's margin making their room); else above the text.
   A section and a new page have neither. A new page's banners and the hints come after them.
 - **The columns** are the saved page's: the right one its backlinks, linked tasks, related pages, links and files as the view has them; the left one lists the text's own `##` and `###` headings (The contents while editing, below), not the saved page's, which would lead nowhere in the editor. A new page's right one is empty.
-- **The reader's place**: Edit (clicked, or `e`) keeps the first block of the article that starts below the bars (the site's top bar; in the markdown editor its formatting bar under it), its text and how far below them it is, and the editor, once its surface is there, scrolls the block of the same text to the same place, the caret at its start; leaving a whole page's editor (Done, `Ctrl+S`, or any other way) keeps its place the same way for the view opened from it.
+- **The reader's place**: Edit (clicked, or `e`) keeps the first block of the article that starts below the bars (the site's top bar; in the markdown editor its formatting bar under it, in the visual editor on a wide screen its toolbar), its text and how far below them it is, and the editor, once its surface is there, scrolls the block of the same text to the same place, the caret at its start; leaving a whole page's editor (Done, `Ctrl+S`, or any other way) keeps its place the same way for the view opened from it.
   A block is matched by its letters and digits (`blockPrint`: the view's ✎ and marks, the visual editor's chips and markdown's markup differ), the one nearest its number among the page's blocks where several match exactly, else one whose first letters match within three blocks of it; the view's blocks are its article's, the editor's those after the frontmatter and the title (the view shows them elsewhere; markdown's by `markdownBlocks` in `js/mdtext.js`, measured in a mirror of the field, `textCoords`).
   With no match (the block deleted or changed at its start) the page opens at its top, as it does from the top of a page, which drops a place kept before. A scroll, key or click in the editor before its surface is there (a slow visual editor) drops it too, so nothing moves under the user.
   Kept for the browser's tab (`sessionStorage`, `js/place.js`), for one page and one way, taken once and for a minute, and one not as kept there is none; the view takes it only when it was opened from its editor and not at a `#anchor` or a search's highlight. A section's editor has its own (Back where the reader was).
@@ -839,13 +840,12 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 
 The switch back to markdown is not in it: it is the page toolbar's (Choosing the editor, above).
 
-**In the site's top bar.** Wider than 640px, while the visual editor is shown, `js/editor.js` (`placeToolbar`) moves the bar into the site's top bar, the breadcrumb's row, after the path, as a document editor has it: nothing comes between the page's header and the title, so the title and text stay where the view has them.
-The whole top bar sticks to the window's top while the editor is open (Top actions in `docs/spec/navigation.md`), and the path's names give way to the toolbar (down to 2.5em each).
-Below 1320px, where the row is the narrow page's, the module switcher makes room too.
-In markdown, and once the editor is left, the bar is back in its wrap.
-Where the bar still overflows the row's room, the lists, the table, undo and redo and the editor's own fold behind **More formatting** (`⋯`, `aria-haspopup`; not the page's ⋯, More actions), a panel under it (fixed, placed by the script, and again as the page scrolls, as the style menu is); its buttons act on the selection as the bar's do, and a click, `Esc` or the focus leaving closes it.
-Unfolded first, then measured: on a resize of the bar or its row, and when the table's controls come or go; the focus in the panel then goes to More formatting.
-With no room even folded (a window just over 640px), the bar scrolls sideways, More sticking at its end.
+**The card's first row.** Wider than 640px the bar is the first row of the visual editor's wrap, where the markdown editor has its formatting bar, and sticks under the site's top bar while the text scrolls by under it (`style.css`); a line typed on stops below it (the root's `scroll-padding-top`).
+Where the title is in place and the header is its buttons alone (The title in place, above), the bar takes the header's row: as tall as it, its buttons on the line of Done and ⋯, its end kept free of them and of the mark of who sees the page (`--head-actions-w`, `--head-mark-w`); the title is one row lower than the view has it.
+In markdown the bar is hidden with its wrap.
+Where the bar has no room for all its buttons (a narrow window, a table's controls shown), the lists, the table, undo and redo and the editor's own fold behind **More formatting** (`⋯`, `aria-haspopup`; not the page's ⋯, More actions), a panel under it (fixed, placed by the script, and again as the page scrolls, as the style menu is); its buttons act on the selection as the bar's do, and a click, `Esc` or the focus leaving closes it.
+Unfolded first, then measured: on a resize of the bar, and when the table's controls come or go; the focus in the panel then goes to More formatting.
+With no room even folded, the bar scrolls sideways, More sticking at its end.
 
 **`actions`** are the editor's own buttons, functions `js/editor.js` hands in: `link` (the link dialog), `attach`, `maketask`, `tasklist` and `follow(inner)` (Enter on a selected wikilink chip).
 An action not given has no button, so the toolbar imports none of the pieces behind them.

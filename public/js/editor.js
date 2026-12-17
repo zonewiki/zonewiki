@@ -692,7 +692,7 @@ if (editorTextarea && previewPane) {
   }
 
   // The visual surface, made at its first use: its host after the
-  // textarea, its toolbar in the site's top bar (placeToolbar), its text in the
+  // textarea, its toolbar first in its wrap (style.css), its text in the
   // wiki's locale (body's data-locale); null if it didn't load (the note
   // says so). Made once: a call while it loads gets the same promise (a
   // second surface would take the typing the first one's save never
@@ -728,7 +728,8 @@ if (editorTextarea && previewPane) {
       if (pageMeta) {
         visual.onInput(placePageMeta);
         const seen = new ResizeObserver(placePageMeta);
-        for (const el of [host, host.firstElementChild, pageMeta]) if (el) seen.observe(el);
+        // The toolbar too: its row is the header's or one lower (a note above), moving the title.
+        for (const el of [host, host.firstElementChild, pageMeta, visualWrap.querySelector(':scope > .zv-toolbar')]) if (el) seen.observe(el);
       }
       return visual;
     } catch (e) {
@@ -783,7 +784,7 @@ if (editorTextarea && previewPane) {
   // outside the editable element (never in the text, never saved, no stop
   // for the caret), the title's margin making their room (--zv-meta-h,
   // style.css Editor layout); elsewhere above the text, where the server
-  // put them. Placed again as the text or its width changes. With them
+  // put them. Placed again as the text, its width or the toolbar's row changes. With them
   // the mark of who sees the page, beside the buttons, its space's name
   // hidden: their width (and a space's) is the room the view's title gives
   // it at its end (--head-mark-w).
@@ -814,21 +815,6 @@ if (editorTextarea && previewPane) {
     });
   }
 
-  // The visual editor's toolbar: on a wide screen, while it is shown, in
-  // the middle of the site's top bar (in its breadcrumb, style.css),
-  // so nothing comes above the text; else first in its wrap (a phone's
-  // below the text, above the keyboard).
-  const wideScreen = window.matchMedia('(min-width: 641px)');
-  const topBar = document.querySelector('.top-bar > .breadcrumb');
-  let visualToolbar = null;
-  function placeToolbar() {
-    const bar = visualToolbar ||= visualWrap?.querySelector(':scope > .zv-toolbar');
-    if (!bar) return;
-    if (surface === visual && wideScreen.matches && topBar) { if (bar.parentElement !== topBar) topBar.append(bar); }
-    else if (bar.parentElement !== visualWrap) visualWrap.prepend(bar);
-  }
-  wideScreen.addEventListener('change', placeToolbar);
-
   // Hide one surface, show the other, and make it the live one. The
   // preview is the markdown editor's: off in visual, back as it was.
   function showSurface(next) {
@@ -843,7 +829,6 @@ if (editorTextarea && previewPane) {
     previewScroller.classList.toggle('visible', !toVisual && previewWasOn);
     surface = editorSurface = next;
     editorForm.dataset.surface = toVisual ? 'visual' : 'markdown';
-    placeToolbar();
     placePageMeta();
     showSwitch();
     toc(true);

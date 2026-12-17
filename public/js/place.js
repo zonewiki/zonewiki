@@ -2,7 +2,7 @@
 
 // Edit (its link or E) and leaving the editor (Done, or any other way out)
 // keep the first block that starts below the bars (the site's top bar, the
-// markdown editor's formatting bar under it): its text
+// editor's formatting bar or toolbar under it): its text
 // (blockPrint), its number among the page's blocks (the view's article's,
 // the editor's after its frontmatter and title, which the view shows
 // elsewhere) and how far below the bar it is. The page opened next, the
@@ -30,10 +30,13 @@ export const markdownPrint = src => blockPrint(src.split('\n')
 const nearPrint = (a, b) => a.length >= 12 && b.length >= 12 && (a.includes(b.slice(0, 12)) || b.includes(a.slice(0, 12)));
 
 // The lowest bar the text scrolls under: the site's top bar (0 once it
-// has scrolled away), in the markdown editor its formatting bar below it.
+// has scrolled away), in the markdown editor its formatting bar below it,
+// in the visual editor its toolbar where it sticks there (a wide screen;
+// a phone's is below the text).
 function barLine() {
-  const bars = document.querySelectorAll('.top-bar, .editor-body > .format-bar:not([hidden])');
-  return Math.max(0, ...[...bars].map(bar => bar.getBoundingClientRect().bottom));
+  const bars = [...document.querySelectorAll('.top-bar, .editor-body > .format-bar:not([hidden]), .zv-wrap:not([hidden]) > .zv-toolbar')]
+    .filter(bar => !bar.matches('.zv-toolbar') || getComputedStyle(bar).position === 'sticky');
+  return Math.max(0, ...bars.map(bar => bar.getBoundingClientRect().bottom));
 }
 
 // Keep the place for the page opened next (page: the editor's path, to:

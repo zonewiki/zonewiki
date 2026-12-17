@@ -1409,9 +1409,9 @@ def visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE, wrap=VISUAL_EDITOR_WRAP):
     """The page 'tb' in the visual editor, its surface
     window.visualEditorSurface; returns (toolbar, textbox). In a window
     narrower than 641px (a phone's stays), where the bar has all its buttons in one line
-    (below the text, scrolling sideways): what it does is the same in the
-    site's top bar, where a narrower window folds some behind More (the
-    test_the_toolbar_is_in_the_top_bar tests)."""
+    (below the text, scrolling sideways): what it does is the same on a
+    wide screen, where a narrower card folds some behind More (the
+    visual_wide_open tests)."""
     wiki.write("tb", text)
     visual_editor_default(page)
     if page.viewport_size["width"] > 640:
@@ -1633,9 +1633,13 @@ def test_on_a_phone_the_toolbar_sits_above_the_keyboard(new_page, wiki):
     expect(bar).not_to_have_class(re.compile("zv-over-keyboard"))
 
 
-def visual_top_bar_open(new_page, wiki, width):
-    """The page 'tb' in the visual editor in a window width wide; returns
-    (toolbar, textbox)."""
+# A window whose card has no room for all the toolbar's buttons.
+NARROW_CARD = 660
+
+
+def visual_wide_open(new_page, wiki, width):
+    """The page 'tb' (its title in place) in the visual editor in a window
+    width wide; returns (page, toolbar, textbox)."""
     wiki.write("tb", TOOLBAR_PAGE + "\nline\n" * 40)
     page = new_page(viewport={"width": width, "height": 800})
     visual_editor_default(page)
@@ -1643,46 +1647,50 @@ def visual_top_bar_open(new_page, wiki, width):
     return page, page.get_by_role("toolbar", name="Formatting"), page.get_by_role("textbox", name="Page text")
 
 
-def test_the_toolbar_is_in_the_top_bar_on_a_wide_screen(new_page, wiki):
-    """On a wide screen the toolbar is in the site's top bar, which stays
-    at the window's top while the page scrolls; its buttons act on the
-    text's selection. In markdown the top bar is as it always is."""
-    page, bar, box = visual_top_bar_open(new_page, wiki, 1440)
-    top = page.locator(".top-bar > .breadcrumb")
-    expect(top.locator(".zv-toolbar")).to_have_count(1)
+def test_the_toolbar_is_the_cards_first_row_on_a_wide_screen(new_page, wiki):
+    """On a wide screen the toolbar is the card's first row, beside Done
+    and ⋯ and clear of them, the title under it; it sticks under the
+    site's top bar while the page scrolls; its buttons act on the text's
+    selection. In markdown it is hidden, the formatting bar in its place."""
+    page, bar, box = visual_wide_open(new_page, wiki, 1440)
+    expect(page.locator(".zv-wrap > .zv-toolbar")).to_have_count(1)
+    expect(page.locator(".top-bar .zv-toolbar")).to_have_count(0)
     expect(bar.get_by_role("button", name="More formatting")).to_be_hidden()
-    expect(bar.get_by_role("button", name="Task list (embed the tasks)")).to_be_visible()
-    row, search = box_of(top), box_of(page.locator(".top-actions"))
-    at = box_of(bar)
-    assert row["y"] <= at["y"] and at["y"] + at["height"] <= row["y"] + row["height"], (row, at)
-    assert at["x"] + at["width"] <= search["x"], (at, search)
-    assert at["y"] + at["height"] <= box_of(page.locator(".page-header-actions"))["y"], "above the card"
-    # A word selected in the text, Bold in the top bar: it is bold.
+    task_list = bar.get_by_role("button", name="Task list (embed the tasks)")
+    expect(task_list).to_be_visible()
+    at, actions = box_of(bar), box_of(page.locator(".page-header-actions"))
+    title, top = box_of(box.locator("h1")), box_of(page.locator(".top-bar"))
+    assert at["y"] >= top["y"] + top["height"], (at, top)
+    assert at["y"] <= actions["y"] and actions["y"] + actions["height"] <= at["y"] + at["height"], (at, actions)
+    assert box_of(task_list)["x"] + box_of(task_list)["width"] <= actions["x"], "clear of Done and ⋯"
+    assert title["y"] >= at["y"] + at["height"], (title, at)
+    # A word selected in the text, Bold in the bar: it is bold.
     box.locator("p", has_text="Plain").dblclick(position={"x": 5, "y": 5})
     bar.get_by_role("button", name="Bold (Ctrl+B)").click()
     expect(box.locator("p", has_text="Plain").locator("strong")).to_have_count(2)
-    # Scrolled: still at the window's top.
+    # Scrolled: still under the top bar.
     page.mouse.wheel(0, 700)
     wait_until(page, lambda: page.evaluate("scrollY") > 300)
-    assert 0 <= box_of(bar)["y"] <= 10, box_of(bar)
+    top = box_of(page.locator(".top-bar"))
+    assert abs(box_of(bar)["y"] - (top["y"] + top["height"])) <= 1, (box_of(bar), top)
     switch_editor(page, "markdown")
-    expect(top.locator(".zv-toolbar")).to_have_count(0)
-    expect(page.locator(".top-bar")).to_have_css("position", "sticky")   # the editor's, either surface
+    expect(page.locator(".zv-toolbar")).to_be_hidden()
+    expect(page.locator("#format-bar")).to_be_visible()
     switch_editor(page, "visual")
-    expect(top.locator(".zv-toolbar")).to_have_count(1)
+    expect(page.locator(".zv-toolbar")).to_be_visible()
 
 
-def test_the_toolbar_folds_behind_more_where_the_top_bar_is_narrow(new_page, wiki):
-    """Where the top bar has no room for all the buttons, the lists, the
+def test_the_toolbar_folds_behind_more_where_the_card_is_narrow(new_page, wiki):
+    """Where the card has no room for all the buttons, the lists, the
     table, undo and redo and the editor's own fold behind More: a panel
     under it, its buttons acting on the selection; Esc closes it. Wider,
     they are back in the bar."""
-    page, bar, box = visual_top_bar_open(new_page, wiki, 1000)
+    page, bar, box = visual_wide_open(new_page, wiki, NARROW_CARD)
     more = bar.get_by_role("button", name="More formatting")
     bullets = bar.get_by_role("button", name="Bulleted list")
     expect(more).to_be_visible()
     expect(bullets).to_be_hidden()
-    assert box_of(bar)["x"] + box_of(bar)["width"] <= box_of(page.locator(".top-badges, .top-actions").first)["x"]
+    assert box_of(more)["x"] + box_of(more)["width"] <= box_of(page.locator(".page-header-actions"))["x"]
     box.locator("p", has_text="Last line.").click()
     more.click()
     expect(more).to_have_attribute("aria-expanded", "true")
@@ -1700,41 +1708,38 @@ def test_the_toolbar_folds_behind_more_where_the_top_bar_is_narrow(new_page, wik
     expect(bullets).to_be_visible()
 
 
-def test_the_whole_top_bar_sticks_and_keeps_the_rail_and_the_caret_clear(new_page, wiki):
-    """While editing, the whole top bar (path, toolbar, badges, Search,
-    bell, user) sticks to the window's top, one row; the Links column
-    sticks below it, and the line typed on, scrolled to, stops below it,
-    never under it."""
+def test_the_toolbar_sticks_and_keeps_the_rail_and_the_caret_clear(new_page, wiki):
+    """While editing, the site's top bar sticks to the window's top and the
+    toolbar under it; the Links column sticks below the top bar, and the
+    line typed on, scrolled to, stops below the toolbar, never under it."""
     wiki.write("tb-friend", "# Friend\n\nSee [[tb]].\n")
-    page, bar, box = visual_top_bar_open(new_page, wiki, 1440)
+    page, bar, box = visual_wide_open(new_page, wiki, 1440)
     top = page.locator(".top-bar")
     page.mouse.wheel(0, 900)
     wait_until(page, lambda: page.evaluate("scrollY") > 600)
-    row = box_of(top)
+    row, at = box_of(top), box_of(bar)
     assert row["y"] == 0, row
-    for sel in (".top-actions .top-search", ".top-user", ".zv-toolbar", ".breadcrumb .module-switch"):
-        at = box_of(page.locator(sel))
-        assert row["y"] <= at["y"] and at["y"] + at["height"] <= row["y"] + row["height"], (sel, at, row)
+    assert abs(at["y"] - (row["y"] + row["height"])) <= 1, (at, row)
     rail = box_of(page.locator(".rail-context"))
     assert rail["y"] >= row["y"] + row["height"], (rail, row)
-    # The caret on a line just above the window's top, under the bar: a
+    # The caret on a line just above the toolbar's bottom, under it: a
     # letter typed scrolls it out from under the bar.
     line = box.locator("p", has_text=re.compile("^line$")).nth(20).element_handle()
     line.click()
     top_of = lambda: line.evaluate("el => el.getBoundingClientRect().top")
-    page.evaluate("y => window.scrollBy(0, y)", top_of() - 12)
-    wait_until(page, lambda: top_of() < 20)
+    page.evaluate("y => window.scrollBy(0, y)", top_of() - (at["y"] + at["height"]) + 12)
+    wait_until(page, lambda: top_of() < at["y"] + at["height"])
     page.keyboard.type("x")
     wait_until(page, lambda: line.text_content() == "linex")
-    assert top_of() >= row["y"] + row["height"], (top_of(), row)
+    assert top_of() >= at["y"] + at["height"], (top_of(), at)
 
 
 def test_the_more_formatting_panel_follows_and_keeps_the_focus(new_page, wiki):
     """More formatting (not the page's More actions): its panel stays
-    under it while the page scrolls the bar to the window's top; a
+    under it while the page scrolls the bar to the top bar's bottom; a
     resize that folds the bar anew gives the focus in the panel back to
     More formatting, never to a hidden button."""
-    page, bar, box = visual_top_bar_open(new_page, wiki, 1000)
+    page, bar, box = visual_wide_open(new_page, wiki, NARROW_CARD)
     more = bar.get_by_role("button", name="More formatting")
     panel = page.get_by_role("group", name="More formatting")
     box.locator("p", has_text="Last line.").click()
@@ -1745,7 +1750,7 @@ def test_the_more_formatting_panel_follows_and_keeps_the_focus(new_page, wiki):
     wait_until(page, lambda: page.evaluate("scrollY") >= 40)
     wait_until(page, lambda: abs(box_of(panel)["y"] - (box_of(more)["y"] + box_of(more)["height"] + 4)) <= 1)
     expect(bar.get_by_role("button", name="Bulleted list")).to_be_focused()
-    page.set_viewport_size({"width": 760, "height": 800})   # a narrower row: folded anew
+    page.set_viewport_size({"width": 645, "height": 800})   # a narrower card: folded anew
     expect(more).to_be_focused()
     expect(more).to_have_attribute("aria-expanded", "false")
 

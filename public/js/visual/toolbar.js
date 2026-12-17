@@ -1,7 +1,7 @@
 // ── The visual editor's toolbar ──────────────────────────────────────────────
-// One bar for the visual surface, on a wide screen in the site's top bar
-// (js/editor.js placeToolbar; docs/spec/editor.md, The visual editor's
-// toolbar): a style menu, the marks, the lists, a table and its
+// One bar for the visual surface, on a wide screen the first row of the
+// page's card, sticking under the site's top bar (style.css;
+// docs/spec/editor.md, The visual editor's toolbar): a style menu, the marks, the lists, a table and its
 // controls, undo and redo, and the editor's own actions (the switch to
 // markdown is the page toolbar's, js/editor.js).
 //
@@ -232,8 +232,8 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   const own = [action('attach', 'Attach a file or image'), action('maketask', 'Make a task from the line or selection'),
     action('tasklist', 'Task list (embed the tasks)')];
 
-  // Where the bar has no room for all its buttons (the site's top bar on
-  // a narrower window, js/editor.js), all but the style menu and the
+  // Where the bar has no room for all its buttons (a narrower window, a
+  // table's controls shown), all but the style menu and the
   // marks fold behind More formatting (not the page's More actions), in a
   // panel under it (fixed, placed here: the bar's sideways scroll would
   // clip it); with no room even then, the bar scrolls sideways under
@@ -260,8 +260,8 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     fold.style.top = `${r.bottom + 4}px`;
     fold.style.left = `${Math.max(4, r.right - fold.offsetWidth)}px`;   // its end under More's, in the window
   }
-  // The page scrolled with one open: under its button still (the top bar
-  // moves until it sticks at the window's top).
+  // The page scrolled with one open: under its button still (the bar
+  // moves until it sticks under the site's top bar).
   window.addEventListener('scroll', () => {
     if (!menu.hidden) placeMenu();
     if (fold.classList.contains('zv-fold-open')) placeFold();
@@ -275,21 +275,21 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   }
   const phone = window.matchMedia('(max-width: 640px)');
   const seen = new ResizeObserver(() => fitLater());
-  let fitFrame = 0, seenIn = null;
-  // Unfolded, then folded if the buttons overflow the bar or the bar its
-  // row's content (into the room it keeps for what is beside it); a frame later, so the observer never sees its own change.
+  seen.observe(bar);
+  let fitFrame = 0;
+  // Unfolded, then folded if the buttons overflow the bar (into the room
+  // it keeps at its end for the page's buttons); a frame later, so the
+  // observer never sees its own change.
   function fitLater() {
     cancelAnimationFrame(fitFrame);
     fitFrame = requestAnimationFrame(() => {
-      const row = bar.parentElement, focusIn = fold.contains(document.activeElement);
-      if (row !== seenIn) { seen.disconnect(); seen.observe(bar); if (row) seen.observe(row); seenIn = row; }
+      const focusIn = fold.contains(document.activeElement);
       folded = false;
       bar.classList.remove('zv-folded');
       more.hidden = true;
       closeFold(false);
-      if (!row || phone.matches || !bar.offsetParent) return;
-      const end = row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
-      folded = bar.scrollWidth > bar.clientWidth + 1 || bar.getBoundingClientRect().right > end + 1;
+      if (phone.matches || !bar.offsetParent) return;
+      folded = bar.scrollWidth > bar.clientWidth + 1;
       bar.classList.toggle('zv-folded', folded);
       more.hidden = !folded;
       fold.hidden = folded;

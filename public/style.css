@@ -523,12 +523,18 @@ main {
 .page-col {
   --head-main-w: 3.25rem; --head-menu-w: 2.1rem;
   --head-actions-w: calc(var(--head-main-w) + .5rem + var(--head-menu-w) + 1rem);
+}
+/* The buttons' place and height, and the header's row with them (border-box:
+   with the padding and rule under it); the root's, for the visual toolbar's
+   scroll padding there (Editor layout). */
+:root {
   --head-actions-top: .6375rem; --head-actions-h: calc(1.6 * .8125rem + .6rem + 2px);
+  --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);
 }
 .page-col.read-only { --head-actions-w: calc(var(--head-menu-w) + 1rem); }
 .frame-header {
   display: block; position: relative;
-  min-height: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);  /* border-box: with the padding and rule under it */
+  min-height: var(--head-row-h);
 }
 .frame-header > h1 { padding-inline-end: var(--head-actions-w); }
 /* At the top, the buttons' text on the title's first line; the header
@@ -2396,14 +2402,29 @@ body.has-notice { padding-top: var(--notice-h); }
 /* Above the text in visual, the header is no more than its buttons while
    the title comes first; where a frontmatter box, a notice or another
    block does (the title made a paragraph, a line put above it), that
-   comes under the buttons. */
+   comes under the buttons. On a wide screen the toolbar is the text's
+   first row, beside the buttons, so a frontmatter box before the title
+   comes under both. */
 .page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > h1:first-child):not(:has(
   .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])))) .frame-header { min-height: 0; margin: 0; }
+@media (min-width: 641px) {
+  .page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > :is(h1:first-child, .zv-box-frontmatter:first-child + h1)):not(:has(
+    .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])))) .frame-header { min-height: 0; margin: 0; }
+  /* The toolbar's row then is the header's: its buttons at their height
+     and place, its end clear of them and of the mark of who sees the page. */
+  .page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > :is(h1:first-child, .zv-box-frontmatter:first-child + h1)):not(:has(
+    .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])))) .zv-wrap > .zv-toolbar {
+    height: var(--head-row-h);
+    padding-block: var(--head-actions-top) calc(.35rem + 1px);
+    padding-inline-end: calc(var(--head-actions-w) + var(--zv-mark-room, 0px));
+  }
+  .page-col:has(.head-mark) { --zv-mark-room: calc(var(--head-mark-w, 2rem) + .25rem); }
+}
 .page-grid.title-in-text #editor-form[data-surface=visual] { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
   padding-inline-end: var(--head-actions-w);
-  min-height: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);  /* border-box: with the padding and rule under it */
+  min-height: var(--head-row-h);
   margin-bottom: calc(1.5rem + var(--zv-meta-h, 0px));
 }
 /* At the view's title's end are the mark of who sees the page (after a
@@ -2481,16 +2502,21 @@ body.editing .zone-build { display: none; }
 }
 #editor-textarea:focus { border-color: var(--link); }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
-   toolbar below it, sticking to the window's bottom while the text goes on
-   below (nothing comes above the title, so a page's text stays where its
-   view has it); the switch between the two an item of the page's ⋯ menu.
+   toolbar first (below the text on a phone); the switch between the two
+   an item of the page's ⋯ menu.
    In visual the formatting bar and the phone's Preview are hidden. */
 .zv-wrap { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
 /* Its toolbar (js/visual/toolbar.js): the formatting bar's buttons in one
-   line that scrolls sideways. On a wide screen it is in the site's top bar
-   (below); on a phone below the text, and fixed at the keyboard's top
-   while a keyboard covers the page (--zv-keyboard, from visualViewport). */
+   line. On a wide screen it is the first row of the card, where the
+   markdown editor has its formatting bar, and sticks under the site's top
+   bar while the text scrolls by; where the title is in place it shares
+   its row with the page's buttons (Done, ⋯), its end kept free of them,
+   and the title is one row lower than the view has it. Where it has no
+   room for all its buttons, all but the style menu and the marks fold
+   behind More. On a phone it is below the text, scrolls sideways, and is
+   fixed at the keyboard's top while a keyboard covers the page
+   (--zv-keyboard, from visualViewport). */
 .zv-toolbar {
   display: flex;
   align-items: center;
@@ -2500,22 +2526,18 @@ body.editing .zone-build { display: none; }
   flex-shrink: 0;
 }
 .zv-toolbar::-webkit-scrollbar { display: none; }
-.zv-wrap > .zv-toolbar { order: 1; }
-/* On a wide screen, while the visual editor is shown, its toolbar is in
-   the middle of the site's top bar (js/editor.js placeToolbar), as a
-   document editor has it: nothing comes above the text, so the title and
-   text stay where the view has them. The bar sticks to the window's top
-   while the page scrolls; the names in the path give way to it, and where
-   it still has no room (js/visual/toolbar.js) all but the style menu and
-   the marks fold behind More. Below 1320px, where the row
-   is the narrow page's, the module switcher makes room too. */
-@media (min-width: 641px) {
-  .breadcrumb > .zv-toolbar { flex: 0 0 auto; margin-inline: auto; color: var(--fg); }
-  .breadcrumb > .zv-toolbar.zv-folded { flex-shrink: 1; min-width: 0; }
-  .breadcrumb:has(> .zv-toolbar) > :is(a, span):not(.breadcrumb-home, .breadcrumb-sep, .breadcrumb-right, .crumb-more) { min-width: 2.5em; flex-shrink: 1000; }
+@media (max-width: 640px) {
+  .zv-wrap > .zv-toolbar { order: 1; }
 }
-@media (min-width: 641px) and (max-width: 1319px) {
-  .breadcrumb:has(> .zv-toolbar) > :is(.module-switch, .module-switch + .breadcrumb-sep) { display: none; }
+@media (min-width: 641px) {
+  .zv-wrap > .zv-toolbar {
+    position: sticky; top: calc(var(--notice-h) + var(--top-bar-h)); z-index: 5;
+    box-sizing: border-box; height: var(--format-bar-h);
+    margin-inline: -.25rem; padding: .3rem .25rem 0; background: var(--bg);
+  }
+  :root:has(> body.editing .zv-wrap:not([hidden]) > .zv-toolbar) {
+    scroll-padding-top: calc(var(--notice-h) + var(--top-bar-h) + max(var(--format-bar-h), var(--head-row-h)) + 2em);
+  }
 }
 /* More (folded): its buttons in a panel under it, placed by the script. */
 .zv-fold { display: contents; }
@@ -3166,9 +3188,10 @@ main > .sheet > h2.changes-day {
 
   /* Bigger touch targets */
   .btn { padding: .45rem 1rem; }
-  .page-col {
-    --head-main-w: 3.75rem; --head-menu-w: 2.75rem;
+  .page-col { --head-main-w: 3.75rem; --head-menu-w: 2.75rem; }
+  :root {
     --head-actions-top: .4875rem; --head-actions-h: calc(1.6 * .8125rem + .9rem + 2px);
+    --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);
   }
   /* Preview (markdown) beside Done and ⋯: the title's end gives it room. */
   #mobile-preview-btn { width: 4.75rem; padding-inline: 0; }
