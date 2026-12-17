@@ -165,6 +165,8 @@ def test_the_form_says_what_to_zip_and_asks_for_the_space(client, wiki):
     for section in ("from-obsidian", "from-dokuwiki", "from-a-folder-of-markdown"):
         assert f'href="/help/importing#{section}"' in form, section
         assert f'id="{section}"' in manual, section
+    # Each link says where it leads, read alone in a screen reader's list too.
+    assert all(f">how to {what}</a>" in form for what in ("export from Obsidian", "export from DokuWiki", "zip a folder"))
 
 
 @pytest.mark.parametrize("zip_bytes,words", [

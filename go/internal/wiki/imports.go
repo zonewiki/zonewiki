@@ -177,7 +177,7 @@ func (wk *Wiki) UserImport(user access.Asker, id string) (WaitingImport, bool) {
 	return wi, true
 }
 
-// ImportFor: what For says, from the form or the query (as /new takes
+// ImportFor: what the form's Space says, from the form or the query (as /new takes
 // it: for=private, for=group:<name>, private=1), "" for anything the
 // user can't choose.
 func (wk *Wiki) ImportFor(user access.Asker, who, private string) string {

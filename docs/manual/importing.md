@@ -16,29 +16,33 @@ Zonewiki takes one zip and sees from it what it holds: there is no format to cho
 ### From Obsidian
 
 A vault is a normal folder on your computer.
-To find it, open the vault switcher in Obsidian (the vault's name at the bottom left) and choose **Reveal vault in Finder** (**Show in system explorer** on Windows and Linux).
+To find it, open the vault's folder from Obsidian's vault switcher (where your vaults are listed and managed), or find it in your file manager.
 Zip that folder:
 
 - on a Mac, right-click it and choose **Compress**;
 - on Windows, right-click it and choose **Send to** › **Compressed (zipped) folder**;
-- on Linux, `zip -r my-vault.zip "My Vault"`.
+- on Linux, in the folder that holds the vault, `zip -r my-vault.zip "My Vault"`.
 
 The vault's settings (`.obsidian/`) and its trash are left out on their own.
 
 ### From DokuWiki
 
-A DokuWiki keeps its pages and media as files in its `data/` folder on the server, typically `<dokuwiki>/data/`, such as `/var/www/dokuwiki/data`, or the data volume of a container.
-Zip the pages and the media, keeping those folder names:
+A DokuWiki keeps its pages and media as files in its `data/` folder on the server, typically `<dokuwiki>/data/`, such as `/var/www/dokuwiki/data`, `/var/lib/dokuwiki/data` for the Debian and Ubuntu package, or the data volume of a container (`savedir` in `conf/local.php` can move it elsewhere).
+Zip the pages and the media, keeping those folder names, into a zip outside the web server's folder, here your home folder:
 
 ```sh
 cd /var/www/dokuwiki
-zip -r dokuwiki.zip data/pages data/media
+zip -r ~/dokuwiki.zip data/pages data/media
 ```
+
+Never write the zip into DokuWiki's own folder: the web server would hand it, every page in it, those your wiki's rules keep private too, to anyone who asks for `/dokuwiki.zip`.
+Delete it from the server once you have downloaded it.
 
 Zipping only `data/pages` and `data/media` keeps the zip small: the rest of `data/` (old versions in `attic/`, the `cache/`) can be large and isn't imported.
 A zip of the whole `data/` folder works too.
 
 Without a shell on the server, download the `data/` folder by FTP or SFTP, or with your hoster's file manager, and zip it on your computer; or use the archive a backup plugin made.
+Either way, leave no archive in a folder the web server serves: if the file manager or the plugin made one there, delete it once downloaded.
 An archive that is a `.tar.gz` must be unpacked and zipped again: Zonewiki takes only zips.
 
 ### From a folder of Markdown

@@ -39,7 +39,7 @@ type importView struct {
 	view
 	Main           bool     // the user writes in the main space
 	Groups         []string // the spaces the user writes in, whose folders the pages can go into
-	For            string   // what For says: "", "private", "group:<name>"
+	For            string   // what Space says: "", "private", "group:<name>"
 	Folder         string   // the folder typed
 	Error          string
 	MaxUpload      string // upload-max, for the form's hint
