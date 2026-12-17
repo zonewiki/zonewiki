@@ -15,7 +15,7 @@ import (
 	"testing"
 )
 
-// accessExports: the names of the access layer (wikiLayerOf "access") that
+// accessExports: the names of the access layer (package access) that
 // the wiki's layers above it use, exported for them in step 4.3-M0 while
 // still in package wiki: "Type.Member" for a method or field of the
 // wiki's type (Access, OwnerHeld, PastSeer), else a name declared at the

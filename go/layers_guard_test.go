@@ -89,11 +89,9 @@ import (
 // the wiki).
 //
 // Inside the wiki, which is one package, Go refuses nothing: any file may
-// use what any other declares. Its files are layers too (base, spaces,
-// start, from the bottom), so that it can be taken apart into packages of
-// their own; TestTheWikisLayersPointDown (wikilayers_guard_test.go) gives
-// every file its layer and keeps a declaration from using what a higher
-// layer declares.
+// use what any other declares. No guard orders its files: the layers have
+// moved out into packages, and what is left is the start and, below it, the
+// catalog's messages and the *alias.go files, which declare only aliases.
 //
 // HTTP is the web's: no package below it serves HTTP, and package main
 // neither (TestOnlyTheWebServesHTTP). An operation is handed what it needs

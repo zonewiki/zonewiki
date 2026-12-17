@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/build"
 	"go/token"
 	"maps"
 	"path"
@@ -225,6 +226,47 @@ func TestTheGuardsListsReasonsStillHold(t *testing.T) {
 	for _, dir := range slices.Sorted(maps.Keys(docFoldersNot)) {
 		if bare, held, _ := undocumentedIn(t, fset, dir, typed[dir], ifaces); len(bare) == 0 && held > 0 {
 			t.Errorf("%s, on docFoldersNot (%q), has a comment on every exported name now: move it to docFolders.", dir, docFoldersNot[dir])
+		}
+	}
+}
+
+// unbuiltStandIns: by folder, the files go build leaves out on Linux, where
+// the guards run, of the folders whose code the typed guards read as
+// written (the wiki's, the store's, the access layer's). Each is another
+// system's stand-in for a file beside it (ctime_linux.go,
+// filelock_unix.go, ownfolder_unix.go) and holds no more than it.
+var unbuiltStandIns = map[string][]string{
+	"internal/access": {},
+	"internal/store":  {"ctime_other.go", "filelock_other.go", "ownfolder_other.go"},
+	"internal/wiki":   {},
+}
+
+// TestUnbuiltFilesAreStandIns: on Linux, the files of a folder of
+// unbuiltStandIns that the typed source leaves out (go build's choice) are
+// exactly those it lists. A file of logic only another system builds would
+// pass the typed guards unread, so any other file left out fails; a file
+// that is built again comes out of the list.
+func TestUnbuiltFilesAreStandIns(t *testing.T) {
+	if build.Default.GOOS != "linux" {
+		t.Skip("unbuiltStandIns is Linux's, where the guards run")
+	}
+	s, _ := readTypedSource(t)
+	for _, dir := range slices.Sorted(maps.Keys(unbuiltStandIns)) {
+		names, _ := filepath.Glob(dir + "/*.go")
+		if len(names) == 0 {
+			t.Fatalf("no Go files in %s: the guard would read nothing there", dir)
+		}
+		for _, name := range names {
+			file := filepath.Base(name)
+			if strings.HasSuffix(file, "_test.go") {
+				continue
+			}
+			if read := s.files[dir+"/"+file] != nil; read == slices.Contains(unbuiltStandIns[dir], file) {
+				t.Errorf("%s/%s: go build takes it here: %v, and unbuiltStandIns says the opposite. "+
+					"A file only another system builds isn't read by the guards: keep in it no more than a stand-in "+
+					"for a file Linux builds, and list it in unbuiltStandIns; a file that is built again comes out of the list.",
+					dir, file, read)
+			}
 		}
 	}
 }
