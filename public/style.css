@@ -616,6 +616,13 @@ main {
   color: var(--link); cursor: pointer;
 }
 .commit-link:hover { text-decoration: underline; }
+/* Whose edits aren't saved yet (draft_note): its links look as Commit
+   does; where the row is narrow the note goes under "Changed …" rather
+   than squeezing it onto two lines. */
+.page-changed:has(.page-draft) { flex-wrap: wrap; justify-content: flex-end; row-gap: .15rem; }
+.page-changed:has(.page-draft) > span:first-child { white-space: nowrap; }
+.page-draft a { color: var(--link); font-weight: 600; text-decoration: none; }
+.page-draft a:hover { text-decoration: underline; }
 .commit-link:disabled { color: var(--muted); cursor: default; text-decoration: none; }
 @media (pointer: coarse) { .commit-link { padding: .35rem .25rem; margin: -.35rem -.25rem; } }
 

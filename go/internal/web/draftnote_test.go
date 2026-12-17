@@ -1,7 +1,9 @@
 package web
 
 import (
-	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -17,7 +19,7 @@ import (
 // as given, and its server.
 func draftNoteWiki(t *testing.T, pages map[string]string) (*wiki.Wiki, *Server) {
 	t.Helper()
-	wikitest.OnDiskOnly(t, "drafts noted by the git store's Land, a hand edit on disk")
+	wikitest.OnDiskOnly(t, "a hand edit on disk")
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
@@ -38,6 +40,28 @@ func draftNoteWiki(t *testing.T, pages map[string]string) (*wiki.Wiki, *Server) 
 	return wk, web(wk)
 }
 
+// draftNoteAutoSave: user's editor on slug opened and its text auto-saved
+// as the browser does (/edit, then /api/save): a draft in user's name.
+func draftNoteAutoSave(t *testing.T, sv *Server, user, slug, text string) {
+	t.Helper()
+	r := withUser(httptest.NewRequest("GET", "/edit/"+slug, nil), user)
+	r.SetPathValue("slug", slug)
+	w := httptest.NewRecorder()
+	sv.editPage(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%s's editor of %s: %d", user, slug, w.Code)
+	}
+	form := url.Values{"content": {text}, "file_hash": {editNewStaleForm(w.Body.String(), "file_hash")}}
+	r = withUser(httptest.NewRequest("POST", "/api/save/"+slug, strings.NewReader(form.Encode())), user)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetPathValue("slug", slug)
+	w = httptest.NewRecorder()
+	underPagesLock(sv, sv.apiSave)(w, r)
+	if w.Code != http.StatusOK {
+		t.Fatalf("%s's auto-save of %s: %d %.300s", user, slug, w.Code, w.Body.String())
+	}
+}
+
 // draftNoteRow: sv's file row of slug for rq, in the view (commits) or
 // the editor.
 func draftNoteRow(sv *Server, rq *shared.Req, slug string, commits bool) fileRowView {
@@ -46,15 +70,15 @@ func draftNoteRow(sv *Server, rq *shared.Req, slug string, commits bool) fileRow
 
 // A page's text not yet in a version says whose edits it is in place of
 // "uncommitted": the reader's own with Continue editing and Save as a
-// version, another's by name with the changes a link away, a visitor's
-// unnamed. Nothing to a visitor reading, in sharing mode or in the
-// editor, and nothing where the draft is ticks alone or no writer is
-// noted (a hand edit): there the row says "uncommitted" as before.
+// version, another's by name with the changes a link away. Nothing to a
+// visitor reading, in sharing mode or in the editor, and nothing where
+// the draft is ticks alone or no writer is noted (a hand edit): there the
+// row says "uncommitted" as before. Who is told is Pages.DraftWriter's
+// (TestDraftWriterIsToldWhoSeesThePage, on both stores).
 func TestDraftNoteSaysWhoseEdits(t *testing.T) {
-	wk, sv := draftNoteWiki(t, map[string]string{"p": "# P\n", "v": "# V\n", "t": "# T\n\n- [ ] one\n", "h": "# H\n"})
-	wikitest.AutoSaveAs(t, wk, "bob", "p", "# P\n\nbob typed\n")
-	wikitest.AutoSaveAs(t, wk, store.Visitor, "v", "# V\n\na visitor typed\n")
-	wikitest.AutoSaveAs(t, wk, "bob", "t", "# T\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
+	wk, sv := draftNoteWiki(t, map[string]string{"p": "# P\n", "t": "# T\n\n- [ ] one\n", "h": "# H\n"})
+	draftNoteAutoSave(t, sv, "bob", "p", "# P\n\nbob typed\n")
+	draftNoteAutoSave(t, sv, "bob", "t", "# T\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
 	wikitest.WritePageNow(t, wk, "h", "# H\n\nby hand\n")
 	alice, bob := &shared.Req{User: asker.User("alice")}, &shared.Req{User: asker.User("bob")}
 	for _, c := range []struct {
@@ -66,7 +90,6 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 	}{
 		{"own", bob, "p", true, &draftView{Own: true, Slug: "p", Edit: true}},
 		{"another's", alice, "p", true, &draftView{By: "bob", Slug: "p"}},
-		{"a visitor's", alice, "v", true, &draftView{Slug: "v"}},
 		{"a visitor reading", &shared.Req{User: asker.User(store.Visitor)}, "p", true, nil},
 		{"sharing mode", &shared.Req{User: asker.User("alice"), Sharing: true}, "p", true, nil},
 		{"in the editor", alice, "p", false, nil},
@@ -86,7 +109,8 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 		t.Errorf("another's draft's row: %s", other)
 	}
 	own := string(macro("file_row", draftNoteRow(sv, bob, "p", true)))
-	if !strings.Contains(own, "Your edits, not saved yet") || !strings.Contains(own, `href="/edit/p"`) || !strings.Contains(own, ">Save as a version</button>") {
+	if !strings.Contains(own, "Your edits, not saved yet") || !strings.Contains(own, `href="/edit/p"`) ||
+		!strings.Contains(own, ` data-version>`) || !strings.Contains(own, ">Save as a version</button>") {
 		t.Errorf("one's own draft's row: %s", own)
 	}
 	if hand := string(macro("file_row", draftNoteRow(sv, alice, "h", true))); !strings.Contains(hand, " — uncommitted") || strings.Contains(hand, "not saved yet") {
@@ -94,14 +118,18 @@ func TestDraftNoteSaysWhoseEdits(t *testing.T) {
 	}
 }
 
-// Where the store can't say who wrote a draft no name is shown, never a
-// guess; nor where none is noted.
-func TestDraftNoteNamesNoOneItCantTell(t *testing.T) {
+// A public wiki's visitor's draft is "A visitor's edits", unnamed, with
+// the changes a link away; none told is no note.
+func TestDraftNoteNamesNoVisitor(t *testing.T) {
 	t.Parallel()
-	if d := draftBy("alice", "bob", errors.New("the store is closed")); d != nil {
-		t.Errorf("a writer the store couldn't read: %+v", d)
+	if d := draftBy("alice", store.Visitor); d == nil || d.Own || d.By != "" {
+		t.Errorf("a visitor's draft: %+v", d)
 	}
-	if d := draftBy("alice", "", nil); d != nil {
-		t.Errorf("no writer: %+v", d)
+	if d := draftBy("alice", ""); d != nil {
+		t.Errorf("no writer told: %+v", d)
+	}
+	row := string(macro("file_row", fileRowView{Changed: &changedView{Rel: "just now"}, Draft: &draftView{Slug: "v"}}))
+	if !strings.Contains(row, "A visitor's edits, not saved yet") || !strings.Contains(row, `href="/diff-uncommitted/v"`) {
+		t.Errorf("a visitor's draft's row: %s", row)
 	}
 }

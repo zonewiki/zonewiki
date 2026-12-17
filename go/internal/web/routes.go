@@ -381,31 +381,23 @@ func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, com
 	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft}
 }
 
-// draftOf: whose edits slug's text not yet in a version is, told a
-// reader who sees the page (its view passed refusePage) by the store's
-// noted writer (Store.Writer: no git status). Nil, and the row says
-// "uncommitted" as it did, for a visitor reading, in sharing mode (no
-// names), where no writer is noted (a hand edit; on git a draft from
-// before a restart) and where the store can't say (no name rather than
-// a wrong one).
+// draftOf: whose edits slug's text not yet in a version is, as rq's user
+// is told it (Pages.DraftWriter: who sees the page, not a visitor, not
+// in sharing mode). Nil, and the row says "uncommitted" as it did, where
+// nothing is told.
 func (sv *Server) draftOf(rq *shared.Req, slug string) *draftView {
-	reader := rq.Who().Name
-	if rq.Sharing || reader == store.Visitor {
-		return nil
-	}
-	writer, err := sv.wk.Store.Writer(slug + ".md")
-	d := draftBy(reader, writer, err)
+	d := draftBy(rq.Who().Name, sv.wk.Pages.DraftWriter(rq, slug))
 	if d != nil {
 		d.Slug, d.Edit = slug, d.Own && sv.wk.Access.CanWrite(rq.User, slug)
 	}
 	return d
 }
 
-// draftBy: draftOf's words for writer's draft read by reader (err:
-// the store couldn't say who wrote it): nil for none known.
-func draftBy(reader, writer string, err error) *draftView {
+// draftBy: draftOf's words for writer's draft read by reader: nil for
+// none told.
+func draftBy(reader, writer string) *draftView {
 	switch {
-	case err != nil || writer == "":
+	case writer == "":
 		return nil
 	case writer == reader:
 		return &draftView{Own: true}

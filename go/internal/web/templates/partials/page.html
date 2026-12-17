@@ -51,13 +51,14 @@
 {{define "page_h1"}}<h1>{{.Title}}</h1>{{end}}
 
 {{- /* Commit form wired up by js/git.js (posts to /api/commit-file). inline:
-    a link-styled word at the end of "Changed … — uncommitted"; label: its
-    words where not "Commit" (Save as a version, draft_note). Not
+    a link-styled word at the end of "Changed … — uncommitted"; version: it
+    says Save as a version, and git.js asks and waits in those words
+    (draft_note). Not
     data-on-…: html/template reads an attribute named on… (data- dropped)
     as an event handler and writes its value as a script's string, quotes
     and all ("reload" went to /page/%22reload%22). */}}
 {{define "commit_form" -}}
-<form class="commit-file-form" style="display:inline" data-filepath="{{.filepath}}" data-title="{{.title}}" data-then="{{.then}}"><button type="submit" class="{{if .inline}}commit-link{{else}}btn btn-primary{{end}}">{{or .label "Commit"}}</button></form>
+<form class="commit-file-form" style="display:inline" data-filepath="{{.filepath}}" data-title="{{.title}}" data-then="{{.then}}"{{if .version}} data-version{{end}}><button type="submit" class="{{if .inline}}commit-link{{else}}btn btn-primary{{end}}">{{if .version}}Save as a version{{else}}Commit{{end}}</button></form>
 {{- end}}
 
 {{define "menu_button" -}}
@@ -249,7 +250,7 @@
 {{define "draft_note" -}}
 {{with .draft}}<span class="page-draft">— {{if .Own}}Your edits, not saved yet
 {{- if .Edit}} · <a href="{{url "edit" .Slug}}">Continue editing</a>{{end}}
-{{- with $.commit}} · {{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true "label" "Save as a version")}}{{end}}
+{{- with $.commit}} · {{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true "version" true)}}{{end}}
 {{- else}}{{if .By}}{{.By}}'s{{else}}A visitor's{{end}} edits, not saved yet · <a href="{{url "diff-uncommitted" .Slug}}">see changes</a>{{end}}</span>{{end}}
 {{- end}}
 

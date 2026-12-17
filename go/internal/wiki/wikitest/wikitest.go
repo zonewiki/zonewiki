@@ -361,18 +361,6 @@ func LandFiles(wk *wiki.Wiki, user, message string, paths ...string) error {
 	return err
 }
 
-// AutoSaveAs: user's auto-save of slug's text, a draft landed as the
-// editor's save lands it (no version; user noted as its writer), into
-// the pages' store opened first as the wiki opens it.
-func AutoSaveAs(t *testing.T, wk *wiki.Wiki, user, slug, text string) {
-	t.Helper()
-	wk.Access.PageStore()
-	if _, err := wk.Store.Land(store.Landing{User: user, Message: "Save " + slug, Draft: true,
-		Writes: []storage.Write{{Rel: slug + ".md", Text: &text}}}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // AtCommitOf: do, each time a Land of user's that writes nothing itself
 // (text left uncommitted, committed as it is: a draft committed before
 // another's write) reaches its commit step: a hand edit between a write's

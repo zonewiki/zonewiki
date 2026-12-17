@@ -43,11 +43,12 @@ document.addEventListener('submit', async (e) => {
   const title    = form.dataset.title;
   const then = form.dataset.then || 'reload';
   const btn = form.querySelector('button');
-  const label = btn.textContent; // Commit, or Save as a version
+  const label = btn.textContent; // Commit, or Save as a version (data-version)
+  const version = 'version' in form.dataset;
 
-  if (!confirm(`Commit "${title}"?`)) return;
+  if (!confirm(version ? `Save "${title}" as a version?` : `Commit "${title}"?`)) return;
   btn.disabled = true;
-  btn.textContent = 'Committing…';
+  btn.textContent = version ? 'Saving…' : 'Committing…';
 
   try {
     // The commit message is derived server-side from the filepath.

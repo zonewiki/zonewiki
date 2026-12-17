@@ -557,7 +557,8 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 
 A page's view names who wrote its text not yet in a version (Edits not saved yet in `docs/spec/routes.md`) only to a signed-in reader who sees the page (`refusePage`): the same people see the name in its history once the text is a version, and the changes behind `/diff-uncommitted/` are refused to anyone else.
 A visitor reading is shown no writer, and sharing mode none; a visitor's draft is named "a visitor", never by the session or address it came from.
-Where the store can't say who wrote a draft, no name is shown (`draftBy`).
+Where the store can't say who wrote a draft, no name is shown.
+The rule is `Pages.DraftWriter`'s (it checks `CanSee`, sharing mode and a visitor itself), so any door that shows a draft's writer asks it.
 
 ### Who a visitor is
 

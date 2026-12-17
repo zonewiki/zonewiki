@@ -175,7 +175,7 @@ When the change is someone's auto-saved text, the page says whose instead:
 
 - **Your edits, not saved yet**, with **Continue editing** and **Save as a version**, when it is yours;
 - **bob's edits, not saved yet**, with **see changes**, when it is another user's;
-- **A visitor's edits, not saved yet**, when someone who isn't signed in wrote it on a public wiki.
+- **A visitor's edits, not saved yet**, with **see changes**, when someone who isn't signed in wrote it on a public wiki.
 
 Ticked checkboxes alone, and changes made on disk, still say "— uncommitted".
 

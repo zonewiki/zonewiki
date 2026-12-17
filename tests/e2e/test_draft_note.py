@@ -5,6 +5,7 @@ alice reads his name with his changes a link away."""
 
 from playwright.sync_api import expect
 
+from conftest import PHONE
 from editor_driver import page_editor
 from tests import settings
 
@@ -34,3 +35,9 @@ def test_an_auto_saved_page_says_whose_edits(page, new_page, wiki, monkeypatch):
     expect(own).to_contain_text("Your edits, not saved yet")
     expect(own.get_by_role("link", name="Continue editing")).to_have_attribute("href", "/edit/garden")
     expect(own.get_by_role("button", name="Save as a version")).to_be_visible()
+
+    # On a phone the row wraps within the screen: the page grows no wider.
+    bob.set_viewport_size(PHONE)
+    bob.goto("/page/garden")
+    expect(own.get_by_role("button", name="Save as a version")).to_be_in_viewport()
+    assert bob.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]

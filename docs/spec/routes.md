@@ -430,14 +430,14 @@ A page whose text was auto-saved and not yet made a version (a draft) says whose
 | another signed-in user | **bob's edits, not saved yet** · **see changes** (`/diff-uncommitted/<slug>`), the name as the page's history shows the user |
 | a public wiki's visitor | **A visitor's edits, not saved yet** · **see changes**, no name |
 
-The writer is the store's noted one (`Store.Writer`: on git a map read, no git status; on SQLite one query), read at every view; the rest of the row is `changeOf`'s, kept per change stamp.
+The writer is the store's noted one (`Pages.DraftWriter`, from `Store.Writer`: on git a map read, no git status; on SQLite one query), read at every view; the rest of the row is `changeOf`'s, kept per change stamp.
 The row says "— uncommitted" as before where:
 
 - no writer is noted: a hand edit on disk, Zonewiki's own write, on git a draft from before a restart;
 - the store can't say who wrote it (no name rather than a guess);
 - the draft differs from the page's newest version by ticked checkboxes alone (`Pages.DraftOnlyTicks`, read once per change and kept with it; where it can't be read, taken as ticks and not kept).
 
-It is told only to a reader who sees the page (the view's `refusePage`), never to a visitor reading (who sees the text, no marker) or in sharing mode (which names no one); the editor's file row has none (`draftOf`).
+`Pages.DraftWriter` tells it only to a reader who sees the page (`CanSee`, as the view's `refusePage`), never to a visitor reading (who sees the text, no marker) or in sharing mode (which names no one); the editor's file row has none (`draftOf`).
 
 ### Backlinks
 
