@@ -39,6 +39,11 @@ var (
 	// mdStartRE: a line's start markdown reads as a block: a heading, a
 	// list item, a quote, a definition, a setext underline.
 	mdStartRE = regexp.MustCompile(`^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-+*:](?:[ \t]|$)|>|\d{1,9}[.)](?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)`)
+	// tagLineRE: a line that is a tag alone, which markdown reads as an
+	// HTML block's start, the lines after it raw HTML up to a blank one.
+	// Only a tag the converter writes (<del>, <br> …) can stand there: the
+	// text's "<" is escaped.
+	tagLineRE = regexp.MustCompile(`^ {0,3}</?[A-Za-z][A-Za-z0-9-]*>[ \t]*$`)
 )
 
 // inline: a line's text as markdown. What it converts (monospace,
@@ -215,8 +220,12 @@ func literal(s string) string {
 
 // escapeStart: line with a start markdown would read as a block (a
 // list item, a definition, a setext underline …) escaped; "#", ">" and
-// "*" escapeText escapes anywhere.
+// "*" escapeText escapes anywhere. A tag alone gets a space after it
+// written "&#32;", so it is no HTML block's start but the tag it is.
 func escapeStart(line string) string {
+	if tagLineRE.MatchString(line) {
+		return strings.TrimRight(line, " \t") + "&#32;"
+	}
 	m := mdStartRE.FindString(line)
 	if m == "" {
 		return line

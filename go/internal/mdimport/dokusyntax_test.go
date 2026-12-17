@@ -104,6 +104,7 @@ func TestWhatMarkdownWouldMisreadInADokuWikiIsEscaped(t *testing.T) {
 			lost: []string{"`<WRAP>`, a plugin's syntax, is kept as text", "`{{tag>…}}`, a plugin's syntax, is kept as text",
 				"`~~NOTOC~~`, a plugin's or DokuWiki's instruction, is kept as text"}},
 		{name: "smileys stay", in: ":-) 8-) ;-)", want: ":-) 8-) ;-)"},
+		{name: "a tag alone", in: "<del>\nx\n</del>", want: "<del>&#32;\nx\n</del>&#32;"},
 	})
 }
 
@@ -175,6 +176,13 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		// A code block in a note: its lines in the note's quote too.
 		"<note>\n<code>\n<img src=x onerror=alert(1)>\n</code>\n</note>",
 		"<note tip>a <file>\n<img src=x onerror=alert(1)>\n</file> b</note>",
+		// A tag the converter writes alone on a line: no HTML block of the
+		// lines after it.
+		"<del>\n<img src=x onerror=alert(1)//>\n</del>",
+		"a\n\n\\\\\n<img src=x onerror=alert(1)//>",
+		"> </sub>\n> <img src=x onerror=alert(1)//>",
+		"  * <sup>\n<img src=x onerror=alert(1)//>",
+		"((<del>))\n<img src=x onerror=alert(1)//>",
 	} {
 		md, html := dokuRendered(t, in)
 		html = strings.ReplaceAll(strings.ReplaceAll(html, `<div class="footnotes"`, ""), `<div class="markdown-alert`, "")
