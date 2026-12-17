@@ -3,6 +3,7 @@ run in Firefox, where the two differ in a way a bug hid in."""
 import pytest
 
 from test_tasks import press_below_an_open_card
+from test_visual_editor import LIST_PAGE, visual_uploads_open, visual_uploads_text
 
 
 @pytest.fixture(scope="module")
@@ -18,3 +19,13 @@ def test_a_slow_click_below_an_open_card_moves_no_task(page, wiki):
     # while the open one above closed, moved it ten places down.
     assert press_below_an_open_card(page) == {
         "open while held": True, "moved while held": False, "reorders": [], "titles": True}
+
+
+def test_text_typed_on_a_clicked_task_list_goes_before_it(page, wiki):
+    # Regression: a click on a task list's box selects it, and a letter
+    # typed then replaced the whole box.
+    box = visual_uploads_open(page, wiki, "shop", LIST_PAGE)
+    box.locator(".zv-block", has_text="[[tasks:").click()
+    page.keyboard.type("milk")
+    head, rest = LIST_PAGE.split("[[tasks:", 1)
+    assert visual_uploads_text(page) == head + "milk\n\n[[tasks:" + rest

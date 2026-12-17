@@ -266,6 +266,7 @@ It shows them as they are written and leaves them exactly so:
 To change a task list, select its box and click **Task list**.
 To change any other box or chip, switch to Markdown.
 You can still delete one, and copy it to another page.
+Text you type with a box selected goes on a new line above it, never over it.
 
 ### When a page opens in Markdown
 

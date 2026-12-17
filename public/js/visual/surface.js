@@ -141,14 +141,25 @@ function afterOf(p, next) {
 
 const isFrontmatter = n => n.type.name === 'blockRaw' && n.attrs.kind === 'frontmatter';
 
-const frontSelected = state => state.selection instanceof NodeSelection && isFrontmatter(state.selection.node);
+const boxSelected = state => state.selection instanceof NodeSelection && state.selection.node.type.name === 'blockRaw';
 
-// tr with its selection, the frontmatter box, made the caret at the start
-// of the paragraph after the box (one put in where there is none).
-function caretAfterFront(tr) {
-  const after = tr.selection.to;
-  if (tr.doc.nodeAt(after)?.type.name !== 'paragraph') tr.insert(after, tr.doc.type.schema.nodes.paragraph.create());
-  return tr.setSelection(TextSelection.create(tr.doc, after + 1));
+const frontSelected = state => boxSelected(state) && isFrontmatter(state.selection.node);
+
+// tr with its selection, a box, made a caret beside it: at the start of
+// the paragraph after the frontmatter's (nothing may go before it), on a
+// line of its own before any other box (an empty paragraph there, or a
+// new one); never in the box, which text put in would replace.
+function caretBesideBox(tr) {
+  const { from, to, node } = tr.selection;
+  const { paragraph } = tr.doc.type.schema.nodes;
+  if (isFrontmatter(node)) {
+    if (tr.doc.nodeAt(to)?.type !== paragraph) tr.insert(to, paragraph.create());
+    return tr.setSelection(TextSelection.create(tr.doc, to + 1));
+  }
+  const before = tr.doc.resolve(from).nodeBefore;
+  if (before?.type === paragraph && before.content.size === 0) return tr.setSelection(TextSelection.create(tr.doc, from - 1));
+  tr.insert(from, paragraph.create());
+  return tr.setSelection(TextSelection.create(tr.doc, from + 1));
 }
 
 // The frontmatter box stays the page's first block: an edit that would
@@ -156,12 +167,8 @@ function caretAfterFront(tr) {
 // refused, as is one that puts it inside another block (a quote or a list
 // around it would make it text). Taking it out is an edit like any other
 // (Backspace or Delete on it selected, Edit as markdown emptied).
-//
-// While it is the selected node (the arrow up into it, a click on its
-// edge, a page with no text after it opened), text typed, composed by an
-// input method or pasted goes into a paragraph after it (a new one where
-// none is), never over it; Enter or Space opens it, its first field
-// focused. Before the kit's keys and paste (priority).
+// Enter or Space on it selected opens it, its first field focused. Before
+// the kit's keys (priority).
 const frontFirst = Extension.create({
   name: 'zvFrontFirst',
   priority: 1100,
@@ -179,18 +186,35 @@ const frontFirst = Extension.create({
       });
       return bad;
     };
-    // The caret moved to the start of the paragraph after the box.
+    return [new Plugin({ filterTransaction: tr => !tr.docChanged || !misplaced(tr.doc) })];
+  },
+});
+
+// While a box is the selected node (a click on it, the arrow into it, a
+// page opened with no text before it), text typed, composed by an input
+// method or pasted goes beside it (caretBesideBox), never over it: a
+// letter typed took a whole task list or table out. Backspace and Delete
+// still take the box out. Before the kit's paste (priority).
+const boxKeepsText = Extension.create({
+  name: 'zvBoxKeepsText',
+  priority: 1100,
+  addProseMirrorPlugins() {
+    // Not in a read-only editor (a task's notes), where the DOM's
+    // handlers still run.
     const stepOut = view => {
-      if (frontSelected(view.state)) view.dispatch(caretAfterFront(view.state.tr));
+      if (view.editable && boxSelected(view.state)) view.dispatch(caretBesideBox(view.state.tr));
       return false;
     };
     const INSERTS = /^insert(Text|ReplacementText|CompositionText|FromPaste)$/;
     return [new Plugin({
-      filterTransaction: tr => !tr.docChanged || !misplaced(tr.doc),
       props: {
+        // An input method's key: Chromium puts the first composed letter
+        // where the selection was before compositionstart is told. Not
+        // keyCode 229 alone: Android's keyboards send it for Backspace too.
+        handleKeyDown: (view, e) => e.key === 'Process' && stepOut(view),
         handleTextInput(view, from, to, text) {
-          if (!frontSelected(view.state)) return false;
-          view.dispatch(caretAfterFront(view.state.tr).insertText(text).scrollIntoView());
+          if (!boxSelected(view.state)) return false;
+          view.dispatch(caretBesideBox(view.state.tr).insertText(text).scrollIntoView());
           return true;
         },
         handleDOMEvents: {
@@ -235,7 +259,7 @@ function scrollBelowTopBar(view) {
 function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
   const editor = new Editor({
     element: host,
-    extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst,
+    extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst, boxKeepsText,
       zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
       ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
     content: '',
@@ -281,7 +305,7 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
 
   // A new state: not undoable, no onInput. Its selection is at the text's
   // start, past the frontmatter's box where text follows it (the box
-  // selected otherwise: a letter typed goes after it, frontFirst).
+  // selected otherwise: a letter typed goes after it, boxKeepsText).
   function setText(text) {
     const { head, blocks } = map.read(text);
     const doc = docOf(editor, blocks);

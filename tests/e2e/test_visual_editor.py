@@ -948,6 +948,61 @@ def test_text_put_on_the_selected_frontmatter_box_goes_after_it(page, wiki):
     assert visual_front_text(page) == FRONT_PAGE
 
 
+LIST_PAGE = "# Shopping\n\n[[tasks: list=shopping view=open]]\n\nAfter\n"
+
+
+def test_text_put_on_a_selected_box_goes_before_it(page, wiki):
+    # A letter typed on a selected task list replaced the whole box.
+    box = visual_uploads_open(page, wiki, "shop", LIST_PAGE)
+    tasks = box.locator(".zv-block", has_text="[[tasks:")
+    head, rest = LIST_PAGE.split("[[tasks:", 1)
+    def select(how):
+        if how == "click":
+            tasks.click()
+        else:   # the arrow down from the title's end
+            box.locator("h1").click()
+            page.keyboard.press("End")
+            page.keyboard.press("ArrowDown")
+        expect(tasks).to_have_class(re.compile("ProseMirror-selectednode"))
+    for how in ("click", "arrow"):
+        select(how)
+        page.keyboard.type("milk")
+        assert visual_uploads_text(page) == head + "milk\n\n[[tasks:" + rest, how
+        page.keyboard.press("Control+z")
+        assert visual_uploads_text(page) == LIST_PAGE, how
+    select("click")
+    page.evaluate("""() => { const dt = new DataTransfer(); dt.setData('text/plain', 'bread');
+      window.visualEditorSurface.editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    assert visual_uploads_text(page) == head + "bread\n\n[[tasks:" + rest
+    page.keyboard.press("Control+z")
+    select("click")
+    cdp = page.context.new_cdp_session(page)
+    # As a browser does: the input method's key first.
+    cdp.send("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": "Process", "windowsVirtualKeyCode": 229})
+    for t in ["に", "にほ"]:
+        cdp.send("Input.imeSetComposition", {"text": t, "selectionStart": len(t), "selectionEnd": len(t)})
+    cdp.send("Input.insertText", {"text": "日本"})
+    assert visual_uploads_text(page) == head + "日本\n\n[[tasks:" + rest
+    page.keyboard.press("Control+z")
+    assert visual_uploads_text(page) == LIST_PAGE
+    # Backspace still takes it out, also after the key code an Android keyboard sends for it.
+    select("click")
+    cdp.send("Input.dispatchKeyEvent", {"type": "rawKeyDown", "key": "Unidentified", "windowsVirtualKeyCode": 229})
+    page.keyboard.press("Backspace")
+    assert visual_uploads_text(page) == "# Shopping\n\nAfter\n"
+
+
+def test_text_typed_on_a_page_that_opens_with_a_box_goes_before_it(page, wiki):
+    only = "[[tasks: list=shopping]]\n"
+    wiki.write("shop", only)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "shop")
+    page.evaluate("window.visualEditorSurface.focus()")
+    page.keyboard.type("x")
+    assert visual_uploads_text(page) == "x\n\n" + only
+
+
 def test_enter_or_space_on_the_selected_frontmatter_box_opens_it(page, wiki):
     wiki.write("board", FRONT_PAGE)
     visual_editor_default(page)
