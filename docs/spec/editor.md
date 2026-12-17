@@ -657,7 +657,7 @@ A page without a level 1 heading gets `# <the last part of its id>` on top (the 
 The index page lists a page by its id (`wiki:syntax`).
 
 **Links.**
-An id is resolved as DokuWiki does: lowercase, a space or another sign an id doesn't keep becomes `_`, and `/` and `;` part it as `:` do.
+An id is resolved as DokuWiki does with its default settings (its `conf/` isn't read): lowercase, deaccented (`[[Über]]` is the page `ueber`, `ß` `ss`, `é` `e`: a Latin letter loses its marks, `ä`, `ö`, `ü`, `æ`, `œ` and a few others are spelled out as DokuWiki's table has them), a space or another sign an id doesn't keep becomes `_`, and `/` and `;` part it as `:` do.
 
 | Written in `wiki:syntax` | Becomes |
 |---|---|

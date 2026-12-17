@@ -318,3 +318,10 @@ func TestAnEncodedSlashInADokuWikiNameIsRenamed(t *testing.T) {
 		t.Errorf("renamed %q", plan.Report.Renamed)
 	}
 }
+
+func TestADokuWikiLinkIsDeaccentedAsItsIDs(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{"pages/ueber.txt": "====== Über ======\n", "pages/a.txt": "[[Über]] [[Straße]] [[Ça va]]\n"})
+	if got, want := page(t, plan, "dw/a"), "# a\n\n[[dw/ueber|Über]] [[dw/strasse|Straße]] [[dw/ca_va|Ça va]]\n"; got != want {
+		t.Errorf("got %q", got)
+	}
+}

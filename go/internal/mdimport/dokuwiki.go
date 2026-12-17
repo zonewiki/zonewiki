@@ -13,6 +13,9 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
 
 	"zonewiki/internal/mdtext"
 )
@@ -228,11 +231,39 @@ func (d *dokuwiki) readMedia() ([]string, error) {
 
 var dokuPartRE = regexp.MustCompile(`[^\p{L}\p{N}_.-]+`)
 
-// cleanPart: a part of an id as DokuWiki's cleanID makes it: lowercase,
-// a space or another sign an id doesn't keep "_", "_", "." and "-" off
-// its ends.
+// deaccents: the Latin letters DokuWiki's deaccent (on by default)
+// spells otherwise than without their marks.
+var deaccents = map[rune]string{
+	'ä': "ae", 'ö': "oe", 'ü': "ue", 'ß': "ss", 'æ': "ae", 'œ': "oe", 'þ': "th", 'ð': "dh",
+	'ø': "o", 'ł': "l", 'đ': "d", 'ħ': "h", 'ŧ': "t", 'ƒ': "f", 'µ': "u",
+}
+
+// deaccent: s (lowercase) as DokuWiki's deaccent writes it: ä "ae", ß
+// "ss", é "e"; a Latin letter loses its marks, other scripts stay.
+func deaccent(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch d, ok := deaccents[r]; {
+		case ok:
+			b.WriteString(d)
+		case r >= 0xC0 && r < 0x250:
+			for _, c := range norm.NFD.String(string(r)) {
+				if !unicode.Is(unicode.Mn, c) {
+					b.WriteRune(c)
+				}
+			}
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// cleanPart: a part of an id as DokuWiki's cleanID makes it with its
+// defaults: lowercase, deaccented, a space or another sign an id doesn't
+// keep "_", "_", "." and "-" off its ends.
 func cleanPart(part string) string {
-	s := dokuPartRE.ReplaceAllString(strings.ToLower(strings.TrimSpace(part)), "_")
+	s := dokuPartRE.ReplaceAllString(deaccent(strings.ToLower(strings.TrimSpace(part))), "_")
 	for strings.Contains(s, "__") {
 		s = strings.ReplaceAll(s, "__", "_")
 	}
