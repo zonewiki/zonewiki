@@ -346,14 +346,33 @@ func TestTheConvertersMarksInADokuWikiPageAreText(t *testing.T) {
 }
 
 func TestLongDokuWikiInputsConvertInLinearTime(t *testing.T) {
-	for name, in := range map[string]string{
-		// Each a second or so if quadratic at a tenth of the size: minutes here.
-		"200,000 unclosed <note> lines": strings.Repeat("<note>\n", 200000),
-		"4 MB of [ without ]":           strings.Repeat("[a", 2000000),
-		"a bare URL, 4 MB of .) after":  "http://a" + strings.Repeat(".)", 2000000),
+	// Eight times the input in about eight times the time, not 64: a ratio,
+	// not a bound, so the race detector and a busy machine don't fail it.
+	for name, in := range map[string]func(n int) string{
+		"unclosed <note> lines": func(n int) string { return strings.Repeat("<note>\n", n) },
+		"[ without ]":           func(n int) string { return strings.Repeat("[a", 10*n) },
+		"a bare URL, .) after":  func(n int) string { return "http://a" + strings.Repeat(".)", 10*n) },
 	} {
-		dokuWithin(t, name, 20*time.Second, func() { dokuLine(t, in) })
+		small, large := dokuTime(t, in(5000)), dokuTime(t, in(40000))
+		if large > 24*small {
+			t.Errorf("%s: 8 times the input took %.0f times as long (%v, %v)", name, float64(large)/float64(small), small, large)
+		}
 	}
+}
+
+// dokuTime: the shortest of three conversions of line, each within a
+// minute.
+func dokuTime(t *testing.T, line string) time.Duration {
+	t.Helper()
+	best := time.Duration(1 << 62)
+	for range 3 {
+		dokuWithin(t, "a long line", time.Minute, func() {
+			start := time.Now()
+			dokuLine(t, line)
+			best = min(best, time.Since(start))
+		})
+	}
+	return best
 }
 
 func TestAShortHeaderRowIsPadded(t *testing.T) {
