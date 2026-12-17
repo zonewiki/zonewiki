@@ -423,7 +423,7 @@ func (ac *Access) AddressedPlace(folder string) (place.Place, bool) {
 // first) that space's, by the names alone (SeesTasksAt denies one without
 // its file; one OwnerFolder can't file no one's), a group's (Owner.Group)
 // the group's: where a task is kept is who sees it, as for a page
-// (PlaceOf).
+// (PlaceOf). The zero Owner's is no one's (OwnerFolder files it so).
 func (ac *Access) OwnerPlace(owner Owner) place.Place {
 	if owner.Shared() {
 		return place.Everyone()

@@ -587,8 +587,15 @@ func (ac *Access) CapRefused(user Asker, p place.Place) error {
 // MayWriteTaskFiles: the task store's MayWrite: user may write task files
 // at all (MayWriteTasks) and, of each of owners, those kept at its place
 // (MayWriteTasksAt): a write that would change a task or a list of a space
-// user only reads is refused whole, however a door came to it.
+// user only reads is refused whole, however a door came to it. The zero
+// Owner (a field never set) is refused as itself (taskmodel.ErrNoOwner),
+// before anything is asked of user.
 func (ac *Access) MayWriteTaskFiles(user Asker, owners ...Owner) error {
+	for _, o := range owners {
+		if err := o.Check(); err != nil {
+			return err
+		}
+	}
 	if err := ac.MayWriteTasks(user); err != nil {
 		return err
 	}

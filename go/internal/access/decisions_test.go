@@ -6,6 +6,7 @@ package access
 // it allows and rows it refuses.
 
 import (
+	"errors"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -162,7 +163,7 @@ func TestMayPutAtAPlace(t *testing.T) {
 		t.Errorf("gus, outside the garden: %v", err)
 	}
 	decisionsCheck(t, "the main space", map[string]bool{"alice": true, "gus": true, "vera": false, "visitor": false},
-		func(u Asker) bool { return ac.MayPutAt(u, taskmodel.Owner("")) == nil })
+		func(u Asker) bool { return ac.MayPutAt(u, taskmodel.SharedOwner()) == nil })
 	decisionsCheck(t, "bob's private place", map[string]bool{"bob": true, "alice": false, "dana": false, "visitor": false},
 		func(u Asker) bool { return ac.MayPutAt(u, taskmodel.UserOwner("bob")) == nil })
 	if a, b := ac.MayPutAt(AsUser("alice"), taskmodel.UserOwner("bob")), ac.MayPutAt(AsUser("alice"), taskmodel.UserOwner("nobody")); a == nil || b == nil || a.Error() != b.Error() {
@@ -195,13 +196,35 @@ func TestMayRestoreAnEndedSpace(t *testing.T) {
 func TestMayWriteTaskFilesAtEveryPlace(t *testing.T) {
 	t.Parallel()
 	ac := decisionsAccess(t)
-	garden, main := taskmodel.SpaceOwner("garden"), taskmodel.Owner("")
+	garden, main := taskmodel.SpaceOwner("garden"), taskmodel.SharedOwner()
 	decisionsCheck(t, "the garden", map[string]bool{"alice": true, "bob": true, "frank": false, "vera": false,
 		"gus": false, "carol": false, "visitor": false}, func(u Asker) bool { return ac.MayWriteTaskFiles(u, garden) == nil })
 	decisionsCheck(t, "the main space and the garden", map[string]bool{"bob": true, "frank": false, "gus": false},
 		func(u Asker) bool { return ac.MayWriteTaskFiles(u, main, garden) == nil })
 	decisionsCheck(t, "no place", map[string]bool{"gus": true, "vera": false, "visitor": false},
 		func(u Asker) bool { return ac.MayWriteTaskFiles(u) == nil })
+}
+
+// The zero Owner (a field never set) is no one's to the access code: its
+// place is no one's (OwnerPlace), nobody sees its tasks, and a write of its
+// task files is refused as itself (taskmodel.ErrNoOwner), to alice, who
+// writes everywhere, too. Seen failing before MayWriteTaskFiles asked
+// Check (another refusal's words).
+func TestTheZeroOwnerIsNoOnesToAccess(t *testing.T) {
+	t.Parallel()
+	ac := decisionsAccess(t)
+	var zero Owner
+	if p := ac.OwnerPlace(zero); p != (place.Place{}) {
+		t.Errorf("the zero owner's place: %+v, want no one's", p)
+	}
+	for _, u := range []Asker{AsUser("alice"), AsUser("bob")} {
+		if ac.SeesTasksAt(u, ac.OwnerPlace(zero)) {
+			t.Errorf("%s sees the zero owner's tasks", u.Name)
+		}
+		if err := ac.MayWriteTaskFiles(u, taskmodel.SharedOwner(), zero); !errors.Is(err, taskmodel.ErrNoOwner) {
+			t.Errorf("%s writes the zero owner's task files: %v, want ErrNoOwner", u.Name, err)
+		}
+	}
 }
 
 // Who sees a file by its path in the wiki: CanSeePath of it inside the
@@ -297,7 +320,7 @@ func TestAListsSpaceIsSaid(t *testing.T) {
 		owner       Owner
 		said, short string
 	}{
-		{"", "the space Wiki, the main space (everyone who uses the wiki)", "the space Wiki, the main space"},
+		{taskmodel.SharedOwner(), "the space Wiki, the main space (everyone who uses the wiki)", "the space Wiki, the main space"},
 		{taskmodel.SpaceOwner("garden"), "the space The garden (garden) (alice, bob, frank, vera, carol: alice, bob, frank and vera)", "the space The garden (garden)"},
 		{taskmodel.UserOwner("bob"), "only bob (a private list, in spaces/~/bob/)", "private: only the user sees it"},
 	} {
@@ -309,7 +332,7 @@ func TestAListsSpaceIsSaid(t *testing.T) {
 		}
 	}
 	writeSpace(t, ac, place.MainSpaceFile, "title = Home\nmembers = alice, admins:owns\n")
-	if got := ac.ListSeenBy(""); got != "the space Home, the main space (alice and dana)" {
+	if got := ac.ListSeenBy(taskmodel.SharedOwner()); got != "the space Home, the main space (alice and dana)" {
 		t.Errorf("a narrowed main space: %q", got)
 	}
 }
