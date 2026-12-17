@@ -381,7 +381,8 @@ at its start who sees the page where it isn't everyone's (`.page-seen`: The mark
 at its end "Changed 3 days ago" (`.page-changed`),
 followed,
 when the file is uncommitted,
-by "— uncommitted" and a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row.
+by "— uncommitted" and a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row,
+or, for a draft whose writer is noted, whose edits it is (`draft_note`; Edits not saved yet in `docs/spec/routes.md`).
 On a wide screen the row is at the sheet's very top edge, out in its corners: past the sheet's padding (negative margins from `--sheet-pad-top` and `--sheet-pad-x`, as far as the round corners leave room) and, where the sheet is wider than the text, past the text's width.
 A phone has no sheet: the row is the page's first line, and where both don't fit "Changed …" goes below, still at the end.
 In the editor the row comes close under the editor's bar (`docs/spec/editor.md`).

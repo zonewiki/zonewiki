@@ -43,6 +43,7 @@ document.addEventListener('submit', async (e) => {
   const title    = form.dataset.title;
   const then = form.dataset.then || 'reload';
   const btn = form.querySelector('button');
+  const label = btn.textContent; // Commit, or Save as a version
 
   if (!confirm(`Commit "${title}"?`)) return;
   btn.disabled = true;
@@ -61,12 +62,12 @@ document.addEventListener('submit', async (e) => {
     } else {
       alert('Error committing file');
       btn.disabled = false;
-      btn.textContent = 'Commit';
+      btn.textContent = label;
     }
   } catch (err) {
     alert('Error: ' + err.message);
     btn.disabled = false;
-    btn.textContent = 'Commit';
+    btn.textContent = label;
   }
 });
 

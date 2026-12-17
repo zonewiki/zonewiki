@@ -69,9 +69,12 @@ func LastCommitOf(c storage.Change, names map[string]string) LastCommit {
 
 // ChangeFacts: what git says of a page: it has changes not committed
 // (dirty), or its last commit's time; neither for
-// a page git doesn't know. stamp: what they were found under.
+// a page git doesn't know. stamp: what they were found under. OnlyTicks:
+// dirty, and apart from its newest version by ticks alone
+// (Pages.DraftOnlyTicks), so its view names no writer.
 type ChangeFacts struct {
-	Stamp string
-	Dirty bool
-	At    time.Time
+	Stamp     string
+	Dirty     bool
+	OnlyTicks bool
+	At        time.Time
 }

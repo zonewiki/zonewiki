@@ -361,14 +361,58 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 
 // fileRowOf: the row above a page's title (file_row), what holds of its
 // file: who sees it and when it last changed, with Commit where it is
-// uncommitted and commits is set (and the user may commit it).
+// uncommitted and commits is set (and the user may commit it), and there
+// whose edits it is (draftOf).
 func (sv *Server) fileRowOf(rq *shared.Req, f pageFrame, path, content string, commits bool) template.HTML {
+	return macro("file_row", sv.fileRow(rq, f, path, content, commits))
+}
+
+// fileRow: fileRowOf's view.
+func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, commits bool) fileRowView {
 	slug := f.Slug
 	changed, commit := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
+	var draft *draftView
+	if commits && commit != nil && !commit.OnlyTicks {
+		draft = sv.draftOf(rq, slug)
+	}
 	if !commits || !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
 		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
-	return macro("file_row", fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit})
+	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft}
+}
+
+// draftOf: whose edits slug's text not yet in a version is, told a
+// reader who sees the page (its view passed refusePage) by the store's
+// noted writer (Store.Writer: no git status). Nil, and the row says
+// "uncommitted" as it did, for a visitor reading, in sharing mode (no
+// names), where no writer is noted (a hand edit; on git a draft from
+// before a restart) and where the store can't say (no name rather than
+// a wrong one).
+func (sv *Server) draftOf(rq *shared.Req, slug string) *draftView {
+	reader := rq.Who().Name
+	if rq.Sharing || reader == store.Visitor {
+		return nil
+	}
+	writer, err := sv.wk.Store.Writer(slug + ".md")
+	d := draftBy(reader, writer, err)
+	if d != nil {
+		d.Slug, d.Edit = slug, d.Own && sv.wk.Access.CanWrite(rq.User, slug)
+	}
+	return d
+}
+
+// draftBy: draftOf's words for writer's draft read by reader (err:
+// the store couldn't say who wrote it): nil for none known.
+func draftBy(reader, writer string, err error) *draftView {
+	switch {
+	case err != nil || writer == "":
+		return nil
+	case writer == reader:
+		return &draftView{Own: true}
+	case writer == store.Visitor:
+		return &draftView{} // a public wiki's visitor: no name
+	}
+	return &draftView{By: writer}
 }
 
 // seenRow: the file row with who sees the page alone, where the rest of

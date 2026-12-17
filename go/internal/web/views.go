@@ -1354,6 +1354,7 @@ type fileRowView struct {
 	Mark    access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
 	Changed *changedView
 	Commit  *commitView
+	Draft   *draftView // whose edits its uncommitted text is, where one is noted (draftOf)
 }
 
 // metaRowView: the row below a page's title (meta_row): its tags and tldr.
@@ -1364,9 +1365,26 @@ type metaRowView struct {
 
 // changedView: when a page last changed (Rel, "3 days ago", shown; At, its
 // day and time, on hover and on paper; ISO, for <time>); commitView: the file
-// its Commit button commits.
+// its Commit button commits, and whether its change is ticks alone
+// (ChangeFacts.OnlyTicks: no draft's writer is named).
 type changedView struct{ At, ISO, Rel string }
-type commitView struct{ Filepath, Title string }
+type commitView struct {
+	Filepath, Title string
+	OnlyTicks       bool
+}
+
+// draftView: whose edits a page's text not yet in a version is, said in
+// its file row in place of "uncommitted" (draftOf): the reader's own
+// (Continue editing where Edit may, Save as a version where Commit
+// shows), or another's (By, as the history names them; "" a public
+// wiki's visitor), with the changes a link away. Piece P5 adds who is
+// editing the page now beside it.
+type draftView struct {
+	Own  bool
+	By   string
+	Slug string
+	Edit bool
+}
 
 // lastChanged: when a page last changed, and its Commit button while it has
 // changes not committed. What git says is kept per page (pageChanges) for as
@@ -1384,7 +1402,7 @@ func (sv *Server) lastChanged(slug, path, title string) (*changedView, *commitVi
 	c := sv.changeOf(slug, path, pi)
 	switch {
 	case c.Dirty:
-		return sv.changedAt(pi.Modified), &commitView{slug + ".md", title}
+		return sv.changedAt(pi.Modified), &commitView{slug + ".md", title, c.OnlyTicks}
 	case !c.At.IsZero():
 		return sv.changedAt(c.At), nil
 	}
@@ -1413,6 +1431,14 @@ func (sv *Server) changeOf(slug, path string, pi storage.PageInfo) wiki.ChangeFa
 	c := wiki.ChangeFacts{Stamp: stamp}
 	var ok bool
 	c.Dirty, c.At, ok = sv.wk.Shared.PageChange(slug+".md", path)
+	if c.Dirty && ok {
+		// Read once per change: the newest version's text. What can't be
+		// told names no writer (ticks), and isn't kept.
+		var err error
+		if c.OnlyTicks, err = sv.wk.Pages.DraftOnlyTicks(slug + ".md"); err != nil {
+			c.OnlyTicks, ok = true, false
+		}
+	}
 	// The stamp is from before git was asked: a change meanwhile makes it
 	// differ at the next view, which asks again. What git couldn't say is
 	// not kept: the next view asks again.

@@ -1,0 +1,36 @@
+"""Edits not saved yet (docs/spec/routes.md): a page whose text bob
+auto-saved and didn't make a version says whose edits it is above its
+title: bob reads his own with Continue editing and Save as a version,
+alice reads his name with his changes a link away."""
+
+from playwright.sync_api import expect
+
+from editor_driver import page_editor
+from tests import settings
+
+
+def test_an_auto_saved_page_says_whose_edits(page, new_page, wiki, monkeypatch):
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    wiki.write("garden", "# Garden\n\nRoses.\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Garden")
+    alice, bob = page, new_page()
+    for pg, name in ((alice, "alice"), (bob, "bob")):
+        pg.request.post("/login", form={"username": name, "password": "pw"})
+    bob.goto("/edit/garden")
+    page_editor(bob).caret_after("Roses.")
+    with bob.expect_response("**/api/save/garden") as saved:
+        bob.keyboard.type(" And tulips.")
+    assert saved.value.ok
+
+    alice.goto("/page/garden")
+    note = alice.locator(".page-file-row .page-draft")
+    expect(note).to_have_text("— bob's edits, not saved yet · see changes")
+    expect(note.get_by_role("link", name="see changes")).to_have_attribute("href", "/diff-uncommitted/garden")
+    expect(alice.locator(".page-changed")).not_to_contain_text("uncommitted")
+
+    bob.goto("/page/garden")
+    own = bob.locator(".page-file-row .page-draft")
+    expect(own).to_contain_text("Your edits, not saved yet")
+    expect(own.get_by_role("link", name="Continue editing")).to_have_attribute("href", "/edit/garden")
+    expect(own.get_by_role("button", name="Save as a version")).to_be_visible()

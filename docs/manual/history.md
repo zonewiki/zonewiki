@@ -171,6 +171,13 @@ When there are some, a badge with their number appears at the top right, next to
 Click it for **Uncommitted Changes**, the list of those files, with **Diff** to see the change and **View** to open the page.
 **Commit All** commits each file on its own.
 A page with an uncommitted change also says "— uncommitted" after **Changed …**, with a **Commit** link.
+When the change is someone's auto-saved text, the page says whose instead:
+
+- **Your edits, not saved yet**, with **Continue editing** and **Save as a version**, when it is yours;
+- **bob's edits, not saved yet**, with **see changes**, when it is another user's;
+- **A visitor's edits, not saved yet**, when someone who isn't signed in wrote it on a public wiki.
+
+Ticked checkboxes alone, and changes made on disk, still say "— uncommitted".
 
 You rarely need to do this yourself.
 When someone else saves, renames or deletes a page that holds your uncommitted text, Zonewiki first commits it in your name.

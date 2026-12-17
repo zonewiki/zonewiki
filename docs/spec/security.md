@@ -553,6 +553,12 @@ and vectors made of a text with a task's title in it are no visitor's while the 
 - With `view` no Edit, as for a viewer.
 - With `edit`, Edit and the editor, without Rename, Delete, Attach, Task list, Make task and Link to a task.
 
+### Who is shown a draft's writer
+
+A page's view names who wrote its text not yet in a version (Edits not saved yet in `docs/spec/routes.md`) only to a signed-in reader who sees the page (`refusePage`): the same people see the name in its history once the text is a version, and the changes behind `/diff-uncommitted/` are refused to anyone else.
+A visitor reading is shown no writer, and sharing mode none; a visitor's draft is named "a visitor", never by the session or address it came from.
+Where the store can't say who wrote a draft, no name is shown (`draftBy`).
+
 ### Who a visitor is
 
 The checks give a request without a session the user `Visitor` (`_visitor`, which is no user's name: names have no `_`).

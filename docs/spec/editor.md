@@ -107,6 +107,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 Debounced ~2s after the user stops typing, the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
 An unsaved-changes indicator (`●` dot beside Done) appears while there are unsaved changes and disappears when auto-save completes.
+Until a version takes the text, the page's view says whose edits it is: "Your edits, not saved yet" with Continue editing and Save as a version to its writer, "bob's edits, not saved yet" with the changes to others who see the page (Edits not saved yet in `docs/spec/routes.md`).
 
 ### The Done button
 

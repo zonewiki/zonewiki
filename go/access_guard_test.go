@@ -2511,6 +2511,7 @@ var layerMembersToday = map[string]bool{
 	"internal/web Store.UsageStats":              true,
 	"internal/web Store.WarnRequireEmailIdle":    true,
 	"internal/web Store.WikiRel":                 true,
+	"internal/web Store.Writer":                  true, // the page view's draft note: who wrote the text of a page the reader already sees (draftOf), no access given
 	"internal/web Store.Zone":                    true,
 	"internal/wiki/wikitest Store.Cfg":           true,
 	"internal/wiki/wikitest Store.Clock":         true,

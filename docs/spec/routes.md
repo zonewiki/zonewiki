@@ -420,6 +420,25 @@ The pages visited are not in it: they are the search modal's Recently visited (`
 It stays on one line: the names shrink with an ellipsis, while the module switcher, separators and the backlinks chip keep their size; where that leaves a name too narrow, the folders in the middle make way for a "…" (Module switcher in `docs/spec/navigation.md`).
 A row that could not shrink once made the page wider than a phone, which pushed the full-screen tasks edit modal's buttons off-screen.
 
+### Edits not saved yet
+
+A page whose text was auto-saved and not yet made a version (a draft) says whose edits it is in its file row, in place of "— uncommitted" (The file row in `docs/spec/rendering.md`):
+
+| Who wrote the draft | The row says |
+|---------------------|--------------|
+| the reader | **Your edits, not saved yet** · **Continue editing** (`/edit/<slug>`, where the reader may write the page) · **Save as a version** (the Commit form to `/api/commit-file`, where Commit shows, which makes the version in the reader's name) |
+| another signed-in user | **bob's edits, not saved yet** · **see changes** (`/diff-uncommitted/<slug>`), the name as the page's history shows the user |
+| a public wiki's visitor | **A visitor's edits, not saved yet** · **see changes**, no name |
+
+The writer is the store's noted one (`Store.Writer`: on git a map read, no git status; on SQLite one query), read at every view; the rest of the row is `changeOf`'s, kept per change stamp.
+The row says "— uncommitted" as before where:
+
+- no writer is noted: a hand edit on disk, Zonewiki's own write, on git a draft from before a restart;
+- the store can't say who wrote it (no name rather than a guess);
+- the draft differs from the page's newest version by ticked checkboxes alone (`Pages.DraftOnlyTicks`, read once per change and kept with it; where it can't be read, taken as ticks and not kept).
+
+It is told only to a reader who sees the page (the view's `refusePage`), never to a visitor reading (who sees the text, no marker) or in sharing mode (which names no one); the editor's file row has none (`draftOf`).
+
 ### Backlinks
 
 A section at the bottom lists all pages that link to the current page (`FindBacklinks`, `PageLinkTargets`).

@@ -51,12 +51,13 @@
 {{define "page_h1"}}<h1>{{.Title}}</h1>{{end}}
 
 {{- /* Commit form wired up by js/git.js (posts to /api/commit-file). inline:
-    a link-styled word at the end of "Changed … — uncommitted". Not
+    a link-styled word at the end of "Changed … — uncommitted"; label: its
+    words where not "Commit" (Save as a version, draft_note). Not
     data-on-…: html/template reads an attribute named on… (data- dropped)
     as an event handler and writes its value as a script's string, quotes
     and all ("reload" went to /page/%22reload%22). */}}
 {{define "commit_form" -}}
-<form class="commit-file-form" style="display:inline" data-filepath="{{.filepath}}" data-title="{{.title}}" data-then="{{.then}}"><button type="submit" class="{{if .inline}}commit-link{{else}}btn btn-primary{{end}}">Commit</button></form>
+<form class="commit-file-form" style="display:inline" data-filepath="{{.filepath}}" data-title="{{.title}}" data-then="{{.then}}"><button type="submit" class="{{if .inline}}commit-link{{else}}btn btn-primary{{end}}">{{or .label "Commit"}}</button></form>
 {{- end}}
 
 {{define "menu_button" -}}
@@ -232,10 +233,24 @@
 {{if or .Private .Mark.Title .Changed -}}
 <div class="page-file-row">
 {{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}"{{if .Mark.Tip}} title="{{.Mark.Tip}}"{{end}}>{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
-{{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>{{if $.Commit}} — uncommitted{{end}}
-{{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}</div>{{end -}}
+{{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>
+{{- with $.Draft}}{{template "draft_note" (dict "draft" . "commit" $.Commit)}}
+{{- else}}{{if $.Commit}} — uncommitted{{end}}
+{{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}{{end}}</div>{{end -}}
 </div>
 {{- end}}
+{{- end}}
+
+{{- /* In the file row, in place of "— uncommitted", whose edits the page's
+    text not yet in a version is (draftView): the reader's own, with
+    Continue editing and Save as a version (the Commit form), or
+    another's, named as the history names them (a visitor's unnamed),
+    with their changes a link away. */}}
+{{define "draft_note" -}}
+{{with .draft}}<span class="page-draft">— {{if .Own}}Your edits, not saved yet
+{{- if .Edit}} · <a href="{{url "edit" .Slug}}">Continue editing</a>{{end}}
+{{- with $.commit}} · {{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true "label" "Save as a version")}}{{end}}
+{{- else}}{{if .By}}{{.By}}'s{{else}}A visitor's{{end}} edits, not saved yet · <a href="{{url "diff-uncommitted" .Slug}}">see changes</a>{{end}}</span>{{end}}
 {{- end}}
 
 {{- /* Below the title, what the page's author wrote of it: its tags and
