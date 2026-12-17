@@ -60,7 +60,8 @@ def test_the_wikis_commits_newest_first_with_what_each_changed(client, wiki_dir)
     rows = changes(client)
     assert [r[0] for r in rows[:3]] == ["Create task", "Create trips/rome: from the mail", "Update garden"]
     assert [r[2] for r in rows[:3]] == [False, True, False]          # the assistant's, marked
-    assert [who for _, who, _, _ in rows] == [settings.TEST_USER] * 3 + ["", "", ""]   # the start's and My tasks' seed: no one's
+    # The start's (import, the naming's format 2, the step's format 3) and My tasks' seed: no one's
+    assert [who for _, who, _, _ in rows] == [settings.TEST_USER] * 3 + ["", "", "", ""]
     sha = git(wiki_dir, "log", "-n1", "--format=%H", "--", "trips/rome.md").strip()
     assert rows[1][3] == [("trips/rome", f"/diff/trips/rome/{sha}")]
     assert rows[0][3] == [("Water the beds", f"/tasks?task={task['id']}&view=open")]

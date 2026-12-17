@@ -42,7 +42,8 @@ class TestListSettings:
         assert ('data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-list="private/todo" '
                 'data-settings-list-set="{}" data-settings-home="1">') in html
         html = client.get("/tasks", headers=HOST).get_data(as_text=True)
-        assert 'data-settings-page="" data-settings-index="-1" data-settings-raw="">' in html
+        # All tasks: its own marker, where it saves (the main space's owner).
+        assert 'data-settings-page="" data-settings-index="-1" data-settings-raw="" data-settings-all="1">' in html
         # A name no list has: nothing to set.
         html = client.get("/tasks?list=other", headers=HOST).get_data(as_text=True)
         assert "task-settings" not in html

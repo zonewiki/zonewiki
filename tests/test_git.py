@@ -71,18 +71,22 @@ def save(client, slug: str, content: str):
 
 
 class TestGitSetup:
+    # A first start with users, newest first: My tasks' seed, the step to
+    # format 3 noting 3, the naming noting 2 (deployment.md, The data format).
+    START_COMMITS = ["Give My tasks its tabs", "Note the format of the wiki's files",
+                     "Note the format of the wiki's files", "Initial import"]
 
     def test_initializes_repo_and_imports_existing_files(self, wiki_dir):
         assert (wiki_dir / ".git").is_dir()
         assert (wiki_dir / ".gitignore").exists()
-        assert commit_messages(wiki_dir) == ["Give My tasks its tabs", "Note the format of the wiki's files", "Initial import"]
+        assert commit_messages(wiki_dir) == self.START_COMMITS
         assert {"index.md", ".zone-format"} <= set(git(wiki_dir, "ls-files").splitlines())
-        assert (wiki_dir / ".zone-format").read_text() == "2\n"   # with users (TEST_USER)
+        assert (wiki_dir / ".zone-format").read_text() == "3\n"   # with users (TEST_USER): named, then stepped
         assert is_clean(wiki_dir)
 
     def test_rerun_is_idempotent(self, wiki_dir, tmp_path_factory):
         git_setup(tmp_path_factory)
-        assert commit_messages(wiki_dir) == ["Give My tasks its tabs", "Note the format of the wiki's files", "Initial import"]
+        assert commit_messages(wiki_dir) == self.START_COMMITS
 
     def test_a_wiki_a_newer_zone_wrote_is_refused(self, wiki_dir, tmp_path_factory):
         """A Zonewiki that knows an older format than .zone-format says doesn't

@@ -134,11 +134,11 @@ class TestSettingTheLogin:
         assert resp.status_code == 302 and resp.headers["Location"] == "/setup"
 
     def test_with_a_name_the_wiki_is_named_at_once(self, client, fresh):
-        """The first user at /setup names the wiki while it runs: format 2,
-        the main space theirs, no restart."""
+        """The first user at /setup names the wiki while it runs: format 3
+        (the step to it ran at the start), the main space theirs, no restart."""
         resp = client.post("/setup", data={**FORM, "username": "alice"}, headers=HOST)
         assert resp.status_code == 303
-        assert (fresh / ".zone-format").read_text() == "2\n"
+        assert (fresh / ".zone-format").read_text() == "3\n"
         assert "admins:owns" in (fresh / ".zone" / "spaces" / "main").read_text()
         assert client.get("/admin/users", headers=HOST).status_code == 200
 

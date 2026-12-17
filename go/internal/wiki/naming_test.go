@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -60,13 +61,14 @@ func namingStart(wk *Wiki) (store.StartKind, error) {
 	return kind, wk.Spaces.NameAtStart(format, kind)
 }
 
-// namingNamed: wk is named as a naming leaves it: format 2 committed by
-// Zonewiki, the main space's first list in effect, the Inbox's task in
-// general.
-func namingNamed(t *testing.T, wk *Wiki) {
+// namingNamed: wk is named as a naming leaves it: format committed by
+// Zonewiki (the naming's 2, or 3 where the start's step to format 3
+// followed it), the main space's first list in effect, the Inbox's task
+// in general.
+func namingNamed(t *testing.T, wk *Wiki, format int) {
 	t.Helper()
-	if got := fileText(t, wk.Store.FormatPath()); got != "2\n" {
-		t.Errorf(".zone-format: %q", got)
+	if got, want := fileText(t, wk.Store.FormatPath()), strconv.Itoa(format)+"\n"; got != want {
+		t.Errorf(".zone-format: %q, want %q", got, want)
 	}
 	if got := gitIn(t, wk, "status", "--porcelain", "--", store.FormatFileName); got != "" {
 		t.Errorf(".zone-format uncommitted: %q", got)
@@ -104,7 +106,7 @@ func TestNamingAtStart(t *testing.T) {
 		if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
 			t.Fatalf("format %d: %v %v", format, kind, err)
 		}
-		namingNamed(t, wk)
+		namingNamed(t, wk, store.SpacesFormat)
 		head := gitIn(t, wk, "rev-parse", "HEAD")
 		if kind, err := namingStart(wk); kind != store.Named || err != nil || gitIn(t, wk, "rev-parse", "HEAD") != head {
 			t.Errorf("format %d, the start after: %v %v", format, kind, err)
@@ -177,7 +179,7 @@ func TestNamingAfterANotNamedStartFiledAStray(t *testing.T) {
 	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
 		t.Fatalf("with users: %v %v", kind, err)
 	}
-	namingNamed(t, wk)
+	namingNamed(t, wk, store.SpacesFormat)
 	if got := openByID(wk, "alice")["x1"]; got == nil || got.List != tasksyntax.GeneralListName || got.Owner != taskmodel.SharedOwner() {
 		t.Errorf("the stray once named: %+v", got)
 	}
@@ -210,7 +212,7 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
 		t.Fatalf("the main space's file cut off: %v %v", kind, err)
 	}
-	namingNamed(t, wk)
+	namingNamed(t, wk, store.SpacesFormat)
 
 	wk = namingWiki(t, 1, true)
 	if err := wk.Tasks.FileInGeneral(); err != nil {
@@ -219,7 +221,7 @@ func TestNamingCutOffIsFinishedByTheNextStart(t *testing.T) {
 	if kind, err := namingStart(wk); kind != store.NameNow || err != nil {
 		t.Fatalf("the Inbox filed: %v %v", kind, err)
 	}
-	namingNamed(t, wk)
+	namingNamed(t, wk, store.SpacesFormat)
 
 	wk = namingWiki(t, 1, true)
 	if _, err := wk.Store.WriteWikiFormat(2); err != nil {
