@@ -380,7 +380,7 @@ if (editorTextarea && previewPane) {
   // The page going (pagehide): no question after it, which would note
   // this editor again; back from the back/forward cache, asked again.
   let leftEditor = false;
-  window.addEventListener('pageshow', e => { if (e.persisted) { leftEditor = false; takeLive(); } });
+  window.addEventListener('pageshow', e => { if (e.persisted && pageHashUrl) { leftEditor = false; takeLive(); } });
   function takeLive() {
     return queueSave(async () => {
       const held = sectionHashEl?.value;

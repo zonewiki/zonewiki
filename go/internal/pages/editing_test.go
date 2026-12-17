@@ -23,7 +23,7 @@ func TestEditingNowIsToldWhoSeesThePage(t *testing.T) {
 	cn.SeenEditing(alice, "a", editingPage, "", at)
 	cn.SeenEditing(vera, "a", editingPage, "", at) // a viewer: may not write
 	cn.SeenEditing(editingReq(store.Visitor), "a", editingPage, "", at)
-	cn.SeenEditing(&shared.Req{User: access.AsUser("carol"), Sharing: true}, editingPage, "a", "", at)
+	cn.SeenEditing(&shared.Req{User: access.AsUser("carol"), Sharing: true}, "a", editingPage, "", at)
 	cn.SeenEditing(&shared.Req{}, "a", editingPage, "", at)
 	cn.SeenEditing(nil, "a", editingPage, "", at)
 	cn.SeenEditing(alice, "spaces/~/alice/mine", editingPage, "## C#", at)
