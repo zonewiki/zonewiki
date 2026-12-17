@@ -168,6 +168,9 @@ var accessForDoors = []string{
 // through its Content's Shared, counts and a name of the web's own spelled the same
 // doesn't; an interface method of the package's own named as one of Access's
 // counts too, since a *wiki.Wiki held as that interface would answer it.
+// Of the wiki's layers (content, shared, pages, tasks, search, news,
+// spaces) and their tests, only shared names access.NewAccess
+// (accessMaker): a second Access would have a task store of its own.
 // What it doesn't see: a call by reflection (MethodByName), an interface
 // declared in a file not built on linux (checkLayerFolderWithTests skips one
 // that imports nothing of Zonewiki's), in package wiki or in the standard
@@ -199,6 +202,10 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		}
 	}
 	found, named, uses, varUses := map[string][]string{}, map[string][]string{}, 0, 0
+	newAccess, made := im.pkgs["zonewiki/internal/access"].Scope().Lookup("NewAccess"), []string(nil)
+	if newAccess == nil {
+		t.Fatal("package access declares no NewAccess: the guard can't tell who makes an Access")
+	}
 	var checked []string
 	for _, dir := range goFolders(t) {
 		// internal/search: a layer of the wiki's own, as content is (Wiki
@@ -216,6 +223,9 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		if dir == "internal/content" || dir == "internal/shared" || dir == "internal/pages" || dir == "internal/tasks" || dir == "internal/search" || dir == "internal/news" || dir == "internal/spaces" {
 			info := checkLayerFolderWithTests(t, im, dir, "faultpoints") // content's and the wiki's fault points' tests too
 			varUses += accessVarUses(im.s.fset, im.s.files, dir, accessObjOf(info), named)
+			if dir != accessMaker {
+				accessMadeIn(im.s.fset, info, newAccess, &made)
+			}
 			continue
 		}
 		info := checkLayerFolderWithTests(t, im, dir)
@@ -259,10 +269,33 @@ func TestOnlyTheWikiAsksTheAccessLayer(t *testing.T) {
 		t.Errorf("%s is used outside the wiki (%s): it is the access layer's, which only the wiki's own layers ask. "+
 			"Call the wiki's operation that asks it instead.", name, strings.Join(found[name], ", "))
 	}
+	if len(made) > 0 {
+		slices.Sort(made)
+		t.Errorf("access.NewAccess is named in a layer of the wiki (%s): only %s makes the wiki's one Access (the "+
+			"one its Shared embeds), and a second would have its own task store and codes beside it. Use the Access the layer holds.",
+			strings.Join(made, ", "), accessMaker)
+	}
 	for _, name := range slices.Sorted(maps.Keys(named)) {
 		slices.Sort(named[name])
 		t.Errorf("%s is named outside package access other than as accessVarReads lets its folder (%s): it is access's own, "+
 			"which its decisions read; read it only so (or list a new read-only form with why), and never change it.", name, strings.Join(named[name], ", "))
+	}
+}
+
+// accessMaker: the one layer of the wiki that names access.NewAccess
+// (shared.New makes the Access its Shared embeds, which the wiki holds as
+// wk.Access). Beside it only access itself and the wiki (its code, and
+// accessstruct_test.go, which checks NewAccess refuses a nil hook) name
+// it, and the doors are refused it as every name of accessExports.
+const accessMaker = "internal/shared"
+
+// accessMadeIn: appends to made the place of each use of newAccess in info.
+func accessMadeIn(fset *token.FileSet, info *types.Info, newAccess types.Object, made *[]string) {
+	for id, obj := range info.Uses {
+		if obj == newAccess {
+			at := fset.Position(id.Pos())
+			*made = append(*made, fmt.Sprintf("%s:%d", at.Filename, at.Line))
+		}
 	}
 }
 

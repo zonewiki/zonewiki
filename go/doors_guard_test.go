@@ -16,8 +16,8 @@ import (
 	"testing"
 )
 
-// The doors guards: the wiki's layers below it (pages, shared, tasks,
-// news, search, spaces, store) are imported by the doors (web, mcp, main,
+// The doors guards: the wiki's layers below it (content, pages, shared,
+// tasks, news, search, spaces, store) are imported by the doors (web, mcp, main,
 // wikitest), which reach the wiki's one of each through its fields
 // (wk.Pages) and may name of the package's top only what its ForDoors list
 // gives them: a door that named pages.New, or &store.Store{}, would have a
@@ -69,7 +69,9 @@ func doorsGrantsOf(list string, byDir map[string][]string, only string) []doorsG
 	return grants
 }
 
-// doorsRules: the seven layers. Their variations:
+// doorsRules: the eight layers. Their variations:
+//   - content: search, news and spaces name its type (contentForLayers),
+//     their tests NewIn too; no door names any of it.
 //   - pages and shared: the wiki may name what their ForLayers lists give
 //     it, read by syntax in its tests (doorsNamedInTheWiki); content makes
 //     their one value, so it names only its ForLayers names too.
@@ -83,6 +85,13 @@ func doorsGrantsOf(list string, byDir map[string][]string, only string) []doorsG
 //     main and main's tests names of their own lists, and a test built only
 //     with the tag sqlitestore storeForSQLiteTests'; it exports no variable.
 var doorsRules = []doorsRule{
+	{name: "Content", dir: "internal/content", forDoors: contentForDoors, notForDoors: contentNotForDoors,
+		grants: slices.Concat(doorsGrantsOf("contentForLayers", contentForLayers, ""),
+			doorsGrantsOf("contentForLayerTests", contentForLayerTests, "_test.go")),
+		skip: []string{"internal/wiki"},
+		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest", "internal/search", "internal/news",
+			"internal/spaces", "internal/pages", "internal/shared", "internal/tasks", "internal/access", "internal/store"},
+		holder: "only the wiki makes and holds the Content", risk: "it can't stand beside the wiki's pages, tasks and locks"},
 	{name: "Pages", dir: "internal/pages", forDoors: pagesForDoors, notForDoors: pagesNotForDoors,
 		grants: doorsGrantsOf("pagesForLayers", pagesForLayers, ""),
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki", "internal/wiki/wikitest", "internal/content",
@@ -122,6 +131,11 @@ var doorsRules = []doorsRule{
 		grants: []doorsGrant{{list: "storeForWikitest", dir: "internal/wiki/wikitest", names: storeForWikitest},
 			{list: "storeForMain", dir: ".", names: storeForMain},
 			{list: "storeForMainTests", dir: ".", names: storeForMainTests, only: "_test.go"},
+			// tagged: a file the faultpoints build doesn't take. That it is one
+			// only the tag sqlitestore builds rests on checkLayerFolderWithTests,
+			// whose Fatal refuses an unbuilt file importing zonewiki/ unless
+			// sqliteTaggedTestMayImport finds its //go:build sqlitestore line
+			// (sqliteTagged): loosen that and this grant opens with it.
 			{list: "storeForSQLiteTests", names: storeForSQLiteTests, only: "_sqlite_test.go", tagged: true}},
 		skip:      storeLayerFolders,
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"},
@@ -462,18 +476,21 @@ func checkDoorsLists(t *testing.T, rule doorsRule, pkg *types.Package) {
 	}
 }
 
-// doorsLayersWithoutARule: the wiki's layers (fields of Wiki) that
-// doorsRules has no row for, each with the guard that holds its names.
+// doorsLayersWithoutARule: the packages of go/internal/ whose types
+// Wiki's fields hold that doorsRules has no row for, each with the guard
+// that holds who makes their value.
 var doorsLayersWithoutARule = map[string]string{
-	"internal/content": "its exports are each used above it or listed (TestEveryContentExportIsUsedAbove), and its doors are named by the wiki alone (TestNoContentDoorIsNamedAboveIt)",
-	"internal/access":  "access' names are on accessForDoors or accessExports (accessexports_guard_test.go)",
+	"internal/access": "only the wiki's layer shared names access.NewAccess, and the doors none of accessExports " +
+		"(TestOnlyTheWikiAsksTheAccessLayer); its names are each on accessForDoors or accessExports (TestEveryAccessNameIsOnAList)",
 }
 
-// checkDoorsRulesCoverTheWiki: each field of Wiki that holds a pointer to a
-// type of a package of go/internal/ (wk.Pages …) has a row of doorsRules
-// for that package, or is on doorsLayersWithoutARule; without it a row
-// dropped, or a layer added without one, would leave its names open to the
-// doors unseen.
+// checkDoorsRulesCoverTheWiki: each package of go/internal/ whose named
+// type a field of Wiki holds, by value or through pointers, slices, arrays,
+// maps, channels, unnamed structs or type arguments (wk.Pages …), has a
+// row of doorsRules or is on doorsLayersWithoutARule, not both, and each
+// entry there is such a package; without it a row dropped, or a layer
+// added without one, would leave its names open to the doors unseen, and a
+// stale entry would say a guard holds what nothing holds.
 func checkDoorsRulesCoverTheWiki(t *testing.T) {
 	t.Helper()
 	wk := typedSource.im.pkgs["zonewiki/internal/wiki"]
@@ -484,24 +501,69 @@ func checkDoorsRulesCoverTheWiki(t *testing.T) {
 	if !ok {
 		t.Fatal("wiki.Wiki isn't a struct: the guard can't tell its layers")
 	}
-	layers := 0
+	held := map[string]string{} // a package's folder: the first field holding a type of it
 	for field := range st.Fields() {
-		ptr, isPtr := field.Type().(*types.Pointer)
-		if !isPtr {
-			continue
-		}
-		named, isNamed := types.Unalias(ptr.Elem()).(*types.Named)
-		if !isNamed || named.Obj().Pkg() == nil || !strings.HasPrefix(named.Obj().Pkg().Path(), "zonewiki/internal/") {
-			continue
-		}
-		layers++
-		dir := strings.TrimPrefix(named.Obj().Pkg().Path(), "zonewiki/")
-		if _, ok := doorsLayersWithoutARule[dir]; !ok && !slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir }) {
-			t.Errorf("Wiki's field %s holds a *%s of %s, which has no row in doorsRules (doors_guard_test.go): add one, so the "+
-				"doors name of it only what its ForDoors list gives them.", field.Name(), named.Obj().Name(), dir)
+		for _, dir := range doorsInternalFoldersIn(field.Type()) {
+			if held[dir] == "" {
+				held[dir] = field.Name()
+			}
 		}
 	}
-	if layers < len(doorsRules) {
-		t.Fatalf("only %d of Wiki's fields hold a layer, fewer than doorsRules' %d rows: the guard can't tell them", layers, len(doorsRules))
+	rowed := func(dir string) bool {
+		return slices.ContainsFunc(doorsRules, func(r doorsRule) bool { return r.dir == dir })
 	}
+	for _, dir := range slices.Sorted(maps.Keys(held)) {
+		if _, ok := doorsLayersWithoutARule[dir]; !ok && !rowed(dir) {
+			t.Errorf("Wiki's field %s holds a type of %s, which has no row in doorsRules (doors_guard_test.go): add one, so the "+
+				"doors name of it only what its ForDoors list gives them.", held[dir], dir)
+		}
+	}
+	for _, dir := range slices.Sorted(maps.Keys(doorsLayersWithoutARule)) {
+		switch {
+		case held[dir] == "":
+			t.Errorf("doorsLayersWithoutARule names %s, which no field of Wiki holds a type of: take it out.", dir)
+		case rowed(dir):
+			t.Errorf("doorsLayersWithoutARule names %s, which has a row in doorsRules: take it out.", dir)
+		}
+	}
+	for _, r := range doorsRules {
+		if held[r.dir] == "" {
+			t.Errorf("doorsRules has a row for %s, which no field of Wiki holds a type of: the guard can't tell its layers.", r.dir)
+		}
+	}
+}
+
+// doorsInternalFoldersIn: the folders of the packages of go/internal/
+// whose named types typ is or holds through pointers, slices, arrays,
+// maps, channels, unnamed structs and type arguments; a named type's own
+// fields aren't looked into (a layer's are its own).
+func doorsInternalFoldersIn(typ types.Type) []string {
+	switch typ := types.Unalias(typ).(type) {
+	case *types.Named:
+		var dirs []string
+		if p := typ.Obj().Pkg(); p != nil && strings.HasPrefix(p.Path(), "zonewiki/internal/") {
+			dirs = append(dirs, strings.TrimPrefix(p.Path(), "zonewiki/"))
+		}
+		for arg := range typ.TypeArgs().Types() {
+			dirs = append(dirs, doorsInternalFoldersIn(arg)...)
+		}
+		return dirs
+	case *types.Pointer:
+		return doorsInternalFoldersIn(typ.Elem())
+	case *types.Slice:
+		return doorsInternalFoldersIn(typ.Elem())
+	case *types.Array:
+		return doorsInternalFoldersIn(typ.Elem())
+	case *types.Chan:
+		return doorsInternalFoldersIn(typ.Elem())
+	case *types.Map:
+		return append(doorsInternalFoldersIn(typ.Key()), doorsInternalFoldersIn(typ.Elem())...)
+	case *types.Struct:
+		var dirs []string
+		for field := range typ.Fields() {
+			dirs = append(dirs, doorsInternalFoldersIn(field.Type())...)
+		}
+		return dirs
+	}
+	return nil
 }

@@ -190,3 +190,31 @@ var contentDoorsNamedToday = map[string]string{
 // contentStructOwners: the four structs whose Land… and …Locked methods
 // are doors (TestNoContentDoorIsNamedAboveIt).
 var contentStructOwners = map[string]bool{"Shared": true, "Pages": true, "Tasks": true, "Content": true}
+
+// contentForDoors: the names declared at package content's top that the
+// doors (web, mcp, main, wikitest, and every package not below content but
+// the wiki) may name as content.X: none. A door reaches the wiki's Content
+// as wk.Content, without naming its type (web and mcp don't import package
+// content at all: TestWebImportsOnlyThoseBelow and its kin).
+var contentForDoors = []string{}
+
+// contentNotForDoors: the rest of package content's exported top-level
+// names, which only the wiki (and content's own code and tests, and the
+// layers above content as contentForLayers and contentForLayerTests say)
+// may name: the constructors and the type. A package that made a Content
+// of its own (content.New, content.NewIn, or &content.Content{}) would
+// have its own Pages, Shared and Tasks, with their caches and locks,
+// beside the wiki's.
+var contentNotForDoors = []string{"Content", "New", "NewIn"}
+
+// contentForLayers: what search, news and spaces, which hold the wiki's
+// Content beside it, may name of package content: the type they hold it as.
+var contentForLayers = map[string][]string{
+	"internal/search": {"Content"}, "internal/news": {"Content"}, "internal/spaces": {"Content"},
+}
+
+// contentForLayerTests: what their tests may name besides: NewIn, which
+// makes the Content of a test's own folder their test wikis rest on.
+var contentForLayerTests = map[string][]string{
+	"internal/search": {"NewIn"}, "internal/news": {"NewIn"}, "internal/spaces": {"NewIn"},
+}
