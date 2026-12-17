@@ -155,6 +155,26 @@ def make_list(page, name: str, private: bool = False, pin: bool = False):
     return resp
 
 
+# A source's set before any is saved, as the page shows it (data-tabs-*):
+# Open alone (DefaultTabs).
+TODAY_TABS_DEFAULT = [{"name": "Open", "open": "1"}]
+TODAY_TABS = TODAY_TABS_DEFAULT + [{"name": "Today", "filter": "by:today"}]
+
+
+def today_tabs(page, list: str = "", opens_on: str = "Today"):
+    """Gives a source with no set saved yet (All tasks; the Inbox as
+    list="inbox"; else the list of that address) Open and Today, as its
+    shared set, opening on opens_on: the tabs a test of a filter tab works
+    with, now that every source has Open alone until a set is saved (The
+    tabs in docs/spec/tasks.md). Through the route the page saves with, by
+    the main space's owner or who manages the list."""
+    place = {"inbox": True} if list == "inbox" else {"list": list} if list else {"all": True}
+    assert page.request.post("/api/tasks/settings", data={**place, "tabs": TODAY_TABS, "was_tabs": TODAY_TABS_DEFAULT}).ok
+    if opens_on:
+        was = {} if "list" in place else {"was": ""}
+        assert page.request.post("/api/tasks/settings", data={**place, "set": {"view": opens_on}, **was}).ok
+
+
 def say_yes(page, times: int = 1):
     """Yes to the server's question of a move to another space, times
     questions in a row (several tasks moved at once are asked one by one:
@@ -172,8 +192,8 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
     """wiki.write, and the lists the page's [[tasks: list=…]] embeds show,
     made through the routes the browser uses (as tests/conftest.py's
     list_page): each list if it isn't there yet (private for a page in
-    spaces/~/<user>/), with the embed's list settings (view, keep, limit, plan,
-    labels, new) when it was made here, and pinned as a pin= in the embed
+    spaces/~/<user>/), with the embed's list settings (view, keep, plan,
+    new) when it was made here, and pinned as a pin= in the embed
     says. A list is no longer declared by a page nor pinned by one: pin= in
     the text means nothing to Zonewiki, it tells this helper what the test
     wants. Code is skipped."""
@@ -188,7 +208,7 @@ def list_page(page, wiki: "Wiki", slug: str, content: str) -> Path:
         made = page.request.post("/tasks/new-list", form={"name": name, "pin": "0", **({"private": "1"} if slug.startswith("spaces/~/") else {})},
                                  max_redirects=0)
         ref = f"private/{name}" if slug.startswith("spaces/~/") and "/" not in name else name   # its address
-        own = {k: p[k] for k in ("view", "keep", "limit", "plan", "labels", "new") if k in p}
+        own = {k: p[k] for k in ("view", "keep", "plan", "new") if k in p}
         if own and "newlist_name=" not in made.headers.get("location", ""):
             assert page.request.post("/api/tasks/settings", data={"list": ref, "set": own}).ok
         if p.get("pin"):

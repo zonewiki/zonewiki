@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from conftest import TABLET, today_tabs, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
 from editor_driver import END, task_comment, task_notes
 from tests import layout
 from tests import said as say
@@ -92,6 +92,7 @@ def test_drag_to_unplanned_clears_start(page, wiki):
 
 
 def test_view_tabs_segmented_control(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     page.request.post("/api/tasks", data={"title": "Some task"})
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/tasks")
@@ -121,8 +122,8 @@ def test_view_tabs_segmented_control(page, wiki):
 
     # Tab / Shift+Tab cycle through the tabs in on-screen order, wrapping;
     # keyboard focus follows the active view (from a tab), and Open comes
-    # back as it was left.
-    tabs.nth(0).click()
+    # back as it was left. (A click on Open, shown, would open its menu.)
+    tabs.nth(0).focus()
     page.keyboard.press("Tab")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     expect(page.locator("#tasks-tabs .active")).to_be_focused()
@@ -147,6 +148,7 @@ def test_embed_filter_marks_its_tab_active(page, wiki):
 
 
 def test_view_url_param_picks_the_tab(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/tasks?view=open&group=day")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
@@ -328,7 +330,8 @@ def test_the_last_filter_tab_is_deleted(page, wiki):
     tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}])
     tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Delete").click()
     expect(tabs_edit_names(page)).to_have_text(["Open"])
-    assert '"Today"' not in own_tasks_file(wiki.root, "lists.json").read_text()
+    # Its Opens on may still name it (mine's view, Today since the seed): it opens on the leftmost tab.
+    assert json.loads(own_tasks_file(wiki.root, "lists.json").read_text())["mine_tabs"] == [{"name": "Open", "open": "1"}]
     page.reload()
     expect(tabs_edit_names(page)).to_have_text(["Open"])
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
@@ -464,6 +467,8 @@ def test_a_lists_manager_edits_its_tabs_for_everyone(page, wiki):
     Everyone, adds to the list's own set, in its entry, not to All tasks';
     its tabs offer all of the menu, and a rename is saved there too."""
     make_list(page, "shop")
+    today_tabs(page, "shop", opens_on="")
+    today_tabs(page)
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
     page.locator("#task-filter-search").fill("#food")
@@ -491,6 +496,8 @@ def test_a_member_edits_only_their_own_tabs_of_a_list(team15b_mate, page, wiki):
     Open offers nothing; the list's set stays as it was. Use everyone's
     tabs takes pat's out."""
     make_list(page, "shop")
+    today_tabs(page, "shop", opens_on="")
+    today_tabs(page, opens_on="")
     shared = list_tabs_e_shared(page)
     page.request.post("/logout")
     page.request.post("/login", form={"username": "pat", "password": "pw"})
@@ -542,6 +549,7 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     monkeypatch.setattr(settings, "USERS", {**settings.USERS, "vera": ("pw", "")})
     monkeypatch.setattr(settings, "USER_SETTINGS", {"vera": {"role": "viewer"}})
     make_list(page, "shop")
+    today_tabs(page, "shop", opens_on="")
     page.request.post("/logout")
     page.request.post("/login", form={"username": "vera", "password": "pw"})
     page.goto("/tasks?list=shop")
@@ -554,28 +562,33 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     expect(page.locator(".tasks-tabs-plus")).to_have_count(0)
 
 
-def test_a_list_box_saves_the_lists_tabs_and_others_none(page, wiki):
+def test_a_list_box_saves_the_lists_tabs_and_a_tag_box_all_tasks(page, wiki):
     """A list= box on a page edits that list's tabs, as its page does;
-    a tag= box on the page offers no edit of its default tabs."""
+    a tag= box, of no list, draws All tasks' set and edits it as /tasks
+    does."""
     list_page(page, wiki, "shopping", "# Shopping\n\n[[tasks: list=shop]]\n")
+    today_tabs(page, "shop", opens_on="")
     page.goto("/page/shopping")
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(1)
     page.locator("#task-filter-search").fill("#food")
     page.locator(".chip-input-save").click()
+    page.locator("#task-tab-modal").get_by_label("Everyone").check()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
     tabs_edit_save(page, name="Food")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Food"])
     assert [t["name"] for t in list_tabs_e_shared(page)] == ["Open", "Today", "Food"]
     wiki.write("tagged", "# Tagged\n\n[[tasks: tag=food]]\n")
     page.goto("/page/tagged")
-    expect(tabs_edit_names(page)).to_have_text(["Open", "Today"])
-    expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
+    expect(tabs_edit_names(page)).to_have_text(["Open"])
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
+    expect(page.locator("#tasks-tabs")).not_to_have_attribute("data-tabs-list", re.compile(".*"))
 
 
 def test_a_lists_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
     """A save from a list's page loaded before another save of its set:
     the 409 said as on All tasks, and the page shows the set as it is."""
     make_list(page, "shop")
+    today_tabs(page, "shop", opens_on="")
     was = list_tabs_e_shared(page)
     renamed = [dict(t, name="Elsewhere") if t["name"] == "Today" else t for t in was]
     assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": renamed, "was_tabs": was}).ok
@@ -590,6 +603,7 @@ def test_a_list_view_without_its_address_offers_no_tab_edit(page, wiki):
     change) offers no tab editor: its saves would otherwise go to All
     tasks' tabs."""
     make_list(page, "shop")
+    today_tabs(page, "shop", opens_on="")
     page.route("**/tasks?list=shop", lambda route: route.fulfill(
         response=(r := route.fetch()), body=r.text().replace(' data-tabs-list="shop"', '')))
     page.goto("/tasks?list=shop")
@@ -735,6 +749,7 @@ def test_a_member_has_tabs_of_their_own_on_all_tasks(team15b_mate, page, wiki):
     """pat, who doesn't own the main space: a tab saved on All tasks is
     their own, and an edit of everyone's Today one of theirs of its name;
     everyone's set stays as it was. Use everyone's tabs takes theirs out."""
+    today_tabs(page, opens_on="")
     page.request.post("/logout")
     page.request.post("/login", form={"username": "pat", "password": "pw"})
     shared = wiki.root / layout.lists_file()
@@ -784,6 +799,7 @@ def test_the_owner_saves_a_tab_for_everyone(page, wiki):
     """The main space's owner: Save as tab on All tasks, for Everyone, adds
     to everyone's set, in the shared registry, whose tabs offer Move and
     Delete."""
+    today_tabs(page, opens_on="")
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
     page.locator("#task-filter-search").fill("#team")
@@ -890,10 +906,7 @@ def test_the_plus_adds_the_first_tab_for_everyone(page, wiki):
     default, Open alone, as everyone's, and Everyone in the + adds the first
     tab after it (not "Open once")."""
     path = wiki.root / layout.lists_file()
-    reg = json.loads(path.read_text())
-    reg.pop("all_tabs", None)
-    path.write_text(json.dumps(reg))
-    wait_until(page, lambda: "Today" not in page.request.get("/tasks?view=open").text().partition('data-tabs-shared="')[2].partition('"')[0])
+    assert not path.exists() or "all_tabs" not in json.loads(path.read_text())   # a new wiki has none
     page.goto("/tasks?view=open")
     tabs = page.locator("#tasks-tabs")
     expect(tabs).to_have_attribute("data-tabs-whose", "own shared")
@@ -912,6 +925,7 @@ def test_just_me_over_a_name_of_everyones_says_so(page, wiki):
     tasks): the dialog says, before the save, that the own tab hides
     everyone's for you; a preset of that name opens the dialog first, and
     another name saves it as one's own without the words."""
+    today_tabs(page, opens_on="")
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs [role=tab]", has_text="Today")).to_have_count(1)
     where = page.locator("#task-tab-where")
@@ -938,6 +952,7 @@ def test_renaming_an_own_tab_over_everyones_says_so(page, wiki):
     """Rename… of a tab of one's own to a name of everyone's tabs (Today,
     on All tasks) says, as the name is typed, that it hides everyone's for
     you, as adding one does; another name says nothing."""
+    today_tabs(page, opens_on="")
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs [role=tab]", has_text="Today")).to_have_count(1)
     page.locator(".tasks-tabs-plus").click()
@@ -1016,9 +1031,11 @@ def test_no_choice_of_whom_saves_nothing(page, wiki):
 
 
 def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
-    """pat, outside the main space, sees the default tabs and none of
-    everyone's set: Edit on Today starts from Today's filter, and saves it
-    with the limit as pat's own Today."""
+    """pat, outside the main space, sees the default tabs (Open alone) and
+    none of everyone's set (here with a Today): a Today added from the + is
+    pat's own, and Edit on it starts from its filter and saves the limit
+    there."""
+    today_tabs(page, opens_on="")
     path = wiki.root / layout.member_list("main")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(f"members = {settings.TEST_USER}:owns\n")
@@ -1028,6 +1045,10 @@ def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
     wait_until(page, lambda: 'data-tabs-shared' not in page.request.get("/tasks?view=open").text())
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
+    expect(tabs_edit_names(page)).to_have_text(["Open"])
+    page.locator(".tasks-tabs-plus").click()
+    page.locator(".task-menu").get_by_role("menuitem", name="Today").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Edit…").click()
     expect(page.locator("#task-tab-modal [name=filter]")).to_have_value("by:today")
     tabs_edit_save(page, limit="3")
@@ -1040,6 +1061,7 @@ def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
 def test_an_own_tab_in_everyones_place_is_not_moved(team15b_mate, page, wiki):
     """pat's own Today stands where everyone's is: neither it nor its
     neighbour in pat's set offers a Move toward the other; the rest move."""
+    today_tabs(page, opens_on="")
     page.request.post("/logout")
     page.request.post("/login", form={"username": "pat", "password": "pw"})
     page.goto("/tasks?view=open")
@@ -1191,6 +1213,7 @@ def test_focus_shows_everything_whose_start_date_has_arrived(page, wiki):
     # The plan date is a *start* date: from that day on the task is available.
     # A task that started days ago is simply part of Focus — not "carried over"
     # or stale, and not singled out for a decision.
+    today_tabs(page)   # All tasks with a Today, opening on it
     for title, start in [("Started last week", -7), ("Starts today", 0), ("Starts tomorrow", 1)]:
         page.request.post("/api/tasks", data={"title": title, "start_date":
                                               (date.today() + timedelta(days=start)).isoformat()})
@@ -1207,6 +1230,7 @@ def test_tasks_link_counts_the_due_tasks_and_opens_focus(page, wiki):
     # The Tasks link counts deadlines (overdue + due today); the tasks opens on Focus.
     # There is no Due section: the counted tasks sit for today's order like
     # any other, marked by their deadline colour.
+    today_tabs(page)   # All tasks with a Today, opening on it
     d = lambda n: (date.today() + timedelta(days=n)).isoformat()
     page.request.post("/api/tasks", data={"title": "Overdue", "due_date": d(-2)})
     page.request.post("/api/tasks", data={"title": "Due today", "due_date": d(0)})
@@ -1260,6 +1284,7 @@ def test_list_switcher_goes_between_the_lists_and_keeps_its_counts(page, wiki):
     page.set_viewport_size(TABLET)   # the row of pills: narrower than the lists' column
     list_page(page, wiki, "tasks", "# My tasks\n\n[[tasks: list=task view=today pin=1]]\n")
     list_page(page, wiki, "shop", "# Shop\n\n[[tasks: list=shop view=today pin=1]]\n")
+    today_tabs(page, "task")
     make_list(page, "garden")
     page.request.post("/api/tasks", data={"title": "Milk", "list": "shop", "start_date": date.today().isoformat()})
     page.goto("/tasks?list=shop")
@@ -1448,6 +1473,7 @@ def test_search_modal_lists_the_tasks(page, wiki):
 
 
 def test_empty_focus_offers_planning(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/tasks?view=open&group=none")
     open_tab(page, "focus")
@@ -1459,6 +1485,7 @@ def test_empty_focus_offers_planning(page, wiki):
 def test_past_start_date_reads_since(page, wiki):
     # The plan date is a start date, so a past one reads "since Sep 21" —
     # not "planned 5d ago", and not styled as stale/overdue.
+    today_tabs(page)   # All tasks with a Today, opening on it
     start = date.today() - timedelta(days=5)
     long_ago = date(date.today().year - 1, 3, 4)
     page.request.post("/api/tasks", data={"title": "Started", "start_date": start.isoformat()})
@@ -1946,6 +1973,7 @@ def test_tab_is_the_browsers_on_a_page_that_embeds_a_list(page, wiki):
     task is selected or the focus is in the list; on a page that only embeds
     a list it stays what it is everywhere, the way to the next link or
     field."""
+    today_tabs(page)
     page.request.post("/api/tasks", data={"title": "One"})
     wiki.write("notes", "# Notes\n\n[A link](/page/index)\n\n[[tasks: view=open group=none]]\n")
     page.goto("/page/notes")
@@ -1963,7 +1991,8 @@ def test_a_link_names_the_tab_and_how_open_shows_its_tasks(page, wiki):
     """?view= says the tab (today, open), ?group= how the Open tab shows its
     tasks; view=open alone opens it as the view's own group says (the board
     by day). The names of before 2026-11 (focus, plan) are no view's: such
-    a link opens the default tab."""
+    a link opens the default tab, here its Opens on."""
+    today_tabs(page)
     page.request.post("/api/tasks", data={"title": "One", "start_date": date.today().isoformat()})
     active = page.locator("#tasks-tabs .active")
     pressed = page.locator(".tasks-cut [aria-pressed='true']")
@@ -1989,6 +2018,7 @@ def test_today_of_your_inbox_has_no_grouping_to_choose(page, wiki):
     """Today offers one list where every task is yours and there is no
     list to group by (your own Inbox); the control shows on the Open tab,
     which has Flat and Plan."""
+    today_tabs(page, "inbox", opens_on="")
     page.request.post("/api/tasks", data={"title": "One", "start_date": date.today().isoformat()})
     page.goto("/tasks?list=inbox&view=today")
     expect(card(page, "One")).to_be_visible()
@@ -2272,7 +2302,7 @@ def test_embed_filter_completed_still_opens_completed(page, wiki):
     wiki.write("log", "# Log\n\n[[tasks: view=closed]]\n")
     page.goto("/page/log")
     expect(card(page, "Old work")).to_be_visible()
-    expect(page.locator("#task-closed-link")).to_have_text("← Back to Today")
+    expect(page.locator("#task-closed-link")).to_have_text("← Back to Open")   # All tasks' Opens on, the leftmost tab
 
 
 def test_a_filter_does_not_load_the_closed_tasks(page, wiki):
@@ -2345,6 +2375,7 @@ def test_a_lists_closed_link_counts_its_closed_tasks(page, wiki):
 def test_new_task_on_default_focus_starts_today(page, wiki):
     # A plain tasks opens on Focus; a task added there starts today, so it
     # stays in the view instead of vanishing on save.
+    today_tabs(page)   # All tasks with a Today, opening on it
     wiki.write("tasks", "# Tasks\n\n[[tasks:]]\n")
     page.goto("/page/tasks")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
@@ -2684,6 +2715,7 @@ def test_bulk_tag_nothing_changed_sends_nothing(page, wiki):
 
 def test_a_reload_keeps_the_tab(page, wiki):
     # A link opens its tab; F5 after going elsewhere stays there.
+    today_tabs(page)   # All tasks with a Today, opening on it
     task = page.request.post("/api/tasks", data={"title": "Linked", "start_date": date.today().isoformat()}).json()
     active = page.locator("#tasks-tabs .active")
     page.goto(f"/tasks?task={task['id']}&view=open&group=none")
@@ -3254,6 +3286,7 @@ def _by_order(page, field):
 
 
 def test_focus_is_open_filtered(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     later = (date.today() + timedelta(days=3)).isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "start_date": s}).json()["id"]
@@ -3271,6 +3304,7 @@ def test_focus_drag_sorts_into_open_order(page, wiki):
     # added on Focus is sorted in among today's items, and so lands in the
     # shop's order right after the item above it; items not on today's list
     # keep their places.
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "start_date": s}).json()["id"]
            for t, s in (("Apples", today), ("Bread", None), ("Cheese", today),
@@ -3456,6 +3490,7 @@ def test_board_drop_on_own_heading_changes_nothing_except_later(page, wiki):
 
 
 def test_focus_follows_open_order(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "start_date": today}).json()["id"]
            for t in ("Alpha", "Bravo")]
@@ -3469,6 +3504,7 @@ def test_focus_follows_open_order(page, wiki):
 
 
 def test_focus_keyboard_moves_among_what_it_shows(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "due_date" if t == "Deadline" else "start_date": t2}).json()["id"]
            for t, t2 in (("Deadline", today), ("Bravo", today), ("Hidden", None), ("Alpha", today))]
@@ -3489,6 +3525,7 @@ def test_focus_keyboard_moves_among_what_it_shows(page, wiki):
 
 
 def test_focus_limit_is_off_unless_set(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     for i in range(5):
         page.request.post("/api/tasks", data={"title": f"Task {i}", "start_date": today})
@@ -3499,19 +3536,24 @@ def test_focus_limit_is_off_unless_set(page, wiki):
     open_tab(page, "plan")
     expect(page.locator(".board-day-divider", has_text="Today")).to_be_visible()
     expect(page.locator(".board-day--over")).to_have_count(0)
-    # All tasks' limit from before tabs turns it on (no ?limit= in the
-    # address); the count includes Unsorted.
+    # A tab's own limit turns it on, Today's on Today and Open's on the
+    # board (no ?limit= in the address, nor All tasks' limit from before
+    # tabs); the count includes Unsorted.
     page.goto("/tasks?view=today&limit=2")
     expect(page.locator(".today-over-limit")).to_have_count(0)
     registry = wiki.root / "_tasks/lists.json"
-    old = json.loads(registry.read_text()) if registry.exists() else {"lists": []}
-    registry.parent.mkdir(parents=True, exist_ok=True)
-    registry.write_text(json.dumps({**old, "all": {"limit": "5"}}))
+    old = json.loads(registry.read_text())
+    registry.write_text(json.dumps({**old, "all": {**old.get("all", {}), "limit": "2"}}))
+    page.goto("/tasks?view=today")
+    expect(page.locator(".today-over-limit")).to_have_count(0)
+    limited = [dict(t, limit="5") for t in json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))]
+    assert page.request.post("/api/tasks/settings", data={"all": True, "tabs": limited,
+                                                          "was_tabs": json.loads(page.locator("#tasks-tabs").get_attribute("data-tabs-shared"))}).ok
     page.goto("/tasks?view=today")
     expect(page.locator(".today-over-limit")).to_contain_text("5 tasks in Today (limit: 5)")
     open_tab(page, "plan")
     expect(page.locator(".board-day--over")).to_have_count(1)
-    # An embed of every task has All tasks' limit; its own limit= is ignored.
+    # An embed of every task has All tasks' tabs, their limits; its own limit= is ignored.
     wiki.write("board", "# Board\n\n[[tasks: view=today limit=3]]\n")
     page.goto("/page/board")
     expect(page.locator(".today-over-limit")).to_contain_text("(limit: 5)")
@@ -3871,6 +3913,7 @@ def test_a_ticked_task_is_done_at_once_and_stays_where_it_was(page, wiki):
 
 
 def test_ticked_tasks_go_when_the_view_shows_something_else(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     for title in ("Alpha", "Beta", "Gamma"):
         page.request.post("/api/tasks", data={"title": title, "start_date": today})
@@ -4117,6 +4160,7 @@ def test_keep_task_goes_back_to_open_and_unticks(page, wiki):
     # Ticking off a keep task (a staple on a shopping list) takes it back to
     # Open with the day it was last done; its card stays ticked on Today
     # meanwhile, and unticking it gives its dates back.
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     page.request.post("/api/tasks", data={"title": "Milk", "keep": True, "start_date": today})
     page.request.post("/api/tasks", data={"title": "Bread", "keep": True, "start_date": today})
@@ -5021,10 +5065,12 @@ def test_notes_continue_checkbox_list_on_enter(page, wiki):
     expect(page.locator("#task-edit-modal")).to_be_visible()   # Enter never submits from the notes
 
 
-def test_embed_labels_rename_the_tabs(page, wiki):
-    # labels= changes only the words: tabs, the back link, tooltips. Views
-    # and links keep their names.
-    list_page(page, wiki, "shop", "# Shop\n\n[[tasks: list=groceries keep=1 labels=Catalogue,Shopping_list]]\n")
+def test_tab_names_rename_the_tabs(page, wiki):
+    # A list's tab names (its set's, no labels= since tabs) change only the
+    # words: tabs, the back link, tooltips. Views and links keep their names.
+    list_page(page, wiki, "shop", "# Shop\n\n[[tasks: list=groceries keep=1]]\n")
+    named = [{"name": "Catalogue", "open": "1"}, {"name": "Shopping list", "filter": "by:today"}]
+    assert page.request.post("/api/tasks/settings", data={"list": "groceries", "tabs": named, "was_tabs": [{"name": "Open", "open": "1"}]}).ok
     page.request.post("/api/tasks", data={"title": "Milk", "list": "groceries", "keep": True})
     page.goto("/page/shop?view=open&group=none")
     expect(page.locator("#tasks-tabs [role='tab']")).to_have_text(["Catalogue", "Shopping list"])
@@ -5115,6 +5161,7 @@ def test_planned_tasks_are_marked_on_every_tab(page, wiki):
     # A planned task gets a coloured left edge, the same on every tab: amber
     # when it is for today already (start today or earlier, also "since" a past
     # day), blue when planned later. Unplanned tasks get none.
+    today_tabs(page)   # All tasks with a Today, opening on it
     yesterday = (date.today() - timedelta(days=1)).isoformat()
     in_week = (date.today() + timedelta(days=4)).isoformat()
     for title, start in (("Since yesterday", yesterday), ("Thursday-ish", in_week), ("Undecided", None)):
@@ -5139,6 +5186,7 @@ def test_due_colour_is_the_same_on_every_tab(page, wiki):
     # Regression: Open's new cards had a grey background that painted over
     # the deadline colour, so a task due today looked different on Open than
     # on Focus.
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     page.request.post("/api/tasks", data={"title": "Due now", "due_date": today, "start_date": today})
     page.goto("/tasks?view=open&group=none")
@@ -5155,6 +5203,7 @@ def test_due_colour_is_the_same_on_every_tab(page, wiki):
 def test_due_date_does_not_affect_order(page, wiki):
     # A deadline marks a task (its colour), it never moves it: the manual
     # order stays as it is, on Open and on Focus.
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     page.request.post("/api/tasks", data={"title": "Old, due", "due_date": "2020-01-01", "start_date": today})
     page.request.post("/api/tasks", data={"title": "New", "start_date": today})
@@ -5306,6 +5355,7 @@ GERMAN_MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
 def test_locale_formats_dates_and_the_calendar(page, wiki, monkeypatch):
     # locale: dates in German, a calendar with German heads from Monday,
     # and the task chips the server writes in English rewritten in the page.
+    today_tabs(page)   # All tasks with a Today, opening on it
     monkeypatch.setattr(settings, "LOCALE", "de-DE")
     long_ago = date(date.today().year - 1, 3, 4)
     t = page.request.post("/api/tasks", data={"title": "Started last year", "start_date": long_ago.isoformat(),
@@ -5331,6 +5381,7 @@ def test_locale_formats_dates_and_the_calendar(page, wiki, monkeypatch):
 def test_iso_date_format(page, wiki, monkeypatch):
     # date-format = iso: YYYY-MM-DD on cards, the board and in chips; the
     # locale still names the weekdays and starts the week.
+    today_tabs(page)   # All tasks with a Today, opening on it
     monkeypatch.setattr(settings, "LOCALE", "en-US")
     monkeypatch.setattr(settings, "DATE_FORMAT", "iso")
     start = date.today() - timedelta(days=5)
@@ -6158,6 +6209,7 @@ def _line_tasks(page):
 def test_one_line_per_task(page, wiki):
     # Every tab shows one line per task, and nothing switches to full cards:
     # not v, which once did, nor a choice an earlier version remembered.
+    today_tabs(page)   # All tasks with a Today, opening on it
     _line_tasks(page)
     page.goto("/tasks?view=open&group=none")
     page.evaluate("""() => { for (const view of ['focus', 'open', 'plan', 'closed'])
@@ -6874,6 +6926,7 @@ def _list_rows(page):
 
 
 def test_open_sorts_by_deadline_then_created_and_remembers_it(page, wiki):
+    today_tabs(page)   # All tasks with a Today, opening on it
     soon = (date.today() + timedelta(days=2)).isoformat()
     later = (date.today() + timedelta(days=9)).isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "due_date": d}).json()["id"]
@@ -6909,6 +6962,7 @@ def test_today_sorts_as_open_does_and_keeps_its_own_sort(page, wiki):
     """Today has the Order menu too: the manual order by default, which is
     dragged in; by deadline or newest first for reading. Its sort is its
     own, remembered apart from Open's."""
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     soon = (date.today() + timedelta(days=2)).isoformat()
     ids = [page.request.post("/api/tasks", data={"title": t, "start_date": today, "due_date": d}).json()["id"]
@@ -6949,6 +7003,7 @@ def test_a_sort_shows_and_one_click_goes_back_to_the_manual_order(page, wiki):
     """A sort turns dragging off, so it is seen: the Order menu is marked
     while the tab is sorted, and a button beside it goes back to the manual
     order. Each tab has its own, as it has its own sort."""
+    today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     for t in ("Alpha", "Bravo"):
         page.request.post("/api/tasks", data={"title": t, "start_date": today})
@@ -7065,7 +7120,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     expect(page.locator(".breadcrumb .module-link[data-module=tasks]")).to_have_attribute("href", "/tasks?list=shop")
     page.goto("/tasks?list=shop&view=open&group=none")
     expect(page.locator(".task-item")).to_have_count(0)                # a tag of that name is a tag: the list starts empty
-    assert '{"name": "shop", "owners": ["tester"]}' in (wiki.root / "_tasks/lists.json").read_text()
+    assert '{"name": "shop", "owners": ["tester"], "tabs": [' in (wiki.root / "_tasks/lists.json").read_text()   # its set, Open alone
     assert not (wiki.root / "lists").exists()                          # a list is no page
     # On a list the menu has its actions too; the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
@@ -7374,12 +7429,13 @@ def test_settings_dialog_changes_the_lists_settings_and_the_pages(team15b_mate, 
 def test_plan_default_and_all_tasks_settings(page, wiki):
     """group=none: Open is one list on a fresh load; a flip of the switch lasts
     for the browser tab. All tasks keeps its settings in the lists' registry."""
+    today_tabs(page, opens_on="")
     page.request.post("/api/tasks", data={"title": "Some task"})
     wiki.write("tasks", "# Tasks\n\n[[tasks: group=none]]\n")
     page.goto("/page/tasks")
     plan = page.locator(".tasks-cut [data-group=day]")
     as_list = page.locator(".tasks-cut [data-group=none]")
-    page.locator("#tasks-tabs [data-view='open']").click()
+    expect(page.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])   # the leftmost tab
     expect(plan).to_have_attribute("aria-pressed", "false")
     plan.click()
     expect(plan).to_have_attribute("aria-pressed", "true")
@@ -7389,7 +7445,7 @@ def test_plan_default_and_all_tasks_settings(page, wiki):
     # A new browser tab starts at the default again.
     other = page.context.new_page()
     other.goto("/page/tasks")
-    other.locator("#tasks-tabs [data-view='open']").click()
+    expect(other.locator("#tasks-tabs [aria-selected='true']")).to_have_text(["Open"])
     expect(other.locator(".tasks-cut [data-group=day]")).to_have_attribute("aria-pressed", "false")
     other.close()
 
@@ -7429,7 +7485,7 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     dialog.locator("[name=new]").fill("food")
     with phone.expect_navigation():
         dialog.get_by_role("button", name="Save").click()
-    assert '{"name": "shop", "new": "food", "owners": ["tester"]}' in (wiki.root / "_tasks/lists.json").read_text()
+    assert '{"name": "shop", "new": "food", "owners": ["tester"], "tabs": [' in (wiki.root / "_tasks/lists.json").read_text()
     assert "[[tasks: list=shop]]" in wiki.read("shopping")
 
 
