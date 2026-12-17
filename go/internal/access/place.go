@@ -209,6 +209,39 @@ func (ac *Access) foldersOnDisk() ([]string, error) {
 	return out, nil
 }
 
+// OwnersOnDisk: the owners whose folder is on disk (place.FolderOwner of
+// foldersOnDisk's, and of the folders in each user's, a private space's),
+// whoever's the settings say they are or not: where a registry may lie
+// that no owner listed has (the step to format 3 takes those too). An
+// error where one of those folders can't be listed: never "none".
+func (ac *Access) OwnersOnDisk() ([]Owner, error) {
+	folders, err := ac.foldersOnDisk()
+	if err != nil {
+		return nil, err
+	}
+	var out []Owner
+	for _, folder := range folders {
+		owner, ok := place.FolderOwner(folder)
+		if !ok {
+			continue
+		}
+		out = append(out, owner)
+		if _, user := owner.User(); !user {
+			continue
+		}
+		inner, err := ac.wikiPages().Folders(context.Background(), folder)
+		if err != nil {
+			return nil, fmt.Errorf("%s/ can't be listed: %w", folder, err)
+		}
+		for _, f := range inner {
+			if o, ok := place.FolderOwner(f); ok {
+				out = append(out, o)
+			}
+		}
+	}
+	return out, nil
+}
+
 // PlaceOf: the place of the page slug, or of the file rel (slash-separated,
 // relative to the wiki): spaces/~/<user>/… is that user's, spaces/<name>/…
 // the made space's of that name (SpaceName), anything else in spaces/ no

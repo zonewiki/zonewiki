@@ -7,6 +7,7 @@ package tasks
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"zonewiki/internal/access"
@@ -59,13 +60,24 @@ func (tk *Tasks) StepToTabs(ph shared.PagesHeld, full bool) error {
 	return tk.landTabStep(ph, places)
 }
 
-// tabStepReadable: the owners whose registries the step takes
-// (EveryOwner), each registry read (tabStepRegistry); the first that
-// can't be is the error.
+// tabStepReadable: the owners whose registries the step takes: every
+// owner listed (EveryOwner) and every one whose folder is on disk
+// (OwnersOnDisk: a former user's, an unlisted space's), each registry
+// read (tabStepRegistry); the first that can't be, or folders that can't
+// be listed, is the error.
 func (tk *Tasks) tabStepReadable() ([]access.Owner, error) {
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	owners := tk.TaskFiles.EveryOwner() // a start's step; no reader
+	onDisk, err := tk.OwnersOnDisk()
+	if err != nil {
+		return nil, fmt.Errorf("the registries on disk can't all be found: %w", err)
+	}
+	for _, o := range onDisk {
+		if !slices.Contains(owners, o) {
+			owners = append(owners, o)
+		}
+	}
 	for _, owner := range owners {
 		if _, err := tk.tabStepRegistry(owner); err != nil {
 			return nil, err

@@ -223,3 +223,29 @@ func TestTabStepGoesOnPastARefusedRename(t *testing.T) {
 		t.Errorf("alice's registry:\n%s", alice)
 	}
 }
+
+// The step takes every registry on disk, not only those of the owners
+// the settings name: a former user's, a private space's of theirs and an
+// unlisted group's are stepped; one of them that can't be read stops it.
+func TestTabStepTakesRegistriesOfOwnersNotListed(t *testing.T) {
+	t.Parallel()
+	unlisted := []taskmodel.Owner{taskmodel.UserOwner("carol"), taskmodel.PrivateSpaceOwner("carol", "journal"), taskmodel.SpaceOwner("old")}
+	cn, _ := tabStepWiki(t)
+	for _, o := range unlisted {
+		tabStepWrite(t, cn, o, `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
+	}
+	if err := tabStepRun(t, cn); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range unlisted {
+		if got := tabStepText(cn, o); strings.Contains(got, "labels") || !strings.Contains(got, `{"name": "Buy", "open": "1", "limit": "3"}`) {
+			t.Errorf("%v's registry not stepped:\n%s", o, got)
+		}
+	}
+	cn, heard := tabStepWiki(t)
+	tabStepWrite(t, cn, taskmodel.SpaceOwner("old"), "{\"lists\": [\n")
+	*heard = nil
+	if err := tabStepRun(t, cn); err == nil || len(*heard) != 0 {
+		t.Errorf("the step went on past an unlisted registry it can't read: %v, %+v", err, *heard)
+	}
+}
