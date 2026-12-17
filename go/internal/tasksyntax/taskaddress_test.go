@@ -113,6 +113,9 @@ func TestAddressedList(t *testing.T) {
 		{"private/journal/todo", dev, dev, main, "todo", false},
 		{"private/journal/a/b", main, anna, anna, "journal/a/b", true}, // a name no list has
 		{"", main, anna, main, "", false},
+		// No one's space (the zero Owner) names no list, not the main
+		// space's: a plain name read in it is none.
+		{"todo", taskmodel.Owner{}, anna, taskmodel.Owner{}, "todo", false},
 	} {
 		owner, name, ok := AddressedList(c.ref, c.home, c.own)
 		if ok != c.ok || ok && (owner != c.owner || name != c.name) {

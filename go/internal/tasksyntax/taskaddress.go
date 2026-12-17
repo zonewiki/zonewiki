@@ -94,8 +94,8 @@ func addressSpace(owner taskmodel.Owner) string {
 
 // ListSpace: the space of a list of owner as its address names it, the
 // main space "main" (a plain name where there is no page), a user's own
-// "private", a made space by its name: what the browser groups and keys a
-// list's space by.
+// "private", a made space by its name, the zero Owner's (no one's) its
+// String, no space's: what the browser groups and keys a list's space by.
 func ListSpace(owner taskmodel.Owner) string {
 	if s := addressSpace(owner); s != "" {
 		return s
@@ -155,7 +155,8 @@ func ListRefIn(ref string, home taskmodel.Owner) string {
 // and private/<space>/ it reads (their personal space's, or one of their
 // private spaces'; an owner that is no user's: none, and false for both);
 // false for no name. Whether that private space is there, and theirs to
-// see, is the lists' and the places' to say (TaskLists, SeesTasksAt).
+// see, is the lists' and the places' to say (TaskLists, SeesTasksAt). A
+// plain name read in no one's space (the zero home) is none: false.
 func AddressedList(ref string, home, own taskmodel.Owner) (taskmodel.Owner, string, bool) {
 	a := ParseListAddress(ref)
 	user, personal := own.User()
@@ -163,7 +164,7 @@ func AddressedList(ref string, home, own taskmodel.Owner) (taskmodel.Owner, stri
 	case a.Name == "":
 		return home, "", false
 	case a.Space == "":
-		return home, a.Name, true
+		return home, a.Name, home.Check() == nil
 	case a.Space == AddressMain:
 		return taskmodel.SharedOwner(), a.Name, true
 	case !strings.HasPrefix(a.Space+"/", AddressPrivate+"/"):
