@@ -2389,8 +2389,8 @@ body.has-notice { padding-top: var(--notice-h); }
 
 /* Formatting bar (templates/partials/format_bar.html, applyFormat in js/mdedit.js): one
    line of quiet buttons above the textarea; on a narrow screen it scrolls
-   sideways instead of wrapping. In the editor it sticks to the window's top
-   while the text below it scrolls by (.editor-body). */
+   sideways instead of wrapping. In the editor it is in the editor's bar
+   (.edit-bar, below), which sticks while the text scrolls by. */
 .format-bar {
   display: flex;
   align-items: center;
@@ -2400,46 +2400,47 @@ body.has-notice { padding-top: var(--notice-h); }
   scrollbar-width: none;
   flex-shrink: 0;
 }
-/* One row that scrolls sideways, so its height holds: --format-bar-h. The
-   line typed on, or moved to with the keys, stops below it and a line more (2em,
-   a line of the text at its line height)
-   (for the arrows, which reveal only the caret): the root's scroll padding,
-   which the browser honours when it reveals a textarea's caret. */
-:root { --format-bar-h: 2.3rem; }
-.editor-body > .format-bar {
-  position: sticky; top: var(--notice-h); z-index: 5; box-sizing: border-box; height: var(--format-bar-h);
-  margin-inline: -.25rem; padding: .3rem .25rem 0; background: var(--edit-tint, var(--bg));
-}
-:root:has(> body.editing .editor-body > .format-bar:not([hidden])) {
-  scroll-padding-top: calc(var(--notice-h) + var(--format-bar-h) + 2em);
-}
-/* The editor's bar (.edit-bar, page_frame): the card's first row. On a
-   wide screen it is a band that is the card's top edge, from side to side
-   inside the ring: the formatting bar (markdown) or the toolbar (visual)
-   and, at its end, the dot of unsaved text, Done and ⋯. It sticks where
-   it is, under the site's top bar and the gap after it, so Done stays in
-   reach and the card's top edge in sight while the text scrolls: the bar
-   draws that edge itself (::after, the ring's top and corners, on the page's
-   colour) and covers the gap above it (::before), as the card's own top
-   has scrolled away under them; the title, the row under it, a notice and
-   the text come below it. On a phone it is no box: Done and ⋯ are where the view has Edit and
-   ⋯, at the header's top right, the formatting bar sticks above the text
-   and the toolbar is below it (js/editor.js placeBars puts the two there;
-   the formatting bar isn't shown before). */
+/* The editor's bar (.edit-bar, page_frame): the editor's first row, a band
+   tinted with the accent: the formatting bar (markdown) or the toolbar
+   (visual) and, at its end, the dot of unsaved text, Done and ⋯ (a phone's
+   Preview before them). It sticks, so Done and the buttons stay in reach
+   while the text scrolls; the title, the row under it, a notice and the
+   text come below it, and the line typed on, or moved to with the keys,
+   stops below it and a line more (2em: the root's scroll padding, which
+   the browser honours when it reveals a caret). On a wide screen it is the card's top edge, from
+   side to side inside the ring, under the site's top bar and the gap after
+   it: the bar draws that edge itself (::after, the ring's top and corners,
+   on the page's colour) and covers the gap above it (::before), as the
+   card's own top has scrolled away under them. On a phone it reaches the
+   screen's sides and sticks to the window's top (the top bar scrolls away
+   there); --edit-bar-shift keeps it in sight where a keyboard moves what
+   is seen of the page without scrolling it (js/editor.js). */
 /* --page-bg: the page's colour, which --bg no longer is inside the card. */
 :root { --edit-bar-h: calc(var(--head-actions-h) + 1rem + 1px); --page-bg: var(--bg); }
 .format-bar[hidden], .zv-toolbar[hidden] { display: none; }
+.edit-bar {
+  position: sticky; z-index: 6;
+  display: flex; align-items: center; gap: .75rem;
+  box-sizing: border-box; height: var(--edit-bar-h);
+  background: var(--edit-tint);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 28%, var(--bg));
+}
+/* Positioned: the dot of unsaved text and the note of a merge are placed in it. */
+.edit-bar > .page-header-actions { order: 1; margin-left: auto; position: relative; }
+.edit-bar > :is(.format-bar, .zv-toolbar) {
+  flex: 1; min-width: 0; align-self: stretch; margin-inline-start: -.25rem; padding: 0;
+}
+/* The title in place: the frame has no title, so no header. Markdown's
+   row under the title (above the text there) starts below the bar. */
+.page-grid.title-in-text .frame-header { display: none; }
+.page-grid.title-in-text .page-col > .editor-page-meta > .page-meta-wrapper { margin-top: .75rem; }
 @media (min-width: 641px) {
   .edit-bar {
     /* Its own place: the top bar, the gap under it (the bar's margin), the ring. */
-    position: sticky; top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem + 2px); z-index: 6;
-    display: flex; align-items: center; gap: .75rem;
-    box-sizing: border-box; height: var(--edit-bar-h);
+    top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem + 2px);
     /* Inside the ring's shadow (1px), its corners the card's less the ring. */
     margin: calc(1px - var(--sheet-pad-top)) calc(1px - var(--sheet-pad-x)) .5rem;
     padding-inline: calc(var(--sheet-pad-x) - 1px);
-    background: var(--edit-tint);
-    border-bottom: 1px solid color-mix(in srgb, var(--accent) 28%, var(--bg));
     border-radius: 10px 10px 0 0;
   }
   .edit-bar::before, .edit-bar::after { content: ""; position: absolute; inset-inline: -2px; }
@@ -2451,48 +2452,27 @@ body.has-notice { padding-top: var(--notice-h); }
     border: 2px solid var(--accent); border-bottom: 0; border-radius: 12px 12px 0 0;
     box-shadow: 0 0 0 6px var(--page-bg); clip-path: inset(-2px -2px 0);
   }
-  /* Positioned: the dot of unsaved text and the note of a merge are placed in it. */
-  .edit-bar > .page-header-actions { order: 1; margin-left: auto; position: relative; }
-  .edit-bar > :is(.format-bar, .zv-toolbar) {
-    flex: 1; min-width: 0; align-self: stretch; margin-inline-start: -.25rem; padding: 0;
-  }
   :root:has(> body.editing .edit-bar) {
     scroll-padding-top: calc(var(--notice-h) + var(--top-bar-top) + var(--top-bar-h) + .5rem + 2px + var(--edit-bar-h) + 2em);
   }
-  /* The title in place: the frame has no title, so no header. Markdown's
-     row under the title (above the text there) starts below the bar. */
-  .page-grid.title-in-text .frame-header { display: none; }
-  .page-grid.title-in-text .page-col > .editor-page-meta > .page-meta-wrapper { margin-top: .75rem; }
 }
 @media (max-width: 640px) {
-  .edit-bar { display: contents; }
-  .edit-bar > .format-bar { display: none; }
-  .page-grid.editing > .page-col { position: relative; }
-  /* Over the editor's text, which is positioned (its meta row's place). */
-  .edit-bar > .page-header-actions { position: absolute; top: var(--head-actions-top); right: 0; z-index: 6; }
+  .edit-bar {
+    /* top, not a transform: the style menu inside is placed in the window. */
+    top: max(var(--notice-h), var(--edit-bar-shift, 0px));
+    margin: 0 calc(-1 * var(--main-pad)) .5rem; padding-inline: var(--main-pad); gap: .5rem;
+  }
+  :root:has(> body.editing .edit-bar) { scroll-padding-top: calc(var(--notice-h) + var(--edit-bar-h) + 2em); }
 }
 /* A long title breaks, never pushes Done off a phone's screen. */
 .page-grid.editing .page-header h1 { overflow-wrap: anywhere; }
 /* The title in place (title-in-text: a whole page whose text starts with
-   it): no h1 in the header. In visual the header is its buttons alone,
-   over the editor's first H1, which is where the view has its title, its
-   end as free; under it the saved page's lines of who sees it and its meta
+   it): no h1, and so no header: the buttons are in the bar. In visual the
+   editor's first H1 is the title, its end as free as the view's; under it the saved page's lines of who sees it and its meta
    row (#editor-page-meta, moved there by js/editor.js placePageMeta, read-only
    and outside the editable element), in the room the H1's margin makes
-   (--zv-meta-h), as the view has them. In markdown the header keeps the
-   buttons' height, the title the text's first line. (A phone: on a wide
-   screen the buttons are in the bar, and the frame has no header.) */
-@media (max-width: 640px) {
-  .page-grid.title-in-text .frame-header { border-bottom: 0; padding-bottom: 0; }
-  /* Above the text in visual, the header is no more than its buttons while
-     the title comes first; where a frontmatter box, a notice or another
-     block does (the title made a paragraph, a line put above it), that
-     comes under the buttons. The frontmatter's box, closed, is a line
-     beside them, its end kept free of them. */
-  .page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > h1:is(:first-child, .zv-box-closed:first-child + h1)):not(:has(
-    .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])))) .frame-header { min-height: 0; margin: 0; }
-  .page-grid.title-in-text .zv-host > .ProseMirror > .zv-box-closed:first-child { margin-inline-end: var(--head-actions-w); }
-}
+   (--zv-meta-h), as the view has them. In markdown the title is the
+   text's first line. */
 .page-grid.title-in-text #editor-form[data-surface=visual] { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1) {
@@ -2564,18 +2544,16 @@ body.editing .zone-build { display: none; }
 }
 #editor-textarea:focus { border-color: var(--link); }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
-   toolbar first (below the text on a phone); the switch between the two
+   toolbar in the editor's bar; the switch between the two
    an item of the page's ⋯ menu.
    In visual the formatting bar and the phone's Preview are hidden. */
 .zv-wrap { min-width: 0; display: flex; flex-direction: column; gap: .3rem; }
 .zv-wrap[hidden], .format-bar[hidden], #mobile-preview-btn[hidden] { display: none; }
 /* Its toolbar (js/visual/toolbar.js): the formatting bar's buttons in one
-   line. On a wide screen it is in the editor's bar (.edit-bar, above),
+   line. It is in the editor's bar (.edit-bar, above),
    where the markdown editor has its formatting bar. Where it has no
    room for all its buttons, all but the style menu and the marks fold
-   behind More. On a phone it is below the text, scrolls sideways, and is
-   fixed at the keyboard's top while a keyboard covers the page
-   (--zv-keyboard, from visualViewport). */
+   behind More. On a phone it scrolls sideways instead. */
 .zv-toolbar {
   display: flex;
   align-items: center;
@@ -2585,15 +2563,6 @@ body.editing .zone-build { display: none; }
   flex-shrink: 0;
 }
 .zv-toolbar::-webkit-scrollbar { display: none; }
-@media (max-width: 640px) {
-  /* Below the text, and at the window's bottom while the text's end is
-     further down. */
-  .zv-wrap > .zv-toolbar {
-    order: 1; position: sticky; bottom: 0; z-index: 5;
-    padding-block: .2rem;
-    background: var(--edit-tint, var(--bg)); border-top: 1px solid var(--border);
-  }
-}
 /* More (folded): its buttons in a panel under it, placed by the script. */
 .zv-fold { display: contents; }
 .zv-folded > .zv-more-btn { position: sticky; right: 0; background: var(--edit-tint, var(--bg)); }
@@ -2644,18 +2613,6 @@ body.editing .zone-build { display: none; }
 .zv-style-code { font-family: var(--mono); }
 @media (pointer: coarse) {
   .zv-toolbar .zv-text-btn, .zv-style-btn { height: 2.6rem; }
-}
-@media (max-width: 640px) {
-  .zv-toolbar.zv-over-keyboard {
-    position: fixed;
-    left: 0;
-    right: 0;
-    bottom: var(--zv-keyboard, 0px);
-    z-index: 400;
-    padding: .2rem .5rem;
-    background: var(--edit-tint, var(--bg));
-    border-top: 1px solid var(--border);
-  }
 }
 /* The editable element fills the box, its padding inside, so a click
    anywhere within the border is in the text; the first block starts at
@@ -3265,17 +3222,15 @@ main > .sheet > h2.changes-day {
     --head-actions-top: .4875rem; --head-actions-h: calc(1.6 * .8125rem + .9rem + 2px);
     --head-row-h: calc(var(--head-actions-top) + var(--head-actions-h) + .35rem + 1px);
   }
-  /* Preview (markdown) beside Done and ⋯: the title's end gives it room. */
+  /* Preview (markdown), before Done and ⋯ in the editor's bar. */
   #mobile-preview-btn { width: 4.75rem; padding-inline: 0; }
-  .page-col:has(#mobile-preview-btn:not([hidden])) { --head-actions-w: calc(var(--head-main-w) + 4.75rem + 1rem + var(--head-menu-w) + 1rem); }
 
   /* Tables scroll horizontally instead of overflowing */
   .page-content table { display: block; overflow-x: auto; }
 
-  /* Editor: Preview, Done and ⋯ in the header where the view has Edit and
-     ⋯; the preview stacks under the text, toggled by Preview
-     (.mobile-only) or F2. The bottom bar gives its room to the keyboard
-     and the visual editor's bar. */
+  /* Editor: Preview, Done and ⋯ at the end of the editor's bar; the
+     preview stacks under the text, toggled by Preview (.mobile-only) or
+     F2. The bottom bar gives its room to the keyboard. */
   .mobile-only { display: inline-block; }
   body.editing .action-buttons { display: none; }
   body.editing:has(.action-buttons) main { padding-bottom: 4rem; }

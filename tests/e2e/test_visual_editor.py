@@ -1674,7 +1674,7 @@ def visual_toolbar_open(page, wiki, text=TOOLBAR_PAGE, wrap=VISUAL_EDITOR_WRAP):
     """The page 'tb' in the visual editor, its surface
     window.visualEditorSurface; returns (toolbar, textbox). In a window
     narrower than 641px (a phone's stays), where the bar has all its buttons in one line
-    (below the text, scrolling sideways): what it does is the same on a
+    (scrolling sideways): what it does is the same on a
     wide screen, where a narrower card folds some behind More (the
     visual_wide_open tests)."""
     wiki.write("tb", text)
@@ -1874,44 +1874,55 @@ def test_tab_indents_in_a_list_and_moves_in_a_table_and_esc_tab_leaves(page, wik
     assert re.search(r"- one\n +- two", visual_toolbar_text(page))
 
 
-def test_on_a_phone_the_toolbar_sits_above_the_keyboard(new_page, wiki):
-    page = new_page(**TOUCH_PHONE)
-    bar, box = visual_toolbar_open(page, wiki)
-    # Below the text, in one line that scrolls sideways.
-    assert box_of(bar)["y"] > box_of(box)["y"]
-    assert bar.evaluate("b => b.scrollWidth > b.clientWidth")
-    expect(bar).to_have_css("overflow-x", "auto")
-    # A keyboard covering 300px of a page it doesn't resize: the bar at its top.
-    box.locator("h1").tap()
-    page.evaluate("""() => {
-        const vv = window.visualViewport;
-        Object.defineProperty(vv, 'height', { configurable: true, get: () => window.innerHeight - 300 });
-        vv.dispatchEvent(new Event('resize'));
-    }""")
-    expect(bar).to_have_class(re.compile("zv-over-keyboard"))
-    lifted = box_of(bar)
-    assert abs(lifted["y"] + lifted["height"] - (PHONE["height"] - 300)) <= 1, lifted
-    page.evaluate("""() => {
-        delete window.visualViewport.height;
-        window.visualViewport.dispatchEvent(new Event('resize'));
-    }""")
-    expect(bar).not_to_have_class(re.compile("zv-over-keyboard"))
-
-
-def test_on_a_phone_the_toolbar_stays_at_the_windows_bottom(new_page, wiki):
-    """A text longer than the window: the toolbar, below the text, sticks
-    to the window's bottom while the text scrolls, and is under the text's
-    last line at the page's end."""
+def test_on_a_phone_the_toolbar_sticks_to_the_windows_top(new_page, wiki):
+    """A phone's toolbar is in the editor's bar, with Done and ⋯ at its end,
+    in one line that scrolls sideways; the bar sticks to the window's top
+    while the text scrolls, and follows what a keyboard shows of a page it
+    doesn't resize."""
     page = new_page(**TOUCH_PHONE)
     bar, box = visual_toolbar_open(page, wiki, TOOLBAR_PAGE + "\nline\n" * 60)
-    at_bottom = lambda: abs(box_of(bar)["y"] + box_of(bar)["height"] - PHONE["height"]) <= 1
-    assert at_bottom(), box_of(bar)
+    band, done = page.locator(".edit-bar"), page.locator(".edit-bar").get_by_role("button", name="Done")
+    expect(band.locator(".zv-toolbar")).to_have_count(1)
+    assert box_of(band)["y"] + box_of(band)["height"] <= box_of(box)["y"], (box_of(band), box_of(box))
+    assert box_of(band)["x"] == 0 and box_of(band)["width"] == PHONE["width"], box_of(band)
+    assert bar.evaluate("b => b.scrollWidth > b.clientWidth")
+    expect(bar).to_have_css("overflow-x", "auto")
+    assert box_of(bar)["x"] + box_of(bar)["width"] <= box_of(done)["x"], (box_of(bar), box_of(done))
+    assert page.evaluate("document.documentElement.scrollWidth") == PHONE["width"]
+    # The style menu opens right under its button, the bar not yet stuck.
+    style = bar.get_by_role("button", name="Style")
+    style.click()
+    menu = page.locator(".zv-style-menu")
+    expect(menu).to_be_visible()
+    assert abs(box_of(menu)["y"] - (box_of(style)["y"] + box_of(style)["height"])) <= 8, (box_of(menu), box_of(style))
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    # A keyboard that moved what is seen less far than the bar is down the
+    # page leaves it; one that moved it further takes the bar along.
+    at_rest = box_of(band)["y"]
+    assert at_rest > 30, at_rest
+    shift = '''n => {
+        const vv = window.visualViewport;
+        if (n === null) delete vv.offsetTop;
+        else Object.defineProperty(vv, 'offsetTop', { configurable: true, get: () => n });
+        vv.dispatchEvent(new Event('scroll'));
+    }'''
+    page.evaluate(shift, 30)
+    wait_until(page, lambda: band.evaluate("b => b.style.getPropertyValue('--edit-bar-shift')") == "30px")
+    assert box_of(band)["y"] == at_rest, box_of(band)
+    page.evaluate(shift, at_rest + 40)
+    wait_until(page, lambda: box_of(band)["y"] == at_rest + 40)
+    page.evaluate(shift, None)
+    wait_until(page, lambda: box_of(band)["y"] == at_rest)
     page.mouse.wheel(0, 500)
     wait_until(page, lambda: page.evaluate("scrollY") > 300)
-    assert at_bottom(), box_of(bar)
-    page.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)")
-    last = box_of(box.locator("p").last)
-    assert box_of(bar)["y"] >= last["y"] + last["height"] - 1, (box_of(bar), last)
+    assert box_of(band)["y"] == 0, box_of(band)
+    expect(done).to_be_in_viewport()
+    # A keyboard that moved what is seen 120px down the page: the bar with it.
+    page.evaluate(shift, 120)
+    wait_until(page, lambda: box_of(band)["y"] == 120)
+    page.evaluate(shift, None)
+    wait_until(page, lambda: box_of(band)["y"] == 0)
 
 
 # A window whose card has no room for all the toolbar's buttons.

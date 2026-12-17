@@ -90,8 +90,6 @@
   {{- end}}
   {{- /* Why the page isn't in the editor chosen, or that a choice wasn't kept (js/editor.js). */}}
   <p id="editor-note" class="editor-note" role="status" hidden></p>
-  {{- /* A phone's formatting bar comes here (js/editor.js placeBars), and
-      sticks to the window's top while the text, as tall as it is, scrolls. */}}
   <div class="editor-body">
   <form id="editor-form" method="post" action="{{url "edit" .Slug}}">
     {{- /* The file's hash, for conflict detection (whole page and section edits). */}}

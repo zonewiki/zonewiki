@@ -1,6 +1,6 @@
 // ── The visual editor's toolbar ──────────────────────────────────────────────
-// One bar for the visual surface, on a wide screen in the editor's bar
-// (.edit-bar, placed there by js/editor.js placeBars; style.css;
+// One bar for the visual surface, in the editor's bar
+// (.edit-bar, put there by js/editor.js; style.css;
 // docs/spec/editor.md, The visual editor's toolbar): a style menu, the marks, the lists, a table and its
 // controls, undo and redo, and the editor's own actions (the switch to
 // markdown is the page toolbar's, js/editor.js).
@@ -15,9 +15,7 @@
 // tasklist: functions called on a click); one not given isn't
 // shown, so the toolbar imports none of the pieces behind them.
 //
-// On a phone the bar sits below the text and stays above the keyboard: a
-// browser that doesn't resize the page for it (iOS Safari) gets the bar
-// fixed at the keyboard's top, from visualViewport.
+// On a phone the bar scrolls sideways instead of folding.
 
 import { html, putHtml } from '../html.js';
 
@@ -97,8 +95,8 @@ function sep() {
   return s;
 }
 
-// visualToolbar: the bar for editor, above host. Returns { element, update }.
-export function visualToolbar(editor, { host = null, actions = {} } = {}) {
+// visualToolbar: the bar for editor. Returns { element, update }.
+export function visualToolbar(editor, { actions = {} } = {}) {
   const bar = document.createElement('div');
   bar.className = 'zv-toolbar';
   bar.setAttribute('role', 'toolbar');
@@ -137,8 +135,7 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
     placeMenu();
     (items[focusAt] && !items[focusAt].disabled ? items[focusAt] : items[0]).focus();
   }
-  // Below the button, or above it where there is no room (a phone's bar
-  // at the keyboard).
+  // Below the button, or above it where there is no room.
   function placeMenu() {
     const r = styleBtn.getBoundingClientRect(), room = window.visualViewport?.height ?? window.innerHeight;
     menu.style.left = `${r.left}px`;
@@ -335,7 +332,6 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   update();
   fitLater();
 
-  if (host) keepAboveKeyboard(bar, host);
   return { element: bar, update };
 }
 
@@ -349,23 +345,4 @@ export function escapeThenTab(host) {
     if (e.key !== 'Shift') escaped = false;
   }, true);
   host.addEventListener('focusout', () => { escaped = false; });
-}
-
-// On a phone (a narrow screen) the bar is below the text (style.css); while
-// a keyboard covers the page's bottom (a browser that doesn't resize the
-// page for it), it is fixed at the keyboard's top.
-function keepAboveKeyboard(bar, host) {
-  const vv = window.visualViewport;
-  if (!vv) return;
-  const phone = window.matchMedia('(max-width: 640px)');
-  const place = () => {
-    const covered = Math.round(window.innerHeight - vv.height - vv.offsetTop);
-    const lifted = phone.matches && covered > 0 && host.isConnected && !host.closest('[hidden]');
-    bar.classList.toggle('zv-over-keyboard', lifted);
-    bar.style.setProperty('--zv-keyboard', lifted ? `${covered}px` : '0px');
-    host.style.paddingBottom = lifted ? `${bar.offsetHeight + 16}px` : '';
-  };
-  vv.addEventListener('resize', place);
-  vv.addEventListener('scroll', place);
-  phone.addEventListener('change', place);
 }

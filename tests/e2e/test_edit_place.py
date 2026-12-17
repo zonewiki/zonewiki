@@ -19,13 +19,13 @@ TOC_PAGE = "# Release\n\n" + "".join(
     f"## Part {i}\n\n" + "A paragraph of text that fills the line nicely. " * 12 + "\n\n" for i in range(1, 9))
 
 # A block's top below the lowest bar over the text (the site's top bar, 0
-# once it has scrolled away; on a wide screen the editor's bar under it,
-# on a phone the markdown editor's formatting bar): in the view's article,
+# once it has scrolled away; the editor's bar under it, or at the window's
+# top on a phone): in the view's article,
 # the visual editor, or the markdown field (measured in a mirror of the
 # field, as the browser lays its text out).
 PLACE_JS = """
 const barLine = () => Math.max(0, ...[...document.querySelectorAll(
-  '.top-bar, .edit-bar, .editor-body > .format-bar:not([hidden])')]
+  '.top-bar, .edit-bar')]
   .map(b => b.getBoundingClientRect().bottom));
 function topOf(text, ta) {
   if (ta) {

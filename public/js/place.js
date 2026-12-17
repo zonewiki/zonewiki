@@ -30,11 +30,9 @@ export const markdownPrint = src => blockPrint(src.split('\n')
 const nearPrint = (a, b) => a.length >= 12 && b.length >= 12 && (a.includes(b.slice(0, 12)) || b.includes(a.slice(0, 12)));
 
 // The lowest bar the text scrolls under: the site's top bar (0 once it
-// has scrolled away), on a wide screen the editor's bar below it, on a
-// phone (where that is no box) the markdown editor's formatting bar; the
-// visual editor's toolbar is below the text there.
+// has scrolled away) and, in the editor, the editor's bar.
 function barLine() {
-  const bars = [...document.querySelectorAll('.top-bar, .edit-bar, .editor-body > .format-bar:not([hidden])')];
+  const bars = [...document.querySelectorAll('.top-bar, .edit-bar')];
   return Math.max(0, ...bars.map(bar => bar.getBoundingClientRect().bottom));
 }
 

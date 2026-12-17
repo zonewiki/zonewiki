@@ -213,9 +213,9 @@ FRAME_JS = """(edit) => {
 
 
 def bar_row(view, edit):
-    """How much lower than the view a wide screen's editor has its title:
-    the editor's bar and the gap under it, from the card's top edge, less
-    the card's padding the view's title starts after."""
+    """How much lower than the view the editor has its title: the editor's
+    bar and the gap under it, from the card's top edge (a phone: from the
+    column's top), less the card's padding the view's title starts after."""
     return edit["bar"]["y"] + edit["bar"]["height"] + edit["barGap"] - view["title"]["y"]
 
 
@@ -226,12 +226,12 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     bar: the title is the editor's first H1, in the view's title's box
     (the view's header, with the rule under it); the page's meta row,
     which starts with who sees it, read-only and outside the editable
-    text, under it; the first paragraph where the view has it. On a wide
-    screen the editor's bar is the card's top edge, the toolbar, Done and
-    ⋯ in it, and all of it is lower by what the bar takes; on a phone the
-    toolbar is below the text and the buttons are where the view has
-    them. With frontmatter its box comes first, closed: a line under the
-    bar (a phone: beside the buttons), and all of it is as much lower."""
+    text, under it; the first paragraph where the view has it. The
+    editor's bar comes first, the toolbar, Done and ⋯ in it, and all of it
+    is lower by what the bar takes: on a wide screen the bar is the card's
+    top edge, on a phone it reaches the screen's sides. With frontmatter
+    its box comes next, closed: a line under the bar, and all of it is as
+    much lower."""
     wiki.write(FRAME_SLUG, front + FRAME_PAGE)
     page = new_page(**({"viewport": {"width": 1440, "height": 900}} if device == "desktop" else TOUCH_PHONE))
     page.goto("/page/" + FRAME_SLUG)
@@ -246,26 +246,23 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     page.screenshot(path=str(SCREENSHOT_DIR / f"visual-frame-edit-{device}{front and '-front'}.png"))
     assert not edit["frameH1"], "the frame keeps its h1 while the title is the text's"
     shift = edit["title"]["y"] - view["title"]["y"]
-    row = bar_row(view, edit) if device == "desktop" else 0
+    row = bar_row(view, edit)
     assert bool(front) == bool(edit["front"]) == (shift > row + 1), (front, edit["front"], shift, row)
     assert shift >= row - 1, (shift, row)
+    bar, actions, tools, card = edit["bar"], edit["actions"], edit["tools"], edit["card"]
     if device == "desktop":
-        bar, actions, tools, card = edit["bar"], edit["actions"], edit["tools"], edit["card"]
         # The card's top edge, inside its ring (border and shadow, 1px each), from side to side.
         assert abs(bar["y"] - (card["y"] + 2)) <= 1 and abs(bar["x"] - (card["x"] + 2)) <= 1, (bar, card)
         assert abs(bar["x"] + bar["width"] - (card["x"] + card["width"] - 2)) <= 1, (bar, card)
-        assert bar["y"] <= actions["y"] and actions["y"] + actions["height"] <= bar["y"] + bar["height"], (bar, actions)
-        assert tools and tools["x"] + tools["width"] <= actions["x"], "the toolbar is in the bar, before Done and ⋯"
-        assert abs(tools["x"] + 4 - view["title"]["x"]) <= 1, "its first button starts where the text does"
     else:
-        assert not edit["bar"]["height"] and not edit["tools"], "a phone has no bar: the toolbar is below the text"
+        assert bar["x"] == 0 and bar["width"] == 390, bar
+    assert bar["y"] <= actions["y"] and actions["y"] + actions["height"] <= bar["y"] + bar["height"], (bar, actions)
+    assert tools and tools["x"] + tools["width"] <= actions["x"], "the toolbar is in the bar, before Done and ⋯"
+    assert abs(tools["x"] + 4 - view["title"]["x"]) <= 1, "its first button starts where the text does"
     if front:
-        # Closed, the box is its line alone: under the bar, on a phone beside the buttons.
+        # Closed, the box is its line alone, under the bar.
         assert edit["front"]["height"] <= 30, edit["front"]
-        if device == "desktop":
-            assert edit["front"]["y"] >= edit["bar"]["y"] + edit["bar"]["height"], "the line is under the bar"
-        else:
-            assert edit["front"]["x"] + edit["front"]["width"] <= edit["actions"]["x"] + 1, "the line runs under the buttons"
+        assert edit["front"]["y"] >= edit["bar"]["y"] + edit["bar"]["height"], "the line is under the bar"
     # The meta row is as tall as what it holds: the view's has the tags
     # (the editor's box has them) and Commit, so it may take a line more;
     # what follows is lower by the difference.

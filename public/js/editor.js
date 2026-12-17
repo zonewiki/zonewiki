@@ -698,21 +698,18 @@ if (editorTextarea && previewPane) {
   // second surface would take the typing the first one's save never
   // sees); after a failed load, the next call tries again.
   let visual = null, visualWrap = null, visualTools = null, previewWasOn = previewAtStart, visualLoading = null;
-  // The bars' place (style.css Editor layout): on a wide screen the
-  // formatting bar and the visual editor's toolbar are in the editor's
-  // bar (.edit-bar), with Done and ⋯; on a phone the formatting bar is
-  // above the text and the toolbar below it.
-  const wideScreen = window.matchMedia('(min-width: 641px)');
-  function placeBars() {
-    const formatBar = document.getElementById('format-bar');
-    if (wideScreen.matches) document.querySelector('.edit-bar').append(formatBar, ...(visualTools ? [visualTools] : []));
-    else {
-      editorForm.closest('.editor-body').prepend(formatBar);
-      visualWrap?.prepend(...(visualTools ? [visualTools] : []));
-    }
+  // The visual editor's toolbar is in the editor's bar (.edit-bar), as the
+  // formatting bar is (style.css Editor layout).
+  const editBar = document.querySelector('.edit-bar');
+  // A phone's keyboard, where the browser doesn't resize the page for it
+  // (iOS Safari), moves what is seen of the page without scrolling it: the
+  // bar sticks that far down the window instead (--edit-bar-shift, its top).
+  const seenPart = window.visualViewport;
+  if (seenPart && editBar) {
+    const follow = () => editBar.style.setProperty('--edit-bar-shift', `${Math.max(0, Math.round(seenPart.offsetTop))}px`);
+    seenPart.addEventListener('resize', follow);
+    seenPart.addEventListener('scroll', follow);
   }
-  wideScreen.addEventListener('change', placeBars);
-  placeBars();
   function loadVisual() {
     visualLoading ||= makeVisual().then(v => { if (!v) visualLoading = null; return v; });
     return visualLoading;
@@ -742,7 +739,7 @@ if (editorTextarea && previewPane) {
       wire(visual);
       visualTools = visualWrap.querySelector(':scope > .zv-toolbar');
       visualTools.hidden = true;
-      placeBars();
+      editBar.append(visualTools);
       if (pageMeta) {
         visual.onInput(placePageMeta);
         const seen = new ResizeObserver(placePageMeta);

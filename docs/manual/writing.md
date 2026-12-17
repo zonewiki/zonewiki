@@ -206,7 +206,7 @@ A button is greyed out where it would change more than you asked, such as a head
 
 The toolbar is the bar at the top of the page, with **Done** and **⋯** at its end, and stays at the top of the window while you scroll; the title is just below it, and you edit it right there.
 Where the page is too narrow for all the buttons, or the caret is in a table, the lists, the table, undo and redo, Attach, Make a task and Task list are behind **⋯** (More formatting) at the toolbar's end.
-On a phone the toolbar stays at the bottom of the screen while the text goes on below it (under the last line at the text's end), just above the keyboard when that is up, and scrolls sideways.
+On a phone the toolbar is at the top of the screen too, with **Done** and **⋯** at its end, and scrolls sideways.
 Tapping a button keeps the keyboard open.
 
 ### Links and completion in the visual editor

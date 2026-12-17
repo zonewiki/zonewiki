@@ -264,7 +264,7 @@ function docOf(editor, blocks) {
 // until setText.
 export function visualSurface(host, { embedKinds = [], label = 'Page text', lang = '', page = null, folder, actions = {} } = {}) {
   const editor = makeEditor(host, { embedKinds, label, lang, page, folder, actions });
-  host.before(visualToolbar(editor, { host, actions }).element);
+  host.before(visualToolbar(editor, { actions }).element);
   escapeThenTab(host);
   const map = blockMap(editor, embedPatterns(embedKinds));
   const inputs = [];

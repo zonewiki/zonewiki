@@ -436,14 +436,15 @@ def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):
 
 
 def test_bar_sits_close_above_the_textarea(new_page, wiki):
-    # Regression: the form's padding overrode the smaller gap. (A phone: on
-    # a wide screen the bar is in the editor's bar, at the card's top.)
+    # A phone: the editor's bar, which holds it, is above the text, with
+    # no more than the page's meta row between them.
     wiki.write("fmt", "# Fmt\n")
     page = new_page(**TOUCH_PHONE)
     page.goto("/edit/fmt")
-    bar = box_of(page.locator(".editor-body > #format-bar"))
+    band = box_of(page.locator(".edit-bar:has(> #format-bar)"))
     ta = box_of(page_editor(page).locator)
-    assert 0 <= ta["y"] - (bar["y"] + bar["height"]) <= 6
+    meta = box_of(page.locator(".page-meta-wrapper"))
+    assert band["y"] + band["height"] <= meta["y"] and 0 <= ta["y"] - (meta["y"] + meta["height"]) <= 32, (band, meta, ta)
 
 
 def test_whole_bar_fits_beside_the_preview_on_a_laptop(new_page, wiki):
@@ -457,25 +458,31 @@ def test_whole_bar_fits_beside_the_preview_on_a_laptop(new_page, wiki):
     expect(page.locator('#format-bar [data-fmt="wikilink"]')).to_have_text("[[]]")
 
 
-def test_the_bar_is_in_the_editors_bar_on_a_wide_screen_and_above_the_text_on_a_phone(page, wiki):
-    """On a wide screen the formatting bar is in the editor's bar, the
-    card's first row, before Done and ⋯; narrowed to a phone's width it is
-    above the text, and back in the bar when the window is wide again."""
+def test_the_bar_is_in_the_editors_bar_at_every_width(page, wiki):
+    """The formatting bar is in the editor's bar, the editor's first row,
+    before Done and ⋯: on a wide screen and narrowed to a phone's width,
+    where it scrolls sideways and nothing is wider than the window."""
     wiki.write("fmt", "# Fmt\n")
     page.goto("/edit/fmt")
     bar = page.locator("#format-bar")
-    expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
-    band, done = box_of(page.locator(".edit-bar")), box_of(page.get_by_role("button", name="Done", exact=True))
-    last = box_of(bar.locator(".fmt-btn").last)
-    assert band["y"] <= last["y"] and last["y"] + last["height"] <= band["y"] + band["height"], (band, last)
-    assert last["x"] + last["width"] <= done["x"], "clear of Done"
+    def in_the_band():
+        expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
+        band, done = box_of(page.locator(".edit-bar")), box_of(page.get_by_role("button", name="Done", exact=True))
+        first = box_of(bar.locator(".fmt-btn").first)
+        assert band["y"] <= first["y"] and first["y"] + first["height"] <= band["y"] + band["height"], (band, first)
+        at = box_of(bar)
+        assert at["x"] + at["width"] <= done["x"], "clear of Done"
+        return band
+    in_the_band()
+    assert bar.evaluate("b => b.scrollWidth <= b.clientWidth")
     page.set_viewport_size({"width": 390, "height": 844})
-    expect(page.locator(".editor-body > #format-bar")).to_be_visible()
-    ta = box_of(page_editor(page).locator)
-    at = box_of(bar)
-    assert 0 <= ta["y"] - (at["y"] + at["height"]) <= 6, (at, ta)
+    band = in_the_band()
+    assert band["x"] == 0 and band["width"] == 390, band
+    assert bar.evaluate("b => b.scrollWidth > b.clientWidth")
+    assert page.evaluate("document.documentElement.scrollWidth") == 390
+    expect(page.get_by_role("button", name="Preview")).to_be_in_viewport()
     page.set_viewport_size({"width": 1280, "height": 800})
-    expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
+    in_the_band()
     editor = page_editor(page)
     editor.select(2, 5)   # "Fmt"
     bar.locator('.fmt-btn[data-fmt="bold"]').click()
