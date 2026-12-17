@@ -411,7 +411,10 @@ func (p *dokuPage) note(lines []string, i int, o *mdOut) int {
 	last := strings.TrimSpace(mdtext.LineBody(inner[len(inner)-1]))
 	inner[len(inner)-1] = strings.TrimSuffix(last, "</note>")
 	out := []string{"> [!" + kind + "]"}
-	for _, l := range strings.Split(strings.Trim(p.blocks(inner), "\n"), "\n") {
+	// What was held put back first, so each line of a code block in the
+	// note is in its quote too (else its fence ends the quote, its text
+	// outside it, raw).
+	for _, l := range strings.Split(unmark(strings.Trim(p.blocks(inner), "\n"), maskedRE, p.conv), "\n") {
 		out = append(out, strings.TrimRight("> "+l, " "))
 	}
 	o.block(out...)

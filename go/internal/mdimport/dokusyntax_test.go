@@ -62,6 +62,7 @@ func TestADokuWikisQuotesRulesAndNotes(t *testing.T) {
 		{name: "a note", in: "<note tip>\nBe **careful**.\n\n  * one\n</note>\nafter",
 			want: "> [!TIP]\n> Be **careful**.\n>\n> - one\n\nafter"},
 		{name: "a note in a line", in: "<note>one line</note>", want: "> [!NOTE]\n> one line"},
+		{name: "a code block in a note", in: "<note>\n<code>\nx\n\ny\n</code>\n</note>", want: "> [!NOTE]\n> ```\n> x\n>\n> y\n> ```"},
 		{name: "a note of an odd kind, one never closed", in: "<note odd>x</note>\n<note>y", want: "> [!NOTE]\n> x\n\n\\<note\\>y",
 			lost: []string{"`<note>`, a plugin's syntax, is kept as text"}},
 	})
@@ -171,9 +172,13 @@ func TestNoRawHTMLComesOfADokuWikisText(t *testing.T) {
 		"<code x`y>\n<img src=x onerror=alert(1)>\n</code>",
 		// A "<" before a bare URL.
 		`<javascript://%0aalert(1)>`,
+		// A code block in a note: its lines in the note's quote too.
+		"<note>\n<code>\n<img src=x onerror=alert(1)>\n</code>\n</note>",
+		"<note tip>a <file>\n<img src=x onerror=alert(1)>\n</file> b</note>",
 	} {
 		md, html := dokuRendered(t, in)
-		if html := strings.ReplaceAll(html, `<div class="footnotes"`, ""); strings.Contains(html, "<img") || strings.Contains(html, "<div") || strings.Contains(html, "<del ") || strings.Contains(html, `href="javascript`) {
+		html = strings.ReplaceAll(strings.ReplaceAll(html, `<div class="footnotes"`, ""), `<div class="markdown-alert`, "")
+		if strings.Contains(html, "<img") || strings.Contains(html, "<div") || strings.Contains(html, "<del ") || strings.Contains(html, `href="javascript`) {
 			t.Errorf("%q: raw HTML on the page\nmd   %q\nhtml %s", in, md, html)
 		}
 	}
