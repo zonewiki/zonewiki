@@ -36,10 +36,15 @@ type dokuwiki struct {
 // code (a plugin's README.md is no note).
 var installCode = map[string]bool{"lib": true, "inc": true, "vendor": true, "bin": true, "conf": true}
 
+// dokuData: the folders of a DokuWiki's data/ beside pages/ whose .md
+// files are no notes: media uploaded, and old versions of pages and media.
+var dokuData = map[string]bool{"media": true, "media_attic": true, "attic": true}
+
 // dokuRoot: where fsys holds a DokuWiki's pages/ ("." for its data/
 // folder zipped, "data" for a whole install), false when it holds none
 // with a .txt page, or when it holds a markdown note (.md) anywhere but in
-// an install's own code: such a folder is notes, its .txt files files.
+// an install's own code or the DokuWiki's media and old versions: such a
+// folder is notes, its .txt files files.
 // The error is fsys's, never taken for "no DokuWiki".
 func dokuRoot(fsys fs.FS) (string, bool, error) {
 	for _, base := range []string{".", "data"} {
@@ -50,7 +55,9 @@ func dokuRoot(fsys fs.FS) (string, bool, error) {
 			}
 			continue
 		}
-		notes, err := holds(fsys, ".", ".md", func(p string) bool { return base == "data" && installCode[p] })
+		notes, err := holds(fsys, ".", ".md", func(p string) bool {
+			return (base == "data" && installCode[p]) || dokuData[strings.TrimPrefix(p, "data/")] && path.Dir(p) == base
+		})
 		return base, !notes, err
 	}
 	return "", false, nil

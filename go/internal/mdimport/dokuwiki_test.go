@@ -301,6 +301,13 @@ func TestAFolderWithNotesIsNoDokuWiki(t *testing.T) {
 	if plan.Report.Source != DokuWiki {
 		t.Errorf("an install: %v", plan.Report.Source)
 	}
+	// Nor is a .md file a page uploaded as media, here or in its old versions.
+	for _, base := range []string{"", "data/"} {
+		plan = dokuConvert(t, true, map[string]string{base + "pages/a.txt": "a\n", base + "media/notes.md": "# N\n", base + "media_attic/old.1.md": "# O\n"})
+		if plan.Report.Source != DokuWiki {
+			t.Errorf("%q: media's .md: %v", base, plan.Report.Source)
+		}
+	}
 }
 
 func TestAnEncodedSlashInADokuWikiNameIsRenamed(t *testing.T) {
