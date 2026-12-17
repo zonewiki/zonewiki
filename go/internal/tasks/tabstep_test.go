@@ -249,3 +249,31 @@ func TestTabStepTakesRegistriesOfOwnersNotListed(t *testing.T) {
 		t.Errorf("the step went on past an unlisted registry it can't read: %v, %+v", err, *heard)
 	}
 }
+
+// A list called by a kept name in the registry of an owner the settings
+// don't name (a former user's, an unlisted group's) is renamed as a listed
+// one's is (<name>-list), and a second run writes nothing.
+func TestTabStepRenamesKeptNamesOfOwnersNotListed(t *testing.T) {
+	t.Parallel()
+	cn, _ := tabStepWiki(t)
+	carol, old := taskmodel.UserOwner("carol"), taskmodel.SpaceOwner("old")
+	tabStepWrite(t, cn, carol, `{"lists": [{"name": "mine"}, {"name": "mine-list"}]}`)
+	tabStepWrite(t, cn, old, `{"lists": [{"name": "all", "labels": "Buy,Now"}]}`)
+	if err := tabStepRun(t, cn); err != nil {
+		t.Fatal(err)
+	}
+	for o, want := range map[taskmodel.Owner]string{carol: `"name": "mine-list-2"`, old: `"name": "all-list"`} {
+		got := tabStepText(cn, o)
+		if !strings.Contains(got, want) || strings.Contains(got, `"name": "mine",`) || strings.Contains(got, `"name": "all",`) ||
+			strings.Contains(got, `"name": "mine"}`) || strings.Contains(got, `"name": "all"}`) || strings.Contains(got, "labels") {
+			t.Errorf("%v's registry, no %s:\n%s", o, want, got)
+		}
+	}
+	subjects := len(x3Subjects(t, cn))
+	if err := tabStepRun(t, cn); err != nil {
+		t.Fatal(err)
+	}
+	if len(x3Subjects(t, cn)) != subjects {
+		t.Errorf("a second run committed: %q", x3Subjects(t, cn)[:len(x3Subjects(t, cn))-subjects])
+	}
+}
