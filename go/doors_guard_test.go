@@ -48,12 +48,16 @@ type doorsRule struct {
 }
 
 // doorsGrant: names of a NotForDoors list a folder (every folder, if dir is
-// "") may name too, in the files whose names end in only ("" for all).
+// "") may name too, in the files whose names end in only ("" for all); if
+// tagged, only in the files the faultpoints build doesn't take (built only
+// with another tag, sqlitestore), not in a file every build takes that is
+// merely named so.
 type doorsGrant struct {
-	list  string // the list's name, for the errors
-	dir   string
-	names []string
-	only  string
+	list   string // the list's name, for the errors
+	dir    string
+	names  []string
+	only   string
+	tagged bool
 }
 
 // doorsGrantsOf: a grant per folder of byDir, named list[folder].
@@ -118,7 +122,7 @@ var doorsRules = []doorsRule{
 		grants: []doorsGrant{{list: "storeForWikitest", dir: "internal/wiki/wikitest", names: storeForWikitest},
 			{list: "storeForMain", dir: ".", names: storeForMain},
 			{list: "storeForMainTests", dir: ".", names: storeForMainTests, only: "_test.go"},
-			{list: "storeForSQLiteTests", names: storeForSQLiteTests, only: "_sqlite_test.go"}},
+			{list: "storeForSQLiteTests", names: storeForSQLiteTests, only: "_sqlite_test.go", tagged: true}},
 		skip:      storeLayerFolders,
 		mustCheck: []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"},
 		holder:    "only the wiki makes and holds the Store", risk: "it can't make, open or write a store", noVars: true},
@@ -162,7 +166,10 @@ func TestOnlyTheWikiMakes(t *testing.T) {
 		return folders[dir]
 	}
 	for _, rule := range doorsRules {
-		t.Run(rule.name, func(t *testing.T) { checkDoorsRule(t, im, rule, read) })
+		t.Run(rule.name, func(t *testing.T) {
+			im.t = t // a failed import fails the subtest that read it
+			checkDoorsRule(t, im, rule, read)
+		})
 	}
 	for _, dir := range []string{".", "internal/web", "internal/mcp"} {
 		if folders[dir] == nil || len(folders[dir].tagged) == 0 {
@@ -211,8 +218,8 @@ func checkDoorsRule(t *testing.T, im *internalImporter, rule doorsRule, read fun
 	}
 	down(pkg)
 	found, uses := map[string][]string{}, 0
-	note := func(obj types.Object, dir, file string, line int) {
-		if uses++; !rule.allows(obj.Name(), dir, file) {
+	note := func(obj types.Object, dir, file string, line int, tagged bool) {
+		if uses++; !rule.allows(obj.Name(), dir, file, tagged) {
 			found[obj.Name()] = append(found[obj.Name()], fmt.Sprintf("%s:%d", file, line))
 		}
 	}
@@ -224,9 +231,11 @@ func checkDoorsRule(t *testing.T, im *internalImporter, rule doorsRule, read fun
 		case below["zonewiki/"+dir]:
 			doorsBelowTestsImportNot(t, dir, pkg)
 		case dir == "internal/wiki": // its tests import wikitest, which imports it: read apart
-			doorsNamedInTheWiki(t, pkg, func(obj types.Object, file string, line int) { note(obj, dir, file, line) })
+			doorsNamedInTheWiki(t, pkg, func(obj types.Object, file string, line int) { note(obj, dir, file, line, false) })
 		default:
-			doorsFolderNames(t, im, read(t, dir), pkg, func(obj types.Object, file string, line int) { note(obj, dir, file, line) })
+			doorsFolderNames(t, im, read(t, dir), pkg, func(obj types.Object, file string, line int, tagged bool) {
+				note(obj, dir, file, line, tagged)
+			})
 		}
 		checked = append(checked, dir)
 	}
@@ -248,13 +257,14 @@ func checkDoorsRule(t *testing.T, im *internalImporter, rule doorsRule, read fun
 	}
 }
 
-// allows: whether a file of dir may name the layer's top-level name.
-func (rule doorsRule) allows(name, dir, file string) bool {
+// allows: whether a file of dir (tagged: one the faultpoints build doesn't
+// take) may name the layer's top-level name.
+func (rule doorsRule) allows(name, dir, file string, tagged bool) bool {
 	if slices.Contains(rule.forDoors, name) {
 		return true
 	}
 	for _, g := range rule.grants {
-		if (g.dir == "" || g.dir == dir) && strings.HasSuffix(file, g.only) && slices.Contains(g.names, name) {
+		if (g.dir == "" || g.dir == dir) && strings.HasSuffix(file, g.only) && (tagged || !g.tagged) && slices.Contains(g.names, name) {
 			return true
 		}
 	}
@@ -287,7 +297,7 @@ func doorsBelowTestsImportNot(t *testing.T, dir string, pkg *types.Package) {
 // folder's type-checked files use, matched by object, and each pkg.X its
 // files no type-check takes name, read as written.
 func doorsFolderNames(t *testing.T, im *internalImporter, folder *doorsFolder, pkg *types.Package,
-	named func(obj types.Object, file string, line int)) {
+	named func(obj types.Object, file string, line int, tagged bool)) {
 	t.Helper()
 	for id, obj := range folder.info.Uses {
 		if f, ok := obj.(*types.Func); ok {
@@ -295,7 +305,7 @@ func doorsFolderNames(t *testing.T, im *internalImporter, folder *doorsFolder, p
 		}
 		if obj.Pkg() == pkg && obj.Parent() == pkg.Scope() && obj.Exported() {
 			at := im.s.fset.Position(id.Pos())
-			named(obj, at.Filename, at.Line)
+			named(obj, at.Filename, at.Line, false)
 		}
 	}
 	for _, f := range folder.tagged {
@@ -311,7 +321,7 @@ func doorsFolderNames(t *testing.T, im *internalImporter, folder *doorsFolder, p
 			}
 			if id, ok := sel.X.(*ast.Ident); ok && id.Name == local && id.Obj == nil {
 				if obj := pkg.Scope().Lookup(sel.Sel.Name); obj != nil && obj.Exported() {
-					named(obj, file, im.s.fset.Position(sel.Pos()).Line)
+					named(obj, file, im.s.fset.Position(sel.Pos()).Line, true)
 				} else if obj == nil {
 					t.Errorf("%s names %s.%s, which package %s doesn't declare", file, local, sel.Sel.Name, pkg.Name())
 				}
