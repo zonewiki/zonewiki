@@ -277,6 +277,7 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 	src := reader.Source()
 	slugs := map[string]bool{}
 	var unsafe []ast.Node
+	var unsafeAuto []*ast.AutoLink
 	var blocked []*ast.Image
 	defer func() {
 		// An image the page may not load (blockedImage) is a link to it.
@@ -297,6 +298,12 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			}
 			parent := img.Parent()
 			parent.ReplaceChild(parent, img, link)
+		}
+	}()
+	defer func() {
+		// Such an autolink is its text too (it has no children of its own).
+		for _, n := range unsafeAuto {
+			n.Parent().ReplaceChild(n.Parent(), n, ast.NewString(n.Label(src)))
 		}
 	}()
 	defer func() {
@@ -343,6 +350,10 @@ func (t *zoneTransformer) Transform(doc *ast.Document, reader text.Reader, pc pa
 			}
 			t.external(n, n.Destination)
 		case *ast.AutoLink:
+			if unsafeLink(n.URL(src)) {
+				unsafeAuto = append(unsafeAuto, n)
+				return ast.WalkContinue, nil
+			}
 			if t.env.Links != nil {
 				*t.env.Links = append(*t.env.Links, string(n.URL(src)))
 			}

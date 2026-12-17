@@ -161,6 +161,13 @@ func TestUnsafeLinks(t *testing.T) {
 	expectNot(t, html, "javascript", "VBScript", "text/html")
 }
 
+// An autolink to such a URL is its text too.
+func TestUnsafeAutolinks(t *testing.T) {
+	html := render(t, "<javascript:alert(1)> <VBScript:x> <data:text/html,x> <https://x.org/a>\n", Env{})
+	expectIn(t, html, "<p>javascript:alert(1) VBScript:x data:text/html,x ", `<a href="https://x.org/a"`)
+	expectNot(t, html, `href="javascript`, `href="VBScript`, `href="data`)
+}
+
 // Comments and sources render inline: no block syntax.
 func TestInline(t *testing.T) {
 	if got := Markdown("# not a heading *but em*", &Env{}, true); got != "# not a heading <em>but em</em>" {

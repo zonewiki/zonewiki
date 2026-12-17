@@ -184,7 +184,7 @@ What reads differently:
 - Tight and loose lists and definition lists follow goldmark's rules.
 - Typography as before (curly quotes, `--` and `---` as dashes, `...` an ellipsis), but `(c)`, `(r)` and `(tm)` stay as written (before: ©, ®, ™).
 - `[x](file:///…)` is a link (before: text).
-  `javascript:`, `vbscript:` and non-image `data:` links are still text.
+  `javascript:`, `vbscript:` and non-image `data:` links are still text, an autolink to one (`<javascript:…>`) too.
 - A bare `mailto:…` or `xmpp:…` isn't made a link (an address alone, `me@x.org`, is).
 
 ## Wikilinks
