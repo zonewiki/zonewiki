@@ -27,7 +27,7 @@ If you plan a task to start after its deadline, Zonewiki asks **Move the deadlin
 ### Keep tasks
 
 A **keep task** isn't archived when you tick it off: it goes back to Open, ready for next time.
-That suits a shopping list: Open is the catalogue of staples, Today is what to buy now (add a **Today** tab to the list with its **+**), and ticking an item off puts it back in the catalogue.
+That suits a shopping list: Open is the catalogue of staples, Today is what to buy now (add a **Today** tab to the list with **Add a tab…** in its ⋯ menu), and ticking an item off puts it back in the catalogue.
 Its card shows ⟲ and when it was last done ("✓ Sep 21").
 Turn it on with **+ Keep after done** in the task's dialog, and use **Won't do** to retire a staple for good.
 
@@ -103,24 +103,23 @@ A list opens on the tab its **Opens on** setting names ([Pins and list settings]
 **My tasks** opens on **Today** at first.
 A link can open a tab by its name: `/tasks?list=mine&view=next_2_days` opens a tab you saved as **Next 2 days**.
 `Tab` and `Shift+Tab` switch tabs.
-Tabs that don't fit on the line go under **More ▾** at its end.
+Tabs that would leave the filter field too little room go under **More ▾** at the end of the line, the last ones first; with three tabs left, the filter moves to a line of its own instead.
 
 ### Saving tabs
 
-The **+** at the end of the tabs adds a tab in one click:
+**Add a tab…** in the ⋯ menu adds a tab from a short menu:
 
 | Pick | Adds a tab that shows |
 |------|-----------------------|
 | **Today** | what starts today or earlier, is due today, or is overdue |
 | **Tomorrow** | the same up to tomorrow |
 | **Next 7 days** | the same for the coming week |
-| **Save the filter…** | what the filter field holds now, under a name you give |
 
-So a Today tab you deleted is back with **+** › **Today**.
+So a Today tab you deleted is back with ⋯ › **Add a tab…** › **Today**.
 To save a filter of your own:
 
 1. Type a filter, such as `#work by:+1`.
-2. Click **Save as tab** at the end of the filter field (or **+** › **Save the filter…**, or **Save as tab…** in the ⋯ menu).
+2. Click the disk at the end of the filter field (**Save as tab**), or **Save as tab…** in the ⋯ menu.
 3. Give it a name.
 
 The tab keeps the filter, and the grouping and order you see.
@@ -155,7 +154,7 @@ The control next to the tabs (or `d`) picks how the tasks are grouped:
 
 On every tab the **Order** menu (or `o`) sorts by **Manual**, **Due date** or **Created**; a tab saved with an order opens in it.
 Only Manual can be reordered by dragging.
-While a tab is sorted the menu is green, and the **×** beside it goes back to Manual.
+In the manual order the menu is only an icon; while a tab is sorted it is green and says by what, and its first entry, **Manual**, goes back.
 A sort lasts while the browser tab is open.
 
 The manual order is shared: where you drag a task, it moves for everyone who sees it.

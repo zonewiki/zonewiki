@@ -340,7 +340,7 @@ A tab is undated without a `start:` or `by:` word (a `due:`-only one too), with 
 
 ### The tabs and the Open tab's control
 
-A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open** alone, and after the tabs a **+** where you may add one (Adding a tab).
+A segmented control (`.view-tabs`, one button per tab in the set's order: Open `data-view="open"`, each filter tab `data-tab="<i>"` with `data-tab-filter`, `-group`, `-sort`, `-limit`, `data-tab-own` for one of your own on All tasks or a list and `data-tab-over` for one of those in the place of everyone's); by default **Open** alone; **Add a tab…** in the ⋯ menu adds one (Adding a tab).
 The control carries each set the view has as a save's `was_tabs` wants it (`data-tabs-mine`, `data-tabs-inbox`, `data-tabs-shared`, `data-tabs-own`) and which you may save (`data-tabs-whose`: `mine`; `inbox`; `own`, `shared`; each exactly where its save would pass, `TabsRefused`).
 Where the tab shown has a menu (`data-menu` on it), it carries a **▾** (`data-tab-menu` on the control): a click on it opens the menu instead of switching to it again; a tab with no menu for the viewer (everyone's Open, to a member) has no ▾, and a click on it does nothing (Saving and editing tabs). The click still reaches the page, so its popups close as for any other.
 On phones the tabs' control spans the full width.
@@ -411,12 +411,13 @@ What the page offers is what `data-tabs-whose` names, which is where the save wo
 | A list, anyone else who sees it, with a private folder and not a viewer | Your own tabs of it (`own`, `{list, own: true}`), shown after the list's |
 
 **Save as tab…** in the list's ⋯ menu, and **Save as tab** at the end of the filter field while it holds words of yours, asks a name in the **Save as tab** dialog.
+In the field it is a disk (`.chip-input-save`, named "Save as tab"), and its hover says what it does ("Save this filter as a tab"): the words would take the room the filter is typed in.
 The tab gets the filter field's words (not the page's own, locked ones), the grouping shown (`none` for one list) and the sort shown (none for the manual order), and goes last, into the set it is for (Who a new tab is for).
 The dialog says what it saves ("The filter “#work”, grouped and in the order shown, as a tab of My tasks."; on a list "as a tab of this list, for everyone" or "as a tab of yours on this list", as Just me / Everyone stands).
 
 #### Who a new tab is for
 
-**A new tab asks who it is for** where there is a choice: the **Save as tab** dialog and the **+** (Adding a tab) show **Just me** / **Everyone**, **Just me** chosen when they open.
+**A new tab asks who it is for** where there is a choice: the **Save as tab** dialog and the **Add a tab** menu (Adding a tab) show **Just me** / **Everyone**, **Just me** chosen when they open.
 There is a choice where you may save both the shared set and your own (`data-tabs-whose` holds `shared` and `own`): who manages a shared list, on the list; an owner of the main space, on All tasks.
 **Just me** puts the tab into your own tabs, shown after the shared ones and to you alone; **Everyone** into the shared set, for everyone who sees the list or All tasks.
 So nothing goes to everyone unasked, and what is shared is a choice made on the screen.
@@ -427,14 +428,17 @@ Where there is no choice the tab goes where it can and the dialog says where: yo
 
 #### Adding a tab
 
-**A + at the end of the tabs** (after **More ▾** where tabs fold away) adds a tab from presets:
+**Add a tab…** in the list's ⋯ menu, before **Save as tab…**, opens a menu that adds a tab from presets:
 
 | Item | Adds |
 |------|------|
 | **Today** | `by:today`: started today or earlier, due today or overdue (Today) |
 | **Tomorrow** | `by:tomorrow` |
 | **Next 7 days** | `by:+7` |
-| **Save the filter…** | The **Save as tab** dialog, with the filter field's words; offered while the field holds words of yours |
+
+It is not a button beside the tabs: the header's one **+** is **+ New**, a new task.
+The filter field's words are saved by **Save as tab** (Saving and editing tabs), not from this menu.
+It is offered wherever a tab can be saved and the app has a ⋯ menu: not in sharing mode, not on Updates, and not in a page's preview or an old version.
 
 A preset is added at once (but for Just me over a name of everyone's: the dialog first, Who a new tab is for), last, under its name, with no grouping, sort or limit of its own, to the set Just me / Everyone at the top of the menu picks where there is a choice (Who a new tab is for); the page loads again on it, as after any save.
 On All tasks with no set of everyone's saved yet, the page draws the default (Open alone) as everyone's set (`data-tabs-shared`), so Everyone adds the first tab after Open.
@@ -471,7 +475,8 @@ A leftover `unplanned=` embed param is ignored.
 
 ### Sorting
 
-An **Order** dropdown in the toolbar (`select.tasks-sort`, on every tab, however it is drawn; not in Closed) picks **Manual**, **Due date** or **Created**; **o** cycles them.
+An **Order** menu in the toolbar (`select.tasks-sort`, on every tab, however it is drawn; not in Closed) picks **Manual**, **Due date** or **Created**; **o** cycles them.
+In the manual order it is an icon (two arrowheads; its hover names it and its entries): the order one drags in needs no words in the toolbar.
 In My tasks the first entry reads **My order**: the manual order there is your own (My tasks' own order).
 So the tab you land on says which order you drag in.
 Due sorts by deadline, nearest first (overdue on top), tasks without one last, each in Open's order within (`TasksCore.byDeadline`); Created newest first (`TasksCore.byCreated`).
@@ -481,9 +486,9 @@ A sorted list is flat: Due under **By deadline** and **No deadline**, Created un
 On Plan the sections stay (the board still places tasks by start date) and each is sorted inside; Unplanned's overdue and Today's carried-over lists stay by deadline and by start.
 Nothing reorders in a sort, since the manual order is only edited where it is shown: a list doesn't drag, on Plan no section is `ordered`, so a card dropped on another card is a drop on its section (dragging between days still plans), and Ctrl+Shift+↑/↓ only says to press `o` until Manual.
 
-**A sort shows, and one click ends it**: while the tab is sorted the Order dropdown is marked (the accent's border and tint, its text bold; `.tasks-sort--on`), and a **×** joined to it goes back to Manual (My order in My tasks; `.tasks-sort-reset`, "Back to Manual", set by `applySort` in `js/taskview.js`).
-So a task that doesn't drag has its reason on the screen, and the way out beside it.
-The × is the shown tab's, as the sort is: Open sorted leaves Today without one.
+**A sort shows**: while the tab is sorted the Order menu is marked (the accent's border and tint; `.tasks-sort--on`, set by `applySort` in `js/taskview.js`) and says by what (**Due date**, **Created**, in bold); its first entry, **Manual** (**My order** in My tasks), goes back.
+So a task that doesn't drag has its reason on the screen, and the way out in the same menu.
+The mark is the shown tab's, as the sort is: Open sorted leaves Today's Order an icon.
 
 Each tab has a sort of its own, and a filter tab saved with one (its `sort`: `due` or `created`) opens sorted by it (Saving and editing tabs).
 A choice in the dropdown is remembered per task list for this browser tab only, as the grouping and the active tab are: it survives a reload and a visit to another page, and a new browser tab starts in each tab's own sort, else the manual order, again.
@@ -583,7 +588,7 @@ A task's section is the list its `list` names, known to the page or not: the pag
 
 ### Today
 
-**Today** is a filter tab like any other, `by:today`: in My tasks' set for a new user (Lists → My tasks), one of the **+**'s presets (Adding a tab), renamed, moved, edited and deleted as any filter tab.
+**Today** is a filter tab like any other, `by:today`: in My tasks' set for a new user (Lists → My tasks), one of **Add a tab…**'s presets (Adding a tab), renamed, moved, edited and deleted as any filter tab.
 `view=today` opens the tab named Today, where the source has one (Which tab and how); nothing else looks for it, nor for a set's first filter tab.
 
 It is what you're working on now (`by:today`, as the filter reads it: started today or earlier, or due today or overdue, as `TasksCore.isFocus` says; on the board: Today, its carried-over tasks included, and overdue tasks wherever their start date puts them).
@@ -885,10 +890,14 @@ How a task list is worked with: its header, the filter, opening and editing a ta
 
 ### The header
 
-Tabs, filter and **+ New** sit on one line on desktop (`.tasks-toolbar` `flex: 1 1 20rem`).
-The filter field keeps 12rem to type in (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **+ New**'s label (`label`), the words of **Save as tab** (an icon, `save`) and of the **Order** (an icon, `order`; its colour still says a sort is on), then the toolbar's place on the tabs' line (`wrap`: a line of its own, where the first of those that fit come back).
-It is measured, not set by the window's width: a list's column is 720px at most on any wide screen, and what crowds it is its tabs and the words in the field (Save as tab comes with them).
-Tabs the line can't hold, all but the one shown and from the last on, go under **More ▾** at its end (`.tasks-tabs-more`, `data-folded` on the tab), a menu of them; one picked there is shown and comes back on the line. The line counts the Open tab's Flat/Plan control too, so it stays beside the tabs.
+Tabs, filter and **+ New** sit on one line on desktop (`.tasks-toolbar` `flex: 1 1 18rem`).
+What stands beside the filter is small on any width, so the header has one shape on every list: **Save as tab** a disk, the **Order** an icon until a sort is on.
+The filter field keeps 12rem to type in on the tabs' line (`js/taskfit.js`, `data-fit` on `.tasks-header`): where the line is too short, the header gives up, in this order, **+ New**'s label (`label`), then tabs, from the last on and never the one shown, down to three on the line.
+They go under **More ▾** at the line's end (`.tasks-tabs-more`, `data-folded` on the tab), a menu of them; one picked there is shown and comes back on the line.
+Only when three tabs still leave the field too little does the toolbar take a line of its own (`wrap`): there the tabs' line holds every tab that fits (the rest under **More ▾**), and the label is back if the field has its room (`wrap label` if not).
+So a list with many tabs keeps one line, and a second one comes only where even few tabs crowd the filter.
+It is measured, not set by the window's width: a list's column is 720px at most on any wide screen, and what crowds it is its tabs, the words in the field (Save as tab comes with them) and a sort's name.
+The tabs' line counts the Open tab's Flat/Plan control too, so it stays beside the tabs.
 On a phone none of this runs: its header is the one below.
 
 On a phone (≤640px) the tabs share their line with a filter button (a funnel), ⋯ and a label-less "+" (accessible name "New task"); the line under it holds what the tab adds (how it shows its tasks, the Order).
@@ -1784,7 +1793,7 @@ A recurring task's next occurrence keeps it; so does an export.
 ## Keep tasks
 
 A task with `keep: true` is never archived: ticking it off means "done for now, back to the pool".
-It suits a shopping list used with the task app's views: Open is the catalogue of staples, starting items today puts them on a Today tab (the actual shopping list; the list's **+** adds one: Adding a tab), and ticking one off sends it back to Open.
+It suits a shopping list used with the task app's views: Open is the catalogue of staples, starting items today puts them on a Today tab (the actual shopping list; **Add a tab…** in the list's ⋯ menu adds one: Adding a tab), and ticking one off sends it back to Open.
 Cards mark keep tasks with ⟲ (`.task-keep`).
 A list's setting Keep tasks (`keep`, List settings…) makes new tasks there keep tasks.
 

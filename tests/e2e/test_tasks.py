@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 import pytest
 from playwright.sync_api import expect
 
-from conftest import TABLET, today_tabs, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
+from conftest import TABLET, add_tab_menu, today_tabs, box_of, list_page, make_list, more_menu, open_tab, pick_date, rank, say_yes, settle, still, wait_until
 from editor_driver import END, task_comment, task_notes
 from tests import layout
 from tests import said as say
@@ -252,6 +252,13 @@ def test_the_filter_saved_as_a_tab_is_there_after_a_reload(page, wiki):
     save = page.locator(".chip-input-save")
     expect(save).to_be_hidden()
     page.locator("#task-filter-search").fill("#work")
+    # A disk, on any width: what it does is in its hover and its name.
+    expect(save).to_be_visible()
+    expect(save).to_have_text("")
+    expect(save).to_have_attribute("title", "Save this filter as a tab")
+    expect(save).to_have_attribute("aria-label", "Save as tab")
+    assert box_of(save)["width"] <= 28
+    assert save.evaluate("el => { const s = getComputedStyle(el, '::before'); return (s.maskImage || s.webkitMaskImage).startsWith('url('); }")
     page.locator(".tasks-cut [data-group=none]").click()
     save.click()
     tabs_edit_save(page, name="Jobs")
@@ -377,21 +384,32 @@ def test_a_click_on_the_tab_shown_opens_its_menu_and_on_another_switches(page, w
     expect(page.locator(".task-menu")).to_have_count(0)
 
 
-def test_the_header_gives_up_words_before_the_filter_field_is_cramped(page, wiki):
-    """A list's header with words in the filter field: + New drops its
-    label and the field keeps 12rem to type in (js/taskfit.js); with the
-    field empty again the label comes back."""
-    make_list(page, "shop")
-    page.goto("/tasks?list=shop")
+def test_the_header_gives_up_the_label_before_the_filter_field_is_cramped(page, wiki):
+    """A header as its line gets shorter: + New drops its label
+    first, with every tab still there and the toolbar beside them, and the
+    field keeps 12rem to type in (js/taskfit.js); wide again, the label is
+    back."""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"},
+                          {"name": "Somewhat longer tab name", "filter": "#t"}])
     label = page.locator("#task-add-btn .task-add-label")
-    field = page.locator("#task-filter-search")
     expect(label).to_be_visible()
-    field.fill("milk bread and some more words")
-    expect(page.locator(".chip-input-save")).to_be_visible()
-    expect(label).to_be_hidden()
-    rem = page.evaluate("parseFloat(getComputedStyle(document.documentElement).fontSize)")
-    wait_until(page, lambda: box_of(field, moving=True)["width"] >= 12 * rem)
-    field.fill("")
+    was = page.viewport_size
+    state = lambda: page.evaluate("""() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done({
+        label: !!document.querySelector('#task-add-btn .task-add-label').getClientRects().length,
+        more: !document.querySelector('.tasks-tabs-more').hidden,
+        fit: document.querySelector('.tasks-header').dataset.fit,
+        field: document.querySelector('#task-filter-search').getBoundingClientRect().width,
+        rem: parseFloat(getComputedStyle(document.documentElement).fontSize)}))))""")
+    for width in range(was["width"], 648, -8):
+        page.set_viewport_size({"width": width, "height": was["height"]})
+        now = state()
+        if not now["label"]:
+            break
+    else:
+        raise AssertionError("the label never went")
+    assert now["fit"] == "label" and not now["more"] and header_lines(page)["lines"] == 1, now
+    assert now["field"] >= 12 * now["rem"], now
+    page.set_viewport_size(was)
     expect(label).to_be_visible()
 
 
@@ -413,6 +431,51 @@ def test_tabs_that_dont_fit_go_under_more(page, wiki):
     tab8 = page.locator("#tasks-tabs [role=tab]", has_text="Some tab 8")
     expect(tab8).to_have_class(re.compile(r"\bactive\b"))
     expect(tab8).to_be_visible()
+
+
+def header_lines(page):
+    """The header's tabs and its toolbar: on one line or two, the tabs drawn,
+    and the width left to type a filter in."""
+    return page.evaluate("""() => {
+        const tabs = document.querySelector('#tasks-tabs').getBoundingClientRect();
+        const bar = document.querySelector('.tasks-toolbar').getBoundingClientRect();
+        return {lines: bar.top >= tabs.bottom - 1 ? 2 : 1,
+                tabs: [...document.querySelectorAll('#tasks-tabs [role=tab]')].filter(b => b.getClientRects().length).length,
+                field: document.querySelector('#task-filter-search').getBoundingClientRect().width,
+                fit: document.querySelector('.tasks-header').dataset.fit}
+    }""")
+
+
+def test_tabs_fold_before_the_toolbar_takes_a_second_line(page, wiki):
+    """More tabs than leave the filter its room beside them: the last go
+    under More ▾ and the toolbar stays on the tabs' line, with the field's
+    12rem to type in."""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
+                   + [{"name": f"Some tab {i}", "filter": f"#t{i}"} for i in range(1, 6)])
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
+    expect(page.locator(".tasks-tabs-more")).to_be_visible()
+    wait_until(page, lambda: header_lines(page)["lines"] == 1)
+    now = header_lines(page)
+    assert 3 <= now["tabs"] < 7 and now["field"] >= 191 and "wrap" not in now["fit"], now
+    # Sorted, the Order says its name and takes room: the header fits again,
+    # on one line or two, the field with its room and no fewer than three tabs.
+    open_tab(page, "open")
+    page.locator("select.tasks-sort").select_option("due")
+    wait_until(page, lambda: header_lines(page)["field"] >= 191)
+    assert header_lines(page)["tabs"] >= 3
+
+
+def test_the_toolbar_takes_a_second_line_under_three_tabs(page, wiki):
+    """Tabs so long that three of them leave the filter no room: the
+    toolbar takes a line of its own rather than fold more, and the tabs'
+    line holds what fits of them."""
+    tabs_edit_mine(page, [{"name": "Open", "open": "1"}, {"name": "Today", "filter": "by:today"}]
+                   + [{"name": f"{'M' * 26} {i}", "filter": f"#t{i}"} for i in range(1, 4)])
+    wait_until(page, lambda: header_lines(page)["lines"] == 2)
+    now = header_lines(page)
+    assert now["tabs"] >= 3 and now["fit"].startswith("wrap") and now["field"] >= 191, now
+    header = page.locator(".tasks-header")
+    assert box_of(page.locator("#tasks-tabs"))["x"] + box_of(page.locator("#tasks-tabs"))["width"] <= box_of(header)["x"] + box_of(header)["width"] + 1
 
 
 def test_a_mine_box_on_a_page_shows_and_edits_my_tasks_tabs(page, wiki):
@@ -559,7 +622,9 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
     page.locator("#task-filter-search").fill("#x")
     expect(page.locator(".chip-input-save")).to_have_count(0)
-    expect(page.locator(".tasks-tabs-plus")).to_have_count(0)
+    more_menu(page)
+    expect(page.get_by_role("menuitem", name="Export tasks")).to_be_visible()
+    expect(page.get_by_role("menuitem", name="Add a tab…")).to_be_hidden()
 
 
 def test_a_list_box_saves_the_lists_tabs_and_a_tag_box_all_tasks(page, wiki):
@@ -850,17 +915,20 @@ def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, which only you see")
 
 
-def test_the_plus_adds_a_tab_from_presets(page, wiki):
-    """The + at the end of the tabs: Just me / Everyone at its top (Just me
-    pressed), then Today, Tomorrow, Next 7 days, and Save the filter… while
-    the field holds words. A preset is added at once, last, to the set
+def test_add_a_tab_adds_one_from_presets(page, wiki):
+    """Add a tab… in the ⋯ menu, and no + beside the tabs (the page's one +
+    is New): Just me / Everyone at its top (Just me pressed), then Today,
+    Tomorrow, Next 7 days. A preset is added at once, last, to the set
     chosen, and the page opens on it; a name the set has is refused in a
-    notice."""
+    notice. The filter's way in is Save as tab, beside it."""
     make_list(page, "shop")
     shared = list_tabs_e_shared(page)
-    plus = page.locator(".tasks-tabs-plus")
-    expect(plus).to_be_visible()
-    plus.click()
+    expect(page.locator("#tasks-tabs")).to_be_visible()
+    expect(page.locator(".tasks-header button", has_text=re.compile(r"^\+$"))).to_have_count(0)
+    more_menu(page)
+    expect(page.locator("#page-menu [role=menuitem]:visible").nth(1)).to_have_text("Add a tab…")
+    expect(page.locator("#page-menu [role=menuitem]:visible").nth(2)).to_have_text("Save as tab…")
+    page.get_by_role("menuitem", name="Add a tab…").click()
     menu = page.locator(".task-menu")
     expect(menu.locator(".task-menu-row button")).to_have_text(["Just me", "Everyone"])
     expect(menu.get_by_role("menuitem", name="Just me")).to_have_attribute("aria-pressed", "true")
@@ -872,38 +940,40 @@ def test_the_plus_adds_a_tab_from_presets(page, wiki):
     expect(added).to_have_attribute("data-tab-filter", "by:+7")
     assert list_tabs_e_shared(page) == shared
     # For Everyone: the menu again with Everyone pressed, then a preset into the list's set.
-    plus.click()
+    menu = add_tab_menu(page)
     menu.get_by_role("menuitem", name="Everyone").click()
     expect(menu.get_by_role("menuitem", name="Everyone")).to_have_attribute("aria-pressed", "true")
     menu.get_by_role("menuitem", name="Tomorrow").click()
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Tomorrow"])
     assert [t["name"] for t in list_tabs_e_shared(page)] == [t["name"] for t in shared] + ["Tomorrow"]
-    plus.click()
+    menu = add_tab_menu(page)
     menu.get_by_role("menuitem", name="Everyone").click()
     menu.get_by_role("menuitem", name="Tomorrow").click()
     expect(page.locator(".task-undo-toast")).to_contain_text("Two tabs are called")
-    # Save the filter…: offered while the field holds words, the dialog with them.
+    # With words in the field the menu is the same: they are saved by Save as tab.
     page.goto("/tasks?list=shop")
     page.locator("#task-filter-search").fill("#food")
-    plus.click()
-    menu.get_by_role("menuitem", name="Save the filter…").click()
-    expect(page.locator("#task-tab-where")).to_contain_text("The filter “#food”")
-    expect(page.locator("#task-tab-modal").get_by_label("Just me")).to_be_checked()
+    menu = add_tab_menu(page)
+    expect(menu.locator(":scope > [role=menuitem]")).to_have_text(["Today", "Tomorrow", "Next 7 days"])
 
 
-def test_the_plus_is_not_in_sharing_mode(page, wiki):
+def test_add_a_tab_is_not_in_sharing_mode(page, wiki):
     make_list(page, "shop")
     page.goto("/tasks?list=shop")
-    expect(page.locator(".tasks-tabs-plus")).to_have_count(1)
+    more_menu(page)
+    expect(page.get_by_role("menuitem", name="Add a tab…")).to_be_visible()
     page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
     page.goto("/tasks?list=shop")
     expect(page.locator("html.sharing")).to_have_count(1)
-    expect(page.locator(".tasks-tabs-plus")).to_have_count(0)
+    expect(page.locator("#tasks-tabs")).to_be_visible()
+    # Sharing mode has no ⋯ menu at all, so nothing offers it.
+    expect(page.locator(".page-menu-btn:visible, .tasks-more-btn:visible")).to_have_count(0)
+    expect(page.locator("[data-tasks-action=addtab]:visible")).to_have_count(0)
 
 
-def test_the_plus_adds_the_first_tab_for_everyone(page, wiki):
+def test_add_a_tab_adds_the_first_tab_for_everyone(page, wiki):
     """All tasks with no set of everyone's saved: the page draws the
-    default, Open alone, as everyone's, and Everyone in the + adds the first
+    default, Open alone, as everyone's, and Everyone in Add a tab… adds the first
     tab after it (not "Open once")."""
     path = wiki.root / layout.lists_file()
     assert not path.exists() or "all_tabs" not in json.loads(path.read_text())   # a new wiki has none
@@ -911,8 +981,7 @@ def test_the_plus_adds_the_first_tab_for_everyone(page, wiki):
     tabs = page.locator("#tasks-tabs")
     expect(tabs).to_have_attribute("data-tabs-whose", "own shared")
     assert json.loads(tabs.get_attribute("data-tabs-shared")) == [{"name": "Open", "open": "1"}]
-    page.locator(".tasks-tabs-plus").click()
-    menu = page.locator(".task-menu")
+    menu = add_tab_menu(page)
     menu.get_by_role("menuitem", name="Everyone").click()
     menu.get_by_role("menuitem", name="Tomorrow").click()
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Tomorrow"])
@@ -929,8 +998,7 @@ def test_just_me_over_a_name_of_everyones_says_so(page, wiki):
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs [role=tab]", has_text="Today")).to_have_count(1)
     where = page.locator("#task-tab-where")
-    page.locator(".tasks-tabs-plus").click()
-    page.locator(".task-menu").get_by_role("menuitem", name="Today").click()
+    add_tab_menu(page).get_by_role("menuitem", name="Today").click()
     expect(page.locator("#task-tab-modal")).to_be_visible()
     expect(where).to_contain_text("Everyone’s tab “Today” is then hidden for you")
     page.locator("#task-tab-modal [name=name]").fill("Today mine")
@@ -955,8 +1023,7 @@ def test_renaming_an_own_tab_over_everyones_says_so(page, wiki):
     today_tabs(page, opens_on="")
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs [role=tab]", has_text="Today")).to_have_count(1)
-    page.locator(".tasks-tabs-plus").click()
-    page.locator(".task-menu").get_by_role("menuitem", name="Tomorrow").click()
+    add_tab_menu(page).get_by_role("menuitem", name="Tomorrow").click()
     expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-own", "1")
     tabs_edit_menu(page, "Tomorrow").get_by_role("menuitem", name="Rename…").click()
     where = page.locator("#task-tab-where")
@@ -969,8 +1036,8 @@ def test_renaming_an_own_tab_over_everyones_says_so(page, wiki):
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Later"])
 
 
-def test_the_plus_adds_each_preset_with_its_filter(page, wiki):
-    """Each preset of the + is added with its filter: Today by:today,
+def test_add_a_tab_adds_each_preset_with_its_filter(page, wiki):
+    """Each preset of Add a tab… is added with its filter: Today by:today,
     Tomorrow by:tomorrow, Next 7 days by:+7 (Just me, on a list whose set
     has none of them)."""
     make_list(page, "shop")
@@ -978,8 +1045,7 @@ def test_the_plus_adds_each_preset_with_its_filter(page, wiki):
     assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": [{"name": "Open", "open": "1"}], "was_tabs": was}).ok
     for name, words in (("Today", "by:today"), ("Tomorrow", "by:tomorrow"), ("Next 7 days", "by:+7")):
         page.goto("/tasks?list=shop")
-        page.locator(".tasks-tabs-plus").click()
-        page.locator(".task-menu").get_by_role("menuitem", name=name).click()
+        add_tab_menu(page).get_by_role("menuitem", name=name).click()
         expect(page.locator("#tasks-tabs .active")).to_have_text([name])
         expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-filter", words)
         expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-own", "1")
@@ -987,15 +1053,14 @@ def test_the_plus_adds_each_preset_with_its_filter(page, wiki):
 
 
 def test_the_inbox_asks_no_whom(page, wiki):
-    """The Inbox's tabs are one's own: Save as tab and the + ask no Just
+    """The Inbox's tabs are one's own: Save as tab and Add a tab… ask no Just
     me / Everyone, and a preset is added to its set."""
     page.goto("/tasks?list=inbox")
     page.locator("#task-filter-search").fill("#food")
     page.locator(".chip-input-save").click()
     expect(page.locator("#task-tab-modal [data-tab-whom]")).to_be_hidden()
     page.locator("#task-tab-modal").get_by_role("button", name="Cancel").click()
-    page.locator(".tasks-tabs-plus").click()
-    menu = page.locator(".task-menu")
+    menu = add_tab_menu(page)
     expect(menu.locator(".task-menu-row button")).to_have_count(0)
     menu.get_by_role("menuitem", name="Tomorrow").click()
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Tomorrow"])
@@ -1032,7 +1097,7 @@ def test_no_choice_of_whom_saves_nothing(page, wiki):
 
 def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
     """pat, outside the main space, sees the default tabs (Open alone) and
-    none of everyone's set (here with a Today): a Today added from the + is
+    none of everyone's set (here with a Today): a Today added from Add a tab… is
     pat's own, and Edit on it starts from its filter and saves the limit
     there."""
     today_tabs(page, opens_on="")
@@ -1046,8 +1111,7 @@ def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own")
     expect(tabs_edit_names(page)).to_have_text(["Open"])
-    page.locator(".tasks-tabs-plus").click()
-    page.locator(".task-menu").get_by_role("menuitem", name="Today").click()
+    add_tab_menu(page).get_by_role("menuitem", name="Today").click()
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Today"])
     tabs_edit_menu(page, "Today").get_by_role("menuitem", name="Edit…").click()
     expect(page.locator("#task-tab-modal [name=filter]")).to_have_value("by:today")
@@ -7000,48 +7064,51 @@ def test_today_sorts_as_open_does_and_keeps_its_own_sort(page, wiki):
 
 
 def test_a_sort_shows_and_one_click_goes_back_to_the_manual_order(page, wiki):
-    """A sort turns dragging off, so it is seen: the Order menu is marked
-    while the tab is sorted, and a button beside it goes back to the manual
-    order. Each tab has its own, as it has its own sort."""
+    """A sort turns dragging off, so it is seen: the Order menu, an icon in
+    the manual order, is marked and says by what while the tab is sorted,
+    and its first entry goes back. Each tab has its own, as it has its own
+    sort."""
     today_tabs(page)   # All tasks with a Today, opening on it
     today = date.today().isoformat()
     for t in ("Alpha", "Bravo"):
         page.request.post("/api/tasks", data={"title": t, "start_date": today})
     page.goto("/tasks?view=open&group=none")
     sel = page.locator("select.tasks-sort")
-    back = page.locator(".tasks-sort-reset")
+    words = lambda: sel.evaluate("el => getComputedStyle(el).color !== 'rgba(0, 0, 0, 0)'")
     expect(sel).to_have_value("manual")
     expect(sel).not_to_have_class(re.compile("tasks-sort--on"))
-    expect(back).to_be_hidden()
+    expect(page.locator(".tasks-sort-reset")).to_have_count(0)
+    # An icon: no wider than a button of one sign, its words not drawn but in its hover.
+    icon = box_of(sel)["width"]
+    assert icon <= 36 and not words()
+    expect(sel).to_have_attribute("title", "Order (o): Manual, Due date or Created")
     plain = sel.evaluate("el => getComputedStyle(el).backgroundColor")
     sel.select_option("due")
     expect(sel).to_have_class(re.compile("tasks-sort--on"))
     assert sel.evaluate("el => getComputedStyle(el).backgroundColor") != plain
-    expect(back).to_be_visible()
-    expect(back).to_have_attribute("aria-label", "Back to Manual")
+    assert box_of(sel)["width"] > icon + 20 and words()
     expect(page.locator(".task-item[data-drag]")).to_have_count(0)
-    # Today is not sorted: nothing to go back from.
+    # Today is not sorted: an icon again.
     open_tab(page, "focus")
     expect(sel).to_have_value("manual")
-    expect(back).to_be_hidden()
+    expect(sel).not_to_have_class(re.compile("tasks-sort--on"))
     # Marked after a reload too, and on the board.
     open_tab(page, "open")
     page.reload()
     expect(sel).to_have_class(re.compile("tasks-sort--on"))
     page.locator(".tasks-cut [data-group=day]").click()
-    expect(back).to_be_hidden()                       # Plan's sort is its own
+    expect(sel).not_to_have_class(re.compile("tasks-sort--on"))   # Plan's sort is its own
     page.keyboard.press("o")
-    expect(back).to_be_visible()
+    expect(sel).to_have_class(re.compile("tasks-sort--on"))
     page.locator(".tasks-cut [data-group=none]").click()
-    # One click: the manual order, which drags, and the mark is gone.
-    back.click()
-    expect(sel).to_have_value("manual")
+    # Its first entry: the manual order, which drags, and the mark is gone.
+    sel.select_option("manual")
     expect(sel).not_to_have_class(re.compile("tasks-sort--on"))
-    expect(back).to_be_hidden()
+    assert box_of(sel)["width"] == icon
     expect(page.locator(".task-item[data-drag]")).to_have_count(2)
     page.reload()
     expect(sel).to_have_value("manual")
-    expect(back).to_be_hidden()
+    expect(sel).not_to_have_class(re.compile("tasks-sort--on"))
 
 
 def test_open_by_deadline_does_not_reorder(page, wiki):
@@ -7096,7 +7163,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     page.locator(".page-header .page-menu-btn").click()
     menu = page.locator("#page-menu")
     # The page's one ⋯ menu: the view's settings and tabs, export and import, and New list…; a list's own actions aren't All tasks'.
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "New list…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     dialog = page.locator("#list-new-dialog")
     expect(dialog).to_be_visible()
@@ -7124,7 +7191,7 @@ def test_new_list_from_the_tasks_pages_menu(team15b_mate, page, wiki):
     assert not (wiki.root / "lists").exists()                          # a list is no page
     # On a list the menu has its actions too; the same name again is refused in the dialog.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     menu.get_by_role("menuitem", name="New list…").click()
     name.fill("shop")
     page.locator("#list-new-submit").click()
@@ -7222,7 +7289,7 @@ def test_pin_and_move_first_from_a_lists_menu(team15b_mate, page, wiki):
     # The menu has no Move first: the pills are put in order by dragging them
     # (the list switcher), which the route does here.
     page.locator(".page-header .page-menu-btn").click()
-    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
+    expect(menu.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "New list…", "Rename…", "Unpin", "Follow list", "Delete…", "Export tasks", "Import tasks…"])
     page.keyboard.press("Escape")
     assert page.request.post("/tasks/pin-list", form={"list": "work", "pin": "first"}).ok
     page.goto("/tasks?list=work")
@@ -7477,7 +7544,7 @@ def test_settings_are_in_the_more_menu_on_a_phone(new_page, wiki):
     phone.goto("/page/shopping")
     expect(phone.locator("#task-settings-btn")).to_have_count(0)
     more_menu(phone)
-    expect(phone.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "Export tasks", "Import tasks…"])
+    expect(phone.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "Export tasks", "Import tasks…"])
     phone.get_by_role("menuitem", name="List settings…").click()
     dialog = phone.locator("#task-settings-modal")
     expect(dialog).to_be_visible()
@@ -7508,7 +7575,7 @@ def test_export_and_import_a_lists_tasks(page, wiki, tmp_path):
         chooser.value.set_files(file)
 
     more.click()
-    expect(page.get_by_role("menuitem")).to_have_text(["List settings…", "Save as tab…", "Export tasks", "Import tasks…"])
+    expect(page.get_by_role("menuitem")).to_have_text(["List settings…", "Add a tab…", "Save as tab…", "Export tasks", "Import tasks…"])
     with page.expect_download() as got:
         page.get_by_role("menuitem", name="Export tasks").click()
     assert re.fullmatch(r"zone-tasks-shop-\d{4}-\d\d-\d\d\.json", got.value.suggested_filename)

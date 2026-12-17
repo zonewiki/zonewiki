@@ -357,7 +357,7 @@ def test_whoever_sees_a_list_exports_it(alice, wiki):
     sign_in(alice, "bob")
     alice.goto("/tasks?list=team")
     more_menu(alice)
-    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Save as tab…", "New list…", "Pin", "Follow list", "Export tasks", "Import tasks…"])
+    expect(alice.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Add a tab…", "Save as tab…", "New list…", "Pin", "Follow list", "Export tasks", "Import tasks…"])
     alice.keyboard.press("Escape")
     sign_in(alice, "carol")
     alice.goto("/tasks?list=team")

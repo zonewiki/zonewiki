@@ -239,10 +239,11 @@
 }
 
 /* Filters/sort/New sit inline at the right end of the header band, on the
-   tabs' line. The 20rem basis (not the fields' natural width) is what keeps
-   them there: the band wraps under the tabs only when less than that is left. */
+   tabs' line. The 18rem basis (not the fields' natural width: the filter's
+   12rem, the Order's icon, +) is what keeps them there: the band wraps under
+   the tabs only when less than that is left. */
 .tasks-toolbar {
-  display: flex; gap: .4rem; flex: 1 1 20rem; min-width: 0;
+  display: flex; gap: .4rem; flex: 1 1 18rem; min-width: 0;
   align-items: center; justify-content: flex-end;
 }
 .tasks-toolbar select, .tasks-toolbar input {
@@ -283,10 +284,14 @@ div.chip-input > input {
 div.chip-input:has(> input:not(:placeholder-shown)) > .chip-input-clear,
 div.chip-input:has(> .tag-chip:not(.tag-chip-locked)) > .chip-input-clear { display: block; }
 @media (pointer: coarse) { .chip-input-clear { padding: .3rem .55rem; } }
-/* Save as tab (js/taskeditabs.js): beside the ×, while it is there. */
+/* Save as tab (js/taskeditabs.js): a disk beside the ×, while it is there. */
 .chip-input-save {
-  display: none; flex: none; border: none; background: none; color: var(--link); cursor: pointer;
-  font: inherit; font-size: .75rem; line-height: 1; padding: .2rem .35rem; border-radius: 3px; white-space: nowrap;
+  display: none; flex: none; border: none; background: none; cursor: pointer;
+  line-height: 1; padding: .2rem .3rem; border-radius: 3px;
+}
+.chip-input-save::before {
+  content: ""; display: block; width: .9rem; height: .9rem; background: var(--link);
+  -webkit-mask: var(--save-tab-icon) center / contain no-repeat; mask: var(--save-tab-icon) center / contain no-repeat;
 }
 .chip-input-save:hover { background: var(--code-bg); }
 div.chip-input:has(> input:not(:placeholder-shown)) > .chip-input-save,
@@ -332,28 +337,16 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .tasks-toolbar .btn { flex: none; }
 
 /* The header as it fits (js/taskfit.js, data-fit): what it gives up so the
-   filter field keeps room to type, in this order. */
+   filter field keeps room to type. */
 .tasks-header[data-fit~="label"] .task-add-label { display: none; }
-.tasks-header[data-fit~="save"] .chip-input-save { font-size: 0; padding: .2rem .3rem; }
-.tasks-header[data-fit~="save"] .chip-input-save::before {
-  content: ""; display: inline-block; width: .85rem; height: .85rem; vertical-align: middle; background: var(--link);
-  -webkit-mask: var(--save-tab-icon) center / contain no-repeat; mask: var(--save-tab-icon) center / contain no-repeat;
-}
-.tasks-header[data-fit~="order"] select.tasks-sort {
-  width: 2rem; padding: 0; color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='14' viewBox='0 0 12 14'%3E%3Cpath d='M6 0l4 5H2zM6 14l-4-5h8z' fill='%236b7280'/%3E%3C/svg%3E");
-  background-position: center;
-}
 .tasks-header[data-fit~="wrap"] .tasks-toolbar { flex-basis: 100%; }
 :root {
-  --save-tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3 1h10v14l-5-3.5L3 15z'/%3E%3C/svg%3E");
+  --save-tab-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M3 1h8.5L14 3.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1zM5 2.5h5v3H5zM4.5 9h7v4h-7z'/%3E%3C/svg%3E");
 }
 /* Tabs the line can't hold, under More ▾ at its end. */
 .view-tabs [data-folded] { display: none; }
 .tasks-tabs-more[hidden] { display: none; }
 .tasks-header .tasks-tabs-more { flex: none; padding-inline: .5rem; color: var(--muted); font-size: .85rem; }
-/* The + after them (js/taskeditabs.js): a tab from presets, or the filter. */
-.tasks-header .tasks-tabs-plus { flex: none; padding-inline: .55rem; color: var(--muted); font-weight: 600; }
 /* Who a new tab is for, in the Save as tab dialog: Just me / Everyone. */
 .task-tab-whom { display: flex; gap: 1rem; align-items: center; border: 0; padding: 0; margin: .5rem 0 0; }
 .task-tab-whom[hidden] { display: none; }
@@ -826,21 +819,19 @@ div.task-card-comment > .task-comment-when { display: block; }
 .tasks-more-btn { display: inline-flex; align-items: center; justify-content: center; padding-inline: .45rem; color: var(--muted); }
 .tasks-toolbar select.tasks-sort { flex: none; }
 .tasks-sort[hidden] { display: none; }
-/* Sorted (not the manual order): the dropdown takes the accent, and the ×
-   after it, joined to it, goes back to the order that is dragged in. */
+/* The Order in the manual order: an icon, its words in its menu and its hover. */
+.tasks-toolbar select.tasks-sort:not(.tasks-sort--on) {
+  width: 2rem; padding: .25rem 0; color: transparent;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='14' viewBox='0 0 12 14'%3E%3Cpath d='M6 0l4 5H2zM6 14l-4-5h8z' fill='%236b7280'/%3E%3C/svg%3E");
+  background-position: center;
+}
+/* Sorted: it takes the accent and says by what, so a list that doesn't
+   drag shows why; its first entry is the way back. */
 .tasks-toolbar select.tasks-sort--on {
-  border-color: var(--btn-primary); border-radius: 4px 0 0 4px;
+  border-color: var(--btn-primary);
   background-color: color-mix(in srgb, var(--btn-primary) 14%, var(--surface));
-  font-weight: 600; align-self: stretch;
+  font-weight: 600;
 }
-.tasks-sort-reset[hidden] { display: none; }
-.tasks-header .tasks-sort-reset {
-  flex: none; align-self: stretch; margin-left: -.4rem; padding: 0 .5rem;
-  border: 1px solid var(--btn-primary); border-left: none; border-radius: 0 4px 4px 0;
-  background: color-mix(in srgb, var(--btn-primary) 14%, var(--surface));
-  color: var(--fg); font-size: 1rem; line-height: 1;
-}
-.tasks-header .tasks-sort-reset:hover { background: color-mix(in srgb, var(--btn-primary) 28%, var(--surface)); }
 /* What the Open tab shows: one list, the Plan board, by person, by list.
    A segmented control lighter than the tabs it modifies: an outline in the
    border's grey, the current choice shaded, not filled. */
@@ -1234,7 +1225,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 /* Updates (/updates: the task app on that page): news, in no tab and no order: the filter
    field alone above the list. A task read since stays, dimmed; Mark read
    sees one without opening it. */
-.tasks-app[data-init-updates] .view-tabs, .tasks-app[data-init-updates] .tasks-cut, .tasks-app[data-init-updates] .tasks-sort, .tasks-app[data-init-updates] .tasks-sort-reset,
+.tasks-app[data-init-updates] .view-tabs, .tasks-app[data-init-updates] .tasks-cut, .tasks-app[data-init-updates] .tasks-sort,
 .tasks-app[data-init-updates] [id^="task-add-btn"], .tasks-app[data-init-updates] .tasks-footer { display: none; }
 #updates-read-btn[hidden] { display: none; }
 .task-item.task-update.task-closed { opacity: 1; }   /* news that a task was closed is as loud as any */
@@ -1538,7 +1529,6 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
   .tasks-filter-btn[aria-expanded="true"], .tasks-filtered .tasks-filter-btn { color: var(--fg); background: var(--code-bg); }
   .tasks-header .tasks-more-btn { order: 3; align-self: stretch; }
   .tasks-header [id^="task-add-btn"] { order: 4; }
-  .tasks-header .tasks-tabs-plus { order: 1; align-self: stretch; }
   /* The line's end, where a second one follows. */
   .tasks-header:has(> .tasks-cut:not([hidden]), .tasks-sort:not([hidden]))::after {
     content: ""; order: 5; flex-basis: 100%; height: 0; margin-bottom: -.4rem;
@@ -1546,7 +1536,6 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
   .tasks-cut { order: 6; display: flex; flex: 1 1 0; }
   .tasks-cut button { flex: 1 1 0; height: 1.95rem; padding: 0 .45rem; }
   .tasks-header select.tasks-sort { order: 7; }
-  .tasks-header .tasks-sort-reset { order: 7; margin-left: -.6rem; }
   .tasks-header div.chip-input, .tasks-header > input, .tasks-toolbar > input { order: 8; flex: 1 1 100%; }
   .tasks-header:not(.tasks-filter-open):not(.tasks-filtered) :is(div.chip-input, .tasks-toolbar > input) { display: none; }
   /* Task editor: full screen on phones (it is a whole form, not a popup). */

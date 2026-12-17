@@ -400,12 +400,10 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
     # The Order menu says whose order this is.
     order = page.locator("select.tasks-sort")
     expect(order.locator("option").first).to_have_text("My order")
-    expect(order).to_have_attribute("title", "Order (o). My order is yours alone: ranking here moves nothing in a list")
-    # And the way back from a sort names it.
+    expect(order).to_have_attribute("title", "Order (o): My order (yours alone: ranking here moves nothing in a list), Due date or Created")
+    # And the way back from a sort is that entry.
     order.select_option("due")
-    back = page.locator(".tasks-sort-reset")
-    expect(back).to_have_attribute("aria-label", "Back to My order")
-    back.click()
+    order.select_option(label="My order")
     expect(order).to_have_value("manual")
     expect(titles).to_have_text(["Two", "One"])
     one, two = task(page, "One")["id"], task(page, "Two")["id"]
@@ -419,7 +417,7 @@ def test_ranking_in_my_tasks_leaves_the_lists_order_alone(alice):
     page.goto("/tasks?list=team&view=open&group=none")
     expect(titles).to_have_text(["Two", "One"])
     expect(order.locator("option").first).to_have_text("Manual")
-    expect(order).to_have_attribute("title", "Order (o)")
+    expect(order).to_have_attribute("title", "Order (o): Manual, Due date or Created")
     # Back in My tasks, One is where it was put.
     page.goto("/tasks?list=mine&view=open&group=none")
     expect(titles).to_have_text(["One", "Two"])

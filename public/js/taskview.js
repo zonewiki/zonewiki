@@ -54,7 +54,7 @@ function unfoldFor(id) {
   return true;
 }
 
-// Open and Today sorted by deadline or by creation (the Order dropdown; o
+// Open and Today sorted by deadline or by creation (the Order menu; o
 // cycles it) instead of the manual order (TasksCore.SORTS), as a list or
 // grouped. Nothing reorders in them: ordering is done back in the manual
 // order. Each tab's sort is remembered for this browser tab only
@@ -66,7 +66,6 @@ const SORT_MODES = ['manual', 'due', 'created'];
 const SORT_TITLES = { manual: 'the manual order', due: 'by deadline', created: 'newest first' };
 const sortKey = () => 'zone-tasks-sort:' + [location.pathname, app.appEl?.dataset.initList || '',
   app.appEl?.dataset.initTag || '', app.instanceId].join('|');
-const sortReset = app.sortSel?.parentElement.querySelector('.tasks-sort-reset');
 let sortModes = {};   // sortTab() → 'manual' | 'due' | 'created'; missing: the tab's own
 try { sortModes = JSON.parse(sessionStorage.getItem(sortKey())) || {}; } catch (_) {}
 // The shown tab's sort, when not the manual order. A filter tab's is its
@@ -81,10 +80,10 @@ function applySort() {
   if (!app.sortSel) return;
   app.sortSel.hidden = !sorts();
   app.sortSel.value = activeSort() || 'manual';
-  // A sort shows: the dropdown is tinted and has the click back beside it,
-  // so a task that doesn't drag has its reason on the screen.
+  // A sort shows: the Order, an icon in the manual order, is tinted and
+  // says its name (tasks.css), so a task that doesn't drag has its reason
+  // on the screen; its first entry is the way back.
   app.sortSel.classList.toggle('tasks-sort--on', !!activeSort());
-  if (sortReset) sortReset.hidden = !activeSort();
 }
 function setSort(mode) {
   if (!sorts()) return;
@@ -100,7 +99,6 @@ function cycleSort() {
   setSort(SORT_MODES[(SORT_MODES.indexOf(mode) + 1) % SORT_MODES.length]);
 }
 app.sortSel?.addEventListener('change', () => setSort(app.sortSel.value));
-sortReset?.addEventListener('click', () => { setSort('manual'); app.sortSel.focus(); });
 
 // The Open tab shows every open task one of a few ways, which the control
 // beside the tabs picks (.tasks-cut; d goes through them): as one list

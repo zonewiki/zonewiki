@@ -10,8 +10,8 @@
 // /api/tasks/settings, which decides: offering is no check. After a save
 // the page loads again and forgets what this browser tab chose
 // (forgetSession), so no tab index outlives its set.
-// A + at the end of the tabs adds one from presets (Today, Tomorrow, Next 7
-// days) or Save the filter…; a new tab asks who it is for (Just me /
+// Add a tab… in the ⋯ menu adds one from presets (Today, Tomorrow, Next 7
+// days); a new tab asks who it is for (Just me /
 // Everyone) where both sets may be saved, Just me at first.
 // All tasks shows everyone's tabs, then the viewer's own (data-tab-own), one
 // of theirs taking the place of everyone's of its name: who may not change
@@ -173,36 +173,28 @@ function saveAsTab(whom = 'own') {
   if (choice) { f.whom.value = whom; sayWhere(''); }
 }
 
-// ── The + at the end of the tabs: a preset, or Save the filter… ──
+// ── Add a tab… (the ⋯ menu's, below): a preset ──
 // Where the page offers a save (whose), not in sharing mode (nor on
 // Updates, which has none). Just me / Everyone at the menu's top, where
 // there is a choice: picking one opens the menu again with it chosen.
-const plus = document.createElement('button');
-plus.type = 'button';
-plus.className = 'btn tasks-tabs-plus';
-plus.textContent = '+';
-plus.title = 'Add a tab';
-plus.setAttribute('aria-label', 'Add a tab');
-plus.setAttribute('aria-haspopup', 'menu');
-const tabsPlus = !sharingOn() && !app.initUpdates ? plus : null;
-tabsPlus && tabsEl.after(tabsPlus);
-function plusMenu(whom = 'own') {
-  const presets = PRESETS.map(([name], i) => [`preset:${i}`, name]);
+// The filter's own way in is Save as tab, beside it in the ⋯ menu and in
+// the filter field.
+const adds = !sharingOn() && !app.initUpdates;
+// The ⋯ the menu opens under: the page's on the Tasks page, else the
+// toolbar's; the tabs should neither be drawn (a menu needs an anchor).
+const moreAnchor = () => [app.appEl?.querySelector('.tasks-more-btn'), document.querySelector('.page-menu-btn')]
+  .find(el => el?.getClientRects().length) ?? tabsEl;
+function addMenu(whom = 'own') {
   const items = [
     ...(choice ? [{ row: 'For', items: [['whom:own', 'Just me', 'Just me', '', whom === 'own'], ['whom:shared', 'Everyone', 'Everyone', '', whom === 'shared']] }, '-'] : []),
-    ...presets,
-    ...(userWords() ? ['-', ['savefilter', 'Save the filter…']] : []),
+    ...PRESETS.map(([name], i) => [`preset:${i}`, name]),
   ];
   app.showMenu('Add a tab', items, action => {
-    if (action.startsWith('whom:')) plusMenu(action.slice(5));
-    else if (action === 'savefilter') saveAsTab(whom);
-    else {
-      const [name, filter] = PRESETS[Number(action.slice(7))];
-      addPreset(whom, { name, filter });
-    }
-  }, plus);
+    if (action.startsWith('whom:')) { addMenu(action.slice(5)); return; }
+    const [name, filter] = PRESETS[Number(action.slice(7))];
+    addPreset(whom, { name, filter });
+  }, moreAnchor());
 }
-plus.addEventListener('click', () => plusMenu());
 
 // ── A tab's menu ──
 // The tab a button of the control stands for, the set it is in, and the
@@ -297,8 +289,8 @@ if (app.filterSearch) {
   const inline = document.createElement('button');
   inline.type = 'button';
   inline.className = 'chip-input-save';
-  inline.textContent = 'Save as tab';
-  inline.title = 'Save this filter as a tab of its own';
+  inline.title = 'Save this filter as a tab';
+  inline.setAttribute('aria-label', 'Save as tab');
   inline.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the field
   inline.addEventListener('click', () => saveAsTab());
   (app.filterSearch.parentElement.querySelector('.chip-input-clear') || app.filterSearch).after(inline);
@@ -306,12 +298,13 @@ if (app.filterSearch) {
 
 // ── The ⋯ menu's (js/tasksettings.js) ──
 const ownSet = !selfSet && whose.has('own') && sets.own.length > 0;
-const tabActions = () => [['savetab', 'Save as tab…'], ...(ownSet ? [['everyones', 'Use everyone’s tabs']] : [])];
+const tabActions = () => [...(adds ? [['addtab', 'Add a tab…']] : []), ['savetab', 'Save as tab…'], ...(ownSet ? [['everyones', 'Use everyone’s tabs']] : [])];
 function runTabAction(action) {
-  if (action === 'savetab') saveAsTab();
+  if (action === 'addtab') addMenu();
+  else if (action === 'savetab') saveAsTab();
   else if (action === 'everyones') notify(save('own', { tabs: [] }, ''));
   else return false;
   return true;
 }
-return { tabActions, runTabAction, tabsPlus };
+return { tabActions, runTabAction };
 }
