@@ -131,3 +131,24 @@ func TestListHrefKeepsTheSlash(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 }
+
+// The zero Owner (no one's) has no space: its list's address, a plain name
+// read in it and its space are none of the main space's, so a zero home
+// that reaches the lists resolves to no list rather than the main space's.
+func TestTheZeroOwnersListIsNoSpacesList(t *testing.T) {
+	t.Parallel()
+	zero, main := taskmodel.Owner{}, taskmodel.SharedOwner()
+	lists := map[string]ListInfo{ListRef(main, "todo"): {Name: "todo", Owner: main}}
+	if got := ListRef(zero, "todo"); got == ListRef(main, "todo") {
+		t.Errorf("ListRef(zero, todo) = %q, the main space's list's address", got)
+	}
+	if got := ListRefIn("todo", zero); got == ListRefIn("todo", main) {
+		t.Errorf("ListRefIn(todo, zero) = %q, the main space's list", got)
+	}
+	if got := ListSpace(zero); got == ListSpace(main) {
+		t.Errorf("ListSpace(zero) = %q, the main space", got)
+	}
+	if l, ok := ResolveListIn("todo", zero, lists); ok {
+		t.Errorf("todo read in no one's space resolves to %+v", l)
+	}
+}

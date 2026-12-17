@@ -74,8 +74,12 @@ func (a ListAddress) String() string {
 // an asker who reads it names it: "" for the main space (a plain name
 // where there is no page), "private" for a user's own (only its user sees
 // it), "private/<space>" for one of their private spaces, a made space's
-// name.
+// name. The zero Owner (no one's) gets its String, which no space is
+// named, so its lists' addresses name no list and never the main space's.
 func addressSpace(owner taskmodel.Owner) string {
+	if owner.Check() != nil {
+		return owner.String()
+	}
 	if g, ok := owner.Group(); ok {
 		return g
 	}
