@@ -55,6 +55,9 @@ import (
 // the file, with its user alone (Make shared… of each list, then Remove).
 // Returns the made space's name.
 func (sps *Spaces) SharePrivateOp(ph shared.PagesHeld, user access.Asker, space, nameText, title string, entries []people.SpaceEntry, yes string) (string, error) {
+	if err := sps.CheckHeld(ph, "SharePrivateOp"); err != nil {
+		return "", err
+	}
 	sp, err := sps.shareSpace(user, space, nameText, title, entries)
 	if err != nil {
 		return "", err

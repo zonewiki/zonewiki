@@ -59,6 +59,9 @@ func (sps *Spaces) ownPrivateSpace(user access.Asker, name string) bool {
 // user's personal lists are first written as addresses (keepPlainLists).
 // No line in .zone/spaces.log: the file is its user's. Returns the name.
 func (sps *Spaces) MakePrivateSpaceOp(ph shared.PagesHeld, user access.Asker, nameText, title string) (string, error) {
+	if err := sps.CheckHeld(ph, "MakePrivateSpaceOp"); err != nil {
+		return "", err
+	}
 	if !sps.MayMakePrivateSpace(user) {
 		return "", refusal.RefuseSaid(refusal.RefusedReadOnly, sps.WriteRefused(user, place.Place{}))
 	}

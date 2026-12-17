@@ -26,6 +26,9 @@ import (
 // files' lock, taken after the page lock as every write takes it; a task's
 // upload or a registry is committed as any other draft.
 func (cn *Content) CommitDrafts(ph shared.PagesHeld) error {
+	if err := cn.CheckHeld(ph, "CommitDrafts"); err != nil {
+		return err
+	}
 	cn.TaskFiles.Lock()
 	defer cn.TaskFiles.Unlock()
 	authors, err := cn.Writers()

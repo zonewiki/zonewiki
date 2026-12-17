@@ -36,6 +36,25 @@ func taskDraftID(t *testing.T, path, title string) string {
 	return ""
 }
 
+// taskDraftOfAlice: alice's task "Sow the beans" written in cn with its
+// commit failing, so its task file stays placed and uncommitted, noted as
+// alice's; the file's path in the wiki (rel) and on disk. Commits go
+// through again after it.
+func taskDraftOfAlice(t *testing.T, cn *Content) (rel, path string) {
+	t.Helper()
+	fail := true
+	taskDraftFailing(cn, &fail)
+	defer func() { fail = false }()
+	if _, err := taskDraftCreate(cn, "alice", "Sow the beans"); err == nil {
+		t.Fatal("the task write's commit didn't fail")
+	}
+	path = taskDraftsLeft(cn)["alice"]
+	if path == "" {
+		t.Fatal("no task file left uncommitted as alice's")
+	}
+	return filepath.ToSlash(must(filepath.Rel(cn.Cfg.Data, path))), path
+}
+
 // A task write placed and not committed is committed by the exit's
 // CommitDrafts as a task write's catch-up commits it: in its writer's
 // name, the tasks it changed named in Task: trailers, not as a page's
@@ -44,28 +63,8 @@ func TestCommitDraftsCommitsAFailedTaskLandingInItsWritersName(t *testing.T) {
 	t.Parallel()
 	storeOnDiskOnly(t, "a task landing whose commit failed leaves its file placed, uncommitted: SQLite's landing is all or nothing")
 	cn := importOpContent(t)
-	fail := true
-	cn.Steps = func(step store.Step, l store.Landing) error {
-		if fail && step == store.StepCommit && len(l.Writes) > 0 {
-			return errors.New("git commit failed")
-		}
-		return nil
-	}
-	if _, err := taskDraftCreate(cn, "alice", "Sow the beans"); err == nil {
-		t.Fatal("the task write's commit didn't fail")
-	}
-	var rel string
-	for _, line := range strings.Split(cn.RunGit("status", "--porcelain", "-uall").Stdout, "\n") {
-		if f := strings.TrimSpace(line); len(f) > 3 && tasksyntax.IsTaskFile(f[3:]) {
-			rel = f[3:]
-		}
-	}
-	path := filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-	if rel == "" || draftWriterOf(cn, path) != "alice" {
-		t.Fatalf("no task file left uncommitted as alice's (%q)", rel)
-	}
+	rel, path := taskDraftOfAlice(t, cn)
 	beans := taskDraftID(t, path, "Sow the beans")
-	fail = false
 	ph := sharedtest.HoldPages(t, cn)
 	cn.CommitDrafts(ph)
 	if must(cn.IsUncommitted(path)) || draftWriterOf(cn, path) != "" {
