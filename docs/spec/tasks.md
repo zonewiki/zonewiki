@@ -365,7 +365,7 @@ A control of named choices rather than a dropdown: each is one click, the one sh
 The Open tab's default is the source's `group` (Plan without it; `data-init-group`), set in the settings dialog (The Open tab shows).
 A filter tab opens with its own `group`; without one it opens Flat (`none`).
 An embed's or a link's `group=` is over both, on the tab the page opens on (Which tab and how).
-A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|tab:<i>` after it for a filter tab's: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default, and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
+A choice is remembered for the browser tab only (`sessionStorage` `zone-tasks-group:<path>|<list>|<tag>|<instance>`, with `|tab:<mark>` after it for a filter tab's, the mark of its name (`tabMark`, as the tab shown is kept), never its place, so a set saved elsewhere never hands one tab's choice to another: `list`, `days`, `person` or `lists`), as the active tab is, so a fresh load is back at the default, and the Open tab (a click, Tab) opens it (`tabView`, `openGroup`); one the view doesn't offer is Plan on the Open tab and one list on a filter tab (`groupsOffered`, `defaultGroup`, `filterTabView`).
 With more than two choices the control is `.tasks-cut--more`.
 On a phone the control has the line under the tabs, with the Order (The header).
 
@@ -420,6 +420,8 @@ The dialog says what it saves ("The filter “#work”, grouped and in the order
 There is a choice where you may save both the shared set and your own (`data-tabs-whose` holds `shared` and `own`): who manages a shared list, on the list; an owner of the main space, on All tasks.
 **Just me** puts the tab into your own tabs, shown after the shared ones and to you alone; **Everyone** into the shared set, for everyone who sees the list or All tasks.
 So nothing goes to everyone unasked, and what is shared is a choice made on the screen.
+Neither chosen (no value the page knows) is no set: nothing is sent, never everyone's.
+**Just me** with the name of one of everyone's tabs (not Open): the dialog says, before the save, that your tab takes its place for you and later changes to everyone's don't reach you (MergeTabs); a preset of such a name opens the dialog with it first, where the name can be changed, rather than being added at once.
 Where there is no choice the tab goes where it can and the dialog says where: your own, to who may not change the shared set; My tasks' and the Inbox's, which are yours; a private list's, whose set is yours alone; the shared set, to one who may change it but has no private folder (Zonewiki's own account).
 
 #### Adding a tab
@@ -433,7 +435,8 @@ Where there is no choice the tab goes where it can and the dialog says where: yo
 | **Next 7 days** | `by:+7` |
 | **Save the filter…** | The **Save as tab** dialog, with the filter field's words; offered while the field holds words of yours |
 
-A preset is added at once, last, under its name, with no grouping, sort or limit of its own, to the set Just me / Everyone at the top of the menu picks where there is a choice (Who a new tab is for); the page loads again on it, as after any save.
+A preset is added at once (but for Just me over a name of everyone's: the dialog first, Who a new tab is for), last, under its name, with no grouping, sort or limit of its own, to the set Just me / Everyone at the top of the menu picks where there is a choice (Who a new tab is for); the page loads again on it, as after any save.
+On All tasks with no set of everyone's saved yet, the page draws the default (Open alone) as everyone's set (`data-tabs-shared`), so Everyone adds the first tab after Open.
 A preset whose name the set has already (in any case) is refused as any save of a name taken, in a notice.
 The + is where the page offers a save (`data-tabs-whose`), and nowhere else: not to a viewer, not in sharing mode, not on Updates.
 So Today, deleted, is two clicks away again.

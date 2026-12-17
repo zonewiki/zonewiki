@@ -580,3 +580,29 @@ func TestSettingsOwnViewsNeedAPrivateFolder(t *testing.T) {
 		}
 	}
 }
+
+// All tasks with no set of everyone's saved: the owner's page draws the
+// default (Open alone) as everyone's set, so a first tab for Everyone is
+// added after Open and saved against it (never "Open once").
+func TestAllTasksFirstSharedTabStartsFromTheDefault(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	alice := access.AsUser("alice")
+	if raw := wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner).Raw("all_tabs"); raw != nil {
+		t.Fatalf("all_tabs stored: %s", raw)
+	}
+	sv := web(wk)
+	h := sv.buildTasksEmbed(&shared.Req{User: alice}, sv.allTasksParams(alice), 0, false, "", "", "")
+	drawn, _ := tabsViewAttr(h, "data-tabs-shared")
+	was := tasksyntax.DefaultTabs()
+	if drawn != string(tasksyntax.EncodeTabs(was, 4)) {
+		t.Fatalf("data-tabs-shared %q", drawn)
+	}
+	if whose, _ := tabsViewAttr(h, "data-tabs-whose"); !strings.Contains(whose, "shared") {
+		t.Fatalf("whose %q", whose)
+	}
+	if err := wk.Tasks.SetTabs(alice, tasksyntax.SharedAllTabs, was, append(was, tasksyntax.TaskTab{Name: "Today", Filter: "by:today"})); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -885,6 +885,70 @@ def test_the_plus_is_not_in_sharing_mode(page, wiki):
     expect(page.locator(".tasks-tabs-plus")).to_have_count(0)
 
 
+def test_the_plus_adds_the_first_tab_for_everyone(page, wiki):
+    """All tasks with no set of everyone's saved: the page draws the
+    default, Open alone, as everyone's, and Everyone in the + adds the first
+    tab after it (not "Open once")."""
+    path = wiki.root / layout.lists_file()
+    reg = json.loads(path.read_text())
+    reg.pop("all_tabs", None)
+    path.write_text(json.dumps(reg))
+    wait_until(page, lambda: "Today" not in page.request.get("/tasks?view=open").text().partition('data-tabs-shared="')[2].partition('"')[0])
+    page.goto("/tasks?view=open")
+    tabs = page.locator("#tasks-tabs")
+    expect(tabs).to_have_attribute("data-tabs-whose", "own shared")
+    assert json.loads(tabs.get_attribute("data-tabs-shared")) == [{"name": "Open", "open": "1"}]
+    page.locator(".tasks-tabs-plus").click()
+    menu = page.locator(".task-menu")
+    menu.get_by_role("menuitem", name="Everyone").click()
+    menu.get_by_role("menuitem", name="Tomorrow").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Tomorrow"])
+    expect(page.locator(".task-undo-toast")).to_have_count(0)
+    assert [t["name"] for t in json.loads(path.read_text())["all_tabs"]] == ["Open", "Tomorrow"]
+
+
+def test_just_me_over_a_name_of_everyones_says_so(page, wiki):
+    """Just me with a name one of everyone's tabs has (Today, on All
+    tasks): the dialog says, before the save, that the own tab hides
+    everyone's for you; a preset of that name opens the dialog first, and
+    another name saves it as one's own without the words."""
+    page.goto("/tasks?view=open")
+    expect(page.locator("#tasks-tabs [role=tab]", has_text="Today")).to_have_count(1)
+    where = page.locator("#task-tab-where")
+    page.locator(".tasks-tabs-plus").click()
+    page.locator(".task-menu").get_by_role("menuitem", name="Today").click()
+    expect(page.locator("#task-tab-modal")).to_be_visible()
+    expect(where).to_contain_text("Everyone’s tab “Today” is then hidden for you")
+    page.locator("#task-tab-modal [name=name]").fill("Today mine")
+    expect(where).not_to_contain_text("hidden for you")
+    tabs_edit_save(page)
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Today mine"])
+    expect(page.locator("#tasks-tabs .active")).to_have_attribute("data-tab-own", "1")
+    # Save as tab: the words follow the name typed, and Everyone takes them away.
+    page.locator("#task-filter-search").fill("#team")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator("#task-tab-modal [name=name]").fill("today")
+    expect(where).to_contain_text("Everyone’s tab “today” is then hidden for you")
+    page.locator("#task-tab-modal").get_by_label("Everyone").check()
+    expect(where).not_to_contain_text("hidden for you")
+
+
+def test_no_choice_of_whom_saves_nothing(page, wiki):
+    """Neither Just me nor Everyone chosen (a value the page doesn't know):
+    the dialog sends nothing, never a tab for everyone."""
+    page.goto("/tasks?view=open")
+    page.locator("#task-filter-search").fill("#team")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    page.evaluate("document.querySelectorAll('#task-tab-modal [name=whom]').forEach(r => { r.checked = false; })")
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if "/api/tasks/settings" in r.url else None)
+    tabs_edit_save(page, name="Team")
+    expect(page.locator("#task-tab-error")).to_have_text("The tabs couldn’t be saved.")
+    assert sent == []
+
+
 def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
     """pat, outside the main space, sees the default tabs and none of
     everyone's set: Edit on Today starts from Today's filter, and saves it
@@ -7480,6 +7544,24 @@ def test_a_remembered_tab_doesnt_outlive_a_set_saved_elsewhere(page, wiki):
     plus_e_list_tabs(page, [("Beta", "#b"), ("Gamma", "#c")])
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
+
+
+def test_a_remembered_grouping_keeps_to_its_tab(page, wiki):
+    """A filter tab's grouping is remembered by its name, not its place:
+    when a set saved elsewhere puts another tab where it was, that tab opens
+    with its own grouping, and the tab chosen keeps its own where it went."""
+    make_list(page, "shop")
+    plus_e_list_tabs(page, [("Alpha", "#a"), ("Beta", "#b")])
+    page.goto("/tasks?list=shop&view=Beta")
+    cut = page.locator(".tasks-cut")
+    cut.locator("[data-group=day]").click()
+    expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
+    plus_e_list_tabs(page, [("Alpha", "#a"), ("Gamma", "#c"), ("Beta", "#b")])
+    page.goto("/tasks?list=shop&view=Gamma")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Gamma"])
+    expect(cut.locator("[data-group=none]")).to_have_attribute("aria-pressed", "true")
+    page.goto("/tasks?list=shop&view=Beta")
+    expect(cut.locator("[data-group=day]")).to_have_attribute("aria-pressed", "true")
 
 
 def test_a_box_of_a_list_opens_on_default_in_its_dialog(page, wiki):

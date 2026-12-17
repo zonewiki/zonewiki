@@ -338,6 +338,16 @@ function tabNamed(names, word) {
   return w ? names.findIndex(n => key(n) === w) : -1;
 }
 
+// tabMark: a mark of a tab's name (FNV-1a of it in lower case, base 36), '' for
+// none: what the browser tab remembers of a filter tab (the tab shown, its
+// grouping) in sessionStorage instead of its name or its place in the set.
+function tabMark(name) {
+  if (name == null) return '';
+  let h = 0x811c9dc5;
+  for (const c of String(name).toLowerCase()) h = Math.imul(h ^ (c.codePointAt(0) ?? 0), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+
 // ── A set of tabs, as the browser changes it ──
 // The pre-check of a save (POST /api/tasks/settings with tabs), in the
 // server's words: checkTab and CheckTabs in go/internal/tasksyntax/tasktabs.go,
@@ -1163,7 +1173,7 @@ const TasksCore = {
   rankTags, sanitizeTagInput,
   parseFilter, matchesFilter, filterActive, listAddress, listParts, listWordAt, filterAddresses, assigneeIs, assigneeGone, writesIn, inMine, newsFor, newsAll, newsText, givenToMe, orderMoves, tasksInView, tagParamToQuery, importanceWord,
   bucketKey, fullDayLabel, boardBuckets, personBuckets, listBuckets, parseQuickAdd, dropQuickWord, parseDateWord,
-  tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, checkTab, checkTabs, tabsAfter,
+  tabDays, tabStartDay, oneDay, takesToday, tabEmptyWords, undatedWords, tabNamed, tabMark, checkTab, checkTabs, tabsAfter,
   dateSettings, localeDate, shortDate, longDayLabel, weekStart, weekdayNames, monthTitle,
 };
 

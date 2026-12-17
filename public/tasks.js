@@ -694,16 +694,10 @@ const backStorageKey = `zone-tasks-back:${location.pathname}#${instanceId}`;
 // A filter tab is kept with a mark of its name (tab:<i>, a tab, the mark):
 // read back only while the tab at <i> still has that name, so a remembered
 // tab never outlives its set, also where the set was saved from another
-// page (forgetSession forgets only this page's). A mark (FNV-1a), not the
+// page (forgetSession forgets only this page's). A mark (TasksCore.tabMark), not the
 // name: who signs in next in this browser tab reads no tab name of the
 // one before (sessionStorage outlives a sign-out).
-function tabMark(f) {
-  const name = app.tabOf(f)?.name.toLowerCase();
-  if (name == null) return '';
-  let h = 0x811c9dc5;
-  for (const c of name) h = Math.imul(h ^ c.codePointAt(0), 0x01000193);
-  return (h >>> 0).toString(36);
-}
+const tabMark = f => TasksCore.tabMark(app.tabOf(f)?.name);
 const keptTab = f => (/^tab:/.test(f || '') ? `${f}\t${tabMark(f)}` : f);
 function readTab(key) {
   let v = null;

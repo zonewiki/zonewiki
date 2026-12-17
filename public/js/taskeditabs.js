@@ -50,10 +50,16 @@ const sets = { mine: parse(tabsEl.dataset.tabsMine), inbox: parse(tabsEl.dataset
 // set and one's own may be saved, on All tasks and a shared list; else My
 // tasks' or the Inbox's set, everyone's for who may change it but has no
 // own (no private folder; a private list's, which is the list's alone),
-// else one's own. whom: the choice, 'own' or 'shared'.
+// else one's own. whom: the choice, 'own' or 'shared'; any other value
+// (no radio checked) is no set, and save() sends nothing for it.
 const choice = !selfSet && whose.has('shared') && whose.has('own');
-const newSet = whom => selfSet || (choice ? whom : whose.has('shared') ? 'shared' : 'own');
-const newWords = set => list ? LIST_WORDS[set === 'shared' && app.privateLists.has(list) ? 'private' : set] : WHOSE_WORDS[set];
+const newSet = whom => selfSet || (!choice ? (whose.has('shared') ? 'shared' : 'own') : whom === 'own' || whom === 'shared' ? whom : '');
+const newWords = set => (list ? LIST_WORDS[set === 'shared' && app.privateLists.has(list) ? 'private' : set] : WHOSE_WORDS[set]) || 'a tab';
+// An own tab named as one of everyone's (not Open) takes its place, for
+// whoever saved it (MergeTabs): what the dialog says of a name before saving.
+const hidesShared = (set, name) => set === 'own' && (sets.shared || []).some(x => !x.open && same(x.name, name));
+const hidesWords = (set, name) => hidesShared(set, name)
+  ? `Everyone’s tab “${name.trim()}” is then hidden for you: yours takes its place, and later changes to everyone’s don’t reach you.` : '';
 
 // ── The dialog: a name, and for Edit the rest ──
 const form = document.getElementById('task-tab-form' + sfx);
@@ -85,11 +91,13 @@ function ask(title, tab, { more = false, limit = more, fixedName = false, where 
   (fixedName ? f.filter : f.name).focus();
 }
 function sayWhere(where) {
-  const text = whereOf ? whereOf(newSet(f.whom.value)) : where;
+  const set = newSet(f.whom.value);
+  const text = whereOf ? [whereOf(set), hidesWords(set, f.name.value)].filter(Boolean).join(' ') : where;
   whereEl.textContent = text;
   whereEl.hidden = !text;
 }
 whomEl.addEventListener('change', () => sayWhere(''));
+f.name.addEventListener('input', () => { if (whereOf) sayWhere(''); });
 const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group.value, sort: f.sort.value, limit: f.limit.value, whom: f.whom.value });
 // One save at a time: a second Enter while the first is on its way would
 // send the same was_tabs and come back a conflict.
@@ -119,6 +127,7 @@ function reload(view) {
 // Sends `after` (tabsAfter's) as set `which`, opening the tab named view;
 // '' when it went (the page loads again), else why not, in the route's words.
 async function save(which, after, view) {
+  if (!['mine', 'inbox', 'shared', 'own'].includes(which)) return NOT_SAVED;
   if (after.error) return after.error;
   const body = { ...(which === 'mine' ? { mine: true } : which === 'inbox' ? { inbox: true } : list ? { list } : { all: true }), ...(which === 'own' ? { own: true } : {}),
     was_tabs: sets[which] || [], tabs: after.tabs };
@@ -147,6 +156,13 @@ function userWords() {
 }
 // Adds tab (named) to the set for whom, opening it.
 const addTab = (whom, tab) => { const set = newSet(whom); return save(set, tabsAfter('add', sets[set] || [], { tab }, set === 'own'), tab.name); };
+// Adds preset tab for whom at once, but asks first where it would hide
+// everyone's tab of its name (hidesWords), with the name to change.
+function addPreset(whom, tab) {
+  if (!hidesShared(newSet(whom), tab.name)) return notify(addTab(whom, tab));
+  ask('Add a tab', tab, { where: () => `${tab.name}: the filter “${tab.filter}”, as ${newWords(newSet(whom))}.` },
+    v => addTab(whom, { ...tab, name: v.name }));
+}
 function saveAsTab(whom = 'own') {
   const tab = { filter: userWords(), group: st.activeView === 'plan' ? st.cut : 'none', sort: app.activeSort?.() || '' };
   const shows = tab.filter ? `The filter “${tab.filter}”` : 'Every open task';
@@ -180,7 +196,7 @@ function plusMenu(whom = 'own') {
     else if (action === 'savefilter') saveAsTab(whom);
     else {
       const [name, filter] = PRESETS[Number(action.slice(7))];
-      notify(addTab(whom, { name, filter }));
+      addPreset(whom, { name, filter });
     }
   }, plus);
 }

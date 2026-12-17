@@ -115,9 +115,12 @@ sortReset?.addEventListener('click', () => { setSort('manual'); app.sortSel.focu
 // (sessionStorage), as the active tab is, so a fresh load is back at the
 // default.
 const isOpenTab = view => view === 'open' || view === 'plan';
-// A tab's choice is remembered for itself: each filter tab's and Open's.
+// A tab's choice is remembered for itself: each filter tab's and Open's,
+// a filter tab's by the mark of its name (TasksCore.tabMark), as the tab
+// shown is, never its place: a set saved elsewhere that puts another tab
+// there doesn't hand it this one's grouping.
 const groupKey = (tab = st.tab) => 'zone-tasks-group:' + [location.pathname, app.appEl?.dataset.initList || '',
-  app.appEl?.dataset.initTag || '', app.instanceId].join('|') + (tab ? `|tab:${tab.index}` : '');
+  app.appEl?.dataset.initTag || '', app.instanceId].join('|') + (tab ? `|tab:${TasksCore.tabMark(tab.name)}` : '');
 const initGroup = app.appEl?.dataset.initGroup || '';   // [[tasks: group=none|day|person|list]]
 // What the session remembers, by the control's names ('days' and 'list'
 // are from when it was the Plan switch).
