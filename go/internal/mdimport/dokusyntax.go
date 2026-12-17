@@ -69,24 +69,34 @@ func firstDokuHeading(raw string) string {
 	return ""
 }
 
-var mdSubheadingRE = regexp.MustCompile(`^#{2,6} (.*)$`)
+var (
+	mdSubheadingRE = regexp.MustCompile(`^#{2,6} (.*)$`)
+	closingHashRE  = regexp.MustCompile(`(^|[ \t])(#+)$`)
+)
 
-// titled: text (held's marks in it) with a level 1 heading, the page's
-// title: its first line made one when it is the heading the title comes
-// from, else "# title" on top (a DokuWiki has no frontmatter).
-func titled(text, title string, held []string) string {
+// headingText: a heading's text as markdown: DokuWiki's text, nothing in
+// it converted (escapeText), a "#" at its end not the heading's closing.
+func headingText(s string) string {
+	return closingHashRE.ReplaceAllString(escapeText(s), `$1\$2`)
+}
+
+// titled: text with a level 1 heading, the page's title: its first line
+// made one when it is the heading the title comes from (first, as the
+// page writes it), else "# title" on top (a DokuWiki has no
+// frontmatter).
+func titled(text, title, first string) string {
 	lines := mdtext.SplitLines(text)
 	for i, l := range lines {
 		if strings.TrimSpace(l) == "" {
 			continue
 		}
-		if g := mdSubheadingRE.FindStringSubmatch(mdtext.LineBody(l)); g != nil && unmark(g[1], maskedRE, held) == title {
+		if g := mdSubheadingRE.FindStringSubmatch(mdtext.LineBody(l)); g != nil && first != "" && g[1] == first {
 			lines[i] = "# " + strings.TrimLeft(l, "#")[1:]
 			return strings.Join(lines, "")
 		}
 		break
 	}
-	head := "# " + title + "\n"
+	head := "# " + headingText(title) + "\n"
 	if rest := strings.TrimLeft(text, "\n"); rest != "" {
 		head += "\n" + rest
 	}
@@ -102,6 +112,7 @@ type dokuPage struct {
 	conv  []string
 	fence []bool // whether conv is a code block, on its own line
 	notes []string
+	first string // the first heading's text as written, the title's
 }
 
 // text: n's text as its page holds it. A page without a level 1 heading
@@ -110,7 +121,7 @@ func (d *dokuwiki) text(n *note) string {
 	p := &dokuPage{d: d, n: n}
 	text := p.blocks(mdtext.SplitLines(p.mask(n.raw))) + p.footnotes()
 	if !hasH1(text) {
-		text = titled(text, n.title, p.held)
+		text = titled(text, n.title, p.first)
 	}
 	return unmark(text, maskedRE, p.conv)
 }
@@ -258,7 +269,11 @@ func (p *dokuPage) block(lines []string, i int, o *mdOut) int {
 		o.text("")
 	case dokuHeadingRE.MatchString(body) && dokuHeadingRE.FindStringSubmatch(body)[2] != "":
 		g := dokuHeadingRE.FindStringSubmatch(body)
-		o.text(strings.Repeat("#", max(1, 7-min(len(g[1]), 6))) + " " + g[2])
+		text := headingText(g[2])
+		if p.first == "" {
+			p.first = text
+		}
+		o.text(strings.Repeat("#", max(1, 7-min(len(g[1]), 6))) + " " + text)
 	case listItem(body) != nil:
 		return p.list(lines, i, o)
 	case dokuPreRE.MatchString(body):
@@ -382,8 +397,8 @@ func noteEnd(lines []string, i int) int {
 		if strings.HasSuffix(b, "</note>") {
 			return j
 		}
-		if strings.Contains(b, "</note>") {
-			break
+		if strings.Contains(b, "</note>") || j > i && noteRE.MatchString(b) {
+			break // a note in a note isn't one: so each line is looked at once
 		}
 	}
 	return -1

@@ -64,7 +64,7 @@ func splitRow(line string) []dokuCell {
 }
 
 // table: the table from lines[i]. Its first row is the header when all
-// its cells are "^" ones, else the header is empty (markdown has none
+// its cells are "^" ones (a short one padded), else the header is empty (markdown has none
 // without one); a header cell elsewhere is a bold cell, a merged one
 // empty, both reported.
 func (p *dokuPage) table(lines []string, i int, o *mdOut) int {
@@ -79,7 +79,7 @@ func (p *dokuPage) table(lines []string, i int, o *mdOut) int {
 		width = max(width, len(rows[len(rows)-1]))
 	}
 	head := "|" + strings.Repeat("  |", width)
-	if headed(rows[0], width) {
+	if headed(rows[0]) {
 		head, rows = p.row(rows[0], width, true), rows[1:]
 	}
 	out := []string{head, alignRow(rows, width)}
@@ -90,13 +90,13 @@ func (p *dokuPage) table(lines []string, i int, o *mdOut) int {
 	return i
 }
 
-func headed(row []dokuCell, width int) bool {
+func headed(row []dokuCell) bool {
 	for _, c := range row {
 		if !c.header {
 			return false
 		}
 	}
-	return len(row) == width
+	return true
 }
 
 // row: cells as a markdown table's row of width cells, their "|"

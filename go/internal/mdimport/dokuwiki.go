@@ -178,6 +178,20 @@ func (d *dokuwiki) namespace(p string, in dokuFolder, taken map[string]bool) dok
 	return f
 }
 
+// dokuSource: a page's file as its text: without a byte order mark,
+// lines ended by "\n", and the private-use signs the conversion marks
+// what it holds aside with (U+E000 to U+E003) replaced, so no text is
+// ever read as a mark.
+func dokuSource(raw []byte) string {
+	s := strings.ReplaceAll(strings.TrimPrefix(string(raw), "\ufeff"), "\r\n", "\n")
+	return strings.Map(func(r rune) rune {
+		if r >= '\uE000' && r <= '\uE003' {
+			return '\uFFFD'
+		}
+		return r
+	}, s)
+}
+
 // readPage reads the page p in namespace in.
 func (d *dokuwiki) readPage(p string, in dokuFolder, taken map[string]bool) error {
 	raw, err := fs.ReadFile(d.fsys, p)
@@ -186,7 +200,7 @@ func (d *dokuwiki) readPage(p string, in dokuFolder, taken map[string]bool) erro
 	}
 	name := strings.TrimSuffix(dokuName(path.Base(p)), ".txt")
 	id := joinID(in.id, name)
-	n := &note{src: p, listed: id, raw: string(raw), title: name}
+	n := &note{src: p, listed: id, raw: dokuSource(raw), title: name}
 	if h := firstDokuHeading(n.raw); h != "" {
 		n.title = h
 	}
@@ -443,8 +457,8 @@ func (d *dokuwiki) link(n *note, m string) string {
 	if strings.Contains(label, "{{") && toPage {
 		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, an image as a link's text, is a link", code(n.src), code(m)))
 		label = ""
-	} else if strings.Contains(label, "{{") {
-		label = dokuMediaRE.ReplaceAllStringFunc(label, func(m string) string { return d.media(n, m) })
+	} else {
+		label = d.labelText(n, label)
 	}
 	if externalRE.MatchString(target) {
 		if strings.HasPrefix(target, "www.") {
@@ -460,9 +474,21 @@ func (d *dokuwiki) link(n *note, m string) string {
 	}
 	if strings.HasPrefix(target, `\\`) {
 		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link to a Windows share, is its text", code(n.src), code(m)))
-		return orElse(label, target)
+		return orElse(label, escapeText(target))
 	}
 	return d.pageLink(n, m, target, label)
+}
+
+// labelText: a link's text as markdown: DokuWiki's text (escapeText),
+// an image in it one.
+func (d *dokuwiki) labelText(n *note, label string) string {
+	var b strings.Builder
+	last := 0
+	for _, m := range dokuMediaRE.FindAllStringIndex(label, -1) {
+		b.WriteString(escapeText(label[last:m[0]]) + d.media(n, label[m[0]:m[1]]))
+		last = m[1]
+	}
+	return b.String() + escapeText(label[last:])
 }
 
 // orElse: s, else alt when s is "".
@@ -479,9 +505,9 @@ func (d *dokuwiki) interwiki(n *note, m, shortcut, name, label string) string {
 	u, ok := interwikiURL(shortcut, name)
 	if !ok {
 		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, a link by a shortcut Zonewiki doesn't know, is its text", code(n.src), code(m)))
-		return orElse(label, shortcut+">"+name)
+		return orElse(label, escapeText(shortcut+">"+name))
 	}
-	return mdLinkTo(u, orElse(label, name))
+	return mdLinkTo(u, orElse(label, escapeText(name)))
 }
 
 // pageLink: a link to a page of the DokuWiki, [[ns:page#section|label]].
@@ -499,7 +525,7 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 		if section != "" {
 			slug += "#" + strings.ReplaceAll(section, "_", " ")
 		}
-		return mdtext.PageWikilink(slug, orElse(label, strings.TrimSpace(id)))
+		return mdtext.PageWikilink(slug, orElse(label, escapeText(strings.TrimSpace(id))))
 	}
 	slug, title := to.slug, to.title
 	if section != "" {
@@ -509,7 +535,7 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 			title = h
 		}
 	}
-	return mdtext.PageWikilink(slug, orElse(label, title))
+	return mdtext.PageWikilink(slug, orElse(label, escapeText(title)))
 }
 
 // media: what {{…}} (m) in n becomes: an image, or a link to the file.
@@ -517,7 +543,7 @@ func (d *dokuwiki) pageLink(n *note, m, target, label string) string {
 // after "?", a width stays, linkonly makes a link, the rest go.
 func (d *dokuwiki) media(n *note, m string) string {
 	target, caption, _ := strings.Cut(m[2:len(m)-2], "|")
-	caption = strings.TrimSpace(caption)
+	caption = escapeText(strings.TrimSpace(caption))
 	ref, params, _ := strings.Cut(strings.TrimSpace(target), "?")
 	width, linkOnly := "", false
 	for _, p := range strings.Split(params, "&") {
@@ -536,7 +562,7 @@ func (d *dokuwiki) media(n *note, m string) string {
 		}
 		return "![" + caption + "](" + u + ")"
 	}
-	return "[" + orElse(caption, name) + "](" + u + ")"
+	return "[" + orElse(caption, escapeText(name)) + "](" + u + ")"
 }
 
 // mediaURL: where the media reference ref in n leads, and the file's

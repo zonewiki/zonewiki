@@ -25,10 +25,15 @@ var (
 	lineBreakRE = regexp.MustCompile(`\\\\(?:[ \t]+|$)`)
 	// pluginMediaRE: {{page>…}}, {{tag>…}}, {{indexmenu>…}}: a plugin's.
 	pluginMediaRE = regexp.MustCompile(`^\{\{\s*[\w-]+>`)
-	// htmlTagRE: an HTML-like tag; DokuWiki's own are keptTags, others a
+	// htmlTagRE: an HTML-like tag; DokuWiki's own are keptTagRE, others a
 	// plugin's (<wrap>, <WRAP> …) or text.
 	htmlTagRE = regexp.MustCompile(`^</?([A-Za-z][\w-]*)[^<>]*>`)
-	keptTags  = map[string]bool{"del": true, "sup": true, "sub": true}
+	// keptTagRE: DokuWiki's own tags, bare: the HTML the converter writes
+	// for them (one with attributes is text).
+	keptTagRE = regexp.MustCompile(`</?(?:del|sup|sub)>`)
+	// unclosed: what DokuWiki takes as written when closed; open, it is
+	// text.
+	unclosed = map[string]bool{"code": true, "file": true, "nowiki": true, "html": true, "php": true}
 	// macroRE: ~~NOTOC~~, ~~NOCACHE~~, a plugin's ~~DISCUSSION~~ …
 	macroRE  = regexp.MustCompile(`~~[A-Z]+(?::[^~]*)?~~`)
 	entityRE = regexp.MustCompile(`^&(?:#\d+|#[xX][0-9a-fA-F]+|[A-Za-z][A-Za-z0-9]*);`)
@@ -37,11 +42,11 @@ var (
 	mdStartRE = regexp.MustCompile(`^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-+*:](?:[ \t]|$)|>|\d{1,9}[.)](?:[ \t]|$)|=+[ \t]*$|-+[ \t]*$)`)
 )
 
-// inline: a line's text as markdown. Monospace, footnotes, links, media,
-// bare URLs and line breaks are converted (or kept) first and held aside,
-// so neither the escaping nor the emphasis after them touches them (a
-// URL's "//" is never italic); <del>, <sup> and <sub> are HTML Zonewiki
-// shows as they are.
+// inline: a line's text as markdown. What it converts (monospace,
+// footnotes, links, media, bare URLs, line breaks, DokuWiki's own <del>,
+// <sup> and <sub>, bold, italic, underline) is held aside as the markup
+// the converter writes; the text left, and only it, goes through
+// escapeText.
 func (p *dokuPage) inline(s string) string {
 	var held []string
 	hold := func(t string) string {
@@ -54,12 +59,13 @@ func (p *dokuPage) inline(s string) string {
 	s = dokuMediaRE.ReplaceAllStringFunc(s, func(m string) string { return hold(p.media(m)) })
 	s = bareURLRE.ReplaceAllStringFunc(s, hold)
 	s = lineBreakRE.ReplaceAllStringFunc(s, func(string) string { return hold("<br>") })
+	s = keptTagRE.ReplaceAllStringFunc(s, hold)
 	p.plugins(s)
-	s = escapeText(s)
-	s = emphasis(s, boldRE, "**", "**")
-	s = emphasis(s, italicRE, "*", "*")
-	s = emphasis(s, underlineRE, "<u>", "</u>")
-	return unmark(s, heldRE, held)
+	bold, italic := hold("**"), hold("*")
+	s = emphasis(s, boldRE, bold, bold)
+	s = emphasis(s, italicRE, italic, italic)
+	s = emphasis(s, underlineRE, hold("<u>"), hold("</u>"))
+	return unmark(escapeText(s), heldRE, held)
 }
 
 // footnote: ((text)) as a markdown footnote's mark; its text goes to the
@@ -85,7 +91,12 @@ func (p *dokuPage) media(m string) string {
 // a plugin's syntax, kept as text.
 func (p *dokuPage) plugins(s string) {
 	for i := strings.IndexByte(s, '<'); i >= 0; i = nextByte(s, i, '<') {
-		if g := htmlTagRE.FindStringSubmatch(s[i:]); g != nil && s[i+1] != '/' && !keptTags[g[1]] {
+		g := htmlTagRE.FindStringSubmatch(s[i:])
+		switch {
+		case g == nil || s[i+1] == '/':
+		case unclosed[strings.ToLower(g[1])]:
+			p.lost(code("<"+g[1]+">"), "never closed, is kept as text")
+		default:
 			p.lost(code("<"+g[1]+">"), "a plugin's syntax, is kept as text")
 		}
 	}
@@ -101,32 +112,44 @@ func nextByte(s string, i int, c byte) int {
 	return -1
 }
 
-// escapeRun: whether markdown would read the run of c at s[i:i+n] where
-// DokuWiki shows it as written. "**" and "__" are DokuWiki's own marks;
-// a "_" inside a word and a "*" between spaces are text in markdown too.
-var escapeRun = map[byte]func(s string, i, n int) bool{
-	'\\': func(s string, i, n int) bool { return i+1 < len(s) && isASCIIPunct(s[i+1]) },
-	'`':  func(string, int, int) bool { return true },
-	'*':  func(s string, i, n int) bool { return n != 2 && !(spaceAt(s, i-1) && spaceAt(s, i+n)) },
-	'_':  func(s string, i, n int) bool { return n != 2 && !(wordBefore(s, i) && wordAt(s, i+n)) },
-	'~':  func(s string, i, n int) bool { return strings.IndexByte(s[i+n:], '~') >= 0 },
-	'$':  func(s string, i, n int) bool { return strings.IndexByte(s[i+n:], '$') >= 0 },
-	'[':  func(s string, i, n int) bool { return strings.IndexByte(s[i+n:], ']') >= 0 },
-	'<': func(s string, i, n int) bool {
-		if g := htmlTagRE.FindStringSubmatch(s[i:]); g != nil {
-			return !keptTags[g[1]]
-		}
-		return strings.HasPrefix(s[i:], "<!--") || strings.HasPrefix(s[i:], "<?")
+// textScan: a text being escaped, and where its last "]", "$" and "~"
+// are (-1 for none), so a rule asks "another after it?" in one step.
+type textScan struct {
+	s                     string
+	close, dollar, tildes int
+}
+
+// escapeRun: whether markdown or Zonewiki would read the run of c at
+// s[i:i+n] where DokuWiki shows it as written. A "_" inside a word and a
+// "*" between spaces are text in markdown too; a lone "$" or "~" opens
+// nothing.
+var escapeRun = map[byte]func(e *textScan, i, n int) bool{
+	'\\': func(e *textScan, i, n int) bool { return i+1 < len(e.s) && isASCIIPunct(e.s[i+1]) },
+	'`':  func(*textScan, int, int) bool { return true },
+	']':  func(*textScan, int, int) bool { return true },
+	'*':  func(e *textScan, i, n int) bool { return !(spaceAt(e.s, i-1) && spaceAt(e.s, i+n)) },
+	'_':  func(e *textScan, i, n int) bool { return !(wordBefore(e.s, i) && wordAt(e.s, i+n)) },
+	'~':  func(e *textScan, i, n int) bool { return n > 1 || e.tildes >= i+n },
+	'$':  func(e *textScan, i, n int) bool { return n > 1 || e.dollar >= i+n },
+	'[':  func(e *textScan, i, n int) bool { return e.close > i },
+	'|':  func(e *textScan, i, n int) bool { return i+n < len(e.s) && e.s[i+n] >= '0' && e.s[i+n] <= '9' },
+	'<': func(e *textScan, i, n int) bool {
+		return i+1 < len(e.s) && (e.s[i+1]|0x20 >= 'a' && e.s[i+1]|0x20 <= 'z' || strings.IndexByte("/!?", e.s[i+1]) >= 0)
 	},
-	'&': func(s string, i, n int) bool { return entityRE.MatchString(s[i:]) },
-	'@': func(s string, i, n int) bool {
-		return (i == 0 || spaceAt(s, i-1) || strings.IndexByte("([{>,;:", s[i-1]) >= 0) && wordAt(s, i+1)
+	'&': func(e *textScan, i, n int) bool { return entityRE.MatchString(e.s[i:]) },
+	'@': func(e *textScan, i, n int) bool {
+		return (i == 0 || spaceAt(e.s, i-1) || strings.IndexByte("([{>,;:", e.s[i-1]) >= 0) && wordAt(e.s, i+1)
 	},
 }
 
-// escapeText: s with what markdown would read in it, and DokuWiki shows
-// as written, escaped: as few backslashes as keep it readable.
+// escapeText: s, a piece of a DokuWiki's text (a line's, a heading's, a
+// link's or an image's), with every sign markdown or Zonewiki would read
+// in it escaped (escapeRun): no HTML, link, code, emphasis, math, mention
+// or wikilink comes of it; as few backslashes as keep it readable. The
+// one escaper of DokuWiki text; the markup the converter writes never
+// goes through it.
 func escapeText(s string) string {
+	e := &textScan{s: s, close: strings.LastIndexByte(s, ']'), dollar: strings.LastIndexByte(s, '$'), tildes: strings.LastIndexByte(s, '~')}
 	var b strings.Builder
 	for i := 0; i < len(s); {
 		c, n := s[i], 1
@@ -135,7 +158,7 @@ func escapeText(s string) string {
 				n++
 			}
 		}
-		if f := escapeRun[c]; f != nil && f(s, i, n) {
+		if f := escapeRun[c]; f != nil && f(e, i, n) {
 			b.WriteString(strings.Repeat(`\`+string(c), n))
 		} else {
 			b.WriteString(s[i : i+n])

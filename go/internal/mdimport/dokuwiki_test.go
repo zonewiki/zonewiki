@@ -388,7 +388,7 @@ func TestADokuWikiPagesTitleIsItsHeading(t *testing.T) {
 	if got := page(t, plan, "dw/x"); got != "# Intro\ntext\n" {
 		t.Errorf("a heading on top is the title: %q", got)
 	}
-	if got := page(t, plan, "dw/y"); got != "# Later\n\ntext [[dw/z|A <nowiki>**b**</nowiki>]]\n## Later\n" {
+	if got := page(t, plan, "dw/y"); got != "# Later\n\ntext [[dw/z|A \\<nowiki>\\*\\*b\\*\\*\\</nowiki>]]\n## Later\n" {
 		t.Errorf("the first heading is the title: %q", got)
 	}
 }
