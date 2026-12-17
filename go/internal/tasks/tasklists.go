@@ -324,16 +324,23 @@ func (tk *Tasks) SetInboxParams(user access.Asker, was string, set map[string]st
 	return tk.setOwnViewParams(user, was, set, true)
 }
 
+// OwnViewSettingsRefused: why user may not change My tasks' or the
+// Inbox's settings, nil when they may: they are kept in their own
+// registry (MineOwner's), written where CapRefused and inboxRefused let
+// them. The settings dialog is drawn where this passes (embedSettingsFor).
+func (tk *Tasks) OwnViewSettingsRefused(user access.Asker) error {
+	if err := tk.CapRefused(user, tk.OwnerPlace(tk.MineOwner(user))); err != nil {
+		return err
+	}
+	return tk.inboxRefused(user)
+}
+
 // setOwnViewParams: SetMineParams, or SetInboxParams with inbox: who may
-// (their own registry, MineOwner's, written where CapRefused and
-// inboxRefused let them), the settings checked (MineSettingKeys), was
+// (OwnViewSettingsRefused), the settings checked (MineSettingKeys), was
 // compared under the lock, in a commit by user.
 func (tk *Tasks) setOwnViewParams(user access.Asker, was string, set map[string]string, inbox bool) error {
 	owner := tk.MineOwner(user)
-	if err := tk.CapRefused(user, tk.OwnerPlace(owner)); err != nil {
-		return err
-	}
-	if err := tk.inboxRefused(user); err != nil {
+	if err := tk.OwnViewSettingsRefused(user); err != nil {
 		return err
 	}
 	set, err := tasksyntax.CheckEmbedSettings(set, tasksyntax.MineSettingKeys)

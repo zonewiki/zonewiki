@@ -10,6 +10,9 @@
 // /api/tasks/settings, which decides: offering is no check. After a save
 // the page loads again and forgets what this browser tab chose
 // (forgetSession), so no tab index outlives its set.
+// A + at the end of the tabs adds one from presets (Today, Tomorrow, Next 7
+// days) or Save the filter…; a new tab asks who it is for (Just me /
+// Everyone) where both sets may be saved, Just me at first.
 // All tasks shows everyone's tabs, then the viewer's own (data-tab-own), one
 // of theirs taking the place of everyone's of its name: who may not change
 // everyone's set edits one of its tabs as their own of that name. A list
@@ -19,13 +22,16 @@
 import TasksCore from '../tasks-core.js';
 import { closeOnBackdropClick } from './util.js';
 import { showNotice } from './taskutil.js';
+import { sharingOn } from './actions.js';
 
 const { tabsAfter } = TasksCore;
 const parse = text => { try { return JSON.parse(text || 'null'); } catch (_) { return null; } };
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const NOT_SAVED = 'The tabs couldn’t be saved.';
 const WHOSE_WORDS = { mine: 'a tab of My tasks', inbox: 'a tab of your Inbox', shared: 'a tab of All tasks, for everyone', own: 'a tab of yours on All tasks' };
-const LIST_WORDS = { shared: 'a tab of this list, for everyone', own: 'a tab of yours on this list' };
+const LIST_WORDS = { shared: 'a tab of this list, for everyone', own: 'a tab of yours on this list', private: 'a tab of this list, which only you see' };
+// The +'s presets: a name and its filter.
+const PRESETS = [['Today', 'by:today'], ['Tomorrow', 'by:tomorrow'], ['Next 7 days', 'by:+7']];
 
 export function initTabEdit(app) {
 const { st, sfx, tabsEl } = app;
@@ -40,34 +46,51 @@ const list = tabsEl?.dataset.tabsList || '';
 const selfSet = whose.has('mine') ? 'mine' : whose.has('inbox') ? 'inbox' : '';
 if (!whose.size || !dialog || (app.appEl.dataset.initList && !list && selfSet !== 'inbox')) return {};
 const sets = { mine: parse(tabsEl.dataset.tabsMine), inbox: parse(tabsEl.dataset.tabsInbox), shared: parse(tabsEl.dataset.tabsShared), own: parse(tabsEl.dataset.tabsOwn) || [] };
-// Where a new tab goes: My tasks' or the Inbox's set; on All tasks and a
-// list everyone's for who may change it, else one's own.
-const newSet = selfSet || (whose.has('shared') ? 'shared' : 'own');
+// Who a new tab is for: a choice (Just me / Everyone) where both everyone's
+// set and one's own may be saved, on All tasks and a shared list; else My
+// tasks' or the Inbox's set, everyone's for who may change it but has no
+// own (no private folder; a private list's, which is the list's alone),
+// else one's own. whom: the choice, 'own' or 'shared'.
+const choice = !selfSet && whose.has('shared') && whose.has('own');
+const newSet = whom => selfSet || (choice ? whom : whose.has('shared') ? 'shared' : 'own');
+const newWords = set => list ? LIST_WORDS[set === 'shared' && app.privateLists.has(list) ? 'private' : set] : WHOSE_WORDS[set];
 
 // ── The dialog: a name, and for Edit the rest ──
 const form = document.getElementById('task-tab-form' + sfx);
 const f = form.elements;
 const titleEl = document.getElementById('task-tab-title' + sfx);
 const whereEl = document.getElementById('task-tab-where' + sfx);
+const whomEl = form.querySelector('[data-tab-whom]');
 const errorEl = document.getElementById('task-tab-error' + sfx);
 let onSave = null;
 // more: the filter, grouping and order; limit: the WIP limit (Open's Edit
-// has it alone, a filter tab's with more).
-function ask(title, tab, { more = false, limit = more, fixedName = false, where = '' }, save) {
+// has it alone, a filter tab's with more); whom: Just me / Everyone shown
+// (choice), Just me chosen; where: what the dialog says it saves, or a
+// function of the set chosen.
+let whereOf = null;
+function ask(title, tab, { more = false, limit = more, fixedName = false, where = '', whom = false }, save) {
   titleEl.textContent = title;
   for (const k of ['name', 'filter', 'group', 'sort', 'limit']) f[k].value = tab[k] || '';
   f.name.readOnly = fixedName;
   for (const el of form.querySelectorAll('[data-tab-more]')) el.hidden = !more;
   for (const el of form.querySelectorAll('[data-tab-limit-field]')) el.hidden = !limit;
   for (const el of form.querySelectorAll('[data-tab-row]')) el.hidden = !more && !limit;
-  whereEl.textContent = where;
-  whereEl.hidden = !where;
+  whomEl.hidden = !whom;
+  f.whom.value = 'own';
+  whereOf = typeof where === 'function' ? where : null;
+  sayWhere(where);
   errorEl.hidden = true;
   onSave = save;
   dialog.showModal();
   (fixedName ? f.filter : f.name).focus();
 }
-const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group.value, sort: f.sort.value, limit: f.limit.value });
+function sayWhere(where) {
+  const text = whereOf ? whereOf(newSet(f.whom.value)) : where;
+  whereEl.textContent = text;
+  whereEl.hidden = !text;
+}
+whomEl.addEventListener('change', () => sayWhere(''));
+const read = () => ({ name: f.name.value, filter: f.filter.value, group: f.group.value, sort: f.sort.value, limit: f.limit.value, whom: f.whom.value });
 // One save at a time: a second Enter while the first is on its way would
 // send the same was_tabs and come back a conflict.
 const saveBtn = form.querySelector('[type=submit]');
@@ -122,12 +145,46 @@ function userWords() {
   const locked = new Set((app.embedFilterWords || []).map(w => w.toLowerCase()));
   return app.filterQuery().split(/\s+/).filter(w => w && !locked.has(w.toLowerCase())).join(' ');
 }
-function saveAsTab() {
+// Adds tab (named) to the set for whom, opening it.
+const addTab = (whom, tab) => { const set = newSet(whom); return save(set, tabsAfter('add', sets[set] || [], { tab }, set === 'own'), tab.name); };
+function saveAsTab(whom = 'own') {
   const tab = { filter: userWords(), group: st.activeView === 'plan' ? st.cut : 'none', sort: app.activeSort?.() || '' };
   const shows = tab.filter ? `The filter “${tab.filter}”` : 'Every open task';
-  ask('Save as tab', tab, { where: `${shows}, grouped and in the order shown, as ${(list ? LIST_WORDS : WHOSE_WORDS)[newSet]}.` },
-    v => save(newSet, tabsAfter('add', sets[newSet] || [], { tab: { ...tab, name: v.name } }, newSet === 'own'), v.name));
+  ask('Save as tab', tab, { whom: choice, where: set => `${shows}, grouped and in the order shown, as ${newWords(set)}.` },
+    v => addTab(v.whom, { ...tab, name: v.name }));
+  if (choice) { f.whom.value = whom; sayWhere(''); }
 }
+
+// ── The + at the end of the tabs: a preset, or Save the filter… ──
+// Where the page offers a save (whose), not in sharing mode (nor on
+// Updates, which has none). Just me / Everyone at the menu's top, where
+// there is a choice: picking one opens the menu again with it chosen.
+const plus = document.createElement('button');
+plus.type = 'button';
+plus.className = 'btn tasks-tabs-plus';
+plus.textContent = '+';
+plus.title = 'Add a tab';
+plus.setAttribute('aria-label', 'Add a tab');
+plus.setAttribute('aria-haspopup', 'menu');
+const tabsPlus = !sharingOn() && !app.initUpdates ? plus : null;
+tabsPlus && tabsEl.after(tabsPlus);
+function plusMenu(whom = 'own') {
+  const presets = PRESETS.map(([name], i) => [`preset:${i}`, name]);
+  const items = [
+    ...(choice ? [{ row: 'For', items: [['whom:own', 'Just me', 'Just me', '', whom === 'own'], ['whom:shared', 'Everyone', 'Everyone', '', whom === 'shared']] }, '-'] : []),
+    ...presets,
+    ...(userWords() ? ['-', ['savefilter', 'Save the filter…']] : []),
+  ];
+  app.showMenu('Add a tab', items, action => {
+    if (action.startsWith('whom:')) plusMenu(action.slice(5));
+    else if (action === 'savefilter') saveAsTab(whom);
+    else {
+      const [name, filter] = PRESETS[Number(action.slice(7))];
+      notify(addTab(whom, { name, filter }));
+    }
+  }, plus);
+}
+plus.addEventListener('click', () => plusMenu());
 
 // ── A tab's menu ──
 // The tab a button of the control stands for, the set it is in, and the
@@ -224,7 +281,7 @@ if (app.filterSearch) {
   inline.textContent = 'Save as tab';
   inline.title = 'Save this filter as a tab of its own';
   inline.addEventListener('mousedown', e => e.preventDefault());   // keep the caret in the field
-  inline.addEventListener('click', saveAsTab);
+  inline.addEventListener('click', () => saveAsTab());
   (app.filterSearch.parentElement.querySelector('.chip-input-clear') || app.filterSearch).after(inline);
 }
 
@@ -237,5 +294,5 @@ function runTabAction(action) {
   else return false;
   return true;
 }
-return { tabActions, runTabAction };
+return { tabActions, runTabAction, tabsPlus };
 }

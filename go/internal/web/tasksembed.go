@@ -70,7 +70,8 @@ type tasksEmbedView struct {
 
 // embedSettingsAt: where a task app's settings are written, for its
 // dialog: the Index-th embed of Page as written (Raw; Index < 0: All
-// tasks', My tasks' with Mine, the Inbox's with Inbox), and the list it
+// tasks' with All, My tasks' with Mine, the Inbox's with Inbox; the
+// browser saves to none of them without its marker), and the list it
 // shows (List, a ref; its
 // settings as JSON), "" for none.
 // A list's own settings go to its registry, the embed's (the tab, a
@@ -80,6 +81,7 @@ type embedSettingsAt struct {
 	Index        int
 	Raw          string
 	Embed        bool // an embed on a page, whose params can be written there
+	All          bool // All tasks on /tasks: its settings are everyone's (allTasksParams)
 	Mine         bool // My tasks on /tasks: its settings are the user's (MineParams)
 	Inbox        bool // the Inbox on /tasks: its settings are the user's (InboxParams)
 	List         string
@@ -270,37 +272,42 @@ func (sv *Server) embedNewList(rq *shared.Req, page, home string, params wiki.Ta
 // embedSettingsFor: where the settings dialog of a task app with params
 // writes for user (buildTasksEmbed asks only where a dialog may be: not
 // headless, not in sharing mode): the page's embed when user may write the
-// page, My tasks' when the view is no page's embed and user may write where
-// they are kept, All tasks' when user owns where they are kept (the main
-// space: OwnsTasksAt), and the settings of the list it shows
-// (list, when shown) when user may manage it. nil: nowhere.
+// page, else the view's own (sourceSettingsAt), and the settings of the
+// list it shows (list, when shown) when user may manage it. nil: nowhere.
 func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, page string, list wiki.ListInfo, shown bool) *embedSettingsAt {
-	at := &embedSettingsAt{Index: -1}
-	src := params.Src
-	// The settings of a view that is no page's embed: My tasks' and the
-	// Inbox's are kept with the user's own lists (SetMineParams,
-	// SetInboxParams), All tasks' in the shared registry, the main space's,
-	// its owners' to set (setAllTasksParams, allTasksParams).
+	var at *embedSettingsAt
+	switch src := params.Src; {
+	case src != nil && src.Index >= 0 && page != "" && sv.wk.Access.CanWrite(user, page):
+		at = &embedSettingsAt{Page: page, Index: src.Index, Raw: src.Raw, Embed: true}
+	case src != nil && src.Index < 0 && page == "":
+		at = sv.sourceSettingsAt(user, params, shown)
+	}
+	if shown && sv.wk.Access.CanManageList(user, list) {
+		at = withListSettings(at, list)
+	}
+	return at
+}
+
+// sourceSettingsAt: where the settings of a view that is no page's embed
+// (params.Src.Index < 0) go, marked by what they are: My tasks' and the
+// Inbox's, kept with the user's own lists (SetMineParams, SetInboxParams),
+// where user's save of them would pass (OwnViewSettingsRefused); All
+// tasks', in the shared registry, the main space's, where user owns it
+// (setsAllTasks, setAllTasksParams), and a list's page alike, unmarked
+// (its list's settings are withListSettings'). nil: user may set none.
+func (sv *Server) sourceSettingsAt(user asker.Asker, params wiki.TasksParams, shown bool) *embedSettingsAt {
 	lists := sv.wk.Tasks.TaskLists(user)
 	scope := paramsScope(params, lists, sv.wk.Tasks.HasMine(user))
 	mine := scope == tasksyntax.MineScope
 	inbox := !shown && tasksyntax.IsInbox(scope, lists)
 	sets := sv.setsAllTasks(user)
 	if mine || inbox {
-		sets = sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(sv.wk.Tasks.MineOwner(user))) == nil
+		sets = sv.wk.Tasks.OwnViewSettingsRefused(user) == nil
 	}
-	switch {
-	case src != nil && src.Index >= 0 && page != "" && sv.wk.Access.CanWrite(user, page):
-		at.Page, at.Index, at.Raw, at.Embed = page, src.Index, src.Raw, true
-	case src != nil && src.Index < 0 && page == "" && sets:
-		at.Raw, at.Mine, at.Inbox = src.Raw, mine, inbox
-	default:
-		at = nil
+	if !sets {
+		return nil
 	}
-	if shown && sv.wk.Access.CanManageList(user, list) {
-		at = withListSettings(at, list)
-	}
-	return at
+	return &embedSettingsAt{Index: -1, Raw: params.Src.Raw, Mine: mine, Inbox: inbox, All: !mine && !inbox && scope == ""}
 }
 
 // withListSettings: at (a new one where nil) with the settings of list,
@@ -525,7 +532,8 @@ func (sv *Server) openedWhere(rq *shared.Req, params wiki.TasksParams, page stri
 // listTabs: the tabs of the list l for user: its shared set, then their
 // own of it (ListTabs), as All tasks merges them; whose: "shared" for who
 // manages l (CanManageList), "own" where OwnListTabsRefused lets them, as
-// the saves ask.
+// the saves ask, but on a private list, whose tabs are the list's alone
+// (its owner manages it): a new tab there asks no Just me / Everyone.
 func (sv *Server) listTabs(user asker.Asker, l wiki.ListInfo) viewTabs {
 	shared, own := sv.wk.Tasks.ListTabs(user, l)
 	v := viewTabs{List: l.Ref, Shared: string(tasksyntax.EncodeTabs(shared, 4)), Tabs: tabsOver(tasksyntax.MergeTabs(shared, own), shared, own)}
@@ -533,7 +541,7 @@ func (sv *Server) listTabs(user asker.Asker, l wiki.ListInfo) viewTabs {
 		v.Own = string(tasksyntax.EncodeTabs(own, 4))
 	}
 	var whose []string
-	if sv.wk.Tasks.OwnListTabsRefused(user) == nil {
+	if !l.Private() && sv.wk.Tasks.OwnListTabsRefused(user) == nil {
 		whose = append(whose, "own")
 	}
 	if sv.wk.Access.CanManageList(user, l) {

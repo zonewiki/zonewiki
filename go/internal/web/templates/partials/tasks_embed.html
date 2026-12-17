@@ -5,7 +5,7 @@
     page or of /tasks has the page's tasks as its first child (.Data,
     tasksInitial). */ -}}
 {{define "tasks_embed" -}}
-<div class="tasks-app" id="tasks-app{{.Sfx}}"{{if .Headless}} data-headless="1" style="display:none"{{end}} data-init-tag="{{.Tag}}"{{with .Assignee}} data-init-assignee="{{.}}"{{end}} data-init-list="{{.List}}"{{with .ListHome}} data-list-home="{{.}}"{{end}}{{with .Mine}} data-init-mine="{{.}}" data-init-out="{{$.Out}}"{{end}}{{if .Updates}} data-init-updates="1"{{end}} data-lists="{{.ListsJSON}}"{{with .ListPlaces}} data-list-places="{{.}}" data-list-for="{{$.ListFor}}"{{end}}{{with .Unfollowed}} data-unfollowed="{{.}}"{{end}}{{if .InboxPrivate}} data-inbox-private="1"{{end}}{{with .NewList}} data-new-list="{{.}}"{{if not $.NewListMade}} data-new-list-pending="1"{{end}}{{end}} data-init-view="{{.View}}"{{with .SourceView}} data-source-view="{{.}}"{{end}} data-init-group="{{.Group}}" data-init-limit="{{.Limit}}" data-init-keep="{{.Keep}}"{{with .PrivateFolder}} data-private-folder="{{.}}"{{end}} data-init-new="" data-instance="{{.InstanceID}}"{{if .Home}} data-home="1"{{end}}{{with .NewTags}} data-new-tags="{{.}}"{{end}}{{if .Writes}} data-writes="1"{{end}}{{with .Settings}} data-settings-page="{{.Page}}" data-settings-index="{{.Index}}" data-settings-raw="{{.Raw}}"{{if .Embed}} data-settings-embed="1"{{end}}{{if .Mine}} data-settings-mine="1"{{end}}{{if .Inbox}} data-settings-inbox="1"{{end}}{{with .List}} data-settings-list="{{.}}"{{end}}{{with .ListSettings}} data-settings-list-set="{{.}}"{{end}}{{if .Home}} data-settings-home="1"{{end}}{{end}}>{{.Data}}
+<div class="tasks-app" id="tasks-app{{.Sfx}}"{{if .Headless}} data-headless="1" style="display:none"{{end}} data-init-tag="{{.Tag}}"{{with .Assignee}} data-init-assignee="{{.}}"{{end}} data-init-list="{{.List}}"{{with .ListHome}} data-list-home="{{.}}"{{end}}{{with .Mine}} data-init-mine="{{.}}" data-init-out="{{$.Out}}"{{end}}{{if .Updates}} data-init-updates="1"{{end}} data-lists="{{.ListsJSON}}"{{with .ListPlaces}} data-list-places="{{.}}" data-list-for="{{$.ListFor}}"{{end}}{{with .Unfollowed}} data-unfollowed="{{.}}"{{end}}{{if .InboxPrivate}} data-inbox-private="1"{{end}}{{with .NewList}} data-new-list="{{.}}"{{if not $.NewListMade}} data-new-list-pending="1"{{end}}{{end}} data-init-view="{{.View}}"{{with .SourceView}} data-source-view="{{.}}"{{end}} data-init-group="{{.Group}}" data-init-limit="{{.Limit}}" data-init-keep="{{.Keep}}"{{with .PrivateFolder}} data-private-folder="{{.}}"{{end}} data-init-new="" data-instance="{{.InstanceID}}"{{if .Home}} data-home="1"{{end}}{{with .NewTags}} data-new-tags="{{.}}"{{end}}{{if .Writes}} data-writes="1"{{end}}{{with .Settings}} data-settings-page="{{.Page}}" data-settings-index="{{.Index}}" data-settings-raw="{{.Raw}}"{{if .Embed}} data-settings-embed="1"{{end}}{{if .All}} data-settings-all="1"{{end}}{{if .Mine}} data-settings-mine="1"{{end}}{{if .Inbox}} data-settings-inbox="1"{{end}}{{with .List}} data-settings-list="{{.}}"{{end}}{{with .ListSettings}} data-settings-list-set="{{.}}"{{end}}{{if .Home}} data-settings-home="1"{{end}}{{end}}>{{.Data}}
   <div class="tasks-header">
     {{- /* One button per tab (tabsOf), in order: Open (data-view), each
         filter tab by its count among them (data-tab, from 0) with what it
@@ -248,7 +248,9 @@
 {{if .Tabs.Whose}}
 {{- /* A tab as it is saved, renamed or edited (js/taskeditabs.js): its name,
     and for Edit its filter, grouping and order ([data-tab-more]) and WIP
-    limit ([data-tab-limit-field]: Open's Edit has it alone). */}}
+    limit ([data-tab-limit-field]: Open's Edit has it alone); for a new tab
+    where there is a choice, who it is for ([data-tab-whom]: Just me, one's
+    own set; Everyone, the shared one). */}}
 <dialog id="task-tab-modal{{.Sfx}}" class="task-edit-modal task-settings-modal modal">
   <form id="task-tab-form{{.Sfx}}" class="task-edit-form">
     <div class="modal-label" id="task-tab-title{{.Sfx}}">Save as tab</div>
@@ -274,6 +276,11 @@
         <input type="number" id="task-tab-limit{{.Sfx}}" name="limit" min="1" max="99" placeholder="none" inputmode="numeric">
       </div>
     </div>
+    <fieldset class="task-tab-whom" data-tab-whom hidden>
+      <legend>For</legend>
+      <label><input type="radio" name="whom" value="own" checked> Just me</label>
+      <label><input type="radio" name="whom" value="shared"> Everyone</label>
+    </fieldset>
     <p class="field-hint" id="task-tab-where{{.Sfx}}"></p>
     <p class="task-settings-error" id="task-tab-error{{.Sfx}}" role="alert" hidden></p>
     <div class="task-edit-actions">

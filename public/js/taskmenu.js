@@ -127,7 +127,8 @@ function grouped(groups) {
 // keyboard shortcut that does the same, shown beside the label where there
 // is a keyboard), '-' for a line between two groups, or { row, items } for
 // several small buttons on one line under one label ([action, label, name,
-// key?]: name is the button's full name, "Start today" for Today).
+// key?, on?]: name is the button's full name, "Start today" for Today; on,
+// where given, marks the one chosen, aria-pressed).
 // Labels and names are text. `run(action)`.
 function showMenu(title, items, run, anchor, at) {
   const backdrop = document.createElement('div');
@@ -138,8 +139,8 @@ function showMenu(title, items, run, anchor, at) {
   putHtml(el, html`<div class="task-menu-title">${title}</div>${items.map(item => {
     if (item === '-') return html`<hr class="task-menu-sep">`;
     if (item.row) {
-      const buttons = item.items.map(([key, label, name, hint]) =>
-        html`<button type="button" role="menuitem" data-action="${key}" aria-label="${name}" title="${name + (hint ? ` (${hint})` : '')}">${label}</button>`);
+      const buttons = item.items.map(([key, label, name, hint, on]) =>
+        html`<button type="button" role="menuitem" data-action="${key}" aria-label="${name}" title="${name + (hint ? ` (${hint})` : '')}"${attrs({ 'aria-pressed': on == null ? null : String(on) })}>${label}</button>`);
       return html`<div class="task-menu-row" role="group" aria-label="${item.row}"><span class="task-menu-row-label">${item.row}</span>${buttons}</div>`;
     }
     const [key, label, cls, hint] = item;

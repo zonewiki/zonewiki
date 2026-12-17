@@ -386,6 +386,7 @@ The tab the user chose is kept apart (`zone-tasks-tab:<path>|<source>#<instance>
 So a task opened from a link (`/tasks?task=…&view=open`) and then left for Today is still on Today after F5; the link's task is then not selected again either.
 Opening the page anew (a link, the address bar, another browser tab) follows the URL and the embed as before.
 Any save of a set of tabs forgets both (`forgetSession`), so a remembered index never outlives its set.
+A filter tab is remembered with a mark of its name (a hash, `tabMark`, never the name: who signs in next in that browser tab reads none of it) and read back only while the tab at that place has that name: a set saved elsewhere (a box on another page, another browser tab) that puts another tab there leaves the page opening as it would without the memory.
 
 **Tab**/**Shift+Tab** cycle through every tab: on the Tasks page, and on any page while a task is selected or the focus is in the list; a page that only embeds a list keeps Tab for the next link or field.
 
@@ -697,7 +698,7 @@ Tabs are no field of it, their names and WIP limits neither: they are saved and 
 
 | View | Fields | For whom |
 |------|--------|----------|
-| A list (`/tasks?list=`, or a page that shows it) | all but the filter on `/tasks?list=`; on a page the tab, the grouping and the filter are the page's (the list's own fields only for who manages it) | everyone who sees the list, or only you for a private list |
+| A list (`/tasks?list=`, or a page that shows it) | all but the filter on `/tasks?list=`; on a page the tab, the grouping and the filter are the page's (the list's own fields only for who manages it), Opens on **Default** where the page names no tab (where the list opens), never the list's own Opens on as if the page named it | everyone who sees the list, or only you for a private list |
 | An embed of no list, of All tasks, of My tasks or of the Inbox (`[[tasks: tag=work]]`) | Opens on, The Open tab shows and the filter, written in its `[[tasks: …]]`; the rest is its source's, set there. A `list=mine` or `list=inbox` embed's Opens on offers Open alone, by that word: it draws the reader's own tabs, which the page's other readers don't have | everyone who sees the page |
 | All tasks (`/tasks`) | Opens on, The Open tab shows, Tags of a new task | everyone |
 | My tasks (`/tasks?list=mine`) | Opens on, The Open tab shows | you alone |
@@ -736,7 +737,9 @@ Of those, a viewer's list on `/tasks` or on a page view keeps its ⋯ menu, with
 
 ### Where settings are kept
 
-The app says where its settings go in `data-settings-*` on `.tasks-app`, from `buildTasksEmbed`: `-page`, `-index`, `-raw` and `-embed` for an embed's `[[tasks: …]]` on a page, as written there; `-list` and `-list-set` for the list shown: its ref and its own settings as JSON; `-mine` for My tasks, `-home` where Leave out of My tasks is offered, `-mail` where Zonewiki could mail you.
+The app says where its settings go in `data-settings-*` on `.tasks-app`, from `buildTasksEmbed`: `-page`, `-index`, `-raw` and `-embed` for an embed's `[[tasks: …]]` on a page, as written there; `-list` and `-list-set` for the list shown: its ref and its own settings as JSON; `-all` for All tasks, `-mine` for My tasks, `-inbox` for the Inbox, `-home` where Leave out of My tasks is offered, `-mail` where Zonewiki could mail you.
+Each place is saved to by its own marker alone (`js/tasksettings.js`): a view with none of them has no List settings…, so nothing goes to All tasks, everyone's, for want of another marker.
+My tasks' and the Inbox's dialog is drawn only where their save passes (`OwnViewSettingsRefused`: a private folder, and one's own registry writable), so not to an asker with none.
 Where its tabs go it says on the tabs' control (`data-tabs-*`: The tabs and the Open tab's control).
 
 | What | Kept in | Example |

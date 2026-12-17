@@ -460,15 +460,16 @@ def list_tabs_e_shared(page):
 
 
 def test_a_lists_manager_edits_its_tabs_for_everyone(page, wiki):
-    """Who manages a list (here who made it): Save as tab on its page adds
-    to the list's own set, in its entry, not to All tasks'; its tabs offer
-    all of the menu, and a rename is saved there too."""
+    """Who manages a list (here who made it): Save as tab on its page, for
+    Everyone, adds to the list's own set, in its entry, not to All tasks';
+    its tabs offer all of the menu, and a rename is saved there too."""
     make_list(page, "shop")
     page.goto("/tasks?list=shop")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
     page.locator("#task-filter-search").fill("#food")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator("#task-tab-modal").get_by_label("Everyone").check()
     expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
     tabs_edit_save(page, name="Food")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Food"])
@@ -550,6 +551,7 @@ def test_a_viewer_is_offered_no_edit_of_a_lists_tabs(page, wiki, monkeypatch):
     expect(page.locator("#tasks-tabs[data-tab-menu]")).to_have_count(0)
     page.locator("#task-filter-search").fill("#x")
     expect(page.locator(".chip-input-save")).to_have_count(0)
+    expect(page.locator(".tasks-tabs-plus")).to_have_count(0)
 
 
 def test_a_list_box_saves_the_lists_tabs_and_others_none(page, wiki):
@@ -779,19 +781,108 @@ def test_tabs_changed_elsewhere_are_not_overwritten(page, wiki):
 
 
 def test_the_owner_saves_a_tab_for_everyone(page, wiki):
-    """The main space's owner: Save as tab on All tasks adds to everyone's
-    set, in the shared registry, whose tabs offer Move and Delete."""
+    """The main space's owner: Save as tab on All tasks, for Everyone, adds
+    to everyone's set, in the shared registry, whose tabs offer Move and
+    Delete."""
     page.goto("/tasks?view=open")
     expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "own shared")
     page.locator("#task-filter-search").fill("#team")
     more_menu(page)
     page.get_by_role("menuitem", name="Save as tab…").click()
+    page.locator("#task-tab-modal").get_by_label("Everyone").check()
     expect(page.locator("#task-tab-where")).to_contain_text("for everyone")
     tabs_edit_save(page, name="Team")
     expect(tabs_edit_names(page)).to_have_text(["Open", "Today", "Team"])
     expect(page.locator("#tasks-tabs [data-tab-own]")).to_have_count(0)
     assert '"Team"' in (wiki.root / layout.lists_file()).read_text()
     expect(tabs_edit_menu(page, "Team").locator("[role=menuitem]")).to_have_text(["Rename…", "Edit…", "Move left", "Delete"])
+
+
+def test_a_new_tab_is_just_mine_unless_i_say_everyone(page, wiki):
+    """Who may save both sets (here who manages shop) is asked who a new
+    tab is for, Just me chosen: saved so, it is their own of the list, and
+    the list's set stays as it was. Where there is no choice (My tasks, a
+    private list) the dialog asks nothing and says where the tab goes."""
+    make_list(page, "shop")
+    shared = list_tabs_e_shared(page)
+    page.locator("#task-filter-search").fill("#food")
+    more_menu(page)
+    page.get_by_role("menuitem", name="Save as tab…").click()
+    dialog = page.locator("#task-tab-modal")
+    expect(dialog.locator("[data-tab-whom]")).to_be_visible()
+    expect(dialog.get_by_label("Just me")).to_be_checked()
+    expect(page.locator("#task-tab-where")).to_contain_text("a tab of yours on this list")
+    dialog.get_by_label("Everyone").check()
+    expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, for everyone")
+    dialog.get_by_label("Just me").check()
+    tabs_edit_save(page, name="Food")
+    expect(page.locator("#tasks-tabs [data-tab-own='1']")).to_have_text(["Food"])
+    assert list_tabs_e_shared(page) == shared
+    # My tasks: its tabs are yours, no choice.
+    page.goto("/tasks?list=mine")
+    page.locator("#task-filter-search").fill("#food")
+    page.locator(".chip-input-save").click()
+    expect(dialog.locator("[data-tab-whom]")).to_be_hidden()
+    expect(page.locator("#task-tab-where")).to_contain_text("a tab of My tasks")
+    dialog.get_by_role("button", name="Cancel").click()
+    # A private list: its set is its own alone.
+    page.goto(make_list(page, "errands", private=True).headers["location"])
+    expect(page.locator("#tasks-tabs")).to_have_attribute("data-tabs-whose", "shared")
+    page.locator("#task-filter-search").fill("#food")
+    page.locator(".chip-input-save").click()
+    expect(dialog.locator("[data-tab-whom]")).to_be_hidden()
+    expect(page.locator("#task-tab-where")).to_contain_text("a tab of this list, which only you see")
+
+
+def test_the_plus_adds_a_tab_from_presets(page, wiki):
+    """The + at the end of the tabs: Just me / Everyone at its top (Just me
+    pressed), then Today, Tomorrow, Next 7 days, and Save the filter… while
+    the field holds words. A preset is added at once, last, to the set
+    chosen, and the page opens on it; a name the set has is refused in a
+    notice."""
+    make_list(page, "shop")
+    shared = list_tabs_e_shared(page)
+    plus = page.locator(".tasks-tabs-plus")
+    expect(plus).to_be_visible()
+    plus.click()
+    menu = page.locator(".task-menu")
+    expect(menu.locator(".task-menu-row button")).to_have_text(["Just me", "Everyone"])
+    expect(menu.get_by_role("menuitem", name="Just me")).to_have_attribute("aria-pressed", "true")
+    expect(menu.locator(":scope > [role=menuitem]")).to_have_text(["Today", "Tomorrow", "Next 7 days"])
+    menu.get_by_role("menuitem", name="Next 7 days").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Next 7 days"])
+    added = page.locator("#tasks-tabs [role=tab]", has_text="Next 7 days")
+    expect(added).to_have_attribute("data-tab-own", "1")
+    expect(added).to_have_attribute("data-tab-filter", "by:+7")
+    assert list_tabs_e_shared(page) == shared
+    # For Everyone: the menu again with Everyone pressed, then a preset into the list's set.
+    plus.click()
+    menu.get_by_role("menuitem", name="Everyone").click()
+    expect(menu.get_by_role("menuitem", name="Everyone")).to_have_attribute("aria-pressed", "true")
+    menu.get_by_role("menuitem", name="Tomorrow").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Tomorrow"])
+    assert [t["name"] for t in list_tabs_e_shared(page)] == [t["name"] for t in shared] + ["Tomorrow"]
+    plus.click()
+    menu.get_by_role("menuitem", name="Everyone").click()
+    menu.get_by_role("menuitem", name="Tomorrow").click()
+    expect(page.locator(".task-undo-toast")).to_contain_text("Two tabs are called")
+    # Save the filter…: offered while the field holds words, the dialog with them.
+    page.goto("/tasks?list=shop")
+    page.locator("#task-filter-search").fill("#food")
+    plus.click()
+    menu.get_by_role("menuitem", name="Save the filter…").click()
+    expect(page.locator("#task-tab-where")).to_contain_text("The filter “#food”")
+    expect(page.locator("#task-tab-modal").get_by_label("Just me")).to_be_checked()
+
+
+def test_the_plus_is_not_in_sharing_mode(page, wiki):
+    make_list(page, "shop")
+    page.goto("/tasks?list=shop")
+    expect(page.locator(".tasks-tabs-plus")).to_have_count(1)
+    page.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": page.url}])
+    page.goto("/tasks?list=shop")
+    expect(page.locator("html.sharing")).to_have_count(1)
+    expect(page.locator(".tasks-tabs-plus")).to_have_count(0)
 
 
 def test_an_outsider_edits_a_default_tab_as_it_is(team15b_mate, page, wiki):
@@ -7365,3 +7456,44 @@ def test_a_long_list_renders_a_description_when_it_is_opened(page, wiki):
     page.goto("/tasks?view=open&group=none")
     assert json.loads(page.locator("script.tasks-initial").inner_text())["notes"] == ["<p>Some <strong>bold</strong> words</p>\n"]
     expect(card(page, "Task 000").locator(".task-desc strong")).to_have_count(1)
+
+
+def plus_e_list_tabs(page, tabs):
+    """The list shop's own set saved as tabs (name, filter), Open first."""
+    was = list_tabs_e_shared(page)
+    set_ = [{"name": "Open", "open": "1"}] + [{"name": n, "filter": f} for n, f in tabs]
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "tabs": set_, "was_tabs": was}).ok
+
+
+def test_a_remembered_tab_doesnt_outlive_a_set_saved_elsewhere(page, wiki):
+    """The tab chosen on the list's page is remembered by its place and
+    its name: when the set is saved from somewhere else (a box on a page,
+    here the route it posts to) so that another tab is in that place, the
+    list opens as it would without the memory, not on that other tab."""
+    make_list(page, "shop")
+    plus_e_list_tabs(page, [("Alpha", "#a"), ("Beta", "#b")])
+    page.goto("/tasks?list=shop")
+    page.locator("#tasks-tabs [role=tab]", has_text="Beta").click()
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Beta"])
+    page.goto("/tasks?list=shop")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Beta"])
+    plus_e_list_tabs(page, [("Beta", "#b"), ("Gamma", "#c")])
+    page.goto("/tasks?list=shop")
+    expect(page.locator("#tasks-tabs .active")).to_have_text(["Open"])
+
+
+def test_a_box_of_a_list_opens_on_default_in_its_dialog(page, wiki):
+    """A list= box with no view= of its own: its dialog's Opens on is
+    Default, not the tab the list opens on, and choosing that tab writes it
+    into the box."""
+    make_list(page, "shop")
+    plus_e_list_tabs(page, [("Alpha", "#a")])
+    assert page.request.post("/api/tasks/settings", data={"list": "shop", "set": {"view": "Alpha"}}).ok
+    list_page(page, wiki, "shopping", "# Shopping\n\n[[tasks: list=shop]]\n")
+    page.goto("/page/shopping")
+    open_list_settings(page)
+    view = page.locator("#task-settings-modal [name=view]")
+    expect(view).to_have_value("")
+    view.select_option("Alpha")
+    page.locator("#task-settings-modal").get_by_role("button", name="Save").click()
+    wait_until(page, lambda: "view=Alpha" in (wiki.root / "shopping.md").read_text())

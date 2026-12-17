@@ -4,9 +4,10 @@
 // words (an icon; its colour still says a sort is on), then the toolbar's
 // place on the tabs' line (it takes a line of its own, where the first that
 // fit come back). Tabs the line can't hold, but the one shown, go under
-// More ▾ at its end. Measured, not set by the window's width: a list's
-// column is as narrow on a wide screen as its words and tabs make it. Not
-// on a phone (≤640px), whose header is laid out by tasks.css alone.
+// More ▾ at its end, before the +. Measured, not set by the window's
+// width: a list's column is as narrow on a wide screen as its words and
+// tabs make it. Not on a phone (≤640px), whose header is laid out by
+// tasks.css alone.
 
 const ROOM_REM = 12;
 // What the header gives up, tried in order until the field has its room
@@ -42,11 +43,11 @@ more.addEventListener('click', () => {
   app.showMenu('Tabs', tabs.map((b, i) => [String(i), b.textContent.trim()]), key => tabs[Number(key)]?.click(), more);
 });
 
-// The tabs' line: the tabs, More ▾, the Open tab's Flat/Plan control and
-// the gaps between them.
+// The tabs' line: the tabs, More ▾, the + (js/taskeditabs.js), the Open
+// tab's Flat/Plan control and the gaps between them.
 const gap = () => parseFloat(getComputedStyle(header).columnGap) || 0;
 const after = el => (el && !el.hidden ? el.offsetWidth + gap() : 0);
-const lineWidth = () => tabsEl.offsetWidth + after(more) + after(app.cutEl);
+const lineWidth = () => tabsEl.offsetWidth + after(more) + after(app.tabsPlus) + after(app.cutEl);
 function foldTabs() {
   for (const b of folded()) delete b.dataset.folded;
   more.hidden = true;

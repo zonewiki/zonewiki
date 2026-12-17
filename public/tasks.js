@@ -691,16 +691,37 @@ const shownStorageKey = `zone-tasks-shown:${location.pathname}#${instanceId}`;
 // Closed kept so keeps the tab it was opened from (backStorageKey), whose
 // words it takes (closedTabWords) and which its link goes back to.
 const backStorageKey = `zone-tasks-back:${location.pathname}#${instanceId}`;
+// A filter tab is kept with a mark of its name (tab:<i>, a tab, the mark):
+// read back only while the tab at <i> still has that name, so a remembered
+// tab never outlives its set, also where the set was saved from another
+// page (forgetSession forgets only this page's). A mark (FNV-1a), not the
+// name: who signs in next in this browser tab reads no tab name of the
+// one before (sessionStorage outlives a sign-out).
+function tabMark(f) {
+  const name = app.tabOf(f)?.name.toLowerCase();
+  if (name == null) return '';
+  let h = 0x811c9dc5;
+  for (const c of name) h = Math.imul(h ^ c.codePointAt(0), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+const keptTab = f => (/^tab:/.test(f || '') ? `${f}\t${tabMark(f)}` : f);
+function readTab(key) {
+  let v = null;
+  try { v = sessionStorage.getItem(key); } catch (_) { return null; }
+  if (v == null) return null;
+  const [f, mark] = v.split('\t');
+  return !/^tab:/.test(f) || (mark && tabMark(f) === mark) ? f : null;
+}
 function saveShownTab(f) {
   try {
-    sessionStorage.setItem(shownStorageKey, f);
-    if (f === 'closed') sessionStorage.setItem(backStorageKey, st.lastTab);
+    sessionStorage.setItem(shownStorageKey, keptTab(f));
+    if (f === 'closed') sessionStorage.setItem(backStorageKey, keptTab(st.lastTab));
   } catch (_) {}
 }
-function loadBackTab() { try { return sessionStorage.getItem(backStorageKey); } catch (_) { return null; } }
-function loadShownTab() { try { return sessionStorage.getItem(shownStorageKey); } catch (_) { return null; } }
-function saveActiveTab(f) { saveShownTab(f); try { sessionStorage.setItem(tabStorageKey, f); } catch (_) {} }
-function loadActiveTab() { try { return sessionStorage.getItem(tabStorageKey); } catch (_) { return null; } }
+const loadBackTab = () => readTab(backStorageKey);
+const loadShownTab = () => readTab(shownStorageKey);
+function saveActiveTab(f) { saveShownTab(f); try { sessionStorage.setItem(tabStorageKey, keptTab(f)); } catch (_) {} }
+const loadActiveTab = () => readTab(tabStorageKey);
 // The settings dialog saved: the tab and the Plan switch this browser tab
 // remembered give way to the new defaults.
 function forgetSession() {

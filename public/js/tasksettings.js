@@ -225,29 +225,37 @@ export function initTaskSettings(app) {
   const form = document.getElementById('task-settings-form' + sfx);
   // List settings… where the server says where they go; Import… where the
   // user may write tasks.
-  const hasSettings = !!(dialog && form) && appEl.dataset.settingsIndex !== undefined;
   const writes = appEl.dataset.writes === '1';
   const page = appEl.dataset.settingsPage || '';
   const index = parseInt(appEl.dataset.settingsIndex, 10);
   const raw = appEl.dataset.settingsRaw || '';
   // What the dialog is for: a list (its own settings), an embed on a page
   // (how the page looks at what it shows; a list's own settings too, for who
-  // manages it), All tasks, My tasks or the Inbox (each the user's own:
-  // data-settings-mine, -inbox; never All tasks', everyone's).
+  // manages it), All tasks (data-settings-all, everyone's), My tasks or the
+  // Inbox (each the user's own: data-settings-mine, -inbox). Each by its
+  // marker alone: without one there is no dialog, so nothing goes to All
+  // tasks for want of another.
   const list = appEl.dataset.settingsList || '';
   const embed = appEl.dataset.settingsEmbed === '1';
-  const all = !list && !embed;
-  const mine = all && appEl.dataset.settingsMine === '1';
-  const inbox = all && !mine && appEl.dataset.settingsInbox === '1';
+  const own = !list && !embed;
+  const mine = own && appEl.dataset.settingsMine === '1';
+  const inbox = own && !mine && appEl.dataset.settingsInbox === '1';
+  const all = own && !mine && !inbox && appEl.dataset.settingsAll === '1';
+  const hasSettings = !!(dialog && form) && appEl.dataset.settingsIndex !== undefined && (!!list || embed || mine || inbox || all);
   let listSet = {};
   try { listSet = JSON.parse(appEl.dataset.settingsListSet || '{}'); } catch (_) {}
   // What of an embed is the page's own: the tab, the grouping and the filter.
   const PAGE_KEYS = ['view', 'group', 'tag', 'assignee'];
   const written = parseParams(raw);
   // The params the fields start from: a list's settings, with the page's
-  // own over them; else what the embed (or All tasks) has.
+  // own over them; else what the embed (or All tasks) has. On a page the
+  // tab is the page's alone: with no view= there Opens on is "Default"
+  // (where the list opens), not the tab the list's Opens on names, so the
+  // page can be set to that tab too.
+  const pageOwn = Object.fromEntries(PAGE_KEYS.filter(k => k in written).map(k => [k, written[k]]));
   const params = !list ? written
-    : { ...listSet, ...(embed ? Object.fromEntries(PAGE_KEYS.filter(k => k in written).map(k => [k, written[k]])) : {}) };
+    : embed ? { ...Object.fromEntries(Object.entries(listSet).filter(([k]) => k !== 'view')), ...pageOwn }
+    : listSet;
   // Opens on offers the tabs every viewer of the setting has, in their
   // order: a user's own only on My tasks, theirs alone; one in the place of
   // everyone's of its name (over) is everyone's name. A list=mine embed on
@@ -300,7 +308,7 @@ export function initTaskSettings(app) {
       if (!list) {
         message = await post(mine ? { mine: true, was: raw, set }
           : inbox ? { inbox: true, was: raw, set }
-          : all ? { all: true, was: raw, set } : { page, index, was: raw, set });
+          : all ? { all: true, was: raw, set } : { page, index, was: raw, set });   // embed (hasSettings)
       } else {
         // A list: its own settings to the registry, the page's to its embed
         // (on the list's own page, /tasks?list=, all of them the list's).

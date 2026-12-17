@@ -352,6 +352,13 @@ a.task-tag-list:hover, a.task-tag-list:focus-visible { text-decoration: underlin
 .view-tabs [data-folded] { display: none; }
 .tasks-tabs-more[hidden] { display: none; }
 .tasks-header .tasks-tabs-more { flex: none; padding-inline: .5rem; color: var(--muted); font-size: .85rem; }
+/* The + after them (js/taskeditabs.js): a tab from presets, or the filter. */
+.tasks-header .tasks-tabs-plus { flex: none; padding-inline: .55rem; color: var(--muted); font-weight: 600; }
+/* Who a new tab is for, in the Save as tab dialog: Just me / Everyone. */
+.task-tab-whom { display: flex; gap: 1rem; align-items: center; border: 0; padding: 0; margin: .5rem 0 0; }
+.task-tab-whom[hidden] { display: none; }
+.task-tab-whom legend { float: left; margin-right: .25rem; font-size: .85rem; color: var(--muted); }
+.task-tab-whom label { display: inline-flex; gap: .3rem; align-items: center; }
 
 /* Closed is not a tab (it is rarely needed): a quiet link under the list
    opens it, and turns into "← Back to open tasks" there. */
@@ -1101,6 +1108,7 @@ body:has(.tasks-selbar:not([hidden])) .raw-toast { bottom: 5.5rem; }
 .task-menu .task-menu-row button {
   width: auto; padding: .2rem .45rem; border: 1px solid var(--border); white-space: nowrap;
 }
+.task-menu .task-menu-row button[aria-pressed="true"] { background: var(--btn-primary); color: var(--btn-primary-fg); border-color: var(--btn-primary); }
 /* The key that does the same, at the row's right, where there is a keyboard
    (no part of the button's name: the alternative text is empty). */
 @media (hover: hover) and (pointer: fine) {
@@ -1530,6 +1538,7 @@ ul.task-comment-list { list-style: none; margin: .3rem 0 0; padding: 0; font-siz
   .tasks-filter-btn[aria-expanded="true"], .tasks-filtered .tasks-filter-btn { color: var(--fg); background: var(--code-bg); }
   .tasks-header .tasks-more-btn { order: 3; align-self: stretch; }
   .tasks-header [id^="task-add-btn"] { order: 4; }
+  .tasks-header .tasks-tabs-plus { order: 1; align-self: stretch; }
   /* The line's end, where a second one follows. */
   .tasks-header:has(> .tasks-cut:not([hidden]), .tasks-sort:not([hidden]))::after {
     content: ""; order: 5; flex-basis: 100%; height: 0; margin-bottom: -.4rem;

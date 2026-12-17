@@ -405,6 +405,18 @@ func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
 	}
 }
 
+// A private list's tabs are the list's alone (a new tab asks no Just me /
+// Everyone there): data-tabs-whose holds shared, never own.
+func TestAPrivateListsTabsAreTheListsAlone(t *testing.T) {
+	_, sv := listTabsViewSetup(t)
+	for _, embed := range []bool{false, true} {
+		h := listTabsViewOf(sv, &shared.Req{User: access.AsUser("alice")}, "private/journal", embed)
+		if whose, _ := tabsViewAttr(h, "data-tabs-whose"); whose != "shared" {
+			t.Errorf("alice's private list (embed %v): whose %q", embed, whose)
+		}
+	}
+}
+
 // A list's tabs reach only who sees it: another user's private list, a
 // visitor, a list sharing mode hides (noshare) draw the defaults, no name
 // or filter of its sets and no data-tabs-list; a registry of one's own that
@@ -498,5 +510,47 @@ func TestTabsViewInboxNone(t *testing.T) {
 	}
 	if at := sv.embedSettingsFor(alice, none, "", wiki.ListInfo{}, false); at == nil || !at.Inbox {
 		t.Errorf("list=none settings: %+v", at)
+	}
+}
+
+// All tasks' settings dialog is marked as All tasks' (data-settings-all),
+// and nothing else is: the browser saves to All tasks on that marker alone,
+// never for want of another.
+func TestSettingsAllMarksAllTasksAlone(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	alice := access.AsUser("alice")
+	sv := web(wk)
+	rq := &shared.Req{User: alice}
+	if v, ok := tabsViewAttr(sv.buildTasksEmbed(rq, sv.allTasksParams(alice), 0, false, "", "", ""), "data-settings-all"); !ok || v != "1" {
+		t.Errorf("All tasks: data-settings-all %q %v", v, ok)
+	}
+	for name, params := range map[string]wiki.TasksParams{"My tasks": wk.Tasks.MineParams(alice), "the Inbox": sv.inboxParams(alice)} {
+		if _, ok := tabsViewAttr(sv.buildTasksEmbed(rq, params, 0, false, "", "", ""), "data-settings-all"); ok {
+			t.Errorf("%s has data-settings-all", name)
+		}
+	}
+	_, embeds := sv.processTasksEmbeds(rq, "[[tasks: tag=work]]", "index", true)
+	if _, ok := tabsViewAttr(embeds[0].html, "data-settings-all"); ok {
+		t.Error("an embed of All tasks on a page has data-settings-all")
+	}
+}
+
+// My tasks' and the Inbox's settings dialog is drawn only where its save
+// passes: never to an asker with no private folder (Zonewiki's own), whose
+// save would be refused.
+func TestSettingsOwnViewsNeedAPrivateFolder(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	sv := web(wk)
+	none := asker.Asker{}
+	inbox := tasksyntax.ParseTasksParams("list=inbox")
+	inbox.Src = &wiki.EmbedSrc{Index: -1, Raw: "list=inbox"}
+	mine := tasksyntax.ParseTasksParams("list=mine")
+	mine.Src = &wiki.EmbedSrc{Index: -1, Raw: "list=mine"}
+	for name, params := range map[string]wiki.TasksParams{"the Inbox": inbox, "My tasks": mine} {
+		if at := sv.embedSettingsFor(none, params, "", wiki.ListInfo{}, false); at != nil && (at.Inbox || at.Mine) {
+			t.Errorf("%s: a dialog for an asker with no private folder: %+v", name, at)
+		}
 	}
 }

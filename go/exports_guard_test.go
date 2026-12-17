@@ -186,6 +186,7 @@ var tasksNotUsedAbove = map[string]string{
 	"Tasks.ListRenameAsked":      forOtherTests,
 	"Tasks.MarkSeen":             forOtherTests,
 	"Tasks.MayDeleteTask":        forWikiTests,
+	"Tasks.MineOwner":            forOtherTests,
 	"Tasks.MoveStatus":           forOtherTests,
 	"Tasks.NewsFor":              forOtherTests,
 	"Tasks.ParseDay":             forContentsOwnTasksTests,
