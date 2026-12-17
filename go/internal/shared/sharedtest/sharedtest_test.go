@@ -1,8 +1,11 @@
 package sharedtest
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -97,4 +100,49 @@ func TestHoldPagesFailsOnALockAlreadyHeld(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	l.mu.Unlock()
+}
+
+// sharedtestLayer: a layer whose takers of a PagesHeld refuse it, or not.
+type sharedtestLayer struct{}
+
+func (sharedtestLayer) CheckFirst(ph shared.PagesHeld, s string) (int, error) {
+	return 0, errors.New("CheckFirst: refused")
+}
+func (sharedtestLayer) Panics(ph shared.PagesHeld) { panic(errors.New("Panics: refused")) }
+func (sharedtestLayer) Variadic(ph shared.PagesHeld, xs ...string) error {
+	return errors.New("Variadic: refused")
+}
+func (sharedtestLayer) Late(ph shared.PagesHeld) error                   { return nil }
+func (sharedtestLayer) Misnamed(ph shared.PagesHeld) error               { return errors.New("other: refused") }
+func (sharedtestLayer) NotAnError(ph shared.PagesHeld)                   { panic("NotAnError: refused") }
+func (sharedtestLayer) NoLock(s string) error                            { return nil }
+func (sharedtestLayer) CheckHeld(ph shared.PagesHeld, what string) error { return nil }
+
+// sharedtestErrors: a testing.TB that keeps what Errorf says.
+type sharedtestErrors struct {
+	testing.TB
+	said []string
+}
+
+func (e *sharedtestErrors) Helper() {}
+func (e *sharedtestErrors) Errorf(format string, args ...any) {
+	e.said = append(e.said, fmt.Sprintf(format, args...))
+}
+
+// EveryTakerRefuses calls each taker of a PagesHeld but CheckHeld, and
+// fails those whose error or panic doesn't start with their own name: one
+// that returns nil, one refused by another's check, one panicking with no
+// error; it passes a refusal returned, panicked and of a variadic one.
+func TestEveryTakerRefusesFailsATakerThatGoesOn(t *testing.T) {
+	e := &sharedtestErrors{TB: t}
+	if n := EveryTakerRefuses(e, sharedtestLayer{}, shared.PagesHeld{}); n != 6 {
+		t.Errorf("called %d takers, want 6", n)
+	}
+	var failed []string
+	for _, s := range e.said {
+		failed = append(failed, strings.Fields(s)[0])
+	}
+	if want := []string{"Late", "Misnamed", "NotAnError"}; !slices.Equal(failed, want) {
+		t.Errorf("failed %v, want %v:\n%s", failed, want, strings.Join(e.said, "\n"))
+	}
 }

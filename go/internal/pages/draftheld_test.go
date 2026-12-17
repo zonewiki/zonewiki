@@ -47,3 +47,14 @@ func TestLandingTheirLinksRefusesAnotherWikisLock(t *testing.T) {
 		t.Error("landed under another wiki's lock")
 	}
 }
+
+// Every exported method of Pages that takes a PagesHeld refuses another
+// wiki's value by its own first check, before it reads or writes
+// anything (sharedtest.EveryTakerRefuses).
+func TestEveryPagesTakerRefusesAnotherWikisLock(t *testing.T) {
+	t.Parallel()
+	pg, other := testPages(t, nil), testPages(t, nil)
+	if n := sharedtest.EveryTakerRefuses(t, pg, sharedtest.HoldPages(t, other)); n == 0 {
+		t.Error("no method of Pages takes a PagesHeld: the reflection found none")
+	}
+}

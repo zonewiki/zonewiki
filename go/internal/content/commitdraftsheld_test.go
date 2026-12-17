@@ -21,3 +21,15 @@ func TestCommitDraftsRefusesAnotherWikisLock(t *testing.T) {
 		t.Errorf("CommitDrafts under another wiki's lock committed %s, or forgot its writer", rel)
 	}
 }
+
+// Every exported method of Content (its Pages', Tasks' and Shared's
+// too) that takes a PagesHeld refuses another wiki's value by its own
+// first check, before it reads or writes anything
+// (sharedtest.EveryTakerRefuses).
+func TestEveryContentTakerRefusesAnotherWikisLock(t *testing.T) {
+	t.Parallel()
+	cn, other := testContent(t, nil), testContent(t, nil)
+	if n := sharedtest.EveryTakerRefuses(t, cn, sharedtest.HoldPages(t, other)); n == 0 {
+		t.Error("no method of Content (its Pages', Tasks' and Shared's too) takes a PagesHeld: the reflection found none")
+	}
+}

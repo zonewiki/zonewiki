@@ -4,6 +4,8 @@
 package sharedtest
 
 import (
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/shared"
@@ -55,4 +57,57 @@ func HoldPages(t testing.TB, sh pagesLocker) shared.PagesHeld {
 		t.Fatalf("the page writes' lock not free after %v: held already, by HoldPages or a door", holdWait)
 		return shared.PagesHeld{}
 	}
+}
+
+// EveryTakerRefuses calls each exported method of layer that takes a
+// shared.PagesHeld (CheckHeld aside), with theirs (another wiki's value,
+// from HoldPages of another) for it and the zero value for every other
+// parameter, and fails the test for each that doesn't refuse it at once:
+// its error, or the error it panics with where it returns none, must start
+// with "<its name>: ", CheckHeld's for its own first check, so nothing
+// before it read or wrote anything (the guard
+// TestEveryPagesHeldTakerChecksFirst holds that it comes first). Returns
+// how many it called, for the test to ask that it found its layer's.
+func EveryTakerRefuses(t testing.TB, layer any, theirs shared.PagesHeld) int {
+	t.Helper()
+	v, held := reflect.ValueOf(layer), reflect.TypeFor[shared.PagesHeld]()
+	called := 0
+	for i := range v.NumMethod() {
+		name, m := v.Type().Method(i).Name, v.Method(i)
+		args, takes := make([]reflect.Value, m.Type().NumIn()), false
+		for j := range args {
+			args[j] = reflect.Zero(m.Type().In(j))
+			if m.Type().In(j) == held {
+				args[j], takes = reflect.ValueOf(theirs), true
+			}
+		}
+		if !takes || name == "CheckHeld" {
+			continue
+		}
+		called++
+		if err := sharedtestRefusal(m, args); err == nil || !strings.HasPrefix(err.Error(), name+": ") {
+			t.Errorf("%s under another wiki's page lock: not refused by its own first check: %v", name, err)
+		}
+	}
+	return called
+}
+
+// sharedtestRefusal: the error m called with args returns last, or panics
+// with.
+func sharedtestRefusal(m reflect.Value, args []reflect.Value) (err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err, _ = p.(error)
+		}
+	}()
+	call := m.Call
+	if m.Type().IsVariadic() {
+		call = m.CallSlice
+	}
+	out := call(args)
+	if len(out) == 0 {
+		return nil
+	}
+	err, _ = out[len(out)-1].Interface().(error)
+	return err
 }

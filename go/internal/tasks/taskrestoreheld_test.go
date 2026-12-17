@@ -59,3 +59,14 @@ func TestListOpsRefuseAnotherWikisLock(t *testing.T) {
 		t.Error("a refused list op committed")
 	}
 }
+
+// Every exported method of Tasks that takes a PagesHeld refuses another
+// wiki's value by its own first check, before it reads or writes
+// anything (sharedtest.EveryTakerRefuses).
+func TestEveryTasksTakerRefusesAnotherWikisLock(t *testing.T) {
+	t.Parallel()
+	tk, other := testTasks(t, nil), testTasks(t, nil)
+	if n := sharedtest.EveryTakerRefuses(t, tk, sharedtest.HoldPages(t, other)); n == 0 {
+		t.Error("no method of Tasks takes a PagesHeld: the reflection found none")
+	}
+}
