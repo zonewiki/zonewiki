@@ -648,6 +648,7 @@ A file in `pages/` that isn't a `.txt` page is left out, reported.
 |---|---|
 | `pages/wiki/syntax.txt` (the page `wiki:syntax`) | `my-wiki/wiki/syntax`: each part of the id slugified through the import's naming (`mdtext.ToSlug`, the server's `pagePart`), so `_` stays and a clash is renamed and reported as for notes |
 | `pages/b%C3%BCcher.txt` | `my-wiki/b-cher`: a name DokuWiki wrote percent-encoded is its id's letters first |
+| `pages/a%2Fb.txt`, `pages/a%2Fb/` | `my-wiki/a-b-`: a name whose letters hold a `/` is refused as a part (`-`, reported), so it never lands on `pages/a/b.txt`'s page |
 | `pages/wiki/start.txt` (a namespace's start page) | `my-wiki/wiki/index`, the folder's index page; it takes the name before a page called `index`, which becomes `index-2` |
 | `pages/start.txt` (the wiki's start page) | the top of the import's index page: its text (and title), then what the import adds below it (The import's index page) |
 

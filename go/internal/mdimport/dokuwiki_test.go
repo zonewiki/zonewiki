@@ -300,3 +300,21 @@ func TestAFolderWithNotesIsNoDokuWiki(t *testing.T) {
 		t.Errorf("an install: %v", plan.Report.Source)
 	}
 }
+
+func TestAnEncodedSlashInADokuWikiNameIsRenamed(t *testing.T) {
+	plan := dokuConvert(t, true, map[string]string{"pages/a%2Fb.txt": "x\n", "pages/a/b.txt": "y\n", "pages/c%2Fd/e.txt": "z\n"})
+	var slugs []string
+	for _, p := range plan.Pages {
+		slugs = append(slugs, p.Slug)
+	}
+	if want := []string{"dw/a-b-", "dw/a/b", "dw/c-d-/e"}; !reflect.DeepEqual(slugs, want) {
+		t.Errorf("slugs %q", slugs)
+	}
+	want := []string{
+		"`pages/a%2Fb.txt` → `dw/a-b-` (not a name a page may have)",
+		"`pages/c%2Fd/` → `dw/c-d-/` (not a name a page may have)",
+	}
+	if !reflect.DeepEqual(plan.Report.Renamed, want) {
+		t.Errorf("renamed %q", plan.Report.Renamed)
+	}
+}

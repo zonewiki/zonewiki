@@ -196,14 +196,16 @@ func joinSlug(dir, part string) string {
 // part: a file's or folder's name as a part of a slug, and why it isn't
 // the name slugified ("" when it is). Notes and folders each have their
 // own names in a folder (a page and a folder may share one); space is the
-// key of those taken.
+// key of those taken. A name holding a "/" (a DokuWiki's
+// percent-encoded "%2F") is refused as one part, never two.
 func (p *planner) part(name, space string, taken map[string]bool) (string, string) {
-	s := strings.TrimLeft(mdtext.ToSlug(norm.NFC.String(name)), "_-")
+	parted := strings.Contains(name, "/")
+	s := strings.TrimLeft(mdtext.ToSlug(norm.NFC.String(strings.ReplaceAll(name, "/", "-"))), "_-")
 	why := ""
 	if s == "" {
 		s, why = "note", "no letter a page's name keeps"
 	}
-	if !p.o.PagePart(s) {
+	if parted || !p.o.PagePart(s) {
 		s, why = s+"-", "not a name a page may have"
 	} else if p.o.NoteRefused != nil && strings.HasPrefix(space, "n\x00") {
 		if r := p.o.NoteRefused(s); r != "" {
