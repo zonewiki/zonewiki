@@ -5,7 +5,9 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
@@ -178,8 +180,9 @@ var take = func(sv *Server) { sv.wk.Shared.WithPagesLocked(nil) }
 // pagesHeldFree: where a PagesHeld may be made or kept beside package
 // shared's own folder (internal/shared/, which makes it; its tests hand
 // the zero value to CheckHeld): sharedtest, the tests' way to hold the
-// lock (HoldPages returns one, after Fatalf the zero value). Another
-// package under shared is held as any other.
+// lock (HoldPages returns one, after Fatalf the zero value). Those
+// folders only: another package under shared, or under sharedtest, is
+// held as any other.
 var pagesHeldFree = []string{"internal/shared/sharedtest/"}
 
 // TestNoPagesHeldIsMadeOutsideShared: outside package shared's folder
@@ -229,7 +232,7 @@ func TestNoPagesHeldIsMadeOutsideShared(t *testing.T) {
 // is named other than as a parameter's type, and where shared is
 // imported with a dot; none in pagesHeldFree.
 func pagesHeldZeroes(fset *token.FileSet, p string, f *ast.File) []string {
-	if path.Dir(p) == "internal/shared" || pagesLockAllowed(p, pagesHeldFree) {
+	if path.Dir(p) == "internal/shared" || pagesHeldInFolders(p, pagesHeldFree) {
 		return nil
 	}
 	var found []string
@@ -320,6 +323,9 @@ func zero() shared.PagesHeld { return shared.PagesHeld{} }`, 0},
 		{"a sibling under shared", "internal/shared/heldx/zz.go", `package heldx
 import "zonewiki/internal/shared"
 var Z shared.PagesHeld`, 1},
+		{"under sharedtest", "internal/shared/sharedtest/sub/zz.go", `package sub
+import "zonewiki/internal/shared"
+var Z shared.PagesHeld`, 1},
 	} {
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, c.path, c.src, parser.SkipObjectResolution)
@@ -332,20 +338,32 @@ var Z shared.PagesHeld`, 1},
 	}
 }
 
-// pagesHeldCheckFree: where an exported function may take a PagesHeld
-// without checking it first: the doors (pagesLockDoors, package main),
-// which take the lock and hand its value down; and the tests' helpers
-// (wikitest, sharedtest), which hand it on to what checks it.
-var pagesHeldCheckFree = append([]string{"internal/wiki/wikitest/", "internal/shared/sharedtest/"}, pagesLockDoors...)
+// pagesHeldTestFolders: the tests' helpers (wikitest, sharedtest), which
+// may take a PagesHeld without checking it first: they hand it on to
+// what checks it. Those folders only, not one under them.
+var pagesHeldTestFolders = []string{"internal/wiki/wikitest/", "internal/shared/sharedtest/"}
 
-// pagesHeldCheck: the check, which checks nothing before itself.
-var pagesHeldCheck = map[string]string{"internal/shared/pagesheld.go": "(*Shared).CheckHeld"}
+// pagesHeldCheckFree: p is where an exported function may take a
+// PagesHeld without checking it first: the doors (pagesLockDoors,
+// package main), which take the lock and hand its value down, and
+// pagesHeldTestFolders.
+func pagesHeldCheckFree(p string) bool {
+	return pagesLockAllowed(p, pagesLockDoors) || pagesHeldInFolders(p, pagesHeldTestFolders)
+}
 
-// pagesHeldFuncFields: the exported fields of func type taking a
-// PagesHeld that may stay, by folder and "type.field", each with its
-// reason. A func value has no first statement the guard can read.
-var pagesHeldFuncFields = map[string]string{
-	"internal/mcp mcpTool.Write": "a writing tool's function, set only in mcp's own tool table to unexported methods of Tools; " +
+// pagesHeldInFolders: p's folder is one of folders (each ending in /),
+// not a folder under one.
+func pagesHeldInFolders(p string, folders []string) bool {
+	return slices.Contains(folders, path.Dir(p)+"/")
+}
+
+// pagesHeldFuncValues: the exported func values whose type takes a
+// PagesHeld that may stay, by folder and what the guard calls them
+// ("var X", "field T.F", "result of F"), each with its reason. A func
+// value has no first statement the guard can read. An entry the walk
+// doesn't meet any more fails.
+var pagesHeldFuncValues = map[string]string{
+	"internal/mcp field mcpTool.Write": "a writing tool's function, set only in mcp's own tool table to unexported methods of Tools; " +
 		"web calls it inside WithPagesLocked, and each hands ph to the layers' exported takers, which check first",
 }
 
@@ -354,48 +372,65 @@ var pagesHeldFuncFields = map[string]string{
 // seeing the parameter fails rather than passes with none.
 const pagesHeldTakersToday = 61
 
-// TestEveryPagesHeldTakerChecksFirst: below the doors (every file go
-// build takes under go/internal/, whatever its build tags, tests aside,
-// outside pagesHeldCheckFree), every exported function or method with
-// parameters of type shared.PagesHeld (PagesHeld in package shared)
-// starts with the check of each of them, in order, named for itself:
+// TestEveryPagesHeldTakerChecksFirst: below the doors (every file of
+// go/internal/ the build type-checks, tests aside, but where
+// pagesHeldCheckFree), every exported function or method with
+// parameters of type shared.PagesHeld starts with the check of each of
+// them, in order, named for itself:
 //
 //	if err := x.CheckHeld(ph, "Name"); err != nil {
 //		return …, err // panic(err) where it returns no error
 //	}
 //
-// x is the method's own receiver (or a field of it, wk.Shared), or none
-// in a plain function (a package's own CheckHeld). So a value of another
-// wiki, or the zero value, is refused before anything is read or
-// written, on every path, not only at a bottom some path skips. An
-// exported var of func type taking one fails, and so does an exported
-// struct field of such a type unless pagesHeldFuncFields lists it: a
-// func value can't be read for its check. What it doesn't see: an
-// unexported function reached through an interface, and a receiver's
-// CheckHeld that is not Shared's.
+// x is the method's own receiver (or a field of it, wk.Shared), and
+// x.CheckHeld resolves (go/types) to package shared's (*Shared).CheckHeld;
+// a bare CheckHeld only to a plain func CheckHeld of package shared
+// (none today); panic is the builtin. So a value of another wiki, or the
+// zero value, is refused before anything is read or written, on every
+// path, not only at a bottom some path skips. By type, an exported var,
+// an exported struct field, and an exported function's result whose
+// type holds a func taking a PagesHeld (through pointers, slices, maps,
+// chans and named types) fail unless pagesHeldFuncValues lists them: a
+// func value can't be read for its check. A file under go/internal/ the
+// build doesn't type-check (another system's, a tag's) that names
+// PagesHeld fails too, since the guard can't read it. What it doesn't
+// see: an unexported function reached through an interface.
 func TestEveryPagesHeldTakerChecksFirst(t *testing.T) {
-	takers := 0
+	src, _ := readTypedSource(t)
+	ht, ok := pagesHeldTypesOf(src.info, src.shared)
+	if !ok {
+		t.Fatal("package shared's PagesHeld or (*Shared).CheckHeld wasn't found: the guard would pass whatever the source says")
+	}
+	takers, seen := 0, map[string]bool{}
+	for _, p := range slices.Sorted(maps.Keys(src.files)) {
+		n, unchecked := pagesHeldUnchecked(ht, p, src.files[p], pagesHeldFuncValues, seen)
+		takers += n
+		for _, what := range unchecked {
+			t.Errorf("%s %s: takes a PagesHeld without checking it first: start it with "+
+				`if err := <its receiver>.CheckHeld(ph, "<its name>"); err != nil { return …, err } for each PagesHeld `+
+				"(panic(err) where it returns no error); a func value: make it a method, or list it in pagesHeldFuncValues with its reason", p, what)
+		}
+	}
+	for _, key := range pagesHeldStale(pagesHeldFuncValues, seen) {
+		t.Errorf("pagesHeldFuncValues lists %q, which the walk doesn't meet any more: drop it", key)
+	}
 	err := filepath.WalkDir("internal", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		p = filepath.ToSlash(p)
-		if d.IsDir() && (strings.HasSuffix(p, "/testdata") || p == "vendor") {
+		if d.IsDir() && strings.HasSuffix(p, "/testdata") {
 			return filepath.SkipDir
 		}
-		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") {
+		if d.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || src.files[p] != nil || pagesHeldCheckFree(p) {
 			return nil
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), p, nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
-		n, unchecked := pagesHeldUnchecked(p, f)
-		takers += n
-		for _, what := range unchecked {
-			t.Errorf("%s %s: takes a PagesHeld without checking it first: start it with "+
-				`if err := <its receiver>.CheckHeld(ph, "<its name>"); err != nil { return …, err } for each PagesHeld `+
-				"(panic(err) where it returns no error); a func var or field: make it a method, or list a field in pagesHeldFuncFields with its reason", p, what)
+		if pagesHeldMentioned(p, f) {
+			t.Errorf("%s names PagesHeld but isn't in the build the guard type-checks, so its takers go unread: keep PagesHeld out of it", p)
 		}
 		return nil
 	})
@@ -405,6 +440,24 @@ func TestEveryPagesHeldTakerChecksFirst(t *testing.T) {
 	if takers < pagesHeldTakersToday {
 		t.Errorf("%d exported takers of a PagesHeld below the doors, under the %d of today: the walk doesn't see the parameter any more", takers, pagesHeldTakersToday)
 	}
+}
+
+// pagesHeldMentioned: file f at path p names shared's PagesHeld (under
+// an import name of shared, or bare in package shared).
+func pagesHeldMentioned(p string, f *ast.File) bool {
+	names := pagesHeldNames(p, f)
+	found := false
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr:
+			x, ok := n.X.(*ast.Ident)
+			found = found || ok && names[x.Name] && n.Sel.Name == "PagesHeld"
+		case *ast.Ident:
+			found = found || names[""] && n.Name == "PagesHeld"
+		}
+		return !found
+	})
+	return found
 }
 
 // pagesHeldNames: the names shared.PagesHeld goes by in file f at path p
@@ -430,89 +483,177 @@ func pagesHeldNames(p string, f *ast.File) map[string]bool {
 	return names
 }
 
+// pagesHeldTypes: what the D1 guard resolves names against: the types of
+// the files (info), package shared's PagesHeld (held), its check
+// (*Shared).CheckHeld (check), and a plain func CheckHeld of package
+// shared (bare, nil where there is none).
+type pagesHeldTypes struct {
+	info        *types.Info
+	held        types.Type
+	check, bare types.Object
+}
+
+// pagesHeldTypesOf: the pagesHeldTypes of info with package shared;
+// false where shared lacks PagesHeld or (*Shared).CheckHeld.
+func pagesHeldTypesOf(info *types.Info, shared *types.Package) (pagesHeldTypes, bool) {
+	if shared == nil {
+		return pagesHeldTypes{}, false
+	}
+	held, _ := shared.Scope().Lookup("PagesHeld").(*types.TypeName)
+	sh, _ := shared.Scope().Lookup("Shared").(*types.TypeName)
+	if held == nil || sh == nil {
+		return pagesHeldTypes{}, false
+	}
+	check, _, _ := types.LookupFieldOrMethod(types.NewPointer(sh.Type()), true, shared, "CheckHeld")
+	if _, ok := check.(*types.Func); !ok {
+		return pagesHeldTypes{}, false
+	}
+	bare, _ := shared.Scope().Lookup("CheckHeld").(*types.Func)
+	ht := pagesHeldTypes{info: info, held: held.Type(), check: check}
+	if bare != nil {
+		ht.bare = bare
+	}
+	return ht, true
+}
+
 // pagesHeldUnchecked: in file f at path p, how many exported functions
 // take a PagesHeld (takers, the check aside), and those (by
 // pagesLockFuncName) that don't start with its checks, then the exported
-// func vars ("var X") and unlisted fields ("field T.F") of a func type
-// taking one; none outside go/internal/ or in pagesHeldCheckFree.
-func pagesHeldUnchecked(p string, f *ast.File) (takers int, unchecked []string) {
-	names := pagesHeldNames(p, f)
-	if names == nil || !strings.HasPrefix(p, "internal/") || pagesLockAllowed(p, pagesHeldCheckFree) {
+// func values ("var X", "field T.F", "result of F") whose type holds a
+// func taking one and that listed doesn't name (the ones it names are
+// marked in seen); none outside go/internal/ or where pagesHeldCheckFree.
+func pagesHeldUnchecked(ht pagesHeldTypes, p string, f *ast.File, listed map[string]string, seen map[string]bool) (takers int, unchecked []string) {
+	if !strings.HasPrefix(p, "internal/") || pagesHeldCheckFree(p) {
 		return 0, nil
 	}
 	var values []string
+	value := func(what string, ty types.Type) {
+		if ty == nil || !ht.holdsTaker(ty, map[*types.Named]bool{}) {
+			return
+		}
+		if key := path.Dir(p) + " " + what; listed[key] != "" {
+			seen[key] = true
+			return
+		}
+		values = append(values, what)
+	}
 	for _, decl := range f.Decls {
 		switch decl := decl.(type) {
 		case *ast.FuncDecl:
-			phs := pagesHeldParams(names, decl.Type)
-			if !decl.Name.IsExported() || len(phs) == 0 || pagesHeldCheck[p] == pagesLockFuncName(decl) {
+			if !decl.Name.IsExported() {
+				continue
+			}
+			name := pagesLockFuncName(decl)
+			fn, _ := ht.info.Defs[decl.Name].(*types.Func)
+			if fn == nil {
+				unchecked = append(unchecked, name+" (unresolved)")
+				continue
+			}
+			if res := fn.Type().(*types.Signature).Results(); res.Len() > 0 {
+				value("result of "+name, res)
+			}
+			phs := ht.params(decl.Type)
+			if len(phs) == 0 || fn == ht.check || fn == ht.bare {
 				continue
 			}
 			takers++
-			if !pagesHeldChecksFirst(decl, phs) {
-				unchecked = append(unchecked, pagesLockFuncName(decl))
+			if !ht.checksFirst(decl, phs) {
+				unchecked = append(unchecked, name)
 			}
 		case *ast.GenDecl:
-			values = append(values, pagesHeldFuncValues(names, path.Dir(p), decl)...)
-		}
-	}
-	return takers, append(unchecked, values...)
-}
-
-// pagesHeldFuncValues: in decl, the exported vars and the exported
-// struct fields not in pagesHeldFuncFields (of folder dir) whose func
-// type (or a func literal's, for a var) takes a PagesHeld.
-func pagesHeldFuncValues(names map[string]bool, dir string, decl *ast.GenDecl) []string {
-	takes := func(e ast.Expr) bool {
-		switch e := e.(type) {
-		case *ast.FuncType:
-			return len(pagesHeldParams(names, e)) > 0
-		case *ast.FuncLit:
-			return len(pagesHeldParams(names, e.Type)) > 0
-		}
-		return false
-	}
-	var found []string
-	for _, spec := range decl.Specs {
-		switch spec := spec.(type) {
-		case *ast.ValueSpec:
-			for i, n := range spec.Names {
-				if n.IsExported() && (takes(spec.Type) || i < len(spec.Values) && takes(spec.Values[i])) {
-					found = append(found, "var "+n.Name)
-				}
-			}
-		case *ast.TypeSpec:
-			st, ok := spec.Type.(*ast.StructType)
-			if !ok {
-				continue
-			}
-			for _, field := range st.Fields.List {
-				for _, n := range field.Names {
-					name := spec.Name.Name + "." + n.Name
-					if n.IsExported() && takes(field.Type) && pagesHeldFuncFields[dir+" "+name] == "" {
-						found = append(found, "field "+name)
+			for _, spec := range decl.Specs {
+				switch spec := spec.(type) {
+				case *ast.ValueSpec:
+					for _, n := range spec.Names {
+						if obj := ht.info.Defs[n]; n.IsExported() && obj != nil {
+							value("var "+n.Name, obj.Type())
+						}
+					}
+				case *ast.TypeSpec:
+					obj := ht.info.Defs[spec.Name]
+					if obj == nil {
+						continue
+					}
+					st, ok := obj.Type().Underlying().(*types.Struct)
+					for i := 0; ok && i < st.NumFields(); i++ {
+						if fd := st.Field(i); fd.Exported() && !fd.Embedded() {
+							value("field "+spec.Name.Name+"."+fd.Name(), fd.Type())
+						}
 					}
 				}
 			}
 		}
 	}
-	return found
+	return takers, append(unchecked, values...)
 }
 
-// pagesHeldParams: the names of fn's parameters of type PagesHeld (as
-// names spell it), in order; "_" for one unnamed.
-func pagesHeldParams(names map[string]bool, fn *ast.FuncType) []string {
+// pagesHeldStale: the keys of listed that seen doesn't hold.
+func pagesHeldStale(listed map[string]string, seen map[string]bool) []string {
+	var stale []string
+	for _, key := range slices.Sorted(maps.Keys(listed)) {
+		if !seen[key] {
+			stale = append(stale, key)
+		}
+	}
+	return stale
+}
+
+// holdsTaker: ty is, or holds through pointers, slices, arrays, maps,
+// chans, results, unnamed structs' exported fields and named types (but
+// a named struct or interface, whose fields are held where it's
+// declared), a func with a parameter of type PagesHeld. A func taking a
+// func that takes one (a callback) doesn't count.
+func (ht pagesHeldTypes) holdsTaker(ty types.Type, met map[*types.Named]bool) bool {
+	switch ty := types.Unalias(ty).(type) {
+	case *types.Named:
+		if met[ty] {
+			return false
+		}
+		met[ty] = true
+		switch ty.Underlying().(type) {
+		case *types.Struct, *types.Interface:
+			return false
+		}
+		return ht.holdsTaker(ty.Underlying(), met)
+	case *types.Pointer:
+		return ht.holdsTaker(ty.Elem(), met)
+	case *types.Slice:
+		return ht.holdsTaker(ty.Elem(), met)
+	case *types.Array:
+		return ht.holdsTaker(ty.Elem(), met)
+	case *types.Chan:
+		return ht.holdsTaker(ty.Elem(), met)
+	case *types.Map:
+		return ht.holdsTaker(ty.Key(), met) || ht.holdsTaker(ty.Elem(), met)
+	case *types.Tuple:
+		for i := range ty.Len() {
+			if ht.holdsTaker(ty.At(i).Type(), met) {
+				return true
+			}
+		}
+	case *types.Struct:
+		for i := range ty.NumFields() {
+			if ty.Field(i).Exported() && ht.holdsTaker(ty.Field(i).Type(), met) {
+				return true
+			}
+		}
+	case *types.Signature:
+		for i := range ty.Params().Len() {
+			if types.Identical(ty.Params().At(i).Type(), ht.held) {
+				return true
+			}
+		}
+		return ht.holdsTaker(ty.Results(), met)
+	}
+	return false
+}
+
+// params: the names of fn's parameters of type PagesHeld, in order; "_"
+// for one unnamed.
+func (ht pagesHeldTypes) params(fn *ast.FuncType) []string {
 	var phs []string
 	for _, field := range fn.Params.List {
-		held := false
-		switch ty := field.Type.(type) {
-		case *ast.Ident:
-			held = names[""] && ty.Name == "PagesHeld"
-		case *ast.SelectorExpr:
-			x, ok := ty.X.(*ast.Ident)
-			held = ok && names[x.Name] && ty.Sel.Name == "PagesHeld"
-		}
-		if !held {
+		if ty := ht.info.TypeOf(field.Type); ty == nil || !types.Identical(ty, ht.held) {
 			continue
 		}
 		if len(field.Names) == 0 {
@@ -525,10 +666,10 @@ func pagesHeldParams(names map[string]bool, fn *ast.FuncType) []string {
 	return phs
 }
 
-// pagesHeldChecksFirst: fn's first statements are, one for each of phs
-// in order, if err := x.CheckHeld(ph, "<its name>"); err != nil
-// { return …err }, or { panic(err) } where fn returns no error.
-func pagesHeldChecksFirst(fn *ast.FuncDecl, phs []string) bool {
+// checksFirst: fn's first statements are, one for each of phs in order,
+// if err := x.CheckHeld(ph, "<its name>"); err != nil { return …err },
+// or { panic(err) } where fn returns no error.
+func (ht pagesHeldTypes) checksFirst(fn *ast.FuncDecl, phs []string) bool {
 	if fn.Body == nil || len(fn.Body.List) < len(phs) {
 		return false
 	}
@@ -539,22 +680,24 @@ func pagesHeldChecksFirst(fn *ast.FuncDecl, phs []string) bool {
 	returnsError := false
 	if fn.Type.Results != nil {
 		for _, r := range fn.Type.Results.List {
-			returnsError = returnsError || pagesHeldIdent(r.Type, "error")
+			returnsError = returnsError || types.Identical(ht.info.TypeOf(r.Type), types.Universe.Lookup("error").Type())
 		}
 	}
 	for i, ph := range phs {
-		if !pagesHeldIsCheck(fn.Body.List[i], ph, fn.Name.Name, recv, returnsError) {
+		if !ht.isCheck(fn.Body.List[i], ph, fn.Name.Name, recv, returnsError) {
 			return false
 		}
 	}
 	return true
 }
 
-// pagesHeldIsCheck: st is if err := x.CheckHeld(ph, "name"); err != nil
-// { return …err } (where returnsError) or { panic(err) } (where not),
-// x rooted at recv (recv itself, or a field of it), or no x where recv
-// is "" (a plain function, the package's own CheckHeld).
-func pagesHeldIsCheck(st ast.Stmt, ph, name, recv string, returnsError bool) bool {
+// isCheck: st is if err := x.CheckHeld(ph, "name"); err != nil
+// { return …err } (where returnsError) or { panic(err) } (where not, the
+// builtin panic), x.CheckHeld shared's (*Shared).CheckHeld with x rooted
+// at recv (recv itself, or a field of it), or, where recv is "" (a plain
+// function, an unnamed receiver), a bare CheckHeld that is shared's plain
+// func.
+func (ht pagesHeldTypes) isCheck(st ast.Stmt, ph, name, recv string, returnsError bool) bool {
 	ifs, ok := st.(*ast.IfStmt)
 	if !ok || ifs.Else != nil || len(ifs.Body.List) != 1 {
 		return false
@@ -566,7 +709,7 @@ func pagesHeldIsCheck(st ast.Stmt, ph, name, recv string, returnsError bool) boo
 	err, _ := init.Lhs[0].(*ast.Ident)
 	call, _ := init.Rhs[0].(*ast.CallExpr)
 	cond, _ := ifs.Cond.(*ast.BinaryExpr)
-	if err == nil || call == nil || len(call.Args) != 2 || !pagesHeldCheckOf(call.Fun, recv) || !pagesHeldIdent(call.Args[0], ph) ||
+	if err == nil || call == nil || len(call.Args) != 2 || !ht.checkOf(call.Fun, recv) || !pagesHeldIdent(call.Args[0], ph) ||
 		cond == nil || cond.Op != token.NEQ || !pagesHeldIdent(cond.X, err.Name) || !pagesHeldIdent(cond.Y, "nil") {
 		return false
 	}
@@ -578,19 +721,29 @@ func pagesHeldIsCheck(st ast.Stmt, ph, name, recv string, returnsError bool) boo
 		return returnsError && len(out.Results) > 0 && pagesHeldIdent(out.Results[len(out.Results)-1], err.Name)
 	case *ast.ExprStmt:
 		c, _ := out.X.(*ast.CallExpr)
-		return !returnsError && c != nil && pagesHeldIdent(c.Fun, "panic") && len(c.Args) == 1 && pagesHeldIdent(c.Args[0], err.Name)
+		if c == nil || returnsError || len(c.Args) != 1 || !pagesHeldIdent(c.Args[0], err.Name) {
+			return false
+		}
+		id, _ := c.Fun.(*ast.Ident)
+		builtin, _ := ht.info.Uses[id].(*types.Builtin)
+		return id != nil && builtin != nil && builtin.Name() == "panic"
 	}
 	return false
 }
 
-// pagesHeldCheckOf: fun is CheckHeld of recv (recv.CheckHeld,
-// recv.Field.CheckHeld …), or the bare CheckHeld where recv is "".
-func pagesHeldCheckOf(fun ast.Expr, recv string) bool {
+// checkOf: fun is shared's (*Shared).CheckHeld selected on recv
+// (recv.CheckHeld, recv.Field.CheckHeld …), or, where recv is "", the
+// bare CheckHeld resolving to shared's plain func.
+func (ht pagesHeldTypes) checkOf(fun ast.Expr, recv string) bool {
 	if recv == "" {
-		return pagesHeldIdent(fun, "CheckHeld")
+		id, _ := fun.(*ast.Ident)
+		return id != nil && id.Name == "CheckHeld" && ht.bare != nil && ht.info.Uses[id] == ht.bare
 	}
 	sel, ok := fun.(*ast.SelectorExpr)
 	if !ok || sel.Sel.Name != "CheckHeld" {
+		return false
+	}
+	if s := ht.info.Selections[sel]; s == nil || s.Obj() != ht.check {
 		return false
 	}
 	x := sel.X
@@ -611,10 +764,16 @@ func pagesHeldIdent(e ast.Expr, name string) bool {
 
 // pagesHeldUnchecked fails an exported taker with no check, one with a
 // statement before it, one checking another value, one dropping the
-// error, one naming itself otherwise, one under another import name and
-// one in package shared; it passes the check with a return, DropDraft's
-// panic, an unexported taker, a func with no PagesHeld, CheckHeld itself,
-// a door's file and wikitest.
+// error, one naming itself otherwise, one under another import name, one
+// in package shared, one checking through another receiver, a local
+// CheckHeld (plain or a method not Shared's) or a shadowed panic, and one
+// in a folder under sharedtest; an exported func value of any form (a
+// func literal, parenthesised or not, a method value, a func by name, a
+// method expression; a field of a func, named func, pointer, map or
+// slice type; a result holding one) unless listed; it passes the check
+// with a return, DropDraft's panic, a check through a field, shared's
+// bare CheckHeld, an unexported taker, a func with no PagesHeld, a
+// callback, CheckHeld itself, a door's file and wikitest.
 func TestThePagesHeldCheckGuardCatchesALateCheck(t *testing.T) {
 	for _, c := range []struct {
 		name, path, src string
@@ -721,9 +880,11 @@ func (wk *Wiki) SaveOp(ph shared.PagesHeld) error {
 		return err
 	}
 	return nil
-}
-func CheckedOp(ph shared.PagesHeld) error {
-	if err := CheckHeld(ph, "CheckedOp"); err != nil {
+}`, nil},
+		{"bare check in shared", "internal/shared/zz.go", `package shared
+func CheckHeld(ph PagesHeld, what string) error { return nil }
+func LandAll(ph PagesHeld) error {
+	if err := CheckHeld(ph, "LandAll"); err != nil {
 		return err
 	}
 	return nil
@@ -744,6 +905,65 @@ func (pg *Pages) DropDraft(ph shared.PagesHeld, slug string) {
 }
 func (pg *Pages) save(ph shared.PagesHeld, slug string) (string, error) { return "", nil }
 func (pg *Pages) Run(do func(ph shared.PagesHeld)) {}`, nil},
+		{"func value forms", "internal/pages/zz.go", `package pages
+import "zonewiki/internal/shared"
+var P = &Pages{}
+func (pg *Pages) save(ph shared.PagesHeld) error { return nil }
+func saveFn(ph shared.PagesHeld) error { return nil }
+var SaveOp = P.save
+var SaveFn = saveFn
+var SaveExpr = (*Pages).save
+var SaveLit = (func(ph shared.PagesHeld) error { return nil })`, []string{"var SaveOp", "var SaveFn", "var SaveExpr", "var SaveLit"}},
+		{"func field forms", "internal/pages/zz.go", `package pages
+import "zonewiki/internal/shared"
+type Op func(shared.PagesHeld) error
+type ops struct {
+	Run  Op
+	Ptr  *func(shared.PagesHeld) error
+	ByID map[string]func(shared.PagesHeld) error
+	All  []Op
+}`, []string{"field ops.Run", "field ops.Ptr", "field ops.ByID", "field ops.All"}},
+		{"closure result", "internal/pages/zz.go", `package pages
+import "zonewiki/internal/shared"
+func (pg *Pages) Saver() func(shared.PagesHeld) error { return nil }
+func Savers() []func(shared.PagesHeld) error { return nil }`, []string{"result of (*Pages).Saver", "result of Savers"}},
+		{"fake CheckHeld", "internal/pages/zz.go", `package pages
+import "zonewiki/internal/shared"
+func CheckHeld(ph any, what string) error { return nil }
+func SaveOp(ph shared.PagesHeld) error {
+	if err := CheckHeld(ph, "SaveOp"); err != nil {
+		return err
+	}
+	return nil
+}
+func (*Pages) KeepOp(ph shared.PagesHeld) error {
+	if err := CheckHeld(ph, "KeepOp"); err != nil {
+		return err
+	}
+	return nil
+}`, []string{"SaveOp", "(*Pages).KeepOp"}},
+		{"fake CheckHeld method", "internal/pages/zz.go", `package pages
+import "zonewiki/internal/shared"
+type fake struct{}
+func (fake) CheckHeld(ph shared.PagesHeld, what string) error { return nil }
+type Other struct{ fake }
+func (o *Other) SaveOp(ph shared.PagesHeld) error {
+	if err := o.CheckHeld(ph, "SaveOp"); err != nil {
+		return err
+	}
+	return nil
+}`, []string{"(fake).CheckHeld", "(*Other).SaveOp"}},
+		{"shadowed panic", "internal/pages/zz.go", `package pages
+import "zonewiki/internal/shared"
+func panic(err error) {}
+func (pg *Pages) DropDraft(ph shared.PagesHeld) {
+	if err := pg.CheckHeld(ph, "DropDraft"); err != nil {
+		panic(err)
+	}
+}`, []string{"(*Pages).DropDraft"}},
+		{"under sharedtest", "internal/shared/sharedtest/sub/zz.go", `package sub
+import "zonewiki/internal/shared"
+func Save(wk *Wiki, ph shared.PagesHeld) { wk.save(ph) }`, []string{"Save"}},
 		{"CheckHeld", "internal/shared/pagesheld.go", `package shared
 func (sh *Shared) CheckHeld(ph PagesHeld, what string) error { return nil }`, nil},
 		{"door", "internal/web/zz.go", `package web
@@ -753,12 +973,89 @@ func Save(sv *Server, ph shared.PagesHeld) { sv.save(ph) }`, nil},
 import "zonewiki/internal/shared"
 func Save(wk *Wiki, ph shared.PagesHeld) { wk.save(ph) }`, nil},
 	} {
-		f, err := parser.ParseFile(token.NewFileSet(), c.path, c.src, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, got := pagesHeldUnchecked(c.path, f); !slices.Equal(got, c.want) {
+		ht, f := pagesHeldCheckSnippet(t, c.path, c.src)
+		if _, got := pagesHeldUnchecked(ht, c.path, f, pagesHeldFuncValues, map[string]bool{}); !slices.Equal(got, c.want) {
 			t.Errorf("%s: reported %v; want %v", c.name, got, c.want)
 		}
 	}
+}
+
+// pagesHeldStale reports a listed func value the walk didn't meet, and
+// not one it met.
+func TestThePagesHeldCheckGuardDropsAStaleFuncValue(t *testing.T) {
+	listed := map[string]string{"internal/mcp field mcpTool.Write": "why", "internal/pages field ops.Run": "why"}
+	got := pagesHeldStale(listed, map[string]bool{"internal/mcp field mcpTool.Write": true})
+	if !slices.Equal(got, []string{"internal/pages field ops.Run"}) {
+		t.Errorf("reported %v; want [internal/pages field ops.Run]", got)
+	}
+}
+
+// pagesHeldStubShared: package shared as the D1 self-test sees it: the
+// type, and (pagesHeldStubCheck) its check, left out where a snippet in
+// package shared declares its own.
+const pagesHeldStubShared = `package shared
+type PagesHeld struct{ of *Shared }
+type Shared struct{}`
+
+const pagesHeldStubCheck = `package shared
+func (sh *Shared) CheckHeld(ph PagesHeld, what string) error { return nil }`
+
+// pagesHeldPrelude: the types the snippets of another package take as
+// receivers, embedding shared's Shared as the layers do.
+const pagesHeldPrelude = `
+import "zonewiki/internal/shared"
+type Pages struct{ *shared.Shared }
+type Wiki struct{ *shared.Shared }
+type Spaces struct{ *shared.Shared }
+type Tools struct{}
+type Server struct{}`
+
+// pagesHeldImporter: the packages a snippet imports, by path.
+type pagesHeldImporter map[string]*types.Package
+
+func (im pagesHeldImporter) Import(p string) (*types.Package, error) {
+	if pkg := im[p]; pkg != nil {
+		return pkg, nil
+	}
+	return nil, fmt.Errorf("no package %s", p)
+}
+
+// pagesHeldCheckSnippet: src parsed at path p and type-checked as its
+// package, beside pagesHeldStubShared (and pagesHeldPrelude outside
+// shared), with the pagesHeldTypes of it. Type errors (the snippets'
+// helpers, left undeclared) are let pass: a name they leave unresolved
+// fails the check, as it would in the source, which the real walk
+// type-checks strictly.
+func pagesHeldCheckSnippet(t *testing.T, p, src string) (pagesHeldTypes, *ast.File) {
+	t.Helper()
+	fset := token.NewFileSet()
+	parse := func(name, text string) *ast.File {
+		f, err := parser.ParseFile(fset, name, text, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	f := parse(p, src)
+	info := &types.Info{Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{}, Types: map[ast.Expr]types.TypeAndValue{}}
+	stub := []*ast.File{parse("internal/shared/stub.go", pagesHeldStubShared)}
+	if f.Name.Name != "shared" || !strings.Contains(src, ") CheckHeld(") {
+		stub = append(stub, parse("internal/shared/stubcheck.go", pagesHeldStubCheck))
+	}
+	conf := types.Config{Error: func(error) {}}
+	var shared *types.Package
+	if f.Name.Name == "shared" {
+		shared, _ = conf.Check("zonewiki/internal/shared", fset, append(stub, f), info)
+	} else {
+		shared, _ = conf.Check("zonewiki/internal/shared", fset, stub, info)
+		conf.Importer = pagesHeldImporter{"zonewiki/internal/shared": shared}
+		prelude := parse(path.Dir(p)+"/prelude.go", "package "+f.Name.Name+pagesHeldPrelude)
+		conf.Check("zonewiki/"+path.Dir(p), fset, []*ast.File{prelude, f}, info)
+	}
+	ht, ok := pagesHeldTypesOf(info, shared)
+	if !ok {
+		t.Fatalf("%s: the stub of package shared lacks PagesHeld or its check", p)
+	}
+	return ht, f
 }
