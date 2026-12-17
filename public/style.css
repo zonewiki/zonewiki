@@ -2394,8 +2394,10 @@ body.has-notice { padding-top: var(--notice-h); }
 }
 .save-dot.unsaved { color: var(--muted); }
 /* "Merged bob's changes", for a few seconds after a save merged (editor.js
-   takeMerged): over the text where the title is in place, so on the card's colour. */
-.merge-note {
+   takeMerged): over the text where the title is in place, so on the card's colour.
+   "bob is also editing" (editor.js editingNote) in the same place while
+   others have the page's editor open, under a merge's note while that shows. */
+.merge-note, .editing-note {
   position: absolute; top: 100%; right: 0; max-width: 20rem; margin-top: .3rem;
   padding: 0 .3rem; border-radius: 4px; background: var(--surface);
   font-size: .78rem;
@@ -2405,7 +2407,8 @@ body.has-notice { padding-top: var(--notice-h); }
   text-overflow: ellipsis;
   min-width: 0;
 }
-.merge-note[hidden] { display: none; }
+.editing-note { pointer-events: none; }
+.merge-note[hidden], .editing-note[hidden] { display: none; }
 
 /* Formatting bar (templates/partials/format_bar.html, applyFormat in js/mdedit.js): one
    line of quiet buttons above the textarea; on a narrow screen it scrolls
@@ -2500,7 +2503,7 @@ body.has-notice { padding-top: var(--notice-h); }
     top: calc(var(--bars-top) + (var(--top-bar-h) - var(--head-actions-h)) / 2);
   }
   /* The note of a merge: under the editor's bar, over the text. */
-  .edit-bar .merge-note { top: calc(100% + (var(--top-bar-h) - var(--head-actions-h)) / 2 + var(--edit-bar-h)); }
+  .edit-bar :is(.merge-note, .editing-note) { top: calc(100% + (var(--top-bar-h) - var(--head-actions-h)) / 2 + var(--edit-bar-h)); }
   .edit-bar :is(.btn-head, #mobile-preview-btn, .page-menu-btn) { width: var(--head-phone-w); padding-inline: 0; }
   .edit-bar .btn-head > .btn-word { display: none; }
   .edit-bar :is(.btn-head, #mobile-preview-btn) > svg { display: block; margin: auto; }

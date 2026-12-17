@@ -156,6 +156,10 @@ When a save meets a change made since you opened the page, Zonewiki merges the t
 If you changed different lines, both changes are kept, your text updates in place, and a note says "Merged Ben's changes".
 When everything you typed is saved, others' changes come into your editor by themselves, with the same note, within a few seconds of your moving the pointer, typing or scrolling, or of your coming back to the tab; so you go on writing in the page as it is now.
 
+Under **Done** the editor says who else has the page open in theirs: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
+It goes away within half a minute of Ben leaving his editor or no longer using it.
+On the page itself, while Ben's edits aren't saved as a version yet and he is still in the editor, the line above the title says **Ben is editing now**.
+
 ### When changes clash
 
 If you both changed the same lines, a banner says "Ben changed the same lines while you were editing." and offers three choices:

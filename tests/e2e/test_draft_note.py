@@ -18,6 +18,9 @@ def test_an_auto_saved_page_says_whose_edits(page, new_page, wiki, monkeypatch):
     alice, bob = page, new_page()
     for pg, name in ((alice, "alice"), (bob, "bob")):
         pg.request.post("/login", form={"username": name, "password": "pw"})
+    # bob's editor isn't told as open (Who else is editing): the note names
+    # his edits, not him at them.
+    bob.route("**/api/page-hash/**", lambda route: route.abort())
     bob.goto("/edit/garden")
     page_editor(bob).caret_after("Roses.")
     with bob.expect_response("**/api/save/garden") as saved:

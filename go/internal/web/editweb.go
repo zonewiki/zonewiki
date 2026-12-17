@@ -466,6 +466,7 @@ func (sv *Server) savePage(ph shared.PagesHeld, w http.ResponseWriter, r *http.R
 	if !ok {
 		return
 	}
+	sv.wk.Pages.LeftEditing(sv.newReq(r), s.Slug) // Done: back in the editor after a conflict, its next poll notes it again
 	content := s.Text
 	conflict := mdtext.PathURL("edit", s.Slug) + "?conflict=1"
 	var changed bool
@@ -511,6 +512,9 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 	s, ok := sv.readEditorSave(w, r)
 	if !ok {
 		return
+	}
+	if r.PostFormValue("leaving") == "1" {
+		sv.wk.Pages.LeftEditing(sv.newReq(r), s.Slug) // whatever the save's outcome: the editor is gone
 	}
 	force, okF := formInt(r, "force_section")
 	isForce := okF && force >= 1
@@ -564,7 +568,11 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 // typed since its last save takes it (takeLive). Nothing is
 // written: a save of the editor's unchanged text would commit another's
 // draft first, or note the page as its user's draft (sameTextDraft). Not
-// counted as use for the idle exit (countRequests).
+// counted as use for the idle exit (countRequests). The question also
+// notes its user as editing the page, on the section h heads
+// (Pages.SeenEditing; leaving=1, sent as the editor's page goes with
+// nothing to save, drops the note instead), and the answer says who else
+// is (editing, Who else is editing in docs/spec/editor.md).
 func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 	rq, slug := sv.newReq(r), r.PathValue("slug")
 	if !sv.wk.Access.PageNamed(slug) {
@@ -584,7 +592,16 @@ func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q, text := r.URL.Query(), *s.Current
+	now := sv.wk.Store.Now()
+	if q.Get("leaving") == "1" { // the editor's last word as its page goes, nothing to save
+		sv.wk.Pages.LeftEditing(rq, slug)
+	} else {
+		sv.wk.Pages.SeenEditing(rq, slug, q.Get("h"), now)
+	}
 	answer := M{"file_hash": mdtext.ContentHash(text)}
+	if others := sv.wk.Pages.EditingNow(rq, slug, now); len(others) > 0 {
+		answer["editing"] = others
+	}
 	if held := q.Get("hash"); held == "" || held == answer["file_hash"] {
 		writeJSON(w, http.StatusOK, answer)
 		return

@@ -29,6 +29,7 @@
     bar's row, Done a check mark and Preview an eye (style.css Editor layout). */}}
 {{define "frame_actions"}}
   <span id="save-dot" class="save-dot">●</span>
+  <span id="editing-note" class="editing-note" role="status" hidden></span>
   <span id="merge-note" class="merge-note" role="status" hidden></span>
   <button type="button" class="btn mobile-only" id="mobile-preview-btn" aria-label="Preview">{{template "icon_eye"}}</button>
   <button type="submit" form="editor-form" class="btn btn-primary btn-head" aria-label="Done">{{template "icon_check"}}<span class="btn-word">Done</span></button>

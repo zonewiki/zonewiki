@@ -174,7 +174,7 @@ A page with an uncommitted change also says "— uncommitted" after **Changed �
 When the change is someone's auto-saved text, the page says whose instead:
 
 - **Your edits, not saved yet**, with **Continue editing** and **Save as a version**, when it is yours;
-- **bob's edits, not saved yet**, with **see changes**, when it is another user's;
+- **bob's edits, not saved yet**, with **see changes**, when it is another user's (**bob is editing now** while bob has the page's editor open);
 - **A visitor's edits, not saved yet**, with **see changes**, when someone who isn't signed in wrote it on a public wiki.
 
 Ticked checkboxes alone, and changes made on disk, still say "— uncommitted".

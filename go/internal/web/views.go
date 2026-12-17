@@ -1377,13 +1377,14 @@ type commitView struct {
 // its file row in place of "uncommitted" (draftOf): the reader's own
 // (Continue editing where Edit may, Save as a version where Commit
 // shows), or another's (By, as the history names them; "" a public
-// wiki's visitor), with the changes a link away. Piece P5 adds who is
-// editing the page now beside it.
+// wiki's visitor), with the changes a link away; Now where that other
+// has the page's editor open now (Pages.IsEditingNow).
 type draftView struct {
 	Own  bool
 	By   string
 	Slug string
 	Edit bool
+	Now  bool
 }
 
 // lastChanged: when a page last changed, and its Commit button while it has

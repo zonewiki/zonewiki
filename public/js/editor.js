@@ -371,21 +371,27 @@ if (editorTextarea && previewPane) {
   // alone, no note; a text the editor can't show isn't tried again for
   // the same hash. Typed: nothing here, the auto-save that comes merges.
   // In the save queue, so it never crosses a save; nothing is written.
+  // The same question notes this editor as open, on its section (h), and
+  // its answer names who else is editing (editingNote): asked also while
+  // there is typing or a conflict, without the hash then, so nothing
+  // comes to take.
   const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
   let liveRefused = '';
   function takeLive() {
     return queueSave(async () => {
       const held = sectionHashEl?.value;
-      if (!held || sectionConflict || handMerge || formSubmitting || !holds(lastSaved)) return;
-      const q = new URLSearchParams({ hash: held });
+      if (!held || formSubmitting) return;
+      const taking = !sectionConflict && !handMerge && holds(lastSaved);
+      const q = new URLSearchParams(taking ? { hash: held } : {});
       if (isSectionEdit) q.set('h', sectionHeadingEl.value);
       let json;
       try {
         const res = await fetch(`${pageHashUrl}?${q}`, { redirect: 'manual' });
-        if (!res.ok) return;
+        if (!res.ok) { editingNote([]); return; }
         json = await res.json();
       } catch { return; }
-      if (typeof json.content !== 'string' || json.file_hash === liveRefused) return;
+      editingNote(json.editing);
+      if (!taking || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
       if (sectionHashEl.value !== held || !holds(lastSaved)) return;
       if (json.content !== lastSaved.content) {
         if (!applyMerged(json.content)) { liveRefused = json.file_hash; return; }
@@ -396,7 +402,18 @@ if (editorTextarea && previewPane) {
       saveDot.classList.remove('unsaved');
     });
   }
-  if (pageHashUrl) whileUsed(takeLive, 5000);
+  // Asked once on opening too, so who else is editing shows at once.
+  if (pageHashUrl) { whileUsed(takeLive, 5000); takeLive(); }
+
+  // Who else is editing, under Done while anyone is: "bob is also
+  // editing", or "bob is editing ‘Setup’" for a section's editor; hidden
+  // when the answer names no one (or there was none).
+  function editingNote(others = []) {
+    const note = document.getElementById('editing-note');
+    if (!note) return;
+    note.textContent = others.map(o => (o.section ? `${o.name} is editing ‘${o.section}’` : `${o.name} is also editing`)).join(', ');
+    note.hidden = !others.length;
+  }
 
   // A new page from a link on a private page opens as a shared one: the
   // banner says so, and Keep shared dismisses it.
@@ -618,9 +635,12 @@ if (editorTextarea && previewPane) {
     // The banner up, or markers left: nothing is written, but the text is
     // kept for the next visit (keep_left), as for a save refused on leaving.
     const inConflict = sectionConflict || unresolved();
-    if (!inConflict && holds(lastSaved)) return;
+    // Nothing to save: the poll's leaving=1 alone, so others' editors stop
+    // saying this one is open (a save on leaving says it too).
+    const left = () => { if (pageHashUrl) fetch(`${pageHashUrl}?leaving=1`, { keepalive: true }).catch(() => {}); };
+    if (!inConflict && holds(lastSaved)) { left(); return; }
     const content = surface.getText();
-    if (content === null || (!inConflict && content === lastSaved.content)) return;
+    if (content === null || (!inConflict && content === lastSaved.content)) { left(); return; }
     clearTimeout(autoSaveTimer);
     const sent = mark(content);
     const data = new FormData();

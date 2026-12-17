@@ -107,7 +107,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 Debounced ~2s after the user stops typing, the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
 An unsaved-changes indicator (`●` dot beside Done) appears while there are unsaved changes and disappears when auto-save completes.
-Until a version takes the text, the page's view says whose edits it is: "Your edits, not saved yet" with Continue editing and Save as a version to its writer, "bob's edits, not saved yet" with the changes to others who see the page (Edits not saved yet in `docs/spec/routes.md`).
+Until a version takes the text, the page's view says whose edits it is: "Your edits, not saved yet" with Continue editing and Save as a version to its writer, "bob's edits, not saved yet" with the changes to others who see the page, "bob is editing now" while bob has its editor open (Edits not saved yet in `docs/spec/routes.md`).
 
 ### The Done button
 
@@ -838,13 +838,33 @@ Every 5 seconds, while its tab is in front and someone used it since the last ti
 | Everything typed is saved, the page changed | takes the page as it is now as a merged save's text is taken (`applyMerged`, A merged save in the editor): one undoable step, the note "Merged bob's changes", the new hash and section range |
 | A section editor, only other sections changed (its text the same) | takes the new hash and range alone: no note |
 | The text can't be put in (the visual editor can't show it, nor go to markdown) | nothing, no note, and not tried again for that hash |
-| Typed since its last save | nothing: the auto-save, 2 s after the last key, merges (Merge on save) or brings up the banner (A clash) |
-| The banner up, Merge by hand's markers, Done sent, a new page not saved yet | nothing |
+| Typed since its last save | asks without `hash` (for who else is editing alone), takes nothing: the auto-save, 2 s after the last key, merges (Merge on save) or brings up the banner (A clash) |
+| The banner up, Merge by hand's markers | asks without `hash`, takes nothing |
+| Done sent, a new page not saved yet | asks nothing |
 
 The answer is the page's hash alone (`{file_hash}`, `mdtext.ContentHash` of the file as the store reads it, no git) while it is the one sent;
 changed, it adds the text (`content`, a section's with `start_char`/`end_char`, none where its heading isn't there once) and `by`, as a merged save's, and keeps the text as a given base, which the editor's next save merges from (The texts merged from), only where neither list has it (a hand edit, an assistant's write): a save's text is kept by the save, and an idle editor asking after each of a busy page's saves would otherwise push out the bases of editors typing on (`TestAnEditorsQuestionKeepsNoBaseTwice`).
 Nothing is written: a save of the editor's unchanged text with `merge=1` would merge to the page's text, but a save of the text a page holds commits another user's draft there first and notes its writer where nobody is (`sameTextDraft`), so asking would make a version or a draft of someone who typed nothing.
 Who may ask is who may open the page's editor (`refusePage`, `refuseWrite`), a visitor of a wiki public to edit too (`visitorEdits`); it isn't use for the idle exit (`countRequests`, Started by systemd in `docs/spec/deployment.md`).
+
+### Who else is editing
+
+An open editor says under Done who else has the page's editor open: "bob is also editing", or "bob is editing ‘Setup’" when bob's editor is a section's, several joined by commas (`#editing-note`, `editingNote` in `js/editor.js`; a merge's note shows over it for its 5 s).
+The page's view says "bob is editing now" in place of "bob's edits, not saved yet" while the draft's writer has its editor open (Edits not saved yet in `docs/spec/routes.md`).
+
+It rides on Live changes' question: the editor asks once on opening and then as Live changes says, with `h` for a section's editor, also while it has typed or the banner is up (then without `hash`, so nothing comes to take).
+Each question notes its asker as editing the page, on the section whose heading text `h` gives (`Pages.SeenEditing`; the text cut to 120 characters), and its answer lists the others seen within the last 30 seconds (`editing`, `Pages.EditingNow`), by name.
+A save on leaving (`leaving=1`), Done, and the question with `leaving=1` that an editor left with nothing to save sends as its page goes (`pagehide`, `keepalive`) drop the asker's note (`Pages.LeftEditing`); an editor whose last word didn't arrive, or no longer used, drops out after 30 seconds.
+
+| Rule | Where |
+|---|---|
+| Noted only for a signed-in user who may write the page (`CanWrite`), never a visitor or in sharing mode | `SeenEditing` |
+| Told only to a signed-in user who sees the page (`CanSee`), never a visitor or in sharing mode, the asker never among them | `EditingNow`, `IsEditingNow` |
+| A request without a user, or none, notes and is told nothing | both |
+
+The notes live in memory only, a field of `Pages` with its own lock (never the pages lock), by page and user with the section and when last seen (`go/internal/pages/editing.go`);
+a page's old notes go at each question about it, and past 1000 pages noted all old notes are swept.
+Nothing is kept across a restart: the next questions fill it again.
 
 ### A clash
 

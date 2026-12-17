@@ -141,14 +141,15 @@ def no_merge_note(pg):
 
 def asks_nothing(pg):
     """pg's editor, live changes on, the pointer moved twice over two of
-    its turns, doesn't ask whether its page changed."""
+    its turns, doesn't ask whether its page changed: it asks only who else
+    is editing (no hash, so nothing comes to take)."""
     pg.unroute("**/api/page-hash/**")
     asked = []
     pg.on("request", lambda r: asked.append(r.url) if "/api/page-hash/" in r.url else None)
     for at in (3, 9):
         pg.mouse.move(at, at)
         pg.wait_for_timeout(5600)
-    assert asked == []
+    assert asked and not [url for url in asked if "hash=" in url]
 
 
 def test_a_section_editor_takes_no_note_for_another_section(editors, wiki):
@@ -170,8 +171,8 @@ def test_a_section_editor_takes_no_note_for_another_section(editors, wiki):
 
 
 def test_an_idle_editor_types_on_unsaved_and_takes_nothing(editors, wiki):
-    """alice's typing isn't saved (her saves fail): she isn't asked about,
-    nor given, a change made elsewhere; her next save merges it."""
+    """alice's typing isn't saved (her saves fail): she doesn't ask about,
+    nor is given, a change made elsewhere; her next save merges it."""
     alice, bob = editors
     type_after(bob, " By Bob.", "Second.")
     saved(bob)
@@ -184,7 +185,8 @@ def test_an_idle_editor_types_on_unsaved_and_takes_nothing(editors, wiki):
 
 
 def test_an_editor_with_the_banner_up_asks_nothing(clash):
-    """The clash banner is up: the editor doesn't ask, its text stays."""
+    """The clash banner is up: the editor doesn't ask for changes, its text
+    stays."""
     alice, _, _ = clash
     asks_nothing(alice)
 

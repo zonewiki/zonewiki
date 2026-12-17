@@ -560,6 +560,13 @@ A visitor reading is shown no writer, and sharing mode none; a visitor's draft i
 Where the store can't say who wrote a draft, no name is shown.
 The rule is `Pages.DraftWriter`'s (it checks `CanSee`, sharing mode and a visitor itself), so any door that shows a draft's writer asks it.
 
+### Who is shown who else is editing
+
+The editor's poll notes who has a page's editor open, and on which section (Who else is editing in `docs/spec/editor.md`): only a signed-in user who may write the page, never a visitor or in sharing mode (`Pages.SeenEditing`).
+The names, and the heading text of a section edited, are told only to a signed-in user who sees the page (`Pages.EditingNow`, `IsEditingNow`): the same people who would see the name on the draft, never a visitor or in sharing mode.
+A check that fails notes and tells nothing; a section's heading is text its readers already see, sent by the editor and cut to 120 characters, and shown escaped.
+The notes are memory only, gone after 30 seconds and at a restart.
+
 ### Who a visitor is
 
 The checks give a request without a session the user `Visitor` (`_visitor`, which is no user's name: names have no `_`).

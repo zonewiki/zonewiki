@@ -81,6 +81,10 @@ type Pages struct {
 
 		moves sync.Mutex // one look at the repository's moves at a time
 	}
+	// editing: who has which page's editor open, and on which section
+	// (SeenEditing, EditingNow; editing.go), in memory only: after a
+	// restart the next polls fill it again. Its own lock.
+	editing editingMap
 	// lastCommitGits counts the git processes LastCommits started, and
 	// scannedCommits the commits their scans read (the tests' measures).
 	lastCommitGits, scannedCommits atomic.Int64

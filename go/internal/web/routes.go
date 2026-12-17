@@ -383,12 +383,14 @@ func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, com
 
 // draftOf: whose edits slug's text not yet in a version is, as rq's user
 // is told it (Pages.DraftWriter: who sees the page, not a visitor, not
-// in sharing mode). Nil, and the row says "uncommitted" as it did, where
-// nothing is told.
+// in sharing mode), and whether another writer of it has its editor open
+// now (Pages.IsEditingNow, told under the same rule). Nil, and the row
+// says "uncommitted" as it did, where nothing is told.
 func (sv *Server) draftOf(rq *shared.Req, slug string) *draftView {
 	d := draftBy(rq.Who().Name, sv.wk.Pages.DraftWriter(rq, slug))
 	if d != nil {
 		d.Slug, d.Edit = slug, d.Own && sv.wk.Access.CanWrite(rq.User, slug)
+		d.Now = d.By != "" && sv.wk.Pages.IsEditingNow(rq, slug, d.By, sv.wk.Store.Now())
 	}
 	return d
 }
