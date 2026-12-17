@@ -22,7 +22,6 @@ import (
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/settingsfile"
 	"zonewiki/internal/shared"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
 )
 
@@ -232,7 +231,7 @@ func newTestTask(ph shared.PagesHeld, t *testing.T, wk *Wiki, user, title string
 	data.Set("title", title)
 	if private {
 		data.Set("list", ownList(ph, t, wk, user))
-	} else if wk.Tasks.InboxOwner(access.AsUser(user)) != taskmodel.SharedOwner() && !slices.Contains(more, "list") {
+	} else if !wk.Tasks.InboxOwner(access.AsUser(user)).Shared() && !slices.Contains(more, "list") {
 		data.Set("list", teamList(ph, t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {

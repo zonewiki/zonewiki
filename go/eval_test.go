@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/jsonobj"
 	"zonewiki/internal/search"
+	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/wiki"
 	"zonewiki/internal/wiki/wikitest"
 )
@@ -60,7 +61,7 @@ func TestEvalUnknownTargets(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wk.Store.Cfg.Data, "_tasks"), 0o777); err != nil {
 		t.Fatal(err)
 	}
-	_ = os.WriteFile(wk.Access.TaskFiles.OpenPath(""), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
+	_ = os.WriteFile(wk.Access.TaskFiles.OpenPath(taskmodel.SharedOwner()), []byte(`[{"id": "t1", "title": "Reifen wechseln", "tags": []}]`), 0o666)
 	bad := unknownTargets(wk, []question{{"a", []string{"golf", "golf#werkstatt", "task:t1"}},
 		{"b", []string{"golfe", "golf#bremsen", "task:nope"}}})
 	var first []string

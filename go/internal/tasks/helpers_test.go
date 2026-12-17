@@ -670,7 +670,7 @@ func newTestTask(t *testing.T, ph shared.PagesHeld, cn *Tasks, user, title strin
 	data.Set("title", title)
 	if private {
 		data.Set("list", ownList(t, ph, cn, user))
-	} else if cn.InboxOwner(access.AsUser(user)) != taskmodel.SharedOwner() && !slices.Contains(more, "list") {
+	} else if !cn.InboxOwner(access.AsUser(user)).Shared() && !slices.Contains(more, "list") {
 		data.Set("list", teamList(t, ph, cn, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {

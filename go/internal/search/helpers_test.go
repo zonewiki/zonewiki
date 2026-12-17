@@ -27,7 +27,6 @@ import (
 	"zonewiki/internal/shared"
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
-	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
@@ -382,7 +381,7 @@ func searchNewTask(t *testing.T, wk *searchWiki, user, title string, private boo
 			}
 		}
 		data.Set("list", "private/own")
-	} else if wk.InboxOwner(access.AsUser(user)) != taskmodel.SharedOwner() && !slices.Contains(more, "list") {
+	} else if !wk.InboxOwner(access.AsUser(user)).Shared() && !slices.Contains(more, "list") {
 		if _, ok := tasksyntax.ResolveList("team", wk.TaskLists(access.AsUser(user))); !ok {
 			var err error
 			wk.Content.WithPagesLocked(func(ph shared.PagesHeld) {

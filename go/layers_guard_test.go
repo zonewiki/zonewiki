@@ -1160,6 +1160,7 @@ var newsTestImports = map[string]string{
 	"zonewiki/internal/jsonobj":      "a task request's fields, as a test gives a task (digest_test.go)",
 	"zonewiki/internal/settingsfile": "a test's settings file written (newshelpers_test.go)",
 	"zonewiki/internal/storage":      "a page's text landed through the store, whichever keeps the wiki (newsCommitText)",
+	"zonewiki/internal/taskmodel":    "a test task's or list's owner, made by its constructors (tellwho_test.go, watchmoves_test.go)",
 }
 
 // spacesImports: the packages of Zonewiki spaces (go/internal/spaces:

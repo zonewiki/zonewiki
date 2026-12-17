@@ -37,7 +37,6 @@ import (
 	"zonewiki/internal/storage"
 	"zonewiki/internal/store"
 	"zonewiki/internal/taskfiles"
-	"zonewiki/internal/taskmodel"
 	taskspkg "zonewiki/internal/tasks"
 	"zonewiki/internal/tasksyntax"
 )
@@ -284,7 +283,7 @@ func spacesNewTestTask(ph shared.PagesHeld, t *testing.T, wk *spacesTestWiki, us
 	data.Set("title", title)
 	if private {
 		data.Set("list", spacesOwnList(ph, t, wk, user))
-	} else if wk.Tasks.InboxOwner(access.AsUser(user)) != taskmodel.SharedOwner() && !slices.Contains(more, "list") {
+	} else if !wk.Tasks.InboxOwner(access.AsUser(user)).Shared() && !slices.Contains(more, "list") {
 		data.Set("list", spacesTeamList(ph, t, wk, user))
 	}
 	for i := 0; i+1 < len(more); i += 2 {
