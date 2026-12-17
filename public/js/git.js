@@ -32,8 +32,8 @@ import { whileUsed } from './util.js';
 
 // ── Commit file actions ───────────────────────────────────────────────────────
 // Handles .commit-file-form submit and #commit-all-btn click.
-// Forms use data-filepath, data-title, and data-on-success attributes.
-// data-on-success: "reload" (default) or a URL path to redirect to.
+// Forms use data-filepath, data-title, and data-then attributes.
+// data-then: "reload" (default) or a URL path to go to.
 
 document.addEventListener('submit', async (e) => {
   const form = e.target.closest('.commit-file-form');
@@ -41,7 +41,7 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const filepath = form.dataset.filepath;
   const title    = form.dataset.title;
-  const onSuccess = form.dataset.onSuccess || 'reload';
+  const then = form.dataset.then || 'reload';
   const btn = form.querySelector('button');
 
   if (!confirm(`Commit "${title}"?`)) return;
@@ -56,8 +56,8 @@ document.addEventListener('submit', async (e) => {
       body: JSON.stringify({ filepath }),
     });
     if (res.ok) {
-      if (onSuccess === 'reload') window.location.reload();
-      else window.location.href = onSuccess;
+      if (then === 'reload') window.location.reload();
+      else window.location.href = then;
     } else {
       alert('Error committing file');
       btn.disabled = false;

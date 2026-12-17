@@ -49,9 +49,12 @@
 {{define "page_h1"}}<h1>{{.Title}}</h1>{{end}}
 
 {{- /* Commit form wired up by js/git.js (posts to /api/commit-file). inline:
-    a link-styled word at the end of "Changed … — uncommitted". */}}
+    a link-styled word at the end of "Changed … — uncommitted". Not
+    data-on-…: html/template reads an attribute named on… (data- dropped)
+    as an event handler and writes its value as a script's string, quotes
+    and all ("reload" went to /page/%22reload%22). */}}
 {{define "commit_form" -}}
-<form class="commit-file-form" style="display:inline" data-filepath="{{.filepath}}" data-title="{{.title}}" data-on-success="{{.on_success}}"><button type="submit" class="{{if .inline}}commit-link{{else}}btn btn-primary{{end}}">Commit</button></form>
+<form class="commit-file-form" style="display:inline" data-filepath="{{.filepath}}" data-title="{{.title}}" data-then="{{.then}}"><button type="submit" class="{{if .inline}}commit-link{{else}}btn btn-primary{{end}}">Commit</button></form>
 {{- end}}
 
 {{define "menu_button" -}}
@@ -233,7 +236,7 @@
 {{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}">{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
 {{.TagsHTML}}{{if .Tldr}}<label class="tldr-label" for="tldr-toggle">tldr</label>{{end}}</div><div class="page-meta-right">
 {{- with .Changed}}<div class="page-meta"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>{{if $.Commit}} — uncommitted{{end}}</div>{{end -}}
-{{- with .Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "on_success" "reload" "inline" true)}}{{end -}}
+{{- with .Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end -}}
 </div></div>
 {{- if .Tldr}}<p class="page-tldr">{{.Tldr}}</p>{{end}}
 {{- end}}

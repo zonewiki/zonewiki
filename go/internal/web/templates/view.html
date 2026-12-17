@@ -11,7 +11,7 @@
 
 {{define "frame_actions"}}
   {{- if .FromUncommitted}}
-    {{- if .Commits}}{{template "commit_form" (dict "filepath" (print .Slug ".md") "title" .Title "on_success" "/uncommitted")}}{{end}}
+    {{- if .Commits}}{{template "commit_form" (dict "filepath" (print .Slug ".md") "title" .Title "then" "/uncommitted")}}{{end}}
     <a href="/uncommitted" class="btn">← Uncommitted</a>
   {{- else}}
     {{- if not .ReadOnly}}
