@@ -125,6 +125,9 @@ type layerImportRule struct {
 	helperFiles bool     // a package made for tests (wikitest): every file of it counts as a test's
 	skipTests   bool     // its tests aren't read (package main's: the guards, which read every package)
 	testsBelow  bool     // each of testAllowed is below the wiki for tests, not the package, and doesn't import it
+	// zonefilesOK, testZonefilesOK: whether allowed, testAllowed may name
+	// zonefiles (Zonewiki's own files built into the binary).
+	zonefilesOK, testZonefilesOK bool
 	// listCheck: why the entry path of allowed (test false) or testAllowed
 	// (test true) is wrong for this folder, "" if it isn't.
 	listCheck func(t *testing.T, path string, test bool) string
@@ -191,7 +194,7 @@ func layerImportRules() []layerImportRule {
 			sqliteTests: true, testsBelow: true,
 			listCheck: notIn(wikiImports, "which the wiki doesn't import itself: access imports only what is below the wiki"),
 			hint:      "What a write does above it, the wiki does after asking it."},
-		{dir: "internal/shared", allowed: sharedImports, testAllowed: sharedTestImports, lists: "sharedImports, sharedTestImports",
+		{dir: "internal/shared", zonefilesOK: true, allowed: sharedImports, testAllowed: sharedTestImports, lists: "sharedImports, sharedTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, test bool) string {
 				if !test && (wikiImports[path] == "" || contentImports[path] == "" && path != "zonefiles" ||
@@ -221,11 +224,11 @@ func layerImportRules() []layerImportRule {
 				return ""
 			},
 			hint: "Content is above the pages, the tasks beside them."},
-		{dir: "internal/content", allowed: contentImports, testAllowed: contentTestImports, lists: "contentImports, contentTestImports",
+		{dir: "internal/content", zonefilesOK: true, allowed: contentImports, testAllowed: contentTestImports, lists: "contentImports, contentTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: notIn(wikiImports, "which the wiki doesn't import itself: content imports only what is below the wiki"),
 			hint:      "What content needs from above comes in through its hooks (tasks.Hooks) or the store's."},
-		{dir: "internal/search", allowed: searchImports, testAllowed: searchTestImports, lists: "searchImports, searchTestImports",
+		{dir: "internal/search", zonefilesOK: true, allowed: searchImports, testAllowed: searchTestImports, lists: "searchImports, searchTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, _ bool) string {
 				if wikiImports[path] == "" {
@@ -234,7 +237,7 @@ func layerImportRules() []layerImportRule {
 				return ""
 			},
 			hint: "What search needs of a wiki it reads through the Content it embeds."},
-		{dir: "internal/news", allowed: newsImports, testAllowed: newsTestImports, lists: "newsImports, newsTestImports",
+		{dir: "internal/news", zonefilesOK: true, allowed: newsImports, testAllowed: newsTestImports, lists: "newsImports, newsTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, _ bool) string {
 				if wikiImports[path] == "" || path == "zonewiki/internal/search" {
@@ -243,7 +246,7 @@ func layerImportRules() []layerImportRule {
 				return ""
 			},
 			hint: "What news needs of a wiki it reads through the Content it embeds."},
-		{dir: "internal/spaces", allowed: spacesImports, testAllowed: spacesTestImports, lists: "spacesImports, spacesTestImports",
+		{dir: "internal/spaces", zonefilesOK: true, allowed: spacesImports, testAllowed: spacesTestImports, lists: "spacesImports, spacesTestImports",
 			sqliteTests: true, testsBelow: true,
 			listCheck: func(_ *testing.T, path string, test bool) string {
 				if !test && wikiImports[path] == "" || path == "zonewiki/internal/search" {
@@ -252,20 +255,59 @@ func layerImportRules() []layerImportRule {
 				return ""
 			},
 			hint: "What spaces needs of a wiki it reads through the Content it embeds, or of news through its news field."},
-		{dir: "internal/wiki", allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
+		{dir: "internal/wiki", zonefilesOK: true, allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
 			hint: "An operation is handed what it needs of a request (who asks, the form's values) and says what it did or why it refused; " +
 				"what a tool or a handler does with its answer stays in the tools or the web; a pure helper the wiki needs lives in it or in a leaf package."},
-		{dir: "internal/wiki/wikitest", allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
+		{dir: "internal/wiki/wikitest", zonefilesOK: true, allowed: wikiImports, testAllowed: wikiTestImports, lists: "wikiImports, wikiTestImports",
 			helperFiles: true, hint: "A test's wiki and helpers import what the wiki's tests do."},
 		{dir: "internal/mcp", allowed: mcpImports, testAllowed: mcpTestImports, lists: "mcpImports, mcpTestImports", sqliteTests: true,
 			hint: "A tool is handed who asks and its arguments and answers with text; the HTTP door, /mcp, is the web's (mcpweb.go). " +
 				"A pure helper the tools need lives in them, in the wiki or in a leaf package."},
-		{dir: "internal/web", allowed: webImports, testAllowed: webTestImports, lists: "webImports, webTestImports", sqliteTests: true,
+		{dir: "internal/web", testZonefilesOK: true, allowed: webImports, testAllowed: webTestImports, lists: "webImports, webTestImports", sqliteTests: true,
 			httpOK: everyFile,
 			hint:   "What the start or a command does stays in package main; a pure helper the web needs lives in it, in the wiki or in a leaf package."},
-		{dir: ".", allowed: mainImports, lists: "mainImports", skipTests: true, httpOK: everyFile,
+		{dir: ".", zonefilesOK: true, allowed: mainImports, lists: "mainImports", skipTests: true, httpOK: everyFile,
 			hint: "Never the access layer, and of the store only storeForDoors' names (storedoors_guard_test.go): or ask the wiki's operation."},
 	}...)
+}
+
+// importFoldersNot: the folders of go/internal/ with no row in
+// layerImportRules, each with why (TestTheGuardsListsNameEveryFolder holds
+// that every folder is in one or the other). A leaf here is held by the
+// lists of the layers that import it, not by its own.
+var importFoldersNot = map[string]string{
+	"internal/asker":             "a leaf: who asks; imports nothing of Zonewiki",
+	"internal/atomicfile":        "a leaf: a file written whole; imports nothing of Zonewiki (its tests modetest)",
+	"internal/commitwords":       "a leaf: the words of commit subjects; imports nothing of Zonewiki",
+	"internal/embeds":            "a leaf: what an embed points to; imports mdtext alone",
+	"internal/encoder":           "a leaf: the model's network; imports nothing of Zonewiki",
+	"internal/gitrepo":           "a leaf: git run in a repository; imports nothing of Zonewiki",
+	"internal/jsonobj":           "a leaf: JSON's values as text; imports nothing of Zonewiki",
+	"internal/mdimport":          "a leaf: a folder of markdown notes planned for an import; imports mdtext alone",
+	"internal/mdtext":            "a leaf: markdown source text; imports nothing of Zonewiki",
+	"internal/modetest":          "a test's helper, which testOnlyLeaves names and TestTestOnlyLeavesAreForTestsAlone holds",
+	"internal/oplog":             "a leaf: Zonewiki's log; imports nothing of Zonewiki",
+	"internal/said":              "a leaf: the types of the catalog's texts; imports nothing of Zonewiki",
+	"internal/settingsfile":      "a leaf: the settings file's format; imports atomicfile alone",
+	"internal/shared/sharedtest": "a test's helper, which testOnlyHelpers names and TestTestOnlyLeavesAreForTestsAlone holds",
+	"internal/taskfiles":         "a leaf: the task store's files; imports other leaves and the storage interface",
+	"internal/taskmodel":         "a leaf: a task as the task store keeps it; imports jsonobj and mdtext",
+	"internal/textdiff":          "a leaf: edit scripts and diffs; imports nothing of Zonewiki",
+	"internal/textsearch":        "a leaf: words and the full-text index; imports nothing of Zonewiki",
+	"internal/tokenizer":         "a leaf: the model's tokenizer; imports nothing of Zonewiki",
+	"internal/wikiarchive":       "a leaf: a whole wiki as one file; imports nothing of Zonewiki",
+}
+
+// importFolders: the folders of go/internal/ layerImportRules has a row
+// for.
+func importFolders() []string {
+	var dirs []string
+	for _, rule := range layerImportRules() {
+		if rule.dir != "." {
+			dirs = append(dirs, rule.dir)
+		}
+	}
+	return dirs
 }
 
 // TestEveryLayerImportsOnlyItsList: the files of each folder
@@ -275,7 +317,7 @@ func layerImportRules() []layerImportRule {
 // the rule's own checks.
 func TestEveryLayerImportsOnlyItsList(t *testing.T) {
 	for _, rule := range layerImportRules() {
-		checkLayerImportRule(t, rule)
+		t.Run(rule.dir, func(t *testing.T) { checkLayerImportRule(t, rule) })
 	}
 }
 
@@ -361,24 +403,34 @@ func checkLayerImportHTTPNames(t *testing.T, rule layerImportRule, name, httpNam
 }
 
 // checkLayerImportEntry: the entry path of rule's allowed list (test false)
-// or test list is a package of go/internal/ (or zonefiles), passes the
-// rule's listCheck, and, for a test list the rule holds below, is below the
-// wiki for tests and neither the package nor one that imports it.
+// or test list is a package of go/internal/ with Go files (or zonefiles,
+// where the rule lets that list name it), not the package itself if it is
+// of the allowed list, passes the rule's listCheck, and, for a test list
+// the rule holds below, is below the wiki for tests and neither the
+// package nor one that imports it.
 func checkLayerImportEntry(t *testing.T, rule layerImportRule, path string, test bool) {
 	t.Helper()
 	list := "allowed"
 	if test {
 		list = "test"
 	}
-	if path != "zonefiles" && !strings.HasPrefix(path, "zonewiki/internal/") {
-		t.Errorf("%s's %s list (%s) names %s, which is no package of go/internal/", rule.dir, list, rule.lists, path)
+	self := "zonewiki/" + filepath.ToSlash(rule.dir)
+	if path == "zonefiles" {
+		if test && !rule.testZonefilesOK || !test && !rule.zonefilesOK {
+			t.Errorf("%s's %s list (%s) names zonefiles, which its rule doesn't let it name: "+
+				"Zonewiki's own files are the wiki's, the web's and package main's", rule.dir, list, rule.lists)
+		}
+	} else if names, _ := filepath.Glob(filepath.Join(strings.TrimPrefix(path, "zonewiki/"), "*.go")); !strings.HasPrefix(path, "zonewiki/internal/") || len(names) == 0 {
+		t.Errorf("%s's %s list (%s) names %s, which is no package of go/internal/ with Go files", rule.dir, list, rule.lists, path)
+	}
+	if !test && path == self {
+		t.Errorf("%s's allowed list (%s) names the package itself, which it may import anyway: take it out", rule.dir, rule.lists)
 	}
 	if rule.listCheck != nil {
 		if why := rule.listCheck(t, path, test); why != "" {
 			t.Errorf("%s's %s list (%s) names %s, %s", rule.dir, list, rule.lists, path, why)
 		}
 	}
-	self := "zonewiki/" + filepath.ToSlash(rule.dir)
 	if test && rule.testsBelow && (!belowTheWikiForTests(path) || path == self || importsReach(t, path, self)) {
 		t.Errorf("%s's test list (%s) names %s, which the wiki doesn't import itself, or which imports %s: "+
 			"its tests import only what is below the wiki and below it", rule.dir, rule.lists, path, rule.dir)

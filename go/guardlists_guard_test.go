@@ -85,8 +85,9 @@ var docFoldersNot = map[string]string{
 
 // TestTheGuardsListsNameEveryFolder: every folder of go/ but package
 // main's (go/internal/'s, and one made beside it: go/cmd/x) is in
-// heldFolders or heldFoldersNot and in docFolders or docFoldersNot, never
-// in both; every folder of heldFolders is a package of held() or in
+// heldFolders or heldFoldersNot, in docFolders or docFoldersNot and in
+// importFolders (layerImportRules' rows) or importFoldersNot, never in
+// both; every folder of heldFolders is a package of held() or in
 // heldUnnamed; every messages*.go of those folders is one of catalogFiles';
 // and every entry of the Not lists is a folder that is there.
 func TestTheGuardsListsNameEveryFolder(t *testing.T) {
@@ -103,7 +104,7 @@ func TestTheGuardsListsNameEveryFolder(t *testing.T) {
 		name string
 		read []string
 		not  map[string]string
-	}{{"heldFolders", heldFolders, heldFoldersNot}, {"docFolders", docFolders, docFoldersNot}} {
+	}{{"heldFolders", heldFolders, heldFoldersNot}, {"docFolders", docFolders, docFoldersNot}, {"importFolders", importFolders(), importFoldersNot}} {
 		for _, dir := range dirs {
 			_, out := l.not[dir]
 			switch in := slices.Contains(l.read, dir); {
