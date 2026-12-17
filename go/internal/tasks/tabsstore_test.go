@@ -270,6 +270,20 @@ func TestMyTabsOfNoPrivateFolderNone(t *testing.T) {
 	}
 }
 
+// The Inbox's settings are one's own registry's: one with no private
+// folder (the nameless asker, a visitor) or not given it gets none, never
+// those a hand edit put in the shared registry's inbox.
+func TestInboxParamsOfNoPrivateFolderNone(t *testing.T) {
+	t.Parallel()
+	cn := narrowedMain(t)
+	storeByHandAt(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner), `{"lists": [], "inbox": {"view": "Stray", "group": "none"}}`)
+	for _, who := range []access.Asker{{}, access.AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
+		if p := cn.InboxParams(who); p.Has("view") || p.Has("group") || p.Get("list") != tasksyntax.InboxRef {
+			t.Errorf("%+v: %v", who, p.M)
+		}
+	}
+}
+
 // My tasks' settings saved after tabs keep old labels and limit, which
 // nothing reads, as keys Zonewiki doesn't know; a save from settings that
 // changed since is refused and writes nothing.

@@ -237,9 +237,14 @@ func (tk *Tasks) MineParams(user access.Asker) tasksyntax.TasksParams {
 
 // InboxParams: the params of user's Inbox (/tasks?list=inbox): its own
 // settings ("inbox" in the registry My tasks' are in: the tab, Plan), of
-// the list inbox; as MineParams.
+// the list inbox; as MineParams. None to who has no Inbox of their own
+// (inboxRefused: never the shared registry's, as TabsOf).
 func (tk *Tasks) InboxParams(user access.Asker) tasksyntax.TasksParams {
-	return tk.ownViewParams(user, tk.mineRegistry(user).Inbox).With("list", tasksyntax.InboxRef)
+	var settings map[string]string
+	if tk.inboxRefused(user) == nil {
+		settings = tk.mineRegistry(user).Inbox
+	}
+	return tk.ownViewParams(user, settings).With("list", tasksyntax.InboxRef)
 }
 
 // ownViewParams: the params of a view whose settings are user's own (My
