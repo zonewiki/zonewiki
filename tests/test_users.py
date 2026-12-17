@@ -936,7 +936,13 @@ class TestDrafts:
         (bobs_draft / "golf.md").write_text("# Golf\n")
         git(bobs_draft, "add", "golf.md")
         git(bobs_draft, "commit", "-q", "-m", "Golf")
-        (bobs_draft / "plans.md").write_text(self.BOBS + "\nSee [[golf]].\n")   # still bob's draft
+        client.post("/logout", headers=HOST)   # bob's next auto-save links golf: still his draft
+        login(client, "bob", "bob-pw")
+        linked = self.BOBS + "\nSee [[golf]].\n"
+        assert client.post("/api/save/plans", data={"content": linked, "file_hash": content_hash(self.BOBS)},
+                           headers=HOST).status_code == 200
+        client.post("/logout", headers=HOST)
+        login(client, "alice", "alice-pw")
         if write.startswith("rename"):
             client.post("/rename/golf", data={"new_name": "golfing"}, headers=HOST)
         else:
