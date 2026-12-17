@@ -54,7 +54,7 @@ func TestTabStepGivesListsTheirTabs(t *testing.T) {
     {"name": "plain"},
     {"name": "made", "tabs": [{"name": "Soon", "filter": "by:+7", "limit": "3"}, {"name": "Open", "open": "1"}]}
   ]}`
-	out := tabStepTaken(t, shared, taskmodel.SharedOwner, TabStepScope{Full: true})
+	out := tabStepTaken(t, shared, taskmodel.SharedOwner(), TabStepScope{Full: true})
 	tabStepHas(t, out,
 		`{"name": "shop", "group": "list", "tabs": [
       {"name": "To buy", "open": "1", "limit": "99"},
@@ -82,7 +82,7 @@ func TestTabStepBelowFormatTwoChangesOnlyWhatIsStored(t *testing.T) {
     {"name": "shop", "limit": "4"}
   ],
   "all": {"group": "list"}}`
-	out := tabStepTaken(t, text, taskmodel.SharedOwner, TabStepScope{NoLists: true})
+	out := tabStepTaken(t, text, taskmodel.SharedOwner(), TabStepScope{NoLists: true})
 	tabStepHas(t, out, `{"name": "plain"}`, `{"name": "made", "tabs": [`, `{"name": "Open", "open": "1"}`,
 		`{"name": "shop", "tabs": [`, `"all": {"group": "list"}`)
 	if strings.Contains(out, "all_tabs") || strings.Contains(out, "view") {
@@ -90,7 +90,7 @@ func TestTabStepBelowFormatTwoChangesOnlyWhatIsStored(t *testing.T) {
 	}
 	none := `{"lists": [{"name": "plain"}]}`
 	reg := tabStepRegistry(t, none)
-	if StepRegistryTabs(reg, taskmodel.SharedOwner, TabStepScope{}, "lists.json") {
+	if StepRegistryTabs(reg, taskmodel.SharedOwner(), TabStepScope{}, "lists.json") {
 		t.Errorf("a plain registry changed below format 2:\n%s", reg.Encode())
 	}
 }
@@ -121,7 +121,7 @@ func TestTabStepGivesMyTasksItsTabs(t *testing.T) {
 // filter tab in a wiki without lists; its own My tasks only where stored.
 func TestTabStepGivesAllTasksItsTabs(t *testing.T) {
 	t.Parallel()
-	out := tabStepTaken(t, `{"lists": [], "all": {"labels": "Everything", "limit": "7"}}`, taskmodel.SharedOwner, TabStepScope{Full: true, NoLists: true})
+	out := tabStepTaken(t, `{"lists": [], "all": {"labels": "Everything", "limit": "7"}}`, taskmodel.SharedOwner(), TabStepScope{Full: true, NoLists: true})
 	tabStepHas(t, out, `"all": {"view": "Today"}`, `"all_tabs": [
     {"name": "Everything", "open": "1", "limit": "7"},
     {"name": "Today", "filter": "by:today", "limit": "7"}
@@ -129,7 +129,7 @@ func TestTabStepGivesAllTasksItsTabs(t *testing.T) {
 	if strings.Contains(out, "mine") {
 		t.Errorf("the shared registry got My tasks unasked:\n%s", out)
 	}
-	out = tabStepTaken(t, `{"lists": [{"name": "x", "tabs": []}], "mine": {"limit": "2"}}`, taskmodel.SharedOwner, TabStepScope{Full: true})
+	out = tabStepTaken(t, `{"lists": [{"name": "x", "tabs": []}], "mine": {"limit": "2"}}`, taskmodel.SharedOwner(), TabStepScope{Full: true})
 	tabStepHas(t, out, `"all_tabs": [`, `"mine_tabs": [`)
 	if strings.Contains(out, `"all": {`) {
 		t.Errorf("All tasks opens on its filter tab in a wiki with lists:\n%s", out)
@@ -154,7 +154,7 @@ func TestTabStepLeavesTabsItCantRead(t *testing.T) {
 	t.Parallel()
 	text := `{"lists": [{"name": "odd", "view": "today", "labels": "A", "tabs": "x"}, {"name": "three", "labels": "A,B,C"}],
   "all": {"view": "today"}, "all_tabs": {"x": 1}}`
-	out := tabStepTaken(t, text, taskmodel.SharedOwner, TabStepScope{Full: true})
+	out := tabStepTaken(t, text, taskmodel.SharedOwner(), TabStepScope{Full: true})
 	tabStepHas(t, out, `{"name": "odd", "view": "today", "tabs": "x"}`, `"all": {"view": "today"}`, `"all_tabs": {"x": 1}`,
 		`{"name": "A", "open": "1"}`, `{"name": "B", "filter": "by:today"}`)
 	if strings.Contains(out, `"C"`) {
@@ -178,7 +178,7 @@ func TestTabStepBelowFormatTwoTakesAnEntryOverOnce(t *testing.T) {
   "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Later", "filter": "by:+7"}, {"name": "today", "filter": "by:today"}],
   "all": {"view": "today"},
   "all_tabs": [{"name": "Open", "open": "1"}, {"name": "Later", "filter": "by:+7"}, {"name": "today", "filter": "by:today"}]}`
-	out := tabStepTaken(t, text, taskmodel.SharedOwner, TabStepScope{})
+	out := tabStepTaken(t, text, taskmodel.SharedOwner(), TabStepScope{})
 	tabStepHas(t, out,
 		`{"name": "old", "view": "open", "tabs": [`,
 		`{"name": "Open", "open": "1", "limit": "3"}`,
@@ -190,7 +190,7 @@ func TestTabStepBelowFormatTwoTakesAnEntryOverOnce(t *testing.T) {
 		t.Errorf("labels kept:\n%s", out)
 	}
 	reg := tabStepRegistry(t, out)
-	if StepRegistryTabs(reg, taskmodel.SharedOwner, TabStepScope{}, "lists.json") {
+	if StepRegistryTabs(reg, taskmodel.SharedOwner(), TabStepScope{}, "lists.json") {
 		t.Errorf("a later start changed:\n%s", reg.Encode())
 	}
 	private := tabStepTaken(t, `{"lists": [{"name": "old", "limit": "2", "tabs": [{"name": "Soon", "filter": "by:+7"}, {"name": "Open", "open": "1"}]}]}`,

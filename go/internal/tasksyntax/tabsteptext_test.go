@@ -13,7 +13,7 @@ import (
 func tabStepTextSources(full bool) TabStepSources {
 	open := TaskTab{Name: "Open", Open: true}
 	sets := map[taskmodel.Owner]map[string][]TaskTab{
-		taskmodel.SharedOwner: {
+		taskmodel.SharedOwner(): {
 			"shop":  {open, {Name: "Errands", Filter: "by:today"}},
 			"plain": {open, {Name: "Today", Filter: "by:today"}},
 			"shut":  {open, {Name: "Closed", Filter: "by:today"}},
@@ -47,7 +47,7 @@ func tabStepTextHome(home taskmodel.Owner) TabStepHome {
 // needs no change stay as written, and a second step changes nothing.
 func TestStepTabsText(t *testing.T) {
 	t.Parallel()
-	main, dev, alice := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("alice")
+	main, dev, alice := taskmodel.SharedOwner(), taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("alice")
 	hush, bob := taskmodel.SpaceOwner("hush"), taskmodel.UserOwner("bob")
 	cases := []struct {
 		in   string
@@ -156,7 +156,7 @@ func TestStepTabsText(t *testing.T) {
 // the main space's tabs: view=today goes, a bare embed gets no view=.
 func TestStepTabsTextOnTheGuide(t *testing.T) {
 	t.Parallel()
-	guide := TabStepHome{Lists: taskmodel.SharedOwner}
+	guide := TabStepHome{Lists: taskmodel.SharedOwner()}
 	for in, want := range map[string]string{
 		"[[tasks: view=today]] [[tasks:]]":                             "[[tasks: ]] [[tasks:]]",
 		"[[tasks: list=shop view=today]] [[tasks: labels=Open,Later]]": "[[tasks: list=shop]] [[tasks: ]]",
@@ -182,9 +182,22 @@ func TestParseTasksParamsTakesNoLabelsOrLimit(t *testing.T) {
 func TestTabStepNamesNoTabAsAView(t *testing.T) {
 	t.Parallel()
 	shared := `{"lists": [{"name": "shut", "labels": "Open,Closed", "view": "today"}]}`
-	tabStepHas(t, tabStepTaken(t, shared, taskmodel.SharedOwner, TabStepScope{Full: true}), `{"name": "shut", "view": "today", "tabs": [`)
+	tabStepHas(t, tabStepTaken(t, shared, taskmodel.SharedOwner(), TabStepScope{Full: true}), `{"name": "shut", "view": "today", "tabs": [`)
 	private := tabStepTaken(t, `{"lists": [{"name": "todo", "labels": "Open,closed"}]}`, taskmodel.UserOwner("alice"), TabStepScope{Full: true})
 	tabStepHas(t, private, `{"name": "todo", "tabs": [`)
 	mine := `{"lists": [], "mine": {"view": "today"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Closed", "filter": "by:today"}]}`
 	tabStepHas(t, tabStepTaken(t, mine, taskmodel.UserOwner("alice"), TabStepScope{Full: true}), `"mine": {"view": "today"}`)
+}
+
+// A list read as the zero Owner's (no one's), in text whose plain list
+// names are no one's either, is never taken for the text's own: its tab
+// isn't named, and view=today goes.
+func TestStepTabsTextNamesNoTabOfNoOwner(t *testing.T) {
+	t.Parallel()
+	src := TabStepSources{List: func(string, taskmodel.Owner) ([]TaskTab, taskmodel.Owner, bool) {
+		return []TaskTab{{Name: "Open", Open: true}, {Name: "Secret", Filter: "by:today"}}, taskmodel.Owner{}, true
+	}}
+	if got := StepTabsText("[[tasks: list=x view=today]]", TabStepHome{SeesMain: true}, src, ""); got != "[[tasks: list=x]]" {
+		t.Errorf("got %q", got)
+	}
 }

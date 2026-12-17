@@ -28,7 +28,7 @@ func tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksy
 		return tabs
 	}
 	src := tasksyntax.TabStepSources{Full: full}
-	if reg := regs[taskmodel.SharedOwner]; reg != nil {
+	if reg := regs[taskmodel.SharedOwner()]; reg != nil {
 		src.All = set(reg.Raw(tasksyntax.SharedAllTabs.Key()))
 	}
 	src.List = func(ref string, home access.Owner) ([]tasksyntax.TaskTab, access.Owner, bool) {
@@ -49,7 +49,7 @@ func tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksy
 // the text's own place (the guide's lists are the main space's, but not
 // all its readers need see it).
 func (tk *Tasks) tabStepHome(lists access.Owner, readers place.Place) tasksyntax.TabStepHome {
-	return tasksyntax.TabStepHome{Lists: lists, SeesMain: tk.Within(readers, tk.OwnerPlace(taskmodel.SharedOwner))}
+	return tasksyntax.TabStepHome{Lists: lists, SeesMain: tk.Within(readers, tk.OwnerPlace(taskmodel.SharedOwner()))}
 }
 
 // planTabStepText: into ps, the pages (IterPagesStrict) and the task

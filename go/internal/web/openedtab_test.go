@@ -44,7 +44,7 @@ func TestAListOpensOnItsOpensOn(t *testing.T) {
 		{"open", "view=today", "|open"},
 	} {
 		if c.view != "" {
-			listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", "", map[string]string{"view": c.view})
+			listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", "", map[string]string{"view": c.view})
 		}
 		bob := &shared.Req{User: access.AsUser("bob")} // a request reads the lists once
 		l, ok := tasksyntax.ResolveList("team", sv.wk.Tasks.TaskListsFor(bob))
@@ -62,7 +62,7 @@ func TestAListOpensOnItsOpensOn(t *testing.T) {
 		}
 	}
 	// today is the tab named Today, once there is one.
-	listTabsViewSet(t, wk, taskmodel.SharedOwner, "team", `[{"name": "Backlog", "open": "1"}, {"name": "Today", "filter": "by:today"}]`, map[string]string{"view": "today"})
+	listTabsViewSet(t, wk, taskmodel.SharedOwner(), "team", `[{"name": "Backlog", "open": "1"}, {"name": "Today", "filter": "by:today"}]`, map[string]string{"view": "today"})
 	if got := openedTabView(t, listTabsViewOf(sv, &shared.Req{User: access.AsUser("bob")}, "team", false)); got != "|Today" {
 		t.Errorf("view=today with a tab Today: %q", got)
 	}

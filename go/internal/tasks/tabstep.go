@@ -89,8 +89,12 @@ func (tk *Tasks) tabStepReadable() ([]access.Owner, error) {
 // tabStepRegistry: owner's registry, strictly (ReadListsStrict), and
 // whether there is one (RegistryStamp): nil where there is no file; an
 // error, with the file, where it can't be read or its presence can't be
-// told, never "none".
+// told, never "none"; the zero Owner's (no one's) is refused
+// (taskmodel.ErrNoOwner), never read as no registry.
 func (tk *Tasks) tabStepRegistry(owner access.Owner) (*taskfiles.Registry, error) {
+	if err := owner.Check(); err != nil {
+		return nil, err
+	}
 	path := tk.TaskFiles.ListsPath(owner)
 	stamp, err := tk.TaskFiles.RegistryStamp(owner)
 	if err != nil {

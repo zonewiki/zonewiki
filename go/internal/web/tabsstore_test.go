@@ -146,7 +146,7 @@ func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice", "bob", "vera")
 	wk.Store.Settings().Users["vera"].Role = people.RoleViewer
 	sv := web(wk)
-	alices, bobs := wk.Access.TaskFiles.ListsPath("alice"), wk.Access.TaskFiles.ListsPath("bob")
+	alices, bobs := wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))
 	set := `[{"name": "Open", "open": "1", "limit": "20"}, {"name": "Soon", "filter": "by:+7"}]`
 	def := `[{"name": "Open", "open": "1"}]`
 	if code := tabsStoreInboxPost(sv, "alice", `{"inbox": true, "was_tabs": `+def+`, "tabs": `+set+`}`); code != http.StatusOK ||
@@ -166,7 +166,7 @@ func TestTabsStoreInboxThroughTheRoute(t *testing.T) {
 		t.Errorf("bob's save from alice's settings: %d", code)
 	}
 	for _, body := range []string{`{"inbox": true, "was_tabs": ` + def + `, "tabs": ` + set + `}`, `{"inbox": true, "was": "", "set": {"view": "open"}}`} {
-		if code := tabsStoreInboxPost(sv, "vera", body); code != http.StatusForbidden || suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath("vera")) != "" {
+		if code := tabsStoreInboxPost(sv, "vera", body); code != http.StatusForbidden || suiteStoreText(t, wk, wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("vera"))) != "" {
 			t.Errorf("a viewer's %s: %d", body, code)
 		}
 	}
@@ -194,7 +194,7 @@ func TestSettingsBodyNamesOnePlace(t *testing.T) {
 		}
 	})
 	sv := web(wk)
-	own, shared := wk.Access.TaskFiles.ListsPath("alice"), wk.Access.TaskFiles.ListsPath("")
+	own, shared := wk.Access.TaskFiles.ListsPath(taskmodel.UserOwner("alice")), wk.Access.TaskFiles.ListsPath(taskmodel.SharedOwner())
 	ownBefore, sharedBefore := suiteStoreText(t, wk, own), suiteStoreText(t, wk, shared)
 	for _, bad := range []string{
 		`{"inbox": true, "all": true, "was": "", "set": {"view": "closed"}}`,

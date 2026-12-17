@@ -111,7 +111,7 @@ func TestAStartThatNamesTheWikiNotesThree(t *testing.T) {
 	if log != "Zonewiki Note the format of the wiki's files\nZonewiki Note the format of the wiki's files\n" {
 		t.Errorf("the format's history:\n%s", log)
 	}
-	if raw := wk.Tasks.TaskFiles.ReadLists(taskmodel.SharedOwner).Raw("all_tabs"); raw != nil {
+	if raw := wk.Tasks.TaskFiles.ReadLists(taskmodel.SharedOwner()).Raw("all_tabs"); raw != nil {
 		t.Errorf("All tasks was given a set at the naming: %s", raw)
 	}
 }

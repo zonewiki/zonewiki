@@ -580,7 +580,7 @@ func TestAllTasksFirstSharedTabStartsFromTheDefault(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice")
 	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
 	alice := access.AsUser("alice")
-	if raw := wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner).Raw("all_tabs"); raw != nil {
+	if raw := wk.Access.TaskFiles.ReadLists(taskmodel.SharedOwner()).Raw("all_tabs"); raw != nil {
 		t.Fatalf("all_tabs stored: %s", raw)
 	}
 	sv := web(wk)

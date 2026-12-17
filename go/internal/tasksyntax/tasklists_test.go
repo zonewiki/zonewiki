@@ -162,7 +162,7 @@ func TestInScopeListsInAndLeavesOut(t *testing.T) {
 // mine is All tasks to who has no My tasks.
 func TestSourceScope(t *testing.T) {
 	t.Parallel()
-	none := map[string]ListInfo{"shop": {Ref: "shop", Name: "shop", Owner: taskmodel.SharedOwner}}
+	none := map[string]ListInfo{"shop": {Ref: "shop", Name: "shop", Owner: taskmodel.SharedOwner()}}
 	for in, want := range map[string]string{"mine": MineScope, " Mine ": MineScope, "#mine": MineScope, "all": "", "ALL": "", "": "",
 		"inbox": "inbox", "none": "none", "Shop": "shop", "mines": "mines", "main/mine": "main/mine"} {
 		if got := SourceScope(in, none, true); got != want {
@@ -175,7 +175,7 @@ func TestSourceScope(t *testing.T) {
 			t.Errorf("SourceScope(%q) without My tasks = %q, want %q", in, got, want)
 		}
 	}
-	old := map[string]ListInfo{"mine": {Ref: "mine", Name: "mine", Owner: taskmodel.SharedOwner}, "all": {Ref: "all", Name: "all", Owner: taskmodel.SharedOwner}}
+	old := map[string]ListInfo{"mine": {Ref: "mine", Name: "mine", Owner: taskmodel.SharedOwner()}, "all": {Ref: "all", Name: "all", Owner: taskmodel.SharedOwner()}}
 	for _, in := range []string{"mine", "all"} {
 		if got := SourceScope(in, old, false); got != in {
 			t.Errorf("SourceScope(%q) with a list of that name = %q, want the list", in, got)

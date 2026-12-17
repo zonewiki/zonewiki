@@ -276,7 +276,7 @@ func TestMyTabsOfNoPrivateFolderNone(t *testing.T) {
 func TestInboxParamsOfNoPrivateFolderNone(t *testing.T) {
 	t.Parallel()
 	cn := narrowedMain(t)
-	storeByHandAt(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner), `{"lists": [], "inbox": {"view": "Stray", "group": "none"}}`)
+	storeByHandAt(t, cn, cn.TaskFiles.ListsPath(taskmodel.SharedOwner()), `{"lists": [], "inbox": {"view": "Stray", "group": "none"}}`)
 	for _, who := range []access.Asker{{}, access.AsUser(store.Visitor), {Name: "alice", NoPrivate: true}} {
 		if p := cn.InboxParams(who); p.Has("view") || p.Has("group") || p.Get("list") != tasksyntax.InboxRef {
 			t.Errorf("%+v: %v", who, p.M)

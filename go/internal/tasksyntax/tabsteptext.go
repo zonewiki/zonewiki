@@ -197,11 +197,13 @@ func stepAllView(second string, home TabStepHome, src TabStepSources, where stri
 // on the Inbox, which has no such tab, none ("": it goes), and so on a
 // list not of home, nor of the main space where home's readers all see
 // it (home.SeesMain): its tab isn't named in text one of its readers may not
-// see (the list opens where its own view says). My tasks' stays (its
+// see (the list opens where its own view says), and so on one read as
+// no one's (the zero Owner), or in text whose lists are no one's: never
+// taken for home's. My tasks' stays (its
 // set has Today), as does one of a list the step doesn't know, or a tab
 // view= can't name.
 func stepTodayView(list string, home TabStepHome, src TabStepSources, where string) (string, bool) {
-	tabs, owner, known := src.All, taskmodel.SharedOwner, true
+	tabs, owner, known := src.All, taskmodel.SharedOwner(), true
 	switch name := CleanList(list); {
 	case name == MineRef:
 		return "", false
@@ -215,7 +217,7 @@ func stepTodayView(list string, home TabStepHome, src TabStepSources, where stri
 	if !known || first == "" || strings.EqualFold(first, "today") {
 		return "", false
 	}
-	if owner == taskmodel.SharedOwner && !home.SeesMain || owner != taskmodel.SharedOwner && owner != home.Lists {
+	if owner.Check() != nil || owner == taskmodel.SharedOwner() && !home.SeesMain || owner != taskmodel.SharedOwner() && (home.Lists.Check() != nil || owner != home.Lists) {
 		return "", true
 	}
 	v := viewParam(first, where)

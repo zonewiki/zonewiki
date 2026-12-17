@@ -26,7 +26,7 @@ func tabStepTextWiki(t *testing.T) *Tasks {
 	cn, _ := tabStepWiki(t)
 	listsContentWriteWikiFiles(t, cn, "Pages", "plans.md", tabStepTextPage,
 		"spaces/~/alice/mine.md", "[[tasks: mine=1 limit=2]]\n")
-	path := cn.TaskFiles.PathIn(taskmodel.SharedOwner, "shop", "tasks.json")
+	path := cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")
 	storeTasksByHand(t, cn, path, &access.Task{ID: "0a1b2c3d-0000-4000-8000-0000000000a1", Title: "Shop", List: "shop",
 		Description: "See [[tasks: list=shop view=today]].", CreatedAt: "2026-01-01T10:00:00"})
 	if err := storeCommit(t, cn, "", "By hand", path); err != nil {
@@ -58,7 +58,7 @@ func TestTabStepRewritesPagesAndTasksOnce(t *testing.T) {
 	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page: %q", got)
 	}
-	tasks := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner, "shop", "tasks.json"))
+	tasks := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json"))
 	if !strings.Contains(tasks, "See [[tasks: list=shop view=Now]].") {
 		t.Errorf("the task file:\n%s", tasks)
 	}
@@ -139,7 +139,7 @@ func TestTabStepTextStepsWhatAPageRenders(t *testing.T) {
 	src := tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
 	in := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n<!-- [[tasks: mine=1]] -->\n\n- [[tasks: mine=1\n  limit=2 tag=x]]\n\n[[tasks: mine=1\n\nlimit=2]] `[[tasks: mine=1]]`\n"
 	want := "Text\n\n    [[tasks: list=mine]]\n\n\\[[tasks: list=mine]]\n\n<!-- [[tasks: list=mine]] -->\n\n- [[tasks: list=mine tag=x]]\n\n[[tasks: list=mine]] `[[tasks: mine=1]]`\n"
-	if got := tasksyntax.StepTabsText(in, tasksyntax.TabStepHome{Lists: taskmodel.SharedOwner, SeesMain: true}, src, ""); got != want {
+	if got := tasksyntax.StepTabsText(in, tasksyntax.TabStepHome{Lists: taskmodel.SharedOwner(), SeesMain: true}, src, ""); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
 }
@@ -177,7 +177,7 @@ func TestTabStepLandsEachPageInItsPlace(t *testing.T) {
 func TestTabStepSkipsATaskFileItCantRead(t *testing.T) {
 	storeOnDiskOnly(t, "a task file its mode makes unreadable")
 	cn := tabStepTextWiki(t)
-	tabStepWrite(t, cn, taskmodel.SharedOwner, `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
+	tabStepWrite(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
 	alice := taskmodel.UserOwner("alice")
 	listsContentWriteTasks(t, cn, alice, &access.Task{ID: "0a1b2c3d-0000-4000-8000-0000000000a2", Title: "Mine",
 		Description: "[[tasks: mine=1]]", CreatedAt: "2026-01-01T10:00:00"})
@@ -204,7 +204,7 @@ func TestTabStepSkipsATaskFileItCantRead(t *testing.T) {
 	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page: %q", got)
 	}
-	if shop := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner, "shop", "tasks.json")); !strings.Contains(shop, "view=Now") {
+	if shop := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner(), "shop", "tasks.json")); !strings.Contains(shop, "view=Now") {
 		t.Errorf("the shop's task file:\n%s", shop)
 	}
 }
@@ -217,7 +217,7 @@ func TestTabStepStopsWhereAListingFails(t *testing.T) {
 	t.Parallel()
 	for _, folder := range []string{"notes", "_tasks/lists/shop"} {
 		cn := tabStepTextWiki(t)
-		tabStepWrite(t, cn, taskmodel.SharedOwner, `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
+		tabStepWrite(t, cn, taskmodel.SharedOwner(), `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
 		listsContentWriteWikiFiles(t, cn, "Pages", "notes/a.md", "A\n")
 		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder))
 		listsContentUnreadable(t, dir)
@@ -247,7 +247,7 @@ func TestTabStepHomeSeesTheMainSpaceAsItsReaders(t *testing.T) {
 		readers place.Place
 		want    bool
 	}{
-		{taskmodel.SharedOwner, cn.OwnerPlace(taskmodel.SharedOwner), true},
+		{taskmodel.SharedOwner(), cn.OwnerPlace(taskmodel.SharedOwner()), true},
 		{taskmodel.SpaceOwner("dev"), cn.OwnerPlace(taskmodel.SpaceOwner("dev")), true},
 		{taskmodel.UserOwner("alice"), cn.OwnerPlace(taskmodel.UserOwner("alice")), true},
 		{taskmodel.SpaceOwner("ops"), cn.OwnerPlace(taskmodel.SpaceOwner("ops")), false},

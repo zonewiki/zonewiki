@@ -91,13 +91,13 @@ func TestMineSeedGivesANewUserOpenAndToday(t *testing.T) {
 func TestMineSeedLeavesAKeyAndAnUnreadableRegistry(t *testing.T) {
 	t.Parallel()
 	cn, _ := mineSeedWiki(t)
-	if err := cn.changeRegistry(access.AsUser("alice"), "alice", "Pin", func(reg *taskfiles.Registry) error {
+	if err := cn.changeRegistry(access.AsUser("alice"), taskmodel.UserOwner("alice"), "Pin", func(reg *taskfiles.Registry) error {
 		reg.Pinned, reg.PinsSet = []string{"todo"}, true
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := cn.changeRegistry(access.AsUser("bob"), "bob", "Delete Today", func(reg *taskfiles.Registry) error {
+	if err := cn.changeRegistry(access.AsUser("bob"), taskmodel.UserOwner("bob"), "Delete Today", func(reg *taskfiles.Registry) error {
 		reg.SetRaw(tasksyntax.MineTabs.Key(), tasksyntax.EncodeTabs(mineSeedTabs[:1], 4))
 		return nil
 	}); err != nil {
@@ -113,9 +113,9 @@ func TestMineSeedLeavesAKeyAndAnUnreadableRegistry(t *testing.T) {
 	}
 	// Alice's written null, then a registry that can't be read.
 	null := "{\n  \"mine_tabs\": null\n}\n"
-	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath("alice")), &null)
+	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("alice"))), &null)
 	broken := "{\"lists\": [\n"
-	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath("bob")), &broken)
+	storeByHand(t, cn, storeRel(cn, cn.TaskFiles.ListsPath(taskmodel.UserOwner("bob"))), &broken)
 	cn.SeedMineTabs()
 	if got := mineSeedText(t, cn, "alice"); got != null {
 		t.Errorf("a null key was seeded:\n%s", got)
