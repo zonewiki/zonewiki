@@ -89,14 +89,20 @@ func TestAPathIsInTheUsersOrTheGroupsFolder(t *testing.T) {
 // for each folder the store's own TestFileOwner asks about.
 func TestTheTaskStoresFolders(t *testing.T) {
 	t.Parallel()
-	for owner, want := range map[taskmodel.Owner]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "spaces/~/alice/journal"} {
-		if got := place.OwnerFolder(owner); got != want {
+	for owner, want := range map[string]string{"": "", "alice": "spaces/~/alice", "@dev": "spaces/dev", "@": "spaces/~/@", "@@dev": "spaces/@dev", "alice/journal": "spaces/~/alice/journal"} {
+		if got := place.OwnerFolder(taskmodel.ParseOwner(owner)); got != want {
 			t.Errorf("OwnerFolder(%q): %q, want %q", owner, got, want)
 		}
 	}
+	// The zero Owner (a field never set) is filed in no one's folder, never
+	// the wiki's top, the shared tasks' (seen failing before OwnerFolder
+	// asked Check).
+	if got := place.OwnerFolder(taskmodel.Owner{}); got != place.NoOwnersFolder {
+		t.Errorf("OwnerFolder of the zero owner: %q, want %q", got, place.NoOwnersFolder)
+	}
 	for _, c := range []struct {
 		folder string
-		owner  taskmodel.Owner
+		owner  string // read back as taskmodel.ParseOwner; none (the zero Owner) where not ok
 		ok     bool
 	}{
 		{"spaces/~/alice", "alice", true},
@@ -113,8 +119,12 @@ func TestTheTaskStoresFolders(t *testing.T) {
 		{"private/alice", "", false},
 		{"groups/dev", "", false},
 	} {
-		if owner, ok := place.FolderOwner(c.folder); owner != c.owner || ok != c.ok {
-			t.Errorf("FolderOwner(%q): %q %v, want %q %v", c.folder, owner, ok, c.owner, c.ok)
+		want := taskmodel.Owner{} // a folder no owner's is no one's, never the shared owner's
+		if c.ok {
+			want = taskmodel.ParseOwner(c.owner)
+		}
+		if owner, ok := place.FolderOwner(c.folder); owner != want || ok != c.ok {
+			t.Errorf("FolderOwner(%q): %q %v, want %q %v", c.folder, owner, ok, want, c.ok)
 		}
 	}
 }

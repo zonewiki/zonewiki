@@ -26,18 +26,18 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 		owner                              taskmodel.Owner
 		ownerOK                            bool
 	}{
-		{"no one's", place.Place{}, false, false, false, false, "", "", "", "", "", "", false, "", "", taskmodel.SharedOwner, false},
-		{"everyone's", place.Everyone(), true, false, false, false, "", "", "", "", "index", "_assets", true, "", "main", taskmodel.SharedOwner, true},
+		{"no one's", place.Place{}, false, false, false, false, "", "", "", "", "", "", false, "", "", taskmodel.SharedOwner(), false},
+		{"everyone's", place.Everyone(), true, false, false, false, "", "", "", "", "index", "_assets", true, "", "main", taskmodel.SharedOwner(), true},
 		{"alice's", place.Place{Kind: place.OfUser, Name: "alice"}, false, false, true, false, "alice", "", "spaces/~/alice", "spaces/~alice",
-			"spaces/~/alice/index", "spaces/~/alice/_assets", true, "", "", "alice", true},
+			"spaces/~/alice/index", "spaces/~/alice/_assets", true, "", "", taskmodel.UserOwner("alice"), true},
 		{"alice's journal", place.Place{Kind: place.OfUser, Name: "alice", Space: "journal"}, false, false, true, false, "alice", "",
 			"spaces/~/alice/journal", "spaces/~alice/journal", "spaces/~/alice/journal/index", "spaces/~/alice/journal/_assets", true, "", "",
-			"alice/journal", true},
+			taskmodel.PrivateSpaceOwner("alice", "journal"), true},
 		{"dev's", place.Place{Kind: place.OfSpace, Name: "dev"}, false, false, false, true, "", "dev", "spaces/dev", "spaces/dev",
-			"spaces/dev/index", "spaces/dev/_assets", true, "dev", "dev", "@dev", true},
+			"spaces/dev/index", "spaces/dev/_assets", true, "dev", "dev", taskmodel.SpaceOwner("dev"), true},
 		{"a task's", place.PlaceOfTask("t1"), false, false, false, false, "", "", "_tasks/files/t1", "_tasks/files/t1", "",
-			"_tasks/files/t1/_assets", true, "", "", taskmodel.SharedOwner, false},
-		{"the guide", place.Place{Kind: place.OfGuide}, false, true, false, false, "", "", "", "", "", "", false, "", "main", taskmodel.SharedOwner, false},
+			"_tasks/files/t1/_assets", true, "", "", taskmodel.SharedOwner(), false},
+		{"the guide", place.Place{Kind: place.OfGuide}, false, true, false, false, "", "", "", "", "", "", false, "", "main", taskmodel.SharedOwner(), false},
 	} {
 		p := c.p
 		if p.Shared() != c.shared || p.WikiGuide() != c.guide || p.Personal() != c.personal || p.ForMembers() != c.members {
@@ -71,9 +71,9 @@ func TestPlaceOfTask(t *testing.T) {
 	if got := place.PlaceOfTask("t1"); got.Kind != place.OfTask || got.Name != "t1" || got == place.PlaceOfTask("t2") {
 		t.Errorf("PlaceOfTask: %+v", got)
 	}
-	for owner, want := range map[taskmodel.Owner]string{"": "_tasks/files/t1", "alice": "spaces/~/alice/_tasks/files/t1",
+	for owner, want := range map[string]string{"": "_tasks/files/t1", "alice": "spaces/~/alice/_tasks/files/t1",
 		"@dev": "spaces/dev/_tasks/files/t1", "alice/journal": "spaces/~/alice/journal/_tasks/files/t1"} {
-		if got := place.TaskFilesFolder(owner, "t1"); got != want {
+		if got := place.TaskFilesFolder(taskmodel.ParseOwner(owner), "t1"); got != want {
 			t.Errorf("TaskFilesFolder(%q): %q, want %q", owner, got, want)
 		}
 	}

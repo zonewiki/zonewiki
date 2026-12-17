@@ -443,8 +443,12 @@ const NoOwnersFolder = UsersDir
 // space's, or so spelled) only where FolderOwner reads its folder back as
 // it (names that could be a user's and a space's), any other the no one's
 // folder (NoOwnersFolder: "alice/../x" is never spaces/~/x, nor "alice/"
-// alice's own). Who sees what is kept there is OwnerPlace's question.
+// alice's own), as is the zero Owner's (Check), never the shared ones'.
+// Who sees what is kept there is OwnerPlace's question.
 func OwnerFolder(owner taskmodel.Owner) string {
+	if owner.Check() != nil {
+		return NoOwnersFolder
+	}
 	if g, ok := owner.Group(); ok {
 		return SpaceFolder(g)
 	}
