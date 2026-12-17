@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"html"
 	"regexp"
-	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
@@ -407,9 +406,10 @@ func TestAListDrawsItsTabsThenOnesOwn(t *testing.T) {
 }
 
 // A private list's tabs are the list's alone (a new tab asks no Just me /
-// Everyone there): data-tabs-whose holds shared, never own; own tabs of it
-// stored before (from before it was made private) are neither drawn nor
-// saved, and are left where they are.
+// Everyone there): data-tabs-whose holds shared, never own, and own tabs of
+// it stored before (from before it was made private) aren't drawn, on
+// /tasks or in an embed. That ListTabs leaves them out and SetOwnListTabs
+// refuses is internal/tasks' (TestOwnListTabsOfAPrivateList).
 func TestAPrivateListsTabsAreTheListsAlone(t *testing.T) {
 	wk, sv := listTabsViewSetup(t)
 	listTabsViewOwn(t, wk, "alice", "private/journal", "Stale=#stale")
@@ -420,15 +420,6 @@ func TestAPrivateListsTabsAreTheListsAlone(t *testing.T) {
 		if _, own := tabsViewAttr(h, "data-tabs-own"); whose != "shared" || own || strings.Contains(h, "Stale") {
 			t.Errorf("alice's private list (embed %v): whose %q, own tabs drawn %v", embed, whose, own || strings.Contains(h, "Stale"))
 		}
-	}
-	stale := []tasksyntax.TaskTab{{Name: "Stale", Filter: "#stale"}}
-	for _, was := range [][]tasksyntax.TaskTab{nil, stale} {
-		if err := wk.Tasks.SetOwnListTabs(alice, "private/journal", was, nil); err == nil {
-			t.Errorf("own tabs of a private list saved (was %v)", was)
-		}
-	}
-	if got := tasksyntax.OwnListTabs(wk.Access.TaskFiles.ReadLists(taskmodel.UserOwner("alice")), "private/journal", ""); !slices.Equal(got, stale) {
-		t.Errorf("the stored own tabs: %v", got)
 	}
 }
 

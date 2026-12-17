@@ -230,3 +230,50 @@ func TestOwnListTabsSaveCommits(t *testing.T) {
 		t.Errorf("the same tabs again: %v", err)
 	}
 }
+
+// A private list's tabs are the list's alone: own tabs of it stored before
+// (from before it was made private) are neither drawn (ListTabs) nor saved
+// over (SetOwnListTabs refuses, the save of none too), and are left where
+// they are; a shared list's own tabs are drawn and saved beside it.
+func TestOwnListTabsOfAPrivateList(t *testing.T) {
+	t.Parallel()
+	cn := membersWiki(t)
+	ph := sharedtest.HoldPages(t, cn)
+	mustList(t, ph, cn, "alice", "shop", false)
+	mustList(t, ph, cn, "alice", "journal", true)
+	alice := access.AsUser("alice")
+	owner := taskmodel.UserOwner("alice")
+	stale := ownListTabsSaveSet("Stale")
+	reg := cn.TaskFiles.ReadLists(owner)
+	if err := tasksyntax.SetOwnListTabs(reg, "private/journal", stale); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pendingListsLanded(cn.TaskFiles, owner, reg); err != nil {
+		t.Fatal(err)
+	}
+	if err := cn.SetOwnListTabs(alice, "shop", nil, ownListTabsSaveSet("Hers")); err != nil {
+		t.Fatalf("her own of a shared list: %v", err)
+	}
+	lists := cn.TaskLists(alice)
+	for ref, want := range map[string][]tasksyntax.TaskTab{"private/journal": nil, "shop": ownListTabsSaveSet("Hers")} {
+		l, ok := tasksyntax.ResolveList(ref, lists)
+		if !ok {
+			t.Fatalf("alice doesn't see %s", ref)
+		}
+		if _, own := cn.ListTabs(alice, l); !slices.Equal(own, want) || (own == nil) != (want == nil) {
+			t.Errorf("%s: own drawn %+v", ref, own)
+		}
+	}
+	path := cn.TaskFiles.ListsPath(owner)
+	before := storeFile(t, cn, path)
+	for _, was := range [][]tasksyntax.TaskTab{nil, stale} {
+		for _, tabs := range [][]tasksyntax.TaskTab{nil, ownListTabsSaveSet("New")} {
+			if err := cn.SetOwnListTabs(alice, "private/journal", was, tabs); !listsContentRefusedWith(err, refusal.RefusedInvalid) || storeFile(t, cn, path) != before {
+				t.Errorf("own tabs of a private list saved (was %v, tabs %v): %v", was, tabs, err)
+			}
+		}
+	}
+	if got := tasksyntax.OwnListTabs(cn.TaskFiles.ReadLists(owner), "private/journal", ""); !slices.Equal(got, stale) {
+		t.Errorf("the stored own tabs: %v", got)
+	}
+}
