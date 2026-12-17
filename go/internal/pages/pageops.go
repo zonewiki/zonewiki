@@ -105,7 +105,7 @@ func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, erro
 	if files, err := pg.UnversionedFiles(context.Background(), storage.UnversionedAsk{Rel: rel}); err != nil || len(files) == 0 {
 		return false, shared.PendingUnknown(err)
 	}
-	author, err := pg.CommitAuthorOf(path, "")
+	author, err := pg.CommitAuthorOf(ph, path, "")
 	if err != nil {
 		return false, shared.PendingUnknown(err)
 	}

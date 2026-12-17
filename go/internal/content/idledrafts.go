@@ -63,7 +63,7 @@ func (cn *Content) CommitIdleDraft(ph shared.PagesHeld, rel string, now time.Tim
 	if err := cn.CheckHeld(ph, "CommitIdleDraft"); err != nil {
 		return err
 	}
-	d, err := cn.Draft(rel)
+	d, err := cn.DraftHeld(ph, rel)
 	if err != nil {
 		return err
 	}

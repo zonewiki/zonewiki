@@ -10,6 +10,7 @@ package store
 
 import (
 	"fmt"
+	"time"
 	"zonewiki/internal/storage"
 )
 
@@ -34,7 +35,7 @@ func (st *Store) ForgetDrafts(rels ...string) { st.drafts.ForgetDrafts(rels...) 
 // Draft says), or the entry
 // of the store openStore names (its Unversioned of rel). An error where
 // the store can't say, never "no writer": the caller would commit the
-// text in another's name.
+// text in another's name. It forgets nothing, as Draft.
 func (st *Store) Writer(rel string) (string, error) {
 	d, err := st.Draft(rel)
 	return d.Writer, err
@@ -44,14 +45,30 @@ func (st *Store) Writer(rel string) (string, error) {
 // Unversioned where none is noted), read alone: the git store's drafts,
 // or the entry of the store openStore names. An error where the store
 // can't say, never "no draft". On git a note counts only where the file
-// still holds what the noted write left (gitstore.DraftMap.DraftOfHeld):
-// a hand edit after it, or the file removed, is no one's draft, and the
-// note is forgotten, so Draft is for a caller under the pages lock (a
-// commit deciding its author), as Writer is; it may be a draft typed
-// back, as Drafts says.
+// still holds what the noted write left (gitstore.DraftMap.DraftOf): a
+// hand edit after it, the file removed or unreadable, is no one's draft,
+// and the note is left out, not forgotten, so any reader may ask, one
+// without the pages lock too (the page view, the editor's poll): a Land
+// between its write and a failed commit's KeepDraft keeps the note it
+// finds. It may be a draft typed back, as Drafts says. A caller deciding
+// a commit's author under the pages lock reads ForgettingDraft.
 func (st *Store) Draft(rel string) (storage.Unversioned, error) {
+	return st.draft(rel, st.drafts.DraftOf)
+}
+
+// ForgettingDraft: Draft, where on git a note the file was read and no
+// longer bears out is forgotten too (gitstore.DraftMap.DraftOfHeld), so
+// text put back later is no one's. Only for a caller under the pages
+// lock, where no Land runs: shared.Shared.DraftHeld alone, which takes
+// the lock's PagesHeld (the store can't name it).
+func (st *Store) ForgettingDraft(rel string) (storage.Unversioned, error) {
+	return st.draft(rel, st.drafts.DraftOfHeld)
+}
+
+// draft: Draft, reading a git note by of.
+func (st *Store) draft(rel string, of func(root, rel string) (string, time.Time)) (storage.Unversioned, error) {
 	if openStore == nil {
-		writer, since := st.drafts.DraftOfHeld(st.Cfg.Data, rel)
+		writer, since := of(st.Cfg.Data, rel)
 		if writer == "" && since.IsZero() {
 			return storage.Unversioned{}, nil
 		}

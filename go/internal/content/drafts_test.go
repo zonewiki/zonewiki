@@ -37,10 +37,10 @@ func TestOthersDraftsAreTheirsWhateverTheSettingsList(t *testing.T) {
 	if got := cn.OtherAuthor(at("p.md"), "alice"); got != "bob" {
 		t.Errorf("the other author: %q", got)
 	}
-	if got, err := cn.CommitAuthorOf(at("p.md"), "alice"); got != "bob" || err != nil {
+	ph := sharedtest.HoldPages(t, cn)
+	if got, err := cn.CommitAuthorOf(ph, at("p.md"), "alice"); got != "bob" || err != nil {
 		t.Errorf("a commit of p names %q, %v", got, err)
 	}
-	ph := sharedtest.HoldPages(t, cn)
 	if err := cn.CommitOthersDraft(ph, alice, "p", at("p.md")); err != nil || last("p.md") != "bob: Save p" {
 		t.Errorf("bob's draft of p before alice's write: %v, %q", err, last("p.md"))
 	}

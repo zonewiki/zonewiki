@@ -53,7 +53,7 @@ func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug,
 	if !ok {
 		return nil
 	}
-	author, err := pg.Writer(rel)
+	author, err := pg.WriterHeld(ph, rel)
 	if err != nil {
 		return shared.PendingUnknown(err)
 	}
@@ -197,7 +197,7 @@ func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) 
 		return refusal.RefuseSaid(refusal.RefusedReadOnly, pg.ReadOnlyWhy(user, strings.TrimSuffix(rel, ".md")))
 	}
 	path := filepath.Join(pg.Cfg.Data, rel)
-	author, err := pg.CommitAuthorOf(path, user.Name)
+	author, err := pg.CommitAuthorOf(ph, path, user.Name)
 	if err != nil {
 		return shared.PendingUnknown(err)
 	}

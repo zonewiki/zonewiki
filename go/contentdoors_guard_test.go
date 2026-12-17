@@ -69,6 +69,8 @@ var contentDoors = map[string]string{
 	"Shared.Listed": acrossTheSplit, "Shared.ListMoveQuestion": acrossTheSplit,
 	"Shared.ListTasksQuestion": acrossTheSplit, "Shared.MayUndoUpload": acrossTheSplit,
 	"Shared.PageInStore": acrossTheSplit, "Shared.PathWriter": acrossTheSplit,
+	"Shared.PathWriterHeld": acrossTheSplit, "Shared.WriterHeld": acrossTheSplit,
+	"Shared.DraftHeld":   acrossTheSplit,
 	"Shared.PlaceOfFile": acrossTheSplit, "Shared.RecentCommits": acrossTheSplit,
 	"Shared.RepointedApart": acrossTheSplit, "Shared.TaskFilesRewritten": acrossTheSplit,
 	"Shared.TaskMoveAsked": acrossTheSplit, "Shared.UnversionedFiles": acrossTheSplit,

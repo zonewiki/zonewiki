@@ -758,7 +758,7 @@ func (pg *Pages) sameTextDraft(ph shared.PagesHeld, path string, l store.Landing
 		return err
 	}
 	if l.Draft {
-		writer, err := pg.PathWriter(path)
+		writer, err := pg.PathWriterHeld(ph, path)
 		if err != nil {
 			return shared.PendingUnknown(err)
 		}

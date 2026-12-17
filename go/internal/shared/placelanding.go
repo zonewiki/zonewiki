@@ -409,7 +409,7 @@ func (sh *Shared) KeepPendingPages(ph PagesHeld, paths []string, what string) (i
 	n := 0
 	for _, p := range paths {
 		if pending[p] {
-			a, err := sh.CommitAuthorOf(p, "")
+			a, err := sh.CommitAuthorOf(ph, p, "")
 			if err != nil {
 				return 0, PendingUnknown(err)
 			}
@@ -445,23 +445,60 @@ func (sh *Shared) CommitThere(ph PagesHeld, user, message string, paths ...strin
 }
 
 // CommitAuthorOf: whom a commit of path's uncommitted text names: who
-// wrote it if the store knows (Writer), else fallback; an error where it
-// can't say, never fallback in its place.
-func (sh *Shared) CommitAuthorOf(path, fallback string) (string, error) {
-	author, err := sh.PathWriter(path)
+// wrote it if the store knows (PathWriterHeld), else fallback; an error
+// where it can't say, never fallback in its place.
+func (sh *Shared) CommitAuthorOf(ph PagesHeld, path, fallback string) (string, error) {
+	if err := sh.CheckHeld(ph, "CommitAuthorOf"); err != nil {
+		return "", err
+	}
+	author, err := sh.PathWriterHeld(ph, path)
 	if author == "" && err == nil {
 		author = fallback
 	}
 	return author, err
 }
 
-// PathWriter: Writer of the file at path ("" outside the wiki).
+// PathWriter: Writer of the file at path ("" outside the wiki), which
+// forgets no note: for any reader, one without the pages lock too.
 func (sh *Shared) PathWriter(path string) (string, error) {
 	rel, ok := sh.WikiRel(path)
 	if !ok {
 		return "", nil
 	}
 	return sh.Writer(rel)
+}
+
+// PathWriterHeld: PathWriter, read by WriterHeld under the pages lock.
+func (sh *Shared) PathWriterHeld(ph PagesHeld, path string) (string, error) {
+	if err := sh.CheckHeld(ph, "PathWriterHeld"); err != nil {
+		return "", err
+	}
+	rel, ok := sh.WikiRel(path)
+	if !ok {
+		return "", nil
+	}
+	return sh.WriterHeld(ph, rel)
+}
+
+// WriterHeld: the Writer of DraftHeld.
+func (sh *Shared) WriterHeld(ph PagesHeld, rel string) (string, error) {
+	if err := sh.CheckHeld(ph, "WriterHeld"); err != nil {
+		return "", err
+	}
+	d, err := sh.DraftHeld(ph, rel)
+	return d.Writer, err
+}
+
+// DraftHeld: rel's draft for a caller under the pages lock deciding a
+// commit's author (store.Store.ForgettingDraft): on git a note the file
+// was read and no longer bears out is forgotten, as no Land runs
+// meanwhile to keep it. Without this wiki's lock (ph not its) an error,
+// nothing forgotten.
+func (sh *Shared) DraftHeld(ph PagesHeld, rel string) (storage.Unversioned, error) {
+	if err := sh.CheckHeld(ph, "DraftHeld"); err != nil {
+		return storage.Unversioned{}, err
+	}
+	return sh.ForgettingDraft(rel)
 }
 
 // TaskFilesRewritten: the task files rewrite changes the text of (given
