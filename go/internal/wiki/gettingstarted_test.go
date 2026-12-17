@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/refusal"
@@ -53,5 +54,24 @@ func TestExamplePagesRefuseAHomeChangedSinceItsRead(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, pages[0].Slug+".md")); err == nil {
 		t.Errorf("%s written", pages[0].Slug)
+	}
+}
+
+// ExamplePagesOp refuses another wiki's page lock by its own first check:
+// no example page written.
+func TestExamplePagesRefuseAnotherWikisLock(t *testing.T) {
+	t.Parallel()
+	wk, other := testWiki(t, map[string]string{"index": "# Home\n\nWelcome.\n"}), testWiki(t, nil)
+	var err error
+	other.Shared.WithPagesLocked(func(ph shared.PagesHeld) { err = wk.ExamplePagesOp(ph, access.AsUser("alice")) })
+	if err == nil || !strings.HasPrefix(err.Error(), "ExamplePagesOp: ") {
+		t.Errorf("written under another wiki's lock, or not refused by its own first check: %v", err)
+	}
+	pages, perr := examplePages()
+	if perr != nil || len(pages) == 0 {
+		t.Fatalf("example pages %v %v", pages, perr)
+	}
+	if _, err := os.Stat(filepath.Join(wk.Store.Cfg.Data, pages[0].Slug+".md")); err == nil {
+		t.Errorf("%s written under another wiki's lock", pages[0].Slug)
 	}
 }
