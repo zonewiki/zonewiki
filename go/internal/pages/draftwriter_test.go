@@ -32,6 +32,8 @@ func draftWriterTold(t *testing.T, cn *Pages) {
 		{"no writer noted", &shared.Req{User: alice}, "h", ""},
 		{"a visitor reading", &shared.Req{User: access.AsUser(store.Visitor)}, "a", ""},
 		{"sharing mode", &shared.Req{User: alice, Sharing: true}, "a", ""},
+		{"no user", &shared.Req{}, "a", ""},
+		{"no request", nil, "a", ""},
 		{"a page the reader doesn't see", &shared.Req{User: bob}, "spaces/~/alice/mine", ""},
 		{"one's private page", &shared.Req{User: alice}, "spaces/~/alice/mine", "alice"},
 	} {
