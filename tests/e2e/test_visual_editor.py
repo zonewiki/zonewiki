@@ -793,6 +793,9 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
     expect(line).to_be_focused()
     expect(box.locator(".zv-front-tag")).to_have_count(2)
     expect(box.locator("pre")).to_contain_text("title: Board")
+    # The rows' values start at one x: the first chip where the TL;DR's text does.
+    chip, tldr = box.locator(".zv-front-tag").first.bounding_box(), box.get_by_role("textbox", name="TL;DR").bounding_box()
+    assert abs(chip["x"] - tldr["x"]) <= 1, (chip, tldr)
     # It stays open while the tags change (each change makes the form again).
     add = box.get_by_role("textbox", name="Add a tag")
     add.fill("gamma")
@@ -817,15 +820,53 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
     expect(line).to_have_attribute("aria-expanded", "false")
 
 
+def test_a_page_opens_with_the_caret_after_the_frontmatter_box(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.locator(".zv-box-frontmatter")
+    for opened in ("page", "switch"):
+        # Not the box selected, but the start of the title: a letter typed goes there.
+        expect(box).not_to_have_class(re.compile("ProseMirror-selectednode"))
+        page.evaluate("window.visualEditorSurface.focus()")
+        expect(page.get_by_role("textbox", name="Page text")).to_be_focused()
+        page.keyboard.type("x")
+        typed = visual_front_text(page)
+        # The switch keeps the markdown's place for the caret; never the frontmatter's.
+        front = FRONT_PAGE[:FRONT_PAGE.index("# Board")]
+        assert typed.startswith(front) and len(typed) == len(FRONT_PAGE) + 1, (opened, typed)
+        if opened == "page":
+            assert typed == FRONT_PAGE.replace("# Board", "# xBoard")
+        expect(box).not_to_have_class(re.compile("ProseMirror-selectednode"))
+        # One undo takes it back: no step of its own for the first selection.
+        page.keyboard.press("Control+z")
+        assert visual_front_text(page) == FRONT_PAGE, opened
+        page.keyboard.press("Control+z")
+        assert visual_front_text(page) == FRONT_PAGE, opened
+        switch_editor(page, "markdown")
+        switch_editor(page, "visual")
+    # Selected by the user (the arrow up from the title's start), it is the node selection, with its ring.
+    page.get_by_role("textbox", name="Page text").locator("h1").click()
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowUp")
+    expect(box).to_have_class(re.compile("ProseMirror-selectednode"))
+
+
 def test_text_in_the_frontmatter_form_selects_by_mouse_and_keys(page, wiki):
     wiki.write("board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
     box = visual_front_open(page)
+    # The box selected (the arrow up from the title's start).
+    page.get_by_role("textbox", name="Page text").locator("h1").click()
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowUp")
+    expect(page.locator(".zv-box-frontmatter")).to_have_class(re.compile("ProseMirror-selectednode"))
     sel = "e => [e.selectionStart, e.selectionEnd, document.activeElement === e]"
     # Shown, too: the editor hides its own selection's highlight while a
-    # node (the box) is selected, as it is when the page opens.
+    # node (the box) is selected.
     hidden = """e => !!e.closest('.ProseMirror-hideselection') && (getComputedStyle(e).caretColor === 'rgba(0, 0, 0, 0)'
       || getComputedStyle(e, '::selection').backgroundColor === 'rgba(0, 0, 0, 0)')"""
     for field, value in (("TL;DR", "Old summary."), ("Add a tag", "garden shed")):

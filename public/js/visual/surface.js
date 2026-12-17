@@ -237,11 +237,16 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
     for (const cb of inputs) cb();
   });
 
-  // A new state: not undoable, no onInput.
+  // A new state: not undoable, no onInput. Its selection is at the text's
+  // start, past the frontmatter's box: the box selected would be replaced
+  // by the first letter typed.
   function setText(text) {
     const { head, blocks } = map.read(text);
     const doc = docOf(editor, blocks);
-    editor.view.updateState(EditorState.create({ doc, plugins: editor.state.plugins }));
+    const first = doc.firstChild;
+    const selection = first.type.name === 'blockRaw' && first.attrs.kind === 'frontmatter'
+      ? TextSelection.findFrom(doc.resolve(first.nodeSize), 1, true) || undefined : undefined;
+    editor.view.updateState(EditorState.create({ doc, selection, plugins: editor.state.plugins }));
     map.blocks = new Map();
     map.head = head;
     map.add(blocks);

@@ -2707,9 +2707,8 @@ body.editing .zone-build { display: none; }
 .zv-host .zv-box-edit { position: absolute; top: .35rem; right: .4rem; opacity: .55; }
 .zv-host .zv-box:hover > .zv-box-edit, .zv-host .zv-box-edit:focus-visible { opacity: 1; }
 .zv-host .zv-box.ProseMirror-selectednode { outline: 2px solid var(--link); outline-offset: 2px; }
-.zv-host .zv-box-closed.ProseMirror-selectednode { outline-width: 1px; outline-offset: 1px; border-radius: 3px; }
-/* While a node is selected (the box itself, as it is when the page opens
-   with it first), ProseMirror hides the text's selection and caret in all
+/* While a node is selected (the box itself, by the arrow up into it or a
+   click on its edge), ProseMirror hides the text's selection and caret in all
    of the editor (.ProseMirror-hideselection); a box's field being typed
    in shows its own (the others stay unmarked, inside the node's). */
 .zv-host .ProseMirror-hideselection .zv-box :is(input, textarea):focus { caret-color: auto; }
@@ -2725,8 +2724,9 @@ body.editing .zone-build { display: none; }
 .zv-front-form { display: flex; flex-direction: column; gap: .35rem; font-size: .88rem; }
 .zv-front-row { display: flex; align-items: baseline; gap: .6rem; }
 .zv-front-label { flex: 0 0 3.5rem; color: var(--muted); font-size: .8rem; }
-.zv-front-tags { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; margin: 0; padding: 0; flex: 1; }
-.zv-front-tags > li { margin: 0; }
+/* The chips start where the TL;DR does (.page-content ul's indent left out). */
+.zv-host .zv-front-tags { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; margin: 0; padding: 0; flex: 1; }
+.zv-host .zv-front-tags > li { margin: 0; }
 .zv-front-tag {
   display: inline-flex; align-items: center; gap: .15rem; padding: .05rem .2rem .05rem .5rem;
   border: 1px solid var(--border); border-radius: 999px; font-size: .8rem;
