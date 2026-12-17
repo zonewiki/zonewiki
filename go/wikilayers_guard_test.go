@@ -115,7 +115,7 @@ var wikiLayerTypes = []string{"access.Access", "content.Content", "news.News", "
 // Only assemble, which makes the layers, is exempt. The wiki's
 // tests aren't read: theirs compare wk.Search.Content == wk.Content on
 // purpose. Files built only with a tag (sqlitestore, faultpoints) aren't
-// type-checked, so not read here (TestOnlyTheWikiMakesTheStore reads their
+// type-checked, so not read here (TestOnlyTheWikiMakes/Store reads their
 // store.X as written).
 func TestEachLayerHasOneSpelling(t *testing.T) {
 	s, _ := readTypedSource(t)

@@ -1,19 +1,5 @@
 package main
 
-import (
-	"fmt"
-	"go/ast"
-	"go/build"
-	"go/parser"
-	"go/token"
-	"go/types"
-	"maps"
-	"path/filepath"
-	"slices"
-	"strings"
-	"testing"
-)
-
 // storeForDoors: the names declared at package store's top that the doors
 // (web, mcp, main, wikitest, and every other package not a layer of the
 // wiki) may name as store.X. They are the 36 names the wiki forwarded to
@@ -21,7 +7,7 @@ import (
 // named field) but Opener, which is main's (storeForMain). The store's
 // methods and fields aren't listed: a door reaches them on the wiki's own
 // Store (wk.Store.X), as it reached them as wk.X before. The package
-// exports no variable (TestEveryStoreNameIsOnAList), so a door can't write
+// exports no variable (TestEveryLayerNameIsOnAList/Store), so a door can't write
 // the store's state through a name of this list.
 var storeForDoors = []string{
 	// Types a door is handed by the wiki's store, or fills.
@@ -82,6 +68,10 @@ var storeForWikitest = []string{"DBName", "Landing", "Step", "StepCommit", "Open
 // (storeForSQLiteTests).
 var storeForMain = []string{"UseStore", "Opener"}
 
+// storeForMainTests: what main's tests may name of store beside
+// storeForMain: the opener in use, which usestore_test.go checks.
+var storeForMainTests = []string{"OpenerInUse"}
+
 // storeForSQLiteTests: what a door's test built only with the tag
 // sqlitestore (a *_sqlite_test.go of the web, the tools or main) may name
 // of store beside storeForDoors: such a test runs its package on the
@@ -94,177 +84,3 @@ var storeForSQLiteTests = []string{"UseStore", "Opener", "OpenerInUse", "DBName"
 // one store and may name all of package store.
 var storeLayerFolders = []string{"internal/store", "internal/access", "internal/shared", "internal/pages", "internal/tasks",
 	"internal/content", "internal/search", "internal/news", "internal/spaces", "internal/wiki"}
-
-// TestOnlyTheWikiMakesTheStore: no package of go/ but the store and the
-// layers above it up to the wiki (storeLayerFolders), tests included, names
-// a name declared at package store's top that storeForDoors doesn't list;
-// wikitest storeForWikitest's names too, main storeForMain's, and main's
-// tests OpenerInUse, a door's sqlitestore-tagged tests storeForSQLiteTests'.
-// Each package is type-checked with its tests and a use is matched by the
-// object it names, so a name of a door's own spelled the same doesn't
-// count. The files built only with a tag (today the sqlitestore ones:
-// main's sqlitestore.go, otherstorecommands_sqlite_test.go and
-// pickstore_sqlite_test.go, the web's and the tools' *_sqlite_test.go)
-// aren't type-checked: their store.X is read as written, an identifier
-// store (or the import's own name) that the file doesn't declare, so a
-// name reached another way there (a value of a store type) isn't seen.
-// TestEveryStoreNameIsOnAList holds the lists themselves.
-func TestOnlyTheWikiMakesTheStore(t *testing.T) {
-	readTypedSource(t)
-	shared := typedSource.im
-	im := &internalImporter{t: t, pkgs: maps.Clone(shared.pkgs), std: shared.std,
-		s: &source{fset: shared.s.fset, files: map[string]*ast.File{}, info: &types.Info{}}}
-	st := im.pkgs["zonewiki/internal/store"]
-	if st == nil {
-		t.Fatal("package store wasn't read: the guard would pass whatever the source says")
-	}
-	lookup := func(names []string) map[types.Object]bool {
-		objs := map[types.Object]bool{}
-		for _, name := range names {
-			objs[st.Scope().Lookup(name)] = true
-		}
-		return objs
-	}
-	allowed, forWikitest, forMain, forSQLite := lookup(storeForDoors), lookup(storeForWikitest), lookup(storeForMain),
-		lookup(storeForSQLiteTests)
-	inUse := st.Scope().Lookup("OpenerInUse")
-	found, uses := map[string][]string{}, 0 // uses: of package store's names, so a store read apart from the doors' fails
-	var checked []string
-	tagged := map[string]int{} // by folder, the files built only with a tag, read as written
-	// check: obj, of package store, named at pos in dir, found unless a list lets dir name it.
-	check := func(dir string, obj types.Object, pos token.Pos, sqliteTest bool) {
-		if obj.Parent() != st.Scope() || !obj.Exported() || allowed[obj] {
-			return
-		}
-		at := im.s.fset.Position(pos)
-		if dir == "internal/wiki/wikitest" && forWikitest[obj] || dir == "." && forMain[obj] ||
-			dir == "." && obj == inUse && strings.HasSuffix(at.Filename, "_test.go") || sqliteTest && forSQLite[obj] {
-			return
-		}
-		found[obj.Name()] = append(found[obj.Name()], fmt.Sprintf("%s:%d", at.Filename, at.Line))
-	}
-	for _, dir := range goFolders(t) {
-		if slices.Contains(storeLayerFolders, dir) {
-			continue
-		}
-		info := checkLayerFolderWithTests(t, im, dir)
-		checked = append(checked, dir)
-		for id, obj := range info.Uses {
-			if f, ok := obj.(*types.Func); ok {
-				obj = f.Origin()
-			}
-			if obj.Pkg() == st {
-				uses++
-				check(dir, obj, id.Pos(), false)
-			}
-		}
-		// The files built only with a tag (sqlitestore), which no check
-		// here type-checks: their store.X read as written.
-		names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-		for _, name := range names {
-			if match, err := build.Default.MatchFile(dir, filepath.Base(name)); err != nil || match {
-				continue // read above (an error failed checkLayerFolderWithTests)
-			}
-			f, err := parser.ParseFile(im.s.fset, name, nil, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			tagged[dir]++
-			for _, spec := range f.Imports {
-				local := "store"
-				if spec.Name != nil {
-					local = spec.Name.Name
-				}
-				if strings.Trim(spec.Path.Value, `"`) != "zonewiki/internal/store" {
-					continue
-				}
-				if local == "." {
-					t.Errorf("%s imports package store with a dot: its names would be read bare, unseen by this guard; "+
-						"import it as store.", name)
-				}
-				ast.Inspect(f, func(n ast.Node) bool {
-					if sel, ok := n.(*ast.SelectorExpr); ok {
-						if id, ok := sel.X.(*ast.Ident); ok && id.Name == local && id.Obj == nil {
-							if obj := st.Scope().Lookup(sel.Sel.Name); obj != nil {
-								check(dir, obj, sel.Pos(), strings.HasSuffix(name, "_sqlite_test.go"))
-							} else {
-								t.Errorf("%s names store.%s, which package store doesn't declare", name, sel.Sel.Name)
-							}
-						}
-					}
-					return true
-				})
-			}
-		}
-	}
-	for _, dir := range []string{".", "internal/web", "internal/mcp"} {
-		if tagged[dir] == 0 {
-			t.Fatalf("no file of %s built only with a tag was read (its sqlitestore tests are): the guard would pass "+
-				"whatever they name of store", dir)
-		}
-	}
-	for _, dir := range []string{".", "internal/web", "internal/mcp", "internal/wiki/wikitest"} {
-		if !slices.Contains(checked, dir) {
-			t.Fatalf("%s wasn't checked: the guard would pass whatever it says", dir)
-		}
-	}
-	if uses == 0 {
-		t.Fatal("no name of package store was found used in the packages checked (main's store.UseStore is one): the " +
-			"store read isn't the one they import, so the guard would pass whatever the source says")
-	}
-	for _, name := range slices.Sorted(maps.Keys(found)) {
-		slices.Sort(found[name])
-		t.Errorf("store.%s is named outside the wiki and its layers (%s): only the wiki makes and holds the Store, and a "+
-			"door names of package store only what storeForDoors lists (storedoors_guard_test.go). Use the wiki's "+
-			"(wk.Store), or, if a door needs the name and it can't make, open or write a store, put it on "+
-			"storeForDoors with why.", name, strings.Join(found[name], ", "))
-	}
-}
-
-// TestEveryStoreNameIsOnAList: each exported name at package store's top
-// is on storeForDoors or on storeNotForDoors, not on both, each name of the
-// two is still declared there, storeForWikitest lists only names of
-// storeNotForDoors, and none is a variable: a door could write one (the
-// opener, the folder lock's error, the environment), which no use check
-// here holds. Without it a name exported later would be open to the doors,
-// or a renamed one would drop out of the guard unseen.
-func TestEveryStoreNameIsOnAList(t *testing.T) {
-	readTypedSource(t)
-	st := typedSource.im.pkgs["zonewiki/internal/store"]
-	if st == nil {
-		t.Fatal("package store wasn't read: the guard would pass whatever the source says")
-	}
-	listed := map[string]string{}
-	for list, names := range map[string][]string{"storeForDoors": storeForDoors, "storeNotForDoors": storeNotForDoors} {
-		for _, name := range names {
-			if other, ok := listed[name]; ok {
-				t.Errorf("%s is on %s and on %s: it is on one list once.", name, other, list)
-			}
-			if obj := st.Scope().Lookup(name); obj == nil || !obj.Exported() {
-				t.Errorf("%s lists %s, which package store doesn't declare (exported): take it out, or name what it is now.", list, name)
-			}
-			listed[name] = list
-		}
-	}
-	for list, names := range map[string][]string{"storeForWikitest": storeForWikitest, "storeForMain": storeForMain,
-		"storeForSQLiteTests": storeForSQLiteTests} {
-		for _, name := range names {
-			if listed[name] != "storeNotForDoors" {
-				t.Errorf("%s lists %s, which isn't on storeNotForDoors: list it there too, or take it out.", list, name)
-			}
-		}
-	}
-	for _, name := range st.Scope().Names() {
-		if !ast.IsExported(name) {
-			continue
-		}
-		if _, ok := st.Scope().Lookup(name).(*types.Var); ok {
-			t.Errorf("package store exports the variable %s: every package that imports store could write it. Make it "+
-				"a function, a constant or unexported (with a function that sets it, as UseStore).", name)
-		}
-		if _, ok := listed[name]; !ok {
-			t.Errorf("package store exports %s, which is on neither storeForDoors nor storeNotForDoors: put it on "+
-				"storeNotForDoors (only the wiki and its layers may name it), or, if a door needs it, on storeForDoors with why.", name)
-		}
-	}
-}

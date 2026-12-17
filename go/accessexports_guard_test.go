@@ -412,7 +412,7 @@ func accessObjOf(info *types.Info) func(ast.Expr) types.Object {
 
 // accessVarUsesInTheWiki: accessVarUses for the wiki (go/internal/wiki),
 // whose tests can't be type-checked beside the packages read once
-// (layerNamedInTheWiki): its code by readTypedSource's uses, its tests by
+// (doorsNamedInTheWiki): its code by readTypedSource's uses, its tests by
 // each selector X on their import of package access (its variable X) and
 // errors.Is where accessErrorsIsIn finds it the package's. An import of
 // either under another name is reported.
