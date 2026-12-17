@@ -553,19 +553,30 @@ func TestSettingsAllMarksAllTasksAlone(t *testing.T) {
 }
 
 // My tasks' and the Inbox's settings dialog is drawn only where its save
-// passes: never to an asker with no private folder (Zonewiki's own), whose
-// save would be refused.
+// passes (OwnViewSettingsRefused): never to a connection not given the
+// private folder nor to a read-only one, whose save would be refused. The
+// asker is an admin with My tasks, so a view taken for All tasks' would
+// draw a dialog: nil is the own views' check, not All tasks'.
 func TestSettingsOwnViewsNeedAPrivateFolder(t *testing.T) {
 	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
 	sv := web(wk)
-	none := asker.Asker{}
 	inbox := tasksyntax.ParseTasksParams("list=inbox")
 	inbox.Src = &wiki.EmbedSrc{Index: -1, Raw: "list=inbox"}
 	mine := tasksyntax.ParseTasksParams("list=mine")
 	mine.Src = &wiki.EmbedSrc{Index: -1, Raw: "list=mine"}
 	for name, params := range map[string]wiki.TasksParams{"the Inbox": inbox, "My tasks": mine} {
-		if at := sv.embedSettingsFor(none, params, "", wiki.ListInfo{}, false); at != nil && (at.Inbox || at.Mine) {
-			t.Errorf("%s: a dialog for an asker with no private folder: %+v", name, at)
+		if at := sv.embedSettingsFor(access.AsUser("alice"), params, "", wiki.ListInfo{}, false); at == nil || !at.Inbox && !at.Mine {
+			t.Errorf("%s: no dialog of its own for alice: %+v", name, at)
+		}
+		for _, who := range []asker.Asker{{Name: "alice", NoPrivate: true}, {Name: "alice", ReadOnly: true}} {
+			if !wk.Tasks.HasMine(who) && name == "My tasks" {
+				t.Errorf("%+v has no My tasks: the check isn't reached", who)
+			}
+			if at := sv.embedSettingsFor(who, params, "", wiki.ListInfo{}, false); at != nil {
+				t.Errorf("%s: a dialog for %+v, whose save is refused: %+v", name, who, at)
+			}
 		}
 	}
 }
