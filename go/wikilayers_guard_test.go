@@ -11,100 +11,57 @@ import (
 	"testing"
 )
 
-// TestSearchShadowsNothingOfContent: no name of Search's own (its fields,
-// its methods, and Search itself) is a field or method of content.Content,
-// of the store's or of the access layer's, which Content embeds. Search
-// embeds Content, so its names sit one level above theirs: a Search method
-// named like one of theirs (CanSee, Finds, Settings) would take its place
-// for every sr.X in search's code, and for a door's wk.Search.X, without a
-// word from the compiler. The wiki holds Search as a named field, so from
-// Wiki the compiler keeps it apart from Content (wk.Retrieve doesn't
-// compile).
-func TestSearchShadowsNothingOfContent(t *testing.T) {
+// TestNoLayerShadowsContent: no name of a layer's own (its fields, its
+// methods, and the type itself) is a field or method of the layer it
+// embeds, or of what that one embeds in turn. Its own names sit one level
+// above those, so a Search method named like one of Access's (CanSee,
+// Finds, Settings) would take the place of Access's for every sr.X in
+// search's code, and for a door's wk.Search.X, without a word from the
+// compiler: an access question silently answered by someone else. The wiki
+// holds each layer as a named field, so from Wiki the compiler keeps them
+// apart (wk.Retrieve doesn't compile). Each row's floor is a little under
+// the names its type has, so a guard reading the wrong type fails.
+func TestNoLayerShadowsContent(t *testing.T) {
 	s, _ := readTypedSource(t)
-	search, _ := s.search.Scope().Lookup("Search").(*types.TypeName)
-	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
-	if search == nil || content == nil {
-		t.Fatal("search.Search or content.Content isn't there: the guard would pass whatever they declare.")
-	}
-	in := types.NewPointer(content.Type())
-	if obj, _, _ := types.LookupFieldOrMethod(in, true, s.wiki, "CanSee"); obj == nil {
-		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
-	}
-	names := searchOwnNames(search.Type().(*types.Named))
-	if len(names) < 50 {
-		t.Fatalf("Search has %d names of its own, fewer than its 10 fields and 45 methods: the guard reads the wrong type.", len(names))
-	}
-	for _, name := range names {
-		if obj, index, _ := types.LookupFieldOrMethod(in, true, s.wiki, name); obj != nil || index != nil {
-			t.Errorf("Search.%s: content.Content has a field or method of that name (%v), so one shadows the other in search's code. Rename Search's.", name, obj)
+	for _, row := range []struct {
+		pkg       *types.Package
+		name      string
+		below     *types.Package
+		belowName string
+		floor     int
+	}{
+		{s.search, "Search", s.content, "Content", 50},
+		{s.news, "News", s.content, "Content", 50},
+		{s.spaces, "Spaces", s.content, "Content", 160},
+		{s.pages, "Pages", s.shared, "Shared", 220},
+		{s.tasks, "Tasks", s.shared, "Shared", 240},
+	} {
+		layer, _ := row.pkg.Scope().Lookup(row.name).(*types.TypeName)
+		embedded, _ := row.below.Scope().Lookup(row.belowName).(*types.TypeName)
+		if layer == nil || embedded == nil {
+			t.Fatalf("%s.%s or %s.%s isn't there: the guard would pass whatever they declare.",
+				row.pkg.Name(), row.name, row.below.Name(), row.belowName)
+		}
+		below := types.NewPointer(embedded.Type())
+		if obj, _, _ := types.LookupFieldOrMethod(below, true, row.pkg, "CanSee"); obj == nil {
+			t.Fatalf("%s.%s's promoted CanSee isn't found: the guard would find no shadow.", row.below.Name(), row.belowName)
+		}
+		names := layerOwnNames(layer.Type().(*types.Named))
+		if len(names) < row.floor {
+			t.Fatalf("%s has %d names of its own, fewer than its floor %d: the guard reads the wrong type.", row.name, len(names), row.floor)
+		}
+		for _, name := range names {
+			if obj, index, _ := types.LookupFieldOrMethod(below, true, row.pkg, name); obj != nil || index != nil {
+				t.Errorf("%s.%s: %s.%s has a field or method of that name (%v), so one shadows the other in %s's code. Rename %s's.",
+					row.name, name, row.below.Name(), row.belowName, obj, row.pkg.Name(), row.name)
+			}
 		}
 	}
 }
 
-// TestNewsShadowsNothingBelow: no name of News's own (its fields, its
-// methods, and News itself) is a field or method of content.Content, or of
-// the store's or the access layer's, which Content embeds. News embeds
-// Content, so its names sit one level above theirs: a News method named
-// like one of theirs (CanSee, Settings) would take its place for every
-// nw.X in news' code without a word from the compiler. The wiki holds News
-// as a named field, so from Wiki the compiler keeps them apart
-// (wk.News.X; wk.Tellables doesn't compile).
-func TestNewsShadowsNothingBelow(t *testing.T) {
-	s, _ := readTypedSource(t)
-	news, _ := s.news.Scope().Lookup("News").(*types.TypeName)
-	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
-	if news == nil || content == nil {
-		t.Fatal("news.News or content.Content isn't there: the guard would pass whatever they declare.")
-	}
-	below := types.NewPointer(content.Type())
-	if obj, _, _ := types.LookupFieldOrMethod(below, true, s.news, "CanSee"); obj == nil {
-		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
-	}
-	names := searchOwnNames(news.Type().(*types.Named))
-	if len(names) < 50 {
-		t.Fatalf("News has %d names of its own, fewer than its 5 fields and 45 methods: the guard reads the wrong type.", len(names))
-	}
-	for _, name := range names {
-		if obj, index, _ := types.LookupFieldOrMethod(below, true, s.news, name); obj != nil || index != nil {
-			t.Errorf("News.%s: content.Content has a field or method of that name (%v), so one shadows the other in news' code. Rename News's.", name, obj)
-		}
-	}
-}
-
-// TestSpacesShadowsNothingBelow: no name of Spaces' own (its fields, its
-// methods, and Spaces itself) is a field or method of content.Content, or
-// of the store's or the access layer's, which Content embeds. Spaces
-// embeds Content, so its names sit one level above theirs: a Spaces method
-// named like one of theirs (CanSee, Settings) would take its place for
-// every sps.X in spaces' code without a word from the compiler. The wiki
-// holds Spaces as a named field, so from Wiki the compiler keeps them
-// apart (wk.Spaces.X; wk.EndSpaceOp doesn't compile).
-func TestSpacesShadowsNothingBelow(t *testing.T) {
-	s, _ := readTypedSource(t)
-	spaces, _ := s.spaces.Scope().Lookup("Spaces").(*types.TypeName)
-	content, _ := s.content.Scope().Lookup("Content").(*types.TypeName)
-	if spaces == nil || content == nil {
-		t.Fatal("spaces.Spaces or content.Content isn't there: the guard would pass whatever they declare.")
-	}
-	below := types.NewPointer(content.Type())
-	if obj, _, _ := types.LookupFieldOrMethod(below, true, s.spaces, "CanSee"); obj == nil {
-		t.Fatal("content.Content's promoted CanSee isn't found: the guard would find no shadow.")
-	}
-	names := searchOwnNames(spaces.Type().(*types.Named))
-	if len(names) < 160 {
-		t.Fatalf("Spaces has %d names of its own, fewer than its 8 fields and 159 methods: the guard reads the wrong type.", len(names))
-	}
-	for _, name := range names {
-		if obj, index, _ := types.LookupFieldOrMethod(below, true, s.spaces, name); obj != nil || index != nil {
-			t.Errorf("Spaces.%s: content.Content has a field or method of that name (%v), so one shadows the other in spaces' code. Rename Spaces'.", name, obj)
-		}
-	}
-}
-
-// searchOwnNames: the names Search (or News, or Spaces) declares itself: its own, its
-// fields' but the embedded Content's, and its methods'.
-func searchOwnNames(named *types.Named) []string {
+// layerOwnNames: the names a layer's type declares itself: its own, its
+// fields' but the embedded layers', and its methods'.
+func layerOwnNames(named *types.Named) []string {
 	names := []string{named.Obj().Name()}
 	st := named.Underlying().(*types.Struct)
 	for i := range st.NumFields() {

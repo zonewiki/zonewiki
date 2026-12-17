@@ -21,7 +21,7 @@ type Spaces struct {
 	// Content: the wiki's pages and tasks (content.Content), the same one
 	// Wiki holds as its field Content. Embedded, so its fields and methods are spaces', and the
 	// store's and access's through it (sps.Settings(), sps.Sees(…)). None
-	// of Spaces' own names is one of theirs (TestSpacesShadowsNothingBelow),
+	// of Spaces' own names is one of theirs (TestNoLayerShadowsContent),
 	// so no sps.X of Spaces' own hides one of theirs.
 	*content.Content
 

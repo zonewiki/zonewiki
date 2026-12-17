@@ -23,7 +23,7 @@ type Search struct {
 	// Content: the wiki's pages and tasks (content.Content), the same one
 	// Wiki holds as its field Content. Embedded, so its fields and methods are search's, and
 	// the store's and access's through it (sr.Cfg, sr.CanSee(…)). None of
-	// Search's own names is one of theirs (TestSearchShadowsNothingOfContent),
+	// Search's own names is one of theirs (TestNoLayerShadowsContent),
 	// so sr.X reaches each as it was.
 	*content.Content
 
