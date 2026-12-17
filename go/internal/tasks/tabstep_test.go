@@ -5,8 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"zonewiki/internal/access"
 	"zonewiki/internal/shared"
 	"zonewiki/internal/store"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 )
 
@@ -158,5 +160,66 @@ func TestTabStepStopsOnARegistryItCantRead(t *testing.T) {
 				t.Errorf("the shared registry changed:\n%s", got)
 			}
 		})
+	}
+}
+
+// A rename of a kept name whose landing fails in the store (a folder
+// where the list's tasks are to be filed) stops the step, and lands
+// nothing: never the registry the rename left pending (the list called
+// all-list) without its tasks.
+func TestTabStepStopsOnARenameThatFails(t *testing.T) {
+	t.Parallel()
+	cn, heard := tabStepWiki(t)
+	tasks := filepath.Join(cn.Cfg.Data, "_tasks", "lists", "all", "tasks.json")
+	if err := os.MkdirAll(filepath.Dir(tasks), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := taskfiles.Write(tasks, []*access.Task{{ID: "t-all", Title: "Task", List: "all", CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := storeCommit(t, cn, "", "By hand", tasks); err != nil {
+		t.Fatal(err)
+	}
+	x1InTheWay(t, cn, "_tasks/lists/all-list/tasks.json")
+	*heard = nil
+	mainBefore, aliceBefore := tabStepText(cn, taskmodel.SharedOwner), tabStepText(cn, taskmodel.UserOwner("alice"))
+	err := tabStepRun(t, cn)
+	if err == nil || !strings.Contains(err.Error(), "isn't renamed to all-list") {
+		t.Fatalf("the step went on: %v", err)
+	}
+	if len(*heard) != 0 || tabStepText(cn, taskmodel.UserOwner("alice")) != aliceBefore {
+		t.Errorf("landed after the stop: %+v", *heard)
+	}
+	if got := tabStepText(cn, taskmodel.SharedOwner); got != mainBefore {
+		t.Errorf("the shared registry changed:\n%s", got)
+	}
+}
+
+// A rename of a kept name refused before anything of it is placed (its
+// registry edited by hand while a page of the rename is kept first: a
+// conflict) is left: the list keeps its name, and the step goes on
+// without the registry the rename left pending.
+func TestTabStepGoesOnPastARefusedRename(t *testing.T) {
+	t.Parallel()
+	storeOnDiskOnly(t, "a registry edited on disk during a landing")
+	cn, _ := tabStepWiki(t)
+	pastContentWriteRel(t, cn, "plans.md", "# P\n\n[[tasks: list=all]]\n") // uncommitted: kept first
+	reg := cn.TaskFiles.ListsPath(taskmodel.SharedOwner)
+	edited := `{"lists": [{"name": "all"},  {"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`
+	cn.Steps = func(step store.Step, l store.Landing) error {
+		if step == store.StepTell && strings.HasPrefix(l.Message, "Save pages before renaming list #all") {
+			return os.WriteFile(reg, []byte(edited), 0o600)
+		}
+		return nil
+	}
+	if err := tabStepRun(t, cn); err != nil {
+		t.Fatal(err)
+	}
+	main := tabStepText(cn, taskmodel.SharedOwner)
+	if !strings.Contains(main, `{"name": "all", "tabs": [`) || strings.Contains(main, "all-list") {
+		t.Errorf("the shared registry:\n%s", main)
+	}
+	if alice := tabStepText(cn, taskmodel.UserOwner("alice")); !strings.Contains(alice, `{"name": "Mine", "open": "1"}`) {
+		t.Errorf("alice's registry:\n%s", alice)
 	}
 }
