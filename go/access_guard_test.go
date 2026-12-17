@@ -1997,8 +1997,8 @@ func (s *source) lookup(name string) types.Object {
 // that reaches a wiki's state is (wiki.go), a method of Server, which is what one of the web is
 // (server.go), or a method of Tools, which is what one of the tools is
 // (mcp.go). nil when there is none. A name that is a method of two of
-// them (not the one promoted into another) fails the test: Wiki's would
-// hide Content's from every wk.X, and the guards would match only one. So
+// them (not the one promoted into another) fails the test: the guards
+// would match only one. So
 // does a name that is both a function at the top of a package (lookup's,
 // or the one a forward of the wiki's stands for) and one of their methods:
 // the guards would match the function alone,
