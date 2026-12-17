@@ -243,6 +243,7 @@ Tick a checklist item's box and Zonewiki notes when, as a small date chip beside
 
 A page's [frontmatter](pages.md#frontmatter) shows as a thin line above the title, saying what it holds, such as **▸ Properties: 2 tags, TL;DR**.
 Click it (or press `Enter` on it) to open a small form; click **▾ Properties** to close it again.
+With the line selected (the arrow up from the title), `Enter` or `Space` opens it too, and text you type goes below it, never over it.
 It stays open or closed while you edit the page, and opens closed the next time.
 A page without frontmatter has no form: add tags in Markdown.
 

@@ -325,7 +325,15 @@ function frontBody(box, { node, editor, editable, write, redraw }) {
   mark.setAttribute('aria-hidden', 'true');
   mark.textContent = open ? '▾ ' : '▸ ';
   line.append(mark, open ? 'Properties' : frontSummary(node.attrs.src));
-  line.addEventListener('click', () => { frontOpen.set(editor, !open); redraw('.zv-front-line'); });
+  // A field typed in keeps the focus until the click, then gives its
+  // value (which makes the box again) before the box opens or closes: the
+  // mouse's own blur would make it again under the click, which then goes.
+  line.addEventListener('mousedown', e => e.preventDefault());
+  line.addEventListener('click', () => {
+    if (box.contains(document.activeElement)) document.activeElement.blur();
+    frontOpen.set(editor, !open);
+    redraw('.zv-front-line');
+  });
   box.append(line);
   if (!open) return { label: 'Frontmatter', closed: true };
   // A frontmatter left with no line goes (the editor reads "---\n---" as none).
@@ -343,6 +351,21 @@ function frontBody(box, { node, editor, editable, write, redraw }) {
 
 const BOXES = { frontmatter: frontBody, callout: calloutBody };
 
+// The frontmatter's box view, per editor (there is one at most).
+const frontViews = new WeakMap();
+
+// The frontmatter's box opened and its first field focused (its markdown's
+// while that is edited): Enter or Space on the box selected (surface.js).
+// False when the editor has no frontmatter box.
+export function openFrontBox(editor) {
+  const view = frontViews.get(editor);
+  if (!view) return false;
+  frontOpen.set(editor, true);
+  view.refocus = view.editing ? 'textarea' : '.zv-front-form :is(input, textarea):not(:disabled)';
+  view.render();
+  return true;
+}
+
 // A blockRaw's box with a body of its kind (BOXES) and "Edit as
 // markdown": its source in a textarea, put back as the block's new source
 // (one undoable edit) on Apply or Ctrl+Enter, left as it was on Cancel or Escape;
@@ -357,6 +380,7 @@ class RawBoxView {
     this.editable = editor.isEditable;
     this.onUpdate = () => { if (editor.isEditable !== this.editable && !this.editing) { this.editable = editor.isEditable; this.render(); } };
     editor.on('update', this.onUpdate);
+    if (node.attrs.kind === 'frontmatter') frontViews.set(editor, this);
     this.render();
   }
 
@@ -458,7 +482,10 @@ class RawBoxView {
   ignoreMutation() { return true; }
   selectNode() { this.dom.classList.add('ProseMirror-selectednode'); }
   deselectNode() { this.dom.classList.remove('ProseMirror-selectednode'); }
-  destroy() { this.editor.off('update', this.onUpdate); }
+  destroy() {
+    this.editor.off('update', this.onUpdate);
+    if (frontViews.get(this.editor) === this) frontViews.delete(this.editor);
+  }
 }
 
 // A top-level block kept as written: made by the surface, never by marked.

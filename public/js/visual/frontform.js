@@ -205,6 +205,9 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
+// A key that is an input method's (its Enter ends the composition).
+const composing = e => e.isComposing || e.keyCode === 229;
+
 // The form for src, into box: write(next) puts the frontmatter's new text
 // (one undoable edit), editable() says if the editor may be changed now.
 export function frontForm(src, { write, editable }) {
@@ -248,6 +251,7 @@ export function frontForm(src, { write, editable }) {
     if (!fresh.length || put(writeTags(src, [...tags, ...fresh]), '.zv-front-tag-add')) add.value = '';
   };
   add.addEventListener('keydown', e => {
+    if (composing(e)) return;
     if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); commitTag(); }
     else if (e.key === 'Backspace' && !add.value && tags.length) { e.preventDefault(); put(writeTags(src, tags.slice(0, -1)), '.zv-front-tag-add'); }
   });
@@ -262,15 +266,28 @@ export function frontForm(src, { write, editable }) {
   const line = el('textarea', { class: 'zv-front-tldr', rows: 1, 'aria-label': 'TL;DR', placeholder: 'A one-line summary',
     disabled: off || !!front.tldr?.unusual, autocomplete: 'off' });
   line.value = tldr;
-  // Where the browser can't size it to its text (field-sizing), its height is set.
+  // Where the browser can't size it to its text (field-sizing), its height
+  // is set: as it is shown, as its text changes, and as its width does (a
+  // window's resize, a phone turned) while it is shown.
+  const sized = !!globalThis.CSS?.supports?.('field-sizing', 'content');
   const fit = () => {
-    if (globalThis.CSS?.supports?.('field-sizing', 'content')) return;
+    if (sized) return;
     line.style.height = 'auto';
     line.style.height = `${line.scrollHeight}px`;
   };
-  requestAnimationFrame(fit);
+  if (!sized && globalThis.ResizeObserver) {
+    let width = -1;
+    const resized = new ResizeObserver(([entry]) => {
+      if (!line.isConnected) { resized.disconnect(); return; }
+      if (entry.contentRect.width === width) return;
+      width = entry.contentRect.width;
+      fit();
+    });
+    resized.observe(line);
+  } else requestAnimationFrame(fit);
   const commitTldr = () => { if (line.value.replace(/\s+/g, ' ').trim() !== tldr) put(writeTldr(src, line.value), '.zv-front-tldr'); };
   line.addEventListener('keydown', e => {
+    if (composing(e)) return;
     if (e.key === 'Enter') { e.preventDefault(); commitTldr(); }
     else if (e.key === 'Escape') { line.value = tldr; fit(); }
   });

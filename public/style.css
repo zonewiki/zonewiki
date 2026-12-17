@@ -2491,8 +2491,6 @@ body.has-notice { padding-top: var(--notice-h); }
      beside them, its end kept free of them. */
   .page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > h1:is(:first-child, .zv-box-closed:first-child + h1)):not(:has(
     .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])))) .frame-header { min-height: 0; margin: 0; }
-}
-@media (max-width: 640px) {
   .page-grid.title-in-text .zv-host > .ProseMirror > .zv-box-closed:first-child { margin-inline-end: var(--head-actions-w); }
 }
 .page-grid.title-in-text #editor-form[data-surface=visual] { padding-top: 0; }

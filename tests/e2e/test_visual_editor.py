@@ -784,7 +784,7 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
     expect(box.locator(".zv-front-form")).to_have_count(0)
     expect(box.locator("pre")).to_have_count(0)
     expect(box.get_by_role("button", name="Edit as markdown")).to_have_count(0)
-    assert box.bounding_box()["height"] <= 30, box.bounding_box()
+    assert box_of(box)["height"] <= 30, box_of(box)
     # By the keyboard: Enter opens it, its form as it was.
     line.focus()
     page.keyboard.press("Enter")
@@ -794,7 +794,7 @@ def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page
     expect(box.locator(".zv-front-tag")).to_have_count(2)
     expect(box.locator("pre")).to_contain_text("title: Board")
     # The rows' values start at one x: the first chip where the TL;DR's text does.
-    chip, tldr = box.locator(".zv-front-tag").first.bounding_box(), box.get_by_role("textbox", name="TL;DR").bounding_box()
+    chip, tldr = box_of(box.locator(".zv-front-tag").first), box_of(box.get_by_role("textbox", name="TL;DR"))
     assert abs(chip["x"] - tldr["x"]) <= 1, (chip, tldr)
     # It stays open while the tags change (each change makes the form again).
     add = box.get_by_role("textbox", name="Add a tag")
@@ -873,7 +873,7 @@ def test_text_in_the_frontmatter_form_selects_by_mouse_and_keys(page, wiki):
         f = box.get_by_role("textbox", name=field)
         if field == "Add a tag":
             f.fill(value)
-        r = f.bounding_box()
+        r = box_of(f)
         y = r["y"] + min(r["height"] / 2, 10)
         # Dragged across with the mouse.
         page.mouse.move(r["x"] + 1, y)
@@ -894,6 +894,100 @@ def test_text_in_the_frontmatter_form_selects_by_mouse_and_keys(page, wiki):
         assert f.evaluate(sel) == [0, len(value), True], field
         assert page.evaluate("window.visualEditorSurface.editor.state.selection.toJSON().type") != "all"
     assert visual_front_text(page) == FRONT_PAGE
+
+
+def visual_front_select(page):
+    """The frontmatter's box selected as a node: the arrow up from the title's start."""
+    page.get_by_role("textbox", name="Page text").locator("h1").click()
+    page.keyboard.press("Home")
+    page.keyboard.press("ArrowUp")
+    expect(page.locator(".zv-box-frontmatter")).to_have_class(re.compile("ProseMirror-selectednode"))
+
+
+def test_text_put_on_the_selected_frontmatter_box_goes_after_it(page, wiki):
+    # A page of only frontmatter opens with the box selected (no text after it to hold the caret).
+    only = "---\ntags: [alpha]\n---\n"
+    wiki.write("shed", only)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "shed")
+    page.evaluate("window.visualEditorSurface.focus()")
+    page.keyboard.type("x")
+    assert visual_front_text(page) == only + "\nx\n"
+    page.get_by_role("button", name="Done").click()
+    expect(page).to_have_url(re.compile("/page/shed"))
+    assert wiki.read("shed") == only + "\nx\n"
+    # Typed, pasted or composed by an input method while it is selected (the arrow up from the title).
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_open(page, "board")
+    front, rest = FRONT_PAGE.split("# Board", 1)
+    visual_front_select(page)
+    page.keyboard.type("x")
+    assert visual_front_text(page) == front + "x\n\n# Board" + rest
+    page.keyboard.press("Control+z")
+    assert visual_front_text(page) == FRONT_PAGE
+    visual_front_select(page)
+    page.evaluate("""() => { const dt = new DataTransfer(); dt.setData('text/plain', 'garden');
+      window.visualEditorSurface.editor.view.dom.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+    assert visual_front_text(page) == front + "garden\n\n# Board" + rest
+    page.keyboard.press("Control+z")
+    assert visual_front_text(page) == FRONT_PAGE
+    visual_front_select(page)
+    cdp = page.context.new_cdp_session(page)
+    for t in ["に", "にほ"]:
+        cdp.send("Input.imeSetComposition", {"text": t, "selectionStart": len(t), "selectionEnd": len(t)})
+    cdp.send("Input.insertText", {"text": "日本"})
+    assert visual_front_text(page) == front + "日本\n\n# Board" + rest
+    page.keyboard.press("Control+z")
+    assert visual_front_text(page) == FRONT_PAGE
+    # Backspace on it takes it out, as any selected box (one undoable edit).
+    visual_front_select(page)
+    page.keyboard.press("Backspace")
+    assert visual_front_text(page) == "# Board" + rest
+    page.keyboard.press("Control+z")
+    assert visual_front_text(page) == FRONT_PAGE
+
+
+def test_enter_or_space_on_the_selected_frontmatter_box_opens_it(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Frontmatter")
+    line = box.get_by_role("button", name=re.compile("^Properties"))
+    for key in ("Enter", "Space"):
+        visual_front_select(page)
+        page.keyboard.press(key)
+        expect(line).to_have_attribute("aria-expanded", "true")
+        expect(box.get_by_role("textbox", name="Add a tag")).to_be_focused()
+        assert visual_front_text(page) == FRONT_PAGE, key
+        # Open and selected, the key is no edit either.
+        visual_front_select(page)
+        page.keyboard.press(key)
+        expect(box.get_by_role("textbox", name="Add a tag")).to_be_focused()
+        assert visual_front_text(page) == FRONT_PAGE, key
+        line.click()
+        expect(line).to_have_attribute("aria-expanded", "false")
+
+
+def test_a_click_on_the_open_frontmatter_line_closes_it_and_keeps_what_was_typed(page, wiki):
+    # The field's blur writes the value and makes the box again under the click: it closes all the same.
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    for slug, field, value, want in (("board", "Add a tag", "gamma", FRONT_PAGE.replace("beta]", "beta, gamma]")),
+                                     ("shed", "TL;DR", "New one.", FRONT_PAGE.replace("Old summary.", "New one."))):
+        wiki.write(slug, FRONT_PAGE)
+        visual_editor_open(page, slug)
+        box = visual_front_open(page)
+        line = box.get_by_role("button", name=re.compile("^Properties"))
+        box.get_by_role("textbox", name=field).fill(value)
+        line.click()
+        expect(line).to_have_attribute("aria-expanded", "false")
+        expect(box.locator(".zv-front-form")).to_have_count(0)
+        assert visual_front_text(page) == want, field
+        page.get_by_role("button", name="Done").click()
+        expect(page).to_have_url(re.compile(f"/page/{slug}"))
+        assert wiki.read(slug) == want, field
 
 
 def test_a_long_tldr_wraps_and_is_written_on_one_line(page, wiki):

@@ -23,7 +23,7 @@
 import { Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { CantRead, embedPatterns, keepLines, readBlocks, splitSoftBreaks, tidyBreaks } from './blocks.js';
 import { escapeThenTab, visualToolbar } from './toolbar.js';
-import { WIKILINK_PIPE, holdMarkedAtoms, listStart, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
+import { WIKILINK_PIPE, holdMarkedAtoms, listStart, openFrontBox, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
 import { zvPaste } from './paste.js';
 import { zoneCompletion } from './complete.js';
 import { zoneLinkDialog } from './linkdialog.js';
@@ -141,12 +141,34 @@ function afterOf(p, next) {
 
 const isFrontmatter = n => n.type.name === 'blockRaw' && n.attrs.kind === 'frontmatter';
 
+const frontSelected = state => state.selection instanceof NodeSelection && isFrontmatter(state.selection.node);
+
+// tr with its selection, the frontmatter box, made the caret at the start
+// of the paragraph after the box (one put in where there is none).
+function caretAfterFront(tr) {
+  const after = tr.selection.to;
+  if (tr.doc.nodeAt(after)?.type.name !== 'paragraph') tr.insert(after, tr.doc.type.schema.nodes.paragraph.create());
+  return tr.setSelection(TextSelection.create(tr.doc, after + 1));
+}
+
 // The frontmatter box stays the page's first block: an edit that would
 // put anything before it (text typed at the gap cursor above it) is
 // refused, as is one that puts it inside another block (a quote or a list
-// around it would make it text). Taking it out is an edit like any other.
+// around it would make it text). Taking it out is an edit like any other
+// (Backspace or Delete on it selected, Edit as markdown emptied).
+//
+// While it is the selected node (the arrow up into it, a click on its
+// edge, a page with no text after it opened), text typed, composed by an
+// input method or pasted goes into a paragraph after it (a new one where
+// none is), never over it; Enter or Space opens it, its first field
+// focused. Before the kit's keys and paste (priority).
 const frontFirst = Extension.create({
   name: 'zvFrontFirst',
+  priority: 1100,
+  addKeyboardShortcuts() {
+    const open = ({ editor }) => frontSelected(editor.state) && openFrontBox(editor);
+    return { Enter: open, Space: open };
+  },
   addProseMirrorPlugins() {
     const misplaced = doc => {
       let bad = false;
@@ -157,7 +179,27 @@ const frontFirst = Extension.create({
       });
       return bad;
     };
-    return [new Plugin({ filterTransaction: tr => !tr.docChanged || !misplaced(tr.doc) })];
+    // The caret moved to the start of the paragraph after the box.
+    const stepOut = view => {
+      if (frontSelected(view.state)) view.dispatch(caretAfterFront(view.state.tr));
+      return false;
+    };
+    const INSERTS = /^insert(Text|ReplacementText|CompositionText|FromPaste)$/;
+    return [new Plugin({
+      filterTransaction: tr => !tr.docChanged || !misplaced(tr.doc),
+      props: {
+        handleTextInput(view, from, to, text) {
+          if (!frontSelected(view.state)) return false;
+          view.dispatch(caretAfterFront(view.state.tr).insertText(text).scrollIntoView());
+          return true;
+        },
+        handleDOMEvents: {
+          paste: stepOut,
+          compositionstart: stepOut,
+          beforeinput: (view, e) => INSERTS.test(e.inputType) && stepOut(view),
+        },
+      },
+    })];
   },
 });
 
@@ -238,8 +280,8 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
   });
 
   // A new state: not undoable, no onInput. Its selection is at the text's
-  // start, past the frontmatter's box: the box selected would be replaced
-  // by the first letter typed.
+  // start, past the frontmatter's box where text follows it (the box
+  // selected otherwise: a letter typed goes after it, frontFirst).
   function setText(text) {
     const { head, blocks } = map.read(text);
     const doc = docOf(editor, blocks);
