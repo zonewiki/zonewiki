@@ -5,25 +5,27 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// tabStepTextSources: All tasks' set Open + Doing (by:today) and Later;
-// the lists shop (Open + Errands), plain (Open + Today) and bare (Open
-// alone) in the main space; dev's notes (Open + Sprint) in the space dev.
+// tabStepTextSources: All tasks' set Open + Doing (by:today), Later and
+// Closed; the lists shop (Open + Errands), plain (Open + Today), shut
+// (Open + Closed) and bare (Open alone) in the main space; dev's notes
+// (Open + Sprint planning) in the space dev.
 func tabStepTextSources(full bool) TabStepSources {
 	open := TaskTab{Name: "Open", Open: true}
 	sets := map[taskmodel.Owner]map[string][]TaskTab{
 		taskmodel.SharedOwner: {
 			"shop":  {open, {Name: "Errands", Filter: "by:today"}},
 			"plain": {open, {Name: "Today", Filter: "by:today"}},
+			"shut":  {open, {Name: "Closed", Filter: "by:today"}},
 			"bare":  {open},
 		},
 		taskmodel.SpaceOwner("dev"): {"notes": {open, {Name: "Sprint planning", Filter: "by:+7"}}},
 	}
 	return TabStepSources{
-		All: []TaskTab{open, {Name: "Doing", Filter: "by:today"}, {Name: "Later", Filter: "by:+7"}},
-		List: func(ref string, home taskmodel.Owner) ([]TaskTab, bool) {
+		All: []TaskTab{open, {Name: "Doing", Filter: "by:today"}, {Name: "Later", Filter: "by:+7"}, {Name: "Closed", Filter: "by:+30"}},
+		List: func(ref string, home taskmodel.Owner) ([]TaskTab, taskmodel.Owner, bool) {
 			owner, name, ok := AddressedList(ref, home, home)
 			tabs, has := sets[owner][name]
-			return tabs, ok && has
+			return tabs, owner, ok && has
 		},
 		Full: full,
 	}
@@ -58,7 +60,7 @@ func TestStepTabsText(t *testing.T) {
 		{"[[tasks: LIMIT=4 tag=x]]", main, true, "[[tasks: tag=x view=Doing]]"},
 		// a bare All tasks embed
 		{"[[tasks:]]", main, true, "[[tasks: view=Doing]]"},
-		{"[[tasks: tag=x  assignee=me ]]", main, true, "[[tasks: tag=x assignee=me view=Doing ]]"},
+		{"[[tasks: tag=x  assignee=me ]]", main, true, "[[tasks: tag=x  assignee=me view=Doing ]]"},
 		{"[[tasks:]]", main, false, "[[tasks:]]"},
 		{"[[tasks: list=shop]]", main, true, "[[tasks: list=shop]]"},
 		{"[[tasks: updates=1]]", main, true, "[[tasks: updates=1]]"},
@@ -70,7 +72,16 @@ func TestStepTabsText(t *testing.T) {
 		{"[[tasks: list=bare view=today]]", main, true, "[[tasks: list=bare view=today]]"},
 		{"[[tasks: list=notes view=today]]", dev, true, "[[tasks: list=notes view=Sprint_planning]]"},
 		{"[[tasks: list=notes view=today]]", main, true, "[[tasks: list=notes view=today]]"},
-		{"[[tasks: list=dev/notes view=today]]", main, true, "[[tasks: list=dev/notes view=Sprint_planning]]"},
+		// view=today and labels= of a list or All tasks of another place
+		// than the text's: the list's own view says where it opens
+		{"[[tasks: list=dev/notes view=today]]", main, true, "[[tasks: list=dev/notes]]"},
+		{"[[tasks: list=main/shop view=today tag=x]]", dev, true, "[[tasks: list=main/shop tag=x]]"},
+		{"[[tasks: view=today]]", dev, true, "[[tasks: ]]"},
+		{"[[tasks: labels=Open,Later]]", dev, true, "[[tasks: ]]"},
+		{"[[tasks:]]", dev, true, "[[tasks:]]"},
+		// a tab named as a view (Closed) is never written as view=
+		{"[[tasks: list=shut view=today]]", main, true, "[[tasks: list=shut view=today]]"},
+		{"[[tasks: labels=Open,Closed]]", main, false, "[[tasks: ]]"},
 		{"[[tasks: view=today]]", main, true, "[[tasks: view=Doing]]"},
 		{"[[tasks: list=all view=today]]", main, true, "[[tasks: list=all view=Doing]]"},
 		{"[[tasks: list=inbox view=today tag=x]]", main, true, "[[tasks: list=inbox tag=x]]"},
@@ -82,6 +93,17 @@ func TestStepTabsText(t *testing.T) {
 		{"See `[[tasks: mine=1]]` and\n```\n[[tasks: labels=a,b]]\n```\n", main, true, "See `[[tasks: mine=1]]` and\n```\n[[tasks: labels=a,b]]\n```\n"},
 		{"a [[tasks: mine=1]] b [[Tasks: list=shop view=today]] c", main, true, "a [[tasks: list=mine]] b [[Tasks: list=shop view=Errands]] c"},
 		{"no embed, [[Tasks]] a link", main, true, "no embed, [[Tasks]] a link"},
+		// words changed in place, the line breaks kept
+		{"[[tasks: mine=1\n  limit=2\n  tag=x]]", main, true, "[[tasks: list=mine\n  tag=x]]"},
+		{"[[tasks: limit=2\r\n tag=x\r\n]]", main, false, "[[tasks: tag=x\r\n]]"},
+		{"[[tasks: tag=x\nassignee=me]]", main, true, "[[tasks: tag=x\nassignee=me view=Doing]]"},
+		// no embed: one whose words hold a [[ or a blank line, an escaped
+		// one, the front matter's
+		{"Type [[tasks: and see\n\nthe [[Help]] page", main, true, "Type [[tasks: and see\n\nthe [[Help]] page"},
+		{"[[tasks: mine=1\n\nlimit=2]]", main, true, "[[tasks: mine=1\n\nlimit=2]]"},
+		{"[[tasks: mine=1\n \r\nlimit=2]]", main, true, "[[tasks: mine=1\n \r\nlimit=2]]"},
+		{"\\[[tasks: mine=1]]", main, true, "\\[[tasks: mine=1]]"},
+		{"---\nnote: \"[[tasks: mine=1]]\"\n---\n[[tasks: mine=1]]\n", main, true, "---\nnote: \"[[tasks: mine=1]]\"\n---\n[[tasks: list=mine]]\n"},
 	}
 	for _, c := range cases {
 		src := tabStepTextSources(c.full)
@@ -102,4 +124,17 @@ func TestParseTasksParamsTakesNoLabelsOrLimit(t *testing.T) {
 	if p.Has("labels") || p.Has("limit") || p.Get("tag") != "x" || len(p.Keys) != 1 {
 		t.Errorf("ParseTasksParams took %v", p.M)
 	}
+}
+
+// The registry step names no first filter tab whose name a view reads as
+// a view's (Closed: the closed tasks) as where a list or My tasks opens:
+// the view stays as it was.
+func TestTabStepNamesNoTabAsAView(t *testing.T) {
+	t.Parallel()
+	shared := `{"lists": [{"name": "shut", "labels": "Open,Closed", "view": "today"}]}`
+	tabStepHas(t, tabStepTaken(t, shared, taskmodel.SharedOwner, TabStepScope{Full: true}), `{"name": "shut", "view": "today", "tabs": [`)
+	private := tabStepTaken(t, `{"lists": [{"name": "todo", "labels": "Open,closed"}]}`, taskmodel.UserOwner("alice"), TabStepScope{Full: true})
+	tabStepHas(t, private, `{"name": "todo", "tabs": [`)
+	mine := `{"lists": [], "mine": {"view": "today"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Closed", "filter": "by:today"}]}`
+	tabStepHas(t, tabStepTaken(t, mine, taskmodel.UserOwner("alice"), TabStepScope{Full: true}), `"mine": {"view": "today"}`)
 }

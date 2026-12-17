@@ -3,10 +3,14 @@ package tasks
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"zonewiki/internal/access"
+	"zonewiki/internal/commitwords"
+	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
+	"zonewiki/internal/tasksyntax"
 )
 
 // tabStepTextPage: a page of tabStepTextWiki's, its embeds of before
@@ -122,5 +126,107 @@ func TestTabStepSkipsAPageItCantRead(t *testing.T) {
 	}
 	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
 		t.Errorf("alice's page: %q", got)
+	}
+}
+
+// The step's text rules as the step gives them: an embed in an indented
+// block or escaped is no embed, and stays (render.RenderedWikilinks); one
+// across lines is one, its line breaks kept.
+func TestTabStepTextLeavesWhatRendersNoEmbed(t *testing.T) {
+	t.Parallel()
+	src := tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
+	in := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n- [[tasks: mine=1\n  limit=2 tag=x]]\n"
+	want := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n- [[tasks: list=mine tag=x]]\n"
+	if got := tasksyntax.StepTabsText(in, taskmodel.SharedOwner, src, ""); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Each place's pages land in its own commit: alice's private page with
+// her registry, the main space's with its own and the task file.
+func TestTabStepLandsEachPageInItsPlace(t *testing.T) {
+	t.Parallel()
+	cn := tabStepTextWiki(t)
+	if err := tabStepRun(t, cn); err != nil {
+		t.Fatal(err)
+	}
+	versions := x1VersionFiles(t, cn, commitwords.ViewsTabsGiven.Say())
+	found := 0
+	for _, files := range versions {
+		private := slices.ContainsFunc(files, func(f string) bool { return strings.HasPrefix(f, "spaces/~/alice/") })
+		for _, f := range files {
+			if strings.HasPrefix(f, "spaces/~/alice/") != private {
+				t.Errorf("a commit of two places: %q", files)
+				break
+			}
+		}
+		if slices.Contains(files, "spaces/~/alice/mine.md") || slices.Contains(files, "plans.md") {
+			found++
+		}
+	}
+	if found != 2 {
+		t.Errorf("the pages' commits: %q", versions)
+	}
+}
+
+// A task file that can't be read (alice's) is left as it is and logged;
+// the step does the rest. No list named all, whose rename reads every
+// task file. Not parallel: it reads the log.
+func TestTabStepSkipsATaskFileItCantRead(t *testing.T) {
+	storeOnDiskOnly(t, "a task file its mode makes unreadable")
+	cn := tabStepTextWiki(t)
+	tabStepWrite(t, cn, taskmodel.SharedOwner, `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
+	alice := taskmodel.UserOwner("alice")
+	listsContentWriteTasks(t, cn, alice, &access.Task{ID: "0a1b2c3d-0000-4000-8000-0000000000a2", Title: "Mine",
+		Description: "[[tasks: mine=1]]", CreatedAt: "2026-01-01T10:00:00"})
+	path := cn.TaskFiles.OpenPath(alice)
+	if err := storeCommit(t, cn, "", "By hand", path); err != nil {
+		t.Fatal(err)
+	}
+	before := storeFile(t, cn, path)
+	listsContentUnreadable(t, path)
+	var err error
+	logged := stderrOf(t, func() { err = tabStepRun(t, cn) })
+	if err != nil {
+		t.Fatalf("the step stopped: %v", err)
+	}
+	if err := os.Chmod(path, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(logged, "can't be read, its tasks' task views are left as they are") {
+		t.Errorf("not logged: %q", logged)
+	}
+	if got := storeFile(t, cn, path); got != before {
+		t.Errorf("the task file changed:\n%s", got)
+	}
+	if got := tabStepTextOf(t, cn, "spaces/~/alice/mine.md"); got != "[[tasks: list=mine]]\n" {
+		t.Errorf("alice's page: %q", got)
+	}
+	if shop := storeFile(t, cn, cn.TaskFiles.PathIn(taskmodel.SharedOwner, "shop", "tasks.json")); !strings.Contains(shop, "view=Now") {
+		t.Errorf("the shop's task file:\n%s", shop)
+	}
+}
+
+// A listing of the pages or of the task files that fails stops the step,
+// nothing of the text written; the next start does it. No list named all,
+// whose rename lists them too.
+func TestTabStepStopsWhereAListingFails(t *testing.T) {
+	storeOnDiskOnly(t, "a folder its mode makes unlistable")
+	t.Parallel()
+	for _, folder := range []string{"notes", "_tasks/lists/shop"} {
+		cn := tabStepTextWiki(t)
+		tabStepWrite(t, cn, taskmodel.SharedOwner, `{"lists": [{"name": "shop", "labels": "Buy,Now", "limit": "3"}]}`)
+		listsContentWriteWikiFiles(t, cn, "Pages", "notes/a.md", "A\n")
+		dir := filepath.Join(cn.Cfg.Data, filepath.FromSlash(folder))
+		listsContentUnreadable(t, dir)
+		if err := tabStepRun(t, cn); err == nil || !strings.Contains(err.Error(), "can't be listed") {
+			t.Errorf("%s unlistable: the step went on: %v", folder, err)
+		}
+		if err := os.Chmod(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := tabStepTextOf(t, cn, "plans.md"); got != tabStepTextPage {
+			t.Errorf("%s unlistable: plans.md changed:\n%s", folder, got)
+		}
 	}
 }

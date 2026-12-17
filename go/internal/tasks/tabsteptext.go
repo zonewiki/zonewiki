@@ -12,6 +12,7 @@ import (
 	"zonewiki/internal/access"
 	"zonewiki/internal/oplog"
 	"zonewiki/internal/pagefiles"
+	"zonewiki/internal/render"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/taskmodel"
 	"zonewiki/internal/tasksyntax"
@@ -19,24 +20,25 @@ import (
 
 // tabStepSources: what the text rules read of regs (every registry there
 // is, as the step leaves them): All tasks' set, the main registry's; a
-// list's own set, by its address read in a space (a list there without
-// tabs has Open alone; one no registry has is none).
+// list's own set and owner, by its address read in a space (a list there
+// without tabs has Open alone; one no registry has is none); which of a
+// text's [[…]] render as one (render.RenderedWikilinks).
 func tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksyntax.TabStepSources {
 	set := func(raw []byte) []tasksyntax.TaskTab {
 		tabs, _ := tasksyntax.DecodeTabs(raw)
 		return tabs
 	}
-	src := tasksyntax.TabStepSources{Full: full}
+	src := tasksyntax.TabStepSources{Full: full, Rendered: render.RenderedWikilinks}
 	if reg := regs[taskmodel.SharedOwner]; reg != nil {
 		src.All = set(reg.Raw(tasksyntax.SharedAllTabs.Key()))
 	}
-	src.List = func(ref string, home access.Owner) ([]tasksyntax.TaskTab, bool) {
+	src.List = func(ref string, home access.Owner) ([]tasksyntax.TaskTab, access.Owner, bool) {
 		owner, name, ok := tasksyntax.AddressedList(ref, home, home)
 		reg := regs[owner]
 		if !ok || reg == nil || reg.Find(name) == nil {
-			return nil, false
+			return nil, owner, false
 		}
-		return set(reg.Find(name).Extra["tabs"]), true
+		return set(reg.Find(name).Extra["tabs"]), owner, true
 	}
 	return src
 }

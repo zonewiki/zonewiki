@@ -64,7 +64,7 @@ func tabStepList(l *taskfiles.List, owner taskmodel.Owner, sc TabStepScope, wher
 	// no tabs), so a later change is never undone.
 	once := sc.Full || l.Extra["labels"] != nil || l.Extra["limit"] != nil || l.Extra["tabs"] == nil
 	tabs, changed := listTabsStep(l, sc.Full, once, where)
-	if view := listViewStep(l.Settings["view"], tabs, owner, sc.Full, once); view != l.Settings["view"] {
+	if view := listViewStep(l.Settings["view"], tabs, owner, sc.Full, once, where); view != l.Settings["view"] {
 		l.Settings["view"] = view
 		changed = true
 	}
@@ -109,11 +109,15 @@ func listTabsStep(l *taskfiles.List, full, once bool, where string) ([]TaskTab, 
 // listViewStep: a list's view as format 3 keeps it, of owner's tabs, on
 // an entry the step takes over (once): today names its first filter tab,
 // and so, full, does none on a private list (it opened there); none on a
-// shared list whose Open isn't leftmost is open (it opened there).
-func listViewStep(view string, tabs []TaskTab, owner taskmodel.Owner, full, once bool) string {
+// shared list whose Open isn't leftmost is open (it opened there). A
+// first filter tab named as a view (readsAsView) is named nowhere: the
+// view stays.
+func listViewStep(view string, tabs []TaskTab, owner taskmodel.Owner, full, once bool, where string) string {
 	first := firstFilterTab(tabs)
 	switch {
 	case !once || first == "" || view != "" && view != "today":
+		return view
+	case (view == "today" || full && owner.Personal()) && readsAsView(first, where):
 		return view
 	case view == "today", full && owner.Personal():
 		return first
@@ -126,7 +130,8 @@ func listViewStep(view string, tabs []TaskTab, owner taskmodel.Owner, full, once
 // tabStepView: My tasks' (MineTabs) or All tasks' (SharedAllTabs) set and
 // settings in reg as format 3 keeps them: the set (viewTabsStep); its view
 // of today names its first filter tab, and so does none where none (it
-// opened there), each once where not made; labels and limit out.
+// opened there), each once where not made, unless it is named as a view
+// (readsAsView); labels and limit out.
 func tabStepView(reg *taskfiles.Registry, s TabSet, made, none bool, where string) bool {
 	settings := &reg.Mine
 	if s == SharedAllTabs {
@@ -142,7 +147,7 @@ func tabStepView(reg *taskfiles.Registry, s TabSet, made, none bool, where strin
 	_, hasLimit := m["limit"]
 	once := made || hasLabels || hasLimit || reg.Raw(s.Key()) == nil
 	tabs, changed := viewTabsStep(reg, s, m, made, where)
-	if first := firstFilterTab(tabs); first != "" && once && (m["view"] == "today" || m["view"] == "" && none) {
+	if first := firstFilterTab(tabs); first != "" && once && (m["view"] == "today" || m["view"] == "" && none) && !readsAsView(first, where) {
 		m["view"] = first
 		changed = true
 	}
@@ -229,6 +234,19 @@ func firstFilterTab(tabs []TaskTab) string {
 		return tabs[i].Name
 	}
 	return ""
+}
+
+// readsAsView: a tab's name that view= and a stored view read as a view's
+// (tasksViews: a tab named Closed would open on the closed tasks), logged
+// with where ("" not), so that the step names it nowhere.
+func readsAsView(name, where string) bool {
+	if !slices.Contains(tasksViews, strings.ToLower(strings.TrimSpace(name))) {
+		return false
+	}
+	if where != "" {
+		oplog.Logf("%s: the tab %q isn't named as the tab a view opens on: view=%s is a view's name; the view is left as it was", where, name, name)
+	}
+	return true
 }
 
 // setExtra: l's entry key from now, raw as written.
