@@ -1,11 +1,11 @@
-// The tabs of My tasks, All tasks and a list as the viewer changes them (tasks.js
+// The tabs of My tasks, the Inbox, All tasks and a list as the viewer changes them (tasks.js
 // initTasksInstance): Save as tab… (the ⋯ menu, and the filter field while
 // it holds the viewer's words), and a tab's own menu (a click on the tab
 // shown, its ▾, or a right-click or the menu key on any tab):
 // Rename…, Edit…, Move left, Move right, Delete; on All tasks and a list,
 // Use everyone's tabs. The server says which sets the viewer may save
-// (data-tabs-whose on the tab control: mine, own, shared) and each set as a
-// save's was_tabs wants it (data-tabs-mine, -shared, -own). A change sends
+// (data-tabs-whose on the tab control: mine, inbox, own, shared) and each
+// set as a save's was_tabs wants it (data-tabs-mine, -inbox, -shared, -own). A change sends
 // the whole set (TasksCore.tabsAfter, which pre-checks it) to POST
 // /api/tasks/settings, which decides: offering is no check. After a save
 // the page loads again and forgets what this browser tab chose
@@ -24,7 +24,7 @@ const { tabsAfter } = TasksCore;
 const parse = text => { try { return JSON.parse(text || 'null'); } catch (_) { return null; } };
 const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 const NOT_SAVED = 'The tabs couldn’t be saved.';
-const WHOSE_WORDS = { mine: 'a tab of My tasks', shared: 'a tab of All tasks, for everyone', own: 'a tab of yours on All tasks' };
+const WHOSE_WORDS = { mine: 'a tab of My tasks', inbox: 'a tab of your Inbox', shared: 'a tab of All tasks, for everyone', own: 'a tab of yours on All tasks' };
 const LIST_WORDS = { shared: 'a tab of this list, for everyone', own: 'a tab of yours on this list' };
 
 export function initTabEdit(app) {
@@ -32,15 +32,17 @@ const { st, sfx, tabsEl } = app;
 const whose = new Set((tabsEl?.dataset.tabsWhose || '').split(/\s+/).filter(Boolean));
 const dialog = document.getElementById('task-tab-modal' + sfx);
 // The list whose sets these are (its address, as the page drew it), '' on
-// My tasks and All tasks. A list's view (data-init-list) without it offers
-// nothing: its saves would go to All tasks' sets.
+// My tasks, the Inbox and All tasks. A list's view (data-init-list) without
+// it, the Inbox's too (list=inbox) without the Inbox's own set to save,
+// offers nothing: its saves would go to All tasks' sets.
 const list = tabsEl?.dataset.tabsList || '';
-if (!whose.size || !dialog || (app.appEl.dataset.initList && !list)) return {};
-const sets = { mine: parse(tabsEl.dataset.tabsMine), shared: parse(tabsEl.dataset.tabsShared), own: parse(tabsEl.dataset.tabsOwn) || [] };
-const mineView = whose.has('mine');
-// Where a new tab goes: My tasks' set; on All tasks and a list everyone's
-// for who may change it, else one's own.
-const newSet = mineView ? 'mine' : whose.has('shared') ? 'shared' : 'own';
+// One's own set alone, as the view shows it: My tasks' or the Inbox's.
+const selfSet = whose.has('mine') ? 'mine' : whose.has('inbox') ? 'inbox' : '';
+if (!whose.size || !dialog || (app.appEl.dataset.initList && !list && selfSet !== 'inbox')) return {};
+const sets = { mine: parse(tabsEl.dataset.tabsMine), inbox: parse(tabsEl.dataset.tabsInbox), shared: parse(tabsEl.dataset.tabsShared), own: parse(tabsEl.dataset.tabsOwn) || [] };
+// Where a new tab goes: My tasks' or the Inbox's set; on All tasks and a
+// list everyone's for who may change it, else one's own.
+const newSet = selfSet || (whose.has('shared') ? 'shared' : 'own');
 
 // ── The dialog: a name, and for Edit the rest ──
 const form = document.getElementById('task-tab-form' + sfx);
@@ -95,7 +97,7 @@ function reload(view) {
 // '' when it went (the page loads again), else why not, in the route's words.
 async function save(which, after, view) {
   if (after.error) return after.error;
-  const body = { ...(which === 'mine' ? { mine: true } : list ? { list } : { all: true }), ...(which === 'own' ? { own: true } : {}),
+  const body = { ...(which === 'mine' ? { mine: true } : which === 'inbox' ? { inbox: true } : list ? { list } : { all: true }), ...(which === 'own' ? { own: true } : {}),
     was_tabs: sets[which] || [], tabs: after.tabs };
   let res;
   try {
@@ -134,7 +136,7 @@ function saveAsTab() {
 function tabOf(btn) {
   const own = btn.dataset.tabOwn === '1', d = btn.dataset;
   const shown = { filter: d.tabFilter || '', group: d.tabGroup || '', sort: d.tabSort || '', limit: d.tabLimit || '' };
-  return { name: btn.textContent.trim(), open: d.view === 'open', set: mineView ? 'mine' : own ? 'own' : 'shared', shown };
+  return { name: btn.textContent.trim(), open: d.view === 'open', set: selfSet || (own ? 'own' : 'shared'), shown };
 }
 // Own tabs of All tasks in the place of everyone's of their name
 // (MergeTabs: data-tab-over).
@@ -227,7 +229,7 @@ if (app.filterSearch) {
 }
 
 // ── The ⋯ menu's (js/tasksettings.js) ──
-const ownSet = !mineView && whose.has('own') && sets.own.length > 0;
+const ownSet = !selfSet && whose.has('own') && sets.own.length > 0;
 const tabActions = () => [['savetab', 'Save as tab…'], ...(ownSet ? [['everyones', 'Use everyone’s tabs']] : [])];
 function runTabAction(action) {
   if (action === 'savetab') saveAsTab();

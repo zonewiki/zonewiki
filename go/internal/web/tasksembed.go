@@ -281,9 +281,10 @@ func (sv *Server) embedSettingsFor(user asker.Asker, params wiki.TasksParams, pa
 	// Inbox's are kept with the user's own lists (SetMineParams,
 	// SetInboxParams), All tasks' in the shared registry, the main space's,
 	// its owners' to set (setAllTasksParams, allTasksParams).
-	scope := paramsScope(params, sv.wk.Tasks.TaskLists(user), sv.wk.Tasks.HasMine(user))
+	lists := sv.wk.Tasks.TaskLists(user)
+	scope := paramsScope(params, lists, sv.wk.Tasks.HasMine(user))
 	mine := scope == tasksyntax.MineScope
-	inbox := !shown && scope == tasksyntax.InboxRef
+	inbox := !shown && tasksyntax.IsInbox(scope, lists)
 	sets := sv.setsAllTasks(user)
 	if mine || inbox {
 		sets = sv.wk.Access.MayWriteTasksAt(user, sv.wk.Access.OwnerPlace(sv.wk.Tasks.MineOwner(user))) == nil
@@ -440,8 +441,9 @@ type viewTabs struct {
 // with no own registry: the default (DefaultTabs).
 func (sv *Server) tabsOf(rq *shared.Req, params wiki.TasksParams, list wiki.ListInfo, shown bool) viewTabs {
 	user := rq.Who()
-	switch scope := paramsScope(params, sv.wk.Tasks.TaskListsFor(rq), sv.wk.Tasks.HasMine(user)); {
-	case scope == tasksyntax.MineScope || !shown && scope == tasksyntax.InboxRef:
+	lists := sv.wk.Tasks.TaskListsFor(rq)
+	switch scope := paramsScope(params, lists, sv.wk.Tasks.HasMine(user)); {
+	case scope == tasksyntax.MineScope || !shown && tasksyntax.IsInbox(scope, lists):
 		s := tasksyntax.MineTabs
 		if scope != tasksyntax.MineScope {
 			s = tasksyntax.InboxTabs

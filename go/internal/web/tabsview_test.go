@@ -448,3 +448,55 @@ func TestAListsTabsReachOnlyItsSeers(t *testing.T) {
 		t.Errorf("alice, her registry unreadable: %q", got)
 	}
 }
+
+// The Inbox on /tasks?list=inbox is marked as the Inbox for its settings
+// dialog and its tabs (data-settings-inbox, data-tabs-inbox), never as My
+// tasks: without the marker the browser would save its settings as All
+// tasks', everyone's.
+func TestTabsViewInboxMarkers(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	wk.Store.Settings().Users["alice"].Role = people.RoleAdmin
+	alice := access.AsUser("alice")
+	tabsViewSave(t, wk, alice, tasksyntax.InboxTabs, "Captured", "Soon=by:+7")
+	sv := web(wk)
+	h := sv.buildTasksEmbed(&shared.Req{User: alice}, sv.inboxParams(alice), 0, false, "", "", "")
+	if v, ok := tabsViewAttr(h, "data-settings-inbox"); !ok || v != "1" {
+		t.Errorf("no data-settings-inbox: %q %v", v, ok)
+	}
+	if v, _ := tabsViewAttr(h, "data-tabs-inbox"); v != string(tasksyntax.EncodeTabs(wk.Tasks.TabsOf(alice, tasksyntax.InboxTabs), 4)) {
+		t.Errorf("data-tabs-inbox %q", v)
+	}
+	for _, a := range []string{"data-settings-mine", "data-settings-embed", "data-settings-list", "data-tabs-mine", "data-tabs-shared"} {
+		if _, ok := tabsViewAttr(h, a); ok {
+			t.Errorf("the Inbox has %s", a)
+		}
+	}
+	mine := sv.buildTasksEmbed(&shared.Req{User: alice}, wk.Tasks.MineParams(alice), 0, false, "", "", "")
+	if _, ok := tabsViewAttr(mine, "data-settings-inbox"); ok {
+		t.Error("My tasks has data-settings-inbox")
+	}
+}
+
+// list=none names the Inbox too: its embed draws the reader's Inbox tabs,
+// and a view of it off a page takes the Inbox's settings.
+func TestTabsViewInboxNone(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice")
+	alice := access.AsUser("alice")
+	tabsViewSave(t, wk, alice, tasksyntax.InboxTabs, "Captured", "Soon=by:+7")
+	sv := web(wk)
+	rq := &shared.Req{User: alice}
+	_, embeds := sv.processTasksEmbeds(rq, "[[tasks: list=none]]", "index", true)
+	if got := tabsViewButtons(embeds[0].html); strings.Join(got, ",") != "Captured|open,Soon|by:+7" {
+		t.Errorf("list=none: tabs %q", got)
+	}
+	none := tasksyntax.ParseTasksParams("list=none")
+	none.Src = &wiki.EmbedSrc{Index: -1, Raw: "list=none"}
+	if v := sv.tabsOf(rq, none, wiki.ListInfo{}, false); v.Whose != "inbox" || v.Inbox == "" {
+		t.Errorf("list=none: tabsOf %+v", v)
+	}
+	if at := sv.embedSettingsFor(alice, none, "", wiki.ListInfo{}, false); at == nil || !at.Inbox {
+		t.Errorf("list=none settings: %+v", at)
+	}
+}

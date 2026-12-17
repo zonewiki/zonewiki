@@ -232,11 +232,13 @@ export function initTaskSettings(app) {
   const raw = appEl.dataset.settingsRaw || '';
   // What the dialog is for: a list (its own settings), an embed on a page
   // (how the page looks at what it shows; a list's own settings too, for who
-  // manages it), All tasks, My tasks (the user's own).
+  // manages it), All tasks, My tasks or the Inbox (each the user's own:
+  // data-settings-mine, -inbox; never All tasks', everyone's).
   const list = appEl.dataset.settingsList || '';
   const embed = appEl.dataset.settingsEmbed === '1';
   const all = !list && !embed;
   const mine = all && appEl.dataset.settingsMine === '1';
+  const inbox = all && !mine && appEl.dataset.settingsInbox === '1';
   let listSet = {};
   try { listSet = JSON.parse(appEl.dataset.settingsListSet || '{}'); } catch (_) {}
   // What of an embed is the page's own: the tab, the grouping and the filter.
@@ -249,14 +251,15 @@ export function initTaskSettings(app) {
   // Opens on offers the tabs every viewer of the setting has, in their
   // order: a user's own only on My tasks, theirs alone; one in the place of
   // everyone's of its name (over) is everyone's name. A list=mine embed on
-  // a page draws the viewer's own My tasks tabs (data-tabs-mine), which its
-  // other readers don't have: it offers Open alone, by that word.
-  const mineEmbed = !mine && app.tabsEl?.dataset.tabsMine !== undefined;
+  // a page draws the viewer's own My tasks tabs (data-tabs-mine), a
+  // list=inbox one their Inbox's (data-tabs-inbox), which its other readers
+  // don't have: it offers Open alone, by that word.
+  const mineEmbed = !mine && !inbox && (app.tabsEl?.dataset.tabsMine !== undefined || app.tabsEl?.dataset.tabsInbox !== undefined);
   const offered = () => (mineEmbed ? [['open', 'Open']] : app.tabButtons().flatMap(b => {
     if (b.dataset.view === 'open') return [['open', b.textContent.trim()]];
     const t = app.tabOf(app.wordOf(b));
     const word = t?.name.trim().replace(/\s+/g, '_');
-    return t && (mine || !t.own || t.over) && !VIEWS.includes(word.toLowerCase()) ? [[word, t.name]] : [];
+    return t && (mine || inbox || !t.own || t.over) && !VIEWS.includes(word.toLowerCase()) ? [[word, t.name]] : [];
   }));
   const errorEl = document.getElementById('task-settings-error' + sfx);
   const whereEl = document.getElementById('task-settings-where' + sfx);
@@ -264,9 +267,11 @@ export function initTaskSettings(app) {
   let was = null;
 
   function open() {
-    was = fill(params, { all, mine, list: !!list, embed, ownList: !!list && app.privateLists.has(list), home: appEl.dataset.settingsHome === '1' });
+    // The Inbox's fields are My tasks' (MineSettingKeys: no new task's tags).
+    was = fill(params, { all, mine: mine || inbox, list: !!list, embed, ownList: !!list && app.privateLists.has(list), home: appEl.dataset.settingsHome === '1' });
     const who = app.privateLists.has(list) ? 'which only you see' : 'for everyone';
     whereEl.textContent = mine ? 'For My tasks: yours alone.'
+      : inbox ? 'For your Inbox: yours alone.'
       : all ? 'For All tasks, for everyone.'
       : list && embed ? `The list’s settings hold wherever it shows, ${who}; the tab, the grouping and the filter are this page’s.`
       : list ? `For this list, ${who}.`
@@ -276,7 +281,7 @@ export function initTaskSettings(app) {
   }
 
   // One write: the settings of a place ({list, set}, {page, index, was, set},
-  // {all, was, set} or {mine, was, set}); its error's message, '' when it
+  // {all, was, set}, {mine, was, set} or {inbox, was, set}); its error's message, '' when it
   // went through.
   async function post(body) {
     const res = await fetch('/api/tasks/settings', {
@@ -294,6 +299,7 @@ export function initTaskSettings(app) {
     try {
       if (!list) {
         message = await post(mine ? { mine: true, was: raw, set }
+          : inbox ? { inbox: true, was: raw, set }
           : all ? { all: true, was: raw, set } : { page, index, was: raw, set });
       } else {
         // A list: its own settings to the registry, the page's to its embed
