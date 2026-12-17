@@ -55,6 +55,7 @@ def test_an_empty_home_page_shows_the_panel(client, wiki):
                  'href="/help/getting-started"', 'href="/help/writing"'):
         assert href in body, href
     assert 'href="/admin/users"' in body      # TEST_USER, an admin, may invite
+    assert '<a class="btn" href="/import">Import from Obsidian, DokuWiki or Markdown</a>' in body
     # Shown, never written: the page is as it was.
     assert (wiki / "index.md").read_text() == "# Home\n\n"
 

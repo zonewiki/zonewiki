@@ -1,23 +1,66 @@
 # Importing notes
 
-You can bring a folder of Markdown notes into Zonewiki, such as an Obsidian vault, or a DokuWiki: its notes become pages in a new folder, with the images and files they link to, and their links keep working.
+You can bring notes into Zonewiki from an Obsidian vault, a DokuWiki or any folder of Markdown files: they become pages in a new folder, with the images and files they link to, and their links keep working.
 You see what will come over before anything is written, and one click undoes the whole import.
+
+## Getting the zip
+
+Zonewiki takes one zip and sees from it what it holds: there is no format to choose.
+
+| Source | What to zip | What comes over |
+|---|---|---|
+| An Obsidian vault | the vault's folder | its notes, and the images and files they link to |
+| A DokuWiki | its `data/` folder, or `data/pages` and `data/media` | its pages and media, not the pages' history |
+| A folder of Markdown | the folder | its notes, and the images and files they link to |
+
+### From Obsidian
+
+A vault is a normal folder on your computer.
+To find it, open the vault switcher in Obsidian (the vault's name at the bottom left) and choose **Reveal vault in Finder** (**Show in system explorer** on Windows and Linux).
+Zip that folder:
+
+- on a Mac, right-click it and choose **Compress**;
+- on Windows, right-click it and choose **Send to** › **Compressed (zipped) folder**;
+- on Linux, `zip -r my-vault.zip "My Vault"`.
+
+The vault's settings (`.obsidian/`) and its trash are left out on their own.
+
+### From DokuWiki
+
+A DokuWiki keeps its pages and media as files in its `data/` folder on the server, typically `<dokuwiki>/data/`, such as `/var/www/dokuwiki/data`, or the data volume of a container.
+Zip the pages and the media, keeping those folder names:
+
+```sh
+cd /var/www/dokuwiki
+zip -r dokuwiki.zip data/pages data/media
+```
+
+Zipping only `data/pages` and `data/media` keeps the zip small: the rest of `data/` (old versions in `attic/`, the `cache/`) can be large and isn't imported.
+A zip of the whole `data/` folder works too.
+
+Without a shell on the server, download the `data/` folder by FTP or SFTP, or with your hoster's file manager, and zip it on your computer; or use the archive a backup plugin made.
+An archive that is a `.tar.gz` must be unpacked and zipped again: Zonewiki takes only zips.
+
+### From a folder of Markdown
+
+Zip the folder as for an Obsidian vault above.
+An app that exports notes as Markdown files (an "Export as Markdown" or similar) gives such a folder; how much of its own syntax comes over depends on the app, and the report says what was lost.
 
 ## Importing a zip
 
-1. Zip the folder: on a Mac, right-click it and choose **Compress**; on Windows, **Send to** › **Compressed (zipped) folder**; on Linux, `zip -r my-vault.zip "My Vault"`.
-2. Open **Import pages**: press `Ctrl+P` (`⌘P` on a Mac), type "import" and choose **Import pages**.
-3. Choose the zip under **Zip file**.
-   **Folder** is where the pages go: leave it empty for a new folder named after the zip (`My Vault.zip` becomes `my-vault`).
-   **For** says who sees them: everyone, a space you write in, or only you.
+1. Open **Import pages**: press `Ctrl+P` (`⌘P` on a Mac), type "import" and choose **Import pages**.
+   On a new wiki, **Import from Obsidian, DokuWiki or Markdown** on the home page leads there too.
+2. Choose the zip under **Zip file**.
+   **Space** is where the pages go, and so who sees them: the main space, a group's space you write in, or only you.
    Without spaces, tick **Private** for pages only you see.
-4. Click **Upload**.
+   **Folder** is the new folder in that space: leave it empty for one named after the zip (`My Vault.zip` becomes `my-vault`).
+3. Click **Upload**.
 
 The folder must be a new one, so an import never clashes with pages you have.
 
 ### A DokuWiki
 
-Zip DokuWiki's `data/` folder (or the whole DokuWiki folder, which holds it) and upload it the same way: Zonewiki sees by its `pages/` folder that it is a DokuWiki, so there is nothing to choose.
+Zip it as [From DokuWiki](#from-dokuwiki) says and upload it the same way: Zonewiki sees by its `pages/` folder that it is a DokuWiki.
 Its pages and namespaces become pages and folders, a namespace's `start` page the folder's index, and the wiki's own start page the top of the import's index page.
 Links, images, headings, lists, tables, code, quotes, footnotes and bold, italic and monospace text are converted to Zonewiki's, and a `<note>` box becomes a callout.
 A plugin's syntax (`<wrap>`, `{{tag>…}}`, `~~NOTOC~~` …) stays as text, and the report says so.

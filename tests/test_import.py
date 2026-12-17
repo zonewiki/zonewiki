@@ -151,6 +151,22 @@ def test_a_viewer_neither_sees_the_form_nor_uploads(client, wiki):
     assert 'enctype="multipart/form-data"' in form and 'name="private" value="1" checked' in form
 
 
+def test_the_form_says_what_to_zip_and_asks_for_the_space(client, wiki):
+    sign_in(client, "alice")
+    form = client.get("/import", headers=HOST, query_string={"for": "group:dev"}).get_data(as_text=True)
+    assert '<label for="import-for">Space</label>' in form
+    select = form.split('id="import-for"', 1)[1].split("</select>", 1)[0]
+    assert re.findall(r'<option value="([^"]*)"', select) == ["", "group:dev", "private"]
+    assert '<option value="group:dev" selected>' in select   # for= still starts it there
+    assert form.index('id="import-for"') < form.index('id="import-folder"')
+    assert "DokuWiki" in form and "<code>data/</code>" in form and 'name="format"' not in form
+    # Each source's line links its section of the manual, which is there.
+    manual = client.get("/help/importing", headers=HOST).get_data(as_text=True)
+    for section in ("from-obsidian", "from-dokuwiki", "from-a-folder-of-markdown"):
+        assert f'href="/help/importing#{section}"' in form, section
+        assert f'id="{section}"' in manual, section
+
+
 @pytest.mark.parametrize("zip_bytes,words", [
     (notes_zip({"../evil.md": "# Evil\n"}), "not a zip of notes: the name"),
     (b"just some text, no zip", "not a zip of notes"),

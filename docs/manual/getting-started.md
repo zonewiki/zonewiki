@@ -22,7 +22,7 @@ Signed in, everyone except viewers also has **Private**, for pages only you see,
 ## A new wiki
 
 A new wiki's home page is empty, and while it is, it shows a **Getting started** box with the ways in:
-**Write your home page**, **Import notes** (a folder of Markdown files or an Obsidian vault: [Importing notes](importing.md)), **Add example pages**, **Connect an assistant** ([Assistants](assistants.md)), **Invite people** (for an admin) and **Read the manual**.
+**Write your home page**, **Import from Obsidian, DokuWiki or Markdown** (a zip of a vault, of a DokuWiki's `data/` folder or of a folder of Markdown files: [Importing notes](importing.md)), **Add example pages**, **Connect an assistant** ([Assistants](assistants.md)), **Invite people** (for an admin) and **Read the manual**.
 **Markdown in a minute** under them shows the few lines of syntax a first page needs.
 The box is never part of the page, and it goes as soon as the home page has anything on it.
 

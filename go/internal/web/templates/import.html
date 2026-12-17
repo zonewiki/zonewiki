@@ -1,6 +1,7 @@
 {{- /* /import: Import pages (imports.go, Importing pages in docs/spec/editor.md).
-    The form takes a zip and the folder its pages go into; the upload answers
-    with the report of what would be imported, and Import and Cancel. */ -}}
+    The form says what to zip per source, and takes a zip, its space and the
+    folder its pages go into; the upload answers with the report of what
+    would be imported, and Import and Cancel. */ -}}
 {{define "crumbs"}}{{.BreadcrumbHTML}}{{end}}
 {{define "body"}}
 {{- with .Report}}
@@ -30,31 +31,36 @@
 </div>
 {{- else}}
 <h1>Import pages</h1>
-<p>A folder of markdown notes (an Obsidian vault for one) or a DokuWiki's <code>data</code> folder, as a zip: its notes or pages become pages in a new folder, with the images and files they link to.
-  You see what will come over before anything is written.</p>
+<p>Notes come over as pages in a new folder, with the images and files they link to; you see what will come over before anything is written.
+  Upload one of these as a zip; what it is is seen from the zip, so there is no format to choose:</p>
+<ul class="import-sources">
+  <li><strong>An Obsidian vault</strong>: zip the vault's folder (<a href="/help/importing#from-obsidian">how</a>).</li>
+  <li><strong>A folder of Markdown notes</strong>: zip the folder (<a href="/help/importing#from-a-folder-of-markdown">how</a>).</li>
+  <li><strong>A DokuWiki</strong>: zip its <code>data/</code> folder; its pages and media come over, the pages' history doesn't (<a href="/help/importing#from-dokuwiki">how</a>).</li>
+</ul>
 {{- with .Error}}
 <p class="users-error" role="alert">{{.}}</p>
 {{- end}}
 <form class="new-page-form import-form" method="post" action="/import" enctype="multipart/form-data">
-  <label for="import-folder">Folder</label>
-  <input type="text" id="import-folder" name="folder" value="{{.Folder}}" placeholder="Named after the zip, e.g. my-vault">
   {{- if and .Shell.User (or .Groups (not .Main))}}
   {{- /* Among the spaces the user writes in. */}}
-  <label for="import-for">For</label>
+  <label for="import-for">Space</label>
   <select id="import-for" name="for">
     {{- if .Main}}
-    <option value="">{{.Shell.MainLabel}}: its members see them</option>
+    <option value="">{{.Shell.MainLabel}}: its members see the pages</option>
     {{- end}}
     {{- range .Groups}}
-    <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see them (in spaces/{{.}}/)</option>
+    <option value="group:{{.}}"{{if eq $.For (print "group:" .)}} selected{{end}}>{{index $.Shell.SpaceLabels .}}: its members see the pages (spaces/{{.}}/)</option>
     {{- end}}
-    <option value="private"{{if eq .For "private"}} selected{{end}}>Only you (in spaces/~/{{.Shell.User}}/)</option>
+    <option value="private"{{if eq .For "private"}} selected{{end}}>Only you: your private pages (spaces/~/{{.Shell.User}}/)</option>
   </select>
   {{- else}}
   {{- with .Shell.User}}
   <label class="promote-check"><input type="checkbox" name="private" value="1"{{if eq $.For "private"}} checked{{end}}> Private: only you see them (in spaces/~/{{.}}/)</label>
   {{- end}}
   {{- end}}
+  <label for="import-folder">Folder</label>
+  <input type="text" id="import-folder" name="folder" value="{{.Folder}}" placeholder="Named after the zip, e.g. my-vault">
   <label for="import-file">Zip file</label>
   <input type="file" id="import-file" name="file" accept=".zip,application/zip" required>
   <p class="import-hint">At most {{.MaxUpload}}. A folder that is there already is refused, so nothing clashes.</p>

@@ -12,7 +12,7 @@ Change them, break them, delete them: they're yours.
 
 ## What next
 
-- **Bring your notes**: a folder of Markdown files or an Obsidian vault, zipped, comes in with [Import notes](/import).
+- **Bring your notes**: an Obsidian vault, a DokuWiki or a folder of Markdown files, zipped, comes in with [Import pages](/import).
 - **Connect an AI assistant**: it reads and writes your wiki, and everything it does can be undone. See [Connect an assistant](/assistant).
 - **Read the manual**: [Getting started](/help/getting-started) takes ten minutes.
 

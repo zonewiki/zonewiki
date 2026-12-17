@@ -474,9 +474,11 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
 
 ### Importing a zip in the browser
 
-1. **Import pages** in the search list (`Ctrl+P`, type "import") opens `/import`, its one way in: no button or menu leads there.
-   The form asks for a zip, the folder the pages go into, and whom they are for (everyone, a group of yours, only you; `for=` and `private=1` set where it starts).
-   It asks for no format: the folder tells which it is (What an import converts, below), markdown notes, an Obsidian vault or a DokuWiki.
+1. **Import pages** in the search list (`Ctrl+P`, type "import") opens `/import`; no button or menu leads there, only a new wiki's Getting started panel (Getting started in `docs/spec/routes.md`).
+   The form says, one line per source, what to zip, each linking its section of the manual (`/help/importing#from-obsidian`, `#from-dokuwiki`, `#from-a-folder-of-markdown`):
+   an Obsidian vault's folder, a folder of markdown notes, a DokuWiki's `data/` folder (its pages and media, not their history).
+   It asks for the **Space** the pages go into (the main space, a group of yours, only you: the spaces the user writes in; `for=` and `private=1` set where it starts; without groups a **Private** box), the folder in it, and the zip.
+   It asks for no format: what the zip holds is seen from it (What an import converts, below): markdown notes, an Obsidian vault or a DokuWiki.
 2. **Upload** sends the zip.
    The folder is the one typed, or one named after the zip (`My Vault.zip` → `my-vault`), in the place chosen (`spaces/~/<you>/my-vault`, `spaces/<group>/my-vault`).
    A folder that is there already, or not one you may write into, is refused before the zip is unpacked, so nothing clashes; a folder holding only empty folders (what an undone import leaves) counts as not there.

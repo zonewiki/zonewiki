@@ -486,7 +486,7 @@ It is shown only to who may change the home page (not a viewer, a visitor or ano
 | Item | Leads to | Shown |
 |------|----------|-------|
 | **Write your home page** | the editor of `index` | always |
-| **Import notes** | `/import` (Importing pages in `docs/spec/editor.md`) | always |
+| **Import from Obsidian, DokuWiki or Markdown** | `/import` (Importing pages in `docs/spec/editor.md`) | always |
 | **Add example pages** | `POST /example-pages` (below) | while `tour/index` isn't there and the user may write it |
 | **Connect an assistant** | `/assistant` | always |
 | **Invite people** | `/admin/users` | to an admin, alone in the wiki too |
