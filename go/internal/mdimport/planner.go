@@ -1,0 +1,254 @@
+// What every source of an import shares (Importing pages in
+// docs/spec/editor.md): the run that makes a Plan from a source's pages,
+// each page's and folder's slug part and its clashes, the names linked
+// files get in the uploads, the report's lists and the index page.
+
+package mdimport
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"path"
+	"sort"
+	"strconv"
+	"strings"
+
+	"golang.org/x/text/unicode/norm"
+
+	"zonewiki/internal/mdtext"
+)
+
+// ErrNoNotes: the folder holds no markdown note to import.
+var ErrNoNotes = errors.New("the folder has no markdown notes (.md files)")
+
+// note: a page of the folder (a markdown file, a DokuWiki page) and the
+// page it becomes.
+type note struct {
+	src    string // its path in the folder
+	slug   string // the page's full slug, under Options.Folder
+	title  string // its title in the source, a link's label when it has none
+	listed string // how the index page lists it
+	raw    string // its text as read
+}
+
+// source: one kind of folder an import reads. read finds its pages and
+// files (and reports what it leaves out); text converts one page, run
+// twice by plan (planner.collect first).
+type source interface {
+	read() ([]*note, []string, error)
+	text(n *note) string
+	kind() string
+}
+
+// planner: one Convert's state shared by every source. plan runs a
+// source's pages through it twice: first to learn which files they link
+// to (collect), so each gets its name in the order of the folder's
+// paths, then to write the pages.
+type planner struct {
+	o       Options
+	linked  map[string]bool   // collect: the files a page links to
+	names   map[string]string // a file's path → its name in the uploads ("" for none)
+	collect bool
+	report  map[*[]string]map[string]bool
+	rep     Report
+}
+
+// Convert reads the folder fsys and plans it as pages under o.Folder,
+// following the rules in Importing pages in docs/spec/editor.md. It writes
+// nothing; the error is fsys's, or ErrNoNotes.
+func Convert(fsys fs.FS, o Options) (*Plan, error) {
+	if o.Folder == "" {
+		return nil, errors.New("mdimport: no folder to import into")
+	}
+	if o.PagePart == nil {
+		o.PagePart = func(string) bool { return true }
+	}
+	if o.FileName == nil {
+		o.FileName = func(want string) (string, error) { return want, nil }
+	}
+	if o.FileURL == nil {
+		o.FileURL = url.PathEscape
+	}
+	p := &planner{o: o, linked: map[string]bool{}, names: map[string]string{}, report: map[*[]string]map[string]bool{}}
+	return p.plan(newMarkdown(fsys, p))
+}
+
+// plan: the Plan of s's pages and the files they link to.
+func (p *planner) plan(s source) (*Plan, error) {
+	notes, files, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	if len(notes) == 0 {
+		return nil, ErrNoNotes
+	}
+	sort.Slice(notes, func(i, j int) bool { return notes[i].src < notes[j].src })
+	sort.Strings(files)
+	p.collect = true
+	for _, n := range notes {
+		s.text(n)
+	}
+	p.collect = false
+	plan := &Plan{}
+	if err := p.nameFiles(files, plan); err != nil {
+		return nil, err
+	}
+	for _, n := range notes {
+		plan.Pages = append(plan.Pages, Page{Slug: n.slug, Text: s.text(n)})
+	}
+	for _, list := range []*[]string{&p.rep.Renamed, &p.rep.Ambiguous, &p.rep.Missing, &p.rep.Lost, &p.rep.LeftOut} {
+		sort.Strings(*list)
+	}
+	plan.Report = p.rep
+	plan.Index = Page{Slug: p.o.Folder + "/index", Text: p.indexText(s.kind(), notes)}
+	return plan, nil
+}
+
+// nameFiles: the files a page links to get their names in the uploads,
+// in the order of their paths (files sorted), and go into plan; the
+// others are reported as left out.
+func (p *planner) nameFiles(files []string, plan *Plan) error {
+	for _, f := range files {
+		if !p.linked[f] {
+			p.add(&p.rep.LeftOut, fmt.Sprintf("%s: no note links to it", code(f)))
+			continue
+		}
+		name, err := p.o.FileName(path.Base(f))
+		if err != nil {
+			return err
+		}
+		p.names[f] = name
+		if name == "" {
+			p.add(&p.rep.LeftOut, fmt.Sprintf("%s: no name a file in the wiki can have", code(f)))
+		} else {
+			plan.Files = append(plan.Files, File{Src: f, Name: name})
+		}
+	}
+	return nil
+}
+
+// add puts a line in a list of the report once (not while collecting).
+func (p *planner) add(list *[]string, line string) {
+	if p.collect {
+		return
+	}
+	if p.report[list] == nil {
+		p.report[list] = map[string]bool{}
+	}
+	if !p.report[list][line] {
+		p.report[list][line] = true
+		*list = append(*list, line)
+	}
+}
+
+// code: s as a markdown code span, whatever backticks it holds: its fence
+// is one longer than the longest run of them in s, and padded when s
+// starts or ends with one. Report lines are markdown.
+func code(s string) string {
+	longest, run := 0, 0
+	for _, c := range s {
+		if c == '`' {
+			run++
+			longest = max(longest, run)
+		} else {
+			run = 0
+		}
+	}
+	fence := strings.Repeat("`", longest+1)
+	if longest > 0 {
+		return fence + " " + s + " " + fence
+	}
+	return fence + s + fence
+}
+
+func joinSlug(dir, part string) string {
+	if dir == "" {
+		return part
+	}
+	return dir + "/" + part
+}
+
+// part: a file's or folder's name as a part of a slug, and why it isn't
+// the name slugified ("" when it is). Notes and folders each have their
+// own names in a folder (a page and a folder may share one); space is the
+// key of those taken.
+func (p *planner) part(name, space string, taken map[string]bool) (string, string) {
+	s := strings.TrimLeft(mdtext.ToSlug(norm.NFC.String(name)), "_-")
+	why := ""
+	if s == "" {
+		s, why = "note", "no letter a page's name keeps"
+	}
+	if !p.o.PagePart(s) {
+		s, why = s+"-", "not a name a page may have"
+	} else if p.o.NoteRefused != nil && strings.HasPrefix(space, "n\x00") {
+		if r := p.o.NoteRefused(s); r != "" {
+			s, why = s+"-", r
+		}
+	}
+	if taken[space+s] {
+		why = "another has the name"
+		if space == "n\x00\x00" && s == "index" {
+			why = "the folder's index page has the name"
+		}
+		base := s
+		for i := 2; taken[space+s]; i++ {
+			s = base + "-" + strconv.Itoa(i)
+		}
+	}
+	taken[space+s] = true
+	return s, why
+}
+
+// fileURL: the URL a link to the folder's file src takes, false when the
+// file has no name in the uploads.
+func (p *planner) fileURL(src string) (string, bool) {
+	if p.collect {
+		p.linked[src] = true
+		return "", true
+	}
+	name := p.names[src]
+	if name == "" {
+		return "", false
+	}
+	return p.o.FileURL(name), true
+}
+
+// indexText: the folder's index page: a title, what was imported (kind,
+// "an Obsidian vault"), a list of every page imported, the report.
+func (p *planner) indexText(kind string, notes []*note) string {
+	name := p.o.Name
+	if name == "" {
+		name = mdtext.SlugDisplayName(p.o.Folder)
+	}
+	var b strings.Builder
+	b.WriteString("# " + name + "\n\n")
+	pages := "pages"
+	if len(notes) == 1 {
+		pages = "page"
+	}
+	fmt.Fprintf(&b, "Imported from %s: %d %s.\n\n## Pages\n\n", kind, len(notes), pages)
+	for _, n := range notes {
+		b.WriteString("- " + mdtext.PageWikilink(n.slug, n.listed) + "\n")
+	}
+	for _, sec := range []struct {
+		title string
+		lines []string
+	}{
+		{"Renamed", p.rep.Renamed},
+		{"Links with several targets", p.rep.Ambiguous},
+		{"Links to nothing", p.rep.Missing},
+		{"Lost on the way", p.rep.Lost},
+		{"Left out", p.rep.LeftOut},
+	} {
+		if len(sec.lines) == 0 {
+			continue
+		}
+		b.WriteString("\n## " + sec.title + "\n\n")
+		for _, l := range sec.lines {
+			b.WriteString("- " + l + "\n")
+		}
+	}
+	return b.String()
+}

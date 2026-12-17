@@ -1,10 +1,10 @@
-// Convert: a folder of notes planned as pages and files, by the rules of
-// Importing pages in docs/spec/editor.md (links, wikilinks, embeds, folders).
+// The markdown source of an import: a folder of notes, an Obsidian vault
+// for one, read as pages and files by the rules of Importing pages in
+// docs/spec/editor.md (links, wikilinks, embeds, folders).
 
 package mdimport
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"net/url"
@@ -19,137 +19,45 @@ import (
 	"zonewiki/internal/mdtext"
 )
 
-// ErrNoNotes: the folder holds no markdown note to import.
-var ErrNoNotes = errors.New("the folder has no markdown notes (.md files)")
-
 // skippedDirs: folders an import leaves out, with what is in them: an
 // Obsidian vault's settings, its trash, a git repository's insides.
 var skippedDirs = map[string]bool{".obsidian": true, ".trash": true, ".git": true}
 
-// note: a markdown file of the folder and the page it becomes.
-type note struct {
-	src   string // its path in the folder
-	slug  string // the page's full slug, under Options.Folder
-	title string // its file name without .md: Obsidian's title
-	raw   string // its text as read
-}
-
-// converter: one Convert's state. Convert runs the notes through it twice:
-// first to learn which files the notes link to (collect), so each gets
-// its name in the order of the folder's paths, then to write the pages.
+// converter: the source of a folder of markdown notes, an Obsidian vault
+// for one.
 type converter struct {
-	o        Options
+	*planner
+	fsys     fs.FS
 	obsidian bool
 	notes    []*note
 	bySrc    map[string]*note    // a note by its path
 	byPath   map[string]string   // a lowercased path → the path, notes and files alike
 	byBase   map[string][]string // a lowercased base name (a note's also without .md) → the paths, sorted
-	linked   map[string]bool     // collect: the files a note links to
-	names    map[string]string   // a file's path → its name in the uploads ("" for none)
-	collect  bool
-	report   map[*[]string]map[string]bool
-	rep      Report
 }
 
-// Convert reads the folder fsys and plans it as pages under o.Folder,
-// following the rules in Importing pages in docs/spec/editor.md. It writes
-// nothing; the error is fsys's, or ErrNoNotes.
-func Convert(fsys fs.FS, o Options) (*Plan, error) {
-	if o.Folder == "" {
-		return nil, errors.New("mdimport: no folder to import into")
-	}
-	if o.PagePart == nil {
-		o.PagePart = func(string) bool { return true }
-	}
-	if o.FileName == nil {
-		o.FileName = func(want string) (string, error) { return want, nil }
-	}
-	if o.FileURL == nil {
-		o.FileURL = url.PathEscape
-	}
-	c := &converter{o: o, obsidian: o.Obsidian, bySrc: map[string]*note{},
-		byPath: map[string]string{}, byBase: map[string][]string{},
-		linked: map[string]bool{}, names: map[string]string{}, report: map[*[]string]map[string]bool{}}
+func newMarkdown(fsys fs.FS, p *planner) *converter {
+	return &converter{planner: p, fsys: fsys, obsidian: p.o.Obsidian, bySrc: map[string]*note{},
+		byPath: map[string]string{}, byBase: map[string][]string{}}
+}
+
+// read: the folder's notes and its other files.
+func (c *converter) read() ([]*note, []string, error) {
 	var files []string
-	if err := c.walk(fsys, &files); err != nil {
-		return nil, err
-	}
-	if len(c.notes) == 0 {
-		return nil, ErrNoNotes
+	if err := c.walk(c.fsys, &files); err != nil {
+		return nil, nil, err
 	}
 	c.rep.Obsidian = c.obsidian
-	sort.Slice(c.notes, func(i, j int) bool { return c.notes[i].src < c.notes[j].src })
-	sort.Strings(files)
 	for _, ps := range c.byBase {
 		sort.Strings(ps)
 	}
-
-	c.collect = true
-	for _, n := range c.notes {
-		c.convertNote(n)
-	}
-	c.collect = false
-	plan := &Plan{}
-	for _, f := range files {
-		switch {
-		case !c.linked[f]:
-			c.add(&c.rep.LeftOut, fmt.Sprintf("%s: no note links to it", code(f)))
-		default:
-			name, err := c.o.FileName(path.Base(f))
-			if err != nil {
-				return nil, err
-			}
-			c.names[f] = name
-			if name == "" {
-				c.add(&c.rep.LeftOut, fmt.Sprintf("%s: no name a file in the wiki can have", code(f)))
-			} else {
-				plan.Files = append(plan.Files, File{Src: f, Name: name})
-			}
-		}
-	}
-	for _, n := range c.notes {
-		plan.Pages = append(plan.Pages, Page{Slug: n.slug, Text: c.convertNote(n)})
-	}
-	for _, list := range []*[]string{&c.rep.Renamed, &c.rep.Ambiguous, &c.rep.Missing, &c.rep.Lost, &c.rep.LeftOut} {
-		sort.Strings(*list)
-	}
-	plan.Report = c.rep
-	plan.Index = Page{Slug: o.Folder + "/index", Text: c.indexText()}
-	return plan, nil
+	return c.notes, files, nil
 }
 
-// add puts a line in a list of the report once (not while collecting).
-func (c *converter) add(list *[]string, line string) {
-	if c.collect {
-		return
+func (c *converter) kind() string {
+	if c.obsidian {
+		return "an Obsidian vault"
 	}
-	if c.report[list] == nil {
-		c.report[list] = map[string]bool{}
-	}
-	if !c.report[list][line] {
-		c.report[list][line] = true
-		*list = append(*list, line)
-	}
-}
-
-// code: s as a markdown code span, whatever backticks it holds: its fence
-// is one longer than the longest run of them in s, and padded when s
-// starts or ends with one. Report lines are markdown.
-func code(s string) string {
-	longest, run := 0, 0
-	for _, c := range s {
-		if c == '`' {
-			run++
-			longest = max(longest, run)
-		} else {
-			run = 0
-		}
-	}
-	fence := strings.Repeat("`", longest+1)
-	if longest > 0 {
-		return fence + " " + s + " " + fence
-	}
-	return fence + s + fence
+	return "a folder of markdown notes"
 }
 
 // ---- the folder ----
@@ -212,7 +120,8 @@ func (c *converter) walk(fsys fs.FS, files *[]string) error {
 			return err
 		}
 		part, why := c.part(title, "n\x00"+dirSlug[parent]+"\x00", taken)
-		n := &note{src: p, slug: c.o.Folder + "/" + joinSlug(dirSlug[parent], part), title: title, raw: string(raw)}
+		n := &note{src: p, slug: c.o.Folder + "/" + joinSlug(dirSlug[parent], part), title: title,
+			listed: strings.TrimSuffix(p, path.Ext(p)), raw: string(raw)}
 		if why != "" {
 			c.add(&c.rep.Renamed, fmt.Sprintf("%s → %s (%s)", code(p), code(n.slug), why))
 		}
@@ -225,44 +134,6 @@ func (c *converter) walk(fsys fs.FS, files *[]string) error {
 // key: a path as links find it: case ignored, and composed (NFC), since
 // a Mac writes "ü" in a file's name as "u" and a combining mark.
 func key(p string) string { return strings.ToLower(norm.NFC.String(p)) }
-
-func joinSlug(dir, part string) string {
-	if dir == "" {
-		return part
-	}
-	return dir + "/" + part
-}
-
-// part: a file's or folder's name as a part of a slug, and why it isn't
-// the name slugified ("" when it is). Notes and folders each have their
-// own names in a folder (a page and a folder may share one); space is the
-// key of those taken.
-func (c *converter) part(name, space string, taken map[string]bool) (string, string) {
-	s := strings.TrimLeft(mdtext.ToSlug(norm.NFC.String(name)), "_-")
-	why := ""
-	if s == "" {
-		s, why = "note", "no letter a page's name keeps"
-	}
-	if !c.o.PagePart(s) {
-		s, why = s+"-", "not a name a page may have"
-	} else if c.o.NoteRefused != nil && strings.HasPrefix(space, "n\x00") {
-		if r := c.o.NoteRefused(s); r != "" {
-			s, why = s+"-", r
-		}
-	}
-	if taken[space+s] {
-		why = "another has the name"
-		if space == "n\x00\x00" && s == "index" {
-			why = "the folder's index page has the name"
-		}
-		base := s
-		for i := 2; taken[space+s]; i++ {
-			s = base + "-" + strconv.Itoa(i)
-		}
-	}
-	taken[space+s] = true
-	return s, why
-}
 
 // ---- links: which file a link means ----
 
@@ -348,20 +219,6 @@ func (c *converter) ambiguous(n *note, written string, found []string, chosen st
 		names = append(names, code(p))
 	}
 	c.add(&c.rep.Ambiguous, fmt.Sprintf("%s: %s could be %s; it links to %s", code(n.src), code(written), strings.Join(names, " or "), code(chosen)))
-}
-
-// fileURL: the URL a link to the folder's file src takes, false when the
-// file has no name in the uploads.
-func (c *converter) fileURL(src string) (string, bool) {
-	if c.collect {
-		c.linked[src] = true
-		return "", true
-	}
-	name := c.names[src]
-	if name == "" {
-		return "", false
-	}
-	return c.o.FileURL(name), true
 }
 
 // ---- links: what they become ----
@@ -511,8 +368,8 @@ func (c *converter) mdLink(n *note, m string, image bool, text, dest, title stri
 
 // ---- a note ----
 
-// convertNote: n's text as its page holds it.
-func (c *converter) convertNote(n *note) string {
+// text: n's text as its page holds it.
+func (c *converter) text(n *note) string {
 	masked, stash := mdtext.MaskCode(n.raw)
 	lines := mdtext.SplitLines(masked)
 	end := frontmatterEnd(lines)
@@ -704,54 +561,4 @@ func (c *converter) lost(n *note, body string) {
 	if len(what) > 0 {
 		c.add(&c.rep.Lost, fmt.Sprintf("%s: %s, as written", code(n.src), strings.Join(what, ", ")))
 	}
-}
-
-// ---- the index page ----
-
-// indexText: the folder's index page: a title, a list of every page
-// imported, the report.
-func (c *converter) indexText() string {
-	name := c.o.Name
-	if name == "" {
-		name = mdtext.SlugDisplayName(c.o.Folder)
-	}
-	var b strings.Builder
-	b.WriteString("# " + name + "\n\n")
-	kind := "a folder of markdown notes"
-	if c.obsidian {
-		kind = "an Obsidian vault"
-	}
-	pages := "pages"
-	if len(c.notes) == 1 {
-		pages = "page"
-	}
-	fmt.Fprintf(&b, "Imported from %s: %d %s.\n\n## Pages\n\n", kind, len(c.notes), pages)
-	srcs := make([]string, 0, len(c.notes))
-	for _, n := range c.notes {
-		srcs = append(srcs, n.src)
-	}
-	sort.Strings(srcs)
-	for _, s := range srcs {
-		n := c.bySrc[s]
-		b.WriteString("- " + mdtext.PageWikilink(n.slug, strings.TrimSuffix(n.src, path.Ext(n.src))) + "\n")
-	}
-	for _, sec := range []struct {
-		title string
-		lines []string
-	}{
-		{"Renamed", c.rep.Renamed},
-		{"Links with several targets", c.rep.Ambiguous},
-		{"Links to nothing", c.rep.Missing},
-		{"Lost on the way", c.rep.Lost},
-		{"Left out", c.rep.LeftOut},
-	} {
-		if len(sec.lines) == 0 {
-			continue
-		}
-		b.WriteString("\n## " + sec.title + "\n\n")
-		for _, l := range sec.lines {
-			b.WriteString("- " + l + "\n")
-		}
-	}
-	return b.String()
 }
