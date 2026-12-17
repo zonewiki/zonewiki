@@ -245,7 +245,7 @@ class TestATokenThatOnlyReads:
         assert "Make a read-only token" in body and '<input type="hidden" name="kind" value="read">' in body
 
     def test_it_reads_as_its_user_and_changes_nothing(self, bob, wiki_dir):
-        (wiki_dir / layout.own("bob")).mkdir(parents=True)
+        (wiki_dir / layout.own("bob")).mkdir(parents=True, exist_ok=True)
         (wiki_dir / layout.own("bob", "diary.md")).write_text("Bob's own\n")
         resp, token = make_read(bob, "bob-pw")
         assert resp.status_code == 200 and token and "Your new token that only reads" in resp.data.decode()

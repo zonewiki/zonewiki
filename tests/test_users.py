@@ -310,7 +310,7 @@ class TestMakeShared:
         assert "Make private" not in body and "Make shared" not in body and 'class="lock"' not in body
 
     def test_a_private_page_offers_make_shared_and_has_a_lock(self, alice, git_wiki_dir):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
+        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / layout.own("alice", "notes/deep.md")).parent.mkdir()
         (git_wiki_dir / layout.own("alice", "notes/deep.md")).write_text("# Deep\n")
         body = self.view(alice, layout.own("alice", "notes/deep"))
@@ -377,7 +377,7 @@ class TestMakeShared:
     def test_making_it_shared_re_points_every_link(self, alice, git_wiki_dir):
         """Her own pages and tasks, and the shared page that linked to her private
         one (marked 🔒 for her, plain text for the others), now reach it."""
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
+        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / layout.own("alice", "ideas.md")).write_text("# Ideas\n")
         links = "[[spaces/~/alice/ideas]] [[spaces/~/alice/ideas|Our ideas]] [x](/page/spaces/~/alice/ideas) `[[spaces/~/alice/ideas]]`\n"
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\n" + links)
@@ -393,7 +393,7 @@ class TestMakeShared:
         assert titles[mine] == "Think about [[shared-ideas]]"
 
     def test_a_name_taken_comes_back_with_the_error(self, alice, git_wiki_dir):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
+        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / layout.own("alice", "ideas.md")).write_text("# Mine\n")
         resp = alice.post("/rename/ideas", data={"from": "page", "new_name": layout.own("alice", "ideas")}, headers=HOST)
         assert resp.headers["Location"] == "/page/ideas?rename_name=spaces/~/alice/ideas" and (git_wiki_dir / "ideas.md").exists()
@@ -401,7 +401,7 @@ class TestMakeShared:
         assert 'class="rename-error">A page named "spaces/~/alice/ideas" already exists' in body and "Yes, move it" not in body
 
     def test_page_lists_and_search_mark_private_pages(self, alice, git_wiki_dir):
-        (git_wiki_dir / layout.own("alice")).mkdir(parents=True)
+        (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / layout.own("alice", "diary.md")).write_text("# Diary\n\nzebracorn\n")
         (git_wiki_dir / "ideas.md").write_text("# Ideas\n\nzebracorn\n")
         pages = {p["slug"]: p for p in alice.get("/api/pages-list", headers=HOST).get_json()}

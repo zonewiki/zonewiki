@@ -781,7 +781,7 @@ def test_a_move_whose_files_cant_go_along_is_refused_before_anything_is_written(
     # Who isn't in the space the page leaves is told what a page that isn't there tells.
     (wiki / layout.space("dev", "roadmap.md")).write_text("# Roadmap\n\n![photo](/spaces/dev/_assets/other.png)\n")
     (wiki / layout.uploads(layout.space("dev"), "other.png")).write_bytes(b"dev's")
-    (wiki / layout.uploads(layout.own("erin"))).parent.mkdir(parents=True)
+    (wiki / layout.uploads(layout.own("erin"))).parent.mkdir(parents=True, exist_ok=True)
     (wiki / layout.uploads(layout.own("erin"))).write_text("not a folder")
     sign_in(client, "erin")
     there = rename(client, layout.space("dev", "roadmap"), layout.own("erin", "roadmap"), confirmed=layout.own("erin", "roadmap"))

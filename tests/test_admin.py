@@ -205,7 +205,7 @@ class TestChanges:
         assert "role = viewer" in section(git_wiki_dir, "bob")
 
     def test_remove_says_their_files_stay(self, admin, git_wiki_dir):
-        (git_wiki_dir / "spaces" / "~" / "carol").mkdir(parents=True)
+        (git_wiki_dir / "spaces" / "~" / "carol").mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / "spaces" / "~" / "carol" / "x.md").write_text("# X\n")
         resp = post(admin, "/admin/users/carol/remove")
         assert resp.status_code == 303 and section(git_wiki_dir, "carol") is None

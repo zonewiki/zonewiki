@@ -561,7 +561,8 @@ class TestMyTasks:
         assert '"mine"' not in path.read_text()
 
     def test_its_settings_are_each_users_own(self, team, wiki_dir):
-        save = lambda: team.post("/api/tasks/settings", json={"mine": True, "was": "", "set": {"view": "open"}}, headers=HOST)
+        # was: what My tasks' seed gave (Opens on Today).
+        save = lambda: team.post("/api/tasks/settings", json={"mine": True, "was": "view=Today", "set": {"view": "open"}}, headers=HOST)
         assert save().status_code == 200
         assert '"mine": {"view": "open"}' in (wiki_dir / layout.lists_file(layout.own("alice"))).read_text()
         assert '"mine"' not in (wiki_dir / layout.lists_file()).read_text()

@@ -2076,7 +2076,7 @@ class TestCreateTask:
         text, err = call(client, "create_task_list", name="#Shop runs", summary="for the weekend")
         assert not err and "Created the list shop-runs, seen with its tasks by the space Wiki, the main space " in text
         assert "/tasks?list=shop-runs" in text
-        assert f'{{"name": "shop-runs", "owners": ["{settings.TEST_USER}"]}}' in (wiki_dir / layout.lists_file()).read_text()
+        assert f'{{"name": "shop-runs", "owners": ["{settings.TEST_USER}"], "tabs": [' in (wiki_dir / layout.lists_file()).read_text()
         # An assistant's list is pinned as one made in the browser is: last, a pill of the switcher, the user's pin.
         own = wiki_dir / layout.lists_file(layout.own(settings.TEST_USER))
         assert '"pinned": ["shop-runs"]' in own.read_text() and "pinned" not in (wiki_dir / layout.lists_file()).read_text()

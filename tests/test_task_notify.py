@@ -154,7 +154,7 @@ def test_the_mail_is_turned_on_and_off_under_notifications(alice, smtp, wiki_dir
     assert resp.status_code == 400
     mail_on(alice, "bob", "")
     assert not (wiki_dir / ".zone" / "watch" / "bob.json").exists()
-    assert not (wiki_dir / layout.lists_file(layout.own("bob"))).exists()   # nothing of it in his task lists
+    assert "mail" not in (wiki_dir / layout.lists_file(layout.own("bob"))).read_text()   # nothing of it in his task lists (My tasks' seed's)
     new(alice, title="Quietly", assignee="bob")
     mails(smtp, 0)
     mail_on(alice, "bob", "comments,assigned,nonsense")           # the kinds Zonewiki knows, in its order

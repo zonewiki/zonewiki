@@ -75,14 +75,14 @@ class TestGitSetup:
     def test_initializes_repo_and_imports_existing_files(self, wiki_dir):
         assert (wiki_dir / ".git").is_dir()
         assert (wiki_dir / ".gitignore").exists()
-        assert commit_messages(wiki_dir) == ["Note the format of the wiki's files", "Initial import"]
+        assert commit_messages(wiki_dir) == ["Give My tasks its tabs", "Note the format of the wiki's files", "Initial import"]
         assert {"index.md", ".zone-format"} <= set(git(wiki_dir, "ls-files").splitlines())
         assert (wiki_dir / ".zone-format").read_text() == "2\n"   # with users (TEST_USER)
         assert is_clean(wiki_dir)
 
     def test_rerun_is_idempotent(self, wiki_dir, tmp_path_factory):
         git_setup(tmp_path_factory)
-        assert commit_messages(wiki_dir) == ["Note the format of the wiki's files", "Initial import"]
+        assert commit_messages(wiki_dir) == ["Give My tasks its tabs", "Note the format of the wiki's files", "Initial import"]
 
     def test_a_wiki_a_newer_zone_wrote_is_refused(self, wiki_dir, tmp_path_factory):
         """A Zonewiki that knows an older format than .zone-format says doesn't
@@ -216,7 +216,7 @@ class TestTasksFolder:
 
     def test_a_new_wiki_gets_the_folder_on_first_write(self, client, wiki_dir):
         (wiki_dir / layout.tasks()).rmdir()   # as in a wiki without tasks yet
-        assert not (wiki_dir / layout.own(settings.TEST_USER)).exists()
+        assert not (wiki_dir / INBOX).exists()   # the user's folder may be there: My tasks' seed made it
         client.post("/api/tasks", json={"title": "First"}, headers=HOST)
         assert (wiki_dir / INBOX).exists()   # the inbox's folder, made by the write
         assert not list(wiki_dir.glob("_deck*.json"))

@@ -697,8 +697,10 @@ def test_new_list_makes_a_list_and_no_page(client, wiki):
     before = git(wiki, "rev-parse", "HEAD").strip()
     assert new_list(client, " #Shop  Runs ") == "/tasks?list=shop-runs"   # the list's page; it is pinned, for who made it
     assert not (wiki / "lists").exists()
-    assert (wiki / layout.lists_file()).read_text() == f'{{\n  "lists": [\n    {{"name": "shop-runs", "owners": ["{settings.TEST_USER}"]}}\n  ]\n}}\n'
-    assert own_tasks_file(wiki, "lists.json").read_text() == '{\n  "lists": [],\n  "pinned": ["shop-runs"]\n}\n'
+    assert json.loads((wiki / layout.lists_file()).read_text()) == {   # with its tabs, Open alone
+        "lists": [{"name": "shop-runs", "owners": [settings.TEST_USER], "tabs": [{"name": "Open", "open": "1"}]}]}
+    own = json.loads(own_tasks_file(wiki, "lists.json").read_text())
+    assert own["lists"] == [] and own["pinned"] == ["shop-runs"]
     assert git(wiki, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Pin a new list", "Create list #shop-runs"]
     assert git(wiki, "show", "--name-only", "--format=", "HEAD~1").split() == ["_tasks/lists.json"]
     assert git(wiki, "show", "--name-only", "--format=", "HEAD").split() == [layout.lists_file(layout.own(settings.TEST_USER))]
@@ -782,7 +784,7 @@ def test_new_list_is_no_page(client, wiki):
     assert new_list(client, "shop") == "/tasks?list=shop"            # a page of that name is a page
     assert (wiki / "lists/shop.md").read_text() == "# Shopping notes\n"
     # A private list is the user's own, in their space.
-    assert new_list(client, "mine", private="1") == "/tasks?list=private/mine"
+    assert new_list(client, "errands", private="1") == "/tasks?list=private/errands"
 
 
 def test_the_tasks_page_has_the_menu_with_new_list(client, shop):
@@ -829,7 +831,7 @@ def test_rename_list_changes_it_everywhere_in_one_commit(client, shop):
     assert "(/tasks?tag=shop), [the list](/tasks?list=food&view=open), #shop" in text
     assert "`[[tasks: list=shop tag=shop]]`" in text   # code stays
     registry, pins = (shop / "_tasks/lists.json").read_text(), own_tasks_file(shop, "lists.json").read_text()
-    assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"]}}' in registry and '"pinned": ["food"]' in pins
+    assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"], "tabs": [' in registry and '"pinned": ["food"]' in pins
     assert "shop" not in registry and "shop" not in pins
     # The user's pin, in their own space's registry, is re-pointed in Zonewiki's commit right after.
     assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == ["Re-point links and pins to a renamed list",
@@ -875,7 +877,7 @@ def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
     assert text.startswith("Renamed the list shop to food, in one commit: 2 tasks, 1 page (lists).") and "/tasks?list=food" in text
     assert tasks_file(shop, list="food")[-1]["list"] == "food" and tasks_file(shop, "closed-2001-01.json", list="food")[0]["list"] == "food"
     assert "[[tasks: list=food view=open]]" in (shop / "lists.md").read_text()
-    assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"]}}' in (shop / "_tasks/lists.json").read_text()
+    assert f'{{"name": "food", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / "_tasks/lists.json").read_text()
     subjects = git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines()
     assert subjects == ["Rename list #shop to #food: it is food (MCP)"]
     # Refusals are tool errors, and nothing is written.
@@ -892,7 +894,7 @@ def test_an_assistant_renames_a_list_as_the_dialog_does(client, shop):
 def test_rename_list_under_a_guide_needs_its_id(client, shop):
     commit(shop, "wiki-guide", "# Guide\n\nWrite well.\n")
     text, err = mcp(client, "rename_task_list", list="shop", new_name="food")
-    assert err and text.startswith("Nothing was written") and f'{{"name": "shop", "owners": ["{settings.TEST_USER}"]}}' in (shop / "_tasks/lists.json").read_text()
+    assert err and text.startswith("Nothing was written") and f'{{"name": "shop", "owners": ["{settings.TEST_USER}"], "tabs": [' in (shop / "_tasks/lists.json").read_text()
     assert "list=shop view=open" in (shop / "lists.md").read_text()
     ids = json.loads(text.split("guides set to ", 1)[1].split("]", 1)[0] + "]")
     text, err = mcp(client, "rename_task_list", list="shop", new_name="food", guides=ids)
@@ -969,15 +971,15 @@ def test_pinning_a_list_is_a_commit_of_the_registry(client, shop):
     before = git(shop, "rev-parse", "HEAD").strip()
     assert list_op(client, "pin", list="shop", pin="1") == "/tasks?list=shop"
     registry = own_tasks_file(shop, "lists.json")                                    # the pins are the user's own
-    assert '"pinned": ["shop"]\n' in registry.read_text() and "default" not in registry.read_text()
+    assert json.loads(registry.read_text())["pinned"] == ["shop"] and "default" not in registry.read_text()
     # Move first: the list goes to the front (pinned, if it wasn't), where a new task goes.
     assert client.post("/tasks/new-list", data={"name": "work"}, headers=HOST).status_code == 302
     assert list_op(client, "pin", list="work", pin="first") == "/tasks?list=work"
-    assert '"pinned": ["work", "shop"]\n' in registry.read_text()
+    assert json.loads(registry.read_text())["pinned"] == ["work", "shop"]
     assert list_op(client, "pin", list="shop", pin="first") == "/tasks?list=shop"
-    assert '"pinned": ["shop", "work"]\n' in registry.read_text()
+    assert json.loads(registry.read_text())["pinned"] == ["shop", "work"]
     assert list_op(client, "pin", list="shop", pin="0") == "/tasks?list=shop"
-    assert '"pinned": ["work"]\n' in registry.read_text()
+    assert json.loads(registry.read_text())["pinned"] == ["work"]
     assert git(shop, "log", "--format=%s", f"{before}..HEAD").splitlines() == [
         "Unpin list #shop", "Pin list #shop first", "Pin list #work first", "Pin a new list", "Create list #work", "Pin list #shop"]
     assert client.post("/tasks/pin-list", data={"list": "shop", "pin": "2"}, headers=HOST).status_code == 400

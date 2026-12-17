@@ -472,9 +472,9 @@ class TestListSwitcher:
         # (mine_tabs): none can be set here.
         self.wiki(client, wiki_dir)
         html = self.get(client, "/tasks?list=mine")
-        assert 'data-settings-mine="1"' in html and 'data-settings-raw=""' in html
+        assert 'data-settings-mine="1"' in html and 'data-settings-raw="view=Today"' in html   # the seed's Opens on
         save = lambda was, **set: client.post("/api/tasks/settings", json={"mine": True, "was": was, "set": set}, headers=HOST)
-        assert save("", view="open", group="none").status_code == 200
+        assert save("view=Today", view="open", group="none").status_code == 200
         assert '"mine": {"view": "open", "group": "none"}' in own_tasks_file(wiki_dir, "lists.json").read_text()   # the user's
         assert git_log(wiki_dir)[0] == "Change the settings of My tasks"
         html = self.get(client, "/tasks?list=mine")

@@ -65,6 +65,8 @@ def make_wiki(git_wiki_dir, monkeypatch):
     git(w, "commit", "-q", "-m", "The group's pages")
     git(w, "rm", "-q", f"{GROUP}/old.md")
     git(w, "commit", "-q", "-m", f"Delete {GROUP}/old")
+    git(w, "rm", "-rq", layout.own(settings.TEST_USER))   # the setup's user's My tasks seed: no such user here
+    git(w, "commit", "-q", "-m", "No setup user")
     (w / GROUP / "draft.md").write_text(f"# Draft {SECRET}\n\n{QUERY} {SECRET}\n")
     return w
 

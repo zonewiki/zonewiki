@@ -2187,8 +2187,10 @@ class TestStorageMax:
     @pytest.fixture()
     def full(self, wiki_dir, monkeypatch):
         monkeypatch.setattr(settings, "CONFIG_FILE", "storage-max = 10KB\n")
-        # 9.3 KB of the 10 KB: index.md, p and this.
-        (wiki_dir / layout.uploads() / "big.bin").write_bytes(b"x" * 9500)
+        # 9.3 KB of the 10 KB: index.md, p, the user's lists (My tasks'
+        # seed) and this.
+        seeded = (wiki_dir / layout.lists_file(layout.own(settings.TEST_USER))).stat().st_size
+        (wiki_dir / layout.uploads() / "big.bin").write_bytes(b"x" * (9500 - seeded))
         write_page(wiki_dir, "p", "# P\n")
         return wiki_dir
 
@@ -2204,8 +2206,9 @@ class TestStorageMax:
         assert not (full / "_assets" / "photo.png").exists()
         assert self.upload(client, b"x" * 500, "small.png").status_code == 200
         # Replacing a file adds only what it grows by.
-        assert self.upload(client, b"y" * 9600, "big.bin", overwrite="1").status_code == 200
-        assert (full / "_assets" / "big.bin").read_bytes() == b"y" * 9600
+        grown = (full / "_assets" / "big.bin").stat().st_size + 100
+        assert self.upload(client, b"y" * grown, "big.bin", overwrite="1").status_code == 200
+        assert (full / "_assets" / "big.bin").read_bytes() == b"y" * grown
 
     def test_a_smaller_file_replaces_one_in_a_full_wiki(self, client, full):
         (full / "_assets" / "more.bin").write_bytes(b"x" * 1000)

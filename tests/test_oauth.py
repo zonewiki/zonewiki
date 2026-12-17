@@ -775,7 +775,7 @@ class TestChange:
         assert "/read-only" not in body and "Make read-only" not in body
 
     def test_taking_away_needs_no_password_and_holds_for_its_tokens(self, bob, wiki_dir):
-        (wiki_dir / layout.own("bob")).mkdir(parents=True)
+        (wiki_dir / layout.own("bob")).mkdir(parents=True, exist_ok=True)
         (wiki_dir / layout.own("bob", "diary.md")).write_text("# Diary\n\nquillwort\n")
         client_id, tokens = connect(bob, "bob-pw")
         gid = grants(wiki_dir)[0]["id"]
