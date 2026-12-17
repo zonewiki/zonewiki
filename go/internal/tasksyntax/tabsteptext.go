@@ -9,7 +9,6 @@ package tasksyntax
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strings"
 	"zonewiki/internal/mdtext"
@@ -31,22 +30,15 @@ type TabStepSources struct {
 	// words changes: a bare embed of All tasks is left to open where All
 	// tasks does now.
 	Full bool
-	// Rendered: the [[…]] of a body that render as a link, by their place
-	// among its mdtext.WikilinkRE matches outside code
-	// (render.RenderedWikilinks); nil: each one not escaped.
-	Rendered func(body string) map[int]string
 }
 
-// stepBlankLineRE: a blank line, which no embed holds.
-var stepBlankLineRE = regexp.MustCompile(`\n[ \t\r]*\n`)
-
 // StepTabsText: text, a page's or a task's, read in the space home, with
-// each [[tasks: …]] that is one as format 3 reads it (stepEmbedArgs): as
-// a link is found, outside code and the front matter, not escaped, in no
-// indented block (src.Rendered), its words holding no [[ nor a blank
-// line. The rest, and an embed that says nothing to change, as written.
-// where: the page or task, for the log ("" none: a look whether it
-// changes).
+// each [[tasks: …]] a page renders as an embed as format 3 reads it
+// (stepEmbedArgs): as web's renderMd finds them, each TasksRE match past
+// the front matter and outside code (an escaped one, one in an indented
+// block or an HTML comment too). The rest, and an embed that says nothing
+// to change, as written. where: the page or task, for the log ("" none: a
+// look whether it changes).
 func StepTabsText(text string, home taskmodel.Owner, src TabStepSources, where string) string {
 	if !TasksRE.MatchString(text) {
 		return text
@@ -56,38 +48,16 @@ func StepTabsText(text string, home taskmodel.Owner, src TabStepSources, where s
 		head, body = text[:len(text)-len(b)], b
 	}
 	masked, stash := mdtext.MaskCode(body)
-	links := mdtext.WikilinkRE.FindAllStringIndex(masked, -1)
-	embed := func(ix []int) []int { return stepEmbedAt(masked, ix) }
-	rendered := stepRendered(masked, stash, links, embed, src.Rendered)
-	var out strings.Builder
-	last := 0
-	for i, ix := range links {
-		at := embed(ix)
-		if at == nil || !rendered(i) {
-			continue
-		}
-		if n, ok := stepEmbed(masked[ix[0]:ix[1]], at, home, src, where); ok {
-			out.WriteString(masked[last:ix[0]] + n)
-			last = ix[1]
-		}
-	}
-	if last == 0 {
+	changed := false
+	stepped := TasksRE.ReplaceAllStringFunc(masked, func(m string) string {
+		n, ok := stepEmbed(m, TasksRE.FindStringSubmatchIndex(m), home, src, where)
+		changed = changed || ok
+		return n
+	})
+	if !changed {
 		return text
 	}
-	out.WriteString(masked[last:])
-	return head + mdtext.UnmaskCode(out.String(), stash)
-}
-
-// stepEmbedAt: the TasksRE match (its indexes) that the link at ix in
-// masked is, nil where it is none: no embed, an escaped one, or one whose
-// words hold a blank line.
-func stepEmbedAt(masked string, ix []int) []int {
-	m := masked[ix[0]:ix[1]]
-	at := TasksRE.FindStringSubmatchIndex(m)
-	if at == nil || at[0] != 0 || at[1] != len(m) || stepBlankLineRE.MatchString(m) || ix[0] > 0 && masked[ix[0]-1] == '\\' {
-		return nil
-	}
-	return at
+	return head + mdtext.UnmaskCode(stepped, stash)
 }
 
 // stepEmbed: the embed m (its TasksRE indexes at) as format 3 reads it
@@ -101,28 +71,6 @@ func stepEmbed(m string, at []int, home taskmodel.Owner, src TabStepSources, whe
 		args = " " + args
 	}
 	return m[:at[2]] + args + m[at[3]:], true
-}
-
-// stepRendered: whether the i-th of links (in masked, MaskCode's body
-// with stash) renders as a link, as of says (nil: each one does). An
-// embed across lines is asked on one line, which render takes for no
-// link: its line breaks as spaces, the rest as written.
-func stepRendered(masked string, stash []string, links [][]int, embed func([]int) []int, of func(string) map[int]string) func(int) bool {
-	if of == nil {
-		return func(int) bool { return true }
-	}
-	flat := []byte(masked)
-	for _, ix := range links {
-		if embed(ix) != nil {
-			for j := ix[0]; j < ix[1]; j++ {
-				if flat[j] == '\n' || flat[j] == '\r' {
-					flat[j] = ' '
-				}
-			}
-		}
-	}
-	got := of(mdtext.UnmaskCode(string(flat), stash))
-	return func(i int) bool { _, ok := got[i]; return ok }
 }
 
 // stepEmbedArgs: an embed's params as format 3 reads them, and true where
@@ -202,7 +150,7 @@ func stepEmbedView(words []string, second string, home taskmodel.Owner, src TabS
 	switch {
 	case IsTrue(p.Get("updates")):
 	case !p.Has("list") && !p.Has("view"):
-		if v := stepAllView(second, home, src, where); v != "" {
+		if v := stepAllView(second, src, where); v != "" {
 			return "view=" + v, true
 		}
 	case strings.EqualFold(p.Get("view"), "today"):
@@ -224,10 +172,10 @@ func stepEmbedView(words []string, second string, home taskmodel.Owner, src TabS
 // stepAllView: the view= of an All tasks embed without one, as view=
 // writes it: the tab labels= named second (second), where All tasks'
 // set has it, else All tasks' first filter tab; without second, so only
-// where Full; "" none, and so where home isn't the main space's (another
-// place's tab isn't named in its text).
-func stepAllView(second string, home taskmodel.Owner, src TabStepSources, where string) string {
-	if second == "" && !src.Full || home != taskmodel.SharedOwner {
+// where Full; "" none. All tasks' set is the main space's, whose tabs
+// any place's text may name (every reader sees them).
+func stepAllView(second string, src TabStepSources, where string) string {
+	if second == "" && !src.Full {
 		return ""
 	}
 	return viewParam(cmp.Or(OpenedTab(second, src.All, ""), firstFilterTab(src.All)), where)
@@ -237,8 +185,8 @@ func stepAllView(second string, home taskmodel.Owner, src TabStepSources, where 
 // as written) becomes, and true where it changes: the name of the first
 // filter tab of the list or All tasks (where that isn't Today itself);
 // on the Inbox, which has no such tab, none ("": it goes), and so on a
-// list of another place than home (its tab isn't named in home's text:
-// the list opens where its own view says). My tasks' stays (its set has
+// list neither the main space's nor home's (its tab isn't named in
+// text a wider place may read: the list opens where its own view says). My tasks' stays (its set has
 // Today), as does one of a list the step doesn't know, or a tab view=
 // can't name.
 func stepTodayView(list string, home taskmodel.Owner, src TabStepSources, where string) (string, bool) {
@@ -256,7 +204,7 @@ func stepTodayView(list string, home taskmodel.Owner, src TabStepSources, where 
 	if !known || first == "" || strings.EqualFold(first, "today") {
 		return "", false
 	}
-	if owner != home {
+	if owner != home && owner != taskmodel.SharedOwner {
 		return "", true
 	}
 	v := viewParam(first, where)

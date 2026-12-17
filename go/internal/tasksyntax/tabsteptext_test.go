@@ -1,7 +1,6 @@
 package tasksyntax
 
 import (
-	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
 )
@@ -40,7 +39,7 @@ func tabStepTextSources(full bool) TabStepSources {
 // needs no change stay as written, and a second step changes nothing.
 func TestStepTabsText(t *testing.T) {
 	t.Parallel()
-	main, dev := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev")
+	main, dev, alice := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("alice")
 	cases := []struct {
 		in   string
 		home taskmodel.Owner
@@ -73,13 +72,19 @@ func TestStepTabsText(t *testing.T) {
 		{"[[tasks: list=bare view=today]]", main, true, "[[tasks: list=bare view=today]]"},
 		{"[[tasks: list=notes view=today]]", dev, true, "[[tasks: list=notes view=Sprint_planning]]"},
 		{"[[tasks: list=notes view=today]]", main, true, "[[tasks: list=notes view=today]]"},
-		// view=today and labels= of a list or All tasks of another place
-		// than the text's: the list's own view says where it opens
+		// view=today of a list of another place than the text's, not the
+		// main space's: the list's own view says where it opens
 		{"[[tasks: list=dev/notes view=today]]", main, true, "[[tasks: list=dev/notes]]"},
-		{"[[tasks: list=main/shop view=today tag=x]]", dev, true, "[[tasks: list=main/shop tag=x]]"},
-		{"[[tasks: view=today]]", dev, true, "[[tasks: ]]"},
-		{"[[tasks: labels=Open,Later]]", dev, true, "[[tasks: ]]"},
-		{"[[tasks:]]", dev, true, "[[tasks:]]"},
+		{"[[tasks: list=dev/notes view=today]]", alice, true, "[[tasks: list=dev/notes]]"},
+		// All tasks and a main-space list in any place's text: their tabs
+		// are the main space's, which every reader sees
+		{"[[tasks: list=main/shop view=today tag=x]]", dev, true, "[[tasks: list=main/shop view=Errands tag=x]]"},
+		{"[[tasks: list=main/shop view=today]]", alice, true, "[[tasks: list=main/shop view=Errands]]"},
+		{"[[tasks: list=main/plain view=today]]", alice, true, "[[tasks: list=main/plain view=today]]"},
+		{"[[tasks: view=today]]", dev, true, "[[tasks: view=Doing]]"},
+		{"[[tasks: labels=Open,Later]]", dev, true, "[[tasks: view=Later]]"},
+		{"[[tasks:]]", alice, true, "[[tasks: view=Doing]]"},
+		{"[[tasks:]]", dev, false, "[[tasks:]]"},
 		// a tab named as a view (Closed) is never written as view=
 		{"[[tasks: list=shut view=today]]", main, true, "[[tasks: list=shut view=today]]"},
 		{"[[tasks: labels=Open,Closed]]", main, false, "[[tasks: ]]"},
@@ -98,12 +103,16 @@ func TestStepTabsText(t *testing.T) {
 		{"[[tasks: mine=1\n  limit=2\n  tag=x]]", main, true, "[[tasks: list=mine\n  tag=x]]"},
 		{"[[tasks: limit=2\r\n tag=x\r\n]]", main, false, "[[tasks: tag=x\r\n]]"},
 		{"[[tasks: tag=x\nassignee=me]]", main, true, "[[tasks: tag=x\nassignee=me view=Doing]]"},
-		// no embed: one whose words hold a [[ or a blank line, an escaped
-		// one, the front matter's
-		{"Type [[tasks: and see\n\nthe [[Help]] page", main, true, "Type [[tasks: and see\n\nthe [[Help]] page"},
-		{"[[tasks: mine=1\n\nlimit=2]]", main, true, "[[tasks: mine=1\n\nlimit=2]]"},
-		{"[[tasks: mine=1\n \r\nlimit=2]]", main, true, "[[tasks: mine=1\n \r\nlimit=2]]"},
-		{"\\[[tasks: mine=1]]", main, true, "\\[[tasks: mine=1]]"},
+		// every embed a page renders (as web's renderMd: past the front
+		// matter and code, each TasksRE match): one whose words hold a [[
+		// or a blank line, an escaped one, one in an indented block or an
+		// HTML comment; not the front matter's
+		{"Type [[tasks: mine=1 see\n\nthe [[Help]] page", main, true, "Type [[tasks: list=mine see\n\nthe [[Help]] page"},
+		{"[[tasks: mine=1\n\nlimit=2]]", main, true, "[[tasks: list=mine]]"},
+		{"[[tasks: mine=1\n \r\nlimit=2 tag=x]]", main, true, "[[tasks: list=mine tag=x]]"},
+		{"\\[[tasks: mine=1]]", main, true, "\\[[tasks: list=mine]]"},
+		{"Text\n\n    [[tasks: mine=1]]\n\n- a\n\n      [[tasks: mine=1]]\n", main, true, "Text\n\n    [[tasks: list=mine]]\n\n- a\n\n      [[tasks: list=mine]]\n"},
+		{"<!-- [[tasks: mine=1]] -->", main, true, "<!-- [[tasks: list=mine]] -->"},
 		{"---\nnote: \"[[tasks: mine=1]]\"\n---\n[[tasks: mine=1]]\n", main, true, "---\nnote: \"[[tasks: mine=1]]\"\n---\n[[tasks: list=mine]]\n"},
 	}
 	for _, c := range cases {
@@ -138,27 +147,4 @@ func TestTabStepNamesNoTabAsAView(t *testing.T) {
 	tabStepHas(t, private, `{"name": "todo", "tabs": [`)
 	mine := `{"lists": [], "mine": {"view": "today"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Closed", "filter": "by:today"}]}`
 	tabStepHas(t, tabStepTaken(t, mine, taskmodel.UserOwner("alice"), TabStepScope{Full: true}), `"mine": {"view": "today"}`)
-}
-
-// Only an embed that renders as a link is stepped (src.Rendered, by the
-// link's place among the body's [[…]]): one render takes for none stays as
-// written, here the second, which the step alone would change. An embed across
-// lines is asked on one line, its line breaks as spaces, and the code
-// masked for the step is given back to render as written.
-func TestStepTabsTextAsksWhatRenders(t *testing.T) {
-	t.Parallel()
-	src := tabStepTextSources(true)
-	var asked []string
-	src.Rendered = func(body string) map[int]string {
-		asked = append(asked, body)
-		return map[int]string{3: ""}
-	}
-	in := "<!-- [[tasks: mine=1]] -->\n[[tasks: mine=1\n  limit=2]] `[[x]]`\n\n    [[tasks: mine=1]]\n[[tasks: list=shop view=today]]\n"
-	want := "<!-- [[tasks: mine=1]] -->\n[[tasks: mine=1\n  limit=2]] `[[x]]`\n\n    [[tasks: mine=1]]\n[[tasks: list=shop view=Errands]]\n"
-	if got := StepTabsText(in, taskmodel.SharedOwner, src, "page"); got != want {
-		t.Errorf("got  %q\nwant %q", got, want)
-	}
-	if len(asked) != 1 || asked[0] != strings.Replace(in, "mine=1\n  limit", "mine=1   limit", 1) {
-		t.Errorf("render asked %q", asked)
-	}
 }

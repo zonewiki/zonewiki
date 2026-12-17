@@ -129,14 +129,15 @@ func TestTabStepSkipsAPageItCantRead(t *testing.T) {
 	}
 }
 
-// The step's text rules as the step gives them: an embed in an indented
-// block or escaped is no embed, and stays (render.RenderedWikilinks); one
-// across lines is one, its line breaks kept.
-func TestTabStepTextLeavesWhatRendersNoEmbed(t *testing.T) {
+// The step's text rules as the step gives them: every embed a page
+// renders is stepped, as web's renderMd finds them (past the front matter
+// and code, each TasksRE match): one in an indented block, escaped, in an
+// HTML comment, across lines, and one whose words hold a blank line.
+func TestTabStepTextStepsWhatAPageRenders(t *testing.T) {
 	t.Parallel()
 	src := tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
-	in := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n- [[tasks: mine=1\n  limit=2 tag=x]]\n"
-	want := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n- [[tasks: list=mine tag=x]]\n"
+	in := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n<!-- [[tasks: mine=1]] -->\n\n- [[tasks: mine=1\n  limit=2 tag=x]]\n\n[[tasks: mine=1\n\nlimit=2]] `[[tasks: mine=1]]`\n"
+	want := "Text\n\n    [[tasks: list=mine]]\n\n\\[[tasks: list=mine]]\n\n<!-- [[tasks: list=mine]] -->\n\n- [[tasks: list=mine tag=x]]\n\n[[tasks: list=mine]] `[[tasks: mine=1]]`\n"
 	if got := tasksyntax.StepTabsText(in, taskmodel.SharedOwner, src, ""); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
