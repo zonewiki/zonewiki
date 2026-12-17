@@ -557,9 +557,11 @@ func (sv *Server) apiSave(ph shared.PagesHeld, w http.ResponseWriter, r *http.Re
 // editor asking whether someone changed it since (Live changes in
 // docs/spec/editor.md), to whoever may open its editor. With hash, the one
 // the editor holds, and the page changed since: also its text (the
-// section whose heading line is h, and its range), who changed it, kept as
-// a given base that the editor's next save merges from. An editor with
-// nothing typed since its last save takes it (takeMerged). Nothing is
+// section whose heading line is h, and its range) and who changed it; kept
+// as a given base for the editor's next save to merge from where no list
+// has it (a save kept its own: kept again per question, a busy page's
+// texts would push out other editors' bases). An editor with nothing
+// typed since its last save takes it (takeLive). Nothing is
 // written: a save of the editor's unchanged text would commit another's
 // draft first, or note the page as its user's draft (sameTextDraft). Not
 // counted as use for the idle exit (countRequests).
@@ -596,7 +598,9 @@ func (sv *Server) apiPageHash(w http.ResponseWriter, r *http.Request) {
 		answer["start_char"], answer["end_char"] = start, end
 		text = strings.TrimRight(mdtext.RuneSlice(text, start, end), "\n")
 	}
-	sv.wk.Pages.KeepGivenBase(*s.Current)
+	if _, kept := sv.wk.Pages.BaseText(answer["file_hash"].(string)); !kept {
+		sv.wk.Pages.KeepGivenBase(*s.Current) // a hand edit's, an assistant's: no save kept it
+	}
 	answer["content"], answer["by"] = text, sv.wk.Pages.OtherAuthor(sv.wk.Access.PagePathKey(slug), rq.User.Name)
 	writeJSON(w, http.StatusOK, answer)
 }

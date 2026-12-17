@@ -123,6 +123,96 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_su
     page_editor(bob).expect_text(PAGE.replace("Second.", "Second. By Bob.!"))
 
 
+def live_asked(pg):
+    """pg's editor, live changes on, asked whether its page changed (the
+    pointer moved, someone is at the tab) and had its answer."""
+    pg.unroute("**/api/page-hash/**")
+    with pg.expect_response("**/api/page-hash/**", timeout=8000):
+        pg.mouse.move(3, 3)
+        pg.mouse.move(9, 9)
+    pg.wait_for_timeout(100)   # the answer taken
+
+
+def no_merge_note(pg):
+    """No merge note under Done now (it hides itself after 5 s, so expect's
+    wait would pass anyway)."""
+    assert pg.evaluate("document.getElementById('merge-note').hidden")
+
+
+def asks_nothing(pg):
+    """pg's editor, live changes on, the pointer moved twice over two of
+    its turns, doesn't ask whether its page changed."""
+    pg.unroute("**/api/page-hash/**")
+    asked = []
+    pg.on("request", lambda r: asked.append(r.url) if "/api/page-hash/" in r.url else None)
+    for at in (3, 9):
+        pg.mouse.move(at, at)
+        pg.wait_for_timeout(5600)
+    assert asked == []
+
+
+def test_a_section_editor_takes_no_note_for_another_section(editors, wiki):
+    """bob changes ## One; alice's editor on ## Two takes the new hash and
+    range alone: no note, and her next save is no merge."""
+    alice, bob = editors
+    alice.goto("/edit/plans?section=2")
+    page_editor(alice).expect_text("## Two\n\nSecond.")
+    type_after(bob, " By Bob.", "First.")
+    saved(bob)
+    live_asked(alice)
+    no_merge_note(alice)
+    page_editor(alice).expect_text("## Two\n\nSecond.")
+    type_after(alice, " By Alice.", "Second.")
+    with alice.expect_response("**/api/save/plans") as res:
+        pass
+    assert not res.value.json().get("merged")
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. By Alice.")
+
+
+def test_an_idle_editor_types_on_unsaved_and_takes_nothing(editors, wiki):
+    """alice's typing isn't saved (her saves fail): she isn't asked about,
+    nor given, a change made elsewhere; her next save merges it."""
+    alice, bob = editors
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " By Alice.", "First.")
+    alice.wait_for_timeout(2500)   # her auto-save tried and failed
+    asks_nothing(alice)
+    page_editor(alice).expect_text(PAGE.replace("First.", "First. By Alice."))
+    no_merge_note(alice)
+
+
+def test_an_editor_with_the_banner_up_asks_nothing(clash):
+    """The clash banner is up: the editor doesn't ask, its text stays."""
+    alice, _, _ = clash
+    asks_nothing(alice)
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_change_the_visual_editor_cant_take_says_nothing_and_isnt_tried_again(editor_surface, editors, wiki):
+    """bob's text can't be shown (the visual surface can't read it, nor hand
+    its own to markdown): nothing is put in, no note, and the same change
+    isn't tried again at the next question."""
+    alice, bob = editors
+    page_editor(alice)
+    alice.evaluate("""async () => {
+        const s = (await import('/public/js/editor.js')).editorSurface;
+        window.zoneTriedApply = 0;
+        s.applyText = () => { window.zoneTriedApply++; throw new Error('a test: the merged text'); };
+        s.getText = () => null;
+    }""")
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    live_asked(alice)
+    no_merge_note(alice)
+    with alice.expect_response("**/api/page-hash/**", timeout=8000):
+        alice.mouse.move(20, 20)
+    alice.wait_for_timeout(100)
+    assert alice.evaluate("window.zoneTriedApply") == 1
+    no_merge_note(alice)
+
+
 @pytest.mark.both_surfaces
 def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
     """alice types on before her save's merged answer is back: her textarea
@@ -204,7 +294,7 @@ def test_keep_mine_overwrites_with_theirs_in_git(clash, wiki):
     # Her editor saves on from what Keep mine wrote: no merge, no banner.
     type_after(alice, " Again.", "By Alice.")
     saved(alice)
-    expect(alice.locator("#merge-note")).to_be_hidden()
+    no_merge_note(alice)
     expect(alice.locator(".conflict-banner")).to_have_count(0)
     assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice. Again.")
 

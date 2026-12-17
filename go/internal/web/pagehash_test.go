@@ -2,10 +2,12 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 	"zonewiki/internal/access"
@@ -82,5 +84,40 @@ func TestAnEditorsQuestionIsNoUse(t *testing.T) {
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/page-hash/p?hash=x", nil))
 	if idle.asked.Load() || idle.last.Load() != at.Add(-time.Minute).UnixNano() {
 		t.Error("the editor's question counted as a request")
+	}
+}
+
+// An editor's question keeps the text it hands out as a base only where
+// no list has it yet (a hand edit, not a save, which kept its own): an
+// idle editor asking after each of bob's saves of a long page pushes out
+// no other editor's base, so carol's save from her /edit still merges.
+func TestAnEditorsQuestionKeepsNoBaseTwice(t *testing.T) {
+	wk := wikitest.New(t, nil)
+	wikitest.WithUsers(t, wk, "alice", "bob", "carol")
+	p := "# P\n\nbob\n\ncarol\n\n" + strings.Repeat("long ", 1<<18) + "\n" // 1.25 MB: 20 MB of bases in 16 versions
+	wikitest.LandTexts(t, wk, "", "Add p", map[string]*string{"p.md": &p})
+	carols := wk.Pages.KeepGivenBase(p) // carol's /edit
+	alices, held := carols, carols
+	for i := range 20 {
+		bobs := strings.Replace(p, "bob\n", fmt.Sprintf("bob %d\n", i), 1)
+		if w := saveChangedPost(wk, "bob", "/api/save/p", url.Values{"content": {bobs}, "file_hash": {held}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+			t.Fatalf("bob's save %d: %d %s", i, w.Code, w.Body)
+		}
+		held = mdtext.ContentHash(bobs)
+		_, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {alices}})
+		alices = a["file_hash"].(string)
+	}
+	mine := strings.Replace(p, "carol\n", "carol's\n", 1)
+	if w := saveChangedPost(wk, "carol", "/api/save/p", url.Values{"content": {mine}, "file_hash": {carols}, "merge": {"1"}}, underPagesLock(web(wk), web(wk).apiSave)); w.Code != 200 {
+		t.Errorf("carol's save from her /edit, lines not clashing: %d %s", w.Code, w.Body)
+	}
+	// A hand edit no save kept: kept, for the editor's next save to merge from.
+	hand := "# P\n\nby hand\n"
+	wikitest.ByHand(t, wk, "p.md", &hand)
+	if _, a := pageHashAsk(t, wk, "alice", "p", url.Values{"hash": {alices}}); a["content"] != hand {
+		t.Fatalf("a hand edit: %v", a)
+	}
+	if text, kept := wk.Pages.BaseText(mdtext.ContentHash(hand)); !kept || text != hand {
+		t.Error("a hand edit handed out isn't kept as a base")
 	}
 }

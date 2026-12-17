@@ -322,13 +322,17 @@ if (editorTextarea && previewPane) {
       clearTimeout(autoSaveTimer);
       autoSaveTimer = setTimeout(autoSave, 2000);
     }
+    mergeNote(json.by);
+  }
+
+  // The note under Done for 5 s: whose changes came in (by: "" not known).
+  function mergeNote(by) {
     const note = document.getElementById('merge-note');
-    if (note) {
-      note.textContent = json.by ? `Merged ${json.by}’s changes` : 'Merged changes made meanwhile';
-      note.hidden = false;
-      clearTimeout(note.timer);
-      note.timer = setTimeout(() => { note.hidden = true; }, 5000);
-    }
+    if (!note) return;
+    note.textContent = by ? `Merged ${by}’s changes` : 'Merged changes made meanwhile';
+    note.hidden = false;
+    clearTimeout(note.timer);
+    note.timer = setTimeout(() => { note.hidden = true; }, 5000);
   }
 
   function autoSave() {
@@ -362,10 +366,13 @@ if (editorTextarea && previewPane) {
   // Live changes (docs/spec/editor.md): every 5 s while the tab is in front
   // and used, ask whether the page changed since the text this editor
   // holds. Nothing typed since the last save: take the page as it is now,
-  // as a merged save's (takeMerged: one undoable step, the note). Typed:
-  // nothing here, the auto-save that comes merges. In the save queue, so
-  // it never crosses a save; nothing is written.
+  // as a merged save's text is taken (applyMerged: one undoable step, the
+  // note); a section whose text is the same takes the hash and range
+  // alone, no note; a text the editor can't show isn't tried again for
+  // the same hash. Typed: nothing here, the auto-save that comes merges.
+  // In the save queue, so it never crosses a save; nothing is written.
   const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
+  let liveRefused = '';
   function takeLive() {
     return queueSave(async () => {
       const held = sectionHashEl?.value;
@@ -378,8 +385,15 @@ if (editorTextarea && previewPane) {
         if (!res.ok) return;
         json = await res.json();
       } catch { return; }
-      if (typeof json.content !== 'string' || sectionHashEl.value !== held || !holds(lastSaved)) return;
-      takeMerged({ ...json, merged: true, sent_hash: held }, lastSaved);
+      if (typeof json.content !== 'string' || json.file_hash === liveRefused) return;
+      if (sectionHashEl.value !== held || !holds(lastSaved)) return;
+      if (json.content !== lastSaved.content) {
+        if (!applyMerged(json.content)) { liveRefused = json.file_hash; return; }
+        mergeNote(json.by);
+      }
+      lastSaved = mark(json.content);
+      setHash(json.file_hash, json.start_char, json.end_char);
+      saveDot.classList.remove('unsaved');
     });
   }
   if (pageHashUrl) whileUsed(takeLive, 5000);

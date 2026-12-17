@@ -700,12 +700,14 @@ Every 5 seconds, while its tab is in front and someone used it since the last ti
 | The editor | What it does |
 |---|---|
 | Everything typed is saved, the page unchanged | nothing |
-| Everything typed is saved, the page changed | takes the page as it is now as a merged save's answer (`takeMerged`, A merged save in the editor): one undoable step, the note "Merged bob's changes", the new hash and section range |
+| Everything typed is saved, the page changed | takes the page as it is now as a merged save's text is taken (`applyMerged`, A merged save in the editor): one undoable step, the note "Merged bob's changes", the new hash and section range |
+| A section editor, only other sections changed (its text the same) | takes the new hash and range alone: no note |
+| The text can't be put in (the visual editor can't show it, nor go to markdown) | nothing, no note, and not tried again for that hash |
 | Typed since its last save | nothing: the auto-save, 2 s after the last key, merges (Merge on save) or brings up the banner (A clash) |
 | The banner up, Merge by hand's markers, Done sent, a new page not saved yet | nothing |
 
 The answer is the page's hash alone (`{file_hash}`, `mdtext.ContentHash` of the file as the store reads it, no git) while it is the one sent;
-changed, it adds the text (`content`, a section's with `start_char`/`end_char`, none where its heading isn't there once) and `by`, as a merged save's, and keeps the text as a given base, which the editor's next save merges from (The texts merged from).
+changed, it adds the text (`content`, a section's with `start_char`/`end_char`, none where its heading isn't there once) and `by`, as a merged save's, and keeps the text as a given base, which the editor's next save merges from (The texts merged from), only where neither list has it (a hand edit, an assistant's write): a save's text is kept by the save, and an idle editor asking after each of a busy page's saves would otherwise push out the bases of editors typing on (`TestAnEditorsQuestionKeepsNoBaseTwice`).
 Nothing is written: a save of the editor's unchanged text with `merge=1` would merge to the page's text, but a save of the text a page holds commits another user's draft there first and notes its writer where nobody is (`sameTextDraft`), so asking would make a version or a draft of someone who typed nothing.
 Who may ask is who may open the page's editor (`refusePage`, `refuseWrite`), a visitor of a wiki public to edit too (`visitorEdits`); it isn't use for the idle exit (`countRequests`, Started by systemd in `docs/spec/deployment.md`).
 
