@@ -33,6 +33,9 @@ import (
 // section's anchor, and whether it kept any of the note's (kept) and of
 // the page's (keptPage).
 func (pg *Pages) AppendQuicknote(ph shared.PagesHeld, user access.Asker, slug, target, heading, suffix string) (anchor string, kept, keptPage bool, err error) {
+	if err := pg.CheckHeld(ph, "AppendQuicknote"); err != nil {
+		return "", false, false, err
+	}
 	slug, target = entryName(slug), entryName(target)
 	oldPath, err := pg.NotePath(user, slug)
 	if err != nil {

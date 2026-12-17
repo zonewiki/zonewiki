@@ -176,6 +176,9 @@ func (pg *Pages) freeImportName(up place.Place, name string, given map[string]bo
 // (CheckRoom). The files land with the pages, in one landing
 // (WritePagesOp's files): all or none. Returns how many pages had text kept (the home).
 func (pg *Pages) ImportOp(ph shared.PagesHeld, user access.Asker, folder string, plan *mdimport.Plan, src fs.FS, from, suffix string) (kept int, err error) {
+	if err := pg.CheckHeld(ph, "ImportOp"); err != nil {
+		return 0, err
+	}
 	to, err := pg.checkImportFolder(user, folder)
 	if err != nil {
 		return 0, err

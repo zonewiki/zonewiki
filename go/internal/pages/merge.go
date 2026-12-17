@@ -46,6 +46,9 @@ import (
 // (no commit per pause in typing). A commit that fails stops the write,
 // as keepPending's does.
 func (pg *Pages) CommitOthersDraft(ph shared.PagesHeld, user access.Asker, slug, path string) error {
+	if err := pg.CheckHeld(ph, "CommitOthersDraft"); err != nil {
+		return err
+	}
 	rel, ok := pg.WikiRel(path)
 	if !ok {
 		return nil
@@ -105,6 +108,9 @@ func (pg *Pages) othersDrafts(user access.Asker, in func(rel string) bool) ([]st
 // committing it would be a write where its writer may not write, or of
 // what isn't the write's.
 func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in func(rel string) bool) error {
+	if err := pg.CheckHeld(ph, "CommitOthersDrafts"); err != nil {
+		return err
+	}
 	if in == nil {
 		in = func(string) bool { return true }
 	}
@@ -181,6 +187,9 @@ func (pg *Pages) CommitOthersDrafts(ph shared.PagesHeld, user access.Asker, in f
 // (CanSeePath), one they may not commit (mayCommit) as theirs to read
 // only (ReadOnlyWhy), with nothing committed, whatever the caller asked.
 func (pg *Pages) CommitFile(ph shared.PagesHeld, user access.Asker, rel string) error {
+	if err := pg.CheckHeld(ph, "CommitFile"); err != nil {
+		return err
+	}
 	if !pg.CanSeePath(user, rel) {
 		return refusal.ErrNotFound
 	}

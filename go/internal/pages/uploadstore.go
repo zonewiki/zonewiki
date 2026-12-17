@@ -35,6 +35,9 @@ import (
 // store can't look at at its name refuses it too (MsgUploadUnwritable),
 // never read as nothing there.
 func (pg *Pages) StoreUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string, seen shared.UploadSeen) error {
+	if err := pg.CheckHeld(ph, "StoreUpload"); err != nil {
+		return err
+	}
 	if err := pg.MayUpload(user, owner); err != nil {
 		return err
 	}
@@ -126,6 +129,9 @@ func uploadRefusal(rel, filename string, err error) error {
 // (FreeUploadName), never over a file: one put at that name meanwhile
 // gets the next free name once, then refuses. The name it was stored as.
 func (pg *Pages) StoreFreeUpload(ph shared.PagesHeld, user access.Asker, owner place.Place, filename string, src io.ReadSeeker, via string) (string, error) {
+	if err := pg.CheckHeld(ph, "StoreFreeUpload"); err != nil {
+		return "", err
+	}
 	for try := 1; ; try++ {
 		name, err := pg.freeUploadName(owner, filename)
 		if err != nil {

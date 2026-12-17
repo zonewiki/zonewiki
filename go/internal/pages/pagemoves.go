@@ -25,6 +25,9 @@ import (
 // re-points are committed, and of no other: a refused move commits
 // nothing (othersFirst).
 func (pg *Pages) MovePage(ph shared.PagesHeld, user access.Asker, oldPath, newPath, slug, newSlug, message string, first func() error) ([]string, error) {
+	if err := pg.CheckHeld(ph, "MovePage"); err != nil {
+		return nil, err
+	}
 	moves := map[string]string{slug: newSlug}
 	changed, linkErr, err := pg.MoveWithLinks(ph, user, [][2]string{{oldPath, newPath}}, moves, map[string]string{newSlug: newPath}, message, newSlug, first)
 	if err != nil && !pagefiles.WrittenAnyway(err) {
@@ -79,6 +82,9 @@ func (pg *Pages) writtenBy(files []string) func(rel string) bool {
 // of the folder's pages skipped one it couldn't read (folderPages). first, then the other users'
 // drafts, as for MovePage.
 func (pg *Pages) MoveFolder(ph shared.PagesHeld, user access.Asker, folder, newFolder, message string, first func() error) ([][2]string, []string, error) {
+	if err := pg.CheckHeld(ph, "MoveFolder"); err != nil {
+		return nil, nil, err
+	}
 	var moves, pairs [][2]string
 	moved, paths := map[string]string{}, map[string]string{}
 	pages, err := pg.folderPages(context.Background(), folder)

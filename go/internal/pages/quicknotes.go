@@ -47,6 +47,9 @@ func AppendHeading(slug, title string) string { return title + " (" + NoteDate(s
 // between the look and the write (storage.ErrChanged: it isn't
 // overwritten) too, once (a second time: refused as the name taken).
 func (pg *Pages) CreateQuicknote(ph shared.PagesHeld, user access.Asker, title string, content *string, suffix string) (string, error) {
+	if err := pg.CheckHeld(ph, "CreateQuicknote"); err != nil {
+		return "", err
+	}
 	if title = strings.TrimSpace(title); title == "" {
 		title = "Untitled"
 	}
@@ -147,6 +150,9 @@ func (pg *Pages) NotePath(user access.Asker, slug string) (string, error) {
 // space it is a move to another space, asked first as any is (yes, as for
 // CheckRename). Returns the new slug, and whether it kept any.
 func (pg *Pages) MoveQuicknote(ph shared.PagesHeld, user access.Asker, slug, folder, name string, keepDate bool, suffix, yes string) (string, bool, error) {
+	if err := pg.CheckHeld(ph, "MoveQuicknote"); err != nil {
+		return "", false, err
+	}
 	slug, folder = entryName(slug), entryName(folder)
 	oldPath, err := pg.NotePath(user, slug)
 	if err != nil {

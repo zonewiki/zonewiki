@@ -89,6 +89,9 @@ func (u Uncommitted) Has(pg *Pages, rel, path string) (bool, error) {
 // stops the write: the text would be lost; so does a page the store
 // couldn't say is there.
 func (pg *Pages) KeepPending(ph shared.PagesHeld, path, slug string) (bool, error) {
+	if err := pg.CheckHeld(ph, "KeepPending"); err != nil {
+		return false, err
+	}
 	if path == "" {
 		return false, nil
 	}
@@ -143,6 +146,9 @@ func PendingPagesNote(n int, what string) string {
 // personal space's for "") when it is missing (committed in their name),
 // with PrivateHomeText or PrivateSpaceHomeText; returns its slug, "" where they have no such space.
 func (pg *Pages) EnsurePrivateHome(ph shared.PagesHeld, user access.Asker, name string) (string, error) {
+	if err := pg.CheckHeld(ph, "EnsurePrivateHome"); err != nil {
+		return "", err
+	}
 	slug := pg.PrivateSpaceHome(user, name)
 	if slug == "" {
 		return "", nil
@@ -176,6 +182,9 @@ func (pg *Pages) EnsurePrivateHome(ph shared.PagesHeld, user access.Asker, name 
 // zero Expect: landPage refuses it as there). made: it was written,
 // also where the error says it is not committed.
 func (pg *Pages) MakeHomeOp(ph shared.PagesHeld, user access.Asker, slug, text string) (made bool, err error) {
+	if err := pg.CheckHeld(ph, "MakeHomeOp"); err != nil {
+		return false, err
+	}
 	return pg.makeHomeIn(ph, user, slug, text, pg.PageStore(), false)
 }
 
@@ -183,6 +192,9 @@ func (pg *Pages) MakeHomeOp(ph shared.PagesHeld, user access.Asker, slug, text s
 // private space's, a made space's): a home made by hand after the look
 // is the home to open, no refusal (it is never written over).
 func (pg *Pages) EnsureHomeOp(ph shared.PagesHeld, user access.Asker, slug, text string) error {
+	if err := pg.CheckHeld(ph, "EnsureHomeOp"); err != nil {
+		return err
+	}
 	_, err := pg.makeHomeIn(ph, user, slug, text, pg.PageStore(), true)
 	return err
 }

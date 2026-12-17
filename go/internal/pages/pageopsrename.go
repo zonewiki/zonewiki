@@ -68,6 +68,9 @@ func (pg *Pages) CheckTarget(user access.Asker, slug, newSlug, yes string) error
 // sees (the links on everyone's pages follow, but what user is told of
 // counts nothing they may not see).
 func (pg *Pages) RenamePageOp(ph shared.PagesHeld, user access.Asker, slug, newSlug, suffix, yes string) (changed []string, kept bool, err error) {
+	if err := pg.CheckHeld(ph, "RenamePageOp"); err != nil {
+		return nil, false, err
+	}
 	slug, newSlug = entryName(slug), entryName(newSlug)
 	path, newPath, err := pg.CheckRename(user, slug, newSlug, yes)
 	if err != nil {
@@ -206,6 +209,9 @@ func (pg *Pages) folderUnread(folder string, err error) error {
 // Returns the (slug, new slug) moves, the files whose links changed of
 // those user sees (as RenamePageOp), and how many pages had text kept.
 func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix, yes string) (moves [][2]string, changed []string, kept int, err error) {
+	if err := pg.CheckHeld(ph, "MoveFolderOp"); err != nil {
+		return nil, nil, 0, err
+	}
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	paths, err := pg.CheckFolderMove(user, folder, newFolder, yes)
 	if err != nil {
@@ -216,6 +222,9 @@ func (pg *Pages) MoveFolderOp(ph shared.PagesHeld, user access.Asker, folder, ne
 
 // MoveFolderPages: MoveFolderOp of the pages' files (paths) its check gave.
 func (pg *Pages) MoveFolderPages(ph shared.PagesHeld, user access.Asker, folder, newFolder, suffix string, paths []string) (moves [][2]string, changed []string, kept int, err error) {
+	if err := pg.CheckHeld(ph, "MoveFolderPages"); err != nil {
+		return nil, nil, 0, err
+	}
 	folder, newFolder = entryName(folder), entryName(newFolder)
 	keep := func() (err error) {
 		kept, err = pg.KeepPendingPages(ph, paths, folder+"/")

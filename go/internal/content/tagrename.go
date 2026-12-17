@@ -278,6 +278,9 @@ type tagRename struct {
 // not yet in git is committed first. Not the tags in pages' frontmatter:
 // those sort pages.
 func (cn *Content) RenameTagOp(ph sharedpkg.PagesHeld, user access.Asker, tag, newName string, merge bool, suffix string) (*tagRename, error) {
+	if err := cn.CheckHeld(ph, "RenameTagOp"); err != nil {
+		return nil, err
+	}
 	if err := cn.MayWriteTasks(user); err != nil { // a tag's rename writes tasks: whoever may write them
 		return nil, err
 	}

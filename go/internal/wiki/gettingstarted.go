@@ -60,6 +60,9 @@ func examplePages() ([]pagespkg.PageWrite, error) {
 // (WritePagesOp), or when the home page changed after it was read (its
 // read's stamp: PageWrite.At).
 func (wk *Wiki) ExamplePagesOp(ph shared.PagesHeld, user access.Asker) error {
+	if err := wk.Shared.CheckHeld(ph, "ExamplePagesOp"); err != nil {
+		return err
+	}
 	return wk.examplePagesIn(ph, user, wk.Access.PageStore())
 }
 

@@ -50,6 +50,9 @@ import (
 // check, when given, is asked with the pages before anything is written
 // (the MCP tool's guides).
 func (cn *Content) UndoChangesOp(ph shared.PagesHeld, user access.Asker, versions []string, suffix string, check func(slugs []string) error) (*history.Undone, error) {
+	if err := cn.CheckHeld(ph, "UndoChangesOp"); err != nil {
+		return nil, err
+	}
 	plan, err := cn.undoPlanOf(user, versions)
 	if err != nil {
 		return nil, err
@@ -148,6 +151,9 @@ func (cn *Content) PlanUndo(a *pages.UndoAsk) (*pages.UndoPlan, error) {
 // back under the task files' lock, the uploads checked once more under
 // theirs, then every page and upload written.
 func (cn *Content) ApplyUndo(ph shared.PagesHeld, user access.Asker, plan *pages.UndoPlan, suffix string) (*history.Undone, error) {
+	if err := cn.CheckHeld(ph, "ApplyUndo"); err != nil {
+		return nil, err
+	}
 	done, message := plan.Done, plan.Message()
 	var tw *tasklogic.TaskUndoWrite
 	if len(plan.Tasks) > 0 {

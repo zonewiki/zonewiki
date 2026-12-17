@@ -90,6 +90,9 @@ type listRenamePlan struct {
 // the pages the rename will change as far as user sees them: its refusal
 // stops the rename (an assistant's guides, checkGuides).
 func (tk *Tasks) RenameListOp(ph shared.PagesHeld, user access.Asker, ref, newName, suffix string, check ...func(pages []string) error) (*listRename, error) {
+	if err := tk.CheckHeld(ph, "RenameListOp"); err != nil {
+		return nil, err
+	}
 	tk.TaskFiles.Lock() // who manages it asked under the lock its writes take
 	defer tk.TaskFiles.Unlock()
 	l, name, err := tk.ListRenameAsked(user, ref, newName)
@@ -362,6 +365,9 @@ func (p *listRenamePlan) scanPages(tk *Tasks, user access.Asker) error {
 // followed the list follows it by its new name, whatever the other
 // places' landings do.
 func (tk *Tasks) ApplyListRename(ph shared.PagesHeld, user access.Asker, plan *listRenamePlan, suffix string) (*listRename, error) {
+	if err := tk.CheckHeld(ph, "ApplyListRename"); err != nil {
+		return nil, err
+	}
 	l, name := plan.l, plan.name
 	regs, over, err := tk.listPlanAsked(user, plan)
 	if err != nil {

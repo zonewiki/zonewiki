@@ -289,6 +289,9 @@ func (sps *Spaces) SpaceHomeText(name string) string {
 // (ph), as every page write, so two first visits make it once. Who may not
 // write there is refused as for any page.
 func (sps *Spaces) MakeGroupHomeOp(ph shared.PagesHeld, user access.Asker, group string) error {
+	if err := sps.CheckHeld(ph, "MakeGroupHomeOp"); err != nil {
+		return err
+	}
 	slug := access.GroupHomeSlug(group)
 	// The name judged without a file (PageNamed), on every store.
 	if !sps.CanWrite(user, slug) || !sps.PageNamed(slug) {

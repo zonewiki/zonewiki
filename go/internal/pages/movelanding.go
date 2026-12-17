@@ -53,6 +53,9 @@ import (
 // nothing moved, or (pagefiles.WrittenAnyway) moved and not committed,
 // the other places then left as they were.
 func (pg *Pages) MoveWithLinks(ph shared.PagesHeld, user access.Asker, pairs [][2]string, moves, paths map[string]string, message, repointTo string, first func() error) (changed []string, linkErr, err error) {
+	if err := pg.CheckHeld(ph, "MoveWithLinks"); err != nil {
+		return nil, nil, err
+	}
 	plan, err := pg.PlanUploads(moves)
 	if err != nil {
 		return nil, nil, err // the uploads the pages show can't go along: nothing is written

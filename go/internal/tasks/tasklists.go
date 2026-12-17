@@ -937,6 +937,9 @@ func (tk *Tasks) moveListTasks(user access.Asker, tasks []*access.Task, from tas
 // ListTasksQuestion), until yes is the digest of that question
 // (AskError.Digest): a yes to a question changed since asks again.
 func (tk *Tasks) DeleteListOp(ph shared.PagesHeld, user access.Asker, ref, to string, wontDo bool, yes, suffix string) (int, error) {
+	if err := tk.CheckHeld(ph, "DeleteListOp"); err != nil {
+		return 0, err
+	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, target, err := tk.ListDeleteAsked(user, ref, to)
@@ -1188,6 +1191,9 @@ func (tk *Tasks) CheckShareList(user access.Asker, ref, group string) error {
 // (yes: the digest of its question, listShareAsked). Never the other way.
 // What names it follows where every reader sees it there (MoveListTo).
 func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
+	if err := tk.CheckHeld(ph, "ShareListOp"); err != nil {
+		return "", err
+	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, g, to, _, _, err := tk.listShareAsked(user, ref, group, yes)
@@ -1219,6 +1225,9 @@ func (tk *Tasks) ShareListOp(ph shared.PagesHeld, user access.Asker, ref, group,
 // (listFollowsMoved), whatever the other places' landings do. check (a
 // door's own) is asked as a rename asks it (RenameListOp).
 func (tk *Tasks) MoveListTo(ph shared.PagesHeld, user access.Asker, l tasksyntax.ListInfo, to access.Owner, message string, made func(*taskfiles.List), check []func(pages []string) error) error {
+	if err := tk.CheckHeld(ph, "MoveListTo"); err != nil {
+		return err
+	}
 	plan, err := tk.newMovePlan(user, l, to)
 	if err != nil {
 		return err
@@ -1416,6 +1425,9 @@ func (tk *Tasks) PinOrderOp(user access.Asker, refs []string) error {
 // (MoveListTo). Returns the
 // list's address there (ListRef).
 func (tk *Tasks) SetListPlaceOp(ph shared.PagesHeld, user access.Asker, ref, group, yes, suffix string, check ...func(pages []string) error) (string, error) {
+	if err := tk.CheckHeld(ph, "SetListPlaceOp"); err != nil {
+		return "", err
+	}
 	tk.TaskFiles.Lock()
 	defer tk.TaskFiles.Unlock()
 	l, to, _, _, err := tk.listPlaceAsked(user, ref, group, yes)
