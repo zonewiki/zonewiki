@@ -215,22 +215,18 @@ def test_the_main_space_is_its_lists_people(client, git_wiki_dir, monkeypatch, m
 
 
 def test_its_pages_carry_its_mark_while_everyone_isnt_in_it(client, git_wiki_dir, monkeypatch):
-    """Narrowed, a page of it carries 👥 and its title beside the page's
-    title, leading to its home, with who is in it in the tooltip and in the
-    phone's line; the page list marks none of its pages. With everyone in
-    it, no mark."""
+    """Narrowed, a page of it says 👥, its title and who is in it in the
+    row under the page's title, leading to its home; the page list marks
+    none of its pages. With everyone in it, no mark."""
     wiki = make_wiki(git_wiki_dir, monkeypatch, "title = Handbook\n" + NARROWED)
     sign_in(client, "alice")
     body = client.get("/page/plans", headers=HOST).get_data(as_text=True)
-    assert ('<a class="lock group-mark" href="/" title="Handbook: alice and carol see this page" '
-            'aria-label="A page of the space Handbook">👥 <span class="group-mark-name">Handbook</span></a>') in body
-    assert '<p class="page-seen">👥 Handbook: alice and carol see this page.</p>' in body
+    assert '<a class="page-seen" href="/">👥 Handbook: alice and carol see this page.</a>' in body
     listed = {p["slug"]: p for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert (listed["plans"]["group"], listed["plans"]["space"]) == ("", "")
     with_main(client, wiki, "members = everyone, carol:owns\n")
     sign_in(client, "alice")
-    assert until(lambda: "group-mark" not in client.get("/page/plans", headers=HOST).get_data(as_text=True))
-    assert '<p class="page-seen">👥' not in client.get("/page/plans", headers=HOST).get_data(as_text=True)
+    assert until(lambda: "page-seen" not in client.get("/page/plans", headers=HOST).get_data(as_text=True))
 
 
 @pytest.mark.parametrize("members", ["", "members = everyone\nowner = carol\n", "members = everyone:owns\n"])

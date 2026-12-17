@@ -21,10 +21,9 @@
   {{- end}}
 {{- end}}
 
-{{- /* Who sees the page (page_seen), the meta row, the page, its end. */}}
+{{- /* Why they only read it, the meta row (who sees the page first), the page, its end. */}}
 {{define "frame_main"}}
-{{- template "page_seen" .}}
-{{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-seen page-reads">{{.}}</p>{{end}}{{end}}
+{{- if not (or .Shell.Viewer .Shell.Visitor)}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{.MetaRowHTML}}
 {{- /* A key per checkbox line: a tick from this view finds its item even
     after the page changed (apiToggleCheckbox). */}}

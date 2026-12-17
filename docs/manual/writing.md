@@ -42,7 +42,7 @@ Your text is saved first, so a renamed page keeps it and you go on editing it un
 
 ## The formatting bar
 
-The row of buttons above the text helps you write Markdown; it doesn't hide it.
+The row of buttons above the text, beside **Done** on a wide screen, helps you write Markdown; it doesn't hide it.
 Each button works on the selected text or the line the cursor is on, and one `Ctrl+Z` undoes it.
 
 | Button | What it does | Key |
@@ -204,7 +204,7 @@ Your own choice wins over the default.
 A button is greyed out where it would change more than you asked, such as a heading inside a table cell.
 `Tab` in a list indents the item; press `Esc` and then `Tab` to leave the text for the next control.
 
-The toolbar is the first row of the page, beside **Done**, and stays at the top of the window while you scroll; the title is just below it, and you edit it right there.
+The toolbar is the bar at the top of the page, with **Done** and **⋯** at its end, and stays at the top of the window while you scroll; the title is just below it, and you edit it right there.
 Where the page is too narrow for all the buttons, or the caret is in a table, the lists, the table, undo and redo, Attach, Make a task and Task list are behind **⋯** (More formatting) at the toolbar's end.
 On a phone the toolbar sits below the text, just above the keyboard, and scrolls sideways.
 Tapping a button keeps the keyboard open.

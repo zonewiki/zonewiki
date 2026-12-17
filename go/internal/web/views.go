@@ -1353,6 +1353,8 @@ func (sv *Server) mayDiscuss(rq *shared.Req, slug string) bool {
 // metaRowView: the row below a page's title (meta_row): its tags and tldr,
 // when it last changed, and Commit while that change is uncommitted.
 type metaRowView struct {
+	Private  bool        // the page is the user's own: 🔒, in words
+	Mark     access.Mark // or its space's: who sees it, leading to the space's home (PageMark)
 	TagsHTML template.HTML
 	Tldr     string
 	Changed  *changedView

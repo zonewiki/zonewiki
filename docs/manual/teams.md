@@ -77,7 +77,7 @@ Not its tags, not its links, not its name.
 
 To anyone who may not see a page, it isn't there: it's left out of search, lists, backlinks and history, and opening its address says there is no such page.
 A link to it shows as plain words.
-Hover over a page's 🔒 or 👥 mark to see who reads and who writes it; on a phone a line under the title says it.
+The row under a page's title says who reads and who writes it, after 🔒 or 👥; click a space's to open its home.
 🔒 always means only you: a space of yours that others could join shows 👥 even while you are its only member.
 
 > [!WARNING]
@@ -107,7 +107,7 @@ A folder `spaces/<name>/` is a space: only the people on its member list see and
 Each space you are in has a pill in the module switcher (`g g`) that opens its home page; with several, the pill says **Spaces** and opens a menu.
 
 - To make a page in a space, link to it from one of the space's pages and click the link ([Links between private and shared pages](pages.md#links-between-private-and-shared-pages)).
-- A space's pages show 👥 and the space's title, such as **👥 Dev team**.
+- A space's pages say 👥, the space's title and who sees them under their title, such as **👥 Dev team: anna and bo see this page.**
   Files you upload to them stay in the space.
 - The space's title at the start of the breadcrumb lists its pages, with **New page here** and, on a folder, **Move folder…** ([Moving a page to more or fewer readers](#moving-a-page-to-more-or-fewer-readers)).
 

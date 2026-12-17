@@ -177,7 +177,7 @@ def test_the_editor_menu_holds_the_switch_rename_and_delete(new_page, wiki):
 
 def editor_menu_item(page, name):
     """Opens the editor's ⋯ and presses its item name."""
-    page.locator(".page-header .page-menu-btn").click()
+    page.locator(".edit-bar .page-menu-btn").click()
     page.get_by_role("menuitem", name=name).click()
 
 

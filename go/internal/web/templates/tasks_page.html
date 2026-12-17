@@ -95,7 +95,7 @@
 {{- if .Menu}}<div class="page-header-actions">
 {{- if .Menu}}<button type="button" class="btn page-menu-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="page-menu" title="More: settings, new list{{if .List}}, rename, pin, delete{{end}}{{if .Tag}}, rename the tag{{end}}, export, import" aria-label="More actions">⋯</button>{{end}}</div>{{end}}</header>
 {{- /* A list the user only reads: why, as a page of its place says it (ReadsAlone), but to a viewer, whose account changes nothing anywhere. */}}
-{{- if not .Shell.Viewer}}{{with .ReadsAlone}}<p class="page-seen page-reads">{{.}}</p>{{end}}{{end}}
+{{- if not .Shell.Viewer}}{{with .ReadsAlone}}<p class="page-reads">{{.}}</p>{{end}}{{end}}
 {{- if .Menu}}
 <div class="page-menu-backdrop" hidden></div><div class="page-menu" id="page-menu" role="menu" aria-label="Task list actions" hidden>
 {{- /* The view's own actions (js/tasksettings.js shows those it has, and runs

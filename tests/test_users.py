@@ -305,18 +305,18 @@ class TestMakeShared:
     def view(self, client, slug):
         return client.get(f"/page/{slug}", headers=HOST).data.decode()
 
-    def test_a_shared_page_offers_no_move_and_has_no_lock(self, alice):
+    def test_a_shared_page_offers_no_move_and_says_nobody_sees_it_alone(self, alice):
         body = self.view(alice, "ideas")
-        assert "Make private" not in body and "Make shared" not in body and 'class="lock"' not in body
+        assert "Make private" not in body and "Make shared" not in body and "page-seen" not in body
 
-    def test_a_private_page_offers_make_shared_and_has_a_lock(self, alice, git_wiki_dir):
+    def test_a_private_page_offers_make_shared_and_says_only_you_see_it(self, alice, git_wiki_dir):
         (git_wiki_dir / layout.own("alice")).mkdir(parents=True, exist_ok=True)
         (git_wiki_dir / layout.own("alice", "notes/deep.md")).parent.mkdir()
         (git_wiki_dir / layout.own("alice", "notes/deep.md")).write_text("# Deep\n")
         body = self.view(alice, layout.own("alice", "notes/deep"))
         assert "Make shared…" in body and "Make private" not in body
         assert share_choice(body, "notes/deep")
-        assert '<h1>Deep <span class="lock"' in body
+        assert f'<span class="page-seen">{say.PRIVATE_PAGE}</span>' in body
 
     def test_not_offered_for_homes_or_quicknotes(self, alice):
         alice.get("/private", headers=HOST)

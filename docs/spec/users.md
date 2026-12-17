@@ -1461,9 +1461,9 @@ It opens from the **user button** (`.top-user`, a round initial with the name as
 
 ### The lock
 
-A private page shows 🔒 (`.lock`) beside its title, in the search modal's page list (`private` in `/api/pages-list`) and on its search results (the result's meta starts with 🔒, `ResultMeta`); shared pages show none.
-🔒 marks a private space and nothing else: beside the title it is **🔒 Private** in the personal space and **🔒 title** in another private space, and a made space that so far holds only you keeps 👥 (The mark and the Spaces pill in `docs/spec/spaces.md`).
-**Who sees a page that isn't everyone's is its mark's tooltip** (🔒 "Private: only you see this page", 👥 "Dev team: anna and bo see this page"), and where there is no hover (a phone) a line under the title says it in words (`.page-seen`).
+A private page says **🔒 Only you see this page.** in the row under its title (`.page-seen`, the meta row's first thing, in the view and the editor), and shows 🔒 (`.lock`) in the search modal's page list (`private` in `/api/pages-list`) and on its search results (the result's meta starts with 🔒, `ResultMeta`); shared pages show none.
+🔒 marks a private space and nothing else: the row says **🔒 Only you see this page.** in the personal space and **🔒 title: only you see this page.** in another private space, and a made space that so far holds only you keeps 👥 (The mark and the Spaces pill in `docs/spec/spaces.md`).
+**Who sees a page that isn't everyone's is said in words**, on every screen, with no hover needed: 🔒 "Only you see this page.", 👥 "Dev team: anna and bo see this page.", a space's a link to its home.
 
 ### Make shared
 
@@ -1868,8 +1868,8 @@ Who sees what is kept there is said by the list while `everyone` isn't in it ("t
 
 ### The group's mark
 
-A group's page shows **👥** and the space's title beside its title, its name where it has none, and with its name ("Wiki (fake)", `SpaceLabel`) where its title is also the main space's or another space's the asker is in (`.group-mark`, `PageMark`, a link to the group's home; its tooltip says who sees the page: "Dev team: anna, bo and carol see this page", a group of more than eight by its number; where an entry of the list reads, its list as written, who reads and who writes, owners among who writes: "Handbook: everyone reads, @hr writes", more than eight entries of a role by their number, `whoReadsWrites`; a list that can't be read takes in no one and is said so, "nobody sees this page"), 👥 in the search modal's page list (`group` in `/api/pages-list`, its tooltip naming the space by its title, `space`), on a search result (`ResultMeta`: "👥 dev · edited …", the group named, not its path) and before a group's page in `[[` completion.
-A page of the main space shows the same mark while its everyone isn't in it (**👥 Wiki**, its title, leading to the wiki's home, who is in it in the tooltip and on a phone in the line under the title), not in the page list; a page of a main space everyone is in has none.
+A group's page says **👥**, the space's title and who sees the page in the row under its title: the title, its name where it has none, and with its name ("Wiki (fake)", `SpaceLabel`) where its title is also the main space's or another space's the asker is in (`a.page-seen`, `PageMark`, a link to the group's home: "Dev team: anna, bo and carol see this page", a group of more than eight by its number; where an entry of the list reads, its list as written, who reads and who writes, owners among who writes: "Handbook: everyone reads, @hr writes", more than eight entries of a role by their number, `whoReadsWrites`; a list that can't be read takes in no one and is said so, "nobody sees this page"), 👥 in the search modal's page list (`group` in `/api/pages-list`, its tooltip naming the space by its title, `space`), on a search result (`ResultMeta`: "👥 dev · edited …", the group named, not its path) and before a group's page in `[[` completion.
+A page of the main space shows the same mark while its everyone isn't in it (**👥 Wiki**, its title, leading to the wiki's home, with who is in it), not in the page list; a page of a main space everyone is in has none.
 🔒 stays what is yours alone.
 **The breadcrumb names the place, not the path** (`buildBreadcrumb`): "👥 Dev team › Roadmap" (the space's title) and "🔒 Private › Diary", the first crumb leading to the place's folder view, `/folder/<path>`; a page of the main space starts with the main space's crumb, leading to `/folder/` (The folder view in `docs/spec/navigation.md`).
 **Where a folder is chosen** (Move to wiki's folder field: `FolderChoices`) your places come first and are named, "👥 dev" for `spaces/dev/` and "🔒 Private" for your own folder, then the wiki's folders; what is typed and saved is the path.

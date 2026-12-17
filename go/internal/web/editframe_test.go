@@ -86,12 +86,13 @@ func TestEditFrameShowsWhatTheViewShows(t *testing.T) {
 
 // The title is edited in place (TitleInText) where the editor opens a
 // whole page whose text starts with its # title, after frontmatter and
-// blank lines: the frame has no h1, the mark of who sees it goes beside
-// the buttons. A section, a new page, a chat page (always in markdown,
-// its frontmatter first) and a text without a title first keep the
-// frame's h1. The saved page's page-seen line and meta row come along,
-// read-only, for a whole page only, without the frontmatter's tags and
-// tldr, which the text shows.
+// blank lines: the frame has no h1. A section, a new page, a chat page
+// (always in markdown, its frontmatter first) and a text without a title
+// first keep the frame's h1. The buttons are in the editor's bar, with
+// the formatting bar, not in the header. The saved page's meta row comes
+// along, read-only, who sees the page first in it: a whole page's without
+// the frontmatter's tags and tldr, which the text shows, a section's and
+// a new page's with who sees it alone.
 func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 	wk := wikitest.New(t, map[string]string{
 		"spaces/~/alice/titled": "# Titled page\n\nText.\n\n## Part\n\nMore.\n",
@@ -103,15 +104,15 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 	wikitest.WithUsers(t, wk, "alice")
 	frameH1 := regexp.MustCompile(`<header class="page-header frame-header">\s*<h1>`)
 	for _, c := range []struct {
-		target, tag     string
-		inText, hasMeta bool
+		target, tag string
+		inText      bool
 	}{
-		{"/edit/spaces/~/alice/titled", "", true, true},
-		{"/edit/spaces/~/alice/front", "shed", true, true},
-		{"/edit/spaces/~/alice/plain", "Short.", false, true},
-		{"/edit/spaces/~/alice/chat", "", false, true},
-		{"/edit/spaces/~/alice/titled?section=1", "", false, false},
-		{"/edit/spaces/~/alice/new-one", "", false, false},
+		{"/edit/spaces/~/alice/titled", "", true},
+		{"/edit/spaces/~/alice/front", "shed", true},
+		{"/edit/spaces/~/alice/plain", "Short.", false},
+		{"/edit/spaces/~/alice/chat", "", false},
+		{"/edit/spaces/~/alice/titled?section=1", "", false},
+		{"/edit/spaces/~/alice/new-one", "", false},
 	} {
 		w := team15aGet(t, wk, "alice", c.target)
 		if w.Code != http.StatusOK {
@@ -121,21 +122,19 @@ func TestEditFrameLeavesTheTitleToTheText(t *testing.T) {
 		if got := !frameH1.MatchString(b); got != c.inText {
 			t.Errorf("%s: frame's h1 left out %v, want %v", c.target, got, c.inText)
 		}
-		if got := strings.Contains(b, " title-in-text") && strings.Contains(b, `class="head-mark"> <span class="lock"`); got != c.inText {
-			t.Errorf("%s: title in text with the mark beside the buttons %v, want %v", c.target, got, c.inText)
+		if got := strings.Contains(b, " title-in-text"); got != c.inText {
+			t.Errorf("%s: title in text %v, want %v", c.target, got, c.inText)
+		}
+		bar := regexp.MustCompile(`(?s)<div class="edit-bar">\s*<div class="page-header-actions">.*?>Done</button>.*?</div>\s*<div class="format-bar" id="format-bar"`)
+		if !bar.MatchString(b) || strings.Count(b, `class="page-header-actions"`) != 1 || strings.Count(b, `id="format-bar"`) != 1 {
+			t.Errorf("%s: the buttons and the formatting bar aren't in the editor's bar alone", c.target)
 		}
 		meta := regexp.MustCompile(`(?s)<div class="editor-page-meta" id="editor-page-meta">(.*?)</div>\n`).FindStringSubmatch(b)
-		if (meta != nil) != c.hasMeta {
-			t.Fatalf("%s: page-seen and meta row shown %v, want %v", c.target, meta != nil, c.hasMeta)
-		}
 		if meta == nil {
-			if strings.Contains(b, `class="page-seen"`) || strings.Contains(b, "page-meta-wrapper") {
-				t.Errorf("%s: page-seen or meta row outside the block", c.target)
-			}
-			continue
+			t.Fatalf("%s: no meta row", c.target)
 		}
-		if !strings.Contains(meta[1], `<p class="page-seen">🔒 Only you see this page.</p>`) {
-			t.Errorf("%s: the block has no page-seen: %s", c.target, meta[1])
+		if !strings.Contains(meta[1], `<span class="page-seen">🔒 Only you see this page.</span>`) || strings.Count(b, `class="page-seen"`) != 1 {
+			t.Errorf("%s: the row doesn't say who sees the page, once: %s", c.target, meta[1])
 		}
 		// The frontmatter's tags and tldr are the text's, shown and
 		// changed there, not the meta row's (a second, stale copy).

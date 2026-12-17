@@ -527,8 +527,8 @@ func PlaceIcon(p place.Place) string {
 	return ""
 }
 
-// PlaceMark: the mark a page in a place that isn't everyone's carries beside
-// its name, and what it says: 🔒 for the user's own private page, 👥 and
+// PlaceMark: the mark of a place that isn't everyone's, and what it says
+// of a page there: 🔒 for the user's own private page, 👥 and
 // the space's title (SpaceTitle) for a made space's and for the main
 // space's while its everyone isn't in it ("dev: anna, bo and carol see this
 // page", "Wiki: alice and dana see this page"; a large space is said by its
@@ -536,46 +536,60 @@ func PlaceIcon(p place.Place) string {
 // everyone reads, @hr writes": whoReadsWrites). A list that can't be read
 // takes in no one, and is said so ("nobody sees this page").
 func (ac *Access) PlaceMark(p place.Place) (icon, title string) {
+	icon, name, who := ac.placeWho(p)
+	if icon == "" {
+		return "", ""
+	}
+	return icon, name + ": " + who
+}
+
+// placeWho: PlaceMark's parts: the icon, the place's name in it (its
+// title) and who sees a page there; all empty for a place with no mark.
+func (ac *Access) placeWho(p place.Place) (icon, name, who string) {
 	switch p.Kind {
 	case place.OfUser:
-		return "🔒", ac.privateTitle(p) + ": only you see this page"
+		return "🔒", ac.privateTitle(p), "only you see this page"
 	case place.OfEveryone:
 		if ac.everyoneIn(p) {
-			return "", ""
+			return "", "", ""
 		}
 	case place.OfSpace:
 	default:
-		return "", ""
+		return "", "", ""
 	}
 	if who, ok := ac.whoReadsWrites(p); ok {
-		return "👥", ac.SpaceTitle(p) + ": " + who
+		return "👥", ac.SpaceTitle(p), who
 	}
-	return "👥", ac.SpaceTitle(p) + ": " + ac.WhoSees(p) + " this page"
+	return "👥", ac.SpaceTitle(p), ac.WhoSees(p) + " this page"
 }
 
-// Mark is the mark beside the title of a page (PageMark): the space's
-// title, its home and what the mark says; Label "" for no mark. The page
-// view draws 🔒 for a page of the user's own (MarkedAs), 👥 for any other.
+// Mark is what the row under a page's title says of who sees it
+// (PageMark, the meta row): the space's label, its home and the words,
+// which start with the label; Label "" for no mark. The page view draws
+// 🔒 for a page of the user's own (MarkedAs), 👥 for any other.
 type Mark struct{ Label, Href, Title string }
 
-// PageMark: the mark beside the title of the page slug, of a made space,
-// of the main space while its everyone isn't in it, or of a private space
-// besides the personal one (placeMark), by its label (MarkLabel) and
-// leading to its home; none for any other page (the personal space's lock
-// stands alone). Asked only for a page its asker user reads, which is in
-// the space. A made space whose list so far takes in user alone says so
-// ("Recipes: only you so far"), from who it takes in (PlaceSeers), however
-// the list is written.
+// PageMark: the mark of the page slug, of a made space, of the main space
+// while its everyone isn't in it, or of a private space besides the
+// personal one (placeWho), by its label (MarkLabel: its title, with its
+// name where the title is another space's too, in the words as well, so a
+// space made to look like another is told apart where it says who sees
+// the page) and leading to its home; none for any other page (the
+// personal space's lock stands alone). Asked only for a page its asker
+// user reads, which is in the space. A made space whose list so far takes
+// in user alone says so ("Recipes: only you so far"), from who it takes in
+// (PlaceSeers), however the list is written.
 func (ac *Access) PageMark(slug string, user Asker) Mark {
 	p := ac.PlaceOf(slug)
-	icon, title := ac.PlaceMark(p)
+	icon, _, who := ac.placeWho(p)
 	if icon == "" || p.Kind == place.OfUser && p.Space == "" {
 		return Mark{}
 	}
 	if p.Kind == place.OfSpace && slices.Equal(ac.PlaceSeers(p), []string{user.Name}) {
-		title = ac.SpaceTitle(p) + ": only you so far"
+		who = "only you so far"
 	}
-	return Mark{ac.MarkLabel(p, user), HomeURL(p), title}
+	label := ac.MarkLabel(p, user)
+	return Mark{label, HomeURL(p), label + ": " + who}
 }
 
 // MarkedAs: a place as the templates and the browser's code are told it,

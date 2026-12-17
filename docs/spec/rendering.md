@@ -366,12 +366,13 @@ The live preview pane shows the parsed tldr/tags block (both, at the top of the 
 
 ### The meta row
 
-**`pageViewOf` is the exception**: it parses frontmatter itself and renders tags plus a tldr toggle in the `page-meta-wrapper` row below the H1 instead — together in `.page-meta-left` (tags pills then the `tldr` label, left-aligned),
+**`pageViewOf` is the exception**: it parses frontmatter itself and renders tags plus a tldr toggle in the `page-meta-wrapper` row below the H1 instead — together in `.page-meta-left` (who sees the page first where it isn't everyone's, `.page-seen`: The mark and the Spaces pill in `docs/spec/spaces.md`; then the tags pills and the `tldr` label, left-aligned),
 with "Changed 3 days ago" right-aligned in `.page-meta-right`,
 followed,
 when the file is uncommitted,
 by a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row (`justify-content: space-between` on the wrapper).
 It renders with `RenderOpts{HideTags: true, HideTldr: true}` so nothing frontmatter-related is duplicated in the article body.
+A page from the uncommitted list has the row with who sees it alone (`seenRow`).
 
 `.page-meta-wrapper` is a normal-flow block rendered as a sibling right after `</header>` (not nested inside it, not absolutely positioned) — so `.page-header`'s `border-bottom` stays anchored directly under the H1/actions row,
 while the meta row can still grow (e.g. an expanded tldr) and push the article below it down instead of overlapping it.

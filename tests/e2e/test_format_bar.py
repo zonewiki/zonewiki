@@ -435,11 +435,13 @@ def test_phone_bar_is_finger_sized_and_scrolls_sideways(new_page, wiki):
     editor.expect_text("# **Fmt**\n")
 
 
-def test_bar_sits_close_above_the_textarea(page, wiki):
-    # Regression: the form's padding overrode the smaller gap.
+def test_bar_sits_close_above_the_textarea(new_page, wiki):
+    # Regression: the form's padding overrode the smaller gap. (A phone: on
+    # a wide screen the bar is in the editor's bar, at the card's top.)
     wiki.write("fmt", "# Fmt\n")
+    page = new_page(**TOUCH_PHONE)
     page.goto("/edit/fmt")
-    bar = box_of(page.locator("#format-bar .fmt-btn").first)
+    bar = box_of(page.locator(".editor-body > #format-bar"))
     ta = box_of(page_editor(page).locator)
     assert 0 <= ta["y"] - (bar["y"] + bar["height"]) <= 6
 
@@ -453,3 +455,28 @@ def test_whole_bar_fits_beside_the_preview_on_a_laptop(new_page, wiki):
     bar = page.locator("#format-bar")
     assert bar.evaluate("b => b.scrollWidth <= b.clientWidth")
     expect(page.locator('#format-bar [data-fmt="wikilink"]')).to_have_text("[[]]")
+
+
+def test_the_bar_is_in_the_editors_bar_on_a_wide_screen_and_above_the_text_on_a_phone(page, wiki):
+    """On a wide screen the formatting bar is in the editor's bar, the
+    card's first row, before Done and ⋯; narrowed to a phone's width it is
+    above the text, and back in the bar when the window is wide again."""
+    wiki.write("fmt", "# Fmt\n")
+    page.goto("/edit/fmt")
+    bar = page.locator("#format-bar")
+    expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
+    band, done = box_of(page.locator(".edit-bar")), box_of(page.get_by_role("button", name="Done", exact=True))
+    last = box_of(bar.locator(".fmt-btn").last)
+    assert band["y"] <= last["y"] and last["y"] + last["height"] <= band["y"] + band["height"], (band, last)
+    assert last["x"] + last["width"] <= done["x"], "clear of Done"
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(page.locator(".editor-body > #format-bar")).to_be_visible()
+    ta = box_of(page_editor(page).locator)
+    at = box_of(bar)
+    assert 0 <= ta["y"] - (at["y"] + at["height"]) <= 6, (at, ta)
+    page.set_viewport_size({"width": 1280, "height": 800})
+    expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
+    editor = page_editor(page)
+    editor.select(2, 5)   # "Fmt"
+    bar.locator('.fmt-btn[data-fmt="bold"]').click()
+    editor.expect_text("# **Fmt**\n")

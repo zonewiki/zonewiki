@@ -1,6 +1,6 @@
 // ── The visual editor's toolbar ──────────────────────────────────────────────
-// One bar for the visual surface, on a wide screen the first row of the
-// page's card, sticking under the site's top bar (style.css;
+// One bar for the visual surface, on a wide screen in the editor's bar
+// (.edit-bar, placed there by js/editor.js placeBars; style.css;
 // docs/spec/editor.md, The visual editor's toolbar): a style menu, the marks, the lists, a table and its
 // controls, undo and redo, and the editor's own actions (the switch to
 // markdown is the page toolbar's, js/editor.js).
@@ -277,9 +277,8 @@ export function visualToolbar(editor, { host = null, actions = {} } = {}) {
   const seen = new ResizeObserver(() => fitLater());
   seen.observe(bar);
   let fitFrame = 0;
-  // Unfolded, then folded if the buttons overflow the bar (into the room
-  // it keeps at its end for the page's buttons); a frame later, so the
-  // observer never sees its own change.
+  // Unfolded, then folded if the buttons overflow the bar; a frame later,
+  // so the observer never sees its own change.
   function fitLater() {
     cancelAnimationFrame(fitFrame);
     fitFrame = requestAnimationFrame(() => {

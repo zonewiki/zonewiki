@@ -794,16 +794,15 @@ def test_the_place_is_named_not_the_path(client, wiki):
     (wiki / layout.own("alice", "notes/own.md")).write_text(f"# Own\n\n{QUERY}\n")
     sign_in(client, "alice")
     body = client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
-    assert (f'<a class="lock group-mark" href="/groups/dev" title="{say.page_mark("dev", "alice", "carol", "vera")}" '
-            'aria-label="A page of the space dev">👥 <span class="group-mark-name">dev</span></a>') in body and f'title="{say.PRIVATE_PAGE}"' not in body
+    assert f'<a class="page-seen" href="/groups/dev">👥 {say.page_mark("dev", "alice", "carol", "vera")}.</a>' in body and say.PRIVATE_PAGE not in body
     assert crumbs(body).startswith(f"› 👥 dev › Diary {SECRET}")                 # then the backlinks' chip
     assert '<a href="/folder/spaces/dev">👥 dev</a>' in body
     assert crumbs(client.get(f"/page/{GROUP}/deck", headers=HOST).get_data(as_text=True)).startswith("› 👥 dev › Tasks")
     body = client.get("/page/spaces/~/alice/notes/own", headers=HOST).get_data(as_text=True)
     assert crumbs(body).startswith("› 🔒 Private › Notes › Own") and '<a href="/folder/spaces/~/alice">🔒 Private</a>' in body
-    assert "group-mark" not in body and f'title="{say.PRIVATE_PAGE}"' in body
+    assert f'<span class="page-seen">{say.PRIVATE_PAGE}</span>' in body and 'class="page-seen" href' not in body
     plans = client.get("/page/plans", headers=HOST).get_data(as_text=True)
-    assert crumbs(plans).startswith("› The main space › Plans") and "group-mark" not in plans
+    assert crumbs(plans).startswith("› The main space › Plans") and "page-seen" not in plans
     listed = {p["slug"]: (p.get("private"), p.get("group"), p.get("space")) for p in client.get("/api/pages-list", headers=HOST).get_json()}
     assert listed[DIARY] == (False, "dev", "dev") and listed[layout.own("alice", "notes/own")] == (True, "", "") and listed["plans"] == (False, "", "")
     results = client.get("/search", query_string={"q": QUERY}, headers=HOST).get_data(as_text=True)

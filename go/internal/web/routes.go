@@ -296,6 +296,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 	var metaRow template.HTML
 	var start *gettingStartedView
 	if fromUncommitted {
+		metaRow = seenRow(f)
 		f.BreadcrumbHTML = sv.builtInBreadcrumb(rq, "/uncommitted", "Uncommitted Changes", "/uncommitted", chip, access.Crumb{Label: title, Href: ""})
 	} else {
 		qs := ""
@@ -308,7 +309,7 @@ func (sv *Server) pageViewOf(rq *shared.Req, u *url.URL, slug, path, content str
 		sv.wk.News.LookedAt(rq, slug)
 		start = sv.gettingStarted(rq, slug, content)
 		f.Menu = sv.pageMenu(rq, slug, title, u.Query())
-		metaRow = sv.metaRowOf(rq, slug, path, content, true)
+		metaRow = sv.metaRowOf(rq, f, path, content, true)
 	}
 	if f.Menu != nil && f.Menu.Renamable {
 		f.DeleteDialogHTML = sv.buildDeleteDialog(slug, title) // Delete…'s, and Ctrl+Delete's
@@ -360,14 +361,22 @@ func (sv *Server) frameLinked(rq *shared.Req, slug, path, content string, draw f
 // metaRowOf: the meta row under a page's title (meta_row): its tags, its
 // tldr and when it last changed, with Commit where it is uncommitted and
 // commits is set (and the user may commit it).
-func (sv *Server) metaRowOf(rq *shared.Req, slug, path, content string, commits bool) template.HTML {
+func (sv *Server) metaRowOf(rq *shared.Req, f pageFrame, path, content string, commits bool) template.HTML {
+	slug := f.Slug
 	changed, commit := sv.lastChanged(slug, path, mdtext.PageTitle(content, slug))
 	if !commits || !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
 		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
 	meta, _ := mdtext.ParseFrontmatter(content)
-	return macro("meta_row", metaRowView{TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr,
+	return macro("meta_row", metaRowView{Private: f.Private, Mark: f.Mark, TagsHTML: htmlOf(renderTagsPillsHTML(meta.Tags)), Tldr: meta.Tldr,
 		Changed: changed, Commit: commit})
+}
+
+// seenRow: the meta row with who sees the page alone, where the rest of
+// the row isn't shown (a page from the uncommitted list, a section's or a
+// new page's editor); empty for a page everyone sees.
+func seenRow(f pageFrame) template.HTML {
+	return macro("meta_row", metaRowView{Private: f.Private, Mark: f.Mark})
 }
 
 // visibleBacklinks: the pages that link to slug, those the user sees; the

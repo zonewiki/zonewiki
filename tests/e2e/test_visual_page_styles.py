@@ -205,24 +205,33 @@ FRAME_JS = """(edit) => {
     const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
   const root = edit ? '.zv-host .ProseMirror' : 'article.page-content';
   return { title: box(edit ? root + ' > h1' : '.page-header'), meta: box('.page-meta-wrapper'),
-    seen: box('.page-seen'), first: box(root + ' > p'), frameH1: !!document.querySelector('.page-header h1'),
-    front: box('.zv-box-frontmatter'), actions: box('.page-header-actions'), bar: box('.zv-wrap > .zv-toolbar'),
-    gap: edit ? parseFloat(getComputedStyle(document.querySelector('.zv-wrap')).rowGap) : 0 };
+    seen: box('.page-meta-left > .page-seen'), first: box(root + ' > p'), frameH1: !!document.querySelector('.page-header h1'),
+    front: box('.zv-box-frontmatter'), actions: box('.page-header-actions'), card: box('.page-col'),
+    bar: box('.edit-bar'), tools: box('.edit-bar > .zv-toolbar'),
+    barGap: edit ? parseFloat(getComputedStyle(document.querySelector('.edit-bar')).marginBottom) : 0 };
 }"""
+
+
+def bar_row(view, edit):
+    """How much lower than the view a wide screen's editor has its title:
+    the editor's bar and the gap under it, from the card's top edge, less
+    the card's padding the view's title starts after."""
+    return edit["bar"]["y"] + edit["bar"]["height"] + edit["barGap"] - view["title"]["y"]
 
 
 @pytest.mark.parametrize("front", ["", FRAME_FRONT], ids=["plain", "frontmatter"])
 @pytest.mark.parametrize("device", ["desktop", "phone"])
 def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_page, wiki, device, front):
-    """Edit makes the text editable and moves nothing but by the toolbar's
-    row: the title is the editor's first H1, in the view's title's box
-    (the view's header, with the rule under it); the page's line of who
-    sees it and its meta row, read-only and outside the editable text,
-    under it; the first paragraph where the view has it. On a wide screen
-    the toolbar is the first row, beside the buttons, where the view has
-    its title, and all of it is one row lower; on a phone the toolbar is
-    below the text. With frontmatter its box comes first, under the
-    buttons and the toolbar, and all of it is as much lower."""
+    """Edit makes the text editable and moves nothing but by the editor's
+    bar: the title is the editor's first H1, in the view's title's box
+    (the view's header, with the rule under it); the page's meta row,
+    which starts with who sees it, read-only and outside the editable
+    text, under it; the first paragraph where the view has it. On a wide
+    screen the editor's bar is the card's top edge, the toolbar, Done and
+    ⋯ in it, and all of it is lower by what the bar takes; on a phone the
+    toolbar is below the text and the buttons are where the view has
+    them. With frontmatter its box comes first, under the bar (a phone:
+    the buttons), and all of it is as much lower."""
     wiki.write(FRAME_SLUG, front + FRAME_PAGE)
     page = new_page(**({"viewport": {"width": 1440, "height": 900}} if device == "desktop" else TOUCH_PHONE))
     page.goto("/page/" + FRAME_SLUG)
@@ -237,26 +246,31 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     page.screenshot(path=str(SCREENSHOT_DIR / f"visual-frame-edit-{device}{front and '-front'}.png"))
     assert not edit["frameH1"], "the frame keeps its h1 while the title is the text's"
     shift = edit["title"]["y"] - view["title"]["y"]
-    row = edit["bar"]["height"] + edit["gap"] if device == "desktop" else 0
+    row = bar_row(view, edit) if device == "desktop" else 0
     assert bool(front) == bool(edit["front"]) == (shift > row + 1), (front, edit["front"], shift, row)
     assert shift >= row - 1, (shift, row)
     if device == "desktop":
-        bar, actions = edit["bar"], edit["actions"]
-        assert abs(bar["y"] - view["title"]["y"]) <= 1, "the toolbar is where the view has its title"
+        bar, actions, tools, card = edit["bar"], edit["actions"], edit["tools"], edit["card"]
+        # The card's top edge, inside its ring (border and shadow, 1px each), from side to side.
+        assert abs(bar["y"] - (card["y"] + 2)) <= 1 and abs(bar["x"] - (card["x"] + 2)) <= 1, (bar, card)
+        assert abs(bar["x"] + bar["width"] - (card["x"] + card["width"] - 2)) <= 1, (bar, card)
         assert bar["y"] <= actions["y"] and actions["y"] + actions["height"] <= bar["y"] + bar["height"], (bar, actions)
+        assert tools and tools["x"] + tools["width"] <= actions["x"], "the toolbar is in the bar, before Done and ⋯"
+        assert abs(tools["x"] + 4 - view["title"]["x"]) <= 1, "its first button starts where the text does"
+    else:
+        assert not edit["bar"]["height"] and not edit["tools"], "a phone has no bar: the toolbar is below the text"
     if front:
         assert edit["front"]["y"] >= edit["actions"]["y"] + edit["actions"]["height"], "the box is under the buttons"
-    # The tags are the box's, not the meta row's too: the row is as much
-    # lower, and what follows it by the room its tags took.
-    grow = edit["meta"]["height"] - view["meta"]["height"] if front else 0
+    # The meta row is as tall as what it holds: the view's has the tags
+    # (the editor's box has them) and Commit, so it may take a line more;
+    # what follows is lower by the difference.
+    grow = edit["meta"]["height"] - view["meta"]["height"]
     for k in ("title", "meta", "seen", "first"):
-        if k == "seen" and not (view[k] or {}).get("height"):
-            continue  # a screen that hovers: the mark's tooltip says it
-        assert edit[k], f"the editor has no {k}"
-        for d in ("x", "y", "width", "height") if k != "first" else ("x", "y"):
+        assert view[k] and edit[k], f"no {k}: view {view[k]}, editor {edit[k]}"
+        for d in ("x", "y", "width", "height") if k in ("title", "meta") else ("x", "y"):
             moved = shift + (grow if k == "first" else 0) if d == "y" else grow if (k, d) == ("meta", "height") else 0
-            assert abs(view[k][d] + moved - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}, front {moved}"
-    assert device == "desktop" or view["seen"], "a phone's view says who sees the page"
+            # Who sees it is centred in its row, which the view's tags make a little taller.
+            assert abs(view[k][d] + moved - edit[k][d]) <= (2 if k == "seen" else 1), f"{k} {d}: view {view[k]}, editor {edit[k]}, moved {moved}"
     if front:
         expect(page.locator("#editor-page-meta .page-tags")).to_have_count(0)
         expect(page.locator(".zv-box-frontmatter")).to_contain_text("garden")
@@ -295,9 +309,9 @@ def test_the_markdown_editor_has_the_title_in_its_text_and_the_meta_above(page, 
 
 
 def test_a_title_made_a_paragraph_comes_under_the_buttons(new_page, wiki):
-    """The header is the buttons alone only while the title is the text's
-    first block: made a paragraph (or a line put above it), the first
-    block and the meta row come under Done and ⋯, none of it under them."""
+    """The title made a paragraph (or a line put above it), the meta row is
+    above the text again: the first block and the row come under the
+    editor's bar, with Done and ⋯, none of it under them."""
     wiki.write(FRAME_SLUG, FRAME_PAGE)
     page = new_page(viewport={"width": 1440, "height": 900})
     visual_editor_default(page)
@@ -319,14 +333,15 @@ def test_a_title_made_a_paragraph_comes_under_the_buttons(new_page, wiki):
 META_GAP_JS = """() => {
   const h1 = document.querySelector('.zv-host .ProseMirror > h1').getBoundingClientRect();
   const meta = document.querySelector('.page-meta-wrapper').getBoundingClientRect();
-  const bar = document.querySelector('.zv-wrap > .zv-toolbar').getBoundingClientRect();
-  return { gap: meta.y - h1.bottom, bar: bar.height };
+  const bar = document.querySelector('.edit-bar').getBoundingClientRect();
+  const note = document.getElementById('editor-note').getBoundingClientRect();
+  return { gap: meta.y - h1.bottom, title: h1.y, bar: bar.bottom, note: note.y };
 }"""
 
 
-def test_the_meta_row_follows_the_title_when_the_toolbars_row_changes(new_page, wiki):
-    # A note above the editor takes the toolbar out of the header's row
-    # (a lower row): the title moves up, and its meta row with it.
+def test_the_meta_row_follows_the_title_when_a_note_comes_above_the_text(new_page, wiki):
+    # A note comes under the editor's bar and above the text: the title
+    # moves down, and its meta row with it.
     wiki.write(FRAME_SLUG, FRAME_PAGE)
     page = new_page(viewport={"width": 1440, "height": 900})
     visual_editor_default(page)
@@ -336,15 +351,16 @@ def test_the_meta_row_follows_the_title_when_the_toolbars_row_changes(new_page, 
     page.evaluate("() => { const n = document.getElementById('editor-note'); n.textContent = 'A note.'; n.hidden = false; }")
     still(page)
     after = page.evaluate(META_GAP_JS)
-    assert abs(after["bar"] - before["bar"]) > 2, ("the toolbar's row changed", before, after)
+    assert after["bar"] == before["bar"] <= after["note"], ("the note is under the bar, which stays", before, after)
+    assert after["title"] > before["title"] + 2, ("the title moved down", before, after)
     assert abs(after["gap"] - before["gap"]) <= 1, ("the meta row stays under the title", before, after)
 
 
 def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, monkeypatch):
-    """A made space's page has the space's mark (👥 and its name, the name
-    hidden beside the buttons): its long title breaks where the view's
-    does, in the view's box one toolbar row lower, the first paragraph
-    as much lower; the toolbar is clear of the mark."""
+    """A made space's page says who sees it (👥, its title and people) in
+    the row under the title, in the view and the editor: its long title
+    breaks where the view's does, in the view's box lower by the editor's
+    bar, the first paragraph as much lower."""
     page = new_page(viewport={"width": 1440, "height": 900})
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     page.request.post("/login", form={"username": "bob", "password": "pw"})
@@ -352,24 +368,23 @@ def test_a_spaces_page_keeps_its_title_where_the_view_has_it(new_page, wiki, mon
     slug = "spaces/garden/shed"
     wiki.write(slug, FRAME_PAGE.replace("winter plan", "winter plan, the beds and the long list of tools"))
     page.goto("/page/" + slug)
-    expect(page.locator(".page-header .group-mark")).to_contain_text("👥")
+    expect(page.locator(".page-header .page-seen")).to_have_count(0)
+    expect(page.locator(".page-meta-left > a.page-seen")).to_have_text("👥 The garden: alice and bob see this page.")
     still(page)
     view = page.evaluate(FRAME_JS, False)
     visual_editor_open(page, slug, "markdown")   # the settings bob's users made: markdown first
     switch_editor(page, "visual")
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
-    expect(page.locator(".head-mark .group-mark")).to_have_count(1)
+    expect(page.locator("#editor-page-meta a.page-seen")).to_have_text("👥 The garden: alice and bob see this page.")
+    expect(page.locator(".edit-bar .page-seen")).to_have_count(0)
     still(page)
     edit = page.evaluate(FRAME_JS, True)
     assert view["title"]["height"] > 60, "the title takes two lines"
-    row = edit["bar"]["height"] + edit["gap"]
-    for k in ("title", "first"):
+    row = bar_row(view, edit)
+    for k in ("title", "seen", "first"):
         for d in ("x", "y", "width", "height") if k == "title" else ("x", "y"):
             moved = row if d == "y" else 0
             assert abs(view[k][d] + moved - edit[k][d]) <= 1, f"{k} {d}: view {view[k]}, editor {edit[k]}"
-    end = page.evaluate("""() => { const b = document.querySelector('.zv-wrap > .zv-toolbar');
-      return b.getBoundingClientRect().right - parseFloat(getComputedStyle(b).paddingRight); }""")
-    assert end <= box_of(page.locator(".head-mark"))["x"], "the toolbar's buttons stop before the mark"
 
 
 def test_a_visual_editor_that_didnt_load_shows_the_title_in_markdown(page, wiki):
@@ -392,7 +407,7 @@ EDIT_LOOK_JS = """() => {
   const accent = getComputedStyle(probe).color; probe.remove();
   const css = sel => { const el = document.querySelector(sel); return el && getComputedStyle(el); };
   const card = css('.page-col'), rail = css('.rail-context'), line = getComputedStyle(document.body, '::before');
-  const bar = css('.zv-wrap:not([hidden]) > .zv-toolbar') || css('.editor-body > .format-bar:not([hidden])');
+  const bar = css('.edit-bar');
   return { accent, border: card.borderTopColor, ring: card.boxShadow, card: card.backgroundColor,
     bar: bar && bar.backgroundColor, rail: rail && rail.opacity,
     line: line.content !== 'none' && { position: line.position, top: line.top, height: line.height, colour: line.backgroundColor } };
@@ -401,8 +416,8 @@ EDIT_LOOK_JS = """() => {
 
 def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
     """Edit moves nothing, so colour says the text is editable: the card has
-    a ring in the accent, the visual toolbar and markdown's formatting bar
-    are a band tinted with it, and the saved page's column stands back
+    a ring in the accent, the editor's bar, with the visual toolbar or
+    markdown's formatting bar, is a band tinted with it, and the saved page's column stands back
     until the pointer or the focus is in it. The view has none of it."""
     wiki.write(FRAME_SLUG, FRAME_PAGE)
     wiki.write("spaces/~/tester/tools", f"# Tools\n\nKept in [[{FRAME_SLUG}]].\n")

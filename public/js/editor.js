@@ -697,7 +697,22 @@ if (editorTextarea && previewPane) {
   // says so). Made once: a call while it loads gets the same promise (a
   // second surface would take the typing the first one's save never
   // sees); after a failed load, the next call tries again.
-  let visual = null, visualWrap = null, previewWasOn = previewAtStart, visualLoading = null;
+  let visual = null, visualWrap = null, visualTools = null, previewWasOn = previewAtStart, visualLoading = null;
+  // The bars' place (style.css Editor layout): on a wide screen the
+  // formatting bar and the visual editor's toolbar are in the editor's
+  // bar (.edit-bar), with Done and ⋯; on a phone the formatting bar is
+  // above the text and the toolbar below it.
+  const wideScreen = window.matchMedia('(min-width: 641px)');
+  function placeBars() {
+    const formatBar = document.getElementById('format-bar');
+    if (wideScreen.matches) document.querySelector('.edit-bar').append(formatBar, ...(visualTools ? [visualTools] : []));
+    else {
+      editorForm.closest('.editor-body').prepend(formatBar);
+      visualWrap?.prepend(...(visualTools ? [visualTools] : []));
+    }
+  }
+  wideScreen.addEventListener('change', placeBars);
+  placeBars();
   function loadVisual() {
     visualLoading ||= makeVisual().then(v => { if (!v) visualLoading = null; return v; });
     return visualLoading;
@@ -725,17 +740,20 @@ if (editorTextarea && previewPane) {
       visual = visualSurface(host, { embedKinds: kinds, label: 'Page text', lang: document.body.dataset.locale || '',
         page: pageSlug, folder: editorTextarea.dataset.folder, actions });
       wire(visual);
+      visualTools = visualWrap.querySelector(':scope > .zv-toolbar');
+      visualTools.hidden = true;
+      placeBars();
       if (pageMeta) {
         visual.onInput(placePageMeta);
         const seen = new ResizeObserver(placePageMeta);
-        // The toolbar too: its row is the header's or one lower (a note above), moving the title.
-        for (const el of [host, host.firstElementChild, pageMeta, visualWrap.querySelector(':scope > .zv-toolbar')]) if (el) seen.observe(el);
+        for (const el of [host, host.firstElementChild, pageMeta]) if (el) seen.observe(el);
       }
       return visual;
     } catch (e) {
       console.error('visual editor: not loaded', e);
       visualWrap?.remove();
-      visual = visualWrap = null;
+      visualTools?.remove();
+      visual = visualWrap = visualTools = null;
       note('The visual editor didn’t load, so this page is in markdown.');
       return null;
     }
@@ -784,10 +802,7 @@ if (editorTextarea && previewPane) {
   // outside the editable element (never in the text, never saved, no stop
   // for the caret), the title's margin making their room (--zv-meta-h,
   // style.css Editor layout); elsewhere above the text, where the server
-  // put them. Placed again as the text, its width or the toolbar's row changes. With them
-  // the mark of who sees the page, beside the buttons, its space's name
-  // hidden: their width (and a space's) is the room the view's title gives
-  // it at its end (--head-mark-w).
+  // put them. Placed again as the text or its width changes.
   const pageMeta = document.querySelector('.title-in-text #editor-page-meta');
   const pageMetaSpot = document.createComment('page meta');
   pageMeta?.before(pageMetaSpot);
@@ -796,9 +811,6 @@ if (editorTextarea && previewPane) {
     cancelAnimationFrame(metaFrame);
     metaFrame = requestAnimationFrame(() => {
       if (!pageMeta) return;
-      const mark = document.querySelector('.head-mark'), name = mark?.querySelector('.group-mark-name');
-      const markW = mark && mark.getBoundingClientRect().width + (name ? name.getBoundingClientRect().width + 6 : 0);
-      if (mark) mark.closest('.page-col').style.setProperty('--head-mark-w', `${markW}px`);
       const wrap = surface === visual ? visualWrap : null;
       const h1 = wrap?.querySelector(':scope > .zv-host > .ProseMirror > h1:is(:first-child, .zv-box-frontmatter + h1)');
       if (!h1) {
@@ -823,7 +835,7 @@ if (editorTextarea && previewPane) {
     // preview kept is the wide screen's (it wasn't shown while loading).
     if (toVisual && editorForm.dataset.surface) previewWasOn = previewScroller.classList.contains('visible');
     md.element.hidden = toVisual;
-    visualWrap.hidden = !toVisual;
+    visualWrap.hidden = visualTools.hidden = !toVisual;
     document.getElementById('format-bar').hidden = toVisual;
     document.getElementById('mobile-preview-btn')?.toggleAttribute('hidden', toVisual);
     previewScroller.classList.toggle('visible', !toVisual && previewWasOn);

@@ -186,7 +186,7 @@ def test_the_switch_is_an_item_of_the_pages_menu_in_both_editors(page, wiki):
     visual_editor_open(page, "odd", "markdown")
     at = editor_header(page)
     assert at == (seen["width"], seen["height"]), (at, seen)
-    page.locator(".page-header .page-menu-btn").click()
+    page.locator(".edit-bar .page-menu-btn").click()
     expect(page.locator("#page-menu [role=menuitem]:visible")).to_have_text(["Edit visually", "Rename…", "Delete…"])
     page.locator("#editor-switch-item").click()
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
@@ -1647,18 +1647,20 @@ def visual_wide_open(new_page, wiki, width):
     return page, page.get_by_role("toolbar", name="Formatting"), page.get_by_role("textbox", name="Page text")
 
 
-def test_the_toolbar_is_the_cards_first_row_on_a_wide_screen(new_page, wiki):
-    """On a wide screen the toolbar is the card's first row, beside Done
-    and ⋯ and clear of them, the title under it; it sticks under the
-    site's top bar while the page scrolls; its buttons act on the text's
-    selection. In markdown it is hidden, the formatting bar in its place."""
+def test_the_toolbar_is_in_the_editors_bar_on_a_wide_screen(new_page, wiki):
+    """On a wide screen the toolbar is in the editor's bar, the card's
+    first row, before Done and ⋯ and clear of them, the title under it;
+    the bar sticks under the site's top bar while the page scrolls, Done
+    with it; its buttons act on the text's selection. In markdown the
+    toolbar is hidden, the formatting bar in its place."""
     page, bar, box = visual_wide_open(new_page, wiki, 1440)
-    expect(page.locator(".zv-wrap > .zv-toolbar")).to_have_count(1)
-    expect(page.locator(".top-bar .zv-toolbar")).to_have_count(0)
+    expect(page.locator(".edit-bar > .zv-toolbar")).to_have_count(1)
+    expect(page.locator(".zv-wrap > .zv-toolbar")).to_have_count(0)
     expect(bar.get_by_role("button", name="More formatting")).to_be_hidden()
     task_list = bar.get_by_role("button", name="Task list (embed the tasks)")
     expect(task_list).to_be_visible()
-    at, actions = box_of(bar), box_of(page.locator(".page-header-actions"))
+    band = page.locator(".edit-bar")
+    at, actions = box_of(band), box_of(page.locator(".page-header-actions"))
     title, top = box_of(box.locator("h1")), box_of(page.locator(".top-bar"))
     assert at["y"] >= top["y"] + top["height"], (at, top)
     assert at["y"] <= actions["y"] and actions["y"] + actions["height"] <= at["y"] + at["height"], (at, actions)
@@ -1672,10 +1674,12 @@ def test_the_toolbar_is_the_cards_first_row_on_a_wide_screen(new_page, wiki):
     page.mouse.wheel(0, 700)
     wait_until(page, lambda: page.evaluate("scrollY") > 300)
     top = box_of(page.locator(".top-bar"))
-    assert abs(box_of(bar)["y"] - (top["y"] + top["height"])) <= 1, (box_of(bar), top)
+    assert abs(box_of(band)["y"] - (top["y"] + top["height"])) <= 1, (box_of(band), top)
+    done = box_of(page.get_by_role("button", name="Done", exact=True))
+    assert box_of(band)["y"] <= done["y"] and done["y"] + done["height"] <= box_of(band)["y"] + box_of(band)["height"], "Done stays in the bar"
     switch_editor(page, "markdown")
     expect(page.locator(".zv-toolbar")).to_be_hidden()
-    expect(page.locator("#format-bar")).to_be_visible()
+    expect(page.locator(".edit-bar > #format-bar")).to_be_visible()
     switch_editor(page, "visual")
     expect(page.locator(".zv-toolbar")).to_be_visible()
 

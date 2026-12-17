@@ -266,14 +266,14 @@ def restore_lists_back(lists, open_tasks):
 # ── Who sees what is kept in a place ───────────────────────────────────
 
 EVERYONE = "everyone who uses the wiki"           # ListSeenBy, PageSeenBy, WhoOpens
-PRIVATE_PAGE = "Private: only you see this page"  # placeMark, view.html, search.js
+PRIVATE_PAGE = "🔒 Only you see this page."        # the row under a private page's title (meta_row)
 PRIVATE_TASK = "Private: only you see this task."  # taskmodal.js
 ONLY_YOU = "only you see it"                     # the lists' and tasks' marks and lines
 MAIN_SEES = "the main space sees it"             # taskmodal.js
 
 
 def page_mark(title, *people):
-    """What the 👥 beside a space's page says, by the space's title (placeMark, WhoSees): "dev: alice and carol see this page"."""
+    """What the row under a space's page's title says after 👥, by the space's title (placeMark, WhoSees): "dev: alice and carol see this page"."""
     return f"{title}: {sees(*people)} this page"
 
 

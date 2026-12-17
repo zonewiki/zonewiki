@@ -134,8 +134,11 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 			// them in the text (visual's box, markdown's lines), and
 			// they change there.
 			_, body := mdtext.ParseFrontmatter(a.content)
-			v.MetaRowHTML = sv.metaRowOf(rq, slug, path, body, false)
+			v.MetaRowHTML = sv.metaRowOf(rq, f, path, body, false)
 		}
+	}
+	if v.MetaRowHTML == "" {
+		v.MetaRowHTML = seenRow(f) // a section, a new page: who sees it alone
 	}
 	extra := access.Crumb{Label: "Edit", Href: ""}
 	if v.HasSection {

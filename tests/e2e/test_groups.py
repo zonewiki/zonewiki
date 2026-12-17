@@ -243,9 +243,8 @@ def test_one_space_in_the_switcher_leads_to_its_home(alice, wiki):
     expect(alice.locator('.module-switch .module-link[data-module="wiki"]')).not_to_have_attribute("aria-current", "page")
     wiki.write(layout.space("dev", "roadmap"), "# Roadmap\n\nQ1.\n")
     alice.goto("/page/spaces/dev/roadmap")
-    mark = alice.locator("h1 .group-mark")
-    expect(mark).to_have_text("👥 dev")
-    expect(mark).to_have_attribute("title", say.page_mark("dev", "alice", "carol"))
+    mark = alice.locator(".page-meta-left a.page-seen")
+    expect(mark).to_have_text("👥 " + say.page_mark("dev", "alice", "carol") + ".")
     mark.click()
     alice.wait_for_url("**/page/spaces/dev/index")
     alice.goto("/page/index")
@@ -300,7 +299,7 @@ def test_several_spaces_are_listed(page, wiki, monkeypatch):
     expect(page.locator(".spaces-list li").last).to_contain_text("@product:writes")   # its member list as written
     page.locator(".spaces-list li").last.locator("a").first.click()
     page.wait_for_url("**/page/spaces/product/index")
-    expect(page.locator("h1 .group-mark")).to_have_text("👥 product")
+    expect(page.locator("a.page-seen")).to_contain_text("👥 product:")
     # The spaces opened last come first, the latest at the top.
     page.goto("/page/index")
     page.locator('.module-switch .module-link[data-module="spaces"]').click()

@@ -201,7 +201,7 @@ def test_pages_and_tools_are_a_pill_each(alice):
     alice.wait_for_url("**/page/spaces/~/alice/index")
     expect(alice.locator(".breadcrumb .module-link[data-module=private]")).to_have_attribute("aria-current", "page")
     expect(alice.locator("h1")).to_contain_text("Private")
-    expect(alice.locator("h1 .lock")).to_be_visible()
+    expect(alice.locator(".page-seen")).to_have_text(say.PRIVATE_PAGE)
 
 
 def test_quicknote_pill_and_g_p_goes_home(alice):
@@ -321,14 +321,14 @@ def test_the_private_pill_opens_a_menu_of_the_private_spaces(page, wiki, monkeyp
     menu.get_by_role("menuitem", name="🔒 Private").click()
     alice.wait_for_url("**/page/spaces/~/alice/index")
     alice.goto(f"/page/{layout.own('alice', 'journal/diary')}")
-    expect(alice.locator("h1 .group-mark")).to_have_text("🔒 Journal")
-    expect(alice.locator("h1 .group-mark")).to_have_attribute("href", f"/page/{layout.own('alice', 'journal/index')}")
+    expect(alice.locator("a.page-seen")).to_have_text("🔒 Journal: only you see this page.")
+    expect(alice.locator("a.page-seen")).to_have_attribute("href", f"/page/{layout.own('alice', 'journal/index')}")
     expect(alice.locator(".breadcrumb").get_by_role("link", name="🔒 Journal")).to_be_visible()
     expect(pill).to_have_attribute("aria-current", "page")
     alice.context.add_cookies([{"name": "zone-sharing", "value": "1", "url": alice.url}])
     alice.reload()
     expect(alice.locator(".spaces-menu")).to_have_count(0)
-    expect(alice.locator("h1 .group-mark")).to_have_text("🔒 Journal")     # the page still shows its own space
+    expect(alice.locator("a.page-seen")).to_contain_text("🔒 Journal")     # the page still shows its own space
     pill.click()
     alice.wait_for_url("**/page/spaces/~/alice/index")
 
@@ -407,7 +407,7 @@ def test_make_shared_from_the_page_menu(alice, wiki):
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make shared…")).to_have_count(0)
     alice.goto("/page/spaces/~/alice/ideas")
-    expect(alice.locator("h1 .lock")).to_be_visible()
+    expect(alice.locator(".page-seen")).to_have_text(say.PRIVATE_PAGE)
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make private…")).to_have_count(0)
     alice.get_by_role("menuitem", name="Make shared…").click()

@@ -60,14 +60,14 @@ def test_its_owner_archives_it_and_unarchive_gives_the_roles_back(client, wiki):
     assert archived_row(text) and "Unarchive" not in archived_row(text) and text.count('data-space="garden"') == 1
     assert 'href="/groups/garden"' not in page(client, "/")     # out of the Spaces menu
     shown = page(client, f"/page/{BEDS}")
-    assert "tomatoes" in shown and '<p class="page-seen page-reads">The garden is archived' in shown
+    assert "tomatoes" in shown and '<p class="page-reads">The garden is archived' in shown
     assert BEDS in body(client.get("/api/search", query_string={"q": "tomatoes"}, headers=HOST))
     resp = client.post(f"/api/save/{BEDS}", data={"content": "# Bob\n"}, headers=HOST)
     assert resp.status_code == 403 and "The garden is archived" in body(resp)
     sign_in(client, "alice")
     resp = client.post(f"/api/save/{BEDS}", data={"content": "# Alice\n"}, headers=HOST)
     assert resp.status_code == 403 and "The garden is archived" in body(resp)    # its owner too
-    assert '<p class="page-seen page-reads">The garden is archived' in page(client, f"/page/{BEDS}")
+    assert '<p class="page-reads">The garden is archived' in page(client, f"/page/{BEDS}")
     assert 'value="group:garden"' not in page(client, "/new")    # no space to put a page in
     assert archived(client, wiki, yes=False).status_code == 303
     assert until(lambda: "archived" not in space_file(wiki, "garden"))
@@ -167,7 +167,7 @@ def test_an_archived_lists_view_says_why_it_is_read_alone(client, wiki):
     plot, _, chores, _ = archived_lists(client, wiki)
     for who in ("alice", "bob"):
         sign_in(client, who)
-        assert '<p class="page-seen page-reads">The garden is archived' in page(client, f"/tasks?list={plot}")
+        assert '<p class="page-reads">The garden is archived' in page(client, f"/tasks?list={plot}")
         assert "page-reads" not in page(client, f"/tasks?list={chores}")
 
 

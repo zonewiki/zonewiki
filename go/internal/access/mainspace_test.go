@@ -380,8 +380,13 @@ func TestTheMarkTellsSpacesOfOneTitleApart(t *testing.T) {
 		{"bob", "spaces/fake/x", "Wiki (fake)"},
 		{"bob", "spaces/solo/x", "Solo"},
 	} {
-		if got := ac.PageMark(c.slug, AsUser(c.user)).Label; got != c.want {
-			t.Errorf("%s on %s: %q, want %q", c.user, c.slug, got, c.want)
+		got := ac.PageMark(c.slug, AsUser(c.user))
+		if got.Label != c.want {
+			t.Errorf("%s on %s: %q, want %q", c.user, c.slug, got.Label, c.want)
+		}
+		// The words that say who sees the page name the space the same way.
+		if !strings.HasPrefix(got.Title, c.want+": ") {
+			t.Errorf("%s on %s: the words %q don't start with %q", c.user, c.slug, got.Title, c.want)
 		}
 	}
 }

@@ -8,30 +8,32 @@ How it works comes last: saves in order, the code the task app shares, the edito
 ## Opening the editor
 
 `/edit/<slug>` shows the page in its view's frame (`page_frame` in `partials/page.html`, the view's `pageFrame` from `frameLinked`): the top bar, the breadcrumb (ending in **Edit**, or the section's **§ n**), the left column, the card with the page's title row, and the right column.
-Only the card's page is the editor: the formatting bar, then the `<textarea>` (or the visual editor, its toolbar first on a wide screen).
-Clicking Edit moves nothing on the page but by the formatting bar's or the toolbar's row; it makes the text editable.
-Colour says it is the editor, and moves nothing either: the card has a ring in the accent (its border and a 1px shadow inside it, no box changed, not in print), the formatting bar and the visual toolbar are a band tinted with the accent on the card's colour (`--edit-tint`; on a phone the toolbar over the keyboard too), so the sign stays in sight while the text scrolls, and the right column, the saved page's, is at reduced strength (opacity .7) until the pointer or the focus is in it.
+Only the card's page is the editor: the editor's bar first (the formatting bar or the visual editor's toolbar, with Done and ⋯; The editor's bar, below), then the title, the row under it and the `<textarea>` (or the visual editor).
+Clicking Edit moves nothing on the page but by the bar's row; it makes the text editable.
+Colour says it is the editor, and moves nothing either: the card has a ring in the accent (its border and a 1px shadow inside it, no box changed, not in print), the editor's bar is a band tinted with the accent on the card's colour (`--edit-tint`; on a phone the formatting bar, and the toolbar over the keyboard), so the sign stays in sight while the text scrolls, and the right column, the saved page's, is at reduced strength (opacity .7) until the pointer or the focus is in it.
 A phone has no card: a 3px line in the accent is fixed at the window's top (below a wiki notice; sharing mode's amber bar takes its place while it is on).
 `tests/e2e/test_visual_page_styles.py` holds the look, and that the view has none of it.
 
 - The textarea receives focus automatically on page load.
 - It preserves tabs and disables spell-check.
 - **It is as tall as its text** (`field-sizing: content`; where a browser lacks it, `js/editor.js` fits it with the surface's `fit`), at least 60% of the window, and the window scrolls, as on the view.
-  The site's top bar sticks to the window's top while the editor is open, the markdown formatting bar or the visual editor's toolbar under it, while the text scrolls by under them (on a phone the toolbar is below the text, over the keyboard, Mobile editor; there nothing sticks but the formatting bar).
+  The site's top bar sticks to the window's top while the editor is open, the editor's bar under it, while the text scrolls by under them (on a phone the toolbar is below the text, over the keyboard, Mobile editor; there nothing sticks but the formatting bar).
 - **The title in place**: a whole page whose text starts with its `# ` title (after frontmatter and blank lines; `mdtext.TitleFirst`, the frame's `TitleInText`) has no `h1` in the frame; a chat page (frontmatter `chat: true`, always in markdown) keeps it.
-  The visual editor's first H1 is the title, set as the view's (`.page-header h1`'s font, size and the rule under it) in the view's title's box, its end kept as free as the view's: the buttons' room (`--head-actions-w`) and the room the view's mark and its copy-link icon take at its end, so a title breaks at the same word.
-  On a wide screen the toolbar's row comes first, beside the buttons (The visual editor's toolbar, below), and the title, the meta row and the text are that row lower than the view has them; on a phone the toolbar is below the text and the title in the view's place.
-  With frontmatter the visual editor's frontmatter box comes next, under the buttons, and the title one box lower.
-  The header is the buttons alone only while the title is the first block (on a wide screen, the first after a frontmatter box): a title made a paragraph, or another block put above it, comes under the buttons, the meta row above the text (and above the toolbar).
+  The visual editor's first H1 is the title, set as the view's (`.page-header h1`'s font, size and the rule under it) in the view's title's box, its end kept as free as the view's: the buttons' room (`--head-actions-w`) and the room the view's copy-link icon takes at its end, so a title breaks at the same word.
+  On a wide screen the editor's bar comes first, and the title, the meta row and the text are lower than the view has them by what the bar takes below the card's top padding; on a phone the toolbar is below the text and the title in the view's place.
+  With frontmatter the visual editor's frontmatter box comes next, under the bar (on a phone under the buttons), and the title one box lower.
+  On a phone the header is the buttons alone only while the title is the first block: a title made a paragraph, or another block put above it, comes under the buttons, the meta row above the text.
+  On a wide screen the frame has no header then (the buttons are in the bar); a title made a paragraph leaves the meta row above the text, under the bar.
   The editor's meta row leaves out the frontmatter's tags and tldr: the text shows them, and they change there.
+  It starts with who sees the page, as the view's does (The meta row in `docs/spec/rendering.md`); a section's and a new page's editor show that alone.
   In markdown the title is the textarea's first line; with frontmatter, its first line after the frontmatter, which comes first.
   A section (`?section=`), a new page and a text that doesn't start with its title keep the frame's `h1`.
-  `tests/e2e/test_visual_page_styles.py` holds the title's box, the meta row and the first paragraph where the view has them (one toolbar row lower at 1440px), at 1440px and on a phone.
+  `tests/e2e/test_visual_page_styles.py` holds the title's box, the meta row and the first paragraph where the view has them (lower by the bar at 1440px), at 1440px and on a phone.
 - **Who sees the page and its meta row** (tags, tldr, when it changed) are the saved page's, as the view shows them, read-only (`#editor-page-meta`): tags and tldr are the text's frontmatter.
   In the visual editor with the title in place they are under its title, where the view has them, outside the editable element, so they are never part of the text, never saved and no stop for the caret (`placePageMeta` in `js/editor.js`, the title's margin making their room); else above the text.
   A section and a new page have neither. A new page's banners and the hints come after them.
 - **The columns** are the saved page's: the right one its backlinks, linked tasks, related pages, links and files as the view has them; the left one lists the text's own `##` and `###` headings (The contents while editing, below), not the saved page's, which would lead nowhere in the editor. A new page's right one is empty.
-- **The reader's place**: Edit (clicked, or `e`) keeps the first block of the article that starts below the bars (the site's top bar; in the markdown editor its formatting bar under it, in the visual editor on a wide screen its toolbar), its text and how far below them it is, and the editor, once its surface is there, scrolls the block of the same text to the same place, the caret at its start; leaving a whole page's editor (Done, `Ctrl+S`, or any other way) keeps its place the same way for the view opened from it.
+- **The reader's place**: Edit (clicked, or `e`) keeps the first block of the article that starts below the bars (the site's top bar; on a wide screen the editor's bar under it, on a phone the markdown editor's formatting bar), its text and how far below them it is, and the editor, once its surface is there, scrolls the block of the same text to the same place, the caret at its start; leaving a whole page's editor (Done, `Ctrl+S`, or any other way) keeps its place the same way for the view opened from it.
   A block is matched by its letters and digits (`blockPrint`: the view's ✎ and marks, the visual editor's chips and markdown's markup differ), the one nearest its number among the page's blocks where several match exactly, else one whose first letters match within three blocks of it; the view's blocks are its article's, the editor's those after the frontmatter and the title (the view shows them elsewhere; markdown's by `markdownBlocks` in `js/mdtext.js`, measured in a mirror of the field, `textCoords`).
   With no match (the block deleted or changed at its start) the page opens at its top, as it does from the top of a page, which drops a place kept before. A scroll, key or click in the editor before its surface is there (a slow visual editor) drops it too, so nothing moves under the user.
   Kept for the browser's tab (`sessionStorage`, `js/place.js`), for one page and one way, taken once and for a minute, and one not as kept there is none; the view takes it only when it was opened from its editor and not at a `#anchor` or a search's highlight. A section's editor has its own (Back where the reader was).
@@ -40,12 +42,16 @@ A phone has no card: a 3px line in the accent is fixed at the window's top (belo
 - **The live preview** updates as the user types (debounced, ~300ms) by calling `POST /api/preview`, which returns rendered HTML.
   It is a grid child after the card (`.preview-pane`, `frame_after` in `edit.html`), shown at first from a 1000px window in markdown, F2 toggling it.
   A page opening in the visual editor shows it only once in markdown (a switch, a fallback), never while the visual editor loads.
-  From 1000px wide, shown, it takes both columns' place: the card moves left at its width and the preview fills the rest, sticking to the window's top (below a wiki notice, as the format bar and the visual toolbar do) and scrolling on its own; its text keeps the reading width (46rem), wide tables, code blocks and images alone in a paragraph use the rest.
+  From 1000px wide, shown, it takes both columns' place: the card moves left at its width and the preview fills the rest, sticking to the window's top (below a wiki notice, as the editor's bar does) and scrolling on its own; its text keeps the reading width (46rem), wide tables, code blocks and images alone in a paragraph use the rest.
   It follows the window's scroll over the text (the markdown surface's `scrollRatio` and `onScroll`) and the caret's block.
   Narrower, it stacks under the card.
-- **The header's buttons** (where the view has Edit and ⋯, in the view and the editor at the card's top right, out of the title's flow): **Done** and **⋯**, as wide and as tall as Edit and ⋯, on every screen, the unsaved dot between them; on a phone Preview before them in markdown (Mobile editor, below).
+- **The editor's bar** (`.edit-bar`, the card's first thing in `page_frame`): **Done** and **⋯**, as wide and as tall as the view's Edit and ⋯, the unsaved dot between them, and the formatting bar; the visual editor's toolbar joins it on a wide screen.
+  On a wide screen (wider than 640px) it is a band that is the card's top edge: from side to side inside the ring, the card's top corners its own, a rule under it, the formatting bar or the toolbar from its start, Done and ⋯ at its end.
+  It sticks under the site's top bar as a whole, so Done is in reach however far the text has scrolled; the title, the row under it, a notice and the text come below it, and a line typed on stops below it (the root's `scroll-padding-top`, `--edit-bar-h`).
+  On a phone it is no box: Done and ⋯ are where the view has Edit and ⋯, at the header's top right out of the title's flow, Preview before them in markdown (Mobile editor, below), the formatting bar sticks above the text and the toolbar is below it.
+  `placeBars` in `js/editor.js` puts the formatting bar and the toolbar where the screen's width has them, and again when the width crosses 640px; a phone's formatting bar isn't shown before it is in its place.
   The title (the view's `h1`, the frame's or the editor's first H1) keeps their room free at its end (`--head-actions-w`), one width in both, so a title wraps the same and never runs under Done. There is no Cancel button.
-  While the title is the text's, the mark of who sees the page (🔒, or 👥 with its space's name in its tooltip) is left of the buttons.
+  Who sees the page is said in the row under the title, in the editor as in the view.
 - **The ⋯ menu** is the page's own (`page_menu`, with `Editing`), holding only what the editor does: the switch, one item naming the other editor ("Edit visually" or "Edit as markdown", `#editor-switch-item`; Choosing the editor, below), and for a whole page that is there and may be moved (not a section, a new page, the home page, or a visitor's) **Rename…** and **Delete…**.
   They open the view's own dialogs (`#page-rename-dialog`, `#page-delete-dialog`); the rename's form says `from=edit`, so a question or a refusal comes back to the editor with the dialog open, and a cancel leaves the editor as it was.
   **The text goes first**: either dialog's form, sent, waits for the uploads and saves the text (`/api/save`) before it is posted, so a rename takes the text along and a delete can be undone with it from history (Deleted Pages); a text not saved (the conflict banner, markers left, a save that failed) keeps the editor, the dialog closed, the note above the text saying why.
@@ -96,7 +102,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 ### Auto-save while typing
 
 Debounced ~2s after the user stops typing, the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
-An unsaved-changes indicator (`●` dot in the page's header) appears while there are unsaved changes and disappears when auto-save completes.
+An unsaved-changes indicator (`●` dot beside Done) appears while there are unsaved changes and disappears when auto-save completes.
 
 ### The Done button
 
@@ -115,7 +121,7 @@ Not `sendBeacon`: a page restored from the back/forward cache still gets the ans
 
 ## Formatting bar
 
-One line of buttons between the page's header and the textarea, sticking to the window's top:
+One line of buttons, in the editor's bar on a wide screen (The editor's bar, above) and between the page's header and the textarea on a phone, sticking to the window's top:
 not WYSIWYG,
 just markdown help.
 The task app's task description has it too, without Task list and Make task (see Description in `docs/spec/tasks.md`).
@@ -677,7 +683,7 @@ Its texts' lines end in `"\n"`, as every page's do (the stores and the doors nor
 
 A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ (common start and end kept),
 the cursor and selection where they were relative to the text around (`takeMerged`, `replaceChangedLines` in `js/surface-markdown.js`);
-a note in the header says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
+a note under Done says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
 Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
 it settles at the first pause in typing.
 
@@ -802,7 +808,7 @@ The markdown surface's own, which a caller tests for before using: `caretOffset(
 ### The visual surface
 
 `visualSurface(host, opts)` in `js/visual/surface.js` is the editor surface's interface (above) over Tiptap, vendored as one bundle (`public/vendor/tiptap/tiptap.js`, Pins and vendored libraries in `docs/spec/security.md`).
-`js/editor.js` imports it only when a page opens in visual or the switch is pressed, and puts its host, a `div.zv-host.page-content`, in a `div.zv-wrap` at the end of `#editor-form`, its toolbar before it.
+`js/editor.js` imports it only when a page opens in visual or the switch is pressed, and puts its host, a `div.zv-host.page-content`, in a `div.zv-wrap` at the end of `#editor-form`, its toolbar before it on a phone and in the editor's bar on a wide screen (`placeBars`).
 Its opts: `embedKinds` (from `data-embed-kinds`), `label` (the textbox's `aria-label`), `lang` (the wiki's locale: the text is spell-checked, autocorrected and capitalized in it), `page` and `folder` (which pages completion and the link dialog offer; where uploads go), and `actions` (The visual editor's toolbar, below).
 The editable element is `role=textbox` with `aria-multiline`.
 Its text looks as on the page: the host's `.page-content` gives it the page's content rules, as wide as the view's column (46rem from 1320px, 752px below, by the editable element's side padding), and the few rules after `.zv-host > .ProseMirror` in `style.css` fit what Tiptap holds differently (the title set as the page's header shows it, a task item's checkbox at the start of its text, a task list beside a bullet list as one list).
@@ -843,9 +849,9 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 
 The switch back to markdown is not in it: it is the page toolbar's (Choosing the editor, above).
 
-**The card's first row.** Wider than 640px the bar is the first row of the visual editor's wrap, where the markdown editor has its formatting bar, and sticks under the site's top bar while the text scrolls by under it (`style.css`); a line typed on stops below it (the root's `scroll-padding-top`).
-Where the title is in place and the header is its buttons alone (The title in place, above), the bar takes the header's row: as tall as it, its buttons on the line of Done and ⋯, its end kept free of them and of the mark of who sees the page (`--head-actions-w`, `--head-mark-w`); the title is one row lower than the view has it.
-In markdown the bar is hidden with its wrap.
+**In the editor's bar.** Wider than 640px the toolbar is in the editor's bar (The editor's bar, above), where the markdown editor has its formatting bar, before Done and ⋯, and sticks with it under the site's top bar while the text scrolls by (`style.css`).
+It takes the room the buttons leave; what doesn't fit folds behind More (below).
+In markdown the toolbar is hidden (`hidden`, with its wrap).
 Where the bar has no room for all its buttons (a narrow window, a table's controls shown), the lists, the table, undo and redo and the editor's own fold behind **More formatting** (`⋯`, `aria-haspopup`; not the page's ⋯, More actions), a panel under it (fixed, placed by the script, and again as the page scrolls, as the style menu is); its buttons act on the selection as the bar's do, and a click, `Esc` or the focus leaving closes it.
 Unfolded first, then measured: on a resize of the bar, and when the table's controls come or go; the focus in the panel then goes to More formatting.
 With no room even folded, the bar scrolls sideways, More sticking at its end.

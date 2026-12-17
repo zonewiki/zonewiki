@@ -1807,8 +1807,8 @@ def test_a_private_space_is_named_to_its_user_alone(client, git_wiki_dir, monkey
         assert client.post("/login", data={"username": who, "password": users[who][0]}, headers=HOST).status_code == 302
     login("alice")
     page = client.get(f"/page/{JOURNAL}/diary", headers=HOST).data.decode()
-    assert f'>🔒 <span class="group-mark-name">{shown}</span></a>' in page, "the mark"
-    assert f'title="{shown}: only you see this page"' in page and title not in page
+    assert f'<a class="page-seen" href="/page/{JOURNAL}/index">🔒 {shown}: only you see this page.</a>' in page, "the mark"
+    assert title not in page
     assert f'<a href="/page/{JOURNAL}/index" role="menuitem">🔒 {shown}</a>' in page, "the Private menu"
     assert '<a href="/private" role="menuitem">🔒 Private</a>' in page
     assert f'<option value="private/journal">🔒 {shown}</option>' in page, "search's Where"

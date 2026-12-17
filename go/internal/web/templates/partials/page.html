@@ -8,7 +8,8 @@
     smaller screens show at the page's end. Go's templates have no slots:
     each file that calls it defines what goes in, frame_title (the h1),
     frame_actions (the header's buttons, at its top right, the title's
-    end kept free of them: style.css, Page header), frame_main (below the header)
+    end kept free of them: style.css, Page header; the editor's in its
+    bar), frame_main (below the header)
     and frame_after (after the page's column, in the grid). Its data is a
     pageFrame (frameOf) with the view's own fields. */}}
 {{define "page_frame" -}}
@@ -16,10 +17,21 @@
 <div class="page-grid{{if .Editing}} editing{{end}}{{if .TitleInText}} title-in-text{{end}}">
 {{template "rail_toc" (dict "toc" .RailTocHTML "live" .Editing)}}
 <div class="page-col{{if .ReadOnly}} read-only{{end}}">
-<header class="page-header frame-header">
-  {{template "frame_title" .}}
+{{- if .Editing}}
+{{- /* The editor's bar: its buttons and the formatting bar; the visual
+    editor's toolbar joins it (js/editor.js placeBars, style.css Editor layout). */}}
+<div class="edit-bar">
   <div class="page-header-actions">{{template "frame_actions" .}}
   </div>
+{{template "format_bar" (dict)}}
+</div>
+{{- end}}
+<header class="page-header frame-header">
+  {{template "frame_title" .}}
+  {{- if not .Editing}}
+  <div class="page-header-actions">{{template "frame_actions" .}}
+  </div>
+  {{- end}}
 </header>{{template "frame_main" .}}
 </div>{{template "frame_after" .}}
 <aside class="rail rail-context" aria-label="Links">
@@ -31,20 +43,10 @@
 {{- with .Menu}}{{template "page_menu" .}}{{end}}
 {{- end}}
 
-{{- /* The page's title, with the mark of who sees it (the lock, or its
-    space's 👥 and name): the view's and the editor's frame_title. */}}
-{{define "page_h1"}}<h1>{{.Title}}{{template "page_mark" .}}</h1>{{end}}
-
-{{- /* The mark of who sees the page, after a space: in its title, and in
-    the editor, whose title is the text's, left of its buttons. */}}
-{{define "page_mark"}}{{if and .Private (not .Mark.Label)}} <span class="lock" title="Private: only you see this page" aria-label="Private">🔒</span>{{end}}{{with .Mark.Label}} <a class="lock group-mark" href="{{$.Mark.Href}}" title="{{$.Mark.Title}}" aria-label="A page of the space {{.}}">{{if $.Private}}🔒{{else}}👥{{end}} <span class="group-mark-name">{{.}}</span></a>{{end}}{{end}}
-
-{{- /* Who sees the page, in words, below its title in the view and the
-    editor: the mark's tooltip, for a screen that has no hover (CSS). */}}
-{{define "page_seen"}}
-{{- if .Private}}<p class="page-seen">🔒 Only you see this page.</p>{{end}}
-{{- if not .Private}}{{with .Mark.Title}}<p class="page-seen">👥 {{.}}.</p>{{end}}{{end}}
-{{- end}}
+{{- /* The page's title: the view's frame_title, and the editor's where the
+    title isn't the text's. Who sees the page is said in the row under it
+    (meta_row). */}}
+{{define "page_h1"}}<h1>{{.Title}}</h1>{{end}}
 
 {{- /* Commit form wired up by js/git.js (posts to /api/commit-file). inline:
     a link-styled word at the end of "Changed … — uncommitted". */}}
@@ -217,15 +219,19 @@
 </p><code title="{{.Link}}">{{.Link}}</code></div><button type="button" class="btn paste-hint-copy">{{if .Copied}}Copy{{else}}Copy link{{end}}</button><button type="button" class="paste-hint-close" aria-label="Close" title="Close">×</button></div>
 {{- end}}
 
-{{- /* Below the title: tags and the tldr toggle on the left, "Changed …"
-    (and Commit while uncommitted) on the right. The tldr toggle is a
+{{- /* Below the title: who sees the page (where that isn't everyone: 🔒 and
+    the words, or its space's 👥, title and people, a link to its home),
+    tags and the tldr toggle on the left, "Changed …" (and Commit while
+    uncommitted) on the right. The tldr toggle is a
     checkbox before the row, its label inside, the text after it: as
     siblings the label stays on the tags line while the text takes a
     full-width line below. CSS only. */}}
 {{define "meta_row" -}}
-{{if or .TagsHTML .Tldr .Changed}}
+{{if or .Private .Mark.Title .TagsHTML .Tldr .Changed}}
 {{- if .Tldr}}<input type="checkbox" id="tldr-toggle" class="tldr-toggle">{{end -}}
-<div class="page-meta-wrapper"><div class="page-meta-left">{{.TagsHTML}}{{if .Tldr}}<label class="tldr-label" for="tldr-toggle">tldr</label>{{end}}</div><div class="page-meta-right">
+<div class="page-meta-wrapper"><div class="page-meta-left">
+{{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}">{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
+{{.TagsHTML}}{{if .Tldr}}<label class="tldr-label" for="tldr-toggle">tldr</label>{{end}}</div><div class="page-meta-right">
 {{- with .Changed}}<div class="page-meta"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>{{if $.Commit}} — uncommitted{{end}}</div>{{end -}}
 {{- with .Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "on_success" "reload" "inline" true)}}{{end -}}
 </div></div>

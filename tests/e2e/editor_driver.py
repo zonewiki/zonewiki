@@ -335,7 +335,7 @@ def switch_editor(page, to: str):
     """Switches the page editor to `to` ("markdown" or "visual") as a user
     does: the page's ⋯, then its item naming that editor (#editor-switch-item),
     which the menu closes on."""
-    page.locator(".page-header .page-menu-btn").click()
+    page.locator(".edit-bar .page-menu-btn").click()
     item = page.locator("#editor-switch-item")
     expect(item).to_have_text(_SWITCH_ITEM[to])
     item.click()
