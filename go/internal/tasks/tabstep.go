@@ -190,7 +190,7 @@ func (tk *Tasks) planTabStep(owners []access.Owner, full bool) ([]*tabStepPlace,
 		in := ps.in(tk.OwnerPlace(owner))
 		in.Regs = append(in.Regs, paths...)
 	}
-	if err := tk.planTabStepText(ps, owners, tabStepSources(regs, full)); err != nil {
+	if err := tk.planTabStepText(ps, owners, tk.tabStepSources(regs, full)); err != nil {
 		return nil, err
 	}
 	return ps.places, nil

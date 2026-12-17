@@ -20,8 +20,10 @@ import (
 // tabStepSources: what the text rules read of regs (every registry there
 // is, as the step leaves them): All tasks' set, the main registry's; a
 // list's own set and owner, by its address read in a space (a list there
-// without tabs has Open alone; one no registry has is none).
-func tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksyntax.TabStepSources {
+// without tabs has Open alone; one no registry has is none); and whether
+// every reader of a place's text sees the main space (Within, the rule a
+// rename inside the main space follows in a space by: FollowsInto).
+func (tk *Tasks) tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksyntax.TabStepSources {
 	set := func(raw []byte) []tasksyntax.TaskTab {
 		tabs, _ := tasksyntax.DecodeTabs(raw)
 		return tabs
@@ -38,6 +40,8 @@ func tabStepSources(regs map[access.Owner]*taskfiles.Registry, full bool) tasksy
 		}
 		return set(reg.Find(name).Extra["tabs"]), owner, true
 	}
+	main := tk.OwnerPlace(taskmodel.SharedOwner)
+	src.SeesMain = func(home access.Owner) bool { return tk.Within(tk.OwnerPlace(home), main) }
 	return src
 }
 

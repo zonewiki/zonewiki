@@ -8,7 +8,9 @@ import (
 // tabStepTextSources: All tasks' set Open + Doing (by:today), Later and
 // Closed; the lists shop (Open + Errands), plain (Open + Today), shut
 // (Open + Closed) and bare (Open alone) in the main space; dev's notes
-// (Open + Sprint planning) in the space dev.
+// (Open + Sprint planning) in the space dev, hush's plans (Open + Next)
+// in the space hush. Every reader sees the main space but hush's
+// members and bob, whom a narrowed main space leaves out.
 func tabStepTextSources(full bool) TabStepSources {
 	open := TaskTab{Name: "Open", Open: true}
 	sets := map[taskmodel.Owner]map[string][]TaskTab{
@@ -18,7 +20,8 @@ func tabStepTextSources(full bool) TabStepSources {
 			"shut":  {open, {Name: "Closed", Filter: "by:today"}},
 			"bare":  {open},
 		},
-		taskmodel.SpaceOwner("dev"): {"notes": {open, {Name: "Sprint planning", Filter: "by:+7"}}},
+		taskmodel.SpaceOwner("dev"):  {"notes": {open, {Name: "Sprint planning", Filter: "by:+7"}}},
+		taskmodel.SpaceOwner("hush"): {"plans": {open, {Name: "Next", Filter: "by:+7"}}},
 	}
 	return TabStepSources{
 		All: []TaskTab{open, {Name: "Doing", Filter: "by:today"}, {Name: "Later", Filter: "by:+7"}, {Name: "Closed", Filter: "by:+30"}},
@@ -26,6 +29,9 @@ func tabStepTextSources(full bool) TabStepSources {
 			owner, name, ok := AddressedList(ref, home, home)
 			tabs, has := sets[owner][name]
 			return tabs, owner, ok && has
+		},
+		SeesMain: func(home taskmodel.Owner) bool {
+			return home != taskmodel.SpaceOwner("hush") && home != taskmodel.UserOwner("bob")
 		},
 		Full: full,
 	}
@@ -40,6 +46,7 @@ func tabStepTextSources(full bool) TabStepSources {
 func TestStepTabsText(t *testing.T) {
 	t.Parallel()
 	main, dev, alice := taskmodel.SharedOwner, taskmodel.SpaceOwner("dev"), taskmodel.UserOwner("alice")
+	hush, bob := taskmodel.SpaceOwner("hush"), taskmodel.UserOwner("bob")
 	cases := []struct {
 		in   string
 		home taskmodel.Owner
@@ -76,8 +83,8 @@ func TestStepTabsText(t *testing.T) {
 		// main space's: the list's own view says where it opens
 		{"[[tasks: list=dev/notes view=today]]", main, true, "[[tasks: list=dev/notes]]"},
 		{"[[tasks: list=dev/notes view=today]]", alice, true, "[[tasks: list=dev/notes]]"},
-		// All tasks and a main-space list in any place's text: their tabs
-		// are the main space's, which every reader sees
+		// All tasks and a main-space list in the text of a place whose
+		// readers all see the main space: their tabs are the main space's
 		{"[[tasks: list=main/shop view=today tag=x]]", dev, true, "[[tasks: list=main/shop view=Errands tag=x]]"},
 		{"[[tasks: list=main/shop view=today]]", alice, true, "[[tasks: list=main/shop view=Errands]]"},
 		{"[[tasks: list=main/plain view=today]]", alice, true, "[[tasks: list=main/plain view=today]]"},
@@ -85,6 +92,21 @@ func TestStepTabsText(t *testing.T) {
 		{"[[tasks: labels=Open,Later]]", dev, true, "[[tasks: view=Later]]"},
 		{"[[tasks:]]", alice, true, "[[tasks: view=Doing]]"},
 		{"[[tasks:]]", dev, false, "[[tasks:]]"},
+		// ... and elsewhere (a narrowed main space leaves hush's members
+		// and bob out): no main-space tab is named, view=today goes; a
+		// place's own list's still is, another's not
+		{"[[tasks: list=main/shop view=today tag=x]]", hush, true, "[[tasks: list=main/shop tag=x]]"},
+		{"[[tasks: list=main/shop view=today]]", bob, true, "[[tasks: list=main/shop]]"},
+		{"[[tasks: view=today]]", hush, true, "[[tasks: ]]"},
+		{"[[tasks: list=all view=today]]", bob, true, "[[tasks: list=all]]"},
+		{"[[tasks: labels=Open,Later]]", hush, true, "[[tasks: ]]"},
+		{"[[tasks: labels=Open,Later]]", bob, false, "[[tasks: ]]"},
+		{"[[tasks:]]", hush, true, "[[tasks:]]"},
+		{"[[tasks: tag=x]]", bob, true, "[[tasks: tag=x]]"},
+		{"[[tasks: list=plans view=today]]", hush, true, "[[tasks: list=plans view=Next]]"},
+		{"[[tasks: list=hush/plans view=today]]", bob, true, "[[tasks: list=hush/plans]]"},
+		{"[[tasks: list=hush/plans view=today]]", dev, true, "[[tasks: list=hush/plans]]"},
+		{"[[tasks: list=dev/notes view=today]]", hush, true, "[[tasks: list=dev/notes]]"},
 		// a tab named as a view (Closed) is never written as view=
 		{"[[tasks: list=shut view=today]]", main, true, "[[tasks: list=shut view=today]]"},
 		{"[[tasks: labels=Open,Closed]]", main, false, "[[tasks: ]]"},

@@ -135,7 +135,7 @@ func TestTabStepSkipsAPageItCantRead(t *testing.T) {
 // HTML comment, across lines, and one whose words hold a blank line.
 func TestTabStepTextStepsWhatAPageRenders(t *testing.T) {
 	t.Parallel()
-	src := tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
+	src := tabStepTextWiki(t).tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
 	in := "Text\n\n    [[tasks: mine=1]]\n\n\\[[tasks: mine=1]]\n\n<!-- [[tasks: mine=1]] -->\n\n- [[tasks: mine=1\n  limit=2 tag=x]]\n\n[[tasks: mine=1\n\nlimit=2]] `[[tasks: mine=1]]`\n"
 	want := "Text\n\n    [[tasks: list=mine]]\n\n\\[[tasks: list=mine]]\n\n<!-- [[tasks: list=mine]] -->\n\n- [[tasks: list=mine tag=x]]\n\n[[tasks: list=mine]] `[[tasks: mine=1]]`\n"
 	if got := tasksyntax.StepTabsText(in, taskmodel.SharedOwner, src, ""); got != want {
@@ -228,6 +228,23 @@ func TestTabStepStopsWhereAListingFails(t *testing.T) {
 		}
 		if got := tabStepTextOf(t, cn, "plans.md"); got != tabStepTextPage {
 			t.Errorf("%s unlistable: plans.md changed:\n%s", folder, got)
+		}
+	}
+}
+
+// The step names the main space's tabs in the text of a place only where
+// every reader of it sees the main space (Within, as a rename inside the
+// main space re-points links): with the main space narrowed to dev, in
+// dev's and alice's, not in ops' (vera), nor bob's private text.
+func TestTabStepSourcesSeeTheMainSpaceAsItsMembers(t *testing.T) {
+	t.Parallel()
+	src := narrowedMain(t).tabStepSources(map[access.Owner]*taskfiles.Registry{}, true)
+	for owner, want := range map[access.Owner]bool{
+		taskmodel.SharedOwner: true, taskmodel.SpaceOwner("dev"): true, taskmodel.UserOwner("alice"): true,
+		taskmodel.SpaceOwner("ops"): false, taskmodel.UserOwner("bob"): false,
+	} {
+		if got := src.SeesMain != nil && src.SeesMain(owner); got != want {
+			t.Errorf("%s: SeesMain %v, want %v", owner, got, want)
 		}
 	}
 }

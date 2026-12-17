@@ -26,6 +26,10 @@ type TabStepSources struct {
 	// whose list it is; ok false where it names no list the step knows
 	// (another's private/, a list that isn't there).
 	List func(ref string, home taskmodel.Owner) (tabs []TaskTab, owner taskmodel.Owner, ok bool)
+	// SeesMain: whether every reader of the text of the place home sees
+	// the main space, so its tabs' names may be written there; nil: only
+	// the main space's own text.
+	SeesMain func(home taskmodel.Owner) bool
 	// Full: TabStepScope.Full. Without, only what is written in the old
 	// words changes: a bare embed of All tasks is left to open where All
 	// tasks does now.
@@ -150,7 +154,7 @@ func stepEmbedView(words []string, second string, home taskmodel.Owner, src TabS
 	switch {
 	case IsTrue(p.Get("updates")):
 	case !p.Has("list") && !p.Has("view"):
-		if v := stepAllView(second, src, where); v != "" {
+		if v := stepAllView(second, home, src, where); v != "" {
 			return "view=" + v, true
 		}
 	case strings.EqualFold(p.Get("view"), "today"):
@@ -169,13 +173,13 @@ func stepEmbedView(words []string, second string, home taskmodel.Owner, src TabS
 	return "", false
 }
 
-// stepAllView: the view= of an All tasks embed without one, as view=
-// writes it: the tab labels= named second (second), where All tasks'
-// set has it, else All tasks' first filter tab; without second, so only
-// where Full; "" none. All tasks' set is the main space's, whose tabs
-// any place's text may name (every reader sees them).
-func stepAllView(second string, src TabStepSources, where string) string {
-	if second == "" && !src.Full {
+// stepAllView: the view= of an All tasks embed without one in the text
+// of home, as view= writes it: the tab labels= named second (second),
+// where All tasks' set has it, else All tasks' first filter tab; without
+// second, so only where Full; "" none. All tasks' set is the main
+// space's: named only where its readers all see it (namesMain).
+func stepAllView(second string, home taskmodel.Owner, src TabStepSources, where string) string {
+	if second == "" && !src.Full || !namesMain(home, src) {
 		return ""
 	}
 	return viewParam(cmp.Or(OpenedTab(second, src.All, ""), firstFilterTab(src.All)), where)
@@ -185,10 +189,11 @@ func stepAllView(second string, src TabStepSources, where string) string {
 // as written) becomes, and true where it changes: the name of the first
 // filter tab of the list or All tasks (where that isn't Today itself);
 // on the Inbox, which has no such tab, none ("": it goes), and so on a
-// list neither the main space's nor home's (its tab isn't named in
-// text a wider place may read: the list opens where its own view says). My tasks' stays (its set has
-// Today), as does one of a list the step doesn't know, or a tab view=
-// can't name.
+// list not of home, nor of the main space where home's readers all see
+// it (namesMain): its tab isn't named in text one of its readers may not
+// see (the list opens where its own view says). My tasks' stays (its
+// set has Today), as does one of a list the step doesn't know, or a tab
+// view= can't name.
 func stepTodayView(list string, home taskmodel.Owner, src TabStepSources, where string) (string, bool) {
 	tabs, owner, known := src.All, taskmodel.SharedOwner, true
 	switch name := CleanList(list); {
@@ -204,11 +209,18 @@ func stepTodayView(list string, home taskmodel.Owner, src TabStepSources, where 
 	if !known || first == "" || strings.EqualFold(first, "today") {
 		return "", false
 	}
-	if owner != home && owner != taskmodel.SharedOwner {
+	if owner != home && (owner != taskmodel.SharedOwner || !namesMain(home, src)) {
 		return "", true
 	}
 	v := viewParam(first, where)
 	return v, v != ""
+}
+
+// namesMain: whether the text of home may name the main space's tabs:
+// its own, or a place's whose readers all see the main space
+// (src.SeesMain).
+func namesMain(home taskmodel.Owner, src TabStepSources) bool {
+	return home == taskmodel.SharedOwner || src.SeesMain != nil && src.SeesMain(home)
 }
 
 // labelsSecond: the name labels= gave the second tab (as legacyTabs reads
