@@ -106,15 +106,23 @@ def test_a_dokuwikis_data_folder_is_imported_as_one(client, wiki):
     sign_in(client, "alice")
     zip_bytes = notes_zip({"data/pages/start.txt": "====== Team Wiki ======\nSee [[wiki:intro]].\n",
                            "data/pages/wiki/intro.txt": "===== Intro =====\n{{:pic.png?100|A pic}} //hi//\n",
+                           "data/pages/wiki/blocks.txt": "  * one\n    - two\n^ A ^ B ^\n| 1 | ::: |\n"
+                                                         "<code python>\nx = 1\n</code>\nSee((a note)).\n",
                            "data/media/pic.png": b"\x89PNG\r\n\x1a\n", "data/attic/start.1.txt.gz": b"old"})
     resp = upload(client, zip_bytes, name="team.zip", folder="team")
     body = resp.get_data(as_text=True)
     assert resp.status_code == 200, body[:500]
-    assert "It is a DokuWiki" in body and "<strong>1 page</strong>" in body and "<strong>1 file</strong>" in body
+    # Named after the zip, not its one folder data/.
+    assert "Import “team”" in body and "It is a DokuWiki" in body
+    assert "<strong>2 pages</strong>" in body and "<strong>1 file</strong>" in body
     assert client.post("/import/apply", data={"id": import_id(resp)}, headers=HOST).status_code == 303
     assert (wiki / "team/wiki/intro.md").read_text() == "# Intro\n![A pic|100](/_assets/pic.png) *hi*\n"
+    assert (wiki / "team/wiki/blocks.md").read_text() == (
+        "# blocks\n\n- one\n  1. two\n\n| A | B |\n|---|---|\n| 1 |  |\n\n```python\nx = 1\n```\n\n"
+        "See[^1].\n\n[^1]: a note\n")
     index = (wiki / "team/index.md").read_text()
-    assert index.startswith("# Team Wiki\nSee [[team/wiki/intro|Intro]].\n\nImported from a DokuWiki: 1 page.")
+    assert index.startswith("# Team Wiki\nSee [[team/wiki/intro|Intro]].\n\nImported from a DokuWiki: 2 pages.")
+    assert "## Lost on the way\n\n- `pages/wiki/blocks.txt`: `:::` or `||`, a merged table cell, is an empty cell\n" in index
 
 
 def test_only_its_uploader_sees_applies_or_cancels_a_waiting_import(client, wiki):

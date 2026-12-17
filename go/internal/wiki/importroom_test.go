@@ -51,3 +51,22 @@ func TestNoImportRoomSaysTheRoomChanged(t *testing.T) {
 		t.Errorf("%v; want room", err)
 	}
 }
+
+// A zip of a DokuWiki's data/ folder is named after the zip (DokuWiki
+// when the zip is called data too); another one folder after itself.
+func TestAZippedDataFolderIsNamedAfterTheZip(t *testing.T) {
+	for _, c := range []struct {
+		root, zip string
+		doku      bool
+		want      string
+	}{
+		{"data", "team", true, "team"},
+		{"data", "Data", true, "DokuWiki"},
+		{"data", "team", false, "data"},
+		{"vault", "team", true, "vault"},
+	} {
+		if got := importName(c.root, c.zip, c.doku); got != c.want {
+			t.Errorf("%+v: %q", c, got)
+		}
+	}
+}

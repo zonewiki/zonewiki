@@ -235,7 +235,7 @@ func NewImportID() (string, error) {
 // times upload-max, or what the wiki has room for when that is less (what
 // waits isn't counted in storage-max, so it is held to it here). A zip
 // holding one folder (a vault zipped as its folder) is that folder's
-// notes, named after it; else named zipName.
+// notes, named after it (importName); else named zipName.
 func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName string) error {
 	f, err := os.Open(zip)
 	if err != nil {
@@ -246,27 +246,14 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	if err := noImportRoom(max, wk.Store.CheckRoom); err != nil {
 		return err
 	}
-	obsidian := map[string]bool{}
+	obsidian, dokuData := map[string]bool{}, map[string]bool{}
 	notes := filepath.Join(wi.Dir(wk), "notes")
 	if err := os.Mkdir(notes, 0o700); err != nil {
 		return err
 	}
 	_, err = wikiarchive.Unpack(wikiarchive.Zip(f, size), notes, wikiarchive.Rules{
-		Not: "not a zip of notes",
-		Keep: func(name []string, kind wikiarchive.Kind) (wikiarchive.Take, error) {
-			if name[0] == "__MACOSX" || kind == wikiarchive.Other {
-				return wikiarchive.Take{}, nil
-			}
-			for i, part := range name {
-				if importLeftOut[part] {
-					if part == ".obsidian" {
-						obsidian[strings.Join(name[:i], "/")] = true
-					}
-					return wikiarchive.Take{}, nil
-				}
-			}
-			return wikiarchive.Take{Keep: true, Private: true}, nil
-		},
+		Not:        "not a zip of notes",
+		Keep:       importKeep(obsidian, dokuData),
 		MaxBytes:   max,
 		MaxEntries: importMaxEntries,
 	})
@@ -287,10 +274,49 @@ func (wk *Wiki) UnpackImport(wi *WaitingImport, zip string, size int64, zipName 
 	}
 	wi.Name = zipName
 	if entries, err := os.ReadDir(notes); err == nil && len(entries) == 1 && entries[0].IsDir() {
-		wi.Root, wi.Name = entries[0].Name(), entries[0].Name()
+		wi.Root = entries[0].Name()
+		wi.Name = importName(wi.Root, zipName, dokuData[wi.Root])
 	}
 	wi.Obsidian = obsidian[wi.Root]
 	return nil
+}
+
+// importKeep: what an import unpacks of a zip: the notes and files, not
+// the folders a vault keeps for itself (importLeftOut) nor links. It
+// notes the folders a .obsidian/ is in (obsidian) and those holding a
+// DokuWiki's pages/ with a .txt page (dokuData).
+func importKeep(obsidian, dokuData map[string]bool) func([]string, wikiarchive.Kind) (wikiarchive.Take, error) {
+	return func(name []string, kind wikiarchive.Kind) (wikiarchive.Take, error) {
+		if name[0] == "__MACOSX" || kind == wikiarchive.Other {
+			return wikiarchive.Take{}, nil
+		}
+		if len(name) > 2 && name[1] == "pages" && strings.HasSuffix(name[len(name)-1], ".txt") {
+			dokuData[name[0]] = true
+		}
+		for i, part := range name {
+			if importLeftOut[part] {
+				if part == ".obsidian" {
+					obsidian[strings.Join(name[:i], "/")] = true
+				}
+				return wikiarchive.Take{}, nil
+			}
+		}
+		return wikiarchive.Take{Keep: true, Private: true}, nil
+	}
+}
+
+// importName: the name of an import whose zip holds the one folder root:
+// root's, but a DokuWiki's data/ folder (dokuData: a .txt page in its
+// pages/) is named after the zip, "DokuWiki" when the zip is called data
+// too: "data" says nothing of the wiki.
+func importName(root, zipName string, dokuData bool) string {
+	switch {
+	case root != "data" || !dokuData:
+		return root
+	case strings.EqualFold(zipName, "data"):
+		return "DokuWiki"
+	}
+	return zipName
 }
 
 // ConvertImport: the plan of wi's notes, made with opts (importOptions).
