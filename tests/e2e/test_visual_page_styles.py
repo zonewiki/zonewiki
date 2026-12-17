@@ -230,8 +230,8 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     screen the editor's bar is the card's top edge, the toolbar, Done and
     ⋯ in it, and all of it is lower by what the bar takes; on a phone the
     toolbar is below the text and the buttons are where the view has
-    them. With frontmatter its box comes first, under the bar (a phone:
-    the buttons), and all of it is as much lower."""
+    them. With frontmatter its box comes first, closed: a line under the
+    bar (a phone: beside the buttons), and all of it is as much lower."""
     wiki.write(FRAME_SLUG, front + FRAME_PAGE)
     page = new_page(**({"viewport": {"width": 1440, "height": 900}} if device == "desktop" else TOUCH_PHONE))
     page.goto("/page/" + FRAME_SLUG)
@@ -260,7 +260,12 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
     else:
         assert not edit["bar"]["height"] and not edit["tools"], "a phone has no bar: the toolbar is below the text"
     if front:
-        assert edit["front"]["y"] >= edit["actions"]["y"] + edit["actions"]["height"], "the box is under the buttons"
+        # Closed, the box is its line alone: under the bar, on a phone beside the buttons.
+        assert edit["front"]["height"] <= 30, edit["front"]
+        if device == "desktop":
+            assert edit["front"]["y"] >= edit["bar"]["y"] + edit["bar"]["height"], "the line is under the bar"
+        else:
+            assert edit["front"]["x"] + edit["front"]["width"] <= edit["actions"]["x"] + 1, "the line runs under the buttons"
     # The meta row is as tall as what it holds: the view's has the tags
     # (the editor's box has them) and Commit, so it may take a line more;
     # what follows is lower by the difference.
@@ -273,6 +278,8 @@ def test_the_visual_editor_keeps_the_title_and_text_where_the_view_has_them(new_
             assert abs(view[k][d] + moved - edit[k][d]) <= (2 if k == "seen" else 1), f"{k} {d}: view {view[k]}, editor {edit[k]}, moved {moved}"
     if front:
         expect(page.locator("#editor-page-meta .page-tags")).to_have_count(0)
+        expect(page.locator(".zv-box-frontmatter")).to_contain_text("2 tags")
+        page.locator(".zv-front-line").click()
         expect(page.locator(".zv-box-frontmatter")).to_contain_text("garden")
     # Never in the text: outside the editable element; the caret goes from
     # the title's end to the first paragraph, by → and by ↓, past it.

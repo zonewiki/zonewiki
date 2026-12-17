@@ -13,7 +13,7 @@ import { CodeBlock, DOMSerializer, Extension, ListItem, Node, StarterKit, Table,
 import { wikilinkHref } from '../mdtext.js';
 import { embedPatterns } from './blocks.js';
 import { ENTITY_RE, MATH_RE, OBJ, escapeText, escapesOf } from '../textescape.js';
-import { frontForm } from './frontform.js';
+import { frontForm, frontSummary } from './frontform.js';
 
 // A wikilink's | inside a table's cell must be written \| (GFM splits the
 // row at it first): the serializer writes this mark, the surface turns it
@@ -307,9 +307,27 @@ function calloutBody(box, { node, editor }) {
   return { label: kind ? `${kind[0]}${kind.slice(1).toLowerCase()} callout` : 'Quote' };
 }
 
-// The frontmatter's form, and its text when it has more than the form
+// Whether the frontmatter's box is open, per editor (a page's visit): the
+// editor's state, not the text's, kept when the box is made again.
+const frontOpen = new WeakMap();
+
+// The frontmatter's box: closed, a line that says what it holds; opened
+// by that line, the form, and its text when it has more than the form
 // shows (other keys, or a tag list or tldr the form can't hold).
-function frontBody(box, { node, editable, write }) {
+function frontBody(box, { node, editor, editable, write, redraw }) {
+  const open = !!frontOpen.get(editor);
+  box.classList.toggle('zv-box-closed', !open);
+  const line = document.createElement('button');
+  line.type = 'button';
+  line.className = 'zv-front-line';
+  line.setAttribute('aria-expanded', String(open));
+  const mark = document.createElement('span');
+  mark.setAttribute('aria-hidden', 'true');
+  mark.textContent = open ? '▾ ' : '▸ ';
+  line.append(mark, open ? 'Properties' : frontSummary(node.attrs.src));
+  line.addEventListener('click', () => { frontOpen.set(editor, !open); redraw('.zv-front-line'); });
+  box.append(line);
+  if (!open) return { label: 'Frontmatter', closed: true };
   // A frontmatter left with no line goes (the editor reads "---\n---" as none).
   const put = (next, refocus) => write(/^---[^\n]*\n(?:[ \t]*\r?\n)*---[ \t]*\r?$/.test(next) ? '' : next, refocus);
   const { form, other } = frontForm(node.attrs.src, { write: put, editable });
@@ -364,8 +382,11 @@ class RawBoxView {
       this.refocus = refocus || null;
       this.put(next);
     };
-    const { label } = this.body(this.dom, { node: this.node, editor: this.editor, editable: () => this.editor.isEditable, write });
+    // The box drawn again (opened, closed), refocus the element focused after.
+    const redraw = refocus => { this.refocus = refocus || null; this.render(); };
+    const { label, closed } = this.body(this.dom, { node: this.node, editor: this.editor, editable: () => this.editor.isEditable, write, redraw });
     this.dom.setAttribute('aria-label', label);
+    if (closed) return this.focusAgain();
     const edit = document.createElement('button');
     edit.type = 'button';
     edit.className = 'btn btn-small zv-box-edit';

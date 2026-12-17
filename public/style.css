@@ -2487,9 +2487,13 @@ body.has-notice { padding-top: var(--notice-h); }
   /* Above the text in visual, the header is no more than its buttons while
      the title comes first; where a frontmatter box, a notice or another
      block does (the title made a paragraph, a line put above it), that
-     comes under the buttons. */
-  .page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > h1:first-child):not(:has(
+     comes under the buttons. The frontmatter's box, closed, is a line
+     beside them, its end kept free of them. */
+  .page-grid.title-in-text:has(#editor-form[data-surface=visual] .ProseMirror > h1:is(:first-child, .zv-box-closed:first-child + h1)):not(:has(
     .page-col > :is(.conflict-banner, .shared-new-banner, .paste-hint, .editor-note:not([hidden])))) .frame-header { min-height: 0; margin: 0; }
+}
+@media (max-width: 640px) {
+  .page-grid.title-in-text .zv-host > .ProseMirror > .zv-box-closed:first-child { margin-inline-end: var(--head-actions-w); }
 }
 .page-grid.title-in-text #editor-form[data-surface=visual] { padding-top: 0; }
 .page-grid.title-in-text .zv-host > .ProseMirror { padding-top: 0; }
@@ -2687,14 +2691,29 @@ body.editing .zone-build { display: none; }
 .editor-note[hidden] { display: none; }
 /* The visual editor's frontmatter form and callout box (js/visual/nodes.js,
    frontform.js): "Edit as markdown" at the top right, the source in a
-   textarea while it is edited. The callout is the page's .markdown-alert. */
+   textarea while it is edited. The callout is the page's .markdown-alert.
+   The frontmatter's box opens closed: its line alone, muted, no frame. */
 .zv-host .zv-box { position: relative; margin: 0 0 1rem; }
 .zv-host .zv-box-frontmatter { border: 1px solid var(--border); border-radius: 6px; padding: .5rem .75rem; }
+.zv-host .zv-box-frontmatter.zv-box-closed { border-color: transparent; padding: 0; margin-bottom: .25rem; }
+.zv-front-line {
+  display: block; max-width: 100%; border: 0; background: none; padding: 0; color: var(--muted);
+  font: inherit; font-size: .8rem; line-height: 1.4; text-align: start; cursor: pointer;
+}
+.zv-front-line:hover { color: var(--fg); }
+.zv-box-frontmatter:not(.zv-box-closed) > .zv-front-line { margin: 0 8.5rem .5rem 0; }
 .zv-host .zv-box-callout > .markdown-alert, .zv-host .zv-box-callout > .zv-quote { margin: 0; }
 .zv-host .zv-box-callout > .zv-quote { border-left: 3px solid var(--border); padding: .2rem 1rem; color: var(--muted); }
 .zv-host .zv-box-edit { position: absolute; top: .35rem; right: .4rem; opacity: .55; }
 .zv-host .zv-box:hover > .zv-box-edit, .zv-host .zv-box-edit:focus-visible { opacity: 1; }
 .zv-host .zv-box.ProseMirror-selectednode { outline: 2px solid var(--link); outline-offset: 2px; }
+.zv-host .zv-box-closed.ProseMirror-selectednode { outline-width: 1px; outline-offset: 1px; border-radius: 3px; }
+/* While a node is selected (the box itself, as it is when the page opens
+   with it first), ProseMirror hides the text's selection and caret in all
+   of the editor (.ProseMirror-hideselection); a box's field being typed
+   in shows its own (the others stay unmarked, inside the node's). */
+.zv-host .ProseMirror-hideselection .zv-box :is(input, textarea):focus { caret-color: auto; }
+.zv-host .ProseMirror-hideselection .zv-box :is(input, textarea):focus::selection { background: Highlight; color: HighlightText; }
 .zv-host .zv-box > pre { margin: .5rem 0 0; font-size: .82rem; white-space: pre-wrap; }
 /* A file on its way up (visual/uploads.js): a dashed chip until its link takes its place. */
 .zv-host .zv-uploading { display: inline-block; padding: 0 .4rem; border: 1px dashed var(--border); border-radius: 4px; color: var(--muted); font-size: .85em; white-space: nowrap; }
@@ -2703,7 +2722,7 @@ body.editing .zone-build { display: none; }
   border: 1px solid var(--border); border-radius: 6px; padding: .5rem; background: var(--bg); color: var(--fg);
 }
 .zv-box-bar { display: flex; gap: .4rem; margin-top: .3rem; }
-.zv-front-form { display: flex; flex-direction: column; gap: .35rem; margin-right: 8.5rem; font-size: .88rem; }
+.zv-front-form { display: flex; flex-direction: column; gap: .35rem; font-size: .88rem; }
 .zv-front-row { display: flex; align-items: baseline; gap: .6rem; }
 .zv-front-label { flex: 0 0 3.5rem; color: var(--muted); font-size: .8rem; }
 .zv-front-tags { display: flex; flex-wrap: wrap; gap: .3rem; list-style: none; margin: 0; padding: 0; flex: 1; }
@@ -2718,7 +2737,9 @@ body.editing .zone-build { display: none; }
   border: 0; border-bottom: 1px dashed var(--border); background: transparent; color: inherit; font: inherit; padding: .1rem 0;
 }
 .zv-front-tag-add { min-width: 7rem; }
-.zv-front-tldr { flex: 1; min-width: 0; }
+/* The tldr wraps and is as tall as its text (frontform.js sets its height
+   where field-sizing is missing). */
+.zv-front-tldr { flex: 1; min-width: 0; resize: none; overflow: hidden; field-sizing: content; line-height: 1.4; }
 .zv-front-tag-add:focus, .zv-front-tldr:focus { outline: none; border-bottom-color: var(--link); }
 .zv-front-note { margin: 0; font-size: .78rem; color: var(--muted); }
 

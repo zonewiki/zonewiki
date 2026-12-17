@@ -1,6 +1,7 @@
 // ── The frontmatter's form in the visual editor ─────────────────────────────
 // A page's frontmatter (a blockRaw node of kind frontmatter, nodes.js) as a
-// small form: its tags as chips (added, removed) and its tldr on one line.
+// small form: its tags as chips (added, removed) and its tldr, one line
+// that wraps.
 // What the form writes replaces only the lines of that key; every other
 // line, and the frontmatter's text around them, stays byte for byte. Read
 // as go/internal/mdtext's ParseFrontmatter reads it (keys case ignored,
@@ -183,6 +184,15 @@ function tldrWritten(src, value) {
   return splice(front, t.start, t.end, fresh);
 }
 
+// What the frontmatter holds, said on its box's line while the box is
+// closed: "Properties: 2 tags, TL;DR, other keys" (each part when it has it).
+export function frontSummary(src) {
+  const front = readFront(src);
+  const n = front.tags?.values.length || 0;
+  const parts = [n && `${n} ${n === 1 ? 'tag' : 'tags'}`, front.tldr?.value && 'TL;DR', front.other && 'other keys'].filter(Boolean);
+  return parts.length ? `Properties: ${parts.join(', ')}` : 'Properties';
+}
+
 // ── The form ─────────────────────────────────────────────────────────────────
 
 function el(tag, attrs = {}, ...kids) {
@@ -245,15 +255,32 @@ export function frontForm(src, { write, editable }) {
   chips.append(el('li', { class: 'zv-front-tag-new' }, add));
   form.append(el('div', { class: 'zv-front-row' }, el('span', { class: 'zv-front-label', 'aria-hidden': 'true', text: 'Tags' }), chips));
 
-  // The tldr: one line, written when it changes (Enter or leaving it).
+  // The tldr: a field that wraps and grows with its text, its value one
+  // line (a line break put in is a space), written when it changes (Enter
+  // or leaving it).
   const tldr = front.tldr?.value || '';
-  const line = el('input', { type: 'text', class: 'zv-front-tldr', 'aria-label': 'TL;DR', placeholder: 'A one-line summary',
+  const line = el('textarea', { class: 'zv-front-tldr', rows: 1, 'aria-label': 'TL;DR', placeholder: 'A one-line summary',
     disabled: off || !!front.tldr?.unusual, autocomplete: 'off' });
   line.value = tldr;
+  // Where the browser can't size it to its text (field-sizing), its height is set.
+  const fit = () => {
+    if (globalThis.CSS?.supports?.('field-sizing', 'content')) return;
+    line.style.height = 'auto';
+    line.style.height = `${line.scrollHeight}px`;
+  };
+  requestAnimationFrame(fit);
   const commitTldr = () => { if (line.value.replace(/\s+/g, ' ').trim() !== tldr) put(writeTldr(src, line.value), '.zv-front-tldr'); };
   line.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); commitTldr(); }
-    else if (e.key === 'Escape') { line.value = tldr; }
+    else if (e.key === 'Escape') { line.value = tldr; fit(); }
+  });
+  line.addEventListener('input', () => {
+    if (/[\r\n]/.test(line.value)) {
+      const breaks = /\r\n|[\r\n]/g, at = line.value.slice(0, line.selectionEnd).replace(breaks, ' ').length;
+      line.value = line.value.replace(breaks, ' ');
+      line.setSelectionRange(at, at);
+    }
+    fit();
   });
   line.addEventListener('change', commitTldr);
   form.append(el('label', { class: 'zv-front-row' }, el('span', { class: 'zv-front-label', text: 'TL;DR' }), line));

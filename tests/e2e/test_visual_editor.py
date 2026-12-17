@@ -563,12 +563,20 @@ def visual_front_text(page):
     return page.evaluate("window.visualEditorSurface.getText()")
 
 
+def visual_front_open(page):
+    """The frontmatter's box, opened by its line (it opens closed)."""
+    box = page.get_by_role("group", name="Frontmatter")
+    box.get_by_role("button", name=re.compile("^Properties")).click()
+    expect(box.locator(".zv-front-form")).to_be_visible()
+    return box
+
+
 def test_the_frontmatter_form_writes_only_its_lines(page, wiki):
     wiki.write("board", FRONT_PAGE)
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
-    box = page.get_by_role("group", name="Frontmatter")
+    box = visual_front_open(page)
     expect(box.locator(".zv-front-tag")).to_have_text(["alpha×", "beta×"])
     expect(box.get_by_role("textbox", name="TL;DR")).to_have_value("Old summary.")
     # Its other key shows, as written.
@@ -604,7 +612,7 @@ def test_the_last_tag_and_tldr_taken_out_take_the_frontmatter(page, wiki):
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
-    box = page.get_by_role("group", name="Frontmatter")
+    box = visual_front_open(page)
     expect(box.locator("pre")).to_have_count(0)
     box.get_by_role("button", name="Remove tag solo").click()
     expect(page.get_by_role("group", name="Frontmatter")).to_have_count(0)
@@ -720,7 +728,7 @@ def test_a_tag_the_form_cant_keep_stays_typed_with_a_note(page, wiki):
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
-    box = page.get_by_role("group", name="Frontmatter")
+    box = visual_front_open(page)
     add = box.get_by_role("textbox", name="Add a tag")
     add.fill('foo"')
     add.press("Enter")
@@ -735,7 +743,7 @@ def test_a_form_made_again_writes_nothing_from_its_old_text(page, wiki):
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
-    box = page.get_by_role("group", name="Frontmatter")
+    box = visual_front_open(page)
     box.get_by_role("textbox", name="Add a tag").fill("zz")
     # Another change of the frontmatter while the input holds its text and the focus.
     page.evaluate("""() => { const ed = window.visualEditorSurface.editor, n = ed.state.doc.child(0);
@@ -749,10 +757,132 @@ def test_edit_as_markdown_takes_a_tldr_being_typed(page, wiki):
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "board")
-    box = page.get_by_role("group", name="Frontmatter")
+    box = visual_front_open(page)
     box.get_by_role("textbox", name="TL;DR").fill("Typed.")
     box.get_by_role("button", name="Edit as markdown").click()
     expect(page.locator(".zv-box-frontmatter textarea")).to_have_value(re.compile("tldr: Typed\\."))
+
+
+# The frontmatter's node views made again, as a change of the editor's
+# node views makes them; the old box's element marked, to tell them apart.
+VISUAL_FRONT_REMADE = """() => {
+  document.querySelector('.zv-box-frontmatter').dataset.old = '1';
+  const v = window.visualEditorSurface.editor.view, nv = v.props.nodeViews;
+  v.setProps({ nodeViews: { ...nv, blockRaw: (...a) => nv.blockRaw(...a) } });
+}"""
+
+
+def test_the_frontmatter_box_opens_closed_as_a_line_that_says_what_it_holds(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = page.get_by_role("group", name="Frontmatter")
+    line = box.get_by_role("button", name=re.compile("^Properties"))
+    expect(line).to_have_text("▸ Properties: 2 tags, TL;DR, other keys")
+    expect(line).to_have_attribute("aria-expanded", "false")
+    expect(box.locator(".zv-front-form")).to_have_count(0)
+    expect(box.locator("pre")).to_have_count(0)
+    expect(box.get_by_role("button", name="Edit as markdown")).to_have_count(0)
+    assert box.bounding_box()["height"] <= 30, box.bounding_box()
+    # By the keyboard: Enter opens it, its form as it was.
+    line.focus()
+    page.keyboard.press("Enter")
+    expect(line).to_have_attribute("aria-expanded", "true")
+    expect(line).to_have_text("▾ Properties")
+    expect(line).to_be_focused()
+    expect(box.locator(".zv-front-tag")).to_have_count(2)
+    expect(box.locator("pre")).to_contain_text("title: Board")
+    # It stays open while the tags change (each change makes the form again).
+    add = box.get_by_role("textbox", name="Add a tag")
+    add.fill("gamma")
+    add.press("Enter")
+    expect(box.locator(".zv-front-tag")).to_have_count(3)
+    expect(box.get_by_role("textbox", name="Add a tag")).to_be_focused()
+    # And when the node view is made again.
+    page.evaluate(VISUAL_FRONT_REMADE)
+    expect(page.locator(".zv-box-frontmatter:not([data-old])")).to_have_count(1)
+    expect(line).to_have_attribute("aria-expanded", "true")
+    expect(box.locator(".zv-front-form")).to_be_visible()
+    # Closed again by its line (Space), nothing written; the count follows the text.
+    text = visual_front_text(page)
+    line.focus()
+    page.keyboard.press("Space")
+    expect(line).to_have_attribute("aria-expanded", "false")
+    expect(line).to_have_text("▸ Properties: 3 tags, TL;DR, other keys")
+    expect(box.locator(".zv-front-form")).to_have_count(0)
+    assert visual_front_text(page) == text
+    page.evaluate(VISUAL_FRONT_REMADE)
+    expect(page.locator(".zv-box-frontmatter:not([data-old])")).to_have_count(1)
+    expect(line).to_have_attribute("aria-expanded", "false")
+
+
+def test_text_in_the_frontmatter_form_selects_by_mouse_and_keys(page, wiki):
+    wiki.write("board", FRONT_PAGE)
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = visual_front_open(page)
+    sel = "e => [e.selectionStart, e.selectionEnd, document.activeElement === e]"
+    # Shown, too: the editor hides its own selection's highlight while a
+    # node (the box) is selected, as it is when the page opens.
+    hidden = """e => !!e.closest('.ProseMirror-hideselection') && (getComputedStyle(e).caretColor === 'rgba(0, 0, 0, 0)'
+      || getComputedStyle(e, '::selection').backgroundColor === 'rgba(0, 0, 0, 0)')"""
+    for field, value in (("TL;DR", "Old summary."), ("Add a tag", "garden shed")):
+        f = box.get_by_role("textbox", name=field)
+        if field == "Add a tag":
+            f.fill(value)
+        r = f.bounding_box()
+        y = r["y"] + min(r["height"] / 2, 10)
+        # Dragged across with the mouse.
+        page.mouse.move(r["x"] + 1, y)
+        page.mouse.down()
+        page.mouse.move(r["x"] + r["width"] - 2, y, steps=8)
+        page.mouse.up()
+        assert f.evaluate(sel) == [0, len(value), True], field
+        assert not f.evaluate(hidden), field
+        # A double click takes a word.
+        page.mouse.dblclick(r["x"] + 8, y)
+        assert f.evaluate(sel)[:2] == [0, value.index(" ")], field
+        # Shift with the arrows, and Ctrl+A takes the field's text, not the page's.
+        page.keyboard.press("End")
+        page.keyboard.press("Shift+ArrowLeft")
+        page.keyboard.press("Shift+ArrowLeft")
+        assert f.evaluate(sel) == [len(value) - 2, len(value), True], field
+        page.keyboard.press("Control+a")
+        assert f.evaluate(sel) == [0, len(value), True], field
+        assert page.evaluate("window.visualEditorSurface.editor.state.selection.toJSON().type") != "all"
+    assert visual_front_text(page) == FRONT_PAGE
+
+
+def test_a_long_tldr_wraps_and_is_written_on_one_line(page, wiki):
+    long = "The shed by the garden gate gets a new roof, a second window and shelves for the pots before the winter comes."
+    wiki.write("board", FRONT_PAGE.replace("Old summary.", long))
+    visual_editor_default(page)
+    visual_editor_wrap(page)
+    visual_editor_open(page, "board")
+    box = visual_front_open(page)
+    tldr = box.get_by_role("textbox", name="TL;DR")
+    expect(tldr).to_have_value(long)
+    size = "e => [e.scrollHeight, e.clientHeight, parseFloat(getComputedStyle(e).lineHeight)]"
+    scroll, client, line = tldr.evaluate(size)
+    assert scroll <= client + 1 and client >= 2 * line, (scroll, client, line)
+    # Enter writes it, no line break in it.
+    tldr.click()
+    page.keyboard.press("Control+End")
+    page.keyboard.type(" Soon")
+    page.keyboard.press("Enter")
+    assert visual_front_text(page) == FRONT_PAGE.replace("Old summary.", long + " Soon")
+    # Line breaks put in (a paste) are spaces; it shrinks to its text.
+    tldr = box.get_by_role("textbox", name="TL;DR")
+    tldr.click()
+    page.keyboard.press("Control+a")
+    page.keyboard.insert_text("Short\nand sweet")
+    expect(tldr).to_have_value("Short and sweet")
+    scroll, client, line = tldr.evaluate(size)
+    assert client < 2 * line, (client, line)
+    tldr.press("Enter")
+    assert visual_front_text(page) == FRONT_PAGE.replace("Old summary.", "Short and sweet")
 
 
 # ── Link dialog and completion (js/visual/linkdialog.js, complete.js) ────────

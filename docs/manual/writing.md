@@ -241,11 +241,14 @@ Tick a checklist item's box and Zonewiki notes when, as a small date chip beside
 
 ### The frontmatter form
 
-A page's [frontmatter](pages.md#frontmatter) shows as a small form at the top.
+A page's [frontmatter](pages.md#frontmatter) shows as a thin line above the title, saying what it holds, such as **▸ Properties: 2 tags, TL;DR**.
+Click it (or press `Enter` on it) to open a small form; click **▾ Properties** to close it again.
+It stays open or closed while you edit the page, and opens closed the next time.
 A page without frontmatter has no form: add tags in Markdown.
 
 - **Tags** as chips: type in **Add a tag** and press `Enter` or a comma to add one, click its **×** to remove it.
-- **TL;DR** on one line: your change is written when you press `Enter` or leave the field.
+- **TL;DR**, a line that wraps as long as it is: your change is written when you press `Enter` or leave the field.
+  It stays one line in the frontmatter: a line break you paste becomes a space.
 
 When the frontmatter has more than tags and a TL;DR, its full text shows below the form; change the rest with **Edit as markdown**.
 
