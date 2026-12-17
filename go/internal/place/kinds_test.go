@@ -26,7 +26,7 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 		owner                              taskmodel.Owner
 		ownerOK                            bool
 	}{
-		{"no one's", place.Place{}, false, false, false, false, "", "", "", "", "", "", false, "", "", taskmodel.SharedOwner(), false},
+		{"no one's", place.Place{}, false, false, false, false, "", "", "", "", "", "", false, "", "", taskmodel.Owner{}, false},
 		{"everyone's", place.Everyone(), true, false, false, false, "", "", "", "", "index", "_assets", true, "", "main", taskmodel.SharedOwner(), true},
 		{"alice's", place.Place{Kind: place.OfUser, Name: "alice"}, false, false, true, false, "alice", "", "spaces/~/alice", "spaces/~alice",
 			"spaces/~/alice/index", "spaces/~/alice/_assets", true, "", "", taskmodel.UserOwner("alice"), true},
@@ -36,8 +36,8 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 		{"dev's", place.Place{Kind: place.OfSpace, Name: "dev"}, false, false, false, true, "", "dev", "spaces/dev", "spaces/dev",
 			"spaces/dev/index", "spaces/dev/_assets", true, "dev", "dev", taskmodel.SpaceOwner("dev"), true},
 		{"a task's", place.PlaceOfTask("t1"), false, false, false, false, "", "", "_tasks/files/t1", "_tasks/files/t1", "",
-			"_tasks/files/t1/_assets", true, "", "", taskmodel.SharedOwner(), false},
-		{"the guide", place.Place{Kind: place.OfGuide}, false, true, false, false, "", "", "", "", "", "", false, "", "main", taskmodel.SharedOwner(), false},
+			"_tasks/files/t1/_assets", true, "", "", taskmodel.Owner{}, false},
+		{"the guide", place.Place{Kind: place.OfGuide}, false, true, false, false, "", "", "", "", "", "", false, "", "main", taskmodel.Owner{}, false},
 	} {
 		p := c.p
 		if p.Shared() != c.shared || p.WikiGuide() != c.guide || p.Personal() != c.personal || p.ForMembers() != c.members {
@@ -55,7 +55,13 @@ func TestEachKindOfPlaceAnswersItsOwn(t *testing.T) {
 		if p.IndexName() != c.index || p.LimitName() != c.limit {
 			t.Errorf("%s: index %q limit %q", c.name, p.IndexName(), p.LimitName())
 		}
-		if o, ok := p.TasksOwner(); o != c.owner || ok != c.ownerOK || p.ListsOwner() != c.owner {
+		// A place that keeps no tasks has no owner (the zero Owner, never the
+		// shared one); its lists' plain names are the main space's.
+		lists := c.owner
+		if !c.ownerOK {
+			lists = taskmodel.SharedOwner()
+		}
+		if o, ok := p.TasksOwner(); o != c.owner || ok != c.ownerOK || p.ListsOwner() != lists {
 			t.Errorf("%s: tasks' owner %q %v, lists' %q", c.name, o, ok, p.ListsOwner())
 		}
 	}

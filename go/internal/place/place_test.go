@@ -185,3 +185,18 @@ func TestUploadInMatchesTheUploadsFolders(t *testing.T) {
 		}
 	}
 }
+
+// Only the shared owner's tasks are kept at the wiki's top (""): an owner
+// OwnerFolder can't place goes to no one's folder, never the shared one.
+// Seen failing with Owner.User planted to refuse "@" (SpaceOwner("")).
+func TestOnlyTheSharedOwnerIsFiledAtTheTop(t *testing.T) {
+	for _, o := range []taskmodel.Owner{{}, taskmodel.SpaceOwner(""), taskmodel.UserOwner("@"), taskmodel.ParseOwner("a/b/c"), taskmodel.ParseOwner("/x"),
+		taskmodel.UserOwner("alice"), taskmodel.SpaceOwner("dev"), taskmodel.PrivateSpaceOwner("alice", "journal")} {
+		if place.OwnerFolder(o) == "" {
+			t.Errorf("%q is filed with the shared tasks", o)
+		}
+	}
+	if place.OwnerFolder(taskmodel.SharedOwner()) != "" {
+		t.Errorf("the shared tasks are filed in %q", place.OwnerFolder(taskmodel.SharedOwner()))
+	}
+}

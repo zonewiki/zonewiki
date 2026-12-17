@@ -238,14 +238,16 @@ func (p Place) Author() string { return p.User() }
 // tasks (ListOnPage). So also whose rename of a list rewrites a plain name
 // on that page.
 func (p Place) ListsOwner() taskmodel.Owner {
-	o, _ := p.TasksOwner()
-	return o
+	if o, ok := p.TasksOwner(); ok {
+		return o
+	}
+	return taskmodel.SharedOwner()
 }
 
 // TasksOwner: whose tasks and lists are kept at p, as the task store names
 // an owner (OwnerPlace the other way): everyone's, the user's, the private
-// space's (asked before the user's), the space's; false for a place that
-// keeps none.
+// space's (asked before the user's), the space's; false, with the zero
+// Owner (no one's, never the shared one), for a place that keeps none.
 func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 	if p.Kind == OfUser && p.Space != "" {
 		return taskmodel.PrivateSpaceOwner(p.User(), p.Space), true
@@ -258,7 +260,7 @@ func (p Place) TasksOwner() (taskmodel.Owner, bool) {
 	case OfSpace:
 		return taskmodel.SpaceOwner(p.Group()), true
 	}
-	return taskmodel.SharedOwner(), false
+	return taskmodel.Owner{}, false
 }
 
 // Home: the slug of the place's home page, the hub of its pages: the
@@ -449,12 +451,15 @@ func OwnerFolder(owner taskmodel.Owner) string {
 	if owner.Check() != nil {
 		return NoOwnersFolder
 	}
+	if owner.Shared() {
+		return ""
+	}
 	if g, ok := owner.Group(); ok {
 		return SpaceFolder(g)
 	}
 	u, ok := owner.User()
 	if !ok {
-		return ""
+		return NoOwnersFolder
 	}
 	space, spaced := owner.Space()
 	if !spaced && !strings.Contains(u, "/") {
