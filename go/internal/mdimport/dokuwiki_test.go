@@ -46,12 +46,14 @@ func dokuConvert(t *testing.T, alone bool, files map[string]string) *Plan {
 	return plan
 }
 
-// dokuLine: what the line becomes in the page wiki:syntax, and the plan.
+// dokuLine: what the line becomes in the page wiki:syntax (a block's
+// blank line after the headings above it gone), and the plan.
 func dokuLine(t *testing.T, line string) (string, *Plan) {
 	t.Helper()
 	plan := dokuConvert(t, false, map[string]string{"pages/wiki/syntax.txt": dokuFixture["pages/wiki/syntax.txt"] + line + "\n"})
 	text := page(t, plan, "dw/wiki/syntax")
-	return strings.TrimSuffix(strings.TrimPrefix(text, "# Formatting Syntax\n## Links and more\n"), "\n"), plan
+	text = strings.TrimPrefix(strings.TrimPrefix(text, "# Formatting Syntax\n## Links and more\n"), "\n")
+	return strings.TrimSuffix(text, "\n"), plan
 }
 
 func TestADokuWikiIsToldByItsPages(t *testing.T) {
@@ -239,7 +241,7 @@ func TestADokuWikisInlineFormatting(t *testing.T) {
 		{"''//as `written`//''", "`` //as `written`// ``"},
 		{"<del>d</del> <sup>2</sup> <sub>i</sub>", "<del>d</del> <sup>2</sup> <sub>i</sub>"},
 		{`a\\ b\\`, "a<br>b<br>"},
-		{`\\server`, `\\server`},
+		{`\\server`, `\\\server`}, // no line break: two backslashes, written so
 	} {
 		if got, _ := dokuLine(t, c.in); got != c.want {
 			t.Errorf("%s → %s, want %s", c.in, got, c.want)
@@ -249,8 +251,9 @@ func TestADokuWikisInlineFormatting(t *testing.T) {
 
 func TestWhatADokuWikiTakesAsWrittenStaysSo(t *testing.T) {
 	in := "<code>\n//x// [[a]]\n====== no ======\n</code>\n%%**x**%% <nowiki>//y//</nowiki>\n<file txt a.txt>\n{{b.png}}\n</file>"
+	want := "```\n//x// [[a]]\n====== no ======\n```\n\n\\*\\*x\\*\\* //y//\n\n```txt a.txt\n{{b.png}}\n```"
 	got, plan := dokuLine(t, in)
-	if got != in || len(plan.Report.Missing) != 0 {
+	if got != want || len(plan.Report.Missing) != 0 {
 		t.Errorf("got\n%s\n(missing %q)", got, plan.Report.Missing)
 	}
 	if text := page(t, dokuConvert(t, true, map[string]string{"pages/a.txt": "<code>\n====== no ======\n</code>\n"}), "dw/a"); !strings.HasPrefix(text, "# a\n") {

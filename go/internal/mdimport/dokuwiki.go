@@ -434,13 +434,17 @@ func mdLinkTo(u, label string) string {
 	return "[" + label + "](" + u + ")"
 }
 
-// link: what [[…]] (m) in n becomes.
+// link: what [[…]] (m) in n becomes. An image as its text stays one in
+// a link elsewhere; a wikilink's text can't hold one.
 func (d *dokuwiki) link(n *note, m string) string {
 	target, label, _ := strings.Cut(m[2:len(m)-2], "|")
 	target, label = strings.TrimSpace(target), strings.TrimSpace(label)
-	if strings.Contains(label, "{{") {
+	toPage := !externalRE.MatchString(target) && !emailRE.MatchString(target) && !interwikiRE.MatchString(target) && !strings.HasPrefix(target, `\\`)
+	if strings.Contains(label, "{{") && toPage {
 		d.add(&d.rep.Lost, fmt.Sprintf("%s: %s, an image as a link's text, is a link", code(n.src), code(m)))
 		label = ""
+	} else if strings.Contains(label, "{{") {
+		label = dokuMediaRE.ReplaceAllStringFunc(label, func(m string) string { return d.media(n, m) })
 	}
 	if externalRE.MatchString(target) {
 		if strings.HasPrefix(target, "www.") {

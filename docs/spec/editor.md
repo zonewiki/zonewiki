@@ -469,7 +469,7 @@ The rule: rewrite only what Zonewiki would misread, keep the rest as written.
 A note whose text needs no change comes over byte for byte.
 
 The conversion is `mdimport.Convert` in `go/internal/mdimport/`: it reads the folder and writes nothing, and makes a plan (the pages' slugs and texts, the files and their names, the index page, the report).
-It has two sources that make the same plan, markdown notes (`convert.go`) and a DokuWiki (`dokuwiki.go`, `dokusyntax.go`), over what they share (`planner.go`: slugs and clashes, files' names, the report, the index page).
+It has two sources that make the same plan, markdown notes (`convert.go`) and a DokuWiki (`dokuwiki.go`, `dokusyntax.go`, `dokuinline.go`, `dokutable.go`), over what they share (`planner.go`: slugs and clashes, files' names, the report, the index page).
 The server's own rules come to it as callbacks (`Options`): which part a page's path may have (`pagePart`), which name a note may not have (a folder's guide's), the name a file gets in the place's uploads, and the URL a link to it takes.
 
 ### Importing a zip in the browser
@@ -489,6 +489,7 @@ The server's own rules come to it as callbacks (`Options`): which part a page's 
 Who may import: anyone who may write, into where they may write (the shared wiki, their private folder, a group's they are in); not a viewer, not a visitor of a public wiki.
 
 A zip holding one folder (a vault zipped as its folder, `My Vault/…`) is that folder's notes, and the index page is named after it; any other zip is named after the zip.
+A DokuWiki's `data/` folder zipped as its folder (`data/pages/` with a `.txt` page, noted while unpacking) is named after the zip, `DokuWiki` when the zip is called `data` too: "data" says nothing of the wiki (`importName`).
 A vault's `.obsidian/`, `.trash/` and `.git/` are never unpacked, nor a Mac's `__MACOSX/` or a link; that `.obsidian/` was there makes the folder an Obsidian vault all the same (`Options.Obsidian`).
 
 A note that would become a folder's guide (`AGENTS.md`, `CLAUDE.md`: a guide is an admin's, written on purpose; Guides in `docs/spec/mcp.md`) is imported as `agents-`, `claude-`, and the report's Renamed says why: a page of that name would be a guide for assistants.
@@ -673,7 +674,8 @@ An id is resolved as DokuWiki does with its default settings (its `conf/` isn't 
 | `[[someone@example.com]]`, `[[mailto:someone@example.com\|text]]` | `<mailto:someone@example.com>`, `[text](mailto:someone@example.com)` |
 | `[[wp>Main Page]]`, `[[doku>syntax]]` … | a link by DokuWiki's stock shortcuts (`wp`, `wpde` and the other Wikipedias, `doku`, `rfc`, `man`, `google`, `go`, `amazon`, `phpfn`, `paypal`, `skype`, `callto`, `tel`), the name as its text |
 | a shortcut of the DokuWiki's own (`[[foo>bar]]`), a Windows share (`[[\\server\share]]`) | its text, reported as lost |
-| an image as a link's text (`[[page\|{{pic.png}}]]`) | a link with the page's title, reported as lost |
+| an image as a link's text (`[[page\|{{pic.png}}]]`) | a link with the page's title, reported as lost: a wikilink's text can't hold an image |
+| an image as the text of a link elsewhere (`[[https://example.com\|{{pic.png}}]]`) | the image in the link: `[![](URL)](https://example.com)` |
 
 **Media.**
 A media id is resolved as a page's is, in `media/`; only a file a page links to is copied (Imported files), and an unlinked one is reported as left out.
@@ -686,6 +688,7 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `?nolink`, `?direct`, `?nocache` | dropped |
 | `{{wiki:pic.png?linkonly}}`, `{{doc.pdf\|caption}}` | `[pic.png](URL)`, `[caption](URL)`: a link to the file, its caption or name the label |
 | `{{https://example.com/x.png?50}}` | `![\|50](https://example.com/x.png)`; another external file a link |
+| `{{page>ns:p}}`, `{{tag>a b}}`, `{{indexmenu>…}}` (a plugin's) | as written, reported as lost |
 | a file the DokuWiki hasn't | as written, reported in Links to nothing |
 
 **Headings and inline formatting.**
@@ -699,9 +702,46 @@ A media id is resolved as a page's is, in `media/`; only a file a page links to 
 | `\\ ` in a line, `\\` at its end | `<br>` |
 | a bare URL | as written; its `//` is never italic |
 
-`<code>`, `<file>`, `<nowiki>` and `%%…%%` are taken as written: nothing inside them is converted.
+`<code>`, `<file>`, `<nowiki>`, `%%…%%`, `<html>` and `<php>` are taken as written: nothing inside them is converted (Blocks, below).
 
-**Blocks** (lists, preformatted text, `<code>` and `<file>`, quotes, `----`, tables, footnotes, `<nowiki>` and `%%…%%`) are not converted yet and stay as written.
+What markdown would read in the text but DokuWiki shows as written is escaped with a backslash, as few as keep it readable (`dokuinline.go`):
+
+| Written | Becomes |
+|---|---|
+| a line starting `#`, `- `, `+ `, `* `, `1. `, `1) `, `: `, or only `=` or `-` (no rule) | the sign escaped: `\# not a heading`, `1\. not a list` |
+| `` ` ``, `[` with a `]` after it, `$` or `~` with another after it | escaped (no code span, link, checkbox, footnote, math or strikethrough) |
+| `_` and `*` alone, but `_` inside a word and `*` between spaces | escaped (`**` and `__` are DokuWiki's bold and underline) |
+| a tag (`<b>`, `<wrap>`, `<!--`), an entity (`&amp;`), `@name` where a mention would start, `\` before a sign | escaped; `<del>`, `<sup>`, `<sub>` stay HTML |
+| a smiley (`:-)`) | as written |
+
+#### Blocks
+
+| Written | Becomes |
+|---|---|
+| `  * item`, `  - item` (two spaces or a tab a level) | `- item`, `1. item` (each numbered one `1.`, markdown counts), a level nested under its parent's text, a level DokuWiki skips not skipped |
+| lines indented two spaces or a tab, not a list | a fenced code block, the indent gone, nothing inside converted |
+| `<code>`, `<code php>`, `<code php a.php>`, `<file …>`, on their own line or in one | a fenced code block on its own lines, `php a.php` its info (the language first; `-` none, options in `[…]` go), its fence longer than any run of backticks inside |
+| `<html>`, `<HTML>`, `<php>`, `<PHP>` | a fenced code block `html` or `php` (never raw HTML), reported as lost |
+| `> text`, `>> text` | `> text`, `> > text`; a line at another level than the one before starts its own paragraph |
+| `----` (four or more) | `---`, a blank line before and after (on a page's first line after a blank one, so it is no frontmatter) |
+| `<note>`, `<note tip>`, `<note important>`, `<note warning>` … `</note>` (the note plugin), at a line's start and end | a callout (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`; another kind a note), its text converted as the page's |
+| `((text))` | a markdown footnote `[^1]`, numbered in the page's order, its text (converted) at the page's end |
+| `%%text%%`, `<nowiki>text</nowiki>` | the text, every sign markdown reads escaped |
+| `<wrap>`, `<WRAP>`, another tag DokuWiki hasn't, `~~NOTOC~~`, `~~NOCACHE~~`, any `~~WORD~~` | kept as text (escaped), reported as lost once a page |
+
+A list, a table, a code block, a quote, a callout and a rule stand apart from the text around them by a blank line, so markdown never runs a following line into them.
+
+#### Tables
+
+| Written | Becomes |
+|---|---|
+| rows starting `^` or `\|` | a markdown table; a row of fewer cells gets empty ones |
+| a first row of `^` cells only | the header row |
+| a first row with a `\|` cell | a row of the body under an empty header row (markdown has no table without one) |
+| `^` cells in a later row, or beside `\|` ones | bold cells, reported as lost |
+| `\| ::: \|` (a row span), `\|\|` (a column span) | empty cells, reported as lost |
+| `\|  right\|`, `\|  center  \|`, `\|left  \|` | the column's alignment (`--:`, `:-:`) when all its cells with text under the header agree, else none |
+| a `\|` in a cell's text, a link's or an image's | `\|` |
 
 ### The import's index page
 

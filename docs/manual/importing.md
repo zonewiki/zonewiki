@@ -19,24 +19,27 @@ The folder must be a new one, so an import never clashes with pages you have.
 
 Zip DokuWiki's `data/` folder (or the whole DokuWiki folder, which holds it) and upload it the same way: Zonewiki sees by its `pages/` folder that it is a DokuWiki, so there is nothing to choose.
 Its pages and namespaces become pages and folders, a namespace's `start` page the folder's index, and the wiki's own start page the top of the import's index page.
-Links, images, headings and bold, italic and monospace text are converted to Zonewiki's; lists, tables and code blocks still come over as DokuWiki wrote them.
+Links, images, headings, lists, tables, code, quotes, footnotes and bold, italic and monospace text are converted to Zonewiki's, and a `<note>` box becomes a callout.
+A plugin's syntax (`<wrap>`, `{{tag>…}}`, `~~NOTOC~~` …) stays as text, and the report says so.
+A zip of the `data/` folder is named after the zip, not "data".
 The pages' history (`attic/`) isn't imported, nor DokuWiki's settings, users or plugins.
 
 The zip may be as large as an upload (100 MB unless whoever runs the wiki set another limit) and hold up to 20,000 files and folders.
 A vault of 5,000 notes takes seconds; a very big one can take a minute, so wait for the page to answer.
+A zip of a whole DokuWiki counts all its files toward these limits, its cache and `lib/` too: for a large wiki, zip only its `data/pages` and `data/media` folders.
 
 ## The report
 
 After the upload Zonewiki shows what it would import; nothing is in the wiki yet.
-It shows how many pages and files go into which folder, whether it is an Obsidian vault or a DokuWiki, and what changed on the way:
+It shows how many pages and files go into which folder, whether it is an Obsidian vault or a DokuWiki, and what changed on the way (a DokuWiki's pages count as notes here):
 
 | Heading | What it lists |
 |---|---|
 | **Renamed** | Notes whose page got another name: two notes of the same name, or a name a page can't have |
 | **Links with several targets** | A link that could mean several notes, and the one chosen |
 | **Links to nothing** | A link to a note or file that isn't in the zip, left as written |
-| **Lost on the way** | What has no equivalent in Zonewiki: block references, embedded notes, Dataview |
-| **Left out** | Files no note links to, canvases, drawings |
+| **Lost on the way** | What has no equivalent in Zonewiki: block references, embedded notes, Dataview; from a DokuWiki a plugin's syntax, merged table cells, header cells below a table's first row, raw HTML |
+| **Left out** | Files no note links to, canvases, drawings; a DokuWiki's page history |
 
 Click **Import** to write the pages, or **Cancel** to drop the upload.
 
