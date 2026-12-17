@@ -24,14 +24,14 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 	long := strings.Repeat("A long description, as tasks have them. ", 40)
 	for i := range 6000 {
 		at := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC).AddDate(0, 0, i%880) // 2024-01 … 2026-05
-		x := task("c"+strconv.Itoa(i), "", at.Format("2006-01-02T15:04:05"))
+		x := task("c"+strconv.Itoa(i), taskmodel.SharedOwner(), at.Format("2006-01-02T15:04:05"))
 		x.Description, x.Tags = long, []string{"a", "b"}
 		x.History = []taskmodel.HistoryEntry{{At: x.ClosedAt, Event: "done"}}
 		closed = append(closed, x)
 	}
-	closed = append(closed, task("june", "", "2026-06-01T10:00:00"), task("hers", "alice", "2026-02-01T10:00:00"))
-	f.write(t, "alice", []*Task{task("s1", "", ""), task("s2", "", ""), task("a1", "alice", "")}, closed, "Write")
-	archives := append(f.Archives(""), f.ClosedPath(""), f.ArchivePath("alice", "2026-02"))
+	closed = append(closed, task("june", taskmodel.SharedOwner(), "2026-06-01T10:00:00"), task("hers", taskmodel.UserOwner("alice"), "2026-02-01T10:00:00"))
+	f.write(t, "alice", []*Task{task("s1", taskmodel.SharedOwner(), ""), task("s2", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, closed, "Write")
+	archives := append(f.Archives(taskmodel.SharedOwner()), f.ClosedPath(taskmodel.SharedOwner()), f.ArchivePath(taskmodel.UserOwner("alice"), "2026-02"))
 	if len(archives) != 31 {
 		t.Fatalf("%d closed files", len(archives))
 	}
@@ -117,7 +117,7 @@ func TestAWriteSkipsTheFilesItLeavesAlone(t *testing.T) {
 		closed[i].Title = "Edited"
 		return active, closed
 	})
-	month := f.ArchivePath("", "2025-02") // day 400 of 2024-01-01 on
+	month := f.ArchivePath(taskmodel.SharedOwner(), "2025-02") // day 400 of 2024-01-01 on
 	if !reflect.DeepEqual(f.commits, []string{"alice|Edit|_tasks/closed-2025-02.json"}) || !strings.Contains(f.text(t, "_tasks/closed-2025-02.json"), `"title": "Edited"`) {
 		t.Errorf("a closed task's edit: %q", f.commits)
 	}
@@ -165,27 +165,27 @@ func TestWhoMayWrite(t *testing.T) {
 	f.Lock()
 	defer f.Unlock()
 	for name, err := range map[string]error{
-		"open": f.WriteOpenLocked(asker.User("carol"), []*Task{task("c", "", "")}, "x"),
-		"both": f.WriteBothLocked(asker.User("carol"), []*Task{task("c", "", "")}, nil, "x"),
+		"open": f.WriteOpenLocked(asker.User("carol"), []*Task{task("c", taskmodel.SharedOwner(), "")}, "x"),
+		"both": f.WriteBothLocked(asker.User("carol"), []*Task{task("c", taskmodel.SharedOwner(), "")}, nil, "x"),
 	} {
 		if err == nil || err.Error() != "read only" {
 			t.Errorf("a viewer's write (%s): %v", name, err)
 		}
 	}
-	if err := f.WriteOpenLocked(asker.User("bob"), []*Task{task("a", "alice", "")}, "x"); err == nil || !strings.Contains(err.Error(), "alice") {
+	if err := f.WriteOpenLocked(asker.User("bob"), []*Task{task("a", taskmodel.UserOwner("alice"), "")}, "x"); err == nil || !strings.Contains(err.Error(), "alice") {
 		t.Errorf("alice's task in bob's write: %v", err)
 	}
 	if len(f.commits) != 0 || f.text(t, "_tasks/tasks.json") != "" || f.text(t, "spaces/~/alice/_tasks/tasks.json") != "" {
 		t.Errorf("something was written: %q", f.commits)
 	}
 	// Without users no one has files of their own.
-	if got := newStore(t).Owners(asker.User("alice")); !reflect.DeepEqual(got, []Owner{""}) {
+	if got := newStore(t).Owners(asker.User("alice")); !reflect.DeepEqual(got, []Owner{taskmodel.SharedOwner()}) {
 		t.Errorf("owners without users: %v", got)
 	}
-	if got := f.Owners(asker.User("alice")); !reflect.DeepEqual(got, []Owner{"", "alice"}) {
+	if got := f.Owners(asker.User("alice")); !reflect.DeepEqual(got, []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice")}) {
 		t.Errorf("alice's owners: %v", got)
 	}
-	if got := f.EveryOwner(); !reflect.DeepEqual(got, []Owner{"", "alice", "bob", "carol"}) {
+	if got := f.EveryOwner(); !reflect.DeepEqual(got, []Owner{taskmodel.SharedOwner(), taskmodel.UserOwner("alice"), taskmodel.UserOwner("bob"), taskmodel.UserOwner("carol")}) {
 		t.Errorf("every owner: %v", got)
 	}
 }
@@ -196,9 +196,9 @@ func TestWhoMayWrite(t *testing.T) {
 // the write didn't read is there afterwards.
 func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), in("shop", task("o2", "", "")), task("i1", "", "")},
-		[]*Task{in("shop", task("c-now", "", "2026-06-01T09:00:00")), in("shop", task("c-may", "", "2026-05-02T09:00:00")),
-			in("shop", task("c-may2", "", "2026-05-03T09:00:00")), in("team", task("c-old", "", "2025-01-02T09:00:00"))}, "Write")
+	f.write(t, "alice", []*Task{in("shop", task("o1", taskmodel.SharedOwner(), "")), in("shop", task("o2", taskmodel.SharedOwner(), "")), task("i1", taskmodel.SharedOwner(), "")},
+		[]*Task{in("shop", task("c-now", taskmodel.SharedOwner(), "2026-06-01T09:00:00")), in("shop", task("c-may", taskmodel.SharedOwner(), "2026-05-02T09:00:00")),
+			in("shop", task("c-may2", taskmodel.SharedOwner(), "2026-05-03T09:00:00")), in("team", task("c-old", taskmodel.SharedOwner(), "2025-01-02T09:00:00"))}, "Write")
 	f.put(t, "_tasks/lists/team/closed-2024-01.json", "not json")
 	move := func(id string, closeIt bool, at string) func(active, closed []*Task) ([]*Task, []*Task) {
 		return func(active, closed []*Task) ([]*Task, []*Task) {
@@ -298,10 +298,10 @@ func TestAWriteOfOneTaskReadsItsOwnFile(t *testing.T) {
 // read or written, so an archive that can't be read doesn't stop it.
 func TestAWriteOfSeveralTasksReadsTheirFiles(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), task("i1", "", ""), task("mine", "alice", "")},
-		[]*Task{in("shop", task("c-now", "", "2026-06-01T09:00:00")), in("shop", task("c-may", "", "2026-05-02T09:00:00")),
-			in("shop", task("c-may2", "", "2026-05-03T09:00:00")), in("shop", task("c-apr", "", "2026-04-02T09:00:00")),
-			in("team", task("c-old", "", "2025-01-02T09:00:00")), task("mine-old", "alice", "2025-03-02T09:00:00")}, "Write")
+	f.write(t, "alice", []*Task{in("shop", task("o1", taskmodel.SharedOwner(), "")), task("i1", taskmodel.SharedOwner(), ""), task("mine", taskmodel.UserOwner("alice"), "")},
+		[]*Task{in("shop", task("c-now", taskmodel.SharedOwner(), "2026-06-01T09:00:00")), in("shop", task("c-may", taskmodel.SharedOwner(), "2026-05-02T09:00:00")),
+			in("shop", task("c-may2", taskmodel.SharedOwner(), "2026-05-03T09:00:00")), in("shop", task("c-apr", taskmodel.SharedOwner(), "2026-04-02T09:00:00")),
+			in("team", task("c-old", taskmodel.SharedOwner(), "2025-01-02T09:00:00")), task("mine-old", taskmodel.UserOwner("alice"), "2025-03-02T09:00:00")}, "Write")
 	f.put(t, "_tasks/lists/team/closed-2024-01.json", "not json")
 	some := func(message string, named []string, want []string, change func(active, closed []*Task) ([]*Task, []*Task)) {
 		t.Helper()
@@ -411,8 +411,8 @@ func (s *Store) Snapshot(user asker.Asker) (open, done []*Task) {
 // another's sake, nor one that only went to its month's archive.
 func TestACommitNamesTheTasksItChanged(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("a", "", ""), task("b", "", ""), in("shop", task("c", "", ""))},
-		[]*Task{task("d", "", "2026-06-01T09:00:00")}, "Write")
+	f.write(t, "alice", []*Task{task("a", taskmodel.SharedOwner(), ""), task("b", taskmodel.SharedOwner(), ""), in("shop", task("c", taskmodel.SharedOwner(), ""))},
+		[]*Task{task("d", taskmodel.SharedOwner(), "2026-06-01T09:00:00")}, "Write")
 	if got := slices.Sorted(slices.Values(f.touched[0])); !reflect.DeepEqual(got, []string{"a", "b", "c", "d"}) {
 		t.Errorf("made: %v", got)
 	}
@@ -437,7 +437,7 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 				closed = append(closed, x)
 				continue
 			case "c":
-				x.List, x.Owner = "", "alice"
+				x.List, x.Owner = "", taskmodel.UserOwner("alice")
 			}
 			keep = append(keep, x)
 		}
@@ -481,7 +481,7 @@ func TestACommitNamesTheTasksItChanged(t *testing.T) {
 func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 	f := newStore(t, "alice")
 	f.Lock()
-	err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", "", ""), task("a1", "alice", "")}, "Write")
+	err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, "Write")
 	f.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -499,7 +499,7 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 		log = append(log, "write "+filepath.ToSlash(r))
 		return nil
 	})
-	changed := []*Task{task("s1", "", ""), {ID: "a1", Title: "Changed", Owner: "alice"}}
+	changed := []*Task{task("s1", taskmodel.SharedOwner(), ""), {ID: "a1", Title: "Changed", Owner: taskmodel.UserOwner("alice")}}
 	write := func(hold bool) error {
 		f.Lock()
 		defer f.Unlock()
@@ -511,7 +511,7 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 	if err := write(true); err != nil || slices.Contains(log, "catch up spaces/~/alice/_tasks/tasks.json") || len(log) != 1 {
 		t.Errorf("a held write: %v, %v", err, log)
 	}
-	changed[1] = &Task{ID: "a1", Title: "Changed again", Owner: "alice"}
+	changed[1] = &Task{ID: "a1", Title: "Changed again", Owner: taskmodel.UserOwner("alice")}
 	log = nil
 	if err := write(false); err != nil || !reflect.DeepEqual(log, []string{"catch up spaces/~/alice/_tasks/tasks.json", "write spaces/~/alice/_tasks/tasks.json"}) {
 		t.Errorf("a write: %v, %v", err, log)
@@ -524,7 +524,7 @@ func TestCatchUpComesBeforeTheWrite(t *testing.T) {
 func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 	f := newStore(t, "alice")
 	f.Lock()
-	err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", "", ""), task("a1", "alice", "")}, "Write")
+	err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, "Write")
 	f.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -539,7 +539,7 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 	}
 	f.ForgetParsed()
 	f.Lock()
-	err = f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", "", ""), {ID: "a1", Title: "Changed", Owner: "alice"}}, "Change")
+	err = f.WriteOpenLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), {ID: "a1", Title: "Changed", Owner: taskmodel.UserOwner("alice")}}, "Change")
 	f.Unlock()
 	if err != nil || !reflect.DeepEqual(asked, []string{"spaces/~/alice/_tasks/tasks.json"}) {
 		t.Errorf("caught up: %v, %v", err, asked)
@@ -552,7 +552,7 @@ func TestCatchUpOnlyOfTheFilesWritten(t *testing.T) {
 func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
 	f := newStore(t, "alice")
 	f.Lock()
-	err := f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", "", ""), task("a1", "alice", "")}, nil, "Write")
+	err := f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil, "Write")
 	f.Unlock()
 	if err != nil {
 		t.Fatal(err)
@@ -566,9 +566,9 @@ func TestCatchUpOfBothFilesOfOneOwner(t *testing.T) {
 		return nil
 	}
 	f.ForgetParsed()
-	closed := task("a1", "alice", time.Now().UTC().Format(time.RFC3339))
+	closed := task("a1", taskmodel.UserOwner("alice"), time.Now().UTC().Format(time.RFC3339))
 	f.Lock()
-	err = f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", "", "")}, []*Task{closed}, "Close")
+	err = f.WriteBothLocked(asker.User("alice"), []*Task{task("s1", taskmodel.SharedOwner(), "")}, []*Task{closed}, "Close")
 	f.Unlock()
 	slices.Sort(asked)
 	want := []string{"spaces/~/alice/_tasks/closed.json", "spaces/~/alice/_tasks/tasks.json"}

@@ -47,12 +47,12 @@ func landingCaught(f *fixture) *[]storage.Landing {
 func TestAPlannedFileThatCantBeOpenedRefusesTheWrite(t *testing.T) {
 	for _, rel := range []string{"_tasks/closed-2026-03.json", "spaces/~/alice/_tasks/closed-2026-03.json"} {
 		f := newStore(t, "alice")
-		f.write(t, "alice", nil, []*Task{task("m1", "", "2026-03-01T10:00:00"), task("a1", "alice", "2026-03-02T10:00:00")}, "Make")
+		f.write(t, "alice", nil, []*Task{task("m1", taskmodel.SharedOwner(), "2026-03-01T10:00:00"), task("a1", taskmodel.UserOwner("alice"), "2026-03-02T10:00:00")}, "Make")
 		files := f.Storage()
 		f.Storage = func() storage.Files { return landingOpenFails{files, rel} } // kept parsed: the plan's own read opens it
 		landings := landingCaught(f)
 		before := f.look(t)
-		err := durableMovesWrite(f, nil, []*Task{task("m1", "alice", "2026-03-01T10:00:00"), task("a1", "alice", "2026-03-02T10:00:00")})
+		err := durableMovesWrite(f, nil, []*Task{task("m1", taskmodel.UserOwner("alice"), "2026-03-01T10:00:00"), task("a1", taskmodel.UserOwner("alice"), "2026-03-02T10:00:00")})
 		if !errors.Is(err, ErrCorrupt) || len(*landings) != 0 {
 			t.Errorf("%s unreadable: %v, %d landings", rel, err, len(*landings))
 		}
@@ -67,7 +67,7 @@ func TestAPlannedFileThatCantBeOpenedRefusesTheWrite(t *testing.T) {
 // owners); a file made new is expected not to be there (the zero stamp).
 func TestATaskLandingExpectsWhatItRead(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("a1", "alice", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	shared, err := f.stat(f.root + "/_tasks/tasks.json")
@@ -79,7 +79,7 @@ func TestATaskLandingExpectsWhatItRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	landings := landingCaught(f)
-	if err := durableMovesWrite(f, []*Task{task("s1", "alice", ""), task("a1", "", ""), in("shop", task("n1", "", ""))}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.UserOwner("alice"), ""), task("a1", taskmodel.SharedOwner(), ""), in("shop", task("n1", taskmodel.SharedOwner(), ""))}, nil); err != nil {
 		t.Fatal(err)
 	}
 	want := []storage.Expect{{Rel: "_tasks/lists/shop/tasks.json"}, {Rel: "_tasks/tasks.json", At: shared.At}, {Rel: "spaces/~/alice/_tasks/tasks.json", At: mine.At}}
@@ -104,11 +104,11 @@ func cmpRel(a, b string) int {
 // land the leftover in its own writer's name.
 func TestACatchUpsErrorRefusesTheWrite(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	unknown := errors.New("whose the leftover is can't be read")
 	f.CatchUp = func([]string) error { return unknown }
 	landings := landingCaught(f)
-	if err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed"}}, nil); !errors.Is(err, unknown) || len(*landings) != 0 {
+	if err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed", Owner: taskmodel.SharedOwner()}}, nil); !errors.Is(err, unknown) || len(*landings) != 0 {
 		t.Errorf("the write: %v, %d landings; want the catch-up's error, none", err, len(*landings))
 	}
 }
@@ -119,11 +119,11 @@ func TestACatchUpsErrorRefusesTheWrite(t *testing.T) {
 // lands it, is refused by its Expect alike.
 func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	edit := func() { f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand"}]`+"\n") }
 	f.CatchUp = func([]string) error { edit(); return nil }
 	landings := landingCaught(f)
-	err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed"}}, nil)
+	err := durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed", Owner: taskmodel.SharedOwner()}}, nil)
 	if !errors.Is(err, ErrCorrupt) || !errors.Is(err, storage.ErrChanged) || len(*landings) != 0 {
 		t.Errorf("changed between its reads: %v, %d landings", err, len(*landings))
 	}
@@ -134,7 +134,7 @@ func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 		f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "by hand again"}]`+"\n")
 		return land(user, message, tasks, l)
 	}
-	err = durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed"}}, nil)
+	err = durableMovesWrite(f, []*Task{{ID: "o1", Title: "Changed", Owner: taskmodel.SharedOwner()}}, nil)
 	if !errors.Is(err, ErrCorrupt) || !errors.Is(err, storage.ErrChanged) {
 		t.Errorf("changed before it landed: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestATaskFileChangedDuringAWriteRefusesIt(t *testing.T) {
 // its old file: never a task between its gain and its loss.
 func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", ""), task("o2", "", ""), in("shop", task("s1", "", ""))}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), ""), task("o2", taskmodel.SharedOwner(), ""), in("shop", task("s1", taskmodel.SharedOwner(), ""))}, nil, "Make")
 	land := f.Land
 	var gap []string
 	var placed bool
@@ -178,7 +178,7 @@ func TestAReaderInTheHeldViewsGapFindsEveryTask(t *testing.T) {
 	active, closed, err := f.ReadForWriteLocked(asker.User("alice"))
 	if err == nil {
 		var also []string
-		also, err = f.WriteListsOf(Owner(""), &Registry{Lists: []*List{{Name: "garden"}, {Name: "shop"}}})
+		also, err = f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}, {Name: "shop"}}})
 		for _, x := range active {
 			if x.ID != "s1" {
 				x.List = "garden"
@@ -218,7 +218,7 @@ func landingFaultWrite(t *testing.T, root string) error {
 		return err
 	}
 	moveTo(active, closed, "o1", garden, "beds")
-	moveTo(active, closed, "g1", "", "board")
+	moveTo(active, closed, "g1", taskmodel.SharedOwner(), "board")
 	moveTo(active, closed, "a1", garden, "beds")
 	return f.WriteBothLocked(asker.User("alice"), active, closed, "Swap")
 }
@@ -229,8 +229,8 @@ func landingFaultWrite(t *testing.T, root string) error {
 func landingFaultSeed(t *testing.T) *fixture {
 	f := newStore(t, "alice")
 	f.Groups = func(asker.Asker) []string { return []string{"garden"} }
-	f.write(t, "alice", []*Task{in("board", task("o1", "", "")), in("board", task("o2", "", "")), in("beds", task("g1", garden, "")), in("beds", task("g2", garden, ""))},
-		[]*Task{in("board", task("a1", "", "2026-03-04T09:00:00"))}, "Make")
+	f.write(t, "alice", []*Task{in("board", task("o1", taskmodel.SharedOwner(), "")), in("board", task("o2", taskmodel.SharedOwner(), "")), in("beds", task("g1", garden, "")), in("beds", task("g2", garden, ""))},
+		[]*Task{in("board", task("a1", taskmodel.SharedOwner(), "2026-03-04T09:00:00"))}, "Make")
 	return f
 }
 
@@ -240,8 +240,8 @@ func landingFaultSeed(t *testing.T) *fixture {
 // view given back before the landing and taken again while it places.
 func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("s1", "", ""))}, nil, "Make")
-	moved := in("garden", task("s1", "", ""))
+	f.write(t, "alice", []*Task{in("shop", task("s1", taskmodel.SharedOwner(), ""))}, nil, "Make")
+	moved := in("garden", task("s1", taskmodel.SharedOwner(), ""))
 	text, err := taskmodel.Encode([]*Task{moved})
 	if err != nil {
 		t.Fatal(err)
@@ -257,7 +257,7 @@ func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
 	f.Hold()
 	f.put(t, "_tasks/lists/shop/tasks.json", text)
 	f.put(t, "_tasks/lists.json", "[]\n")
-	err = f.FileMendedLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{""}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
+	err = f.FileMendedLocked(asker.User("alice"), "Rename list #shop to #garden", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
 	held := f.held
 	f.Unlock()
 	want := [][]string{{"_tasks/lists/garden/tasks.json", "_tasks/lists/shop/tasks.json", "_tasks/lists.json"}}
@@ -274,7 +274,7 @@ func TestFileMendedLockedFilesInOneLanding(t *testing.T) {
 // uncommitted while the write says it failed.
 func TestFileMendedLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("s1", "", ""))}, nil, "Make")
+	f.write(t, "alice", []*Task{in("shop", task("s1", taskmodel.SharedOwner(), ""))}, nil, "Make")
 	f.put(t, "_tasks/lists/shop/tasks.json", "not json")
 	f.put(t, "_tasks/lists.json", "[]\n")
 	land := f.Land
@@ -284,7 +284,7 @@ func TestFileMendedLockedOfAnUnreadableOwnerRefuses(t *testing.T) {
 		return land(user, message, tasks, l)
 	}
 	f.Lock()
-	err := f.FileMendedLocked(asker.User("alice"), "Rename", []Owner{""}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
+	err := f.FileMendedLocked(asker.User("alice"), "Rename", []Owner{taskmodel.SharedOwner()}, nil, filepath.Join(f.root, "_tasks", "lists.json"))
 	f.Unlock()
 	if !errors.Is(err, ErrCorrupt) || !reflect.DeepEqual(landed, [][]string{{"_tasks/lists.json"}}) {
 		t.Errorf("%v: landed %q", err, landed)
@@ -310,7 +310,7 @@ func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
 	for name, read := range reads {
 		for _, rel := range []string{"_tasks/tasks.json", "_tasks/closed.json"} {
 			f := newStore(t, "alice")
-			f.write(t, "alice", []*Task{task("s1", "", ""), task("s2", "", "")}, []*Task{task("c1", "", f.Now().Format("2006-01-02T15:04:05"))}, "Make")
+			f.write(t, "alice", []*Task{task("s1", taskmodel.SharedOwner(), ""), task("s2", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), f.Now().Format("2006-01-02T15:04:05"))}, "Make")
 			f.Lock()
 			active, closed, err := read(f)
 			if err != nil {
@@ -341,7 +341,7 @@ func TestAHandEditAfterTheReadForAWriteRefusesIt(t *testing.T) {
 // the write says nothing was saved.
 func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	f.put(t, "_tasks/lists.json", "[]\n")
 	land := f.Land
 	var landed [][]string
@@ -374,7 +374,7 @@ func TestARefusedTaskLandingStillCommitsWhatWentAlong(t *testing.T) {
 // and take its basis after a hand edit.
 func TestAFileTheBasisCantLookAtRefusesIt(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("s1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("s1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	TasksFilesUnreadable(t, f.lander, f.root, "_tasks/tasks.json")
 	f.Lock()
 	var err error

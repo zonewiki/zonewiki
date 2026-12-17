@@ -26,7 +26,7 @@ var readerRefused = []partCase{
 		pick(a, c, "g1").Assignee = "bob"
 		return a, c
 	}},
-	{name: "a reorder", ids: []string{"o1", "o2"}, reads: []Owner{""}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
+	{name: "a reorder", ids: []string{"o1", "o2"}, reads: []Owner{taskmodel.SharedOwner()}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 		i, j := slices.Index(a, pick(a, c, "o1")), slices.Index(a, pick(a, c, "o2"))
 		a[i], a[j] = a[j], a[i]
 		return a, c
@@ -41,7 +41,7 @@ var readerRefused = []partCase{
 		return a, c
 	}},
 	{name: "a move out of the space", ids: []string{"g1"}, reads: []Owner{garden}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(a, c, "g1", "", "board")
+		moveTo(a, c, "g1", taskmodel.SharedOwner(), "board")
 		return a, c
 	}},
 	{name: "a move out of the space, the open ones written", ids: []string{"g1"}, reads: []Owner{garden}, openOnly: true,
@@ -128,7 +128,7 @@ func TestListsOfASpaceOnlyReadAreRefused(t *testing.T) {
 	if after := f.text(t, f.relIn(f.ListsPath(ops))); after != before {
 		t.Errorf("a refused write changed the lists: %q", after)
 	}
-	if _, err := f.WriteListsLocked(asker.User("alice"), "alice", &Registry{Pinned: []string{"@ops/hiring"}, PinsSet: true}); err != nil {
+	if _, err := f.WriteListsLocked(asker.User("alice"), taskmodel.UserOwner("alice"), &Registry{Pinned: []string{"@ops/hiring"}, PinsSet: true}); err != nil {
 		t.Errorf("alice's own pins: %v", err)
 	}
 }
@@ -143,13 +143,13 @@ func TestNoMayWriteRefuses(t *testing.T) {
 		f := newStore(t, "alice")
 		f.MayWrite = may
 		f.Lock()
-		if err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("a", "", "")}, "x"); err == nil {
+		if err := f.WriteOpenLocked(asker.User("alice"), []*Task{task("a", taskmodel.SharedOwner(), "")}, "x"); err == nil {
 			t.Errorf("%s: a write went through", name)
 		}
-		if err := f.WriteBothLocked(asker.User("alice"), []*Task{task("a", "", "")}, nil, "x"); err == nil {
+		if err := f.WriteBothLocked(asker.User("alice"), []*Task{task("a", taskmodel.SharedOwner(), "")}, nil, "x"); err == nil {
 			t.Errorf("%s: a write of both went through", name)
 		}
-		if _, err := f.WriteListsLocked(asker.User("alice"), "alice", &Registry{}); err == nil {
+		if _, err := f.WriteListsLocked(asker.User("alice"), taskmodel.UserOwner("alice"), &Registry{}); err == nil {
 			t.Errorf("%s: a write of the lists went through", name)
 		}
 		f.Unlock()

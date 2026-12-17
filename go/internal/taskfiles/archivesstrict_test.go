@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/taskmodel"
 )
 
 // archivesStrictStore: alice's store with an open task, a closed one of
@@ -15,7 +16,7 @@ import (
 // no disk, an archive there whose entry it can't read (TasksFilesUnreadable).
 func archivesStrictStore(t *testing.T) *fixture {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, []*Task{task("c1", "", f.Now().Format("2006-01-02T15:04:05")), task("a1", "", "2026-02-03T09:00:00")}, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), f.Now().Format("2006-01-02T15:04:05")), task("a1", taskmodel.SharedOwner(), "2026-02-03T09:00:00")}, "Make")
 	if !TasksFilesOnDisk { // no links in a store with no disk: an archive it can't read
 		f.put(t, "_tasks/closed-2025-01.json", "[]")
 		TasksFilesUnreadable(t, f.lander, f.root, "_tasks/closed-2025-01.json")
@@ -34,13 +35,13 @@ func archivesStrictStore(t *testing.T) *fixture {
 func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
 	alice := asker.User("alice")
 	for name, read := range map[string]func(f *fixture) error{
-		"the basis": func(f *fixture) error { return f.baseOwner(alice, "", true) },
+		"the basis": func(f *fixture) error { return f.baseOwner(alice, taskmodel.SharedOwner(), true) },
 		"the look among the archives": func(f *fixture) error {
 			_, _, err := f.ReadTaskForWriteLocked(alice, "a1")
 			return err
 		},
 		"the plan of the closed files": func(f *fixture) error {
-			_, err := f.planClosed(Everyone, "", nil)
+			_, err := f.planClosed(Everyone, taskmodel.SharedOwner(), nil)
 			return err
 		},
 	} {
@@ -60,13 +61,13 @@ func TestAWriteRefusesWhereTheArchivesCantBeListed(t *testing.T) {
 // isn't refused for it.
 func TestAWriteWhereNoArchiveIsGoesAhead(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	f.Lock()
 	defer f.Unlock()
-	if err := f.baseOwner(asker.User("alice"), "", true); err != nil {
+	if err := f.baseOwner(asker.User("alice"), taskmodel.SharedOwner(), true); err != nil {
 		t.Error(err)
 	}
-	if _, err := f.planClosed(Everyone, "", nil); err != nil {
+	if _, err := f.planClosed(Everyone, taskmodel.SharedOwner(), nil); err != nil {
 		t.Error(err)
 	}
 }

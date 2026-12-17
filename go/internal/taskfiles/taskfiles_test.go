@@ -107,13 +107,13 @@ func keeperOf(folder string) (Owner, bool) {
 	user, mine := strings.CutPrefix(name, "~/")
 	switch {
 	case dir != "spaces" || name == "":
-		return taskmodel.SharedOwner, false
+		return taskmodel.SharedOwner(), false
 	case mine && user != "" && !strings.Contains(user, "/") && taskmodel.UserOwner(user).Private():
 		return taskmodel.UserOwner(user), true
 	case !mine && !strings.HasPrefix(name, "~") && !strings.Contains(name, "/"):
 		return taskmodel.SpaceOwner(name), true
 	}
-	return taskmodel.SharedOwner, false
+	return taskmodel.SharedOwner(), false
 }
 
 func task(id string, owner Owner, closedAt string) *Task {
@@ -286,9 +286,9 @@ func (f *fixture) rewrite(t *testing.T, user, message string, change func(active
 func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	f.Lock()
-	active := []*Task{task("s1", "", ""), task("a1", "alice", "")}
-	closed := []*Task{task("s2", "", "2026-03-01T10:00:00"), task("s3", "", "2024-05-01T10:00:00"), task("a2", "alice", "2025-01-02T10:00:00"),
-		task("s4", "", "2026-06-01T09:00:00")}
+	active := []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}
+	closed := []*Task{task("s2", taskmodel.SharedOwner(), "2026-03-01T10:00:00"), task("s3", taskmodel.SharedOwner(), "2024-05-01T10:00:00"), task("a2", taskmodel.UserOwner("alice"), "2025-01-02T10:00:00"),
+		task("s4", taskmodel.SharedOwner(), "2026-06-01T09:00:00")}
 	err := f.WriteBothLocked(asker.User("alice"), active, closed, "Write")
 	f.Unlock()
 	if err != nil {
@@ -313,7 +313,7 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 	if got := ids(f.Open(asker.User("alice"))); !reflect.DeepEqual(got, []string{"s1", "a1"}) {
 		t.Errorf("alice's open tasks: %v", got)
 	}
-	if got := f.Open(asker.User("alice")); got[0].Owner != "" || got[1].Owner != "alice" {
+	if got := f.Open(asker.User("alice")); got[0].Owner != taskmodel.SharedOwner() || got[1].Owner != taskmodel.UserOwner("alice") {
 		t.Errorf("owners: %q %q", got[0].Owner, got[1].Owner)
 	}
 	if got := ids(f.Open(asker.User("bob"))); !reflect.DeepEqual(got, []string{"s1"}) {
@@ -323,7 +323,7 @@ func TestWriteFilesByOwnerAndMonth(t *testing.T) {
 		t.Errorf("all of alice's: %v", got)
 	}
 	for _, x := range f.All(asker.User("alice")) {
-		if want := map[bool]Owner{true: "alice", false: ""}[strings.HasPrefix(x.ID, "a")]; x.Owner != want {
+		if want := map[bool]Owner{true: taskmodel.UserOwner("alice"), false: taskmodel.SharedOwner()}[strings.HasPrefix(x.ID, "a")]; x.Owner != want {
 			t.Errorf("%s is %q's, want %q's", x.ID, x.Owner, want)
 		}
 	}
@@ -376,10 +376,10 @@ func TestHolds(t *testing.T) {
 	if err != nil || !s.holds(path, read) || !s.holds(path, tasks) {
 		t.Errorf("not known after a read: %v", err)
 	}
-	if read[0].Owner != "" {
+	if read[0].Owner != taskmodel.SharedOwner() {
 		t.Errorf("a read after a write says whose the task is (%q): the file doesn't", read[0].Owner)
 	}
-	for what, other := range map[string][]*Task{"fewer": read[:1], "more": append(slices.Clone(read), task("3", "", "")),
+	for what, other := range map[string][]*Task{"fewer": read[:1], "more": append(slices.Clone(read), task("3", taskmodel.SharedOwner(), "")),
 		"another order": {read[1], read[0]}, "none": {}} {
 		if s.holds(path, other) {
 			t.Errorf("holds %s", what)
@@ -423,8 +423,8 @@ func TestHolds(t *testing.T) {
 // nothing committed, and the next read is of that file.
 func TestAFileChangedByHand(t *testing.T) {
 	f := newStore(t)
-	f.write(t, "", []*Task{task("o1", "", "")}, []*Task{task("c1", "", "2026-03-01T10:00:00"), task("c2", "", "2026-03-02T10:00:00"),
-		task("n1", "", "2026-06-01T10:00:00")}, "Write")
+	f.write(t, "", []*Task{task("o1", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), "2026-03-01T10:00:00"), task("c2", taskmodel.SharedOwner(), "2026-03-02T10:00:00"),
+		task("n1", taskmodel.SharedOwner(), "2026-06-01T10:00:00")}, "Write")
 	march, open := "_tasks/closed-2026-03.json", "_tasks/tasks.json"
 	edit := func(rel, from, to string) string {
 		t.Helper()
@@ -444,7 +444,7 @@ func TestAFileChangedByHand(t *testing.T) {
 		if closed[0].Title != "Task c1, by hand" || active[0].Title != "Task o1, by hand" {
 			t.Errorf("the write read %q, %q", closed[0].Title, active[0].Title)
 		}
-		return append(active, task("o2", "", "")), closed
+		return append(active, task("o2", taskmodel.SharedOwner(), "")), closed
 	})
 	if got := f.text(t, march); got != byHand {
 		t.Errorf("a file whose tasks didn't change was written:\n%s", got)
@@ -520,7 +520,9 @@ func TestTheStartWritesZonesFormat(t *testing.T) {
 	f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "Open"}]`)
 	raw := `[{"id": "c1", "title": "Closed", "closed_at": "2026-03-01T10:00:00"}]`
 	f.put(t, "_tasks/closed-2026-03.json", raw)
-	f.rewrite(t, "", "Add", func(active, closed []*Task) ([]*Task, []*Task) { return append(active, task("o2", "", "")), closed })
+	f.rewrite(t, "", "Add", func(active, closed []*Task) ([]*Task, []*Task) {
+		return append(active, task("o2", taskmodel.SharedOwner(), "")), closed
+	})
 	if f.text(t, "_tasks/closed-2026-03.json") != raw || !reflect.DeepEqual(f.commits, []string{"|Add|_tasks/tasks.json"}) {
 		t.Errorf("a plain write: %q", f.commits)
 	}
@@ -543,7 +545,7 @@ func TestTheStartWritesZonesFormat(t *testing.T) {
 // or by hand) is read again.
 func TestReadsAreCopiesOfAFileParsedOnce(t *testing.T) {
 	s := newStore(t)
-	path := s.OpenPath(taskmodel.SharedOwner)
+	path := s.OpenPath(taskmodel.SharedOwner())
 	order := 1.0
 	s.putTasks(t, path, []*Task{{ID: "1", Title: "One", Tags: []string{"a"}, SortOrder: &order}})
 	first := s.ReadLenient(path)
@@ -591,9 +593,9 @@ func in(list string, t *Task) *Task {
 // without a task goes, and its folder with it.
 func TestAListsTasksAreInItsFolder(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("i1", "", ""), in("shop", task("s1", "", "")), in("shop", task("s2", "", "")),
-		in("team", task("t1", "", "")), in("diary", task("d1", "alice", ""))},
-		[]*Task{in("shop", task("s3", "", "2026-06-01T09:00:00")), in("shop", task("s4", "", "2025-02-01T09:00:00"))}, "Write")
+	f.write(t, "alice", []*Task{task("i1", taskmodel.SharedOwner(), ""), in("shop", task("s1", taskmodel.SharedOwner(), "")), in("shop", task("s2", taskmodel.SharedOwner(), "")),
+		in("team", task("t1", taskmodel.SharedOwner(), "")), in("diary", task("d1", taskmodel.UserOwner("alice"), ""))},
+		[]*Task{in("shop", task("s3", taskmodel.SharedOwner(), "2026-06-01T09:00:00")), in("shop", task("s4", taskmodel.SharedOwner(), "2025-02-01T09:00:00"))}, "Write")
 	for rel, want := range map[string][]string{"_tasks/tasks.json": {"i1"}, "_tasks/lists/shop/tasks.json": {"s1", "s2"},
 		"_tasks/lists/team/tasks.json": {"t1"}, "_tasks/lists/shop/closed.json": {"s3"}, "_tasks/lists/shop/closed-2025-02.json": {"s4"},
 		"spaces/~/alice/_tasks/lists/diary/tasks.json": {"d1"}} {
@@ -688,7 +690,7 @@ func TestAStartFilesTheTasksByList(t *testing.T) {
 // leaves the tasks' folder: its tasks are kept with those of no list.
 func TestAListNameThatIsNoFolder(t *testing.T) {
 	f := newStore(t)
-	f.write(t, "", []*Task{in("../../etc", task("x1", "", "")), in(".hidden", task("x2", "", ""))}, nil, "Write")
+	f.write(t, "", []*Task{in("../../etc", task("x1", taskmodel.SharedOwner(), "")), in(".hidden", task("x2", taskmodel.SharedOwner(), ""))}, nil, "Write")
 	if got := f.names(t); !reflect.DeepEqual(got, []string{"_tasks/tasks.json"}) {
 		t.Errorf("the files: %v", got)
 	}
@@ -727,7 +729,7 @@ func TestAReadDoesntWaitForACommit(t *testing.T) {
 	go func() {
 		f.Lock()
 		defer f.Unlock()
-		if err := f.WriteBothLocked(asker.User(""), []*Task{task("o1", "", "")}, []*Task{task("c1", "", "2026-06-01T09:00:00")}, "Write"); err != nil {
+		if err := f.WriteBothLocked(asker.User(""), []*Task{task("o1", taskmodel.SharedOwner(), "")}, []*Task{task("c1", taskmodel.SharedOwner(), "2026-06-01T09:00:00")}, "Write"); err != nil {
 			t.Error(err)
 		}
 	}()
@@ -777,19 +779,19 @@ func TestAReadWaitsForAWritesFiles(t *testing.T) {
 // change it.
 func TestStamp(t *testing.T) {
 	f := newStore(t, "anna", "bob")
-	f.write(t, "", []*Task{task("o1", "", "")}, nil, "Write")
+	f.write(t, "", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Write")
 	a := f.Stamp(asker.User("anna"))
 	if f.Stamp(asker.User("anna")) != a {
 		t.Error("the stamp changed with nothing written")
 	}
-	f.write(t, "bob", []*Task{task("o1", "", ""), task("p1", "bob", "")}, nil, "Write")
+	f.write(t, "bob", []*Task{task("o1", taskmodel.SharedOwner(), ""), task("p1", taskmodel.UserOwner("bob"), "")}, nil, "Write")
 	if f.Stamp(asker.User("anna")) != a {
 		t.Error("bob's own task changed anna's stamp")
 	}
 	if f.Stamp(asker.User("bob")) == a {
 		t.Error("bob's stamp is anna's")
 	}
-	f.write(t, "", []*Task{task("o1", "", ""), task("o2", "", "")}, nil, "Write")
+	f.write(t, "", []*Task{task("o1", taskmodel.SharedOwner(), ""), task("o2", taskmodel.SharedOwner(), "")}, nil, "Write")
 	b := f.Stamp(asker.User("anna"))
 	if b == a {
 		t.Error("a write left the stamp")
@@ -804,9 +806,9 @@ func TestStamp(t *testing.T) {
 func TestFileOwner(t *testing.T) {
 	f := newStore(t, "alice")
 	for rel, want := range map[string]Owner{
-		"_tasks/tasks.json": "", "_tasks/closed-2026-05.json": "", "_tasks/lists/shop/closed.json": "",
-		"spaces/~/alice/_tasks/tasks.json": "alice", "spaces/~/alice/_tasks/lists/diary/closed-2025-01.json": "alice",
-		"spaces/dev/_tasks/lists/ops/tasks.json": "@dev",
+		"_tasks/tasks.json": taskmodel.SharedOwner(), "_tasks/closed-2026-05.json": taskmodel.SharedOwner(), "_tasks/lists/shop/closed.json": taskmodel.SharedOwner(),
+		"spaces/~/alice/_tasks/tasks.json": taskmodel.UserOwner("alice"), "spaces/~/alice/_tasks/lists/diary/closed-2025-01.json": taskmodel.UserOwner("alice"),
+		"spaces/dev/_tasks/lists/ops/tasks.json": taskmodel.SpaceOwner("dev"),
 	} {
 		if got, ok := f.FileOwner(rel); !ok || got != want {
 			t.Errorf("%s: %q %v, want %q", rel, got, ok, want)

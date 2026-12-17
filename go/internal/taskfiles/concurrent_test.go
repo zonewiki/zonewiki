@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"zonewiki/internal/asker"
+	"zonewiki/internal/taskmodel"
 )
 
 // Readers beside writers, as a team's requests are: what the store promises
@@ -47,7 +48,7 @@ func TestReadersBesideWriters(t *testing.T) {
 	for _, list := range lists {
 		for i := range perList {
 			id := fmt.Sprintf("%s-%d", cmpOr(list, "none"), i)
-			x := task(id, "", [...]string{"", "2026-06-01T09:00:00", "2026-05-10T09:00:00"}[i%3])
+			x := task(id, taskmodel.SharedOwner(), [...]string{"", "2026-06-01T09:00:00", "2026-05-10T09:00:00"}[i%3])
 			x.List = list
 			tasks, shared = append(tasks, x), append(shared, id)
 		}
@@ -57,7 +58,7 @@ func TestReadersBesideWriters(t *testing.T) {
 		tasks = nil
 		for i := range private {
 			id := fmt.Sprintf("%s-%d", u, i)
-			tasks = append(tasks, task(id, Owner(u), ""))
+			tasks = append(tasks, task(id, taskmodel.UserOwner(u), ""))
 			if u == "anna" {
 				own = append(own, id)
 			}
@@ -109,7 +110,7 @@ func TestReadersBesideWriters(t *testing.T) {
 					case 0: // its text
 						x.Title = fmt.Sprintf("Changed %d by %s", i, user)
 					case 1: // to another list: between two folders
-						if x.Owner == "" {
+						if x.Owner == taskmodel.SharedOwner() {
 							x.List = lists[(slices.Index(lists, x.List)+1)%len(lists)]
 						}
 					default: // closed, or open again: between two files
@@ -203,7 +204,7 @@ func TestReadersBesideWriters(t *testing.T) {
 					s.RecentClosed(asker.User(user), func(x *Task) bool { return x.List == "shop" })
 				case 4:
 					s.Stamp(asker.User(user))
-					s.Word(asker.User(user), []Place{{Owner: "", Every: true}, {Owner: Owner(user), Every: true}})
+					s.Word(asker.User(user), []Place{{Owner: taskmodel.SharedOwner(), Every: true}, {Owner: taskmodel.UserOwner(user), Every: true}})
 					s.ClosedYears(asker.User(user), func(*Task) bool { return true })
 				case 5:
 					// As the search does: every file looked through, nothing copied.

@@ -46,14 +46,14 @@ func TestATaskFileReachedThroughALinkIsNoTask(t *testing.T) {
 			}
 			f.put(t, "spaces/~/bob/_tasks/closed-2025-01.json", `[{"id":"bob2","title":"Bob's closed","closed_at":"2025-01-02T10:00:00"}]`)
 			throughStoreLink(t, f, c.target, c.link)
-			if open, closed, err := f.OwnerTasksStrict(taskmodel.SharedOwner); !errors.Is(err, ErrCorrupt) {
+			if open, closed, err := f.OwnerTasksStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 				t.Errorf("read strictly: %v, %v, %v", ids(open), ids(closed), err)
 			}
 			if _, _, err := f.ReadAllStrict(asker.User("alice")); !errors.Is(err, ErrCorrupt) {
 				t.Errorf("read whole: %v", err)
 			}
 			for _, x := range append(f.All(asker.User("alice")), f.ClosedInYear(asker.User("alice"), "2025")...) {
-				if x.Owner == taskmodel.SharedOwner {
+				if x.Owner == taskmodel.SharedOwner() {
 					t.Errorf("alice is shown %s as the main space's", x.ID)
 				}
 			}
@@ -68,10 +68,10 @@ func TestARegistryReachedThroughALinkIsNone(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	f.put(t, "spaces/~/bob/_tasks/lists.json", `{"lists":[{"name":"bobs-secret"}]}`)
 	throughStoreLink(t, f, "spaces/~/bob/_tasks/lists.json", "_tasks/lists.json")
-	if r, err := f.ReadListsStrict(taskmodel.SharedOwner); !errors.Is(err, ErrCorrupt) {
+	if r, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("read strictly: %+v, %v", r, err)
 	}
-	if r := f.ReadLists(taskmodel.SharedOwner); len(r.Lists) != 0 {
+	if r := f.ReadLists(taskmodel.SharedOwner()); len(r.Lists) != 0 {
 		t.Errorf("read: %+v", r.Lists)
 	}
 }
@@ -113,12 +113,12 @@ func TestATaskFileTheStoreCantReadStaysAnError(t *testing.T) {
 			f.put(t, "_tasks/lists.json", `{"lists":[{"name":"shop"}]}`)
 			TasksFilesUnreadable(t, f.lander, f.root, rel)
 			if rel == "_tasks/lists.json" {
-				if _, err := f.ReadListsStrict(taskmodel.SharedOwner); !errors.Is(err, ErrCorrupt) {
+				if _, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 					t.Errorf("the registry read strictly: %v", err)
 				}
 				return
 			}
-			if open, _, err := f.OwnerTasksStrict(taskmodel.SharedOwner); !errors.Is(err, ErrCorrupt) {
+			if open, _, err := f.OwnerTasksStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 				t.Errorf("read strictly: %v, %v", ids(open), err)
 			}
 			if got := ids(f.Open(asker.User("alice"))); len(got) != 1 || got[0] != "in1" {

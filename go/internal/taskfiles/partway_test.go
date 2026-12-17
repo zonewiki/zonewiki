@@ -34,9 +34,9 @@ func partSeed() (open, closed []*Task) {
 		x.Comments = []taskmodel.Comment{{ID: "k-" + id, At: "2026-05-01T10:00:00", By: "alice", Text: "About " + id}}
 		return x
 	}
-	open = []*Task{mk("o1", "", "board", ""), mk("o2", "", "board", ""), mk("i1", "", "", ""),
+	open = []*Task{mk("o1", taskmodel.SharedOwner(), "board", ""), mk("o2", taskmodel.SharedOwner(), "board", ""), mk("i1", taskmodel.SharedOwner(), "", ""),
 		mk("g1", garden, "beds", ""), mk("y1", yard, "plots", ""), mk("p1", mine, "own", "")}
-	closed = []*Task{mk("c1", "", "board", "2026-06-01T09:00:00"), mk("a1", "", "board", "2026-03-04T09:00:00"),
+	closed = []*Task{mk("c1", taskmodel.SharedOwner(), "board", "2026-06-01T09:00:00"), mk("a1", taskmodel.SharedOwner(), "board", "2026-03-04T09:00:00"),
 		mk("gc", garden, "beds", "2026-06-01T08:00:00")}
 	return open, closed
 }
@@ -94,7 +94,7 @@ var partCases = []partCase{
 		return a, c
 	}},
 	{name: "a made space to main", ids: []string{"g1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(a, c, "g1", "", "board")
+		moveTo(a, c, "g1", taskmodel.SharedOwner(), "board")
 		return a, c
 	}},
 	{name: "space to space", ids: []string{"g1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
@@ -138,7 +138,7 @@ var partCases = []partCase{
 	}},
 	{name: "two tasks swap spaces", ids: []string{"o1", "g1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 		moveTo(a, c, "o1", garden, "beds")
-		moveTo(a, c, "g1", "", "board")
+		moveTo(a, c, "g1", taskmodel.SharedOwner(), "board")
 		return a, c
 	}},
 	{name: "one edited, another moved", ids: []string{"o1", "o2"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
@@ -159,7 +159,7 @@ var partCases = []partCase{
 	{name: "a recurring task closed, its next made", ids: []string{"o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
 		x := pick(a, c, "o1")
 		x.ClosedAt = "2026-06-01T10:00:00"
-		next := in("board", task("n1", "", ""))
+		next := in("board", task("n1", taskmodel.SharedOwner(), ""))
 		return append(slices.DeleteFunc(a, func(t *Task) bool { return t == x }), next), append(c, x)
 	}},
 	{name: "one reopened, another closed (an undo)", ids: []string{"o1", "c1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
@@ -169,8 +169,8 @@ var partCases = []partCase{
 		return a, append(slices.DeleteFunc(c, func(t *Task) bool { return t == y }), x)
 	}},
 	{name: "two tasks swap lists in the main space", ids: []string{"o1", "i1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {
-		moveTo(a, c, "o1", "", "")
-		moveTo(a, c, "i1", "", "board")
+		moveTo(a, c, "o1", taskmodel.SharedOwner(), "")
+		moveTo(a, c, "i1", taskmodel.SharedOwner(), "board")
 		return a, c
 	}},
 	{name: "an ordinary edit", ids: []string{"o1"}, change: func(f *fixture, a, c []*Task) ([]*Task, []*Task) {

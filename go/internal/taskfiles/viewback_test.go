@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
 )
 
 // A start's ArchiveOldClosed lands its files as a write does: the view
@@ -18,7 +19,7 @@ import (
 func TestArchiveOldClosedGivesTheViewBackBeforeItsCommit(t *testing.T) {
 	f := newStore(t)
 	f.now = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
-	f.write(t, "", []*Task{task("open", "", "")}, []*Task{task("dec", "", "2026-12-01T00:00:00")}, "Write")
+	f.write(t, "", []*Task{task("open", taskmodel.SharedOwner(), "")}, []*Task{task("dec", taskmodel.SharedOwner(), "2026-12-01T00:00:00")}, "Write")
 	f.now = time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC)
 	var free, placing bool
 	land := f.Land

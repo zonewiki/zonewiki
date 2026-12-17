@@ -180,15 +180,15 @@ func TestRegistryReadLeniently(t *testing.T) {
 // each list says whose it is.
 func TestListsPerOwner(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	if r := f.ReadLists(""); r.PinsSet || len(r.Lists) != 0 {
+	if r := f.ReadLists(taskmodel.SharedOwner()); r.PinsSet || len(r.Lists) != 0 {
 		t.Errorf("no file: %+v", r)
 	}
 	f.Lock()
 	defer f.Unlock()
 	shared := &Registry{Lists: []*List{{Name: "shop"}}}
 	own := &Registry{Lists: []*List{{Name: "gifts", Settings: map[string]string{"view": "open"}}}}
-	p1, err1 := f.WriteListsLocked(asker.User("alice"), "", shared)
-	p2, err2 := f.WriteListsLocked(asker.User("alice"), "alice", own)
+	p1, err1 := f.WriteListsLocked(asker.User("alice"), taskmodel.SharedOwner(), shared)
+	p2, err2 := f.WriteListsLocked(asker.User("alice"), taskmodel.UserOwner("alice"), own)
 	if err1 != nil || err2 != nil {
 		t.Fatal(err1, err2)
 	}
@@ -196,17 +196,17 @@ func TestListsPerOwner(t *testing.T) {
 		!slices.Equal(p2, []string{filepath.Join(f.root, "spaces", "~", "alice", "_tasks", "lists.json")}) {
 		t.Errorf("written to %q and %q", p1, p2)
 	}
-	if l := f.ReadLists("alice").Find("gifts"); l == nil || l.Owner != "alice" || l.Settings["view"] != "open" {
+	if l := f.ReadLists(taskmodel.UserOwner("alice")).Find("gifts"); l == nil || l.Owner != taskmodel.UserOwner("alice") || l.Settings["view"] != "open" {
 		t.Errorf("alice's gifts: %+v", l)
 	}
-	if l := f.ReadLists("").Find("shop"); l == nil || l.Owner != "" {
+	if l := f.ReadLists(taskmodel.SharedOwner()).Find("shop"); l == nil || l.Owner != taskmodel.SharedOwner() {
 		t.Errorf("the shared shop: %+v", l)
 	}
-	if f.ReadLists("bob").Find("gifts") != nil {
+	if f.ReadLists(taskmodel.UserOwner("bob")).Find("gifts") != nil {
 		t.Error("bob has alice's list")
 	}
 	// Written again unchanged: no file to commit.
-	if p, err := f.WriteListsLocked(asker.User("alice"), "alice", own); len(p) != 0 || err != nil {
+	if p, err := f.WriteListsLocked(asker.User("alice"), taskmodel.UserOwner("alice"), own); len(p) != 0 || err != nil {
 		t.Errorf("an unchanged registry written: %q, %v", p, err)
 	}
 }
@@ -217,13 +217,13 @@ func TestListsWriteRefused(t *testing.T) {
 	f.viewer = "bob"
 	f.Lock()
 	defer f.Unlock()
-	if _, err := f.WriteListsLocked(asker.User("alice"), "bob", &Registry{}); err == nil {
+	if _, err := f.WriteListsLocked(asker.User("alice"), taskmodel.UserOwner("bob"), &Registry{}); err == nil {
 		t.Error("alice wrote bob's lists")
 	}
-	if _, err := f.WriteListsLocked(asker.User("bob"), "", &Registry{}); err == nil {
+	if _, err := f.WriteListsLocked(asker.User("bob"), taskmodel.SharedOwner(), &Registry{}); err == nil {
 		t.Error("a viewer wrote the lists")
 	}
-	if f.holdsAt(t, f.relIn(f.ListsPath("bob"))) {
+	if f.holdsAt(t, f.relIn(f.ListsPath(taskmodel.UserOwner("bob")))) {
 		t.Error("a refused write left a file")
 	}
 }
@@ -233,13 +233,13 @@ func TestListsWriteRefused(t *testing.T) {
 func TestListsCorruptRefusesWrite(t *testing.T) {
 	f := newStore(t)
 	f.put(t, "_tasks/lists.json", "{ half")
-	if _, err := f.ReadListsStrict(""); !errors.Is(err, ErrCorrupt) {
+	if _, err := f.ReadListsStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 		t.Errorf("read for a write: %v", err)
 	}
-	if r := f.ReadLists(""); len(r.Lists) != 0 {
+	if r := f.ReadLists(taskmodel.SharedOwner()); len(r.Lists) != 0 {
 		t.Errorf("read: %+v", r)
 	}
-	if r, err := f.ReadListsStrict("nobody"); err != nil || len(r.Lists) != 0 {
+	if r, err := f.ReadListsStrict(taskmodel.UserOwner("nobody")); err != nil || len(r.Lists) != 0 {
 		t.Errorf("no file, read for a write: %+v, %v", r, err)
 	}
 }
@@ -248,14 +248,14 @@ func TestListsCorruptRefusesWrite(t *testing.T) {
 // has no such key, so a wiki without lists keeps its files as they were.
 func TestTaskListInFile(t *testing.T) {
 	f := newStore(t)
-	with, without := task("a", "", ""), task("b", "", "")
+	with, without := task("a", taskmodel.SharedOwner(), ""), task("b", taskmodel.SharedOwner(), "")
 	with.List = "shop"
-	f.putTasks(t, f.OpenPath(""), []*Task{with, without})
-	text := f.text(t, f.relIn(f.OpenPath("")))
+	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner()), []*Task{with, without})
+	text := f.text(t, f.relIn(f.OpenPath(taskmodel.SharedOwner())))
 	if strings.Count(text, `"list"`) != 1 || !strings.Contains(text, "\"tags\": [],\n    \"list\": \"shop\",\n") {
 		t.Errorf("the file:\n%s", text)
 	}
-	back := f.ReadLenient(f.OpenPath(""))
+	back := f.ReadLenient(f.OpenPath(taskmodel.SharedOwner()))
 	if back[0].List != "shop" || back[1].List != "" {
 		t.Errorf("read back: %q, %q", back[0].List, back[1].List)
 	}
@@ -272,23 +272,23 @@ func TestTaskListInFile(t *testing.T) {
 // before anything is landed.
 func TestARegistryReadUnderLockAfterItsWriteSeesIt(t *testing.T) {
 	f := newStore(t, "alice")
-	before, err := f.RegistryStamp("")
+	before, err := f.RegistryStamp(taskmodel.SharedOwner())
 	if err != nil {
 		t.Fatal(err)
 	}
 	f.Lock()
 	defer f.Unlock()
-	if _, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "shop"}}}); err != nil {
+	if _, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "shop"}}}); err != nil {
 		t.Fatal(err)
 	}
 	f.Release() // the view given back, as the write's landing gives it back before Land
-	if r, err := f.ReadListsStrict(""); err != nil || r.Find("shop") == nil {
+	if r, err := f.ReadListsStrict(taskmodel.SharedOwner()); err != nil || r.Find("shop") == nil {
 		t.Errorf("ReadListsStrict after the write: %+v, %v", r, err)
 	}
-	if f.ReadLists("").Find("shop") == nil {
+	if f.ReadLists(taskmodel.SharedOwner()).Find("shop") == nil {
 		t.Error("ReadLists after the write doesn't see it")
 	}
-	if now, err := f.RegistryStamp(""); err != nil || now == before {
+	if now, err := f.RegistryStamp(taskmodel.SharedOwner()); err != nil || now == before {
 		t.Errorf("RegistryStamp after the write: %q (before %q), %v", now, before, err)
 	}
 }
@@ -300,22 +300,22 @@ func TestARegistryReadUnderLockAfterItsWriteSeesIt(t *testing.T) {
 func TestAPendingRegistryNeverLandedLeavesTheFileAsItWas(t *testing.T) {
 	f := newStore(t, "alice")
 	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
-	before := f.Word(Everyone, []Place{{Owner: ""}})
+	before := f.Word(Everyone, []Place{{Owner: taskmodel.SharedOwner()}})
 	f.Lock()
-	if _, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "garden"}}}); err != nil {
+	if _, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.text(t, "_tasks/lists.json"); got != `{"lists": [{"name": "shop"}]}`+"\n" {
 		t.Errorf("the file while pending: %q", got)
 	}
-	if !f.RegistryPending("") || f.ReadLists("").Find("garden") == nil {
+	if !f.RegistryPending(taskmodel.SharedOwner()) || f.ReadLists(taskmodel.SharedOwner()).Find("garden") == nil {
 		t.Error("the pending registry isn't read")
 	}
 	f.Unlock()
-	if f.RegistryPending("") || f.ReadLists("").Find("shop") == nil || f.ReadLists("").Find("garden") != nil {
-		t.Errorf("after the unlock: %+v", f.ReadLists("").Lists)
+	if f.RegistryPending(taskmodel.SharedOwner()) || f.ReadLists(taskmodel.SharedOwner()).Find("shop") == nil || f.ReadLists(taskmodel.SharedOwner()).Find("garden") != nil {
+		t.Errorf("after the unlock: %+v", f.ReadLists(taskmodel.SharedOwner()).Lists)
 	}
-	if f.Word(Everyone, []Place{{Owner: ""}}) == before {
+	if f.Word(Everyone, []Place{{Owner: taskmodel.SharedOwner()}}) == before {
 		t.Error("the readers' word is the same after the drop: a cache keeps what was pending")
 	}
 	if len(f.commits) != 0 {
@@ -331,7 +331,7 @@ func TestAPendingRegistryLandsExpectingTheFileAsItWas(t *testing.T) {
 	f := newStore(t, "alice")
 	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
 	f.Lock()
-	paths, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "garden"}}})
+	paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,12 +344,12 @@ func TestAPendingRegistryLandsExpectingTheFileAsItWas(t *testing.T) {
 		t.Errorf("the hand edit: %q", got)
 	}
 	f.Lock()
-	paths, err = f.WriteListsOf("", &Registry{Lists: []*List{{Name: "garden"}}})
+	paths, err = f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "garden"}}})
 	if err == nil {
 		err = f.CommitFilesLocked(asker.User("alice"), "Create list #garden", false, paths...)
 	}
 	f.Unlock()
-	if err != nil || f.ReadLists("").Find("garden") == nil || f.commits[len(f.commits)-1] != "alice|Create list #garden|_tasks/lists.json" {
+	if err != nil || f.ReadLists(taskmodel.SharedOwner()).Find("garden") == nil || f.commits[len(f.commits)-1] != "alice|Create list #garden|_tasks/lists.json" {
 		t.Errorf("landed: %v, %v", err, f.commits)
 	}
 }
@@ -363,12 +363,12 @@ func TestAMendedFilingLandsItsRegistryAndTasksAsOne(t *testing.T) {
 	f.put(t, "_tasks/tasks.json", `[{"id": "o1", "title": "loose"}, {"id": "s1", "title": "milk", "list": "shop"}]`+"\n")
 	f.put(t, "_tasks/lists.json", `{"lists": [{"name": "shop"}]}`+"\n")
 	f.Lock()
-	paths, err := f.WriteListsOf("", &Registry{Lists: []*List{{Name: "shop"}, {Name: "general"}}})
+	paths, err := f.WriteListsOf(taskmodel.SharedOwner(), &Registry{Lists: []*List{{Name: "shop"}, {Name: "general"}}})
 	if err != nil || !f.Pending(paths...) || f.Pending(filepath.Join(f.root, "_tasks", "tasks.json")) {
 		t.Fatalf("pending: %v, %v", paths, err)
 	}
 	n := len(f.commits)
-	err = f.FileMendedLocked(asker.Asker{}, "Put the shared tasks without a list in #general", []Owner{""}, func(t *Task) {
+	err = f.FileMendedLocked(asker.Asker{}, "Put the shared tasks without a list in #general", []Owner{taskmodel.SharedOwner()}, func(t *Task) {
 		if t.List == "" {
 			t.List = "general"
 		}
@@ -380,7 +380,7 @@ func TestAMendedFilingLandsItsRegistryAndTasksAsOne(t *testing.T) {
 	if c := f.commits[n]; !strings.HasPrefix(c, "|Put the shared tasks without a list in #general|_tasks/lists.json ") {
 		t.Errorf("committed %q", c)
 	}
-	if got := f.ids(t, "_tasks/lists/general/tasks.json"); !reflect.DeepEqual(got, []string{"o1"}) || f.ReadLists("").Find("general") == nil {
-		t.Errorf("general holds %v, lists %+v", got, f.ReadLists("").Lists)
+	if got := f.ids(t, "_tasks/lists/general/tasks.json"); !reflect.DeepEqual(got, []string{"o1"}) || f.ReadLists(taskmodel.SharedOwner()).Find("general") == nil {
+		t.Errorf("general holds %v, lists %+v", got, f.ReadLists(taskmodel.SharedOwner()).Lists)
 	}
 }

@@ -18,7 +18,7 @@ import (
 // isn't written either (all or none).
 func TestAFileThatLosesATaskAndCantBeReadRefuses(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), in("shop", task("o2", "", ""))}, nil, "Make")
+	f.write(t, "alice", []*Task{in("shop", task("o1", taskmodel.SharedOwner(), "")), in("shop", task("o2", taskmodel.SharedOwner(), ""))}, nil, "Make")
 	f.Lock()
 	active, closed, err := f.ReadForWriteLocked(asker.User("alice"))
 	if err != nil {
@@ -47,8 +47,8 @@ func TestAFileThatLosesATaskAndCantBeReadRefuses(t *testing.T) {
 // no closed file it doesn't hold, and writes its own file alone.
 func TestAnOrdinaryChangeReadsAndWritesItsFileAlone(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{in("shop", task("o1", "", "")), in("home", task("o2", "", ""))},
-		[]*Task{in("shop", task("c1", "", "2026-06-01T09:00:00")), in("shop", task("c2", "", "2025-02-01T09:00:00"))}, "Make")
+	f.write(t, "alice", []*Task{in("shop", task("o1", taskmodel.SharedOwner(), "")), in("home", task("o2", taskmodel.SharedOwner(), ""))},
+		[]*Task{in("shop", task("c1", taskmodel.SharedOwner(), "2026-06-01T09:00:00")), in("shop", task("c2", taskmodel.SharedOwner(), "2025-02-01T09:00:00"))}, "Make")
 	f.ForgetParsed()
 	f.commits = nil
 	f.one(t, "alice", "o1", "Retitle", func(active, closed []*Task) ([]*Task, []*Task) {
@@ -78,7 +78,7 @@ func benchWiki(b *testing.B) (*fixture, string) {
 	f.Groups = func(asker.Asker) []string { return groups }
 	f.Folder = keptIn
 	var first string
-	for _, o := range append([]Owner{taskmodel.SharedOwner}, func() (out []Owner) {
+	for _, o := range append([]Owner{taskmodel.SharedOwner()}, func() (out []Owner) {
 		for _, g := range groups {
 			out = append(out, taskmodel.SpaceOwner(g))
 		}

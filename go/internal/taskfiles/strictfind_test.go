@@ -18,10 +18,10 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 		path func(f *fixture) string // the file the task is in
 		lock func(path string) string
 	}{
-		{"open file", func(f *fixture) string { return f.OpenPath(taskmodel.SharedOwner) }, func(p string) string { return p }},
+		{"open file", func(f *fixture) string { return f.OpenPath(taskmodel.SharedOwner()) }, func(p string) string { return p }},
 		{"archive", func(f *fixture) string { return f.ArchivePath(taskmodel.UserOwner("alice"), "2026-03") }, func(p string) string { return p }},
 		{"lists folder", func(f *fixture) string {
-			return filepath.Join(f.Dir(taskmodel.SharedOwner), ListsDirName, "beds", "tasks.json")
+			return filepath.Join(f.Dir(taskmodel.SharedOwner()), ListsDirName, "beds", "tasks.json")
 		}, func(p string) string { return filepath.Dir(filepath.Dir(p)) }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -37,8 +37,8 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 			if c.name == "archive" {
 				closed = "2026-03-02T10:00:00Z"
 			}
-			f.putTasks(t, p, []*Task{task("T1", "", closed)})
-			f.putTasks(t, f.OpenPath(taskmodel.UserOwner("alice")), []*Task{task("t2", "", "")})
+			f.putTasks(t, p, []*Task{task("T1", taskmodel.SharedOwner(), closed)})
+			f.putTasks(t, f.OpenPath(taskmodel.UserOwner("alice")), []*Task{task("t2", taskmodel.SharedOwner(), "")})
 			got, err := f.FindStrict("t1")
 			if err != nil || got == nil || got.ID != "T1" {
 				t.Fatalf("readable, by another case: %v, %v", got, err)
@@ -69,8 +69,8 @@ func TestTheStrictFindsFailWhereATaskFileCantBeRead(t *testing.T) {
 // there is no exact one, an absent id not in the answer; no ids read nothing.
 func TestFindEachStrictFindsEachIDInOneRead(t *testing.T) {
 	f := newStore(t, "alice")
-	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner), []*Task{task("ab", "", ""), task("AB", "", ""), task("Cd", "", "")})
-	f.putTasks(t, f.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"), []*Task{task("ef", "", "2026-03-02T10:00:00Z")})
+	f.putTasks(t, f.OpenPath(taskmodel.SharedOwner()), []*Task{task("ab", taskmodel.SharedOwner(), ""), task("AB", taskmodel.SharedOwner(), ""), task("Cd", taskmodel.SharedOwner(), "")})
+	f.putTasks(t, f.ArchivePath(taskmodel.UserOwner("alice"), "2026-03"), []*Task{task("ef", taskmodel.SharedOwner(), "2026-03-02T10:00:00Z")})
 	before := f.Looked()
 	found, err := f.FindEachStrict([]string{"AB", "cd", "ef", "gone"})
 	if err != nil {

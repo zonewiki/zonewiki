@@ -13,6 +13,7 @@ import (
 	"zonewiki/internal/asker"
 	"zonewiki/internal/atomicfile"
 	"zonewiki/internal/storage"
+	"zonewiki/internal/taskmodel"
 )
 
 // durableMovesSyncs: atomicfile.SyncFile swapped, till the test ends, for
@@ -99,8 +100,8 @@ func TestAMoveBetweenOwnersIsDurable(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newStore(t, "alice", "bob")
-			open := []*Task{task("s1", "", ""), task("a1", "alice", "")}
-			moved := task("m1", "", c.closedAt)
+			open := []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}
+			moved := task("m1", taskmodel.SharedOwner(), c.closedAt)
 			split := func() ([]*Task, []*Task) {
 				if c.closedAt != "" {
 					return open, []*Task{moved}
@@ -112,7 +113,7 @@ func TestAMoveBetweenOwnersIsDurable(t *testing.T) {
 			}
 			landings := durableMovesLandings(f)
 			synced := durableMovesSyncs(t, f, nil)
-			moved = task("m1", "alice", c.closedAt)
+			moved = task("m1", taskmodel.UserOwner("alice"), c.closedAt)
 			if o, cl := split(); durableMovesWrite(f, o, cl) != nil {
 				t.Fatal("the move failed")
 			}
@@ -139,10 +140,10 @@ func TestANewTaskFileIsDurable(t *testing.T) {
 		f := newStore(t, "alice", "bob")
 		f.Synced = func() bool { return synced }
 		landings := durableMovesLandings(f)
-		if err := durableMovesWrite(f, []*Task{task("a1", "alice", "")}, nil); err != nil {
+		if err := durableMovesWrite(f, []*Task{task("a1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := durableMovesWrite(f, []*Task{task("a1", "alice", ""), task("a2", "alice", "")}, nil); err != nil {
+		if err := durableMovesWrite(f, []*Task{task("a1", taskmodel.UserOwner("alice"), ""), task("a2", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 			t.Fatal(err)
 		}
 		want := [][]string{{"spaces/~/alice/_tasks/tasks.json durable"}, {"spaces/~/alice/_tasks/tasks.json"}}
@@ -164,11 +165,11 @@ func TestANewTaskFileIsDurable(t *testing.T) {
 // is named once, the loss after the gain.
 func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("a1", "alice", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	landings := durableMovesLandings(f)
-	if err := durableMovesWrite(f, []*Task{task("s1", "alice", ""), task("a1", "", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.UserOwner("alice"), ""), task("a1", taskmodel.SharedOwner(), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json durable"}
@@ -182,11 +183,11 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 		t.Errorf("alice's file holds %v", got)
 	}
 	// One owner's: o1 to the list shop and s2 from it, the barrier.
-	if err := durableMovesWrite(f, []*Task{task("o1", "", ""), in("shop", task("s2", "", ""))}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("o1", taskmodel.SharedOwner(), ""), in("shop", task("s2", taskmodel.SharedOwner(), ""))}, nil); err != nil {
 		t.Fatal(err)
 	}
 	n := len(landings())
-	if err := durableMovesWrite(f, []*Task{in("shop", task("o1", "", "")), task("s2", "", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{in("shop", task("o1", taskmodel.SharedOwner(), "")), task("s2", taskmodel.SharedOwner(), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := landings()[n], []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json durable", "_tasks/tasks.json", "_tasks/lists/shop/tasks.json"}; !reflect.DeepEqual(got, want) {
@@ -194,7 +195,7 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 	}
 	// o1 back from shop alone: shop only loses (left empty, removed), no
 	// barrier.
-	if err := durableMovesWrite(f, []*Task{task("o1", "", ""), task("s2", "", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("o1", taskmodel.SharedOwner(), ""), task("s2", taskmodel.SharedOwner(), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := landings()[n+1]; !reflect.DeepEqual(got, []string{"_tasks/tasks.json", "_tasks/lists/shop/tasks.json removed"}) {
@@ -209,7 +210,7 @@ func TestAFileThatGainsAndLosesIsNamedOncePerSegment(t *testing.T) {
 func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
 	tasksFilesOnDiskOnly(t, "a folder sync that fails (atomicfile.SyncFile); a SQLite landing is one transaction")
 	f := newStore(t, "alice", "bob")
-	if err := durableMovesWrite(f, []*Task{task("s1", "", "")}, []*Task{task("m1", "", "2026-03-01T10:00:00")}); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), "")}, []*Task{task("m1", taskmodel.SharedOwner(), "2026-03-01T10:00:00")}); err != nil {
 		t.Fatal(err)
 	}
 	broken := errors.New("disk gone")
@@ -222,7 +223,7 @@ func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { atomicfile.SyncFile = was })
-	err := durableMovesWrite(f, []*Task{task("s1", "", "")}, []*Task{task("m1", "alice", "2026-03-01T10:00:00")})
+	err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), "")}, []*Task{task("m1", taskmodel.UserOwner("alice"), "2026-03-01T10:00:00")})
 	if !errors.Is(err, broken) || errors.Is(err, storage.ErrNotCommitted) {
 		t.Errorf("the move: %v, want %v, nothing written", err, broken)
 	}
@@ -238,12 +239,12 @@ func TestAFailedSyncOfARemovalFailsTheMove(t *testing.T) {
 func TestAFailedSyncFailsAMove(t *testing.T) {
 	tasksFilesOnDiskOnly(t, "a sync that fails (atomicfile.SyncFile); a SQLite landing is one transaction")
 	f := newStore(t, "alice", "bob")
-	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "", ""), task("a1", "alice", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), ""), task("m1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	broken := errors.New("disk gone")
 	durableMovesSyncs(t, f, broken)
-	err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "alice", ""), task("a1", "alice", "")}, nil)
+	err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), ""), task("m1", taskmodel.UserOwner("alice"), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil)
 	if !errors.Is(err, broken) {
 		t.Errorf("the move: %v, want %v", err, broken)
 	}
@@ -271,17 +272,17 @@ func durableMovesFolders(synced []string) []string {
 func TestASyncedWriteOfTwoOwnersHasABarrierOnlyForAMove(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	f.Synced = func() bool { return true }
-	s1, a1, m1 := task("s1", "", ""), task("a1", "alice", ""), task("m1", "", "")
+	s1, a1, m1 := task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), ""), task("m1", taskmodel.SharedOwner(), "")
 	if durableMovesWrite(f, []*Task{s1, a1, m1}, nil) != nil {
 		t.Fatal("the first write failed")
 	}
 	landings := durableMovesLandings(f)
-	s1, a1 = task("s1", "", ""), task("a1", "alice", "")
+	s1, a1 = task("s1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")
 	s1.Title, a1.Title = "tagged", "tagged"
 	if err := durableMovesWrite(f, []*Task{s1, a1, m1}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := durableMovesWrite(f, []*Task{s1, a1, task("m1", "alice", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{s1, a1, task("m1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	want := [][]string{{"_tasks/tasks.json", "spaces/~/alice/_tasks/tasks.json"}, {"spaces/~/alice/_tasks/tasks.json durable", "_tasks/tasks.json durable"}}
@@ -296,7 +297,7 @@ func TestAFailedFolderSyncFailsASyncedMove(t *testing.T) {
 	tasksFilesOnDiskOnly(t, "a folder sync that fails (atomicfile.SyncFile); a SQLite landing is one transaction")
 	f := newStore(t, "alice", "bob")
 	f.Synced = func() bool { return true }
-	if err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "", ""), task("a1", "alice", "")}, nil); err != nil {
+	if err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), ""), task("m1", taskmodel.SharedOwner(), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil); err != nil {
 		t.Fatal(err)
 	}
 	broken := errors.New("disk gone")
@@ -308,7 +309,7 @@ func TestAFailedFolderSyncFailsASyncedMove(t *testing.T) {
 		return nil
 	}
 	t.Cleanup(func() { atomicfile.SyncFile = was })
-	err := durableMovesWrite(f, []*Task{task("s1", "", ""), task("m1", "alice", ""), task("a1", "alice", "")}, nil)
+	err := durableMovesWrite(f, []*Task{task("s1", taskmodel.SharedOwner(), ""), task("m1", taskmodel.UserOwner("alice"), ""), task("a1", taskmodel.UserOwner("alice"), "")}, nil)
 	if !errors.Is(err, broken) {
 		t.Errorf("the move: %v, want %v", err, broken)
 	}

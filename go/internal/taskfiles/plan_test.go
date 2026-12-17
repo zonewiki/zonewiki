@@ -29,7 +29,7 @@ func planLockedLand(t *testing.T, f *fixture, user, title string, expect []stora
 	t.Helper()
 	f.Lock()
 	defer f.Unlock()
-	tl, err := f.PlanLocked(asker.User(user), []Owner{taskmodel.SharedOwner}, planLockedRename(title))
+	tl, err := f.PlanLocked(asker.User(user), []Owner{taskmodel.SharedOwner()}, planLockedRename(title))
 	if err != nil {
 		return tl, err, nil
 	}
@@ -47,10 +47,10 @@ func planLockedLand(t *testing.T, f *fixture, user, title string, expect []stora
 // it (the parse cache settled) the new text.
 func TestAPlannedTaskWriteLandsWithTheCallersFiles(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	before := f.text(t, "_tasks/tasks.json")
 	f.Lock()
-	tl, err := f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner}, planLockedRename("Renamed"))
+	tl, err := f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner()}, planLockedRename("Renamed"))
 	if err != nil || f.text(t, "_tasks/tasks.json") != before || !slices.Equal(tl.Touched, []string{"o1"}) || len(tl.Writes) != 1 || len(tl.Expect) != 1 {
 		t.Fatalf("planned: %v, touched %q, %d writes, the file %q", err, tl.Touched, len(tl.Writes), f.text(t, "_tasks/tasks.json"))
 	}
@@ -68,7 +68,7 @@ func TestAPlannedTaskWriteLandsWithTheCallersFiles(t *testing.T) {
 // was, and what is read after it is the file's text, not the plan's.
 func TestAPlannedTaskWriteRefusedLeavesTheFiles(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	f.viewer = "bob"
 	if tl, perr, _ := planLockedLand(t, f, "bob", "Bob's", nil); perr == nil || len(tl.Writes) != 0 {
 		t.Errorf("a viewer's plan: %v, %d writes", perr, len(tl.Writes))
@@ -90,7 +90,7 @@ func TestAPlannedTaskWriteRefusedLeavesTheFiles(t *testing.T) {
 func TestAPlannedTaskWriteIsOfItsOwnersFilesAlone(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	mine := taskmodel.UserOwner("alice")
-	f.write(t, "alice", []*Task{task("o1", mine, ""), task("s1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", mine, ""), task("s1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	f.put(t, "_tasks/tasks.json", "{not json\n")
 	f.Lock()
 	tl, err := f.PlanLocked(asker.User("alice"), []Owner{mine}, planLockedRename("Renamed"))
@@ -105,7 +105,7 @@ func TestAPlannedTaskWriteIsOfItsOwnersFilesAlone(t *testing.T) {
 		t.Errorf("an owner bob doesn't see: %v, %+v", err, tl.Writes)
 	}
 	f.Lock()
-	tl, err = f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner, mine}, planLockedRename("Renamed"))
+	tl, err = f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner(), mine}, planLockedRename("Renamed"))
 	f.Unlock()
 	if err == nil || len(tl.Writes) != 0 {
 		t.Errorf("a bad file of the owners': %v, %+v", err, tl.Writes)
@@ -141,9 +141,9 @@ func planFilesLand(t *testing.T, f *fixture, owners []Owner, title string, betwe
 func TestAPlannedRewriteOfFilesIsRefusedPastAHandEdit(t *testing.T) {
 	f := newStore(t, "alice", "bob")
 	mine := taskmodel.UserOwner("alice")
-	f.write(t, "alice", []*Task{task("o1", "", ""), task("p1", mine, "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), ""), task("p1", mine, "")}, nil, "Make")
 	f.viewer = "alice"
-	owners := []Owner{taskmodel.SharedOwner, mine}
+	owners := []Owner{taskmodel.SharedOwner(), mine}
 	tl, perr, lerr := planFilesLand(t, f, owners, "Renamed", func() {})
 	if perr != nil || lerr != nil || len(tl.Writes) != 1 || tl.Writes[0].Rel != "_tasks/tasks.json" || !slices.Equal(tl.Touched, []string{"o1"}) {
 		t.Fatalf("planned: %v, %v, %+v, touched %q", perr, lerr, tl.Writes, tl.Touched)
@@ -159,7 +159,7 @@ func TestAPlannedRewriteOfFilesIsRefusedPastAHandEdit(t *testing.T) {
 		t.Errorf("past a hand edit: %v, %v, the file %q", perr, lerr, f.text(t, "_tasks/tasks.json"))
 	}
 	f.viewer = ""
-	f.write(t, "alice", []*Task{task("o1", "", ""), task("p1", mine, "")}, nil, "Again")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), ""), task("p1", mine, "")}, nil, "Again")
 	f.put(t, "spaces/~/alice/_tasks/tasks.json", "{not json\n")
 	tl, perr, lerr = planFilesLand(t, f, owners, "Third", func() {})
 	if perr == nil || !strings.Contains(perr.Error(), "spaces/~/alice/_tasks/tasks.json") || lerr != nil || len(tl.Writes) != 1 || f.text(t, "spaces/~/alice/_tasks/tasks.json") != "{not json\n" {
@@ -173,15 +173,15 @@ func TestAPlannedRewriteOfFilesIsRefusedPastAHandEdit(t *testing.T) {
 // no file plans no writes.
 func TestAPlannedWriteOfBothLandsWithTheCallersFiles(t *testing.T) {
 	f := newStore(t, "alice", "bob")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	before := f.text(t, "_tasks/tasks.json")
 	f.Lock()
 	defer f.Unlock()
-	same, err := f.PlanBothLocked(asker.User("alice"), []*Task{task("o1", "", "")}, nil)
+	same, err := f.PlanBothLocked(asker.User("alice"), []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil)
 	if err != nil || len(same.Writes) != 0 {
 		t.Errorf("a plan that changes nothing: %v, %d writes", err, len(same.Writes))
 	}
-	changed := task("o1", "", "")
+	changed := task("o1", taskmodel.SharedOwner(), "")
 	changed.Title = "Back"
 	tl, err := f.PlanBothLocked(asker.User("alice"), []*Task{changed}, nil)
 	if err != nil || len(tl.Writes) != 1 || !slices.Equal(tl.Touched, []string{"o1"}) || f.text(t, "_tasks/tasks.json") != before {
@@ -203,13 +203,13 @@ func TestAPlannedWriteOfBothLandsWithTheCallersFiles(t *testing.T) {
 // stop plans it again.
 func TestAPlannedTaskWriteStoppedPlansNothing(t *testing.T) {
 	f := newStore(t, "alice")
-	f.write(t, "alice", []*Task{task("o1", "", "")}, nil, "Make")
+	f.write(t, "alice", []*Task{task("o1", taskmodel.SharedOwner(), "")}, nil, "Make")
 	before := f.text(t, "_tasks/tasks.json")
 	stop := errors.New("stopped")
 	var asked []string
 	f.StopEach(func(path string) error { asked = append(asked, path); return stop })
 	f.Lock()
-	tl, err := f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner}, planLockedRename("Renamed"))
+	tl, err := f.PlanLocked(asker.User("alice"), []Owner{taskmodel.SharedOwner()}, planLockedRename("Renamed"))
 	f.Unlock()
 	if !errors.Is(err, stop) || len(tl.Writes) != 0 || len(asked) != 1 || !strings.HasSuffix(asked[0], "_tasks/tasks.json") || f.text(t, "_tasks/tasks.json") != before {
 		t.Fatalf("a stopped plan: %v, %d writes, asked %q", err, len(tl.Writes), asked)

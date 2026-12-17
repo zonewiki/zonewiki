@@ -24,13 +24,13 @@ func TestAListFolderTheStoreWontNameKeepsItsTasks(t *testing.T) {
 			f := newStore(t, "alice")
 			rel := "_tasks/lists/" + list + "/tasks.json"
 			f.put(t, rel, `[{"id":"t1","title":"Kept","list":"`+list+`"}]`)
-			if open, _, err := f.OwnerTasksStrict(taskmodel.SharedOwner); !errors.Is(err, ErrCorrupt) {
+			if open, _, err := f.OwnerTasksStrict(taskmodel.SharedOwner()); !errors.Is(err, ErrCorrupt) {
 				t.Errorf("read strictly: %v, %v; want ErrCorrupt", ids(open), err)
 			}
 			f.Lock()
 			active, closed, err := f.ReadForWriteLocked(asker.User("alice"))
 			if err == nil {
-				err = f.WriteBothLocked(asker.User("alice"), append(active, in(list, task("t2", "", ""))), closed, "Add")
+				err = f.WriteBothLocked(asker.User("alice"), append(active, in(list, task("t2", taskmodel.SharedOwner(), ""))), closed, "Add")
 			}
 			f.Unlock()
 			if !errors.Is(err, ErrCorrupt) {
@@ -44,7 +44,7 @@ func TestAListFolderTheStoreWontNameKeepsItsTasks(t *testing.T) {
 	t.Run("a new one", func(t *testing.T) {
 		f := newStore(t, "alice")
 		f.Lock()
-		err := f.WriteBothLocked(asker.User("alice"), []*Task{in("git~1", task("t1", "", ""))}, nil, "Add")
+		err := f.WriteBothLocked(asker.User("alice"), []*Task{in("git~1", task("t1", taskmodel.SharedOwner(), ""))}, nil, "Add")
 		f.Unlock()
 		if err == nil {
 			t.Error("a write made a list folder the store won't name")

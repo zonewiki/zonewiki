@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"zonewiki/internal/taskmodel"
 )
 
 // Files gives each file the stamp its walk found (File.At): a file there
@@ -22,7 +23,7 @@ func TestFilesStampEachFileFromTheWalk(t *testing.T) {
 		}
 	}
 	at := func() map[string]string {
-		files, err := f.Files([]Owner{""})
+		files, err := f.Files([]Owner{taskmodel.SharedOwner()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,7 +47,7 @@ func TestFilesStampEachFileFromTheWalk(t *testing.T) {
 	if first["tasks.json"] == "" || first["tasks.json"] == second["tasks.json"] {
 		t.Errorf("a link in tasks.json's place: %q then %q", first["tasks.json"], second["tasks.json"])
 	}
-	if err := os.Remove(f.OpenPath("")); err != nil {
+	if err := os.Remove(f.OpenPath(taskmodel.SharedOwner())); err != nil {
 		t.Fatal(err)
 	}
 	if got := at()["tasks.json"]; got != "" {
