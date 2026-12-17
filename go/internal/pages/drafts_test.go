@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -60,20 +61,47 @@ func TestDraftOnlyTicksAgainstTheNewestVersion(t *testing.T) {
 	}
 }
 
-// Where the newest version's text or the page can't be read, whether a
-// draft is ticks alone is an error, never "typing" or "ticks" in its
-// place.
-func TestDraftOnlyTicksOnSQLiteFailsWhereItCantRead(t *testing.T) {
-	cn, fail := x3FailingWiki(t, "", nil)
-	storeLand(t, cn, "alice", "Create a", map[string]string{"a.md": "# A\n\n- [ ] one\n"})
-	x1LandDraft(t, cn, "a.md", "alice", "# A\n\n- [x] one\n")
-	for _, f := range []string{"TextAt a.md", "Read a"} {
-		*fail = f
+// Where the history or the page can't be read, whether a draft is ticks
+// alone is an error, never "typing" or "ticks" in its place: a folder
+// where the page's file is, a HEAD git can't follow.
+func TestDraftOnlyTicksFailsWhereItCantRead(t *testing.T) {
+	storeOnDiskOnly(t, "a page file and a .git/HEAD on disk made unreadable")
+	t.Parallel()
+	cn := importOpContent(t)
+	versionsTestWrite(t, cn, "a.md", "# A\n\n- [ ] one\n", "Create a")
+	x1LandDraft(t, cn, "a.md", "alice", "# A\n\n- [x] one <!--d:2026-12-17T09:00:00-->\n")
+	page, head := filepath.Join(cn.Cfg.Data, "a.md"), filepath.Join(cn.Cfg.Data, ".git", "HEAD")
+	was, err := os.ReadFile(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name        string
+		break_, fix func() error
+	}{
+		{"a folder at the page's file", func() error {
+			if err := os.Rename(page, page+".kept"); err != nil {
+				return err
+			}
+			return os.Mkdir(page, 0o755)
+		}, func() error {
+			if err := os.Remove(page); err != nil {
+				return err
+			}
+			return os.Rename(page+".kept", page)
+		}},
+		{"HEAD broken", func() error { return os.WriteFile(head, []byte("ref: refs/heads/no such\x00\n"), 0o644) }, func() error { return os.WriteFile(head, was, 0o644) }},
+	} {
+		if err := c.break_(); err != nil {
+			t.Fatal(err)
+		}
 		if got, err := cn.DraftOnlyTicks("a.md"); err == nil {
-			t.Errorf("%s failing: %v and no error", f, got)
+			t.Errorf("%s: %v and no error", c.name, got)
+		}
+		if err := c.fix(); err != nil {
+			t.Fatal(err)
 		}
 	}
-	*fail = ""
 	if got, err := cn.DraftOnlyTicks("a.md"); !got || err != nil {
 		t.Errorf("read again: %v, %v; want ticks alone", got, err)
 	}

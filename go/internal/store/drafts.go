@@ -46,7 +46,11 @@ func (st *Store) Writer(rel string) (string, error) {
 // (rel -> its Rel, Writer and Since; How is not said), a copy the caller
 // may keep: the git store's drafts (cheap: no git status), or the
 // entries of the store openStore names that carry a writer. An error
-// where the store can't say.
+// where the store can't say. The git store's may list a rel whose text
+// is its version's again (a draft typed back, noted until a commit
+// takes the rel), and lists Zonewiki's own ("") drafts, which the other
+// store's can't tell from a hand edit: a caller acting on a draft asks
+// Unversioned of it first.
 func (st *Store) Drafts() (map[string]storage.Unversioned, error) {
 	if openStore == nil {
 		return st.drafts.All(), nil

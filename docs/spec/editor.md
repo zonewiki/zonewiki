@@ -769,8 +769,9 @@ Before your save onto a page someone else auto-saved and didn't commit,
 their draft is committed in their name (`Save <slug>`, `CommitOthersDraft`; Commits in `docs/spec/users.md`),
 so your Done never commits their text as yours,
 and Keep mine can't lose it for good.
-A draft records its writer and since when: the time of the last write that left its text out of a version (an auto-save, a tick, a commit that failed; `storage.Unversioned`'s `Since`, `store.Drafts`), in memory on git, so a restart forgets both, and in the entry's row on SQLite.
-Whether a draft is ticks alone is read, not recorded: its text against the page's newest version, alike but for checkboxes' marks and the ticks' stamps (`render.OnlyTicksApart`, `DraftOnlyTicks`).
+A draft records its writer and since when: the time of the last write that left its text out of a version (an auto-save, a tick, a write whose commit failed; a commit of the draft that failed keeps its time), in memory on git, so a restart forgets both, and in the entry's row on SQLite (`storage.Unversioned`'s `Since`, `store.Drafts`).
+On git a draft typed back to its version's text stays listed until a commit takes the page, so what acts on a draft asks first whether the page still differs from its version (`Unversioned`).
+Whether a draft is ticks alone is read, not recorded: its text against the page's newest version, each line as it is but a task item's line, which may be what ticks make of it (its box and the stamp a tick writes or takes away, nothing else) (`render.OnlyTicksApart`, `DraftOnlyTicks`).
 
 ### An AI assistant writing the open page
 

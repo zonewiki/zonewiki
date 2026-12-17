@@ -381,7 +381,8 @@ func TestGitstoreLandStopsAtItsSteps(t *testing.T) {
 
 // Files written above the store (LandPaths): without history, the hook
 // told with no version and the files as changed; with git, committed; a
-// stop at sync an error, the files the writer's drafts.
+// stop at sync an error, the files the writer's drafts, whose time a
+// second failed commit leaves.
 func TestGitstoreLandsPathsWrittenAbove(t *testing.T) {
 	t.Parallel()
 	st, drafts := gitLandStore(t, storagetest.Rules(), storage.Hooks{}, map[string]string{"a.md": "# A\n"})
@@ -398,6 +399,11 @@ func TestGitstoreLandsPathsWrittenAbove(t *testing.T) {
 	o.Hooks.Step = func(s storage.Step, _ storage.Landing) error { return errors.New("stopped at " + string(s)) }
 	if _, err := LandPaths(&o, st.root, storage.Landing{User: "bob", Message: "b"}, []string{"b.md"}); err == nil || drafts.DraftAuthor("b.md") != "bob" {
 		t.Errorf("stopped: %v, drafts %v", err, drafts.by)
+	}
+	since := drafts.All()["b.md"].Since
+	if _, err := LandPaths(&o, st.root, storage.Landing{User: "carol", Message: "b"}, []string{"b.md"}); err == nil ||
+		drafts.DraftAuthor("b.md") != "bob" || !drafts.All()["b.md"].Since.Equal(since) {
+		t.Errorf("stopped again: %v, drafts %v; want bob's since the first, a failed commit no typing", err, drafts.All())
 	}
 	o.Hooks.Step = nil
 	if d, err := LandPaths(&o, st.root, storage.Landing{User: "bob", Message: "b"}, []string{"b.md", "gone.md"}); err != nil || len(d.Version) != 40 ||

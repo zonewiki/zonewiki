@@ -432,7 +432,7 @@ func (s *Store) writerOf(rel string) (string, time.Time) {
 	if s.opts.Drafts == nil {
 		return "", time.Time{}
 	}
-	return s.opts.Drafts.DraftAuthor(rel), s.opts.Drafts.DraftSince(rel)
+	return s.opts.Drafts.DraftOf(rel)
 }
 
 // statusEntry: an entry of git status --porcelain -z ("XY rel"); ok false

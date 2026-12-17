@@ -14,7 +14,6 @@ package render
 // the browser (js/mdtext.js taskCheckboxOffsets).
 
 import (
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -116,26 +115,57 @@ func ToggleNthCheckbox(content string, idx int, frontmatter bool, at time.Time, 
 
 // OnlyTicksApart: was and now, two texts of a page (frontmatter as
 // taskItems), differ, and only by ticks: the same lines in the same
-// order, their task items alike but for the checkbox's mark and the
-// tick's stamps (mdtext.TaskLineBody), everything else as it is. Equal
-// texts are not ticks apart (nothing differs). logf as taskItems.
+// order, each task item's line in now either as was has it or as ticks
+// make it of was's (ToggleNthCheckbox, once or more, its stamp now's),
+// every other line as it is. Equal texts are not ticks apart (nothing
+// differs); a line holding two items is told apart by any change. logf
+// as taskItems.
 func OnlyTicksApart(was, now string, logf func(format string, args ...any)) bool {
 	if was == now {
 		return false
 	}
-	return slices.Equal(ticklessLines(was, logf), ticklessLines(now, logf))
+	a, b := mdtext.SplitLines(was), mdtext.SplitLines(now)
+	ia, ib := itemsByLine(was, logf), itemsByLine(now, logf)
+	if len(a) != len(b) || len(ia) != len(ib) {
+		return false
+	}
+	for i := range a {
+		if a[i] == b[i] && len(ia[i]) == len(ib[i]) {
+			continue
+		}
+		if len(ia[i]) != 1 || len(ib[i]) != 1 || ia[i][0].Start != ib[i][0].Start || !tickedInto(a[i], ia[i][0], b[i]) {
+			return false
+		}
+	}
+	return true
 }
 
-// ticklessLines: content's lines (mdtext.SplitLines), each task item's
-// as mdtext.TaskLineBody has it and its line end, marked as one (no
-// other line looks like it). Two items on one line: each body blanks its
-// own mark alone, so a tick of either tells the lines apart.
-func ticklessLines(content string, logf func(format string, args ...any)) []string {
-	lines := mdtext.SplitLines(content)
-	out := slices.Clone(lines)
+// itemsByLine: content's task items (taskItems, frontmatter on) by
+// their line.
+func itemsByLine(content string, logf func(format string, args ...any)) map[int][]mdtext.TaskLine {
+	by := map[int][]mdtext.TaskLine{}
 	for _, it := range taskItems(content, true, logf) {
-		line := lines[it.Index]
-		out[it.Index] = "\x00" + mdtext.TaskLineBody(line, it) + line[len(strings.TrimRight(line, "\n")):]
+		by[it.Index] = append(by[it.Index], it)
 	}
-	return out
+	return by
+}
+
+// tickedInto: ticking the item it of the line was (one line), up to three
+// times, makes now, each tick stamped with the time now's done stamp
+// says (none: a stamp now can't have).
+func tickedInto(was string, it mdtext.TaskLine, now string) bool {
+	at := time.Time{}
+	if m := mdtext.TaskMetaSrcRE.FindStringSubmatch(now); m != nil && m[2] != "" {
+		at, _ = time.Parse("2006-01-02T15:04:05", m[2])
+	} else if m := mdtext.TaskDoneOnlyRE.FindStringSubmatch(now); m != nil {
+		at, _ = time.Parse("2006-01-02T15:04:05", m[1])
+	}
+	line := was
+	for range 3 {
+		line = mdtext.ToggleCheckbox(line, mdtext.TaskLine{Start: it.Start, End: it.End}, at)
+		if line == now {
+			return true
+		}
+	}
+	return false
 }

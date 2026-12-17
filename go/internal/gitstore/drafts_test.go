@@ -55,7 +55,8 @@ func TestGitstoreDraftNotesOnlyWhatItPlaced(t *testing.T) {
 
 // Also commits what is in place as the Landing's user and forgets its
 // drafts; one whose commit fails keeps the writer noted, and notes the
-// Landing's user where nobody was, each since the failed commit.
+// Landing's user where nobody was, since the failed commit; a draft
+// noted keeps its time (a failed commit is no typing).
 func TestGitstoreAlsoCommitsWhatIsThere(t *testing.T) {
 	t.Parallel()
 	stop := false
@@ -75,12 +76,12 @@ func TestGitstoreAlsoCommitsWhatIsThere(t *testing.T) {
 		}
 	}
 	drafts.ForgetDrafts("b.md") // written by hand, as far as anyone knows
-	bobs := drafts.DraftSince("a.md")
+	bobs := drafts.All()["a.md"].Since
 	stop = true
 	if _, err := st.Land(ctx, storage.Landing{User: "carol", Message: "Save", Also: []string{"a.md", "b.md"}}); err == nil ||
 		drafts.DraftAuthor("a.md") != "bob" || drafts.DraftAuthor("b.md") != "carol" ||
-		!drafts.DraftSince("a.md").After(bobs) || drafts.DraftSince("b.md").IsZero() {
-		t.Errorf("a commit stopped: %v, drafts %v; want a.md still bob's, b.md carol's, both since the failed commit", err, drafts.All())
+		!drafts.All()["a.md"].Since.Equal(bobs) || drafts.All()["b.md"].Since.Before(bobs) {
+		t.Errorf("a commit stopped: %v, drafts %v; want a.md still bob's since his draft, b.md carol's since the failed commit", err, drafts.All())
 	}
 	stop = false
 	d, err := st.Land(ctx, storage.Landing{User: "bob", Message: "Save a", Also: []string{"a.md"}})
@@ -95,7 +96,8 @@ func TestGitstoreAlsoCommitsWhatIsThere(t *testing.T) {
 // A user's failed write of a rel noted as Zonewiki's draft (a Landing
 // of Zonewiki's that failed with it in place) leaves it Zonewiki's: the
 // first writer noted stays, as another user's does, so the exit's
-// CommitDrafts doesn't commit Zonewiki's change under the user's name.
+// CommitDrafts doesn't commit Zonewiki's change under the user's name;
+// its time is the user's write's.
 func TestGitstoreAFailedWriteLeavesZonewikisDraftItsOwn(t *testing.T) {
 	t.Parallel()
 	hooks := storage.Hooks{Step: func(step storage.Step, _ storage.Landing) error {
@@ -106,13 +108,15 @@ func TestGitstoreAFailedWriteLeavesZonewikisDraftItsOwn(t *testing.T) {
 	}}
 	st, drafts := gitLandStore(t, storagetest.Rules(), hooks, map[string]string{"a.md": "# A\n"})
 	ctx := context.Background()
+	var since []time.Time
 	for _, user := range []string{"", "alice"} {
 		if _, err := st.Land(ctx, storage.Landing{User: user, Message: "m", Writes: []storage.Write{{Rel: "a.md", Text: storagetest.Text("# " + user + "\n")}}}); !errors.Is(err, storage.ErrNotCommitted) {
 			t.Fatalf("%q: %v, want not committed", user, err)
 		}
+		since = append(since, drafts.All()["a.md"].Since)
 	}
-	if by, ok := drafts.All()["a.md"]; !ok || by.Writer != "" {
-		t.Errorf("a.md noted %q (%v), want Zonewiki's", by.Writer, ok)
+	if by, ok := drafts.All()["a.md"]; !ok || by.Writer != "" || !since[1].After(since[0]) {
+		t.Errorf("a.md noted %q (%v) since %v, want Zonewiki's, since alice's write", by.Writer, ok, since)
 	}
 }
 
@@ -126,7 +130,7 @@ func TestGitstoreDraftMapFromZero(t *testing.T) {
 	all := d.All()
 	all["b.md"] = storage.Unversioned{Rel: "b.md", Writer: "bob"}
 	if a := all["a.md"]; d.DraftAuthor("a.md") != "alice" || d.DraftAuthor("b.md") != "" || a.Rel != "a.md" || a.Writer != "alice" ||
-		a.Since.Before(before) || a.Since.After(time.Now()) || !d.DraftSince("a.md").Equal(a.Since) || !d.DraftSince("b.md").IsZero() {
+		a.Since.Before(before) || a.Since.After(time.Now()) {
 		t.Errorf("drafts %v: want a.md alice's alone, since it was noted, All a copy", d.All())
 	}
 	d.ForgetDrafts("a.md")

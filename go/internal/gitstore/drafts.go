@@ -34,21 +34,13 @@ func (d *DraftMap) DraftAuthor(rel string) string {
 	return d.by[rel].writer
 }
 
-// DraftSince: when rel's uncommitted text was last written by a noted
-// writer (the zero time: none noted).
-func (d *DraftMap) DraftSince(rel string) time.Time {
+// DraftOf: who wrote rel's uncommitted text and since when, read at
+// once ("" and the zero time: none noted).
+func (d *DraftMap) DraftOf(rel string) (string, time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.by[rel].since
-}
-
-// DraftNoted: a writer of rel's uncommitted text is noted (Zonewiki's
-// "" too).
-func (d *DraftMap) DraftNoted(rel string) bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	_, ok := d.by[rel]
-	return ok
+	n := d.by[rel]
+	return n.writer, n.since
 }
 
 // NoteDraft: user wrote rel without committing it, now (the machine's
@@ -60,6 +52,26 @@ func (d *DraftMap) NoteDraft(rel, user string) {
 		d.by = map[string]draftNote{}
 	}
 	d.by[rel] = draftNote{writer: user, since: time.Now()}
+}
+
+// KeepDraft: a Land by user that failed left rel uncommitted: a writer
+// noted stays (Zonewiki's "" too), else user is noted; the time moves
+// to now where the Land wrote rel, and stays where it only meant to
+// commit it (a failed commit is no typing), all under the map's lock.
+func (d *DraftMap) KeepDraft(rel, user string, wrote bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.by == nil {
+		d.by = map[string]draftNote{}
+	}
+	n, noted := d.by[rel]
+	switch {
+	case !noted:
+		d.by[rel] = draftNote{writer: user, since: time.Now()}
+	case wrote:
+		n.since = time.Now()
+		d.by[rel] = n
+	}
 }
 
 // ForgetDrafts: rels were committed.

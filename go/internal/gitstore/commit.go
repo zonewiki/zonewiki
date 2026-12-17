@@ -39,17 +39,18 @@ const checkIgnoreTimeout = 60 * time.Second
 // the hook's step sync, the folders synced, its step commit, then under
 // the commit lock committed as landPlaced commits them. An error (a step's
 // stop, a sync, git): the files stay as written, uncommitted, l.User's
-// drafts.
+// drafts (since a draft's own time where one is noted).
 func LandPaths(o *Options, root string, l storage.Landing, rels []string) (storage.Landed, error) {
 	if err := o.landable(context.Background()); err != nil {
 		return storage.Landed{}, err
 	}
+	l.Also = rels // all on disk already, as a Land's Also: a failed commit keeps their drafts' times
 	d, err := synced(o, root, l, rels)
 	if err != nil || o.Git == nil {
 		return d, err
 	}
 	if err := o.step(storage.StepCommit, l); err != nil {
-		o.keepDrafts(l.User, rels)
+		o.keepDrafts(l, rels)
 		return storage.Landed{}, err
 	}
 	lock := o.lock()
@@ -66,7 +67,7 @@ func landPlaced(o *Options, root string, l storage.Landing, rels []string) (stor
 		return d, err
 	}
 	if err := o.step(storage.StepCommit, l); err != nil {
-		o.keepDrafts(l.User, rels)
+		o.keepDrafts(l, rels)
 		return storage.Landed{}, err
 	}
 	return commitRels(o, root, l, rels)
@@ -87,7 +88,7 @@ func synced(o *Options, root string, l storage.Landing, rels []string) (storage.
 		}
 	}
 	if err != nil {
-		o.keepDrafts(l.User, rels)
+		o.keepDrafts(l, rels)
 		return storage.Landed{}, err
 	}
 	d := storage.Landed{Tells: !l.Quiet}
@@ -117,7 +118,7 @@ func commitRels(o *Options, root string, l storage.Landing, rels []string) (stor
 		d, err = commitChanged(o, l, changed)
 	}
 	if err != nil {
-		o.keepDrafts(l.User, rels)
+		o.keepDrafts(l, rels)
 		return storage.Landed{}, err
 	}
 	if o.Drafts != nil {

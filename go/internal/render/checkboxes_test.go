@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A task's notes have no frontmatter: a leading --- block is text, and
@@ -56,7 +57,9 @@ func TestToggleNthCheckbox(t *testing.T) {
 
 // Two texts are ticks apart where only checkboxes' marks and the ticks'
 // stamps differ; a word, a moved line, the frontmatter or a "[x]" in code
-// (no checkbox) tells them apart, and equal texts are not ticks apart.
+// (no checkbox) tells them apart, and so does anything on a task line
+// a tick doesn't write (a stamp typed or taken away, trailing spaces);
+// equal texts are not ticks apart.
 func TestOnlyTicksApart(t *testing.T) {
 	t.Parallel()
 	was := "---\ntitle: T\n---\n# T\n\n- [ ] a\n- [x] b <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->\n```\n- [ ] code\n```\n- [ ] c"
@@ -76,6 +79,12 @@ func TestOnlyTicksApart(t *testing.T) {
 		{"a line end added", was + "\n", false},
 		{"the frontmatter changed", strings.Replace(ticked, "title: T", "title: U", 1), false},
 		{"a box in a code block", strings.Replace(was, "- [ ] code", "- [x] code", 1), false},
+		{"ticked, unticked and ticked again", ToggleNthCheckbox(ToggleNthCheckbox(ticked, 1, true, at, noProblem(t)), 1, true, at.Add(time.Hour), noProblem(t)), true},
+		{"a done stamp typed away, the box left ticked", strings.Replace(was, " <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->", " <!--t:2026-01-01T10:00:00-->", 1), false},
+		{"a created stamp typed away, no tick", strings.Replace(was, " <!--t:2026-01-01T10:00:00 d:2026-01-02T10:00:00-->", "", 1), false},
+		{"a hard break typed on a task line", strings.Replace(was, "- [ ] a\n", "- [ ] a  \n", 1), false},
+		{"a stamp typed onto a line not ticked", strings.Replace(was, "- [ ] a\n", "- [ ] a <!--d:2026-01-01T10:00:00-->\n", 1), false},
+		{"a tick's stamp typed differently", strings.Replace(ToggleNthCheckbox(was, 0, true, at, noProblem(t)), "<!--d:", "<!-- d:", 1), false},
 	} {
 		if got := OnlyTicksApart(was, c.now, noProblem(t)); got != c.want {
 			t.Errorf("%s: %v, want %v (%q)", c.name, got, c.want, c.now)

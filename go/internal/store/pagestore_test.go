@@ -160,3 +160,30 @@ func TestPagestoreUnversionedNamesTheDraftsWriters(t *testing.T) {
 		t.Errorf("HistoryReader: Unversioned of a.md: %v, want alice's or a refusal", us)
 	}
 }
+
+// On git a draft typed back to its version's text stays among the
+// Drafts (noted at its write, no git status read) while Unversioned no
+// longer lists it: a reader of Drafts asks Unversioned before acting.
+func TestPagestoreDraftsMayListATextTypedBackToItsVersion(t *testing.T) {
+	st, _, _ := landWritesStore(t)
+	ctx := context.Background()
+	v, d := "# A\n", "# A\ntyped\n"
+	if _, err := st.LandWrites(ctx, Landing{User: "alice", Message: "Create a", Writes: []storage.Write{{Rel: "a.md", Text: &v}}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []*string{&d, &v} {
+		if _, err := st.LandWrites(ctx, Landing{User: "alice", Draft: true, Writes: []storage.Write{{Rel: "a.md", Text: text}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	own, _, cancel, err := st.history()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	us, err := own.Unversioned(ctx, storage.UnversionedAsk{Rel: "a.md"})
+	ds, derr := st.Drafts()
+	if err != nil || derr != nil || len(us) != 0 || ds["a.md"].Writer != "alice" {
+		t.Errorf("Unversioned %v (%v), Drafts %v (%v): want none unversioned, a.md still alice's draft", us, err, ds, derr)
+	}
+}
