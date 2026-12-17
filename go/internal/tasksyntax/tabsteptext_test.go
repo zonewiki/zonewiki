@@ -1,6 +1,7 @@
 package tasksyntax
 
 import (
+	"strings"
 	"testing"
 	"zonewiki/internal/taskmodel"
 )
@@ -137,4 +138,27 @@ func TestTabStepNamesNoTabAsAView(t *testing.T) {
 	tabStepHas(t, private, `{"name": "todo", "tabs": [`)
 	mine := `{"lists": [], "mine": {"view": "today"}, "mine_tabs": [{"name": "Open", "open": "1"}, {"name": "Closed", "filter": "by:today"}]}`
 	tabStepHas(t, tabStepTaken(t, mine, taskmodel.UserOwner("alice"), TabStepScope{Full: true}), `"mine": {"view": "today"}`)
+}
+
+// Only an embed that renders as a link is stepped (src.Rendered, by the
+// link's place among the body's [[…]]): one render takes for none stays as
+// written, here the second, which the step alone would change. An embed across
+// lines is asked on one line, its line breaks as spaces, and the code
+// masked for the step is given back to render as written.
+func TestStepTabsTextAsksWhatRenders(t *testing.T) {
+	t.Parallel()
+	src := tabStepTextSources(true)
+	var asked []string
+	src.Rendered = func(body string) map[int]string {
+		asked = append(asked, body)
+		return map[int]string{3: ""}
+	}
+	in := "<!-- [[tasks: mine=1]] -->\n[[tasks: mine=1\n  limit=2]] `[[x]]`\n\n    [[tasks: mine=1]]\n[[tasks: list=shop view=today]]\n"
+	want := "<!-- [[tasks: mine=1]] -->\n[[tasks: mine=1\n  limit=2]] `[[x]]`\n\n    [[tasks: mine=1]]\n[[tasks: list=shop view=Errands]]\n"
+	if got := StepTabsText(in, taskmodel.SharedOwner, src, "page"); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	if len(asked) != 1 || asked[0] != strings.Replace(in, "mine=1\n  limit", "mine=1   limit", 1) {
+		t.Errorf("render asked %q", asked)
+	}
 }
