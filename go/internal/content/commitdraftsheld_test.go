@@ -29,7 +29,7 @@ func TestCommitDraftsRefusesAnotherWikisLock(t *testing.T) {
 func TestEveryContentTakerRefusesAnotherWikisLock(t *testing.T) {
 	t.Parallel()
 	cn, other := testContent(t, nil), testContent(t, nil)
-	if n := sharedtest.EveryTakerRefuses(t, cn, sharedtest.HoldPages(t, other)); n == 0 {
-		t.Error("no method of Content (its Pages', Tasks' and Shared's too) takes a PagesHeld: the reflection found none")
+	if n := sharedtest.EveryTakerRefuses(t, cn, sharedtest.HoldPages(t, other)); n < 54 {
+		t.Errorf("%d takers of a PagesHeld called, under the 54 of today (Content's own 4, Pages' 35, Tasks' 10 and Shared's 5): the reflection misses some", n)
 	}
 }
