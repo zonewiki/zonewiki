@@ -15,6 +15,7 @@ import (
 	"zonewiki/internal/place"
 	"zonewiki/internal/refusal"
 	"zonewiki/internal/shared"
+	"zonewiki/internal/storage"
 	"zonewiki/internal/taskfiles"
 	"zonewiki/internal/tasksyntax"
 )
@@ -146,8 +147,10 @@ func (tk *Tasks) stepKeptName(ph shared.PagesHeld, owner access.Owner, kept stri
 }
 
 // planTabStep: every registry there is (tabStepRegistry, of owners)
-// as format 3 keeps it (StepRegistryTabs), pending (WriteListsOf), by
-// place, nothing written; the first that can't be read is the error.
+// as format 3 keeps it (StepRegistryTabs), pending (WriteListsOf), and
+// the pages and task files whose text changes (planTabStepText), by
+// place, nothing written; the first registry that can't be read is the
+// error.
 func (tk *Tasks) planTabStep(owners []access.Owner, full bool) ([]*tabStepPlace, error) {
 	regs := map[access.Owner]*taskfiles.Registry{}
 	noLists := true
@@ -161,8 +164,7 @@ func (tk *Tasks) planTabStep(owners []access.Owner, full bool) ([]*tabStepPlace,
 			noLists = noLists && len(reg.Lists) == 0
 		}
 	}
-	var places []*tabStepPlace
-	at := map[place.Place]*tabStepPlace{}
+	ps := &tabStepPlaces{at: map[place.Place]*tabStepPlace{}}
 	for _, owner := range owners {
 		reg := regs[owner]
 		path := tk.TaskFiles.ListsPath(owner)
@@ -173,14 +175,29 @@ func (tk *Tasks) planTabStep(owners []access.Owner, full bool) ([]*tabStepPlace,
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", path, err)
 		}
-		p := tk.OwnerPlace(owner)
-		if at[p] == nil {
-			at[p] = &tabStepPlace{PlaceLanding: shared.PlaceLanding{Place: p}}
-			places = append(places, at[p])
-		}
-		at[p].Regs = append(at[p].Regs, paths...)
+		in := ps.in(tk.OwnerPlace(owner))
+		in.Regs = append(in.Regs, paths...)
 	}
-	return places, nil
+	if err := tk.planTabStepText(ps, owners, tabStepSources(regs, full)); err != nil {
+		return nil, err
+	}
+	return ps.places, nil
+}
+
+// tabStepPlaces: the step's landings, one a place, in the order first
+// met.
+type tabStepPlaces struct {
+	places []*tabStepPlace
+	at     map[place.Place]*tabStepPlace
+}
+
+// in: p's landing, made where there is none yet.
+func (ps *tabStepPlaces) in(p place.Place) *tabStepPlace {
+	if ps.at[p] == nil {
+		ps.at[p] = &tabStepPlace{PlaceLanding: shared.PlaceLanding{Place: p, At: map[string]storage.Stamp{}}}
+		ps.places = append(ps.places, ps.at[p])
+	}
+	return ps.at[p]
 }
 
 // landTabStep lands each place of places in one landing of Zonewiki's

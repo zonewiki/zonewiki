@@ -83,8 +83,13 @@ func (p TasksParams) With(k, v string) TasksParams {
 // EmbedArgs: what follows "tasks:" in a TasksRE match.
 func EmbedArgs(m []string) string { return m[1] }
 
-// ParseTasksParams reads [[tasks: key=val …]]'s pairs.
-func ParseTasksParams(raw string) TasksParams {
+// ParseTasksParams reads [[tasks: key=val …]]'s pairs; labels= and limit=,
+// of before format 3, are read by nothing (a view's tabs say them now).
+func ParseTasksParams(raw string) TasksParams { return parseEmbedParams(raw, false) }
+
+// parseEmbedParams: ParseTasksParams, with labels= and limit= where
+// legacy (the step to format 3's own reading, stepEmbedArgs).
+func parseEmbedParams(raw string, legacy bool) TasksParams {
 	p := TasksParams{M: map[string]string{}}
 	for _, token := range strings.Fields(raw) {
 		k, v, ok := strings.Cut(token, "=")
@@ -92,6 +97,9 @@ func ParseTasksParams(raw string) TasksParams {
 			continue
 		}
 		k = strings.ToLower(strings.TrimSpace(k))
+		if !legacy && slices.Contains(legacyKeys, k) {
+			continue
+		}
 		if _, seen := p.M[k]; !seen {
 			p.Keys = append(p.Keys, k)
 		}

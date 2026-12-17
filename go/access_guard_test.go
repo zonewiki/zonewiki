@@ -365,6 +365,7 @@ func TestOnlyTheseReadEveryonesTasks(t *testing.T) {
 		"internal/tasks/tasks.go AssignedOpen":             1, // counts of the main space's open tasks per assignee, for the admins' Users tab and the commands
 		"internal/tasks/tasksetup.go SetUpTasks":           1, // a start's filing; no reader
 		"internal/tasks/tabstep.go tabStepReadable":        1, // a start's step to format 3 over every registry; no reader
+		"internal/tasks/tabsteptext.go planTabStepText":    2, // the same step over every task file's text; no reader
 		"internal/spaces/signup.go namedInTasks":           1, // whether a name is on any task, to keep it from a stranger signing up; a yes or no
 		"internal/spaces/spaceshare.go carriedTasksLocked": 1, // user's own private space, or a space Make private allowed (makePrivateRefused)
 		"internal/spaces/spaceshare.go carryList":          1, // a list user sees (TaskLists(user)), under a move asked first
