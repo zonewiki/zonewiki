@@ -10,6 +10,9 @@ How it works comes last: saves in order, the code the task app shares, the edito
 `/edit/<slug>` shows the page in its view's frame (`page_frame` in `partials/page.html`, the view's `pageFrame` from `frameLinked`): the top bar, the breadcrumb (ending in **Edit**, or the section's **§ n**), the left column, the card with the page's title row, and the right column.
 Only the card's page is the editor: the formatting bar, then the `<textarea>` (or the visual editor, its toolbar first on a wide screen).
 Clicking Edit moves nothing on the page but by the formatting bar's or the toolbar's row; it makes the text editable.
+Colour says it is the editor, and moves nothing either: the card has a ring in the accent (its border and a 1px shadow inside it, no box changed, not in print), the formatting bar and the visual toolbar are a band tinted with the accent on the card's colour (`--edit-tint`; on a phone the toolbar over the keyboard too), so the sign stays in sight while the text scrolls, and the right column, the saved page's, is at reduced strength (opacity .7) until the pointer or the focus is in it.
+A phone has no card: a 3px line in the accent is fixed at the window's top (below a wiki notice; sharing mode's amber bar takes its place while it is on).
+`tests/e2e/test_visual_page_styles.py` holds the look, and that the view has none of it.
 
 - The textarea receives focus automatically on page load.
 - It preserves tabs and disables spell-check.

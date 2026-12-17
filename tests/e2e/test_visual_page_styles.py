@@ -385,3 +385,69 @@ def test_a_visual_editor_that_didnt_load_shows_the_title_in_markdown(page, wiki)
     expect(page.locator(".page-header h1")).to_have_count(0)
     actions = box_of(page.locator(".page-header-actions"))
     assert box_of(field)["y"] >= actions["y"] + actions["height"]
+
+
+EDIT_LOOK_JS = """() => {
+  const probe = document.createElement('i'); probe.style.color = 'var(--accent)'; document.body.append(probe);
+  const accent = getComputedStyle(probe).color; probe.remove();
+  const css = sel => { const el = document.querySelector(sel); return el && getComputedStyle(el); };
+  const card = css('.page-col'), rail = css('.rail-context'), line = getComputedStyle(document.body, '::before');
+  const bar = css('.zv-wrap:not([hidden]) > .zv-toolbar') || css('.editor-body > .format-bar:not([hidden])');
+  return { accent, border: card.borderTopColor, ring: card.boxShadow, card: card.backgroundColor,
+    bar: bar && bar.backgroundColor, rail: rail && rail.opacity,
+    line: line.content !== 'none' && { position: line.position, top: line.top, height: line.height, colour: line.backgroundColor } };
+}"""
+
+
+def test_the_editor_looks_unlike_the_view_on_a_wide_screen(new_page, wiki):
+    """Edit moves nothing, so colour says the text is editable: the card has
+    a ring in the accent, the visual toolbar and markdown's formatting bar
+    are a band tinted with it, and the saved page's column stands back
+    until the pointer or the focus is in it. The view has none of it."""
+    wiki.write(FRAME_SLUG, FRAME_PAGE)
+    wiki.write("spaces/~/tester/tools", f"# Tools\n\nKept in [[{FRAME_SLUG}]].\n")
+    page = new_page(viewport={"width": 1440, "height": 900})
+    page.goto("/page/" + FRAME_SLUG)
+    expect(page.locator(".rail-context")).to_contain_text("Tools")
+    still(page)
+    view = page.evaluate(EDIT_LOOK_JS)
+    assert view["border"] != view["accent"] and view["accent"] not in view["ring"], view
+    assert view["rail"] == "1" and not view["line"], view
+    visual_editor_default(page)
+    visual_editor_open(page, FRAME_SLUG)
+    expect(page.locator(".rail-context")).to_contain_text("Tools")
+    for surface in ("visual", "markdown"):
+        if surface == "markdown":   # its preview takes the columns' place
+            switch_editor(page, "markdown")
+            expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+        still(page)
+        edit = page.evaluate(EDIT_LOOK_JS)
+        assert edit["border"] == edit["accent"], (surface, edit)
+        assert edit["ring"] == edit["accent"] + " 0px 0px 0px 1px inset", (surface, edit)
+        assert edit["bar"] not in (edit["card"], "rgba(0, 0, 0, 0)"), (surface, edit)
+        assert not edit["line"], (surface, edit)
+        if surface == "visual":
+            assert edit["rail"] == "0.7", edit
+            for enter, leave in ((lambda: page.locator(".rail-context").hover(), lambda: page.mouse.move(0, 0)),
+                                 (lambda: page.locator(".rail-context a").first.focus(), lambda: None)):
+                enter()
+                still(page)
+                assert page.evaluate(EDIT_LOOK_JS)["rail"] == "1"
+                leave()
+            page.screenshot(path=str(SCREENSHOT_DIR / "edit-look-visual-desktop.png"))
+    page.screenshot(path=str(SCREENSHOT_DIR / "edit-look-markdown-desktop.png"))
+
+
+def test_a_phones_editor_has_a_line_in_the_accent_at_the_windows_top(new_page, wiki):
+    """A phone has no card to ring: a line in the accent is fixed at the
+    window's top while the editor is open, and the view has none."""
+    wiki.write(FRAME_SLUG, FRAME_PAGE)
+    page = new_page(**TOUCH_PHONE)
+    page.goto("/page/" + FRAME_SLUG)
+    still(page)
+    assert not page.evaluate(EDIT_LOOK_JS)["line"]
+    visual_editor_default(page)
+    visual_editor_open(page, FRAME_SLUG)
+    still(page)
+    edit = page.evaluate(EDIT_LOOK_JS)
+    assert edit["line"] == {"position": "fixed", "top": "0px", "height": "3px", "colour": edit["accent"]}, edit

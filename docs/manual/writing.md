@@ -12,6 +12,7 @@ This page covers the editor first, then the Markdown Zonewiki understands.
 
 The editor opens where you were reading: the paragraph at the top of your window stays there.
 **Done** takes you back the same way, to the part you were editing.
+While you edit, the page has a green frame and its toolbar a green tint; on a phone, a green line runs along the top of the screen.
 On a big screen the column on the left lists the text's headings as you write them; click one to go there.
 
 The markdown editor shows your text on the left and a live **Preview** on the right, updated as you type.
