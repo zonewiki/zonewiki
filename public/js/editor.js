@@ -436,14 +436,15 @@ if (editorTextarea && previewPane) {
   // with markers), for the banner; null if it saved after all (the file
   // changed back meanwhile): then Done goes again.
   // false: the text can't be written (the Not saved banner says so).
-  async function conflictInfo() {
+  // merge '1' (Merge by hand): a clean merge is saved too (null).
+  async function conflictInfo(merge = '') {
     const content = surface.getText();
     if (content === null) { showSaveFailed(null); return false; }
     const sent = mark(content);
     const data = new FormData();
     data.append('content', content);
     appendSaveFields(data);
-    data.set('merge', '');   // Done couldn't merge: no merge now either
+    data.set('merge', merge);   // Done couldn't merge: no merge now either
     try {
       const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
       if (res.status === 409) return await res.json();
@@ -500,14 +501,28 @@ if (editorTextarea && previewPane) {
       formSubmitting = true;   // nothing more to save on the way out
       window.location.reload();
     });
-    document.getElementById('conflict-merge')?.addEventListener('click', () => {
+    const mergeButton = document.getElementById('conflict-merge');
+    mergeButton?.addEventListener('click', async () => {
       // By hand is in markdown: the markers are lines of text.
       if (!toMarkdown('Merging by hand is done in the markdown editor.')) return;
+      // The conflict of the text held now, not of the refused save's
+      // (typed on since): asked again, and again if typed on meanwhile.
+      // Changes left here: theirs is of the left text, given already.
+      let made = info;
+      while (!info.left) {
+        const asked = mark(surface.getText());
+        mergeButton.disabled = true;
+        made = await conflictInfo('1');
+        mergeButton.disabled = false;
+        if (made === null) { banner.remove(); sectionConflict = false; return; }   // no clash now: saved, merged
+        if (!made?.conflict) return;   // not asked (a failure) or no merge: the banner stays
+        if (holds(asked)) break;
+      }
       banner.remove();
       sectionConflict = false;
       handMerge = true;
-      setHash(info.file_hash);
-      surface.applyText(info.conflict);
+      setHash(made.file_hash);
+      surface.applyText(made.conflict);
       surface.placeCaret(0);
       const first = surface.getText().search(conflictMarkers);
       if (first >= 0) surface.placeCaret(first);

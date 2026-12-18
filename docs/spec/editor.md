@@ -899,7 +899,7 @@ First commits your text as yours (`set_aside=1` on `/api/save`: your text, whole
 at the page's end if that can't be told, so nothing is replaced), committed as `Set aside an edit of <slug>`, then the page back as it was, `Reload <slug>`;
 without git nothing to commit),
 then reloads,
-so what you typed is in the page's history,
+so what you typed, up to the click, is in the page's history,
 not lost.
 
 #### Keep mine
@@ -913,6 +913,11 @@ by its author or Zonewiki (`KeepPending`, as before a delete, restore or rename:
 #### Merge by hand
 
 Whole pages only: the textarea gets the merged text with git's markers (`<<<<<<< yours` / `=======` / `>>>>>>> bob`) as one undoable insert, the cursor at the first;
+the merge is of the text the editor holds at the click, not of the refused save's, so what was typed while the banner showed is in it:
+the click asks again in the save queue (`conflictInfo` with `merge=1`, the button disabled meanwhile), and again if typed on before the answer;
+an answer with no clash left saves that text (merged as an auto-save's) and the banner goes;
+one with no merge to show (a failure) leaves the banner as it was.
+Merge by hand of changes left here (below) merges the left text, given with the banner.
 auto-save waits until no marker line is left, then saves from the hash of the file the merge was made with;
 Done with markers left asks first.
 

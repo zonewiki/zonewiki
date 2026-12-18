@@ -378,6 +378,52 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki, editor_surface):
 
 
 @pytest.mark.both_surfaces
+def test_merge_by_hand_merges_what_was_typed_after_the_banner(clash, wiki):
+    """Typed on after the clash's banner showed: Merge by hand merges the
+    text the editor holds at the click, not the text of the refused save."""
+    alice, _, banner = clash
+    type_after(alice, " Later.", "By Alice.")
+    banner.get_by_role("button", name="Merge by hand").click()
+    expect(banner).to_have_count(0)
+    page_editor(alice).expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\. Later\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
+
+
+@pytest.mark.both_surfaces
+def test_merge_by_hand_after_the_clash_went_saves_what_was_typed(clash, wiki):
+    """Typed after the banner showed, back to bob's text: no clash any more,
+    Merge by hand saves the text, no markers, the banner gone."""
+    alice, _, banner = clash
+    page_editor(alice).caret_after("By Alice.")
+    for _ in "Alice.":
+        alice.keyboard.press("Backspace")
+    alice.keyboard.type("Bob.")
+    type_after(alice, " Later.", "Second.")
+    banner.get_by_role("button", name="Merge by hand").click()
+    expect(banner).to_have_count(0)
+    saved(alice)
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. Later.")
+    assert "<<<<<<<" not in page_editor(alice).text()
+
+
+@pytest.mark.both_surfaces
+def test_reload_theirs_sets_aside_what_was_typed_after_the_banner(clash, wiki):
+    alice, _, banner = clash
+    type_after(alice, " Later.", "By Alice.")
+    banner.get_by_role("button", name="Reload theirs").click()
+    page_editor(alice).expect_text(PAGE.replace("First.", "First. By Bob."))
+    assert "First. By Alice. Later." in wiki.git("show", "HEAD~1:plans.md")
+
+
+@pytest.mark.both_surfaces
+def test_keep_mine_writes_what_was_typed_after_the_banner(clash, wiki):
+    alice, _, banner = clash
+    type_after(alice, " Later.", "By Alice.")
+    banner.get_by_role("button", name="Keep mine").click()
+    expect(banner).to_have_count(0)
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice. Later.")
+
+
+@pytest.mark.both_surfaces
 def test_reload_theirs_keeps_mine_in_the_history(clash, wiki):
     alice, _, banner = clash
     banner.get_by_role("button", name="Reload theirs").click()
