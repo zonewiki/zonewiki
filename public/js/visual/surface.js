@@ -498,7 +498,7 @@ function applyText(editor, map, text, { marked = false } = {}) {
   // A step of the user's it touched is dropped (dropTouchedSteps).
   if (tr.docChanged) {
     editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta(CLOSE_HISTORY, true));
-    dropTouchedSteps(editor, tr.mapping);
+    dropTouchedSteps(editor, tr);
   }
   map.snapshot(new Set(blocks.map(b => b.id)));
   if (marked && put.size) markFresh(editor, put);
@@ -576,8 +576,38 @@ function replaceBetween(tr, from, to, between, c) {
     return;
   }
   replaceChanged(tr, c.to, to, flat(between.slice(j + 1)));
-  replaceChanged(tr, c.from, c.to, between[j].nodes);
+  const keep = emptyAtCaret(tr, c, between[j].nodes);
+  if (keep) replaceKeeping(tr, c.from, c.to, between[j].nodes, keep);
+  else replaceChanged(tr, c.from, c.to, between[j].nodes);
   replaceChanged(tr, from, c.from, flat(between.slice(0, j)));
+}
+
+// The caret in an empty item, or an empty paragraph in a quote or an
+// item, of the run c (an Enter's) that nodes (the other's) have no
+// counterpart of (fewer empty textblocks than c): the range of that item
+// or paragraph, which stays the user's (replaceKeeping); else null.
+function emptyAtCaret(tr, c, nodes) {
+  const { empty, $head } = tr.selection;
+  if (!empty || $head.depth < 2 || !$head.parent.isTextblock || $head.parent.content.size || $head.pos < c.from || $head.pos > c.to) return null;
+  const blanks = f => { let k = 0; f.descendants(n => { if (n.isTextblock && !n.content.size) k++; }); return k; };
+  if (blanks(tr.doc.content.constructor.from(nodes)) >= blanks(tr.doc.slice(c.from, c.to).content)) return null;
+  const item = $head.depth > 2 && /^(listItem|taskItem)$/.test($head.node(-1).type.name) && $head.node(-1).childCount === 1;
+  const d = item ? $head.depth - 1 : $head.depth;
+  return { from: $head.before(d), to: $head.after(d) };
+}
+
+// replaceChanged of from..to with the range keep (the caret's empty item
+// or paragraph) taken out first and put back where it maps to, before
+// what came in there, the caret in it: the other's item or paragraph
+// lands next to the user's, never into it.
+function replaceKeeping(tr, from, to, nodes, keep) {
+  const node = tr.doc.nodeAt(keep.from), off = tr.selection.head - keep.from, m = tr.mapping.maps.length;
+  tr.delete(keep.from, keep.to);
+  replaceChanged(tr, from, tr.mapping.slice(m).map(to), nodes);
+  const at = tr.mapping.slice(m).map(keep.from, -1), $at = tr.doc.resolve(at);
+  if (!$at.parent.canReplace($at.index(), $at.index(), tr.doc.content.constructor.from(node))) return;   // no place for it: it goes
+  tr.insert(at, node);
+  tr.setSelection(TextSelection.create(tr.doc, at + off));
 }
 
 // The index of the block of bs whose nodes have the most text in common
@@ -634,28 +664,37 @@ function replaceChanged(tr, from, to, nodes) {
 // An empty paragraph of no block: it writes nothing.
 const isBlank = n => n.type.name === 'paragraph' && !n.childCount && n.attrs.blk === null;
 
-// The user's undo and redo steps that the change mapped by mapping (just
-// dispatched, kept out of the history) touched, dropped: prosemirror-
-// history would map such a step over the other's text (an Enter's undo
-// joining or deleting the paragraph put in where it split, the undo of a
-// typed run deleting what was put in inside it), so an undo of it does
-// nothing rather than take that text. The history's state is replaced
-// whole, as its own undo does (its plugin's meta).
-function dropTouchedSteps(editor, mapping) {
+// The user's undo and redo steps that the change tr (just dispatched,
+// kept out of the history) touched (a block's new number aside),
+// dropped: prosemirror-history would map such a step over the other's
+// text (an Enter's undo
+// joining or deleting the paragraph or item put in where it split, the
+// undo of a typed run deleting what was put in inside or at the end of
+// it), so an undo of it does nothing rather than take that text. The
+// history's state is replaced whole, as its own undo does (its plugin's
+// meta). Fails closed: where that can't be done (the history's internals
+// not as expected), the history is started afresh (its plugin taken out
+// of the state and put back), so no undo takes the other's text.
+function dropTouchedSteps(editor, tr) {
+  const plugins = editor.state.plugins, history = plugins.filter(p => p.key.startsWith('history$'));
+  if (!history.length) return;   // no history: no undo
   try {
-    dropTouchedStepsOf(editor, mapping);
+    if (history.length === 1) {
+      dropTouchedStepsOf(editor, history[0], tr);
+      return;
+    }
   } catch (e) {
-    // The text is in; only the history is as prosemirror-history maps it.
-    console.error('visual editor: the steps the change touched could not be dropped', e);
+    console.error('visual editor: the steps the change touched could not be dropped; undo starts afresh', e);
   }
+  const { view } = editor;
+  view.updateState(view.state.reconfigure({ plugins: plugins.filter(p => !history.includes(p)) }));
+  view.updateState(view.state.reconfigure({ plugins }));
 }
 
-function dropTouchedStepsOf(editor, mapping) {
-  const plugin = editor.state.plugins.find(p => p.key === 'history$');
-  const h = plugin?.getState(editor.state);
-  if (!h) return;
+function dropTouchedStepsOf(editor, plugin, { mapping, steps }) {
+  const h = plugin.getState(editor.state);
   const changed = [];
-  mapping.maps.forEach((m, i) => m.forEach((_, __, a, b) => {
+  mapping.maps.forEach((m, i) => isMarkup(steps[i]) || m.forEach((_, __, a, b) => {
     const rest = mapping.slice(i + 1);
     changed.push([rest.map(a, -1), rest.map(b, 1)]);
   }));
@@ -665,12 +704,18 @@ function dropTouchedStepsOf(editor, mapping) {
   editor.view.dispatch(editor.state.tr.setMeta(plugin, { historyState: state }).setMeta('addToHistory', false));
 }
 
+// A step that only sets a node's attributes (setNodeMarkup's): its
+// node's text and bounds are as they were.
+const isMarkup = s => s.gapFrom === s.from + 1 && s.gapTo === s.to - 1 && s.insert === 1 && s.structure;
+
 // A history branch without the events of a step whose range, mapped to
 // now, meets a changed range: their items keep only their maps.
+// Quadratic in the branch's items (each step mapped through the items
+// after it); fine for an editing session's history.
 function dropTouched(branch, changed, Mapping) {
   const items = [];
   branch.items.forEach(item => { items.push(item); });
-  const meets = (f, t) => changed.some(([a, b]) => (a < t && b > f) || (a === b && f < a && a < t));
+  const meets = (f, t) => changed.some(([a, b]) => a <= t && b >= f);   // ends too: the other's text there
   const touched = new Set();
   let event = -1;
   items.forEach((item, k) => {

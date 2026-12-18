@@ -294,30 +294,57 @@ APPLY_STEPS = """(() => { const at = t => { let p = -1;
   return true; })()"""
 
 
-@pytest.mark.parametrize("text,at,keys,merged,theirs,blank", [
-    ("Alpha one.\n", "Alpha one.", ["Enter"], "Alpha one.\n\nNew by bob.\n", "\n\nNew by bob.\n", True),
+@pytest.mark.parametrize("text,at,keys,merged,theirs,typed", [
+    ("Alpha one.\n", "Alpha one.", ["Enter"], "Alpha one.\n\nNew by bob.\n", "\n\nNew by bob.\n", "\n\nQ\n\nNew by bob."),
     ("Alpha one.\n\nBeta two.\n", "Alpha one.", ["Enter"], "Alpha one.\n\nNew by bob.\n\nBeta two.\n",
-     "\n\nNew by bob.\n\n", True),
+     "\n\nNew by bob.\n\n", "\n\nQ\n\nNew by bob."),
     ("# T\n\n- one\n- two\n", "two", ["Enter", "Enter"], "# T\n\n- one\n- two\n\nNew by bob.\n",
-     "\n\nNew by bob.\n", True),
+     "\n\nNew by bob.\n", "\n\nQ\n\nNew by bob."),
     ("Alpha one.\n\nBeta two.\n", "Alpha one.", ["Enter", "Home"], "Alpha one.\n\nNew by bob.\n\nBeta two.\n",
-     "\n\nNew by bob.\n\n", False),
-    ("Alpha one.\n", "Alpha", [" hello world"], "Alpha hello big world one.\n", "big", False),
-], ids=["enter-at-the-end", "enter-between", "enter-out-of-a-list", "enter-then-away", "inside-a-typed-step"])
-def test_apply_text_after_the_users_steps_is_never_undone(page, wiki, text, at, keys, merged, theirs, blank):
+     "\n\nNew by bob.\n\n", None),
+    ("Alpha one.\n", "Alpha", [" hello world"], "Alpha hello big world one.\n", "big", None),
+    ("- [ ] one\n- [ ] two\n", "two", ["Enter"], "- [ ] one\n- [ ] two\n- [ ] item by bob\n",
+     "\n- [ ] item by bob\n", "- [ ] two\n- [ ] Q\n- [ ] item by bob\n"),
+    ("- [ ] one\n- [ ] two\n\nEnd.\n", "two", ["Enter", "Home"], "- [ ] one\n- [ ] two\n- [ ] item by bob\n\nEnd.\n",
+     "\n- [ ] item by bob\n", None),
+    ("- one\n- two\n- three\n", "one", ["Enter"], "- one\n- item by bob\n- two\n- three\n",
+     "\n- item by bob\n", "- one\n- Q\n- item by bob\n"),
+    ("- one\n  - sub\n- two\n", "sub", ["Enter"], "- one\n  - sub\n  - sub by bob\n- two\n",
+     "\n  - sub by bob\n", "  - sub\n  - Q\n  - sub by bob\n"),
+    ("> one\n", "one", ["Enter"], "> one\n>\n> quote by bob\n", "\n> quote by bob\n", "> one\n>\n> Q\n>\n> quote by bob\n"),
+    ("Alpha one.\n", "Alpha", [" hello world", "Home"], "Alpha hello one.\n", "Alpha hello one.\n", None),
+], ids=["enter-at-the-end", "enter-between", "enter-out-of-a-list", "enter-then-away", "inside-a-typed-step",
+        "enter-in-a-task-list", "enter-in-a-task-list-then-away", "enter-in-a-list", "enter-in-a-nested-list",
+        "enter-in-a-quote", "their-cut-at-the-end-of-a-typed-step"])
+def test_apply_text_after_the_users_steps_is_never_undone(page, wiki, text, at, keys, merged, theirs, typed):
     visual_rt_mount(page, wiki)
     visual_rt(page, "s.setText(arg)", text)
     visual_rt(page, APPLY_STEPS, [at, keys])
     visual_rt(page, "s.applyText(arg, { marked: true })", merged)
-    assert visual_rt(page, "s.getText()") == merged
-    if blank:   # the caret in her own empty paragraph, before his
+    if typed is None:
+        assert visual_rt(page, "s.getText()") == merged
+    else:   # the caret in her own empty item or paragraph, before his
         visual_rt(page, "ed.commands.insertContent('Q')")
-        typed = visual_rt(page, "s.getText()")
-        assert "\n\nQ\n\n" in typed and theirs.strip("\n") in typed, typed
+        assert typed in visual_rt(page, "s.getText()")
         visual_rt(page, "ed.commands.undo()")
     for _ in range(4):
         visual_rt(page, "ed.commands.undo()")
         assert theirs in visual_rt(page, "s.getText()")
+
+
+def test_apply_text_resets_the_undo_history_when_its_steps_cant_be_dropped(page, wiki):
+    """Fails closed: where the touched steps can't be dropped (here the
+    history's state unreadable to it), the whole undo history goes, so an
+    undo does nothing rather than join or delete the other's text."""
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", "Alpha one.\n\nBeta two.\n")
+    visual_rt(page, APPLY_STEPS, ["Alpha one.", ["Enter", "Home"]])
+    visual_rt(page, "(ed.state.plugins.find(p => p.key === 'history$').getState = () => { throw new Error('unreadable'); }, true)")
+    merged = "Alpha one.\n\nNew by bob.\n\nBeta two.\n"
+    visual_rt(page, "s.applyText(arg, { marked: true })", merged)
+    for _ in range(3):
+        visual_rt(page, "ed.commands.undo()")
+        assert visual_rt(page, "s.getText()") == merged
 
 
 def test_a_ticked_checkbox_records_when_and_get_text_fails_closed(page, wiki):

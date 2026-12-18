@@ -125,7 +125,8 @@ export function visualUploads(page) {
     addProseMirrorPlugins() {
       const editor = this.editor;
       return [new Plugin({
-        // Only an undo or a redo brings a chip back.
+        // Only an undo or a redo brings a chip back (a landed change that
+        // drops undo steps also carries the meta: nothing to take then).
         appendTransaction: (trs, _, state) => (trs.some(t => t.getMeta('history$')) ? dropDead(state, goingOf(editor).ids) : null),
         props: {
           handlePaste(view, event) {
