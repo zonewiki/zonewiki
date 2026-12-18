@@ -1,5 +1,5 @@
-"""Who else is editing (docs/spec/editor.md): an open editor says under
-Done who else has the page's editor open, and on which section; the
+"""Who else is editing (docs/spec/editor.md): an open editor says in its
+file row who else has the page's editor open, and on which section; the
 page's view says "bob is editing now" while bob's draft is open in his
 editor."""
 
@@ -21,8 +21,11 @@ def test_editors_say_who_else_is_editing(page, new_page, wiki, monkeypatch):
     bob.goto("/edit/garden?section=1")
     page_editor(bob).expect_text("## Setup\n\nBeds.")
     expect(bob.locator("#editing-note")).to_be_hidden()
+    # A section's editor: its file row holds the note alone, so isn't seen.
+    expect(bob.locator(".page-file-row")).to_be_hidden()
     alice.goto("/edit/garden")
-    expect(alice.locator("#editing-note")).to_have_text("bob is editing ‘Setup’")
+    # In the file row, beside "Changed …", not over the text.
+    expect(alice.locator(".page-file-row #editing-note")).to_have_text("bob is editing ‘Setup’")
 
     # bob's editor asks again once he is at it: alice edits the whole page.
     with bob.expect_response("**/api/page-hash/**", timeout=8000):
