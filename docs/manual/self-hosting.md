@@ -244,7 +244,7 @@ The login works at once, Zonewiki running or not: no restart is needed.
 If you find a user you didn't set, remove it in `.zone/config` on the host.
 
 Adding users, roles, groups, spaces and invites is in [Teams](teams.md).
-A wiki from Zonewiki 0.8 or earlier: see [Upgrading from Zonewiki 0.8 or earlier](#upgrading-from-zonewiki-08-or-earlier).
+A wiki from an earlier Zonewiki: see [Upgrading from Zonewiki 0.8](#upgrading-from-zonewiki-08), or [from 0.7 or earlier](#upgrading-from-zonewiki-07-or-earlier).
 
 ## Reaching it from other devices
 
@@ -397,22 +397,28 @@ Your wiki is never touched by an update: it lives in its own folder.
 Stop the old Zonewiki before you start the new one; `./run.sh update` does that for you.
 The version is shown in the shortcuts list (press `?`).
 
-### Upgrading from Zonewiki 0.8 or earlier
+### Upgrading from Zonewiki 0.8
+
+Start this release on the wiki: it takes a 0.8 wiki over by itself at the first start, and there is nothing to do beforehand.
+Only if 0.8's own first start on the wiki was cut off, start 0.8 once more first: this release refuses a wiki whose move into spaces/ is unfinished.
+If that start stops halfway, the next start finishes it.
+
+What changes from 0.8:
+
+- A wiki with one shared password asks you to sign in with it; the first user's login replaces it.
+- An old MCP token of the wiki's opens nothing, and the first login removes it: [connect each assistant](assistants.md) as its user.
+- Every wiki has a login: a `no-login = yes` line is ignored, and the next settings change removes it.
+
+### Upgrading from Zonewiki 0.7 or earlier
 
 Wikis from before spaces kept private pages in `private/<user>/` and group pages in `groups/<group>/`.
 This release doesn't move them, and refuses to start such a wiki or to set its first user.
 
 1. Start it once with Zonewiki 0.8: it moves `private/<user>/` to `spaces/~/<user>/` and `groups/<group>/` to `spaces/<group>/`, and re-points the links, so each page keeps its history.
    `zonewiki upgrade --dry-run` with 0.8's binary shows beforehand what it will do.
-2. Then start this release.
+2. Then start this release, as [from 0.8](#upgrading-from-zonewiki-08).
 
 A wiki that never had users only needs those folders renamed.
-
-What else changes from 0.8:
-
-- A wiki with one shared password asks you to sign in with it; the first user's login replaces it.
-- An old MCP token of the wiki's opens nothing, and the first login removes it: [connect each assistant](assistants.md) as its user.
-- Every wiki has a login: a `no-login = yes` line is ignored, and the next settings change removes it.
 
 The full rules: [The move into spaces/](../spec/deployment.md#the-move-into-spaces).
 
