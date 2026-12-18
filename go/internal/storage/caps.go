@@ -1,9 +1,9 @@
 // What a store can do beyond Store (the storage design's section 6): the
 // capabilities it says it has (Caps), and the optional pieces a store, or
-// its git side, may have: its own merge (Merger), a remote its history is
-// pointed at (Remote), work at a start and in the background (Upkeep),
-// its own grep (Grepper). Each is reached by its XOf here, never by a
-// type assertion above the store (TestOptionalStorePiecesAreAskedInStorage).
+// its git side, may have: a remote its history is pointed at (Remote),
+// work at a start and in the background (Upkeep), its own grep (Grepper).
+// Each is reached by its XOf here, never by a type assertion above the
+// store (TestOptionalStorePiecesAreAskedInStorage).
 
 package storage
 
@@ -18,16 +18,6 @@ type Caps struct {
 	Remote   bool // the history can be pointed at a remote (the setting git-remote: Remote)
 	Transfer bool // a repository can be imported and exported (the transfer commands)
 	Upkeep   bool // the store has work at a start and in the background (Upkeep)
-}
-
-// Merger: a store that merges texts itself (git merge-file where git is
-// there): the three-way merge of mine and theirs from base, with git's
-// conflict markers where both changed a line (clean false), mine
-// labelled yours and theirs theirName; an error where it failed or a text
-// is binary. A store without one is merged by textmerge's Merge3, which
-// merges as git does.
-type Merger interface {
-	Merge(ctx context.Context, mine, base, theirs, theirName string) (merged string, clean bool, err error)
 }
 
 // Remote: a store whose history can be pointed at a remote (the setting
@@ -52,12 +42,6 @@ type Upkeep interface {
 	AtStart(ctx context.Context) ([]Warning, error)
 	Soon()
 	Busy() bool
-}
-
-// MergerOf: st's own merge, if it has one (a store, or a side of one).
-func MergerOf(st any) (Merger, bool) {
-	m, ok := st.(Merger)
-	return m, ok
 }
 
 // GrepperOf: st's own grep, if it has one; GrepTexts greps one without.

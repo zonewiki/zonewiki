@@ -29,7 +29,7 @@ func landStopped(t *testing.T, git bool, stopAt Step) *landRun {
 	t.Helper()
 	var st *Store
 	if git {
-		st = textGitRepo(t)
+		st = gitStoreRepo(t)
 	} else {
 		st = testStore(t, nil)
 	}
@@ -116,7 +116,7 @@ func TestLandWithoutGitStopsOnlyAtSync(t *testing.T) {
 // fails the write before git is asked: an error, the draft kept. Not
 // parallel: it swaps atomicfile.SyncFile.
 func TestLandSyncsTheFoldersBeforeGitIsAsked(t *testing.T) {
-	st := textGitRepo(t)
+	st := gitStoreRepo(t)
 	st.Cfg.Sync = true
 	var synced []string
 	fail := false
@@ -172,7 +172,7 @@ func TestLandSyncsTheFoldersWithoutGit(t *testing.T) {
 // every name a page's), its steps and the hook's commits noted.
 func landWritesStore(t *testing.T) (*Store, *[]Step, *[]Commit) {
 	t.Helper()
-	st := textGitRepo(t)
+	st := gitStoreRepo(t)
 	st.OpenPages(storage.NameRules{Page: func(string) bool { return true }})
 	var steps []Step
 	var hooked []Commit
@@ -215,7 +215,7 @@ func TestLandPlacesWritesUnderTheCommitLock(t *testing.T) {
 // Writes are refused where the pages' store isn't open (no name rules to
 // hold them to), and beside Paths: nothing written, Placing never called.
 func TestLandRefusesWritesItCantJudge(t *testing.T) {
-	st := textGitRepo(t)
+	st := gitStoreRepo(t)
 	text := "x"
 	placing := 0
 	l := Landing{User: "alice", Message: "Add p", Writes: []storage.Write{{Rel: "p.md", Text: &text}}, Placing: func() func() { placing++; return nil }}
@@ -260,7 +260,7 @@ func TestLandCommitsPathsWithItsWrites(t *testing.T) {
 // A deletion git can't be asked about (ls-files fails) is no "nothing to
 // commit": Land fails and the file stays alice's draft.
 func TestLandFailsWhereGitCantSayWhatItTracks(t *testing.T) {
-	st := textGitRepo(t)
+	st := gitStoreRepo(t)
 	p := filepath.Join(st.Cfg.Data, "gone.md")
 	if err := os.WriteFile(p, []byte("x\n"), 0o644); err != nil {
 		t.Fatal(err)

@@ -56,9 +56,9 @@ func TestLandKilledAfterASetAsideKeepsItOutOfGit(t *testing.T) {
 		asideKillLand(t, dir)
 		return
 	}
-	st := textGitRepo(t)
-	textGitWrite(t, st, "place/_x/a.pdf", "pdf")
-	textGitWrite(t, st, "index.md", "# Home\n")
+	st := gitStoreRepo(t)
+	gitStoreWrite(t, st, "place/_x/a.pdf", "pdf")
+	gitStoreWrite(t, st, "index.md", "# Home\n")
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", "first"}} {
 		if r := st.RunGit(args...); r.Code != 0 {
 			t.Fatalf("git %s: %s", args[0], r.Stderr)

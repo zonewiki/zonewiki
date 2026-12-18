@@ -805,7 +805,7 @@ A save onto a page that changed since the editor loaded it is merged line by lin
 **No merge** (409 or Done's `?conflict=1`, as before; the 409 says `by`, gives the file's hash, kept as a base, and for a whole page `conflict`, the merged text with git's markers) when:
 the same lines changed on both sides,
 the hash's text is no longer kept (an old tab, a restart),
-a text is binary (a NUL byte in its first 8000) or git failed,
+a text is binary (a NUL byte in its first 8000),
 or a section's heading isn't there exactly once afterwards.
 A new page's editor's save before its first one gave it a hash (it sends `new=1`, the form's `editor-new`) onto a page someone else made since the editor opened is such a conflict too (`madeMeanwhile`), never a write over their page (`TestANewPagesAutoSaveOntoAPageMadeSinceIsAConflict`); Done's refusal there (a form post, `?conflict=1`) keeps the posted text as the user's left draft first (`newPagesConflict`), so the editor it goes to offers it with the banner (`TestANewPagesDoneOntoAPageMadeSinceKeepsTheText`), and answers 500 where it can't be kept; a save with no hash and no `new=1` (a script, Keep mine) writes as before. A page made by the user's own save is no such conflict (`OwnNewPage`): it holds the save's text, or its text not yet in a version is this signed-in user's (never a visitor's, as all visitors are one), as when the editor's `pagehide` save was sent while its first auto-save, which made the page, was on its way (`TestANewPagesSaveAfterItsOwnFirstAutoSaveIsNoConflict`); the same user's other tab on that new page is taken as theirs too.
 Then the banner shows (A clash, below).
@@ -817,9 +817,9 @@ so a busy page's auto-saves don't push out the text an idle editor started from:
 the texts handed out (`KeepGivenBase`: every text `/edit` gives, read_page's, a conflict's) and the texts saves write (`KeepBase`),
 each the 200 most recent,
 at most 20 MB,
-and merges with `git merge-file` (`MergeText`, the store's own merge, `storage.Merger`: the git side's `GitMerge`, `MergeSave`);
-a wiki without git merges with its own `textmerge.Merge3` (`go/internal/textmerge`), which merges as `git merge-file` does at the level it uses:
-the same merged text, conflicts and markers, held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
+and merges with Zonewiki's own `textmerge.Merge3` (`MergeText`, `MergeSave`; `go/internal/textmerge`), with git or without:
+it merges as `git merge-file` does at the level git uses, the same merged text, conflicts and markers, held to git as its oracle by its tests (Merge3 in `docs/spec/testing.md`).
+It is Zonewiki's own, not git's, as it takes less time (no process, no files: about 15 ms for a page of 5,000 lines with 50 changes a side) and works the same on every store.
 Its texts' lines end in `"\n"`, as every page's do (the stores and the doors normalize them, `pagefiles.Newlines`); a `"\r"` is text in a line, and its markers end in `"\n"`
 (git decides per conflict from the lines around it and ends its markers with `"\r\n"` where those do; no caller hands such line ends).
 

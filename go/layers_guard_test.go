@@ -672,12 +672,12 @@ var storageLayerTestImports = map[string]map[string]string{
 
 // storageOptionalPieces: the optional pieces of a store (storage's
 // caps.go and grep.go), each reached by its XOf in package storage.
-var storageOptionalPieces = map[string]bool{"Merger": true, "Grepper": true, "Remote": true, "Upkeep": true}
+var storageOptionalPieces = map[string]bool{"Grepper": true, "Remote": true, "Upkeep": true}
 
 // TestOptionalStorePiecesAreAskedInStorage: no file under go/ outside
 // go/internal/storage asks a store for an optional piece by a type
 // assertion or a type switch (x.(storage.Grepper), case storage.Remote):
-// it asks storage's MergerOf, GrepperOf, RemoteOf or UpkeepOf, so a store
+// it asks storage's GrepperOf, RemoteOf or UpkeepOf, so a store
 // that gains or loses one is asked about it in one place. A store's own
 // tests may assert one (they test that store). The storage package is
 // found under the name its import gives it; a type alias, an interface of
@@ -1038,7 +1038,7 @@ var pagesImports = map[string]string{
 	"zonewiki/internal/store":       "the wiki's store: the settings in effect, commits",
 	"zonewiki/internal/taskfiles":   "the task store, which the access layer owns: a move rewrites the links in the mover's task files (movelanding.go), an undo leaves the task files to the tasks (IsTaskFile)",
 	"zonewiki/internal/tasklogic":   "the task logic's TaskUndo, a type only: the tasks an undo puts back ride in its plan (UndoPlan.Tasks), which content hands the tasks",
-	"zonewiki/internal/textmerge":   "the three-way merge of a save and the page changed meanwhile, where git isn't there (MergeText)",
+	"zonewiki/internal/textmerge":   "the three-way merge of a save and the page changed meanwhile (MergeText)",
 }
 
 // pagesTestImports: what the pages' tests (their _test.go files) may
@@ -1083,7 +1083,7 @@ var contentImports = map[string]string{
 	"zonewiki/internal/taskmodel":   "a task and its owner, as the task store keeps them",
 	"zonewiki/internal/tasksyntax":  "the task syntax: list names, addresses, embeds",
 	"zonewiki/internal/textsearch":  "a query's words and a hit's excerpt",
-	"zonewiki/internal/textmerge":   "the three-way merge of a save and the page changed meanwhile, where git isn't there (MergeText)",
+	"zonewiki/internal/textmerge":   "the three-way merge of a save and the page changed meanwhile (MergeText)",
 }
 
 // contentTestImports: what of Zonewiki content's tests (its _test.go
@@ -1246,7 +1246,7 @@ var wikiImports = map[string]string{
 	"zonewiki/internal/tasksyntax":   "the task syntax: the embeds' parameters and settings, list names, addresses and references, the space list book",
 	"zonewiki/internal/tasklogic":    "the task logic: a request's fields, order and positions, recurrence, an undo of tasks, a task's news for a reader",
 	"zonewiki/internal/textsearch":   "BM25 over a place's docs, its index files, the words of a query",
-	"zonewiki/internal/textmerge":    "the three-way merge content makes of a save and the page changed meanwhile without git (contentImports)",
+	"zonewiki/internal/textmerge":    "the three-way merge content makes of a save and the page changed meanwhile (contentImports)",
 	"zonewiki/internal/wikiarchive":  "a whole wiki as one file, for export and import",
 }
 

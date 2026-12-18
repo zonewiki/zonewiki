@@ -18,7 +18,7 @@ import (
 // three weeks old.
 func pruneAtStartStore(t *testing.T, locked bool) (st *Store, old string) {
 	t.Helper()
-	st = textGitRepo(t)
+	st = gitStoreRepo(t)
 	if locked {
 		if err := st.TakeFolderLock(); err != nil {
 			t.Skip("no folder lock here:", err)
@@ -173,7 +173,7 @@ func TestPruneAtStartWritesNoMarkWithoutTheGraph(t *testing.T) {
 // it had just made. It writes its mark: nothing can be old enough to go
 // within its two weeks.
 func TestPruneAtStartLeavesARepositoryWithNothingUnreachable(t *testing.T) {
-	st := textGitRepo(t)
+	st := gitStoreRepo(t)
 	if err := st.TakeFolderLock(); err != nil {
 		t.Skip("no folder lock here:", err)
 	}

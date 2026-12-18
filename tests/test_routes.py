@@ -840,7 +840,7 @@ class TestMergeOnSave:
         assert "First, A." in page.read_text()
 
     def test_without_git_changes_in_different_lines_both_land(self, client, page, monkeypatch):
-        """Without git the merge is Zonewiki's own (textmerge), as git's."""
+        """Without git the merge is the same (textmerge's, as with git)."""
         monkeypatch.setattr(settings, "GIT_ENABLED", False)
         client.get("/edit/plans", headers=HOST)
         assert self.save(client, self.PAGE.replace("First.", "First, A.")).status_code == 200

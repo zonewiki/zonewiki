@@ -1,8 +1,8 @@
 // Package textmerge: the three-way merge of two texts made from one
-// (Merge3), as git merge-file merges them, for a wiki without git: the
-// editor's and the assistants' saves onto a page changed meanwhile. A
-// leaf: it imports of Zonewiki only textdiff, whose edit script it walks,
-// and is held to git merge-file by its tests.
+// (Merge3), as git merge-file merges them, for every wiki, with git or
+// without: the editor's and the assistants' saves onto a page changed
+// meanwhile. A leaf: it imports of Zonewiki only textdiff, whose edit
+// script it walks, and is held to git merge-file by its tests.
 //
 // How it merges, as git's xdiff merge (xmerge.c) does at the level
 // merge-file asks for (zealous, alnum): each side diffed against the base

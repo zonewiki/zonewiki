@@ -2,6 +2,7 @@ package store
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -16,6 +17,7 @@ import (
 	"zonewiki/internal/history"
 	"zonewiki/internal/pagefiles"
 	"zonewiki/internal/people"
+	"zonewiki/internal/storage"
 )
 
 func TestRelativeTime(t *testing.T) {
@@ -1381,5 +1383,65 @@ func TestGitSetupRemovesAStaleIndexLock(t *testing.T) {
 		if _, statErr := os.Stat(lock); (statErr == nil) != tc.left || (err == nil) == tc.left {
 			t.Errorf("lock %v old: left %v, commit %v", tc.age, statErr == nil, err)
 		}
+	}
+}
+
+// gitStoreRepo: a store with git on, its wiki a repository with its first
+// commit, for the tests of the git side.
+func gitStoreRepo(t *testing.T) *Store {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	st := testStore(t, nil)
+	st.Cfg.Caps.History = true
+	if err := st.GitSetup(); err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// gitStoreWrite writes text to the file rel in st's wiki.
+func gitStoreWrite(t *testing.T, st *Store, rel, text string) {
+	t.Helper()
+	p := filepath.Join(st.Cfg.Data, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(p), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(text), 0o666); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The git side is the store's storage.Remote, asked as of any store:
+// pointRemote points origin at git-remote (added, then its url set), with
+// git alone; Point says git's words where it can't.
+func TestGitSidePointsTheRemote(t *testing.T) {
+	st := gitStoreRepo(t)
+	st.Cfg.Caps = gitCaps(true) // with git: it takes git-remote (Caps.Remote)
+	origin := func() string { return strings.TrimSpace(st.RunGit("remote", "get-url", "origin").Stdout) }
+	remote := func(url string) {
+		s := *st.Current.Load()
+		s.GitRemote = url
+		st.Current.Store(&s)
+		st.pointRemote()
+	}
+	remote("https://example.org/one.git")
+	remote("https://example.org/two.git")
+	if got := origin(); got != "https://example.org/two.git" {
+		t.Errorf("origin %q after two settings, want the second", got)
+	}
+	st.Cfg.Caps = gitCaps(false)
+	remote("https://example.org/three.git")
+	if got := origin(); got != "https://example.org/two.git" {
+		t.Errorf("origin %q without git, want it left", got)
+	}
+	plain := testStore(t, nil)
+	r, ok := storage.RemoteOf(plain.Side())
+	if !ok {
+		t.Fatal("the git side has no remote")
+	}
+	if err := r.Point(context.Background(), "https://example.org/one.git"); err == nil {
+		t.Error("pointed a folder with no repository")
 	}
 }

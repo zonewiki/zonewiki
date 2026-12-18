@@ -107,7 +107,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
 - **internal/storage**, **gitstore**: the storage interface, the git store
   (its pages; its Land: placing, take-back, commit; its grep).
 - **internal/store**: land.go, openstore.go, gitstore.go, pagehistory.go,
-  deletedhistory.go, commits.go, textgit.go, historyreader.go,
+  deletedhistory.go, commits.go, historyreader.go,
   configfile.go, config.go, mail.go, spool.go,
   usage.go, storage.go, throttle.go, secret.go, wikiformat.go.
 - **internal/access**: the access layer Shared embeds (*Access, ac;
@@ -144,7 +144,7 @@ go/layers_guard_test.go says, and only the web serves HTTP.
     difflib's ratio, the index in a mapped file.
   - internal/textdiff: two texts diffed line by line as git diffs them;
     internal/textmerge: three texts merged as git merge-file merges them,
-    on textdiff's script (a wiki without git merges with it).
+    on textdiff's script (every save's merge, with git or without).
   - internal/taskfiles: the tasks on disk (_tasks/ files filed by owner and
     month, under one lock, and the lists' registries, lists.json);
     internal/taskmodel: a task, its fields and file format, a series'

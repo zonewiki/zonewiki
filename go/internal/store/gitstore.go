@@ -1,6 +1,6 @@
 // Version history in git: setting the wiki's repository up, .zone/ kept
 // out of git (ExcludeState, UntrackState), commits, diffs (a page's log
-// across renames is changes.go's, a merge of texts textgit.go's).
+// across renames is changes.go's), the git side (gitSide).
 
 package store
 
@@ -359,6 +359,11 @@ func (st *Store) pointRemote() {
 		oplog.Logf("could not point origin at git-remote: %v", err)
 	}
 }
+
+// gitSide: the store's git side, with the optional pieces storage asks
+// of a store by type (Point, Upkeep's): reached through Side, asked of it
+// as of any store, never by a type assertion.
+type gitSide struct{ st *Store }
 
 // Point: storage.Remote's, the git side's: origin points at url (added,
 // or its url set); git's words where it couldn't.

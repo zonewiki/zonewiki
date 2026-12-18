@@ -227,8 +227,8 @@ func (st *Store) storeFirstFolder(dir string) (string, error) {
 	return "", nil
 }
 
-// Side: the opened store's optional pieces, to ask storage.MergerOf,
-// RemoteOf and UpkeepOf of: the git side (gitSide), or the store openStore
+// Side: the opened store's optional pieces, to ask storage.RemoteOf
+// and UpkeepOf of: the git side (gitSide), or the store openStore
 // opened (nil before OpenPages opened it: it has none then).
 func (st *Store) Side() any {
 	if openStore == nil {

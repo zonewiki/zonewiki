@@ -3,7 +3,6 @@ package pages
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -341,19 +340,9 @@ func TestCleanLeftDraftsTakesTheOldOnesOnly(t *testing.T) {
 	}
 }
 
-func mergeWiki(t *testing.T) *Pages {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	cn := testPages(t, nil)
-	cn.Cfg.Caps.History = true
-	return cn
-}
-
 func TestMergeText(t *testing.T) {
 	t.Parallel()
-	cn := mergeWiki(t)
+	cn := testPages(t, nil)
 	base := "# Plans\n\n## One\n\nFirst.\n\n## Two\n\nSecond.\n"
 	cases := []struct {
 		name, base, theirs, mine, want string
@@ -373,33 +362,15 @@ func TestMergeText(t *testing.T) {
 			strings.Replace(base, "First.", "Bob's.", 1), strings.Replace(base, "First.", "Alice's.", 1),
 			"# Plans\n\n## One\n\n<<<<<<< yours\nAlice's.\n=======\nBob's.\n>>>>>>> bob\n\n## Two\n\nSecond.\n", false},
 	}
-	// With git (git merge-file) and without (textmerge's Merge3), the same.
-	for _, git := range []bool{true, false} {
-		cn.Cfg.Caps.History = git
-		for _, c := range cases {
-			got, clean, err := cn.MergeText(c.base, c.theirs, c.mine, "bob")
-			if err != nil || got != c.want || clean != c.clean {
-				t.Errorf("git %v, %s: %q %v %v", git, c.name, got, clean, err)
-			}
+	for _, c := range cases {
+		got, clean, err := cn.MergeText(c.base, c.theirs, c.mine, "bob")
+		if err != nil || got != c.want || clean != c.clean {
+			t.Errorf("%s: %q %v %v", c.name, got, clean, err)
 		}
 	}
-	// Its temporary files go.
-	if entries, _ := os.ReadDir(filepath.Join(cn.Cfg.Data, ".zone", "tmp")); len(entries) != 0 {
-		t.Errorf("left %d files", len(entries))
-	}
-	// A binary text is an error without git too, never a merge.
+	// A binary text is an error, never a merge.
 	if _, _, err := cn.MergeText("a\n", "b\x00\n", "c\n", "bob"); err == nil {
-		t.Error("binary without git: no error")
-	}
-}
-
-// A git that doesn't start is an error, not a conflict with no text.
-func TestMergeTextWithoutAGitThatRuns(t *testing.T) {
-	storeOnDiskOnly(t, "the merge is git's where git keeps the wiki")
-	cn := mergeWiki(t)
-	t.Setenv("PATH", t.TempDir())
-	if _, _, err := cn.MergeText("a\n", "b\n", "c\n", "bob"); err == nil {
-		t.Error("no error")
+		t.Error("binary: no error")
 	}
 }
 

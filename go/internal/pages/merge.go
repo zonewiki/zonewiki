@@ -341,18 +341,12 @@ func (pg *Pages) BaseText(hash string) (string, bool) {
 }
 
 // MergeText merges two texts that both changed base, line by line: mine
-// (the save) and theirs (the file as it is now), with the store's own
-// merge (storage.Merger: git merge-file) where git is there, else with
-// textmerge's Merge3, which merges as git does (its tests hold it to
-// git). clean: no line changed on both sides; otherwise merged has git's
-// conflict markers, mine labelled yours, theirs theirName. An error where
-// git failed or a text is binary.
+// (the save) and theirs (the file as it is now), with textmerge's Merge3
+// (the same merge with git or without). clean: no line changed on both
+// sides; otherwise merged has git's conflict markers, mine labelled
+// yours, theirs theirName. An error where a text is binary.
 func (pg *Pages) MergeText(base, theirs, mine, theirName string) (merged string, clean bool, err error) {
-	m, ok := storage.MergerOf(pg.Side())
-	if !ok || !pg.Cfg.Caps.History {
-		return textmerge.Merge3(mine, base, theirs, theirName)
-	}
-	return m.Merge(context.Background(), mine, base, theirs, theirName)
+	return textmerge.Merge3(mine, base, theirs, theirName)
 }
 
 // EditorSave is what the editor posts: the text, the file's hash as the
@@ -448,7 +442,7 @@ type MergeOutcome struct {
 // range then the section whose heading line is the one the editor's text
 // starts with. ok false when there is no merge to make: the file gone, the
 // base no longer kept (an old tab, a restart), a text that won't merge
-// (binary, or git failed), or (clean) the section's heading not there
+// (binary), or (clean) the section's heading not there
 // exactly once.
 func (pg *Pages) MergeSave(s *EditorSave, user access.Asker) (m MergeOutcome, ok bool) {
 	if s.Current == nil || s.FileHash == "" {
