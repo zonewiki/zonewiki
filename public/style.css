@@ -2584,6 +2584,18 @@ body.editing .zone-build { display: none; }
   transition: border-color .15s;
 }
 #editor-textarea:focus { border-color: var(--link); }
+/* A page opening in the visual editor (data-editor) shows neither the
+   markdown nor its formatting bar while visual loads: they would flash by.
+   They keep their room, and are back once the editor is settled
+   (#editor-form[data-surface], js/editor.js), or after 5s where no script
+   has settled it by then: an animation, so it ends by itself. The textarea
+   is see-through, not hidden: it holds the focus, and what is typed
+   meanwhile reaches the visual editor. The bar and the phone's Preview
+   can't be pressed. */
+@keyframes editor-wait { from, to { opacity: 0; } }
+@keyframes editor-wait-bar { from, to { visibility: hidden; } }
+#editor-form:not([data-surface]) > #editor-textarea[data-editor="visual"] { animation: editor-wait 5s; }
+.page-col:has(#editor-form:not([data-surface]) > #editor-textarea[data-editor="visual"]) :is(.format-bar, #mobile-preview-btn) { animation: editor-wait-bar 5s; }
 /* Where another user's change landed, for a few seconds (js/surface-markdown.js,
    changeBands): a band over the lines, a thin one where lines were taken out. */
 .changed-band {

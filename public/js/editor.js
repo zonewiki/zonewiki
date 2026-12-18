@@ -71,7 +71,8 @@ if (editorTextarea && previewPane) {
   }
   // #editor-form[data-surface] names the live surface once the one chosen
   // is settled (the browser tests wait for it): markdown at once, visual
-  // when it has loaded or fallen back (below).
+  // when it has loaded or fallen back (below). Until then a page opening
+  // in visual shows no markdown (style.css): it would flash by.
   let surface = editorSurface = md;
   if (editorTextarea.dataset.editor !== 'visual') editorForm.dataset.surface = 'markdown';
 
@@ -871,11 +872,22 @@ if (editorTextarea && previewPane) {
     if (!toVisual) { fitText(); fetchPreview(); }
   }
 
+  // A page that opened in visual stays in markdown after all (the load
+  // failed, or something put it in markdown while it loaded): the textarea,
+  // not shown while visual was on its way (style.css), is, with the preview
+  // it would have had.
+  function settleMarkdown() {
+    if (editorForm.dataset.surface) return;
+    editorForm.dataset.surface = 'markdown';
+    showSwitch();
+    if (previewWasOn && !previewScroller.classList.contains('visible')) togglePreview();
+  }
+
   // Markdown, whatever was chosen (no choice kept), the note saying why.
   let markdownForced = false;
   function toMarkdown(why) {
     markdownForced = true;
-    if (surface === md) return true;
+    if (surface === md) { settleMarkdown(); return true; }
     if (!swapTo(md)) return false;
     note(why);
     return true;
@@ -927,6 +939,7 @@ if (editorTextarea && previewPane) {
       if (toVisual === (surface === visual)) {
         if (!toVisual && !editorForm.dataset.surface) {
           markdownForced = true;
+          settleMarkdown();
           rememberChoice('markdown');
         }
         return;
@@ -996,11 +1009,7 @@ if (editorTextarea && previewPane) {
     loadVisual().then(v => {
       if (v && !markdownForced && surface === md && swapTo(v) && editorTextarea.dataset.cursor === 'end') v.focus({ atEnd: true });
     }).finally(() => {
-      if (!editorForm.dataset.surface) {
-        editorForm.dataset.surface = 'markdown';   // stayed in markdown: the preview it would have had
-        showSwitch();
-        if (previewWasOn && !previewScroller.classList.contains('visible')) togglePreview();
-      }
+      settleMarkdown();
       toPlace();
     });
   } else {

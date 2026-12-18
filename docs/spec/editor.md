@@ -71,7 +71,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 **In the browser** (`js/editor.js`, under Choosing the editor):
 
-- The markdown editor is always made, as before; when the page opens in visual, `js/visual/surface.js` is imported (the textarea shown until it has loaded), given the markdown editor's text, and shown in its place.
+- The markdown editor is always made, as before; when the page opens in visual, `js/visual/surface.js` is imported (the textarea and the formatting bar keep their room but are not shown until it has loaded, so no markdown flashes by; the textarea is see-through and still holds the focus, so what is typed meanwhile reaches the visual editor; they show once the page is settled in markdown after all, or after 5s where a slow load hasn't settled it by then), given the markdown editor's text, and shown in its place.
   `#editor-form` says which editor is live (`data-surface="visual"` or `"markdown"`).
 - **The switch**: one item of the header's ⋯ menu, the same in both editors and on every screen (`#editor-switch-item`), naming the other editor: "Edit visually" or "Edit as markdown".
   It names the other of the editor asked for until that one is shown: the last press, or the visual editor a page opens in while it loads. So while a page that opens in visual still loads it, the item is "Edit as markdown": pressing it keeps the page in markdown, as the user's choice (kept as below).

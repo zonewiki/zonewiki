@@ -234,6 +234,8 @@ def test_markdown_pressed_while_visual_loads_keeps_markdown(page, wiki):
     with page.expect_response("**/api/editor-choice"):
         switch_editor(page, "markdown")
     assert choices == ["editor=markdown"]
+    # Markdown is there at once, not when visual has loaded.
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1, timeout=2000)
     visual_held_wait(page, held).continue_()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
     page.wait_for_timeout(300)   # what a late swap would take
@@ -280,6 +282,27 @@ def test_the_page_opening_in_visual_makes_one_editor(page, wiki):
     expect(page.locator("#editor-switch-item")).to_have_text("Edit as markdown")
     visual_held_wait(page, held).continue_()
     visual_switch_one_editor(page, wiki)
+
+
+def test_no_markdown_shows_while_the_page_opens_in_visual(page, wiki):
+    """The textarea and the formatting bar keep their room but aren't seen
+    while visual loads (they would flash by); a load that fails shows them."""
+    wiki.write("odd", ODD)
+    visual_editor_default(page)
+    held = visual_switch_held(page)
+    page.goto("/edit/odd")
+    request = visual_held_wait(page, held)
+    # Hidden by an animation that ends by itself (style.css): while it runs.
+    waits = lambda sel: page.locator(sel).evaluate(
+        "e => [e.getAnimations().filter(a => a.playState === 'running' && a.animationName).map(a => a.animationName).join(), e.getBoundingClientRect().height > 0]")
+    assert waits("#editor-textarea") == ["editor-wait", True]
+    assert waits("#format-bar") == ["editor-wait-bar", True]
+    # See-through, it still holds the focus: what is typed isn't lost.
+    expect(page.locator("#editor-textarea")).to_be_focused()
+    request.abort()
+    expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
+    assert waits("#editor-textarea")[0] == "" and waits("#format-bar")[0] == ""
+    expect(page.locator("#editor-textarea")).to_be_focused()
 
 
 def test_markdown_pressed_after_visual_while_it_loads_keeps_markdown(page, wiki):
