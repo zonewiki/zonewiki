@@ -20,7 +20,7 @@
 //
 // `editor` is a member for the tests (tests/e2e/test_visual_roundtrip.py):
 // they edit through it as a user's keys would.
-import { Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, TextSelection } from '../../vendor/tiptap/tiptap.js';
+import { Decoration, DecorationSet, Editor, EditorState, Extension, Markdown, NodeSelection, Plugin, PluginKey, TextSelection } from '../../vendor/tiptap/tiptap.js';
 import { CantRead, embedPatterns, keepLines, readBlocks, splitSoftBreaks, tidyBreaks } from './blocks.js';
 import { escapeThenTab, visualToolbar } from './toolbar.js';
 import { WIKILINK_PIPE, holdMarkedAtoms, listStart, openFrontBox, readMarksOnAtoms, writeTextAsWritten, zoneExtensions } from './nodes.js';
@@ -254,6 +254,55 @@ function scrollBelowTopBar(view) {
   return false;
 }
 
+// The blocks another's changes brought in (applyText's fresh ones) marked
+// for a while (zv-fresh, a node decoration: no change to the doc, the
+// selection or the history), mapped through the edits after; a meta
+// { add: decorations } or { drop: id } on a transaction. The time is the
+// host's data-fresh-ms if it has one (the tests shorten it), else 4 s.
+const FRESH = new PluginKey('zvFresh');
+const FRESH_MS = 4000;
+const freshMarks = Extension.create({
+  name: 'zvFresh',
+  addProseMirrorPlugins() {
+    return [new Plugin({
+      key: FRESH,
+      state: {
+        init: () => DecorationSet.empty,
+        apply(tr, set) {
+          const meta = tr.getMeta(FRESH);
+          set = set.map(tr.mapping, tr.doc);
+          if (meta?.add) return set.add(tr.doc, meta.add);
+          if (meta?.drop !== undefined) return set.remove(set.find(undefined, undefined, spec => spec.zvFresh === meta.drop));
+          return set;
+        },
+      },
+      props: { decorations: state => FRESH.getState(state) },
+    })];
+  },
+});
+
+let freshId = 0;
+
+// The top-level nodes of tr's doc in ranges ({ from, to, step }: placed
+// by tr's step number step, mapped through the steps after it), marked
+// fresh on tr, unmarked after the time.
+function markFresh(editor, tr, ranges) {
+  const id = freshId++, add = [];
+  for (const r of ranges) {
+    const rest = tr.mapping.slice(r.step);
+    tr.doc.nodesBetween(rest.map(r.from, 1), rest.map(r.to, -1), (node, pos) => {
+      add.push(Decoration.node(pos, pos + node.nodeSize, { class: 'zv-fresh' }, { zvFresh: id }));
+      return false;
+    });
+  }
+  if (!add.length) return;
+  tr.setMeta(FRESH, { add });
+  const ms = Number(editor.view.dom.closest('[data-fresh-ms]')?.dataset.freshMs) || FRESH_MS;
+  setTimeout(() => {
+    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(FRESH, { drop: id }).setMeta('addToHistory', false));
+  }, ms);
+}
+
 // The editor: Tiptap with Zonewiki's nodes, its textbox labelled, in the
 // text's language, spell-checked and its sentences capitalized.
 function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
@@ -261,7 +310,7 @@ function makeEditor(host, { embedKinds, label, lang, page, folder, actions }) {
     element: host,
     extensions: [...zoneExtensions({ embedKinds }), Markdown, frontFirst, boxKeepsText,
       zoneCompletion.configure({ page, folder }), zoneLinkDialog.configure({ page, folder }),
-      ...visualUploads(() => page || ''), TickStamp, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
+      ...visualUploads(() => page || ''), TickStamp, freshMarks, followOnEnter(actions), zvPaste.configure({ embeds: embedPatterns(embedKinds), page: () => page || '' })],
     content: '',
     editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'true',
       autocorrect: 'on', autocapitalize: 'sentences', ...(lang ? { lang } : {}) },
@@ -389,7 +438,8 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
 // one, the block typed in, taking the block's number: its nodes are that
 // text now); the rest are replaced, in one undoable transaction that maps
 // the selection. A pending upload's chip in a replaced run goes where its
-// place maps to. Throws CantRead.
+// place maps to. The blocks put in (no run kept for them: another's
+// changes) are marked fresh for a while (markFresh). Throws CantRead.
 function applyText(editor, map, text) {
   const { head, blocks } = map.read(text);
   const runs = runsOf(editor.state.doc);
@@ -408,18 +458,21 @@ function applyText(editor, map, text) {
     return { b, run: runs[at] };
   });
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
-  const tr = editor.state.tr;
+  const tr = editor.state.tr, fresh = [];
   const anchors = [{ run: { to: 0 }, index: -1 }, ...items.map((it, index) => ({ ...it, index })).filter(it => it.run),
     { run: { from: editor.state.doc.content.size }, index: items.length }];
   for (let k = anchors.length - 1; k > 0; k--) {
     const a = anchors[k - 1], z = anchors[k];
-    const fresh = items.slice(a.index + 1, z.index).flatMap(it => it.b.content);
+    const nodes = items.slice(a.index + 1, z.index).flatMap(it => it.b.content).map(n => editor.schema.nodeFromJSON(n));
     if (z.b && (z.run.edited || map.blocks.get(z.run.blk).after !== z.b.after)) retag(tr, z.run, z.b.id);
     else if (z.b) z.b.id = z.run.blk;
-    if (fresh.length || a.run.to < z.run.from) tr.replaceWith(a.run.to, z.run.from, fresh.map(n => editor.schema.nodeFromJSON(n)));
+    if (!nodes.length && a.run.to === z.run.from) continue;
+    tr.replaceWith(a.run.to, z.run.from, nodes);
+    if (nodes.length) fresh.push({ from: a.run.to, to: a.run.to + nodes.reduce((n, node) => n + node.nodeSize, 0), step: tr.steps.length });
   }
   if (!tr.doc.childCount) tr.insert(0, editor.schema.nodes.paragraph.create());
   keepUploadChips(editor.state.doc, tr);
+  if (tr.docChanged) markFresh(editor, tr, fresh);
   blocks.forEach((b, i) => { b.next = blocks[i + 1]?.id ?? null; });
   map.head = head;
   map.add(blocks.filter(b => !map.blocks.has(b.id) || map.blocks.get(b.id).raw !== b.raw));

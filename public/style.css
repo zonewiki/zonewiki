@@ -2701,6 +2701,11 @@ body.editing .zone-build { display: none; }
    textarea while it is edited. The callout is the page's .markdown-alert.
    The frontmatter's box opens closed: its line alone, muted, no frame. */
 .zv-host .zv-box { position: relative; margin: 0 0 1rem; }
+/* A block another's changes brought in (surface.js, markFresh): tinted, fading out over its time (4 s). */
+.zv-host .zv-fresh { --zv-fresh: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: var(--zv-fresh); box-shadow: 0 0 0 .3rem var(--zv-fresh); border-radius: 2px; animation: zv-fresh 4s ease-in forwards; }
+@keyframes zv-fresh { 60% { background: var(--zv-fresh); box-shadow: 0 0 0 .3rem var(--zv-fresh); } 100% { background: transparent; box-shadow: 0 0 0 .3rem transparent; } }
+@media (prefers-reduced-motion: reduce) { .zv-host .zv-fresh { animation: none; } }
 .zv-host .zv-box-frontmatter { border: 1px solid var(--border); border-radius: 6px; padding: .5rem .75rem; }
 .zv-host .zv-box-frontmatter.zv-box-closed { border-color: transparent; padding: 0; margin-bottom: .25rem; }
 .zv-front-line {

@@ -80,6 +80,27 @@ def test_an_idle_editor_takes_a_change_made_elsewhere(editors, wiki, editor_surf
     expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_the_visual_editor_marks_the_blocks_it_took_for_a_while(editor_surface, editors, wiki):
+    """alice's visual editor, taking bob's line, marks its paragraph (not
+    the others) and unmarks it after its time; her text and undo are as
+    without the mark."""
+    alice, bob = editors
+    alice.clock.install()
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    took_live(alice, PAGE.replace("Second.", "Second. By Bob."))
+    fresh = alice.locator(".zv-host .zv-fresh")
+    expect(fresh).to_have_count(1)
+    expect(fresh).to_have_text("Second. By Bob.")
+    type_after(alice, " By Alice.", "First.")
+    expect(fresh).to_have_text("Second. By Bob.")   # mapped through her typing
+    alice.clock.fast_forward(4100)
+    expect(fresh).to_have_count(0)
+    alice.keyboard.press("Control+z")
+    page_editor(alice).expect_text(PAGE.replace("Second.", "Second. By Bob."))
+
+
 def test_an_idle_section_editor_takes_a_change_to_its_section(editors, wiki):
     """alice edits ## Two alone; bob changes the page: her section is the
     page's as it is now."""
@@ -110,6 +131,7 @@ def test_changes_in_other_lines_merge_into_the_textarea(editors, wiki, editor_su
     if editor_surface == "markdown":
         assert editor.caret() == editor.text().index("By Alice.") + len("By Alice.")
     else:
+        expect(alice.locator(".zv-host .zv-fresh")).to_have_text(["Second. By Bob."])   # his, not hers
         editor.type("!")
         editor.expect_text(re.compile(r"First\. By Alice\.!\n"))
         alice.keyboard.press("Control+z")
