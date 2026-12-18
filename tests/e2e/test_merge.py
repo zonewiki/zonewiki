@@ -406,6 +406,62 @@ def test_merge_by_hand_after_the_clash_went_saves_what_was_typed(clash, wiki):
 
 
 @pytest.mark.both_surfaces
+def test_typing_while_merge_by_hand_asks_ends_in_the_markers(clash):
+    """Typed on while the click's question is on its way: asked again, the
+    markers hold both; the banner's buttons wait meanwhile."""
+    alice, _, banner = clash
+    type_after(alice, " Later.", "By Alice.")
+    held = []
+    alice.route("**/api/save/**", lambda route: held.append(route))
+    banner.get_by_role("button", name="Merge by hand").click()
+    wait_until(alice, lambda: held, settled=False)
+    for name in ("Reload theirs", "Merge by hand", "Keep mine"):
+        expect(banner.get_by_role("button", name=name)).to_be_disabled()
+    type_after(alice, " More.", "Second.")
+    alice.unroute("**/api/save/**")
+    for route in held:
+        route.continue_()
+    expect(banner).to_have_count(0)
+    editor = page_editor(alice)
+    editor.expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\. Later\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
+    assert "Second. More." in editor.text()
+
+
+@pytest.mark.both_surfaces
+def test_merge_by_hand_that_cant_ask_keeps_the_banner_and_says_so(clash):
+    alice, _, banner = clash
+    type_after(alice, " Later.", "By Alice.")
+    alice.route("**/api/save/**", lambda route: route.fulfill(status=500, body="boom"))
+    banner.get_by_role("button", name="Merge by hand").click()
+    expect(banner).to_contain_text("Zonewiki couldn’t merge your text with theirs just now. Your text is still here.")
+    for name in ("Reload theirs", "Merge by hand", "Keep mine"):
+        expect(banner.get_by_role("button", name=name)).to_be_enabled()
+    assert "First. By Alice. Later." in page_editor(alice).text()
+    assert "<<<<<<<" not in page_editor(alice).text()
+
+
+@pytest.mark.both_surfaces
+def test_merge_by_hand_after_dones_clash_went_goes_on_with_done(editors, wiki):
+    """A banner from Done: Merge by hand that saves (the clash typed away)
+    goes on with Done, as Keep mine does."""
+    alice, bob = editors
+    type_after(bob, " By Bob.", "First.")
+    saved(bob)
+    type_after(alice, " By Alice.", "First.")
+    alice.get_by_role("button", name="Done").click()
+    banner = alice.locator(".conflict-banner")
+    expect(banner).to_contain_text("bob changed the same lines")
+    page_editor(alice).caret_after("By Alice.")
+    for _ in "Alice.":
+        alice.keyboard.press("Backspace")
+    alice.keyboard.type("Bob.")
+    type_after(alice, " Later.", "Second.")
+    banner.get_by_role("button", name="Merge by hand").click()
+    expect(alice).not_to_have_url(re.compile(r"/edit/"))
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. Later.")
+
+
+@pytest.mark.both_surfaces
 def test_reload_theirs_sets_aside_what_was_typed_after_the_banner(clash, wiki):
     alice, _, banner = clash
     type_after(alice, " Later.", "By Alice.")

@@ -891,7 +891,8 @@ Nothing is kept across a restart: the next questions fill it again.
 
 The banner for a clash says "bob changed the same lines while you were editing." (or "This page was changed …" when Zonewiki doesn't know who, and for a visitor);
 after Done's conflict the editor asks once with an auto-save for the details (`conflictInfo`).
-It offers three buttons.
+It offers three buttons;
+while one's request runs all three wait (disabled), and come back if it ends with the banner still up.
 
 #### Reload theirs
 
@@ -915,8 +916,8 @@ by its author or Zonewiki (`KeepPending`, as before a delete, restore or rename:
 Whole pages only: the textarea gets the merged text with git's markers (`<<<<<<< yours` / `=======` / `>>>>>>> bob`) as one undoable insert, the cursor at the first;
 the merge is of the text the editor holds at the click, not of the refused save's, so what was typed while the banner showed is in it:
 the click asks again in the save queue (`conflictInfo` with `merge=1`, the button disabled meanwhile), and again if typed on before the answer;
-an answer with no clash left saves that text (merged as an auto-save's) and the banner goes;
-one with no merge to show (a failure) leaves the banner as it was.
+an answer with no clash left saves that text (merged as an auto-save's) and the banner goes, and a banner from Done goes on with Done, as Keep mine does;
+one with no merge to show (a failed request, a refusal without markers) leaves the banner, which says "Zonewiki couldn’t merge your text with theirs just now. Your text is still here."
 Merge by hand of changes left here (below) merges the left text, given with the banner.
 auto-save waits until no marker line is left, then saves from the hash of the file the merge was made with;
 Done with markers left asks first.

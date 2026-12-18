@@ -479,7 +479,14 @@ if (editorTextarea && previewPane) {
     }<button type="button" class="btn btn-small btn-primary" id="conflict-overwrite">Keep mine</button>`);
     banner.append(actions);
     editorForm.closest('.editor-body').before(banner);   // above the formatting bar
-    document.getElementById('conflict-reload').addEventListener('click', async () => {
+    // One choice at a time: the banner's buttons wait while one's request
+    // runs, and come back if it ends with the banner still up.
+    const choice = fn => async () => {
+      const buttons = actions.querySelectorAll('button');
+      for (const b of buttons) b.disabled = true;
+      try { await fn(); } finally { for (const b of buttons) b.disabled = false; }
+    };
+    document.getElementById('conflict-reload').addEventListener('click', choice(async () => {
       // Yours first into the page's history, then the page as it is now.
       const mine = info.left ? info.left.content : surface.getText();
       const data = new FormData();
@@ -500,22 +507,30 @@ if (editorTextarea && previewPane) {
       } catch { return; }
       formSubmitting = true;   // nothing more to save on the way out
       window.location.reload();
-    });
-    const mergeButton = document.getElementById('conflict-merge');
-    mergeButton?.addEventListener('click', async () => {
+    }));
+    document.getElementById('conflict-merge')?.addEventListener('click', choice(async () => {
       // By hand is in markdown: the markers are lines of text.
       if (!toMarkdown('Merging by hand is done in the markdown editor.')) return;
       // The conflict of the text held now, not of the refused save's
       // (typed on since): asked again, and again if typed on meanwhile.
       // Changes left here: theirs is of the left text, given already.
+      // No clash now: saved (merged), and a banner from Done goes on with
+      // it, as Keep mine does. Not asked (a failure), or no merge to show:
+      // the banner stays and says so.
       let made = info;
       while (!info.left) {
         const asked = mark(surface.getText());
-        mergeButton.disabled = true;
         made = await conflictInfo('1');
-        mergeButton.disabled = false;
-        if (made === null) { banner.remove(); sectionConflict = false; return; }   // no clash now: saved, merged
-        if (!made?.conflict) return;   // not asked (a failure) or no merge: the banner stays
+        if (made === null) {
+          banner.remove();
+          sectionConflict = false;
+          if (fromDone) submitChecked();
+          return;
+        }
+        if (!made?.conflict) {
+          msg.textContent = '⚠ Zonewiki couldn’t merge your text with theirs just now. Your text is still here.';
+          return;
+        }
         if (holds(asked)) break;
       }
       banner.remove();
@@ -526,8 +541,8 @@ if (editorTextarea && previewPane) {
       surface.placeCaret(0);
       const first = surface.getText().search(conflictMarkers);
       if (first >= 0) surface.placeCaret(first);
-    });
-    document.getElementById('conflict-overwrite').addEventListener('click', async () => {
+    }));
+    document.getElementById('conflict-overwrite').addEventListener('click', choice(async () => {
       if (info.left && !applyMerged(info.left.content)) return;   // hers: not marked as another's
       const content = surface.getText();
       if (content === null) { showSaveFailed(null); return; }
@@ -549,7 +564,7 @@ if (editorTextarea && previewPane) {
             + 'Reload theirs keeps your text in the page\u2019s history.';
         }
       } catch { /* ignore */ }
-    });
+    }));
   }
 
   // Done that wasn't saved: a banner where the conflict banner goes, with
