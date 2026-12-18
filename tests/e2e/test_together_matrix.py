@@ -1,0 +1,429 @@
+"""Two people on one page: what alice is doing when bob's change lands,
+where it lands, and on which surface, each cell a test of what must hold
+(What holds when a change lands, docs/spec/editor.md).
+
+bob has no browser: his change is a save onto the page as his editor's
+auto-save makes it (editor_driver.save_elsewhere), so it lands at a moment
+the test picks. alice takes it one of two ways:
+
+- she typed (typing, ime, completion, undo, upload): her auto-save is held
+  back (a route) until bob's change is on the server, then let go; the
+  server merges, and her editor takes the merged text (or, where the same
+  lines changed, shows the banner);
+- she typed nothing (the selections, dialog, scrolled): her editor's live
+  question is turned off until bob's change is on the server, then asked
+  at once (editor_driver.ask_now), no 5 s wait.
+
+The matrix: a row per (doing, surface), a mark per place, in PLACES' order:
+T tested, X tested and failing today (XFAIL says why), - not tested
+(WHY_NOT says why). test_every_cell_is_tested_or_says_why keeps it whole.
+
+What Playwright can and cannot do for an IME: Chromium's DevTools protocol
+(Input.imeSetComposition, Input.insertText) runs a real composition, with
+its compositionstart/update/end and isComposing input events, so the ime
+row is Chromium's; an OS input method's own window (candidates, its
+keys) is out of reach, and Firefox has no such protocol.
+"""
+
+import fnmatch
+import re
+
+import pytest
+from playwright.sync_api import expect
+
+from conftest import DESKTOP, PHONE, wait_until
+from editor_driver import ask_now, page_editor, save_elsewhere
+from tests import settings
+
+DOING = {
+    "typing": "typing in the middle of a word",
+    "select_fwd": "holding a selection made forward",
+    "select_back": "holding a selection made backward",
+    "ime": "composing with an IME (Chromium's DevTools protocol)",
+    "completion": "the wikilink completion open ([[)",
+    "dialog": "the Rename… dialog open, a name typed in it",
+    "undo": "just pressed undo (her typing saved, then undone)",
+    "scrolled": "scrolled away from the caret, reading a line further down",
+    "upload": "a file uploading (dropped at the caret)",
+}
+
+PLACES = {
+    "above": "a paragraph put in above her section",
+    "below": "a paragraph below her section changed",
+    "paragraph": "another line of her paragraph, one line between",
+    "next": "the line right after hers",
+    "line": "her line, after her caret",
+    "heading": "her section's heading",
+    "deleted": "her paragraph deleted",
+}
+
+SURFACES = {
+    "markdown": "the markdown editor, whole page",
+    "visual": "the visual editor, whole page",
+    "section": "the markdown editor on her section (## One)",
+    "phone": "the markdown editor at a phone's size (390×844)",
+    "firefox": "the markdown editor in Firefox",
+}
+
+MATRIX = """
+doing        surface   above below paragraph next line heading deleted
+typing       markdown  T     T     T         X    T    T       T
+typing       visual    T     T     X         X    T    T       T
+typing       section   T     T     T         X    T    X       T
+typing       phone     T     -     T         -    T    -       -
+typing       firefox   X     -     -         -    T    -       -
+select_fwd   markdown  T     T     T         -    T    T       T
+select_fwd   visual    T     T     X         -    X    T       T
+select_fwd   section   T     -     -         -    T    X       -
+select_fwd   phone     -     -     -         -    -    -       -
+select_fwd   firefox   -     -     -         -    -    -       -
+select_back  markdown  T     T     T         -    T    T       T
+select_back  visual    T     T     X         -    X    T       T
+select_back  section   -     -     -         -    -    -       -
+select_back  phone     T     -     -         -    T    -       -
+select_back  firefox   -     -     -         -    T    -       -
+ime          markdown  T     T     -         -    T    -       -
+ime          visual    X     -     -         -    T    -       -
+ime          section   -     -     -         -    -    -       -
+ime          phone     -     -     -         -    -    -       -
+ime          firefox   -     -     -         -    -    -       -
+completion   markdown  X     -     -         -    T    -       -
+completion   visual    T     -     -         -    T    -       -
+completion   section   T     -     -         -    -    -       -
+completion   phone     -     -     -         -    -    -       -
+completion   firefox   -     -     -         -    -    -       -
+dialog       markdown  T     -     -         -    T    -       -
+dialog       visual    T     -     -         -    T    -       -
+dialog       section   -     -     -         -    -    -       -
+dialog       phone     -     -     -         -    -    -       -
+dialog       firefox   -     -     -         -    -    -       -
+undo         markdown  T     -     T         -    T    -       -
+undo         visual    T     -     X         -    T    -       -
+undo         section   T     -     -         -    -    -       -
+undo         phone     -     -     -         -    -    -       -
+undo         firefox   -     -     -         -    -    -       -
+scrolled     markdown  T     T     T         -    T    T       T
+scrolled     visual    T     T     X         -    X    T       T
+scrolled     section   -     -     -         -    -    -       -
+scrolled     phone     T     T     -         -    -    -       -
+scrolled     firefox   -     -     -         -    -    -       -
+upload       markdown  T     -     -         -    T    -       -
+upload       visual    T     -     -         -    T    -       -
+upload       section   -     -     -         -    -    -       -
+upload       phone     -     -     -         -    -    -       -
+upload       firefox   -     -     -         -    -    -       -
+"""
+
+VISUAL_BLOCK = ("the visual editor puts a changed paragraph in whole: her caret and selection "
+                "leave their characters for the next block")
+
+# Why a cell marked X fails today: (doing, surface, place).
+XFAIL = {
+    ("typing", "markdown", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
+    ("typing", "visual", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
+    ("typing", "section", "next"): "a change to the next line brings up the banner (git's merge takes adjacent lines as one)",
+    ("typing", "visual", "paragraph"): VISUAL_BLOCK,
+    ("select_fwd", "visual", "paragraph"): VISUAL_BLOCK,
+    ("select_fwd", "visual", "line"): VISUAL_BLOCK,
+    ("select_back", "visual", "paragraph"): VISUAL_BLOCK,
+    ("select_back", "visual", "line"): VISUAL_BLOCK,
+    ("scrolled", "visual", "paragraph"): VISUAL_BLOCK,
+    ("scrolled", "visual", "line"): VISUAL_BLOCK,
+    ("undo", "visual", "paragraph"): VISUAL_BLOCK,
+    ("ime", "visual", "above"): "a change landing mid-composition ends it in the visual editor: the composed か stays beside the committed 漢",
+    ("completion", "markdown", "above"): "the markdown editor's completion closes when a change lands",
+    ("typing", "firefox", "above"): "in Firefox the caret's line moves down by the lines put in above (Chromium's scroll anchoring keeps it; the editor doesn't)",
+    ("typing", "section", "heading"): "a section's save can't find its section once its heading changed: the banner (409), though no line of hers changed",
+    ("select_fwd", "section", "heading"): "an idle section editor takes nothing once its heading changed (the answer gives no text): it shows the old heading",
+}
+
+# Why a cell marked - isn't tested: the first pattern (doing, surface,
+# place; fnmatch) that matches.
+WHY_NOT = [
+    (("*", "*", "next"), "a live take has nothing of hers to merge: the next line matters only to a save's merge (typing)"),
+    (("ime", "firefox", "*"), "untestable: Firefox has no DevTools protocol to compose with"),
+    (("*", "firefox", "*"), "Firefox runs a smoke subset only (typing and a backward selection), for time"),
+    (("ime", "*", "*"), "a composition is typing to the save that merges: the typing row covers each place, this row where it lands"),
+    (("scrolled", "section", "*"), "untestable: a section's editor holds one short section, the window has nothing to scroll"),
+    (("dialog", "section", "*"), "untestable: a section's editor has no Rename… (a whole page's only)"),
+    (("*", "section", "*"), "the section editor's own places are in the typing row; this state is the whole page's"),
+    (("*", "phone", "*"), "the phone runs the rows its size can change (layout, scroll); the rest is the desktop's code path"),
+    (("*", "*", "*"), "the place reaches this state only through the caret and her line, which the typing and selection rows check at every place"),
+]
+
+ROWS = [line.split() for line in MATRIX.strip().splitlines()]
+COLUMNS = ROWS[0][2:]
+CELLS = {(r[0], r[1], place): mark for r in ROWS[1:] for place, mark in zip(COLUMNS, r[2:])}
+
+def why_not(cell):
+    return next((why for pattern, why in WHY_NOT
+                 if all(fnmatch.fnmatchcase(part, p) for part, p in zip(cell, pattern))), None)
+
+
+INTRO = "".join(f"Intro line {i}.\n\n" for i in range(24))
+TAIL = "\n\n".join(f"Tail line {i}." for i in range(40)) + "\n"
+PARAGRAPH = "Alpha line one.\nAlpha target word here.\nAlpha line three.\nAlpha line four.\n\n"
+PAGE = ("# Plans\n\n## Intro\n\n" + INTRO + "## One\n\n" + PARAGRAPH
+        + "## Two\n\nBeta paragraph.\n\n## Tail\n\n" + TAIL)
+SECTION = 2      # ## One (# Plans is 0)
+READ = "Tail line 12."   # the line alice reads, scrolled away
+
+# bob's change at each place, made on the page as it is.
+LANDS = {
+    "above": lambda t: t.replace("## Intro\n\n", "## Intro\n\nNew by bob.\n\n", 1),
+    "below": lambda t: t.replace("Beta paragraph.", "Beta paragraph by bob."),
+    "paragraph": lambda t: t.replace("Alpha line four.", "Alpha line four by bob."),
+    "next": lambda t: t.replace("Alpha line three.", "Alpha line three by bob."),
+    "line": lambda t: t.replace("word here.", "word here by bob."),
+    "heading": lambda t: t.replace("## One\n", "## One by bob\n"),
+    "deleted": lambda t: re.sub(r"Alpha line one\.\n.*?Alpha line four\.\n\n", "", t, flags=re.S),
+}
+
+# Where the same lines change: the banner, not a merge.
+CLASHES = {"line", "deleted"}
+
+
+def section_of(text):
+    """## One's section as its editor holds it (to the next heading, the
+    blank lines before it left out)."""
+    m = re.search(r"^## One.*?(?=^## Two)", text, re.S | re.M)
+    return m.group(0).rstrip("\n")
+
+
+def test_every_cell_is_tested_or_says_why():
+    """Each cell of the matrix is tested, expected to fail with a reason,
+    or not tested with one; no reason is left for a cell that has none."""
+    assert COLUMNS == list(PLACES)
+    assert {(d, s) for d, s, _ in CELLS} == {(d, s) for d in DOING for s in SURFACES}
+    assert len(CELLS) == len(DOING) * len(SURFACES) * len(PLACES)
+    assert set(CELLS.values()) <= set("TX-")
+    gaps = [c for c, m in CELLS.items() if m == "-" and not why_not(c)]
+    assert gaps == []
+    assert {c for c, m in CELLS.items() if m == "X"} == set(XFAIL)
+    assert all(XFAIL.values())
+
+
+def cell_params(surfaces):
+    params = []
+    for (doing, surface, place), mark in CELLS.items():
+        if surface not in surfaces or mark == "-":
+            continue
+        marks = [pytest.mark.xfail(strict=True, reason=XFAIL[doing, surface, place])] if mark == "X" else []
+        params.append(pytest.param(doing, surface, place, "visual" if surface == "visual" else "markdown",
+                                   marks=marks, id=f"{doing}-{surface}-{place}"))
+    return params
+
+
+@pytest.fixture()
+def together(new_page, wiki, monkeypatch, playwright_driver, base_url):
+    """plans written and committed; bob signed in, no browser (his request
+    context); open(surface) gives alice's editor on it, her live question
+    off (no take but the one the test asks for)."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+    wiki.write("plans", PAGE)
+    wiki.write("garden", "# Garden\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Plans")
+    bob = playwright_driver.request.new_context(base_url=base_url)
+    bob.post("/login", form={"username": "bob", "password": "pw"})
+
+    def open_(surface):
+        alice = new_page(viewport=PHONE if surface == "phone" else DESKTOP)
+        alice.request.post("/login", form={"username": "alice", "password": "pw"})
+        alice.route("**/api/page-hash/**", lambda route: route.abort())
+        alice.goto(f"/edit/plans?section={SECTION}" if surface == "section" else "/edit/plans")
+        return alice
+
+    yield open_, bob
+    bob.dispose()
+
+
+class Held:
+    """alice's requests to a path held back until let go (no answer meanwhile)."""
+
+    def __init__(self, pg, pattern):
+        self.pg, self.pattern, self.routes = pg, pattern, []
+        pg.route(pattern, lambda route: self.routes.append(route))
+
+    def wait(self):
+        wait_until(self.pg, lambda: self.routes, settled=False)
+
+    def let_go(self):
+        self.pg.unroute(self.pattern)
+        for route in self.routes:
+            route.continue_()
+
+
+def drop_file(pg, editor):
+    """A small text file dropped on the editor at its caret."""
+    files = pg.evaluate_handle("""() => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['hello'], 'notes.txt', { type: 'text/plain' }));
+        return dt;
+    }""")
+    editor.locator.dispatch_event("drop", {"dataTransfer": files})
+
+
+def run_cell(doing, surface, place, together, wiki):
+    """alice does `doing` on `surface`, bob's change lands at `place`, and
+    what the spec says must hold is checked."""
+    open_, bob = together
+    alice = open_(surface)
+    editor = page_editor(alice)
+    keys = alice.keyboard
+    saves = Held(alice, "**/api/save/plans")
+    upload = cdp = None
+
+    def caret_at(anchor):
+        """The caret after anchor, its line in the window's middle, as
+        where one works."""
+        editor.caret_after(anchor)
+        alice.evaluate("y => window.scrollBy(0, y)", editor.caret_spot().top - 400)
+
+    # What she is doing.
+    if doing in ("typing", "scrolled"):
+        caret_at("Alpha tar")
+        if doing == "typing":
+            keys.type("XY")
+    elif doing == "select_fwd":
+        caret_at("Alpha target")
+        for _ in "target":
+            keys.press("ArrowLeft")
+        for _ in "target":
+            keys.press("Shift+ArrowRight")
+    elif doing == "select_back":
+        caret_at("Alpha target")
+        for _ in "target":
+            keys.press("Shift+ArrowLeft")
+    elif doing == "ime":
+        caret_at("Alpha tar")
+        cdp = alice.context.new_cdp_session(alice)
+        cdp.send("Input.imeSetComposition", {"text": "か", "selectionStart": 1, "selectionEnd": 1})
+    elif doing == "completion":
+        caret_at("word here.")
+        keys.type(" [[")
+        expect(alice.locator(".wikilink-ac")).to_be_visible()
+    elif doing == "dialog":
+        alice.locator(".edit-bar .page-menu-btn").click()
+        alice.get_by_role("menuitem", name="Rename…").click()
+        alice.locator("#page-rename-input").fill("plans-renamed")
+    elif doing == "undo":
+        caret_at("Alpha tar")
+        keys.type("XY")
+        saves.wait()
+        with alice.expect_response("**/api/save/plans"):
+            saves.let_go()
+        expect(alice.locator("#save-dot")).not_to_have_class("save-dot unsaved")
+        saves = Held(alice, "**/api/save/plans")
+        keys.press("Control+z")
+        editor.expect_text(re.compile("Alpha target word"))
+    elif doing == "upload":
+        upload = Held(alice, "**/api/upload")
+        caret_at("word here.")
+        drop_file(alice, editor)
+        upload.wait()
+    if doing == "scrolled":
+        alice.evaluate("y => window.scrollBy(0, y)", editor.text_top(READ) - 300)
+    if doing == "upload" and surface == "visual":
+        # The visual editor saves nothing while a file uploads: bob's change
+        # waits on the server until the file is in, and lands with her save.
+        save_elsewhere(bob, "plans", LANDS[place](wiki.read("plans")))
+        upload.let_go()
+        editor.expect_text(re.compile(re.escape("word here.[notes.txt](/_assets/notes.txt)")))
+    # Typed (the dot says so): her auto-save went, held back, and merges;
+    # else her editor takes the change live.
+    typed = "unsaved" in alice.locator("#save-dot").get_attribute("class")
+    if typed:
+        saves.wait()
+    else:
+        saves.let_go()
+
+    # How it is before bob's change.
+    mine = editor.text()
+    spot = editor.caret_spot(5)
+    selected = editor.selected_text()
+    backward = editor.selection_backward()
+    read_top = editor.text_top(READ) if doing == "scrolled" else None
+    page_then = wiki.read("plans")
+    whole_mine = page_then.replace(section_of(page_then), mine) if surface == "section" else mine
+
+    # bob's change lands.
+    want_page = LANDS[place](whole_mine)
+    if not (doing == "upload" and surface == "visual"):
+        save_elsewhere(bob, "plans", LANDS[place](page_then))
+    clash = typed and place in CLASHES
+    if typed:
+        with alice.expect_response("**/api/save/plans"):
+            saves.let_go()
+    else:
+        alice.unroute("**/api/page-hash/**")
+        ask_now(alice)
+    want = section_of(want_page) if surface == "section" else want_page
+
+    # What must hold.
+    if clash:
+        expect(alice.locator(".conflict-banner")).to_be_visible()
+        assert editor.text() == mine, "her text is kept under the banner"
+    else:
+        editor.expect_text(want)
+        expect(alice.locator(".conflict-banner")).to_have_count(0)
+        if typed:
+            assert wiki.read("plans") == want_page, "the page holds her typing and his change"
+    if doing == "dialog":
+        expect(alice.locator("#page-rename-dialog")).to_be_visible()
+        expect(alice.locator("#page-rename-input")).to_be_focused()
+        expect(alice.locator("#page-rename-input")).to_have_value("plans-renamed")
+        return
+    expect(editor.locator).to_be_focused()
+    if doing == "completion":
+        expect(alice.locator(".wikilink-ac")).to_be_visible()
+    if place == "deleted" and not clash:
+        return   # her paragraph is gone: no character for the caret to stay on
+    now = editor.caret_spot(5)
+    assert (now.before, now.after) == (spot.before, spot.after), "the caret stays on its character"
+    if doing == "scrolled":
+        assert abs(editor.text_top(READ) - read_top) <= 4, "the line she reads stays where it was"
+    elif surface != "section":   # a section's page can't scroll to keep it
+        assert abs(now.top - spot.top) <= 4, "the caret's line stays where it was in the window"
+    assert (editor.selected_text(), editor.selection_backward()) == (selected, backward), "the selection is kept"
+    if clash or doing == "completion":
+        return
+    if doing == "ime":   # the composition ends where it began
+        cdp.send("Input.insertText", {"text": "漢"})
+        editor.expect_text(want.replace("tarかget", "tar漢get"))
+        return
+    if doing == "upload":   # its link goes in its placeholder's place
+        if surface != "visual":
+            upload.let_go()
+        editor.expect_text(want.replace("[notes.txt]()", "[notes.txt](/_assets/notes.txt)"))
+        return
+    if want != mine:   # the change that landed is one undo step
+        keys.press("Control+z")
+        editor.expect_text(mine)
+
+
+@pytest.mark.parametrize("doing,surface,place,editor_surface",
+                         cell_params({"markdown", "visual", "section", "phone"}), indirect=["editor_surface"])
+def test_a_change_lands(doing, surface, place, editor_surface, together, wiki):
+    run_cell(doing, surface, place, together, wiki)
+
+
+@pytest.fixture(scope="module")
+def firefox(playwright_driver):
+    """Firefox, launched from this worker's Playwright (test_firefox.py's way)."""
+    b = playwright_driver.firefox.launch()
+    yield b
+    b.close()
+
+
+class TestFirefox:
+    """The Firefox cells: the same, in Firefox."""
+
+    @pytest.fixture()
+    def browser(self, firefox):
+        return firefox
+
+    @pytest.mark.parametrize("doing,surface,place,editor_surface", cell_params({"firefox"}),
+                             indirect=["editor_surface"])
+    def test_a_change_lands(self, doing, surface, place, editor_surface, together, wiki):
+        run_cell(doing, surface, place, together, wiki)

@@ -75,6 +75,16 @@ _MARKDOWN_SPOT = """async (ta, n) => {
 }"""
 
 
+# The viewport y of the line that holds a text's first occurrence (its
+# top, in CSS pixels), measured as _MARKDOWN_SPOT measures the caret's.
+_MARKDOWN_TEXT_TOP = """async (ta, text) => {
+    const { textCoords } = await import('/public/js/completion.js');
+    const i = ta.value.indexOf(text);
+    if (i < 0) throw new Error('not in the field: ' + text);
+    return ta.getBoundingClientRect().top - ta.scrollTop + textCoords(ta, [i])[0].top;
+}"""
+
+
 class MarkdownField:
     """One markdown field, now a textarea."""
 
@@ -103,6 +113,16 @@ class MarkdownField:
         """The caret's spot: n characters of its line on each side, its
         line's viewport y."""
         return CaretSpot(*self.locator.evaluate(_MARKDOWN_SPOT, n))
+
+    def selection_backward(self) -> bool:
+        """Whether the selection runs backward (its head, where the caret
+        shows, before its anchor)."""
+        return self.locator.evaluate("ta => ta.selectionDirection === 'backward'")
+
+    def text_top(self, text: str) -> float:
+        """The viewport y of the line that holds the first occurrence of
+        text: where a person reading that line sees it."""
+        return self.locator.evaluate(_MARKDOWN_TEXT_TOP, text)
 
     # Changing it.
 
@@ -191,6 +211,22 @@ _VISUAL_SPOT = """async n => {
 }""" % _LIVE
 
 
+# The viewport y of the line where a text first occurs in the doc's text
+# (one text node, as _VISUAL_CARET_AFTER finds it).
+_VISUAL_TEXT_TOP = """async text => {
+    %s
+    const { view } = s.editor;
+    let at = -1;
+    view.state.doc.descendants((node, pos) => {
+        if (at >= 0 || !node.isText) return at < 0;
+        const i = node.text.indexOf(text);
+        if (i >= 0) at = pos + i;
+    });
+    if (at < 0) throw new Error('not in the editor: ' + text);
+    return view.coordsAtPos(at).top;
+}""" % _LIVE
+
+
 class VisualField:
     """The page editor's visual surface. Read and changed through the live
     surface (editor.js's editorSurface), so a swap to markdown meanwhile
@@ -198,7 +234,7 @@ class VisualField:
 
     def __init__(self, scope):
         self.page = getattr(scope, "page", scope)
-        self.locator = scope.locator("#editor-form .zv-host [contenteditable]")
+        self.locator = scope.locator("#editor-form .zv-host [contenteditable=true]")   # not a leaf inline node's (a soft break: false)
 
     def _live(self, body: str, arg=None):
         return self.page.evaluate("async a => { %s %s }" % (_LIVE, body), arg)
@@ -241,6 +277,14 @@ class VisualField:
         """The caret's spot: n characters of its block on each side, its
         line's viewport y."""
         return CaretSpot(*self.page.evaluate(_VISUAL_SPOT, n))
+
+    def selection_backward(self) -> bool:
+        """Whether the selection runs backward (its head before its anchor)."""
+        return self._live("const { anchor, head } = s.editor.state.selection; return head < anchor;")
+
+    def text_top(self, text: str) -> float:
+        """The viewport y of the line where text first occurs."""
+        return self.page.evaluate(_VISUAL_TEXT_TOP, text)
 
     def selected_text(self) -> str:
         return self._live("const { from, to } = s.editor.state.selection;"
@@ -387,3 +431,25 @@ def switch_editor(page, to: str):
     expect(item).to_have_text(_SWITCH_ITEM[to])
     item.click()
     expect(item).to_be_hidden()
+
+
+def ask_now(pg, timeout: float = 8000):
+    """Makes pg's editor ask now whether its page changed, as it does every
+    5 s while someone is at the tab (js/util.js whileUsed, which also asks
+    when the tab comes to the front: the visibilitychange this sends), and
+    waits for the answer. Its routes for /api/page-hash/ are up to the test
+    (an abort there leaves it asking nothing)."""
+    with pg.expect_response("**/api/page-hash/**", timeout=timeout):
+        pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+
+
+def save_elsewhere(request, slug: str, text: str):
+    """Saves text onto slug as another editor's auto-save does, signed in as
+    request is (an APIRequestContext of its own): onto the hash an editor
+    opened now holds, so it is no merge on this side. Another person's
+    change landing, without a browser for them."""
+    page = request.get(f"/edit/{slug}")
+    found = re.search(r'id="section-file-hash" value="([^"]*)"', page.text())
+    assert page.ok and found, f"no editor on {slug}: {page.status}"
+    res = request.post(f"/api/save/{slug}", form={"content": text, "file_hash": found.group(1), "merge": "1"})
+    assert res.ok and not res.json().get("merged"), f"the save onto {slug}: {res.status} {res.text()[:200]}"
