@@ -656,23 +656,29 @@ def test_a_change_landing_moves_no_selection_end_over_a_block_beside_it(beside, 
     assert editor.text().count(block) == 2, "nothing she didn't select is taken out"
 
 
-# The block before her selection when bob takes out all of it.
-SELECT_ACROSS_BEFORE = {
-    "paragraph": "Before.",
-    "heading": "### Before",
-    "code": "```\nbefore\n```",
+# A block beside her selection when bob takes out all of it: before it,
+# or after it (a rule or an HTML box there must not end up selected
+# whole, or a key typed or a Backspace takes it out).
+SELECT_ACROSS_GONE = {
+    "paragraph": ("Before.", False),
+    "heading": ("### Before", False),
+    "code": ("```\nbefore\n```", False),
+    "rule_after": ("---", True),
+    "html_after": ("<div>box</div>", True),
 }
 
 
 @pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
-@pytest.mark.parametrize("before", SELECT_ACROSS_BEFORE)
+@pytest.mark.parametrize("beside", SELECT_ACROSS_GONE)
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
-def test_a_change_taking_out_all_of_a_selection_joins_no_blocks(before, backward, editor_surface, together, wiki):
-    """Nothing of her selection left: no join of the blocks beside it
-    selected, so a key typed and a Backspace leave them apart."""
-    block = SELECT_ACROSS_BEFORE[before]
-    wiki.write("plans", PAGE.replace("Intro line 20.", block))
-    wiki.git("commit", "-qam", "Block before")
+def test_a_change_taking_out_all_of_a_selection_leaves_the_blocks_beside_it(beside, backward, editor_surface,
+                                                                            together, wiki):
+    """Nothing of her selection left: a caret, no join of the blocks beside
+    it and no block selected, so a key typed and a Backspace leave them."""
+    block, after = SELECT_ACROSS_GONE[beside]
+    wiki.write("plans", PAGE.replace("Intro line 23.", f"{block}\n\nIntro line 23.") if after
+               else PAGE.replace("Intro line 20.", block))
+    wiki.git("commit", "-qam", "Block beside")
     open_, bob = together
     alice = open_("visual")
     editor = page_editor(alice)
@@ -685,6 +691,23 @@ def test_a_change_taking_out_all_of_a_selection_joins_no_blocks(before, backward
     editor.expect_text(re.compile(apart))
     editor.press("Backspace")
     editor.expect_text(re.compile(apart))
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_change_from_a_selection_end_to_past_the_other_selects_nothing(editor_surface, together, wiki):
+    """bob's change in her block from right at her selection's start to
+    past its end lands as one replace with her end inside it: no text of
+    hers surely left, so a caret, not his text and the rest of her block
+    selected (a Backspace would take them out)."""
+    open_, bob = together
+    alice = open_("visual")
+    editor = page_editor(alice)
+    editor.select_text("line 21")
+    assert editor.selected_text() == "line 21"
+    kept_view_land(alice, bob, wiki, lambda t: t.replace("Intro line 21.", "Intro XXline 21.!"))
+    assert editor.selected_text() == "", "nothing she selected is surely left"
+    editor.press("Backspace")
+    editor.expect_text(re.compile(r"Intro XXline 21\."))
 
 
 class TestFirefox:

@@ -740,8 +740,10 @@ function replaceChanged(tr, from, to, nodes) {
 // (its block taken out, or replaced whole) goes back inside, to the
 // nearest text of the selection, never outward (the join to a block
 // beside it isn't selected). Where nothing of it is left (an end finds
-// no text, or the ends meet), the selection is TextSelection's own
-// mapping (a caret where its text went).
+// no text, or the ends meet), a caret where TextSelection's own mapping
+// puts its head, or at the nearest text from there: that mapping itself
+// could select a block (a rule) or text she never selected (an end
+// inside a change that starts at the other end).
 function keepEnds(tr, { anchor, head }) {
   const end = (pos, out) => {
     const $pos = tr.doc.resolve(tr.mapping.map(pos, -out));
@@ -750,7 +752,11 @@ function keepEnds(tr, { anchor, head }) {
   const $from = end(Math.min(anchor, head), -1), $to = end(Math.max(anchor, head), 1);
   if ($from && $to && $from.pos < $to.pos) {
     tr.setSelection(head < anchor ? new TextSelection($to, $from) : new TextSelection($from, $to));
+    return;
   }
+  const $head = tr.doc.resolve(tr.mapping.map(head));
+  const $caret = $head.parent.inlineContent ? $head : (TextSelection.findFrom($head, 1, true) || TextSelection.findFrom($head, -1, true))?.$head;
+  if ($caret) tr.setSelection(new TextSelection($caret));
 }
 
 // An empty paragraph of no block: it writes nothing.
