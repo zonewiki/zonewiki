@@ -118,8 +118,8 @@ func (sv *Server) editPage(w http.ResponseWriter, r *http.Request) {
 func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 	slug := a.slug
 	f, chip := sv.frameOf(rq, slug, a.content), template.HTML("")
+	path := sv.wk.Access.PagePathKey(slug)
 	if !a.isNew {
-		path := sv.wk.Access.PagePathKey(slug)
 		var err error
 		f, chip, err = sv.frameLinked(rq, slug, path, a.content, func([]wiki.TaskLink, []render.PageHeading) []string {
 			var links []string
@@ -129,12 +129,11 @@ func (sv *Server) frameEditor(rq *shared.Req, a *editAsked, v *editView) error {
 		if err != nil {
 			return err
 		}
-		f.Editing = true // the file row holds who else is editing (file_row)
-		if !v.HasSection {
-			f.FileRowHTML = sv.fileRowOf(rq, f, path, a.content, false)
-		}
 	}
-	f.Editing = true
+	f.Editing = true // the file row holds who else is editing (file_row)
+	if !a.isNew && !v.HasSection {
+		f.FileRowHTML = sv.fileRowOf(rq, f, path, a.content, false)
+	}
 	if f.FileRowHTML == "" {
 		f.FileRowHTML = seenRow(f) // a section, a new page: who sees it alone
 	}

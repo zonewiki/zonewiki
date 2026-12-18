@@ -32,6 +32,7 @@ def test_editors_say_who_else_is_editing(page, new_page, wiki, monkeypatch):
         bob.mouse.move(3, 3)
         bob.mouse.move(9, 9)
     expect(bob.locator("#editing-note")).to_have_text("alice is also editing")
+    expect(bob.locator(".page-file-row")).to_be_visible()  # the note shows its row
 
     page_editor(bob).caret_after("Beds.")
     with bob.expect_response("**/api/save/garden") as saved:
