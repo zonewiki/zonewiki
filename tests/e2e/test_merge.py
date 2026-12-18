@@ -477,10 +477,11 @@ def test_merge_by_hand_before_the_visual_editor_loads_says_why(clash, wiki):
     form = alice.locator("#editor-form")
     expect(form).to_have_attribute("data-surface", "markdown")
     expect(alice.locator("#editor-note")).to_have_text("Merging by hand is done in the markdown editor.")
+    assert held, "the visual editor's module was never asked for"
     for route in held:
         route.continue_()
     alice.unroute("**/js/visual/surface.js*")
-    alice.wait_for_timeout(300)   # the visual editor loaded meanwhile stays out
+    expect(form.locator(".zv-wrap")).to_have_count(1)   # loaded now, and it stays out
     expect(form).to_have_attribute("data-surface", "markdown")
     assert page_editor(alice).text().count("<<<<<<<") == 1
 
