@@ -105,7 +105,7 @@ Which: the one the user last switched to with the editor's switch, else the wiki
 
 ### Auto-save while typing
 
-Debounced 1 s after the user stops typing (`SAVE_AFTER` in `js/editsync.js`), the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
+Debounced 2 s after the user stops typing (`SAVE_AFTER` in `js/editsync.js`; not sooner: two typing in one paragraph would meet more clashes, and the writer changing make more versions), the editor silently POSTs to `POST /api/save/<slug>`, which writes the file to disk (no git commit, no redirect).
 An unsaved-changes indicator (`●` dot beside Done) appears while there are unsaved changes and disappears when auto-save completes.
 Until a version takes the text, the page's view says whose edits it is: "Your edits, not saved yet" with Continue editing and Save as a version to its writer, "bob's edits, not saved yet" with the changes to others who see the page, "bob is editing now" while bob has its editor open (Edits not saved yet in `docs/spec/routes.md`).
 
@@ -130,7 +130,7 @@ A save on leaving that fails is tried again as any failed save (When a save fail
 ### When a save fails
 
 An auto-save that fails, with no answer (the network gone, a time limit), a server error (5xx) or an answer that isn't the save API's (a proxy's page, the login page of a session that ended), keeps the dot on and shows the "⚠ Not saved:" banner once for each reason in a row (put up again when the reason changes, as from no answer to a session that ended), "Zonewiki couldn’t be reached." or "Zonewiki couldn’t write the page (its log says why).", for an ended session "you’re no longer signed in. Log in again in another tab, then come back here.", then "Your text is still here." (`failed` in `js/editsync.js`).
-It is tried again after 2 seconds, then 4, 8, 16, at most every 30, while the editor holds text not saved, until a save succeeds; a key typed meanwhile sends it 1 second after the last key, as always (the first try waits longer than a key's save: it gives a server or network in trouble time to come back, which typing doesn't change).
+It is tried again after 2 seconds, then 4, 8, 16, at most every 30, while the editor holds text not saved, until a save succeeds; a key typed meanwhile sends it 2 seconds after the last key, as always (the first try's 2 seconds are its own, `RETRY_FIRST`, not the key's `SAVE_AFTER`: it gives a server or network in trouble time to come back, which typing doesn't change).
 An ended session is tried again too, so the save goes through once the user has logged in again in another tab; nothing is tried while Done's post (or a link's) is under way, which carries the text.
 Done's post (or a link's) that fails the same way keeps the user in the editor with the same banner, and its text goes out by the same tries.
 While that post is out, the text is read-only, on either surface (the surface's `setReadOnly`, as under the conflict banner), so nothing is typed that the post doesn't carry; it takes keys again when the post fails or meets a conflict, the visual editor with the focus and selection it had (`test_a_refused_done_leaves_the_caret_where_it_was`), and stays read-only as a saved Done leaves for the page.
@@ -879,7 +879,7 @@ the visual editor's selection goes by the same rule over the doc (`replaceChange
 a note under Done says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
 The visual editor tints the blocks that came in (`applyText`'s blocks with no run kept: the other's, never the user's own) for 4 seconds (`zv-fresh`, `markFresh` in `js/visual/surface.js`): a ProseMirror node decoration, mapped through the typing after, that changes no text, selection or undo step, put on after the text is in (a mark that fails is only not shown); it fades out, or just goes with reduced motion. Keep mine of changes left puts the user's own text back: no mark.
 Typed on meanwhile: the other's lines go in over the typing where they are other lines (Taken while you type, below);
-where they aren't, the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 1 s later, merges again from the text it sent (or brings up the banner).
+where they aren't, the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent (or brings up the banner).
 
 #### Taken while you type
 
@@ -914,7 +914,7 @@ Every 2 seconds (`POLL_EVERY` in `js/editsync.js`), while its tab is in front an
 | Everything typed is saved, the page changed | takes the page as it is now as a merged save's text is taken (`applyMerged`, A merged save in the editor): no undo step (Undo; in the visual editor: Each block keeps its source), the note "Merged bob's changes", the new hash and section range |
 | A section editor, only other sections changed (its text the same) | takes the new hash and range alone: no note |
 | The text can't be put in (the visual editor can't show it, nor go to markdown) | nothing, no note, and not tried again for that hash |
-| Typed since its last save, the page changed in other lines | takes the changes over the typing (Taken while you type): the note, the new hash and range, the dot still on; the auto-save, 1 s after the last key, saves from that hash |
+| Typed since its last save, the page changed in other lines | takes the changes over the typing (Taken while you type): the note, the new hash and range, the dot still on; the auto-save, 2 s after the last key, saves from that hash |
 | Typed since its last save, the page changed in the lines typed or next to them | takes nothing: the auto-save merges (Merge on save) or brings up the banner (A clash) |
 | The banner up, Merge by hand's markers | asks without `hash`, takes nothing |
 | Done sent, a new page not saved yet | asks nothing |

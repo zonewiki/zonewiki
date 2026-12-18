@@ -1643,6 +1643,9 @@ def test_a_save_merged_while_a_file_uploads_keeps_its_place(page, wiki):
     visual_uploads_caret_end(page, box, "See here")
     page.keyboard.type(" x")
     visual_uploads_held_paste(page, box, "See here x", held)
+    # No question takes the change in before the save (it comes every 2 s,
+    # as the save 2 s after the key): the save is what merges it.
+    page.route("**/api/page-hash/**", lambda route: route.abort())
     wiki.write("files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
     with page.expect_response("**/api/save/files") as res:
         pass
@@ -1710,6 +1713,9 @@ def test_a_merge_keeps_the_block_typed_in_and_the_caret(page, wiki):
     visual_uploads_caret_end(page, box, "See here")
     page.keyboard.type(" x")
     caret = page.evaluate("window.visualEditorSurface.editor.state.selection.from")
+    # No question takes the change in before the save (it comes every 2 s,
+    # as the save 2 s after the key): the save is what merges it.
+    page.route("**/api/page-hash/**", lambda route: route.abort())
     wiki.write("files", "# Files\n\nSee here\n\nOther changed elsewhere\n")
     with page.expect_response("**/api/save/files") as res:
         pass

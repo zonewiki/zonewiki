@@ -149,11 +149,12 @@ async function editsyncHandMerge(e, text) {
 """
 
 
-def editsync_run(body: str) -> object:
+def editsync_run(body: str, module: Path = SYNC_MJS) -> object:
     """Run `body` (async statements ending in `return …`) with the fakes in
-    scope, and return its result as JSON."""
+    scope, and return its result as JSON; `module` another copy of
+    editsync.mjs beside SYNC_MJS to run it with."""
     script = (
-        f"import {{ editSync, SAVE_AFTER, POLL_EVERY }} from {json.dumps(SYNC_MJS.as_uri())};"
+        f"import {{ editSync, SAVE_AFTER, POLL_EVERY }} from {json.dumps(module.as_uri())};"
         + EDITSYNC_FAKES
         + "const out = await (async () => {" + body + "})();"
         "process.stdout.write(JSON.stringify(out === undefined ? null : out));"
@@ -164,7 +165,7 @@ def editsync_run(body: str) -> object:
 
 
 def test_a_key_turns_the_dot_on_and_restarts_the_timer():
-    """R2: a key sets the dot and one 1 s timer; nothing is sent."""
+    """R2: a key sets the dot and one 2 s timer; nothing is sent."""
     got = editsync_run("""
       const e = editsyncEditor();
       e.surf.type('# A\\n\\nalice b\\n');
@@ -172,27 +173,40 @@ def test_a_key_turns_the_dot_on_and_restarts_the_timer():
       await settle();
       return { dot: e.ui.dot, timers: e.clock.pending(), sent: e.sent };
     """)
-    assert got == {"dot": True, "timers": [1000], "sent": []}
+    assert got == {"dot": True, "timers": [2000], "sent": []}
 
 
-def test_the_save_follows_the_last_key_by_a_second_and_a_retry_by_two():
-    """Several editors see a change sooner: the auto-save goes 1 s after
-    the last key (SAVE_AFTER), the poll every 2 s (POLL_EVERY, which
-    js/editor.js's whileUsed is given). A failed save is tried again after
-    2 s, not the key's 1 s (the backoff waits for a server in trouble),
-    and a key meanwhile sends it 1 s after itself."""
-    got = editsync_run("""
+def test_the_save_follows_the_last_key_and_a_retry_keeps_its_own_steps():
+    """Several editors: the auto-save goes 2 s after the last key
+    (SAVE_AFTER), the poll every 2 s (POLL_EVERY, which js/editor.js's
+    whileUsed is given). A failed save is tried again after its own steps
+    (RETRY_FIRST: 2 s, then 4 s), and a key during them sends the text
+    SAVE_AFTER after itself. Both start at 2 s, so the same run on a copy
+    with SAVE_AFTER at 0.5 s tells them apart: the retry's steps stay."""
+    run = """
       const e = editsyncEditor();
       e.surf.type('# A\\n\\nalice b\\n');
       const keyed = e.clock.pending();
-      e.answers.push('throw');
+      e.answers.push('throw', 'throw');
       e.clock.fire(SAVE_AFTER);
       await settle(); await settle();
       const retry = e.clock.pending();
+      e.clock.fire(retry[0]);
+      await settle(); await settle();
+      const second = e.clock.pending();
       e.surf.type('# A\\n\\nalice bo\\n');
-      return { constants: [SAVE_AFTER, POLL_EVERY], keyed, sent: e.sent.length, retry, typed: e.clock.pending() };
-    """)
-    assert got == {"constants": [1000, 2000], "keyed": [1000], "sent": 1, "retry": [2000], "typed": [1000]}
+      return { constants: [SAVE_AFTER, POLL_EVERY], keyed, sent: e.sent.length, retry, second,
+               typed: e.clock.pending() };
+    """
+    assert editsync_run(run) == {"constants": [2000, 2000], "keyed": [2000], "sent": 2, "retry": [2000],
+                                 "second": [4000], "typed": [2000]}
+    text = SYNC_MJS.read_text(encoding="utf-8")
+    assert text.count("export const SAVE_AFTER = 2000;") == 1
+    quicker = SYNC_MJS.parent / "editsync-save500.mjs"
+    quicker.write_text(text.replace("export const SAVE_AFTER = 2000;", "export const SAVE_AFTER = 500;"),
+                       encoding="utf-8")
+    assert editsync_run(run, quicker) == {"constants": [500, 2000], "keyed": [500], "sent": 2, "retry": [2000],
+                                          "second": [4000], "typed": [500]}
     editor = (SYNC.parent / "editor.js").read_text(encoding="utf-8")
     assert "whileUsed(sync.poll, POLL_EVERY)" in editor
 
@@ -267,7 +281,7 @@ def test_a_plain_answer_takes_the_new_hash_and_the_dot_follows_the_text():
                             ["link_on", "x"], ["link_slug", "y"], ["start_char", "10"], ["end_char", "20"],
                             ["merge", "1"]]
     assert got["afterTyping"] == {
-        "dot": True, "timers": [1000],
+        "dot": True, "timers": [2000],
         "fields": [{"leftBase": None}, {"heading": "## New"}, {"hash": "h2", "start": "10", "end": "21"}]}
     assert got["second"] == [["content", "## New\nalice bob\n"], ["file_hash", "h2"], ["link_on", "x"],
                              ["link_slug", "y"], ["start_char", "10"], ["end_char", "21"], ["merge", "1"]]
@@ -309,8 +323,8 @@ def test_a_merged_answer_goes_in_only_where_the_editor_holds_what_was_sent():
     """)
     assert got == {
         "held": {"text": "merged\n", "dot": False, "notes": ["bob"], "hash": "hm", "saved": True,
-                 "marked": [1], "timers": [1000], "sent": 1},
-        "typed": {"text": "alice more\n", "dot": True, "notes": ["bob"], "hash": "hs", "timers": [1000],
+                 "marked": [1], "timers": [2000], "sent": 1},
+        "typed": {"text": "alice more\n", "dot": True, "notes": ["bob"], "hash": "hs", "timers": [2000],
                   "marked": []},
     }
 
@@ -360,7 +374,7 @@ def test_a_merged_answer_while_typing_takes_theirs_in_other_lines():
     assert got["next"]["content"] == "one AB\n\ntwo\n\nthree\nbob\n"
     del got["next"]["content"]
     assert got == {"text": "one AB\n\ntwo\n\nthree\nbob\n", "dot": True, "notes": ["bob"], "hash": "hm",
-                   "saved": False, "timersSet": 0, "timers": [1000],
+                   "saved": False, "timersSet": 0, "timers": [2000],
                    "next": {"file_hash": "hm", "merge": "1"}, "nextDot": False,
                    "typedBack": {"sent": 1, "dot": False}}
 
@@ -389,7 +403,7 @@ def test_a_merged_answer_while_typing_next_to_theirs_is_left(theirs):
       await p;
       return {{ text: e.surf.text, hash: e.ui.hash, notes: e.ui.notes, timers: e.clock.pending(), dot: e.ui.dot }};
     """)
-    assert got == {"text": "one A\n\ntwo B\n\nthree\n", "hash": "hs", "notes": ["bob"], "timers": [1000],
+    assert got == {"text": "one A\n\ntwo B\n\nthree\n", "hash": "hs", "notes": ["bob"], "timers": [2000],
                    "dot": True}
 
 
@@ -481,7 +495,7 @@ def test_nothing_is_taken_with_nothing_typed_under_a_composition():
       await m.s.autoSave();
       out.merged = { text: m.surf.text, hash: m.ui.hash };
       m.surf.comp = false;
-      m.clock.fire(1000);
+      m.clock.fire(2000);
       await m.s.poll();
       out.mergedAfter = { text: m.surf.text, hash: m.ui.hash, sent: m.sent.length };
       return out;
@@ -773,11 +787,11 @@ def test_leaving_the_page_sends_what_its_branch_says():
     """)
     nothing = {"sent": [], "hash": "h1", "timers": []}
     left = {"sent": [{"leaving": True}], "hash": "h1", "timers": []}
-    assert got["submitting"] == {**nothing, "timers": [1000]}
-    assert got["noUrl"] == {**nothing, "timers": [1000]}
+    assert got["submitting"] == {**nothing, "timers": [2000]}
+    assert got["noUrl"] == {**nothing, "timers": [2000]}
     assert got["saved"] == left
-    assert got["sameText"] == {**left, "timers": [1000]}
-    assert got["noText"] == {**left, "timers": [1000]}
+    assert got["sameText"] == {**left, "timers": [2000]}
+    assert got["noText"] == {**left, "timers": [2000]}
     section = [["file_hash", "h1"], ["start_char", "0"], ["end_char", "9"], ["merge", "1"],
                ["leaving", "1"], ["section_idx", "3"], ["section_heading", "## S"]]
     assert got["changed"] == {"sent": [{"save": [["content", "## S\nx\n"], *section], "keepalive": True}],
@@ -1246,7 +1260,7 @@ def test_done_and_a_link_post_in_the_queue_and_leave_once_saved():
     assert got["followClash"]["went"] == []
     assert got["followClean"]["went"] == ["/page/q"] and got["followClean"]["conflicts"] == []
     assert got["followThrew"] == {"went": [], "failed": [[None, "unreachable"]], "conflicts": [], "timers": [2000]}
-    assert got["timerAfterKey"] == [1000]
+    assert got["timerAfterKey"] == [2000]
     assert got["clash"] == {"conflicts": [{"error": "file_changed", "by": "bob"}], "saves": 1, "query": {}}
     assert got["bannerOnce"] == 1
     assert got["handMergeEnded"] == ["post", "hash", "save"]

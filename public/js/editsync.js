@@ -47,17 +47,20 @@ export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
 const SAVE_LIMIT = 30000;
 const POLL_LIMIT = 10000;
 
-// How soon the other editors see a change: a key's auto-save runs 1 s
+// How soon the other editors see a change: a key's auto-save runs 2 s
 // after the last key (a pause in the typing, not every key), and the
 // editor asks the page every 2 s while someone uses it (js/editor.js's
-// whileUsed; Several editors in docs/spec/editor.md).
-export const SAVE_AFTER = 1000;
+// whileUsed; Several editors in docs/spec/editor.md). A save sooner after
+// the key would bring more clashes between two typing in one paragraph
+// and more versions as the writer changes; a question sooner costs
+// neither.
+export const SAVE_AFTER = 2000;
 export const POLL_EVERY = 2000;
 
 // A save that failed and may succeed when tried again: after 2 s, then
 // twice as long each time, at most 30 s. Its own first step, not
-// SAVE_AFTER's: it waits for a server or network in trouble to come
-// back, which a quicker save after a key doesn't make any sooner.
+// SAVE_AFTER's, though both are 2 s: it waits for a server or network in
+// trouble to come back, which the typing's pace has nothing to do with.
 const RETRY_FIRST = 2000;
 const retryDelay = failures => Math.min(RETRY_FIRST * 2 ** failures, 30000);
 

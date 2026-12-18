@@ -1,7 +1,7 @@
 """How editing one page together feels, as numbers (docs/spec/testing.md,
 Two people on one page): alice and bob, each in their own browser context,
 type scripted phrases into one page at a person's pace, on the markdown and
-on the visual editor, with every timer as the editor has it (a save 1 s
+on the visual editor, with every timer as the editor has it (a save 2 s
 after the last key, a question every 2 s) and no route stubbed.
 
 Not part of the suites (its name is no test module's): run it with

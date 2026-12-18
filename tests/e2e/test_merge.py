@@ -441,14 +441,24 @@ def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
     saved(bob)
     alice.evaluate("""() => {
         const f = window.fetch;
+        window.zoneSavesHeld = 0;
+        window.zoneSavesMerged = [];
         window.fetch = async (...args) => {
+            const save = String(args[0]).includes('/api/save/');
+            if (save) window.zoneSavesHeld++;
             const res = await f(...args);
-            if (String(args[0]).includes('/api/save/')) await new Promise(r => setTimeout(r, 1000));
+            if (save) {
+                const body = await res.clone().json().catch(() => null);
+                window.zoneSavesMerged.push(Boolean(body && body.merged));
+                await new Promise(r => setTimeout(r, 1000));
+                window.zoneSavesHeld--;
+            }
             return res;
         };
     }""")
     type_after(alice, " A", "First.")
-    alice.wait_for_timeout(1300)             # the save is out (1 s after the key), its answer held back
+    alice.wait_for_timeout(2300)             # the save is out (2 s after the key), its answer held back
+    assert alice.evaluate("[window.zoneSavesHeld, window.zoneSavesMerged]") == [1, [True]]
     alice.keyboard.type("B")
     saved(alice)
     want = PAGE.replace("First.", "First. AB").replace("Second.", "Second. By Bob.")
