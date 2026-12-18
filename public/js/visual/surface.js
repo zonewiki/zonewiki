@@ -518,14 +518,22 @@ function applyText(editor, map, text, { marked = false } = {}) {
 // the editor scrolls in) shows it, else the top line it shows, the
 // scroller moved by what that line moved. The browser's scroll anchoring
 // doesn't do it with the window at its top, nor when the element it holds
-// on to is one the change replaced. change() gives its transaction.
+// on to is one the change replaced. A top line their change replaced is
+// gone: the window then stays where it was (mapped to the change's end or
+// start, or left to the browser's anchoring, it would move by what came
+// in). Only a correction: a failure to measure never keeps their text
+// out. change() gives its transaction.
 function keepingReadLine(view, change) {
-  const read = readLine(view);
+  let read = null;
+  try { read = readLine(view); } catch (e) { console.error('visual editor: the line read', e); }
   const tr = change();
   if (!read || !tr.docChanged) return;
-  const at = read.caret ? view.state.selection.head : tr.mapping.map(read.pos);
-  const dy = view.coordsAtPos(at).top - read.top;
-  if (Math.abs(dy) >= 1) read.scroller.scrollBy(0, dy);
+  try {
+    const mapped = read.caret ? null : tr.mapping.mapResult(read.pos);
+    const dy = mapped?.deleted ? read.scrolled - scrolledOf(read.scroller)
+      : view.coordsAtPos(mapped ? mapped.pos : view.state.selection.head).top - read.top;
+    if (Math.abs(dy) >= 1) read.scroller.scrollBy(0, dy);
+  } catch (e) { console.error('visual editor: the line read', e); }
 }
 
 // The caret's line where it is shown, else the first line shown below
@@ -537,8 +545,10 @@ function readLine(view) {
   if (caret.top >= top && caret.bottom <= box.bottom) return { scroller, caret: true, top: caret.top };
   const y = Math.max(top, host.top) + 1;
   const found = y < Math.min(box.bottom, host.bottom) && view.posAtCoords({ left: host.left + 1, top: y });
-  return found ? { scroller, pos: found.pos, top: view.coordsAtPos(found.pos).top } : null;
+  return found ? { scroller, pos: found.pos, top: view.coordsAtPos(found.pos).top, scrolled: scrolledOf(scroller) } : null;
 }
+
+const scrolledOf = scroller => (scroller === window ? window.scrollY : scroller.scrollTop);
 
 // For each item of b, the index of the item of a it keeps (undefined:
 // none): alignment's; of equally short ones, one that keeps item s of a

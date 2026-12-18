@@ -975,29 +975,48 @@ def test_a_merge_the_visual_editor_cant_show_goes_into_markdown(editor_surface, 
     assert wiki.read("plans") == want
 
 
-
 LONG = ("# Plans\n\n" + "".join(f"Intro paragraph {i}.\n\n" for i in range(3)) + "## List\n\n"
         + "".join(f"- Item {i:02d}\n" for i in range(40)) + "\n## End\n\nLast.\n")
 
 
+@pytest.fixture()
+def long_plans(page, new_page, wiki, monkeypatch):
+    """open(text) writes text (LONG by default) as plans and gives alice's
+    page with its editor on it (her live question off until the test asks)
+    and bob's, both signed in."""
+    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
+
+    def open_(text=LONG):
+        wiki.write("plans", text)
+        wiki.git("add", "-A")
+        wiki.git("commit", "-qm", "Plans")
+        alice, bob = page, new_page()
+        alice.request.post("/login", form={"username": "alice", "password": "pw"})
+        bob.request.post("/login", form={"username": "bob", "password": "pw"})
+        alice.goto("/edit/plans")
+        no_live_changes(alice)
+        return alice, bob
+    return open_
+
+
+def long_plans_take(alice, bob, text):
+    """bob saves text onto plans, alice's editor takes it."""
+    save_elsewhere(bob.request, "plans", text)
+    alice.unroute("**/api/page-hash/**")
+    ask_now(alice)
+    page_editor(alice).expect_text(text)
+
+
 @pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
 @pytest.mark.parametrize("where", ["top", "scrolled", "away"])
-def test_their_item_above_leaves_the_read_line_where_it_was(editor_surface, page, new_page, wiki, monkeypatch, where):
+def test_their_item_above_leaves_the_read_line_where_it_was(editor_surface, long_plans, where):
     """bob adds an item above the line alice reads, in her list: the line
     stays where it was on screen (within 2 px), the window scrolled by what
     came in. She reads the caret's line where the window shows it (top: the
     window at its top; scrolled: further down), else the top line it shows
     (away: the caret above the window). Her caret stays on its character,
     the editor keeps the focus."""
-    monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
-    wiki.write("plans", LONG)
-    wiki.git("add", "-A")
-    wiki.git("commit", "-qm", "Plans")
-    alice, bob = page, new_page()
-    alice.request.post("/login", form={"username": "alice", "password": "pw"})
-    bob.request.post("/login", form={"username": "bob", "password": "pw"})
-    alice.goto("/edit/plans")
-    no_live_changes(alice)
+    alice, bob = long_plans()
     editor = page_editor(alice)
     caret, read, before = {"top": ("Item 06", "Item 06", "Item 01"), "scrolled": ("Item 30", "Item 30", "Item 02"),
                            "away": ("Item 03", "Item 25", "Item 10")}[where]
@@ -1007,11 +1026,51 @@ def test_their_item_above_leaves_the_read_line_where_it_was(editor_surface, page
     assert alice.evaluate("scrollY > 0") == (where != "top")
     spot, top = editor.caret_spot(5), editor.text_top(read)
     assert 0 < top < alice.viewport_size["height"]
-    save_elsewhere(bob.request, "plans", LONG.replace(f"- {before}\n", f"- By bob\n- {before}\n"))
-    alice.unroute("**/api/page-hash/**")
-    ask_now(alice)
-    editor.expect_text(re.compile("- By bob\n"))
+    long_plans_take(alice, bob, LONG.replace(f"- {before}\n", f"- By bob\n- {before}\n"))
     assert abs(editor.text_top(read) - top) <= 2, "the line she reads stays where it was"
     now = editor.caret_spot(5)
     assert (now.before, now.after) == (spot.before, spot.after), "the caret stays on its character"
     expect(editor.locator).to_be_focused()
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+@pytest.mark.parametrize("change, held", [("put_before", "Item 20"), ("rewritten", "Rewritten by bob")])
+def test_their_change_at_the_top_line_leaves_the_window_where_it_was(editor_surface, long_plans, change, held):
+    """The caret above the window, alice reads its top line (Item 20, its
+    top just under the top bar), and bob's change starts right there: an
+    item put in before it (her line held, the window scrolled by the new
+    item), or that item rewritten as two (the change's first line where
+    hers was: the window doesn't scroll by what came in)."""
+    alice, bob = long_plans()
+    editor = page_editor(alice)
+    editor.caret_after("Item 03")
+    bar = alice.evaluate("parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0")
+    alice.evaluate("y => window.scrollBy(0, y)", editor.text_top("Item 20") - bar + 5)
+    top = editor.text_top("Item 20")
+    assert bar - 8 < top < bar
+    lines = {"put_before": "- By bob\n- Item 20\n", "rewritten": "- Rewritten by bob\n- Over two lines by bob\n"}
+    long_plans_take(alice, bob, LONG.replace("- Item 20\n", lines[change]))
+    assert abs(editor.text_top(held) - top) <= 2, "the window doesn't move by what came in"
+    expect(editor.locator).to_be_focused()
+
+
+WRAPPED = "- Item 20 " + "and more words " * 25 + "middle " + "and more words " * 25 + "\n"
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_their_rewrite_of_the_top_line_doesnt_scroll_the_window(editor_surface, long_plans):
+    """The caret above the window, alice reads its top line, inside a long
+    item that wraps over several lines, and bob rewrites that item (longer):
+    the read line is gone, nothing above it changed, so the window stays
+    (the item's first line where it was), rather than scrolling by what
+    came in."""
+    alice, bob = long_plans(LONG.replace("- Item 20\n", WRAPPED))
+    editor = page_editor(alice)
+    editor.caret_after("Item 03")
+    bar = alice.evaluate("parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0")
+    alice.evaluate("y => window.scrollBy(0, y)", editor.text_top("middle") - bar + 5)
+    first = editor.text_top("Item 20 and")
+    assert first < bar - 40, "the item starts above the window"
+    long_plans_take(alice, bob, LONG.replace("- Item 20\n", "- Rewritten by bob " + "other words " * 80 + "\n"))
+    assert abs(editor.text_top("Rewritten by bob") - first) <= 2, "the window doesn't move by what came in"
+
