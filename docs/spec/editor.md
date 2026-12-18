@@ -845,6 +845,7 @@ The line diff (`changedLineRuns`) gives the runs of lines the other changed (bas
 Where no run of theirs touches a line of a run of the user's or is next to one, counted in the base's lines (a line between them, at least), the field becomes its own text with theirs' runs put in: through the surface's `applyText`, as a merged text goes in (caret, selection and scroll kept, the lines marked as the other's), the note "Merged bob's changes" as for a merged save (a save's answer) or a live take.
 The editor then notes the answer's text and hash as the page's: the dot stays on while the field differs from that text, and the auto-save the typing set, neither restarted nor delayed by the change landing, sends the field's text from that hash, an ordinary save (`test_typing_on_takes_the_other_persons_lines_before_a_pause`).
 Where they touch or are next to each other, the field is left alone, as above: the next save lets the server merge, or brings up the banner. Nothing is decided inside a line.
+Nothing is taken while an input method's composition is open (an IME, a dead key: the surface's `composing()`), as a text put in under it would commit, cancel or double what is composed, nor under the banner (A clash; a live change's answer that comes after it went up): the next save, or the question after, takes it.
 The same holds for a section's editor (its text and the answer's are the section's) and on the visual surface (its text as markdown, the take its `applyText`).
 
 ### Where a change landed
@@ -1045,6 +1046,7 @@ Every surface has these, each doing exactly what the textarea code did:
 - `wikilinkAtCaret()` is the inside of the `[[…]]` around the caret, or null.
 - `updateCompletion()` offers completion for the text at the caret, as an input event would (`refresh` in `js/completion.js`).
 - `uploadsDone()`, `skipUploads()` and `linksFor(t)` are `markdownEditor`'s.
+- `composing()` says whether an input method's composition is open (an IME, a dead key): the markdown surface's between `compositionstart` and `compositionend`, the visual one's ProseMirror's `view.composing`; nothing is taken while typing meanwhile (Taken while you type).
 - `revision()` is a count that only grows: the markdown surface's at every input, every change an upload sets without one (`onChange`) and every `setText`; the visual one's at every change of its document and every `setText`.
 
 **What was saved is a revision.** A save keeps what it sent as `{content, rev, surface}`; whether the editor still holds it (the unsaved dot after a save, `saved()` and `takeMerged()` in `js/editsync.js`, Make task's "The text changed meanwhile", auto-save and the save on leaving) compares the surface and its revision, and only after a swap the text, so a large page isn't written out at every check.

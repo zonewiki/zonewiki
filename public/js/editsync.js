@@ -2,7 +2,8 @@
 // Several editors): what was saved, the hash and section it saves against,
 // and every decision on them, without the DOM. js/editor.js hands in
 //
-// - surface: () => the live surface (getText, revision, markSaved?, applyText);
+// - surface: () => the live surface (getText, revision, markSaved?, applyText,
+//   composing: an input method's composition open);
 // - clock: { setTimeout, clearTimeout };
 // - transport: save(fields, { keepalive }) posts the [name, value] pairs to
 //   /api/save/<slug>; hash(query) asks /api/page-hash/<slug>; leaving()
@@ -250,10 +251,14 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // auto-save sends the field's text from that hash, an ordinary save;
   // that auto-save stays where the typing put it (applying: the take's
   // input restarts no timer). False: the field is left alone (the runs
-  // touch, the text can't be read, or can't be shown: not tried again by
-  // the poll for that hash).
+  // touch, a composition is open, the text can't be read, or can't be
+  // shown: not tried again by the poll for that hash).
+  // A composition open (an IME, a dead key): a text put in under it would
+  // commit, cancel or double what is composed; the next save, or the poll
+  // after it ends, takes the change.
   let applying = false;
   function takeWhileTyping(base, json) {
+    if (surface().composing()) return false;
     const mine = surface().getText();
     if (mine === null || typeof json.content !== 'string') return false;
     const text = theirsOnMine(base, json.content, mine);
@@ -328,7 +333,9 @@ export function editSync({ surface, clock, transport, ui, page }) {
         json = await res.json();
       } catch { return; }
       ui.editing(json.editing);
-      if (!taking || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
+      // The banner may have come up while the question was out (Done's
+      // conflict, outside the queue): nothing taken under it.
+      if (!taking || sectionConflict || handMerge || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
       if (fields.hash !== held) return;
       if (!holds(lastSaved)) {
         if (json.content === lastSaved.content) setHash(json.file_hash, json.start_char, json.end_char);

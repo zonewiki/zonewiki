@@ -344,6 +344,63 @@ def test_typing_on_takes_the_other_persons_lines_before_a_pause(editors, wiki, e
     expect(alice.locator(".conflict-banner")).to_have_count(0)
 
 
+@pytest.mark.both_surfaces
+def test_nothing_is_taken_while_a_composition_is_open(editors, wiki, editor_surface):
+    """alice composes a character (an IME: a composition held open) after
+    typing: bob's line in another place is not put in meanwhile; once the
+    composition ends, the next question takes it, and the composed
+    character is in the page once."""
+    alice, bob = editors
+    type_after(bob, "\n\nBob's line.", "Second.")
+    saved(bob)
+    alice.route("**/api/save/**", lambda route: route.abort())
+    type_after(alice, " A", "First.")
+    cdp = alice.context.new_cdp_session(alice)
+    cdp.send("Input.imeSetComposition", {"text": "か", "selectionStart": 1, "selectionEnd": 1})
+    alice.unroute("**/api/page-hash/**")
+    ask_now(alice)
+    ask_now(alice)      # in the save queue: the first answer is taken or left by now
+    editor = page_editor(alice)
+    assert "Bob's line." not in editor.text()
+    cdp.send("Input.insertText", {"text": "か"})
+    ask_now(alice)
+    editor.expect_text(re.compile(r"First\. Aか\n[\s\S]*Bob's line\."))
+    alice.unroute("**/api/save/**")
+    alice.keyboard.type("!")
+    saved(alice)
+    want = PAGE.replace("First.", "First. Aか!").replace("Second.", "Second.\n\nBob's line.")
+    editor.expect_text(want)
+    assert wiki.read("plans") == want
+
+
+def test_a_take_in_a_section_editor_saves_into_the_right_place(editors, wiki):
+    """alice edits ## Two and types; bob adds a line to ## One (her
+    section moves) and one at her section's end (it grows): she takes his
+    line over her typing, and her next save goes into her section as it
+    is now, the page whole."""
+    alice, bob = editors
+    page = PAGE.replace("Second.", "Second.\n\nThird.\n\nFourth.")
+    wiki.write("plans", page)
+    wiki.git("commit", "-qam", "Longer")
+    bob.goto("/edit/plans")
+    alice.goto("/edit/plans?section=2")
+    page_editor(alice).expect_text("## Two\n\nSecond.\n\nThird.\n\nFourth.")
+    type_after(bob, " By Bob, a longer line.", "First.")
+    type_after(bob, "\n\nBob's line.", "Fourth.")
+    saved(bob)
+    alice.route("**/api/save/**", lambda route: route.abort())
+    with alice.expect_request("**/api/save/**"):
+        type_after(alice, " A", "Second.")
+    alice.unroute("**/api/page-hash/**")
+    ask_now(alice)
+    page_editor(alice).expect_text("## Two\n\nSecond. A\n\nThird.\n\nFourth.\n\nBob's line.")
+    alice.unroute("**/api/save/**")
+    alice.keyboard.type("B")
+    saved(alice)
+    assert wiki.read("plans") == page.replace("First.", "First. By Bob, a longer line.") \
+        .replace("Second.", "Second. AB").replace("Fourth.", "Fourth.\n\nBob's line.")
+
+
 def test_an_editor_with_the_banner_up_asks_nothing(clash):
     """The clash banner is up: the editor doesn't ask for changes, its text
     stays."""

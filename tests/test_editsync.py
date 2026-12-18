@@ -31,7 +31,7 @@ SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8").replace("'./linediff.js'", 
                                               encoding="utf-8")
 
 # The fakes. editsyncEditor(opts) makes one editor: `s` the sync, `surf`
-# the surface (type() as a key does: a new revision, then typed();
+# the surface (comp: a composition open; type() as a key does: a new revision, then typed();
 # applyText as the visual surface's, and the focused markdown one's, does:
 # a new revision and the input, so typed() too (focused false: the markdown
 # one's out of focus, which sets the text alone); markSaved as the visual
@@ -59,10 +59,11 @@ function later() {
 function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, isNew = false,
                          leftBase = null, linkFields = [], canSave = true, canPoll = true } = {}) {
   const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false, hash,
-               said: [], removed: 0, went: [], markdown: true };
+               said: [], removed: 0, went: [], markdown: true, tries: 0 };
   const makeSurface = text => ({
-    text, rev: 0, marked: [],
+    text, rev: 0, marked: [], comp: false,
     getText() { return this.text; },
+    composing() { return this.comp; },
     revision() { return this.rev; },
     focused: true,
     applyText(t) { this.text = t; if (this.focused) { this.rev++; s.typed(); } },
@@ -107,7 +108,7 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
       dot: v => { ui.dot = v; },
       mergeNote: by => ui.notes.push(by),
       editing: others => { ui.editing = others; },
-      applyMerged: t => { if (ui.refuse) return false; live.applyText(t); return true; },
+      applyMerged: t => { ui.tries++; if (ui.refuse) return false; live.applyText(t); return true; },
       fields: changed => { ui.fields.push(changed); if ('hash' in changed) ui.hash = changed.hash; },
       conflict: info => {
         ui.conflicts.push(info);
@@ -386,6 +387,117 @@ def test_a_poll_while_typing_takes_theirs_in_other_lines(base, mine, theirs, wan
     """)
     assert got == {"query": {"hash": "h1"}, "text": want, "hash": "h2", "dot": True, "notes": ["bob"],
                    "saved": False, "next": {"content": want, "file_hash": "h2", "merge": "1"}}
+
+
+def test_nothing_is_taken_while_typing_under_a_composition():
+    """A composition open (an IME, a dead key): a poll's answer and a
+    merged save's are not taken over the typing; the poll after it ends
+    takes it; the save's answer leaves the hash it was sent at."""
+    got = editsync_run("""
+      const live = { file_hash: 'h2', content: 'one\\n\\ntwo\\n\\nthree bob\\n', by: 'bob' };
+      const e = editsyncEditor({ text: 'one\\n\\ntwo\\n\\nthree\\n' });
+      e.surf.type('one A\\n\\ntwo\\n\\nthree\\n');
+      e.surf.comp = true;
+      e.answers.push(answer(200, live), answer(200, live));
+      await e.s.poll();
+      const out = { composing: { text: e.surf.text, hash: e.ui.hash, notes: e.ui.notes.length } };
+      e.surf.comp = false;
+      await e.s.poll();
+      out.after = { text: e.surf.text, hash: e.ui.hash };
+      const m = editsyncEditor({ text: 'one\\n\\ntwo\\n\\nthree\\n' });
+      m.surf.type('one A\\n\\ntwo\\n\\nthree\\n');
+      const d = later();
+      m.answers.push(d.promise);
+      const p = m.s.autoSave();
+      await settle();
+      m.surf.type('one AB\\n\\ntwo\\n\\nthree\\n');
+      m.surf.comp = true;
+      d.resolve(answer(200, { merged: true, by: 'bob', file_hash: 'hm', sent_hash: 'hs',
+                             content: 'one A\\n\\ntwo\\n\\nthree bob\\n' }));
+      await p;
+      out.saved = { text: m.surf.text, hash: m.ui.hash };
+      return out;
+    """)
+    assert got == {"composing": {"text": "one A\n\ntwo\n\nthree\n", "hash": "h1", "notes": 0},
+                   "after": {"text": "one A\n\ntwo\n\nthree bob\n", "hash": "h2"},
+                   "saved": {"text": "one AB\n\ntwo\n\nthree\n", "hash": "hs"}}
+
+
+def test_nothing_is_taken_under_a_banner_that_came_up_while_asking():
+    """The banner comes up (Done's conflict, outside the queue) while a
+    poll's question is out: its answer is not taken, typed or not."""
+    got = editsync_run("""
+      const out = {};
+      for (const typed of [false, true]) {
+        const e = editsyncEditor({ text: 'one\\n\\ntwo\\n\\nthree\\n' });
+        if (typed) e.surf.type('one A\\n\\ntwo\\n\\nthree\\n');
+        const d = later();
+        e.answers.push(d.promise);
+        const p = e.s.poll();
+        await settle();
+        e.s.leftDraft({});
+        d.resolve(answer(200, { file_hash: 'h2', content: 'one\\n\\ntwo\\n\\nthree bob\\n', by: 'bob' }));
+        await p;
+        out[typed ? 'typed' : 'idle'] = { tries: e.ui.tries, hash: e.ui.hash, notes: e.ui.notes.length };
+      }
+      return out;
+    """)
+    assert got == {"idle": {"tries": 0, "hash": "h1", "notes": 0}, "typed": {"tries": 0, "hash": "h1", "notes": 0}}
+
+
+def test_a_take_in_a_section_editor_saves_at_the_new_range():
+    """A section editor typed on: a take (poll, merged save) changes the
+    section's length and place; the next save sends the range the answer
+    gave, not the one before. The same section text from a poll (another
+    section changed): the range alone, no note. A take the surface
+    refuses isn't tried again for that hash."""
+    got = editsync_run("""
+      const sec = () => ({ start: '10', end: '33', idx: '2', heading: '## S' });
+      const text = '## S\\n\\none\\n\\ntwo\\n\\nthree';
+      const nextSave = async e => {
+        e.answers.push(answer(200, { file_hash: 'h9', start_char: 0, end_char: 1 }));
+        await e.s.autoSave();
+        const f = Object.fromEntries(e.sent.at(-1).save);
+        return { content: f.content, hash: f.file_hash, start: f.start_char, end: f.end_char };
+      };
+      const out = {};
+      const p = editsyncEditor({ text, section: sec() });
+      p.surf.type(text.replace('one', 'one A'));
+      p.answers.push(answer(200, { file_hash: 'h2', content: text + '\\nbob', start_char: 14, end_char: 41, by: 'bob' }));
+      await p.s.poll();
+      out.poll = await nextSave(p);
+      const m = editsyncEditor({ text, section: sec() });
+      m.surf.type(text.replace('one', 'one A'));
+      const d = later();
+      m.answers.push(d.promise);
+      const sent = m.s.autoSave();
+      await settle();
+      m.surf.type(text.replace('one', 'one AB'));
+      d.resolve(answer(200, { merged: true, by: 'bob', file_hash: 'hm', sent_hash: 'hs', sent_start: 10, sent_end: 35,
+                             content: text.replace('one', 'one A') + '\\nbob', start_char: 14, end_char: 43 }));
+      await sent;
+      out.merged = await nextSave(m);
+      const st = editsyncEditor({ text, section: sec() });
+      st.surf.type(text.replace('one', 'one A'));
+      st.answers.push(answer(200, { file_hash: 'h2', content: text, start_char: 20, end_char: 43, by: 'bob' }));
+      await st.s.poll();
+      out.same = { notes: st.ui.notes.length, ...(await nextSave(st)) };
+      const r = editsyncEditor({ text, section: sec() });
+      r.surf.type(text.replace('one', 'one A'));
+      r.ui.refuse = true;
+      const odd = answer(200, { file_hash: 'h2', content: text + '\\nbob', start_char: 14, end_char: 41, by: 'bob' });
+      r.answers.push(odd, odd);
+      await r.s.poll();
+      await r.s.poll();
+      out.refused = { tries: r.ui.tries, hash: r.ui.hash };
+      return out;
+    """)
+    assert got["poll"] == {"content": "## S\n\none A\n\ntwo\n\nthree\nbob", "hash": "h2", "start": "14", "end": "41"}
+    assert got["merged"] == {"content": "## S\n\none AB\n\ntwo\n\nthree\nbob", "hash": "hm", "start": "14",
+                             "end": "43"}
+    assert got["same"] == {"notes": 0, "content": "## S\n\none A\n\ntwo\n\nthree", "hash": "h2", "start": "20",
+                           "end": "43"}
+    assert got["refused"] == {"tries": 1, "hash": "h1"}
 
 
 def test_a_poll_takes_the_page_only_while_nothing_was_typed():

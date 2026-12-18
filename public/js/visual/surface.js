@@ -416,6 +416,8 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
     applyText: (text, opts) => { if (text !== getText()) applyText(editor, map, text, opts); },
     onInput: cb => { inputs.push(cb); },
     revision: () => rev,
+    // An input method's composition open: nothing put in meanwhile.
+    composing: () => editor.view.composing,
     markSaved,
     focus({ atEnd = false, preventScroll = false } = {}) {
       editor.commands.focus(atEnd ? 'end' : null, { scrollIntoView: !preventScroll });

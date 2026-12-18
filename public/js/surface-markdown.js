@@ -19,6 +19,11 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
   // upload's, onChange) and every setText (revision).
   let rev = 0;
   textarea.addEventListener('input', () => { rev++; });
+  // An input method's composition open (an IME, a dead key): nothing is
+  // put in from elsewhere meanwhile (editsync's takeWhileTyping).
+  let composing = false;
+  textarea.addEventListener('compositionstart', () => { composing = true; });
+  textarea.addEventListener('compositionend', () => { composing = false; });
   const changed = () => { rev++; onChange(); };
   const landed = changeBands(textarea);
   const tasklist = () => taskListDialog(textarea, { replaceRange: ed.replaceRange, insertBlockAfterLine: ed.insertBlockAfterLine });
@@ -56,6 +61,7 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     // Not undoable, no input event: a load, not an edit.
     setText: t => { textarea.value = t; rev++; },
     revision: () => rev,
+    composing: () => composing,
     // marked: the text is another user's change, shown where it landed.
     applyText: (t, { marked = false } = {}) => {
       const old = textarea.value;
