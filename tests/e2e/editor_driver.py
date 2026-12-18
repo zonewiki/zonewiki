@@ -25,6 +25,7 @@ expect_… methods wait as expect() does.
 
 import re
 import time
+from typing import NamedTuple
 
 from playwright.sync_api import Error as PlaywrightError, expect
 
@@ -47,6 +48,30 @@ _CARET_AFTER = """(ta, text) => {
     if (i < 0) throw new Error('not in the field: ' + text);
     ta.focus();
     ta.setSelectionRange(i + text.length, i + text.length);
+}"""
+
+
+class CaretSpot(NamedTuple):
+    """Where the caret is, as a person sees it: up to n characters of its
+    line before it and after it (the line as the surface holds it: the
+    markdown line, the visual editor's block), and the viewport y of the
+    caret's line (its top, in CSS pixels)."""
+    before: str
+    after: str
+    top: float
+
+
+# The markdown caret's spot: its line around it, and its line's top in the
+# viewport (the field's top, less its scroll, plus the line's place in the
+# text as the editor measures it: completion.js's textCoords).
+_MARKDOWN_SPOT = """async (ta, n) => {
+    const { textCoords } = await import('/public/js/completion.js');
+    const v = ta.value, c = ta.selectionStart;
+    const start = v.lastIndexOf('\\n', c - 1) + 1;
+    let end = v.indexOf('\\n', c);
+    if (end < 0) end = v.length;
+    const top = ta.getBoundingClientRect().top - ta.scrollTop + textCoords(ta, [c])[0].top;
+    return [v.slice(Math.max(start, c - n), c), v.slice(c, Math.min(end, c + n)), top];
 }"""
 
 
@@ -73,6 +98,11 @@ class MarkdownField:
 
     def selected_text(self) -> str:
         return self.locator.evaluate("ta => ta.value.slice(ta.selectionStart, ta.selectionEnd)")
+
+    def caret_spot(self, n: int = 12) -> CaretSpot:
+        """The caret's spot: n characters of its line on each side, its
+        line's viewport y."""
+        return CaretSpot(*self.locator.evaluate(_MARKDOWN_SPOT, n))
 
     # Changing it.
 
@@ -149,6 +179,18 @@ _VISUAL_CARET_AFTER = """async text => {
 }""" % _LIVE
 
 
+# The visual caret's spot: its block's text around it (a leaf inline node
+# as U+FFFC), and its line's top in the viewport (ProseMirror's coordsAtPos).
+_VISUAL_SPOT = """async n => {
+    %s
+    const { view } = s.editor, { $head, head } = view.state.selection;
+    const block = $head.parent, at = $head.parentOffset;
+    return [block.textBetween(Math.max(0, at - n), at, '', '\\ufffc').slice(-n),
+            block.textBetween(at, Math.min(block.content.size, at + n), '', '\\ufffc').slice(0, n),
+            view.coordsAtPos(head).top];
+}""" % _LIVE
+
+
 class VisualField:
     """The page editor's visual surface. Read and changed through the live
     surface (editor.js's editorSurface), so a swap to markdown meanwhile
@@ -194,6 +236,11 @@ class VisualField:
 
     def caret(self) -> int:
         raise MarkdownOnly("caret(): the visual editor's caret is no offset in the text")
+
+    def caret_spot(self, n: int = 12) -> CaretSpot:
+        """The caret's spot: n characters of its block on each side, its
+        line's viewport y."""
+        return CaretSpot(*self.page.evaluate(_VISUAL_SPOT, n))
 
     def selected_text(self) -> str:
         return self._live("const { from, to } = s.editor.state.selection;"
