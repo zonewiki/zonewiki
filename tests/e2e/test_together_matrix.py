@@ -489,6 +489,7 @@ def kept_view_completion_stays(together, wiki):
         assert kept_view_completion(alice, editor)[:2] == (items, chosen), "the same entries, the same one chosen"
         assert abs(kept_view_completion(alice, editor)[2] - below) <= 4, "the list stays under its line"
         assert editor.caret_spot(7).before == "re. [[g"
+    return alice, editor
 
 
 def test_the_completion_stays_open_with_its_query_and_choice(together, wiki):
@@ -502,6 +503,18 @@ def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
     expect(alice.locator(".wikilink-ac")).to_be_visible()
     kept_view_land(alice, bob, wiki, lambda t: t.replace("here. [[g", "here."))
     expect(alice.locator(".wikilink-ac")).to_have_count(0)
+
+
+def test_the_completion_taken_after_a_landing_replaces_her_own_word(together, wiki):
+    alice, editor = kept_view_completion_stays(together, wiki)
+    before = editor.text()
+    at = before.index("here. [[g")
+    rest = before[at + len("here. [[g"):]
+    alice.keyboard.press("Enter")
+    expect(alice.locator(".wikilink-ac")).to_have_count(0)
+    after = editor.text()
+    assert after[:at] == before[:at] and after.endswith(rest), "his lines above and below stay as they were"
+    assert re.fullmatch(r"here\. \[\[[^\]\n]+\]\]", after[at:len(after) - len(rest)]), after[at:len(after) - len(rest)]
 
 
 def test_a_landing_completes_no_shortcode_at_her_caret(together, wiki):
