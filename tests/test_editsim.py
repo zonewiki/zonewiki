@@ -8,13 +8,18 @@ a time, and moves the clock itself: an order is a function of its seed.
 
 Besides the editors: faults of the network (requests and answers lost,
 a 500, the login page for an answer) and other writers (the assistant
-over MCP as carol, the hand writing the file). At the end of every order,
+over MCP as carol, the hand writing the file); tabs end (Done, leaving)
+and come back (a left draft offered), the banner's buttons are pressed,
+and one kind of order has section editors. At the end of every order,
 once everyone pauses: rule 2, every editor without the banner shows
 exactly the page's file, nothing left pending; rule 1, every token typed
-is in the page or in its typist's field that says it isn't saved; rule 5,
+is in the page, in its typist's field that says it isn't saved, in a
+set-aside version or one Keep mine committed first, or in a left draft;
+rule 5,
 every banner stands on a base line both sides changed, one of them
 someone else (judged as the save reached the server); and no merged
-note over a field that lacks the merge. A failure prints its seed, the steps,
+note over a field that lacks the merge; nothing put into a field under
+an open composition or the banner. A failure prints its seed, the steps,
 and how to run it again:
 
     SIM_SEED=<seed> SIM_ORDER=<n> SIM_PROFILE=<p> ./run.sh quick tests/test_editsim.py -k replay
@@ -56,7 +61,7 @@ EDITSIM_USERS = {"alice": ("pw-alice", ""), "bob": ("pw-bob", ""), "carol": ("pw
 
 # The fixed seed of the random orders, and how many.
 EDITSIM_SEED = 1
-EDITSIM_ORDERS = int(os.environ.get("SIM_ORDERS", "120"))
+EDITSIM_ORDERS = int(os.environ.get("SIM_ORDERS", "200"))
 
 # The editor's faults not fixed yet, by their case in tests/sim/cases.mjs:
 # the case fails as expected, on the rule its "fails" names and nothing
@@ -74,11 +79,24 @@ KNOWN = {
         "a save whose answer was lost: the next save names the older text and is refused against the lost one",
     "nothing-is-taken-while-a-composition-is-open":
         "with nothing typed since the last save, the page's text is put in under an open composition",
+    "typing-after-done-before-it-answers-is-kept": "typing after Done, before it is answered, goes with the page",
+    "done-whose-request-fails-keeps-the-text":
+        "Done's request failing posts the form natively; that failing too, the text since the last save is lost",
+    "a-done-that-never-answers-lets-the-leaving-save-go":
+        "a Done that never answers keeps the save on leaving from going: the text since the last save is lost",
+    "a-leaving-save-that-fails-is-kept": "a save on leaving that fails is lost with the page",
+    "leaving-while-its-save-is-answered-is-no-clash-with-itself":
+        "leaving while an auto-save's answer is on its way: the save on leaving is refused against that save",
+    "done-after-the-session-ended-is-saved-after-signing-in":
+        "Done answered with the login page stops the auto-save: signed in again, the text is never saved",
+    "a-section-whose-heading-changed":
+        "a section whose heading someone else changed: its editor's next save is refused as a clash",
 }
 
 # Faults put into a copy of editsync.js, each to be caught by one rule
-# within the default orders: name -> (the texts replaced, each with its
-# replacement; the rule).
+# within the default orders, or by a named case where the random orders
+# rarely reach it: name -> (the texts replaced, each with its
+# replacement; the rule[; the case]).
 EDITSIM_PLANTS = {
     # Typing never saved: the timer is never set.
     "never-saves": ([("timer = clock.setTimeout(autoSave, 2000);", "timer = null;")], "2"),
@@ -100,6 +118,11 @@ EDITSIM_PLANTS = {
     "login-page-saved": ([("    if (res.redirected || !isAnswer(body)) throw new Error('not the save API\\'s answer');\n",
                            "    if (res.redirected || !isAnswer(body)) return { ok: true, status: res.status, res, body: { file_hash: '' } };\n")],
                          "1"),
+    # The other's lines taken while the banner is up (a left draft's,
+    # on coming back: the polls take the page's changes then).
+    "takes-under-the-banner": ([("const taking = !sectionConflict && !handMerge;", "const taking = !handMerge;"),
+                                ("if (!taking || sectionConflict || handMerge ||", "if (!taking || handMerge ||")], "take",
+                               "nothing-is-taken-under-a-left-drafts-banner"),
     # The other's lines taken while a composition is open.
     "takes-while-composing": ([("    if (surface().composing()) return false;\n", "")], "take"),
 }
@@ -140,7 +163,7 @@ def editsim_run(server: dict, tmp_path: Path, timeout: float = 300, **cfg) -> tu
     orders that failed, and the summary."""
     cfg = {**server, "out": str(tmp_path / "editsim"),
            "users": {name: pw for name, (pw, _) in EDITSIM_USERS.items()}, "assistant": EDITSIM_TOKEN,
-           "profiles": ["calm", "racy", "faulty"], "known": sorted(KNOWN), **cfg}
+           "profiles": ["calm", "racy", "faulty", "sectioned"], "known": sorted(KNOWN), **cfg}
     out = subprocess.run(["node", str(DRIVER), json.dumps(cfg)], capture_output=True, text=True,
                          cwd=REPO, timeout=timeout)
     assert out.returncode == 0, out.stderr
@@ -213,6 +236,13 @@ def test_the_rules_hold_over_random_orders(editsim_server, tmp_path):
                 for k in ("save 409", "save 500 fail", "save 200 garbage", "save lost", "save 200 answer lost",
                           "hash 500 fail", "hash 0 garbage", "hash lost", "hash 200 answer lost")}
     assert total["orders"] == EDITSIM_ORDERS, summaries
+    # The ways a tab ends met: Done, leaving, coming back to a left draft,
+    # each of the banner's buttons; section editors; and rule 1 found
+    # tokens beyond the page: in a set-aside version and a left draft.
+    ends = {k: sum(s[k] for s in summaries) for k in ("done", "left", "visits", "offered", "sectionEditors")}
+    choices = {k: sum(s["choices"].get(k, 0) for s in summaries) for k in ("theirs", "hand", "mine")}
+    placed = {k: sum(s["placed"].get(k, 0) for s in summaries) for k in ("history", "left draft")}
+    assert all(ends.values()) and all(choices.values()) and all(placed.values()), (ends, choices, placed, summaries)
     assert total["merged"] and total["taken"] and total["writes"], summaries
     assert all(verdicts.values()) and all(statuses.values()), summaries
     # Rule 2 checks about half the editors (56 % measured); one with the
@@ -234,10 +264,12 @@ def test_the_same_seed_gives_the_same_trace(editsim_server, tmp_path):
 def test_a_planted_fault_fails_its_rule(editsim_server, tmp_path, plant):
     """A fault put into editsync.js (or, merged-409, into the server's
     answer: a clean merge refused) fails its rule within the default
-    orders, seed 1's first."""
+    orders, seed 1's first, or in its named case."""
     rule = EDITSIM_PLANTS[plant][1] if plant in EDITSIM_PLANTS else "5"
     cfg = {"sync": editsim_planted(plant, tmp_path)} if plant in EDITSIM_PLANTS else {"plant": plant}
     (seed, orders), _ = editsim_default_orders()
+    if plant in EDITSIM_PLANTS and len(EDITSIM_PLANTS[plant]) > 2:
+        cfg.update(mode="case", names=[EDITSIM_PLANTS[plant][2]])
     lines, summary = editsim_run(editsim_server, tmp_path, seed=seed, orders=orders, stop=rule, tag=f"p-{plant}", **cfg)
     assert any(str(f["rule"]) == rule for line in lines for f in line["failures"]), json.dumps(summary) + editsim_failures(lines)
     print(plant, "failed rule", rule, "at order", summary["orders"] - 1)
@@ -291,7 +323,7 @@ def test_a_named_case(editsim_server, tmp_path, name, expect, fails):
     if name in KNOWN and got["failures"]:
         assert {(f["rule"], f.get("who")) for f in got["failures"]} == {(fails["rule"], fails["who"])}, got
         raise EditsimKnownFault(got["failures"])
-    assert not got["failures"], got
+    assert not got["failures"], json.dumps(got["failures"], indent=1)
     assert got["stats"]["banners"] == expect["banners"], got
 
 

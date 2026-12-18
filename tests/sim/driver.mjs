@@ -17,15 +17,24 @@
 // nothing or falls back as it says. Besides the editors: faults of the
 // network (a request lost, an answer lost, a 500, a page that isn't the
 // save API's JSON: the login page) and other writers (the assistant over
-// MCP, the hand writing the file). After an order's steps, settle (a
+// MCP, the hand writing the file). A tab ends with Done or by leaving
+// (pagehide; its requests with keepalive go on as its ghost) and comes
+// back (visit: a left draft offered with the banner); the banner's
+// buttons are steps (choose), and Merge by hand is finished keeping both
+// sides (resolve); an input method's composition is held open (compose).
+// Section editors (sections: each editor's section number or none) edit
+// a page with headings (## S1 …), never typed into by random steps.
+// After an order's steps, settle (a
 // pause: no typing, every timer run, every answer in), then the rules:
 // 2, every editor without the banner holds exactly the page's file, its
 // dot off, and nothing is left pending; 1, every token typed is in the
-// page or in its typist's field that says it isn't saved; 5, every banner
+// page, in its typist's field that says it isn't saved, in a version of
+// the page's history (Reload theirs, Keep mine) or a left draft; 5, every banner
 // stands on a real clash with someone else's change (judged when its
 // save reached the server); note, a merged note shown while the field
-// lacks the merge's lines. An editor with the banner is left to rules 1
-// and 5.
+// lacks the merge's lines; take, a text put into a field under an open
+// composition or the banner. An editor with the banner, or gone, is left
+// to rules 1 and 5.
 //
 // Run: node tests/sim/driver.mjs '<JSON>', with
 //   base: the server's address; wiki: its folder; sync: editsync.js as a
@@ -33,7 +42,8 @@
 //   assistant: carol's MCP token; known: the faults of the editor not
 //   fixed yet, by their case's name (KNOWN in test_editsim.py): exactly
 //   their symptom is let pass in random orders (FAILED_SAVE_NOT_TRIED,
-//   NOTE_OVER_UNMERGED), everything else is checked;
+//   NOTE_OVER_UNMERGED, …), or the steps that reach it aren't drawn
+//   (DONE_TYPING, …), everything else is checked;
 //   mode: 'random' (seed, orders, first, profiles; stop: a rule, the
 //   run ends at the first order it fails), 'twice' (seed,
 //   order: the order run twice and its traces compared), 'case' (names:
@@ -46,7 +56,9 @@
 // It prints one JSON line per order that failed (and per case), then one
 // summary line.
 
+import { execFile } from 'node:child_process';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import { dirname, join } from 'node:path';
 import { chooser, editPage, fakeSurface, heldResponse, heldTransport, mulberry32, orderSeed, quiet,
          recordingUi, serverAssistant, serverUser, simClock } from './fakes.mjs';
@@ -69,7 +81,15 @@ export const PROFILES = {
   faulty: { type: 22, newline: 4, delete: 4, advance: 14, poll: 10, use: 3, flush: 6, deliver: 12, release: 12,
             'lose-request': 3, 'lose-answer': 3, fail: 3, garbage: 2, hide: 1, show: 1, focus: 1, blur: 1,
             reload: 1, assistant: 3, hand: 2, compose: 2 },
+  // Section editors beside a whole page's (or two sections), and the
+  // ways a tab ends: Done, leaving, the banner's choices, coming back.
+  sectioned: { type: 24, newline: 4, delete: 3, advance: 14, poll: 10, use: 3, flush: 8, deliver: 12, release: 12,
+               hide: 1, show: 1, focus: 1, blur: 1, assistant: 2, hand: 1, compose: 2,
+               done: 2, leave: 2, visit: 4, choose: 4, resolve: 4, 'lose-request': 1 },
 };
+// The ways a tab ends and comes back, in the other profiles too.
+const ENDINGS = { done: 1, leave: 1, visit: 3, choose: 4, resolve: 4 };
+for (const name of ['calm', 'racy', 'faulty']) Object.assign(PROFILES[name], ENDINGS);
 
 // The faults of the network, each on the oldest request of an editor's
 // outbox: lost on the way (the server never saw it), its answer lost (the
@@ -97,11 +117,64 @@ const LOST_ANSWER_SELF_CLASH = 'a-save-whose-answer-was-lost-is-no-clash-with-it
 // take under a composition of exactly the answer's text (plain) is
 // counted, not failed.
 const TAKE_UNDER_COMPOSITION = 'nothing-is-taken-while-a-composition-is-open';
+// The ways Done and leaving lose text, by their cases: while known, the
+// random orders don't draw the steps that reach them (typing after Done
+// before it is answered, a fault on Done's request or the form posted
+// natively, leaving while Done waits, a fault on a gone tab's save) and
+// a save on leaving refused against the tab's own save whose answer the
+// page didn't live to get is counted as a lost answer's.
+const DONE_TYPING = 'typing-after-done-before-it-answers-is-kept';
+const DONE_FAULT = 'done-whose-request-fails-keeps-the-text';
+const DONE_HANG = 'a-done-that-never-answers-lets-the-leaving-save-go';
+const LEAVING_FAULT = 'a-leaving-save-that-fails-is-kept';
+const LEAVING_SELF_CLASH = 'leaving-while-its-save-is-answered-is-no-clash-with-itself';
 
 // The page's lines, and a text from them.
 export const linesOf = text => text.split('\n').filter((l, i, all) => !(l === '' && i === all.length - 1));
 const textOf = lines => lines.map(l => `${l}\n`).join('');
-const idOf = line => line.split(' ', 1)[0];
+// A heading's id is after its #s (## S2 a4: S2).
+const idOf = line => line.replace(/^#+ /, '').split(' ', 1)[0];
+const isHeading = line => line.startsWith('#');
+// A section of the page's lines: from its heading (by id) to the next.
+export function sectionOf(lines, id) {
+  const i = lines.findIndex(l => isHeading(l) && idOf(l) === id);
+  if (i < 0) return [];
+  const j = lines.findIndex((l, k) => k > i && isHeading(l));
+  return lines.slice(i, j < 0 ? lines.length : j);
+}
+// The lines of a conflict's text with git's markers, each clash
+// resolved as a person keeping both sides would: per line id, its words
+// from both, in order (no line twice).
+export function resolveMarkers(text) {
+  const out = [];
+  let side = null;
+  let block = [];
+  for (const l of linesOf(text)) {
+    if (/^<{7} /.test(l)) { side = 'mine'; block = []; continue; }
+    if (side && /^={7}$/.test(l)) { side = 'theirs'; continue; }
+    if (side && /^>{7} /.test(l)) {
+      const byId = new Map();
+      for (const b of block) {
+        const words = b.split(' ');
+        const id = idOf(b);
+        if (!byId.has(id)) byId.set(id, words);
+        else for (const w of words) if (!byId.get(id).includes(w)) byId.get(id).push(w);
+      }
+      out.push(...[...byId.values()].map(w => w.join(' ')));
+      side = null;
+      continue;
+    }
+    (side ? block : out).push(l);
+  }
+  return out;
+}
+
+// A request's form data from its pairs.
+const formOf = pairs => {
+  const body = new FormData();
+  for (const [k, v] of pairs) body.append(k, v);
+  return body;
+};
 
 // A clock for one editor: the shared one, with the timers it set dropped
 // when the editor goes (a reload), so a timer of a page gone never fires.
@@ -120,15 +193,23 @@ function editorClock(shared) {
 
 // One order on one page.
 export class Sim {
-  constructor({ cfg, editSync, users, assistant, slug, editors }) {
+  constructor({ cfg, editSync, users, assistant, slug, editors, sections = [] }) {
     Object.assign(this, { cfg, editSync, users, assistant, slug });
     this.clock = simClock();
     this.trace = [];
-    this.editors = EDITORS.slice(0, editors).map(([who, user]) => ({ who, user }));
+    // sections[i]: the section the i-th editor edits (its number), or none.
+    this.editors = EDITORS.slice(0, editors).map(([who, user], i) => ({ who, user, section: sections[i] ?? null }));
+    // Whose tokens a version in the page's history may hold: the typist
+    // who chose Reload theirs (set aside), everyone but who chose Keep
+    // mine (what the page held committed first).
+    this.historyFor = new Set();
+    // Tabs gone whose requests with keepalive are still on their way.
+    this.ghosts = [];
     this.counts = Object.fromEntries(this.editors.map(e => [e.who, { token: 0, line: 0 }]));
     this.counts.m = { token: 0 };
     this.counts.h = { token: 0 };
-    this.stats = { merged: 0, taken: 0, banners: 0, statuses: {}, verdicts: {}, unmergedNotes: 0, restored: 0, stale: 0, selfClashes: 0, composedTakes: 0,
+    this.stats = { done: 0, left: 0, visits: 0, offered: 0, choices: {}, sectionEditors: sections.filter(Boolean).length,
+                   placed: {}, merged: 0, taken: 0, banners: 0, statuses: {}, verdicts: {}, unmergedNotes: 0, restored: 0, stale: 0, selfClashes: 0, composedTakes: 0,
                    writes: { m: 0, h: 0 } };
     this.planted = false;
     this.known = new Set(cfg.known || []);
@@ -152,10 +233,20 @@ export class Sim {
 
   // GET /edit/<slug> as the editor's user, and a new editSync from it.
   async load(ed) {
-    const res = await this.users[ed.user].request(`/edit/${this.slug}`);
+    const res = await this.users[ed.user].request(`/edit/${this.slug}${ed.section ? `?section=${ed.section}` : ''}`,
+                                                  { redirect: 'follow' });
     const loaded = res.status === 200 ? editPage(res.body) : null;
     if (!loaded) throw new Error(`${ed.user}'s /edit/${this.slug}: ${res.status}`);
+    // A section's editor with changes left here is sent to the whole
+    // page's, which offers them.
+    if (ed.section && !loaded.page.section) {
+      this.trace.push({ who: ed.who, whole: true });
+      ed.section = null;
+    }
     ed.agreed = loaded.text;
+    ed.sectionId = ed.section ? idOf(linesOf(loaded.text)[0]) : null;
+    ed.gone = false;
+    ed.refused = false;
     ed.used = true;
     ed.clock?.drop();
     ed.clock = editorClock(this.clock);
@@ -168,9 +259,74 @@ export class Sim {
     ed.state = state;
     ed.away = null;
     ed.sync = this.editSync({ surface: () => ed.surface, clock: ed.clock, transport: ed.net.api, ui, page: loaded.page });
+    if (loaded.left) {
+      // Changes left here in conflict: offered with the banner, as the
+      // editor does on opening (its refusal judged as it was made).
+      this.stats.offered++;
+      ed.refused = true;
+      ed.sync.leftDraft(loaded.left);
+    }
   }
 
-  editor(who) { return this.editors.find(e => e.who === who); }
+  // The tab goes (pagehide, then the page is gone): the save on leaving
+  // and the requests with keepalive still go out; every other request
+  // not sent is dropped, no answer reaches the page, no timer runs.
+  // Those requests go on as the tab's ghost (this.ghosts): delivered,
+  // judged, their answers dropped.
+  depart(ed) {
+    ed.sync.leave();
+    ed.gone = true;
+    ed.clock.drop();
+    const keep = ed.net.outbox.filter(r => r.keepalive);
+    this.trace.push({ who: ed.who, gone: true, keepalive: keep.map(r => r.kind) });
+    if (keep.length) {
+      // A save the server took whose answer the page didn't live to get.
+      const lostSaved = ed.net.inbox.some(x => x.req.kind === 'save' && x.res.status === 200);
+      this.ghosts.push({ who: ed.who, user: ed.user, agreed: ed.agreed, sectionId: ed.sectionId, gone: true, ghost: true,
+                         lostSaved, state: ed.state, net: { outbox: keep, inbox: [] } });
+    }
+    ed.net = { outbox: [], inbox: [], api: null };
+  }
+
+  // Where the page went (the ui's reload, go, resubmit, submitChecked),
+  // acted on once the step's jobs ran.
+  async goAway() {
+    for (let more = true; more;) {
+      more = false;
+      for (const ed of this.editors) {
+        if (!ed.away || ed.gone) continue;
+        const { what } = ed.away;
+        ed.away = null;
+        more = true;
+        if (what === 'reload') {
+          // After Reload theirs: the page again, as it is now.
+          this.depart(ed);
+          await this.load(ed);
+        } else if (what === 'go') {
+          this.stats.done++;
+          this.depart(ed);
+        } else if (what === 'resubmit') {
+          this.doDone(ed);
+        } else {
+          // The form posted natively: the tab goes once it is answered.
+          ed.net.outbox.push({ kind: 'native', pairs: [...ed.form, ['content', ed.surface.text]] });
+        }
+        await quiet();
+      }
+    }
+  }
+
+  // Done through the submit listener: posted by the module, or natively
+  // without a hash.
+  doDone(ed) {
+    if (ed.sync.done() === null) ed.away = { what: 'submitChecked' };
+  }
+
+  // An editor by its letter; ghost: its gone tab's requests still on
+  // their way.
+  editor(who, ghost) {
+    return ghost ? this.ghosts.find(g => g.who === who && g.net.outbox.length) : this.editors.find(e => e.who === who);
+  }
 
   // Sends the oldest request of ed's outbox to the server and waits for
   // its answer, which goes to ed's inbox; with a fault (FAULTS), what it
@@ -178,6 +334,19 @@ export class Sim {
   async deliver(ed, fault = null) {
     const req = ed.net.outbox.shift();
     const user = this.users[ed.user];
+    if (req.kind === 'native') {
+      // The form posted natively: whatever comes back (the page, the
+      // editor at its conflict, an error page), the tab is on it.
+      let status = 0;
+      if (fault !== 'lose-request') {
+        const res = await user.request(`/edit/${this.slug}`, { method: 'POST', body: formOf(req.pairs), redirect: 'follow' });
+        status = res.status;
+        this.trace.push({ who: ed.who, deliver: 'native', status, at: new URL(res.url).pathname + new URL(res.url).search });
+      }
+      this.count(`native ${status}${fault ? ` ${fault}` : ''}`);
+      this.depart(ed);
+      return;
+    }
     if (req.kind === 'save') ed.saveFault = fault;
     if (fault === 'lose-request') {
       this.count(`${req.kind} lost`);
@@ -205,9 +374,10 @@ export class Sim {
     if (req.kind === 'save') {
       // What the save meets: the file as it is now (rule 5's theirs).
       theirs = await readFile(this.file(), 'utf8');
-      const body = new FormData();
-      for (const [k, v] of req.pairs) body.append(k, v);
-      res = await user.request(`/api/save/${this.slug}`, { method: 'POST', body, redirect: 'follow' });
+      res = await user.request(`/api/save/${this.slug}`, { method: 'POST', body: formOf(req.pairs), redirect: 'follow' });
+    } else if (req.kind === 'post') {
+      // Done's post (the form, the text read at its turn).
+      res = await user.request(`/edit/${this.slug}`, { method: 'POST', body: formOf(req.pairs), redirect: 'follow' });
     } else {
       res = await user.request(`/api/page-hash/${this.slug}?${new URLSearchParams(req.query)}`, { method: 'POST' });
     }
@@ -228,7 +398,8 @@ export class Sim {
     if (req.kind === 'save') this.judge(ed, req, theirs, res.status, json);
     this.count(`${req.kind} ${res.status}${fault ? ' answer lost' : ''}`);
     if (fault && req.kind === 'save' && res.status === 200) ed.lostSaved = true;
-    const answer = json ? { ...json, editing: undefined } : `${res.type} (${res.body.length} bytes)`;
+    const answer = json ? { ...json, editing: undefined }
+      : req.kind === 'post' ? new URL(res.url).pathname + new URL(res.url).search : `${res.type} (${res.body.length} bytes)`;
     this.trace.push({ who: ed.who, deliver: req.kind, sent: req.pairs || req.query, status: res.status, answer,
                       ...(fault ? { fault } : {}) });
     ed.net.inbox.push({ req, res, lost: fault === 'lose-answer' });
@@ -246,11 +417,14 @@ export class Sim {
   // can't tell from one: oracles.mjs's verdict).
   judge(ed, req, theirs, status, json) {
     const pairs = new Map(req.pairs);
-    const base = ed.agreed;
-    const mine = pairs.get('content');
+    // A section's save meets the section as the page has it now.
+    if (ed.sectionId) theirs = textOf(sectionOf(linesOf(theirs), ed.sectionId));
+    const asLines = t => (ed.sectionId ? textOf(linesOf(t)) : t);
+    const base = asLines(ed.agreed);
+    const mine = asLines(pairs.get('content'));
     const rec = { who: ed.who, status, merged: !!json?.merged, verdict: null };
     this.saves.push(rec);
-    if (pairs.get('file_hash') !== contentHash(base)) this.stats.stale++;
+    if (!ed.sectionId && pairs.get('file_hash') !== contentHash(base)) this.stats.stale++;
     if (theirs === base) rec.verdict = 'unchanged';
     else {
       const v = verdict(base, mine, theirs, ed.who, this.deleted);
@@ -260,7 +434,8 @@ export class Sim {
     this.stats.verdicts[rec.verdict] = (this.stats.verdicts[rec.verdict] || 0) + 1;
     if (status !== 409) return;
     if (bannerAllowed(rec.verdict)) return;
-    if (rec.verdict === 'self' && ed.lostSaved && this.known.has(LOST_ANSWER_SELF_CLASH)) {
+    if (rec.verdict === 'self' && ed.lostSaved
+        && this.known.has(ed.ghost ? LEAVING_SELF_CLASH : LOST_ANSWER_SELF_CLASH)) {
       this.stats.selfClashes++;
       return;
     }
@@ -272,6 +447,8 @@ export class Sim {
   // was lost: the request fails, as fetch's does).
   async release(ed) {
     const { req, res, lost } = ed.net.inbox.shift();
+    // A tab gone: no page to hand the answer to.
+    if (ed.gone) return;
     const notes = ed.state.notes;
     const applied = ed.state.applied;
     const bad = ed.state.badTakes.length;
@@ -283,6 +460,14 @@ export class Sim {
     const content = !lost && res.type.includes('json') ? JSON.parse(res.body).content : undefined;
     for (const t of ed.state.badTakes.slice(bad)) t.plain = t.text === content;
     if (!lost && req.kind === 'save' && res.status === 409) ed.refused = true;
+    if (!lost && req.kind === 'save' && res.status === 200 && res.type.includes('json')) {
+      const pairs = new Map(req.pairs);
+      if (pairs.get('set_aside') === '1' && JSON.parse(res.body).set_aside === true) this.historyFor.add(ed.who);
+      if (pairs.get('overwrite') === '1') {
+        for (const who of [...this.editors.map(e => e.who), 'm', 'h']) if (who !== ed.who) this.historyFor.add(who);
+      }
+    }
+    await this.goAway();
   }
 
   // The text ed and the page agree on after an answer handed over: a
@@ -343,10 +528,11 @@ export class Sim {
     for (let n = 0, again = true; again; n++) {
       if (n > 50) throw new Error('requests kept coming: no rest');
       again = false;
-      for (const ed of this.editors) {
+      for (const ed of [...this.editors, ...this.ghosts]) {
         while (ed.net.inbox.length || ed.net.outbox.length) {
           again = true;
-          if (ed.net.inbox.length) await this.release(ed);
+          if (ed.net.inbox.length && ed.gone) ed.net.inbox.length = 0;
+          else if (ed.net.inbox.length) await this.release(ed);
           else await this.deliver(ed);
         }
       }
@@ -378,8 +564,9 @@ export class Sim {
   // Runs one step (see the head comment).
   async run(step) {
     this.trace.push({ step });
-    const ed = step.who ? this.editor(step.who) : null;
-    const canType = ed && !ed.hidden && ed.surface.focus && !ed.state.banner;
+    const ed = step.who ? this.editor(step.who, step.ghost) : null;
+    if (step.ghost && !ed) return;
+    const canType = ed && !ed.gone && !ed.ghost && !ed.hidden && ed.surface.focus && !ed.state.banner;
     const at = (lines, id) => {
       const i = lines.findIndex(l => idOf(l) === id);
       return i >= 0 ? i : lines.length - 1;
@@ -420,13 +607,51 @@ export class Sim {
         break;
       case 'poll':
         // whileUsed: the tick asks only if the page was used since.
-        if (!ed.hidden && ed.used) {
+        if (!ed.gone && !ed.hidden && ed.used) {
           ed.used = false;
           ed.sync.poll();
         }
         break;
       case 'use':
         ed.used = true;
+        break;
+      case 'done':
+        // Done (or Ctrl+S): past the submit listener's checks, with no
+        // markers left (else its confirm, answered Cancel here).
+        if (canType && !ed.sync.unresolved()) this.doDone(ed);
+        break;
+      case 'leave':
+        // The tab closed or another page opened: pagehide, then gone.
+        if (!ed.gone) {
+          this.stats.left++;
+          this.depart(ed);
+        }
+        break;
+      case 'visit':
+        // A tab gone opens the editor again (a left draft offered).
+        if (ed.gone) {
+          this.stats.visits++;
+          await this.load(ed);
+        }
+        break;
+      case 'choose':
+        // One of the banner's three buttons.
+        if (!ed.gone && ed.state.banner) {
+          this.stats.choices[step.which] = (this.stats.choices[step.which] || 0) + 1;
+          this.trace.push({ who: ed.who, choose: step.which });
+          if (step.which === 'theirs') ed.sync.reloadTheirs();
+          else if (step.which === 'hand') ed.sync.mergeByHand();
+          else {
+            // Keep mine of changes left puts them back first: no take.
+            ed.state.choosing = true;
+            ed.sync.keepMine();
+            ed.state.choosing = false;
+          }
+        }
+        break;
+      case 'resolve':
+        // Merge by hand finished: every clash kept from both sides.
+        if (!ed.gone && ed.sync.unresolved()) this.typeInto(ed, () => resolveMarkers(ed.surface.text));
         break;
       case 'compose':
         // An input method's composition, open for ms (typing goes on in
@@ -497,12 +722,13 @@ export class Sim {
       case 'reload':
         // Only a tab with nothing to lose: leaving (its save on the way
         // out) is a step of the next piece.
-        if (!ed.net.outbox.length && !ed.net.inbox.length && ed.sync.saved() && !ed.state.banner) await this.load(ed);
+        if (!ed.gone && !ed.net.outbox.length && !ed.net.inbox.length && ed.sync.saved() && !ed.state.banner) await this.load(ed);
         break;
       default:
         throw new Error(`no such step: ${JSON.stringify(step)}`);
     }
     await quiet();
+    await this.goAway();
   }
 
   // The next step, drawn from c in profile, from what the editors hold now.
@@ -510,20 +736,40 @@ export class Sim {
     let op = c.weighted(PROFILES[profile]);
     const ed = c.pick(this.editors);
     const who = ed.who;
+    // A gone tab's requests (ghost) too.
+    const at = e => (e.ghost ? { who: e.who, ghost: true } : { who: e.who });
     if (op === 'deliver' || op === 'release') {
       const box = op === 'deliver' ? 'outbox' : 'inbox';
-      const ready = this.editors.filter(e => e.net[box].length);
-      if (ready.length) return { op, who: c.pick(ready).who };
+      const ready = [...this.editors, ...this.ghosts].filter(e => e.net[box].length);
+      if (ready.length) return { op, ...at(c.pick(ready)) };
       op = 'poll';
     }
     if (FAULTS.includes(op)) {
       // Half of them on a save where one waits: polls outnumber saves.
-      const ready = this.editors.filter(e => e.net.outbox.length);
+      // While known, not on a gone tab's save nor on Done's posts.
+      const posts = ['post', 'native'];
+      const ready = [...this.editors, ...this.ghosts].filter(e => e.net.outbox.length
+        && !(e.ghost && this.known.has(LEAVING_FAULT)) && !(posts.includes(e.net.outbox[0].kind) && this.known.has(DONE_FAULT)));
       const saves = ready.filter(e => e.net.outbox[0].kind === 'save');
-      if (ready.length) return { op, who: c.pick(saves.length && c.chance(0.5) ? saves : ready).who };
+      if (ready.length) return { op, ...at(c.pick(saves.length && c.chance(0.5) ? saves : ready)) };
       op = 'poll';
     }
-    const lines = linesOf(ed.surface.text);
+    // The ways a tab ends where they apply, else a poll.
+    if (op === 'visit' || op === 'choose' || op === 'resolve') {
+      const ready = this.editors.filter(e => (op === 'visit' ? e.gone
+        : op === 'choose' ? !e.gone && e.state.banner : !e.gone && e.sync.unresolved()));
+      if (!ready.length) return { op: 'poll', who };
+      const at = c.pick(ready).who;
+      return op === 'choose' ? { op, who: at, which: c.pick(['theirs', 'hand', 'mine']) } : { op, who: at };
+    }
+    // No typing after Done until it is answered (typing then: a named
+    // case).
+    const doneWaits = !ed.gone && ed.sync.isLeaving();
+    if (doneWaits && this.known.has(DONE_TYPING) && ['type', 'newline', 'delete'].includes(op)) return { op: 'poll', who };
+    if (doneWaits && this.known.has(DONE_HANG) && op === 'leave') return { op: 'poll', who };
+    // Never on a heading: a section's place stays where it was.
+    const lines = linesOf(ed.surface.text).filter(l => !isHeading(l));
+    if (!lines.length) return { op: 'poll', who };
     // Mostly in the editor's own part of the page, as people mostly work
     // in different places; now and then anywhere.
     const i = this.editors.indexOf(ed);
@@ -560,8 +806,10 @@ export class Sim {
       rounds++;
       await this.clock.advance(2000);
       await this.flush();
+      // A merge by hand under way is finished.
+      for (const ed of this.editors) await this.run({ op: 'resolve', who: ed.who });
       await this.clock.advance(5000);
-      for (const ed of this.editors) ed.sync.poll();
+      for (const ed of this.editors) if (!ed.gone) ed.sync.poll();
       await quiet();
       await this.flush();
       // A take puts text in, an input: its save timer runs (and finds
@@ -571,7 +819,7 @@ export class Sim {
       failed = await this.rule2();
       if (!failed) break;
     }
-    const left = this.editors.filter(e => e.net.outbox.length || e.net.inbox.length).map(e => e.who);
+    const left = [...this.editors, ...this.ghosts].filter(e => e.net.outbox.length || e.net.inbox.length).map(e => e.who);
     if (!failed && (this.clock.pending() || left.length)) {
       failed = { rule: 2, why: 'not at rest', timers: this.clock.pending(), requests: left };
     }
@@ -589,7 +837,7 @@ export class Sim {
   // every editor with the banner up got it from a refusal rule 5 judged.
   async rules() {
     const file = await readFile(this.file(), 'utf8');
-    const { failures, restored } = rule1(file, this.typed, this.deleted, this.editors);
+    const { failures, restored } = rule1(file, this.typed, this.deleted, this.editors, await this.elsewhere());
     this.stats.restored = restored;
     for (const ed of this.editors) {
       for (const t of ed.state.badTakes) {
@@ -603,34 +851,70 @@ export class Sim {
     return failures;
   }
 
+  // Rule 1's places beyond the page and the fields: a version in the
+  // page's history (git log -p) of whom it may hold (historyFor), the
+  // left draft its typist's editor offers (GET /edit as that user).
+  async elsewhere() {
+    const drafts = new Map();
+    for (const ed of this.editors) {
+      const res = await this.users[ed.user].request(`/edit/${this.slug}`);
+      const left = res.status === 200 ? editPage(res.body)?.left : null;
+      if (left) drafts.set(ed.who, new Set(wordsOf(left.left.content)));
+    }
+    const history = new Set();
+    if (this.historyFor.size) {
+      const { stdout } = await promisify(execFile)('git', ['-C', this.cfg.wiki, 'log', '-p', '--format=', '--', `${this.slug}.md`],
+                                                     { maxBuffer: 1 << 26 });
+      for (const w of wordsOf(stdout)) history.add(w);
+    }
+    return (token, who) => {
+      let place = null;
+      if (drafts.get(who)?.has(token)) place = 'left draft';
+      else if (this.historyFor.has(who) && history.has(token)) place = 'history';
+      if (place) this.stats.placed[place] = (this.stats.placed[place] || 0) + 1;
+      return place;
+    };
+  }
+
   // Rule 2: all editors show the same text once everyone pauses. An editor
   // with the banner up is left out (its order ended at the banner), and
   // one that shows exactly a known fault's symptom (FAILED_SAVE_NOT_TRIED).
   async rule2() {
     const file = await readFile(this.file(), 'utf8');
     for (const ed of this.editors) {
-      if (ed.state.banner) continue;
+      if (ed.gone || ed.state.banner) continue;
       if (this.failedSaveKnown(ed)) continue;
-      if (ed.surface.text !== file || ed.state.dot) {
-        return { rule: 2, who: ed.who, text: ed.surface.text, file, dot: ed.state.dot };
+      // A section's editor: its section as the page has it.
+      const want = ed.sectionId ? textOf(sectionOf(linesOf(file), ed.sectionId)) : file;
+      const held = ed.sectionId ? textOf(linesOf(ed.surface.text)) : ed.surface.text;
+      if (held !== want || ed.state.dot) {
+        return { rule: 2, who: ed.who, text: ed.surface.text, file, dot: ed.state.dot, ...(ed.sectionId ? { section: ed.sectionId } : {}) };
       }
     }
     return null;
   }
 }
 
-// The text a new order's page starts with: n lines, L1 … Ln.
-const startText = n => textOf(Array.from({ length: n }, (_, i) => `L${i + 1}`));
+// The text a new order's page starts with: n lines, L1 … Ln; with
+// sections, a heading (## S1 …) before every third line from the first.
+const startText = (n, sectioned) => textOf(Array.from({ length: n }, (_, i) => `L${i + 1}`)
+  .flatMap((l, i) => (sectioned && i % 3 === 0 ? [`## S${i / 3 + 1}`, l] : [l])));
 
 // One order: its steps given (a case, a replay) or drawn from the seed.
-export async function runOrder(env, { seed = 0, order = 0, profile, editors, lines, steps, tag = 'r' }) {
+export async function runOrder(env, { seed = 0, order = 0, profile, editors, lines, steps, sections, tag = 'r' }) {
   const c = chooser(mulberry32(orderSeed(seed, order)));
   profile ??= env.cfg.profiles?.[order % env.cfg.profiles.length] ?? 'calm';
   editors ??= 2 + c.int(2);
   lines ??= 3 * editors + 3 + c.int(4);
   const count = steps ? steps.length : 20 + c.int(41);
-  const sim = new Sim({ ...env, slug: `sim/${tag}-${seed}-${order}`, editors });
-  await sim.start(startText(lines));
+  // Section editors: one at least, the others whole or a section each
+  // (of 1 … lines / 3, rounded up).
+  if (!steps && profile === 'sectioned') {
+    const n = Math.ceil(lines / 3);
+    sections = Array.from({ length: editors }, (_, i) => (i === 0 || c.chance(0.5) ? 1 + c.int(n) : null));
+  }
+  const sim = new Sim({ ...env, slug: `sim/${tag}-${seed}-${order}`, editors, sections });
+  await sim.start(startText(lines, !!sections?.some(Boolean)));
   const done = [];
   for (let i = 0; i < count; i++) {
     const step = steps ? steps[i] : sim.nextStep(c, profile);
@@ -643,7 +927,7 @@ export async function runOrder(env, { seed = 0, order = 0, profile, editors, lin
   sim.stats.banners = sim.editors.filter(e => e.state.banner).length;
   sim.stats.excused = sim.editors.filter(e => !e.state.banner && sim.failedSaveKnown(e)).length;
   sim.stats.taken = sim.editors.reduce((n, e) => n + e.state.applied, 0);
-  return { seed, order, profile, editors, lines, steps: done, rounds, failure: failures[0] ?? null, failures, checked,
+  return { seed, order, profile, editors, lines, sections, steps: done, rounds, failure: failures[0] ?? null, failures, checked,
            stats: sim.stats, trace: sim.trace };
 }
 
@@ -666,7 +950,7 @@ async function signIn(cfg) {
 // it has a name, and what SIM_STEPS reads from a file).
 async function failureLine(cfg, run) {
   const kase = { seed: run.seed, order: run.order, profile: run.profile, editors: run.editors, lines: run.lines,
-                 steps: run.steps };
+                 sections: run.sections, steps: run.steps };
   const out = { failed: true, seed: run.seed, order: run.order, profile: run.profile, editors: run.editors,
                 rounds: run.rounds, ...run.failure, failures: run.failures, case: kase,
                 replay: `SIM_SEED=${run.seed} SIM_ORDER=${run.order} SIM_PROFILE=${run.profile} ./run.sh quick tests/test_editsim.py -k replay` };
@@ -674,6 +958,8 @@ async function failureLine(cfg, run) {
     out.stepsFile = join(cfg.out, `editsim-${run.seed}-${run.order}.json`);
     await mkdir(cfg.out, { recursive: true });
     await writeFile(out.stepsFile, JSON.stringify(kase));
+    // Its trace beside it, one entry a line: what each step did.
+    await writeFile(out.stepsFile.replace(/\.json$/, '.trace'), run.trace.map(e => JSON.stringify(e)).join('\n'));
   }
   return out;
 }
@@ -696,6 +982,9 @@ function tally(sum, run) {
   sum.selfClashes += run.stats.selfClashes;
   sum.composedTakes += run.stats.composedTakes;
   sum.writes += run.stats.writes.m + run.stats.writes.h;
+  for (const k of ['done', 'left', 'visits', 'offered', 'sectionEditors']) sum[k] = (sum[k] || 0) + run.stats[k];
+  for (const [k, v] of Object.entries(run.stats.choices)) sum.choices[k] = (sum.choices[k] || 0) + v;
+  for (const [k, v] of Object.entries(run.stats.placed)) sum.placed[k] = (sum.placed[k] || 0) + v;
   sum.restored += run.stats.restored;
   for (const [k, v] of Object.entries(run.stats.verdicts)) sum.verdicts[k] = (sum.verdicts[k] || 0) + v;
   for (const f of run.failures) sum.rules[f.rule] = (sum.rules[f.rule] || 0) + 1;
@@ -712,7 +1001,7 @@ async function main() {
   const began = Date.now();
   const sum = { orders: 0, failed: 0, steps: 0, byProfile: {}, maxRounds: 0, checked: 0, underTwo: 0, banners: 0,
                 merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, excused: 0, selfClashes: 0, composedTakes: 0,
-                verdicts: {}, rules: {} };
+                verdicts: {}, rules: {}, choices: {}, placed: {} };
   const tag = cfg.tag ?? 'r';
   if (cfg.mode === 'twice') {
     const one = await runOrder(env, { seed: cfg.seed, order: cfg.order ?? 0, tag: `${tag}1` });

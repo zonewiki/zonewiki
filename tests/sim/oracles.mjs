@@ -15,7 +15,8 @@ import { createHash } from 'node:crypto';
 export const contentHash = text => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
 const linesOf = text => text.split('\n').filter((l, i, all) => !(l === '' && i === all.length - 1));
-const idOf = line => line.split(' ', 1)[0];
+// A heading's id is after its #s (## S2 a4: S2).
+const idOf = line => line.replace(/^#+ /, '').split(' ', 1)[0];
 export const wordsOf = text => text.split(/\s+/).filter(Boolean);
 // Who made a token or a line id: its letter (a17, b.L3); none for the
 // page's first lines (L3).
@@ -121,10 +122,12 @@ export const bannerAllowed = kind => kind === 'clash' || kind === 'touching' || 
 // Rule 1: every token typed, by an editor, the assistant (m) or the hand
 // (h), and not deleted knowingly, is once in the page's file, or in its
 // typist's field while that field says it isn't saved: the banner up (a
-// conflict shown) or the dot on (rule 2 then fails for that editor).
-// typed: token → who; editors: {who, surface, state}. The failures, and
+// conflict shown) or the dot on (rule 2 then fails for that editor), not
+// of a tab gone; or where elsewhere(token, who) finds it (a set-aside
+// version, a left draft). typed: token → who; editors: {who, surface,
+// state, gone}. The failures, and
 // how many knowingly deleted tokens a merge brought back.
-export function rule1(file, typed, deleted, editors) {
+export function rule1(file, typed, deleted, editors, elsewhere = () => null) {
   const count = new Map();
   for (const w of wordsOf(file)) count.set(w, (count.get(w) || 0) + 1);
   const failures = [];
@@ -135,8 +138,9 @@ export function rule1(file, typed, deleted, editors) {
     if (deleted.tokens.has(token)) { restored += n; continue; }
     if (n === 1) continue;
     const ed = editors.find(e => e.who === who);
-    const kept = ed && wordsOf(ed.surface.text).includes(token) && (ed.state.banner || ed.state.dot);
-    if (!kept) failures.push({ rule: 1, who, token, place: 'nowhere', text: ed?.surface.text, dot: ed?.state.dot });
+    const kept = ed && !ed.gone && wordsOf(ed.surface.text).includes(token) && (ed.state.banner || ed.state.dot);
+    if (kept || elsewhere(token, who)) continue;
+    failures.push({ rule: 1, who, token, place: 'nowhere', text: ed?.surface.text, dot: ed?.state.dot, gone: !!ed?.gone });
   }
   return { failures, restored };
 }
