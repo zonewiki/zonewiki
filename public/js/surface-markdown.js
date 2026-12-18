@@ -424,7 +424,9 @@ export function replaceChangedLines(textarea, text, { typed = true } = {}) {
   endOld += rest; endNew += rest;
   const shift = offsetMap(old, text);
   const [a, b, dir, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.selectionDirection, textarea.scrollTop];
-  const read = readLine(textarea);
+  // Not while a mouse button is down in it (:active): a selection being
+  // dragged, the window isn't moved under the pointer.
+  const read = textarea.matches(':active') ? null : readLine(textarea);
   const insert = text.slice(start, endNew);
   if (typed) {
     textarea.focus();

@@ -459,6 +459,24 @@ def test_a_change_landing_never_scrolls_the_window(together, wiki):
     kept_view_window_stays(together, wiki)
 
 
+def kept_view_mouse_down_holds(together, wiki):
+    # Her mouse button down in the field (selecting as she drags): the
+    # window isn't moved under the pointer; the text above it grows.
+    alice, editor, bob = kept_view_open(together)
+    box, spot = editor.locator.bounding_box(), editor.caret_spot()
+    alice.mouse.move(box["x"] + 20, spot.top + 5)
+    alice.mouse.down()
+    y = alice.evaluate("scrollY")
+    kept_view_land(alice, bob, wiki, LANDS["above"])
+    alice.wait_for_timeout(300)   # a scroll the browser puts off to its next frame
+    assert alice.evaluate("scrollY") == y, "the window moved while her button was down"
+    alice.mouse.up()
+
+
+def test_a_change_landing_holds_no_line_while_her_mouse_is_down(together, wiki):
+    kept_view_mouse_down_holds(together, wiki)
+
+
 def test_a_change_landing_takes_no_focus(together, wiki):
     alice, editor, bob = kept_view_open(together)
     editor.blur()
@@ -558,3 +576,6 @@ class TestFirefox:
 
     def test_the_completion_stays_open_with_its_query_and_choice(self, together, wiki):
         kept_view_completion_stays(together, wiki)
+
+    def test_a_change_landing_holds_no_line_while_her_mouse_is_down(self, together, wiki):
+        kept_view_mouse_down_holds(together, wiki)
