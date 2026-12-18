@@ -270,14 +270,18 @@ export function tickerName() {
   return (typeof document !== 'undefined' && document.body?.dataset.user) || '';
 }
 
+// Go's unicode.IsSpace (mdtext.SpaceClass), as a class: JS's \s differs
+// (it takes U+FEFF, not U+0085), and a stamp both sides read must split alike.
+export const GO_SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
+
 // The text with the checkbox whose mark is at `at` ticked or unticked,
 // recording when and by whom as the server does (mdtext.ToggleCheckbox):
 // ticking adds <!--d:YYYY-MM-DDTHH:MM:SS by:name--> (or the d: and by: of
 // an item's <!--t:…-->; no by: without a name), shown as a date chip;
 // unticking takes it out. `now`: the stamp (localStamp); `by`: the name
 // (tickerName).
-const TICK_TIME = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d', TICK_BY = '(?:\\s+by:[a-z0-9]+(?:-[a-z0-9]+)*)?';
-const TASK_META_RE = new RegExp(`<!--t:(${TICK_TIME})(?:\\s+d:${TICK_TIME}${TICK_BY})?-->`);
+const TICK_TIME = '\\d{4}-\\d\\d-\\d\\dT\\d\\d:\\d\\d:\\d\\d', TICK_BY = `(?:${GO_SPACE}+by:[a-z0-9]+(?:-[a-z0-9]+)*)?`;
+const TASK_META_RE = new RegExp(`<!--t:(${TICK_TIME})(?:${GO_SPACE}+d:${TICK_TIME}${TICK_BY})?-->`);
 const TASK_DONE_RE = new RegExp(`<!--d:${TICK_TIME}${TICK_BY}-->`);
 export function toggleCheckboxText(text, at, now = localStamp(), by = tickerName()) {
   if (at === undefined || (text[at] !== ' ' && text[at] !== 'x' && text[at] !== 'X')) return text;

@@ -5,7 +5,7 @@
 // untouched block back byte for byte. What the editor has no node for, or
 // Zonewiki reads otherwise than marked (rawKind), is a box kept as written.
 // Nothing here knows Tiptap: the lexer and the parser are handed in.
-import { toggleCheckboxText } from '../mdtext.js';
+import { GO_SPACE, toggleCheckboxText } from '../mdtext.js';
 
 // CantRead: the page can't be shown in the visual editor without changing
 // it (its blocks don't add up to its text, or a block makes no valid node);
@@ -19,7 +19,6 @@ export class CantRead extends Error {
 }
 
 // Go's strings.TrimSpace (unicode.IsSpace), for lines Go reads.
-const GO_SPACE = '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]';
 const GO_TRIM = new RegExp(`^${GO_SPACE}+|${GO_SPACE}+$`, 'g');
 export const goTrim = s => s.replace(GO_TRIM, '');
 
@@ -161,7 +160,7 @@ export function readBlocks(text, { lex, parse, embeds = embedPatterns() }) {
 
 const ITEM_RE = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)(.*)$/;
 const CHECK_RE = /^([ \t]*[-*+][ \t]+\[)([ xX])(\][ \t]+.*)$/;
-const STAMP_RE = /[ \t]*<!--(?:t:\S+(?:\s+d:\S+(?:\s+by:\S+)?)?|d:\S+(?:\s+by:\S+)?)-->/g;
+const STAMP_RE = new RegExp(`[ \\t]*<!--(?:t:\\S+(?:${GO_SPACE}+d:\\S+(?:${GO_SPACE}+by:\\S+)?)?|d:\\S+(?:${GO_SPACE}+by:\\S+)?)-->`, 'g');
 
 const cellsOf = row => row.trim().slice(1, -1).split(/(?<!\\)\|/).map(c => c.trim());
 

@@ -143,10 +143,13 @@ const tick = (t, by) => (u => T.toggleCheckboxText(u, u.indexOf('\\n') + 4, now,
 const ticked = tick(text, 'anna-b');
 console.log(JSON.stringify([ticked, tick(ticked, 'bob'),
   T.toggleCheckboxText('- [ ] a <!--d:2026-01-01T10:00:00 by:anna-->', 3, now, 'bob'),
-  T.toggleCheckboxText(text, 3, now, '')]));
+  T.toggleCheckboxText(text, 3, now, ''),
+  T.toggleCheckboxText('- [x] a <!--d:2026-01-01T10:00:00\u0085by:anna-->', 3, now, 'bob')]));
 """
         run = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
     assert run.returncode == 0, run.stderr
     got = json.loads(run.stdout)
     assert got == [ticked, text, "- [x] a <!--d:2026-05-04T03:02:01 by:bob-->",
-                   "- [x] a <!--d:2026-05-04T03:02:01-->\n- [ ] b <!--t:2026-01-01T10:00:00-->\n"]
+                   "- [x] a <!--d:2026-05-04T03:02:01-->\n- [ ] b <!--t:2026-01-01T10:00:00-->\n",
+                   # Go's space before by: (U+0085 is one; JS's \s doesn't take it)
+                   "- [ ] a"]
