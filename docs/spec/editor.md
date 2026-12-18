@@ -1015,7 +1015,7 @@ Every refusal (the banner) must stand on a real clash (rule 5): the base is the 
 An editor with the banner up is left to rules 1 and 5, as its order ends there.
 A failure prints its seed, its steps and the command that runs it again; a fault planted in a copy of `editsync.js` or in the server's answer fails each rule, as tests of their own.
 A run is 120 random orders; `SIM_ORDERS` sets another count.
-The suspects not yet fixed (a failed save never tried again, the same after the session ended, a hung poll holding every save back, the merged note over a field without the merge) are named cases that fail as expected, and the random orders leave out the steps that reach them (`KNOWN` in the test file).
+The editor's faults not yet fixed (a failed save never tried again, the same after the session ended, a hung poll holding every save back, the merged note over a field without the merge, a save whose answer was lost refused against the editor's own lost save) are named cases that fail as expected, each on its own rule alone, and the random orders let exactly that symptom pass (`KNOWN` in the test file).
 
 The patch's tests (`tests/e2e/test_patch_properties.py`) put seeded random cases through each surface's `applyText`: an old text, a new one made from it by one to four edits of whole lines (blocks: paragraphs, headings, lists, tasks open and done, a fence, a table) or within one, a selection, and typing just before;
 1,800 markdown and 240 visual cases a run, a failing one shown with its seed and cut down to the fewest edits and lines that still fail.

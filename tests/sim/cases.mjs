@@ -1,11 +1,12 @@
 // Named orders of the simulation of several editors (tests/sim/driver.mjs),
 // each run by tests/test_editsim.py: {name, editors, lines, steps, expect,
-// suspect}. lines: the page's lines at the start (L1 … Ln); steps: as the
+// fails}. lines: the page's lines at the start (L1 … Ln); steps: as the
 // driver runs them; expect: how many editors end with the banner up, no
 // rule failing. A failure the random orders find is kept here under a
-// name, as its failure line prints its steps. suspect: a fault of the
-// editor this case shows (S1 …); while it stands (test_editsim.py's
-// KNOWN) the case is an expected failure, and passes once it is fixed.
+// name, as its failure line prints its steps. fails: for a fault of the
+// editor not fixed yet (test_editsim.py's KNOWN, by the case's name), the
+// rule and editor it fails on now, and nothing else; once fixed, the
+// case passes and its KNOWN line goes.
 
 export const cases = [
   {
@@ -81,10 +82,10 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // S1: a's save is answered 500, then a pauses. Nothing tries it again:
+    // a's save is answered 500, then a pauses. Nothing tries it again:
     // a's dot stays on and its line never reaches the page (rule 2).
-    name: 'S1-a-failed-save-is-tried-again',
-    suspect: 'S1',
+    name: 'a-failed-save-is-tried-again',
+    fails: { rule: 2, who: 'a' },
     editors: 2,
     lines: 6,
     steps: [
@@ -97,12 +98,12 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // S2: a's session ends (signed out in another tab), a types; the save
+    // a's session ends (signed out in another tab), a types; the save
     // follows the redirect to the login page, which isn't the save API's
     // answer: not saved, the dot stays. a signs in again and pauses: the
     // save isn't tried again, a never reaches the page (rule 2).
-    name: 'S2-a-save-after-the-session-ended',
-    suspect: 'S2',
+    name: 'a-save-after-the-session-ended-is-tried-again',
+    fails: { rule: 2, who: 'a' },
     editors: 2,
     lines: 6,
     steps: [
@@ -116,10 +117,10 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // S4: a's poll is sent and its answer never comes (held); a types and
+    // a's poll is sent and its answer never comes (held); a types and
     // 60 s pass: the save waits behind the poll in the queue, none is sent.
-    name: 'S4-a-hung-poll-holds-no-save-back',
-    suspect: 'S4',
+    name: 'a-hung-poll-holds-no-save-back',
+    fails: { rule: 'saves', who: 'a' },
     editors: 2,
     lines: 6,
     steps: [
@@ -132,11 +133,11 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
-    // S7: b saves; a's save, crossed with b's, is merged, and a types on
+    // b saves; a's save, crossed with b's, is merged, and a types on
     // before the answer comes: the field is left alone (right), but the
     // note "merged with bob's changes" shows over a field without them.
-    name: 'S7-merged-note-while-typing-on',
-    suspect: 'S7',
+    name: 'no-merged-note-while-typing-on',
+    fails: { rule: 'note', who: 'a' },
     editors: 2,
     lines: 8,
     steps: [
@@ -179,6 +180,25 @@ export const cases = [
       { op: 'assistant', line: 'L5', token: 'm1' },
       { op: 'type', who: 'b', line: 'L9', token: 'b1' },
       { op: 'hand', line: 'L3', token: 'h1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
+    // a's save reaches the server, its answer is lost; a types on next to
+    // it. The next save names the text before the lost one, and is
+    // refused as a clash with a's own lost save (rule 5).
+    name: 'a-save-whose-answer-was-lost-is-no-clash-with-itself',
+    fails: { rule: 5, who: 'a' },
+    editors: 2,
+    lines: 6,
+    steps: [
+      { op: 'type', who: 'a', line: 'L3', token: 'a1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'lose-answer', who: 'a' },
+      { op: 'release', who: 'a' },
+      { op: 'type', who: 'a', line: 'L3', token: 'a2' },
       { op: 'advance', ms: 2000 },
       { op: 'flush' },
     ],
