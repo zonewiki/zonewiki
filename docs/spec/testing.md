@@ -670,7 +670,7 @@ Its parts:
 #### Two people on one page
 
 `tests/e2e/bench_together.py` measures how editing one page together feels, in real browsers: `./run.sh bench-together` (about 11 minutes, one test at a time; no part of the suites or of CI).
-Its numbers judge the design of Several editors in `docs/spec/editor.md` (a save 2 s after the last key, a question every 5 s, the three-way line merge, the merged text patched in), so nothing in it is shortened or stubbed: the editor's own timers, no route stopped.
+Its numbers judge the design of Several editors in `docs/spec/editor.md` (a save 1 s after the last key, a question every 2 s, the three-way line merge, the merged text patched in), so nothing in it is shortened or stubbed: the editor's own timers, no route stopped.
 alice and bob, each in a browser context of their own, type scripted phrases into one page, key by key, 0.12 to 0.28 s apart (about 5 a second) with 1 to 3 s between phrases, for about 45 s, from a fixed seed (`ZONE_BENCH_SEED`).
 Each phrase ends in a token of its own (`qqa03`, alice's third), so the other editor's showing it can be followed.
 It runs five sessions, each on the markdown and on the visual editor:

@@ -18,7 +18,9 @@ import (
 )
 
 // editingFor: how long an editor's poll counts as its user editing the
-// page; the poll asks every 5 s while the editor is used.
+// page. The poll asks every 2 s, but only while the editor is used
+// (whileUsed): a reader who pauses asks nothing, so the window is for
+// those pauses, not a few polls.
 const editingFor = 30 * time.Second
 
 // editingCap: past this many pages with an editor noted, the whole map is

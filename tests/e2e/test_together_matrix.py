@@ -12,7 +12,7 @@ the test picks. alice takes it one of two ways:
   lines changed, shows the banner);
 - she typed nothing (the selections, dialog, scrolled): her editor's live
   question is turned off until bob's change is on the server, then asked
-  at once (editor_driver.ask_now), no 5 s wait.
+  at once (editor_driver.ask_now), no 2 s wait.
 
 The matrix: a row per (doing, surface), a mark per place, in PLACES' order:
 T tested, X tested and failing today (XFAIL says why), - not tested

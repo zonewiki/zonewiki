@@ -40,6 +40,7 @@ import random
 import re
 import time
 from collections import Counter
+from pathlib import Path
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError, expect
@@ -60,12 +61,19 @@ FUZZ_TOP_TOLERANCE_PX = 4
 # The time a step takes (every browser's clock), a pause's, and the chunks
 # time runs on in (the network is served between them).
 FUZZ_STEP_MS = 300
+# A pause's lengths, kept as they were when the save waited 2 s and the
+# question 5 s, so a seed draws the same steps: now each runs a save, the
+# longer ones a question or several.
 FUZZ_PAUSES_MS = [1000, 2500, 6000]
 FUZZ_CHUNK_MS = 500
-# Where in its 5 s an editor's question stands when it has opened: the
-# next one comes this much later.
-FUZZ_POLL_PHASE_MS = 2500
-# Rounds of everyone pausing (an auto-save's 2 s, a question's 5 s) at
+# The editor's question's interval, read from js/editsync.js (POLL_EVERY),
+# and where in it a question stands when its editor has opened: the next
+# one comes this much later.
+FUZZ_EDITSYNC = Path(__file__).resolve().parents[2] / "public" / "js" / "editsync.js"
+FUZZ_POLL_MS = int(re.search(r"^export const POLL_EVERY = (\d+);",
+                             FUZZ_EDITSYNC.read_text(encoding="utf-8"), re.M).group(1))
+FUZZ_POLL_PHASE_MS = 1000
+# Rounds of everyone pausing (past an auto-save's 1 s, a question's 2 s) at
 # the end, until every editor holds the saved page or a clash.
 FUZZ_SETTLE_ROUNDS = 4
 # Real seconds a page may take to take an answer it was given.
@@ -105,7 +113,7 @@ FUZZ_WATCH = """(() => {
     };
     // When each repeating timer started (the clock's own, this script
     // added after it), so a page loaded in however long a time is put to
-    // the same place of its 5 s question.
+    // the same place of its 2 s question.
     const every = window.setInterval;
     fz.every = {};
     window.setInterval = function (fn, ms, ...rest) {
@@ -442,11 +450,11 @@ class FuzzRun:
                 break
             self.release(p, p.held[0], "pass")
         p.page.clock.pause_at(p.page.evaluate("Date.now()") / 1000 + 0.5)   # seconds, ahead of the running clock
-        # Each opening at the same place of the editor's 5 s question
+        # Each opening at the same place of the editor's 2 s question
         # (whileUsed), whatever the time it took to load.
-        started, now = p.page.evaluate("() => [(__fz.every[5000] || []).at(-1), Date.now()]")
+        started, now = p.page.evaluate(f"() => [(__fz.every[{FUZZ_POLL_MS}] || []).at(-1), Date.now()]")
         if started is not None:
-            p.page.clock.run_for((FUZZ_POLL_PHASE_MS - (now - started)) % 5000)
+            p.page.clock.run_for((FUZZ_POLL_PHASE_MS - (now - started)) % FUZZ_POLL_MS)
         self.caught_up(p)
         for h in list(p.held):
             self.release(p, h, "pass")
@@ -995,11 +1003,13 @@ def test_a_token_lost_on_the_way_fails_check_1(together):
 
 def test_an_undo_that_takes_anothers_token_fails_check_4(together):
     """The checks can fail: an undo that also takes out a token of bob's
-    (a fault planted after the key) fails check 4."""
+    (a fault planted after the key) fails check 4. bob's token is saved
+    before alice's key, so her save takes it in: her question, a second
+    after her key, could be asked before his save and not again."""
     case = {"seed": 0, "people": [{"name": "alice", "surface": "markdown"}, {"name": "bob", "surface": "markdown"}],
-            "steps": [{"who": 0, "kind": "type", "place": "end", "pick": 0.9},
-                      {"who": 1, "kind": "type", "place": "end", "pick": 0.1},
+            "steps": [{"who": 1, "kind": "type", "place": "end", "pick": 0.1},
                       {"who": 1, "kind": "pause", "ms": 2500},
+                      {"who": 0, "kind": "type", "place": "end", "pick": 0.9},
                       {"who": 0, "kind": "pause", "ms": 6000},
                       {"who": 0, "kind": "type", "place": "end", "pick": 0.5},
                       {"who": 0, "kind": "undo"}]}

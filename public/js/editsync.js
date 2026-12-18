@@ -47,9 +47,19 @@ export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
 const SAVE_LIMIT = 30000;
 const POLL_LIMIT = 10000;
 
+// How soon the other editors see a change: a key's auto-save runs 1 s
+// after the last key (a pause in the typing, not every key), and the
+// editor asks the page every 2 s while someone uses it (js/editor.js's
+// whileUsed; Several editors in docs/spec/editor.md).
+export const SAVE_AFTER = 1000;
+export const POLL_EVERY = 2000;
+
 // A save that failed and may succeed when tried again: after 2 s, then
-// twice as long each time, at most 30 s.
-const retryDelay = failures => Math.min(2000 * 2 ** failures, 30000);
+// twice as long each time, at most 30 s. Its own first step, not
+// SAVE_AFTER's: it waits for a server or network in trouble to come
+// back, which a quicker save after a key doesn't make any sooner.
+const RETRY_FIRST = 2000;
+const retryDelay = failures => Math.min(RETRY_FIRST * 2 ** failures, 30000);
 
 // A refusal no try again can change (a bad request, not allowed, no such
 // page, too large): told, not tried again.
@@ -376,7 +386,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
 
   const restartTimer = () => {
     clock.clearTimeout(timer);
-    timer = clock.setTimeout(autoSave, 2000);
+    timer = clock.setTimeout(autoSave, SAVE_AFTER);
   };
 
   // A change that clashes with yours: the banner, once; no auto-save
@@ -522,7 +532,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     });
   }
 
-  // Live changes: asked every 5 s while the tab is in front and used
+  // Live changes: asked every POLL_EVERY while the tab is in front and used
   // (js/editor.js's whileUsed), whether the page changed since the text
   // this editor holds. Nothing typed since the last save: take the page
   // as it is now, as a merged save's text is taken (applyMerged, the
@@ -918,8 +928,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // Whether the editor holds what was saved last.
     saved: () => holds(lastSaved),
     unresolved,
-    // A key typed (any change of the text): the dot on, the save 2 s
-    // after the last change.
+    // A key typed (any change of the text): the dot on, the save
+    // SAVE_AFTER after the last change.
     typed() {
       ui.dot(true);
       if (!applying) restartTimer();

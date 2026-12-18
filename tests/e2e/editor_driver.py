@@ -445,7 +445,7 @@ def switch_editor(page, to: str):
 
 def ask_now(pg, timeout: float = 8000):
     """Makes pg's editor ask now whether its page changed, as it does every
-    5 s while someone is at the tab (js/util.js whileUsed, which also asks
+    2 s while someone is at the tab (js/util.js whileUsed, which also asks
     when the tab comes to the front: the visibilitychange this sends), and
     waits for the answer. Its routes for /api/page-hash/ are up to the test
     (an abort there leaves it asking nothing). Gives the answer."""

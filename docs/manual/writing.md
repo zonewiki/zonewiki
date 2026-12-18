@@ -25,7 +25,7 @@ The [visual editor](#the-visual-editor) shows the page as it reads instead, with
 
 You don't need to save by hand.
 
-- **Auto-save**: two seconds after you stop typing, Zonewiki writes your text to the page's file.
+- **Auto-save**: a second after you stop typing, Zonewiki writes your text to the page's file.
   A dot ● beside **Done** shows while there are changes not yet written.
 - **Done** (or `Ctrl+S`) saves, records the page as a new version in its history and takes you back to the page.
   If it can't, a banner says **Not saved** and why; your text stays in the editor, and **Done** tries again.

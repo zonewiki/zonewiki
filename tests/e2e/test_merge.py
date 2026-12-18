@@ -109,7 +109,7 @@ def test_the_visual_editor_marks_the_blocks_it_took_for_a_while(editor_surface, 
     fresh_clock_held(alice)
     alice.unroute("**/api/page-hash/**")
     alice.mouse.move(3, 3)
-    alice.clock.run_for(5500)               # to the editor's next question
+    alice.clock.run_for(2500)               # to the editor's next question
     fresh_seen(alice, lambda: fresh_texts(alice) == ["Second. By Bob."])
     editor.caret_after("First.")
     alice.keyboard.type(" By Alice.")

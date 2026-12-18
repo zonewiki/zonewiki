@@ -8,7 +8,7 @@ import { markdownBlocks, wikilinkHref } from './mdtext.js';
 import { elementBlock, goToPlace, keepPlace, markdownPrint, takePlace } from './place.js';
 import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
-import { editSync } from './editsync.js';
+import { editSync, POLL_EVERY } from './editsync.js';
 import { html, putHtml, trusted } from './html.js';
 import { scrollHint } from './scrollhint.js';
 
@@ -194,7 +194,7 @@ if (editorTextarea && previewPane) {
     else e.formData.delete('content');
   });
   const autoSaveUrl = editorForm?.action.replace('/edit/', '/api/save/');
-  // Live changes (docs/spec/editor.md): what the editor asks every 5 s
+  // Live changes (docs/spec/editor.md): what the editor asks every POLL_EVERY
   // while the tab is in front and used (js/editsync.js's poll).
   const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
   const saveDot = document.getElementById('save-dot');
@@ -284,7 +284,7 @@ if (editorTextarea && previewPane) {
   // Back from the back/forward cache: asked again.
   window.addEventListener('pageshow', e => sync.shown(e.persisted));
   // Asked once on opening too, so who else is editing shows at once.
-  if (pageHashUrl) { whileUsed(sync.poll, 5000); sync.poll(); }
+  if (pageHashUrl) { whileUsed(sync.poll, POLL_EVERY); sync.poll(); }
 
   // Who else is editing, in the file row while anyone is: "bob is also
   // editing", or "bob is editing ‘Setup’" for a section's editor; hidden

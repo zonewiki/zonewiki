@@ -88,7 +88,7 @@ KNOWN = {
 # replacement; the rule[; the case]).
 EDITSIM_PLANTS = {
     # Typing never saved: the timer is never set.
-    "never-saves": ([("timer = clock.setTimeout(autoSave, 2000);", "timer = null;")], "2"),
+    "never-saves": ([("timer = clock.setTimeout(autoSave, SAVE_AFTER);", "timer = null;")], "2"),
     # A save sends the text without its first line's last token, and marks
     # the field saved: the token in no page and no field that says so.
     "sends-less": ([("    const content = surface().getText();\n    return content === null ? null",
