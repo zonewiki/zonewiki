@@ -170,6 +170,7 @@ class Person:
     seen_top: float = None
     last_key_at: float = 0.0
     clashes: int = 0
+    merged_at: float = None       # the first Merge by hand: the visual editor gives way to markdown
     kept_mine: int = 0
     jumps: int = 0
     takes: int = 0
@@ -394,6 +395,8 @@ class Session:
         if merge.count():
             merge.click()
             p.log.append(f"{self.now():.1f}s clash: merged by hand")
+            if p.merged_at is None:
+                p.merged_at = round(self.now(), 1)
             p.field = page_editor(p.pg)
             p.field.expect_text(re.compile("^<<<<<<< ", re.M), timeout=5000)
             while (m := MARKERS.search(p.field.text())):
@@ -439,11 +442,14 @@ RESULTS = []
 def table():
     yield
     print("\n\nTwo people on one page (alice and bob), per session and editor:\n")
-    cols = ["clashes", "see_median_s", "see_max_s", "lost_to_view", "caret_jumps", "view_shifts",
+    cols = ["ended_in", "clashes", "see_median_s", "see_max_s", "lost_to_view", "caret_jumps", "view_shifts",
             "max_shift_px", "lost", "doubled", "merge_notes", "key_lag_max_s"]
     print(f"  {'session':16s} {'editor':9s} " + " ".join(f"{c:>15s}" for c in cols))
     for r in RESULTS:
-        print(f"  {r['session']:16s} {r['editor']:9s} " + " ".join(f"{r[c]!s:>15s}" for c in cols))
+        # A visual row where someone merged by hand measured the markdown editor from then on.
+        label = r["editor"] + ("" if set(r["ended_in"].values()) == {r["editor"]} else ">md")
+        ended = " ".join(f"{who[0]}:{surface[:3]}" for who, surface in r["ended_in"].items())
+        print(f"  {r['session']:16s} {label:9s} " + " ".join(f"{ended if c == 'ended_in' else r[c]!s:>15s}" for c in cols))
     print()
 
 
@@ -488,6 +494,7 @@ def measures(s, session, editor):
     notes = [p.pg.evaluate("() => window.benchNotes") for p in people]
     assert all(isinstance(n, int) for n in notes), f"the merge notes weren't counted: {notes}"
     times = sorted(s.seen.values())
+    ended_in = {p.name: p.pg.locator("#editor-form").get_attribute("data-surface") for p in people}
     return {
         "session": session,
         "editor": editor,
@@ -504,7 +511,8 @@ def measures(s, session, editor):
         "doubled": len(doubled),
         "merge_notes": sum(notes),
         "key_lag_max_s": round(max(max(p.lag) for p in people), 2),
-        "surfaces_at_end": {p.name: p.pg.locator("#editor-form").get_attribute("data-surface") for p in people},
+        "ended_in": ended_in,
+        "markdown_from_s": {p.name: p.merged_at for p in people if ended_in[p.name] != editor},
         "phrases": len(typed),
         "seen": len(s.seen),
         "lost_phrases": lost,

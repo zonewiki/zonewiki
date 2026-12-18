@@ -679,6 +679,8 @@ It runs five sessions, each on the markdown and on the visual editor:
 
 One process drives both browsers and looks at both editors between keys (about every 0.1 s), acting as a person would: the conflict banner is answered with Merge by hand (Keep mine where it isn't offered), the markers replaced by both sides' lines (a line both changed as one line with the sentences of both, so no phrase is cut in two), and typing goes on where it was: after what was typed of the phrase, else after the last whole phrase (what was typed is then gone, which the lost count shows), else where the person began.
 At the end both pause, moving the pointer as a reader does, at least 10 s and until each phrase was seen or 30 s passed.
+Merge by hand is done in the markdown editor (Several editors in `docs/spec/editor.md`), so on the visual editor a person who merged by hand types on in markdown for the rest of the session: such a row is no measure of the visual editor alone.
+The table says per row where each person ended (`ended_in`, `a:vis b:mar`) and marks such a row `visual>md`; the JSON has `ended_in` and `markdown_from_s`, when each of them went over.
 
 | Measure | What it counts |
 |---|---|
