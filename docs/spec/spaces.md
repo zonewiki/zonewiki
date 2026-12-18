@@ -120,7 +120,7 @@ In the editor `[[` offers the space's new page first and **New shared page: …*
 
 **Move folder…** in the folder view moves a folder's pages to another space, or to another path in its own, which renames it.
 A folder becomes a space this way: make the space on **Spaces**, then move the folder into it; from your personal space it is how a folder gets a second reader.
-It is offered for a folder in a space where you write, when you write in some space; a dialog chooses the space (those you write in, as Share… offers them) and the folder's path there.
+It is offered for a folder in a space where you write, when you write in some space; a dialog chooses the space (those you write in, as Move to space… offers them) and the folder's path there.
 It is a move to another space and asked as one (Moving a page to another space, below): the question says who will and who no longer will see the pages, and **Yes, move it** is the yes to that question alone, so one changed since asks again.
 Each page is asked where it is and where it lands, as the assistant's folder move asks it, and links follow as for a page.
 **A space's own folder is never moved by it, nor by an assistant's `rename_page`** (one check, `CheckFolderMove`, "is a space's own folder"): the wiki's top, `spaces/<name>` and `spaces/~/<user>` are known by the path's shape alone, its names folded as the wiki folds names, so the answer is the same whether such a space or user exists or not.
@@ -257,12 +257,12 @@ How it works: `PageMark`, `PlaceMark` and `PlaceCrumb` in `go/internal/access/pl
 The main space and your private spaces are pills of their own in the module switcher, **Wiki** and **Private**; the Wiki pill is called by the main space's title (Wiki where its file sets none; a long one cut as a space's is), the phone's tab keeping the word Wiki, and is there only for who is in the main space; the made spaces you are in are the **Spaces** pill between them.
 **Private** goes to `/private`, and opens a menu once you have a private space besides the personal one (Where private spaces appear, below).
 With one space the pill is named by its title and goes to its home; with several it opens a menu of them by title, with a find field once there are more than ten; archived spaces are on **Spaces** only (The Spaces pill in `docs/spec/navigation.md`).
-In sharing mode no space is named around the page: the pill says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Share…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
+In sharing mode no space is named around the page: the pill says Spaces and goes to `/spaces` without a menu, **Private** goes to `/private` without one, search's Where offers no space and the ⋯ menu has no **Move to space…**; the page still names its own space, and what you open on purpose (`/spaces`, Tasks, the For field of a new page, an import or a task list) still names yours (Sharing mode in `navigation.md`).
 **The spaces this browser opened last come first** in that menu, the latest at the top, then the others by name.
 Opening a page, the home or a folder of a made space remembers it in the cookie `zone-recent-spaces` (`__Host-zone-recent-spaces` over HTTPS), the last eight spaces' names, kept a year; it only orders spaces you are in, and a name of any other changes nothing and is never said back.
 It and `zone-tasks-place` name spaces, which the next person on the browser may not be in, so both are cleared at sign-out, at sign-in, on a request whose session has ended elsewhere, and on a wiki without visitors on any request with no session.
 A page you read alone has no Edit, Rename…, Delete… or Commit, and once, below its title, a line says why: "You can read Recipes but not change it: you read it alone. Ask one of its owners."; not to a viewer or a visitor, whose account changes nothing anywhere.
-The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Share… and Make shared… offer only the spaces you write in, while the **Spaces** pill and search's Where list the spaces you only read too.
+The screens offer a reader only what they may do, and the server refuses the rest anyway: a task they read alone opens with nothing to change, follow or comment on, and **New list…**, Import, Move to space… and Make shared… offer only the spaces you write in, while the **Spaces** pill and search's Where list the spaces you only read too.
 
 ## Private spaces
 
@@ -392,13 +392,13 @@ The space's task files' history stays in your Private, seen by you (and an assis
 **Spaces** lists them under **Only you**, each with its title, its name where the two differ, and Manage…; **Listed spaces** never shows one.
 **An admin sees as little of a private space as of a personal space**: none on an admin's Spaces, Users or anywhere else, and no setting forbids them.
 Search's **Where** offers **🔒 Private** (every private space of yours) and **🔒 title** for each one besides the personal space.
-Move folder…, Share… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
+Move folder…, Move to space… on a page, Import and the For of a new page offer each private space where they offer the personal one, by its title with 🔒.
 In sharing mode the Private pill opens no menu and no private space's title is named around the page; the page still shows its own space's mark.
 An assistant's instructions name the personal folder, which holds them all ("spaces/~/alice/"), and its answers say of a page in any of them what they say of one in the personal space; no tool makes, shares or removes a private space.
 
 ## Moving a page to another space
 
-A page changes readers only by moving to another space: a rename, Share…, Move to wiki, Move folder…, an assistant's `rename_page`.
+A page changes readers only by moving to another space: a rename, Move to space…, Move to wiki, Move folder…, an assistant's `rename_page`.
 One rule holds for all of them.
 
 | Rule | |
@@ -455,10 +455,10 @@ A folder's move moves its pages alone: the uploads they show are copied so, and 
 Your private spaces count as one for it: a page moved between two of them copies nothing, as nobody else sees the files either way, and its links show what they showed; a page that leaves them takes along the uploads it shows of any of them, so a page of an adopted folder showing a file of the personal space takes it into the made space it moves to (`takesUploads`, `uploadLinks` in `go/internal/pages/moveuploads.go`).
 A folder that holds a guide, or a page the mover may not move, doesn't move in part: the move is refused, naming what stops it.
 
-### Share… between spaces
+### Move to space… between spaces
 
-**Share…** on a page offers the spaces you write in, your private spaces among them, each with who sees the page then; it is the same move.
-A page moved between two of your private spaces asks nothing: nobody gains or loses it (`Place.SamePeople` in `go/internal/place/place.go`); Share… offers such a space with no question under it.
+**Move to space…** on a page offers the spaces you write in, your private spaces among them, each with who sees the page then; it is the same move.
+A page moved between two of your private spaces asks nothing: nobody gains or loses it (`Place.SamePeople` in `go/internal/place/place.go`); Move to space… offers such a space with no question under it.
 
 ## What follows a space
 

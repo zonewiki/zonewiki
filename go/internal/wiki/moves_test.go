@@ -57,7 +57,7 @@ func digestOf(err error) string {
 	return ""
 }
 
-// Share…'s yes, put with its dialog, is the one the move takes.
+// Move to space…'s yes, put with its dialog, is the one the move takes.
 func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	t.Parallel()
 	wk := moveWiki(t)
@@ -65,11 +65,11 @@ func TestShareTargetsYesIsTheMovesYes(t *testing.T) {
 	alice := access.AsUser("alice")
 	targets := wk.Spaces.ShareTargets(alice, "spaces/dev/y")
 	if len(targets) == 0 {
-		t.Fatal("spaces/dev/y: no Share… targets")
+		t.Fatal("spaces/dev/y: no Move to space… targets")
 	}
 	for _, st := range targets {
 		if st.Confirm != st.Slug+"#"+yesTo(wk, alice, "spaces/dev/y", st.Slug) {
-			t.Errorf("%s: Share…'s yes %q, not the move's", st.Slug, st.Confirm)
+			t.Errorf("%s: Move to space…'s yes %q, not the move's", st.Slug, st.Confirm)
 		}
 	}
 }

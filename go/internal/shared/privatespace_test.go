@@ -6,7 +6,7 @@ import (
 
 // A page moved between a user's personal space and a private space of
 // theirs asks nothing, as a move inside one space: nobody gains or loses
-// it (docs/spec/spaces.md, Share… between spaces). Into another user's
+// it (docs/spec/spaces.md, Move to space… between spaces). Into another user's
 // folder it still asks.
 func TestAMoveBetweenOnesPrivateSpacesAsksNothing(t *testing.T) {
 	cn := spacesWiki(t)

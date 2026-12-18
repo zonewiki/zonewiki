@@ -128,7 +128,7 @@
 {{- if .TellNames}}<button type="button" role="menuitem" data-action="tell">Tell…</button>{{end}}
 {{- if .Quicknote}}<button type="button" role="menuitem" data-action="promote">Move to wiki…</button><button type="button" role="menuitem" data-action="append">Append to page…</button>{{end}}
 {{- if .SharedTarget}}<button type="button" role="menuitem" data-action="privacy">Make shared…</button>{{end -}}
-{{- if .ShareTargets}}<button type="button" role="menuitem" data-action="privacy">Share…</button>{{end -}}
+{{- if .ShareTargets}}<button type="button" role="menuitem" data-action="privacy">Move to space…</button>{{end -}}
 {{- if .Renamable}}<button type="button" role="menuitem" data-action="rename">Rename…</button><button type="button" role="menuitem" data-action="delete" class="danger">Delete…{{if not .Editing}}<kbd class="menu-key">Ctrl+Del</kbd>{{end}}</button>{{end -}}
 </div>
 {{- if .Quicknote}}
@@ -163,17 +163,17 @@
 <form method="post" action="{{url "rename" $.Slug}}"><input type="hidden" name="from" value="page"><input type="hidden" name="share_to" value="{{.Confirm}}"><div class="modal-actions"><button type="submit" class="btn btn-primary">Make shared</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 {{- if .ShareTargets}}
-{{- /* Share…: the spaces the asker writes in but the page's own (Who may
+{{- /* Move to space…: the spaces the asker writes in but the page's own (Who may
     move a page to another space in docs/spec/users.md), each with the
     move's question, so choosing one is the yes to it (share_to). Each
     choice is the ordinary rename. */}}
-<dialog id="page-privacy-dialog" class="modal"><p class="modal-label">Share</p>
+<dialog id="page-privacy-dialog" class="modal"><p class="modal-label">Move to space</p>
 <p class="modal-desc">“{{.Title}}” moves to the space you choose, and whoever is in it sees and changes it from then on. Links to it follow, and so do the files it shows.</p>
 <form method="post" action="{{url "rename" .Slug}}" class="share-form"><input type="hidden" name="from" value="page">
 {{- range $i, $t := .ShareTargets}}
 <label class="share-choice"><input type="radio" name="share_to" value="{{$t.Confirm}}"{{if eq $i 0}} checked{{end}}> <span><strong>{{$t.Title}}</strong> <code>{{$t.Slug}}</code>{{with $t.Ask}}<br>{{.}}{{end}}</span></label>
 {{- end}}
-<div class="modal-actions"><button type="submit" class="btn btn-primary">Share</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
+<div class="modal-actions"><button type="submit" class="btn btn-primary">Move</button><button type="button" class="btn" id="page-privacy-cancel">Cancel</button></div></form></dialog>
 {{- end}}
 {{- if .Renamable}}
 {{- /* A rename to another place (a group's folder, a private one, the wiki) changes who sees the page: it asks

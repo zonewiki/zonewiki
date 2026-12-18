@@ -1155,7 +1155,7 @@ type pageMenuView struct {
 	RenameAsk               string               // a rename to another space, asked first: what it would do, put again of RenameName (renameAsk)
 	RenameConfirm           string               // and the yes to it the form sends (shared.AskError.Confirm)
 	SharedTarget            *spaces.ShareTarget  // Make shared…: where the private page would go, the main space alone (nil: not offered)
-	ShareTargets            []spaces.ShareTarget // Share…: the spaces the page can go to, more than one, or from any space but the personal one
+	ShareTargets            []spaces.ShareTarget // Move to space…: the spaces the page can go to, more than one, or from any space but the personal one
 	Date                    string               // the note's date, to keep in front of its name
 	Folders                 []wiki.FolderChoice
 	PromoteError            string // a refused Move to wiki, said again from PromoteTo (promoteAsk)
@@ -1186,7 +1186,7 @@ func toldOf(told string, tellable []string) string {
 // shareOffer: where the page menu offers to move the page at slug, in
 // the place at. A private page with nowhere to go but the main space
 // keeps the plain Make shared… (shared); with spaces to go to, or from
-// any other space, Share… (targets), but not in sharing mode, which
+// any other space, Move to space… (targets), but not in sharing mode, which
 // names no space around the page.
 func (sv *Server) shareOffer(rq *shared.Req, slug string, at wiki.Place) (shared *spaces.ShareTarget, targets []spaces.ShareTarget) {
 	targets = sv.wk.Spaces.ShareTargets(rq.Who(), slug)

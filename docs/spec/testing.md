@@ -452,7 +452,7 @@ The tagged file may import the store, the storage interface and the SQLite store
 | `tests/test_client_harness.py` | testing.md | The API tests' client: an answer that never comes says whether the server still runs and how its log ends |
 | `tests/test_git.py` | rendering.md | Every git path: commit on write, history, diffs, restore, deleted pages, uncommitted, no git |
 | `tests/test_getting_started.py` | routes.md | Getting started: the panel on an empty home page only, to whom, not in sharing mode; the example pages in one commit, a second click, one undo taking them back |
-| `tests/test_group_pages.py` | users.md | A group's pages: members, moves, Share…, its home |
+| `tests/test_group_pages.py` | users.md | A group's pages: members, moves, Move to space…, its home |
 | `tests/test_groups_own.py` | users.md | Groups made in the browser: names, owners, leaving, ending, renaming |
 | `tests/test_spaces_ended.py` | users.md | A space ended: its members read its history and Deleted Pages, its pages don't come back while it is ended, nothing else lists it but Ended on Spaces, its list and title stay as they stood; Restore the space, asked first, and who may; its pages moved out telling its members nothing of where; twins: to a stranger and an ex-member taken out before the end, every route and tool that reads or changes it or its past answers as for a name no space has |
 | `tests/test_image.py` | deployment.md, security.md | Guard (above) |
@@ -524,7 +524,7 @@ The tagged file may import the store, the storage interface and the SQLite store
 | `test_html_trusted.py` | security.md | `trusted()` in an `html` as the browser builds it: a part left open spoils its own nodes only, a forged placeholder isn't filled, one left unfilled is refused |
 | `test_import.py` | editor.md | Import pages from the search list: a zip uploaded, its report, Import, the folder's index, undone from Changes |
 | `test_format_bar.py` | editor.md | The formatting bar |
-| `test_groups.py` | users.md | Groups: Share…, the switcher, making, renaming and ending a group, name pills, the narrowing question |
+| `test_groups.py` | users.md | Groups: Move to space…, the switcher, making, renaming and ending a group, name pills, the narrowing question |
 | `test_layout.py` | routes.md | Side columns, no horizontal scroll at phone width, copy-link icons |
 | `test_merge.py` | editor.md | Two editors on one page: merges and the conflict banner |
 | `test_mobile_nav.py` | navigation.md | Modules, the tab bar, top actions, the account menu on a phone |

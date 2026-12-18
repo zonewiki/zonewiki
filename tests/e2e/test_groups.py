@@ -1,4 +1,4 @@
-"""A group's pages in the browser (docs/spec/users.md, Group pages): Share…
+"""A group's pages in the browser (docs/spec/users.md, Group pages): Move to space…
 in the page menu."""
 
 import re
@@ -30,7 +30,7 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     alice.goto("/page/spaces/~/alice/ideas")
     alice.locator(".page-menu-btn").first.click()
     expect(alice.get_by_role("menuitem", name="Make shared…")).to_have_count(0)
-    alice.get_by_role("menuitem", name="Share…").click()
+    alice.get_by_role("menuitem", name="Move to space…").click()
     dialog = alice.locator("#page-privacy-dialog")
     expect(dialog).to_be_visible()
     expect(dialog.locator(".share-choice")).to_have_count(2)
@@ -41,8 +41,8 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     expect(dialog).to_be_hidden()
     assert (wiki.root / layout.own("alice", "ideas.md")).exists()
     alice.locator(".page-menu-btn").first.click()
-    alice.get_by_role("menuitem", name="Share…").click()
-    dialog.get_by_role("button", name="Share").click()
+    alice.get_by_role("menuitem", name="Move to space…").click()
+    dialog.get_by_role("button", name="Move").click()
     alice.wait_for_url("**/page/spaces/dev/ideas")
     # plans is everyone's, the page now @dev's: not every reader of plans
     # sees dev, so its link keeps the old name and says nothing of where
@@ -50,15 +50,15 @@ def test_share_a_private_page_with_a_group(alice, wiki):
     assert "[[spaces/~/alice/ideas]]" in wiki.read("plans")
     # From the group's folder it goes on to her own or to everyone, each asked in its line.
     alice.locator(".page-menu-btn").first.click()
-    alice.get_by_role("menuitem", name="Share…").click()
+    alice.get_by_role("menuitem", name="Move to space…").click()
     expect(dialog.locator(".share-choice")).to_have_count(2)
     expect(dialog.locator(".share-choice").first).to_contain_text(say.loses("carol"))
     dialog.get_by_role("radio").last.check()
-    dialog.get_by_role("button", name="Share").click()
+    dialog.get_by_role("button", name="Move").click()
     alice.wait_for_url("**/page/ideas")
     # From the main space, back to her spaces: the same move, the other way.
     alice.locator(".page-menu-btn").first.click()
-    alice.get_by_role("menuitem", name="Share…").click()
+    alice.get_by_role("menuitem", name="Move to space…").click()
     expect(dialog.locator(".share-choice").first).to_contain_text(say.loses("bob", say.quoted("ideas"), say.MAIN, space="dev", seen=say.sees("@dev")))
 
 

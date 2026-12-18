@@ -203,7 +203,7 @@ def form_yes(client, url: str, data: dict, **kwargs):
 
 
 def share_choice(body: str, name: str) -> str:
-    """The share_to Share… or Make shared… sends for the name it offers
+    """The share_to Move to space… or Make shared… sends for the name it offers
     (the name and its question's digest), "" when it isn't offered."""
     for v in re.findall(r'name="share_to" value="([^"]+)"', body):
         if html.unescape(v).split("#")[0] == name:

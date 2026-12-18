@@ -64,7 +64,7 @@ func (ac *Access) PlaceWho(p place.Place) said.Said {
 }
 
 // SpaceWords: a space as a move's question names it (MoveQuestion) and
-// Share… offers it: its title (a made space's own, else its name; the main
+// Move to space… offers it: its title (a made space's own, else its name; the main
 // space's where its file sets one, else "the main space"; someone's
 // personal space; a private space's title (privateTitle); the wiki's guide, whose fixed list is said as who reads
 // and who writes it), and its member list as written, each
@@ -101,7 +101,7 @@ func (ac *Access) SpaceWords(p place.Place) (title, list, sees fmt.Stringer) {
 }
 
 // ListWords: a member list as written, each entry once, and with a verb:
-// SpaceWords' list and sees, of a place's list or of one typed (Share…).
+// SpaceWords' list and sees, of a place's list or of one typed (Move to space…).
 func ListWords(l people.MemberList) (list, sees fmt.Stringer) {
 	var entries []string
 	for _, e := range l.Entries() {
@@ -238,7 +238,7 @@ func (ac *Access) SpaceLabel(p place.Place) string {
 	return title
 }
 
-// OfferedTitle: what Share… calls the space p beside its question: its
+// OfferedTitle: what Move to space… calls the space p beside its question: its
 // title as the questions say it (SpaceWords), a made space's with its
 // name (SpaceLabel), so two spaces of one title are told apart, a private
 // space besides the personal one by 🔒 and its title.
@@ -255,7 +255,7 @@ func (ac *Access) OfferedTitle(p place.Place) string {
 
 // MainLabel: what a menu that offers the main space beside others (a
 // list's or a page's For, search's Where) calls it, for user: its title
-// where one is set and user is in it, as Share… says it (OfferedTitle),
+// where one is set and user is in it, as Move to space… says it (OfferedTitle),
 // else "The main space".
 func (ac *Access) MainLabel(user Asker) string {
 	if t := ac.mainTitle(); t != people.MainSpaceTitle && ac.Sees(place.Everyone(), user) {

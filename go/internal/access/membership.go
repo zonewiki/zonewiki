@@ -396,7 +396,7 @@ func (ac *Access) MenuSpaces(user Asker) []string {
 // PrivatePlaces: the private spaces' places of user, the personal space
 // first (it is the one every user has, where notes and private tasks are
 // kept), the others after it: what the Private module holds, for what
-// offers or shows them (Move folder…, Share…, the switcher). None where
+// offers or shows them (Move folder…, Move to space…, the switcher). None where
 // Private isn't there for user (no user of that name, a visitor, a connection not
 // given it: HasPrivate). The others are those the space book has a file
 // of (PrivateSpaces, A–Z by title), each its folder's place as PlaceOf
@@ -430,11 +430,11 @@ func (ac *Access) SpacesWritten(user Asker) (main bool, made []string) {
 }
 
 // FolderTarget: a space the folder view's Move folder… offers: its folder
-// ("" the main space's) and its title, as Share… says it.
+// ("" the main space's) and its title, as Move to space… says it.
 type FolderTarget struct{ Folder, Title string }
 
 // FolderTargets: the spaces Move folder… offers user (docs/spec/navigation.md,
-// The folder view): those they write in, as Share… offers them (the main
+// The folder view): those they write in, as Move to space… offers them (the main
 // space, the made spaces they are in, their private ones), the folder's
 // own among them. Offering asks nothing more: the move (MoveFolderOp)
 // judges each page where it is and where it lands.

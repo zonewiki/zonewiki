@@ -35,7 +35,7 @@ At the top of every page are its title, an **Edit** button (or press `e`) and a 
 | **Watch** | tells you when someone else changes the page (see [Watching pages](history.md#watching-pages)); **Watched with folder/** when you watch its folder |
 | **Discuss…** | raises a point on the page for its other readers, without changing it (see [Discussing a page](#discussing-a-page)) |
 | **Tell…** | lets people who read the page know of it (see [Telling someone about a page](writing.md#telling-someone-about-a-page)) |
-| **Share…** or **Make shared…** | moves the page to another place you write in, to more readers or fewer (below) |
+| **Move to space…** or **Make shared…** | moves the page to another place you write in, to more readers or fewer (below) |
 | **Rename…** | gives the page a new name or folder (below) |
 | **Delete…** | deletes the page after asking (also `Ctrl+Delete`) |
 
@@ -189,7 +189,7 @@ Keep the space and change the name to rename the folder; a move to another space
 ## Sharing a page with more people
 
 Where a page is kept says who sees it, so sharing a page means moving it.
-Choose **Share…** (or **Make shared…**) in the ⋯ menu, pick a place you write in, and Zonewiki says who will see the page and who no longer will.
+Choose **Move to space…** (or **Make shared…**) in the ⋯ menu, pick a place you write in, and Zonewiki says who will see the page and who no longer will.
 How it works, and what happens to links and files: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers).
 
 ## Deleting a page

@@ -346,7 +346,7 @@ Type names under **People**, or a group of yours under **Groups**, add a line if
 They see it on their **Updates** page, with your line, and get a mail if they asked for mentions ([Notifications](teams.md#notifications)).
 
 - Only people who can read the page are offered; a group tells each of its members who can.
-  **Tell…** doesn't share the page (that is **Share…**: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
+  **Tell…** doesn't share the page (that is **Move to space…**: [Moving a page to more or fewer readers](teams.md#moving-a-page-to-more-or-fewer-readers)).
 - Nothing is written into the page.
 - On a task, **Tell…** in its **⋯** menu starts a comment with `@`, so you pick who to tell.
 

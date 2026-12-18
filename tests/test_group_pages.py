@@ -585,7 +585,7 @@ def test_a_move_commits_only_what_lay_where_it_writes(client, wiki):
     assert "draft.md" not in git(wiki, "show", "--stat", "--format=", "HEAD")
     assert f"{GROUP}/draft.md" in git(wiki, "status", "--porcelain")
 
-# ── Share… ───────────────────────────────────────────────────────────────────
+# ── Move to space… ───────────────────────────────────────────────────────────
 
 def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     """The page menu: every space she writes in but the page's own, each
@@ -603,7 +603,7 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
     body = client.get("/page/spaces/~/alice/notes/idea", headers=HOST).get_data(as_text=True)
     # Her spaces, A–Z, then the main space.
     assert choices(layout.own("alice", "notes/idea")) == [layout.space("dev", "notes/idea"), layout.space("product", "notes/idea"), "notes/idea"]
-    assert 'data-action="privacy">Share…</button>' in body and "Make shared…" not in body
+    assert 'data-action="privacy">Move to space…</button>' in body and "Make shared…" not in body
     assert "<strong>dev</strong>" in body and "<strong>the main space</strong>" in body
     assert say.gains(None, "@dev", "dev", say.sees("alice"), "carol and vera") in body
     # Into the group: its members see it, with the file it shows.
@@ -621,9 +621,9 @@ def test_share_offers_the_places_a_page_can_go_to(client, wiki):
                        headers=HOST).status_code == 302
     assert "(/_assets/a.png)" in (wiki / "notes/idea.md").read_text() and (wiki / layout.uploads(layout.MAIN, "a.png")).read_bytes() == b"hers"
     # A guide's reader and a viewer are offered nothing.
-    assert "Share…" not in client.get(f"/page/{GROUP}/AGENTS", headers=HOST).get_data(as_text=True)
+    assert "Move to space…" not in client.get(f"/page/{GROUP}/AGENTS", headers=HOST).get_data(as_text=True)
     sign_in(client, "vera")
-    assert "Share…" not in client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
+    assert "Move to space…" not in client.get(f"/page/{DIARY}", headers=HOST).get_data(as_text=True)
 
 
 def test_a_private_page_of_someone_in_no_group_keeps_make_shared(client, wiki):
@@ -631,7 +631,7 @@ def test_a_private_page_of_someone_in_no_group_keeps_make_shared(client, wiki):
     (wiki / layout.own("bob", "x.md")).write_text("# X\n")
     sign_in(client, "bob")
     body = client.get("/page/spaces/~/bob/x", headers=HOST).get_data(as_text=True)
-    assert "Make shared…" in body and "Share…" not in body and share_choice(body, "x")
+    assert "Make shared…" in body and "Move to space…" not in body and share_choice(body, "x")
 
 
 def test_a_note_is_filed_into_a_groups_folder(client, wiki):
@@ -770,7 +770,7 @@ def test_a_groups_home_is_made_by_a_member_and_stays(client, wiki):
     assert git(wiki, "log", "-n1", "--format=%s") == "Create spaces/dev/index"
     assert '"><span class="group-name">' not in client.get("/groups", headers=HOST).get_data(as_text=True)   # a group is people: Groups links to no home
     body = client.get("/page/spaces/dev/index", headers=HOST).get_data(as_text=True)
-    assert "Rename…" not in body and "Share…" not in body
+    assert "Rename…" not in body and "Move to space…" not in body
     assert client.post("/delete/spaces/dev/index", headers=HOST).status_code == 400
     assert client.post("/rename/spaces/dev/index", data={"new_name": layout.space("dev", "start")}, headers=HOST).status_code == 400
     assert "can't be" in rename(client, "carol", layout.space("dev", "index"), layout.space("dev", "start")) and (wiki / GROUP / "index.md").exists()

@@ -715,7 +715,7 @@ def test_page_actions_stay_in_the_header_when_scrolled(new_page, wiki):
 def test_page_menu(page, wiki):
     # The header's ⋯: keyboard (↓/↑ wrap, Esc back to the ⋯), History,
     # Rename… in a dialog, Delete… in its confirmation dialog; Watch and
-    # Share… too, and for the tester alone no Discuss… (a team's).
+    # Move to space… too, and for the tester alone no Discuss… (a team's).
     wiki.write("talk", "# Talk\n\n## One\n\nText.\n")
     page.goto("/page/talk")
     more = page.locator(".page-header-actions").get_by_role("button", name="More actions")
@@ -724,7 +724,7 @@ def test_page_menu(page, wiki):
     more.click()
     expect(more).to_have_attribute("aria-expanded", "true")
     assert menu.evaluate("m => [...m.querySelectorAll('[role=menuitem]')].map(i => i.firstChild.textContent)") \
-        == ["Present", "History", "Print…", "Watch", "Share…", "Rename…", "Delete…"]
+        == ["Present", "History", "Print…", "Watch", "Move to space…", "Rename…", "Delete…"]
     expect(menu.get_by_role("menuitem", name="Present")).to_be_focused()
     page.keyboard.press("ArrowUp")                  # wraps to the last
     expect(menu.get_by_role("menuitem", name="Delete…")).to_be_focused()

@@ -3,7 +3,7 @@ writes in the space the page leaves and in the one it enters, asked first
 whenever the two differ, with who will see the page and who no longer
 will; no further rule for a move to fewer people, an admin's neither.
 Through every door: Rename (the page's dialog and the editor's), a
-folder's move, Share… and Make shared…, Move to wiki, an assistant's
+folder's move, Move to space… and Make shared…, Move to wiki, an assistant's
 rename_page and file_note."""
 
 import html
@@ -68,7 +68,7 @@ def moved(client, slug, new, **more):
 
 
 def share_choices(body):
-    """Share…'s (or Make shared…'s) choices: each the name it goes to and the
+    """Move to space…'s (or Make shared…'s) choices: each the name it goes to and the
     yes to its question it sends (name#digest)."""
     return [html.unescape(v) for v in re.findall(r'name="share_to" value="([^"]+)"', body)]
 
@@ -148,7 +148,7 @@ def test_who_writes_in_both_moves_a_page_and_is_asked_first(client, wiki):
     # that name and that question (its digest).
     body = client.get(resp.headers["Location"], headers=HOST).get_data(as_text=True)
     assert re.fullmatch(r"spaces/dev/plans#[0-9a-f]{12}", yes_of(body)) and "Yes, move it" in body and say.loses() in body
-    # A yes to another name is no yes to this one, nor is Share…'s old word,
+    # A yes to another name is no yes to this one, nor is the old word share,
     # the name alone, or the name with another question's digest.
     other = "spaces/dev/other#" + yes_of(body).split("#")[1]
     for wrong in (other, "share", "plans", layout.space("dev", "plans"), "spaces/dev/plans#000000000000"):
@@ -297,7 +297,7 @@ def test_a_refusal_is_the_servers_not_the_links(client, wiki):
 
 def test_a_yes_is_to_the_question_it_answers(client, wiki):
     """A yes carries its question's digest: a member list changed between
-    the question and the yes asks again, in the rename dialog, Share… and
+    the question and the yes asks again, in the rename dialog, Move to space… and
     an assistant's rename_page, and so does a page put into a folder
     since; the yes to the new question moves."""
     said = move_yes(client, "plans", layout.space("dev", "plans"))
@@ -399,7 +399,7 @@ def test_a_connection_moves_only_between_spaces_it_was_given(client, wiki):
     assert not err and (wiki / layout.space("dev", "road.md")).exists(), text
 
 
-# ── Share… and Make shared… ────────────────────────────────────────────────
+# ── Move to space… and Make shared… ────────────────────────────────────────
 
 def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wiki):
     client.post("/api/save/spaces/~/alice/idea", data={"content": "# Idea\n"}, headers=HOST)
@@ -420,7 +420,7 @@ def test_share_offers_the_spaces_she_writes_in_each_with_its_question(client, wi
     # A choice is the yes to it.
     resp = client.post("/rename/spaces/~/alice/idea", data={"from": "page", "share_to": choices[0]}, headers=HOST)
     assert resp.headers["Location"] == "/page/spaces/dev/idea" and (wiki / layout.space("dev", "idea.md")).exists()
-    # From a space, Share… offers the others she writes in and her own, the way back too.
+    # From a space, Move to space… offers the others she writes in and her own, the way back too.
     body = client.get("/page/spaces/dev/idea", headers=HOST).get_data(as_text=True)
     assert [c.split("#")[0] for c in share_choices(body)] == [layout.space("ops", "idea"), layout.own("alice", "idea"), "idea"]
     # From the main space: her spaces and her own.
@@ -436,7 +436,7 @@ def test_share_offers_nothing_where_she_doesnt_write(client, wiki):
     assert layout.space("dev") not in body and "@dev" not in body
     sign_in(client, "vera")
     body = client.get("/page/spaces/dev/roadmap", headers=HOST).get_data(as_text=True)
-    assert "share_to" not in body and "Share…" not in body
+    assert "share_to" not in body and "Move to space…" not in body
 
 
 def test_make_shared_shows_the_question_and_is_the_yes(client, wiki):

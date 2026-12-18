@@ -1996,7 +1996,7 @@ def test_what_dev_sees_of_a_page_she_moved_out_of_her_private_space(client, git_
 
 
 def test_share_offers_her_personal_space_with_no_question_line(client, git_wiki_dir, monkeypatch):
-    """Share… on a page of her private space offers her personal space
+    """Move to space… on a page of her private space offers her personal space
     with nothing under it: no question, and no empty line where one would be."""
     wiki = PRIVATE_SPACE_PLACE.wiki(git_wiki_dir, monkeypatch)
     (wiki / ".zone/spaces/dev").write_text("members = alice:owns, bob:writes\n")

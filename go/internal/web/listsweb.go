@@ -95,7 +95,7 @@ func (sv *Server) listMenuOf(rq *shared.Req, q url.Values, v *tasksPageView, lis
 	}
 }
 
-// listPlaceDialogs: Who sees…, Rename… and Share… of a list's menu, back
+// listPlaceDialogs: Who sees…, Rename… and Make shared… of a list's menu, back
 // from a refusal or a question as q says.
 func (sv *Server) listPlaceDialogs(rq *shared.Req, q url.Values, v *tasksPageView, list *wiki.ListInfo) {
 	v.ForValue = "group:" + list.Group()

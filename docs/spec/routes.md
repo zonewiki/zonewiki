@@ -69,7 +69,7 @@ It points every link to `slug` on `on` at `target` and redirects to `target`'s p
 #### Renaming into another place
 
 A name in another place (who sees the page changes) comes back with `rename_name` (the name alone; the page view or editor puts its question again) until `confirmed` is the yes to that question, `<name>#<digest of its text>`; a question changed since is asked again.
-`share_to=<name>#<digest>` from Share… and Make shared…, which showed that name's question, is the name and the yes at once, while that name is still one they offer.
+`share_to=<name>#<digest>` from Move to space… and Make shared…, which showed that name's question, is the name and the yes at once, while that name is still one they offer.
 A refusal comes back with `rename_name` too, the refusal said again from the name.
 
 ### Note routes

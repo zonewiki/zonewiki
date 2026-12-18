@@ -255,7 +255,7 @@ The page you're on stays as it is, but what would show *other* pages is hidden:
 - Backlinks, Linked tasks, Related, Links to and Files;
 - the Tasks counts and the uncommitted count;
 - the search dialog's lists (it shows nothing until you type);
-- the names of your spaces: **Spaces** opens the list of your spaces without a menu, search's **Where** offers no space, and the ⋯ menu has no **Share…**.
+- the names of your spaces: **Spaces** opens the list of your spaces without a menu, search's **Where** offers no space, and the ⋯ menu has no **Move to space…**.
 
 Press `S` (Shift+s) to turn it on.
 A thin amber bar then runs across the top, with an amber **Sharing** button at the top right: click it, or press `S` again, to turn it off.

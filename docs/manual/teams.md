@@ -360,9 +360,9 @@ Taking a group out takes its people out of the spaces they were in only through 
 Because the folder decides who sees a page, moving a page is how you share it, or take it back.
 You can move a page if you write both where it is and where it goes.
 
-1. Choose **Share…** in the page's ⋯ menu (on a private page that can only go to the main space: **Make shared…**).
+1. Choose **Move to space…** in the page's ⋯ menu (on a private page that can only go to the main space: **Make shared…**).
 2. Pick a place; each says who will see the page and who no longer will.
-3. Click **Share**.
+3. Click **Move**.
 
 The page moves with the files it shows.
 Links to it follow wherever all their readers see the new place: in the space it goes to, and on your and its members' private pages and tasks.

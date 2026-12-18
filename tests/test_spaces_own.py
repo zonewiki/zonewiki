@@ -436,7 +436,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     """Titles are no one's: carol makes a space with the garden's title and
     puts alice in it. Wherever a space is offered by its title (the space
     switcher, its tooltip, search's Where, a new page's and a new list's
-    For, Share…, Remove's targets), its name stands beside it, so the two
+    For, Move to space…, Remove's targets), its name stands beside it, so the two
     are told apart."""
     garden(client, wiki)
     sign_in(client, "carol")
@@ -449,7 +449,7 @@ def test_a_space_offered_by_title_shows_its_name_too(client, wiki):
     for name in ("garden", "garden-x"):
         assert f'<a href="/groups/{name}" role="menuitem">👥 The garden ({name})</a>' in text, name   # the switcher
         assert f'<option value="{name}">👥 The garden ({name})</option>' in text, name                # search's Where
-        assert f'<strong>The garden ({name})</strong>' in text, name                                   # Share…
+        assert f'<strong>The garden ({name})</strong>' in text, name                                   # Move to space…
     assert 'data-module="spaces" title="Your spaces"' in text                  # the menu names them, the tooltip not again
     text = page(client, "/new")
     assert say.members_see("The garden (garden)") in text and say.members_see("The garden (garden-x)") in text

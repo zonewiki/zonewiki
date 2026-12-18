@@ -7,7 +7,7 @@
 // may move it is asked by the doors' own checks before (CanWrite of both
 // ends; CanWriteList, CanManageList, MayPutAt): this file says only
 // whether a move crosses spaces, what it asks and whether a yes is to
-// that question; where Share… offers a page to go is spaces' spacemoves.go's.
+// that question; where Move to space… offers a page to go is spaces' spacemoves.go's.
 
 package shared
 
@@ -177,7 +177,7 @@ func tasksIn(tasks []*access.Task, l tasksyntax.ListInfo) []*access.Task {
 // writes in the space the page leaves and in the one it enters (CanWrite of
 // the old slug and of the new), with no further rule for a move to fewer
 // people, an admin's too. So the question names nothing the asker doesn't
-// see. One rule for a rename, a folder's move, Share…, a note's Move to wiki
+// see. One rule for a rename, a folder's move, Move to space…, a note's Move to wiki
 // and an assistant's rename_page and file_note.
 func (sh *Shared) CheckReaders(moves map[string]string, yes string) error {
 	if ask := sh.MoveQuestion(moves); ask != nil && yes != ask.Digest() {

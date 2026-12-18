@@ -1,4 +1,4 @@
-// Where Share… offers a page to go (ShareTargets), each space with its
+// Where Move to space… offers a page to go (ShareTargets), each space with its
 // move's question (movequestions.go), and pagesSaid.
 
 package spaces
@@ -21,7 +21,7 @@ func pagesSaid(n int) said {
 	return msgPagesCount.With(n)
 }
 
-// ShareTarget: a space a page can go to by Share…, as the page menu's
+// ShareTarget: a space a page can go to by Move to space…, as the page menu's
 // dialog offers it: the name it would have there, the space's title, and
 // the move's question (MoveQuestion), which the dialog shows beside it, so
 // that choosing it is the yes.
@@ -34,7 +34,7 @@ type ShareTarget struct {
 	Confirm string
 }
 
-// ShareTargets: where the page menu's Share… would move slug for user
+// ShareTargets: where the page menu's Move to space… would move slug for user
 // (docs/spec/users.md, Who may move a page to another space): the spaces
 // they write in but the page's own (the made spaces they are in, their
 // private ones, the main space where they write there), each time the
@@ -76,7 +76,7 @@ func (sps *Spaces) ShareTargets(user access.Asker, slug string) []ShareTarget {
 	return out
 }
 
-// shareTarget: Share… of slug to t in the place to, with the move's
+// shareTarget: Move to space… of slug to t in the place to, with the move's
 // question and its yes; between two private spaces of one user it asks
 // nothing (Place.SamePeople), and the yes is the name alone.
 func (sps *Spaces) shareTarget(slug, t string, to place.Place) ShareTarget {

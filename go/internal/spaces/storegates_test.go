@@ -1,7 +1,7 @@
 package spaces
 
 // The gates of spaces by a page's name on whichever store keeps the wiki
-// (Access.PageNamed, as content's since B6.8c3): Share…'s targets and a
+// (Access.PageNamed, as content's since B6.8c3): Move to space…'s targets and a
 // group's home, on SQLite too, which keeps no page as a file.
 
 import (
@@ -11,7 +11,7 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// Share… offers alice's Private for a page of hers in the garden, on
+// Move to space… offers alice's Private for a page of hers in the garden, on
 // every store, but not where a page is there already.
 func TestShareTargetsAreOfferedOnEveryStore(t *testing.T) {
 	wk := spacesOpsWiki(t)
@@ -25,7 +25,7 @@ func TestShareTargetsAreOfferedOnEveryStore(t *testing.T) {
 		return slugs
 	}
 	if got := offered(); !slices.Contains(got, "spaces/~/alice/beds") {
-		t.Fatalf("Share… of spaces/garden/beds offers %v, not her Private", got)
+		t.Fatalf("Move to space… of spaces/garden/beds offers %v, not her Private", got)
 	}
 	spacesByHand(t, wk, "spaces/~/alice/beds.md", "# Mine\n")
 	if got := offered(); slices.Contains(got, "spaces/~/alice/beds") {

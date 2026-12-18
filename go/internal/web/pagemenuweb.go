@@ -79,7 +79,7 @@ func (sv *Server) renamePage(ph shared.PagesHeld, w http.ResponseWriter, r *http
 		at = "edit"
 	}
 	back := mdtext.PathURL(at, slug)
-	// share_to: a space Share… or Make shared… showed with the move's
+	// share_to: a space Move to space… or Make shared… showed with the move's
 	// question (ShareTargets), sent as the yes to it (shared.AskError.Confirm): the name
 	// and the yes at once, while it is one of the spaces offered.
 	raw, shareTo := r.PostFormValue("new_name"), r.PostFormValue("share_to")

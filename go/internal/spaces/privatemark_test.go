@@ -8,7 +8,7 @@ import (
 
 // A page of a private space is marked 🔒 and its space's title, from its
 // file (the name where the file has none), leading to its home; its crumb,
-// its folder's label, Move folder… and Share… say the same. The personal
+// its folder's label, Move folder… and Move to space… say the same. The personal
 // space keeps its lock alone (no mark: the page view draws it) and its
 // crumb 🔒 Private.
 func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
@@ -45,6 +45,6 @@ func TestAPrivateSpaceIsMarkedByItsTitle(t *testing.T) {
 		titles = append(titles, tg.Title)
 	}
 	if !slices.Contains(titles, "🔒 My <b>journal</b>") || !slices.Contains(titles, "🔒 papers") {
-		t.Errorf("Share… offers %q", titles)
+		t.Errorf("Move to space… offers %q", titles)
 	}
 }
