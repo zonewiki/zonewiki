@@ -653,24 +653,26 @@ def test_lines_taken_out_at_the_end_band_below_the_last_line(page, wiki):
     assert abs(line - 2) < 0.2
 
 
+# Each run: (from, to) in the new text, then (oldFrom, oldTo), the old lines it replaced.
 @pytest.mark.parametrize("old,new,runs", [
     ("a\nb", "a\nb", []),
-    ("a\nb\nc", "a\nB\nc", [(1, 2)]),
-    ("a\nb\nc\nd\ne", "A\nb\nc\nd\nE", [(0, 1), (4, 5)]),       # far apart: two runs
-    ("a\nb\nc\nd", "a\nx\nb\nc\ny\nd", [(1, 2), (4, 5)]),      # added between kept lines
-    ("a\nb\nc", "a\nc", [(1, 1)]),                                # taken out: where they were
-    ("a\nb", "a", [(1, 1)]),                                        # taken out at the end
-    ("a\nb\nc\nd", "a\nX\nd", [(1, 2)]),                           # two lines for one
-    ("", "x\n", [(0, 1)]),
+    ("a\nb\nc", "a\nB\nc", [(1, 2, 1, 2)]),
+    ("a\nb\nc\nd\ne", "A\nb\nc\nd\nE", [(0, 1, 0, 1), (4, 5, 4, 5)]),       # far apart: two runs
+    ("a\nb\nc\nd", "a\nx\nb\nc\ny\nd", [(1, 2, 1, 1), (4, 5, 3, 3)]),      # added between kept lines
+    ("a\nb\nc", "a\nc", [(1, 1, 1, 2)]),                                # taken out: where they were
+    ("a\nb", "a", [(1, 1, 1, 2)]),                                        # taken out at the end
+    ("a\nb\nc\nd", "a\nX\nd", [(1, 2, 1, 3)]),                           # two lines for one
+    ("a\nb\nc\nd\ne", "a\nc\nd\nE\nF\ne", [(1, 1, 1, 2), (3, 5, 4, 4)]),  # out above, in below
+    ("", "x\n", [(0, 1, 0, 0)]),
     ("s\n" + "\n".join(f"o{i}" for i in range(300)) + "\ne",       # past the edits looked at: one run
-     "s\n" + "\n".join(f"n{i}" for i in range(300)) + "\ne", [(1, 301)]),
+     "s\n" + "\n".join(f"n{i}" for i in range(300)) + "\ne", [(1, 301, 1, 301)]),
 ])
 def test_changed_line_runs(page, wiki, old, new, runs):
     wiki.write("plans", PAGE)
     page.goto("/page/plans")
     got = page.evaluate("""async ([old, text]) => {
         const { changedLineRuns } = await import('/public/js/linediff.js');
-        return changedLineRuns(old, text).map(r => [r.from, r.to]);
+        return changedLineRuns(old, text).map(r => [r.from, r.to, r.oldFrom, r.oldTo]);
     }""", [old, new])
     assert got == [list(r) for r in runs]
 

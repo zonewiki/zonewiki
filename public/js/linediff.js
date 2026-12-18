@@ -12,7 +12,9 @@ const MAX_EDITS = 400;
 // old, as {from, to} line numbers from 0, to not included, in order; a run
 // with from === to marks lines of old taken out before line from (at the
 // end: from is text's line count). Lines taken out next to a changed run
-// are in that run.
+// are in that run. Each run also says the lines of old it replaced
+// (oldFrom, oldTo: none where oldFrom === oldTo); the lines between two
+// runs are the same in both texts.
 export function changedLineRuns(old, text) {
   if (old === text) return [];
   const a = old.split('\n'), b = text.split('\n');
@@ -21,19 +23,21 @@ export function changedLineRuns(old, text) {
   let endA = a.length, endB = b.length;
   while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
   const edits = lineEdits(a.slice(start, endA), b.slice(start, endB));
-  if (!edits) return [{ from: start, to: endB }];
+  if (!edits) return [{ from: start, to: endB, oldFrom: start, oldTo: endA }];
   const runs = [];
-  for (const { at, added } of edits) {
-    const from = start + at, to = from + (added ? 1 : 0);
+  for (const { at, was, added } of edits) {
+    const from = start + at, to = from + (added ? 1 : 0), oldTo = start + was + (added ? 0 : 1);
     const last = runs[runs.length - 1];
-    if (last && from <= last.to) last.to = Math.max(last.to, to);
-    else runs.push({ from, to });
+    if (last && from <= last.to) Object.assign(last, { to: Math.max(last.to, to), oldTo });
+    else runs.push({ from, to, oldFrom: start + was, oldTo });
   }
   return runs;
 }
 
-// The edits from a to b, in order: {at, added}, at the index in b of a line
-// added, or where a line of a was taken out; null past MAX_EDITS.
+// The edits from a to b, in order: {at, was, added}, at the index in b of a
+// line added, or where a line of a was taken out, was the index in a of
+// the line taken out, or the one the line added goes before; null past
+// MAX_EDITS.
 function lineEdits(a, b) {
   const n = a.length, m = b.length;
   // trace[d][k + d]: how far into a the furthest path of d edits reaches
@@ -68,7 +72,7 @@ function backtrack(trace, n, m) {
     const fromDown = down(prev, d, k);
     const px = fromDown ? prev[k + d] : prev[k + d - 2];
     const py = px - (fromDown ? k + 1 : k - 1);
-    edits.push(fromDown ? { at: py, added: true } : { at: py, added: false });
+    edits.push({ at: py, was: px, added: fromDown });
     x = px; y = py;
   }
   return edits.reverse();
