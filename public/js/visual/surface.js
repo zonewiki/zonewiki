@@ -349,6 +349,8 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
   const inputs = [];
   const placedRanges = new Set();
   let rev = 0, disabled = false;
+  // setReadOnly: whether the editor had the focus when it was made read-only.
+  let refocus = false;
 
   editor.on('transaction', ({ transaction: tr }) => {
     if (!tr.docChanged) return;
@@ -424,7 +426,15 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
       editor.commands.focus(atEnd ? 'end' : null, { scrollIntoView: !preventScroll });
     },
     hasFocus: () => editor.view.hasFocus(),
-    setReadOnly: b => editor.setEditable(!b),
+    // Not editable drops ProseMirror's focus (the markdown textarea keeps
+    // it): writable again, the focus it had comes back, at its selection,
+    // so keys typed after a refused Done go where they went.
+    setReadOnly: b => {
+      if (b && editor.isEditable) refocus = editor.view.hasFocus();
+      editor.setEditable(!b);
+      if (!b && refocus) editor.view.focus();
+      if (!b) refocus = false;
+    },
     get disabled() { return disabled; },
     set disabled(b) {
       disabled = !!b;

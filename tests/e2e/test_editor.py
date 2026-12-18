@@ -647,6 +647,23 @@ def test_done_answered_by_an_html_page_says_not_saved_in_its_own_words(page, wik
         "⚠ Not saved: Zonewiki couldn’t write the page (its log says why). Your text is still here.")
 
 
+@pytest.mark.both_surfaces
+def test_a_refused_done_leaves_the_caret_where_it_was(page, wiki, editor_surface):
+    # Ctrl+S refused: the text was read-only while Done's post was out;
+    # writable again, it still has the focus and the caret, so typing
+    # goes on where it stopped.
+    wiki.write("plain", "# Plain\n\nold")
+    _answer_done(page, status=413, content_type="text/plain", body="Too large.")
+    page.goto("/edit/plain")
+    editor = page_editor(page)
+    page.keyboard.press("Control+End")
+    page.keyboard.type(" one")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#save-failed")).to_be_visible()
+    page.keyboard.type(" two")
+    editor.expect_text(re.compile(r"old one two\n?$"))
+
+
 def test_enter_on_a_wikilink_whose_save_is_refused_stays_and_says_so(page, wiki):
     # The save before following a link refused: the editor stays with the
     # text, as Done does, instead of leaving it unsaved.
