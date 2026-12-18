@@ -1,7 +1,8 @@
 """Undo in the visual editor when another's change lands (docs/spec/editor.md,
 What holds when a change lands, rule 4): alice types two steps in her
 paragraph and saves; bob's change lands above it, below it, in another
-line of it or at the page's end; her Ctrl+Z takes back her last step only and his text stays,
+line of it or at the page's end; or his paragraph lands where her Enter
+made room; her Ctrl+Z takes back her last step only and his text stays,
 Redo puts hers back, undoing until nothing is left never takes his, and
 her next save writes his text with hers undone.
 
@@ -9,6 +10,8 @@ bob has no browser: his change is a save onto the page as his editor's
 auto-save makes it (editor_driver.save_elsewhere); alice's editor takes
 it live (editor_driver.ask_now), her own typing saved before.
 """
+
+import re
 
 import pytest
 from playwright.sync_api import expect
@@ -34,10 +37,10 @@ def landed_undo_saved(pg):
     expect(pg.locator("#save-dot")).not_to_have_class("save-dot unsaved", timeout=6000)
 
 
-@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
-@pytest.mark.parametrize("place", list(LANDED_UNDO_PLACES))
-def test_undo_takes_back_only_her_typing_after_a_change_landed(editor_surface, place, new_page, wiki,
-                                                                  monkeypatch, playwright_driver, base_url):
+@pytest.fixture()
+def landed_undo(editor_surface, new_page, wiki, monkeypatch, playwright_driver, base_url):
+    """plans written and committed; alice's editor on it (her live question
+    off until landed_undo_take) and bob's request context."""
     monkeypatch.setattr(settings, "USERS", {"alice": ("pw", "t1"), "bob": ("pw", "t2")})
     wiki.write("plans", LANDED_UNDO_PAGE)
     wiki.git("add", "-A")
@@ -48,12 +51,26 @@ def test_undo_takes_back_only_her_typing_after_a_change_landed(editor_surface, p
     alice.request.post("/login", form={"username": "alice", "password": "pw"})
     alice.route("**/api/page-hash/**", lambda route: route.abort())
     alice.goto("/edit/plans")
-    editor = page_editor(alice)
+    yield alice, page_editor(alice), bob
+    bob.dispose()
 
-    # Her two steps, saved.
+
+def landed_undo_take(alice, editor, bob, text):
+    """bob saves text; alice's editor, everything of hers saved, takes it live."""
+    save_elsewhere(bob, "plans", text)
+    alice.unroute("**/api/page-hash/**")
+    ask_now(alice)
+    editor.expect_text(text)
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+@pytest.mark.parametrize("place", list(LANDED_UNDO_PLACES))
+def test_undo_takes_back_only_her_typing_after_a_change_landed(place, landed_undo, wiki):
+    alice, editor, bob = landed_undo
+
+    # Her two steps (apart: a step of their own), saved.
     editor.caret_after("Alpha tar")
     alice.keyboard.type("XY")
-    alice.wait_for_timeout(600)   # longer than an undo step's grouping
     editor.caret_after("line one")
     alice.keyboard.type(" ZZ")
     hers = LANDED_UNDO_PAGE.replace("tar", "tarXY", 1).replace("line one", "line one ZZ")
@@ -61,12 +78,8 @@ def test_undo_takes_back_only_her_typing_after_a_change_landed(editor_surface, p
     landed_undo_saved(alice)
     assert wiki.read("plans") == hers
 
-    # bob's change lands, taken live.
     lands = LANDED_UNDO_PLACES[place]
-    save_elsewhere(bob, "plans", lands(hers))
-    alice.unroute("**/api/page-hash/**")
-    ask_now(alice)
-    editor.expect_text(lands(hers))
+    landed_undo_take(alice, editor, bob, lands(hers))
 
     keys = alice.keyboard
     keys.press("Control+z")
@@ -78,4 +91,34 @@ def test_undo_takes_back_only_her_typing_after_a_change_landed(editor_surface, p
     editor.expect_text(lands(LANDED_UNDO_PAGE))
     landed_undo_saved(alice)
     assert wiki.read("plans") == lands(LANDED_UNDO_PAGE)
-    bob.dispose()
+
+
+# Where her Enter made room (an empty paragraph, which writes nothing).
+LANDED_UNDO_ROOM = {
+    "between": ("Alpha line three.", ["Enter"],
+                lambda t: t.replace("Alpha line three.\n\n", "Alpha line three.\n\nMid by bob.\n\n"),
+                "Alpha line three.\n\nQ\n\nMid by bob."),
+    "end": ("Beta two", ["Enter", "Enter"], lambda t: t + "\nEnd by bob.\n", "- Beta two\n\nQ\n\nEnd by bob.\n"),
+}
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+@pytest.mark.parametrize("place", list(LANDED_UNDO_ROOM))
+def test_his_paragraph_where_her_enter_made_room_stays_his(place, landed_undo, wiki):
+    """Her Enter, then bob's paragraph lands there: her caret stays in her
+    empty paragraph, before his (her next key doesn't extend his), and no
+    undo deletes his paragraph or joins it into hers."""
+    alice, editor, bob = landed_undo
+    at, keys, lands, typed = LANDED_UNDO_ROOM[place]
+    editor.caret_after(at)
+    for key in keys:
+        alice.keyboard.press(key)
+    landed_undo_saved(alice)
+    landed_undo_take(alice, editor, bob, lands(LANDED_UNDO_PAGE))
+    alice.keyboard.type("Q")
+    editor.expect_text(re.compile(re.escape(typed)))
+    for _ in range(4):
+        alice.keyboard.press("Control+z")
+    editor.expect_text(lands(LANDED_UNDO_PAGE))
+    landed_undo_saved(alice)
+    assert wiki.read("plans") == lands(LANDED_UNDO_PAGE)

@@ -469,9 +469,10 @@ function applyText(editor, map, text, { marked = false } = {}) {
   const tr = editor.state.tr, put = new Set();
   // The editor's empty last paragraph (Tiptap's trailingNode) stays: it
   // writes nothing, and the user's step that put it in, still in their
-  // history, would take out what replaced it on an undo.
+  // history, would take out what replaced it on an undo. With the caret
+  // in it, it is the user's own (replaceBetween).
   const { doc } = editor.state, last = doc.lastChild;
-  const trailing = last.type.name === 'paragraph' && !last.childCount && last.attrs.blk === null ? last.nodeSize : 0;
+  const trailing = isBlank(last) && caretRun?.nodes[0] !== last ? last.nodeSize : 0;
   const anchors = [{ run: { to: 0 }, index: -1 }, ...items.map((it, index) => ({ ...it, index })).filter(it => it.run),
     { run: { from: doc.content.size - trailing }, index: items.length }];
   for (let k = anchors.length - 1; k > 0; k--) {
@@ -494,7 +495,11 @@ function applyText(editor, map, text, { marked = false } = {}) {
   // which maps the user's steps before it through it, so an undo takes
   // back their own typing and leaves these lines in; the typing after
   // starts a step of its own (prosemirror-history's closeHistory meta).
-  if (tr.docChanged) editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta(CLOSE_HISTORY, true));
+  // A step of the user's it touched is dropped (dropTouchedSteps).
+  if (tr.docChanged) {
+    editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta(CLOSE_HISTORY, true));
+    dropTouchedSteps(editor, tr.mapping);
+  }
   map.snapshot(new Set(blocks.map(b => b.id)));
   if (marked && put.size) markFresh(editor, put);
 }
@@ -556,6 +561,15 @@ function firstMatches(a, b, run, at) {
 // change of its own; else all at once.
 function replaceBetween(tr, from, to, between, c) {
   const flat = bs => bs.flatMap(b => b.nodes);
+  if (c && isBlank(c.nodes[0]) && c.nodes.length === 1) {
+    // The caret in an empty paragraph of the user's (an Enter): it stays,
+    // the blocks like the one before it before it, the rest after it.
+    const before = tr.doc.resolve(c.from).nodeBefore;
+    const j = before && c.from > from ? likest(tr.doc.slice(c.from - before.nodeSize, c.from).content, between) : -1;
+    replaceChanged(tr, c.to, to, flat(between.slice(j + 1)));
+    replaceChanged(tr, from, c.from, flat(between.slice(0, j + 1)));
+    return;
+  }
   const j = c ? likest(tr.doc.slice(c.from, c.to).content, between) : -1;
   if (j < 0) {
     replaceChanged(tr, from, to, flat(between));
@@ -615,6 +629,63 @@ function replaceChanged(tr, from, to, nodes) {
     return;
   }
   for (const step of probe.steps) tr.step(step);
+}
+
+// An empty paragraph of no block: it writes nothing.
+const isBlank = n => n.type.name === 'paragraph' && !n.childCount && n.attrs.blk === null;
+
+// The user's undo and redo steps that the change mapped by mapping (just
+// dispatched, kept out of the history) touched, dropped: prosemirror-
+// history would map such a step over the other's text (an Enter's undo
+// joining or deleting the paragraph put in where it split, the undo of a
+// typed run deleting what was put in inside it), so an undo of it does
+// nothing rather than take that text. The history's state is replaced
+// whole, as its own undo does (its plugin's meta).
+function dropTouchedSteps(editor, mapping) {
+  try {
+    dropTouchedStepsOf(editor, mapping);
+  } catch (e) {
+    // The text is in; only the history is as prosemirror-history maps it.
+    console.error('visual editor: the steps the change touched could not be dropped', e);
+  }
+}
+
+function dropTouchedStepsOf(editor, mapping) {
+  const plugin = editor.state.plugins.find(p => p.key === 'history$');
+  const h = plugin?.getState(editor.state);
+  if (!h) return;
+  const changed = [];
+  mapping.maps.forEach((m, i) => m.forEach((_, __, a, b) => {
+    const rest = mapping.slice(i + 1);
+    changed.push([rest.map(a, -1), rest.map(b, 1)]);
+  }));
+  const done = dropTouched(h.done, changed, mapping.constructor), undone = dropTouched(h.undone, changed, mapping.constructor);
+  if (done === h.done && undone === h.undone) return;
+  const state = new h.constructor(done, undone, null, 0, h.prevComposition, h.selectionMoved);
+  editor.view.dispatch(editor.state.tr.setMeta(plugin, { historyState: state }).setMeta('addToHistory', false));
+}
+
+// A history branch without the events of a step whose range, mapped to
+// now, meets a changed range: their items keep only their maps.
+function dropTouched(branch, changed, Mapping) {
+  const items = [];
+  branch.items.forEach(item => { items.push(item); });
+  const meets = (f, t) => changed.some(([a, b]) => (a < t && b > f) || (a === b && f < a && a < t));
+  const touched = new Set();
+  let event = -1;
+  items.forEach((item, k) => {
+    if (item.selection) event = k;
+    if (!item.step || event < 0 || touched.has(event)) return;
+    const step = item.step.map(new Mapping(items.slice(k + 1).map(i => i.map)));
+    if (step && meets(step.from ?? step.pos, step.to ?? step.pos + 1)) touched.add(event);
+  });
+  if (!touched.size) return branch;
+  event = -1;
+  const kept = items.map((item, k) => {
+    if (item.selection) event = k;
+    return touched.has(event) ? new item.constructor(item.map, undefined, undefined, item.mirrorOffset) : item;
+  });
+  return new branch.constructor(branch.items.constructor.from(kept), branch.eventCount - touched.size);
 }
 
 // Top-level nodes without their blocks' numbers.

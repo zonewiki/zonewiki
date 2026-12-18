@@ -276,6 +276,50 @@ def test_apply_text_puts_a_caret_in_replaced_text_at_its_end(page, wiki):
     assert visual_rt(page, APPLY_AROUND) == [" goal", "", " word"]
 
 
+# The user's steps before another's change lands where they made room
+# (an Enter at the page's end, between two paragraphs, out of a list) or
+# inside what they typed as one step: no undo takes the other's text out
+# or joins it into theirs (a step of theirs their change touched does
+# nothing), and the caret stays in an empty paragraph of the user's own,
+# the other's paragraph after it, so the next key doesn't extend it.
+APPLY_STEPS = """(() => { const at = t => { let p = -1;
+  ed.state.doc.descendants((n, pos) => { if (p < 0 && n.isText && n.text.includes(t)) p = pos + n.text.indexOf(t) + t.length; return p < 0; });
+  return p; };
+  ed.commands.setTextSelection(at(arg[0]));
+  for (const k of arg[1]) {
+    if (k === 'Enter') ed.commands.enter();
+    else if (k === 'Home') ed.commands.setTextSelection(1);   // the caret away, to the text's start
+    else ed.commands.insertContent(k);
+  }
+  return true; })()"""
+
+
+@pytest.mark.parametrize("text,at,keys,merged,theirs,blank", [
+    ("Alpha one.\n", "Alpha one.", ["Enter"], "Alpha one.\n\nNew by bob.\n", "\n\nNew by bob.\n", True),
+    ("Alpha one.\n\nBeta two.\n", "Alpha one.", ["Enter"], "Alpha one.\n\nNew by bob.\n\nBeta two.\n",
+     "\n\nNew by bob.\n\n", True),
+    ("# T\n\n- one\n- two\n", "two", ["Enter", "Enter"], "# T\n\n- one\n- two\n\nNew by bob.\n",
+     "\n\nNew by bob.\n", True),
+    ("Alpha one.\n\nBeta two.\n", "Alpha one.", ["Enter", "Home"], "Alpha one.\n\nNew by bob.\n\nBeta two.\n",
+     "\n\nNew by bob.\n\n", False),
+    ("Alpha one.\n", "Alpha", [" hello world"], "Alpha hello big world one.\n", "big", False),
+], ids=["enter-at-the-end", "enter-between", "enter-out-of-a-list", "enter-then-away", "inside-a-typed-step"])
+def test_apply_text_after_the_users_steps_is_never_undone(page, wiki, text, at, keys, merged, theirs, blank):
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", text)
+    visual_rt(page, APPLY_STEPS, [at, keys])
+    visual_rt(page, "s.applyText(arg, { marked: true })", merged)
+    assert visual_rt(page, "s.getText()") == merged
+    if blank:   # the caret in her own empty paragraph, before his
+        visual_rt(page, "ed.commands.insertContent('Q')")
+        typed = visual_rt(page, "s.getText()")
+        assert "\n\nQ\n\n" in typed and theirs.strip("\n") in typed, typed
+        visual_rt(page, "ed.commands.undo()")
+    for _ in range(4):
+        visual_rt(page, "ed.commands.undo()")
+        assert theirs in visual_rt(page, "s.getText()")
+
+
 def test_a_ticked_checkbox_records_when_and_get_text_fails_closed(page, wiki):
     visual_rt_mount(page, wiki)
     text = "- [ ] Print the agenda\n- [x] Book the room <!--d:2026-12-01T18:30:00-->\n"
@@ -481,4 +525,3 @@ def test_a_changed_lazy_line_keeps_its_indent_only_where_its_item_stays(page, wi
     assert run("- a\n- ## b\n  text", "- a\n  - ## b\n    textX") == "- a\n  - ## b\n    textX"
     # After code moved into the item: not taken out of it.
     assert run("- a\n  ```\n  x\n  ```\ntext", "- a\n  ```\n  x\n  ```\n  textX").endswith("\n  textX")
-
