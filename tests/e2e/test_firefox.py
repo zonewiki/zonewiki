@@ -7,10 +7,8 @@ from test_visual_editor import LIST_PAGE, visual_uploads_open, visual_uploads_te
 
 
 @pytest.fixture(scope="module")
-def browser(playwright_driver):
-    b = playwright_driver.firefox.launch()
-    yield b
-    b.close()
+def browser(firefox_browser):
+    return firefox_browser
 
 
 def test_a_slow_click_below_an_open_card_moves_no_task(page, wiki):

@@ -443,13 +443,14 @@ def ask_now(pg, timeout: float = 8000):
         pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
 
 
-def save_elsewhere(request, slug: str, text: str):
+def save_elsewhere(request, slug: str, text: str) -> str:
     """Saves text onto slug as another editor's auto-save does, signed in as
     request is (an APIRequestContext of its own): onto the hash an editor
     opened now holds, so it is no merge on this side. Another person's
-    change landing, without a browser for them."""
+    change landing, without a browser for them. Gives the page's new hash."""
     page = request.get(f"/edit/{slug}")
     found = re.search(r'id="section-file-hash" value="([^"]*)"', page.text())
     assert page.ok and found, f"no editor on {slug}: {page.status}"
     res = request.post(f"/api/save/{slug}", form={"content": text, "file_hash": found.group(1), "merge": "1"})
     assert res.ok and not res.json().get("merged"), f"the save onto {slug}: {res.status} {res.text()[:200]}"
+    return res.json()["file_hash"]

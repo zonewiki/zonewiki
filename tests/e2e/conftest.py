@@ -543,6 +543,15 @@ def browser(playwright_driver):
     b.close()
 
 
+@pytest.fixture(scope="session")
+def firefox_browser(playwright_driver):
+    """Firefox, launched from this worker's Playwright, for the tests that
+    run in it (a class or a module overrides browser with it)."""
+    b = playwright_driver.firefox.launch()
+    yield b
+    b.close()
+
+
 def _sign_in_tester(ctx):
     """TEST_USER signed in, as the API client is (GoClient): the context's
     pages share the session cookie. A test that set its own USERS has no

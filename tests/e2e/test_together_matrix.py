@@ -132,9 +132,12 @@ XFAIL = {
     ("undo", "visual", "paragraph"): VISUAL_BLOCK,
     ("ime", "visual", "above"): "a change landing mid-composition ends it in the visual editor: the composed か stays beside the committed 漢",
     ("completion", "markdown", "above"): "the markdown editor's completion closes when a change lands",
-    ("typing", "firefox", "above"): "in Firefox the caret's line moves down by the lines put in above (Chromium's scroll anchoring keeps it; the editor doesn't)",
-    ("typing", "section", "heading"): "a section's save can't find its section once its heading changed: the banner (409), though no line of hers changed",
-    ("select_fwd", "section", "heading"): "an idle section editor takes nothing once its heading changed (the answer gives no text): it shows the old heading",
+    ("typing", "firefox", "above"): "in Firefox the caret's line moves down by the lines put in above (46 px); "
+                                    "in Chromium it stays; the editor itself does nothing to keep it",
+    ("typing", "section", "heading"): "specified design (editor.md, No merge: a section's heading not there once afterwards), "
+                                      "kept as a known break of rule 5: the banner (409), though no line of hers changed",
+    ("select_fwd", "section", "heading"): "specified design (editor.md, the live answer gives no text where the heading isn't "
+                                          "there once), kept as a known break of rule 2: she keeps the old heading",
 }
 
 # Why a cell marked - isn't tested: the first pattern (doing, surface,
@@ -208,7 +211,8 @@ def cell_params(surfaces):
     for (doing, surface, place), mark in CELLS.items():
         if surface not in surfaces or mark == "-":
             continue
-        marks = [pytest.mark.xfail(strict=True, reason=XFAIL[doing, surface, place])] if mark == "X" else []
+        marks = [pytest.mark.xfail(strict=True, raises=AssertionError,
+                                   reason=XFAIL[doing, surface, place])] if mark == "X" else []
         params.append(pytest.param(doing, surface, place, "visual" if surface == "visual" else "markdown",
                                    marks=marks, id=f"{doing}-{surface}-{place}"))
     return params
@@ -350,14 +354,20 @@ def run_cell(doing, surface, place, together, wiki):
     # bob's change lands.
     want_page = LANDS[place](whole_mine)
     if not (doing == "upload" and surface == "visual"):
-        save_elsewhere(bob, "plans", LANDS[place](page_then))
+        bobs = save_elsewhere(bob, "plans", LANDS[place](page_then))
     clash = typed and place in CLASHES
     if typed:
-        with alice.expect_response("**/api/save/plans"):
+        with alice.expect_response("**/api/save/plans") as res:
             saves.let_go()
+        # Landed: merged with his (the page's check below), or refused.
+        assert res.value.status == (409 if clash else 200) and (clash or res.value.json().get("merged")), \
+            f"her save: {res.value.status} {res.value.text()[:120]}"
     else:
         alice.unroute("**/api/page-hash/**")
         ask_now(alice)
+        # Landed: her editor holds the page's hash now, also where his
+        # change shows nothing in it (a section's editor, a change outside).
+        expect(alice.locator("#section-file-hash")).to_have_value(bobs)
     want = section_of(want_page) if surface == "section" else want_page
 
     # What must hold.
@@ -408,20 +418,12 @@ def test_a_change_lands(doing, surface, place, editor_surface, together, wiki):
     run_cell(doing, surface, place, together, wiki)
 
 
-@pytest.fixture(scope="module")
-def firefox(playwright_driver):
-    """Firefox, launched from this worker's Playwright (test_firefox.py's way)."""
-    b = playwright_driver.firefox.launch()
-    yield b
-    b.close()
-
-
 class TestFirefox:
     """The Firefox cells: the same, in Firefox."""
 
     @pytest.fixture()
-    def browser(self, firefox):
-        return firefox
+    def browser(self, firefox_browser):
+        return firefox_browser
 
     @pytest.mark.parametrize("doing,surface,place,editor_surface", cell_params({"firefox"}),
                              indirect=["editor_surface"])
