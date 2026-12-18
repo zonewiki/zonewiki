@@ -582,6 +582,8 @@ SELECT_ACROSS_LANDS = {
     # The block an end is in taken out: that end where it was, at the
     # start of the block after it, so the join stays selected.
     "deleted": (lambda t: t.replace("Intro line 23.\n\n", ""), "line 22.\n"),
+    # Text put in right at an end stays outside the selection.
+    "at_end": (lambda t: t.replace("Intro line 23.", "Introduction line 23."), "line 22.\nIntro"),
 }
 
 
@@ -617,6 +619,39 @@ def test_a_change_landing_keeps_a_selection_across_from_a_twin_block(backward, e
     kept_view_land(alice, bob, wiki, lambda t: t.replace("Twin.\n\nTwin.\n\n", "Twin.\n\n"))
     assert (editor.selected_text(), editor.selection_backward()) == ("win.\nIntro", backward), \
         "her selection stays on its text, each end in its place"
+
+
+# A block that holds no text (a rule, a table) next to the block of an end
+# that bob takes out: the end goes back into her selection, never over
+# that block or into it (a Backspace would take it out, a key typed would
+# go into the table's cell).
+SELECT_ACROSS_BESIDE = {
+    "rule": "---",
+    "table": "| h1 | h2 |\n|---|---|\n| c1 | c2 |",
+}
+
+
+@pytest.mark.parametrize("backward", [False, True], ids=["forward", "backward"])
+@pytest.mark.parametrize("beside", SELECT_ACROSS_BESIDE)
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_a_change_landing_moves_no_selection_end_over_a_block_beside_it(beside, backward, editor_surface,
+                                                                         together, wiki):
+    block = SELECT_ACROSS_BESIDE[beside]
+    wiki.write("plans", PAGE.replace("Intro line 20.\n\n", f"Intro line 20.\n\n{block}\n\n")
+               .replace("Intro line 23.\n\n", f"{block}\n\nIntro line 23.\n\n"))
+    wiki.git("commit", "-qam", "Blocks beside")
+    open_, bob = together
+    alice = open_("visual")
+    editor = page_editor(alice)
+    editor.select_across("line 21.", "Intro", backward=backward)
+    assert (editor.selected_text(), editor.selection_backward()) == ("line 21.\nIntro", backward)
+    # The block of her head taken out: the line 22 forward, 21 backward.
+    kept_view_land(alice, bob, wiki, lambda t: t.replace(f"Intro line {21 if backward else 22}.\n\n", ""))
+    assert (editor.selected_text(), editor.selection_backward()) == ("Intro" if backward else "line 21.", backward), \
+        "the end goes back to her own text"
+    editor.press("Backspace")
+    editor.expect_text(re.compile(re.escape(block)))
+    assert editor.text().count(block) == 2, "nothing she didn't select is taken out"
 
 
 class TestFirefox:

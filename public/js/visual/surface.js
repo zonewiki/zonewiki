@@ -734,19 +734,30 @@ function replaceChanged(tr, from, to, nodes) {
   for (const step of probe.steps) tr.step(step);
 }
 
-// The selection anchor..head (a TextSelection, not empty) through tr, each
-// end mapped by itself: one that lands between blocks (its block taken
-// out, or replaced whole) goes to the nearest text outside the selection,
-// so the join it was next to stays selected, where TextSelection's own
-// mapping would make the selection a caret.
+// The selection anchor..head (a TextSelection, not empty) through tr,
+// each end mapped by itself, so it never covers what it didn't: text put
+// in right at an end stays outside it; an end that lands between blocks
+// (its block taken out, or replaced whole) goes to the edge of a text
+// block right outside it (only the join then selected), else back inside
+// to the nearest text of the selection, never over a block beside it (a
+// rule, a table) or into one; where nothing of it is left, a caret where
+// its end went. TextSelection's own mapping would make it a caret.
 function keepEnds(tr, { anchor, head }) {
-  const end = (pos, dir) => {
-    const $pos = tr.doc.resolve(tr.mapping.map(pos));
+  const at = (pos, out) => tr.doc.resolve(tr.mapping.map(pos, -out));
+  const end = ($pos, out) => {
     if ($pos.parent.inlineContent) return $pos;
-    return (TextSelection.findFrom($pos, dir, true) || TextSelection.findFrom($pos, -dir, true))?.$head;
+    if ((out < 0 ? $pos.nodeBefore : $pos.nodeAfter)?.isTextblock) return tr.doc.resolve($pos.pos + out);
+    return TextSelection.findFrom($pos, -out, true)?.$head;
   };
-  const out = head < anchor ? -1 : 1, $head = end(head, out), $anchor = end(anchor, -out);
-  if ($head && $anchor) tr.setSelection(new TextSelection($anchor, $head));
+  const from = Math.min(anchor, head), to = Math.max(anchor, head);
+  const $from = end(at(from, -1), -1), $to = end(at(to, 1), 1);
+  if ($from && $to && $from.pos < $to.pos) {
+    tr.setSelection(head < anchor ? new TextSelection($to, $from) : new TextSelection($from, $to));
+    return;
+  }
+  const $end = at(to, 1);
+  const caret = $end.parent.inlineContent ? $end : (TextSelection.findFrom($end, 1, true) || TextSelection.findFrom($end, -1, true))?.$head;
+  if (caret) tr.setSelection(new TextSelection(caret));
 }
 
 // An empty paragraph of no block: it writes nothing.
