@@ -10,16 +10,6 @@ import (
 	"zonewiki/internal/shared"
 )
 
-// narrowedMain: spacesWiki with the main space narrowed to the group dev
-// (alice) and its owners the admins (dana): bob, frank and vera are
-// outside it, and every page outside spaces/ is no page to them.
-func narrowedMain(t *testing.T) *Wiki {
-	t.Helper()
-	wk := spacesWiki(t)
-	writeSpace(t, wk, place.MainSpaceFile, "members = @dev, admins:owns\n")
-	return wk
-}
-
 // The main space never ends: an ended = yes written into its file by hand
 // leaves it a space like any other, managed by its owners and on the
 // host, never listed under Ended with nothing that brings it back.

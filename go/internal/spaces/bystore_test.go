@@ -277,14 +277,3 @@ func spacesOnDiskOnly(t testing.TB, why string) {
 		t.Skip("only a wiki kept as files on disk has it: " + why)
 	}
 }
-
-// spacesNotYetOnSQLite: wikitest.NotYetOnSQLite for spaces' tests: the
-// test skipped where the wiki is kept in a store other than git's, since
-// Zonewiki doesn't yet do there what it checks (why: the gap, and who
-// owes it).
-func spacesNotYetOnSQLite(t testing.TB, why string) {
-	t.Helper()
-	if store.OpenerInUse() != nil {
-		t.Skip("not yet on this store: " + why)
-	}
-}

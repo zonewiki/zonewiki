@@ -21,8 +21,9 @@ import (
 	"zonewiki/internal/tasksyntax"
 )
 
-// spacesMsgListChangedHidden: msgListChangedHidden (accessforward_test.go)
-// for spaces' tests, which can't name the wiki's forward once they move.
+// spacesMsgListChangedHidden: access.MsgListChangedHidden under the name
+// the wiki's tests once forwarded it as, for the spaces' tests moved from
+// there.
 const spacesMsgListChangedHidden = access.MsgListChangedHidden
 
 // accessCoverRegistry: the wiki-relative path of owner's list registry, as

@@ -4,8 +4,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
-	"strings"
 	"testing"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -70,21 +68,4 @@ func spaceAskers() map[string]access.Asker {
 		"vera": access.AsUser("vera"), "erin": access.AsUser("erin"), "frank": access.AsUser("frank"), "visitor": access.AsUser(store.Visitor),
 		"zonewiki": {}, "stranger": access.AsUser("stranger"),
 	}
-}
-
-// inSpace: who of spaceAskers is in the space name, A–Z, each with "!" when
-// as its owner.
-func inSpace(t *testing.T, wk *Wiki, name string) string {
-	t.Helper()
-	var out []string
-	for who, user := range spaceAskers() {
-		switch m := wk.Access.Member(access.SpacePlace(name), user); {
-		case m.Owns():
-			out = append(out, who+"!")
-		case m.In():
-			out = append(out, who)
-		}
-	}
-	slices.Sort(out)
-	return strings.Join(out, " ")
 }

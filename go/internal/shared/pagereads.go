@@ -21,15 +21,9 @@ func (sh *Shared) ReadPage(ctx context.Context, slug string) (string, error) {
 	return text, err
 }
 
-// currentPage: ReadPage as pagefiles.CurrentText answers: nil and no error
-// where the page isn't there.
-func (sh *Shared) currentPage(ctx context.Context, slug string) (*string, error) {
-	text, _, err := sh.CurrentPageAt(ctx, slug)
-	return text, err
-}
-
-// CurrentPageAt: currentPage and the stamp of the read (the zero Stamp
-// where the page isn't there): what a write made from it rests on.
+// CurrentPageAt: ReadPage as pagefiles.CurrentText answers (nil and no
+// error where the page isn't there), and the stamp of the read (the zero
+// Stamp there): what a write made from it rests on.
 func (sh *Shared) CurrentPageAt(ctx context.Context, slug string) (*string, storage.Stamp, error) {
 	text, at, err := sh.PageStore().Read(ctx, path.Clean(slug))
 	switch {

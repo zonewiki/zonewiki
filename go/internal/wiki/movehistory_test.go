@@ -135,19 +135,6 @@ func endIt(t *testing.T, wk *Wiki, user access.Asker, name, pages, to, folder st
 	return ended, err
 }
 
-// restoreIt: the space name restored by user, said yes to as its question
-// asks (RestoreSpaceOp, asked once without a yes, as a door does);
-// RestoreSpaceOp's refusal where there is one.
-func restoreIt(t *testing.T, wk *Wiki, user access.Asker, name string) error {
-	t.Helper()
-	err := wk.Spaces.RestoreSpaceOp(user, name, "")
-	var ask *shared.AskError
-	if !errors.As(err, &ask) {
-		return err
-	}
-	return wk.Spaces.RestoreSpaceOp(user, name, ask.Digest())
-}
-
 // gitOpsWiki: opsWiki with git, garden's page committed.
 func gitOpsWiki(t *testing.T) *Wiki {
 	t.Helper()

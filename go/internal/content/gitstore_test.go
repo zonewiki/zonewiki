@@ -9,8 +9,6 @@ import (
 	"testing"
 	"zonewiki/internal/people"
 	"zonewiki/internal/shared/sharedtest"
-	"zonewiki/internal/storage"
-	"zonewiki/internal/store"
 )
 
 // A name git would quote without -z (a letter outside ASCII, a space, a
@@ -119,57 +117,5 @@ func TestCommitDraftsOfAFile(t *testing.T) {
 	cn.CommitDrafts(ph)
 	if got := strings.TrimSpace(cn.RunGit("log", "-1", "--format=%an: %s", "--", "uploads/x.png").Stdout); got != "alice: Update uploads/x.png" {
 		t.Errorf("alice's upload: %q", got)
-	}
-}
-
-// pastContentGitWrites: helpers that change the test wiki's pages and commit each
-// change, as Zonewiki's page writes do (rel: a file's path in the wiki).
-type pastContentGitWrites struct{ t *testing.T }
-
-func (g pastContentGitWrites) at(cn *Content, rel string) string {
-	return filepath.Join(cn.Cfg.Data, filepath.FromSlash(rel))
-}
-
-func (g pastContentGitWrites) write(cn *Content, rel, text string) {
-	g.t.Helper()
-	if err := os.MkdirAll(filepath.Dir(g.at(cn, rel)), 0o777); err != nil {
-		g.t.Fatal(err)
-	}
-	if err := os.WriteFile(g.at(cn, rel), []byte(text), 0o666); err != nil {
-		g.t.Fatal(err)
-	}
-	if err := storeCommit(g.t, cn, "", "Save "+rel, g.at(cn, rel)); err != nil {
-		g.t.Fatal(err)
-	}
-}
-
-func (g pastContentGitWrites) move(cn *Content, from, to string) {
-	g.t.Helper()
-	if err := os.MkdirAll(filepath.Dir(g.at(cn, to)), 0o777); err != nil {
-		g.t.Fatal(err)
-	}
-	if store.OpenerInUse() != nil { // a move, as git's rename detection finds one
-		storeLandByHand(g.t, cn, "", "Rename "+from, []storage.Write{{Rel: to, From: from}})
-		return
-	}
-	if err := os.Rename(g.at(cn, from), g.at(cn, to)); err != nil {
-		g.t.Fatal(err)
-	}
-	if store.OpenerInUse() != nil { // a move, as git's rename detection finds the one on disk
-		x5Moves(g.t, cn, "", "Rename "+from, []string{from}, func(string) string { return to })
-		return
-	}
-	if err := storeCommit(g.t, cn, "", "Rename "+from, g.at(cn, from), g.at(cn, to)); err != nil {
-		g.t.Fatal(err)
-	}
-}
-
-func (g pastContentGitWrites) remove(cn *Content, rel string) {
-	g.t.Helper()
-	if err := os.Remove(g.at(cn, rel)); err != nil {
-		g.t.Fatal(err)
-	}
-	if err := storeCommit(g.t, cn, "", "Delete "+rel, g.at(cn, rel)); err != nil {
-		g.t.Fatal(err)
 	}
 }

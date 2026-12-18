@@ -22,28 +22,6 @@ func oldTask(id, title string, tags ...string) *access.Task {
 	return &access.Task{ID: id, Title: title, Tags: tags, CreatedAt: "2026-01-01T10:00:00"}
 }
 
-// writeRegistry writes owner's lists.json as written by hand.
-func writeRegistry(t *testing.T, wk *Wiki, owner access.Owner, text string) {
-	t.Helper()
-	if err := os.MkdirAll(wk.Access.TaskFiles.Dir(owner), 0o777); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(wk.Access.TaskFiles.ListsPath(owner), []byte(text), 0o666); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// taskFilesText: every owner's task files and registries, to see whether a
-// start changed any.
-func taskFilesText(t *testing.T, wk *Wiki) string {
-	t.Helper()
-	out := ""
-	for _, o := range wk.Access.TaskFiles.EveryOwner() {
-		out += fileText(t, wk.Access.TaskFiles.OpenPath(o)) + fileText(t, wk.Access.TaskFiles.ClosedPath(o)) + fileText(t, wk.Access.TaskFiles.ListsPath(o))
-	}
-	return out
-}
-
 // A made space's lists are named in a commit message only to who sees that
 // space's tasks, whatever the groups are called: the space dev keeps its
 // lists when the group dev is renamed. A space with no file is no one's,

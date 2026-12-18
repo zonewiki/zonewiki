@@ -8,21 +8,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
-	"zonewiki/internal/access"
 	"zonewiki/internal/pages"
 	"zonewiki/internal/people"
 	"zonewiki/internal/store"
 )
-
-// heldBy: a copy of a task in a space's task file, and whose file it is.
-type heldBy struct {
-	owner access.Owner
-	task  *access.Task
-}
 
 // membersWiki: a wiki whose users are in groups every way there is: alice
 // in two (dev, ops) and, as dev is part of it, in product; bob in design
@@ -36,19 +28,6 @@ func membersWiki(t *testing.T) *Content {
 	cn.Settings().Users["vera"].Role = people.RoleViewer
 	cn.Settings().Users["carol"].Disabled = true
 	return cn
-}
-
-// taskDisk: what the wiki's folder holds of tasks: the copies of each
-// task in the task files, by id (each run's wiki has its own ids:
-// partWikiRun's ids say which is which); whose _tasks/files/<id>/ is there, by
-// id.
-type taskDisk struct {
-	tasks map[string][]heldBy
-	files map[string][]access.Owner
-}
-
-func (d taskDisk) in(id string, owner access.Owner) bool {
-	return slices.ContainsFunc(d.tasks[id], func(h heldBy) bool { return h.owner == owner })
 }
 
 // commitPage changes a page and commits it, by Zonewiki's GitCommit

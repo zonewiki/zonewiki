@@ -872,32 +872,6 @@ func importsReach(t *testing.T, path, target string) bool {
 	return reach(path)
 }
 
-// layerImports: what the files of the folder dir (from go/) import, its
-// tests aside. No file there fails the test: a check of what a package
-// imports would pass reading nothing.
-func layerImports(t *testing.T, dir string) map[string]bool {
-	t.Helper()
-	names, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-	fset, out := token.NewFileSet(), map[string]bool{}
-	for _, name := range names {
-		if strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, nil, parser.ImportsOnly)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, im := range f.Imports {
-			path, _ := strconv.Unquote(im.Path.Value)
-			out[path] = true
-		}
-	}
-	if len(out) == 0 {
-		t.Fatalf("no imports in %s: the guard would pass whatever it imports", dir)
-	}
-	return out
-}
-
 // accessImports: the packages of Zonewiki the access layer
 // (go/internal/access: places, who is in one, who may see and change what,
 // users, groups, connections, the guides' readings) imports, each with

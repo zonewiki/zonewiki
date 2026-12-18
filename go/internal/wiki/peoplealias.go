@@ -19,6 +19,4 @@ type (
 	Space = people.Space
 	// SpaceEntry: an entry of a space's member list (SetSpaceMembers).
 	SpaceEntry = people.SpaceEntry
-	// spaceLogLine: a line of the spaces' log.
-	spaceLogLine = people.SpaceLogLine
 )

@@ -85,16 +85,6 @@ func withUsers(t *testing.T, st *Store, names ...string) {
 	}
 }
 
-// fileText: the file's text, "" where it can't be read.
-func fileText(t *testing.T, path string) string {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	return string(b)
-}
-
 // must: v, where err is nil; a panic, failing the test, otherwise.
 func must[T any](v T, err error) T {
 	if err != nil {

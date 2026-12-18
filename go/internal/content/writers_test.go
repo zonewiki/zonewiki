@@ -17,11 +17,6 @@ import (
 	"zonewiki/internal/taskmodel"
 )
 
-// writersSQLiteOpen: the SQLite store's opener for a test, set in the
-// build with the tag sqlitestore alone (writers_sqlite_test.go); nil:
-// the tests on it are skipped.
-var writersSQLiteOpen func(t testing.TB) func(db string, rules storage.NameRules, sync bool) (storage.Store, error)
-
 // writersOnSQLite: testContent on the SQLite store (store.OpenerInUse(), put
 // back when the test ends), with what it can do (a history), its pages
 // opened; skipped in

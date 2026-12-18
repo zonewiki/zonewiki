@@ -122,11 +122,6 @@ func importOpWiki(t *testing.T) *Wiki {
 	return wk
 }
 
-func headSHA(t *testing.T, wk *Wiki) string {
-	t.Helper()
-	return strings.TrimSpace(wk.Store.RunGit("rev-parse", "HEAD").Stdout)
-}
-
 // set changes a variable for one test.
 func set[T any](t *testing.T, v *T, to T) {
 	old := *v

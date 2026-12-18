@@ -3,7 +3,7 @@
 // type message: its name is the key the code refuses with (msgNoNote),
 // its value the text, a format of package fmt that takes the values handed
 // over with the key. The texts of one area are in its own file
-// (messages_notes.go …); this one names the types message and said (of
+// (messages_notes.go …); this one names the type message (of
 // internal/said) and has the texts more than one area uses.
 //
 // Adding a refusal: put its text in the area's file, under the operation it
@@ -37,10 +37,6 @@ import (
 // message: a text of the catalog, a format its values are put into
 // (said.Message).
 type message = saidpkg.Message
-
-// said: a text of the catalog with its values, made by with
-// (access.MsgNoPage.With(slug)) and told by String() (said.Said).
-type said = saidpkg.Said
 
 // Who changes nothing and is told so when they try (WriteRefused), and
 // who wasn't given a private place, making something in it (LacksPrivate).

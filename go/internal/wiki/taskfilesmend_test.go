@@ -2,52 +2,11 @@ package wiki
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"zonewiki/internal/access"
-	"zonewiki/internal/commitwords"
-	"zonewiki/internal/people"
 	"zonewiki/internal/taskfiles"
 )
-
-// taskPastWiki: a wiki with git and users (alice in dev, bob) whose
-// history holds every task's files in the main space's folder, as an
-// earlier Zonewiki kept them: alice's private task's (t-alice), dev's
-// (t-dev), the main task's (t-shared) and those of a task deleted for
-// good (t-gone), each task in its owner's tasks file of the earlier
-// layout; written by hand, in the format before spaces (1).
-// taskPastMove then moves them as Zonewiki 0.8's move did.
-func taskPastWiki(t *testing.T) *Wiki {
-	t.Helper()
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
-	user := func(name, more string) string {
-		return "[user " + name + "]\npassword = " + people.HashPassword(name+"-pw") + "\n" + more
-	}
-	wk, _ := configWiki(t, user("alice", "groups = dev\n")+user("bob", ""))
-	wk.Store.Cfg.Caps.History = true
-	if err := wk.Store.GitSetup(); err != nil {
-		t.Fatal(err)
-	}
-	for rel, text := range map[string]string{
-		".zone-format":                          "1\n",
-		"_tasks/files/t-alice/_assets/scan.png": "PNG",
-		"_tasks/files/t-dev/_assets/spec.txt":   "spec",
-		"_tasks/files/t-dev/_assets/old.txt":    "old",
-		"_tasks/files/t-shared/_assets/s.txt":   "s",
-		"_tasks/files/t-gone/_assets/g.txt":     "g",
-	} {
-		writeRel(t, wk, rel, text)
-	}
-	taskPastTasks(t, wk, "private/alice/_tasks/tasks.json", "t-alice")
-	taskPastTasks(t, wk, "groups/dev/_tasks/tasks.json", "t-dev")
-	taskPastTasks(t, wk, "_tasks/tasks.json", "t-shared")
-	gitIn(t, wk, "add", "-A")
-	gitIn(t, wk, "commit", "-q", "-m", "Tasks and their files in the earlier layout")
-	return wk
-}
 
 // taskPastTasks writes a tasks file at rel in wk holding the task id.
 func taskPastTasks(t *testing.T, wk *Wiki, rel, id string) {
@@ -59,28 +18,4 @@ func taskPastTasks(t *testing.T, wk *Wiki, rel, id string) {
 	if err := taskfiles.Write(p, []*access.Task{{ID: id, Title: "Task " + id, CreatedAt: "2026-01-02T10:00:00"}}, false); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// taskPastMove: what Zonewiki 0.8's move into spaces/ did to
-// taskPastWiki, in one commit under its words: alice's and dev's tasks,
-// with their files, into their spaces' folders (the main task's and those
-// of the task deleted for good stay), and format 2; the format then, as
-// the move returned it.
-func taskPastMove(t *testing.T, wk *Wiki) (int, error) {
-	t.Helper()
-	for from, to := range map[string]string{
-		"private/alice/_tasks/tasks.json": "spaces/~/alice/_tasks/tasks.json",
-		"groups/dev/_tasks/tasks.json":    "spaces/dev/_tasks/tasks.json",
-		"_tasks/files/t-alice":            "spaces/~/alice/_tasks/files/t-alice",
-		"_tasks/files/t-dev":              "spaces/dev/_tasks/files/t-dev",
-	} {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(wk.Store.Cfg.Data, filepath.FromSlash(to))), 0o777); err != nil {
-			t.Fatal(err)
-		}
-		gitIn(t, wk, "mv", from, to)
-	}
-	writeRel(t, wk, ".zone-format", "2\n")
-	gitIn(t, wk, "add", "-A")
-	gitIn(t, wk, "commit", "-q", "-m", commitwords.FoldersMoved.Say())
-	return wk.Store.CheckWikiFormat()
 }

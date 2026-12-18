@@ -46,15 +46,15 @@ import (
 // could carry no text, or one past the catalog.
 
 // catalogNames: the files of the catalog that name the types message and
-// said, the wiki's, content's, shared's and spaces'; catalogTypes: the
+// said, the wiki's, shared's, pages', tasks' and spaces'; catalogTypes: the
 // file that declares them, internal/said's Message and Said, whose
 // composite literal With writes.
-var catalogNames = []string{"internal/wiki/messages.go", "internal/content/messages.go", "internal/shared/messages.go", "internal/pages/messages.go", "internal/tasks/messages.go", "internal/spaces/messages_spaces.go"}
+var catalogNames = []string{"internal/wiki/messages.go", "internal/shared/messages.go", "internal/pages/messages.go", "internal/tasks/messages.go", "internal/spaces/messages_spaces.go"}
 
 const catalogTypes = "internal/said/said.go"
 
-// catalogFiles: the catalog's files, the wiki's, content's, shared's and spaces'
-// messages*.go, the store's
+// catalogFiles: the catalog's files, the wiki's, shared's, pages', tasks'
+// and spaces' messages*.go, the store's
 // messages.go (a wiki with no room left), package people's messages.go
 // (the texts of the settings file's parser and the space book, which the
 // wiki's refusals repeat), package refusal's (the
@@ -65,7 +65,7 @@ const catalogTypes = "internal/said/said.go"
 // says too) and package pagefiles's (a page's name and title, a moved page
 // not written). Each pattern has a file, or the guard
 // fails: a catalog moved away would leave its texts unheld.
-var catalogFiles = []string{"internal/wiki/messages*.go", "internal/content/messages*.go", "internal/shared/messages*.go", "internal/pages/messages*.go", "internal/tasks/messages*.go", "internal/spaces/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
+var catalogFiles = []string{"internal/wiki/messages*.go", "internal/shared/messages*.go", "internal/pages/messages*.go", "internal/tasks/messages*.go", "internal/spaces/messages*.go", "internal/store/messages.go", "internal/access/messages.go", "internal/people/messages.go", "internal/refusal/messages.go", "internal/tasksyntax/messages.go",
 	"internal/tasklogic/messages.go", "internal/pagefiles/messages.go"}
 
 // refusalPath: the package whose Refuse and RefuseAs say a text of the
@@ -468,11 +468,6 @@ func fits(verb byte, typ types.Type) bool {
 	str := types.NewSignatureType(nil, nil, nil, nil, types.NewTuple(types.NewVar(token.NoPos, nil, "", types.Typ[types.String])), false)
 	stringer := types.NewInterfaceType([]*types.Func{types.NewFunc(token.NoPos, nil, "String", str)}, nil).Complete()
 	return types.Implements(typ, errorType.Underlying().(*types.Interface)) || types.Implements(typ, stringer)
-}
-
-// calls: call calls one of the package's functions names.
-func (s *source) calls(call *ast.CallExpr, names ...string) bool {
-	return s.named(s.bare(ast.Unparen(call.Fun)), names...)
 }
 
 // heldFolders: the folders of the code the guards hold, by their paths from

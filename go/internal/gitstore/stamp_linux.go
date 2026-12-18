@@ -71,7 +71,7 @@ var openBelowPartWise atomic.Bool
 func openat2Refused(e syscall.Errno) bool { return e == syscall.ENOSYS || e == syscall.EPERM }
 
 // openHow: openat2's struct open_how.
-type openHow struct{ flags, mode, resolve uint64 }
+type openHow struct{ flags, _, resolve uint64 } // mode unset: no file is made
 
 const (
 	sysOpenat2          = 437 // on every Linux architecture but MIPS (4437, 5437, 6437: ENOSYS there, so part-wise)
