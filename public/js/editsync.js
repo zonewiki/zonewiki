@@ -1,0 +1,329 @@
+// The page editor's saves, its live changes and its merges (docs/spec/editor.md,
+// Several editors): what was saved, the hash and section it saves against,
+// and every decision on them, without the DOM. js/editor.js hands in
+//
+// - surface: () => the live surface (getText, revision, markSaved?, applyText);
+// - clock: { setTimeout, clearTimeout };
+// - transport: save(fields, { keepalive }) posts the [name, value] pairs to
+//   /api/save/<slug>; hash(query) asks /api/page-hash/<slug>; leaving()
+//   tells it the editor goes. Each answers a promise of a fetch Response
+//   (ok, status, headers.get, json, text) or rejects as fetch does;
+// - ui: dot(unsaved), mergeNote(by), editing(others), applyMerged(text,
+//   opts) → bool, fields(changed) (the form's hidden inputs: hash, start,
+//   end, heading; leftBase: null drops the draft's base), conflict(fromDone,
+//   info) (the banner), saveFailed(res);
+// - page: what the editor opened with (hash, hasHashField, isNew, leftBase
+//   and linkFields as pairs, section: null or {start, end, idx, heading},
+//   canSave, canPoll).
+//
+// Import-free, so a test runs it in Node (tests/test_editsync.py).
+// Stepping stones, for the banner's three buttons, Done and following a
+// wikilink while they are still in js/editor.js, going into this module
+// next: queue, taken, conflictUp, handMerge, setHash, hash, leftBaseFields,
+// sectionFields, conflict.
+
+// Git's conflict markers, at the start of a line.
+export const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
+
+// A hidden input's value as the DOM would hold it.
+const asValue = v => (v === null || v === undefined ? '' : String(v));
+
+export function editSync({ surface, clock, transport, ui, page }) {
+  const fields = {
+    hash: page.hash || '',
+    leftBase: page.leftBase || null,
+    section: page.section ? { ...page.section } : null,
+  };
+  let timer = null;
+  // What was saved last: its text, and the surface and revision it was
+  // taken at (mark), so that whether the editor still holds it is a
+  // comparison of two numbers (holds), not a serialisation of the page.
+  const mark = content => ({ content, rev: surface().revision(), surface: surface() });
+  let lastSaved = mark(surface().getText());
+  // Whether the editor holds what `sent` is: the same revision of the
+  // surface it was taken from; after a swap, the same text.
+  const holds = sent => (sent.surface === surface() ? sent.rev === surface().revision() : surface().getText() === sent.content);
+  // Done, a link followed, a dialog's or Reload theirs' post under way:
+  // nothing more is saved or asked on the way out.
+  let formSubmitting = false;
+  // The conflict banner is up.
+  let sectionConflict = false;
+
+  // The draft left offered here: a save from this editor drops it, and
+  // not one left since (the server's DropDraft); the first save that
+  // succeeds has.
+  const leftBaseFields = () => (fields.leftBase ? [fields.leftBase] : []);
+
+  function saveFields() {
+    const out = leftBaseFields();
+    if (fields.hash) out.push(['file_hash', fields.hash]);
+    // A new page's editor: until a save gives it a hash, a page made by
+    // someone else meanwhile is a conflict, not written over.
+    else if (page.isNew) out.push(['new', '1']);
+    // A page from a missing link, made in its space: the save that makes it
+    // points that link here (the server's pointMadeLink).
+    out.push(...(page.linkFields || []));
+    if (fields.section) out.push(['start_char', fields.section.start], ['end_char', fields.section.end]);
+    // A save onto a page someone changed meanwhile may be merged: this
+    // editor takes the merged text (takeMerged).
+    out.push(['merge', '1']);
+    return out;
+  }
+
+  // The save on leaving the page: refused, its text is kept for this user
+  // and offered on the next visit (the server's leftDraft).
+  const leavingFields = () => [['leaving', '1'], ...sectionFields('section_idx')];
+
+  // Which section a save outside the hash guard is for: its number, under the
+  // field's name, and its heading, by which the server finds it (a whole
+  // page's save has neither).
+  function sectionFields(numberField) {
+    if (!fields.section) return [];
+    return [[numberField, fields.section.idx], ['section_heading', fields.section.heading]];
+  }
+
+  // The section's heading line as the page has it after a save: by it the
+  // server finds the section if the page has changed around it.
+  function noteSavedHeading(content) {
+    if (!fields.section) return;
+    fields.section.heading = content.split('\n', 1)[0].trimEnd();
+    ui.fields({ heading: fields.section.heading });
+  }
+
+  function setHash(hash, start, end) {
+    const changed = {};
+    if (page.hasHashField && hash) fields.hash = changed.hash = asValue(hash);
+    if (fields.section && start !== undefined) {
+      fields.section.start = changed.start = asValue(start);
+      fields.section.end = changed.end = asValue(end);
+    }
+    if (Object.keys(changed).length) ui.fields(changed);
+  }
+
+  // Merge by hand: the text holds git’s conflict markers; auto-save
+  // waits until none is left, then saves from the file the merge was made with.
+  let handMerge = false;
+  const unresolved = () => handMerge && conflictMarkers.test(surface().getText());
+
+  // Saves run one at a time. Each sends the file hash the previous one
+  // returned; two in flight at once would both send the older hash, and the
+  // second would be refused as if someone else had changed the file.
+  let saveQueue = Promise.resolve();
+  function queueSave(fn) {
+    const run = saveQueue.then(fn);
+    saveQueue = run.catch(() => {});
+    return run;
+  }
+
+  const restartTimer = () => {
+    clock.clearTimeout(timer);
+    timer = clock.setTimeout(autoSave, 2000);
+  };
+
+  // A change that clashes with yours: the banner, once; no auto-save
+  // while it is up.
+  function conflict(fromDone, info = {}) {
+    if (sectionConflict) return;
+    sectionConflict = true;
+    clock.clearTimeout(timer);
+    ui.conflict(fromDone, info);
+  }
+
+  // Take a successful save's answer: the new hash and section range, and
+  // what it wrote (sent: mark's, not what the field holds by now).
+  async function saved(res, sent) {
+    fields.leftBase = null;
+    ui.fields({ leftBase: null });
+    const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
+    if (json?.merged) return takeMerged(json, sent);
+    noteSavedHeading(sent.content);
+    lastSaved = sent;
+    if (holds(sent)) ui.dot(false);
+    sent.surface.markSaved?.(sent.rev);
+    if (json) setHash(json.file_hash, json.start_char, json.end_char);
+  }
+
+  // A save merged with someone else's change: the merged text goes into
+  // the field if it still holds what was sent (only the lines that
+  // differ, one undoable step). Typed on meanwhile: the field is left
+  // alone, and the next save goes from the text this one sent, which the
+  // server merges again; it settles at the next pause in typing. A merge
+  // that met nothing new (the text it shows already) is marked saved as
+  // any save; one that put text in changed the revision, so isn't.
+  function takeMerged(json, sent) {
+    if (holds(sent) && ui.applyMerged(json.content, { marked: true })) {
+      if (surface() === sent.surface) surface().markSaved?.(sent.rev);
+      lastSaved = mark(json.content);
+      setHash(json.file_hash, json.start_char, json.end_char);
+      ui.dot(false);
+    } else {
+      lastSaved = sent;
+      setHash(json.sent_hash, json.sent_start, json.sent_end);
+      restartTimer();
+    }
+    ui.mergeNote(json.by);
+  }
+
+  function autoSave() {
+    return queueSave(async () => {
+      if (!page.canSave || sectionConflict || unresolved()) return;
+      handMerge = false;
+      if (holds(lastSaved)) return;
+      // Fail-closed: a text that can't be written is not saved, the dot stays.
+      const content = surface().getText();
+      if (content === null) return;
+      const sent = mark(content);
+      if (content === lastSaved.content) {
+        lastSaved = sent;
+        ui.dot(false);
+        return;
+      }
+      const data = [['content', content], ...saveFields()];
+      try {
+        const res = await transport.save(data, { keepalive: false });
+        if (res.ok) {
+          await saved(res, sent);
+        } else if (res.status === 409) {
+          conflict(false, await res.json().catch(() => ({})));
+        }
+      } catch { /* ignore */ }
+    });
+  }
+
+  // Live changes: asked every 5 s while the tab is in front and used
+  // (js/editor.js's whileUsed), whether the page changed since the text
+  // this editor holds. Nothing typed since the last save: take the page
+  // as it is now, as a merged save's text is taken (applyMerged: one
+  // undoable step, the note); a section whose text is the same takes the
+  // hash and range alone, no note; a text the editor can't show isn't
+  // tried again for the same hash. Typed: nothing here, the auto-save
+  // that comes merges. In the save queue, so it never crosses a save;
+  // nothing is written. The same question notes this editor as open, on
+  // its section (h), and its answer names who else is editing: asked
+  // also while there is typing or a conflict, without the hash then, so
+  // nothing comes to take.
+  let liveRefused = '';
+  // The page going (pagehide): no question after it, which would note
+  // this editor again; back from the back/forward cache, asked again.
+  let leftEditor = false;
+  function takeLive() {
+    return queueSave(async () => {
+      const held = page.hasHashField ? fields.hash : undefined;
+      if (!held || formSubmitting || leftEditor) return;
+      const taking = !sectionConflict && !handMerge && holds(lastSaved);
+      const q = taking ? { hash: held } : {};
+      if (fields.section) q.h = fields.section.heading;
+      let json;
+      try {
+        const res = await transport.hash(q);
+        if (!res.ok) { ui.editing([]); return; }
+        json = await res.json();
+      } catch { return; }
+      ui.editing(json.editing);
+      if (!taking || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
+      if (fields.hash !== held || !holds(lastSaved)) return;
+      if (json.content !== lastSaved.content) {
+        if (!ui.applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
+        ui.mergeNote(json.by);
+      }
+      lastSaved = mark(json.content);
+      setHash(json.file_hash, json.start_char, json.end_char);
+      ui.dot(false);
+    });
+  }
+
+  // After Done's conflict: what an auto-save is told (who, and the lines
+  // with markers), for the banner; null if it saved after all (the file
+  // changed back meanwhile): then Done goes again.
+  // false: the text can't be written (the Not saved banner says so).
+  // {}: the save failed otherwise (the banner, with its general words).
+  // merge '1' (Merge by hand): a clean merge is saved too (null).
+  async function conflictInfo(merge = '') {
+    const content = surface().getText();
+    if (content === null) { ui.saveFailed(null); return false; }
+    const sent = mark(content);
+    // Done couldn't merge: no merge now either.
+    const data = [['content', content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v]));
+    try {
+      const res = await queueSave(() => transport.save(data, { keepalive: false }));
+      if (res.status === 409) return await res.json();
+      if (res.ok) {
+        await saved(res, sent);
+        return null;
+      }
+    } catch { /* ignore */ }
+    return {};
+  }
+
+  // The page going (pagehide): its text saved if it changed (no git
+  // commit), else only the poll's leaving=1, so others' editors stop
+  // saying this one is open (a save on leaving says it too).
+  function leave() {
+    leftEditor = true;
+    if (formSubmitting || !page.canSave) return;
+    // The banner up, or markers left: nothing is written, but the text is
+    // kept for the next visit (keep_left), as for a save refused on leaving.
+    const inConflict = sectionConflict || unresolved();
+    const left = () => { if (page.canPoll) transport.leaving().catch(() => {}); };
+    if (!inConflict && holds(lastSaved)) { left(); return; }
+    const content = surface().getText();
+    if (content === null || (!inConflict && content === lastSaved.content)) { left(); return; }
+    clock.clearTimeout(timer);
+    const sent = mark(content);
+    const data = [['content', content], ...saveFields(), ...leavingFields()];
+    if (inConflict) {
+      data.push(['keep_left', '1']);
+      transport.save(data, { keepalive: true }).catch(() => {});
+      return;
+    }
+    // Not a beacon: if the page comes back from the back/forward cache, this
+    // answer still arrives and updates the hash, so the next save isn't
+    // refused for the change this one made. keepalive outlives the page.
+    transport.save(data, { keepalive: true })
+      .then(async res => {
+        if (res.ok) return saved(res, sent);
+        if (res.status === 409) conflict(false, await res.json().catch(() => ({})));
+      })
+      .catch(() => {});
+  }
+
+  return {
+    mark,
+    holds,
+    // Whether the editor holds what was saved last.
+    saved: () => holds(lastSaved),
+    unresolved,
+    // A key typed (any change of the text): the dot on, the save 2 s
+    // after the last change.
+    typed() {
+      ui.dot(true);
+      restartTimer();
+    },
+    autoSave,
+    poll: takeLive,
+    // Back from the back/forward cache: asked again.
+    shown(persisted) {
+      if (persisted && page.canPoll) { leftEditor = false; takeLive(); }
+    },
+    leave,
+    conflictInfo,
+    // The other surface shown (kept: whether the editor held the save
+    // before): what was saved is marked on it.
+    swapped(kept) {
+      if (kept) lastSaved = mark(lastSaved.content);
+    },
+    cancelTimer: () => clock.clearTimeout(timer),
+    leaving(on) { formSubmitting = on; },
+    isLeaving: () => formSubmitting,
+    // Stepping stones (head comment).
+    queue: queueSave,
+    taken: saved,
+    conflictUp(on) { sectionConflict = on; },
+    handMerge(on) { handMerge = on; },
+    setHash: hash => setHash(hash),
+    hash: () => (page.hasHashField ? fields.hash : undefined),
+    leftBaseFields,
+    sectionFields,
+    conflict,
+  };
+}

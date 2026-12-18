@@ -1,0 +1,375 @@
+"""The page editor's save, poll and merge decisions (public/js/editsync.js).
+
+The module is import-free and DOM-free, so these tests run it in Node
+with a fake surface, clock, transport and UI, and check the ordering rules
+of Several editors in docs/spec/editor.md: what a key does, when an
+auto-save sends nothing, how a plain and a merged answer are taken, when a
+poll takes the page, what a failed request leaves, the save on leaving and
+Done's conflict question. They skip without Node.
+"""
+
+import json
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+
+import pytest
+
+SYNC = Path(__file__).resolve().parent.parent / "public" / "js" / "editsync.js"
+
+pytestmark = pytest.mark.skipif(shutil.which("node") is None,
+                                reason="node not installed")
+
+# editsync.js as an .mjs file: an older Node only loads a file as an ES
+# module by that extension (there is no package.json to say so).
+SYNC_MJS = Path(tempfile.mkdtemp(prefix="editsync_")) / "editsync.mjs"
+SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8"), encoding="utf-8")
+
+# The fakes. editsyncEditor(opts) makes one editor: `s` the sync, `surf`
+# the surface (type() as a key does: a new revision, then typed()), `clock`
+# its timers (fire() runs the ones due), `sent` the requests made, `answer`
+# what the next requests get (an answer, 'throw', or a promise the test
+# resolves), `ui` what was shown. settle() lets the queue's promises run.
+EDITSYNC_FAKES = r"""
+const settle = () => new Promise(r => setImmediate(r));
+const answer = (status, body, type = 'application/json') => ({
+  ok: status >= 200 && status < 300, status,
+  headers: { get: k => (k.toLowerCase() === 'content-type' ? type : null) },
+  json: async () => body, text: async () => String(body),
+});
+function later() {
+  let resolve;
+  const promise = new Promise(r => { resolve = r; });
+  return { promise, resolve };
+}
+function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, isNew = false,
+                         leftBase = null, linkFields = [], canSave = true, canPoll = true } = {}) {
+  const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false };
+  const surf = {
+    text, rev: 0,
+    getText() { return this.text; },
+    revision() { return this.rev; },
+    applyText(t) { this.text = t; this.rev++; },
+    type(t) { this.text = t; this.rev++; s.typed(); },
+  };
+  const timers = new Map();
+  let ids = 0;
+  const clock = {
+    setTimeout(fn, ms) { timers.set(++ids, { fn, ms }); return ids; },
+    clearTimeout(id) { timers.delete(id); },
+    pending: () => [...timers.values()].map(t => t.ms),
+    fire() { const due = [...timers.values()]; timers.clear(); due.forEach(t => t.fn()); },
+  };
+  const sent = [];
+  const answers = [];
+  const next = () => {
+    const a = answers.shift();
+    if (a === 'throw') return Promise.reject(new TypeError('Failed to fetch'));
+    if (a === undefined) return new Promise(() => {});
+    return Promise.resolve(a);
+  };
+  const transport = {
+    save(fields, { keepalive }) { sent.push({ save: fields, keepalive }); return next(); },
+    hash(query) { sent.push({ hash: query }); return next(); },
+    leaving() { sent.push({ leaving: true }); return Promise.resolve(answer(204, null)); },
+  };
+  const s = editSync({
+    surface: () => surf, clock, transport,
+    ui: {
+      dot: v => { ui.dot = v; },
+      mergeNote: by => ui.notes.push(by),
+      editing: others => { ui.editing = others; },
+      applyMerged: t => { if (ui.refuse) return false; surf.applyText(t); return true; },
+      fields: changed => ui.fields.push(changed),
+      conflict: (fromDone, info) => ui.conflicts.push({ fromDone, info }),
+      saveFailed: res => ui.failed.push(res),
+    },
+    page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll },
+  });
+  return { s, surf, clock, sent, answers, ui };
+}
+"""
+
+
+def editsync_run(body: str) -> object:
+    """Run `body` (async statements ending in `return …`) with the fakes in
+    scope, and return its result as JSON."""
+    script = (
+        f"import {{ editSync }} from {json.dumps(SYNC_MJS.as_uri())};"
+        + EDITSYNC_FAKES
+        + "const out = await (async () => {" + body + "})();"
+        "process.stdout.write(JSON.stringify(out === undefined ? null : out));"
+    )
+    out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+def test_a_key_turns_the_dot_on_and_restarts_the_timer():
+    """R2: a key sets the dot and one 2 s timer; nothing is sent."""
+    got = editsync_run("""
+      const e = editsyncEditor();
+      e.surf.type('# A\\n\\nalice b\\n');
+      e.surf.type('# A\\n\\nalice bo\\n');
+      await settle();
+      return { dot: e.ui.dot, timers: e.clock.pending(), sent: e.sent };
+    """)
+    assert got == {"dot": True, "timers": [2000], "sent": []}
+
+
+def test_an_auto_save_sends_nothing_when_there_is_nothing_to_send():
+    """R3: no save URL, the banner up, markers left, nothing typed, a text
+    that can't be written: nothing sent; the same text typed back: marked
+    saved, the dot off."""
+    got = editsync_run("""
+      const out = {};
+      const run = async (name, setup) => {
+        const e = editsyncEditor(name === 'noUrl' ? { canSave: false } : {});
+        e.surf.type('# A\\n\\nbob\\n');
+        setup(e);
+        await e.s.autoSave();
+        out[name] = { sent: e.sent.length, dot: e.ui.dot, saved: e.s.saved() };
+      };
+      await run('noUrl', () => {});
+      await run('banner', e => e.s.conflict(false, {}));
+      await run('markers', e => { e.s.handMerge(true); e.surf.text = '<<<<<<< mine\\n=======\\n>>>>>>> theirs\\n'; });
+      await run('nothingTyped', e => { e.surf.rev = 0; e.surf.text = '# A\\n\\nalice\\n'; });
+      await run('unwritable', e => { e.surf.text = null; });
+      await run('sameText', e => { e.surf.type('# A\\n\\nalice\\n'); });
+      return out;
+    """)
+    assert got == {
+        "noUrl": {"sent": 0, "dot": True, "saved": False},
+        "banner": {"sent": 0, "dot": True, "saved": False},
+        "markers": {"sent": 0, "dot": True, "saved": False},
+        "nothingTyped": {"sent": 0, "dot": True, "saved": True},
+        "unwritable": {"sent": 0, "dot": True, "saved": False},
+        "sameText": {"sent": 0, "dot": False, "saved": True},
+    }
+
+
+def test_a_plain_answer_takes_the_new_hash_and_the_dot_follows_the_text():
+    """R4: the fields in their order; the new hash and range taken; the dot
+    off only if the editor still holds what was sent: typed meanwhile, it
+    stays on and the next save goes with the new hash."""
+    got = editsync_run("""
+      const section = { start: '10', end: '20', idx: '2', heading: '## Old' };
+      const e = editsyncEditor({ section, leftBase: ['left_base', 'b0'],
+                                 linkFields: [['link_on', 'x'], ['link_slug', 'y']], text: '## Old\\nalice\\n' });
+      e.surf.type('## New\\nalice\\n');
+      const d = later();
+      e.answers.push(d.promise);
+      const first = e.s.autoSave();
+      await settle();
+      e.surf.type('## New\\nalice bob\\n');
+      d.resolve(answer(200, { file_hash: 'h2', start_char: 10, end_char: 21 }));
+      await first;
+      const afterTyping = { dot: e.ui.dot, timers: e.clock.pending(), fields: [...e.ui.fields] };
+      e.answers.push(answer(200, { file_hash: 'h3' }));
+      e.clock.fire();
+      await settle();
+      return { first: e.sent[0].save, second: e.sent[1].save, afterTyping, dot: e.ui.dot };
+    """)
+    assert got["first"] == [["content", "## New\nalice\n"], ["left_base", "b0"], ["file_hash", "h1"],
+                            ["link_on", "x"], ["link_slug", "y"], ["start_char", "10"], ["end_char", "20"],
+                            ["merge", "1"]]
+    assert got["afterTyping"] == {
+        "dot": True, "timers": [2000],
+        "fields": [{"leftBase": None}, {"heading": "## New"}, {"hash": "h2", "start": "10", "end": "21"}]}
+    assert got["second"] == [["content", "## New\nalice bob\n"], ["file_hash", "h2"], ["link_on", "x"],
+                             ["link_slug", "y"], ["start_char", "10"], ["end_char", "21"], ["merge", "1"]]
+    assert got["dot"] is False
+
+
+def test_a_merged_answer_goes_in_only_where_the_editor_holds_what_was_sent():
+    """R5: held: the merged text in, the merged hash, the dot off. Typed
+    meanwhile: the text left alone, the hash the save was made at, the
+    timer restarted. The note in both."""
+    got = editsync_run("""
+      const merged = { file_hash: 'hm', merged: true, by: 'bob', sent_hash: 'hs', content: 'merged\\n' };
+      const held = editsyncEditor();
+      held.surf.type('alice\\n');
+      held.answers.push(answer(200, merged));
+      await held.s.autoSave();
+      const typed = editsyncEditor();
+      typed.surf.type('alice\\n');
+      const d = later();
+      typed.answers.push(d.promise);
+      const p = typed.s.autoSave();
+      await settle();
+      typed.surf.type('alice more\\n');
+      typed.s.cancelTimer();   // the key's own timer, so only takeMerged's is left
+      d.resolve(answer(200, merged));
+      await p;
+      return {
+        held: { text: held.surf.text, dot: held.ui.dot, notes: held.ui.notes, hash: held.s.hash(), saved: held.s.saved() },
+        typed: { text: typed.surf.text, dot: typed.ui.dot, notes: typed.ui.notes, hash: typed.s.hash(),
+                 timers: typed.clock.pending() },
+      };
+    """)
+    assert got == {
+        "held": {"text": "merged\n", "dot": False, "notes": ["bob"], "hash": "hm", "saved": True},
+        "typed": {"text": "alice more\n", "dot": True, "notes": ["bob"], "hash": "hs", "timers": [2000]},
+    }
+
+
+def test_a_poll_takes_the_page_only_while_nothing_was_typed():
+    """R7: asked with the hash (and the heading of a section) while
+    nothing is typed; without it once typed or in a conflict. Taken: the
+    text, the hash, the note; the same text: the hash alone; typed while
+    asking: nothing; a text that can't be put in isn't tried again for its
+    hash; no question after leaving."""
+    got = editsync_run("""
+      const out = {};
+      const live = (h, content, by = 'bob') => answer(200, { file_hash: h, content, by, editing: [{ name: 'bob' }] });
+      const e = editsyncEditor();
+      e.answers.push(live('h2', 'bob was here\\n'));
+      await e.s.poll();
+      out.taken = { query: e.sent[0].hash, text: e.surf.text, hash: e.s.hash(), notes: e.ui.notes, editing: e.ui.editing };
+      e.answers.push(live('h3', 'bob was here\\n'));
+      await e.s.poll();
+      out.same = { hash: e.s.hash(), notes: e.ui.notes.length };
+      const d = later();
+      e.answers.push(d.promise);
+      const p = e.s.poll();
+      await settle();
+      e.surf.type('alice typed\\n');
+      d.resolve(live('h4', 'bob again\\n'));
+      await p;
+      out.typedWhileAsking = { text: e.surf.text, hash: e.s.hash() };
+      e.answers.push(live('h5', 'x\\n'));
+      await e.s.poll();
+      out.typedQuery = e.sent.at(-1).hash;
+      const r = editsyncEditor({ section: { start: '0', end: '5', idx: '1', heading: '## S' } });
+      r.ui.refuse = true;
+      r.answers.push(live('h2', 'odd\\n'), live('h2', 'odd\\n'));
+      await r.s.poll();
+      r.ui.refuse = false;
+      await r.s.poll();
+      out.refused = { query: r.sent[0].hash, text: r.surf.text, hash: r.s.hash() };
+      const c = editsyncEditor();
+      c.s.conflict(false, {});
+      c.answers.push(live('h2', 'z\\n'));
+      await c.s.poll();
+      out.conflict = { query: c.sent[0].hash, text: c.surf.text };
+      const l = editsyncEditor();
+      l.s.leaving(true);
+      await l.s.poll();
+      l.s.leaving(false);
+      l.s.leave();
+      await l.s.poll();
+      out.leftAsked = l.sent.filter(x => x.hash).length;
+      return out;
+    """)
+    assert got["taken"] == {"query": {"hash": "h1"}, "text": "bob was here\n", "hash": "h2", "notes": ["bob"],
+                            "editing": [{"name": "bob"}]}
+    assert got["same"] == {"hash": "h3", "notes": 1}
+    assert got["typedWhileAsking"] == {"text": "alice typed\n", "hash": "h3"}
+    assert got["typedQuery"] == {}
+    assert got["refused"] == {"query": {"hash": "h1", "h": "## S"}, "text": "# A\n\nalice\n", "hash": "h1"}
+    assert got["conflict"] == {"query": {}, "text": "# A\n\nalice\n"}
+    assert got["leftAsked"] == 0
+
+
+def test_a_failed_request_changes_nothing():
+    """R8: a save that throws or is refused (not 409) leaves the hash, the
+    dot and what was saved; no timer is set (no retry). A poll refused
+    clears the editing note; one that throws leaves it."""
+    got = editsync_run("""
+      const out = {};
+      for (const [name, a] of [['threw', 'throw'], ['refused', answer(500, 'boom', 'text/plain')]]) {
+        const e = editsyncEditor();
+        e.surf.type('alice\\n');
+        e.s.cancelTimer();
+        e.answers.push(a);
+        await e.s.autoSave();
+        out[name] = { hash: e.s.hash(), dot: e.ui.dot, saved: e.s.saved(), timers: e.clock.pending(),
+                      fields: e.ui.fields, conflicts: e.ui.conflicts.length };
+      }
+      const p = editsyncEditor();
+      p.answers.push(answer(200, { file_hash: 'h1', editing: [{ name: 'bob' }] }), answer(403, 'no', 'text/plain'));
+      await p.s.poll();
+      await p.s.poll();
+      out.pollRefused = p.ui.editing;
+      const q = editsyncEditor();
+      q.answers.push(answer(200, { file_hash: 'h1', editing: [{ name: 'bob' }] }), 'throw');
+      await q.s.poll();
+      await q.s.poll();
+      out.pollThrew = q.ui.editing;
+      return out;
+    """)
+    unchanged = {"hash": "h1", "dot": True, "saved": False, "timers": [], "fields": [], "conflicts": 0}
+    assert got == {"threw": unchanged, "refused": unchanged, "pollRefused": [], "pollThrew": [{"name": "bob"}]}
+
+
+def test_leaving_the_page_sends_what_its_branch_says():
+    """R9 (F5's branches): after Done or without a save URL nothing; saved,
+    the same text, or no text outside a conflict: leaving=1 alone; changed:
+    one keepalive save with the leaving fields, its answer taken; in a
+    conflict keep_left=1, its answer not taken; in a conflict without a
+    text: leaving=1 alone."""
+    got = editsync_run("""
+      const out = {};
+      const run = async (name, setup, opts = {}) => {
+        const e = editsyncEditor({ section: { start: '0', end: '9', idx: '3', heading: '## S' }, ...opts });
+        setup(e);
+        e.answers.push(answer(200, { file_hash: 'h9' }));
+        e.s.leave();
+        await settle();
+        out[name] = { sent: e.sent, hash: e.s.hash(), timers: e.clock.pending() };
+      };
+      await run('submitting', e => { e.surf.type('x\\n'); e.s.leaving(true); });
+      await run('noUrl', e => { e.surf.type('x\\n'); }, { canSave: false });
+      await run('saved', () => {});
+      await run('sameText', e => { e.surf.type('# A\\n\\nalice\\n'); });
+      await run('noText', e => { e.surf.type('x\\n'); e.surf.text = null; });
+      await run('changed', e => { e.surf.type('## S\\nx\\n'); });
+      await run('conflict', e => { e.s.conflict(false, {}); });
+      await run('conflictNoText', e => { e.s.conflict(false, {}); e.surf.text = null; });
+      return out;
+    """)
+    nothing = {"sent": [], "hash": "h1", "timers": []}
+    left = {"sent": [{"leaving": True}], "hash": "h1", "timers": []}
+    assert got["submitting"] == {**nothing, "timers": [2000]}
+    assert got["noUrl"] == {**nothing, "timers": [2000]}
+    assert got["saved"] == left
+    assert got["sameText"] == {**left, "timers": [2000]}
+    assert got["noText"] == {**left, "timers": [2000]}
+    section = [["file_hash", "h1"], ["start_char", "0"], ["end_char", "9"], ["merge", "1"],
+               ["leaving", "1"], ["section_idx", "3"], ["section_heading", "## S"]]
+    assert got["changed"] == {"sent": [{"save": [["content", "## S\nx\n"], *section], "keepalive": True}],
+                              "hash": "h9", "timers": []}
+    assert got["conflict"] == {"sent": [{"save": [["content", "# A\n\nalice\n"], *section, ["keep_left", "1"]],
+                                         "keepalive": True}], "hash": "h1", "timers": []}
+    assert got["conflictNoText"] == left
+
+
+def test_dones_conflict_question_has_three_answers():
+    """conflictInfo (F4): false when the text can't be written (the Not
+    saved banner), null when the save went through after all, the 409's
+    info for the banner, and {} when it failed otherwise; asked without
+    merge."""
+    got = editsync_run("""
+      const out = {};
+      const unwritable = editsyncEditor();
+      unwritable.surf.text = null;
+      out.unwritable = { got: await unwritable.s.conflictInfo(), failed: unwritable.ui.failed, sent: unwritable.sent };
+      const ask = async a => {
+        const e = editsyncEditor();
+        e.surf.type('alice\\n');
+        e.answers.push(a);
+        const got = await e.s.conflictInfo();
+        return { got, sent: e.sent[0].save, hash: e.s.hash() };
+      };
+      out.clash = await ask(answer(409, { error: 'file_changed', by: 'bob', file_hash: 'h2', conflict: '<<<' }));
+      out.saved = await ask(answer(200, { file_hash: 'h2' }));
+      out.refused = await ask(answer(500, 'boom', 'text/plain'));
+      out.threw = await ask('throw');
+      return out;
+    """)
+    assert got["unwritable"] == {"got": False, "failed": [None], "sent": []}
+    assert got["clash"]["got"] == {"error": "file_changed", "by": "bob", "file_hash": "h2", "conflict": "<<<"}
+    assert got["clash"]["sent"] == [["content", "alice\n"], ["file_hash", "h1"], ["merge", ""]]
+    assert got["saved"]["got"] is None and got["saved"]["hash"] == "h2"
+    assert got["refused"]["got"] == {} and got["threw"]["got"] == {}

@@ -8,6 +8,7 @@ import { markdownBlocks, wikilinkHref } from './mdtext.js';
 import { elementBlock, goToPlace, keepPlace, markdownPrint, takePlace } from './place.js';
 import { editorToc, markdownHeadings, visualHeadings } from './edittoc.js';
 import { HIGHLIGHT_CODE, renderFigures } from './figures.js';
+import { conflictMarkers, editSync } from './editsync.js';
 import { html, putHtml, trusted } from './html.js';
 
 // ── Editor ────────────────────────────────────────────────────────────────────
@@ -58,15 +59,15 @@ if (editorTextarea && previewPane) {
     if (surface.getText() === null) { showSaveFailed(null); return; }
     let { href } = wikilinkHref(wlText);
     if (href.startsWith('#')) href = new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/') + href;
-    formSubmitting = true;
-    clearTimeout(autoSaveTimer);
-    const res = await queueSave(() => fetch(editorForm.action,
+    sync.leaving(true);
+    sync.cancelTimer();
+    const res = await sync.queue(() => fetch(editorForm.action,
                                             { method: 'POST', body: new FormData(editorForm), redirect: 'follow' }))
       .catch(() => null);
     const conflict = res?.redirected && res.url.includes('conflict=1');
     if (res && (res.ok || res.redirected) && !conflict) { window.location.href = href; return; }
-    formSubmitting = false;
-    if (conflict) conflictInfo().then(info => { if (info) showConflictBanner(true, info); else if (info === null) window.location.href = href; });
+    sync.leaving(false);
+    if (conflict) sync.conflictInfo().then(info => { if (info) sync.conflict(true, info); else if (info === null) window.location.href = href; });
     else showSaveFailed(res);
   }
   // #editor-form[data-surface] names the live surface once the one chosen
@@ -103,7 +104,7 @@ if (editorTextarea && previewPane) {
   const TASK_REF_ONLY_RE = /^\[\[task:[^\]]*\]\]$/;
 
   async function makeTasks() {
-    const at = mark(null);
+    const at = sync.mark(null);
     const block = surface.selectedBlock(), { inline } = block;
     const items = inline ? [{ text: block.lines[0] }] : block.lines.map(line => {
       const m = line.match(LIST_PREFIX_RE);
@@ -138,7 +139,7 @@ if (editorTextarea && previewPane) {
         description, start_date: null,
         onCreated: made => {
           const tasks = Array.isArray(made) ? made : [made];
-          if (tasks.some(t => !t) || !holds(at)) {
+          if (tasks.some(t => !t) || !sync.holds(at)) {
             const ids = tasks.filter(Boolean).map(t => t.id);
             if (ids.length) {
               fetch('/api/tasks/batch-delete', {
@@ -174,7 +175,7 @@ if (editorTextarea && previewPane) {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: created }),
     });
     // Typed on while the tasks were being created: the range is stale.
-    if (created.length < todo.length || !holds(at)) {
+    if (created.length < todo.length || !sync.holds(at)) {
       await deleteCreated();
       showToast(created.length < todo.length ? 'Could not create the task'
                                                      : 'The text changed meanwhile; try again');
@@ -200,134 +201,68 @@ if (editorTextarea && previewPane) {
     else e.formData.delete('content');
   });
   const autoSaveUrl = editorForm?.action.replace('/edit/', '/api/save/');
+  // Live changes (docs/spec/editor.md): what the editor asks every 5 s
+  // while the tab is in front and used (js/editsync.js's poll).
+  const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
   const saveDot = document.getElementById('save-dot');
   const sectionHashEl = document.getElementById('section-file-hash');
   const sectionStartEl = document.getElementById('section-start-char');
   const sectionEndEl = document.getElementById('section-end-char');
   const sectionIdxEl = document.getElementById('section-idx');
   const sectionHeadingEl = document.getElementById('section-heading');
-  const isSectionEdit = !!sectionStartEl;
-  let autoSaveTimer = null;
-  // What was saved last: its text, and the surface and revision it was
-  // taken at (mark), so that whether the editor still holds it is a
-  // comparison of two numbers (holds), not a serialisation of the page.
-  const mark = content => ({ content, rev: surface.revision(), surface });
-  let lastSaved = mark(surface.getText());
-  // Whether the editor holds what `sent` is: the same revision of the
-  // surface it was taken from; after a swap, the same text.
-  const holds = sent => (sent.surface === surface ? sent.rev === surface.revision() : surface.getText() === sent.content);
-  let formSubmitting = false;
-  let sectionConflict = false;
-
-  // The draft left offered here: a save from this editor drops it, and
-  // not one left since (the server's DropDraft); the first save that
-  // succeeds has.
-  function appendLeftBase(data) {
-    const el = document.getElementById('left-draft-base');
-    if (el) data.append(el.name, el.value);
-  }
-
-  function appendSaveFields(data) {
-    appendLeftBase(data);
-    if (sectionHashEl?.value) data.append('file_hash', sectionHashEl.value);
-    // A new page's editor: until a save gives it a hash, a page made by
-    // someone else meanwhile is a conflict, not written over.
-    else if (document.getElementById('editor-new')) data.append('new', '1');
-    // A page from a missing link, made in its space: the save that makes it
-    // points that link here (the server's pointMadeLink).
-    for (const id of ['space-new-on', 'space-new-slug']) {
-      const el = document.getElementById(id);
-      if (el) data.append(el.name, el.value);
+  // A save's fields, [name, value] pairs, as the form data posted.
+  const formOf = pairs => {
+    const data = new FormData();
+    for (const [name, value] of pairs) data.append(name, value);
+    return data;
+  };
+  const inputPair = id => {
+    const el = document.getElementById(id);
+    return el ? [el.name, el.value] : null;
+  };
+  // The form's hidden inputs, kept as the saves leave them, so Done's
+  // post (new FormData(editorForm)) sends the same hash and section.
+  function putFields(changed) {
+    if ('hash' in changed) sectionHashEl.value = changed.hash;
+    if ('start' in changed) {
+      sectionStartEl.value = changed.start;
+      sectionEndEl.value = changed.end;
     }
-    if (isSectionEdit) {
-      data.append('start_char', sectionStartEl.value);
-      data.append('end_char', sectionEndEl.value);
-    }
-    // A save onto a page someone changed meanwhile may be merged: this
-    // editor takes the merged text (takeMerged).
-    data.append('merge', '1');
+    if ('heading' in changed) sectionHeadingEl.value = changed.heading;
+    if ('leftBase' in changed) document.getElementById('left-draft-base')?.remove();
   }
-
-  // The save on leaving the page: refused, its text is kept for this user
-  // and offered on the next visit (the server's leftDraft).
-  function appendLeavingFields(data) {
-    data.append('leaving', '1');
-    appendSectionFields(data, 'section_idx');
-  }
-
-  // Which section a save outside the hash guard is for: its number, under the
-  // field's name, and its heading, by which the server finds it (a whole
-  // page's save has neither).
-  function appendSectionFields(data, numberField) {
-    if (!isSectionEdit) return;
-    data.append(numberField, sectionIdxEl.value);
-    data.append('section_heading', sectionHeadingEl.value);
-  }
-
-  // The section's heading line as the page has it after a save: by it the
-  // server finds the section if the page has changed around it.
-  function noteSavedHeading(content) {
-    if (sectionHeadingEl) sectionHeadingEl.value = content.split('\n', 1)[0].trimEnd();
-  }
-
-  function setHash(hash, start, end) {
-    if (sectionHashEl && hash) sectionHashEl.value = hash;
-    if (isSectionEdit && start !== undefined) {
-      sectionStartEl.value = start;
-      sectionEndEl.value = end;
-    }
-  }
-
-  // Merge by hand: the text holds git’s conflict markers; auto-save
-  // waits until none is left, then saves from the file the merge was made with.
-  let handMerge = false;
-  const conflictMarkers = /^(<{7} |={7}$|>{7} )/m;
-  const unresolved = () => handMerge && conflictMarkers.test(surface.getText());
-
-  // Saves run one at a time. Each sends the file hash the previous one
-  // returned; two in flight at once would both send the older hash, and the
-  // second would be refused as if someone else had changed the file.
-  let saveQueue = Promise.resolve();
-  function queueSave(fn) {
-    const run = saveQueue.then(fn);
-    saveQueue = run.catch(() => {});
-    return run;
-  }
-
-  // Take a successful save's answer: the new hash and section range, and
-  // what it wrote (sent: mark's, not what the field holds by now).
-  async function saved(res, sent) {
-    document.getElementById('left-draft-base')?.remove();
-    const json = res.headers.get('content-type')?.includes('json') ? await res.json() : null;
-    if (json?.merged) return takeMerged(json, sent);
-    noteSavedHeading(sent.content);
-    lastSaved = sent;
-    if (holds(sent)) saveDot.classList.remove('unsaved');
-    sent.surface.markSaved?.(sent.rev);
-    if (json) setHash(json.file_hash, json.start_char, json.end_char);
-  }
-
-  // A save merged with someone else's change: the merged text goes into
-  // the field if it still holds what was sent (only the lines that
-  // differ, one undoable step). Typed on meanwhile: the field is left
-  // alone, and the next save goes from the text this one sent, which the
-  // server merges again; it settles at the next pause in typing. A merge
-  // that met nothing new (the text it shows already) is marked saved as
-  // any save; one that put text in changed the revision, so isn't.
-  function takeMerged(json, sent) {
-    if (holds(sent) && applyMerged(json.content, { marked: true })) {
-      if (surface === sent.surface) surface.markSaved?.(sent.rev);
-      lastSaved = mark(json.content);
-      setHash(json.file_hash, json.start_char, json.end_char);
-      saveDot.classList.remove('unsaved');
-    } else {
-      lastSaved = sent;
-      setHash(json.sent_hash, json.sent_start, json.sent_end);
-      clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(autoSave, 2000);
-    }
-    mergeNote(json.by);
-  }
+  // The saves, the live changes and the merges: their state and decisions
+  // in js/editsync.js, the page's elements and requests here.
+  const sync = editSync({
+    surface: () => surface,
+    clock: { setTimeout: (fn, ms) => setTimeout(fn, ms), clearTimeout: id => clearTimeout(id) },
+    transport: {
+      save: (pairs, { keepalive }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive }),
+      hash: query => fetch(`${pageHashUrl}?${new URLSearchParams(query)}`, { method: 'POST', redirect: 'manual' }),
+      leaving: () => fetch(`${pageHashUrl}?leaving=1`, { method: 'POST', keepalive: true }),
+    },
+    ui: {
+      dot: unsaved => saveDot.classList.toggle('unsaved', unsaved),
+      mergeNote,
+      editing: editingNote,
+      applyMerged,
+      fields: putFields,
+      conflict: showConflictBanner,
+      saveFailed: showSaveFailed,
+    },
+    page: {
+      hash: sectionHashEl?.value,
+      hasHashField: !!sectionHashEl,
+      isNew: !!document.getElementById('editor-new'),
+      leftBase: inputPair('left-draft-base'),
+      linkFields: ['space-new-on', 'space-new-slug'].map(inputPair).filter(Boolean),
+      section: sectionStartEl
+        ? { start: sectionStartEl.value, end: sectionEndEl.value, idx: sectionIdxEl.value, heading: sectionHeadingEl.value }
+        : null,
+      canSave: !!autoSaveUrl,
+      canPoll: !!pageHashUrl,
+    },
+  });
 
   // The note under Done for 5 s: whose changes came in (by: "" not known).
   function mergeNote(by) {
@@ -339,79 +274,10 @@ if (editorTextarea && previewPane) {
     note.timer = setTimeout(() => { note.hidden = true; }, 5000);
   }
 
-  function autoSave() {
-    return queueSave(async () => {
-      if (!autoSaveUrl || sectionConflict || unresolved()) return;
-      handMerge = false;
-      if (holds(lastSaved)) return;
-      // Fail-closed: a text that can't be written is not saved, the dot stays.
-      const content = surface.getText();
-      if (content === null) return;
-      const sent = mark(content);
-      if (content === lastSaved.content) {
-        lastSaved = sent;
-        saveDot.classList.remove('unsaved');
-        return;
-      }
-      const data = new FormData();
-      data.append('content', content);
-      appendSaveFields(data);
-      try {
-        const res = await fetch(autoSaveUrl, { method: 'POST', body: data });
-        if (res.ok) {
-          await saved(res, sent);
-        } else if (res.status === 409) {
-          showConflictBanner(false, await res.json().catch(() => ({})));
-        }
-      } catch { /* ignore */ }
-    });
-  }
-
-  // Live changes (docs/spec/editor.md): every 5 s while the tab is in front
-  // and used, ask whether the page changed since the text this editor
-  // holds. Nothing typed since the last save: take the page as it is now,
-  // as a merged save's text is taken (applyMerged: one undoable step, the
-  // note); a section whose text is the same takes the hash and range
-  // alone, no note; a text the editor can't show isn't tried again for
-  // the same hash. Typed: nothing here, the auto-save that comes merges.
-  // In the save queue, so it never crosses a save; nothing is written.
-  // The same question notes this editor as open, on its section (h), and
-  // its answer names who else is editing (editingNote): asked also while
-  // there is typing or a conflict, without the hash then, so nothing
-  // comes to take.
-  const pageHashUrl = editorForm?.action.replace('/edit/', '/api/page-hash/');
-  let liveRefused = '';
-  // The page going (pagehide): no question after it, which would note
-  // this editor again; back from the back/forward cache, asked again.
-  let leftEditor = false;
-  window.addEventListener('pageshow', e => { if (e.persisted && pageHashUrl) { leftEditor = false; takeLive(); } });
-  function takeLive() {
-    return queueSave(async () => {
-      const held = sectionHashEl?.value;
-      if (!held || formSubmitting || leftEditor) return;
-      const taking = !sectionConflict && !handMerge && holds(lastSaved);
-      const q = new URLSearchParams(taking ? { hash: held } : {});
-      if (isSectionEdit) q.set('h', sectionHeadingEl.value);
-      let json;
-      try {
-        const res = await fetch(`${pageHashUrl}?${q}`, { method: 'POST', redirect: 'manual' });
-        if (!res.ok) { editingNote([]); return; }
-        json = await res.json();
-      } catch { return; }
-      editingNote(json.editing);
-      if (!taking || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
-      if (sectionHashEl.value !== held || !holds(lastSaved)) return;
-      if (json.content !== lastSaved.content) {
-        if (!applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
-        mergeNote(json.by);
-      }
-      lastSaved = mark(json.content);
-      setHash(json.file_hash, json.start_char, json.end_char);
-      saveDot.classList.remove('unsaved');
-    });
-  }
+  // Back from the back/forward cache: asked again.
+  window.addEventListener('pageshow', e => sync.shown(e.persisted));
   // Asked once on opening too, so who else is editing shows at once.
-  if (pageHashUrl) { whileUsed(takeLive, 5000); takeLive(); }
+  if (pageHashUrl) { whileUsed(sync.poll, 5000); sync.poll(); }
 
   // Who else is editing, in the file row while anyone is: "bob is also
   // editing", or "bob is editing ‘Setup’" for a section's editor; hidden
@@ -432,39 +298,13 @@ if (editorTextarea && previewPane) {
   const sameNameBanner = document.getElementById('same-name-banner');
   sameNameBanner?.querySelector('#same-name-new').addEventListener('click', () => sameNameBanner.remove());
 
-  // After Done's conflict: what an auto-save is told (who, and the lines
-  // with markers), for the banner; null if it saved after all (the file
-  // changed back meanwhile): then Done goes again.
-  // false: the text can't be written (the Not saved banner says so).
-  // merge '1' (Merge by hand): a clean merge is saved too (null).
-  async function conflictInfo(merge = '') {
-    const content = surface.getText();
-    if (content === null) { showSaveFailed(null); return false; }
-    const sent = mark(content);
-    const data = new FormData();
-    data.append('content', content);
-    appendSaveFields(data);
-    data.set('merge', merge);   // Done couldn't merge: no merge now either
-    try {
-      const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
-      if (res.status === 409) return await res.json();
-      if (res.ok) {
-        await saved(res, sent);
-        return null;
-      }
-    } catch { /* ignore */ }
-    return {};
-  }
-
   // A change that clashes with yours: Reload theirs (yours goes into the
   // page's history first), Keep mine (theirs is in git already), or, for a
   // whole page, Merge by hand (the lines with git's markers).
   // info.left: changes the user left here in conflict (the save on leaving
   // the page was refused), offered with the same choices, for the whole page.
-  function showConflictBanner(fromDone, info = {}) {
-    if (sectionConflict) return;
-    sectionConflict = true;
-    clearTimeout(autoSaveTimer);
+  // Shown once, by sync.conflict (js/editsync.js).
+  function showConflictBanner(fromDone, info) {
     const banner = document.createElement('div');
     banner.className = 'conflict-banner';
     const msg = document.createElement('span');
@@ -489,13 +329,9 @@ if (editorTextarea && previewPane) {
     document.getElementById('conflict-reload').addEventListener('click', choice(async () => {
       // Yours first into the page's history, then the page as it is now.
       const mine = info.left ? info.left.content : surface.getText();
-      const data = new FormData();
-      data.append('content', mine);
-      data.append('set_aside', '1');
-      appendLeftBase(data);
-      appendSectionFields(data, 'force_section');
+      const data = formOf([['content', mine], ['set_aside', '1'], ...sync.leftBaseFields(), ...sync.sectionFields('force_section')]);
       try {
-        const res = mine === null ? null : await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
+        const res = mine === null ? null : await sync.queue(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
         if (!res?.ok) {
           // A refusal's words (pageFailed's plain text), such as a page
           // changed between the set aside and the reload.
@@ -505,7 +341,7 @@ if (editorTextarea && previewPane) {
           return;
         }
       } catch { return; }
-      formSubmitting = true;   // nothing more to save on the way out
+      sync.leaving(true);   // nothing more to save on the way out
       window.location.reload();
     }));
     document.getElementById('conflict-merge')?.addEventListener('click', choice(async () => {
@@ -519,11 +355,11 @@ if (editorTextarea && previewPane) {
       // the banner stays and says so.
       let made = info;
       while (!info.left) {
-        const asked = mark(surface.getText());
-        made = await conflictInfo('1');
+        const asked = sync.mark(surface.getText());
+        made = await sync.conflictInfo('1');
         if (made === null) {
           banner.remove();
-          sectionConflict = false;
+          sync.conflictUp(false);
           if (fromDone) submitChecked();
           return;
         }
@@ -531,12 +367,12 @@ if (editorTextarea && previewPane) {
           msg.textContent = '⚠ Zonewiki couldn’t merge your text with theirs just now. Your text is still here.';
           return;
         }
-        if (holds(asked)) break;
+        if (sync.holds(asked)) break;
       }
       banner.remove();
-      sectionConflict = false;
-      handMerge = true;
-      setHash(made.file_hash);
+      sync.conflictUp(false);
+      sync.handMerge(true);
+      sync.setHash(made.file_hash);
       surface.applyText(made.conflict);
       surface.placeCaret(0);
       const first = surface.getText().search(conflictMarkers);
@@ -546,18 +382,16 @@ if (editorTextarea && previewPane) {
       if (info.left && !applyMerged(info.left.content)) return;   // hers: not marked as another's
       const content = surface.getText();
       if (content === null) { showSaveFailed(null); return; }
-      const sent = mark(content);
-      const data = new FormData();
-      data.append('content', content);
-      data.append('overwrite', '1');   // what the page holds and was never in git is committed first
-      appendLeftBase(data);
-      appendSectionFields(data, 'force_section');   // a whole page: no fields, a plain overwrite
+      const sent = sync.mark(content);
+      // overwrite: what the page holds and was never in git is committed
+      // first; a whole page has no section fields: a plain overwrite.
+      const data = formOf([['content', content], ['overwrite', '1'], ...sync.leftBaseFields(), ...sync.sectionFields('force_section')]);
       try {
-        const res = await queueSave(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
+        const res = await sync.queue(() => fetch(autoSaveUrl, { method: 'POST', body: data }));
         if (res.ok) {
           banner.remove();
-          sectionConflict = false;
-          await saved(res, sent);
+          sync.conflictUp(false);
+          await sync.taken(res, sent);
           if (fromDone) submitChecked();
         } else if (res.status === 409) {
           msg.textContent = '\u26a0 This section isn\u2019t in the page as it was any more, so nothing was overwritten. '
@@ -597,7 +431,7 @@ if (editorTextarea && previewPane) {
   // The form posted natively (no submit event), only with a text to post.
   function submitChecked() {
     if (surface.getText() === null) {
-      formSubmitting = false;
+      sync.leaving(false);
       showSaveFailed(null);
       return;
     }
@@ -617,37 +451,37 @@ if (editorTextarea && previewPane) {
       showSaveFailed(null);
       return;
     }
-    if (unresolved() && !confirm('The text still has conflict markers (<<<<<<<, =======, >>>>>>>). Save anyway?')) {
+    if (sync.unresolved() && !confirm('The text still has conflict markers (<<<<<<<, =======, >>>>>>>). Save anyway?')) {
       e.preventDefault();
       return;
     }
-    handMerge = false;
-    clearTimeout(autoSaveTimer);
-    if (sectionHashEl?.value) {
+    sync.handMerge(false);
+    sync.cancelTimer();
+    if (sync.hash()) {
       // Submit via fetch so we can handle conflicts in-place
       e.preventDefault();
-      formSubmitting = true;
+      sync.leaving(true);
       // After any save still in flight, so the form carries its new hash;
       // the text read then (doneBody), not now: none if it can't be written.
-      queueSave(() => {
+      sync.queue(() => {
         const body = doneBody();
         return body && fetch(editorForm.action, { method: 'POST', body, redirect: 'follow' });
       })
         .then(res => {
           if (!res) {
-            formSubmitting = false;
+            sync.leaving(false);
             showSaveFailed(null);
           } else if (res.redirected && res.url.includes('conflict=1')) {
-            formSubmitting = false;
-            conflictInfo().then(info => {
-              if (info) showConflictBanner(true, info);
+            sync.leaving(false);
+            sync.conflictInfo().then(info => {
+              if (info) sync.conflict(true, info);
               else if (info === null) editorForm.requestSubmit();
             });
           } else if (!res.ok && !res.redirected) {
             // Not written or not committed (a git that fails keeps the text
             // as the user's draft): said here, the text left as it is. A
             // redirect is only answered once saved, whatever the page after it.
-            formSubmitting = false;
+            sync.leaving(false);
             showSaveFailed(res);
           } else {
             window.location.href = res.url;
@@ -655,52 +489,20 @@ if (editorTextarea && previewPane) {
         })
         .catch(() => submitChecked());
     } else {
-      formSubmitting = true;
+      sync.leaving(true);
     }
   });
 
   const leftDraft = document.getElementById('left-draft');
   if (leftDraft) {
-    showConflictBanner(false, {
+    sync.conflict(false, {
       left: { content: document.getElementById('left-draft-content').value, at: leftDraft.dataset.at },
       conflict: document.getElementById('left-draft-conflict')?.value,
     });
   }
 
   // Save file on navigation away if content has changed (no git commit)
-  window.addEventListener('pagehide', () => {
-    leftEditor = true;
-    if (formSubmitting || !autoSaveUrl) return;
-    // The banner up, or markers left: nothing is written, but the text is
-    // kept for the next visit (keep_left), as for a save refused on leaving.
-    const inConflict = sectionConflict || unresolved();
-    // Nothing to save: the poll's leaving=1 alone, so others' editors stop
-    // saying this one is open (a save on leaving says it too).
-    const left = () => { if (pageHashUrl) fetch(`${pageHashUrl}?leaving=1`, { method: 'POST', keepalive: true }).catch(() => {}); };
-    if (!inConflict && holds(lastSaved)) { left(); return; }
-    const content = surface.getText();
-    if (content === null || (!inConflict && content === lastSaved.content)) { left(); return; }
-    clearTimeout(autoSaveTimer);
-    const sent = mark(content);
-    const data = new FormData();
-    data.append('content', content);
-    appendSaveFields(data);
-    appendLeavingFields(data);
-    if (inConflict) {
-      data.append('keep_left', '1');
-      fetch(autoSaveUrl, { method: 'POST', body: data, keepalive: true }).catch(() => {});
-      return;
-    }
-    // Not a beacon: if the page comes back from the back/forward cache, this
-    // answer still arrives and updates the hash, so the next save isn't
-    // refused for the change this one made. keepalive outlives the page.
-    fetch(autoSaveUrl, { method: 'POST', body: data, keepalive: true })
-      .then(async res => {
-        if (res.ok) return saved(res, sent);
-        if (res.status === 409) showConflictBanner(false, await res.json().catch(() => ({})));
-      })
-      .catch(() => {});
-  });
+  window.addEventListener('pagehide', () => sync.leave());
 
   // Rename… and Delete… of the ⋯ menu (the page's dialogs) leave the
   // editor: the text is saved first, the uploads waited for, so a rename
@@ -715,26 +517,26 @@ if (editorTextarea && previewPane) {
     let pending = false;
     form?.addEventListener('submit', async e => {
       e.preventDefault();
-      if (pending || formSubmitting) return;
+      if (pending || sync.isLeaving()) return;
       pending = true;
       let aborted = false;
       const abort = () => { aborted = true; };
       dialog.addEventListener('close', abort);
       try {
         await afterUploads('Saving once the files are uploaded.');
-        clearTimeout(autoSaveTimer);
-        await autoSave();
+        sync.cancelTimer();
+        await sync.autoSave();
       } finally {
         dialog.removeEventListener('close', abort);
         pending = false;
       }
       if (aborted || !dialog.open) return;
-      if (!holds(lastSaved)) {
+      if (!sync.saved()) {
         dialog.close();
         note(`The text isn’t saved, so the page wasn’t ${id === 'page-rename-dialog' ? 'renamed' : 'deleted'}.`);
         return;
       }
-      formSubmitting = true;
+      sync.leaving(true);
       form.submit();
     });
   }
@@ -755,11 +557,7 @@ if (editorTextarea && previewPane) {
   function wire(s) {
     s.onInput(schedulePreview);
     s.onInput(() => toc());
-    s.onInput(() => {
-      saveDot.classList.add('unsaved');
-      clearTimeout(autoSaveTimer);
-      autoSaveTimer = setTimeout(autoSave, 2000);
-    });
+    s.onInput(() => sync.typed());
     // The markdown surface's own: the preview follows the window's scroll
     // over the text, and its caret.
     s.onScroll?.(() => {
@@ -877,10 +675,10 @@ if (editorTextarea && previewPane) {
     } else {
       md.setText(text);
     }
-    const kept = holds(lastSaved);
+    const kept = sync.saved();
     if (chosen) note('');
     showSurface(next);
-    if (kept) lastSaved = mark(lastSaved.content);
+    sync.swapped(kept);
     next.focus();
     if (chosen) rememberChoice(next === md ? 'markdown' : 'visual');
     return true;

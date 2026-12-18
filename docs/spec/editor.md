@@ -825,7 +825,7 @@ Its texts' lines end in `"\n"`, as every page's do (the stores and the doors nor
 
 ### A merged save in the editor
 
-A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ, their common start and end kept (`takeMerged`, `replaceChangedLines` in `js/surface-markdown.js`).
+A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ, their common start and end kept (`takeMerged` in `js/editsync.js`, `replaceChangedLines` in `js/surface-markdown.js`).
 The caret and each end of the selection go by the line diff (`changedLineRuns`, Where a change landed): in a line the change kept, to the same column of that line;
 in lines it changed, by their text against the text of the lines that replaced them: in the common start of the two the same offset, in their common end the same distance from the end (so the caret stays before the character it stood before), between them at the end of the new middle (`offsetMap`, `inRun`);
 a backward selection stays backward;
@@ -848,7 +848,7 @@ The visual editor lays none yet: there only the note says a change came in.
 ### Live changes
 
 An open editor takes others' changes while its user pauses, not only at its own save.
-Every 5 seconds, while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing), and when the tab comes to the front, it asks `POST /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editor.js`, in the save queue, so never across a save).
+Every 5 seconds, while its tab is in front and someone used it since the last time (a key, the pointer, a scroll: `whileUsed` in `js/util.js`, so a tab left alone asks nothing), and when the tab comes to the front, it asks `POST /api/page-hash/<slug>?hash=<the hash it holds>` (`h=<its heading line>` for a section) whether the page changed (`takeLive` in `js/editsync.js`, in the save queue, so never across a save).
 
 | The editor | What it does |
 |---|---|
@@ -986,7 +986,8 @@ Known to fail, each a test marked to fail until it is fixed:
 
 ### Saves run one at a time
 
-`queueSave` in `js/editor.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons): each sends the file hash the previous save returned.
+`queueSave` in `js/editsync.js` queues every save (auto-save, Done/Ctrl+S, Enter on a wikilink, the banner's buttons): each sends the file hash the previous save returned.
+That module holds the editor's saves, live changes and merges, their state and decisions, without the DOM: `js/editor.js` hands it the live surface, the timers, the requests (as `[name, value]` pairs of fields) and the effects on the page (the dot, the notes, the hidden inputs, the banner), so Node runs it with fakes (`tests/test_editsync.py`).
 Two in flight at once (a slow connection, or Done right after an auto-save started) both sent the older hash, and the second was refused with the "modified on disk" banner.
 Ctrl+S uses `requestSubmit()` so it goes through the same submit handler; `form.submit()` skipped it.
 
@@ -1024,7 +1025,7 @@ Every surface has these, each doing exactly what the textarea code did:
 - `uploadsDone()`, `skipUploads()` and `linksFor(t)` are `markdownEditor`'s.
 - `revision()` is a count that only grows: the markdown surface's at every input, every change an upload sets without one (`onChange`) and every `setText`; the visual one's at every change of its document and every `setText`.
 
-**What was saved is a revision.** A save keeps what it sent as `{content, rev, surface}`; whether the editor still holds it (the unsaved dot after a save, `saved()` and `takeMerged()`, Make task's "The text changed meanwhile", auto-save and the save on leaving) compares the surface and its revision, and only after a swap the text, so a large page isn't written out at every check.
+**What was saved is a revision.** A save keeps what it sent as `{content, rev, surface}`; whether the editor still holds it (the unsaved dot after a save, `saved()` and `takeMerged()` in `js/editsync.js`, Make task's "The text changed meanwhile", auto-save and the save on leaving) compares the surface and its revision, and only after a swap the text, so a large page isn't written out at every check.
 After a save the visual surface's `markSaved(rev)` makes the saved edits blocks of their own (called with `?.`: the markdown surface has none).
 
 **Fail-closed.** The visual surface's `getText()` answers null when it can't write the page.
