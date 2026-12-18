@@ -10,3 +10,4 @@ export { default as CodeBlock } from '@tiptap/extension-code-block';
 export { Suggestion, SuggestionPluginKey } from '@tiptap/suggestion';
 export { Plugin, PluginKey, TextSelection, NodeSelection, EditorState } from '@tiptap/pm/state';
 export { Fragment, Slice, DOMParser, DOMSerializer } from '@tiptap/pm/model';
+export { Decoration, DecorationSet } from '@tiptap/pm/view';
