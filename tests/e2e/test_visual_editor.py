@@ -5,6 +5,7 @@ markdown with their note, fail-closed saves, and auto-save of a visual
 edit. The surface itself is tests/e2e/test_visual_roundtrip.py's."""
 
 import re
+from urllib.parse import urlparse
 
 from conftest import PHONE, TOUCH_PHONE, box_of, wait_until
 from playwright.sync_api import expect
@@ -427,7 +428,12 @@ def test_a_text_that_cant_be_written_is_never_posted(page, wiki):
     visual_editor_default(page)
     visual_editor_wrap(page)
     visual_editor_open(page, "odd")
-    posts = visual_editor_posts(page, "/")   # from here: the preview's, on the way in, aside
+    # Every POST from here (the preview's, on the way in, aside): the
+    # editor's question whether the page changed carries no text, and
+    # comes every 2 s; anything else is a text sent.
+    posts = []
+    page.on("request", lambda r: posts.append((urlparse(r.url).path, r.post_data or ""))
+            if r.method == "POST" else None)
     page.get_by_role("textbox", name="Page text").locator("p", has_text="Last para.").click()
     page.keyboard.press("End")
     page.keyboard.type(" More")
@@ -439,7 +445,9 @@ def test_a_text_that_cant_be_written_is_never_posted(page, wiki):
     expect(page.locator("#editor-form[data-surface=visual]")).to_have_count(1)
     # Leaving doesn't post either.
     page.goto("/page/odd")
-    assert posts == []
+    asked = [p for p in posts if p[0].startswith("/api/page-hash/")]
+    assert all(body == "" for _, body in asked), asked
+    assert [p for p in posts if p not in asked] == []
     assert wiki.read("odd") == ODD
 
 

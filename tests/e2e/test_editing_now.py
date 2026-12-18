@@ -9,6 +9,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
+from conftest import box_of
 from editor_driver import ask_now, editor_focused, page_editor, selection_spot, switch_editor
 from tests import layout
 from tests import settings
@@ -85,10 +86,10 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     expect(pill).to_have_text("bob")
     expect(pill).to_have_attribute("data-line", "4")
     expect(pill).to_have_attribute("aria-hidden", "true")
-    assert abs(pill.bounding_box()["y"] - mine.text_top("Tulips.")) < 6
+    assert abs(box_of(pill)["y"] - mine.text_top("Tulips.")) < 6
     # Beside the field, never over its text.
-    field = mine.locator.bounding_box()
-    assert pill.bounding_box()["x"] >= field["x"] + field["width"]
+    field = box_of(mine.locator)
+    assert box_of(pill)["x"] >= field["x"] + field["width"]
     assert mine.caret() == len("# Garden\n\nRoses.")
     assert editor_focused(alice)
     mine.expect_text("# Garden\n\nRoses.\n\nTulips.\n\nDaisies.\n")
@@ -114,7 +115,7 @@ def test_a_pill_shows_the_line_the_other_editor_is_in(page, new_page, wiki, monk
     assert "at=7" in ask_now(bob).request.url
     ask_now(alice)
     expect(pill).to_have_attribute("data-line", "7")
-    assert abs(pill.bounding_box()["y"] - mine.text_top("Daisies.")) < 6
+    assert abs(box_of(pill)["y"] - mine.text_top("Daisies.")) < 6
 
     # On a phone's width: a thin bar in the field's left padding.
     alice.set_viewport_size({"width": 390, "height": 800})
@@ -159,7 +160,7 @@ def _visual_pill_beside(pg, field, text):
     its height, right of the field."""
     pill = pg.locator(".place-pill")
     expect(pill).to_have_count(1)
-    box, edge = pill.bounding_box(), field.locator.bounding_box()
+    box, edge = box_of(pill), box_of(field.locator)
     assert abs(box["y"] - field.text_top(text)) < 6, (text, box, field.text_top(text))
     assert box["x"] >= edge["x"] + edge["width"]
 

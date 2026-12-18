@@ -31,7 +31,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from conftest import DESKTOP, PHONE, wait_until
+from conftest import DESKTOP, PHONE, box_of, wait_until
 from editor_driver import ask_now, markdown_field, page_editor, save_elsewhere
 from tests import settings
 
@@ -476,7 +476,7 @@ def kept_view_mouse_down_holds(together, wiki):
     # Her mouse button down in the field (selecting as she drags): the
     # window isn't moved under the pointer; the text above it grows.
     alice, editor, bob = kept_view_open(together)
-    box, spot = editor.locator.bounding_box(), editor.caret_spot()
+    box, spot = box_of(editor.locator), editor.caret_spot()
     alice.mouse.move(box["x"] + 20, spot.top + 5)
     alice.mouse.down()
     y = alice.evaluate("scrollY")
@@ -504,7 +504,7 @@ def kept_view_completion(alice, editor):
     expect(ac).to_be_visible()
     items = ac.locator(".wikilink-ac-item").all_inner_texts()
     chosen = ac.locator(".wikilink-ac-item.selected").inner_text()
-    return items, chosen, ac.bounding_box()["y"] - editor.caret_spot().top
+    return items, chosen, box_of(ac)["y"] - editor.caret_spot().top
 
 
 def kept_view_completion_stays(together, wiki):
