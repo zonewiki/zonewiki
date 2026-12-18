@@ -14,8 +14,8 @@
 // only the lines they differ in kept as conflicts; conflicts at most
 // three lines apart, or apart only by lines with no ASCII letter or digit,
 // joined into one. Then, unlike git, a conflict with no line of the base
-// in it (both sides only added there) is written as theirs' lines and
-// mine's after them, no conflict (write).
+// in it (both sides only added there) is not refined but written as
+// theirs' lines and mine's after them, no conflict (write, added).
 package textmerge
 
 import (
@@ -32,8 +32,9 @@ var ErrBinary = errors.New("cannot merge binary texts")
 // Merge3: the three-way merge of mine and theirs, both made from base, as
 // git merge-file -p -L yours -L base -L theirName writes it, but for lines
 // both only added at one place (a conflict whose base side is empty, as
-// git finds it): those are no clash, theirs' lines are kept and mine's
-// after them (theirs is the text saved first). Clean where no line
+// git finds it): those are no clash, theirs' lines are kept whole and
+// mine's after them, but for the lines they begin with that theirs' begin
+// with too (theirs is the text saved first). Clean where no line
 // changed on both sides; otherwise merged holds each conflict
 // between "<<<<<<< yours", "=======" and ">>>>>>> theirName" lines, mine
 // above, theirs below, a side's last line without "\n" given one before a
@@ -89,9 +90,9 @@ func Mark2(mine, theirs, theirName string) (merged string, clean bool, err error
 
 // finish: the merge's parts ps refined, joined and written (Merge3's
 // steps after the walk), with keepAdded the conflicts of lines both only
-// added kept both (write); clean where no conflict is left.
+// added kept both, whole (refine, write); clean where no conflict is left.
 func finish(ps []part, x1, x2 []string, theirName string, keepAdded bool) (merged string, clean bool) {
-	ps = refine(ps, x1, x2)
+	ps = refine(ps, x1, x2, keepAdded)
 	ps = join(ps, x1)
 	var b strings.Builder
 	clean = write(&b, ps, x1, x2, theirName, keepAdded)
@@ -241,9 +242,11 @@ func add(ps []part, p part) []part {
 // refine: each conflict with lines on both sides cut to the lines its
 // sides differ in (xdl_refine_conflicts): its two sides diffed, each hunk
 // of that a conflict, the lines they share between them left to mine's
-// text; one whose sides are equal taken as they are (same). x1, x2:
+// text; one whose sides are equal taken as they are (same). With
+// keepAdded a conflict of lines both only added is kept whole (its pieces
+// would take a line the two share once and interleave the rest). x1, x2:
 // mine's and theirs' lines.
-func refine(ps []part, x1, x2 []string) []part {
+func refine(ps []part, x1, x2 []string, keepAdded bool) []part {
 	var out []part
 	for _, p := range ps {
 		if p.mode != conflict || p.chg1 == 0 || p.chg2 == 0 {
@@ -253,6 +256,10 @@ func refine(ps []part, x1, x2 []string) []part {
 		hs := hunks(textdiff.Changes(strings.Join(x1[p.i1:p.i1+p.chg1], ""), strings.Join(x2[p.i2:p.i2+p.chg2], "")))
 		if len(hs) == 0 {
 			p.mode = same
+			out = append(out, p)
+			continue
+		}
+		if keepAdded && p.chg0 == 0 {
 			out = append(out, p)
 			continue
 		}
@@ -303,9 +310,9 @@ func anyAlnum(ls []string) bool {
 // write: the merge into b (xdl_fill_merge_buffer): mine's lines between
 // the parts, each part's side, each conflict between its markers; true
 // where there was no conflict. With keepAdded a conflict over no line of
-// the base (both sides only added there; a piece of a refined conflict
-// has the whole conflict's base lines, so none either) is no conflict:
-// theirs' lines, then mine's (added). x1, x2: mine's and theirs' lines.
+// the base (both sides only added there, left whole by refine) is no
+// conflict: theirs' lines, then mine's (added). x1, x2: mine's and
+// theirs' lines.
 func write(b *strings.Builder, ps []part, x1, x2 []string, theirName string, keepAdded bool) (clean bool) {
 	clean = true
 	i := 0
@@ -336,12 +343,32 @@ func write(b *strings.Builder, ps []part, x1, x2 []string, theirName string, kee
 }
 
 // added: the conflict p of lines both sides only added, after the lines
-// before it: theirs' lines, then mine's; theirs' last line given a "\n"
-// where mine's text goes on after it (it lacks one only as theirs' last).
+// before it: theirs' lines whole, then mine's but for the lines they
+// begin with that theirs' begin with too (a line's text, its "\n" aside),
+// written once; any other line the two share is written in each. Theirs'
+// last line, which lacks a line end only as theirs' last, is given its
+// text's (eol of theirs' first line) where mine's lines go on after it
+// or the last of the lines they share has one in mine.
 func added(b *strings.Builder, p part, before, x1, x2 []string) {
+	mine, theirs := x1[p.i1:p.i1+p.chg1], x2[p.i2:p.i2+p.chg2]
+	k := 0
+	for k < len(mine) && k < len(theirs) && strings.TrimSuffix(mine[k], "\n") == strings.TrimSuffix(theirs[k], "\n") {
+		k++
+	}
 	copyLines(b, before, false)
-	copyLines(b, x2[p.i2:p.i2+p.chg2], p.i1 < len(x1))
-	copyLines(b, x1[p.i1:p.i1+p.chg1], false)
+	copyLines(b, theirs, false)
+	if last := theirs[len(theirs)-1]; !strings.HasSuffix(last, "\n") && (k < len(mine) || strings.HasSuffix(mine[k-1], "\n")) {
+		b.WriteString(eol(x2[0]))
+	}
+	copyLines(b, mine[k:], false)
+}
+
+// eol: the line end of l, "\r\n" where it ends so, else "\n".
+func eol(l string) string {
+	if strings.HasSuffix(l, "\r\n") {
+		return "\r\n"
+	}
+	return "\n"
 }
 
 // copyLines: ls into b, a "\n" after the last where it has none and nl

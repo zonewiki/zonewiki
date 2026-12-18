@@ -18,7 +18,7 @@ type textmergeCase struct {
 	clean                          bool
 }
 
-// textmergeCases: the merges content's and the store's tests made with
+// textmergeCases: the merges content's tests made with
 // git, and the probes of git's forms (B6.5 design, T1 to T10): conflicts
 // joined across lines with no ASCII letter or digit, a last line without
 // "\n" in a conflict, a refined block, hunks that overlap or touch.
@@ -53,7 +53,18 @@ var textmergeCases = []textmergeCase{
 		"# N\n\n- a\n- b\n- bob's\n- alice's\n", true},
 	{"both insert at the top", "M\nM2\na\n", "a\n", "T\na\n", "T\nM\nM2\na\n", true},
 	{"both insert the same lines: once", "a\nX\nY\nb\n", "a\nb\n", "a\nX\nY\nb\n", "a\nX\nY\nb\n", true},
-	{"both insert, a line in common: once", "a\nX\nM\nb\n", "a\nb\n", "a\nX\nT\nb\n", "a\nX\nT\nM\nb\n", true},
+	{"both insert, a first line in common: once", "a\nX\nM\nb\n", "a\nb\n", "a\nX\nT\nb\n", "a\nX\nT\nM\nb\n", true},
+	{"mine's insert goes on theirs'", "a\nX\nY\nb\n", "a\nb\n", "a\nX\nb\n", "a\nX\nY\nb\n", true},
+	{"theirs' insert goes on mine's", "a\nX\nb\n", "a\nb\n", "a\nX\nY\nb\n", "a\nX\nY\nb\n", true},
+	{"both add a section of one name", "# P\n## Notes\nb\n", "# P\n", "# P\n## Notes\na\n", "# P\n## Notes\na\nb\n", true},
+	{"both add a task with the same last line: each whole", "# L\n- [ ] old\n- [ ] task A\n  - due: Monday\n", "# L\n- [ ] old\n",
+		"# L\n- [ ] old\n- [ ] task B\n  - due: Monday\n", "# L\n- [ ] old\n- [ ] task B\n  - due: Monday\n- [ ] task A\n  - due: Monday\n", true},
+	{"both add a section with a line in its middle in common: each whole", "x\n## Alice\nfoo\n\n", "x\n", "x\n## Bob\nfoo\n\n",
+		"x\n## Bob\nfoo\n\n## Alice\nfoo\n\n", true},
+	{"both add blocks with a run in common: not interleaved", "x\nA\nc1\nc2\nc3\nc4\nB\n", "x\n", "x\nA2\nc1\nc2\nc3\nc4\nB2\n",
+		"x\nA2\nc1\nc2\nc3\nc4\nB2\nA\nc1\nc2\nc3\nc4\nB\n", true},
+	{"mine's append goes on theirs' last line without a newline", "a\nX\nY", "a\n", "a\nX", "a\nX\nY", true},
+	{"theirs' last line without a newline, mine's with", "a\nX\n", "a\n", "a\nX", "a\nX\n", true},
 	{"both write an empty page", "M\n", "", "T\n", "T\nM\n", true},
 	{"both append without a last newline", "a\nM", "a\n", "a\nT", "a\nT\nM", true},
 	{"insert against a change of the line above", "a\nb\nM\n", "a\nb\n", "a\nB\n", "a\n<<<<<<< yours\nb\nM\n=======\nB\n>>>>>>> bob\n", false},
@@ -174,6 +185,51 @@ func TestMerge3KeepsAdditionsInTheOrderOfArrival(t *testing.T) {
 	}
 	if want := base + "- alice's\n- bob's\n- carol's\n- dave's\n"; page != want {
 		t.Errorf("%q, want %q", page, want)
+	}
+}
+
+// In a text of "\r\n" line ends, theirs' last line without one, kept
+// before mine's lines, is given "\r\n".
+func TestMerge3KeepsAdditionsInCRLF(t *testing.T) {
+	t.Parallel()
+	got, clean, err := Merge3("a\r\nM", "a\r\n", "a\r\nT", "bob")
+	if want := "a\r\nT\r\nM"; err != nil || !clean || got != want {
+		t.Errorf("%q %v %v, want %q clean", got, clean, err, want)
+	}
+}
+
+// Two sides that only add at one place merge clean, as theirs' added
+// lines whole, then mine's but for the lines they begin with in common
+// with theirs': nothing interleaved, nothing lost. The added lines are
+// none of the base's, so each side's addition is one hunk where it was
+// made; the seed of a run is in its failures.
+func TestMerge3KeepsTwoAdditionsWhole(t *testing.T) {
+	t.Parallel()
+	seed := rand.Uint64()
+	r := rand.New(rand.NewPCG(seed, 0))
+	t.Logf("seed %d", seed)
+	for range 2000 {
+		var base []string
+		for i := range r.IntN(5) {
+			base = append(base, "base "+string(rune('0'+i))+"\n")
+		}
+		at := r.IntN(len(base) + 1)
+		t1, t2 := textmergeText(r, r.IntN(5)), textmergeText(r, r.IntN(5))
+		if r.IntN(3) == 0 { // a run in common at the start
+			c := textmergeText(r, 1+r.IntN(2))
+			t1, t2 = append(slices.Clone(c), t1...), append(slices.Clone(c), t2...)
+		}
+		k := 0
+		for k < len(t1) && k < len(t2) && t1[k] == t2[k] {
+			k++
+		}
+		with := func(add []string) string { return strings.Join(slices.Concat(base[:at], add, base[at:]), "") }
+		mine, theirs := with(t1), with(t2)
+		want := strings.Join(slices.Concat(base[:at], t2, t1[k:], base[at:]), "")
+		got, clean, err := Merge3(mine, strings.Join(base, ""), theirs, "bob")
+		if err != nil || !clean || got != want {
+			t.Fatalf("seed %d: mine %q theirs %q: %q %v %v, want %q", seed, mine, theirs, got, clean, err, want)
+		}
 	}
 }
 

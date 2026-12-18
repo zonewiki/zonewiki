@@ -40,7 +40,7 @@ internal/taskmodel 183/190 96.3%
 internal/tasks 2109/2882 73.2%
 internal/tasksyntax 767/880 87.2%
 internal/textdiff 322/324 99.4%
-internal/textmerge 137/137 100.0%
+internal/textmerge 163/163 100.0%
 internal/textsearch 968/1040 93.1%
 internal/tokenizer 110/147 74.8%
 internal/web 3650/6779 53.8%
