@@ -44,6 +44,7 @@ from collections import Counter
 import pytest
 from playwright.sync_api import Error as PlaywrightError, expect
 
+from conftest import TEST_TIMEOUT
 from editor_driver import editor_focused, field_now, page_editor, selection_spot, switch_editor
 from tests import settings
 
@@ -180,6 +181,16 @@ class FuzzStuck(Exception):
     """A page that didn't take what it was given in FUZZ_QUIET_S."""
 
 
+def fuzz_wait(page):
+    """A short wait inside Playwright: the sync API hands on route
+    callbacks and navigations only while a call of it runs, so a loop that
+    slept in Python alone would never see the request it waits for."""
+    try:
+        page.wait_for_timeout(20)   # the driver's timer, not the page's held clock
+    except PlaywrightError:
+        pass   # between documents
+
+
 # ── Lines and tokens ─────────────────────────────────────────────────────────
 
 def fuzz_anchors(line):
@@ -231,7 +242,6 @@ class FuzzPerson:
         self.typed = {}         # token -> "alive" or "deleted" (by its typist)
         self.count = 0
         self.failed_save = False
-        self.aside = False      # Reload theirs set their text aside
         self.answer = None
         self.reset(0)
 
@@ -259,7 +269,12 @@ class FuzzRun:
         self.calm = True        # setting up or settling: every request goes at once and succeeds
         self.always_calm = calm
         self.plant = plant
-        self.overwritten = False
+        # Tokens a banner's choice may take out of the page, if a version
+        # of the page's history holds them: Reload theirs, the typist's own
+        # tokens its editor held (set aside); Keep mine, the tokens the page
+        # held that the overwriting editor didn't (overwritten, their
+        # writer's draft committed first). Nothing typed after is excused.
+        self.excused = set()
         self.clashes = []       # (who, "same" | "adjacent" | "after Keep mine", step)
         self.ctxs = []
         self.undone = 0         # steps that found nothing to act on
@@ -309,7 +324,7 @@ class FuzzRun:
                 return
             if time.monotonic() > end:
                 raise FuzzStuck(f"{p.name}'s page: {st}, {len(p.held)} held")
-            time.sleep(0.01)
+            fuzz_wait(p.page)
 
     def release(self, p, h, fate=None):
         p.held.remove(h)
@@ -321,6 +336,10 @@ class FuzzRun:
                 return
             if fate == "abort":
                 route.abort()
+            elif self.plant == "clash" and h["save"]:   # a fault planted: a clash where nothing met
+                self.plant = "clashed"
+                status, body = 409, json.dumps({"by": "someone"}).encode()
+                route.fulfill(status=409, content_type="application/json", body=body)
             elif fate == "500":
                 route.fulfill(status=500, content_type="text/plain", body="a fuzz test's failure")
             else:
@@ -337,6 +356,11 @@ class FuzzRun:
             return
         if h["save"] and fate != "pass":
             p.failed_save = True
+        if self.plant == "clashed":
+            self.plant = "judged"
+            self.caught_up(p)
+            self.took(p, h, 409, body)
+            return
         self.caught_up(p)
         self.took(p, h, status, body)
 
@@ -354,7 +378,6 @@ class FuzzRun:
         if status == 200:
             if h["answer"] == "keep":
                 self.log.append((p.name, "*", set()))
-                self.overwritten = True
             else:
                 self.log.append((p.name, set(h["dirty"]), set(h["near"])))
             typed_on = any(p.dirty.get(k) != v for k, v in h["dirty"].items()) or set(p.dirty) - set(h["dirty"])
@@ -518,6 +541,12 @@ class FuzzRun:
         elif kind in ("undo", "redo"):
             f.focus()
             kb.press("Control+z" if kind == "undo" else "Control+Shift+z")
+            if self.plant == "undo":   # a fault planted: the undo takes another's token too
+                theirs = fuzz_others(p.letter).search(f.text())
+                if theirs:
+                    f.caret_after(theirs.group(0))
+                    for _ in theirs.group(0):
+                        kb.press("Backspace")
             self.check_undo(p, text, f.text())
         elif kind == "answer":
             return self.answer(p, step["button"], f)
@@ -531,6 +560,11 @@ class FuzzRun:
         if not self.banner(p) or not banner.get_by_role("button", name=names[button]).count():
             return False
         p.answer = button
+        held = set(FUZZ_TOKEN.findall(f.text()))
+        if button == "reload":
+            self.excused |= {t for t in held if t in p.typed}
+        elif button == "keep":
+            self.excused |= set(FUZZ_TOKEN.findall(self.wiki.read(self.slug))) - held
         if button == "reload":
             p.page.clock.resume()
         gen = p.gen
@@ -543,8 +577,7 @@ class FuzzRun:
                         self.release(p, h, "pass")
                     if time.monotonic() > end:
                         raise FuzzStuck(f"{p.name}'s Reload theirs didn't reload")
-                    time.sleep(0.02)
-                p.aside = True
+                    fuzz_wait(p.page)
                 self.open(p)
                 return True
             self.caught_up(p)
@@ -575,7 +608,7 @@ class FuzzRun:
                 return True
             if time.monotonic() > end:
                 raise FuzzStuck(f"{p.name}'s Done went nowhere")
-            time.sleep(0.02)
+            fuzz_wait(p.page)
         self.log.append((p.name, dirty, near))
         p.page.clock.resume()
         p.page.goto(f"/edit/{self.slug}")
@@ -624,6 +657,9 @@ class FuzzRun:
         moved = (top2 - top1) - (now["formY"] - was["formY"])
         if (b1, a1) == (b2, a2) and was["scrolls"] and abs(moved) > FUZZ_TOP_TOLERANCE_PX \
                 and was["text"] != now["text"]:
+            if now["scrollY"] == 0 < was["scrollY"]:
+                raise FuzzFailure("3d", q.name, f"the window scrolled to the top, from {was['scrollY']:.0f}: the caret's "
+                                  f"line from y {top1:.0f} to {top2:.0f}", self.at)
             raise FuzzFailure("3d", q.name, f"the caret's line moved from y {top1:.0f} to {top2:.0f}, the editor "
                               f"by {now['formY'] - was['formY']:.0f} (the window scrolled {was['scrollY']:.0f} to "
                               f"{now['scrollY']:.0f})", self.at)
@@ -711,7 +747,6 @@ class FuzzRun:
     def check_end(self):
         page = self.wiki.read(self.slug)
         looks = {p.name: self.look(p) for p in self.people}
-        shown = "".join(s["text"] for s in looks.values() if s["banner"] or s["markers"])
         drafts = "".join(f.read_text(encoding="utf-8") for f in (self.wiki.root / ".zone/drafts").glob(f"*/{self.slug}.json"))
         history = None
         for p in self.people:
@@ -721,9 +756,11 @@ class FuzzRun:
                 n = page.count(tok)
                 if n > 1:
                     raise FuzzFailure("1", p.name, f"{tok} is in the page {n} times")
+                mine = looks[p.name]
+                shown = mine["text"] if mine["banner"] or mine["markers"] else ""   # a clash shown to its typist
                 if n == 1 or tok in shown or tok in drafts:
                     continue
-                if p.aside or self.overwritten:
+                if tok in self.excused:
                     if history is None:
                         history = self.wiki.git("log", "-p", "--format=%s", "--", f"{self.slug}.md")
                     if tok in history:
@@ -774,7 +811,7 @@ FUZZ_CASES = {
              {'who': 0, 'kind': 'pause', 'ms': 6000},
          ]}),
     'undo_takes_back_the_change_that_landed': (
-        '4', "undo after another's change landed takes that change back (it is an undo step), not only the person's own typing",
+        '4', "a bug: undo after another's change landed takes that change back; undo takes back only the person's own typing (rule 4)",
         {"seed": 19, "people": [('alice', 'markdown'), ('bob', 'markdown')],
          "steps": [
              {'who': 1, 'kind': 'type', 'pick': 0.598, 'place': 'middle'},
@@ -803,22 +840,11 @@ FUZZ_CASES = {
     'a_take_scrolls_the_window_to_the_top': (
         '3d', "another's change landing in the markdown editor scrolls the window to the top",
         {"seed": 46, "people": [('alice', 'visual'), ('bob', 'markdown')],
-         "detail": 'scrolled \\d+ to 0\\)',
+         "detail": 'the window scrolled to the top',
          "steps": [
-             {'who': 0, 'kind': 'pause', 'ms': 1000},
-             {'who': 0, 'kind': 'type', 'pick': 0.005, 'place': 'middle'},
              {'who': 0, 'kind': 'type', 'pick': 0.018, 'place': 'middle'},
-             {'who': 1, 'kind': 'type', 'pick': 0.158, 'place': 'line'},
-             {'who': 1, 'kind': 'type', 'pick': 0.222, 'place': 'start'},
-             {'who': 1, 'kind': 'answer', 'button': 'merge'},
-             {'who': 0, 'kind': 'redo'},
-             {'who': 0, 'kind': 'select', 'pick': 0.257, 'n': 6, 'back': True},
-             {'who': 0, 'kind': 'done'},
-             {'who': 1, 'kind': 'type', 'pick': 0.371, 'place': 'line'},
-             {'who': 1, 'kind': 'type', 'pick': 0.147, 'place': 'middle'},
              {'who': 0, 'kind': 'type', 'pick': 0.34, 'place': 'item'},
              {'who': 1, 'kind': 'type', 'pick': 0.572, 'place': 'start'},
-             {'who': 1, 'kind': 'answer', 'button': 'reload'},
              {'who': 1, 'kind': 'pause', 'ms': 6000},
          ]}),
     'merge_by_hand_drops_the_typing_after_the_clash': (
@@ -848,26 +874,36 @@ def fuzz_env_seeds():
     return seeds or [0]
 
 
-# Real seconds the shrinker may take (a test is stopped at conftest's
-# TEST_TIMEOUT): it hands on what it has by then.
-FUZZ_SHRINK_S = 80
+# Real seconds kept back from conftest's TEST_TIMEOUT, which stops a test
+# with nothing said: the shrinker starts no run that might end after it.
+FUZZ_SHRINK_SPARE_S = 10
 
 
-def fuzz_shrink(case, failure, run):
-    """The steps cut down while the same check fails: those after the
-    failing step, then halves, smaller runs, single steps."""
-    steps = case["steps"]
-    if failure.step is not None:
-        steps = steps[:failure.step + 1]
+def fuzz_kind(failure):
+    """What a failure is, whatever its places and tokens: its check and its
+    words without quoted text and numbers."""
+    return failure.check, re.sub(r"'[^']*'|\[[^]]*\]|-?\d+", "#", failure.detail)
+
+
+def fuzz_shrink(case, failure, run, deadline):
+    """The steps cut down while a failure of the same kind comes: those
+    after the failing step, then halves, smaller runs, single steps; no
+    run started that might end after the deadline (time.monotonic())."""
+    def cut(steps, f):
+        return steps[:f.step + 1] if f.step is not None else steps
+    steps, kind, longest = cut(case["steps"], failure), fuzz_kind(failure), 0.0
     size = len(steps) // 2
-    end = time.monotonic() + FUZZ_SHRINK_S
-    while size >= 1 and time.monotonic() < end:
+    while size >= 1:
         i = 0
-        while i < len(steps) and time.monotonic() < end:
+        while i < len(steps):
+            if time.monotonic() + longest > deadline:
+                return {**case, "steps": steps}, failure
             smaller = steps[:i] + steps[i + size:]
+            t = time.monotonic()
             f = smaller and run({**case, "steps": smaller})
-            if f and f.check == failure.check:
-                steps, failure = smaller, f
+            longest = max(longest, time.monotonic() - t)
+            if f and fuzz_kind(f) == kind:
+                steps, failure = cut(smaller, f), f
             else:
                 i += size
         size //= 2
@@ -885,11 +921,12 @@ def together(new_page, wiki, monkeypatch):
 
 
 def fuzz_check(together, case):
+    deadline = time.monotonic() + TEST_TIMEOUT - FUZZ_SHRINK_SPARE_S
     failure = together(case)
     if not failure:
         return
     if os.environ.get("FUZZ_SHRINK"):
-        case, failure = fuzz_shrink(case, failure, together)
+        case, failure = fuzz_shrink(case, failure, together, deadline)
     pytest.fail(f"seed {case['seed']}: {failure}\ncase: {json.dumps(case)}\n"
                 "(FUZZ_REPLAY='<the case>' replays it; FUZZ_SHRINK=1 cuts it down)", pytrace=False)
 
@@ -929,3 +966,27 @@ def test_a_token_lost_on_the_way_fails_check_1(together):
                       {"who": 0, "kind": "pause", "ms": 2500}]}
     failure = together(case, plant="drop", calm=True)
     assert failure is not None and failure.check == "1", failure
+
+
+def test_an_undo_that_takes_anothers_token_fails_check_4(together):
+    """The checks can fail: an undo that also takes out a token of bob's
+    (a fault planted after the key) fails check 4."""
+    case = {"seed": 0, "people": [{"name": "alice", "surface": "markdown"}, {"name": "bob", "surface": "markdown"}],
+            "steps": [{"who": 0, "kind": "type", "place": "end", "pick": 0.9},
+                      {"who": 1, "kind": "type", "place": "end", "pick": 0.1},
+                      {"who": 1, "kind": "pause", "ms": 2500},
+                      {"who": 0, "kind": "pause", "ms": 6000},
+                      {"who": 0, "kind": "type", "place": "end", "pick": 0.5},
+                      {"who": 0, "kind": "undo"}]}
+    failure = together(case, plant="undo", calm=True)
+    assert failure is not None and failure.check == "4", failure
+
+
+def test_a_clash_where_nothing_met_fails_check_5(together):
+    """The checks can fail: a 409 a route answers alice's first save with,
+    though no one else saved, fails check 5."""
+    case = {"seed": 0, "people": [{"name": "alice", "surface": "markdown"}, {"name": "bob", "surface": "visual"}],
+            "steps": [{"who": 0, "kind": "type", "place": "end", "pick": 0.1},
+                      {"who": 0, "kind": "pause", "ms": 2500}]}
+    failure = together(case, plant="clash", calm=True)
+    assert failure is not None and failure.check == "5", failure
