@@ -11,11 +11,14 @@ with its seed.
 
 Markdown: the field holds the new text; a selection end in a line the
 change kept (by changedLineRuns, checked here to be a shortest line script)
-is at the same column of that line, one in a changed run inside the run
-that replaced it; one undo takes the patch back, a second the typing
-before it; the focus stays and the scroll doesn't move.
+is at the same column of that line, one in a changed run placed by the
+run's old text against its new one (common start, common end, the end of
+the new middle between); a backward selection stays backward; one undo
+takes the patch back, a second the typing before it; the focus stays and
+the scroll doesn't move.
 Visual: getText is the new text; a selection in a block the change kept
-is in that block at the same offsets; undo as in markdown.
+is in that block at the same offsets (but where applyText's greedy matching
+replaces the block, a known failure); undo as in markdown.
 """
 
 import random
@@ -54,6 +57,7 @@ def patch_md_case(rng):
     return {"lines": lines,
             "edits": [patch_edit(rng, ["insert", "delete", "change", "within", "within"]) for _ in range(rng.randint(1, 4))],
             "sel": sorted([rng.random(), rng.random()]) if rng.random() < 0.5 else [rng.random()] * 2,
+            "backward": rng.random() < 0.3,
             "typed": [rng.random(), rng.randint(1, 3)] if rng.random() < 0.7 else None,
             "scroll": rng.random()}
 
@@ -88,7 +92,8 @@ def patch_apply_md(lines, edit):
 
 def patch_md_concrete(case):
     """The case as texts and offsets: old0 (before the typing), old, new,
-    the typing (at p, ins), the selection (a, b) and the scroll's fraction."""
+    the typing (at p, ins), the selection (a, b, its direction dir) and the
+    scroll's fraction."""
     old = "\n".join(case["lines"])
     lines = old.split("\n")
     for e in case["edits"]:
@@ -100,7 +105,8 @@ def patch_md_concrete(case):
         p = patch_index(case["typed"][0], len(old) - 1)
         ins = old[p:p + case["typed"][1]]
     return {"old0": old[:p] + old[p + len(ins):], "p": p, "ins": ins, "old": old, "new": new,
-            "a": a, "b": b, "scroll": case["scroll"]}
+            "a": a, "b": b, "dir": "backward" if case.get("backward") and a < b else "forward",
+            "scroll": case["scroll"]}
 
 
 def patch_shrinks(case, lines_key):
@@ -114,6 +120,8 @@ def patch_shrinks(case, lines_key):
         yield {**case, "typed": None}
     if case["sel"][0] != case["sel"][1]:
         yield {**case, "sel": [case["sel"][0]] * 2}
+    if case.get("backward"):
+        yield {**case, "backward": False}
 
 
 def patch_shrink(case, fails, lines_key):
@@ -148,11 +156,11 @@ PATCH_MD_RUN = """async cases => {
             document.execCommand('insertText', false, c.ins);
         }
         const typed = t.value;
-        t.setSelectionRange(c.a, c.b);
+        t.setSelectionRange(c.a, c.b, c.dir);
         t.scrollTop = Math.round(c.scroll * (t.scrollHeight - t.clientHeight));
         const r = { typed, scroll0: t.scrollTop, runs: changedLineRuns(c.old, c.new) };
         s.applyText(c.new);
-        Object.assign(r, { text: t.value, a: t.selectionStart, b: t.selectionEnd,
+        Object.assign(r, { text: t.value, a: t.selectionStart, b: t.selectionEnd, dir: t.selectionDirection,
                            focused: document.activeElement === t, scroll: t.scrollTop,
                            maxScroll: t.scrollHeight - t.clientHeight });
         document.execCommand('undo');
@@ -203,21 +211,41 @@ def patch_line_map(old, new, runs):
     return place
 
 
+def patch_span(starts, text, first, end):
+    """Lines first to end (not included) of text: (from, to) offsets, the
+    last line's break not in it; for no lines, where they would start."""
+    at = starts[first] if first < len(starts) else len(text)
+    if first == end:
+        return at, at
+    return at, (starts[end] - 1 if end < len(starts) else len(text))
+
+
 def patch_md_where(c, runs, pos):
-    """Where an old offset may be after the patch: (lo, hi), both included."""
+    """Where an old offset goes: in a line the change kept, the same column
+    of that line; in lines it changed, by the old lines' text against the new
+    ones' (the run's): in their common start the same offset, in their common
+    end the same distance from the end, between at the end of the new middle."""
     old, new = c["old"], c["new"]
     so, sn = patch_starts(old), patch_starts(new)
     line = max(k for k, s in enumerate(so) if s <= pos)
     to = patch_line_map(old, new, runs)[line]
     if isinstance(to, int):
-        at = sn[to] + pos - so[line]
-        return at, at
-    first, end = to
-    lo = sn[first] if first < len(sn) else len(new)
-    if first == end:
-        return lo, lo
-    hi = sn[end] - 1 if end < len(sn) else len(new)
-    return lo, hi
+        return sn[to] + pos - so[line]
+    run = next(r for r in runs if r["oldFrom"] <= line < r["oldTo"])
+    of, ot = patch_span(so, old, run["oldFrom"], run["oldTo"])
+    nf, nt = patch_span(sn, new, run["from"], run["to"])
+    was, now, k = old[of:ot], new[nf:nt], pos - of
+    head = 0
+    while head < min(len(was), len(now)) and was[head] == now[head]:
+        head += 1
+    tail = 0
+    while tail < min(len(was), len(now)) - head and was[-1 - tail] == now[-1 - tail]:
+        tail += 1
+    if k < head:
+        return nf + k
+    if k >= len(was) - tail:
+        return nt - (len(was) - k)
+    return nt - tail
 
 
 def patch_md_problem(c, r):
@@ -227,9 +255,11 @@ def patch_md_problem(c, r):
     if r["text"] != c["new"]:
         return f"the field holds {r['text']!r}"
     for name, end in (("selection start", "a"), ("selection end", "b")):
-        lo, hi = patch_md_where(c, r["runs"], c[end])
-        if not lo <= r[end] <= hi:
-            return f"the {name} at {c[end]} went to {r[end]}, not into {lo}..{hi}"
+        want = patch_md_where(c, r["runs"], c[end])
+        if r[end] != want:
+            return f"the {name} at {c[end]} went to {r[end]}, not {want}"
+    if r["a"] < r["b"] and r["dir"] != c["dir"]:
+        return f"the {c['dir']} selection came back {r['dir']}"
     if not r["focused"]:
         return "the field lost the focus"
     if r["scroll"] != min(r["scroll0"], r["maxScroll"]):
@@ -399,7 +429,22 @@ PATCH_VISUAL_RUN = """async cases => {
 }"""
 
 
-def patch_visual_problem(c, r, selection=True):
+def patch_greedy_drops(c):
+    """Whether applyText's matching (each new block the first equal old one
+    after the last kept) leaves the selected block unmatched though the
+    change kept it: test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one."""
+    old, new = c["old"].rstrip("\n").split("\n\n"), c["new"].rstrip("\n").split("\n\n")
+    last = -1
+    for j, b in enumerate(new):
+        at = next((i for i in range(last + 1, len(old)) if old[i] == b), None)
+        if at is not None:
+            if j == c["nsel"]:
+                return at != c["sel"]
+            last = at
+    return True
+
+
+def patch_visual_problem(c, r):
     if r["shown0"] != c["old0"]:
         return f"the visual editor shows {c['old0']!r} as {r['shown0']!r}"
     if r["typed"] != c["old"]:
@@ -408,7 +453,7 @@ def patch_visual_problem(c, r, selection=True):
         return f"applyText threw {r['error']}"
     if r["text"] != c["new"]:
         return f"getText is {r['text']!r}"
-    if selection and c["nsel"] is not None and r["sel"] != [c["from"], c["to"]]:
+    if c["nsel"] is not None and not patch_greedy_drops(c) and r["sel"] != [c["from"], c["to"]]:
         return f"the selection {[c['from'], c['to']]} in its block went to {r['sel']}"
     if c["new"] == c["old"]:   # an undo step of no change: test_the_visual_patch_of_its_own_text_is_no_undo_step
         return None
@@ -422,39 +467,41 @@ def patch_visual_problem(c, r, selection=True):
     return None
 
 
-def patch_visual_check(page, seed, count, selection=True):
+def patch_visual_check(page, seed, count):
     rng = random.Random(seed)
     cases = [patch_visual_case(rng) for _ in range(count)]
     results = page.evaluate(PATCH_VISUAL_RUN, [patch_visual_concrete(c) for c in cases])
 
     def fails(case):
         c = patch_visual_concrete(case)
-        return patch_visual_problem(c, page.evaluate(PATCH_VISUAL_RUN, [c])[0], selection)
+        return patch_visual_problem(c, page.evaluate(PATCH_VISUAL_RUN, [c])[0])
 
     for n, (case, r) in enumerate(zip(cases, results)):
-        if patch_visual_problem(patch_visual_concrete(case), r, selection):
+        if patch_visual_problem(patch_visual_concrete(case), r):
             small, problem = patch_shrink(case, fails, "blocks")
             pytest.fail(f"seed {seed}, case {n}: {problem}\nsmallest: {patch_visual_concrete(small)!r}\n"
                         f"case: {small!r}", pytrace=False)
 
 
 @pytest.mark.parametrize("seed", range(3))
-def test_the_visual_patch_keeps_text_and_undo(page, wiki, seed):
+def test_the_visual_patch_keeps_text_selection_and_undo(page, wiki, seed):
     patch_open(page, wiki)
-    patch_visual_check(page, seed, 80, selection=False)
+    patch_visual_check(page, seed, 80)
 
 
 # applyText keeps an old block for a new one by the first equal block after
 # the last kept (greedy), not by a shortest block diff: a block put in above
 # that equals one further down takes that one's place, and the blocks between
 # are replaced though the change kept them, the selection in them moved out
-# (and tinted as another's). Smallest: "# EZps\n\n## Delta\n" to
-# "## Delta\n\n# EZps\n\n## Delta\n", the caret in EZps.
+# (and tinted as another's). The random cases leave out the selection of
+# such a case (patch_greedy_drops); this is the smallest.
 @pytest.mark.xfail(strict=True, reason="the visual applyText matches blocks greedily: a kept block can be replaced")
-@pytest.mark.parametrize("seed", range(3))
-def test_the_visual_patch_keeps_the_selection_in_a_kept_block(page, wiki, seed):
+def test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one(page, wiki):
     patch_open(page, wiki)
-    patch_visual_check(page, seed, 80)
+    c = {"old0": "# EZps\n\n## Delta\n", "old": "# EZps\n\n## Delta\n", "new": "## Delta\n\n# EZps\n\n## Delta\n",
+         "sel": 0, "nsel": 1, "typed": None, "from": 1, "to": 1}
+    r = page.evaluate(PATCH_VISUAL_RUN, [c])[0]
+    assert r["sel"] == [1, 1], r
 
 
 # Its own text again after typing (a merge that met nothing new): applyText

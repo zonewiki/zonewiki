@@ -825,8 +825,10 @@ Its texts' lines end in `"\n"`, as every page's do (the stores and the doors nor
 
 ### A merged save in the editor
 
-A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ (common start and end kept) (`takeMerged`, `replaceChangedLines` in `js/surface-markdown.js`);
-a caret or selection end in a line the change kept stays at its column of that line, one in lines it replaced goes as far into the lines that replaced them, at most to their end (to where they were, for lines only taken out), by the line diff (`changedLineRuns`, Where a change landed);
+A merged answer goes into the textarea if it still holds what was sent, as one undoable insert over only the lines that differ, their common start and end kept (`takeMerged`, `replaceChangedLines` in `js/surface-markdown.js`).
+The caret and each end of the selection go by the line diff (`changedLineRuns`, Where a change landed): in a line the change kept, to the same column of that line;
+in lines it changed, by their text against the text of the lines that replaced them: in the common start of the two the same offset, in their common end the same distance from the end (so the caret stays before the character it stood before), between them at the end of the new middle (`offsetMap`, `inRun`);
+a backward selection stays backward;
 a note under Done says "Merged bob's changes" (or "Merged changes made meanwhile") for 5 seconds (`#merge-note`).
 The visual editor tints the blocks that came in (`applyText`'s blocks with no run kept: the other's, never the user's own) for 4 seconds (`zv-fresh`, `markFresh` in `js/visual/surface.js`): a ProseMirror node decoration, mapped through the typing after, that changes no text, selection or undo step, put on after the text is in (a mark that fails is only not shown); it fades out, or just goes with reduced motion. Keep mine of changes left puts the user's own text back: no mark.
 Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
@@ -964,15 +966,15 @@ These rules are what every test of several editors checks; each says which tests
 |---|---|
 | 1. Every character someone typed ends in the page, in a conflict they were shown, or in a set-aside version or a left draft. | not yet |
 | 2. All editors show the same text once everyone pauses. | not yet |
-| 3. A change that lands never moves the caret off its character, drops the selection, shifts the line being read, takes the focus or closes the completion. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll` (caret, selection, focus, the field's own scroll) and `test_the_visual_patch_keeps_the_selection_in_a_kept_block` (fails now: below); the window's scroll and the completion not yet |
-| 4. Undo takes back only the user's own typing: the change that landed is one undo step of its own. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll`, `test_the_visual_patch_keeps_text_and_undo` |
+| 3. A change that lands never moves the caret off its character, drops the selection, shifts the line being read, takes the focus or closes the completion. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll` (caret, selection and its direction, focus, the field's own scroll) and `test_the_visual_patch_keeps_text_selection_and_undo` (the selection in a block the change kept, but where the visual surface replaces it: below); the window's scroll and the completion not yet |
+| 4. Undo takes back only the user's own typing: the change that landed is one undo step of its own. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll`, `test_the_visual_patch_keeps_text_selection_and_undo` |
 | 5. The banner shows only when the same lines really changed. | not yet |
 
 The patch's tests (`tests/e2e/test_patch_properties.py`) put seeded random cases through each surface's `applyText`: an old text, a new one made from it by one to four edits of whole lines (blocks) or within one, a selection, and typing just before;
-some hundreds a run, a failing one shown with its seed and cut down to the fewest edits and lines that still fail.
+1,800 markdown and 240 visual cases a run, a failing one shown with its seed and cut down to the fewest edits and lines that still fail.
 Known to fail, each a test marked to fail until it is fixed:
 
-- The visual surface keeps an old block for a new one by the first equal block after the last it kept, not by a shortest diff: a block put in above that equals one further down takes that one's place, and the blocks between are replaced though the change kept them, the selection in them moved out and tinted as another's (`test_the_visual_patch_keeps_the_selection_in_a_kept_block`).
+- The visual surface keeps an old block for a new one by the first equal block after the last it kept, not by a shortest diff: a block put in above that equals one further down takes that one's place, and the blocks between are replaced though the change kept them, the selection in them moved out and tinted as another's (`test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one`; the random cases leave the selection of such a case out).
 - The visual surface's `applyText` of the text it holds, after typing (a merge that met nothing new), renumbers the typed block, an undo step that changes no text (`test_the_visual_patch_of_its_own_text_is_no_undo_step`).
 - Chromium: typing that ends in a line break at the end of the textarea no longer undoes, or only in part, once a patch was put in over it (`test_line_breaks_typed_at_the_end_undo_after_a_patch`).
 
