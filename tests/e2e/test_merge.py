@@ -450,16 +450,20 @@ def test_typing_on_while_a_merge_comes_back_settles(editors, wiki):
             if (save) {
                 const body = await res.clone().json().catch(() => null);
                 window.zoneSavesMerged.push(Boolean(body && body.merged));
-                await new Promise(r => setTimeout(r, 1000));
+                // The first answer waits for the test, later ones go through.
+                if (!window.zoneSaveGoesOn) await new Promise(r => { window.zoneSaveGoesOn = r; });
                 window.zoneSavesHeld--;
             }
             return res;
         };
     }""")
     type_after(alice, " A", "First.")
-    alice.wait_for_timeout(2300)             # the save is out (2 s after the key), its answer held back
+    # The save is out (2 s after the key) and its answer back, held from the
+    # editor until she has typed on, however long the server took.
+    alice.wait_for_function("() => window.zoneSavesMerged.length === 1", timeout=15000)
     assert alice.evaluate("[window.zoneSavesHeld, window.zoneSavesMerged]") == [1, [True]]
     alice.keyboard.type("B")
+    alice.evaluate("() => window.zoneSaveGoesOn()")
     saved(alice)
     want = PAGE.replace("First.", "First. AB").replace("Second.", "Second. By Bob.")
     page_editor(alice).expect_text(want, timeout=10000)
