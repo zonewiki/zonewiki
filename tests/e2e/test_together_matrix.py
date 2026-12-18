@@ -466,6 +466,44 @@ def test_a_change_landing_takes_no_focus(together, wiki):
     assert alice.evaluate("document.activeElement === document.body"), "the field took the focus"
 
 
+def kept_view_completion(alice, editor):
+    """The open completion: its entries, the chosen one, its top less the
+    caret line's."""
+    ac = alice.locator(".wikilink-ac")
+    expect(ac).to_be_visible()
+    items = ac.locator(".wikilink-ac-item").all_inner_texts()
+    chosen = ac.locator(".wikilink-ac-item.selected").inner_text()
+    return items, chosen, ac.bounding_box()["y"] - editor.caret_spot().top
+
+
+def kept_view_completion_stays(together, wiki):
+    alice, editor, bob = kept_view_open(together, "word here.")
+    with alice.expect_response("**/api/save/plans"):   # her typing saved: his change lands live
+        alice.keyboard.type(" [[g")
+    expect(alice.locator(".wikilink-ac")).to_be_visible()
+    alice.keyboard.press("ArrowDown")
+    items, chosen, below = kept_view_completion(alice, editor)
+    for change in (LANDS["above"], LANDS["paragraph"]):
+        kept_view_land(alice, bob, wiki, change)
+        alice.wait_for_timeout(300)
+        assert kept_view_completion(alice, editor)[:2] == (items, chosen), "the same entries, the same one chosen"
+        assert abs(kept_view_completion(alice, editor)[2] - below) <= 4, "the list stays under its line"
+        assert editor.caret_spot(7).before == "re. [[g"
+
+
+def test_the_completion_stays_open_with_its_query_and_choice(together, wiki):
+    kept_view_completion_stays(together, wiki)
+
+
+def test_the_completion_closes_when_its_link_is_taken_out(together, wiki):
+    alice, editor, bob = kept_view_open(together, "word here.")
+    with alice.expect_response("**/api/save/plans"):
+        alice.keyboard.type(" [[g")
+    expect(alice.locator(".wikilink-ac")).to_be_visible()
+    kept_view_land(alice, bob, wiki, lambda t: t.replace("here. [[g", "here."))
+    expect(alice.locator(".wikilink-ac")).to_have_count(0)
+
+
 class TestFirefox:
     """The Firefox cells: the same, in Firefox."""
 
@@ -481,3 +519,6 @@ class TestFirefox:
 
     def test_a_change_landing_never_scrolls_the_window(self, together, wiki):
         kept_view_window_stays(together, wiki)
+
+    def test_the_completion_stays_open_with_its_query_and_choice(self, together, wiki):
+        kept_view_completion_stays(together, wiki)
