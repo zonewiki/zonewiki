@@ -412,7 +412,8 @@ export function visualSurface(host, { embedKinds = [], label = 'Page text', lang
     editor,
     getText,
     setText,
-    applyText: (text, opts) => applyText(editor, map, text, opts),
+    // The text it shows already: nothing changes (no undo step, no node).
+    applyText: (text, opts) => { if (text !== getText()) applyText(editor, map, text, opts); },
     onInput: cb => { inputs.push(cb); },
     revision: () => rev,
     markSaved,

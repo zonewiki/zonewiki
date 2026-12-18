@@ -18,7 +18,7 @@ takes the patch back, a second the typing before it; the focus stays and
 the scroll doesn't move.
 Visual: getText is the new text; a selection in a block every shortest
 block script keeps is in that block at the same offsets; undo as in
-markdown.
+markdown; the text it holds already changes no node of the page.
 """
 
 import random
@@ -414,8 +414,10 @@ PATCH_VISUAL_RUN = """async cases => {
             ed.commands.setTextSelection({ from: at + c.from, to: at + c.to });
         }
         r.typed = s.getText();
+        const dom0 = [...ed.view.dom.children];
         try { s.applyText(c.new); } catch (e) { r.error = String(e); return r; }
         r.text = s.getText();
+        r.sameDom = dom0.length === ed.view.dom.children.length && dom0.every((n, i) => n === ed.view.dom.children[i]);
         if (c.nsel !== null) {
             const { from, to } = ed.state.selection, at = textAt(c.nsel);
             r.sel = [from - at, to - at];
@@ -448,8 +450,8 @@ def patch_visual_problem(c, r):
         return f"getText is {r['text']!r}"
     if c["nsel"] is not None and patch_kept_block(c) and r["sel"] != [c["from"], c["to"]]:
         return f"the selection {[c['from'], c['to']]} in its block went to {r['sel']}"
-    if c["new"] == c["old"]:   # an undo step of no change: test_the_visual_patch_of_its_own_text_is_no_undo_step
-        return None
+    if c["new"] == c["old"] and not r["sameDom"]:
+        return "the text it held already changed the page's nodes"
     steps = ([c["old"]] if c["new"] != c["old"] else []) + ([c["old0"]] if c["old0"] != c["old"] else [])
     want1 = steps[0] if steps else c["new"]
     want2 = steps[1] if len(steps) > 1 else want1
@@ -495,15 +497,13 @@ def test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one(pag
     assert r["sel"] == [1, 1], r
 
 
-# Its own text again after typing (a merge that met nothing new): applyText
-# renumbers the typed block (retag), a change of the doc that is an undo step
-# of no text, so the first undo seems to do nothing and the second takes the
-# typing back.
-@pytest.mark.xfail(strict=True, reason="the visual applyText of its own text adds an undo step that changes no text")
+# Its own text again after typing (a merge that met nothing new): no undo
+# step (renumbering the typed block would be one of no text, the first undo
+# seeming to do nothing) and no node of the page changed.
 def test_the_visual_patch_of_its_own_text_is_no_undo_step(page, wiki):
     patch_open(page, wiki)
     c = {"old0": "Alpha beta.", "old": "AlphZa beta.", "new": "AlphZa beta.", "sel": 0, "nsel": 0, "typed": 4,
          "from": 5, "to": 5}
     r = page.evaluate(PATCH_VISUAL_RUN, [c])[0]
-    assert r["undo1"] == c["old0"], r
+    assert r["undo1"] == c["old0"] and r["sameDom"], r
 

@@ -967,14 +967,13 @@ These rules are what every test of several editors checks; each says which tests
 | 1. Every character someone typed ends in the page, in a conflict they were shown, or in a set-aside version or a left draft. | not yet |
 | 2. All editors show the same text once everyone pauses. | not yet |
 | 3. A change that lands never moves the caret off its character, drops the selection, shifts the line being read, takes the focus or closes the completion. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll` (caret, selection and its direction, focus, the field's own scroll) and `test_the_visual_patch_keeps_text_selection_and_undo` (the selection in a block every shortest block script keeps; the visual surface keeps an old block for a new one by a shortest diff of the blocks' texts, `changedRuns`, the line diff's over blocks, so a block put in above that equals one further down leaves the blocks between as they are: `test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one`); the window's scroll and the completion not yet |
-| 4. Undo takes back only the user's own typing: the change that landed is one undo step of its own. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll`, `test_the_visual_patch_keeps_text_selection_and_undo` |
+| 4. Undo takes back only the user's own typing: the change that landed is one undo step of its own. | the patch alone: `test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll`, `test_the_visual_patch_keeps_text_selection_and_undo`; the text an editor holds already, put in again (a merge that met nothing new), is no undo step and, in the visual surface, changes no node (`test_the_visual_patch_of_its_own_text_is_no_undo_step`) |
 | 5. The banner shows only when the same lines really changed. | not yet |
 
 The patch's tests (`tests/e2e/test_patch_properties.py`) put seeded random cases through each surface's `applyText`: an old text, a new one made from it by one to four edits of whole lines (blocks) or within one, a selection, and typing just before;
 1,800 markdown and 240 visual cases a run, a failing one shown with its seed and cut down to the fewest edits and lines that still fail.
 Known to fail, each a test marked to fail until it is fixed:
 
-- The visual surface's `applyText` of the text it holds, after typing (a merge that met nothing new), renumbers the typed block, an undo step that changes no text (`test_the_visual_patch_of_its_own_text_is_no_undo_step`).
 - Chromium: typing that ends in a line break at the end of the textarea no longer undoes, or only in part, once a patch was put in over it (`test_line_breaks_typed_at_the_end_undo_after_a_patch`).
 
 ## How it works
@@ -1052,7 +1051,7 @@ It has none of the markdown surface's own members (`caretOffset`, `scrollRatio`,
 - `setText` cuts the page into its top-level blocks as marked's lexer reads them; each keeps its source (`raw`) and the blank lines after it, and its nodes carry its number (attribute `blk`).
 - `getText` writes a run of top-level nodes of one block as the block's source, byte for byte, when they are the very nodes it was opened as (ProseMirror keeps an untouched node the same object).
   Only a run that changed is serialized, and its lines are kept where they say the same (`keepLines`: an edited line keeps its item marker), so one word typed changes one line of the file.
-- `applyText` keeps the runs a shortest diff of the blocks' texts keeps (`changedRuns` in `js/linediff.js`, the markdown editor's line diff over blocks) and replaces the rest in one undo step.
+- `applyText` keeps the runs a shortest diff of the blocks' texts keeps (`changedRuns` in `js/linediff.js`, the markdown editor's line diff over blocks) and replaces the rest in one undo step; the text it shows already changes nothing, no undo step and no node.
 - A block the editor has no node for, or that Zonewiki reads otherwise than marked (`rawKind`: HTML, a comment, a link definition, `$$` math, a footnote, a callout, an embed alone on its line, a definition list, a table with an unescaped `|` in a wikilink), is a box (`blockRaw`) that writes its source.
   Inline the same (`inlineRaw` chips): an embed, a footnote mark, an image, a comment, an inline tag, `$…$` math, an entity.
   Emphasis, hard breaks, reference links and code fences keep how they were written in attributes.
