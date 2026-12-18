@@ -190,10 +190,9 @@ export const cases = [
     // b's change lands, then a's save is merged with it, its answer lost;
     // a types on next to its lost line. The next save names the text
     // before both and is refused; the page holds a's lost text merged with
-    // b's, not as a sent it, so the editor doesn't know it as its own and
-    // shows the banner on a clash with a's own lost save (rule 5).
+    // b's apart from it: taken as that save's merged answer (b's line over
+    // a's typing), the save goes again from its hash, no banner.
     name: 'a-lost-save-merged-with-another-change-is-no-clash-with-itself',
-    fails: { rule: 5, who: 'a' },
     editors: 2,
     lines: 6,
     steps: [

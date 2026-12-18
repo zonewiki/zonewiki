@@ -1365,6 +1365,52 @@ def test_a_save_whose_answer_was_lost_is_no_clash_with_itself():
     assert got["done"] == {"conflicts": 0, "went": ["resubmit"], "hash": "h3"}
 
 
+def test_a_lost_save_merged_with_another_change_is_no_clash_with_itself():
+    """A save the server wrote, merged with someone else's change in other
+    lines, whose answer the editor lost: the page holds the lost text's
+    changes as sent and the other's apart from them, so the next save's
+    clash takes the page as that save's merged answer: the other's lines
+    go into the field over the typing, and the save goes again, from the
+    page's hash, with the field's text now; the poll takes it too. The
+    page without the lost changes, or with the other's change on their
+    lines: the banner as before."""
+    got = editsync_run("""
+      const out = {};
+      const clash = () => answer(409, { error: 'file_changed', file_hash: 'h2', conflict: '<<<' });
+      const pageNow = content => answer(200, { file_hash: 'h2', content, by: 'bob' });
+      const run = async (page, typed = 'one AB\\n\\ntwo\\n') => {
+        const e = editsyncEditor({ text: 'one\\n\\ntwo\\n' });
+        e.surf.type('one A\\n\\ntwo\\n');
+        e.s.cancelTimer();
+        e.answers.push('throw');
+        await e.s.autoSave();
+        e.surf.type(typed);
+        e.s.cancelTimer();
+        e.answers.push(clash(), pageNow(page), answer(200, { file_hash: 'h3' }));
+        await e.s.autoSave();
+        const last = e.sent[e.sent.length - 1];
+        return { conflicts: e.ui.conflicts.length, text: e.surf.text, hash: e.ui.hash, notes: e.ui.notes,
+                 last: last.save ? Object.fromEntries(last.save) : last };
+      };
+      out.merged = await run('one A\\n\\ntwo bob\\n');
+      out.notMine = await run('one\\n\\ntwo bob\\n');
+      out.onMine = await run('one A bob\\n\\ntwo\\n');
+      const p = editsyncEditor({ text: 'one\\n\\ntwo\\n' });
+      p.surf.type('one A\\n\\ntwo\\n');
+      p.s.cancelTimer();
+      p.answers.push(answer(500, 'boom', 'text/plain'), pageNow('one A\\n\\ntwo bob\\n'));
+      await p.s.autoSave();
+      await p.s.poll();
+      out.poll = { text: p.surf.text, hash: p.ui.hash, dot: p.ui.dot, saved: p.s.saved(), gone: p.ui.gone };
+      return out;
+    """)
+    assert got["merged"] == {"conflicts": 0, "text": "one AB\n\ntwo bob\n", "hash": "h3", "notes": ["bob"],
+                             "last": {"content": "one AB\n\ntwo bob\n", "file_hash": "h2", "merge": "1"}}
+    assert got["notMine"]["conflicts"] == 1 and got["notMine"]["text"] == "one AB\n\ntwo\n"
+    assert got["onMine"]["conflicts"] == 1 and got["onMine"]["text"] == "one AB\n\ntwo\n"
+    assert got["poll"] == {"text": "one A\n\ntwo bob\n", "hash": "h2", "dot": False, "saved": True, "gone": 1}
+
+
 def test_done_that_fails_or_hangs_stays_and_leaving_meanwhile_saves():
     """Done (or a link) with no answer, or none in 30 s: Not saved, the
     editor stays, the text kept. Leaving while Done's post is out sends

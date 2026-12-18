@@ -42,8 +42,8 @@
 //   file: URL of an .mjs copy; users: {alice: password, …};
 //   assistant: carol's MCP token; known: the faults of the editor not
 //   fixed yet, by their case's name (KNOWN in test_editsim.py): exactly
-//   their symptom is let pass in random orders (LOST_ANSWER_SELF_CLASH,
-//   NOTE_OVER_UNMERGED, …), or the steps that reach it aren't drawn
+//   their symptom is let pass in random orders (LEAVING_SELF_CLASH,
+//   NOTE_OVER_UNMERGED), or the steps that reach it aren't drawn
 //   (LEAVING_FAULT), everything else is checked;
 //   seconds: the run's time, past which the order running fails (rule
 //   bound) and the run ends;
@@ -104,12 +104,6 @@ const FAULTS = ['lose-request', 'lose-answer', 'fail', 'garbage'];
 // The merged note over a field without the merge: while known, counted,
 // not failed.
 const NOTE_OVER_UNMERGED = 'no-merged-note-while-typing-on';
-// A save the server took, merged with another's change, whose answer was
-// lost: the editor's next save names the older text, the server refuses
-// it as a clash with the editor's own lost save, and the page doesn't
-// hold that save's text as sent, so the editor shows the banner. While known, a refusal that rule 5 judges
-// 'self' after such a loss is counted, not failed.
-const LOST_ANSWER_SELF_CLASH = 'a-lost-save-merged-with-another-change-is-no-clash-with-itself';
 // The ways leaving loses text, by their cases: while known, the random
 // orders don't draw a fault on a gone tab's save, and a save on leaving
 // refused against the tab's own save whose answer the page didn't live
@@ -451,8 +445,7 @@ export class Sim {
     this.stats.verdicts[rec.verdict] = (this.stats.verdicts[rec.verdict] || 0) + 1;
     if (status !== 409) return;
     if (bannerAllowed(rec.verdict)) return;
-    if (rec.verdict === 'self' && ed.lostSaved
-        && this.known.has(ed.ghost ? LEAVING_SELF_CLASH : LOST_ANSWER_SELF_CLASH)) {
+    if (rec.verdict === 'self' && ed.lostSaved && ed.ghost && this.known.has(LEAVING_SELF_CLASH)) {
       this.stats.selfClashes++;
       return;
     }

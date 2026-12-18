@@ -271,20 +271,49 @@ export function editSync({ surface, clock, transport, ui, page }) {
   }
 
   // A save of sent (a mark) that failed with res, noted unless nothing
-  // was written for sure (nothing sent, refused, the login page's).
+  // was written for sure (nothing sent, refused, the login page's), with
+  // the text it was sent from (base: the one its hash is of).
   function noteLost(sent, res) {
     if (!sent || signedOut(res) || (res && refusedForGood(res.status))) return;
-    lost = [...lost.filter(l => l.content !== sent.content), sent].slice(-10);
+    lost = [...lost.filter(l => l.content !== sent.content), { ...sent, base: lastSaved.content }].slice(-10);
+  }
+
+  // Whether page is the lost save l merged on the server with someone
+  // else's change apart from it: l's changes from its base all in page as
+  // sent, the others' touching none of them (theirsOnMine: taken out of
+  // page, they leave the other's change alone, which put on l makes page).
+  // Else not decided here: the banner.
+  function mergedInto(l, page) {
+    const theirs = theirsOnMine(l.content, l.base, page);
+    return theirs !== null && theirs !== l.base && theirsOnMine(l.base, theirs, l.content) === page;
   }
 
   // A lost answer (the server wrote a save, the editor saw it fail): the
   // page's text now, from the poll's answer (json), is one this editor
   // sent in a failed save. Taken as that save's answer, its hash held, so
-  // the next save is no clash with the editor's own text. True: taken.
+  // the next save is no clash with the editor's own text. Merged there
+  // with another's change: taken as a merged answer is (the page put in,
+  // or its other lines over the typing: takeWhileTyping, from the lost
+  // text), else left to the banner. True: taken.
   function tookLost(json) {
-    const was = typeof json?.content === 'string' && lost.find(l => l.content === json.content);
-    if (!was || typeof json.file_hash !== 'string') return false;
-    saved({ file_hash: json.file_hash, start_char: json.start_char, end_char: json.end_char }, was);
+    if (typeof json?.content !== 'string' || typeof json.file_hash !== 'string') return false;
+    const was = lost.find(l => l.content === json.content);
+    if (was) {
+      saved({ file_hash: json.file_hash, start_char: json.start_char, end_char: json.end_char }, was);
+      return true;
+    }
+    const into = lost.findLast(l => mergedInto(l, json.content));
+    if (!into) return false;
+    if (holds(into) && !surface().composing()) {
+      if (!ui.applyMerged(json.content, { marked: true })) return false;
+      lastSaved = mark(json.content);
+      setHash(json.file_hash, json.start_char, json.end_char);
+      ui.dot(false);
+    } else if (!takeWhileTyping(into.content, json)) return false;
+    confirmed();
+    fields.leftBase = null;
+    ui.fields({ leftBase: null });
+    ui.mergeNote(json.by);
     return true;
   }
   // Before a clash is shown after a failed save: the poll's question asked
@@ -448,7 +477,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       // Fail-closed: a text that can't be written is not saved, the dot stays.
       const content = surface().getText();
       if (content === null) return;
-      const sent = mark(content);
+      let sent = mark(content);
       if (content === lastSaved.content) {
         lastSaved = sent;
         ui.dot(false);
@@ -456,14 +485,16 @@ export function editSync({ surface, clock, transport, ui, page }) {
         return;
       }
       // A clash after a failed save may be with that save's own text,
-      // written: then sent again from its hash (askLost), unless that was
-      // all there was to save.
-      const post = () => postSave([['content', content], ...saveFields()], { keepalive: false });
+      // written: then the field's text now (another's lines taken with
+      // it) sent again from its hash (askLost), unless that was all there
+      // was to save.
+      const post = () => postSave([['content', sent.content], ...saveFields()], { keepalive: false });
       let got;
       try {
         got = await post();
         if (got.status === 409 && await askLost()) {
           if (holds(lastSaved)) return;
+          sent = mark(surface().getText());
           got = await post();
         }
       } catch (e) {
@@ -619,16 +650,19 @@ export function editSync({ surface, clock, transport, ui, page }) {
   async function conflictInfo(merge = '') {
     const content = surface().getText();
     if (content === null) { tell(null); return false; }
-    const sent = mark(content);
+    let sent = mark(content);
     // Done couldn't merge: no merge now either. A clash with the editor's
-    // own failed save (askLost): asked again from its hash.
-    const post = () => postSave([['content', content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v])),
+    // own failed save (askLost): the field's text now asked again from
+    // its hash.
+    const post = () => postSave([['content', sent.content], ...saveFields()].map(([k, v]) => (k === 'merge' ? [k, merge] : [k, v])),
       { keepalive: false });
     try {
       const got = await queueSave(async () => {
         const first = await post();
         if (first.status !== 409 || !await askLost()) return first;
-        return holds(lastSaved) ? { ok: true, body: null } : post();
+        if (holds(lastSaved)) return { ok: true, body: null };
+        sent = mark(surface().getText());
+        return post();
       });
       if (got.status === 409) return await clashOf(got.res);
       if (got.ok && !got.body) return null;

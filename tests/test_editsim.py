@@ -69,12 +69,10 @@ EDITSIM_ORDERS = int(os.environ.get("SIM_ORDERS", "200"))
 # the case fails as expected, on the rule its "fails" names and nothing
 # else (strict: once fixed it passes, and the run says so); the random
 # orders let exactly that symptom pass (tests/sim/driver.mjs's
-# NOTE_OVER_UNMERGED, LOST_ANSWER_SELF_CLASH). A fix
+# NOTE_OVER_UNMERGED, LEAVING_SELF_CLASH). A fix
 # removes its line.
 KNOWN = {
     "no-merged-note-while-typing-on": "a merged answer while typing on shows the merged note over a field without the merge",
-    "a-lost-save-merged-with-another-change-is-no-clash-with-itself":
-        "a save whose answer was lost, merged with another's change: the next save is refused against the lost one",
     "a-leaving-save-that-fails-is-kept": "a save on leaving that fails is lost with the page",
     "leaving-while-its-save-is-answered-is-no-clash-with-itself":
         "leaving while an auto-save's answer is on its way: the save on leaving is refused against that save",
@@ -91,17 +89,17 @@ EDITSIM_PLANTS = {
     "never-saves": ([("timer = clock.setTimeout(autoSave, 2000);", "timer = null;")], "2"),
     # A save sends the text without its first line's last token, and marks
     # the field saved: the token in no page and no field that says so.
-    "sends-less": ([("const content = surface().getText();\n      if (content === null) return;\n      const sent",
+    "sends-less": ([("const content = surface().getText();\n      if (content === null) return;\n      let sent",
                      "const content = surface().getText()?.replace(/ [a-z]\\d+\\n/, '\\n');\n"
-                     "      if (content === null) return;\n      const sent")], "1"),
+                     "      if (content === null) return;\n      let sent")], "1"),
     # A plain save keeps the hash it had: the next save is refused against
     # the editor's own earlier one.
     "old-hash": ([("    sent.surface.markSaved?.(sent.rev);\n    setHash(json.file_hash, json.start_char, json.end_char);\n",
                    "    sent.surface.markSaved?.(sent.rev);\n")], "5"),
     # A merged answer taken without its hash.
-    "merged-old-hash": ([("      lastSaved = mark(json.content);\n      setHash(json.file_hash, json.start_char, json.end_char);\n"
-                          "      ui.dot(false);\n    } else if",
-                          "      lastSaved = mark(json.content);\n      ui.dot(false);\n    } else if")], "5"),
+    "merged-old-hash": ([("markSaved?.(sent.rev);\n      lastSaved = mark(json.content);\n"
+                          "      setHash(json.file_hash, json.start_char, json.end_char);\n",
+                          "markSaved?.(sent.rev);\n      lastSaved = mark(json.content);\n")], "5"),
     # A save answered with the login page counts as saved: the dot goes
     # off over a text the page never got.
     "login-page-saved": ([("      if (res.redirected || !isAnswer(body)) throw Object.assign(new Error('not the save API\\'s answer'), { res });\n",
