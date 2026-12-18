@@ -28,13 +28,14 @@
 // pause: no typing, every timer run, every answer in), then the rules:
 // 2, every editor without the banner holds exactly the page's file, its
 // dot off, and nothing is left pending; 1, every token typed is in the
-// page, in its typist's field that says it isn't saved, in a version of
-// the page's history (Reload theirs, Keep mine) or a left draft; 5, every banner
-// stands on a real clash with someone else's change (judged when its
-// save reached the server); note, a merged note shown while the field
+// page, in its typist's field that says it isn't saved, in the version
+// Reload theirs set aside or Keep mine overwrote, or a left draft;
+// markers, the page's file never holds git's conflict markers; 5, every
+// banner stands on a real clash with someone else's change (judged when
+// its save reached the server); note, a merged note shown while the field
 // lacks the merge's lines; take, a text put into a field under an open
-// composition or the banner. An editor with the banner, or gone, is left
-// to rules 1 and 5.
+// composition or the banner; bound, an order past its time or requests.
+// An editor with the banner, or gone, is left to rules 1 and 5.
 //
 // Run: node tests/sim/driver.mjs '<JSON>', with
 //   base: the server's address; wiki: its folder; sync: editsync.js as a
@@ -44,6 +45,8 @@
 //   their symptom is let pass in random orders (LOST_ANSWER_SELF_CLASH,
 //   NOTE_OVER_UNMERGED, …), or the steps that reach it aren't drawn
 //   (DONE_TYPING, …), everything else is checked;
+//   seconds: the run's time, past which the order running fails (rule
+//   bound) and the run ends;
 //   mode: 'random' (seed, orders, first, profiles; stop: a rule, the
 //   run ends at the first order it fails), 'twice' (seed,
 //   order: the order run twice and its traces compared), 'case' (names:
@@ -124,6 +127,10 @@ const DONE_FAULT = 'done-whose-request-fails-keeps-the-text';
 const LEAVING_FAULT = 'a-leaving-save-that-fails-is-kept';
 const LEAVING_SELF_CLASH = 'leaving-while-its-save-is-answered-is-no-clash-with-itself';
 
+// Git's conflict markers at the start of a line (editsync.js's
+// conflictMarkers; its own copy, so a plant in the module can't hide them).
+const CONFLICT_MARKERS = /^(<{7} |={7}$|>{7} )/m;
+
 // The page's lines, and a text from them.
 export const linesOf = text => text.split('\n').filter((l, i, all) => !(l === '' && i === all.length - 1));
 const textOf = lines => lines.map(l => `${l}\n`).join('');
@@ -194,10 +201,10 @@ export class Sim {
     this.trace = [];
     // sections[i]: the section the i-th editor edits (its number), or none.
     this.editors = EDITORS.slice(0, editors).map(([who, user], i) => ({ who, user, section: sections[i] ?? null }));
-    // Whose tokens a version in the page's history may hold: the typist
-    // who chose Reload theirs (set aside), everyone but who chose Keep
-    // mine (what the page held committed first).
-    this.historyFor = new Set();
+    // The tokens a version in the page's history holds by a choice: the
+    // text Reload theirs set aside, the page Keep mine overwrote (committed
+    // first); each still to be found in git's log.
+    this.inHistory = new Set();
     // Tabs gone whose requests with keepalive are still on their way.
     this.ghosts = [];
     this.counts = Object.fromEntries(this.editors.map(e => [e.who, { token: 0, line: 0 }]));
@@ -207,6 +214,7 @@ export class Sim {
                    placed: {}, merged: 0, taken: 0, banners: 0, statuses: {}, verdicts: {}, unmergedNotes: 0, restored: 0, stale: 0, selfClashes: 0, composedTakes: 0,
                    writes: { m: 0, h: 0 } };
     this.planted = false;
+    this.requests = 0;
     this.known = new Set(cfg.known || []);
     // What the oracles read: each token typed and by whom, what was
     // deleted knowingly and by whom, every save the server answered, and
@@ -328,6 +336,7 @@ export class Sim {
   // its answer, which goes to ed's inbox; with a fault (FAULTS), what it
   // says instead.
   async deliver(ed, fault = null) {
+    if (++this.requests > ORDER_REQUESTS) throw new OrderBound(`more than ${ORDER_REQUESTS} requests`);
     const req = ed.net.outbox.shift();
     const user = this.users[ed.user];
     if (req.kind === 'native') {
@@ -338,6 +347,7 @@ export class Sim {
         const res = await user.request(`/edit/${this.slug}`, { method: 'POST', body: formOf(req.pairs), redirect: 'follow' });
         status = res.status;
         this.trace.push({ who: ed.who, deliver: 'native', status, at: new URL(res.url).pathname + new URL(res.url).search });
+        await this.noMarkers(ed, req);
       }
       this.count(`native ${status}${fault ? ` ${fault}` : ''}`);
       this.depart(ed);
@@ -391,6 +401,15 @@ export class Sim {
       res = { ...res, status: 409, body: JSON.stringify(json) };
     }
     if (req.kind === 'save') this.judge(ed, req, theirs, res.status, json);
+    if (req.kind !== 'hash') await this.noMarkers(ed, req);
+    // Rule 1's place in the page's history: what Keep mine overwrote (the
+    // page as it met the save, committed first), and the text Reload
+    // theirs set aside.
+    if (res.status === 200 && req.kind === 'save') {
+      const pairs = new Map(req.pairs);
+      if (pairs.get('overwrite') === '1') for (const w of wordsOf(theirs)) this.inHistory.add(w);
+      if (pairs.get('set_aside') === '1' && json?.set_aside === true) for (const w of wordsOf(pairs.get('content'))) this.inHistory.add(w);
+    }
     this.count(`${req.kind} ${res.status}${fault ? ' answer lost' : ''}`);
     if (fault && req.kind === 'save' && res.status === 200) ed.lostSaved = true;
     const answer = json ? { ...json, editing: undefined }
@@ -401,6 +420,19 @@ export class Sim {
   }
 
   count(key) { this.stats.statuses[key] = (this.stats.statuses[key] || 0) + 1; }
+
+  // Rule markers: the page's file never holds git's conflict markers, the
+  // lines Merge by hand puts into the field: its auto-save waits while
+  // one is left, and Done with one left asks first (answered Cancel
+  // here: the done step waits until none is left). Read after each
+  // request of an editor's that may write (once an order).
+  async noMarkers(ed, req) {
+    if (this.markered) return;
+    const file = await readFile(this.file(), 'utf8');
+    if (!CONFLICT_MARKERS.test(file)) return;
+    this.markered = true;
+    this.failures.push({ rule: 'markers', who: ed.who, kind: req.kind, file });
+  }
 
   // Rule 5, as the save reaches the server: base, mine (the text sent),
   // theirs (the file now). The base is the text the editor and the page
@@ -470,13 +502,6 @@ export class Sim {
     // real clash fails here.
     if (ed.state.shown > banners && ed.unjust) this.failures.push(ed.unjust);
     if (ed.state.shown > banners || (!lost && req.kind === 'save' && res.status === 200)) ed.unjust = null;
-    if (!lost && req.kind === 'save' && res.status === 200 && res.type.includes('json')) {
-      const pairs = new Map(req.pairs);
-      if (pairs.get('set_aside') === '1' && JSON.parse(res.body).set_aside === true) this.historyFor.add(ed.who);
-      if (pairs.get('overwrite') === '1') {
-        for (const who of [...this.editors.map(e => e.who), 'm', 'h']) if (who !== ed.who) this.historyFor.add(who);
-      }
-    }
     await this.goAway();
   }
 
@@ -854,7 +879,7 @@ export class Sim {
   }
 
   // Rule 1's places beyond the page and the fields: a version in the
-  // page's history (git log -p) of whom it may hold (historyFor), the
+  // page's history (git log -p) that a choice put there (inHistory), the
   // left draft its typist's editor offers (GET /edit as that user).
   async elsewhere() {
     const drafts = new Map();
@@ -864,7 +889,7 @@ export class Sim {
       if (left) drafts.set(ed.who, new Set(wordsOf(left.left.content)));
     }
     const history = new Set();
-    if (this.historyFor.size) {
+    if (this.inHistory.size) {
       const { stdout } = await promisify(execFile)('git', ['-C', this.cfg.wiki, 'log', '-p', '--format=', '--', `${this.slug}.md`],
                                                      { maxBuffer: 1 << 26 });
       for (const w of wordsOf(stdout)) history.add(w);
@@ -872,7 +897,7 @@ export class Sim {
     return (token, who) => {
       let place = null;
       if (drafts.get(who)?.has(token)) place = 'left draft';
-      else if (this.historyFor.has(who) && history.has(token)) place = 'history';
+      else if (this.inHistory.has(token) && history.has(token)) place = 'history';
       if (place) this.stats.placed[place] = (this.stats.placed[place] || 0) + 1;
       return place;
     };
@@ -900,6 +925,21 @@ export class Sim {
 const startText = (n, sectioned) => textOf(Array.from({ length: n }, (_, i) => `L${i + 1}`)
   .flatMap((l, i) => (sectioned && i % 3 === 0 ? [`## S${i / 3 + 1}`, l] : [l])));
 
+// An order's bounds: the wall clock (an order takes a few hundredths of a
+// second; the run's own end, env.until, too) and the requests it sends.
+// A fault that blows the orders up fails the order past them, with its
+// seed and steps, instead of running into the test's time limit.
+const ORDER_SECONDS = 20;
+const ORDER_REQUESTS = 3000;
+class OrderBound extends Error {}
+function bounded(promise, until) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new OrderBound('past its time')), Math.max(0, until - Date.now()));
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 // One order: its steps given (a case, a replay) or drawn from the seed.
 export async function runOrder(env, { seed = 0, order = 0, profile, editors, lines, steps, sections, tag = 'r' }) {
   const c = chooser(mulberry32(orderSeed(seed, order)));
@@ -916,13 +956,21 @@ export async function runOrder(env, { seed = 0, order = 0, profile, editors, lin
   const sim = new Sim({ ...env, slug: `sim/${tag}-${seed}-${order}`, editors, sections });
   await sim.start(startText(lines, !!sections?.some(Boolean)));
   const done = [];
-  for (let i = 0; i < count; i++) {
-    const step = steps ? steps[i] : sim.nextStep(c, profile);
-    done.push(step);
-    await sim.run(step);
+  const until = Math.min(Date.now() + ORDER_SECONDS * 1000, env.until ?? Infinity);
+  let rounds = 0;
+  let failed = null;
+  try {
+    for (let i = 0; i < count; i++) {
+      const step = steps ? steps[i] : sim.nextStep(c, profile);
+      done.push(step);
+      await bounded(sim.run(step), until);
+    }
+    ({ rounds, failed } = await bounded(sim.settle(), until));
+  } catch (e) {
+    if (!(e instanceof OrderBound)) throw e;
+    failed = { rule: 'bound', why: e.message, steps: done.length };
   }
-  const { rounds, failed } = await sim.settle();
-  const failures = [...(failed ? [failed] : []), ...sim.failures, ...await sim.rules()];
+  const failures = [...(failed ? [failed] : []), ...sim.failures, ...(failed?.rule === 'bound' ? [] : await sim.rules())];
   const checked = sim.editors.filter(e => !e.state.banner).length;
   sim.stats.banners = sim.editors.filter(e => e.state.banner).length;
   sim.stats.taken = sim.editors.reduce((n, e) => n + e.state.applied, 0);
@@ -995,8 +1043,10 @@ const print = line => process.stdout.write(`${JSON.stringify(line)}\n`);
 async function main() {
   const cfg = JSON.parse(process.argv[2]);
   const { editSync } = await import(cfg.sync);
-  const env = { cfg, editSync, users: await signIn(cfg), assistant: serverAssistant(cfg.base, cfg.assistant) };
   const began = Date.now();
+  // seconds: the run's time, past which the order running fails (bounded).
+  const env = { cfg, editSync, users: await signIn(cfg), assistant: serverAssistant(cfg.base, cfg.assistant),
+                until: cfg.seconds ? began + cfg.seconds * 1000 : Infinity };
   const sum = { orders: 0, failed: 0, steps: 0, byProfile: {}, maxRounds: 0, checked: 0, underTwo: 0, banners: 0,
                 merged: 0, taken: 0, statuses: {}, tag: cfg.tag ?? 'r', editorsAll: 0, unmergedNotes: 0, restored: 0, writes: 0, stale: 0, selfClashes: 0, composedTakes: 0,
                 verdicts: {}, rules: {}, choices: {}, placed: {} };
@@ -1035,6 +1085,7 @@ async function main() {
       tally(sum, run);
       if (run.failure) print(await failureLine(cfg, run));
       if (cfg.stop !== undefined && run.failures.some(f => String(f.rule) === String(cfg.stop))) break;
+      if (Date.now() >= env.until) break;
     }
   }
   sum.seconds = (Date.now() - began) / 1000;
@@ -1042,5 +1093,7 @@ async function main() {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch(e => { process.stderr.write(`${e.stack || e}\n`); process.exit(1); });
+  // Ended once printed: an order given up past its bound may still run.
+  main().then(() => process.stdout.write('', () => process.exit(0)),
+              e => { process.stderr.write(`${e.stack || e}\n`); process.exit(1); });
 }

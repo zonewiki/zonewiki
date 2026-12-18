@@ -13,14 +13,16 @@ and come back (a left draft offered), the banner's buttons are pressed,
 and one kind of order has section editors. At the end of every order,
 once everyone pauses: rule 2, every editor without the banner shows
 exactly the page's file, nothing left pending; rule 1, every token typed
-is in the page, in its typist's field that says it isn't saved, in a
-set-aside version or one Keep mine committed first, or in a left draft;
-rule 5,
+is in the page, in its typist's field that says it isn't saved, in the
+version Reload theirs set aside or the page Keep mine overwrote (each
+found in git's log), or in a left draft; markers, the page's file never
+holds git's conflict markers (Merge by hand's, before Done); rule 5,
 every banner stands on a base line both sides changed, one of them
 someone else (judged as the save reached the server); and no merged
 note over a field that lacks the merge; nothing put into a field under
-an open composition or the banner. A failure prints its seed, the steps,
-and how to run it again:
+an open composition or the banner. An order past its bounds (wall clock,
+requests, the run's time) fails on rule bound. A failure prints its seed,
+the steps, and how to run it again:
 
     SIM_SEED=<seed> SIM_ORDER=<n> SIM_PROFILE=<p> ./run.sh quick tests/test_editsim.py -k replay
     SIM_STEPS=tests/sim/failed/<file> ./run.sh quick tests/test_editsim.py -k replay
@@ -117,6 +119,14 @@ EDITSIM_PLANTS = {
     "takes-under-the-banner": ([("const taking = !sectionConflict && !handMerge;", "const taking = !handMerge;"),
                                 ("if (sectionConflict || handMerge ||", "if (handMerge ||")], "take",
                                "nothing-is-taken-under-a-left-drafts-banner"),
+    # Merge by hand's markers saved: the auto-save doesn't wait for them.
+    "mergehand-saves-markers": ([("if (!page.canSave || sectionConflict || formSubmitting || unresolved()) return;",
+                                  "if (!page.canSave || sectionConflict || formSubmitting) return;")], "markers"),
+    # Keep mine's answer taken without its hash: the next save is refused
+    # against Keep mine's own overwrite.
+    "keepmine-old-hash": ([("        conflictGone();\n        saved(got.body, sent);\n",
+                            "        conflictGone();\n        saved({ ...got.body, file_hash: undefined }, sent);\n")], "5",
+                          "keep-mine-type-at-once-save-before-a-poll"),
     # The other's lines taken while a composition is open.
     "takes-while-composing": ([("    if (surface().composing()) return false;\n", "")], "take"),
 }
@@ -157,7 +167,8 @@ def editsim_run(server: dict, tmp_path: Path, timeout: float = 300, **cfg) -> tu
     orders that failed, and the summary."""
     cfg = {**server, "out": str(tmp_path / "editsim"),
            "users": {name: pw for name, (pw, _) in EDITSIM_USERS.items()}, "assistant": EDITSIM_TOKEN,
-           "profiles": ["calm", "racy", "faulty", "sectioned"], "known": sorted(KNOWN), **cfg}
+           "profiles": ["calm", "racy", "faulty", "sectioned"], "known": sorted(KNOWN),
+           "seconds": max(timeout - 30, timeout / 2), **cfg}
     out = subprocess.run(["node", str(DRIVER), json.dumps(cfg)], capture_output=True, text=True,
                          cwd=REPO, timeout=timeout)
     assert out.returncode == 0, out.stderr

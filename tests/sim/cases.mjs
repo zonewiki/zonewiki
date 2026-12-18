@@ -412,6 +412,29 @@ export const cases = [
     expect: { banners: 0 },
   },
   {
+    // Both changed L3, b's save is refused: the banner; b picks Keep mine
+    // and types on in the same line at once; the save goes before any
+    // poll: from Keep mine's hash, so no banner.
+    name: 'keep-mine-type-at-once-save-before-a-poll',
+    editors: 2,
+    lines: 8,
+    steps: [
+      { op: 'type', who: 'a', line: 'L3', token: 'a1' },
+      { op: 'type', who: 'b', line: 'L3', token: 'b1' },
+      { op: 'advance', ms: 2000 },
+      { op: 'deliver', who: 'a' },
+      { op: 'deliver', who: 'b' },
+      { op: 'release', who: 'a' },
+      { op: 'release', who: 'b' },
+      { op: 'choose', who: 'b', which: 'mine' },
+      { op: 'flush' },
+      { op: 'type', who: 'b', line: 'L3', token: 'b2' },
+      { op: 'advance', ms: 2000 },
+      { op: 'flush' },
+    ],
+    expect: { banners: 0 },
+  },
+  {
     // Both changed L3, b's save is refused: the banner; b picks Merge by hand.
     name: 'a-clash-then-merge-by-hand',
     editors: 2,
