@@ -466,7 +466,7 @@ function applyText(editor, map, text, { marked = false } = {}) {
   const at = keptAt(raws, blocks.map(b => b.raw), runs.indexOf(caretRun));
   const items = blocks.map((b, j) => (at[j] === undefined ? { b } : { b, run: runs[at[j]] }));
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
-  const tr = editor.state.tr, put = new Set();
+  const tr = editor.state.tr, put = new Set(), renumbered = new Set();
   // The editor's empty last paragraph (Tiptap's trailingNode) stays: it
   // writes nothing, and the user's step that put it in, still in their
   // history, would take out what replaced it on an undo. With the caret
@@ -478,7 +478,14 @@ function applyText(editor, map, text, { marked = false } = {}) {
   for (let k = anchors.length - 1; k > 0; k--) {
     const a = anchors[k - 1], z = anchors[k];
     const between = items.slice(a.index + 1, z.index).map(it => ({ id: it.b.id, nodes: it.b.content.map(n => editor.schema.nodeFromJSON(n)) }));
-    if (z.b && (z.run.edited || map.blocks.get(z.run.blk).after !== z.b.after)) retag(tr, z.run, z.b.id);
+    const was = map.blocks.get(z.run.blk), spaced = !!z.b && !!was && was.after !== z.b.after;
+    if (z.b && (z.run.edited || spaced)) {
+      // Only a new number where the blank lines after it stay (renumbered):
+      // an undo that puts the old one back changes nothing of theirs.
+      const n = tr.steps.length;
+      retag(tr, z.run, z.b.id);
+      if (!spaced) for (let i = n; i < tr.steps.length; i++) renumbered.add(i);
+    }
     else if (z.b) z.b.id = z.run.blk;
     if (!between.length && a.run.to === z.run.from) continue;
     const c = caretRun && a.run.to <= caretRun.from && caretRun.to <= z.run.from ? caretRun : null;
@@ -498,7 +505,7 @@ function applyText(editor, map, text, { marked = false } = {}) {
   // A step of the user's it touched is dropped (dropTouchedSteps).
   if (tr.docChanged) {
     editor.view.dispatch(tr.setMeta('addToHistory', false).setMeta(CLOSE_HISTORY, true));
-    dropTouchedSteps(editor, tr);
+    dropTouchedSteps(editor, tr, renumbered);
   }
   map.snapshot(new Set(blocks.map(b => b.id)));
   if (marked && put.size) markFresh(editor, put);
@@ -665,7 +672,9 @@ function replaceChanged(tr, from, to, nodes) {
 const isBlank = n => n.type.name === 'paragraph' && !n.childCount && n.attrs.blk === null;
 
 // The user's undo and redo steps that the change tr (just dispatched,
-// kept out of the history) touched (a block's new number aside),
+// kept out of the history) touched (renumbered: the steps that give a
+// block whose text and spacing stay a new number; a block's other new
+// attributes only where the step covers its start),
 // dropped: prosemirror-history would map such a step over the other's
 // text (an Enter's undo
 // joining or deleting the paragraph or item put in where it split, the
@@ -675,12 +684,12 @@ const isBlank = n => n.type.name === 'paragraph' && !n.childCount && n.attrs.blk
 // meta). Fails closed: where that can't be done (the history's internals
 // not as expected), the history is started afresh (its plugin taken out
 // of the state and put back), so no undo takes the other's text.
-function dropTouchedSteps(editor, tr) {
+function dropTouchedSteps(editor, tr, renumbered) {
   const plugins = editor.state.plugins, history = plugins.filter(p => p.key.startsWith('history$'));
   if (!history.length) return;   // no history: no undo
   try {
     if (history.length === 1) {
-      dropTouchedStepsOf(editor, history[0], tr);
+      dropTouchedStepsOf(editor, history[0], tr, renumbered);
       return;
     }
   } catch (e) {
@@ -691,21 +700,24 @@ function dropTouchedSteps(editor, tr) {
   view.updateState(view.state.reconfigure({ plugins }));
 }
 
-function dropTouchedStepsOf(editor, plugin, { mapping, steps }) {
+function dropTouchedStepsOf(editor, plugin, { mapping, steps }, renumbered) {
   const h = plugin.getState(editor.state);
-  const changed = [];
-  mapping.maps.forEach((m, i) => isMarkup(steps[i]) || m.forEach((_, __, a, b) => {
-    const rest = mapping.slice(i + 1);
-    changed.push([rest.map(a, -1), rest.map(b, 1)]);
-  }));
+  const changed = [];   // [from, to, strict]
+  mapping.maps.forEach((m, i) => {
+    if (renumbered.has(i)) return;
+    const rest = mapping.slice(i + 1), s = steps[i];
+    // New attributes: only a step over its node's start, which an undo
+    // would put back with the old ones, touches it.
+    if (isMarkup(s)) changed.push([rest.map(s.from, 1), rest.map(s.from + 1, -1), true]);
+    else m.forEach((_, __, a, b) => changed.push([rest.map(a, -1), rest.map(b, 1)]));
+  });
   const done = dropTouched(h.done, changed, mapping.constructor), undone = dropTouched(h.undone, changed, mapping.constructor);
   if (done === h.done && undone === h.undone) return;
   const state = new h.constructor(done, undone, null, 0, h.prevComposition, h.selectionMoved);
   editor.view.dispatch(editor.state.tr.setMeta(plugin, { historyState: state }).setMeta('addToHistory', false));
 }
 
-// A step that only sets a node's attributes (setNodeMarkup's): its
-// node's text and bounds are as they were.
+// A step that only sets a node's attributes (setNodeMarkup's).
 const isMarkup = s => s.gapFrom === s.from + 1 && s.gapTo === s.to - 1 && s.insert === 1 && s.structure;
 
 // A history branch without the events of a step whose range, mapped to
@@ -715,7 +727,8 @@ const isMarkup = s => s.gapFrom === s.from + 1 && s.gapTo === s.to - 1 && s.inse
 function dropTouched(branch, changed, Mapping) {
   const items = [];
   branch.items.forEach(item => { items.push(item); });
-  const meets = (f, t) => changed.some(([a, b]) => a <= t && b >= f);   // ends too: the other's text there
+  // Ends too (the other's text there); a strict range only overlapping.
+  const meets = (f, t) => changed.some(([a, b, strict]) => (strict ? a < t && b > f : a <= t && b >= f));
   const touched = new Set();
   let event = -1;
   items.forEach((item, k) => {

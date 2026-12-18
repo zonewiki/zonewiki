@@ -332,6 +332,23 @@ def test_apply_text_after_the_users_steps_is_never_undone(page, wiki, text, at, 
         assert theirs in visual_rt(page, "s.getText()")
 
 
+@pytest.mark.parametrize("merged,undone", [
+    ("# Alpha.\n\nBeta by bob.\n", "Alpha.\n\nBeta by bob.\n"),
+    ("# Alpha.\n\n\nBeta.\n", "# Alpha.\n\n\nBeta.\n"),
+], ids=["their-change-elsewhere", "their-blank-line-after-it"])
+def test_apply_text_drops_a_block_type_step_only_where_they_changed_the_block(page, wiki, merged, undone):
+    """The user's heading toggle, then their change: its undo takes the
+    heading back where they changed another block, and does nothing where
+    they changed the blank lines after it (the undo would put back the
+    block's old number, and with it the spacing before theirs)."""
+    visual_rt_mount(page, wiki)
+    visual_rt(page, "s.setText(arg)", "Alpha.\n\nBeta.\n")
+    visual_rt(page, "(ed.commands.setTextSelection(3), ed.commands.toggleHeading({ level: 1 }))")
+    visual_rt(page, "s.applyText(arg, { marked: true })", merged)
+    visual_rt(page, "ed.commands.undo()")
+    assert visual_rt(page, "s.getText()") == undone
+
+
 def test_apply_text_resets_the_undo_history_when_its_steps_cant_be_dropped(page, wiki):
     """Fails closed: where the touched steps can't be dropped (here the
     history's state unreadable to it), the whole undo history goes, so an
