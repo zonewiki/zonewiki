@@ -519,9 +519,10 @@ case "${1:-up}" in
     fi
     image=$(build_image zonewiki-tools -f Containerfile.tools)
     say "A quick check in the tools image: ${pkgs[*]:-no Go packages}${pyargs[*]:+, pytest ${pyargs[*]}} (./run.sh test is the full check, before landing)…"
-    # The fuzz's knobs (tests/e2e/test_together_fuzz.py), where set.
+    # The fuzz's knobs (tests/e2e/test_together_fuzz.py) and the editors'
+    # simulation's (tests/test_editsim.py), where set.
     fuzz=()
-    for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
+    for v in FUZZ_SEEDS FUZZ_STEPS FUZZ_REPLAY FUZZ_SHRINK SIM_SECONDS SIM_SEED SIM_ORDER SIM_PROFILE SIM_STEPS; do [[ -z ${!v} ]] || fuzz+=(-e "$v=${!v}"); done
     in_image "$image" -v zt-gocache:/root/.cache/go-build -e "QUICK_PKGS=${pkgs[*]}" -e "QUICK_RUN=$gorun" "${fuzz[@]}" \
       -e "QUICK_PYTEST=${pyargs[*]:+1}" -- sh -c \
       'if [ -n "$QUICK_PKGS" ]; then
