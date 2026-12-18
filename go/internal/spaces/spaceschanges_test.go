@@ -1,15 +1,17 @@
 package spaces
 
 import (
-	"bufio"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 	"zonewiki/internal/access"
 	"zonewiki/internal/people"
@@ -25,17 +27,17 @@ func naiveSpaceChanges(wk *spacesTestWiki, user access.Asker, name string) []Spa
 	if !ok || !there || sp.Ended || !wk.Sees(p, user) && !wk.ManagesSpace(user, name) {
 		return nil
 	}
-	f, err := os.Open(wk.StatePath(people.SpacesLogName))
+	log, err := os.ReadFile(wk.StatePath(people.SpacesLogName))
 	if err != nil {
 		return []SpaceChange{}
 	}
-	defer f.Close()
 	out := []SpaceChange{}
-	sc := bufio.NewScanner(f)
-	sc.Buffer(nil, 1<<20)
-	for sc.Scan() {
+	for _, line := range strings.Split(string(log), "\n") {
+		if len(line) > spacesLogLineMax {
+			continue
+		}
 		var l people.SpaceLogLine
-		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Space != name || l.Ended || l.Restored {
+		if json.Unmarshal([]byte(line), &l) != nil || l.Space != name || l.Ended || l.Restored {
 			continue
 		}
 		c := SpaceChange{By: l.By, Added: l.Added, Removed: l.Removed, Changed: l.Changed, CameIn: l.CameIn, Left: l.Left}
@@ -47,9 +49,6 @@ func naiveSpaceChanges(wk *spacesTestWiki, user access.Asker, name string) []Spa
 			out = out[1:]
 		}
 		out = append(out, c)
-	}
-	if sc.Err() != nil {
-		return []SpaceChange{}
 	}
 	slices.Reverse(out)
 	return out
@@ -93,10 +92,10 @@ func TestSpacesChangesAnswersAsEachSpaceAlone(t *testing.T) {
 	}
 }
 
-// A log with a line too long to read (over 1 MB) can't say the latest
-// changes: it lists none, as an unreadable log does, rather than those
-// before the line as if they were the latest.
-func TestSpacesChangesListNoneOfALogCutShort(t *testing.T) {
+// A line of the log too long to read (over spacesLogLineMax, which
+// AppendSpaceLog doesn't cap) is passed over: the lines around it are
+// still listed, not none of the log.
+func TestSpacesChangesPassOverALongLine(t *testing.T) {
 	t.Parallel()
 	wk := spacesOpsWiki(t)
 	log := `{"at":"2026-12-01T10:00:00Z","by":"alice","space":"garden","added":["u1"]}` + "\n" +
@@ -106,10 +105,32 @@ func TestSpacesChangesListNoneOfALogCutShort(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, shown := wk.SpacesChanges(access.AsUser("alice"), "garden")["garden"]
-	if !shown || len(got) != 0 {
-		t.Errorf("shown %v, %+v; want shown, none", shown, got)
+	if !shown || len(got) != 2 || !slices.Equal(got[0].Added, []string{"u3"}) || !slices.Equal(got[1].Added, []string{"u1"}) {
+		t.Errorf("shown %v, %+v; want shown, u3's then u1's", shown, got)
 	}
 	if alone := naiveSpaceChanges(wk, access.AsUser("alice"), "garden"); !reflect.DeepEqual(alone, got) {
 		t.Errorf("alone %+v, batch %+v", alone, got)
+	}
+}
+
+// eachSpacesLogLine hands on the lines it can read, passes over and
+// counts a long one (the last too, with no newline) and one each can't
+// read, not a blank one; and a read that fails is an error, not the log's
+// end.
+func TestEachSpacesLogLineSkipsAndFails(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", spacesLogLineMax+2)
+	var seen []string
+	skipped, err := eachSpacesLogLine(strings.NewReader("a\n\nbad\n"+long+"\nb\n"+long), func(line []byte) bool {
+		seen = append(seen, string(line))
+		return string(line) != "bad"
+	})
+	if want := []string{"a", "bad", "b"}; err != nil || skipped != 3 || !slices.Equal(seen, want) {
+		t.Errorf("seen %q, skipped %d, err %v; want %q, 3, nil", seen, skipped, err, want)
+	}
+	broke := errors.New("disk gone")
+	_, err = eachSpacesLogLine(io.MultiReader(strings.NewReader("a\n"), iotest.ErrReader(broke)), func([]byte) bool { return true })
+	if !errors.Is(err, broke) {
+		t.Errorf("err %v, want %v", err, broke)
 	}
 }

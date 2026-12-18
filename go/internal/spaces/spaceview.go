@@ -13,14 +13,17 @@ package spaces
 
 import (
 	"bufio"
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path"
 	"slices"
 	"strings"
 	"time"
 	"zonewiki/internal/access"
+	"zonewiki/internal/oplog"
 	"zonewiki/internal/people"
 	"zonewiki/internal/place"
 	"zonewiki/internal/shared"
@@ -286,6 +289,10 @@ type SpaceChange struct {
 // newest.
 const spaceChangesShown = 20
 
+// spacesLogLineMax: the longest line of the spaces log SpacesChanges
+// reads; a longer one is passed over.
+const spacesLogLineMax = 1 << 20
+
 // SpaceChanges: the latest changes to the space name's member list and
 // title, as SpacesChanges lists them.
 func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
@@ -298,8 +305,10 @@ func (sps *Spaces) SpaceChanges(user access.Asker, name string) []SpaceChange {
 // (ManagesSpace): so an admin who lets themselves in, and out again, is
 // seen to by its members. No key (nil) for a space anyone else asks of,
 // nor for an ended space, which is no one's, and a line of such a space is
-// passed over. A log that can't be read, or not to its end, lists none:
-// the list itself is what holds.
+// passed over. A line of the log that can't be read (over
+// spacesLogLineMax, or no line of the log) is passed over, and logged; a
+// log that can't be read, or not to its end, lists none: the list itself
+// is what holds.
 func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string][]SpaceChange {
 	out := map[string][]SpaceChange{}
 	for _, name := range names {
@@ -318,23 +327,26 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 		return out
 	}
 	defer f.Close()
-	sc := bufio.NewScanner(f)
-	sc.Buffer(nil, 1<<20)
-	for sc.Scan() {
+	skipped, err := eachSpacesLogLine(f, func(line []byte) bool {
 		var l people.SpaceLogLine
-		if json.Unmarshal(sc.Bytes(), &l) != nil || l.Ended || l.Restored {
-			continue
+		if json.Unmarshal(line, &l) != nil {
+			return false
 		}
 		got, shown := out[l.Space]
-		if !shown {
-			continue
+		if !shown || l.Ended || l.Restored {
+			return true
 		}
 		if len(got) == spaceChangesShown {
 			got = got[1:]
 		}
 		out[l.Space] = append(got, spaceChangeOf(l))
+		return true
+	})
+	if skipped > 0 {
+		oplog.Logf("the spaces log: %d line(s) passed over in the changes of spaces (over 1 MB, or no line of the log)", skipped)
 	}
-	if sc.Err() != nil { // a line over 1 MB: the latest changes can't be told
+	if err != nil { // the latest changes can't be told
+		oplog.Logf("the spaces log couldn't be read to its end, so no changes of spaces are listed: %v", err)
 		for name := range out {
 			out[name] = []SpaceChange{}
 		}
@@ -343,6 +355,36 @@ func (sps *Spaces) SpacesChanges(user access.Asker, names ...string) map[string]
 		slices.Reverse(got)
 	}
 	return out
+}
+
+// eachSpacesLogLine hands each line of the spaces log r to each, without
+// its newline, blank lines none; a line over spacesLogLineMax, or one
+// each says it can't read (false), is passed over and counted in skipped.
+// An error where r couldn't be read to its end.
+func eachSpacesLogLine(r io.Reader, each func(line []byte) (read bool)) (skipped int, err error) {
+	br := bufio.NewReader(r)
+	var line []byte
+	long := false
+	for {
+		chunk, err := br.ReadSlice('\n')
+		long = long || len(line)+len(chunk) > spacesLogLineMax+1 // +1: its newline
+		if !long {
+			line = append(line, chunk...)
+		}
+		if err == bufio.ErrBufferFull {
+			continue // the line goes on
+		}
+		if text := bytes.TrimSuffix(line, []byte("\n")); long || len(text) > 0 && !each(text) {
+			skipped++
+		}
+		line, long = line[:0], false
+		if err == io.EOF {
+			return skipped, nil
+		}
+		if err != nil {
+			return skipped, err
+		}
+	}
 }
 
 // spaceChangeOf: the row a line of the spaces log is in SpacesChanges.
