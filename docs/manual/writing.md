@@ -180,6 +180,7 @@ If you both changed the same lines, a banner says "Ben changed the same lines wh
 | **Merge by hand** | puts both into the text, between `<<<<<<<`, `=======` and `>>>>>>>` lines, for you to sort out (whole pages only) |
 
 The same banner comes up when someone else makes a page of the name you are writing before your first save.
+While the banner shows, the text can't be changed: pick one of the buttons first.
 
 After **Merge by hand**, Zonewiki saves only once the marker lines are gone, and asks before **Done** if any are left.
 

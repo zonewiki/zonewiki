@@ -311,6 +311,8 @@ if (editorTextarea && previewPane) {
   // sends and does with the answer is js/editsync.js's.
   // info.left: changes the user left here in conflict (the save on leaving
   // the page was refused), offered with the same choices, for the whole page.
+  // info.unread: the page changed, but asking what clashed failed.
+  // While it shows the text is read-only (js/editsync.js), which it says.
   // Shown once, by js/editsync.js, which this answers the banner's handle.
   function showConflictBanner(info) {
     const banner = document.createElement('div');
@@ -318,15 +320,27 @@ if (editorTextarea && previewPane) {
     const msg = document.createElement('span');
     msg.textContent = '\u26a0 ' + (info.left
       ? `You left changes here (${info.left.at}) that clash with a change made since.`
-      : (info.by ? `${info.by} changed the same lines` : 'This page was changed') + ' while you were editing.');
-    banner.append(msg);
+      : info.unread
+        ? 'This page was changed, and Zonewiki couldn’t read it just now to show what clashed. Try Done again.'
+        : (info.by ? `${info.by} changed the same lines` : 'This page was changed') + ' while you were editing.');
+    const readOnly = document.createElement('span');
+    readOnly.textContent = 'The text can’t be changed until you choose.';
+    banner.append(msg, ' ', readOnly);
     const actions = document.createElement('span');
     actions.className = 'conflict-actions';
     putHtml(actions, html`<button type="button" class="btn btn-small" id="conflict-reload">Reload theirs</button>${
       info.conflict ? html`<button type="button" class="btn btn-small" id="conflict-merge">Merge by hand</button>` : ''
     }<button type="button" class="btn btn-small btn-primary" id="conflict-overwrite">Keep mine</button>`);
     banner.append(actions);
-    editorForm.closest('.editor-body').before(banner);   // above the formatting bar
+    // Above the formatting bar, the line read kept where it is in the
+    // window: the browser's scroll anchoring doesn't take a read-only field
+    // (no editable caret), so the field's move is scrolled away here; at
+    // the window's top, as the browser would, the text moves down.
+    const body = editorForm.closest('.editor-body');
+    const top = body.getBoundingClientRect().top;
+    body.before(banner);
+    const moved = body.getBoundingClientRect().top - top;
+    if (moved && window.scrollY > 0) window.scrollBy(0, moved);
     // One choice at a time: the banner's buttons wait while one's request
     // runs, and come back if it ends with the banner still up.
     const choice = fn => async () => {

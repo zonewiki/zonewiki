@@ -490,7 +490,11 @@ class FuzzRun:
         return cands[min(len(cands) - 1, int(pick * len(cands)))]
 
     def do(self, p, step):
-        """Does p's step; False when it couldn't be done (nothing to act on)."""
+        """Does p's step; False when it couldn't be done (nothing to act on,
+        or a change of the text under the banner, where the field is
+        read-only)."""
+        if step["kind"] in ("type", "delete", "undo", "redo") and self.banner(p):
+            return False
         f = field_now(p.page)
         kb = p.page.keyboard
         kind = step["kind"]
@@ -632,8 +636,10 @@ class FuzzRun:
             p.typed[tok] = "alive"
 
     def check_still(self, q, was, now):
-        """3a–3d for q, whose own step this wasn't."""
-        if now["gen"] != was["gen"]:
+        """3a–3d for q, whose own step this wasn't. Not under the banner:
+        no change lands there, and the field is read-only (the visual one
+        neither editable nor focused, so no caret to keep)."""
+        if now["gen"] != was["gen"] or now["banner"]:
             return
         others = fuzz_others(q.letter)
         (b1, a1, top1), (b2, a2, top2) = was["spot"], now["spot"]

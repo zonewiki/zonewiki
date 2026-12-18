@@ -948,9 +948,12 @@ Nothing is kept across a restart: the next questions fill it again.
 ### A clash
 
 The banner for a clash says "bob changed the same lines while you were editing." (or "This page was changed …" when Zonewiki doesn't know who, and for a visitor);
-after Done's conflict the editor asks once with an auto-save for the details (`conflictInfo`).
+after Done's conflict the editor asks once with an auto-save for the details (`conflictInfo`); where that question fails, the banner says "This page was changed, and Zonewiki couldn’t read it just now to show what clashed. Try Done again." with the same buttons.
+While the banner shows (and the one for changes left here, below), the text is read-only, on either surface (the surface's `setReadOnly`, the one shown after a switch too), and the banner says "The text can’t be changed until you choose.": a choice replaces the text, so keys typed under it would be lost; the field takes keys again once the banner goes (Keep mine saved, Merge by hand with the merged text in).
+The browser's scroll anchoring doesn't hold a read-only field's line, so the editor scrolls by the banner's height itself, the line read kept in place (not at the window's top, where the text moves down, as the browser does).
 It offers three buttons;
-while one's request runs all three wait (disabled), and come back if it ends with the banner still up.
+while one's request runs all three wait (disabled), and come back if it ends with the banner still up; a second press is the same request (`oneChoice`).
+Done pressed while a choice's request is out waits for it, and goes on only if the choice didn't (Keep mine or Merge by hand from Done's banner go on with Done, Reload theirs reloads), so the page is never posted twice.
 What each sends and does with the answer is `js/editsync.js`'s (`reloadTheirs`, `keepMine`, `mergeByHand`, Node tests in `tests/test_editsync.py`); `js/editor.js` builds the banner and its words.
 
 #### Reload theirs
@@ -975,8 +978,8 @@ Refused otherwise, or answered by anything but the save API's JSON, the banner s
 #### Merge by hand
 
 Whole pages only: the textarea gets the merged text with git's markers (`<<<<<<< yours` / `=======` / `>>>>>>> bob`) as one undoable insert, the cursor at the first;
-the merge is of the text the editor holds at the click, not of the refused save's, so what was typed while the banner showed is in it:
-the click asks again in the save queue (`conflictInfo` with `merge=1`, the button disabled meanwhile), and again if typed on before the answer;
+the merge is of the text the editor holds at the click, not of the refused save's (typed on before the banner came, or put in with changes left here):
+the click asks again in the save queue (`conflictInfo` with `merge=1`, the button disabled meanwhile), and again if the text changed before the answer;
 an answer with no clash left saves that text (merged as an auto-save's) and the banner goes, and a banner from Done goes on with Done, as Keep mine does;
 one with no merge to show (a failed request, a refusal without markers) leaves the banner, which says "Zonewiki couldn’t merge your text with theirs just now. Your text is still here."
 Merge by hand of changes left here (below) merges the left text, given with the banner.

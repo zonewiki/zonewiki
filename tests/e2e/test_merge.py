@@ -493,96 +493,65 @@ def test_merge_by_hand_waits_for_the_markers_to_go(clash, wiki, editor_surface):
 
 
 @pytest.mark.both_surfaces
-def test_merge_by_hand_merges_what_was_typed_after_the_banner(clash, wiki):
-    """Typed on after the clash's banner showed: Merge by hand merges the
-    text the editor holds at the click, not the text of the refused save."""
+def test_the_text_is_read_only_while_the_banner_shows(clash, wiki):
+    """Under the banner keys change nothing (a choice would replace what
+    they typed), and the banner says so; Keep mine writes the text the
+    field holds, and the field takes keys again once the banner is gone."""
     alice, _, banner = clash
+    expect(banner).to_contain_text("The text can’t be changed until you choose.")
+    editor = page_editor(alice)
+    held = editor.text()
+    # The field itself (the visual one isn't contenteditable now).
+    alice.locator("#editor-textarea:visible, #editor-form .zv-host .ProseMirror").first.click()
+    alice.keyboard.type(" Later.")
+    assert editor.text() == held
+    banner.get_by_role("button", name="Keep mine").click()
+    expect(banner).to_have_count(0)
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice.")
     type_after(alice, " Later.", "By Alice.")
-    banner.get_by_role("button", name="Merge by hand").click()
-    expect(banner).to_have_count(0)
-    page_editor(alice).expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\. Later\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
-
-
-@pytest.mark.both_surfaces
-def test_merge_by_hand_after_the_clash_went_saves_what_was_typed(clash, wiki):
-    """Typed after the banner showed, back to bob's text: no clash any more,
-    Merge by hand saves the text, no markers, the banner gone."""
-    alice, _, banner = clash
-    page_editor(alice).caret_after("By Alice.")
-    for _ in "Alice.":
-        alice.keyboard.press("Backspace")
-    alice.keyboard.type("Bob.")
-    type_after(alice, " Later.", "Second.")
-    banner.get_by_role("button", name="Merge by hand").click()
-    expect(banner).to_have_count(0)
     saved(alice)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. Later.")
-    assert "<<<<<<<" not in page_editor(alice).text()
+    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice. Later.")
 
 
 @pytest.mark.both_surfaces
-def test_typing_while_merge_by_hand_asks_ends_in_the_markers(clash):
-    """Typed on while the click's question is on its way: asked again, the
-    markers hold both; the banner's buttons wait meanwhile."""
+def test_merge_by_hand_waits_and_its_buttons_wait_while_it_asks(clash):
+    """The click's question on its way: the banner's buttons wait; then the
+    markers, in a field that takes keys."""
     alice, _, banner = clash
-    type_after(alice, " Later.", "By Alice.")
     held = []
     alice.route("**/api/save/**", lambda route: held.append(route))
     banner.get_by_role("button", name="Merge by hand").click()
     wait_until(alice, lambda: held, settled=False)
     for name in ("Reload theirs", "Merge by hand", "Keep mine"):
         expect(banner.get_by_role("button", name=name)).to_be_disabled()
-    type_after(alice, " More.", "Second.")
     alice.unroute("**/api/save/**")
     for route in held:
         route.continue_()
     expect(banner).to_have_count(0)
     editor = page_editor(alice)
-    editor.expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\. Later\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
+    editor.expect_text(re.compile(r"<<<<<<< yours\nFirst\. By Alice\.\n=======\nFirst\. By Bob\.\n>>>>>>> bob"))
+    type_after(alice, " More.", "Second.")
     assert "Second. More." in editor.text()
 
 
 @pytest.mark.both_surfaces
 def test_merge_by_hand_that_cant_ask_keeps_the_banner_and_says_so(clash):
     alice, _, banner = clash
-    type_after(alice, " Later.", "By Alice.")
     alice.route("**/api/save/**", lambda route: route.fulfill(status=500, body="boom"))
     banner.get_by_role("button", name="Merge by hand").click()
     expect(banner).to_contain_text("Zonewiki couldn’t merge your text with theirs just now. Your text is still here.")
     for name in ("Reload theirs", "Merge by hand", "Keep mine"):
         expect(banner.get_by_role("button", name=name)).to_be_enabled()
-    assert "First. By Alice. Later." in page_editor(alice).text()
+    assert "First. By Alice." in page_editor(alice).text()
     assert "<<<<<<<" not in page_editor(alice).text()
 
 
 @pytest.mark.both_surfaces
-def test_merge_by_hand_after_dones_clash_went_goes_on_with_done(editors, wiki):
-    """A banner from Done: Merge by hand that saves (the clash typed away)
-    goes on with Done, as Keep mine does."""
-    alice, bob = editors
-    type_after(bob, " By Bob.", "First.")
-    saved(bob)
-    type_after(alice, " By Alice.", "First.")
-    alice.get_by_role("button", name="Done").click()
-    banner = alice.locator(".conflict-banner")
-    expect(banner).to_contain_text("bob changed the same lines")
-    page_editor(alice).caret_after("By Alice.")
-    for _ in "Alice.":
-        alice.keyboard.press("Backspace")
-    alice.keyboard.type("Bob.")
-    type_after(alice, " Later.", "Second.")
-    banner.get_by_role("button", name="Merge by hand").click()
-    expect(alice).not_to_have_url(re.compile(r"/edit/"))
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. Later.")
-
-
-@pytest.mark.both_surfaces
-def test_reload_theirs_sets_aside_what_was_typed_after_the_banner(clash, wiki):
+def test_reload_theirs_sets_aside_the_text_under_the_banner(clash, wiki):
     alice, _, banner = clash
-    type_after(alice, " Later.", "By Alice.")
     banner.get_by_role("button", name="Reload theirs").click()
     page_editor(alice).expect_text(PAGE.replace("First.", "First. By Bob."))
-    assert "First. By Alice. Later." in wiki.git("show", "HEAD~1:plans.md")
+    assert "First. By Alice." in wiki.git("show", "HEAD~1:plans.md")
 
 
 def test_merge_by_hand_leaves_nothing_to_undo(clash):
@@ -619,15 +588,6 @@ def test_keep_mine_of_changes_left_leaves_nothing_to_undo(editors, wiki):
     alice.keyboard.press("Control+z")
     alice.wait_for_timeout(300)
     assert field.input_value() == PAGE.replace("First.", "First. By Alice.")
-
-
-@pytest.mark.both_surfaces
-def test_keep_mine_writes_what_was_typed_after_the_banner(clash, wiki):
-    alice, _, banner = clash
-    type_after(alice, " Later.", "By Alice.")
-    banner.get_by_role("button", name="Keep mine").click()
-    expect(banner).to_have_count(0)
-    assert wiki.read("plans") == PAGE.replace("First.", "First. By Alice. Later.")
 
 
 @pytest.mark.both_surfaces

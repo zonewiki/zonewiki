@@ -31,7 +31,8 @@ SYNC_MJS.write_text(SYNC.read_text(encoding="utf-8").replace("'./linediff.js'", 
                                               encoding="utf-8")
 
 # The fakes. editsyncEditor(opts) makes one editor: `s` the sync, `surf`
-# the surface (comp: a composition open; type() as a key does: a new revision, then typed();
+# the surface (comp: a composition open; ro: read-only, setReadOnly's, and
+# whether it was at each applyText in roAtApply; type() as a key does: a new revision, then typed();
 # applyText as the visual surface's, and the focused markdown one's, does:
 # a new revision and the input, so typed() too (focused false: the markdown
 # one's out of focus, which sets the text alone); markSaved as the visual
@@ -62,12 +63,13 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
   const ui = { dot: null, notes: [], editing: null, fields: [], conflicts: [], failed: [], refuse: false, hash,
                said: [], removed: 0, went: [], markdown: true, tries: 0, gone: 0 };
   const makeSurface = text => ({
-    text, rev: 0, marked: [], comp: false,
+    text, rev: 0, marked: [], comp: false, ro: false, roAtApply: [],
+    setReadOnly(b) { this.ro = b; },
     getText() { return this.text; },
     composing() { return this.comp; },
     revision() { return this.rev; },
     focused: true,
-    applyText(t) { this.text = t; if (this.focused) { this.rev++; s.typed(); } },
+    applyText(t) { this.roAtApply.push(this.ro); this.text = t; if (this.focused) { this.rev++; s.typed(); } },
     markSaved(rev) { this.marked.push(rev); },
     type(t) { this.text = t; this.rev++; s.typed(); },
     placeCaret(at) { this.caret = at; },
@@ -702,7 +704,7 @@ def test_dones_conflict_question_has_three_answers():
     """Done answered with ?conflict=1 asks what clashed (conflictInfo, F4):
     a text that can't be written by then: the Not saved banner, no
     question; the save went through after all: Done again; the 409's info:
-    the banner, from Done; failed otherwise: the banner with no info.
+    the banner, from Done; failed otherwise: the banner saying the page couldn't be read.
     Asked without merge."""
     got = editsync_run("""
       const out = {};
@@ -737,14 +739,14 @@ def test_dones_conflict_question_has_three_answers():
     assert got["clash"]["sent"] == [["content", "alice\n"], ["file_hash", "h1"], ["merge", ""]]
     assert got["clash"]["went"] == [] and got["clash"]["leaving"] is False
     assert got["saved"]["went"] == ["resubmit"] and got["saved"]["hash"] == "h2" and got["saved"]["conflicts"] == []
-    assert got["refused"]["conflicts"] == [{}] and got["threw"]["conflicts"] == [{}]
+    assert got["refused"]["conflicts"] == [{"unread": True}] and got["threw"]["conflicts"] == [{"unread": True}]
 
 
 def test_an_answer_that_isnt_the_save_apis_json_is_a_failed_save():
     """A 200 that isn't JSON (the login page a lost session is sent to, a
     proxy's page) is a failed save: the dot stays, nothing counts as
     saved, Done's question answers as for a failed request (the banner
-    with no info), and the save on leaving sends the text again."""
+    saying the page couldn't be read), and the save on leaving sends the text again."""
     got = editsync_run("""
       const out = {};
       const html = () => answer(200, '<html>Sign in</html>', 'text/html; charset=utf-8');
@@ -771,7 +773,7 @@ def test_an_answer_that_isnt_the_save_apis_json_is_a_failed_save():
         "autoSave": {"dot": True, "saved": False, "hash": "h1", "fields": [], "timers": [2000]},
         "leave": {"hash": "h1", "fields": []},
         "leftSaves": ["alice\n", "alice\n"],
-        "conflictInfo": {"conflicts": [{}], "fields": [], "went": []},
+        "conflictInfo": {"conflicts": [{"unread": True}], "fields": [], "went": []},
     }
 
 
@@ -879,7 +881,7 @@ def test_a_json_answer_not_shaped_as_the_saves_is_a_failed_save():
     failed = {"dot": True, "saved": False, "hash": "h1"}
     assert {k: got[k] for k in ("null", "empty", "error", "number", "redirected")} == dict.fromkeys(
         ("null", "empty", "error", "number", "redirected"), failed)
-    assert got["done"] == {"conflicts": [{}], "went": []}
+    assert got["done"] == {"conflicts": [{"unread": True}], "went": []}
     assert got["keep"] == {"removed": 0, "failed": [200], "saved": False}
     assert got["reload"] == {"went": [], "said": ["setAside"]}
     assert got["reloadOk"] == ["reload"]
@@ -1373,3 +1375,108 @@ def test_done_that_fails_or_hangs_stays_and_leaving_meanwhile_saves():
     assert got["hung"] == {"failed": [[None, "unreachable"]], "leaving": False, "went": [], "text": "alice\n"}
     assert got["followHung"] == {"failed": [[None, "unreachable"]], "went": [], "leaving": False}
     assert got["leftAfterDone"] == ["post"]
+
+
+def test_the_field_is_read_only_while_a_banner_shows():
+    """The banner up (a clash, changes left here): the field read-only, on
+    the surface shown after a swap too; writable when it goes (Keep mine
+    saved, Merge by hand with the merged text in). A choice refused
+    leaves it read-only; Keep mine puts the left text in while writable."""
+    got = editsync_run("""
+      const out = {};
+      const markers = '<<<<<<< mine\\na\\n=======\\nb\\n>>>>>>> theirs\\n';
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.s.cancelTimer();
+      e.answers.push(answer(409, { error: 'file_changed', by: 'bob', file_hash: 'h2', conflict: markers }));
+      await e.s.autoSave();
+      out.banner = e.surf.ro;
+      const shown = e.swap();
+      out.swapped = shown.ro;
+      e.answers.push(answer(409, { error: 'file_changed', file_hash: 'h2', conflict: markers }));
+      await e.s.mergeByHand();
+      out.merged = { ro: shown.ro, text: shown.text, roAtApply: shown.roAtApply };
+      const k = editsyncEditor();
+      k.s.leftDraft({ left: { content: 'left\\n', at: 'then' } });
+      k.answers.push(answer(500, 'boom', 'text/plain'));
+      await k.s.keepMine();
+      out.refused = { ro: k.surf.ro, removed: k.ui.removed };
+      k.answers.push(answer(200, { file_hash: 'h3' }));
+      await k.s.keepMine();
+      out.kept = { ro: k.surf.ro, roAtApply: k.surf.roAtApply, text: k.surf.text };
+      const r = editsyncEditor();
+      r.s.leftDraft({});
+      r.answers.push(answer(409, 'Changed meanwhile.', 'text/plain'));
+      await r.s.reloadTheirs();
+      out.reloadRefused = r.surf.ro;
+      return out;
+    """)
+    assert got == {"banner": True, "swapped": True,
+                   "merged": {"ro": False, "text": "<<<<<<< mine\na\n=======\nb\n>>>>>>> theirs\n",
+                              "roAtApply": [False]},
+                   "refused": {"ro": True, "removed": 0},
+                   "kept": {"ro": False, "roAtApply": [False, False], "text": "left\n"},
+                   "reloadRefused": True}
+
+
+def test_keep_mine_refused_otherwise_says_not_saved():
+    """Keep mine refused other than with a 409 (a 500, a 403): Not saved
+    with the answer, the banner stays, nothing counts as saved."""
+    got = editsync_run("""
+      const out = {};
+      for (const status of [500, 403]) {
+        const k = editsyncEditor();
+        k.surf.type('alice\\n');
+        k.s.leftDraft({});
+        k.answers.push(answer(status, 'no', 'text/plain'));
+        await k.s.keepMine();
+        out[status] = { failed: k.ui.failed, said: k.ui.said, removed: k.ui.removed, saved: k.s.saved() };
+      }
+      return out;
+    """)
+    assert got == {"500": {"failed": [500], "said": [], "removed": 0, "saved": False},
+                   "403": {"failed": [403], "said": [], "removed": 0, "saved": False}}
+
+
+def test_done_waits_for_a_banners_choice_and_never_posts_twice():
+    """Done pressed while Keep mine's request is out waits for it: from
+    Done's banner, Keep mine goes on with Done (the form posted once,
+    natively) and Done sends nothing; from a banner Done didn't raise,
+    Done posts once Keep mine is saved, with its hash. A second press of a
+    choice while one is out is that one."""
+    got = editsync_run("""
+      const out = {};
+      const toPage = () => answer(200, '<html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      const e = editsyncEditor();
+      e.surf.type('alice\\n');
+      e.answers.push(editsyncConflictRedirect(), answer(409, { error: 'file_changed', by: 'bob' }));
+      await e.s.done();
+      await settle();
+      const d = later();
+      e.answers.push(d.promise);
+      const keeping = e.s.keepMine();
+      const again = e.s.keepMine();
+      const pressed = e.s.done();
+      await settle();
+      d.resolve(answer(200, { file_hash: 'h5' }));
+      await keeping; await again; await pressed;
+      await settle();
+      out.fromDone = { kinds: e.sent.map(x => Object.keys(x)[0]), went: e.ui.went, same: keeping === again };
+      const l = editsyncEditor();
+      l.surf.type('alice\\n');
+      l.s.leftDraft({ left: { content: 'alice\\n', at: 'then' } });
+      const d2 = later();
+      l.answers.push(d2.promise, toPage());
+      const keeping2 = l.s.keepMine();
+      const pressed2 = l.s.done();
+      await settle();
+      out.waits = l.sent.length;
+      d2.resolve(answer(200, { file_hash: 'h6' }));
+      await keeping2; await pressed2;
+      await settle();
+      out.leftDraft = { kinds: l.sent.map(x => Object.keys(x)[0]), went: l.ui.went, hash: l.ui.hash };
+      return out;
+    """)
+    assert got["fromDone"] == {"kinds": ["post", "save", "save"], "went": ["submitChecked"], "same": True}
+    assert got["waits"] == 1
+    assert got["leftDraft"] == {"kinds": ["save", "post"], "went": ["http://wiki/page/p"], "hash": "h6"}

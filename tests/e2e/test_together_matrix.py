@@ -363,6 +363,12 @@ def run_cell(doing, surface, place, together, wiki):
     if clash:
         expect(alice.locator(".conflict-banner")).to_be_visible()
         assert editor.text() == mine, "her text is kept under the banner"
+        if surface == "visual":
+            # Read-only under the banner: not editable, so neither focused
+            # nor holding a caret to keep (the markdown field keeps both).
+            expect(alice.locator("#editor-form .zv-host .ProseMirror")).to_have_attribute("contenteditable", "false")
+            return
+        expect(alice.locator("#editor-textarea")).to_have_js_property("readOnly", True)
     else:
         editor.expect_text(want)
         expect(alice.locator(".conflict-banner")).to_have_count(0)

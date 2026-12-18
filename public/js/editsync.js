@@ -303,18 +303,31 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // while it is up. info.left: changes the user left here in conflict
   // (the save on leaving the page was refused), offered with the same
   // choices. clash: the banner's info, whether Done raised it, its handle.
+  // While it is up the field is read-only (the surface's setReadOnly, the
+  // one shown after a swap too), so nothing is typed that a choice would
+  // replace; writable again when it goes.
   let clash = null;
   function conflict(fromDone, info = {}) {
     if (sectionConflict) return;
     sectionConflict = true;
     clock.clearTimeout(timer);
     clash = { info, fromDone, banner: null };
+    surface().setReadOnly(true);
     clash.banner = ui.conflict(info);
   }
   function conflictGone() {
     clash.banner.remove();
     sectionConflict = false;
+    surface().setReadOnly(false);
   }
+
+  // The banner's choices one at a time (a second press while one's
+  // request is out is that one), and Done waits for the one out (done).
+  let choosing = null;
+  const oneChoice = fn => () => {
+    choosing ||= fn().finally(() => { choosing = null; });
+    return choosing;
+  };
 
   // Take a successful save's answer (json, postSave's body): the new hash
   // and section range, and what it wrote (sent: mark's, not what the field
@@ -332,8 +345,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
   }
 
   // A save merged with someone else's change: the merged text goes into
-  // the field if it still holds what was sent (only the lines that
-  // differ, no step for undo in markdown). Typed on meanwhile: theirs' lines go in
+  // the field if it still holds what was sent (the surface's applyText;
+  // how it is undone is the surface's matter). Typed on meanwhile: theirs' lines go in
   // over the typing where they are other lines (takeWhileTyping); else the
   // field is left alone, and the next save goes from the text this one
   // sent, which the server merges again (or brings up the banner). A merge
@@ -427,8 +440,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // Live changes: asked every 5 s while the tab is in front and used
   // (js/editor.js's whileUsed), whether the page changed since the text
   // this editor holds. Nothing typed since the last save: take the page
-  // as it is now, as a merged save's text is taken (applyMerged: no
-  // step for undo in markdown, the note); a section whose text is the same takes the
+  // as it is now, as a merged save's text is taken (applyMerged, the
+  // surface's applyText; the note); a section whose text is the same takes the
   // hash and range alone, no note; a text the editor can't show isn't
   // tried again for the same hash. Typed: the page's changes taken over
   // the typing where they are in other lines (takeWhileTyping, from the
@@ -490,7 +503,8 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // with markers), for the banner; null if it saved after all (the file
   // changed back meanwhile): then Done goes again.
   // false: the text can't be written (the Not saved banner says so).
-  // {}: the save failed otherwise (the banner, with its general words).
+  // { unread: true }: the question failed (the banner says the page
+  // couldn't be read, so what clashed isn't known: try again).
   // merge '1' (Merge by hand): a clean merge is saved too (null).
   async function conflictInfo(merge = '') {
     const content = surface().getText();
@@ -513,7 +527,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
         return null;
       }
     } catch { /* ignore */ }
-    return {};
+    return { unread: true };
   }
 
   // The page going (pagehide): its text saved if it changed (no git
@@ -589,7 +603,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       made = await conflictInfo('1');
       if (made === null) {
         conflictGone();
-        if (fromDone) ui.submitChecked();
+        if (fromDone) leaveWithDone();
         return;
       }
       if (!made?.conflict) {
@@ -616,9 +630,14 @@ export function editSync({ surface, clock, transport, ui, page }) {
   // another's.
   async function keepMine() {
     const { info, fromDone, banner } = clash;
-    if (info.left && !ui.applyMerged(info.left.content)) return;
-    // Hers put back is no step of mine to undo, nor what I had before.
-    if (info.left) surface().resetUndo?.();
+    if (info.left) {
+      surface().setReadOnly(false);
+      const put = ui.applyMerged(info.left.content);
+      surface().setReadOnly(true);
+      if (!put) return;
+      // Hers put back is no step of mine to undo, nor what I had before.
+      surface().resetUndo?.();
+    }
     const content = surface().getText();
     if (content === null) { tell(null); return; }
     const sent = mark(content);
@@ -628,7 +647,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
       if (got.ok) {
         conflictGone();
         saved(got.body, sent);
-        if (fromDone) ui.submitChecked();
+        if (fromDone) leaveWithDone();
       } else if (got.status === 409) {
         banner.say('sectionGone');
       } else {
@@ -640,13 +659,28 @@ export function editSync({ surface, clock, transport, ui, page }) {
     }
   }
 
+  // A banner from Done gone by a choice that saved: Done goes on, the form
+  // posted natively (nothing more saved on the way out).
+  function leaveWithDone() {
+    formSubmitting = true;
+    ui.submitChecked();
+  }
+
   // Done (and Ctrl+S), past the submit listener's checks: a hand merge
   // ends, no auto-save comes. With a hash held, the form is posted here,
   // after any save in flight, so it carries the new hash, with the text
   // read then (none if it can't be written); a conflict asks what clashed
   // for the banner; a refusal says so and stays. Answers that promise, or
-  // null: no hash (a new page), the form posts itself.
+  // null: no hash (a new page), the form posts itself. A banner's choice
+  // out: Done waits for it, and goes on only if the choice didn't (Keep
+  // mine or Merge by hand from Done's banner, Reload theirs), so a page is
+  // never posted twice.
   function done() {
+    if (choosing) {
+      return choosing.then(() => {
+        if (!formSubmitting && done() === null) ui.submitChecked();
+      });
+    }
     handMerge = false;
     clock.clearTimeout(timer);
     formSubmitting = true;
@@ -725,9 +759,9 @@ export function editSync({ surface, clock, transport, ui, page }) {
     leave,
     done,
     follow,
-    reloadTheirs,
-    mergeByHand,
-    keepMine,
+    reloadTheirs: oneChoice(reloadTheirs),
+    mergeByHand: oneChoice(mergeByHand),
+    keepMine: oneChoice(keepMine),
     // Changes the user left here in conflict, offered on opening: the
     // banner, as for a conflict.
     leftDraft: info => conflict(false, info),
@@ -735,6 +769,7 @@ export function editSync({ surface, clock, transport, ui, page }) {
     // before): what was saved is marked on it.
     swapped(kept) {
       if (kept) lastSaved = mark(lastSaved.content);
+      surface().setReadOnly(sectionConflict);
     },
     cancelTimer: () => clock.clearTimeout(timer),
     leaving(on) { formSubmitting = on; },
