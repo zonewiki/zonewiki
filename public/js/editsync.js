@@ -7,7 +7,7 @@
 // - transport: save(fields, { keepalive }) posts the [name, value] pairs to
 //   /api/save/<slug>; hash(query) asks /api/page-hash/<slug>; leaving()
 //   tells it the editor goes; post(text) posts the form (Done, a link
-//   followed) with the text, null: as the form has it. Each answers a promise of a fetch Response
+//   followed) with the text. Each answers a promise of a fetch Response
 //   (ok, status, headers.get, json, text) or rejects as fetch does;
 // - ui: dot(unsaved), mergeNote(by), editing(others), applyMerged(text,
 //   opts) → bool, fields(changed) (the form's hidden inputs: hash, start,
@@ -20,7 +20,8 @@
 //   (the form posted natively);
 // - page: what the editor opened with (hash, hasHashField, isNew, leftBase
 //   and linkFields as pairs, section: null or {start, end, idx, heading},
-//   canSave, canPoll).
+//   canSave, canPoll, editPath and viewPath: the editor's and the page's
+//   paths, which Done's post is sent on to).
 //
 // Import-free, so a test runs it in Node (tests/test_editsync.py).
 
@@ -126,6 +127,19 @@ export function editSync({ surface, clock, transport, ui, page }) {
       if (res.ok && !res.headers.get('content-type')?.includes('json')) throw new Error('not the save API\'s answer');
       return res;
     });
+  }
+
+  // Done's post (or a link's) answered: saved when it is sent on to the
+  // page (savePage), a conflict when to the editor's ?conflict=1; anything
+  // else failed, such as the login page a lost session is sent to or a
+  // proxy's page, which isn't the page and is no save. A redirect to the
+  // page is only answered once saved, whatever the page answers after it.
+  function postAnswer(res) {
+    if (!res.redirected) return 'failed';
+    const at = new URL(res.url);
+    if (at.pathname === page.viewPath) return 'saved';
+    if (at.pathname === page.editPath && at.searchParams.get('conflict') === '1') return 'conflict';
+    return 'failed';
   }
 
   const restartTimer = () => {
@@ -316,12 +330,16 @@ export function editSync({ surface, clock, transport, ui, page }) {
     const mine = info.left ? info.left.content : surface().getText();
     const data = [['content', mine], ['set_aside', '1'], ...leftBaseFields(), ...sectionFields('force_section')];
     try {
-      const res = mine === null ? null : await queueSave(() => transport.save(data, { keepalive: false }));
+      const res = mine === null ? null : await queueSave(() => postSave(data, { keepalive: false }));
       if (!res?.ok) {
         await banner.say('setAside', res);
         return;
       }
-    } catch { return; }
+    } catch {
+      // Not the save API's answer, or no answer: not set aside either.
+      await banner.say('setAside', null);
+      return;
+    }
     formSubmitting = true;   // nothing more to save on the way out
     ui.reload();
   }
@@ -372,15 +390,20 @@ export function editSync({ surface, clock, transport, ui, page }) {
     const sent = mark(content);
     const data = [['content', content], ['overwrite', '1'], ...leftBaseFields(), ...sectionFields('force_section')];
     try {
-      const res = await queueSave(() => transport.save(data, { keepalive: false }));
+      const res = await queueSave(() => postSave(data, { keepalive: false }));
       if (res.ok) {
         conflictGone();
         await saved(res, sent);
         if (fromDone) ui.submitChecked();
       } else if (res.status === 409) {
         banner.say('sectionGone');
+      } else {
+        ui.saveFailed(res);
       }
-    } catch { /* ignore */ }
+    } catch {
+      // Not the save API's answer, or no answer: not saved, the banner stays.
+      ui.saveFailed(null);
+    }
   }
 
   // Done (and Ctrl+S), past the submit listener's checks: a hand merge
@@ -399,19 +422,20 @@ export function editSync({ surface, clock, transport, ui, page }) {
       return text === null ? null : transport.post(text);
     })
       .then(res => {
+        const got = res && postAnswer(res);
         if (!res) {
           formSubmitting = false;
           ui.saveFailed(null);
-        } else if (res.redirected && res.url.includes('conflict=1')) {
+        } else if (got === 'conflict') {
           formSubmitting = false;
           conflictInfo().then(info => {
             if (info) conflict(true, info);
             else if (info === null) ui.resubmit();
           });
-        } else if (!res.ok && !res.redirected) {
+        } else if (got === 'failed') {
           // Not written or not committed (a git that fails keeps the text
-          // as the user's draft): said here, the text left as it is. A
-          // redirect is only answered once saved, whatever the page after it.
+          // as the user's draft), or not the save's answer: said here, the
+          // text left as it is.
           formSubmitting = false;
           ui.saveFailed(res);
         } else {
@@ -427,11 +451,15 @@ export function editSync({ surface, clock, transport, ui, page }) {
   async function follow(href) {
     formSubmitting = true;
     clock.clearTimeout(timer);
-    const res = await queueSave(() => transport.post(surface().getText())).catch(() => null);
-    const clashed = res?.redirected && res.url.includes('conflict=1');
-    if (res && (res.ok || res.redirected) && !clashed) { ui.go(href); return; }
+    // The text read at its turn, as Done's: none if it can't be written.
+    const res = await queueSave(() => {
+      const text = surface().getText();
+      return text === null ? null : transport.post(text);
+    }).catch(() => null);
+    const got = res && postAnswer(res);
+    if (got === 'saved') { ui.go(href); return; }
     formSubmitting = false;
-    if (clashed) conflictInfo().then(info => { if (info) conflict(true, info); else if (info === null) ui.go(href); });
+    if (got === 'conflict') conflictInfo().then(info => { if (info) conflict(true, info); else if (info === null) ui.go(href); });
     else ui.saveFailed(res);
   }
 

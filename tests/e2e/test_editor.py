@@ -112,6 +112,25 @@ def test_an_auto_save_answered_by_the_login_page_is_not_saved(page, wiki):
     wait_until(page, lambda: wiki.read("draft").endswith("typed while signed out"))
 
 
+def test_done_answered_by_the_login_page_stays_in_the_editor(page, wiki):
+    """With the session gone, Done's post is sent on to the login page:
+    not a save, so the editor stays with the text and says it wasn't
+    saved, and the save on leaving, signed in again, writes it."""
+    wiki.write("draft", "# Draft\n\n")
+    page.goto("/edit/draft")
+    page_editor(page)
+    page.keyboard.press("Control+End")
+    page.keyboard.type("typed before Done")
+    signed_in = page.context.cookies()
+    page.context.clear_cookies()
+    page.locator("button[form=editor-form]").click()
+    expect(page.locator("#save-failed")).to_be_visible()
+    assert "/edit/draft" in page.url
+    page.context.add_cookies(signed_in)
+    page.goto("/page/index", settled=False)
+    wait_until(page, lambda: wiki.read("draft").endswith("typed before Done"))
+
+
 @pytest.fixture()
 def slow_saves(browser, base_url, wiki):
     """A page that reaches Zonewiki through a proxy: auto-saves write the file at
@@ -659,11 +678,13 @@ def test_enter_on_a_wikilink_whose_conflict_turns_out_saved_follows_it(page, wik
 
 def test_done_redirected_to_a_page_that_fails_was_saved(page, wiki):
     # Saved, then the page shown after it fails: that isn't "Not saved".
+    # (Sent on anywhere but the page, it is: the login page, below.)
     wiki.write("plain", "# Plain\n")
-    _answer_done(page, status=302, headers={"Location": "/no-such-route"})
+    _answer_done(page, status=302, headers={"Location": "/page/plain"})
+    page.route("**/page/plain", lambda r: r.fulfill(status=500, content_type="text/html", body="<h1>Oops</h1>"))
     page.goto("/edit/plain")
     page.get_by_role("button", name="Done").click()
-    page.wait_for_url("**/no-such-route")
+    page.wait_for_url("**/page/plain")
 
 
 # The caret's line in the editor, top and bottom in the window, measured

@@ -231,11 +231,10 @@ if (editorTextarea && previewPane) {
       save: (pairs, { keepalive }) => fetch(autoSaveUrl, { method: 'POST', body: formOf(pairs), keepalive }),
       hash: query => fetch(`${pageHashUrl}?${new URLSearchParams(query)}`, { method: 'POST', redirect: 'manual' }),
       leaving: () => fetch(`${pageHashUrl}?leaving=1`, { method: 'POST', keepalive: true }),
-      // Done's form, posted with the text (null: the form's own, which
-      // the formdata listener above leaves out if it can't be written).
+      // Done's form (and a link's), posted with the text.
       post: text => {
         const body = new FormData(editorForm);
-        if (text !== null) body.set('content', text);
+        body.set('content', text);
         return fetch(editorForm.action, { method: 'POST', body, redirect: 'follow' });
       },
     },
@@ -264,6 +263,8 @@ if (editorTextarea && previewPane) {
         : null,
       canSave: !!autoSaveUrl,
       canPoll: !!pageHashUrl,
+      editPath: editorForm && new URL(editorForm.action).pathname,
+      viewPath: editorForm && new URL(editorForm.action).pathname.replace(/^\/edit\//, '/page/'),
     },
   });
 

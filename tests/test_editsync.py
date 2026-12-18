@@ -116,7 +116,8 @@ function editsyncEditor({ text = '# A\n\nalice\n', hash = 'h1', section = null, 
       resubmit: () => ui.went.push('resubmit'),
       submitChecked: () => ui.went.push('submitChecked'),
     },
-    page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll },
+    page: { hash, hasHashField: true, isNew, leftBase, linkFields, section, canSave, canPoll,
+            editPath: '/edit/p', viewPath: '/page/p' },
   });
   return { s, surf, swap, clock, sent, answers, ui };
 }
@@ -542,3 +543,57 @@ def test_an_answer_that_isnt_the_save_apis_json_is_a_failed_save():
         "leftSaves": ["alice\n", "alice\n"],
         "conflictInfo": {"conflicts": [{}], "fields": [], "went": []},
     }
+
+
+def test_done_a_link_and_the_banners_choices_take_only_the_saves_answer():
+    """Done and a followed link are saved only when the post is sent on to
+    the page (or to the editor's ?conflict=1); Reload theirs and Keep mine
+    only by the save API's JSON. The login page a lost session is sent
+    to, or a proxy's page, is a failed save: the editor stays, the banner
+    stays, and the user is told (Not saved, or the banner's words)."""
+    got = editsync_run("""
+      const out = {};
+      const login = () => answer(200, '<html>Sign in</html>', 'text/html',
+                                 { redirected: true, url: 'http://wiki/login?next=%2Fedit%2Fp' });
+      const proxy = () => answer(200, '<html>Proxy</html>', 'text/html');
+      const toPage = () => answer(200, '<html>Page</html>', 'text/html', { redirected: true, url: 'http://wiki/page/p' });
+      for (const [name, a] of [['doneLogin', login()], ['doneProxy', proxy()], ['doneSaved', toPage()]]) {
+        const e = editsyncEditor();
+        e.surf.type('alice\\n');
+        e.answers.push(a);
+        await e.s.done();
+        await settle();
+        out[name] = { went: e.ui.went, failed: e.ui.failed, leaving: e.s.isLeaving(), conflicts: e.ui.conflicts.length };
+      }
+      for (const [name, a] of [['followLogin', login()], ['followProxy', proxy()], ['followSaved', toPage()]]) {
+        const e = editsyncEditor();
+        e.surf.type('alice\\n');
+        e.answers.push(a);
+        await e.s.follow('/page/other');
+        out[name] = { went: e.ui.went, failed: e.ui.failed, leaving: e.s.isLeaving() };
+      }
+      const html = () => answer(200, '<html>Sign in</html>', 'text/html');
+      const r = editsyncEditor();
+      r.s.leftDraft({ left: { content: 'left', at: 'then' } });
+      r.answers.push(html());
+      await r.s.reloadTheirs();
+      out.reload = { went: r.ui.went, said: r.ui.said, removed: r.ui.removed, leaving: r.s.isLeaving() };
+      const k = editsyncEditor();
+      k.surf.type('alice\\n');
+      k.s.leftDraft({ left: { content: 'alice\\n', at: 'then' } });
+      k.answers.push(html());
+      await k.s.keepMine();
+      await k.s.autoSave();
+      out.keep = { went: k.ui.went, failed: k.ui.failed, removed: k.ui.removed, saved: k.s.saved(),
+                   saves: k.sent.length };
+      return out;
+    """)
+    stayed = {"went": [], "failed": [200], "leaving": False}
+    assert got["doneLogin"] == {**stayed, "conflicts": 0}
+    assert got["doneProxy"] == {**stayed, "conflicts": 0}
+    assert got["doneSaved"] == {"went": ["http://wiki/page/p"], "failed": [], "leaving": True, "conflicts": 0}
+    assert got["followLogin"] == stayed and got["followProxy"] == stayed
+    assert got["followSaved"] == {"went": ["/page/other"], "failed": [], "leaving": True}
+    assert got["reload"] == {"went": [], "said": ["setAside"], "removed": 0, "leaving": False}
+    # The banner still up: the auto-save after sends nothing.
+    assert got["keep"] == {"went": [], "failed": [None], "removed": 0, "saved": False, "saves": 1}
