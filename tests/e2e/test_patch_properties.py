@@ -261,7 +261,6 @@ def patch_md_check(page, seed, count):
                         f"case: {small!r}", pytrace=False)
 
 
-@pytest.mark.xfail(strict=True, reason="replaceChangedLines puts the caret by the text around it, not by lines")
 @pytest.mark.parametrize("seed", range(12))
 def test_the_markdown_patch_keeps_text_caret_undo_focus_and_scroll(page, wiki, seed):
     patch_open(page, wiki)

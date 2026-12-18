@@ -141,8 +141,7 @@ function changeBands(textarea) {
     clear();
     const text = textarea.value, runs = changedLineRuns(old, text);
     if (!runs.length || textarea.hidden || !textarea.offsetParent) return;
-    const starts = [0];
-    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+    const starts = lineStarts(text);
     const lineEnd = line => (line + 1 < starts.length ? starts[line + 1] - 1 : text.length);
     const offsets = runs.flatMap(({ from, to }) => (from === to
       ? [from < starts.length ? starts[from] : text.length]
@@ -175,9 +174,38 @@ function changeBands(textarea) {
   return { show };
 }
 
+// Where each line of text starts.
+function lineStarts(text) {
+  const starts = [0];
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+  return starts;
+}
+
+// Where an offset of old goes in text, by the line diff (changedLineRuns):
+// in a line the change kept, to the same column of that line; in lines it
+// changed, as far into the lines that replaced them, at most to their end
+// (to where they were, for lines only taken out).
+function offsetMap(old, text) {
+  const runs = changedLineRuns(old, text), so = lineStarts(old), sn = lineStarts(text);
+  const startOf = line => (line < sn.length ? sn[line] : text.length);
+  return pos => {
+    const line = so.findLastIndex(s => s <= pos);
+    let shift = 0;
+    for (const r of runs) {
+      if (line < r.oldFrom) break;
+      if (line < r.oldTo) {
+        const from = startOf(r.from), end = r.from === r.to ? from : startOf(r.to) - (r.to < sn.length ? 1 : 0);
+        return Math.min(from + pos - so[r.oldFrom], end);
+      }
+      shift = r.to - r.oldTo;
+    }
+    return sn[line + shift] + pos - so[line];
+  };
+}
+
 // replaceChangedLines puts text into the textarea as one undoable insert
 // over only the lines that differ (the common start and end stay), the
-// cursor and selection kept where they were relative to the text around.
+// cursor and selection kept on their lines (offsetMap).
 export function replaceChangedLines(textarea, text) {
   const old = textarea.value;
   if (old === text) return;
@@ -190,7 +218,7 @@ export function replaceChangedLines(textarea, text) {
   const nl = old.indexOf('\n', endOld);
   const rest = Math.min(nl < 0 ? old.length - endOld : nl - endOld, text.length - endNew);
   endOld += rest; endNew += rest;
-  const shift = pos => pos <= start ? pos : pos >= endOld ? pos + endNew - endOld : Math.min(pos, endNew);
+  const shift = offsetMap(old, text);
   const [a, b, scroll] = [textarea.selectionStart, textarea.selectionEnd, textarea.scrollTop];
   textarea.focus();
   // Typed in (undoable) only where the textarea has the focus: under a
