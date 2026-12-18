@@ -418,6 +418,82 @@ def test_replace_changed_lines(page, wiki, old, new):
     assert got == new
 
 
+# ── Where a change landed: bands over the lines ───────────────────────────────
+
+# Each band over alice's field: which lines it covers, by its top and height
+# against the field's own (short lines: none wraps), and whether it is a
+# thin one where lines were taken out.
+CHANGED_BANDS_JS = """() => {
+    const t = document.getElementById('editor-textarea'), cs = getComputedStyle(t);
+    const lh = parseFloat(cs.lineHeight), top0 = t.getBoundingClientRect().top + t.clientTop + parseFloat(cs.paddingTop);
+    return [...document.querySelectorAll('.changed-band')].map(b => {
+        const r = b.getBoundingClientRect();
+        return { line: Math.round((r.top - top0) / lh), lines: Math.round(r.height / lh),
+                 hidden: b.getAttribute('aria-hidden'), events: getComputedStyle(b).pointerEvents };
+    }).sort((x, y) => x.line - y.line);
+}"""
+
+
+def changed_bands(pg, ms=None):
+    """The bands over pg's field ({line, lines, hidden, events}, by line);
+    with ms, bands laid from now on stay ms (the field's data-changed-ms)."""
+    if ms is not None:
+        pg.evaluate("ms => { document.getElementById('editor-textarea').dataset.changedMs = ms; }", str(ms))
+    return pg.evaluate(CHANGED_BANDS_JS)
+
+
+def changed_band(line, lines=1):
+    return {"line": line, "lines": lines, "hidden": "true", "events": "none"}
+
+
+def test_a_live_take_bands_each_changed_run_until_its_time_is_up(editors, wiki):
+    """bob changes two far-apart lines: alice's field shows a band over each
+    (lines 4 and 8 of PAGE), gone after their time."""
+    alice, bob = editors
+    type_after(bob, " By Bob.", "First.")
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    changed_bands(alice, ms=2500)
+    took_live(alice, PAGE.replace("First.", "First. By Bob.").replace("Second.", "Second. By Bob."))
+    assert changed_bands(alice) == [changed_band(4), changed_band(8)]
+    expect(alice.locator(".changed-band")).to_have_count(0, timeout=4000)
+
+
+def test_a_merged_save_bands_only_the_other_users_lines(editors, wiki):
+    """alice's own line isn't banded, bob's is; her next key takes it away."""
+    alice, bob = editors
+    type_after(bob, " By Bob.", "Second.")
+    saved(bob)
+    type_after(alice, " By Alice.", "First.")
+    saved(alice)
+    expect(alice.locator("#merge-note")).to_have_text("Merged bob’s changes")
+    assert changed_bands(alice) == [changed_band(8)]
+    alice.keyboard.type("!")
+    expect(alice.locator(".changed-band")).to_have_count(0)
+
+
+@pytest.mark.parametrize("old,new,runs", [
+    ("a\nb", "a\nb", []),
+    ("a\nb\nc", "a\nB\nc", [(1, 2)]),
+    ("a\nb\nc\nd\ne", "A\nb\nc\nd\nE", [(0, 1), (4, 5)]),       # far apart: two runs
+    ("a\nb\nc\nd", "a\nx\nb\nc\ny\nd", [(1, 2), (4, 5)]),      # added between kept lines
+    ("a\nb\nc", "a\nc", [(1, 1)]),                                # taken out: where they were
+    ("a\nb", "a", [(1, 1)]),                                        # taken out at the end
+    ("a\nb\nc\nd", "a\nX\nd", [(1, 2)]),                           # two lines for one
+    ("", "x\n", [(0, 1)]),
+    ("s\n" + "\n".join(f"o{i}" for i in range(300)) + "\ne",       # past the edits looked at: one run
+     "s\n" + "\n".join(f"n{i}" for i in range(300)) + "\ne", [(1, 301)]),
+])
+def test_changed_line_runs(page, wiki, old, new, runs):
+    wiki.write("plans", PAGE)
+    page.goto("/page/plans")
+    got = page.evaluate("""async ([old, text]) => {
+        const { changedLineRuns } = await import('/public/js/linediff.js');
+        return changedLineRuns(old, text).map(r => [r.from, r.to]);
+    }""", [old, new])
+    assert got == [list(r) for r in runs]
+
+
 def section_clash(page, wiki, theirs):
     """An editor on ## Two, then the page changed to theirs, the same lines too."""
     wiki.write("plans", PAGE)

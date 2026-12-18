@@ -2583,6 +2583,18 @@ body.editing .zone-build { display: none; }
   transition: border-color .15s;
 }
 #editor-textarea:focus { border-color: var(--link); }
+/* Where another user's change landed, for a few seconds (js/surface-markdown.js,
+   changeBands): a band over the lines, a thin one where lines were taken out. */
+.changed-band {
+  position: absolute;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: inset 3px 0 var(--accent);
+  transition: opacity .6s;
+}
+.changed-out { height: 3px; margin-top: -1.5px; background: var(--accent); }
+.changed-fading { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .changed-band { transition: none; } }
 /* The visual editor (js/visual/surface.js) in the textarea's place, its
    toolbar in the editor's bar; the switch between the two
    an item of the page's ⋯ menu.

@@ -2,6 +2,7 @@ import { markdownEditor } from './mdedit.js';
 import { textCoords } from './completion.js';
 import { taskListDialog } from './tasklist.js';
 import { toggleCheckboxText } from './mdtext.js';
+import { changedLineRuns } from './linediff.js';
 
 // ── The markdown surface ─────────────────────────────────────────────────────
 // A markdown field (the page editor's textarea, a task's notes, a comment)
@@ -19,6 +20,7 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
   let rev = 0;
   textarea.addEventListener('input', () => { rev++; });
   const changed = () => { rev++; onChange(); };
+  const landed = changeBands(textarea);
   const tasklist = () => taskListDialog(textarea, { replaceRange: ed.replaceRange, insertBlockAfterLine: ed.insertBlockAfterLine });
   ed = markdownEditor(textarea, { ...opts, onChange: changed, formats: listDialog ? { ...formats, tasklist } : formats });
 
@@ -54,7 +56,12 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
     // Not undoable, no input event: a load, not an edit.
     setText: t => { textarea.value = t; rev++; },
     revision: () => rev,
-    applyText: t => replaceChangedLines(textarea, t),
+    // marked: the text is another user's change, shown where it landed.
+    applyText: (t, { marked = false } = {}) => {
+      const old = textarea.value;
+      replaceChangedLines(textarea, t);
+      if (marked) landed.show(old);
+    },
     onInput: cb => textarea.addEventListener('input', cb),
     focus({ atEnd = false, preventScroll = false } = {}) {
       textarea.focus({ preventScroll });
@@ -106,6 +113,59 @@ export function markdownSurface(textarea, { taskListDialog: listDialog = false, 
       };
     },
   };
+}
+
+// Where another user's change landed in the field (docs/spec/editor.md,
+// Where a change landed): show(old) lays a band over each run of lines
+// that differs from old (changedLineRuns; lines taken out, a thin one where
+// they were), for 4 s (data-changed-ms on the field, the browser tests'),
+// then fades it (at once with reduced motion). The bands lie over the field
+// in its parent, under no pointer, hidden from assistive technology; any
+// input or resize takes them away, as the text under them may move.
+function changeBands(textarea) {
+  let bands = [], timer = 0;
+  const clear = () => {
+    clearTimeout(timer);
+    for (const band of bands) band.remove();
+    bands = [];
+  };
+  textarea.addEventListener('input', clear);
+  window.addEventListener('resize', clear);
+  function show(old) {
+    clear();
+    const text = textarea.value, runs = changedLineRuns(old, text);
+    if (!runs.length || textarea.hidden || !textarea.offsetParent) return;
+    const starts = [0];
+    for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) starts.push(i + 1);
+    const lineEnd = line => (line + 1 < starts.length ? starts[line + 1] - 1 : text.length);
+    const offsets = runs.flatMap(({ from, to }) => (from === to
+      ? [from < starts.length ? starts[from] : text.length]
+      : [starts[from], lineEnd(to - 1)]));
+    const coords = textCoords(textarea, offsets);
+    const top = textarea.offsetTop + textarea.clientTop - textarea.scrollTop;
+    let k = 0;
+    for (const { from, to } of runs) {
+      const band = document.createElement('div');
+      band.className = from === to ? 'changed-band changed-out' : 'changed-band';
+      band.setAttribute('aria-hidden', 'true');
+      const first = coords[k++], last = from === to ? first : coords[k++];
+      Object.assign(band.style, {
+        top: `${top + first.top}px`,
+        height: from === to ? '' : `${last.top + last.height - first.top}px`,
+        left: `${textarea.offsetLeft + textarea.clientLeft}px`,
+        width: `${textarea.clientWidth}px`,
+      });
+      textarea.after(band);
+      bands.push(band);
+    }
+    timer = setTimeout(fade, Number(textarea.dataset.changedMs) || 4000);
+  }
+  function fade() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { clear(); return; }
+    for (const band of bands) band.classList.add('changed-fading');
+    timer = setTimeout(clear, 600);
+  }
+  return { show };
 }
 
 // replaceChangedLines puts text into the textarea as one undoable insert

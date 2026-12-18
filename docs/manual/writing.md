@@ -155,6 +155,7 @@ Two people can have the same page open, and an AI assistant may write to it whil
 When a save meets a change made since you opened the page, Zonewiki merges the two line by line.
 If you changed different lines, both changes are kept, your text updates in place, and a note says "Merged Ben's changes".
 When everything you typed is saved, others' changes come into your editor by themselves, with the same note, within a few seconds of your moving the pointer, typing or scrolling, or of your coming back to the tab; so you go on writing in the page as it is now.
+In the markdown editor the lines they changed light up for a few seconds, so you see where their change landed.
 
 Under **Done** the editor says who else has the page open in theirs: **Ben is also editing**, or **Ben is editing ‘Setup’** when Ben edits only that section.
 It goes away within half a minute of Ben leaving his editor or no longer using it.

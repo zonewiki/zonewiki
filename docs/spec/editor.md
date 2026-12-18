@@ -827,6 +827,16 @@ a note under Done says "Merged bob's changes" (or "Merged changes made meanwhile
 Typed on meanwhile: the textarea is left alone, the editor takes `sent_hash` (and range) as its hash, and its next save, 2 s later, merges again from the text it sent;
 it settles at the first pause in typing.
 
+### Where a change landed
+
+When the markdown editor takes another user's change (a merged save, `takeMerged`, or a live take, `takeLive`: `applyText(t, {marked: true})`), a band in the accent colour lies over each run of lines that differs from the text it held for 4 seconds, then fades (`changeBands` in `js/surface-markdown.js`; at once under `prefers-reduced-motion`).
+The runs come from a line diff (`changedLineRuns`, Myers' on whole lines, in `js/linediff.js`, for the visual editor to reuse), so two far-apart changes give two bands; lines only taken out give a thin band where they were.
+The text held is the user's own, so their typing is never banded, only what came in (`test_a_merged_save_bands_only_the_other_users_lines`).
+The bands are `.changed-band` divs beside the field, absolutely placed by `textCoords` (`js/completion.js`), `pointer-events: none` and `aria-hidden`: they never touch the text, caret, selection or undo.
+Any input, a resize of the window, or a new take removes them, as the lines under them may move; Keep mine of changes left puts in the user's own text and lays none.
+The browser tests shorten the time by `data-changed-ms` on the field.
+The visual editor lays none yet: there only the note says a change came in.
+
 ### Live changes
 
 An open editor takes others' changes while its user pauses, not only at its own save.
@@ -973,7 +983,7 @@ Every surface has these, each doing exactly what the textarea code did:
 
 - `element`: the root node (here the textarea), to hide, measure, or listen for keys on.
 - `getText()` gives the whole markdown; `setText(t)` loads text, which is not undoable and fires no input event.
-- `applyText(t)` puts in the merged text after a save: one undoable insert over the lines that differ, caret and scroll kept; set plainly where the field can't take the focus (under a dialog).
+- `applyText(t)` puts in the merged text after a save: one undoable insert over the lines that differ, caret and scroll kept; set plainly where the field can't take the focus (under a dialog); with `{marked: true}` (another user's change) it shows where it landed (Where a change landed).
 - `onInput(cb)` is the field's `input` event: typing and every `execCommand` edit, never `setText`. The `onChange` option still covers a snippet and an upload's `setRangeText`.
 - `focus({atEnd, preventScroll})` focuses, then puts the caret at the end with `atEnd`; `hasFocus()`, `setReadOnly(b)` and `disabled` are the field's.
 - `selectedBlock()` is Make task's selection: `{inline, lines, replace(md)}`, one line's trimmed text or the full lines; `replace` answers where it put md (`text()`, and `replace` for the undo).

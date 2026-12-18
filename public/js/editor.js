@@ -312,7 +312,7 @@ if (editorTextarea && previewPane) {
   // alone, and the next save goes from the text this one sent, which the
   // server merges again; it settles at the next pause in typing.
   function takeMerged(json, sent) {
-    if (holds(sent) && applyMerged(json.content)) {
+    if (holds(sent) && applyMerged(json.content, { marked: true })) {
       lastSaved = mark(json.content);
       setHash(json.file_hash, json.start_char, json.end_char);
       saveDot.classList.remove('unsaved');
@@ -398,7 +398,7 @@ if (editorTextarea && previewPane) {
       if (!taking || typeof json.content !== 'string' || json.file_hash === liveRefused) return;
       if (sectionHashEl.value !== held || !holds(lastSaved)) return;
       if (json.content !== lastSaved.content) {
-        if (!applyMerged(json.content)) { liveRefused = json.file_hash; return; }
+        if (!applyMerged(json.content, { marked: true })) { liveRefused = json.file_hash; return; }
         mergeNote(json.by);
       }
       lastSaved = mark(json.content);
@@ -885,13 +885,14 @@ if (editorTextarea && previewPane) {
   // visual surface's applyText, or markdown's if it can't show it.
   // False when neither can (the visual can't show it, nor hand its own text
   // to markdown): nothing is put in, and the text stays as the editor shows it.
-  function applyMerged(text) {
+  // opts: applyText's (marked: another user's change, shown where it landed).
+  function applyMerged(text, opts = {}) {
     try {
-      surface.applyText(text);
+      surface.applyText(text, opts);
     } catch (e) {
       console.error('visual editor: the merged text could not be read', e);
       if (!toMarkdown('This page has text the visual editor can’t show safely, so it is in markdown.')) return false;
-      md.applyText(text);
+      md.applyText(text, opts);
     }
     return true;
   }
