@@ -25,6 +25,11 @@ def watch(client, on=True, back="", **what):
     return client.post("/watch", data={**what, "on": "1" if on else "0", "back": back}, headers=HOST)
 
 
+def file_row(page):
+    """The row above the page's title (file_row), "" where there is none."""
+    return page.split('<div class="page-file-row">', 1)[1].split('<header', 1)[0] if '<div class="page-file-row">' in page else ""
+
+
 def count(client):
     return client.get("/api/tasks/due-count", headers=HOST).get_json().get("watched", 0)
 
@@ -87,7 +92,12 @@ def test_watch_and_unwatch_are_the_users_and_no_commit(alice, wiki_dir):
     resp = watch(alice, page="roadmap")
     assert resp.status_code == 303 and resp.headers["Location"] == "/page/roadmap"
     assert list(kept(wiki_dir, "alice")["watch"]) == ["roadmap"]
-    assert ">Unwatch</button>" in alice.get("/page/roadmap", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/roadmap", headers=HOST).get_data(as_text=True)
+    assert ">Unwatch</button>" in page
+    # The row above the title says so too, and unwatches at a click; the editor's doesn't.
+    row = file_row(page)
+    assert 'class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">👁 Watching</button>' in row and 'name="page" value="roadmap"' in row and 'name="on" value="0"' in row
+    assert "page-watched" not in file_row(alice.get("/edit/roadmap", headers=HOST).get_data(as_text=True))
     assert commit_messages(wiki_dir) == before                   # nothing in the wiki changed
     assert "roadmap" not in (wiki_dir / "roadmap.md").read_text().replace("# Roadmap", "")
     assert watching(wiki_dir, "bob") is None                         # hers alone
@@ -96,7 +106,8 @@ def test_watch_and_unwatch_are_the_users_and_no_commit(alice, wiki_dir):
     assert "You watch 1 thing" in listed and '<a href="/page/roadmap">roadmap</a>' in listed
     assert watch(alice, on=False, page="roadmap", back="/changes?watched=1").headers["Location"] == "/changes?watched=1"
     assert watching(wiki_dir, "alice") is None                       # gone with the last watch
-    assert ">Watch</button>" in alice.get("/page/roadmap", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/roadmap", headers=HOST).get_data(as_text=True)
+    assert ">Watch</button>" in page and "page-watched" not in page
     # Back only to Zonewiki.
     assert watch(alice, page="roadmap", back="https://evil.example/").headers["Location"] == "/page/roadmap"
 
@@ -175,7 +186,10 @@ def test_a_watched_folder_has_its_pages_and_those_made_later(alice, wiki_dir):
     assert list(kept(wiki_dir, "alice")["watch"]) == ["projects/"]
     assert "You watch <code>projects/</code>" in alice.get("/changes?under=projects", headers=HOST).get_data(as_text=True)
     # The page says it is watched with its folder.
-    assert "You watch the folder projects/" in alice.get("/page/projects/leaf", headers=HOST).get_data(as_text=True)
+    page = alice.get("/page/projects/leaf", headers=HOST).get_data(as_text=True)
+    assert '<a role="menuitem" class="menu-watch" href="/changes?watched=1" title="You watch the folder projects/, and this page with it">Watched with projects/</a>' in page
+    row = file_row(page)
+    assert '<a class="page-watched" href="/changes?watched=1" title="You watch the folder projects/, and this page with it">👁 Watched with projects/</a>' in row
     assert count(alice) == 0
     as_user(alice, "bob", "projects/leaf", "# Leaf\n\nGrows.\n")
     as_user(alice, "bob", "projects/new/tree", "# Tree\n")       # made later, in a folder inside it

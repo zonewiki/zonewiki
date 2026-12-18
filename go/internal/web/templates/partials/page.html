@@ -229,20 +229,31 @@
 {{- /* Above the title, at the sheet's top edge, what holds of the page's
     file: at its start who sees the page (where that isn't everyone: 🔒 and
     the words, or its space's 👥, title and people, a link to its home), at
-    its end "Changed …" (and Commit while uncommitted). In the editor
+    its end "Changed …" (and Commit while uncommitted), then 👁 while the
+    reader watches the page (watchMark: Unwatch at a click, or the
+    folder it is watched with, leading to the watched list). In the editor
     (Editing) who else is editing comes after who sees the page, shown
     while anyone is (js/editor.js editingNote). */}}
 {{define "file_row" -}}
-{{if or .Private .Mark.Title .Changed .Editing -}}
+{{if or .Private .Mark.Title .Changed .Editing .Watch -}}
 <div class="page-file-row">
 {{- if .Mark.Title}}<a class="page-seen" href="{{.Mark.Href}}"{{if .Mark.Tip}} title="{{.Mark.Tip}}"{{end}}>{{if .Private}}🔒{{else}}👥{{end}} {{.Mark.Title}}.</a>{{else if .Private}}<span class="page-seen">🔒 Only you see this page.</span>{{end -}}
 {{- if .Editing}}<span id="editing-note" class="editing-note" role="status" hidden></span>{{end -}}
 {{- with .Changed}}<div class="page-changed"><span>Changed <time datetime="{{.ISO}}" title="{{.At}}">{{.Rel}}</time></span>
 {{- with $.Draft}}{{template "draft_note" (dict "draft" . "commit" $.Commit)}}
 {{- else}}{{if $.Commit}} — uncommitted{{end}}
-{{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}{{end}}</div>{{end -}}
+{{- with $.Commit}}{{template "commit_form" (dict "filepath" .Filepath "title" .Title "then" "reload" "inline" true)}}{{end}}{{end}}
+{{- with $.Watch}}{{template "watch_mark" .}}{{end}}</div>
+{{- else}}{{with .Watch}}{{template "watch_mark" .}}{{end}}{{end -}}
 </div>
 {{- end}}
+{{- end}}
+
+{{- /* The file row's 👁 (watchMark): in "Changed …"'s group, so it wraps
+    with it, or alone at the row's end where there is none. */}}
+{{define "watch_mark" -}}
+{{if .Folder}}<a class="page-watched" href="/changes?watched=1" title="You watch the folder {{.Folder}}/, and this page with it">👁 Watched with {{.Folder}}/</a>
+{{- else}}<form method="post" action="/watch" class="page-watched-form"><input type="hidden" name="page" value="{{.Slug}}"><input type="hidden" name="on" value="0"><button type="submit" class="page-watched" title="You are told when someone else changes this page. Click to unwatch it.">👁 Watching</button></form>{{end}}
 {{- end}}
 
 {{- /* In the file row, in place of "— uncommitted", whose edits the page's

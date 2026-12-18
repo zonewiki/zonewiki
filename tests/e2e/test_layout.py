@@ -170,6 +170,32 @@ def test_the_file_row_is_in_the_sheets_top_corners_above_the_title(new_page, wik
     assert changed["y"] + changed["height"] <= header["y"] < tags["y"], (changed, header, tags)
 
 
+def test_a_watched_page_says_so_after_changed_and_unwatches_at_a_click(new_page, wiki):
+    """👁 Watching follows "Changed …" on its line at the row's end (on a
+    phone too, inside the screen), and a click unwatches the page."""
+    wiki.write("orchard", "# Orchard\n\nApples.\n")
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "seed")
+    mark, changed = ".page-file-row .page-watched", ".page-file-row > .page-changed > span:first-child"
+    end = lambda b: b["x"] + b["width"]
+    for name, opts in (("wide", {"viewport": {"width": 1440, "height": 900}}), ("phone", TOUCH_PHONE)):
+        pg = new_page(**opts)
+        pg.request.post("/watch", form={"page": "orchard", "on": "1"})
+        pg.goto("/page/orchard")
+        expect(pg.locator(mark)).to_have_text("👁 Watching")
+        still(pg)
+        m, c, card = box_of(pg.locator(mark)), box_of(pg.locator(changed)), box_of(pg.locator(".page-col"))
+        assert m["x"] > end(c) and abs((m["y"] + m["height"] / 2) - (c["y"] + c["height"] / 2)) <= 3, (name, m, c)
+        assert end(m) <= end(card) and end(m) <= opts.get("viewport", PHONE)["width"], (name, m, card)
+        assert pg.locator(".page-file-row > .page-changed .page-watched").count() == 1, "in Changed's group"
+        pg.locator(".page-file-row").screenshot(path=str(SCREENSHOT_DIR / f"watch-mark-{name}.png"))
+    pg.locator(mark).click()
+    pg.wait_for_load_state()
+    expect(pg.locator(mark)).to_have_count(0)
+    pg.locator(".page-menu-btn").first.click()
+    expect(pg.get_by_role("menuitem", name="Watch", exact=True)).to_be_visible()
+
+
 def test_a_large_spaces_mark_is_one_line_on_a_phone(new_page, wiki, monkeypatch):
     """A space of more than three says how many see the page, their names
     in the mark's tip: one line above the title on a phone, however long

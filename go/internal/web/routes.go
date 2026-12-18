@@ -378,7 +378,23 @@ func (sv *Server) fileRow(rq *shared.Req, f pageFrame, path, content string, com
 	if !commits || !sv.mayCommit(rq.User, wiki.UncommittedFile{Filepath: slug + ".md"}) {
 		commit = nil // who may not write the page commits nothing of it (a visitor, a viewer, who reads its space alone)
 	}
-	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft, Editing: f.Editing}
+	return fileRowView{Private: f.Private, Mark: f.Mark, Changed: changed, Commit: commit, Draft: draft, Editing: f.Editing, Watch: watchMarkOf(f)}
+}
+
+// watchMarkOf: the file row's 👁 of the page in f, where its reader
+// watches it, from its menu (menuWatches); none in the editor, whose row
+// is about the editing.
+func watchMarkOf(f pageFrame) *watchMark {
+	m := f.Menu
+	switch {
+	case f.Editing || m == nil || !m.Watches:
+		return nil
+	case m.Watching:
+		return &watchMark{Slug: f.Slug}
+	case m.WatchedBy != "":
+		return &watchMark{Slug: f.Slug, Folder: m.WatchedBy}
+	}
+	return nil
 }
 
 // draftOf: whose edits slug's text not yet in a version is, as rq's user

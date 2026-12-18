@@ -383,7 +383,8 @@ at its end "Changed 3 days ago" (`.page-changed`),
 followed,
 when the file is uncommitted,
 by "— uncommitted" and a link-styled **Commit** (the `commit_form` template, inline, `.commit-link`) on the same line rather than a separate button row,
-or, for a draft whose writer is noted, whose edits it is (`draft_note`; Edits not saved yet in `docs/spec/routes.md`).
+or, for a draft whose writer is noted, whose edits it is (`draft_note`; Edits not saved yet in `docs/spec/routes.md`);
+after it, in the view, while the reader watches the page, "👁 Watching" (`.page-watched`, `watchMarkOf`), which unwatches it at a click as the menu's Unwatch does, or for a page watched with its folder "👁 Watched with projects/", leading to the watched list where the folder is unwatched (Watching a page or a folder in `docs/spec/navigation.md`); at the row's end where there is no "Changed …", and not on paper.
 On a wide screen the row is at the sheet's very top edge, out in its corners: past the sheet's padding (negative margins from `--sheet-pad-top` and `--sheet-pad-x`, as far as the round corners leave room) and, where the sheet is wider than the text, past the text's width.
 A phone has no sheet: the row is the page's first line, and where both don't fit "Changed …" goes below, still at the end.
 In the editor the row comes close under the editor's bar (`docs/spec/editor.md`).

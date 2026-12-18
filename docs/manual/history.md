@@ -101,6 +101,8 @@ Watch a page, and Zonewiki tells you when someone else changes it.
 
 - **Watch a page**: in its **⋯** menu, choose **Watch** (**Unwatch** to stop).
   A page inside a watched folder says **Watched with projects/** instead; unwatch the folder to stop.
+- A page you watch says **👁 Watching** above its title, next to when it last changed; click it to unwatch the page.
+  A page inside a watched folder says **👁 Watched with projects/** there.
 - **Watch a folder**: open **Changes**, click **Filter**, type the folder into **In the folder**, click **Show**, then **Watch this folder**.
   This covers every page in it, also pages made later.
 

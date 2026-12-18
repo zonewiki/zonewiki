@@ -1356,6 +1356,16 @@ type fileRowView struct {
 	Commit  *commitView
 	Draft   *draftView // whose edits its uncommitted text is, where one is noted (draftOf)
 	Editing bool       // the editor's: who else is editing, after who sees it (js/editor.js editingNote)
+	Watch   *watchMark // the view's, while the reader watches the page: 👁 after "Changed …" (watchMarkOf)
+}
+
+// watchMark: 👁 in the file row of a page its reader watches: the page
+// (Slug, and the mark unwatches it) or the folder it is in (Folder, and
+// the mark leads to the list where the folder is unwatched), as the page
+// menu's Unwatch and Watched with folder/ say it.
+type watchMark struct {
+	Slug   string
+	Folder string // the watched folder the page is in, "" when the page itself is watched
 }
 
 // metaRowView: the row below a page's title (meta_row): its tags and tldr.
