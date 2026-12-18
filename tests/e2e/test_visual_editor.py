@@ -293,16 +293,17 @@ def test_no_markdown_shows_while_the_page_opens_in_visual(page, wiki):
     page.goto("/edit/odd")
     request = visual_held_wait(page, held)
     # Hidden by an animation that ends by itself (style.css): while it runs.
-    waits = lambda sel: page.locator(sel).evaluate(
+    field, bar = markdown_field(page).locator, page.locator("#format-bar")
+    waits = lambda el: el.evaluate(
         "e => [e.getAnimations().filter(a => a.playState === 'running' && a.animationName).map(a => a.animationName).join(), e.getBoundingClientRect().height > 0]")
-    assert waits("#editor-textarea") == ["editor-wait", True]
-    assert waits("#format-bar") == ["editor-wait-bar", True]
+    assert waits(field) == ["editor-wait", True]
+    assert waits(bar) == ["editor-wait-bar", True]
     # See-through, it still holds the focus: what is typed isn't lost.
-    expect(page.locator("#editor-textarea")).to_be_focused()
+    expect(field).to_be_focused()
     request.abort()
     expect(page.locator("#editor-form[data-surface=markdown]")).to_have_count(1)
-    assert waits("#editor-textarea")[0] == "" and waits("#format-bar")[0] == ""
-    expect(page.locator("#editor-textarea")).to_be_focused()
+    assert waits(field)[0] == "" and waits(bar)[0] == ""
+    expect(field).to_be_focused()
 
 
 def test_markdown_pressed_after_visual_while_it_loads_keeps_markdown(page, wiki):
