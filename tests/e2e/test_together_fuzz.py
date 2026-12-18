@@ -80,17 +80,13 @@ FUZZ_KINDS = ["type"] * 6 + ["delete"] * 2 + ["move", "move", "select", "select"
     + ["pause"] * 3 + ["answer", "answer", "done"]
 FUZZ_PLACES = ["start", "end", "middle", "line", "item"]
 
-FUZZ_SHORT_SEEDS = [1, 5, 8, 14, 21, 31]
+FUZZ_SHORT_SEEDS = [1, 5, 6, 8, 14, 21, 31]
 FUZZ_SHORT_STEPS = 25
 # Short seeds that reach a known failure: (the check, the words it fails
 # with, why), each expected to fail so until its finding is fixed, then
-# back into FUZZ_SHORT_SEEDS.
-FUZZ_SHORT_KNOWN = {
-    6: ('3d', "the caret's line moved",
-        "a block another put in above moves the visual caret's line down on the screen (the window's scroll isn't "
-        "held yet), as in a_block_put_in_above_pushes_the_visual_caret_down; reached once a failed save is tried "
-        "again"),
-}
+# back into FUZZ_SHORT_SEEDS (as 6 is: a block put in above moved the
+# visual caret's line down, held now).
+FUZZ_SHORT_KNOWN = {}
 
 # Counts each page's fetches to the two routes held (sent, settled) and
 # the answers' bodies being read, so the test knows when a page has taken
@@ -798,16 +794,7 @@ class FuzzRun:
 
 # Cases found by the fuzz: (the check that fails, why), the case. Each is
 # expected to fail that check until its finding is fixed.
-FUZZ_CASES = {
-    'a_block_put_in_above_pushes_the_visual_caret_down': (
-        '3d', "a list item another put in above moves the visual caret's line down on the screen (the window's scroll isn't held yet)",
-        {"seed": 16, "people": [('alice', 'visual'), ('bob', 'visual'), ('carol', 'visual')],
-         "steps": [
-             {'who': 2, 'kind': 'type', 'pick': 0.216, 'place': 'item'},
-             {'who': 0, 'kind': 'type', 'pick': 0.489, 'place': 'start'},
-             {'who': 0, 'kind': 'pause', 'ms': 6000},
-         ]}),
-}
+FUZZ_CASES = {}
 
 
 def fuzz_named(case):
@@ -938,6 +925,25 @@ SCREEN_HELD = {
 @pytest.mark.parametrize("name", SCREEN_HELD)
 def test_a_change_landing_holds_the_markdown_screen(together, name):
     fuzz_check(together, fuzz_named(SCREEN_HELD[name]))
+
+
+# Found by the fuzz: the visual editor's screen when another's change
+# landed (rule 3, 3d): a list item put in above moved the caret's line down
+# on the screen. The line being read is held now.
+VISUAL_SCREEN_HELD = {
+    'a_block_put_in_above_pushes_the_visual_caret_down':
+        {"seed": 16, "people": [('alice', 'visual'), ('bob', 'visual'), ('carol', 'visual')],
+         "steps": [
+             {'who': 2, 'kind': 'type', 'pick': 0.216, 'place': 'item'},
+             {'who': 0, 'kind': 'type', 'pick': 0.489, 'place': 'start'},
+             {'who': 0, 'kind': 'pause', 'ms': 6000},
+         ]},
+}
+
+
+@pytest.mark.parametrize("name", VISUAL_SCREEN_HELD)
+def test_a_change_landing_holds_the_visual_screen(together, name):
+    fuzz_check(together, fuzz_named(VISUAL_SCREEN_HELD[name]))
 
 
 # Found by the fuzz when undo was the browser's: alice's undo after bob's

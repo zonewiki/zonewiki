@@ -366,6 +366,19 @@ def run_cell(doing, surface, place, together, wiki):
             expect(alice.locator("#editor-form .zv-host .ProseMirror")).to_have_attribute("contenteditable", "false")
             return
         expect(markdown_field(alice).locator).to_have_js_property("readOnly", True)
+    elif doing == "ime" and surface == "markdown":
+        # Nothing lands while she composes: the page holds the merge, her
+        # field her text. The composition ends where it began, and her
+        # next save brings the change in, nothing lost.
+        alice.wait_for_timeout(300)
+        assert editor.text() == mine, "nothing lands while she composes"
+        assert wiki.read("plans") == want_page, "the page holds her typing and his change"
+        cdp.send("Input.insertText", {"text": "漢"})
+        want, want_page = (t.replace("tarかget", "tar漢get") for t in (want, want_page))
+        spot = spot._replace(before=spot.before.replace("か", "漢"), after=spot.after.replace("か", "漢"))
+        editor.expect_text(want)
+        expect(alice.locator(".conflict-banner")).to_have_count(0)
+        wait_until(alice, lambda: wiki.read("plans") == want_page)
     else:
         editor.expect_text(want)
         expect(alice.locator(".conflict-banner")).to_have_count(0)
@@ -390,7 +403,7 @@ def run_cell(doing, surface, place, together, wiki):
     assert (editor.selected_text(), editor.selection_backward()) == (selected, backward), "the selection is kept"
     if clash or doing == "completion":
         return
-    if doing == "ime":   # the composition ends where it began
+    if doing == "ime" and surface != "markdown":   # the composition ends where it began
         cdp.send("Input.insertText", {"text": "漢"})
         editor.expect_text(want.replace("tarかget", "tar漢get"))
         return
@@ -402,7 +415,7 @@ def run_cell(doing, surface, place, together, wiki):
     # Undo takes back only her typing, on every surface: the change that
     # landed stays.
     keys.press("Control+z")
-    editor.expect_text(want.replace("tarXYget", "target") if doing == "typing" else want)
+    editor.expect_text(want.replace("tarXYget", "target").replace("tar漢get", "target"))
 
 
 @pytest.mark.parametrize("doing,surface,place,editor_surface",
