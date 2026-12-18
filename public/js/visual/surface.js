@@ -457,7 +457,8 @@ function applyText(editor, map, text, { marked = false } = {}) {
   });
   // Each new block: the old run it keeps, by a shortest diff of their
   // texts (the line diff's, a block an item), or none.
-  const at = keptAt(raws, blocks.map(b => b.raw));
+  const caret = editor.state.selection.head;
+  const at = keptAt(raws, blocks.map(b => b.raw), runs.findIndex(r => r.from <= caret && caret < r.to));
   const items = blocks.map((b, j) => (at[j] === undefined ? { b } : { b, run: runs[at[j]] }));
   docOf(editor, blocks.filter((b, i) => !items[i].run));   // CantRead before anything changes
   const tr = editor.state.tr, put = new Set();
@@ -489,17 +490,53 @@ function applyText(editor, map, text, { marked = false } = {}) {
   if (marked && put.size) markFresh(editor, put);
 }
 
+// For each item of b, the index of the item of a it keeps (undefined:
+// none): alignment's; of equally short ones, one that keeps item s of a
+// (the selection's block) where one does. A few of b's items equal to it
+// are tried, each a diff of the items before and after the pair.
+const KEEP_TRIES = 4;
+function keptAt(a, b, s) {
+  const at = alignment(a, b);
+  if (s < 0 || at.includes(s)) return at;
+  const count = xs => xs.filter(i => i !== undefined).length, kept = count(at);
+  const pairs = b.map((x, j) => j).filter(j => b[j] === a[s]).slice(0, KEEP_TRIES);
+  for (const j of pairs) {
+    const tail = alignment(a.slice(s + 1), b.slice(j + 1)).map(i => (i === undefined ? i : i + s + 1));
+    const around = [...alignment(a.slice(0, s), b.slice(0, j)), s, ...tail];
+    if (count(around) >= kept) return around;
+  }
+  return at;
+}
+
 // For each item of b, the index of the item of a that changedRuns keeps
-// for it (undefined: none).
-function keptAt(a, b) {
+// for it; past its edit limit (one run over the middle), equal items in
+// that run kept by the first match (each of b's the first equal one of
+// a's after the last kept), as no better is known. In the runs of a
+// shortest diff that keeps none: it would have kept them.
+function alignment(a, b) {
   const at = new Array(b.length);
   let i = 0, j = 0;
-  for (const r of [...changedRuns(a, b), { from: b.length, to: b.length, oldTo: a.length }]) {
+  for (const r of [...changedRuns(a, b), { from: b.length, to: b.length, oldFrom: a.length, oldTo: a.length }]) {
     while (j < r.from) at[j++] = i++;
+    firstMatches(a, b, r, at);
     i = r.oldTo;
     j = r.to;
   }
   return at;
+}
+
+function firstMatches(a, b, run, at) {
+  const where = new Map();
+  for (let i = run.oldTo - 1; i >= run.oldFrom; i--) {
+    if (!where.has(a[i])) where.set(a[i], []);
+    where.get(a[i]).push(i);   // the first last
+  }
+  let last = run.oldFrom - 1;
+  for (let j = run.from; j < run.to; j++) {
+    const ats = where.get(b[j]) || [];
+    while (ats.length && ats[ats.length - 1] <= last) ats.pop();
+    if (ats.length) at[j] = last = ats.pop();
+  }
 }
 
 // The upload chips of doc that tr took out, put back where their place

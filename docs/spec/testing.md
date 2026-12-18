@@ -529,7 +529,7 @@ The tagged file may import the store, the storage interface and the SQLite store
 | `test_merge.py` | editor.md | Two editors on one page: merges and the conflict banner |
 | `test_mobile_nav.py` | navigation.md | Modules, the tab bar, top actions, the account menu on a phone |
 | `test_oauth.py` | mcp.md | OAuth from login to Allow under the page policy; Change…'s dialog and its password field |
-| `test_patch_properties.py` | editor.md | Another editor's change patched into an open editor, both surfaces: seeded random cases of text, caret, selection, undo, focus and scroll (What holds when a change lands) |
+| `test_patch_properties.py` | editor.md | Another editor's change patched into an open editor, both surfaces: seeded random cases of text, caret, selection, undo, focus and scroll, and the visual surface's tint (What holds when a change lands) |
 | `test_print.py` | rendering.md | Printing and PDF |
 | `test_private.py` | users.md, mcp.md | The user menu, private home, Make shared, Change password, Connect an assistant |
 | `test_public.py` | security.md | A public wiki in the browser |

@@ -16,9 +16,11 @@ run's old text against its new one (common start, common end, the end of
 the new middle between); a backward selection stays backward; one undo
 takes the patch back, a second the typing before it; the focus stays and
 the scroll doesn't move.
-Visual: getText is the new text; a selection in a block every shortest
-block script keeps is in that block at the same offsets; undo as in
-markdown; the text it holds already changes no node of the page.
+Visual (paragraphs, headings, lists, tasks, a fence, a table): getText is
+the new text; a selection in a block some shortest block script keeps is
+in that block at the same offsets; the blocks tinted as the other's are
+as many as a shortest script puts in; undo as in markdown; the text it
+holds already changes no node of the page.
 """
 
 import random
@@ -31,7 +33,10 @@ PATCH_WORDS = ["zz", "q", " ", "\u00e9"]
 
 # Blocks of the visual editor: (prefix, text); a list is never selected.
 PATCH_BLOCKS = [("", "Alpha beta."), ("", "Gamma."), ("## ", "Delta"), ("# ", "Eps"),
-                ("- ", "one\n- two"), ("- ", "one")]
+                ("- ", "one\n- two"), ("- ", "one"), ("- ", "[ ] task"), ("- ", "[x] done task"),
+                ("- ", "one\n  - inner"), ("```\n", "x = 1\n```"), ("| a | b |\n", "|---|---|\n| 1 | 2 |")]
+# The blocks a selection or an edit within goes into: text of their own.
+PATCH_TEXTUAL = ("", "## ", "# ")
 
 
 def patch_open(page, wiki):
@@ -345,6 +350,8 @@ def patch_apply_visual(blocks, edit, keep):
         return blocks, (keep - 1 if keep is not None and keep > i else keep)
     if edit["kind"] == "change":
         blocks[i] = pick
+    elif blocks[i][0] in ("```\n", "| a | b |\n"):
+        return blocks, keep   # a fence or a table taken apart would be another kind of edit
     else:
         prefix, text = blocks[i]
         words = text.split(" ")
@@ -362,7 +369,7 @@ def patch_visual_concrete(case):
     none. The selected block holds a Z, typed (at typed) or there before,
     which makes it the only one of its text."""
     blocks = patch_no_adjacent_lists([PATCH_BLOCKS[k] for k in case["blocks"]])
-    textual = [k for k, b in enumerate(blocks) if b[0] != "- "]
+    textual = [k for k, b in enumerate(blocks) if b[0] in PATCH_TEXTUAL]
     sel = textual[patch_index(case["pick"], len(textual) - 1)] if textual else None
     old0_blocks, typed_at = list(blocks), None
     if sel is not None:
@@ -415,8 +422,9 @@ PATCH_VISUAL_RUN = """async cases => {
         }
         r.typed = s.getText();
         const dom0 = [...ed.view.dom.children];
-        try { s.applyText(c.new); } catch (e) { r.error = String(e); return r; }
+        try { s.applyText(c.new, { marked: true }); } catch (e) { r.error = String(e); return r; }
         r.text = s.getText();
+        r.fresh = ed.view.dom.querySelectorAll('.zv-fresh').length;
         r.sameDom = dom0.length === ed.view.dom.children.length && dom0.every((n, i) => n === ed.view.dom.children[i]);
         if (c.nsel !== null) {
             const { from, to } = ed.state.selection, at = textAt(c.nsel);
@@ -431,12 +439,16 @@ PATCH_VISUAL_RUN = """async cases => {
 }"""
 
 
+def patch_blocks(text):
+    return text.rstrip("\n").split("\n\n") if text.strip("\n") else []
+
+
 def patch_kept_block(c):
-    """Whether every shortest block script of old to new keeps the selected
-    block (it holds the only Z: one that drops it keeps fewer blocks)."""
-    old, new = c["old"].rstrip("\n").split("\n\n"), c["new"].rstrip("\n").split("\n\n")
-    without = patch_lcs(old[:c["sel"]] + old[c["sel"] + 1:], new[:c["nsel"]] + new[c["nsel"] + 1:])
-    return without < patch_lcs(old, new)
+    """Whether a shortest block script of old to new keeps the selected
+    block (it holds the only Z: kept, it pairs with Z's block in new)."""
+    old, new = patch_blocks(c["old"]), patch_blocks(c["new"])
+    s, n = c["sel"], c["nsel"]
+    return patch_lcs(old[:s], new[:n]) + 1 + patch_lcs(old[s + 1:], new[n + 1:]) == patch_lcs(old, new)
 
 
 def patch_visual_problem(c, r):
@@ -450,6 +462,9 @@ def patch_visual_problem(c, r):
         return f"getText is {r['text']!r}"
     if c["nsel"] is not None and patch_kept_block(c) and r["sel"] != [c["from"], c["to"]]:
         return f"the selection {[c['from'], c['to']]} in its block went to {r['sel']}"
+    fresh = len(patch_blocks(c["new"])) - patch_lcs(patch_blocks(c["old"]), patch_blocks(c["new"]))
+    if r["fresh"] != fresh:
+        return f"{r['fresh']} blocks tinted as the other's, not the {fresh} a shortest block script puts in"
     if c["new"] == c["old"] and not r["sameDom"]:
         return "the text it held already changed the page's nodes"
     steps = ([c["old"]] if c["new"] != c["old"] else []) + ([c["old0"]] if c["old0"] != c["old"] else [])
@@ -495,6 +510,28 @@ def test_the_visual_patch_keeps_a_block_put_in_above_that_equals_a_later_one(pag
          "sel": 0, "nsel": 1, "typed": None, "from": 1, "to": 1}
     r = page.evaluate(PATCH_VISUAL_RUN, [c])[0]
     assert r["sel"] == [1, 1], r
+
+
+# A page past the block diff's edit limit (400): 1000 blocks, every second
+# changed. The blocks the change kept stay, with the selection in one, and
+# only the changed ones are tinted (not the whole middle of the page).
+def test_the_visual_patch_past_the_diff_limit_keeps_the_blocks_it_kept(page, wiki):
+    patch_open(page, wiki)
+    old = "\n\n".join(f"P{i}." for i in range(1000))
+    new = "\n\n".join(f"P{i}." if i % 2 else f"Q{i}." for i in range(1000))
+    c = {"old0": old, "old": old, "new": new, "sel": 501, "nsel": 501, "typed": None, "from": 1, "to": 2}
+    r = page.evaluate(PATCH_VISUAL_RUN, [c])[0]
+    assert (r["text"] == new, r["sel"], r["fresh"]) == (True, [1, 2], 500)
+
+
+# Of two equally short block scripts, the one that keeps the block holding
+# the selection: Zeta moved below Alpha keeps Zeta, Alpha put in again.
+def test_the_visual_patch_keeps_the_selected_block_of_equally_short_scripts(page, wiki):
+    patch_open(page, wiki)
+    c = {"old0": "Zeta.\n\nAlpha.", "old": "Zeta.\n\nAlpha.", "new": "Alpha.\n\nZeta.", "sel": 0, "nsel": 1,
+         "typed": None, "from": 2, "to": 2}
+    r = page.evaluate(PATCH_VISUAL_RUN, [c])[0]
+    assert (r["sel"], r["fresh"]) == ([2, 2], 1), r
 
 
 # Its own text again after typing (a merge that met nothing new): no undo
