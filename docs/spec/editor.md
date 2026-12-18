@@ -896,6 +896,7 @@ The banner for a clash says "bob changed the same lines while you were editing."
 after Done's conflict the editor asks once with an auto-save for the details (`conflictInfo`).
 It offers three buttons;
 while one's request runs all three wait (disabled), and come back if it ends with the banner still up.
+What each sends and does with the answer is `js/editsync.js`'s (`reloadTheirs`, `keepMine`, `mergeByHand`, Node tests in `tests/test_editsync.py`); `js/editor.js` builds the banner and its words.
 
 #### Reload theirs
 
@@ -905,6 +906,7 @@ without git nothing to commit),
 then reloads,
 so what you typed, up to the click, is in the page's history,
 not lost.
+Refused, or answered by anything but the save API's `{set_aside}` (a lost session's login page), it doesn't reload: the banner stays and says the refusal's words, or "Zonewiki couldn’t set your text aside (its log says why). Your text is still here."
 
 #### Keep mine
 
@@ -913,6 +915,7 @@ A section goes where its heading is now, the line the editor keeps in `section_h
 if that can't be told, the heading gone or several like it, nothing is written, a 409 `section_gone` the banner explains.
 Whatever the page held that was never in git is committed first (only for `overwrite=1` or `force_section`, so a new page's saves, which have no hash yet, commit nothing),
 by its author or Zonewiki (`KeepPending`, as before a delete, restore or rename: Commits in `docs/spec/users.md`).
+Refused otherwise, or answered by anything but the save API's JSON, the banner stays and the "Not saved" banner says so.
 
 #### Merge by hand
 
