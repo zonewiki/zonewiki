@@ -21,22 +21,31 @@ const FENCE = /^ {0,3}(?:`{3,}|~{3,})/;
 // inText}, line the first of the text's lines (0-based) shown at pos, the
 // start of a node (inText: a place in a code block's text). The run's
 // start; for lists, each item's, when the lines that start an item are as
-// many as the items; for a table, each row's (the delimiter line the
+// many as the items (with its node's end, nodeEnd, its marker's indent,
+// and the item it is in, outer); for a table, each row's (the delimiter line the
 // header's), when the lines are one more than the rows; for a fenced code
 // block, each of its code's lines. Where the lines don't match the nodes,
 // the run's start alone: never a guess at a node inside it.
 function spotsOf({ run, text }) {
   const lines = text.split('\n'), [node] = run.nodes, one = run.nodes.length === 1;
   if (run.nodes.every(n => LISTS.test(n.type.name))) {
-    const items = [];
+    const items = [], open = [];
     let at = run.from;
     for (const n of run.nodes) {
       const from = at;
-      n.descendants((d, off) => { if (ITEMS.test(d.type.name)) items.push(from + 1 + off); });
+      n.descendants((d, off) => {
+        if (!ITEMS.test(d.type.name)) return;
+        const pos = from + 1 + off;
+        while (open.length && open.at(-1).nodeEnd <= pos) open.pop();
+        items.push({ pos, nodeEnd: pos + d.nodeSize, outer: open.at(-1) ?? null });
+        open.push(items.at(-1));
+      });
       at += n.nodeSize;
     }
     const starts = lines.flatMap((l, i) => (ITEM_LINE.test(l) ? [i] : []));
-    if (starts.length === items.length && starts[0] === 0) return items.map((pos, k) => ({ line: starts[k], pos }));
+    if (starts.length === items.length && starts[0] === 0) {
+      return items.map((item, k) => Object.assign(item, { line: starts[k], indent: indentOf(lines[starts[k]]) }));
+    }
   } else if (one && node.type.name === 'table') {
     const rows = [];
     node.forEach((row, off) => rows.push(run.from + 1 + off));
@@ -53,30 +62,37 @@ function spotsOf({ run, text }) {
   return [{ line: 0, pos: run.from }];
 }
 
+const indentOf = line => line.length - line.trimStart().length;
+
 // The page's spots (spotsOf each piece), their lines the page's, each with
-// end (the line after its piece's text) and to (its run's end).
+// end (the line after its piece's text) and to (its run's end); lines: the
+// page's text's.
 function pageSpots(map) {
-  const { pieces } = map.pieces();
+  const { pieces, text } = map.pieces();
   let line = map.head.split('\n').length - 1;
   const spots = [];
   for (const p of pieces) {
     const end = line + p.text.split('\n').length;
-    for (const s of spotsOf(p)) spots.push({ ...s, line: line + s.line, end, to: p.run.to });
+    for (const s of spotsOf(p)) spots.push(Object.assign(s, { line: line + s.line, end, to: p.run.to }));
     line += (p.text + p.after).split('\n').length - 1;
   }
-  return spots;
+  return { spots, lines: text.split('\n') };
 }
 
 // The spot a page's line is shown at: the last one at or before it, in
 // its piece's text (a blank line between blocks, the head's or one past
-// the end: null).
-function spotAt(spots, line) {
+// the end: null); a line of an item's text after the list in it (indented
+// no deeper than the inner item's marker) the outer item's.
+function spotAt({ spots, lines }, line) {
   let spot = null;
   for (const s of spots) {
     if (s.line > line) break;
     spot = s;
   }
-  return spot && line < spot.end ? spot : null;
+  if (!spot || line >= spot.end) return null;
+  const indent = indentOf(lines[line]);
+  if (spot.line < line && lines[line].trim()) while (spot.outer && spot.indent >= indent) spot = spot.outer;
+  return spot;
 }
 
 // The first place in a textblock at or inside the node at pos (null: none,
@@ -108,24 +124,27 @@ function boxOf(view, { pos, inText }, hostTop) {
 
 // visualPlaces(editor, host, map): { caretLine, show(list) } for the
 // surface on host with its block map. caretLine: the page's line the
-// selection's head is in (its spot's), kept while the editor has no
+// selection starts in (its spot's), kept while the editor has no
 // focus; undefined where it can't tell (in no piece: the empty last
 // paragraph, which writes nothing; the page can't be written). show: a
 // pill for each spot with someone on it, the names joined by commas in the
 // list's order (by line, then name); a line not shown at a spot, or not a
 // line, none. Each place follows the edits after (the doc's mapping), and
-// goes when its node or character does or a new text is set (no
+// goes when its node or character is taken out or a new text is set (no
 // transaction: setText); laid again in the next frame after an edit or a
 // change of the host's or the window's size, none while it is hidden.
 export function visualPlaces(editor, host, map) {
   let shown = [], doc = null, frame = 0;
   const pills = [];
   const later = () => { frame ||= requestAnimationFrame(() => { frame = 0; lay(); }); };
-  editor.on('transaction', ({ transaction: tr }) => {
-    if (!shown.length || !tr.docChanged) return;
-    shown = doc === tr.before ? follow(shown, tr) : [];
-    doc = tr.doc;
-    later();
+  // Through the transaction and those appended to it (a task's tick stamp).
+  editor.on('transaction', ({ transaction, appendedTransactions = [] }) => {
+    for (const tr of [transaction, ...appendedTransactions]) {
+      if (!shown.length || !tr.docChanged) continue;
+      shown = doc === tr.before ? follow(shown, tr) : [];
+      doc = tr.doc;
+      later();
+    }
   });
   window.addEventListener('resize', later);
   const sized = new ResizeObserver(later);
@@ -147,7 +166,7 @@ export function visualPlaces(editor, host, map) {
   function show(list) {
     shown = [];
     doc = editor.state.doc;
-    let spots = [];
+    let spots = { spots: [], lines: [] };
     try {
       if (list.length) spots = pageSpots(map);
     } catch (e) {
@@ -166,14 +185,16 @@ export function visualPlaces(editor, host, map) {
   }
 
   function caretLine() {
-    const { selection } = editor.state;
-    const head = selection.node ? selection.from : selection.head;
+    // Where the selection starts, as the markdown editor's selectionStart.
+    const head = editor.state.selection.from;
     let spot;
     try {
-      spot = pageSpots(map).findLast(s => s.pos <= head);
+      spot = pageSpots(map).spots.findLast(s => s.pos <= head);
     } catch {
       return undefined;
     }
+    // Past an inner item's end: the outer item's text after it.
+    while (spot?.outer && head >= spot.nodeEnd) spot = spot.outer;
     return spot && head < spot.to ? spot.line : undefined;
   }
 
@@ -181,12 +202,17 @@ export function visualPlaces(editor, host, map) {
 }
 
 // The places mapped through tr: one whose node (or character) it took out
-// goes.
+// goes. A node's place is followed by the start of its content (pos + 1):
+// its opening token replaced (markSaved's new number, setNodeMarkup) keeps
+// it, its whole range taken out (the start of content inside it) does not;
+// a leaf's by its own token.
 function follow(shown, tr) {
   return shown.flatMap(p => {
-    const r = tr.mapping.mapResult(p.pos, 1);
-    if (r.deleted) return [];
-    if (!p.inText && !tr.doc.nodeAt(r.pos)) return [];
-    return [{ ...p, pos: r.pos }];
+    const leaf = p.inText || !tr.before.nodeAt(p.pos)?.content.size;
+    const r = leaf ? tr.mapping.mapResult(p.pos, 1) : tr.mapping.mapResult(p.pos + 1, -1);
+    if (leaf ? r.deleted : r.deletedAcross) return [];
+    const pos = leaf ? r.pos : r.pos - 1;
+    if (!p.inText && (pos < 0 || tr.doc.nodeAt(pos)?.isBlock !== true)) return [];
+    return [{ ...p, pos }];
   });
 }

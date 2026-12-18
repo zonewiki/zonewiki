@@ -9,7 +9,7 @@ import time
 import pytest
 from playwright.sync_api import expect
 
-from editor_driver import ask_now, editor_focused, page_editor, selection_spot
+from editor_driver import ask_now, editor_focused, page_editor, selection_spot, switch_editor
 from tests import layout
 from tests import settings
 
@@ -227,8 +227,13 @@ def test_the_visual_editor_shows_the_pill_on_the_block_of_the_line(page, new_pag
 
 def _answer_with(pg, editing):
     """pg's next questions answered as the server answers them, but with
-    editing (who else is editing, and on which line) in place of its list."""
+    editing[0] (who else is editing, and on which line) in place of its
+    list; while editing[0] is None, failed (a question without an answer
+    changes nothing shown)."""
     def answer(route):
+        if editing[0] is None:
+            route.abort()
+            return
         res = route.fetch()
         body = res.json()
         body["editing"] = editing[0]
@@ -291,3 +296,80 @@ def test_the_visual_pill_shows_a_line_on_its_block_or_not_at_all(page, wiki):
     ask_now(page)
     expect(page.locator("#editing-note")).to_contain_text("bob")
     expect(pill).to_have_count(0)
+
+
+# A list whose first item's text goes on after the list in it, a task list
+# apart from it; lines: Orchard 0, Apple 2, Pear 3, More apple. 5, Roses
+# here. 7, Water 9, Plums. 11.
+ORCHARD = ("# Orchard\n\n- Apple\n  - Pear\n\n  More apple.\n\nRoses here.\n\n"
+           "- [ ] Water the trees\n\nPlums.\n")
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_the_visual_caret_line_is_where_the_selection_starts_in_its_item(page, wiki):
+    """The visual editor's caret line: an item's text after the list in it
+    is the item's (both ways), a selection's line is where it starts (as the
+    markdown editor's selectionStart), and the empty last paragraph, which
+    writes nothing, sends none."""
+    wiki.write("orchard", ORCHARD)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Orchard")
+    page.goto("/edit/orchard")
+    mine = page_editor(page)
+    mine.expect_text(ORCHARD)
+    mine.caret_after("More app")
+    assert "at=2" in ask_now(page).request.url
+    mine.caret_after("Ros")
+    mine.press("Shift+ArrowDown")
+    mine.press("Shift+ArrowDown")
+    assert "at=7" in ask_now(page).request.url
+
+    editing = [[{"name": "bob", "line": 5}]]
+    _answer_with(page, editing)
+    ask_now(page)
+    _visual_pill_beside(page, mine, "Apple")
+
+    mine.caret_after("Plums.")
+    mine.press("Enter")
+    assert "at=" not in ask_now(page).request.url
+
+
+@pytest.mark.parametrize("editor_surface", ["visual"], indirect=True)
+def test_the_visual_pill_stays_through_a_tick_a_save_and_a_switch(page, wiki):
+    """A pill goes only when its block does or a new text is set: it stays
+    through a switch to markdown and back (shown on the surface shown
+    only), a task item ticked (a transaction with one appended) and an
+    auto-save of the block it is on (markSaved re-marks the block)."""
+    wiki.write("orchard", ORCHARD)
+    wiki.git("add", "-A")
+    wiki.git("commit", "-qm", "Orchard")
+    page.goto("/edit/orchard")
+    mine = page_editor(page)
+    mine.expect_text(ORCHARD)
+    editing = [[{"name": "bob", "line": 7}]]
+    _answer_with(page, editing)
+    ask_now(page)
+    _visual_pill_beside(page, mine, "Roses here.")
+    shown = page.locator(".place-pill:visible")
+
+    switch_editor(page, "markdown")
+    expect(shown).to_have_count(1)
+    expect(shown).to_have_attribute("data-line", "7")
+    switch_editor(page, "visual")
+    mine = page_editor(page)
+    expect(shown).to_have_count(1)
+    _visual_pill_beside(page, mine, "Roses here.")
+
+    # No answers from here on: what keeps the pill is the editor alone.
+    editing[0] = None
+    with page.expect_response("**/api/save/orchard") as saved:
+        page.locator(".zv-host li[data-checked] input").click()
+    assert saved.value.ok
+    page_editor(page)
+    _visual_pill_beside(page, mine, "Roses here.")
+    mine.caret_after("Roses")
+    with page.expect_response("**/api/save/orchard") as saved:
+        mine.type(" red")
+    assert saved.value.ok
+    page_editor(page)
+    _visual_pill_beside(page, mine, "Roses red here.")
